@@ -69,6 +69,17 @@ export const BLUR = `var e = document.activeElement;
 while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
 if (e && e.blur && e !== e.ownerDocument.body) e.blur();
 return null;`;
+/**
+ * Whether the focused field takes text from a keyboard (a same-origin frame's too), and the page's visible
+ * room without its pinch zoom: a page zoomed shows less of itself on the same screen (sheetKeys.ts).
+ */
+export const TYPING_ROOM = `var e = document.activeElement;
+while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
+var tag = e ? String(e.tagName).toLowerCase() : '';
+var text = tag === 'textarea' || (tag === 'input' && /^(text|search|url|tel|email|password|number)$/.test(e.type));
+var v = window.visualViewport;
+return { typing: text ? !e.readOnly && !e.disabled : !!e && !!e.isContentEditable,
+  width: v ? v.width * v.scale : innerWidth, height: v ? v.height * v.scale : innerHeight, ratio: devicePixelRatio };`;
 export const USER_AGENT = 'return navigator.userAgent';
 /**
  * Keeps the window the page opens next, as `window.open` gives it, passed on untouched to the page:
@@ -93,5 +104,7 @@ ${source}
 export type Answer = { missing?: true; pending?: true; gone?: true; done?: true; value?: unknown; error?: string };
 /** What DOC gives back. */
 export type Doc = { url: string; token: string; ready: string };
+/** What TYPING_ROOM gives back. */
+export type TypingRoom = { typing: boolean; width: number; height: number; ratio: number };
 /** What SEES gives back. */
 export type Sees = { bodyText: number; dark: boolean; reducedMotion: boolean; timeZone: string };

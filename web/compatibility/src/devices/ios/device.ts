@@ -78,8 +78,9 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
+import { SheetKeys } from './sheetKeys.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
 import {
@@ -217,6 +218,8 @@ export class Core {
 	 * starts again; a reboot gives none back.
 	 */
 	readonly firstTap: FirstTapArm;
+	/** The keyboard by the page's word, in Safari's in-app sheet alone (`pageHasKeys`): every lease's, as the page is. */
+	readonly sheetKeys?: SheetKeys;
 	readonly appium: Appium;
 	readonly target: IosTarget;
 	readonly screen: Screen;
@@ -233,6 +236,7 @@ export class Core {
 		this.appium = new Appium(join(results, 'appium.log'));
 		this.state = this.baseline();
 		this.firstTap = new FirstTapArm(target, `iOS ${sim.version}`, screen.bars);
+		if (target.browser === 'sfsafariviewcontroller') this.sheetKeys = new SheetKeys();
 	}
 
 	baseline(): State {
@@ -1098,6 +1102,7 @@ return true;`,
 				const p = toPoints(at, scale);
 				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
 				const shown = (await this.viewport()).visual.height;
+				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
 				const armed = await armClick(this);
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
@@ -1238,8 +1243,32 @@ return true;`,
 		await delay(500);
 	}
 
-	keyboardShown() {
-		return this.driver.isKeyboardShown();
+	async keyboardShown(): Promise<boolean> {
+		return (await this.driverSeesKeys()) || this.pageHasKeys();
+	}
+
+	private async driverSeesKeys(): Promise<boolean> {
+		const seen = await this.driver.isKeyboardShown();
+		if (seen) this.core.sheetKeys?.driverSees();
+		return seen;
+	}
+
+	/** The word of the page in Safari's in-app sheet, asked where the driver has said no (sheetKeys.ts), and said in the report. */
+	private async pageHasKeys(): Promise<boolean> {
+		const { sheetKeys } = this.core;
+		if (!sheetKeys) return false;
+		const room = await this.script<TypingRoom>(TYPING_ROOM, true).catch((error: unknown) => {
+			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+			// A page that cannot answer leaves the driver's word as it was.
+			return undefined;
+		});
+		if (!room) return false;
+		const { up, said } = sheetKeys.shown(room);
+		if (said) {
+			console.log(`${this.info.device}: ${said}`);
+			this.acted.push(said);
+		}
+		return up;
 	}
 
 	/**
@@ -1258,7 +1287,7 @@ return true;`,
 		let answered: string[] | undefined;
 		try {
 			await until('the software keyboard', 20000, async () => {
-				if (await this.keyboardShown()) return true;
+				if (await this.driverSeesKeys()) return true;
 				if (!answered && Date.now() - pressed > 2000) {
 					answered = await this.answer();
 					if (answered.length) {
@@ -1270,7 +1299,8 @@ return true;`,
 					}
 				}
 				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
-				return false;
+				// Last, once nothing of the system's own stands in the keys' place: that may leave the page less room too.
+				return !!answered && this.pageHasKeys();
 			});
 		} catch (error) {
 			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
@@ -1365,9 +1395,11 @@ return true;`,
 		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
 		// on an iPad the field is left instead, as a tap beside it would leave it.
 		if (isTablet(this.core.target)) await this.script(BLUR, false);
-		if (await this.keyboardShown()) await this.driver.hideKeyboard().catch(() => {});
+		// Keys the page alone knows of are left to the last way below: with nothing seen of them, a "Done" on
+		// the screen may be the in-app sheet's own, which closes the page.
+		if (await this.driverSeesKeys()) await this.driver.hideKeyboard().catch(() => {});
 		// Safari's form bar above the keys on iPhone.
-		if (await this.keyboardShown()) {
+		if (await this.driverSeesKeys()) {
 			const [done] = await ui.displayed(this.native, ui.labelled(['Done']));
 			if (done) await this.driver.elementClick(done);
 		}
@@ -1395,7 +1427,7 @@ return true;`,
 		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
 		for (const popup of POPUPS) {
 			if (!(await ui.displayed(this.native, popup.find)).length) continue;
-			if (popup.keyboardDown && (await this.keyboardShown())) continue;
+			if (popup.keyboardDown && (await this.driverSeesKeys())) continue;
 			const decline = (await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id));
 			if (!decline) continue;
 			await this.driver.elementClick(decline);
