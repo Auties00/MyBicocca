@@ -15,7 +15,7 @@ import { asWide, movedAside, movedBehind, restored, type Part } from '../pixels.
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
-import { audit, inspect, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
@@ -257,8 +257,7 @@ area(() => {
 		if (staysUpright(c.target, c.screen)) skip(TURNED_BY);
 		await d.orientation.set('portrait');
 		await openPin(d, c.site);
-		if (!(await d.keyboard.shown())) await onceFree(() => d.press({ css: PIN.field }));
-		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
+		await keyboardUp(d, PIN.field);
 		for (const to of ['landscape', 'portrait'] as const) {
 			await d.orientation.set(to);
 			await settled(d);

@@ -281,6 +281,11 @@ export interface Device {
 	keyboard?: {
 		shown(): Promise<boolean>;
 		hide(): Promise<void>;
+		/**
+		 * Tablets: a keyboard minimized to its shortcut bar, with a field focused, brought back by the bar's own
+		 * buttons, as a person does. Returns what was pressed, or nothing where there is no such bar.
+		 */
+		raise?(): Promise<string | undefined>;
 	};
 	/** The browser's own bars over the page. */
 	bars?: {

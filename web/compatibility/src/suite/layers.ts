@@ -9,7 +9,7 @@ import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { skip } from './context.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, fatal, inspect, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 import { messageShows, noMessage, turn } from './upright.ts';
 
 export const PIN = {
@@ -236,8 +236,7 @@ export async function useTheDialog(d: Device, site: Site, options: { keyboard?: 
 	await inspect(d);
 	if (options.keyboard) {
 		if (!d.keyboard) skip(`${d.info.browser} on ${d.info.system} has no on-screen keyboard`);
-		if (!(await d.keyboard.shown())) await onceFree(() => d.press({ css: PIN.field }));
-		await untilSaying(d, () => d.keyboard!.shown(), (up) => up, 'the on-screen keyboard', 20_000);
+		await keyboardUp(d, PIN.field);
 		await settled(d);
 		await inspect(d, PIN.field);
 	} else if (d.keyboard && (await d.keyboard.shown())) {

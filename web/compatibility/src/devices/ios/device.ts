@@ -393,7 +393,8 @@ export class IosDevice implements Device {
 		};
 		this.keyboard = {
 			shown: () => this.guard('keyboard', () => this.keyboardShown()),
-			hide: () => this.guard('keyboard', () => this.hideKeyboard())
+			hide: () => this.guard('keyboard', () => this.hideKeyboard()),
+			raise: isTablet(core.target) ? () => this.guard('keyboard', () => this.raiseKeys()) : undefined
 		};
 		if (core.target.family === 'phone') this.leaveVideo = () => this.guard('leave the video', () => ui.leaveVideo(this.native));
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';

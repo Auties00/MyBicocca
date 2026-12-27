@@ -16,7 +16,7 @@ import { begin, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer } from './layers.ts';
-import { arrived, audit, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, audit, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -197,6 +197,51 @@ describe('at, with what the address must lack', () => {
 			runSteps(page.device, [{ do: 'at', path: '^/login$', lacks: 'moodle_state', timeout: 800 }]),
 			/waiting for the address \^\/login\$ without moodle_state \(last: \/login\?step=elearning#moodle_state=abc\)/
 		);
+	});
+});
+
+describe('the on-screen keyboard', () => {
+	/** A tablet whose keys come only once raised from the shortcut bar, if ever. */
+	const tablet = (comes: boolean, minimized = true, takes = 0) => {
+		let up = false;
+		const page = fake('page', 'http://127.0.0.1/', {
+			keyboard: {
+				shown: async () => up,
+				hide: async () => {},
+				raise: async () => {
+					page.log.push('raise');
+					up = comes;
+					return comes ? '"Show Keyboard"' : undefined;
+				}
+			}
+		});
+		const { press } = page.device;
+		page.device.press = async (what) => {
+			await press(what);
+			if (takes) setTimeout(() => (up = true), takes);
+			else up = !minimized;
+		};
+		return page;
+	};
+
+	it('is brought back from the shortcut bar, once the field was pressed and no keys came', async () => {
+		const page = tablet(true);
+		await keyboardUp(page.device, '#pin');
+		assert.deepEqual(page.log, ['page press #pin', 'raise']);
+		await keyboardUp(page.device, '#pin');
+		assert.equal(page.log.length, 2, 'up already: nothing is pressed');
+	});
+
+	it('is left alone where a press brings it, and fails where it never comes', async () => {
+		const plain = tablet(true, false);
+		await keyboardUp(plain.device, '#pin');
+		assert.deepEqual(plain.log, ['page press #pin']);
+		const slow = tablet(true, false, 1000);
+		await keyboardUp(slow.device, '#pin');
+		assert.deepEqual(slow.log, ['page press #pin'], 'keys on their way: no button of the bar is pressed');
+		const never = tablet(false);
+		await assert.rejects(keyboardUp(never.device, '#pin', 4500), /waiting for the on-screen keyboard/);
+		assert.ok(never.log.includes('raise'));
 	});
 });
 
