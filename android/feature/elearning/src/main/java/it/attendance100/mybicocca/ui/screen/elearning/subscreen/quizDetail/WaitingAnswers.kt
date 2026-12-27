@@ -52,8 +52,8 @@ data class EndedAnswer(val slot: Int, val number: String?, val text: String)
 /**
  * An attempt that ended with answers left on this device.
  *
- * @property missing Those E-Learning doesn't have.
- * @property isSure Whether E-Learning shows that it doesn't have them; it may hide the review.
+ * @property missing Those E-Learning surely doesn't have.
+ * @property unsure Those it may not have; it doesn't show them, as when the teacher hides the review.
  * @property replaced Those it has newer ones for, given elsewhere.
  */
 data class EndedAttempt(
@@ -61,7 +61,7 @@ data class EndedAttempt(
     val attemptId: AttemptId,
     val quizName: String?,
     val missing: List<EndedAnswer>,
-    val isSure: Boolean,
+    val unsure: List<EndedAnswer>,
     val replaced: List<EndedAnswer>,
     val kept: List<AttemptAnswer>,
 )
@@ -127,13 +127,15 @@ class WaitingAnswers @Inject constructor(
         while (true) {
             val before = kept.first { it.isNotEmpty() }
             val outcomes = before.map { settle(accountId, it) }
-            if (Outcome.Failed !in outcomes) pause = PAUSE_MS
+            // A hidden quiz fails every time, which must not slow the others down.
+            if (Outcome.Waits in outcomes || Outcome.Failed !in outcomes) pause = PAUSE_MS
+            // Another attempt may have left answers here in the meantime.
             if (outcomes.all { it == Outcome.Done }) {
-                // Another attempt may have left answers here in the meantime.
                 kept.first { it != before }
             } else {
                 val left = kept.first()
-                withTimeoutOrNull(pause) { kept.first { it != left } }
+                val isNew = left.any { now -> before.none { it.attemptId == now.attemptId } }
+                if (!isNew) withTimeoutOrNull(pause) { kept.first { it != left } }
             }
             if (Outcome.Failed in outcomes) pause = minOf(pause * 2, LONGEST_PAUSE_MS)
         }
@@ -164,7 +166,9 @@ class WaitingAnswers @Inject constructor(
     } catch (_: QuizAttemptClosedException) {
         Outcome.Waits
     } catch (_: QuizNotAccessibleException) {
-        if (isOverForGood(accountId, kept)) tell(accountId, kept, null)
+        // A notice from before the quiz was hidden knows more.
+        val isTold = found.value.any { it.attemptId == kept.attemptId && it.accountId == accountId }
+        if (!isTold && isOverForGood(accountId, kept)) tell(accountId, kept, null)
         // The teacher may show it again.
         Outcome.Failed
     } catch (_: Exception) {
@@ -241,13 +245,14 @@ class WaitingAnswers @Inject constructor(
         found.update { all ->
             val others = all.filterNot { it.attemptId == kept.attemptId && it.accountId == accountId }
             if (left.isEmpty()) return@update others
-            val (missing, replaced) = left.partition { it.leftOut == LeftOut.No }
+            val (notSent, replaced) = left.partition { it.leftOut == LeftOut.No }
+            val (missing, unsure) = notSent.partition { it.isIn(questions) == false }
             others + EndedAttempt(
                 accountId = accountId,
                 attemptId = kept.attemptId,
                 quizName = kept.quizName,
                 missing = missing.map { it.told() },
-                isSure = missing.all { it.isIn(questions) == false },
+                unsure = unsure.map { it.told() },
                 replaced = replaced.map { it.told() },
                 kept = left,
             )

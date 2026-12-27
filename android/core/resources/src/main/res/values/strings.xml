@@ -1752,6 +1752,7 @@
     <string name="elearning_quiz_time_up_unsaved">Tempo scaduto. Alcune risposte non sono arrivate a E-Learning: restano su questo dispositivo e l\'app riprova da sola, ma E-Learning potrebbe non accettarle più.</string>
     <string name="elearning_quiz_confirm_close_unsaved">Alcune risposte non sono ancora su E-Learning. L\'app le invia appena può, finché resta aperta.</string>
     <string name="elearning_quiz_ended_title">Risposte non arrivate</string>
+    <string name="elearning_quiz_ended_title_unsure">Risposte da controllare</string>
     <string name="elearning_quiz_ended_missing">Il tentativo è finito prima che queste risposte arrivassero a E-Learning.</string>
     <string name="elearning_quiz_ended_unsure">Il tentativo è finito: E-Learning potrebbe non avere queste risposte.</string>
     <string name="elearning_quiz_ended_question">Domanda %1$s</string>

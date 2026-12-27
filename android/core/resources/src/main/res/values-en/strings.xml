@@ -1749,6 +1749,7 @@
     <string name="elearning_quiz_time_up_unsaved">Time\'s up. Some answers haven\'t reached E-Learning: they stay on this device and the app keeps trying, but E-Learning may no longer accept them.</string>
     <string name="elearning_quiz_confirm_close_unsaved">Some answers aren\'t on E-Learning yet. The app sends them as soon as it can, while it\'s open.</string>
     <string name="elearning_quiz_ended_title">Answers that didn\'t arrive</string>
+    <string name="elearning_quiz_ended_title_unsure">Answers to check</string>
     <string name="elearning_quiz_ended_missing">The attempt ended before these answers reached E-Learning.</string>
     <string name="elearning_quiz_ended_unsure">The attempt has ended: E-Learning may not have these answers.</string>
     <string name="elearning_quiz_ended_question">Question %1$s</string>

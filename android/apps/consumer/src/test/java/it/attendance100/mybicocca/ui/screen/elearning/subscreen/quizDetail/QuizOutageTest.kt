@@ -139,6 +139,8 @@ class QuizOutageTest {
         /** Whether the teacher keeps the review from the student. */
         var hidesReview = false
 
+        var hidesOthers = false
+
         /** Whether the teacher keeps the whole quiz from the student. */
         var hidesQuiz = false
 
@@ -293,7 +295,7 @@ class QuizOutageTest {
         override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
             listRefreshed()
             if (isDown) throw IOException("no answer")
-            if (hidesQuiz) throw QuizNotAccessibleException(IllegalStateException("requireloginerror"))
+            if (if (quizId == this@QuizOutageTest.quizId) hidesQuiz else hidesOthers) throw QuizNotAccessibleException(IllegalStateException("requireloginerror"))
             listed = null
         }
 
@@ -1270,6 +1272,12 @@ class QuizOutageTest {
             assertThat(moodle.answers).containsEntry(1, "from elsewhere")
             assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
         }
+        // Somebody was there since, even if it reads the same as before.
+        val same = Moodle()
+        resuming(same, meanwhile = { autosavedElsewhere(1, "before") }) { vm ->
+            assertThat(same.answers).containsEntry(1, "before")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
     }
 
     @Test
@@ -1527,8 +1535,9 @@ class QuizOutageTest {
             waiting(moodle, meanwhile = { this.state = state; hidesReview = isHidden }) { waiting ->
                 val told = waiting.ended.first()!!
                 assertThat(told.quizName).isEqualTo("Quiz")
-                assertThat(told.missing).containsExactly(EndedAnswer(1, "1", "changed"))
-                assertThat(told.isSure).isEqualTo(!isHidden)
+                val answer = EndedAnswer(1, "1", "changed")
+                assertThat(told.missing).isEqualTo(if (isHidden) emptyList() else listOf(answer))
+                assertThat(told.unsure).isEqualTo(if (isHidden) listOf(answer) else emptyList())
                 assertThat(moodle.kept.value).hasSize(1)
                 waiting.seen(told)
                 assertThat(waiting.ended.first()).isNull()
@@ -1552,6 +1561,84 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `a notice that was sure stays so when the quiz is hidden afterwards`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        waiting(moodle, meanwhile = { state = AttemptState.Finished; now = start.plusSeconds(101) }) { waiting ->
+            val told = waiting.ended.first()!!
+            assertThat(told.missing).hasSize(1)
+            moodle.hidesQuiz = true
+            isInFront.value = false
+            testScheduler.runCurrent()
+            isInFront.value = true
+            wait(moodle, 600)
+            assertThat(waiting.ended.first()).isEqualTo(told)
+        }
+    }
+
+    @Test
+    fun `answers another attempt leaves while a hidden quiz is asked about don't wait for the pause`() {
+        val moodle = Moodle()
+        var rounds = 0
+        waiting(moodle, meanwhile = {
+            hidesQuiz = true
+            // By then the pause is at its longest.
+            listRefreshed = {
+                if (++rounds == 6) others.value = listOf(KeptAnswers(AttemptId(8), QuizId(51), "Other", kept.value))
+            }
+        }) { waiting ->
+            while (rounds < 6) wait(moodle, 1)
+            wait(moodle, 5)
+            assertThat(waiting.ended.first()?.attemptId).isEqualTo(AttemptId(8))
+        }
+    }
+
+    @Test
+    fun `it makes way when the student opens the attempt just then`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = { takesMs = 1_500 }) {
+            wait(moodle, 1)
+            val vm = moodle.page()
+            vm.resumeAttempt(id)
+            wait(moodle, 30)
+            // Its look was on the way already; the save is the page's, which then loads itself again.
+            assertThat(moodle.asked).containsExactly("summary", "summary", "page", "process 1", "page").inOrder()
+            assertThat(moodle.answers).containsEntry(1, "changed")
+            assertThat(vm.shown).isEqualTo("changed")
+            assertThat(vm.attempt.leftOut).isEmpty()
+            vm.closeAttempt()
+        }
+    }
+
+    @Test
+    fun `a hidden quiz doesn't slow the answers of another one down`() {
+        val moodle = Moodle(end = start.plusSeconds(700))
+        waiting(moodle, meanwhile = {
+            onOnePage = true
+            autosavedElsewhere(2, "web")
+            hidesOthers = true
+            others.value = listOf(KeptAnswers(AttemptId(8), QuizId(51), "Hidden", kept.value))
+        }) {
+            wait(moodle, 590)
+            assertThat(moodle.answers).containsEntry(1, "before")
+            wait(moodle, 60)
+            assertThat(moodle.answers).containsEntry(1, "changed")
+        }
+    }
+
+    @Test
+    fun `an answer the review doesn't show is told apart from one that is surely missing`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = {
+            state = AttemptState.Finished
+            kept.value += kept.value.single().copy(slot = 3, number = "3", text = "unseen")
+        }) { waiting ->
+            val told = waiting.ended.first()!!
+            assertThat(told.missing).containsExactly(EndedAnswer(1, "1", "changed"))
+            assertThat(told.unsure).containsExactly(EndedAnswer(3, "3", "unseen"))
+        }
+    }
+
+    @Test
     fun `the student is told also when E-Learning shows nothing of the quiz any more`() {
         val moodle = Moodle(end = start.plusSeconds(100), graceS = 600)
         waiting(moodle, meanwhile = { hidesQuiz = true; now = start.plusSeconds(101) }) { waiting ->
@@ -1560,8 +1647,8 @@ class QuizOutageTest {
             assertThat(waiting.ended.first()).isNull()
             wait(moodle, 400)
             val told = waiting.ended.first()!!
-            assertThat(told.missing).containsExactly(EndedAnswer(1, "1", "changed"))
-            assertThat(told.isSure).isFalse()
+            assertThat(told.missing).isEmpty()
+            assertThat(told.unsure).containsExactly(EndedAnswer(1, "1", "changed"))
             assertThat(moodle.asked).isEmpty()
             // Shown again before the student has closed the notice, the attempt still waits for them.
             assertThat(moodle.kept.value).hasSize(1)

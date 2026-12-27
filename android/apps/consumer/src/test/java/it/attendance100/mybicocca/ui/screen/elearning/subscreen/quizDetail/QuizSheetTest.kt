@@ -1,11 +1,16 @@
 package it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
@@ -21,6 +26,7 @@ import it.attendance100.mybicocca.core.os.LocalHapticManager
 import it.attendance100.mybicocca.core.os.LocalIsTestEnvironment
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
@@ -135,5 +141,33 @@ class QuizSheetTest {
         compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_submit_attempt)).onFirst().performClick()
         verify { viewModel.submitOverdue(AttemptId(7)) }
         assertThat(control.confirmDismiss()).isTrue()
+    }
+
+    @Test
+    fun `the notice about an ended attempt claims only what is sure`() {
+        val sure = listOf(EndedAnswer(1, "1", "one"))
+        val open = listOf(EndedAnswer(2, "2", "two"))
+        val newer = listOf(EndedAnswer(3, "3", "three"))
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        fun attempt(missing: List<EndedAnswer>, unsure: List<EndedAnswer>, replaced: List<EndedAnswer>) =
+            EndedAttempt(AccountId("acc-1"), AttemptId(7), "Quiz", missing, unsure, replaced, emptyList())
+        var shown by mutableStateOf(attempt(sure, emptyList(), emptyList()))
+        compose.setContent {
+            CompositionLocalProvider(LocalHapticManager provides mockk(relaxed = true)) {
+                BicoccaTheme(dark = false) { EndedAnswersContent(shown, onSeen = {}) }
+            }
+        }
+        for ((attempt, title) in listOf(
+            attempt(sure, emptyList(), newer) to R.string.elearning_quiz_ended_title,
+            attempt(sure, open, emptyList()) to R.string.elearning_quiz_ended_title,
+            attempt(emptyList(), open, newer) to R.string.elearning_quiz_ended_title_unsure,
+            attempt(emptyList(), emptyList(), newer) to R.string.elearning_quiz_ended_title_unsure,
+        )) {
+            shown = attempt
+            compose.waitForIdle()
+            compose.onNodeWithText(context.getString(title)).assertIsDisplayed()
+            compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_ended_missing)).assertCountEquals(attempt.missing.size)
+            compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_ended_unsure)).assertCountEquals(attempt.unsure.size)
+        }
     }
 }

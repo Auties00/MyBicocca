@@ -71,7 +71,10 @@ fun EndedAnswersContent(attempt: EndedAttempt, onSeen: () -> Unit, modifier: Mod
         ) {
             Column {
                 Text(
-                    text = stringResource(R.string.elearning_quiz_ended_title),
+                    // Nothing may be claimed that the words below leave open.
+                    text = stringResource(
+                        if (attempt.missing.isEmpty()) R.string.elearning_quiz_ended_title_unsure else R.string.elearning_quiz_ended_title,
+                    ),
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = scheme.onSurface,
                     modifier = Modifier.semantics { heading() },
@@ -80,27 +83,14 @@ fun EndedAnswersContent(attempt: EndedAttempt, onSeen: () -> Unit, modifier: Mod
                     Text(text = it, style = MaterialTheme.typography.titleSmall, color = scheme.onSurfaceVariant)
                 }
             }
-            if (attempt.missing.isNotEmpty()) {
-                Text(
-                    text = stringResource(
-                        if (attempt.isSure) R.string.elearning_quiz_ended_missing else R.string.elearning_quiz_ended_unsure,
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurfaceVariant,
+            Answers(attempt.missing) { stringResource(R.string.elearning_quiz_ended_missing) }
+            Answers(attempt.unsure) { stringResource(R.string.elearning_quiz_ended_unsure) }
+            Answers(attempt.replaced) {
+                pluralStringResource(
+                    R.plurals.elearning_quiz_answers_left_out,
+                    attempt.replaced.size,
+                    attempt.replaced.joinToString { it.shownNumber },
                 )
-                attempt.missing.forEach { Answer(it) }
-            }
-            if (attempt.replaced.isNotEmpty()) {
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.elearning_quiz_answers_left_out,
-                        attempt.replaced.size,
-                        attempt.replaced.joinToString { it.shownNumber },
-                    ),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = scheme.onSurfaceVariant,
-                )
-                attempt.replaced.forEach { Answer(it) }
             }
         }
         PrimaryActionButton(
@@ -112,6 +102,18 @@ fun EndedAnswersContent(attempt: EndedAttempt, onSeen: () -> Unit, modifier: Mod
                 .testTag(EndedAnswersTestTags.SEEN),
         )
     }
+}
+
+/** What has become of [answers], in words, and then each of them; nothing without any. */
+@Composable
+private fun Answers(answers: List<EndedAnswer>, words: @Composable () -> String) {
+    if (answers.isEmpty()) return
+    Text(
+        text = words(),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    answers.forEach { Answer(it) }
 }
 
 @Composable
