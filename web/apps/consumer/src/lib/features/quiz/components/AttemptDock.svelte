@@ -7,6 +7,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import type { SaveState } from '../attempt.svelte.ts';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
+	import { roomAtEnd } from '#lib/ui/roomAtEnd.ts';
 
 	interface Props {
 		/** Where the student is: "6 / 10", or "6" when the page count isn't known. */
@@ -24,7 +25,7 @@
 
 <!-- Phones and tablets: the page moves stay under the thumb, and on phones, where the bar only
      has room for an icon, a failed save says so here, with its Retry. -->
-<div class="dock" {@attach pinIfRoom()}>
+<div class="dock" {@attach pinIfRoom()} {@attach roomAtEnd()}>
 	{#if saveState === 'error' || saveState === 'offline'}
 		<div class={['strip', saveState]} role="alert">
 			{#if saveState === 'error'}
