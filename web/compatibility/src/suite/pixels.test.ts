@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { asWide, movedAside, movedBehind, restored } from './pixels.ts';
+import { asWide, movedAside, movedBehind, pictured, restored } from './pixels.ts';
 
 const png = (width: number, height: number, mark = 0) => {
 	const p = new PNG({ width, height });
@@ -21,6 +21,22 @@ test('a picture as wide as the page: to a pixel, or in whole CSS pixels, never t
 	// An iPhone's page is whole: nothing but its own width, to a pixel.
 	assert.equal(of(1171, 390, 3).fits, true);
 	assert.equal(of(1172, 390, 3).fits, false);
+});
+
+test("a desktop's scroll bar beside the page is in the picture, its rounding and a phone's page are not", () => {
+	const page = (innerWidth: number, width: number, scale = 1) => ({ innerWidth, visual: { offsetLeft: 0, offsetTop: 0, width, height: 844, scale } });
+	assert.equal(pictured(page(390, 373), true), 390);
+	assert.equal(asWide(png(390, 1), 390, 1).fits, true);
+	// The window still as wide as before the turn, or the page without its bar: not yet the picture.
+	for (const width of [844, 373]) assert.equal(asWide(png(width, 1), 390, 1).fits, false, String(width));
+	// A bar laid over the page takes no room; `innerWidth` is rounded.
+	assert.equal(pictured(page(390, 390), true), 390);
+	assert.equal(pictured(page(392, 391.33), true), 391.33);
+	// Phones: the page wider than the screen, or enlarged, is no bar.
+	assert.equal(pictured(page(393, 392.7), false), 392.7);
+	assert.equal(pictured(page(390, 373), false), 373);
+	assert.equal(pictured(page(390, 260, 1.5), true), 390);
+	assert.equal(pictured(page(390, 200, 1.5), true), 300);
 });
 
 describe('restored after turning (pixelmatch)', () => {

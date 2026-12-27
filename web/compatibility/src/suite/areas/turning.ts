@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { asWide, movedAside, movedBehind, restored, type Part } from '../pixels.ts';
+import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
@@ -38,7 +38,7 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
  * to whole CSS pixels (392 for the 392.7 of a 1080-pixel screen at 2.75), and on a screen narrower than
  * 320 CSS pixels the app lays a 320-pixel page out at a smaller scale (app.html), so `innerWidth` times
  * the pixel ratio missed the picture by 2 to 4 pixels, or by the page's scale, on 35 phones of CI run
- * 51320866412.
+ * 51320866412. A desktop's scroll bar beside the page is in the picture too (`pictured`).
  *
  * Two pictures in a row must be alike: Firefox on Android 10 had drawn only the upper left of the screen
  * after its zoom on the field, before any turn (CI run 51976516744). Five looks at most: a page that stays
@@ -59,12 +59,13 @@ async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 		30_000
 	);
 	const viewport = await d.call('viewport', []);
-	const { visual, devicePixelRatio } = viewport;
-	const wide = Math.round(visual.width * visual.scale * devicePixelRatio);
+	const { devicePixelRatio } = viewport;
+	const shown = pictured(viewport, d.info.platform === 'desktop');
+	const wide = Math.round(shown * devicePixelRatio);
 	const look = () =>
 		until(
 			() => d.screenshot('viewport'),
-			(png) => asWide(png, visual.width * visual.scale, devicePixelRatio).fits,
+			(png) => asWide(png, shown, devicePixelRatio).fits,
 			`a picture as wide as the page (${wide} pixels)`,
 			20_000,
 			300

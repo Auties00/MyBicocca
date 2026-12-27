@@ -6,6 +6,7 @@
 // parts in place to the hundredth of a pixel: 0.48% of the picture, CI run 51497325102).
 import pixelmatch from 'pixelmatch';
 import { PNG } from 'pngjs';
+import type { Viewport } from '../page/contract.ts';
 
 /** Below this share of pixels a difference is noise: a caret, a loading bar. */
 export const NOTICEABLE = 0.002;
@@ -19,6 +20,17 @@ export interface Restored {
 	otherSize: boolean;
 	/** The page after, pale, with what changed in red; absent when the sizes differ. */
 	picture?: Buffer;
+}
+
+/**
+ * How wide a picture of the page is, in CSS pixels as the screen shows them: the visual viewport, and beside it
+ * the scroll bar that takes room of its own in a desktop's window. Windows Server 2022's Firefox pictured a page of
+ * 373 pixels and its bar of 17 (CI run 51976516744); Windows 11 lays the bar over the page. Less than two pixels are
+ * `innerWidth`'s rounding, not a bar.
+ */
+export function pictured({ innerWidth, visual }: Pick<Viewport, 'innerWidth' | 'visual'>, desktop: boolean): number {
+	const shown = visual.width * visual.scale;
+	return desktop && visual.scale === 1 && innerWidth - shown >= 2 ? innerWidth : shown;
 }
 
 /**
