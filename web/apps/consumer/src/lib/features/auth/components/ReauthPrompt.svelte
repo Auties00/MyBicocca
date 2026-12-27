@@ -31,6 +31,8 @@
 				return m.common_error_offline();
 			case 'timeout':
 				return m.auth_error_timeout();
+			case 'other_account':
+				return m.auth_error_other_account({ name });
 			case 'unavailable':
 				return reauth.isMoodle ? m.common_error_unavailable() : m.auth_error_esse3_unavailable();
 			case 'unknown':

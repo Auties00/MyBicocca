@@ -221,6 +221,7 @@
 			case 'unknown':
 			case 'bad_credentials':
 			case 'already_signed_in':
+			case 'other_account':
 			case 'signin_failed':
 				return m.onboarding_error_elearning_unknown();
 			case 'timeout':

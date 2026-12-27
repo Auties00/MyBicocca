@@ -375,6 +375,11 @@ class Session {
 			return outcome;
 		}
 
+		// The same username, so the same student; were Esse3 to say otherwise, nothing of it is kept. An
+		// account stored without its Esse3 user is not shut out for it.
+		if (account.recordUserId && outcome.session.user.userId !== account.recordUserId)
+			return { ok: false, reason: 'other_account' };
+
 		const now = Date.now();
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,
@@ -407,6 +412,12 @@ class Session {
 		if (account === undefined) return { ok: false, reason: 'unknown' };
 		const verified = await this.verifyElearning(tokens);
 		if (!verified.ok) return verified;
+		// Another student's sign-in (a browser still signed in to E-Learning as them): their key would
+		// stand under this account, with their courses and messages. Nothing of it is kept. An account
+		// that kept no E-Learning user of its own (an older one) is not shut out for it.
+		if (account.learning && account.learning.userId !== verified.session.learning.userId) {
+			return { ok: false, reason: 'other_account' };
+		}
 
 		await accountStore.updateSecrets(accountId, (current) => ({
 			...current,

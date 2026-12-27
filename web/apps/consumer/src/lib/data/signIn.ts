@@ -15,7 +15,14 @@ import { toDataError } from './errors.ts';
  * service that answers that it is (`unavailable`).
  */
 export type SignInFailure =
-	'bad_credentials' | 'already_signed_in' | 'no_connection' | 'timeout' | 'unavailable' | 'unknown';
+	| 'bad_credentials'
+	| 'already_signed_in'
+	/** Signing an account in again, its student signed in as someone else: nothing was kept of it. */
+	| 'other_account'
+	| 'no_connection'
+	| 'timeout'
+	| 'unavailable'
+	| 'unknown';
 
 /** The longest an Esse3 verification may take, whatever the servers do. */
 const ESSE3_DEADLINE_MS = 90_000;
