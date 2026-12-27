@@ -23,7 +23,7 @@ import {
 	workerVersion,
 	asksDesktop
 } from './features.ts';
-import { focusState, focusTooltip, markOpener, markTrigger } from './focus.ts';
+import { focusState, focusTooltip, markOpener, markTrigger, openerPressed } from './focus.ts';
 import { textBoxes } from './drawn.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
@@ -145,6 +145,7 @@ export const api = {
 	standing,
 	markOpener,
 	markTrigger,
+	openerPressed,
 	focusState,
 
 	// The layout.

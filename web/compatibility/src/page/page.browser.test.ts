@@ -2117,6 +2117,34 @@ for (const browserName of browsers)
 			assert.equal(focus.opener, false);
 		});
 
+		test('of two controls of one name, the opener is the one that was pressed', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				for (const id of ['first', 'second', 'neighbour']) {
+					const button = document.createElement('button');
+					button.id = id;
+					button.className = 'twin';
+					button.textContent = id === 'neighbour' ? 'Neighbour' : 'Twin';
+					document.body.prepend(button);
+				}
+			});
+			assert.equal(await call('seek', { css: '#first' }), 'found');
+			assert.equal(await call('markOpener'), true);
+			assert.equal(await call('openerPressed'), null, 'the same one pressed: nothing to say');
+			assert.equal(await call('seek', { css: '#second' }), 'found');
+			assert.match((await call('openerPressed'))!, /^Another button\.twin "Twin" was pressed/);
+			await browser.execute(() => document.querySelector<HTMLElement>('#second')!.focus());
+			assert.equal((await call('focusState')).opener, true, 'back on the one pressed');
+			await browser.execute(() => document.querySelector<HTMLElement>('#first')!.focus());
+			assert.equal((await call('focusState')).opener, false, 'the other one is not the opener');
+			// A finger that came down beside the one meant opened the neighbour's menu: the focus goes back there.
+			await browser.execute(() => document.querySelector<HTMLElement>('#neighbour')!.focus());
+			assert.equal((await call('focusState')).opener, false, 'what was hit instead is not the opener');
+			assert.equal(await call('seek', { css: '#neighbour' }), 'found');
+			assert.equal(await call('openerPressed'), null, 'one of another name never takes its place');
+			assert.equal((await call('focusState')).opener, false);
+		});
+
 		test('a control pressed that opened no layer under the opener is no trigger', async () => {
 			await open('checks');
 			assert.equal(await call('seek', { css: '#menu-button' }), 'found');

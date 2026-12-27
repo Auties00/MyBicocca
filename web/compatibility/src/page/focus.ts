@@ -38,6 +38,24 @@ export function markOpener(): boolean {
 }
 
 /**
+ * After the press: the opener is the control that was pressed. `seek` looks again for every press, and of
+ * several controls of one name takes the one in reach then: another than `markOpener` saw where a sheet was
+ * still sliding in ("Altre azioni per Lezioni" stands in the calendars' sheet once for each calendar;
+ * Firefox on Android 9 and 10, CI runs 51976516744, 52091081027 and 52122564327). Says so, or null. Only for
+ * one of the same name, and only for the one `seek` marked, the one meant: what a finger reached instead of it
+ * is never the opener, and the focus on it still fails.
+ */
+export function openerPressed(): string | null {
+	const pressed = document.querySelector('[' + TARGET + ']');
+	const opener = document.querySelector('[' + OPENER + ']');
+	const name = (e: Element) => (e.getAttribute('aria-label') || e.textContent!).replace(/\s+/g, ' ').trim();
+	if (!pressed || !opener || pressed === opener || name(pressed) !== name(opener)) return null;
+	opener.removeAttribute(OPENER);
+	pressed.setAttribute(OPENER, '');
+	return `Another ${describe(pressed)} was pressed than the one first found: the focus is to return to the one pressed`;
+}
+
+/**
  * Remembers the control `seek` marked last, just pressed on the way to a layer's opener, with how
  * many layers were open before the press. Later presses at that depth or above replace it: what
  * opened a layer is the last press made beneath it.

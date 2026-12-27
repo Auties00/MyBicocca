@@ -100,6 +100,8 @@ area((c) => {
 				await steady(d, { css: last.css, text: last.text }, last.timeout);
 				opener = await d.call('markOpener', []);
 				await onceFree(() => d.press({ css: last.css, text: last.text }));
+				const other = await d.call('openerPressed', []);
+				if (other) t.diagnostic(other);
 			} else if (last) await runSteps(d, [last]);
 			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
 			if (layer.shows) await runSteps(d, [layer.shows]);
