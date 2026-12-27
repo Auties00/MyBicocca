@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { editors, registryStub, type Env } from './env.ts';
+import { registryStub, type Env } from './env.ts';
 import type { Actor } from './protocol.ts';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
@@ -15,13 +15,14 @@ export function doorOf(url: URL, env: Env): 'admin' | 'api' | 'local' | null {
 	return null;
 }
 
-function person(email: string, env: Env): Actor {
+async function person(email: string | null, env: Env): Promise<Actor | null> {
+	if (!email) return null;
 	const id = email.toLowerCase();
-	return { kind: 'person', id, name: id, role: editors(env).includes(id) ? 'editor' : 'viewer' };
+	return { kind: 'person', id, name: id, role: await registryStub(env).visit(id) };
 }
 
 /** Access already keeps strangers out; checking its signature here covers a mistake in its settings. */
-async function fromAccess(request: Request, env: Env): Promise<Actor | null> {
+async function accessEmail(request: Request, env: Env): Promise<string | null> {
 	const token = request.headers.get('Cf-Access-Jwt-Assertion');
 	const team = env.ACCESS_TEAM_DOMAIN;
 	if (!token || !team || !env.ACCESS_AUD) return null;
@@ -32,7 +33,7 @@ async function fromAccess(request: Request, env: Env): Promise<Actor | null> {
 	}
 	try {
 		const { payload } = await jwtVerify(token, keys, { issuer: team, audience: env.ACCESS_AUD });
-		return typeof payload.email === 'string' && payload.email ? person(payload.email, env) : null;
+		return typeof payload.email === 'string' && payload.email ? payload.email : null;
 	} catch {
 		return null;
 	}
@@ -45,10 +46,16 @@ async function fromToken(request: Request, env: Env): Promise<Actor | null> {
 	return device && { kind: 'device', id: device.id, name: device.name, role: 'editor' };
 }
 
+/** Enough for the web Lab's own files, which are the same for everyone who may come in. */
+export async function isSignedIn(request: Request, url: URL, env: Env): Promise<boolean> {
+	const door = doorOf(url, env);
+	return door === 'local' || (door === 'admin' && (await accessEmail(request, env)) !== null);
+}
+
 export async function actorOf(request: Request, url: URL, env: Env): Promise<Actor | null> {
 	switch (doorOf(url, env)) {
 		case 'admin':
-			return fromAccess(request, env);
+			return person(await accessEmail(request, env), env);
 		case 'api':
 			return fromToken(request, env);
 		case 'local':

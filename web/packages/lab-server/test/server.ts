@@ -41,7 +41,8 @@ export class Server {
 		this.mf = mf;
 	}
 
-	static async start(bindings: Record<string, string> = {}): Promise<Server> {
+	/** Its data is gone once stopped, unless kept in `persistTo`. */
+	static async start(bindings: Record<string, string> = {}, persistTo?: string): Promise<Server> {
 		return new Server(
 			new Miniflare(
 				convertV4MiniflareOptions({
@@ -53,6 +54,7 @@ export class Server {
 						REGISTRY: { className: 'LabRegistry', useSQLite: true }
 					},
 					r2Buckets: ['FILES'],
+					...(persistTo ? { resourcePersistencePath: persistTo } : {}),
 					serviceBindings: { ASSETS: () => new MfResponse('<h1>web Lab</h1>') },
 					bindings: {
 						ADMIN_HOST: 'admin.example.org',

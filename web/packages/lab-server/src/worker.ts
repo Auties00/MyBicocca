@@ -1,6 +1,6 @@
-import { actorOf, doorOf, fromOwnPage } from './auth.ts';
+import { actorOf, doorOf, fromOwnPage, isSignedIn } from './auth.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
-import { buildingStub, buildings, registryStub, type Env } from './env.ts';
+import { buildingStub, buildings, editors, registryStub, type Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
 import {
 	API,
@@ -8,7 +8,8 @@ import {
 	MAX_RECORDING_BYTES,
 	type Actor,
 	type BackupFile,
-	type RecordingInfo
+	type RecordingInfo,
+	type Role
 } from './protocol.ts';
 import { isId, isRecord } from './schema.ts';
 
@@ -35,12 +36,15 @@ export default {
 
 		if (isApi && door !== 'admin' && request.method === 'POST' && path[0] === 'pair')
 			return pair(request, env);
-		if (!isApi && door === 'api') return fail(404, 'nothing here');
+		if (!isApi) {
+			if (door === 'api') return fail(404, 'nothing here');
+			if (!(await isSignedIn(request, url, env))) return fail(401, 'sign in first');
+			return page(await env.ASSETS.fetch(request));
+		}
 
 		const actor = await actorOf(request, url, env);
 		if (!actor) return fail(401, 'sign in first');
 		if (!fromOwnPage(request, url, actor)) return fail(403, 'wrong origin');
-		if (!isApi) return page(await env.ASSETS.fetch(request));
 		if (path.length === 1 || path[0] === 'devices') return account(request, env, path, actor);
 		if (!buildings(env).includes(path[0])) return fail(404, 'no such building');
 		return building(request, url, env, path, actor);
@@ -65,7 +69,7 @@ async function pair(request: Request, env: Env): Promise<Response> {
 	return json(paired);
 }
 
-/** Who is asking, and the paired devices, which only people manage. */
+/** Who is asking, who else comes here, and the paired devices. Only people manage these. */
 async function account(
 	request: Request,
 	env: Env,
@@ -86,10 +90,26 @@ async function account(
 			await Promise.all(buildings(env).map((b) => buildingStub(env, b).disconnect(path[1])));
 			return json({});
 		}
+		case 'GET people':
+			return json(await registry.people());
+		case 'PUT people': {
+			const body = await readJson(request, 4096);
+			if (!isRecord(body) || typeof body.email !== 'string' || !isRole(body.role))
+				return fail(400, 'an email and a role are needed');
+			const email = body.email.toLowerCase();
+			if (email === actor.id) return fail(403, 'another editor has to change your role');
+			if (editors(env).includes(email)) return fail(403, 'always an editor, by LAB_EDITORS');
+			const { role } = body;
+			if (!(await registry.setRole(email, role))) return fail(404, 'no such person');
+			await Promise.all(buildings(env).map((b) => buildingStub(env, b).tellRole(email, role)));
+			return json({});
+		}
 		default:
 			return fail(404, 'nothing here');
 	}
 }
+
+const isRole = (v: unknown): v is Role => v === 'editor' || v === 'viewer';
 
 async function building(
 	request: Request,

@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
-import type { Env } from './env.ts';
-import type { Device, Paired } from './protocol.ts';
+import { editors, type Env } from './env.ts';
+import type { Device, Paired, Person, Role } from './protocol.ts';
 
 const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
@@ -40,6 +40,8 @@ type DeviceRow = {
 	seen_at_ms: number;
 };
 
+type PersonRow = { email: string; role: Role; seen_at_ms: number };
+
 const toDevice = (r: DeviceRow): Device => ({
 	id: r.id,
 	name: r.name,
@@ -48,7 +50,10 @@ const toDevice = (r: DeviceRow): Device => ({
 	seenAtMs: r.seen_at_ms
 });
 
-/** The phones and computers paired with the server. Tokens and codes are kept only as hashes. */
+/**
+ * The people who have signed in and what they may do, and the phones and computers paired with the
+ * server. Tokens and codes are kept only as hashes.
+ */
 export class LabRegistry extends DurableObject<Env> {
 	readonly #sql: SqlStorage;
 
@@ -64,7 +69,50 @@ export class LabRegistry extends DurableObject<Env> {
 				code_hash TEXT PRIMARY KEY, made_by TEXT NOT NULL, ends_at_ms INTEGER NOT NULL
 			);
 			CREATE TABLE IF NOT EXISTS wrong_codes (at_ms INTEGER NOT NULL);
+			CREATE TABLE IF NOT EXISTS people (
+				email TEXT PRIMARY KEY, role TEXT NOT NULL, seen_at_ms INTEGER NOT NULL
+			);
 		`);
+	}
+
+	/** Notes that someone signed in, and tells what they may do. New people may only look. */
+	visit(email: string): Role {
+		const now = Date.now();
+		const known = this.#person(email);
+		if (!known)
+			this.#sql.exec(
+				"INSERT INTO people (email, role, seen_at_ms) VALUES (?, 'viewer', ?)",
+				email,
+				now
+			);
+		else if (now - known.seen_at_ms > SEEN_EVERY_MS)
+			this.#sql.exec('UPDATE people SET seen_at_ms = ? WHERE email = ?', now, email);
+		return editors(this.env).includes(email) ? 'editor' : (known?.role ?? 'viewer');
+	}
+
+	people(): Person[] {
+		const always = editors(this.env);
+		return this.#sql
+			.exec<PersonRow>('SELECT * FROM people ORDER BY email')
+			.toArray()
+			.map(({ email, role, seen_at_ms }) => ({
+				email,
+				role: always.includes(email) ? 'editor' : role,
+				always: always.includes(email),
+				seenAtMs: seen_at_ms
+			}));
+	}
+
+	/** False if they never signed in. A code that a viewer made before stops working. */
+	setRole(email: string, role: Role): boolean {
+		if (!this.#person(email)) return false;
+		this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
+		if (role === 'viewer') this.#sql.exec('DELETE FROM codes WHERE made_by = ?', email);
+		return true;
+	}
+
+	#person(email: string): PersonRow | undefined {
+		return this.#sql.exec<PersonRow>('SELECT * FROM people WHERE email = ?', email).toArray()[0];
 	}
 
 	async createCode(by: string): Promise<{ code: string; endsAtMs: number }> {

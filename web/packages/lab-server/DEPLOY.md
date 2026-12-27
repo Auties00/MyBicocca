@@ -15,7 +15,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
      shows. Copy its Client ID into _App ID_, generate a client secret and copy that too, save, then
      choose _Finish setup_ and authorize it.
    - People are told apart by email, whichever way they log in. _Test_, next to GitHub, shows the
-     address it passes on: that one has to be in the policy below, and in `LAB_EDITORS` for editors.
+     address it passes on: that one has to be in the policy below.
 3. **Who gets in.** Zero Trust → Access controls → Applications → Create new application →
    Self-hosted and private.
    - Public hostname: subdomain `admin`, domain `mybicocca.it`, no path.
@@ -39,11 +39,11 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 5. **Secrets.** Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, each of
    type _Secret_:
 
-   | Name                 | Value                                                                   |
-   | -------------------- | ----------------------------------------------------------------------- |
-   | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end       |
-   | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust         |
-   | `LAB_EDITORS`        | emails of those who may edit, separated by commas; the others only look |
+   | Name                 | Value                                                             |
+   | -------------------- | ----------------------------------------------------------------- |
+   | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end |
+   | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust   |
+   | `LAB_EDITORS`        | your own email: always an editor, who can then choose the others  |
 
 6. **Data.** Open <https://admin.mybicocca.it/lab>, sign in, and on Phones choose _Pair a phone_. Then,
    with labtools:
@@ -59,9 +59,11 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 - **Deploying again** happens by itself when a change reaches `main` (`web-admin.yml`). If it says the API
   token lacks a permission, that token needs _Workers Scripts: Edit_ and _Workers R2 Storage: Edit_ on
   the account, and _Workers Routes: Edit_ on the zone.
-- **Letting someone in** takes the Access policy; letting them edit also takes `LAB_EDITORS`.
-- **Taking someone out:** remove them from the policy, then revoke their session under Zero Trust →
-  Team & Resources → Users.
+- **Letting someone in** takes the Access policy. They can only look, until an editor makes them one on
+  the web Lab's People page, where they show up after their first visit.
+- **Taking someone out:** make them a viewer on People, and remove the phones and computers they paired
+  on Phones, as those don't go through Access. Then remove them from the policy, and revoke their
+  session under Zero Trust → Team & Resources → Users.
 - **A lost phone:** Remove on the Phones page cuts it off at once.
 - **Backups** are written to the bucket every day something changed, under `backups/`. The last 30 days
   can also be brought back by Cloudflare itself (Durable Objects point-in-time recovery).

@@ -16,7 +16,7 @@ export interface Env {
 	ACCESS_TEAM_DOMAIN?: string;
 	/** The Access application's audience tag. */
 	ACCESS_AUD?: string;
-	/** Emails of those who may edit, separated by commas; everyone else Access lets in only looks. */
+	/** Emails of those who are always editors, separated by commas; editors choose the others. */
 	LAB_EDITORS?: string;
 	/** On localhost only: who is signed in, without Access. */
 	LAB_DEV_USER?: string;

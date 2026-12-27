@@ -181,6 +181,15 @@ export interface Actor {
 	role: Role;
 }
 
+/** Someone who has opened the web Lab at least once. */
+export interface Person {
+	email: string;
+	role: Role;
+	/** Named in LAB_EDITORS, so an editor whatever anyone chooses here. */
+	always: boolean;
+	seenAtMs: number;
+}
+
 export interface Device {
 	id: string;
 	name: string;
@@ -190,7 +199,10 @@ export interface Device {
 }
 
 export type LiveMessage =
-	| { type: 'hello'; rev: number; people: string[] }
+	/** `role` is the listener's own, which may have changed while they were away. */
+	| { type: 'hello'; rev: number; people: string[]; role: Role }
+	/** Only to the person whose role an editor just changed. */
+	| { type: 'role'; role: Role }
 	| { type: 'changes'; rev: number; batch: string; by: string; items: AnyItem[]; clashes: Clash[] }
 	/** Too many items to send: ask for a snapshot since the last revision you have. */
 	| { type: 'refresh'; rev: number }

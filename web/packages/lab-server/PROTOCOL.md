@@ -15,8 +15,10 @@ the web Lab, the Lab phones and `labtools`. MyBicocca itself never talks to it.
 | `admin.mybicocca.it`   | people             | Cloudflare Access, whose token the Worker checks again |
 | `lab-api.mybicocca.it` | phones, `labtools` | `Authorization: Bearer <token>`                        |
 
-`LAB_EDITORS` lists the emails that may edit. Anyone else Access lets in is a viewer: they see the
-data and the list of recordings, but change and download nothing.
+Anyone new whom Access lets in is a viewer: they see the data and the list of recordings, but change
+and download nothing. An editor makes others editors, or viewers again, with `PUT /lab/api/people` and
+`{"email", "role"}`; `GET` lists everyone who has signed in. The emails in `LAB_EDITORS` are always
+editors, so there is someone to start with.
 
 An editor makes a code in the web Lab (`POST /lab/api/codes`), valid once and for ten minutes. The
 phone trades it for its token with `POST /lab/api/pair` and `{"code", "name"}`.

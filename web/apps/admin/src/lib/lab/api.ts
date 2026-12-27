@@ -9,8 +9,10 @@ import {
 	type ErrorBody,
 	type Grid,
 	type Kind,
+	type Person,
 	type Reading,
 	type Recording,
+	type Role,
 	type Snapshot
 } from '@mybicocca/lab-server/protocol';
 
@@ -59,6 +61,8 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 export const me = () => get<Me>('me');
 export const devices = () => get<Device[]>('devices');
 export const removeDevice = (id: string) => send('DELETE', `devices/${id}`);
+export const people = () => get<Person[]>('people');
+export const setRole = (email: string, role: Role) => send('PUT', 'people', { email, role });
 export const pairingCode = () => send<{ code: string; endsAtMs: number }>('POST', 'codes');
 
 /** Everything about one building. */

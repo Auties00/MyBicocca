@@ -303,9 +303,12 @@ describe('live updates', () => {
 		await server.as(EDITOR, 'DELETE', `/lab/api/devices/${phone.id}`);
 		phone = await server.pairPhone('Phone A2');
 		const other = await listen();
-		await other
-			.next('hello')
-			.toEqual({ type: 'hello', rev: expect.any(Number), people: ['Phone A2'] });
+		await other.next('hello').toEqual({
+			type: 'hello',
+			rev: expect.any(Number),
+			people: ['Phone A2'],
+			role: 'editor'
+		});
 		await send([checkpoint('after-removal')]);
 		await other.next('changes').toMatchObject({ items: [{ id: 'after-removal' }] });
 		expect(removed.messages.map((m) => m.type)).not.toContain('changes');

@@ -5,6 +5,7 @@ import type {
 	Clash,
 	Grid,
 	Item,
+	LiveMessage,
 	Reading,
 	Recording
 } from '@mybicocca/lab-server/protocol';
@@ -207,8 +208,9 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 			socket.send = () => undefined;
 			socket.close = () => undefined;
 			setTimeout(() => {
-				const data = JSON.stringify({ type: 'hello', rev, people: ['editor@example.org'] });
-				socket.dispatchEvent(new MessageEvent('message', { data }));
+				const people = ['editor@example.org'];
+				const hello: LiveMessage = { type: 'hello', rev, people, role: 'editor' };
+				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
 			});
 			return socket;
 		}

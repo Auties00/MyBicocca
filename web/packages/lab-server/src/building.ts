@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
-import type { Actor, Grid, LiveMessage, RecordingInfo } from './protocol.ts';
+import type { Actor, Grid, LiveMessage, RecordingInfo, Role } from './protocol.ts';
 import { isId, isKind, isRecord, parseBatch, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
@@ -174,7 +174,8 @@ export class LabBuilding extends DurableObject<Env> {
 		this.ctx.acceptWebSocket(server, [actor.id]);
 		server.serializeAttachment(actor.name);
 		const people = this.#people();
-		server.send(JSON.stringify({ type: 'hello', rev: store.rev, people } satisfies LiveMessage));
+		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, role: actor.role };
+		server.send(JSON.stringify(hello));
 		this.#tell({ type: 'people', people });
 		return new Response(null, { status: 101, webSocket: client });
 	}
@@ -187,9 +188,9 @@ export class LabBuilding extends DurableObject<Env> {
 		return [...new Set(names)].sort();
 	}
 
-	#tell(message: LiveMessage): void {
+	#tell(message: LiveMessage, to = this.ctx.getWebSockets()): void {
 		const text = JSON.stringify(message);
-		for (const ws of this.ctx.getWebSockets()) {
+		for (const ws of to) {
 			try {
 				ws.send(text);
 			} catch {
@@ -208,6 +209,11 @@ export class LabBuilding extends DurableObject<Env> {
 	/** Drops a revoked device's connections. */
 	disconnect(actorId: string): void {
 		for (const ws of this.ctx.getWebSockets(actorId)) ws.close(4401, 'access removed');
+	}
+
+	/** Tells someone's open pages what they may do from now on. */
+	tellRole(actorId: string, role: Role): void {
+		this.#tell({ type: 'role', role }, this.ctx.getWebSockets(actorId));
 	}
 
 	async #planBackup(): Promise<void> {

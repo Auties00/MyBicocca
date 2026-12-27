@@ -10,7 +10,8 @@ import {
 	type Item,
 	type Kind,
 	type LiveMessage,
-	type Reading
+	type Reading,
+	type Role
 } from '@mybicocca/lab-server/protocol';
 import { ApiError, type BuildingApi } from './api.ts';
 import { edited, keyOf, replay, reversed, stepOf, type Step } from './edits.ts';
@@ -37,6 +38,8 @@ export class Venue {
 	/** Batches the server hasn't confirmed yet. */
 	waiting = $state(0);
 	people = $state.raw<string[]>([]);
+	/** What the server lets this person do; unknown until connected. */
+	role = $state<Role>();
 	clashes = $state.raw<Clash[]>([]);
 	readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
 	grids = $state.raw<ReadonlyMap<string, Grid>>(new Map());
@@ -291,6 +294,7 @@ export class Venue {
 				this.link = 'live';
 				this.#failures = 0;
 				this.people = message.people;
+				this.role = message.role;
 				if (message.rev > this.#rev) void this.#catchUp().catch(() => this.#socket?.close());
 				void this.#send();
 				return;
@@ -301,6 +305,9 @@ export class Venue {
 				return;
 			case 'refresh':
 				void this.#catchUp().catch(() => this.#socket?.close());
+				return;
+			case 'role':
+				this.role = message.role;
 				return;
 			case 'people':
 				this.people = message.people;

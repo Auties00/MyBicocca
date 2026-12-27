@@ -3,8 +3,9 @@
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import type { Role } from '@mybicocca/lab-server/protocol';
 	import IconX from '~icons/ph/x';
-	import { ApiError, buildingApi, me } from '#lib/lab/api.ts';
+	import { ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
 	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
@@ -22,18 +23,7 @@
 	async function start() {
 		problem = undefined;
 		try {
-			const who = await me();
-			const building = who.buildings[0];
-			const api = buildingApi(building);
-			const venue = new Venue(api);
-			const readonly = who.role !== 'editor';
-			const walkable = new WalkableAreas(venue, api, !readonly);
-			// Everything is new while loading; only what changes after that needs working out again.
-			venue.onchange = (changes) => {
-				if (venue.link !== 'loading') walkable.changed(changes);
-			};
-			lab = { building, me: who, readonly, api, venue, editor: new Editor(), walkable };
-			venue.open();
+			lab = open(await me());
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			problem =
@@ -43,12 +33,44 @@
 		}
 	}
 
+	function open(who: Me): Lab {
+		const building = who.buildings[0];
+		const api = buildingApi(building);
+		const venue = new Venue(api);
+		const readonly = who.role !== 'editor';
+		const walkable = new WalkableAreas(venue, api, !readonly);
+		// Everything is new while loading; only what changes after that needs working out again.
+		venue.onchange = (changes) => {
+			if (venue.link !== 'loading') walkable.changed(changes);
+		};
+		venue.open();
+		return { building, me: who, readonly, api, venue, editor: new Editor(), walkable };
+	}
+
+	function close() {
+		lab?.venue.close();
+		lab?.walkable.close();
+	}
+
 	onMount(() => {
 		void start();
-		return () => {
-			lab?.venue.close();
-			lab?.walkable.close();
-		};
+		return close;
+	});
+
+	/** An editor changed what this person may do. */
+	function reopen(before: Lab, role: Role) {
+		const unsent = before.venue.waiting;
+		close();
+		lab = open({ ...before.me, role });
+		lab.venue.notice =
+			role === 'editor'
+				? 'You can edit now.'
+				: `You can only look now.${unsent > 0 ? ' Your last changes were not saved.' : ''}`;
+	}
+
+	$effect(() => {
+		const role = lab?.venue.role;
+		if (lab && role && role !== lab.me.role) untrack(() => reopen(lab!, role));
 	});
 
 	$effect(() => {
@@ -61,7 +83,8 @@
 	const PAGES = [
 		['/lab', 'Map'],
 		['/lab/recordings', 'Recordings'],
-		['/lab/phones', 'Phones']
+		['/lab/phones', 'Phones'],
+		['/lab/people', 'People']
 	] as const;
 </script>
 
@@ -198,6 +221,25 @@
 
 		header :global(.people) {
 			display: none;
+		}
+	}
+
+	@media (max-width: 480px) {
+		header {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+
+		h1,
+		header > :global(.status) {
+			padding-block-start: 10px;
+		}
+
+		nav {
+			order: 1;
+			flex-basis: 100%;
+			block-size: 40px;
+			margin-inline: -10px;
 		}
 	}
 </style>
