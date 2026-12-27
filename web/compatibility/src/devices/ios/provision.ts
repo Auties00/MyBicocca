@@ -364,8 +364,14 @@ async function createSimulator(target: IosTarget): Promise<string> {
 	return sim.createDevice(name, type.identifier, target.version, { timeout: 60000 });
 }
 
-/** Boots and waits until SpringBoard accepts app launches (before XCTest starts). */
-export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000) {
+/**
+ * Boots and waits until SpringBoard accepts app launches (before XCTest starts): 20 minutes at most at
+ * the first boot, 10 at a restart. The first boot of a runtime just downloaded builds its caches for
+ * minutes: an iPad's on iOS 26.0 was not done after 10 twice, and provisioning's second try deleted the
+ * simulator and began again from nothing (ios-26.0-tablet-1-part2, CI run 51976516744). How long the
+ * boot took is said.
+ */
+export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000) {
 	const s = sim(udid, token);
 	const ios27 = parseVersion(target.version).major >= 27;
 	// iOS 27 on the xcode-27 image: no other simulator left and the machine settled before the boot.
@@ -374,7 +380,9 @@ export async function boot(udid: string, target: IosTarget, token?: Token, settl
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
-	await s.startBootMonitor({ timeout: 10 * 60000, shouldPreboot: true });
+	const started = Date.now();
+	await s.startBootMonitor({ timeout: bootMs, shouldPreboot: true });
+	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
 	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
 	// the first page (loadOff.ts).
 	if (ios27) {
@@ -406,7 +414,7 @@ export async function reboot(udid: string, target: IosTarget, token?: Token) {
 	// A restart has 20 minutes in all (suite/context.ts RESTART_TIMEOUT), the boot itself up to 10 of them:
 	// 3 before the boot (the 1-minute load falls by e a minute at best: from 170 to 6 takes 3.3) and 1 after,
 	// not 5 and 8 as at the first boot.
-	await boot(udid, target, token, 60_000, 3 * 60_000);
+	await boot(udid, target, token, 60_000, 3 * 60_000, 10 * 60_000);
 	await configure(udid, target, token);
 }
 
