@@ -1217,6 +1217,18 @@ for (const browserName of browsers)
 			assert.deepEqual(await ends(), []);
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
 			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'under the window');
+			// Firefox on Android: a window's height told late, less than the part of the page on the screen.
+			await browser.execute(() => {
+				const real = innerHeight;
+				const own = Object.getOwnPropertyDescriptor(window, 'innerHeight')!;
+				Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => real - 38 });
+				Object.assign(window, { ownHeight: () => Object.defineProperty(window, 'innerHeight', own) });
+				document.querySelector<HTMLElement>('.steps')!.style.bottom = '10px';
+			});
+			assert.deepEqual(await ends(), [], 'in the window, whose height is told late');
+			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
+			assert.equal((await ends()).length, 1, 'under the window, whose height is told late');
+			await browser.execute(() => void (window as unknown as { ownHeight(): void }).ownHeight());
 			// The same words in the page itself are past its end.
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.cssText = 'margin-top: 60px'));
 			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'not fixed');

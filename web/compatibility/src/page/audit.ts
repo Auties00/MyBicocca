@@ -540,10 +540,13 @@ function* endOutOfReach(): Generator<string> {
 	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
 	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
 	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
+	// Firefox on Android may tell the window's height from before its bar went, while it draws the page and what is
+	// fixed to the new one (605 of 643, CI run 51976516744): the part of the page on the screen says it.
+	const foot = Math.max(innerHeight, visualViewport ? visualViewport.offsetTop + visualViewport.height : 0);
 	let lowest: Element | undefined;
 	let most = 1;
 	for (const e of texts) {
-		const past = shownEnd(e, main) - (inBar(e) ? innerHeight : end);
+		const past = shownEnd(e, main) - (inBar(e) ? foot : end);
 		if (past > most) [lowest, most] = [e, past];
 	}
 	if (lowest) yield `The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`;

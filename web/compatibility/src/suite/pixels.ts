@@ -21,6 +21,19 @@ export interface Restored {
 	picture?: Buffer;
 }
 
+/**
+ * How wide a picture of what the screen shows may be, in its pixels, for a page `shown` CSS pixels wide at
+ * `ratio` pixels each, and how many of its pixels one CSS pixel is. The browser's own picture may cover
+ * whole CSS pixels: 1442 of the screen's for the 426.67 of a 1440-pixel screen at 3.375 (Android 37's
+ * WebView, CI run 51976516744). Its scale is the page's all the same.
+ */
+export function asWide(picture: Buffer, shown: number, ratio: number): { fits: boolean; scale: number } {
+	const width = picture.readUInt32BE(16);
+	const wide = Math.round(shown * ratio);
+	const whole = Math.ceil(Math.ceil(shown) * ratio);
+	return { fits: width >= wide - 1 && width <= Math.max(wide + 1, whole), scale: width > wide + 1 ? ratio : width / shown };
+}
+
 /** A box in a picture, in its pixels, and how much of each corner is round: what stands behind shows there. */
 export interface Part {
 	left: number;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { movedAside, movedBehind, restored } from './pixels.ts';
+import { asWide, movedAside, movedBehind, restored } from './pixels.ts';
 
 const png = (width: number, height: number, mark = 0) => {
 	const p = new PNG({ width, height });
@@ -12,6 +12,17 @@ const png = (width: number, height: number, mark = 0) => {
 	}
 	return PNG.sync.write(p);
 };
+test('a picture as wide as the page: to a pixel, or in whole CSS pixels, never the other side up', () => {
+	const of = (width: number, shown = 1280 / 3, ratio = 3.375) => asWide(png(width, 1), shown, ratio);
+	for (const width of [1439, 1440, 1441, 1442]) assert.equal(of(width).fits, true, String(width));
+	for (const width of [1438, 1443, 1448, 2560]) assert.equal(of(width).fits, false, String(width));
+	assert.equal(of(1442).scale, 3.375);
+	assert.equal(of(1440).scale, 3.375);
+	// An iPhone's page is whole: nothing but its own width, to a pixel.
+	assert.equal(of(1171, 390, 3).fits, true);
+	assert.equal(of(1172, 390, 3).fits, false);
+});
+
 describe('restored after turning (pixelmatch)', () => {
 	test('the same page is restored, a changed one is not, another size is not', () => {
 		assert.equal(restored(png(50, 50), png(50, 50)).same, true);

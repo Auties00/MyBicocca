@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { movedAside, movedBehind, restored, type Part } from '../pixels.ts';
+import { asWide, movedAside, movedBehind, restored, type Part } from '../pixels.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
@@ -38,6 +38,10 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
  * 320 CSS pixels the app lays a 320-pixel page out at a smaller scale (app.html), so `innerWidth` times
  * the pixel ratio missed the picture by 2 to 4 pixels, or by the page's scale, on 35 phones of CI run
  * 51320866412.
+ *
+ * Two pictures in a row must be alike: Firefox on Android 10 had drawn only the upper left of the screen
+ * after its zoom on the field, before any turn (CI run 51976516744). Five looks at most: a page that stays
+ * so is compared as it is.
  */
 async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 	let last: string | undefined;
@@ -56,21 +60,30 @@ async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 	const viewport = await d.call('viewport', []);
 	const { visual, devicePixelRatio } = viewport;
 	const wide = Math.round(visual.width * visual.scale * devicePixelRatio);
-	const picture = await until(
-		() => d.screenshot('viewport'),
-		(png) => Math.abs(png.readUInt32BE(16) - wide) <= 1,
-		`a picture as wide as the page (${wide} pixels)`,
-		20_000,
-		300
-	);
+	const look = () =>
+		until(
+			() => d.screenshot('viewport'),
+			(png) => asWide(png, visual.width * visual.scale, devicePixelRatio).fits,
+			`a picture as wide as the page (${wide} pixels)`,
+			20_000,
+			300
+		);
+	let picture = await look();
+	for (let looks = 1; looks < 5; looks++) {
+		await delay(300);
+		const next = await look();
+		const same = restored(picture, next).same;
+		picture = next;
+		if (same) break;
+	}
 	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
 	const { rect } = await d.call('inspect', [PIN.dialog]);
 	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
 }
 
 /** The open dialog in a picture of what the screen shows, by its edges in the page. */
-function dialogIn(picture: Buffer, [left, top, right, bottom]: number[], { visual }: Viewport): Part {
-	const scale = picture.readUInt32BE(16) / visual.width;
+function dialogIn(picture: Buffer, [left, top, right, bottom]: number[], { visual, devicePixelRatio }: Viewport): Part {
+	const scale = asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale;
 	const at = (n: number) => Math.round(n * scale);
 	return {
 		left: at(left - visual.offsetLeft),
@@ -172,8 +185,8 @@ area(() => {
 		// Firefox may show another part of a page it enlarged after the turns. The dialog follows it, the
 		// page behind stands elsewhere on the screen: the dialog alone is compared then, and its edges, drawn
 		// again at another fraction of a pixel, as on iOS 15 (0.35% of it, 0.001% so: CI run 51961277280).
-		const [was, is] = [seenBefore, seenAfter].map(({ visual }) =>
-			[visual.offsetLeft, visual.offsetTop].map((n) => (n * before.readUInt32BE(16)) / visual.width)
+		const [was, is] = [seenBefore, seenAfter].map(({ visual, devicePixelRatio }) =>
+			[visual.offsetLeft, visual.offsetTop].map((n) => n * asWide(before, visual.width * visual.scale, devicePixelRatio).scale * visual.scale)
 		);
 		const apart = Math.max(...was.map((n, i) => Math.abs(n - is[i])));
 		// Less than a pixel of the screen: the page behind stands where it stood, and counts.
