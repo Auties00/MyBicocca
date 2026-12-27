@@ -93,6 +93,8 @@ addEventListener('click', function (e) { if (e.isTrusted) window.trusted = (wind
 addEventListener('keydown', function (e) { window.keys = (window.keys || []).concat(e.key); }, true);
 </script>`,
 	'/next': `<!doctype html><title>Next</title>${CI}`,
+	// Its first script comes late, as behind another page's requests: until then it has no __ci.
+	'/late': `<!doctype html><title>Late</title><script src="/late.js"></script>${CI}`,
 	// A field in a same-origin frame, as a mirrored sign-in page has it.
 	'/framed': `<!doctype html><title>Framed</title>${CI}<iframe srcdoc="<!doctype html><input name=user autocomplete=off>"></iframe>`,
 	// Leaves for /next on its own two seconds after loading: the browser's refresh, not a script's timer.
@@ -124,6 +126,10 @@ export async function serve(): Promise<TestSite> {
 		if (path === '/sw.js') {
 			response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
 			return void response.end(WORKER);
+		}
+		if (path === '/late.js') {
+			response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' });
+			return void setTimeout(() => response.end(), 700);
 		}
 		const page =
 			path === '/sw-page'

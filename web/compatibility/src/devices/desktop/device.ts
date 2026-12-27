@@ -77,7 +77,7 @@ import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { madeUpCamera } from '../../config/camera.ts';
-import { BrowserWindows, tabAtStart, TabStrips, untilInteractive, type StartWindow } from './windows.ts';
+import { BrowserWindows, tabAtStart, TabStrips, untilInteractive, untilOpened, type StartWindow } from './windows.ts';
 
 export type DesktopTarget =
 	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
@@ -878,7 +878,9 @@ class Desktop implements DesktopDevice {
 	async navigate(url: string) {
 		this.#calls.navigated();
 		await this.snapshotWindows();
-		await (await this.on()).navigateTo(url);
+		const s = await this.on();
+		await s.navigateTo(url);
+		if (this.engine === 'chromium') await untilOpened(s, url);
 	}
 
 	/**

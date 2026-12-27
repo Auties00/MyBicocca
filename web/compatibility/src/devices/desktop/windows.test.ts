@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BrowserWindows, tabAtStart, TabStrips } from './windows.ts';
+import { BrowserWindows, tabAtStart, TabStrips, untilOpened } from './windows.ts';
 
 const page = (id: string, url: string, type = 'page') => ({ id, type, url });
 
@@ -135,4 +135,43 @@ test('the windows closed as others are never the browser’s last tab', async ()
 	await kept.windows.closeOthers(true);
 	assert.deepEqual(kept.closed, ['popup']);
 	assert.deepEqual(kept.windows.closedAtStart, ['window "popup" (https://ci.test/popup), open at start']);
+});
+
+/** A driver whose readings of the document are these, in turn; how many were taken. */
+function reads(...answers: (string | Error)[]) {
+	let taken = 0;
+	const session = {
+		executeScript: async () => {
+			const answer = answers[Math.min(taken++, answers.length - 1)];
+			if (answer instanceof Error) throw answer;
+			return [answer, 'http://ci.test/'];
+		}
+	} as unknown as WebdriverIO.Browser;
+	return { session, taken: () => taken };
+}
+
+test('a page is open once its document is interactive, whatever the driver said', async () => {
+	const early = reads('loading', Error('execution contexts cleared'), 'loading', 'interactive');
+	await untilOpened(early.session, 'http://ci.test/');
+	assert.equal(early.taken(), 4);
+});
+
+test('a page with a dialog open is not waited for: the next call names the dialog', async () => {
+	const dialog = reads(Error('unexpected alert open: {Alert text : Ciao}'));
+	await untilOpened(dialog.session, 'http://ci.test/');
+	assert.equal(dialog.taken(), 1);
+});
+
+test('a page that never becomes interactive is named, and a browser that is gone ends the wait', async () => {
+	await assert.rejects(
+		untilOpened(reads('loading').session, 'http://ci.test/x', 120),
+		/ci\.test\/x did not become interactive in 120 ms$/
+	);
+	const refusing = reads(Error('javascript error: refused\nand its stack'));
+	await assert.rejects(
+		untilOpened(refusing.session, 'http://ci.test/', 120),
+		/in 120 ms \(last error: .*javascript error: refused\)$/
+	);
+	const gone = reads(Error('invalid session id'), 'complete');
+	await assert.rejects(untilOpened(gone.session, 'http://ci.test/'), /invalid session id/);
 });

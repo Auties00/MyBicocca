@@ -7,6 +7,7 @@ import { after, before, describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { DeviceDied, Unsupported, type CallOptions, type Device } from '../device.ts';
+import type { CdpTarget } from './cdp.ts';
 import { launch, policyCheck, type DesktopDevice, type DesktopTarget } from './device.ts';
 import { typeIntoMarked, type InputWindow } from './input.ts';
 import { serve, type TestSite } from './fixtures/site.ts';
@@ -289,6 +290,27 @@ for (const browser of ['msedge', 'firefox'] as const)
 						childDrivers().filter((pid) => !before.has(pid)),
 						[]
 					);
+				});
+
+				it('opens a page only once its scripts can run, also when the driver answers before', async () => {
+					// The suite's own `Page.navigate` answers at the page's change, as chromedriver now and
+					// then does; sent through the driver, it would wait for the page after it.
+					const own = device as unknown as {
+						live(): WebdriverIO.Browser;
+						devtools(): Promise<CdpTarget>;
+					};
+					const [s, target] = [own.live(), await own.devtools()];
+					const before = Object.getOwnPropertyDescriptor(s, 'navigateTo');
+					const early = async (url: string) =>
+						void (await target.send('Page.navigate', { url }, 10_000));
+					Object.defineProperty(s, 'navigateTo', { configurable: true, value: early });
+					try {
+						await device.open(site.url('/late'));
+						assert.equal(await device.call('url', []), site.url('/late'));
+					} finally {
+						if (before) Object.defineProperty(s, 'navigateTo', before);
+						else delete (s as { navigateTo?: unknown }).navigateTo;
+					}
 				});
 
 				it('slows the CPU', async () => {

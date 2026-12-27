@@ -326,3 +326,30 @@ export async function untilInteractive(on: () => Promise<Session>, ms = 30_000) 
 		await delay(100);
 	}
 }
+
+/**
+ * Waits until the document the driver has just opened is interactive. chromedriver promises that
+ * (`eager`), but when the page's change reaches it together with the answer to its own
+ * `Page.navigate` it returns at once, the document still loading (Chrome 141, CI run 52091081027: a
+ * page whose first script waited behind the last page's requests had no `window.__ci` yet). An open
+ * dialog ends the wait: the next call names it.
+ */
+export async function untilOpened(s: Session, url: string, ms = 60_000) {
+	const until = Date.now() + ms;
+	let last: unknown;
+	for (;;) {
+		checkpoint();
+		const [state] = (await s.executeScript(PLACE, []).catch((error: unknown) => {
+			if (isDead(error)) throw error;
+			last = error;
+			return [/unexpected alert open/i.test(String(error)) ? 'dialog' : 'loading'];
+		})) as string[];
+		if (state !== 'loading') return;
+		if (Date.now() > until)
+			throw Error(
+				`The page opened at ${url} did not become interactive in ${ms} ms${last ? ` (last error: ${firstLine(last)})` : ''}`,
+				{ cause: last }
+			);
+		await delay(50);
+	}
+}
