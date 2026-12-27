@@ -601,7 +601,9 @@
 			     height. Known by the engine (`-webkit-touch-callout` is compiled for iOS alone), as an iPad
 			     asks for desktop sites as a Mac, and a Mac's 13 px body follows no setting;
 			   - a screen under 320 (fitScreen, below): what fitting the page takes from its text is given
-			     back to it, whether large text or a small screen made it narrow.
+			     back to it, whether large text or a small screen made it narrow. Only from 5% on, where
+			     the layout follows too (`text`, below): a screen of 312 gave its 2.5% back, and words that
+			     just fit a page of 320 ("Programmazione") broke in two.
 			   At most twice the size (320 pixels hold no more), on iOS never under 14 px, in whole pixels,
 			   as WebKit's own `text-scale` rounds. Where neither applies the size is the browser's.
 			   Text can also be enlarged by the browser itself (Chrome on Android, a larger default or
@@ -693,7 +695,7 @@
 					var root = document.documentElement;
 					var scale = 1;
 					if (ios) scale = Math.min(32, Math.max(14, Math.round((systemBody() / 17) * 16))) / 16;
-					else if (fitted > 1) {
+					else if (fitted >= 1.05) {
 						// Over the size the browser itself starts from, which may be scaled already (Chrome).
 						root.style.fontSize = '';
 						var own = parseFloat(getComputedStyle(root).fontSize) / 16 || 1;

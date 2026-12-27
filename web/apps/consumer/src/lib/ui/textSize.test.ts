@@ -478,6 +478,19 @@ describe('a page fitted to a screen under 320 pixels', () => {
 		expect(page.marks).toEqual(['data-large-text']);
 	});
 
+	it('leaves the text of a screen a little under 320 as the page of 320 has it', () => {
+		for (const [width, back] of [
+			[312, ''],
+			[305, ''],
+			[300, `${(320 / 300) * 100}%`]
+		] as const) {
+			const page = open({ userAgent: FIREFOX_ANDROID, screen: [width, 480] });
+			expect(page.viewport.content).toContain('width=320, ');
+			expect(page.root).toBe(back);
+			expect(page.marks).toEqual(back ? ['data-large-text'] : []);
+		}
+	});
+
 	it('does the same on its side, and stops once unfolded', () => {
 		const page = open({ userAgent: FIREFOX_ANDROID, screen: [180, 400] });
 		const upright = page.root;
