@@ -30,18 +30,21 @@ interface ModalOptions {
 }
 
 /**
- * The control a dialog returns the focus to: the one that opened it (see openerFor), or, when that
- * is inside a popover the dialog closes as it opens (a menu whose item opened it), the control that
- * opened the popover, for the item will be gone.
+ * `control`, or, when it is inside a popover that `dialog` closes as it opens (a menu's item), the
+ * control that opened the popover, for the item will be gone.
  */
-function openerOf(dialog: HTMLDialogElement): HTMLElement | null {
-	const control = openerFor(dialog);
-	if (!control) return null;
+export function outsideMenus(control: HTMLElement, dialog: HTMLDialogElement): HTMLElement {
 	const popover = control.closest<HTMLElement>('[popover]');
 	if (!popover?.id || popover.contains(dialog)) return control;
 	return (
 		document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(popover.id)}"]`) ?? control
 	);
+}
+
+/** The control a dialog returns the focus to: the one that opened it (see openerFor), menus aside. */
+function openerOf(dialog: HTMLDialogElement): HTMLElement | null {
+	const control = openerFor(dialog);
+	return control && outsideMenus(control, dialog);
 }
 
 /**

@@ -7,6 +7,7 @@
 		neverOpen,
 		onceClosed
 	} from '../../lock/behindLock.svelte.ts';
+	import { outsideMenus } from '#lib/ui/modal.svelte.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
@@ -71,8 +72,12 @@
 			return;
 		}
 		letGo();
-		const target = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
-		if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+		const had = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
+		if (dialog && had instanceof HTMLElement) {
+			/* In a menu that closed as the lock came: its button. */
+			const target = had.getClientRects().length > 0 ? had : outsideMenus(had, dialog);
+			target.focus({ preventScroll: true });
+		}
 		returnTo = null;
 	}
 </script>
