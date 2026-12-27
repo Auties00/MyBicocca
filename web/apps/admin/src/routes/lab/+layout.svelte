@@ -261,6 +261,7 @@
 	@media (max-width: 640px) {
 		header {
 			flex-wrap: wrap;
+			column-gap: 8px;
 			padding: 4px 8px 6px 16px;
 		}
 
