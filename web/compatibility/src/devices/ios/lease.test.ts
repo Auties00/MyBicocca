@@ -138,7 +138,7 @@ test('page-side proofs: the desktop site is a Mac, Page Zoom narrows the viewpor
 	assert.equal(zoomed(1170, (390 * 100) / 50 + 300), false);
 });
 
-test('a word typed is waited for until the page has it all; one with letters lost, doubled or out of place fails at once', { timeout: 30_000 }, async () => {
+test('a word typed is waited for until the page has it all; one with letters lost, doubled or out of place fails at once', { timeout: 60_000 }, async () => {
 	const { core, device } = setup();
 	let held = ['O', 'Orario'];
 	Object.assign(core.browser, {
@@ -152,6 +152,10 @@ test('a word typed is waited for until the page has it all; one with letters los
 	Object.assign(device, { press: async () => {}, keysUp: async () => {} });
 	await device.fill({ css: 'input' }, 'Orario');
 	assert.match(device.actionNotes!().join(), /late word: input held "O" at first, all of "Orario" \d+ ms after/);
+	const slow = Date.now();
+	Object.assign(core.browser, { execute: async () => (Date.now() - slow < 6000 ? 'O' : 'Orario') });
+	await device.fill({ css: 'input' }, 'Orario');
+	Object.assign(core.browser, { execute: async () => (held.length > 1 ? held.shift() : held[0]) });
 	for (const wrong of ['Orao', 'Orrario', 'Oraroi', 'Orarioo']) {
 		held = [wrong, 'Orario'];
 		await assert.rejects(device.fill({ css: 'input' }, 'Orario'), new RegExp(`input holds "${wrong}" after typing "Orario"`));
