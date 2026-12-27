@@ -520,6 +520,7 @@
 	{#if showQuestions}
 		<AttemptDock
 			{position}
+			{last}
 			onnavigator={() => (navigatorOpen = true)}
 			saveState={attempt.saveState}
 			{retrying}
