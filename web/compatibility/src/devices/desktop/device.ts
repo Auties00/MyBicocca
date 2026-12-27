@@ -303,8 +303,10 @@ class Desktop implements DesktopDevice {
 		}
 	}
 
+	/** The window's usual size, in Safari with the room of its scroll bar. */
 	get usual() {
-		return this.options.window ?? WINDOW;
+		const { width, height } = this.options.window ?? WINDOW;
+		return { width: width + this.#settings.bar, height };
 	}
 
 	get scale() {
@@ -526,8 +528,10 @@ class Desktop implements DesktopDevice {
 			this.#bars = barsOf(await s.getWindowRect(), await metrics(s));
 		}
 		this.#startNotes = [];
-		if (this.engine === 'safari') await this.#settings.measureMin(s, this.usual);
-		else if (!this.#app) await this.checkScreen();
+		if (this.engine === 'safari') {
+			await this.#settings.measureMin(s);
+			await s.setWindowRect(0, 0, this.usual.width, this.usual.height);
+		} else if (!this.#app) await this.checkScreen();
 		if (!this.options.headless && !this.#app && isHostedWindows()) {
 			this.#notShown = undefined;
 			const late = await this.#proveOnScreen(s).catch((error: unknown) => {

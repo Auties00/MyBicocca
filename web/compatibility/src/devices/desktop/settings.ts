@@ -8,7 +8,7 @@ import { usesBidi, type Engine } from './capabilities.ts';
 import { barsOf, frameOf, sizeText, windowFor, type Bars } from './display.ts';
 import { isUnsupported } from './errors.ts';
 import { effectiveFontSize, fixedFontSize } from './prefs.ts';
-import { FIREFOX_FRAME, metrics } from './scripts.ts';
+import { FIREFOX_FRAME, metrics, scrollBar } from './scripts.ts';
 
 type Session = WebdriverIO.Browser;
 
@@ -170,6 +170,13 @@ export class BrowserSettings {
 	baseRatio: number;
 	/** Safari's real windows: the smallest inner size the system lets a window have. */
 	min = { width: 1, height: 1 };
+	/**
+	 * The room of a scroll bar that takes any, in Safari, whose media queries leave it out (bugs.webkit.org
+	 * 52653): its windows are that much wider, so that they count the width asked for. A page without the bar
+	 * counts those few pixels too: of the sizes asked for, only 1366 has a step of the app that near above it
+	 * (1376, the services). 0 in every other browser.
+	 */
+	bar = 0;
 	/**
 	 * The screen less the taskbar (or Dock and menu bar), in the windows' CSS pixels, measured at the
 	 * start of a browser whose window is on a screen; undefined: no window to grow (headless, an
@@ -361,11 +368,12 @@ export class BrowserSettings {
 			const min = this.min;
 			if (viewport.width < min.width || viewport.height < min.height)
 				throw new Unsupported(`Safari's window cannot get smaller than ${min.width}×${min.height}`);
+			const wide = viewport.width + this.bar;
 			// The window holds the browser's own bars as well: grown by what they take.
-			await s.setWindowRect(null, null, viewport.width, viewport.height);
+			await s.setWindowRect(null, null, wide, viewport.height);
 			const { width, height } = await metrics(s);
-			if (width !== viewport.width || height !== viewport.height)
-				await s.setWindowRect(null, null, viewport.width * 2 - width, viewport.height * 2 - height);
+			if (width !== wide || height !== viewport.height)
+				await s.setWindowRect(null, null, wide * 2 - width, viewport.height * 2 - height);
 			w.viewport = viewport;
 			return;
 		}
@@ -570,12 +578,12 @@ export class BrowserSettings {
 		}
 	}
 
-	/** Safari's real windows: measures the smallest, and the screen's pixel ratio. */
-	async measureMin(s: Session, usual: { width: number; height: number }) {
+	/** Safari's real windows: measures the smallest, the screen's pixel ratio, and a scroll bar's room. */
+	async measureMin(s: Session) {
 		await s.setWindowRect(null, null, 1, 1).catch(() => {});
 		const { width, height, ratio } = await metrics(s);
 		this.min = { width, height };
 		this.baseRatio = ratio;
-		await s.setWindowRect(0, 0, usual.width, usual.height);
+		this.bar = await scrollBar(s);
 	}
 }

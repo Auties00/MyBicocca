@@ -388,3 +388,27 @@ describe('forced colours not applied', () => {
 		}
 	});
 });
+
+describe("Safari's window", () => {
+	/** The page's size in a window asked for at 1280×800, where a scroll bar takes `bar`. */
+	const pageAt = async (bar: number) => {
+		let rect = { width: 1000, height: 700 };
+		const session = {
+			setWindowRect: async (_x: number | null, _y: number | null, width: number, height: number) => void (rect = { width, height }),
+			// The browser's own bar takes 52 px of the height.
+			executeScript: async (script: string) => (script.includes('scroll') ? bar : [rect.width, rect.height - 52, 1, 1920, 1080, 1920, 1040, 0, 0])
+		} as unknown as WebdriverIO.Browser;
+		const window = { engine: 'safari', on: async () => session, viewport: undefined };
+		const settings = new BrowserSettings('safari', undefined, undefined, 1);
+		await settings.measureMin(session);
+		assert.equal(settings.bar, bar);
+		await settings.resize(window as unknown as Parameters<BrowserSettings['resize']>[0], { width: 1280, height: 800 });
+		assert.deepEqual(window.viewport, { width: 1280, height: 800 }, 'the size it goes by');
+		return [rect.width, rect.height - 52];
+	};
+
+	it('is wider by a scroll bar that takes room, which its media queries leave out', async () => {
+		assert.deepEqual(await pageAt(0), [1280, 800]);
+		assert.deepEqual(await pageAt(17), [1297, 800]);
+	});
+});

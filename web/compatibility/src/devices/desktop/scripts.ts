@@ -8,6 +8,7 @@
 //   RELOAD, DOCUMENT  a reload through the page, and the document that follows it
 //   PLACE        a new tab's document, waited for until interactive
 //   METRICS      the window's sizes, pixel ratio and screen (scaling checks, Safari's windows)
+//   SCROLL_BAR   the room a scroll bar takes (Safari's windows)
 //   FIREFOX_FRAME  Firefox before 128 sizes its page's frame in its chrome context
 
 /**
@@ -26,6 +27,14 @@ export const ORIGIN = `return ${DOC}`;
  */
 const METRICS =
 	'return [innerWidth, innerHeight, devicePixelRatio, screen.width, screen.height, screen.availWidth, screen.availHeight, screen.availLeft || 0, screen.availTop || 0]';
+
+/** The width of a scroll bar on this machine: 0 where it is drawn over the page. */
+const SCROLL_BAR = `var box = document.createElement('div');
+box.style.cssText = 'all: initial; position: fixed; width: 100px; height: 100px; overflow: scroll; visibility: hidden';
+document.documentElement.appendChild(box);
+var bar = box.offsetWidth - box.clientWidth;
+box.remove();
+return bar`;
 
 /**
  * The call itself, after `name`, `args` and `timeout` are declared: `work` settles with
@@ -176,6 +185,8 @@ export function keyCode(key: string): string {
 	if (code === undefined) throw Error(`No such key: ${key}`);
 	return code;
 }
+
+export const scrollBar = (s: WebdriverIO.Browser): Promise<number> => s.executeScript(SCROLL_BAR, []);
 
 /** What METRICS reads, by name. */
 export async function metrics(session: WebdriverIO.Browser) {
