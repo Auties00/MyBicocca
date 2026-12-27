@@ -70,8 +70,16 @@ export async function walkDialog(walker: Walker, start: Focus, linksPassed = fal
 	// Out of order: a press that went on to another stop than the next one (round at the ends). Named once
 	// for each key, and only if that next stop was reached after all: one Tab never reaches is named so.
 	const misorder: { message: string; expected: number; visited: Set<number> }[] = [];
+	// A stop that came or went under way (a text that scrolls while a keyboard takes the room) moves the others'
+	// numbers: said beside what fails, never a failure of its own.
+	const changes = new Set<string>();
+	const compare = (focus: Focus) => {
+		for (const name of focus.names) if (!start.names.includes(name)) changes.add(`${name} came`);
+		for (const name of start.names) if (!focus.names.includes(name)) changes.add(`${name} went`);
+	};
 	const finish = (inside: boolean) => {
 		for (const one of misorder) if (one.visited.has(one.expected)) problems.push(one.message);
+		if (problems.length && changes.size) problems.push(`The dialog's stops changed during the walk: ${[...changes].join(', ')}`);
 		if (ringless.size) problems.push(`No focus ring on: ${[...ringless].map((at) => nameOf(start, at)).join(', ')}`);
 		return { problems, inside, passed: passed() };
 	};
@@ -109,6 +117,7 @@ export async function walkDialog(walker: Walker, start: Focus, linksPassed = fal
 			}
 			await walker.key(key);
 			const next = await walker.focus();
+			if (next.inside) compare(next);
 			if (!next.inside) {
 				const out =
 					next.active !== null && next.pageFocused

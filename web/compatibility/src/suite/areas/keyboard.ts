@@ -149,6 +149,11 @@ area((c) => {
 				await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
 				if (layer.shows) await runSteps(d, [layer.shows]);
 				if (layer.fill) await runSteps(d, [layer.fill]);
+				// A field's keyboard may still be on its way out as the dialog opens. In the little room until then
+				// the dialog's text scrolls, and is a stop of its own (the app's scrollStop): counted at the start and
+				// gone after, or the other way round, the walk never came out even (Firefox on Android 12, a post's
+				// draft discarded, CI run 51976516744; in the presses on record, the last rounds, every button had its turn).
+				if (d.keyboard) await settled(d);
 				return focusSettled(d);
 			};
 			const start = await openAgain();

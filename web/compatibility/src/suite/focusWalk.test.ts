@@ -142,6 +142,21 @@ test('the focus resting on something that is no stop (an end stop of a trap) fai
 	assert.equal(walked.inside, true);
 });
 
+test('a stop that comes and goes under way is named beside what fails, and is no failure alone', async () => {
+	const text = 'div.body "La bozza"';
+	const walk = async (during: number) => {
+		const { walker, start } = dialog(round);
+		let presses = 0;
+		const with4 = (f: Focus): Focus => ({ ...f, names: [f.names[0]!, text, ...f.names.slice(1)], stops: 4, stop: f.stop ? f.stop + 1 : f.stop });
+		return walkDialog({ key: (k) => (presses++, walker.key(k)), focus: async () => (presses === during ? with4(await walker.focus()) : walker.focus()) }, start);
+	};
+	const failed = (await walk(2)).problems;
+	assert.equal(failed.length, 2);
+	assert.match(failed[0]!, /^Tab went from button "Annulla" to stop 4, not to button "Avanti"$/);
+	assert.equal(failed[1], `The dialog's stops changed during the walk: ${text} came`);
+	assert.deepEqual((await walk(3)).problems, []);
+});
+
 // Vivaldi's Tab, which passes over links by its own default. Two of the dialog's four stops are links; `links` are the stops passed over.
 const pass = (links: number[], start: Place) => {
 	NAMES = ['button "Chiudi"', 'link "Dispensa"', 'button "Salva"', 'link "Aiuto"'];
