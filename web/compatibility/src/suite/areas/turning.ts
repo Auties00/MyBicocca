@@ -103,6 +103,7 @@ async function keyboardGone(d: Device) {
 async function answerFullScreenHint(t: { diagnostic(message: string): void }, d: Device, when: string): Promise<void> {
 	const hint = await d.fullScreenHint?.();
 	if (hint) t.diagnostic(`${when}: Android's full-screen hint answered as a person does: ${hint}`);
+	else if (d.info.platform === 'android') t.diagnostic(`${when}: no full-screen hint of Android's: it is confirmed ahead in the emulator's setup`);
 }
 
 /**

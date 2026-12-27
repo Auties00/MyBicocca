@@ -53,7 +53,14 @@ const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'global',
 	['global', 'window_animation_scale', '0'],
 	['global', 'transition_animation_scale', '0'],
 	['system', 'accelerometer_rotation', '0'],
-	['global', 'auto_time_zone', '0']
+	['global', 'auto_time_zone', '0'],
+	// Android's one-time hint over the first full-screen video ("Visualizzazione a schermo intero"), confirmed
+	// ahead on every target alike: on Android 9 it stood over a video as the phone turned, System UI crashed in
+	// the rotation (ForcedSeamlessRotator), and Firefox was out of full screen after the turn; whether the hint,
+	// the crash or neither did it is not known (android-28-phone-firefox-1, first wave). No run shows the hint
+	// since, as a person's first full-screen video does. The turn scenarios say so in the report (turning.ts
+	// `answerFullScreenHint`).
+	['secure', 'immersive_mode_confirmations', 'confirmed']
 ];
 
 /** Tablets and foldables can show apps in free windows; set before any window opens. */
