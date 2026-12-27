@@ -7,7 +7,7 @@
 	import type { HTMLButtonAttributes, SvelteHTMLElements } from 'svelte/elements';
 	import IconPlus from '~icons/ph/plus';
 	import Self from './Button.svelte';
-	import { tooltip, type Tip } from './tooltip.svelte.ts';
+	import { keysOf, tooltip, type Tip } from './tooltip.svelte.ts';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'class'> {
 		/** primary = the one main action of a view; quiet = in toolbars and rows. */
@@ -42,10 +42,10 @@
 	/** The names that `aria-keyshortcuts` knows. */
 	const NAMES: Record<string, string> = { Ctrl: 'Control', Esc: 'Escape', Del: 'Delete', '−': '-' };
 	const spoken = $derived(
-		keys
-			?.split(/(?<=.)\+/)
-			.map((k) => (k === '+' ? 'Plus' : (NAMES[k] ?? k)))
-			.join('+')
+		keys &&
+			keysOf(keys)
+				.map((k) => (k === '+' ? 'Plus' : (NAMES[k] ?? k)))
+				.join('+')
 	);
 </script>
 

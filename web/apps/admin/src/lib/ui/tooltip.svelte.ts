@@ -8,6 +8,9 @@ export interface Tip {
 	side?: 'top' | 'right' | 'bottom';
 }
 
+/** The keys of "Ctrl+Shift+Z" one by one; "+" can be a key too. */
+export const keysOf = (shortcut: string): string[] => shortcut.split(/(?<=.)\+/);
+
 /** The one tooltip that can be open. `Tooltip.svelte`, once a page, draws it. */
 class Shown {
 	of = $state.raw<{ on: HTMLElement; tip: () => Tip | undefined } | null>(null);
