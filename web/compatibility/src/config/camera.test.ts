@@ -11,13 +11,14 @@ const engineOf = (t: (typeof targets)[number]) =>
 	t.kind === 'ios' || t.browser === 'safari' ? 'webkit' : t.browser === 'firefox' || (t.kind === 'android' && t.browser === 'customtabs' && t.host === 'firefox') ? 'gecko' : 'chromium';
 
 test('each engine the suite can give a camera runs targets with one and targets without', () => {
-	for (const engine of ['chromium', 'gecko'] as const) {
+	for (const engine of ['chromium', 'gecko', 'webkit'] as const) {
 		const of = targets.filter((t) => engineOf(t) === engine);
 		assert.ok(of.some(madeUpCamera), `${engine}: no target with a camera, so the scanner's path is never seen`);
 		assert.ok(of.some((t) => !madeUpCamera(t)), `${engine}: no target without one, so the code's field at once is never seen`);
 	}
-	// WebKit has none of the suite's to give: the simulator's own decides (iOS 17.5 lists one, 26.5 none).
-	assert.ok(targets.filter((t) => engineOf(t) === 'webkit').every((t) => !madeUpCamera(t)));
+	// Safari on a Mac brings WebKit's mock devices; on iOS the simulator decides (17.5 lists one, 26.5 none).
+	assert.ok(targets.filter((t) => t.kind === 'desktop' && t.browser === 'safari').every(madeUpCamera));
+	assert.ok(targets.filter((t) => t.kind === 'ios').every((t) => !madeUpCamera(t)));
 });
 
 test('the camera follows the rule: Windows and macOS desktops, and Android phones in Chrome and Firefox', () => {
@@ -27,7 +28,7 @@ test('the camera follows the rule: Windows and macOS desktops, and Android phone
 				? false
 				: t.kind === 'android'
 					? t.family !== 'tablet' && ['chrome', 'firefox'].includes(t.browser)
-					: t.browser !== 'safari' && RUNNERS[t.runner] !== 'linux';
+					: RUNNERS[t.runner] !== 'linux';
 		assert.equal(madeUpCamera(t), want, t.id);
 	}
 	assert.ok(madeUpCamera(targets.find((t) => t.id === 'windows-2025-chrome')!));

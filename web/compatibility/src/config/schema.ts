@@ -78,6 +78,11 @@ export const Layer = z.object({
 	fill: Step.optional(),
 	/** What the browser must offer for the layer to open at all. */
 	needs: z.enum(['video', 'camera']).optional(),
+	/**
+	 * Opens with or without a camera, and on the scanner where there is one (the dispenser's dialog):
+	 * the camera must be the one config/camera.ts gives before it opens, never the machine's own.
+	 */
+	scans: z.boolean().optional(),
 	/** Only where the app shows its desktop layout. */
 	wide: z.boolean().optional(),
 	/** Only on the phone layout. */

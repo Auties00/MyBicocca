@@ -118,6 +118,14 @@ test('a flow for a browser with a camera, or without one, has its twin for the o
 	}
 });
 
+test('what opens the scanner says so, for the camera to be checked first', () => {
+	// The controls that open it at once: the dispenser's dialog, and the scan button of the check-in.
+	const opens = (steps: readonly { do: string; text?: unknown }[]) =>
+		steps.some((step) => step.do === 'press' && ['Usa un distributore', 'Scansiona'].includes(String(step.text)));
+	for (const layer of layers) assert.equal(opens(layer.open), !!layer.scans || layer.needs === 'camera', layer.name);
+	for (const flow of flows) assert.equal(opens(flow.steps), !!flow.needs, flow.name);
+});
+
 test('every flow ends by checking where it is or what it shows', () => {
 	for (const flow of flows) {
 		const last = flow.steps.at(-1);

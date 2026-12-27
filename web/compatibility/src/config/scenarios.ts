@@ -474,6 +474,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'coffeecapp-dispenser',
 		uses: ['coffeecapp/components/WalletPanel', 'coffeecapp/components/DispenserDialog'],
+		scans: true,
 		route: 'services/coffeecapp',
 		open: [...coffeecApp, press('main #balance button', 'Usa un distributore')]
 	},

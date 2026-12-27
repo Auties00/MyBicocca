@@ -142,12 +142,12 @@ export async function cannotOpen(d: Device, layer: { needs?: Layer['needs'] | Fl
 export async function leftOut(
 	d: Device,
 	target: Target,
-	item: Pick<Layer, 'wide' | 'phone'> & { needs?: Layer['needs'] | Flow['needs'] },
+	item: Pick<Layer, 'wide' | 'phone' | 'scans'> & { needs?: Layer['needs'] | Flow['needs'] },
 	box: Box | undefined,
 	flow = false
 ): Promise<string | undefined> {
 	if (!layerFits(item, target, box)) return `It is for the ${item.wide ? 'wide' : 'phone'} layout, which this ${box ? 'window' : 'screen'} does not show`;
-	if (item.needs === 'camera' || item.needs === 'no-camera') await cameraAsRuled(d, target);
+	if (item.scans || item.needs === 'camera' || item.needs === 'no-camera') await cameraAsRuled(d, target);
 	const why = await cannotOpen(d, item);
 	if (why) return why;
 	if (flow && item.phone && (await d.call('inspect', [], { again: true })).layoutWidth >= 600) return 'This screen is too wide for the phone layout';

@@ -19,6 +19,7 @@ const phone = { kind: 'android', family: 'phone', browser: 'chrome' } as unknown
 const tablet = { kind: 'android', family: 'tablet', browser: 'chrome' } as unknown as Target;
 const desktop = { kind: 'desktop', browser: 'chrome', runner: 'ubuntu-24.04' } as unknown as Target;
 const windows = { kind: 'desktop', browser: 'chrome', runner: 'windows-2025' } as unknown as Target;
+const safari = { kind: 'desktop', browser: 'safari', runner: 'macos-26' } as unknown as Target;
 const iphone = { kind: 'ios', family: 'phone', browser: 'safari' } as unknown as Target;
 // library-phone-list, a flow of the phone layout.
 const phoneFlow = { phone: true };
@@ -59,6 +60,16 @@ test('a camera other than config/camera.ts gives fails the twins, whichever runs
 		await assert.rejects(leftOut(device(390, true), tablet, item, undefined), /it would be a real one/);
 		await assert.rejects(leftOut(device(1280, true), desktop, item, DESKTOP), /it would be a real one/);
 	}
+	// A layer that opens either way, on the scanner where there is a camera, is asked too.
+	const either = { scans: true };
+	await assert.rejects(leftOut(device(1280), windows, either, DESKTOP), /made-up camera is not there/);
+	await assert.rejects(leftOut(device(1280, true), desktop, either, DESKTOP), /it would be a real one/);
+	assert.equal(await leftOut(device(1280, true), windows, either, DESKTOP), undefined);
+	assert.equal(await leftOut(device(1280), desktop, either, DESKTOP), undefined);
+	// Safari on a Mac brings its own made-up camera: without it, red.
+	await assert.rejects(leftOut(device(1280), safari, camera, DESKTOP), /made-up camera is not there/);
+	assert.equal(await leftOut(device(1280, true), safari, camera, DESKTOP), undefined);
+	assert.match((await leftOut(device(1280, true), safari, none, DESKTOP)) ?? '', /There is a camera/);
 	// iOS decides for itself: either is fine.
 	assert.equal(await leftOut(device(390, true), iphone, camera, undefined), undefined);
 	assert.match((await leftOut(device(390), iphone, camera, undefined)) ?? '', /no camera/);
