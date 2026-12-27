@@ -8,7 +8,7 @@ function onIos(): boolean {
 }
 
 /** The app opened from an iPhone's Home Screen: only from iOS 26 on, before that the icon opens Safari. */
-function installedOnIos(): boolean {
+export function installedOnIos(): boolean {
 	return onIos() && (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 

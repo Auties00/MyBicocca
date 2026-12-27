@@ -18,6 +18,8 @@
 	import { telemetry } from '#lib/telemetry/index.ts';
 	import { screenName } from '#lib/telemetry/screens.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
+	import { installedOnIos } from '#lib/ui/files.ts';
+	import { keepToStart } from '#lib/ui/pageStart.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
@@ -45,7 +47,12 @@
 
 	onMount(() => {
 		registerServiceWorker();
-		return trackViewportMetrics();
+		const untrack = trackViewportMetrics();
+		const letGo = installedOnIos() ? keepToStart() : undefined;
+		return () => {
+			untrack();
+			letGo?.();
+		};
 	});
 	/*
 	 * The app has started once a page of its own is shown and stays a moment: not the error page,
