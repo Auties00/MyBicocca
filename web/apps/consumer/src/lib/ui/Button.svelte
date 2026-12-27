@@ -295,6 +295,19 @@
 		min-inline-size: 0;
 	}
 
+	/*
+	 * On a phone Firefox draws a page of 160 px at 320 with its text twice as large (app.html). A label too
+	 * long for one line beside its icon goes under it: "appuntamento" broke in two. The edges leave the
+	 * words more room: so did "all'insegnamento", which has no icon.
+	 */
+	@media (200px <= width < 360px) {
+		:global(html[data-large-text]) .btn:not(.icon-only) {
+			flex-wrap: wrap;
+			gap: 4px 6px;
+			padding-inline: 6px;
+		}
+	}
+
 	/* So does one in a page zoomed to 200% or 300%, where nothing may be wider than the window. */
 	@media (width < 320px) {
 		.btn:not(.icon-only) {

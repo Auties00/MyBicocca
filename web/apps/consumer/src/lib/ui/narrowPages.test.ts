@@ -25,6 +25,13 @@ it('the actions of a question are no wider than its dialog', () => {
 	);
 });
 
+/* Firefox on Android 10, text twice as large: "appuntamento" had no room beside the icon. */
+it('in a narrow page of large text a button puts a label too long for one line under its icon', () => {
+	expect(css('ui/Button.svelte')).toMatch(
+		/@media \(200px <= width < 360px\) \{ :global\(html\[data-large-text\]\) \.btn:not\(\.icon-only\) \{ flex-wrap: wrap; gap: 4px 6px; padding-inline: 6px; \} \}/
+	);
+});
+
 it('a menu fits the page, and keeps its 220 px where there is room', () => {
 	const [, least, beside] =
 		/min-inline-size: min\((\d+)px, calc\(var\(--room-wide, 100vw\) - (\d+)px\)\);/.exec(
