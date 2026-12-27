@@ -32,6 +32,7 @@ import java.net.ProxySelector
 import java.net.URI
 import java.net.UnknownHostException
 import java.security.KeyStore
+import java.security.Security
 import java.util.concurrent.Executors
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.KeyManagerFactory
@@ -44,6 +45,9 @@ import kotlin.concurrent.thread
  * through, these tests still reach nobody: the names they connect to don't exist or aren't looked up.
  */
 abstract class NoNetworkChecks {
+
+    @get:Rule
+    val folder = TemporaryFolder()
 
     @Before
     fun setUp() = NoNetwork.install()
@@ -97,6 +101,72 @@ abstract class NoNetworkChecks {
         }
     }
 
+    /** A certificate for this machine that nobody else trusts, made for one test. */
+    private fun ownCertificate(): SSLContext {
+        val file = File(folder.root, "own.p12")
+        val made = ProcessBuilder(
+            File(System.getProperty("java.home"), "bin/keytool").path, "-genkeypair", "-alias", "own", "-keyalg", "EC",
+            "-dname", "CN=localhost", "-ext", "san=dns:localhost,ip:127.0.0.1", "-validity", "2",
+            "-storetype", "PKCS12", "-keystore", file.path, "-storepass", "made-up",
+        ).redirectErrorStream(true).start()
+        val output = made.inputStream.bufferedReader().readText()
+        assertWithMessage(output).that(made.waitFor()).isEqualTo(0)
+        val own = KeyStore.getInstance("PKCS12").apply { file.inputStream().use { load(it, "made-up".toCharArray()) } }
+        val trusted = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("own", own.getCertificate("own")) }
+        return SSLContext.getInstance("TLS").apply {
+            init(
+                KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(own, "made-up".toCharArray()) }.keyManagers,
+                TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }.trustManagers,
+                null,
+            )
+        }
+    }
+
+    /** Robolectric puts its Conscrypt first for the whole process, where no server can work with it. */
+    private fun withoutConscrypt(block: () -> Unit) {
+        val at = Security.getProviders().indexOfFirst { it.name == "Conscrypt" }
+        val conscrypt = Security.getProviders().getOrNull(at)
+        conscrypt?.let { Security.removeProvider(it.name) }
+        try {
+            block()
+        } finally {
+            conscrypt?.let { Security.insertProviderAt(it, at + 1) }
+        }
+    }
+
+    @Test
+    fun `Robolectric's download follows a redirect to another host, where the app can't go`() = withoutConscrypt {
+        val tls = ownCertificate()
+        val before = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val threads = Executors.newFixedThreadPool(4)
+        fun service(answer: (Asked) -> Answer) =
+            FakeService(tls.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")), answer)
+        try {
+            HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+            service { asked ->
+                val file = "content of " + asked.path.removeSuffix(".sha512")
+                Answer(body = if (asked.path.endsWith(".sha512")) Hashing.sha512().hashBytes(file.toByteArray()).toString() else file)
+            }.use { other ->
+                // [NoNetwork] knows only 127.0.0.1 as this machine: to it, localhost is another host.
+                service { Answer(302, headers = mapOf("Location" to "https://localhost:${other.port}${it.path}")) }.use { repository ->
+                    val address = "https://127.0.0.1:${repository.port}"
+                    assertStopped("https://localhost:${other.port}/app")
+                    assertThat(runCatching { URI("$address/app").toURL().openStream().close() }.exceptionOrNull())
+                        .isInstanceOf(ConnectException::class.java)
+                    assertThat(other.asked).isEmpty()
+
+                    MavenArtifactFetcher(address, null, null, null, 0, folder.root, threads)
+                        .fetchArtifact(MavenJarArtifact(DependencyJar("made.up", "android", "1")))
+                    assertThat(File(folder.root, "made/up/android/1/android-1.jar").readText()).isEqualTo("content of /made/up/android/1/android-1.jar")
+                    assertThat(other.asked).hasSize(4)
+                }
+            }
+        } finally {
+            HttpsURLConnection.setDefaultSSLSocketFactory(before)
+            threads.shutdownNow()
+        }
+    }
+
     private companion object {
         const val REPOSITORY = "https://repo1.maven.org/maven2"
 
@@ -125,66 +195,12 @@ abstract class NoNetworkChecks {
     }
 }
 
-/** The same in a test that Robolectric runs, beneath its own frames. */
+/**
+ * The same in a test that Robolectric runs, beneath its own frames. [NoNetwork] is then loaded by
+ * another class loader than the download, as in every Robolectric test.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class NoNetworkInRobolectricTest : NoNetworkChecks()
 
-class NoNetworkTest : NoNetworkChecks() {
-
-    @get:Rule
-    val folder = TemporaryFolder()
-
-    /** A certificate for this machine that nobody else trusts, made for one test. */
-    private fun ownCertificate(): SSLContext {
-        val file = File(folder.root, "own.p12")
-        val made = ProcessBuilder(
-            File(System.getProperty("java.home"), "bin/keytool").path, "-genkeypair", "-alias", "own", "-keyalg", "EC",
-            "-dname", "CN=localhost", "-ext", "san=dns:localhost,ip:127.0.0.1", "-validity", "2",
-            "-storetype", "PKCS12", "-keystore", file.path, "-storepass", "made-up",
-        ).redirectErrorStream(true).start()
-        val output = made.inputStream.bufferedReader().readText()
-        assertWithMessage(output).that(made.waitFor()).isEqualTo(0)
-        val own = KeyStore.getInstance("PKCS12").apply { file.inputStream().use { load(it, "made-up".toCharArray()) } }
-        val trusted = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("own", own.getCertificate("own")) }
-        return SSLContext.getInstance("TLS").apply {
-            init(
-                KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(own, "made-up".toCharArray()) }.keyManagers,
-                TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(trusted) }.trustManagers,
-                null,
-            )
-        }
-    }
-
-    @Test
-    fun `Robolectric's download follows a redirect to another host, where the app can't go`() {
-        val tls = ownCertificate()
-        val before = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val threads = Executors.newFixedThreadPool(4)
-        fun service(answer: (Asked) -> Answer) =
-            FakeService(tls.serverSocketFactory.createServerSocket(0, 50, InetAddress.getByName("127.0.0.1")), answer)
-        try {
-            HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
-            service { asked ->
-                val file = "content of " + asked.path.removeSuffix(".sha512")
-                Answer(body = if (asked.path.endsWith(".sha512")) Hashing.sha512().hashBytes(file.toByteArray()).toString() else file)
-            }.use { other ->
-                // [NoNetwork] knows only 127.0.0.1 as this machine: to it, localhost is another host.
-                service { Answer(302, headers = mapOf("Location" to "https://localhost:${other.port}${it.path}")) }.use { repository ->
-                    val address = "https://127.0.0.1:${repository.port}"
-                    assertThat(runCatching { URI("$address/app").toURL().openStream().close() }.exceptionOrNull())
-                        .isInstanceOf(ConnectException::class.java)
-                    assertThat(other.asked).isEmpty()
-
-                    MavenArtifactFetcher(address, null, null, null, 0, folder.root, threads)
-                        .fetchArtifact(MavenJarArtifact(DependencyJar("made.up", "android", "1")))
-                    assertThat(File(folder.root, "made/up/android/1/android-1.jar").readText()).isEqualTo("content of /made/up/android/1/android-1.jar")
-                    assertThat(other.asked).hasSize(4)
-                }
-            }
-        } finally {
-            HttpsURLConnection.setDefaultSSLSocketFactory(before)
-            threads.shutdownNow()
-        }
-    }
-}
+class NoNetworkTest : NoNetworkChecks()

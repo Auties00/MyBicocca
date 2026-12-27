@@ -18,10 +18,11 @@ import java.util.Collections
 import kotlin.concurrent.thread
 
 /**
- * Sends everything that is not for this machine to a closed port, so no test can reach a real
- * service. It stays on for the whole test process, where Robolectric also downloads the Android it
- * runs when the machine doesn't have it yet. Only that download is let through, wherever its
- * repository redirects it: what counts is who opens the connection, not the address.
+ * Sends every HTTP request that is not for this machine to a closed port, so no test can reach a
+ * real service that way; a bare socket isn't stopped. It stays on for the whole test process, where
+ * Robolectric also downloads the Android it runs when the machine doesn't have it yet. Only that
+ * download is let through, wherever its repository redirects it: what counts is who opens the
+ * connection, not the address.
  */
 object NoNetwork : ProxySelector() {
     private const val DOWNLOAD = "org.robolectric.internal.dependency.MavenArtifactFetcher\$FetchToFileTask"
