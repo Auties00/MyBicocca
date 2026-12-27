@@ -16,7 +16,7 @@ import { sizeWindow, type Limits } from './windowSize.ts';
 /** What windows and tabs need of the device. */
 type View = Pick<
 	IosDevice,
-	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'throughOpener' | 'losesTabs'
+	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
 >;
 
 /** `hands`: the touches it is done by, a stand-in's in the tests. */
@@ -72,7 +72,7 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 		// the rented Mac, 24 Dec 2026: Windowed Apps on, Safari's window 820x1180 on an 820x1180 screen, only
 		// its corner showing): made smaller as a person does it, by that corner.
 		if (settings && mode !== 'full' && windowFits('full', own, screen)) {
-			await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4));
+			await ui.resizeWindow(d.native, -Math.round(screen.width / 4), -Math.round(screen.height / 4), () => keysAway(d));
 			own = await hands.appWindow(d.native);
 		}
 		if (!windowFits(mode, own, screen))
@@ -134,7 +134,7 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 			},
 			card: () => ui.windowCard(d.native),
 			drag: async (dx, dy) => {
-				const card = await ui.resizeWindow(d.native, dx, dy);
+				const card = await ui.resizeWindow(d.native, dx, dy, () => keysAway(d));
 				forget();
 				return card;
 			},
@@ -224,6 +224,13 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	tab.tab = id;
 	await tab.ready();
 	return tab;
+}
+
+/** Puts the keyboard away where it is up, for what it covers; whether it was. */
+async function keysAway(d: View) {
+	const up = await d.keyboardShown();
+	if (up) await d.hideKeyboard();
+	return up;
 }
 
 /** Between scenarios: tabs the page opened are closed, by starting the browser again on one page. */

@@ -156,7 +156,7 @@ test("iOS 26.5's text size bar, which has no menu button, is closed by a touch o
 });
 
 /** SpringBoard's corner of a window at 202,175 (iPadOS 26.5): the grabber, the cards, and what a drag does. */
-function springboard(cardsAfter: number) {
+function springboard(cardsAfter: number, covered = () => false) {
 	const drags: unknown[] = [];
 	let cards = 1;
 	const browser = {
@@ -165,7 +165,7 @@ function springboard(cardsAfter: number) {
 			predicate.includes('resize-grabber')
 				? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'grabber' }]
 				: Array.from({ length: cards }, (_, i) => ({ 'element-6066-11e4-a52f-4d0cdf86b8b9': `card${i}` })),
-		isElementDisplayed: async () => true,
+		isElementDisplayed: async () => !covered(),
 		getElementRect: async () => ({ x: 599, y: 870, width: 40, height: 40 }),
 		execute: async (_name: string, args: unknown) => {
 			drags.push(args);
@@ -180,6 +180,16 @@ test("an iPad's window is resized by SpringBoard's corner grabber, from its midd
 	const sb = springboard(1);
 	await resizeWindow(sb.ui, -100, -200);
 	assert.deepEqual(sb.drags, [{ fromX: 619, fromY: 890, toX: 519, toY: 690, duration: (sb.drags[0] as { duration: number }).duration }]);
+});
+
+test("a window's corner under the keyboard is dragged once the keyboard is away, and a corner that stays hidden fails", { timeout: 30_000 }, async () => {
+	let keys = true;
+	const sb = springboard(1, () => keys);
+	await resizeWindow(sb.ui, -100, -200, async () => !(keys = false));
+	assert.equal(sb.drags.length, 1);
+	const hidden = springboard(1, () => true);
+	await assert.rejects(resizeWindow(hidden.ui, -100, -200, async () => false), /no corner to resize it by/);
+	assert.equal(hidden.drags.length, 0);
 });
 
 test('a drag that makes another window of the browser fails loudly', { timeout: 30_000 }, async () => {

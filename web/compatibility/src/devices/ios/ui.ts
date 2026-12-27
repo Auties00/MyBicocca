@@ -726,20 +726,33 @@ export function noStageManager(model: string, version: string, place: string) {
 	return new DeviceFault(`Stage Manager listed for ${model} on ${version} but ${place} has no control: fix versions.ts`);
 }
 
+const GRABBER = 'name == "resize-grabber"';
+
 /**
  * iPadOS 26 windows: resizes the browser's window by its corner (points), as a person does: the grabber SpringBoard draws there
  * ("resize-grabber", "Resize Safari"), held and dragged. XCUITest gives the app's window at 0,0 while
  * iPadOS 26.5 showed it at 202,175: a corner taken from that frame was a point of the page, where holding
  * and dragging a link made a second window of it (24 Dec 2026, "Presenze"). A drag that
  * changes how many windows the browser has fails here, loudly: it met the page, not the corner.
+ * The keyboard covers the corner of a window that reaches the screen's foot (26.5, the PIN dialog open as
+ * the windows were switched on, 26 Dec 2026: the grabber listed, not displayed): `uncover` then puts it
+ * away, as a person does, and says whether it was up, and the corner is looked for once more.
  * Gives the window it left.
  */
-export async function resizeWindow(ui: Native, dx: number, dy: number): Promise<Rect> {
+export async function resizeWindow(ui: Native, dx: number, dy: number, uncover?: () => Promise<boolean>): Promise<Rect> {
 	await ui.native();
 	await turnTo(ui, 'com.apple.springboard');
 	try {
 		const before = await windowCards(ui);
-		const grabbers = await displayed(ui, 'name == "resize-grabber"');
+		let grabbers = await displayed(ui, GRABBER);
+		if (!grabbers.length && uncover) {
+			await turnTo(ui, 'auto');
+			const keys = await uncover();
+			console.log(`The window's corner is not shown: ${keys ? 'the keyboard was up and is put away' : 'no keyboard is up'}; looked for once more`);
+			await ui.native();
+			await turnTo(ui, 'com.apple.springboard');
+			grabbers = await displayed(ui, GRABBER);
+		}
 		if (!grabbers.length) throw new DeviceFault("The browser's window shows no corner to resize it by");
 		if (grabbers.length > 1 || before.length > 1) console.log(`The browser has ${before.length} windows and ${grabbers.length} corners: the first is resized`);
 		const r = await rectOf(ui, grabbers[0]!);

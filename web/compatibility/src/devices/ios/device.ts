@@ -1198,7 +1198,7 @@ return true;`,
 		await delay(500);
 	}
 
-	private keyboardShown() {
+	keyboardShown() {
 		return this.driver.isKeyboardShown();
 	}
 
@@ -1318,7 +1318,7 @@ return true;`,
 		return `what showed instead is in ${file}`;
 	}
 
-	private async hideKeyboard() {
+	async hideKeyboard() {
 		if (!(await this.keyboardShown())) return;
 		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
 		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
