@@ -300,7 +300,8 @@
 
 <style>
 	.page {
-		display: grid;
+		display: flex;
+		flex-direction: column;
 		gap: 20px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
