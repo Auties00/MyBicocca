@@ -465,6 +465,12 @@
 						setTimeout(look, 10000);
 						return;
 					}
+					/* Repaired as gone back to and blank (backBlank, below), and the app showed itself meanwhile. */
+					if (event.back && !blank() && (!box || box.hidden)) {
+						done = true;
+						window.__mybicoccaReloading = false;
+						return;
+					}
 					try {
 						// preloadRecovery.ts reloads already, for the same start.
 						if (storage && (sessionStorage.getItem(triedKey) || '') !== before)
@@ -594,6 +600,25 @@
 				);
 			};
 			if (!window.__mybicoccaUnsupported) setTimeout(look, 10000);
+			/* A page left in the first moments of its start, and given back by the browser as it was left, can
+			   stay blank for good (Firefox 162 on Windows, left by a press 1.2 s after its start: blank 30 s
+			   later, 26 December 2026). Why its start does not go on is not known; no failure is told. Still
+			   blank 3 s after it is given back, the start is repaired as above: the server asked first, no
+			   reload offline, held while the page is leaving, and counted with the others. Nothing shows, so
+			   nothing typed is lost. */
+			var backBlank = 0;
+			addEventListener('pageshow', function (event) {
+				if (!event.persisted) return;
+				clearTimeout(backBlank);
+				backBlank = setTimeout(function () {
+					if (window.__mybicoccaReloading || leaving.gone || !blank()) return;
+					repair({
+						reason: 'Importing a module script failed',
+						back: true,
+						preventDefault: function () {}
+					});
+				}, 3000);
+			});
 			/* The text size asked of the system. Where the browser leaves it to the page, it is one scale on
 			   the root, which the type follows (it is in rem), set before the first paint. Two sources:
 			   - iPhone and iPad: the size WebKit gives `-apple-system-body`, 17 px as they ship. Only the

@@ -694,6 +694,106 @@ describe("app.html's guard asks the server before it reloads", () => {
 		expect(page.reloads).toBe(1);
 	});
 
+	describe('gone back to, its start cut short without a word', () => {
+		/** Left 393 ms after its start, its files come and no failure told, and gone back to (Firefox 162). */
+		async function back(storage = memoryStorage()) {
+			const page = open({ storage });
+			page.links = ['http://h/_app/start.js'];
+			page.arrive(...page.links);
+			page.answer = 200;
+			await page.wait(393);
+			page.dispatch('beforeunload');
+			page.dispatch('pagehide');
+			await page.wait(2000);
+			page.dispatch('pageshow', { persisted: true });
+			return page;
+		}
+
+		it('starts again once, 3 s after, and asks the server first', async () => {
+			const page = await back();
+			await page.wait(2900);
+			expect(page.reloads).toBe(0);
+			expect(page.asked).toEqual([]);
+			await page.wait(200);
+			expect(page.asked[0]).toBe('/_app/version.json no-store');
+			expect(page.reloads).toBe(1);
+			expect(JSON.parse(page.storage.getItem('mybicocca:auto-reloads')!)).toHaveLength(1);
+		});
+
+		it('leaves it alone where the app shows itself, before the look or before the answer', async () => {
+			for (const shows of [1000, 3500]) {
+				const page = await back();
+				page.delay = 1000;
+				await page.wait(shows);
+				page.text = 'Servizi';
+				await page.wait(60_000);
+				expect(page.asked.length > 0).toBe(shows > 3000);
+				expect(page.reloads).toBe(0);
+				expect(page.failed.hidden).toBe(true);
+				// It is not held for one reloading: a failure from here on is taken in hand.
+				expect(page.win.__mybicoccaReloading).toBeFalsy();
+			}
+		});
+
+		it('does not reload offline or without an answer: it says so, and goes on once one comes', async () => {
+			for (const offline of [true, false]) {
+				const page = await back();
+				page.online = !offline;
+				page.answer = 'none';
+				await page.wait(60_000);
+				expect(page.reloads).toBe(0);
+				expect(page.failed.hidden).toBe(false);
+				page.text = 'MyBicocca non si è avviata';
+				page.online = true;
+				page.answer = 200;
+				page.dispatch('online');
+				await page.wait(1000);
+				expect(page.reloads).toBe(1);
+			}
+		});
+
+		it('keeps to the six reloads in ten minutes, and says so', async () => {
+			const storage = memoryStorage();
+			const now = 1_800_000_000_000;
+			const earlier = [1, 2, 3, 4, 5, 6].map((n) => now - n);
+			storage.setItem('mybicocca:auto-reloads', JSON.stringify(earlier));
+			const page = await back(storage);
+			await page.wait(60_000);
+			expect(page.reloads).toBe(0);
+			expect(page.failed.hidden).toBe(false);
+		});
+
+		it('waits while the page is leaving again, and starts it once it is found to stay', async () => {
+			// "Reload" pressed 2 s after, and stopped: told of the leaving, never of its end.
+			const page = await back();
+			await page.wait(2000);
+			page.dispatch('beforeunload');
+			await page.wait(25_000);
+			expect(page.reloads).toBe(0);
+			await page.wait(10_000);
+			expect(page.reloads).toBe(1);
+		});
+
+		it('is not asked of a page that loads, one that had started, or one left again', async () => {
+			// However slow its start: every page is told it is shown, as it has loaded.
+			const fresh = open();
+			fresh.dispatch('pageshow', { persisted: false });
+			await fresh.wait(3500);
+			const started = await back();
+			started.win.__mybicoccaStarted = true;
+			await started.wait(3500);
+			const left = await back();
+			await left.wait(1000);
+			left.dispatch('pagehide');
+			await left.wait(3500);
+			for (const page of [fresh, started, left]) {
+				expect(page.asked).toEqual([]);
+				expect(page.reloads).toBe(0);
+				expect(page.failed.hidden).toBe(true);
+			}
+		});
+	});
+
 	it('fetches the code again before it reloads: Safari keeps its failure for the next page', async () => {
 		// iOS 17.5 and 26.5, the network gone for 3 s: the page reloaded failed again at once, with no
 		// request for its code, and so did the message's own link, until the files had been fetched.
