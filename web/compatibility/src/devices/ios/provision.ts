@@ -487,19 +487,49 @@ async function safariPlist(udid: string, token?: Token) {
 	return join(container.trim(), 'Library/Preferences/com.apple.mobilesafari.plist');
 }
 
-/** Firefox's app group defaults; the group's container exists once Firefox has started. */
+/** A path simctl gives, as a plain path: `appinfo` gives its containers as file URLs. */
+const plainPath = (path: string) => (path.startsWith('file://') ? decodeURIComponent(new URL(path).pathname) : path).replace(/\/+$/, '');
+
+/**
+ * Where Firefox keeps its app group's defaults (FIREFOX_GROUP), from what simctl says of the installed
+ * app (`appinfo`, its GroupContainers) and its data container: the group's own container where there is
+ * one; else the app's data container, where an app whose build has no app group entitlement (the job's
+ * own simulator build, signed ad hoc) keeps the defaults of a group it names. Undefined: neither is there.
+ */
+export function firefoxDefaults(info: { GroupContainers?: Record<string, unknown> } | undefined, data: string): { plist: string; from: string } | undefined {
+	const group = info?.GroupContainers?.[FIREFOX_GROUP];
+	const file = `Library/Preferences/${FIREFOX_GROUP}.plist`;
+	if (typeof group === 'string' && group) return { plist: join(plainPath(group), file), from: 'its app group container, from simctl appinfo' };
+	if (data) return { plist: join(plainPath(data), file), from: "its data container: the build has no container for the app group" };
+	return undefined;
+}
+
+/**
+ * Firefox's app group defaults: the group's container, which exists once Firefox has started, asked of
+ * get_app_container; else as `firefoxDefaults` finds them. Its first answer on Xcode 27 was simctl's
+ * usage text for the group (ios-27.2-phone-firefox in CI run 51976516744, the first run where Firefox
+ * was installed at all). Fails saying what simctl knows of the app.
+ */
 async function firefoxPlist(udid: string, token?: Token) {
 	const s = sim(udid, token);
-	let container = await s.getAppContainer(FENNEC, FIREFOX_GROUP).catch((error: unknown) => {
+	const quiet = <T>(fallback: T) => (error: unknown): T => {
 		if (error instanceof Abandoned) throw error;
-		return '';
-	});
-	if (!container.trim()) {
+		return fallback;
+	};
+	const group = () => s.getAppContainer(FENNEC, FIREFOX_GROUP).then((c) => c.trim(), quiet(''));
+	let container = await group();
+	if (!container) {
 		await s.launchApp(FENNEC, 5);
 		await s.terminateApp(FENNEC).catch(() => {});
-		container = await s.getAppContainer(FENNEC, FIREFOX_GROUP);
+		container = await group();
 	}
-	return join(container.trim(), `Library/Preferences/${FIREFOX_GROUP}.plist`);
+	if (container) return join(container, `Library/Preferences/${FIREFOX_GROUP}.plist`);
+	const info = await s.appInfo(FENNEC).catch(quiet(undefined));
+	const data = await s.getAppContainer(FENNEC, 'data').then((c) => c.trim(), quiet(''));
+	const found = firefoxDefaults(info as { GroupContainers?: Record<string, unknown> } | undefined, data);
+	if (!found) throw Error(`Firefox for iOS has no container for its app group ${FIREFOX_GROUP}, nor a data container; simctl appinfo says: ${info ? JSON.stringify(info).slice(0, 600) : 'nothing (not installed?)'}`);
+	console.log(`Firefox's app group defaults: ${found.from} (${found.plist})`);
+	return found.plist;
 }
 
 /**
