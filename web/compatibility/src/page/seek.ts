@@ -1,6 +1,7 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
+import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
 const MARKER = 'data-ci-marker';
@@ -503,7 +504,18 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 		holder.setAttribute('style', (own.trim() ? own.replace(/;?\s*$/, ';') : '') + 'position:relative');
 	// A field holds no marks of its own: they go in its parent, over the field's own box, which in a
 	// tall parent is not the parent's middle.
-	const { box, tall, partly, offsets } = markPoints(control, column, whole === true);
+	const { box, tall, partly, offsets: placed } = markPoints(control, column, whole === true);
+	// Big enough on the screen at any zoom, inside the control (markSize.ts): a small control's outer two
+	// stand as far in as half a mark.
+	const view = window.visualViewport;
+	const stretch = tall || partly;
+	const size = markSize(box, screenPerCss(devicePixelRatio, view?.scale, screen.width, view?.width), {
+		tall,
+		spread: stretch ? placed[1] - placed[0] : undefined,
+		holder: holder.getBoundingClientRect().height,
+		column: field ? 0.5 : column
+	});
+	const offsets = stretch ? placed : [size.inset, box.height / 2, box.height - size.inset];
 	control.setAttribute(DOWN, String(offsets[1]));
 	const around = holder.getBoundingClientRect();
 	const y = (offset: number) =>
@@ -511,7 +523,7 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 	const left = field
 		? box.left - around.left - holder.clientLeft + holder.scrollLeft + box.width / 2 + 'px'
 		: column * 100 + '%';
-	const css = tall || partly ? offsets.map((n) => n + 'px') : ['4px', '50%', 'calc(100% - 4px)'];
+	const css = stretch ? offsets.map((n) => n + 'px') : [size.inset + 'px', '50%', `calc(100% - ${size.inset}px)`];
 	const tops = offsets.map((offset, i) => y(offset) ?? css[i]);
 	// One box over the control holds the three. Marks put in the control one by one were drawn under the
 	// sticky, opaque part of a day card by Safari 26.5, whatever their z-index, though nothing covers
@@ -525,11 +537,13 @@ export async function paint(whole: boolean | Band = false): Promise<number[]> {
 		mark.setAttribute(MARKER, '');
 		mark.style.cssText =
 			'display:block;position:absolute;pointer-events:none;margin:0;padding:0;' +
-			'border:0;opacity:1;filter:none;transform:translate(-50%,-50%);width:10px;left:' +
+			'border:0;opacity:1;filter:none;transform:translate(-50%,-50%);width:' +
+			size.width +
+			'px;left:' +
 			left +
 			// Well inside a tall card a hairline across it (the time now) takes too little to matter.
 			';height:' +
-			(tall ? '12px' : 'min(6px,18%)') +
+			(size.usual ? (tall ? '12px' : 'min(6px,18%)') : size.height + 'px') +
 			';top:' +
 			tops[i] +
 			';background:' +
