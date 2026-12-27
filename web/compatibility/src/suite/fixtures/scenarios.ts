@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { targets } from '../../config/matrix.ts';
 import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
+import { noAnswer } from '../../devices/ios/touchBound.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
@@ -105,7 +106,8 @@ const results = mkdtempSync(join(tmpdir(), 'suite-fixture-'));
 let launches = 0;
 log(`results ${results}`);
 const context: Context = {
-	target: targets.find((t) => t.kind === 'desktop')!,
+	// A target of the kind the case asks for, in one part: every scenario is the job's.
+	target: targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!,
 	site,
 	results,
 	restartsLeft: Number(process.env.MYBICOCCA_FIXTURE_RESTARTS ?? 3),
@@ -309,3 +311,79 @@ if (which === 'session-lost')
 			await c.device.open(`session ${n}`);
 			throw fromDevices(Error(`invalid session id: session ${n} deleted`));
 		});
+
+// An iOS simulator that stood still, as the touch's bound says it (devices/ios/touchBound.ts), the browser
+// gone with it: the scenario gave no verdict and runs once more after the restart, within its limits.
+const stood = () => {
+	fake.dead = true;
+	return fromDevices(noAnswer('mobile: dragFromToWithVelocity', 60_000, { silent: true }));
+};
+/** How many times each scenario was begun. */
+const attempts = new Map<string, number>();
+const attempt = (name: string) => {
+	const n = (attempts.get(name) ?? 0) + 1;
+	attempts.set(name, n);
+	log(`${name}: attempt ${n} after ${fake.restarts} restarts`);
+	return n;
+};
+
+if (which === 'still') {
+	scenario('stands still once', async () => {
+		if (attempt('stands still once') === 1) throw stood();
+	});
+	scenario('after', async () => {
+		attempt('after');
+	});
+}
+
+if (which === 'still-twice')
+	scenario('stands still twice', async () => {
+		attempt('stands still twice');
+		throw stood();
+	});
+
+if (which === 'still-budget')
+	for (let n = 1; n <= 4; n++)
+		scenario(`stands still ${n}`, async () => {
+			if (attempt(`stands still ${n}`) === 1) throw stood();
+		});
+
+if (which === 'still-red')
+	scenario('red the second time', async () => {
+		if (attempt('red the second time') === 1) throw stood();
+		throw Error('Horizontal page overflow 1100 > 1024 at p.meta');
+	});
+
+// The browser or WebDriverAgent hung while the simulator answered its own screenshot: a failure, never run again.
+if (which === 'still-browser')
+	scenario('the browser hung', async () => {
+		attempt('the browser hung');
+		fake.dead = true;
+		throw fromDevices(noAnswer('mobile: tap', 60_000, { answered: 400 }));
+	});
+
+// Whether the simulator stood still could not be told: a failure too.
+if (which === 'still-unclear')
+	scenario('could not be told', async () => {
+		attempt('could not be told');
+		fake.dead = true;
+		throw fromDevices(noAnswer('mobile: tap', 60_000, { unclear: 'simctl: no such device' }));
+	});
+
+// A page that hangs is over its time: given up, never run again.
+if (which === 'still-slow')
+	scenario(
+		'a page that hangs',
+		async () => {
+			attempt('a page that hangs');
+			await delay(5000);
+		},
+		{ timeout: 300 }
+	);
+
+// Words alone are no stall: a page's message that says it is an ordinary failure.
+if (which === 'still-words')
+	scenario('says it stood still', async () => {
+		attempt('says it stood still');
+		throw Error('ran again: the simulator stood still for 80 s (the page wrote this)');
+	});

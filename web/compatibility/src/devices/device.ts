@@ -50,6 +50,22 @@ export class DeviceFault extends Error {
 	override name = 'DeviceFault';
 }
 
+/**
+ * An iOS simulator that stood still: a touch XCTest gave no answer to in its time, and the simulator's
+ * own screenshot (simctl, through neither the browser nor WebDriverAgent) none either. Not a verdict on
+ * the page, which may not have been reached: its scenario runs once more after the restart
+ * (suite/context.ts `ranAgainFor`). A browser or page that hangs answers that screenshot and is no such fault.
+ */
+export class SimulatorStill extends DeviceFault {
+	override name = 'SimulatorStill';
+	/** Seconds without an answer: the touch's bound and the screenshot's wait. */
+	readonly stillFor: number;
+	constructor(message: string, stillFor: number) {
+		super(message);
+		this.stillFor = stillFor;
+	}
+}
+
 /** Whether the error, or one of its causes, is a DeviceFault. */
 export function isDeviceFault(error: unknown): boolean {
 	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof DeviceFault) return true;

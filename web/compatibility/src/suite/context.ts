@@ -19,7 +19,8 @@
 //   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
 //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
 //   With none left, or a restart that fails, the remaining scenarios fail as "Not run", with the
-//   reason: a run that stopped never looks like skips. A check is never run twice.
+//   reason: a run that stopped never looks like skips. A check that gave a verdict is never run
+//   twice; one whose iOS simulator stood still gave none, and runs once more (`ranAgainFor`).
 // - on timeout: node:test gives up on a test without stopping its code. Each scenario therefore runs
 //   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
 //   through it throws), the browser is restarted (ending the old session, which counts against the
@@ -53,7 +54,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
 import type { Screen, Target } from '../config/schema.ts';
-import { Abandoned, Unsupported, isDeviceFault, type Device } from '../devices/device.ts';
+import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device } from '../devices/device.ts';
 import { firstLine } from '../errors.ts';
 import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
@@ -88,6 +89,8 @@ export interface Context {
 	restartsLeft: number;
 	/** A restart in progress, which the next scenario waits for. */
 	restarting?: Promise<void>;
+	/** Scenarios run once more in this job because the simulator stood still (`ranAgainFor`). */
+	ranAgain?: number;
 	/** Popups still answered over the page, named once at the end. */
 	unprevented: Set<string>;
 	/** The same failure of the browser's side in a row (`cascade`); once it ended the rest, what did. */
@@ -274,6 +277,34 @@ export function isDeath(error: unknown): boolean {
 	return false;
 }
 
+/** The most scenarios of one job that run once more because the simulator stood still. */
+export const RAN_AGAIN_MAX = 3;
+
+/** The SimulatorStill an error was caused by, if any: by its class alone, never by its words. */
+function stillOf(error: unknown): SimulatorStill | undefined {
+	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof SimulatorStill) return e;
+	return undefined;
+}
+
+/**
+ * Whether a failed attempt at a scenario runs once more: a check that gave a verdict never runs twice,
+ * and one whose iOS simulator stood still (devices/ios/touchBound.ts: a touch XCTest gave no answer to,
+ * and the simulator's own screenshot none either) gave none. Only that fault, only on iOS, once per
+ * scenario and RAN_AGAIN_MAX times per job; a second stall in the same scenario, or one more in the
+ * job, fails it, named (`refused`). Everything else, a slow or hanging page, a browser or WebDriverAgent
+ * that hung while the simulator answered, a scenario over its time, stays the failure it is (undefined).
+ */
+export function ranAgainFor(error: unknown, kind: Target['kind'], attempt: number, ranAgain: number): { stillFor: number } | { refused: string } | undefined {
+	if (kind !== 'ios') return undefined;
+	const still = stillOf(error);
+	if (!still) return undefined;
+	if (attempt > 1) return { refused: 'The simulator stood still again in the scenario run once more for it: not run again' };
+	if (ranAgain >= RAN_AGAIN_MAX) return { refused: `The simulator stood still in a ${ordinal(ranAgain + 1)} scenario of this job: only ${RAN_AGAIN_MAX} run once more` };
+	return { stillFor: still.stillFor };
+}
+
+const ordinal = (n: number) => (['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`);
+
 /** Runs a hook so that nothing it does, or how long it takes, reaches the scenario. */
 async function quietly(hook: () => Promise<void>, what: string) {
 	try {
@@ -434,6 +465,7 @@ export function scenario(
 	if (!c) return;
 	if (!wanted(name)) return;
 	if (!options.eachPart && !partHas(dealt++, c.target.part)) return;
+	const context: Context = c;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
 	const testOptions = {
@@ -442,7 +474,30 @@ export function scenario(
 		...(options.skip ? { skip: options.skip } : {})
 	};
 	test(name, testOptions, async (t) => {
+		// A scenario whose simulator stood still gave no verdict: once more after the restart, within the
+		// limits of `ranAgainFor`; every other failure is the scenario's, as it came.
+		for (let attempt = 1; ; attempt++) {
+			try {
+				return await once(t);
+			} catch (error) {
+				const again = ranAgainFor(error, c.target.kind, attempt, c.ranAgain ?? 0);
+				if (!again) throw error;
+				if ('refused' in again) throw new DeviceDied(`${again.refused}: ${firstLine(error)}`, { cause: error });
+				c.ranAgain = (c.ranAgain ?? 0) + 1;
+				const line = `ran again: the simulator stood still for ${again.stillFor} s (${firstLine(error)}); the first attempt's evidence is kept beside the second's`;
+				t.diagnostic(line);
+				console.log(`${name}: ${line}`);
+			}
+		}
+	});
+
+	/** One attempt at the scenario: what it always was. */
+	async function once(t: TestContext) {
+		const c = context;
 		await c.restarting;
+		// A second attempt can wait here past the test's own backstop: node:test has gone on to the next scenario,
+		// which must have the browser to itself.
+		if (t.signal.aborted) throw new GivenUp(`node:test cancelled the scenario while it waited for the restart: ${firstLine(t.signal.reason)}`);
 		// The job's time is up: not run, and failed, so the report names it and the job does not pass.
 		const deadline = jobDeadline();
 		if (deadline !== undefined && Date.now() >= deadline)
@@ -553,5 +608,5 @@ export function scenario(
 			c.active = undefined;
 			if (restartFor) void restart(c, restartFor, restores);
 		}
-	});
+	}
 }
