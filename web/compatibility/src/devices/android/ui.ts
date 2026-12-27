@@ -24,6 +24,13 @@ export interface UiNode {
 	inPage: boolean;
 	/** The index, in the same dump, of the nearest enclosing node with bounds; -1 at the top. */
 	parent?: number;
+	/**
+	 * The window it is in, by its place among the dump's top elements: a dump of all windows lists the
+	 * topmost first (the navigation bar, a popup menu, then the browser's own window under it).
+	 */
+	window?: number;
+	/** Its drawing order among its siblings, where the dump gives it: the higher is drawn later, over the lower. */
+	order?: number;
 }
 
 const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
@@ -44,6 +51,7 @@ export function parseHierarchy(xml: string): UiNode[] {
 	// Open elements, each marked with whether it is (or is inside) the page's view, and the index of
 	// the nearest node with bounds it is or is inside (-1 for none).
 	const stack: { page: boolean; node: number }[] = [];
+	let window = -1;
 	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)([^>]*?)(\/?)>/g)) {
 		const [, closing, name, rest, selfClosing] = tag;
 		if (name === 'hierarchy' || name === '?xml') continue;
@@ -53,6 +61,7 @@ export function parseHierarchy(xml: string): UiNode[] {
 		}
 		const attrs: Record<string, string> = {};
 		for (const [, key, value] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(value);
+		if (stack.length === 0) window++;
 		const enclosing = stack.length > 0 ? stack[stack.length - 1] : { page: false, node: -1 };
 		const parentInPage = enclosing.page;
 		const cls = attrs.class ?? name;
@@ -72,7 +81,9 @@ export function parseHierarchy(xml: string): UiNode[] {
 				checked: attrs.checked === 'true',
 				scrollable: attrs.scrollable === 'true',
 				inPage: parentInPage,
-				parent: enclosing.node
+				parent: enclosing.node,
+				window,
+				order: attrs['drawing-order'] === undefined ? undefined : Number(attrs['drawing-order'])
 			});
 		if (!selfClosing) stack.push({ page: parentInPage || page, node: b ? nodes.length - 1 : enclosing.node });
 	}
@@ -188,8 +199,9 @@ const holds = (outer: Bounds, inner: Bounds) =>
 /**
  * Another of the browser's controls (of `pkg`) over the middle of `item`, where a tap meant for the
  * item lands instead: a control there that neither holds the item (its row, its list) nor is held by
- * it (its switch). The dump does not say which of two overlapping views is drawn on top, so either is
- * taken as covering the other. Firefox 136's menu keeps its Back | Forward | Share | Refresh row over
+ * it (its switch). Where the dump says which of two overlapping views is drawn later (their branches'
+ * drawing order under the node that holds both), that one covers the other; where it does not, either
+ * is taken as covering the other. Firefox 136's menu keeps its Back | Forward | Share | Refresh row over
  * the bottom of its list while the list scrolls under it, and reports the item there at its place
  * under the row (fixtures/firefox-136-menu-under-row.xml): a tap on Settings there opened the share
  * sheet (CI run 51154186076, android-34-phone-firefox-2, and locally). Such an item is scrolled
@@ -197,9 +209,16 @@ const holds = (outer: Bounds, inner: Bounds) =>
  */
 export function coveredBy(nodes: UiNode[], item: Bounds, pkg: string): UiNode | undefined {
 	const at = middle(item);
+	// Only from its own window or one above it: Firefox's toolbar under its menu popup covers none of the
+	// menu's items, though their middles lie in its box (Forward and Refresh, android-33-phone-firefox-3,
+	// CI run 51976516744). An item the dump does not list is judged against every window, as before.
+	const own = nodes.filter((n) => sameBounds(n.bounds, item));
+	const window = own.length ? Math.min(...own.map((n) => n.window ?? 0)) : Infinity;
+	const self = own.find((n) => (n.window ?? 0) === window);
 	return nodes.find(
 		(n) =>
 			n.pkg === pkg &&
+			(n.window ?? 0) <= window &&
 			n.clickable &&
 			!n.inPage &&
 			area(n.bounds) > 0 &&
@@ -208,9 +227,33 @@ export function coveredBy(nodes: UiNode[], item: Bounds, pkg: string): UiNode | 
 			n.bounds.top <= at.y &&
 			at.y < n.bounds.bottom &&
 			!holds(n.bounds, item) &&
-			!holds(item, n.bounds)
+			!holds(item, n.bounds) &&
+			// Drawn under it, by the dump's drawing order: Firefox's menu lists the row it pins at its top over the
+			// list's first rows, and draws the row over them (android-33-phone-firefox-3, as above).
+			!(self && drawnUnder(nodes, n, self))
 	);
 }
+
+/**
+ * Whether `a` is drawn under `b` by the dump's drawing order: the branches of the two under the nearest
+ * node holding both, the one with the lower order first. False where the dump does not say (no order, or
+ * no node holding both).
+ */
+function drawnUnder(nodes: UiNode[], a: UiNode, b: UiNode): boolean {
+	const chain = (n: UiNode) => {
+		const up: UiNode[] = [n];
+		for (let at = n.parent ?? -1, hops = 0; at >= 0 && hops < nodes.length; at = nodes[at].parent ?? -1, hops++) up.push(nodes[at]);
+		return up.reverse();
+	};
+	const [x, y] = [chain(a), chain(b)];
+	let i = 0;
+	while (i < x.length && i < y.length && x[i] === y[i]) i++;
+	if (i === 0 || i >= x.length || i >= y.length) return false;
+	const [p, q] = [x[i].order, y[i].order];
+	return p !== undefined && q !== undefined && p < q;
+}
+
+const sameBounds = (a: Bounds, b: Bounds) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 
 /** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`). */
 export function reachable(nodes: UiNode[], label: RegExp, pkg: string): UiNode[] {

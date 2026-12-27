@@ -465,6 +465,33 @@ test("an item under Firefox's pinned menu row is not reachable until scrolled cl
 	assert.deepEqual(reachable(under, settings, 'com.android.chrome'), []);
 });
 
+// Firefox's menu popup over its toolbar, all windows dumped: android-33-phone-firefox-3, CI run 51976516744.
+test("Firefox's toolbar under its menu popup covers none of the menu's items; the popup covers what is under it", () => {
+	const nodes = parseHierarchy(captured('firefox-menu-over-toolbar.xml'));
+	const firefox = 'org.mozilla.firefox';
+	// The windows, topmost first: the navigation bar, the status bar, the menu, Firefox's own window.
+	const toolbar = nodes.find((n) => n.id.endsWith(':id/toolbar'));
+	const refresh = nodes.find((n) => n.desc === 'Aggiorna');
+	assert.deepEqual([refresh?.window, toolbar?.window], [2, 3]);
+	// The toolbar's box holds the middles of Refresh and Forward, in the row at the menu's top: both reachable.
+	assert.equal(reachable(nodes, javaPattern('(?i)^(reload|refresh|ricarica|aggiorna)$'), firefox)[0]?.desc, 'Aggiorna');
+	assert.equal(reachable(nodes, javaPattern('(?i)^(forward|avanti)$'), firefox)[0]?.desc, 'Avanti');
+	assert.equal(coveredBy(nodes, refresh!.bounds, firefox), undefined);
+	// In the menu's own window the dump lists the pinned row over the list's first rows; it draws the row later
+	// (its drawing order 16, Download's 2): the row covers Download's middle, Download covers none of the row.
+	const download = nodes.find((n) => n.desc === 'Download');
+	assert.equal(coveredBy(nodes, download!.bounds, firefox)?.desc, 'Condividi');
+	// The other way round a window above still covers: a popup's row over a button of the window under it.
+	const two = parseHierarchy(
+		'<hierarchy><node package="p" bounds="[0,0][800,800]"><node package="p" clickable="true" content-desc="Row" bounds="[100,100][500,200]"/></node>' +
+		'<node package="p" bounds="[0,0][800,800]"><node package="p" clickable="true" content-desc="Button" bounds="[250,120][650,180]"/></node></hierarchy>'
+	);
+	assert.equal(coveredBy(two, { left: 250, top: 120, right: 650, bottom: 180 }, 'p')?.desc, 'Row');
+	assert.equal(coveredBy(two, { left: 100, top: 100, right: 500, bottom: 200 }, 'p'), undefined);
+	// A box the dump does not list is judged against every window, as before: the toolbar covers it.
+	assert.equal(coveredBy(nodes, { left: 131, top: 200, right: 169, bottom: 470 }, firefox)?.id, toolbar?.id);
+});
+
 test('the system\'s "keeps stopping" dialog: another app\'s closed, the browser\'s own left as its failure', () => {
 	// Kept by the start of android-34-phone-firefox-2 on a local API 34 emulator: Bluetooth crashed over Firefox.
 	const crash = notResponding(parseHierarchy(captured('android-34-keeps-stopping.xml')), ['firefox']);
