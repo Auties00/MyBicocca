@@ -58,7 +58,7 @@
 </script>
 
 <div class="controls">
-	<div class="group">
+	<div class="group building">
 		<Button
 			variant="quiet"
 			icon={IconBuilding}
@@ -88,7 +88,7 @@
 		</div>
 	</div>
 
-	<div class="group" role="group" aria-label="Floors">
+	<div class="group floors" role="group" aria-label="Floors">
 		{#each floors.toReversed() as floor (floor)}
 			<Button
 				variant="quiet"
@@ -198,14 +198,17 @@
 	}
 
 	.right {
-		display: flex;
-		gap: 8px;
+		position: relative;
 		margin-inline-start: auto;
 	}
 
+	/* Above the buttons, so that nothing moves when it comes and goes with the pointer. */
 	.position {
-		align-items: center;
-		padding-inline: 16px;
+		position: absolute;
+		inset: auto 0 calc(100% + 8px) auto;
+		padding: 5px 14px;
+		border-radius: 14px;
+		white-space: nowrap;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		pointer-events: none;
@@ -279,8 +282,40 @@
 			inset-block-end: 8px;
 		}
 
-		.position,
-		.zoom {
+		.right {
+			display: none;
+		}
+
+		/* One row, however many floors there are. */
+		.controls {
+			flex-wrap: nowrap;
+			gap: 6px;
+		}
+
+		.group {
+			flex: none;
+		}
+
+		.floors {
+			flex: 0 1 auto;
+			gap: 0;
+			min-inline-size: 0;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		.floors > :global(button) {
+			flex: none;
+			inline-size: 34px;
+			min-inline-size: 34px;
+			padding-inline: 0;
+		}
+
+		.group > :global(button[popovertarget]) {
+			padding-inline: 10px;
+		}
+
+		.building > :global(button > svg) {
 			display: none;
 		}
 

@@ -155,43 +155,45 @@
 		{/if}
 	</header>
 
-	<Fold open={!!code}>
-		{#if code}
-			<section class={['pairing', { late: left < 60_000 }]} aria-labelledby="{id}-code">
-				<svg class="fuse" aria-hidden="true">
-					<rect class="track" pathLength="1" />
-					{#if left > 0}<rect pathLength="1" style:stroke-dasharray="{share.toFixed(4)} 1" />{/if}
-				</svg>
-				<div class="top">
-					<div>
-						<h3 id="{id}-code">
-							{left > 0 ? 'Type this code on the phone' : 'This code is no longer valid'}
-						</h3>
-						<p>
-							{left > 0
-								? 'In Lab, open Record, then Server.'
-								: 'A code works once and for ten minutes.'}
-						</p>
+	<div class="code">
+		<Fold open={!!code}>
+			{#if code}
+				<section class={['pairing', { late: left < 60_000 }]} aria-labelledby="{id}-code">
+					<svg class="fuse" aria-hidden="true">
+						<rect class="track" pathLength="1" />
+						{#if left > 0}<rect pathLength="1" style:stroke-dasharray="{share.toFixed(4)} 1" />{/if}
+					</svg>
+					<div class="top">
+						<div>
+							<h3 id="{id}-code">
+								{left > 0 ? 'Type this code on the phone' : 'This code is no longer valid'}
+							</h3>
+							<p>
+								{left > 0
+									? 'In Lab, open Record, then Server.'
+									: 'A code works once and for ten minutes.'}
+							</p>
+						</div>
+						{#if left > 0}
+							<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
+						{/if}
+						<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
 					</div>
 					{#if left > 0}
-						<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
+						<CodeBoxes code={code.code}>
+							<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
+						</CodeBoxes>
+					{:else}
+						<div>
+							<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
+								Make a new one
+							</Button>
+						</div>
 					{/if}
-					<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
-				</div>
-				{#if left > 0}
-					<CodeBoxes code={code.code}>
-						<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
-					</CodeBoxes>
-				{:else}
-					<div>
-						<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
-							Make a new one
-						</Button>
-					</div>
-				{/if}
-			</section>
-		{/if}
-	</Fold>
+				</section>
+			{/if}
+		</Fold>
+	</div>
 
 	<div role="status" class={{ silent: !arrived }}>
 		{#if arrived}
@@ -339,12 +341,18 @@
 		color: var(--danger);
 	}
 
+	/* Its gap opens and closes with it. */
+	.code {
+		margin-block-end: -20px;
+	}
+
 	.pairing {
 		--fuse: var(--halo-dot);
 		position: relative;
 		display: grid;
 		gap: 14px;
 		inline-size: min(640px, 100%);
+		margin-block-end: 20px;
 		padding: 20px 22px 18px;
 		border-radius: var(--r-lg);
 		background: var(--surface);

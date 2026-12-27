@@ -237,14 +237,15 @@
 		const aim = () => {
 			held = { email: person.email, x: at.x - grip.x, y: at.y - grip.y, width: box.width };
 			const middle = at.y - grip.y + box.height / 2;
-			const far = (r: DOMRect) =>
-				Math.hypot(
-					Math.max(r.left - at.x, at.x - r.right, 0),
-					Math.max(r.top - middle, middle - r.bottom, 0)
+			const outside = (v: number, from: number, to: number) => Math.max(from - v, v - to, 0);
+			// The column first: next to a long list, the room under a short one still belongs to it.
+			const [nearest] = [...area.querySelectorAll<HTMLElement>('section')].sort((one, other) => {
+				const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
+				return (
+					outside(at.x, a.left, a.right) - outside(at.x, b.left, b.right) ||
+					outside(middle, a.top, a.bottom) - outside(middle, b.top, b.bottom)
 				);
-			const [nearest] = [...area.querySelectorAll<HTMLElement>('section')].sort(
-				(a, b) => far(a.getBoundingClientRect()) - far(b.getBoundingClientRect())
-			);
+			});
 			let role = nearest.dataset.role as Role;
 			barred = role === 'viewer' && !!stays(person);
 			if (barred) role = 'editor';

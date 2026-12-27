@@ -95,11 +95,11 @@
 			})).filter((g) => g.items.length > 0);
 		if (tab === 'changes') return [];
 		const all = itemsOf(tab);
-		if (tab === 'route') return [{ title: '', items: all }];
-		if (tab === 'beacon' && editor.list.sort !== 'floor')
-			return [
-				{ title: '', items: sorted(all as Item<'beacon'>[], editor.list.sort, venue.readings) }
-			].filter((g) => g.items.length > 0);
+		if (tab === 'route' || (tab === 'beacon' && editor.list.sort !== 'floor')) {
+			const items =
+				tab === 'route' ? all : sorted(all as Item<'beacon'>[], editor.list.sort, venue.readings);
+			return items.length > 0 ? [{ title: '', items }] : [];
+		}
 		const shown = tab === 'room' ? all.filter((r) => titleOf(r) !== 'corridor') : all;
 		const byFloor = Map.groupBy(shown, floorOf);
 		const level = (floor: string | null) =>
@@ -255,7 +255,7 @@
 				{#if group.title}
 					<h3>{group.title} <span>{group.items.length}</span></h3>
 				{/if}
-				{@const tiles = editor.list.tiles && group.items[0].kind === 'beacon'}
+				{@const tiles = editor.list.tiles && group.items[0]?.kind === 'beacon'}
 				<ul role="list" class={{ tiles }}>
 					{#each group.items as item (item.id)}
 						{@const key = keyOf(item)}
