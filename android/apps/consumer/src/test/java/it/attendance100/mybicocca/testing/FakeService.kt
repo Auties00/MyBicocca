@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.testing
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.api.createClientPlugin
 import io.ktor.http.URLProtocol
+import org.robolectric.MavenRoboSettings
 import java.io.IOException
 import java.io.InputStream
 import java.net.InetAddress
@@ -17,11 +18,19 @@ import java.util.Base64
 import java.util.Collections
 import kotlin.concurrent.thread
 
-/** Sends everything that is not for this machine to a closed port, so no test can reach a real service. */
+/**
+ * Sends everything that is not for this machine to a closed port, so no test can reach a real
+ * service. It stays on for the whole test process, where Robolectric also fetches the Android it
+ * runs when the machine doesn't have it yet: only the repository it takes that from is let through.
+ */
 object NoNetwork : ProxySelector() {
+    private val robolectric = URI(MavenRoboSettings.getMavenRepositoryUrl())
+
     override fun select(uri: URI): List<Proxy> =
-        if (uri.host == "127.0.0.1") listOf(Proxy.NO_PROXY)
+        if (uri.host == "127.0.0.1" || uri.isForRobolectric()) listOf(Proxy.NO_PROXY)
         else listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", 1)))
+
+    private fun URI.isForRobolectric() = scheme == "https" && host == robolectric.host
 
     override fun connectFailed(uri: URI?, sa: SocketAddress?, ioe: IOException?) = Unit
     fun install() = setDefault(this)
