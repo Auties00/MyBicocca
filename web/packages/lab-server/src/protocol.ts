@@ -181,18 +181,37 @@ export interface Actor {
 	role: Role;
 }
 
-/** Someone who has opened the web Lab at least once. */
-export interface Person {
+/** How someone is shown to the others; the email stands in for a missing name. */
+export interface Profile {
 	email: string;
+	name: string | null;
+	/** The SHA-256 of their picture, a small square image. */
+	picture: string | null;
+}
+
+/** Someone who has opened the web Lab at least once. */
+export interface Person extends Profile {
 	role: Role;
 	/** Named in LAB_EDITORS, so an editor whatever anyone chooses here. */
 	always: boolean;
 	seenAtMs: number;
 }
 
+/** Puts people in the given order and changes some roles, all or nothing. */
+export interface Arrangement {
+	/** Emails; anyone left out comes after these. */
+	order: string[];
+	roles: { email: string; role: Role }[];
+}
+
+/** Someone with the web Lab open, or a paired phone that is connected. */
+export type Present = Pick<Actor, 'kind' | 'id' | 'name'>;
+
 export interface Device {
 	id: string;
 	name: string;
+	/** What it last said it is, such as "SM-G991B", or "computer"; null if it never said. */
+	model: string | null;
 	pairedBy: string;
 	pairedAtMs: number;
 	seenAtMs: number;
@@ -200,13 +219,15 @@ export interface Device {
 
 export type LiveMessage =
 	/** `role` is the listener's own, which may have changed while they were away. */
-	| { type: 'hello'; rev: number; people: string[]; role: Role }
+	| { type: 'hello'; rev: number; people: Present[]; role: Role }
 	/** Only to the person whose role an editor just changed. */
 	| { type: 'role'; role: Role }
 	| { type: 'changes'; rev: number; batch: string; by: string; items: AnyItem[]; clashes: Clash[] }
 	/** Too many items to send: ask for a snapshot since the last revision you have. */
 	| { type: 'refresh'; rev: number }
-	| { type: 'people'; people: string[] }
+	| { type: 'people'; people: Present[] }
+	/** Someone's name, picture or place in the list changed. */
+	| { type: 'profiles' }
 	| { type: 'readings'; readings: Reading[] }
 	| { type: 'grid'; floor: string }
 	| { type: 'recordings' };
@@ -232,3 +253,5 @@ export const API = '/lab/api';
 export const MAX_EDITS = 5000;
 export const MAX_RECORDING_BYTES = 95 * 1024 * 1024;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+export const MAX_PICTURE_BYTES = 200 * 1024;
+export const MAX_NAME = 60;

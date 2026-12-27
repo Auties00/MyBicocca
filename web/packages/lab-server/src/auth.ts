@@ -1,6 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { registryStub, type Env } from './env.ts';
-import type { Actor } from './protocol.ts';
+import { MAX_NAME, type Actor } from './protocol.ts';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -39,10 +39,16 @@ async function accessEmail(request: Request, env: Env): Promise<string | null> {
 	}
 }
 
+/** Phones and computers say what they are with every request, so an update of theirs shows up here. */
+export function modelOf(request: Request): string | null {
+	const model = request.headers.get('X-Lab-Model')?.trim();
+	return model && model.length <= MAX_NAME ? model : null;
+}
+
 async function fromToken(request: Request, env: Env): Promise<Actor | null> {
 	const token = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
 	if (!token) return null;
-	const device = await registryStub(env).deviceFor(token);
+	const device = await registryStub(env).deviceFor(token, modelOf(request));
 	return device && { kind: 'device', id: device.id, name: device.name, role: 'editor' };
 }
 

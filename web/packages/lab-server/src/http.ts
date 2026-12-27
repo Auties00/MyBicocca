@@ -19,3 +19,18 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
 		return undefined;
 	}
 }
+
+/** Everything in `body`, or null once it turns out bigger than `maxBytes`. */
+export async function readUpTo(
+	body: ReadableStream<Uint8Array>,
+	maxBytes: number
+): Promise<Blob | null> {
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	for await (const part of body) {
+		size += part.byteLength;
+		if (size > maxBytes) return null;
+		parts.push(part);
+	}
+	return new Blob(parts);
+}

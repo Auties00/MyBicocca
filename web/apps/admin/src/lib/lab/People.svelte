@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Device, Person, Role } from '@mybicocca/lab-server/protocol';
 	import Button from '#lib/ui/Button.svelte';
-	import { ApiError, devices as listDevices, people as listPeople, setRole } from './api.ts';
+	import { ApiError, arrange, devices as listDevices, people as listPeople } from './api.ts';
 	import { demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
 	import Self from './People.svelte';
@@ -60,7 +60,7 @@
 	const change = (email: string, role: Role) =>
 		attempt(async () => {
 			stopping = null;
-			await setRole(email, role);
+			await arrange({ order: [], roles: [{ email, role }] });
 			await load();
 		});
 
@@ -138,6 +138,8 @@
 	{@const day = 86_400_000}
 	{@const person = (name: string, role: Role, days: number, always = false): Person => ({
 		email: `${name}@example.org`,
+		name: null,
+		picture: null,
 		role,
 		always,
 		seenAtMs: Date.now() - days * day

@@ -135,6 +135,7 @@
 			{
 				id: 'a',
 				name: 'Phone A',
+				model: 'SM-S928B',
 				pairedBy: 'editor@example.org',
 				pairedAtMs: Date.now() - 9 * day,
 				seenAtMs: Date.now() - 60_000
@@ -142,6 +143,7 @@
 			{
 				id: 'b',
 				name: 'Desk PC',
+				model: 'computer',
 				pairedBy: 'ada@example.org',
 				pairedAtMs: Date.now() - 4 * day,
 				seenAtMs: Date.now() - 2 * day

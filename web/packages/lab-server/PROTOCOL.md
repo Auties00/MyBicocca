@@ -16,12 +16,18 @@ the web Lab, the Lab phones and `labtools`. MyBicocca itself never talks to it.
 | `lab-api.mybicocca.it` | phones, `labtools` | `Authorization: Bearer <token>`                        |
 
 Anyone new whom Access lets in is a viewer: they see the data and the list of recordings, but change
-and download nothing. An editor makes others editors, or viewers again, with `PUT /lab/api/people` and
-`{"email", "role"}`; `GET` lists everyone who has signed in. The emails in `LAB_EDITORS` are always
-editors, so there is someone to start with.
+and download nothing. `GET /lab/api/people` lists everyone who has signed in, and an editor changes
+their order and roles with `PUT` and `{"order": [emails], "roles": [{"email", "role"}]}`, all or
+nothing. The emails in `LAB_EDITORS` are always editors, so there is someone to start with.
+
+`GET /lab/api/profiles` gives everyone's name and picture, to viewers too. Editors change them with
+`PUT` and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
+(JPEG, PNG or WebP, up to 200 kB). `POST /lab/api/linked-picture` with `{"url"}` answers with a picture
+from another site, because browsers may not read those themselves.
 
 An editor makes a code in the web Lab (`POST /lab/api/codes`), valid once and for ten minutes. The
-phone trades it for its token with `POST /lab/api/pair` and `{"code", "name"}`.
+phone trades it for its token with `POST /lab/api/pair` and `{"code", "name"}`. With every request a
+device may say what it is in `X-Lab-Model`: a phone its model code, labtools `computer`.
 
 ## Data
 

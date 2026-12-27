@@ -6,6 +6,8 @@ import type {
 	Grid,
 	Item,
 	LiveMessage,
+	Present,
+	Profile,
 	Reading,
 	Recording
 } from '@mybicocca/lab-server/protocol';
@@ -157,6 +159,30 @@ export const DEMO_RECORDINGS: Recording[] = [
 	}
 ];
 
+const face = (skin: string, hair: string, ground: string) =>
+	`data:image/svg+xml,${encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="${ground}" d="M0 0h64v64H0z"/><circle cx="32" cy="27" r="16" fill="${hair}"/><circle cx="32" cy="31" r="12" fill="${skin}"/><path fill="${hair}" d="M10 64a22 18 0 0 1 44 0z"/></svg>`
+	)}`;
+
+/** Drawn faces, by the hash that stands for each. */
+const DEMO_PICTURES: Record<string, string> = {
+	ada: face('#e8b48f', '#3b2314', '#cfe3d4'),
+	grace: face('#a8714b', '#1b1512', '#f0d9a8')
+};
+
+export const DEMO_PROFILES: Profile[] = [
+	{ email: 'editor@example.org', name: 'Edith', picture: null },
+	{ email: 'ada@example.org', name: 'Ada', picture: 'ada' },
+	{ email: 'grace@example.org', name: 'Grace', picture: 'grace' },
+	{ email: 'someone.with.a.very.long.address@example.org', name: null, picture: null }
+];
+
+export const DEMO_PEOPLE: Present[] = [
+	{ kind: 'person', id: 'ada@example.org', name: 'ada@example.org' },
+	{ kind: 'person', id: 'editor@example.org', name: 'editor@example.org' },
+	{ kind: 'device', id: 'a', name: 'Phone A' }
+];
+
 /** A server in memory, holding the invented building. */
 export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 	const items = new Map(DEMO_ITEMS.map((i) => [keyOf(i), i]));
@@ -164,6 +190,8 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 	const grids = new Map<string, Grid>();
 	let rev = 7;
 	return {
+		profiles: () => Promise.resolve(DEMO_PROFILES),
+		pictureUrl: (sha) => DEMO_PICTURES[sha] ?? '',
 		snapshot: () => Promise.resolve({ building: 'Demo', rev, items: [...items.values()] }),
 		change: ({ edits }: Batch) => {
 			rev++;
@@ -208,8 +236,7 @@ export function demoApi(clashes: Clash[] = DEMO_CLASHES): BuildingApi {
 			socket.send = () => undefined;
 			socket.close = () => undefined;
 			setTimeout(() => {
-				const people = ['editor@example.org'];
-				const hello: LiveMessage = { type: 'hello', rev, people, role: 'editor' };
+				const hello: LiveMessage = { type: 'hello', rev, people: DEMO_PEOPLE, role: 'editor' };
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
 			});
 			return socket;
@@ -232,7 +259,13 @@ export function demoLab(
 	const role = readonly ? 'viewer' : 'editor';
 	return {
 		building: 'Demo',
-		me: { kind: 'person', id: 'e', name: 'editor@example.org', role, buildings: ['Demo'] },
+		me: {
+			kind: 'person',
+			id: 'editor@example.org',
+			name: 'editor@example.org',
+			role,
+			buildings: ['Demo']
+		},
 		readonly,
 		api,
 		venue,

@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
-import type { Actor, Grid, LiveMessage, RecordingInfo, Role } from './protocol.ts';
+import type { Actor, Grid, LiveMessage, Present, RecordingInfo, Role } from './protocol.ts';
 import { isId, isKind, isRecord, parseBatch, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
@@ -172,7 +172,8 @@ export class LabBuilding extends DurableObject<Env> {
 			return fail(426, 'expected a WebSocket');
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [actor.id]);
-		server.serializeAttachment(actor.name);
+		const { kind, id, name } = actor;
+		server.serializeAttachment({ kind, id, name } satisfies Present);
 		const people = this.#people();
 		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, role: actor.role };
 		server.send(JSON.stringify(hello));
@@ -180,12 +181,15 @@ export class LabBuilding extends DurableObject<Env> {
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	#people(leaving?: WebSocket): string[] {
-		const names = this.ctx
+	/** Everyone connected, once each however many pages they have open. */
+	#people(leaving?: WebSocket): Present[] {
+		const present = this.ctx
 			.getWebSockets()
 			.filter((ws) => ws !== leaving && ws.readyState === WebSocket.OPEN)
-			.map((ws) => ws.deserializeAttachment() as string);
-		return [...new Set(names)].sort();
+			.map((ws) => ws.deserializeAttachment() as Present);
+		return [...new Map(present.map((p) => [p.id, p])).values()].sort((a, b) =>
+			a.name.localeCompare(b.name)
+		);
 	}
 
 	#tell(message: LiveMessage, to = this.ctx.getWebSockets()): void {
@@ -214,6 +218,11 @@ export class LabBuilding extends DurableObject<Env> {
 	/** Tells someone's open pages what they may do from now on. */
 	tellRole(actorId: string, role: Role): void {
 		this.#tell({ type: 'role', role }, this.ctx.getWebSockets(actorId));
+	}
+
+	/** Tells every open page to ask again who is who. */
+	tellProfiles(): void {
+		this.#tell({ type: 'profiles' });
 	}
 
 	async #planBackup(): Promise<void> {

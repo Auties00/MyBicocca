@@ -1,6 +1,7 @@
 import {
 	API,
 	type Actor,
+	type Arrangement,
 	type Batch,
 	type BatchResult,
 	type Change,
@@ -10,9 +11,9 @@ import {
 	type Grid,
 	type Kind,
 	type Person,
+	type Profile,
 	type Reading,
 	type Recording,
-	type Role,
 	type Snapshot
 } from '@mybicocca/lab-server/protocol';
 
@@ -62,13 +63,23 @@ export const me = () => get<Me>('me');
 export const devices = () => get<Device[]>('devices');
 export const removeDevice = (id: string) => send('DELETE', `devices/${id}`);
 export const people = () => get<Person[]>('people');
-export const setRole = (email: string, role: Role) => send('PUT', 'people', { email, role });
+/** Changes the order and the given roles together, or nothing. */
+export const arrange = (arrangement: Arrangement) => send('PUT', 'people', arrangement);
+export const saveProfile = (profile: Profile) => send('PUT', 'profiles', profile);
+/** Send a picture before the profile that names it. */
+export const putPicture = (sha: string, picture: Blob) =>
+	call('PUT', `pictures/${sha}`, picture, picture.type).then((): void => undefined);
+/** A picture from another site, brought by the server. */
+export const linkedPicture = async (url: string) =>
+	(await call('POST', 'linked-picture', JSON.stringify({ url }), 'application/json')).blob();
 export const pairingCode = () => send<{ code: string; endsAtMs: number }>('POST', 'codes');
 
 /** Everything about one building. */
 export function buildingApi(building: string) {
 	const at = (path: string) => `${building}/${path}`;
 	return {
+		profiles: () => get<Profile[]>('profiles'),
+		pictureUrl: (sha: string) => `${API}/pictures/${sha}`,
 		snapshot: (since = 0) => get<Snapshot>(at(`snapshot?since=${since}`)),
 		change: (batch: Batch) => send<BatchResult>('POST', at('changes'), batch),
 		/** Newest first, up to `limit`, from before revision `before` on. */

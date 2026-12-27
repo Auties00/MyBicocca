@@ -16,6 +16,26 @@ const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k1', alg: 'RS256', use
 
 let script: Promise<string> | undefined;
 
+/** The internet, as the server under test sees it. */
+function elsewhere(url: string): MfResponse {
+	const picture = (body: string, type: string) =>
+		new MfResponse(body, { headers: { 'Content-Type': type } });
+	switch (url) {
+		case `${TEAM}/cdn-cgi/access/certs`:
+			return MfResponse.json({ keys: [jwk] });
+		case 'https://pictures.example.com/ada.png':
+			return picture('a picture', 'image/png');
+		case 'https://pictures.example.com/page':
+			return picture('<h1>not a picture</h1>', 'text/html; charset=utf-8');
+		case 'https://pictures.example.com/drawing.svg':
+			return picture('<svg/>', 'image/svg+xml');
+		case 'https://pictures.example.com/huge.jpg':
+			return picture('x'.repeat(11 * 1024 * 1024), 'image/jpeg');
+		default:
+			return new MfResponse('nothing here', { status: 404 });
+	}
+}
+
 export interface SignIn {
 	issuer?: string;
 	audience?: string;
@@ -65,10 +85,7 @@ export class Server {
 						LAB_EDITORS: `${EDITOR}, ${OTHER_EDITOR.toUpperCase()}`,
 						...bindings
 					},
-					outboundService: (request: Request) =>
-						request.url === `${TEAM}/cdn-cgi/access/certs`
-							? MfResponse.json({ keys: [jwk] })
-							: new MfResponse('unexpected request', { status: 500 })
+					outboundService: (request: Request) => elsewhere(request.url)
 				})
 			)
 		);
@@ -87,10 +104,10 @@ export class Server {
 		});
 	}
 
-	phone(token: string, method: string, path: string, body?: unknown) {
+	phone(token: string, method: string, path: string, body?: unknown, model?: string) {
 		return this.raw(PHONES + path, {
 			method,
-			headers: { Authorization: `Bearer ${token}` },
+			headers: { Authorization: `Bearer ${token}`, ...(model ? { 'X-Lab-Model': model } : {}) },
 			...(body === undefined ? {} : { body: JSON.stringify(body) })
 		});
 	}

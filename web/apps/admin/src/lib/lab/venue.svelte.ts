@@ -10,6 +10,8 @@ import {
 	type Item,
 	type Kind,
 	type LiveMessage,
+	type Present,
+	type Profile,
 	type Reading,
 	type Role
 } from '@mybicocca/lab-server/protocol';
@@ -37,7 +39,12 @@ export class Venue {
 	link = $state<Link>('loading');
 	/** Batches the server hasn't confirmed yet. */
 	waiting = $state(0);
-	people = $state.raw<string[]>([]);
+	/** The fields of each item that the server hasn't confirmed yet, by the item's key. */
+	unsaved = $state.raw<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+	/** Everyone with the web Lab open and every connected phone, this browser's person included. */
+	people = $state.raw<Present[]>([]);
+	/** Names and pictures, by email. A new map whenever any of them, or the list of people, changed. */
+	profiles = $state.raw<ReadonlyMap<string, Profile>>(new Map());
 	/** What the server lets this person do; unknown until connected. */
 	role = $state<Role>();
 	clashes = $state.raw<Clash[]>([]);
@@ -82,6 +89,11 @@ export class Venue {
 	find(key: string): AnyItem | undefined {
 		const cut = key.indexOf(' ');
 		return this.get(key.slice(0, cut) as Kind, key.slice(cut + 1)) as AnyItem | undefined;
+	}
+
+	/** What to call the person with this email; phones and people without a name stay as they are. */
+	nameOf(who: string): string {
+		return this.profiles.get(who)?.name ?? who;
 	}
 
 	open(): void {
@@ -154,10 +166,23 @@ export class Venue {
 			const part = edits.slice(i, i + MAX_EDITS);
 			this.#pending.push({ id: crypto.randomUUID(), base: this.#rev, edits: part });
 		}
-		this.waiting = this.#pending.length;
+		this.#countWaiting();
 		this.#refresh(edits.map(keyOf));
 		void this.#send();
 		return steps;
+	}
+
+	#countWaiting(): void {
+		const unsaved = new Map<string, Set<string>>();
+		for (const { edits } of this.#pending)
+			for (const edit of edits) {
+				const key = keyOf(edit);
+				const fields = unsaved.get(key) ?? new Set();
+				if (edit.op === 'set') for (const field of Object.keys(edit.fields)) fields.add(field);
+				unsaved.set(key, fields);
+			}
+		this.unsaved = unsaved;
+		this.waiting = this.#pending.length;
 	}
 
 	/** Shows the given items as the server knows them, with the unsent edits on top. */
@@ -228,7 +253,7 @@ export class Venue {
 					this.notice = `A change was refused and taken back: ${e.message}.`;
 				}
 				this.#refresh(batch.edits.map(keyOf));
-				this.waiting = this.#pending.length;
+				this.#countWaiting();
 			}
 		} finally {
 			this.#sending = false;
@@ -247,11 +272,13 @@ export class Venue {
 	async #connect(): Promise<void> {
 		try {
 			await this.#catchUp();
-			const [grids, readings, clashes] = await Promise.all([
+			const [profiles, grids, readings, clashes] = await Promise.all([
+				this.#api.profiles(),
 				this.#api.grids(),
 				this.#api.readings(),
 				this.#api.clashes()
 			]);
+			this.profiles = new Map(profiles.map((p) => [p.email, p]));
 			this.grids = new Map(grids.map((g) => [g.floor, g]));
 			this.readings = new Map(readings.map((r) => [r.beacon, r]));
 			this.clashes = clashes;
@@ -311,6 +338,12 @@ export class Venue {
 				return;
 			case 'people':
 				this.people = message.people;
+				return;
+			case 'profiles':
+				void this.#api
+					.profiles()
+					.then((all) => (this.profiles = new Map(all.map((p) => [p.email, p]))))
+					.catch(() => this.#socket?.close());
 				return;
 			case 'readings':
 				this.readings = new Map([

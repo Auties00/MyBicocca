@@ -10,7 +10,9 @@
 	let { lab }: { lab: Lab } = $props();
 
 	const { venue, readonly, me } = $derived(lab);
-	const others = $derived(venue.people.filter((p) => p !== me.name));
+	const others = $derived(
+		venue.people.filter((p) => p.id !== me.id).map((p) => venue.nameOf(p.name))
+	);
 
 	const shown = $derived.by(() => {
 		const n = venue.waiting;

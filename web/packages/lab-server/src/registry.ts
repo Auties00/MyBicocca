@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { editors, type Env } from './env.ts';
-import type { Device, Paired, Person, Role } from './protocol.ts';
+import type { Arrangement, Device, Paired, Person, Profile, Role } from './protocol.ts';
 
 const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
@@ -35,16 +35,30 @@ function randomToken(): string {
 type DeviceRow = {
 	id: string;
 	name: string;
+	model: string | null;
 	paired_by: string;
 	paired_at_ms: number;
 	seen_at_ms: number;
 };
 
-type PersonRow = { email: string; role: Role; seen_at_ms: number };
+type PersonRow = {
+	email: string;
+	role: Role;
+	seen_at_ms: number;
+	name: string | null;
+	picture: string | null;
+};
+
+/** Columns that came after the tables were first put online. */
+const ADDED = {
+	people: { name: 'TEXT', picture: 'TEXT', place: 'INTEGER' },
+	devices: { model: 'TEXT' }
+};
 
 const toDevice = (r: DeviceRow): Device => ({
 	id: r.id,
 	name: r.name,
+	model: r.model,
 	pairedBy: r.paired_by,
 	pairedAtMs: r.paired_at_ms,
 	seenAtMs: r.seen_at_ms
@@ -73,6 +87,15 @@ export class LabRegistry extends DurableObject<Env> {
 				email TEXT PRIMARY KEY, role TEXT NOT NULL, seen_at_ms INTEGER NOT NULL
 			);
 		`);
+		for (const [table, columns] of Object.entries(ADDED)) {
+			const known = this.#sql
+				.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)
+				.toArray()
+				.map((c) => c.name);
+			for (const [column, type] of Object.entries(columns))
+				if (!known.includes(column))
+					this.#sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+		}
 	}
 
 	/** Notes that someone signed in, and tells what they may do. New people may only look. */
@@ -93,22 +116,46 @@ export class LabRegistry extends DurableObject<Env> {
 	people(): Person[] {
 		const always = editors(this.env);
 		return this.#sql
-			.exec<PersonRow>('SELECT * FROM people ORDER BY email')
+			.exec<PersonRow>('SELECT * FROM people ORDER BY place IS NULL, place, email')
 			.toArray()
-			.map(({ email, role, seen_at_ms }) => ({
+			.map(({ email, role, seen_at_ms, name, picture }) => ({
 				email,
+				name,
+				picture,
 				role: always.includes(email) ? 'editor' : role,
 				always: always.includes(email),
 				seenAtMs: seen_at_ms
 			}));
 	}
 
-	/** False if they never signed in. A code that a viewer made before stops working. */
-	setRole(email: string, role: Role): boolean {
-		if (!this.#person(email)) return false;
-		this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
-		if (role === 'viewer') this.#sql.exec('DELETE FROM codes WHERE made_by = ?', email);
+	/**
+	 * False, with nothing changed, if it names someone who never signed in. A code that a new viewer
+	 * made before stops working.
+	 */
+	arrange({ order, roles }: Arrangement): boolean {
+		if (![...order, ...roles.map((r) => r.email)].every((email) => this.#person(email)))
+			return false;
+		this.ctx.storage.transactionSync(() => {
+			if (order.length > 0) this.#sql.exec('UPDATE people SET place = NULL');
+			order.forEach((email, place) =>
+				this.#sql.exec('UPDATE people SET place = ? WHERE email = ?', place, email)
+			);
+			for (const { email, role } of roles) {
+				this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
+				if (role === 'viewer') this.#sql.exec('DELETE FROM codes WHERE made_by = ?', email);
+			}
+		});
 		return true;
+	}
+
+	/** Null if they never signed in; otherwise the picture that nobody uses any more, if any. */
+	setProfile({ email, name, picture }: Profile): { unused: string | null } | null {
+		const before = this.#person(email);
+		if (!before) return null;
+		this.#sql.exec('UPDATE people SET name = ?, picture = ? WHERE email = ?', name, picture, email);
+		const old = before.picture;
+		const used = this.#sql.exec('SELECT 1 FROM people WHERE picture = ?', old).toArray().length > 0;
+		return { unused: used ? null : old };
 	}
 
 	#person(email: string): PersonRow | undefined {
@@ -129,7 +176,7 @@ export class LabRegistry extends DurableObject<Env> {
 	}
 
 	/** Trades a code for a token, once. `slow` means too many wrong codes were tried lately. */
-	async pair(code: string, name: string): Promise<Paired | 'wrong' | 'slow'> {
+	async pair(code: string, name: string, model: string | null): Promise<Paired | 'wrong' | 'slow'> {
 		const typed = await sha256(code.toUpperCase().replace(/[^0-9A-Z]/g, ''));
 		const token = randomToken();
 		const tokenHash = await sha256(token);
@@ -153,16 +200,18 @@ export class LabRegistry extends DurableObject<Env> {
 		const row: DeviceRow = {
 			id: crypto.randomUUID(),
 			name,
+			model,
 			paired_by: found.made_by,
 			paired_at_ms: now,
 			seen_at_ms: now
 		};
 		this.#sql.exec(
-			`INSERT INTO devices (id, token_hash, name, paired_by, paired_at_ms, seen_at_ms)
-			 VALUES (?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO devices (id, token_hash, name, model, paired_by, paired_at_ms, seen_at_ms)
+			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			row.id,
 			tokenHash,
 			row.name,
+			row.model,
 			row.paired_by,
 			row.paired_at_ms,
 			row.seen_at_ms
@@ -170,7 +219,8 @@ export class LabRegistry extends DurableObject<Env> {
 		return { token, device: toDevice(row) };
 	}
 
-	async deviceFor(token: string): Promise<Device | null> {
+	/** `model` is what the device says it is this time, if it does. */
+	async deviceFor(token: string, model: string | null): Promise<Device | null> {
 		const row = this.#sql
 			.exec<DeviceRow>('SELECT * FROM devices WHERE token_hash = ?', await sha256(token))
 			.toArray()[0];
@@ -178,6 +228,8 @@ export class LabRegistry extends DurableObject<Env> {
 		const now = Date.now();
 		if (now - row.seen_at_ms > SEEN_EVERY_MS)
 			this.#sql.exec('UPDATE devices SET seen_at_ms = ? WHERE id = ?', now, row.id);
+		if (model !== null && model !== row.model)
+			this.#sql.exec('UPDATE devices SET model = ? WHERE id = ?', model, row.id);
 		return toDevice(row);
 	}
 

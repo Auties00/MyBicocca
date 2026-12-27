@@ -106,3 +106,19 @@ test('an item deleted elsewhere disappears here', () => {
 	});
 	expect(venue.get('checkpoint', 'c1')).toBeUndefined();
 });
+
+test('it is known which fields of which items are still unsaved', async () => {
+	answer = () => Promise.reject(new ApiError(0, 'offline'));
+	venue.edit([...move('c0', 5)]);
+	venue.edit([{ op: 'set', kind: 'checkpoint', id: 'c0', fields: { y: 1 } }]);
+	venue.edit([{ op: 'delete', kind: 'checkpoint', id: 'c1' }]);
+	await vi.advanceTimersByTimeAsync(20);
+	expect([...venue.unsaved].map(([key, fields]) => [key, [...fields]])).toEqual([
+		['checkpoint c0', ['x', 'y']],
+		['checkpoint c1', []]
+	]);
+
+	answer = null;
+	await vi.advanceTimersByTimeAsync(60_000);
+	expect(venue.unsaved.size).toBe(0);
+});
