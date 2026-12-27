@@ -19,8 +19,8 @@ export interface TransportOptions {
 	 */
 	jar?: CookieJar;
 	/**
-	 * `follow` (the default) follows redirects like `fetch`; `manual` returns them, `Location`
-	 * readable. A request's own `redirect: 'manual'` overrides it.
+	 * `follow` (the default) follows redirects like `fetch`, but takes no body to another host;
+	 * `manual` returns them, `Location` readable. A request's own `redirect: 'manual'` overrides it.
 	 */
 	redirect?: 'follow' | 'manual';
 	/**
@@ -188,12 +188,14 @@ async function chain(
 			return withUrl(response, url);
 		const next = new URL(location, url);
 		if (next.protocol !== 'https:') return withUrl(response, url);
+		const becomesGet =
+			response.status === 303 ||
+			((response.status === 301 || response.status === 302) && method === 'POST');
+		// What a request carries, a password perhaps, is for the host it was sent to.
+		if (next.origin !== url.origin && hasBody(body) && !becomesGet) return withUrl(response, url);
 		if (hop === MAX_REDIRECTS) throw new NetworkError(`Too many redirects from ${start.origin}`);
 		await response.body?.cancel();
-		if (
-			response.status === 303 ||
-			((response.status === 301 || response.status === 302) && method === 'POST')
-		) {
+		if (becomesGet) {
 			method = 'GET';
 			body = undefined;
 			headers.delete('content-type');
@@ -224,6 +226,10 @@ function goesOnce(method: string | undefined, url: URL, headers: Headers): boole
 function randomKey(): string {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function hasBody(body: BodyInit | null | undefined): boolean {
+	return body !== null && body !== undefined;
 }
 
 /** The bytes `body` sends, as far as they are known before sending it. */
@@ -265,10 +271,13 @@ function pause(ms: number, signals: AbortSignal[]): Promise<void> {
 	});
 }
 
+/**
+ * A browser follows redirects without saying where to, and would take the body along to any host, with
+ * E-Learning's key in it: a request that has one fails on a redirect.
+ */
 function direct(send: typeof fetch, url: URL, init: RequestInit): Promise<Response> {
-	return network(() =>
-		send(url, { ...init, credentials: 'omit', mode: 'cors', redirect: 'follow' })
-	);
+	const redirect = hasBody(init.body) ? 'error' : 'follow';
+	return network(() => send(url, { ...init, credentials: 'omit', mode: 'cors', redirect }));
 }
 
 async function relayed(

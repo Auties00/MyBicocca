@@ -130,6 +130,51 @@ describe('createFetch', () => {
 		expect(sent.map(({ headers }) => headers.get('user-identifier'))).toEqual(['made-up', null]);
 	});
 
+	it.each([307, 308])(
+		'takes a body to no other host on %i, but returns the redirect',
+		async (status) => {
+			const location = 'https://oauth.bitx.com/v1/oauth/token';
+			const { fetch, sent } = relay(() => ({ status, location }));
+			const response = await createFetch({ fetch })(
+				'https://unibicocca.compasscloud.it/api/auth/login',
+				{ method: 'POST', body: 'password=made-up' }
+			);
+			expect(sent).toHaveLength(1);
+			expect([response.status, response.headers.get('location')]).toEqual([status, location]);
+		}
+	);
+
+	it('goes on to another host without the body on 302', async () => {
+		const { fetch, sent } = relay((url) =>
+			url.pathname === '/api/a'
+				? { status: 302, location: 'https://s3w.si.unimib.it/e3rest/api/b' }
+				: { body: 'ok' }
+		);
+		await createFetch({ fetch })('https://unibicocca.compasscloud.it/api/a', {
+			method: 'POST',
+			body: 'password=made-up'
+		});
+		expect(sent.map(({ method, body }) => [method, body])).toEqual([
+			['POST', 'password=made-up'],
+			['GET', undefined]
+		]);
+	});
+
+	it('lets the browser follow a redirect of a file, but none of what a request sends', async () => {
+		const redirects: unknown[] = [];
+		const fetch: typeof globalThis.fetch = async (_, init) => {
+			redirects.push(init?.redirect);
+			return new Response('direct');
+		};
+		const send = createFetch({ fetch });
+		await send('https://elearning.unimib.it/webservice/pluginfile.php/1/a.pdf?token=made-up');
+		await send('https://elearning.unimib.it/webservice/rest/server.php', {
+			method: 'POST',
+			body: new URLSearchParams({ wstoken: 'made-up' })
+		});
+		expect(redirects).toEqual(['follow', 'error']);
+	});
+
 	it('returns a redirect to another scheme instead of following it', async () => {
 		const { fetch } = relay(() => ({ status: 303, location: 'moodlemobile://token=YQ==' }));
 		const response = await createFetch({ fetch })(
