@@ -150,6 +150,46 @@ describe('a phone on its side', () => {
 		expect(isPhoneTurned({ ...upright, windowWidth: 393, windowHeight: 300 })).toBe(false);
 	});
 
+	/* As filmed: Firefox 136 on Android 14, a screen of 270 whose page is laid out at 320. */
+	describe('an upright phone whose Firefox still tells the turn before', () => {
+		const up = { handheld: true, gecko: true, width: 270, height: 585, uprightWidth: 320 };
+		const keyboard = { windowWidth: 320, windowHeight: 287 };
+		it.each([
+			['the size too', { width: 585, height: 270, ...ON_ITS_SIDE }],
+			['the size right', ON_ITS_SIDE],
+			['its other side', OTHER_SIDE]
+		])('%s: not covered as the keyboard goes', (_, old) => {
+			expect(isPhoneTurned({ ...up, ...old, ...keyboard })).toBe(false);
+		});
+
+		it('nor where rounding makes the page 321 wide: a screen of 277.33', () => {
+			const screen = { ...up, width: 277, height: 616, uprightWidth: 321, ...ON_ITS_SIDE };
+			expect(isPhoneTurned({ ...screen, windowWidth: 321, windowHeight: 287 })).toBe(false);
+		});
+
+		it('is covered once it does lie on its side, its keyboard open or not', () => {
+			const side = { ...up, width: 585, height: 270, ...ON_ITS_SIDE, windowWidth: 694 };
+			expect(isPhoneTurned({ ...side, windowHeight: 260 })).toBe(true);
+			expect(isPhoneTurned({ ...side, windowHeight: 90 })).toBe(true);
+		});
+
+		it('is covered where the window was never seen upright', () => {
+			expect(isPhoneTurned({ ...up, uprightWidth: undefined, ...ON_ITS_SIDE, ...keyboard })).toBe(
+				true
+			);
+		});
+
+		it('only in Firefox: Safari counts a page enlarged to 200 % half as wide, and no old angle is known', () => {
+			const iPhone = { handheld: true, width: 375, height: 667, ...ON_ITS_SIDE, uprightWidth: 375 };
+			expect(isPhoneTurned({ ...iPhone, windowWidth: 333, windowHeight: 160 })).toBe(true);
+		});
+
+		it('not by the desktop site, whose window is as wide both ways', () => {
+			const desktop = { ...up, ...ON_ITS_SIDE, windowWidth: 767, uprightWidth: 767 };
+			expect(isPhoneTurned({ ...desktop, windowHeight: 346 })).toBe(true);
+		});
+	});
+
 	it.each(handhelds)('never on a computer: %s', (_, facts) => {
 		expect(isPhone({ handheld: false, ...facts })).toBe(false);
 		expect(isPhoneTurned({ handheld: false, ...facts })).toBe(false);
@@ -169,6 +209,7 @@ describe('what the browser says', () => {
 			gecko: false,
 			windowWidth: 844,
 			windowHeight: 390,
+			uprightWidth: undefined,
 			type: undefined,
 			angle: -90
 		});
@@ -199,6 +240,33 @@ describe('what the browser says', () => {
 		expect(facts).toMatchObject({ width: 744, height: 1133, handheld: true });
 		expect(isPhone(facts)).toBe(false);
 		expect(isPhoneTurned(facts)).toBe(false);
+	});
+
+	it('keeps how wide the window was upright, by its shape or its angle, while the screen is the same', () => {
+		const old = { width: 270, height: 585, orientation: ON_ITS_SIDE };
+		const at = (innerWidth: number, innerHeight: number, angle = 90, screen: object = old) =>
+			screenFacts({ ...win(screen, angle), innerWidth, innerHeight } as Window).uprightWidth;
+		expect(at(400, 300, 90, { width: 1, height: 2 })).toBeUndefined();
+		expect(at(320, 568)).toBe(320);
+		expect(at(320, 287)).toBe(320);
+		expect(at(694, 260)).toBe(320);
+		expect(at(320, 200, 0)).toBe(320);
+		expect(at(694, 260, 90, { width: 300, height: 700 })).toBeUndefined();
+	});
+
+	it('keeps the upright width where the window turns before the angle', () => {
+		const screen = { width: 270, height: 585, orientation: UPRIGHT };
+		const at = (innerWidth: number, innerHeight: number, angle: number) =>
+			screenFacts({
+				...win(screen, angle),
+				innerWidth,
+				innerHeight,
+				mozInnerScreenX: 0
+			} as unknown as Window);
+		expect(isPhoneTurned(at(320, 568, 0))).toBe(false);
+		expect(isPhoneTurned(at(694, 260, 0))).toBe(false);
+		expect(isPhoneTurned(at(694, 260, 90))).toBe(true);
+		expect(isPhoneTurned(at(320, 287, 90))).toBe(false);
 	});
 
 	it('knows a computer by the older angle missing', () => {

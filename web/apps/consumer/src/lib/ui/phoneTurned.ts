@@ -20,6 +20,8 @@ export interface ScreenFacts {
 	/** The window. Only one plainly upright says anything: see `isPhoneTurned`. */
 	windowWidth?: number;
 	windowHeight?: number;
+	/** How wide this window was when it last stood upright: see `screenFacts`. */
+	uprightWidth?: number;
 	/** `screen.orientation.type`: Safari before 16.4 has none. */
 	type?: string;
 	/** Degrees from how the device stands by itself, by `window.orientation`: see `screenFacts`. */
@@ -67,6 +69,28 @@ export function isPhone(facts: ScreenFacts): boolean {
 export const isSideways = ({ angle }: ScreenFacts) =>
 	angle !== undefined && Math.abs(angle) % 180 === 90;
 
+/** The narrowest the pages are laid out: a narrower screen shows one of 320 made smaller (app.html). */
+const NARROWEST = 320;
+
+/**
+ * Whether a window is no wider than the phone's screen upright. One pixel more counts too: the page is
+ * made smaller by the screen's rounded width, so a screen of 277.33 shows 321 instead of 320.
+ */
+const fitsUpright = (facts: ScreenFacts, width: number) =>
+	width <= Math.max(shortSide(facts), NARROWEST) + 1;
+
+/**
+ * Whether Firefox may still tell how the phone stood before. Firefox 136 kept its 90 degrees after the
+ * phone had been turned back, and as the keyboard went, its window was wider than high for a moment
+ * (320 by 287): the message came over an upright phone. A phone on its side has a wider window than
+ * upright. Compared with this very window as it was, for the screen counts other pixels than a page
+ * made smaller or zoomed; and not for the desktop site, whose window is as wide both ways.
+ */
+function mayBeOldAngle(facts: ScreenFacts): boolean {
+	const { gecko, windowWidth = 0, uprightWidth = 0 } = facts;
+	return gecko === true && fitsUpright(facts, uprightWidth) && windowWidth <= uprightWidth;
+}
+
 /**
  * Whether a phone lies on its side. Asked of the screen, never of the window's shape: the keyboard and
  * a split screen make an upright phone's window wider than it is high. By the angle, for iOS keeps the
@@ -78,7 +102,7 @@ export function isPhoneTurned(facts: ScreenFacts): boolean {
 	/* A window higher than wide is never covered: the screen's word may come before the window turns, by
 	   half a second in Firefox, and Firefox 136 has told the screen's size one turn late. */
 	const { windowWidth = 0, windowHeight = 0 } = facts;
-	return windowHeight <= windowWidth && isSideways(facts);
+	return windowHeight <= windowWidth && isSideways(facts) && !mayBeOldAngle(facts);
 }
 
 /**
@@ -93,13 +117,15 @@ export const videoFillsScreen = (page: Document = document) =>
 				.webkitDisplayingFullscreen === true
 	);
 
-let seen: { sides: string; wide: boolean } | undefined;
+let seen: { sides: string; wide: boolean; uprightWidth?: number } | undefined;
 
 /**
  * The facts as they are now. The angle is the older one, for Firefox 115 can keep type and size as they
  * were upright on its side with the keyboard up. A phone would then look like a screen that is wide by
  * itself. So a screen that once did not look like one is none, until its sides measure otherwise, as
  * when the device is folded; the other answer gives way, for the page may have been opened like that.
+ * The window's width counts as upright while it is higher than wide, or while the angle says so; not
+ * where it is too wide for that, for the window may turn before the angle does.
  */
 export function screenFacts(win: Window = window): ScreenFacts {
 	const orientation = win.screen.orientation as ScreenOrientation | undefined;
@@ -116,6 +142,10 @@ export function screenFacts(win: Window = window): ScreenFacts {
 	};
 	const sides = `${shortSide(facts)} ${Math.max(win.screen.width, win.screen.height)}`;
 	const wide = wideByItself(facts) && (seen?.sides !== sides || seen.wide);
-	seen = { sides, wide };
-	return { ...facts, wide };
+	const upright =
+		(win.innerHeight > win.innerWidth || !isSideways(facts)) && fitsUpright(facts, win.innerWidth);
+	const before = seen?.sides === sides ? seen.uprightWidth : undefined;
+	const uprightWidth = upright ? win.innerWidth : before;
+	seen = { sides, wide, uprightWidth };
+	return { ...facts, wide, uprightWidth };
 }

@@ -388,6 +388,25 @@ describe('a phone that turns and turns back', () => {
 		page.stop();
 	});
 
+	/* As filmed on Android 14: the keyboard goes, the page is 287 high for a moment, the angle an old one. */
+	it('Firefox 136: leaves an upright phone alone whose angle is still the one of the turn before', async () => {
+		win.mozInnerScreenX = 0;
+		const up: Look = { screen: [270, 585], angle: 90, win: [320, 568], type: 'landscape-primary' };
+		const page = await start(up);
+		expect(page.now()).toEqual(FREE);
+		tell('resize', { ...up, win: [320, 287] });
+		expect(page.now()).toEqual(FREE);
+		await vi.advanceTimersByTimeAsync(360);
+		expect(page.now()).toEqual(FREE);
+		tell('resize', up);
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(page.now()).toEqual(FREE);
+		/* Turned after all, it is covered. */
+		tell('resize', { ...up, screen: [585, 270], win: [694, 260] });
+		expect(page.now()).toMatchObject({ covered: true, held: true });
+		page.stop();
+	});
+
 	it('leaves an upright phone alone: keyboard, split screen', async () => {
 		const page = await start(UP);
 		tell('resize', { ...UP, win: [320, 180] });
