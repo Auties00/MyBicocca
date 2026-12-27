@@ -396,8 +396,8 @@
 		white-space: normal;
 	}
 
-	/* Below 390 px a card has two short lines for "Laboratorio di Programmazione Web": it takes a third. */
-	@media (width < 390px) {
+	/* A phone's card has two short lines for "Laboratorio di Programmazione Web": it takes a third. */
+	@media (width < 600px) {
 		.title {
 			display: block;
 			-webkit-line-clamp: none;

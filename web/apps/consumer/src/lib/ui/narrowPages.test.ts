@@ -197,6 +197,13 @@ it.each([
 	expect(styles(component, name, 320)).not.toMatchObject(rule);
 });
 
+it.each([
+	'features/course/components/ContinueWatching.svelte',
+	'features/library/components/HomeCards.svelte'
+])('a name longer than a line breaks in the card of %s', (component) => {
+	expect(styles(component, '.text', 360)['grid-template-columns']).toBe('minmax(0, 1fr)');
+});
+
 /* "Bicocca" and "frequentate" lost a letter there, or ran into the words beside them. */
 it('in a zoomed page a menu has its name whole, and each figure of an attendance its own row', () => {
 	const menu = (name: string, width: number) =>

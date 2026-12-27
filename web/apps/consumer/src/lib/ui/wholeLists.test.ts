@@ -61,6 +61,15 @@ describe('a list names things in full on a small phone, on a zoomed page and in 
 		expect([390, 430].map((width) => cut(styles(row, '.who', width)))).toEqual([false, false]);
 	});
 
+	it('a deadline has its name whole on every phone', () => {
+		const row = 'features/services/components/DeadlineRow.svelte';
+		expect([390, 430, 599].map((width) => cut(styles(row, '.title', width)))).toEqual([
+			false,
+			false,
+			false
+		]);
+	});
+
 	it('WebKit un-cuts it too on a page zoomed in place: it keeps the clamp of a box that had one', () => {
 		expect(
 			styles('features/course/components/content/ModuleRow.svelte', '.name', 195)[

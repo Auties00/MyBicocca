@@ -81,6 +81,8 @@
 
 	.text {
 		display: grid;
+		/* No wider than the card, or a long name runs out of it. */
+		grid-template-columns: minmax(0, 1fr);
 		flex-grow: var(--card-text, 0);
 		gap: 2px;
 		min-inline-size: 0;

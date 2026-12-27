@@ -136,6 +136,8 @@
 		grid-area: text;
 		align-self: end;
 		display: grid;
+		/* No wider than the card, or a long name runs out of it. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		padding-inline: 6px;
 	}
