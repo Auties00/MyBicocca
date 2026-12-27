@@ -260,17 +260,21 @@ export class PageCalls {
 		const id = `ci${++this.#jobs}`;
 		await this.#setScriptTimeout(s, 30_000);
 		const started = (await s.executeScript(START, [name, args as object, timeout, id])) as
-			{ started: true; origin: string } | Answer;
-		if (!('started' in started)) return started;
+			{ started: true; origin: string } | Answer | null;
+		if (!started || !('started' in started)) return started as Answer;
 		const deadline = Date.now() + timeout + 30_000;
 		for (;;) {
 			checkpoint();
 			const poll = (await (await w.on()).executeScript(POLL, [id, started.origin])) as
-				{ pending: true } | { error: string } | Answer;
-			if ('error' in poll) throw Error('javascript error: ' + poll.error);
-			// Gone after START: the job had reached its document.
-			if ('moved' in poll) return { moved: true, reached: true };
-			if (!('pending' in poll)) return poll;
+				{ pending: true } | { error: string } | Answer | null;
+			// Null: the document went away under the poll itself (Firefox 115, CI run 51976516744). The
+			// next one tells whether the job is gone with it.
+			if (poll) {
+				if ('error' in poll) throw Error('javascript error: ' + poll.error);
+				// Gone after START: the job had reached its document.
+				if ('moved' in poll) return { moved: true, reached: true };
+				if (!('pending' in poll)) return poll;
+			}
 			if (Date.now() > deadline) throw hung();
 			await delay(100);
 		}

@@ -158,6 +158,8 @@ describe('capabilities', () => {
 		assert.equal(options.prefs['ui.prefersReducedMotion'], 1);
 		assert.equal(options.prefs['ui.primaryPointerCapabilities'], 1);
 		assert.equal(options.prefs['layout.css.devPixelsPerPx'], '1.5');
+		const usual = capabilities({ ...plan, scale: 1 }) as Record<string, any>;
+		assert.equal(usual['moz:firefoxOptions'].prefs['layout.css.devPixelsPerPx'], '-1.0', 'not what the profile kept');
 		assert.equal(options.prefs['signon.rememberSignons'], false);
 		assert.deepEqual(options.env, { TZ: 'Asia/Tokyo' });
 		const old = capabilities({

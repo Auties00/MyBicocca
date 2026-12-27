@@ -131,3 +131,21 @@ describe('a call that leaves its document', () => {
 		await assert.rejects(go(classic(login, [{ moved: true }])), /The document unloaded during window\.__ci\.go/);
 	});
 });
+
+describe('a classic driver that answers null, its document going away under the script', () => {
+	const started = { started: true, origin: 'doc-1' };
+	const url = (answers: unknown[], options = {}) => {
+		const session = { isBidi: false, setTimeouts: async () => {}, executeScript: async () => answers.shift(), getUrl: async () => '' };
+		return new PageCalls().call(page('firefox', session), 'url', [], options);
+	};
+
+	it('is asked again: the job answers, or is gone with its document', async () => {
+		assert.equal(await url([started, null, { value: '/login' }]), '/login');
+		await assert.rejects(url([started, null, { moved: true }]), /The document unloaded during window\.__ci\.url/);
+	});
+
+	it('starts the call again in the next document only where it may', async () => {
+		assert.equal(await url([null, started, { value: '/login' }], { again: true }), '/login');
+		await assert.rejects(url([null]), /The document unloaded during window\.__ci\.url/);
+	});
+});

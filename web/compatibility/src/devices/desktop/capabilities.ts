@@ -135,8 +135,10 @@ function allFirefoxPrefs(plan: LaunchPlan): Record<string, string | number | boo
 		...(plan.prefSettings && firefoxSettingPrefs(plan.prefSettings)),
 		...(plan.camera && FIREFOX_CAMERA_PREFS)
 	};
-	// A denser screen is a setting of the whole browser in Firefox.
-	if (plan.scale !== 1) prefs['layout.css.devPixelsPerPx'] = String(plan.scale);
+	// A denser screen is a setting of the whole browser in Firefox. Written at every start, -1 (the
+	// system's own) included: a profile kept across a restart also keeps the density a scenario gave
+	// it (FIREFOX_FRAME), and the next one started at 150 % on a screen too small for it.
+	prefs['layout.css.devPixelsPerPx'] = plan.scale === 1 ? '-1.0' : String(plan.scale);
 	return prefs;
 }
 
