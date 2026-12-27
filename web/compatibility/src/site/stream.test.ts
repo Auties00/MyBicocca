@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, it } from 'node:test';
-import { serveWith } from './server.ts';
+import { setTimeout as delay } from 'node:timers/promises';
+import { serve, serveWith } from './server.ts';
 import { Recording } from './stream.ts';
 import { bundles, makeBuilds } from './sampleBuilds.ts';
 
@@ -53,6 +54,30 @@ describe('the recorded stream', () => {
 		await assert.rejects(making);
 		const again = new Recording(join(folder, 'stopped'), 7);
 		await again.ready();
+	});
+
+	it('is being made as soon as a run has its site, before anyone asks for it', async () => {
+		const builds = makeBuilds();
+		const temp = join(folder, 'temp');
+		mkdirSync(temp);
+		const own = { TMPDIR: temp, TEMP: temp, TMP: temp, MYBICOCCA_PROD_BUILD: builds.prod, MYBICOCCA_DEMO_BUILD: builds.demo };
+		const before = Object.keys(own).map((name) => [name, process.env[name]] as const);
+		Object.assign(process.env, own);
+		try {
+			const site = await serve();
+			try {
+				const begun = () => readdirSync(temp).some((name) => name.startsWith('mybicocca-stream-') && existsSync(join(temp, name, '000.ts')));
+				for (let i = 0; i < 900 && !begun(); i++) await delay(100);
+				assert.ok(begun(), readdirSync(temp).join(', '));
+			} finally {
+				await site.close();
+			}
+		} finally {
+			for (const [name, value] of before)
+				if (value === undefined) delete process.env[name];
+				else process.env[name] = value;
+			builds.remove();
+		}
 	});
 
 	it('is served by the site, through the scenario’s network', async () => {

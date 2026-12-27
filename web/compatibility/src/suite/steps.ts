@@ -609,7 +609,7 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 }
 
 /** The lesson player's failure notice. */
-const PLAYER_FAILED = '.stage > .overlay.error';
+export const PLAYER_FAILED = '.stage > .overlay.error';
 
 /** Why this browser cannot play the lessons, or nothing. Opera for Linux has no H.264 decoder and says it plays it all the same. */
 export async function cannotPlay(d: Device): Promise<string | undefined> {

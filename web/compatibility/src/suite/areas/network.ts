@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
-import { audit, keptOffline, noAlerts, onceFree, path, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, cannotPlay, keptOffline, noAlerts, onceFree, path, PLAYER_FAILED, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { astray, landing, leftHow, type Left } from '../backLanding.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
@@ -252,5 +252,25 @@ area(() => {
 			await shown(d, 'E-Learning, from the page gone back to', 30_000);
 			await noAlerts(d, `the page ${leftHow(left)}, gone back to`);
 		}
+	});
+
+	// The player said nothing where the recording never came: Safari gives up after 20 s, and the player
+	// spun on (iOS 26.5, CI run 52091081027). The app itself waits 30 s.
+	scenario('a lesson whose recording does not come', async (_t, c) => {
+		const d = c.device;
+		c.site.hold = /^\/__ci\/stream\//;
+		await visit(d, c.site, 'elearning/5101/video/510131', { player: false });
+		const why = await cannotPlay(d);
+		if (why) skip(why);
+		await until(async () => c.site.holding, (count) => count > 0, 'the lesson to ask for its recording', 30_000, 250);
+		const failed = () => d.call('exists', [PLAYER_FAILED], { again: true });
+		await until(failed, (e) => e, 'the lesson player to say that its recording does not come', 45_000);
+		await audit(d, 'a lesson whose recording does not come');
+		// Tried again before the recording is let go: one that comes late plays without a press.
+		await onceFree(() => d.press({ css: `${PLAYER_FAILED} button` }));
+		await until(failed, (e) => !e, 'the notice to go once the lesson is tried again', 10_000);
+		c.site.hold = undefined;
+		await until(() => d.call('exists', ['.stage .scrub'], { again: true }), (e) => e, "the player's bar once the recording comes", 45_000);
+		await noAlerts(d, 'a lesson tried again');
 	});
 });

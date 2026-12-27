@@ -686,9 +686,16 @@ class TestSite implements Site {
 	}
 }
 
-/** Serves both builds of the app (its build and build-demo) on loopback ports. */
+/**
+ * Serves both builds of the app (its build and build-demo) on loopback ports. The recording is made
+ * from the start: begun at the first lesson's request it took longer than the 20 s Safari waits for an
+ * answer (iOS 26.5, CI run 52091081027).
+ */
 export function serve(options: SiteOptions = {}): Promise<Site> {
-	return TestSite.open(options, {});
+	const recording = new Recording();
+	// A failure is told to whoever asks for the recording, which tries once more.
+	recording.ready().catch(() => undefined);
+	return TestSite.open(options, { recording });
 }
 
 /** `serve`, with what tests replace. */
