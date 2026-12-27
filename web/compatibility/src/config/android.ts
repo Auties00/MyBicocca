@@ -92,6 +92,17 @@ const cutoutsFor = (api: string) =>
 	Number(api) >= 30 ? CUTOUTS : CUTOUTS.filter((c) => c !== 'hole');
 /** Android font scales, from the smallest Settings offers to the largest. */
 export const ANDROID_TEXT = [0.85, 1, 1.15, 1.3, 1.5, 2] as const;
+
+/**
+ * The largest text size an image takes, where it has one. Android 11's Play Store image refuses a
+ * font_scale above 1.3: "Invalid value: 1.5 for setting: font_scale" (SettingsProvider), and
+ * android-30-tablet-chrome-1 could not start (CI run 51976516744). Its Google APIs image took 1.5, 2 and
+ * 2.3 in the same run (Firefox and Opera on Android 11).
+ */
+export const androidTextMax = (t: { api: string; image: string }): number | undefined => (t.api === '30' && t.image === 'playstore' ? 1.3 : undefined);
+
+/** A screen's text size: the one drawn, the large ones no larger than the image takes. */
+export const androidText = (t: { api: string; image: string }, drawn: number) => Math.min(drawn, androidTextMax(t) ?? drawn);
 /**
  * Whether a screen may be turned on its side: a tablet's, and an unfolded foldable's, whose whole
  * screen is a tablet's (the Pixel Fold's inner one, half folded too). A phone's and a closed foldable's
@@ -118,7 +129,7 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 		const screen: Screen = {
 			// Gesture navigation came with Android 10 (API 29).
 			navigation: Number(t.api) < 29 || at(0, i, 2) ? 'threebutton' : 'gestural',
-			text: ANDROID_TEXT[at(12, i, ANDROID_TEXT.length)],
+			text: androidText(t, ANDROID_TEXT[at(12, i, ANDROID_TEXT.length)]),
 			dark: at(3, i, 2) === 1,
 			turned: at(2, i, 2) === 1
 		};

@@ -20,7 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
-import { IMAGE_CHROME } from '../../config/android.ts';
+import { IMAGE_CHROME, androidTextMax } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -1753,6 +1753,10 @@ export class AndroidDevice implements Device {
 	 *   accessibility settings and turned on if off.
 	 */
 	async #textSize(scale: number): Promise<void> {
+		// A size the image refuses is not asked for: the scenario that needs it is skipped, saying why.
+		const max = androidTextMax(this.#setup.target);
+		if (max !== undefined && scale > max + 1e-9)
+			throw new Unsupported(`Android ${this.#setup.target.api === '30' ? '11' : this.#setup.target.api}'s Play Store image takes text up to ${Math.round(max * 100)}%, not ${Math.round(scale * 100)}%`);
 		await this.#e.setting('system', 'font_scale', scale);
 		await this.#sleep(1000);
 		const app = this.#app?.name;

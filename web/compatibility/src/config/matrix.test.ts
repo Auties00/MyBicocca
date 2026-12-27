@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { ANDROID_LEVELS, ANDROID_TEXT, mayTurn } from './android.ts';
+import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, mayTurn } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
@@ -292,6 +292,28 @@ test('every bar position, text size, theme, cutout and posture gets the full sui
 		].sort(),
 		[...IOS_TEXT].sort()
 	);
+});
+
+test("Android 11's image with the Play Store asks for no text above 1.3, which is all it takes", () => {
+	// It refuses a font_scale above 1.3 ("Invalid value: 1.5 for setting: font_scale"); Android 11's Google
+	// APIs image took 1.5, 2 and 2.3 (Firefox and Opera, CI run 51976516744).
+	const capped = android.filter((t) => androidTextMax(t) !== undefined);
+	assert.ok(capped.length);
+	for (const t of capped) {
+		assert.equal(t.api, '30', t.id);
+		assert.equal(t.image, 'playstore', t.id);
+		for (const s of t.screens) assert.ok(s.text <= 1.3, `${t.id} ${s.text}`);
+	}
+	const sizes = (t: (typeof android)[number]) => t.screens.map((s) => s.text);
+	assert.ok(android.some((t) => t.api === '30' && t.image === 'google_apis' && sizes(t).some((x) => x > 1.3)), 'Firefox and Opera on Android 11 keep their large text');
+	// The large ones stay large: drawn 1.5 or 2, they ask 1.3, never less; everything else asks what it drew.
+	const playstore = { api: '30', image: 'playstore' };
+	assert.equal(androidText(playstore, 2), 1.3);
+	assert.equal(androidText(playstore, 1.5), 1.3);
+	assert.equal(androidText(playstore, 1.15), 1.15);
+	for (const level of ANDROID_LEVELS)
+		for (const image of ['playstore', 'google_apis'])
+			if (level !== '30' || image !== 'playstore') for (const text of ANDROID_TEXT) assert.equal(androidText({ api: level, image }, text), text, `${level} ${image}`);
 });
 
 test('phones and closed foldables stay upright; tablets and unfolded foldables are turned in some jobs', () => {

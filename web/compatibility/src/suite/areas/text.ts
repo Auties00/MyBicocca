@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { named, PHONE, type Box } from '../boxes.ts';
 import { layerNamed, openLayer, openPin } from '../layers.ts';
 import { Env } from '../../config/env.ts';
+import { androidTextMax } from '../../config/android.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'settings/security'];
 /** Where text sits tightest, for text spacing besides ROUTES: a table (fees), a course, CoffeecApp's sign-in. */
@@ -168,11 +169,16 @@ area(() => {
 		const d = c.device;
 		const desktop = d.info.platform === 'desktop';
 		const problems: string[] = [];
+		// Where the image takes no more than its largest size (Android 11's with the Play Store: 1.3), the
+		// steps go up to that size, and the growth asked is the one that size gives.
+		const max = c.target.kind === 'android' ? androidTextMax(c.target) : undefined;
+		const factors = max === undefined ? [1, 1.5, 2] : [1, 1 + (max - 1) / 2, max];
+		if (max !== undefined) t.diagnostic(`The image takes text up to ${Math.round(max * 100)}%: measured at ${factors.map((f) => `${Math.round(f * 100)}%`).join(', ')}, not 100%, 150%, 200%`);
 		/** The row's icon on the screen at each size, for each pixel it was designed with. */
 		const drawn: number[] = [];
 		const CHIP: Record<string, number> = { sm: 16, md: 20, lg: 24 };
 		const chips: string[] = [];
-		for (const factor of [1, 1.5, 2]) {
+		for (const factor of factors) {
 			await apply(d, desktop ? { fontSize: 16 * factor } : { textScale: factor });
 			await visit(d, c.site, 'settings');
 			for (const [what, css, tab, most] of [
@@ -202,7 +208,11 @@ area(() => {
 		// Whatever the app measured: a wrong measure would make every size above look right.
 		if (drawn.length === 3) {
 			const growth = drawn[2] / drawn[0];
-			if (!(growth >= 1.25)) problems.push(`with text twice as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
+			const largest = factors[2];
+			// Half the growth the largest size gives a row's icon (at most 1.5): 1.25 at twice the text.
+			const least = 1 + (Math.min(largest, 1.5) - 1) / 2;
+			if (!(growth >= least))
+				problems.push(`with text ${largest === 2 ? 'twice' : `${largest} times`} as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
 		}
 		if (problems.length) throw Error(problems.join(' || '));
 	});
@@ -212,13 +222,28 @@ area(() => {
 		scenario(`text size ${factor} times the configuration's`, async (t, c) => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
-			const textScale = (c.screen?.text ?? 1) * factor;
+			let base = c.screen?.text ?? 1;
+			let textScale = base * factor;
+			// Where the image takes no more than its largest size (Android 11's with the Play Store: 1.3), that
+			// size is asked for, from 100% where the screen already stands at it, and the growth asked is the
+			// one it gives.
+			const max = c.target.kind === 'android' ? androidTextMax(c.target) : undefined;
+			if (max !== undefined && textScale > max + 1e-9) {
+				const wanted = textScale;
+				if (base >= max - 1e-9) {
+					await apply(d, { textScale: 1 });
+					base = 1;
+				}
+				textScale = max;
+				t.diagnostic(`The image takes text up to ${Math.round(max * 100)}%: ${Math.round(textScale * 100)}% asked from ${Math.round(base * 100)}%, not ${Math.round(wanted * 100)}%`);
+			}
+			const grown = textScale / base;
 			// The page's text is set in rem: it follows the text size. Growth is measured against the
 			// configuration's own size, and asked to be a third of the factor's at least. On iOS the app draws
 			// it at most twice as large: a size over that must take it to the limit, no less and no more.
 			// So does a page fitted to an Android phone's screen, which only its 1rem tells.
 			if (d.info.platform === 'ios' && bodyFactor(textScale) >= TEXT_LIMIT) await reachesLimit(d, c.site, 'main h1', textScale);
-			else await grows(d, c.site, 'main h1', { textScale }, 1 + (factor - 1) / 3, 'services', (text) => t.diagnostic(text));
+			else await grows(d, c.site, 'main h1', { textScale }, 1 + (grown - 1) / 3, 'services', (text) => t.diagnostic(text));
 			await auditAll(d, c.site, `text ${Math.round(textScale * 100)}%`);
 		});
 
