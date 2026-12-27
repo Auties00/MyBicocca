@@ -980,6 +980,20 @@
 		appearance: none;
 	}
 
+	/* Wider than a phone's stage and in a window higher than the low one above: a finger's 24 px across the bar,
+	   2 px of it in the gaps above and below, so that nothing else moves and the track and its thumb stay where
+	   they were (WCAG 2.5.8; axe on a tablet, the round button 20 px away). Not on a phone's stage, where play's
+	   circle already reaches under the bar, nor in a low window, where the stage out of full screen can be as low
+	   as play and the bar allow one above the other. */
+	@media not all and (max-height: 500px) {
+		@container (width >= 480px) {
+			.scrub {
+				block-size: 24px;
+				margin: -2px 0;
+			}
+		}
+	}
+
 	.scrub::-webkit-slider-runnable-track {
 		block-size: 4px;
 		border-radius: var(--r-pill);
