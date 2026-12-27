@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { holdStill, letGo } from '#lib/ui/holdStill.ts';
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
@@ -68,6 +69,7 @@
 		const source = id ? card(id) : null;
 		if (id && source) {
 			if (!shown) {
+				letGo(surface);
 				surface.showPopover({ source });
 				surface.focus({ preventScroll: true });
 			}
@@ -79,6 +81,7 @@
 				});
 			}
 		} else if (shown) {
+			if (!manual) holdStill(surface);
 			surface.hidePopover();
 		}
 	});

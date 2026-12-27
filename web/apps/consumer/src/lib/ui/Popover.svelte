@@ -16,6 +16,7 @@
 <script lang="ts">
 	import { flushSync, type Snippet } from 'svelte';
 	import { afterPress, followPresses } from './afterPress.ts';
+	import { holdStill, letGo } from './holdStill.ts';
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 	import { tapOnlyCloses } from './tapBeside.ts';
@@ -108,6 +109,7 @@
 		if (!surface) return;
 		const holder = layered ? undefined : topHolder(source);
 		holder?.append(surface);
+		letGo(surface);
 		setSide(surface, false);
 		setByHand(surface, !anchored);
 		const room = roomIn(holder);
@@ -209,7 +211,9 @@
 	});
 
 	function onbeforetoggle(event: ToggleEvent) {
-		if (event.newState === 'closed') focusWasInside = !!surface?.contains(document.activeElement);
+		if (event.newState !== 'closed' || !surface) return;
+		focusWasInside = surface.contains(document.activeElement);
+		if (!byHand) holdStill(surface);
 	}
 
 	function ontoggle(event: ToggleEvent) {
