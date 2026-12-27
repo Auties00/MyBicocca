@@ -73,6 +73,14 @@
 	function fitViewport(dialog: HTMLDialogElement) {
 		const viewport = window.visualViewport;
 		if (!viewport) return;
+		/** Where the last look found the field: what it scrolls in, its place and height there, the room there. */
+		let found: { scroller: Element; at: number[] } | undefined;
+		/**
+		 * Brings the field in use back into view, but only once something about it is another than at the
+		 * last look, by more than browsers round. Firefox also pans a page it enlarged: who had scrolled on
+		 * to the actions, the field still in use, was scrolled back to it, and the button slipped from
+		 * under the finger.
+		 */
 		const revealField = () => {
 			const field = document.activeElement;
 			if (
@@ -89,6 +97,10 @@
 			if (!scroller) return;
 			const bounds = scroller.getBoundingClientRect();
 			const rect = field.getBoundingClientRect();
+			const at = [rect.top - bounds.top + scroller.scrollTop, rect.height, bounds.height];
+			if (found?.scroller === scroller && found.at.every((was, i) => Math.abs(at[i] - was) <= 1))
+				return;
+			found = { scroller, at };
 			if (rect.bottom > bounds.bottom) scroller.scrollTop += rect.bottom - bounds.bottom + 4;
 			else if (rect.top < bounds.top) scroller.scrollTop += rect.top - bounds.top - 4;
 		};
@@ -197,7 +209,12 @@
 		// A scrollbar that comes or goes narrows the page without a resize of the viewport.
 		const page = new ResizeObserver(update);
 		page.observe(document.documentElement);
-		dialog.addEventListener('focusin', revealField);
+		// Another field, or this one once more.
+		const focused = () => {
+			found = undefined;
+			revealField();
+		};
+		dialog.addEventListener('focusin', focused);
 		return () => {
 			stopFollowing();
 			viewport.removeEventListener('resize', update);
@@ -205,7 +222,7 @@
 			page.disconnect();
 			parts.disconnect();
 			cancelAnimationFrame(next);
-			dialog.removeEventListener('focusin', revealField);
+			dialog.removeEventListener('focusin', focused);
 			release();
 		};
 	}

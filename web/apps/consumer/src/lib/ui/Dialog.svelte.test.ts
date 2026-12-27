@@ -191,3 +191,97 @@ it('keeps the actions under the finger that leaves a field for them', async () =
 	sees({ height: 575 });
 	expect(last()).toBe(false);
 });
+
+/**
+ * The dialog as measured in Firefox 162 on a screen of 300 px, text at 200 %, its keyboard open: 4 px
+ * down in what is shown, a field 200 px down in what scrolls, the button at the end of it.
+ */
+const typing = () => {
+	const box = dialog();
+	const content = page.createElement('div') as unknown as HTMLElement;
+	const field = page.createElement('input') as unknown as HTMLElement;
+	content.className = 'content';
+	content.append(field);
+	box.append(content);
+	const at = { top: 200, height: 58 };
+	const shown = () => {
+		const [top, height] = [viewport.offsetTop + 4, viewport.height - 8];
+		return { top, height, bottom: top + height } as DOMRect;
+	};
+	const own = () => {
+		const top = shown().top + at.top - box.scrollTop - content.scrollTop;
+		return { top, height: at.height, bottom: top + at.height } as DOMRect;
+	};
+	box.getBoundingClientRect = content.getBoundingClientRect = shown;
+	field.getBoundingClientRect = own;
+	box.scrollTop = content.scrollTop = 0;
+	active = field;
+	sees({ scale: 1, width: 144, height: 131.5, offsetLeft: 82.9, offsetTop: 52.7 });
+	expect(box.hasAttribute('data-tiny')).toBe(true);
+	const inSight = () => own().top >= shown().top && own().bottom <= shown().bottom;
+	expect(inSight()).toBe(true);
+	return { box, content, field, at, inSight };
+};
+
+it('leaves the actions in sight as Firefox pans the page it enlarged, a field still in use', () => {
+	const { box } = typing();
+	box.scrollTop = 285;
+	sees({ offsetLeft: 62.9 });
+	/* The same size, rounded another way. */
+	sees({ height: 131.4 });
+	expect(box.scrollTop).toBe(285);
+});
+
+it.each([
+	['the keyboard takes more of the screen', () => sees({ height: 100 })],
+	[
+		'the room goes in steps too small to count alone',
+		() => {
+			for (let height = 131; height > 126; height -= 0.5) sees({ height });
+		}
+	],
+	[
+		'the text above it grows',
+		(at: { top: number }) => {
+			at.top += 60;
+			sees({});
+		}
+	],
+	[
+		'it grows itself',
+		(at: { height: number }) => {
+			at.height += 30;
+			sees({});
+		}
+	]
+])('brings the field back in sight as %s', (_, happens) => {
+	const { box, at, inSight } = typing();
+	box.scrollTop = 285;
+	happens(at);
+	expect(inSight()).toBe(true);
+});
+
+it('brings the field back in sight in what scrolls in the smallest layout, at the same place there', () => {
+	const { box, content, inSight } = typing();
+	/* With this much room only the content scrolls. */
+	box.scrollTop = 0;
+	sees({ height: 140 });
+	expect(box.hasAttribute('data-tiny')).toBe(false);
+	expect(inSight()).toBe(true);
+	expect(content.scrollTop).toBe(130);
+	/* With a pixel less, only the whole dialog does. */
+	content.scrollTop = 0;
+	box.scrollTop = 285;
+	sees({ height: 139 });
+	expect(box.hasAttribute('data-tiny')).toBe(true);
+	expect(inSight()).toBe(true);
+});
+
+it('brings the field back in sight as it is focused once more', () => {
+	const { box, field, inSight } = typing();
+	box.scrollTop = 285;
+	const again = page.createEvent('Event');
+	again.initEvent('focusin', true, false);
+	field.dispatchEvent(again);
+	expect(inSight()).toBe(true);
+});
