@@ -3,6 +3,7 @@
 // - an annotation per failure, with the configuration in its title (GitHub shows ten per step: past
 //   nine, one more counts the rest);
 // - a warning per browser restart;
+// - one warning counting the words a page had whole only some time after they were typed (iOS, `fill`);
 // - one warning naming every popup still answered over the page although setup should have prevented
 //   it;
 // - one warning counting the presses made once more because their click reached something else while the
@@ -35,6 +36,11 @@ export function github(report: CTRFReport) {
 	for (const t of failed.slice(0, shown)) core.error(shorten(readable(t.message) || 'failed', 1000), { title: shorten(`${where}: ${t.name}`, 250) });
 	if (failed.length > shown) core.error(`${failed.length - shown} more scenarios failed: see the job summary.`, { title: where });
 	for (const why of d?.died ?? []) core.warning(shorten(why, 1000), { title: `${where}: the browser was restarted` });
+	const late = lateWords(report);
+	if (late.length)
+		core.warning(shorten(`${late.length} word${late.length === 1 ? '' : 's'} came late to the page they were typed in: ${late.join('; ')}`, 1000), {
+			title: `${where}: words that came late`
+		});
 	const again = pressedAgain(report);
 	if (again.length)
 		core.warning(shorten(`${again.length} press${again.length === 1 ? '' : 'es'} made once more, their click having reached something else while the page still moved: ${again.join('; ')}`, 1000), {
@@ -44,6 +50,18 @@ export function github(report: CTRFReport) {
 		core.warning(`Answered over the page although setup should have prevented them: ${d.unprevented.join(', ')}`, {
 			title: `${where}: popups not prevented`
 		});
+}
+
+/** The words whose notes say a page had them whole only some time after they were typed (devices/ios/device.ts `fill`), with how long. */
+export function lateWords(report: CTRFReport): string[] {
+	return report.results.tests.flatMap((t) => {
+		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
+		if (!Array.isArray(notes)) return [];
+		return notes
+			.map((n) => (typeof n === 'string' ? /^late word: .* (\d+) ms after it was typed$/.exec(n) : null))
+			.filter((m) => m !== null)
+			.map((m) => `${t.name} (${m[1]} ms)`);
+	});
 }
 
 /** The scenarios whose notes say a press was made once more (devices/clicked.ts `ClickedElsewhere`), one per such note. */

@@ -1124,10 +1124,19 @@ return true;`,
 				});
 				if (!answer.ok) throw Error(`No key reached ${what.css}: ${await answer.text()}`);
 			}
-			await delay(500);
-			// What the page has is what counts.
-			const value = await this.script<string | null>(FOCUSED_VALUE, true);
+			// What the page has is what counts, once it has it: on a slow machine the last five of six letters
+			// came after the driver had said it was done, and "O" was read for "Orario" (CI run 51976516744,
+			// iOS 26.5). Only what is still missing its end is waited for: a letter lost, doubled or out of place
+			// fails at once.
+			const typed = Date.now();
+			let value: string | null, first: string | null | undefined;
+			do {
+				await delay(500);
+				value = await this.script<string | null>(FOCUSED_VALUE, true);
+				first ??= value;
+			} while (value !== text && value !== null && text.startsWith(value) && Date.now() - typed < 5000);
 			if (value !== text) throw Error(`${what.css} holds ${JSON.stringify(value)} after typing ${JSON.stringify(text)}`);
+			if (first !== text) this.acted.push(`late word: ${what.css} held ${JSON.stringify(first)} at first, all of ${JSON.stringify(text)} ${Date.now() - typed} ms after it was typed`);
 		});
 	}
 

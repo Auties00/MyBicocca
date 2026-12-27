@@ -137,6 +137,28 @@ test('page-side proofs: the desktop site is a Mac, Page Zoom narrows the viewpor
 	assert.equal(zoomed(1170, (390 * 100) / 50 + 300), false);
 });
 
+test('a word typed is waited for until the page has it all; one with letters lost, doubled or out of place fails at once', { timeout: 30_000 }, async () => {
+	const { core, device } = setup();
+	let held = ['O', 'Orario'];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => [{ id: 'WEBVIEW_1.1', url: 'http://127.0.0.1:4000/' }],
+		switchAppiumContext: async () => {},
+		findElements: async () => [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'field' }],
+		elementClear: async () => {},
+		elementSendKeys: async () => {},
+		execute: async () => (held.length > 1 ? held.shift() : held[0])
+	});
+	Object.assign(device, { press: async () => {}, keysUp: async () => {} });
+	await device.fill({ css: 'input' }, 'Orario');
+	assert.match(device.actionNotes!().join(), /late word: input held "O" at first, all of "Orario" \d+ ms after/);
+	for (const wrong of ['Orao', 'Orrario', 'Oraroi', 'Orarioo']) {
+		held = [wrong, 'Orario'];
+		await assert.rejects(device.fill({ css: 'input' }, 'Orario'), new RegExp(`input holds "${wrong}" after typing "Orario"`));
+	}
+	held = ['Orar'];
+	await assert.rejects(device.fill({ css: 'input' }, 'Orario'), /input holds "Orar" after typing "Orario"/, 'an end that never comes');
+});
+
 test("desktop font settings are refused unless at their defaults", async () => {
 	const { device, sent } = setup();
 	await assert.rejects(device.apply({ fontSize: 20 }), /no default font size/);
