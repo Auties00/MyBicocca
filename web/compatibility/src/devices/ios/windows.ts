@@ -237,6 +237,15 @@ export async function closeTabs(d: View) {
 	core.unseenTab = false;
 }
 
+/**
+ * Whether web views of more than one app are listed (`WEBVIEW_<process>.<page>`). Reading the list then
+ * leaves the driver at the first app listed, not at the page chosen: a Home Screen web app's questions were
+ * answered by Safari's page behind it, for as long as iOS had not yet suspended Safari (`selectApp` of
+ * appium-remote-debugger 19.1.47; rented Mac, iOS 26.5, an iPhone and an iPad, 26 Dec 2026).
+ */
+export const severalApps = (listed: WebContext[]) =>
+	new Set(listed.filter((c) => c.id.startsWith('WEBVIEW_')).map((c) => c.id.split('.')[0])).size > 1;
+
 /** iOS 26 and later: the page added to the Home Screen and opened from there, as a device of its own. */
 export async function installWebApp(d: View, url: string): Promise<Device> {
 	const { core } = d;

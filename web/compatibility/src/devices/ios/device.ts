@@ -91,7 +91,7 @@ import {
 	windowModes,
 	type IosTarget
 } from './versions.ts';
-import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
+import { closeTabs, installWebApp, openedTab, resize, setWindow, severalApps } from './windows.ts';
 
 export interface LaunchOptions {
 	/** The site: its blank page is where the browser starts and every scenario begins. */
@@ -538,9 +538,19 @@ export class IosDevice implements Device {
 		this.core.context = NATIVE;
 	}
 
+	/** What Appium lists; the web view in use is chosen again where reading the list left it (`severalApps`). */
 	async contexts(): Promise<WebContext[]> {
-		const listed = (await this.driver.getAppiumContexts()) as unknown as (string | WebContext)[];
-		return listed.map((c) => (typeof c === 'string' ? { id: c } : c));
+		const answer = (await this.driver.getAppiumContexts()) as unknown as (string | WebContext)[];
+		const listed = answer.map((c) => (typeof c === 'string' ? { id: c } : c));
+		const { context } = this.core;
+		if (context && context !== NATIVE && severalApps(listed) && listed.some((c) => c.id === context)) await this.choose(context, listed);
+		return listed;
+	}
+
+	/** Chooses a web view. Appium takes the one it was told last for chosen, so it is sent out of it first. */
+	private async choose(id: string, listed: WebContext[]) {
+		if (severalApps(listed)) await this.driver.switchAppiumContext(NATIVE);
+		await this.driver.switchAppiumContext(id);
 	}
 
 	/**
@@ -550,9 +560,9 @@ export class IosDevice implements Device {
 	 * sign-in's closes itself, on iOS 15.5 before the press in it was asked for its click, and was waited for
 	 * for ten minutes with Safari taken for dead (rented Mac, 26 Dec 2026, an iPhone and an iPad).
 	 */
-	async toWeb(timeout = WEBVIEW_TIMEOUT) {
+	async toWeb(timeout = WEBVIEW_TIMEOUT): Promise<void> {
 		const { core } = this;
-		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context);
+		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context, timeout);
 		const end = Date.now() + timeout;
 		let gone: number | undefined, nameless: number | undefined;
 		for (;;) {
@@ -571,7 +581,7 @@ export class IosDevice implements Device {
 			const waiting = nameless !== undefined && Date.now() - nameless < NAMELESS_MS;
 			const chosen = waiting ? undefined : pickContext(own, core.expected);
 			if (chosen) {
-				await this.driver.switchAppiumContext(chosen.id);
+				await this.choose(chosen.id, listed);
 				core.context = chosen.id;
 				core.owner = this.chooser;
 				core.listed = new Set(listed.map((c) => c.id));
@@ -609,11 +619,19 @@ export class IosDevice implements Device {
 	 * the suite chose its context puts that context back, and the log says so. The new page itself
 	 * stays listed: `opened`, and the checks that no window opened, still find it.
 	 */
-	private async keepPage(context: string) {
+	private async keepPage(context: string, timeout: number): Promise<void> {
 		const { core } = this;
 		const ids = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW')).map((c) => c.id);
 		const added = ids.filter((id) => !core.listed.has(id));
 		core.listed = new Set(ids);
+		// The app that showed the page has ended while another's are listed (Safari's, behind a Home Screen web
+		// app): Appium answers from those under the old page's name, so the page is looked for again.
+		const process = (id: string) => id.split('.')[0];
+		if (ids.length && !ids.some((id) => process(id) === process(context))) {
+			console.log(`The web inspector lists ${ids.join(', ')} and no page of ${process(context)} any more: ${context} is looked for again`);
+			core.context = undefined;
+			return this.toWeb(timeout);
+		}
 		if (!added.length || !ids.includes(context)) return;
 		console.log(`The web inspector lists ${added.join(', ')} since ${context} was chosen: Appium may have followed it, ${context} is chosen again`);
 		await this.driver.switchAppiumContext(context);

@@ -182,6 +182,51 @@ test('a page the inspector newly lists does not take the context the suite chose
 	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
 });
 
+test("a Home Screen web app is asked itself while Safari's page is still listed behind it", async () => {
+	const { core } = setup();
+	const url = 'http://127.0.0.1:4000/settings/security';
+	const safari = { id: 'WEBVIEW_1.1', url, bundleId: 'com.apple.mobilesafari' };
+	const installed = { id: 'WEBVIEW_2.1', url, bundleId: 'com.apple.SafariViewService' };
+	// Appium as it is: choosing the context it already has does nothing, and reading the list turns to the first app.
+	let context = 'NATIVE_APP', asked = '', switches = 0;
+	let listed = [{ id: 'NATIVE_APP' }, safari, installed];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => {
+			asked = listed[1].id;
+			return listed;
+		},
+		switchAppiumContext: async (id: string) => {
+			switches++;
+			if (id !== context) asked = id;
+			context = id;
+		},
+		execute: async () => asked
+	});
+	const app = new internals.IosDevice(core, info, (c) => c.bundleId === installed.bundleId, new Token());
+	core.expected = url;
+	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'as soon as it is found');
+	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'and at every question after');
+	assert.equal(await app.script('return 1', false), 'WEBVIEW_2.1', 'also where the list is read twice');
+	// Safari suspended: listed no more, and nothing is chosen again.
+	listed = [{ id: 'NATIVE_APP' }, installed];
+	switches = 0;
+	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1');
+	assert.equal(switches, 0);
+	// The app has ended while Safari is listed: Safari's page doesn't answer in its place.
+	listed = [{ id: 'NATIVE_APP' }, safari];
+	await assert.rejects(app.toWeb(0), /did not appear in the web inspector/);
+	assert.equal(switches, 0);
+	// Opened again, it runs under another process.
+	listed = [{ id: 'NATIVE_APP' }, safari, { ...installed, id: 'WEBVIEW_3.1' }];
+	assert.equal(await app.script('return 1', true), 'WEBVIEW_3.1');
+	// The page added but opened in Safari itself: Safari's page is never taken for the app's.
+	listed = [{ id: 'NATIVE_APP' }, safari];
+	core.context = undefined;
+	switches = 0;
+	await assert.rejects(app.toWeb(0), /did not appear in the web inspector/);
+	assert.equal(switches, 0);
+});
+
 test('two blank pages are only Safari starting; the page is taken once it says its address', async () => {
 	const { core, device } = setup();
 	const switched: string[] = [];
