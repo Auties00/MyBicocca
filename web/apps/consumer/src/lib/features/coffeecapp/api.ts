@@ -7,7 +7,7 @@ import {
 	type CoffeecAppPaymentSystem
 } from '@mybicocca/data-api/coffeecapp';
 import { NetworkError } from '#lib/api/errors.ts';
-import { toDataError, type DataError } from '#lib/data/errors.ts';
+import { isRefusal, toDataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import {
 	parseTransactionStatus,
@@ -117,13 +117,6 @@ async function paying<T>(send: () => Promise<T>): Promise<T> {
 		if (isUnauthorized(error) || isRefusal(toDataError(error))) throw error;
 		throw new PaymentUnclearError('No clear answer to a payment', { cause: error });
 	}
-}
-
-/** An answer that says no, or a relay that let nothing through; 408 and 499 only say that nobody waited longer. */
-function isRefusal(error: DataError): boolean {
-	return error.kind === 'rejected'
-		? error.status !== 408 && error.status !== 499
-		: ['auth', 'forbidden', 'not_found', 'relay'].includes(error.kind);
 }
 
 /** What a top-up answered with success may say without having been paid. */
@@ -282,7 +275,9 @@ export function openDispenser(
 					auth
 				)
 			);
-			if (!opened.transactionId) throw new DispenserRejectedError('unknown_machine');
+			// Opened, by its answer, and with nothing to follow it by.
+			if (!opened.transactionId)
+				throw new PaymentUnclearError('A machine was opened without an id');
 			return opened.transactionId;
 		},
 		from

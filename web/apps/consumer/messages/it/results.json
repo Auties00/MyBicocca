@@ -101,6 +101,7 @@
 	"results_open_study_plan": "Vedi nel piano di studi",
 	"results_book_call": "Prenota un appello",
 	"results_refused": "Esse3 non ha accettato la richiesta: {reason}",
+	"results_unclear": "Non sappiamo se Esse3 ha registrato la tua scelta. Controlla l’esito prima di riprovare.",
 	"results_unconfirmed_title": "Esse3 non ha confermato la risposta",
 	"results_unconfirmed_body": "L’esito risulta ancora da decidere. Controlla di nuovo tra poco: se resta così, puoi rispondere ancora.",
 	"results_check_again": "Controlla di nuovo",

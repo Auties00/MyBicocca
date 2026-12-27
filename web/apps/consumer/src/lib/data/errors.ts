@@ -133,6 +133,13 @@ export function toDataError(error: unknown): DataError {
 	};
 }
 
+/** An answer that says no, or a relay that let nothing through; 408 and 499 only say that nobody waited longer. */
+export function isRefusal(error: DataError): boolean {
+	return error.kind === 'rejected'
+		? error.status !== 408 && error.status !== 499
+		: ['auth', 'forbidden', 'not_found', 'relay'].includes(error.kind);
+}
+
 /** What the SDK's service errors share: an HTTP status, the body's code, and its message. */
 interface ServiceError {
 	readonly status: number;

@@ -256,6 +256,18 @@ describe('a payment without a clear answer', () => {
 	});
 });
 
+it('a machine opened without a transaction to follow may charge: it is no wrong code', async () => {
+	Object.assign(scope.api.coffeecApp, {
+		dispensers: {
+			getStickerInfo: vi.fn().mockResolvedValue({ exists: true, disabled: false }),
+			openTransaction: vi.fn().mockResolvedValue({ transactionId: null })
+		}
+	});
+	await expect(openDispenser(scope, 'u1', 'ABC', () => true)).rejects.toBeInstanceOf(
+		PaymentUnclearError
+	);
+});
+
 describe('another CoffeecApp account linked since', () => {
 	it.each([
 		['a top-up', () => rechargeWithCard(scope, 'u0', 'card', 'wallet', 5_000)],
