@@ -200,6 +200,7 @@
 		/* Its part of the page is gone, and it with it. */
 		if (!beside.width) return;
 		const room = roomIn(undefined);
+		origin = room.origin;
 		/* As high as it would be with room for all of it: what it had scrolled to is lost by that. */
 		const scrolled = surface.scrollTop;
 		surface.style.removeProperty('--room-high');

@@ -96,13 +96,27 @@ it('a menu keeps to the part of its dialog in the window, and is placed from whe
 	expect(room(still).origin).toEqual({ x: 0, y: 0 });
 });
 
-it('in a page pinched to twice its size a menu has the room of the page, not of the part on screen', () => {
+it('in a page zoomed with two fingers a menu has the room of the page, counted from its corner', () => {
 	const body = page();
-	const documentElement = { clientWidth: 360, clientHeight: 640 };
-	Object.assign(document, { documentElement });
-	const seen = { innerWidth: 180, innerHeight: 320 };
-	vi.stubGlobal('window', { ...seen, visualViewport: { scale: 2, width: 180, height: 320 } });
-	expect(room(body)).toMatchObject({ left: 0, top: 0, right: 360, bottom: 640 });
+	const append = vi.spyOn(body, 'append');
+	const plain = { left: 0, top: 0, right: 360, bottom: 640, origin: { x: 0, y: 0 } };
+	expect(room(body)).toEqual(plain);
+	// Nothing is measured, so nothing can differ, as long as the page is not zoomed.
+	expect(append).not.toHaveBeenCalled();
+	// As an iPad told it at 3.68 times: 589 px of the page lie to the left of the part on screen.
+	Object.assign(body, { places: true, at: { left: -589, top: 0, right: 251, bottom: 698 } });
+	Object.assign(document, { documentElement: { clientWidth: 840, clientHeight: 698 } });
+	const visualViewport = { scale: 3.68, width: 227, height: 198 };
+	vi.stubGlobal('window', { innerWidth: 227, innerHeight: 198, visualViewport });
+	system.set('--safe-bottom', '20px');
+	expect(room(body)).toEqual({
+		left: -589,
+		top: 0,
+		right: 251,
+		bottom: 678,
+		origin: { x: -589, y: 0 }
+	});
+	expect(body.children).toEqual([]);
 });
 
 it('Escape closes the menu alone, and is left to a dialog over it', () => {

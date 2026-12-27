@@ -20,13 +20,20 @@ export function systemEdges(): { top: number; bottom: number } {
 }
 
 /**
- * The window's size in the pixels boxes are told in. In a page zoomed with two fingers Safari's window
- * is only the part on screen: there it is the page's.
+ * The window as `position: fixed` counts it, in the pixels boxes are told in. In a page zoomed with two
+ * fingers Safari tells boxes from the part on screen, and places what is fixed from the page's corner,
+ * out of sight up and left of it (589 px at 3.7 times on an iPad): measured there with a box laid over
+ * all of it. Its `innerWidth` and `innerHeight` are the part on screen as well.
  */
-export function windowSize(): { width: number; height: number } {
-	if (pinchScale() === 1) return { width: window.innerWidth, height: window.innerHeight };
-	const { clientWidth: width, clientHeight: height } = document.documentElement;
-	return { width, height };
+export function fixedRoom(): Box {
+	if (pinchScale() === 1)
+		return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+	const probe = document.createElement('div');
+	probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none';
+	document.body.append(probe);
+	const { left, top, right, bottom } = probe.getBoundingClientRect();
+	probe.remove();
+	return { left, top, right, bottom };
 }
 
 /** An element's box in the window without its own transform: where it stands once it has opened. */

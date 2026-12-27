@@ -5,15 +5,15 @@
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
-	import { systemEdges, windowSize } from '#lib/ui/windowRoom.ts';
 	import { onTabLeft } from '#lib/ui/tabLeft.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
+	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { displayTitle } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import DetailPanel from './DetailPanel.svelte';
-	import { followWhileOpen, notBeside, placeBeside } from './eventPlacement.ts';
+	import { followWhileOpen, notBeside, placeOnScreen, type Placed } from './eventPlacement.ts';
 
 	interface Props {
 		/** The open event's id: the card carrying it is the anchor. Null when closed. */
@@ -43,8 +43,7 @@
 	const manual = $derived(!anchored || misplaced);
 
 	let surface = $state<HTMLElement>();
-	let x = $state<number>();
-	let y = $state<number>();
+	let placed = $state.raw<Placed>();
 
 	const card = (id: string) =>
 		document.querySelector<HTMLElement>(`[data-event="${CSS.escape(id)}"]`);
@@ -53,12 +52,12 @@
 	function place(id: string) {
 		const rect = card(id)?.getBoundingClientRect();
 		if (!rect || !surface) return;
-		({ x, y } = placeBeside(
+		const size = { width: surface.offsetWidth, height: surface.offsetHeight };
+		placed = placeOnScreen(
 			rect,
-			{ width: surface.offsetWidth, height: surface.offsetHeight },
-			windowSize(),
-			systemEdges()
-		));
+			size,
+			untrack(() => placed)
+		);
 	}
 
 	/* Never without its anchor: with no card on screen it would float to the window's corner. */
@@ -70,6 +69,7 @@
 		if (id && source) {
 			if (!shown) {
 				letGo(surface);
+				placed = undefined;
 				surface.showPopover({ source });
 				surface.focus({ preventScroll: true });
 			}
@@ -191,8 +191,8 @@
 	aria-label={event ? displayTitle(event) : m.calendar_detail_title_fallback()}
 	tabindex="-1"
 	onkeydown={tabbing}
-	style:--x={x === undefined ? undefined : `${x}px`}
-	style:--y={y === undefined ? undefined : `${y}px`}
+	style:--x={placed && `${placed.x}px`}
+	style:--y={placed && `${placed.y}px`}
 	{@attach dismiss}
 	{@attach closeBehindTab}
 	{@attach layered ? undefined : overPage}

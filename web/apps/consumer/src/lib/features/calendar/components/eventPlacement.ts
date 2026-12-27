@@ -1,4 +1,5 @@
-import { systemEdges, untransformed } from '#lib/ui/windowRoom.ts';
+import { fixedRoom, systemEdges, untransformed } from '#lib/ui/windowRoom.ts';
+import { pinchScale } from '#lib/ui/viewport.ts';
 
 /** Where an event's details go when placed by hand (EventPopover.svelte), and how they follow. */
 
@@ -37,6 +38,50 @@ export function placeBeside(
 	if (card.bottom + GAP + h <= lowest) return { x: clampX(card.left), y: card.bottom + GAP };
 	if (card.top - GAP - h >= highest) return { x: clampX(card.left), y: card.top - GAP - h };
 	return { x: clampX(card.right + GAP), y: clampY(card.top) };
+}
+
+/** Where the details were put, and in a zoomed page what for: the card on it, their size, the window. */
+export interface Placed {
+	x: number;
+	y: number;
+	by?: number[];
+}
+
+/**
+ * `placeBeside` for `position: fixed`: in the window, which in a page zoomed with two fingers is in
+ * Safari the part on screen, counted from the corner such a page has out of sight (`fixedRoom`).
+ * There they stay where they were (`last`) while two fingers only move over the page, and inside the
+ * page: larger than the part on screen, what is left of them is reached by moving on.
+ */
+export function placeOnScreen(
+	card: Box,
+	size: { width: number; height: number },
+	last?: Placed
+): Placed {
+	const { innerWidth: width, innerHeight: height } = window;
+	const system = systemEdges();
+	const { x, y } = placeBeside(card, size, { width, height }, system);
+	if (pinchScale() === 1) return { x, y };
+	const page = fixedRoom();
+	const by = [
+		card.left - page.left,
+		card.top - page.top,
+		card.right - page.left,
+		card.bottom - page.top,
+		size.width,
+		size.height,
+		width,
+		height
+	];
+	// Zoomed, Safari tells the same place up to a pixel differently.
+	if (last?.by?.every((value, at) => Math.abs(value - by[at]) < 2)) return last;
+	const right = page.right - page.left - size.width - GAP;
+	const lowest = page.bottom - page.top - system.bottom - size.height - GAP;
+	return {
+		x: Math.max(GAP, Math.min(x - page.left, right)),
+		y: Math.max(system.top + GAP, Math.min(y - page.top, lowest)),
+		by
+	};
 }
 
 /** How far the details may stand from their card: their 8 px margin, with room to spare. */

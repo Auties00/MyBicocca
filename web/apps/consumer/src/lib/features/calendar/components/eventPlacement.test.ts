@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { followWhileOpen, notBeside, placeBeside, type Box } from './eventPlacement.ts';
+import {
+	followWhileOpen,
+	notBeside,
+	placeBeside,
+	placeOnScreen,
+	type Box
+} from './eventPlacement.ts';
 
 const DETAILS = { width: 380, height: 420 };
 const card = (left: number, top: number, width = 150, height = 60): Box => ({
@@ -205,5 +211,85 @@ describe('the details component', () => {
 		expect(source).toMatch(
 			/\$effect\(\(\) => \{\s*const id = event \? eventId : null;\s*const open = surface;\s*if \(!id \|\| !manual \|\| !open\) return;\s*return followWhileOpen\(/
 		);
+	});
+});
+
+describe('event details on an iPad zoomed with two fingers', () => {
+	/** Of a page of 1180 x 734, as Safari 26.0 told it: from where on, and how large, it was on screen. */
+	function zoomed(scale: number, [left, top, width, height]: number[]) {
+		vi.stubGlobal('window', {
+			innerWidth: width,
+			innerHeight: height,
+			visualViewport: { scale, width, height }
+		});
+		const probe = {
+			style: {},
+			getBoundingClientRect: () => ({
+				left: -left,
+				top: -top,
+				right: 1180 - left,
+				bottom: 734 - top
+			}),
+			remove: () => undefined
+		};
+		vi.stubGlobal('document', {
+			documentElement: { clientWidth: 1180 },
+			createElement: () => probe,
+			body: { append: () => undefined }
+		});
+		vi.stubGlobal('getComputedStyle', () => ({
+			getPropertyValue: (name: string) => (name === '--safe-bottom' ? '20px' : '0px')
+		}));
+	}
+	const size = { width: 380, height: 385 };
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('are whole on screen where they have room', () => {
+		const [left, top, width, height] = [160, 17, 798, 497];
+		zoomed(1.48, [left, top, width, height]);
+		const { x, y } = placeOnScreen({ left: 180, top: 286, right: 453, bottom: 434 }, size);
+		// On screen again: all of the 798 x 497 but the 8 px at the edge and the system's 20.
+		expect({ x: x - left, y: y - top }).toEqual({ x: 410, y: 84 });
+	});
+
+	it('begin on screen, with their close button, where they are larger than it', () => {
+		zoomed(3, [332, 203, 391, 243]);
+		const { x, y } = placeOnScreen({ left: 8, top: 100, right: 281, bottom: 248 }, size);
+		expect({ x: x - 332, y: y - 203 }).toEqual({ x: 8, y: 8 });
+	});
+
+	it('stay on the page while two fingers move over it, for the rest of them to come on screen', () => {
+		const event = (left: number, top: number) => ({
+			left: 340 - left,
+			top: 303 - top,
+			right: 613 - left,
+			bottom: 451 - top
+		});
+		zoomed(3, [332, 203, 391, 243]);
+		const first = placeOnScreen(event(332, 203), size);
+		expect(first).toMatchObject({ x: 340, y: 211 });
+		// Moved down by 200, told half a pixel off.
+		zoomed(3, [332, 403, 391, 243]);
+		expect(placeOnScreen(event(332.5, 403), size, first)).toBe(first);
+		// Another event, or the same one zoomed less: on screen again.
+		const other = { left: 20, top: 30, right: 200, bottom: 90 };
+		expect(placeOnScreen(other, size, first)).toMatchObject({ x: 340, y: 321 });
+		zoomed(1.48, [160, 17, 798, 497]);
+		expect(placeOnScreen(event(160, 17), size, first)).toMatchObject({ x: 570, y: 101 });
+	});
+
+	it('lie in the page where the part on screen is at its foot', () => {
+		zoomed(3, [789, 491, 391, 243]);
+		const placed = placeOnScreen({ left: 20, top: 100, right: 200, bottom: 160 }, size);
+		// 8 px from its edge, below also clear of the system's 20: all of them can be reached.
+		expect(placed).toMatchObject({ x: 792, y: 321 });
+	});
+
+	it('are placed as ever where the page is not zoomed', () => {
+		zoomed(1, [0, 0, 1180, 734]);
+		const event = { left: 340, top: 303, right: 613, bottom: 451 };
+		const placed = placeBeside(event, size, { width: 1180, height: 734 }, { top: 0, bottom: 20 });
+		expect(placeOnScreen(event, size)).toEqual(placed);
+		expect(placed).toEqual({ x: 621, y: 303 });
 	});
 });

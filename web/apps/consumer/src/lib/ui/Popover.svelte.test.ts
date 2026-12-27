@@ -13,6 +13,8 @@ let drawn = { transform: 'none', left: 12, top: 408.5 };
 /** Its button: at the foot of the app's bar, in a window of 1280 x 800. */
 const AT_THE_FOOT = { left: 12, top: 634, right: 244, bottom: 688, width: 232 };
 let button: typeof AT_THE_FOOT;
+/** All of a page zoomed with two fingers, as the part on screen sees it. */
+let corner = { left: 0, top: 0, right: 0, bottom: 0 };
 const frames = new Map<number, () => void>();
 let lastFrame = 0;
 
@@ -80,6 +82,7 @@ beforeAll(async () => {
 			return matches.call(this, selector);
 		},
 		getBoundingClientRect(this: HTMLElement) {
+			if (/inset:\s*0/.test(this.style.cssText)) return corner;
 			if (this.localName === 'button')
 				return this.isConnected ? button : { left: 0, top: 0, right: 0, bottom: 0, width: 0 };
 			return { left: drawn.left, top: drawn.top, right: 244, bottom: 739 };
@@ -312,4 +315,25 @@ it('in Safari a menu opened again stands where its button is now', async () => {
 	press();
 	expect(stands()).toEqual(['bottom-start', '300px', '100px']);
 	now.mockRestore();
+});
+
+it('in Safari a menu on a page zoomed with two fingers stands by its button', async () => {
+	await inSafari();
+	/* Measured on an iPad, zoomed 3.68 times: the menu had stood 588 px to the left, out of sight. */
+	button = { left: 183, top: 90, right: 227, bottom: 134, width: 44 };
+	corner = { left: -589, top: 0, right: 251, bottom: 698 };
+	placement = 'bottom-end';
+	const visualViewport = { scale: 3.68, width: 227, height: 198 };
+	Object.defineProperty(page.documentElement, 'clientWidth', { configurable: true, value: 840 });
+	Object.assign(window, { innerWidth: 227, innerHeight: 198, visualViewport });
+	press();
+	// Its right edge at the button's: 227 px on screen, 589 + 227 from the page's corner.
+	expect(stands()).toEqual(['bottom-end', '816px', '140px']);
+	// The page is moved under the two fingers: the menu stays where it is on it.
+	opened();
+	button = { left: 283, top: 140, right: 327, bottom: 184, width: 44 };
+	corner = { left: -489, top: 50, right: 351, bottom: 748 };
+	nextFrame();
+	Object.assign(window, { innerWidth: 1280, innerHeight: 800, visualViewport: undefined });
+	expect(stands()).toEqual(['bottom-end', '816px', '140px']);
 });
