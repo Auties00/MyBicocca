@@ -76,7 +76,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
+import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
@@ -1192,8 +1192,7 @@ return true;`,
 			if ((await this.readOrientation()) !== to) return false;
 			// Half of a screen on its side is higher than wide: such a window says nothing of the turn.
 			if (core.state.window !== 'full') return true;
-			const v = await this.viewport();
-			return v.innerWidth > v.innerHeight === (to === 'landscape');
+			return (await this.script<boolean>(LANDSCAPE, true)) === (to === 'landscape');
 		});
 		await delay(500);
 	}

@@ -36,6 +36,11 @@ return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: dev
   visual: v ? { offsetLeft: v.pageLeft - scrollX, offsetTop: v.pageTop - scrollY, width: v.width, height: v.height, scale: v.scale }
     : { offsetLeft: 0, offsetTop: 0, width: innerWidth, height: innerHeight, scale: 1 },
   scrollX: scrollX, scrollY: scrollY };`;
+/**
+ * Whether the page lies on its side, whatever covers it: the keyboard makes innerHeight smaller on an iPad,
+ * and an upright page is then wider than it is high (810x781, iPadOS 15.5).
+ */
+export const LANDSCAPE = `return matchMedia('(orientation: landscape)').matches;`;
 /** What the page sees of the settings, to prove them. */
 export const SEES = `var text = document.createElement('span');
 text.style.font = '-apple-system-body';
