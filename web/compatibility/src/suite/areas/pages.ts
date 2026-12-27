@@ -10,6 +10,7 @@ import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { demoTexts, fromTheDemo } from '../../site/demoTexts.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
+import { mayShift, SafariShift } from '../safariShift.ts';
 import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
@@ -111,6 +112,7 @@ area(() => {
 			const profile = route.startsWith('profile');
 			if (sizes[0]) await resize(d, sizes[0]);
 			await visit(d, c.site, route, { redirect: profile });
+			const shift = mayShift(c.target) ? new SafariShift(d, c.site) : undefined;
 			const problems: string[] = [];
 			for (const box of sizes) {
 				if (box) await resize(d, box);
@@ -118,10 +120,10 @@ area(() => {
 				// Once, in the first window: the narrowest, with no list beside the page that could stand for it.
 				if (box === sizes[0]) await filled(d, route).catch((e: unknown) => problems.push(messageOf(e)));
 				const where = named(box);
-				await audit(d, where).catch((e: unknown) => problems.push(messageOf(e)));
+				await audit(d, where, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
 				if (await d.call('openSheet', [])) {
 					await delay(700);
-					await audit(d, `${where} with the sheet open`).catch((e: unknown) => problems.push(messageOf(e)));
+					await audit(d, `${where} with the sheet open`, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
 					await d.call('closeSheet', []);
 					await delay(400);
 				}
@@ -138,6 +140,7 @@ area(() => {
 				else if (!map.fallback) problems.push(`No WebGL, and no fallback shown: ${JSON.stringify(map)}`);
 			}
 			await shown(d, route);
+			if (shift) problems.push(...(await shift.judge()));
 			if (problems.length) throw Error(problems.join(' || '));
 		});
 });

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { KNOWN_LIMIT } from './safariShift.ts';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/scenarios.ts', import.meta.url));
 
@@ -197,6 +198,15 @@ test('a device lacking something skips with the reason; so does a skip decided b
 	const { by } = await runCase('skip');
 	assert.deepEqual(by('lacks something'), { name: 'lacks something', status: 'skip', reason: 'no hinge to fold' });
 	assert.equal(by('skipped before')?.status, 'skip');
+});
+
+test('a scenario to end as skipped runs on, and fails with whatever else is wrong', async () => {
+	const { by, lines } = await runCase('skipped at its end');
+	assert.deepEqual(by('nothing else is wrong'), { name: 'nothing else is wrong', status: 'skip', reason: 'a known limit' });
+	assert.ok(lines.includes('went on'), lines.join('\n'));
+	assert.deepEqual(by('explained by the plain page'), { name: 'explained by the plain page', status: 'skip', reason: KNOWN_LIMIT });
+	assert.equal(by('a step fails after it')?.error, 'the step after');
+	assert.match(by('the page threw too')?.error ?? '', /^Exceptions: TypeError: x is undefined/);
 });
 
 test('a device that cannot take a setting (Unsupported) skips the scenario with its reason', async () => {

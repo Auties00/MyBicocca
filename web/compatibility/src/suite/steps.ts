@@ -13,6 +13,7 @@ import { Abandoned, Unsupported, describeControl, type Device, type Surroundings
 import { messageOf } from '../errors.ts';
 import type { PageApi } from '../page/index.ts';
 import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from '../page/options.ts';
+import type { SafariShift } from './safariShift.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
@@ -666,9 +667,9 @@ export async function noAlerts(d: Device, where: string, except?: string) {
 /**
  * Fails with every problem the layout audit finds in the page, the top layer or `scope`, once the
  * browser's folding bars are folded. A layout answers a change over several frames: only what is still
- * wrong after a while is wrong.
+ * wrong after a while is wrong. `shift` keeps what may be Safari's own fault apart (suite/safariShift.ts).
  */
-export async function audit(d: Device, where: string, scope?: string) {
+export async function audit(d: Device, where: string, scope?: string, shift?: Pick<SafariShift, 'keep'>) {
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
 	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412). Not under an open menu:
 	// the swipe scrolls the list the menu was opened from, and the menu leaves the window with its button
@@ -678,12 +679,13 @@ export async function audit(d: Device, where: string, scope?: string) {
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {
-		lines = await d.call('audit', scope === undefined ? [] : [scope], { timeout: 60_000 });
+		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: 60_000 });
 		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
 		if (!problems.length || Date.now() > end) break;
 		await delay(400);
 	}
 	for (const line of lines) if (!problems.includes(line)) noteInReport(`${where}: ${line}`);
+	if (shift) problems = await shift.keep(where, problems);
 	if (problems.length) throw Error(`${where}: ${problems.join(' | ')}`);
 }
 

@@ -46,6 +46,7 @@ describe('documents', () => {
 			'index.html',
 			'rooms/U-BERGAMO-0.AU.10',
 			'__ci/blank',
+			'__ci/plain',
 			'__ci/reset',
 			'__ci/wide'
 		]) {

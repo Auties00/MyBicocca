@@ -7,6 +7,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
+import { mayShift, SafariShift } from '../safariShift.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
@@ -103,11 +104,11 @@ async function reachesLimit(d: Device, site: Site, css: string, textScale: numbe
 	if (wrong) throw Error(`text at ${Math.round(textScale * 100)}%: ${wrong}`);
 }
 
-async function auditAll(d: Device, site: Site, what: string) {
+async function auditAll(d: Device, site: Site, what: string, shift?: SafariShift) {
 	const problems: string[] = [];
 	for (const route of ROUTES) {
 		await visit(d, site, route);
-		await audit(d, `${route} at ${what}`).catch((e: unknown) => {
+		await audit(d, `${route} at ${what}`, undefined, shift).catch((e: unknown) => {
 			if (fatal(e)) throw e;
 			problems.push(messageOf(e));
 		});
@@ -266,10 +267,12 @@ area(() => {
 				if (fatal(e)) throw e;
 				found.push(e);
 			};
-			await auditAll(d, c.site, `zoom ${zoom}%`).catch(told);
+			const shift = mayShift(c.target) ? new SafariShift(d, c.site, zoom) : undefined;
+			await auditAll(d, c.site, `zoom ${zoom}%`, shift).catch(told);
 			// The sheet with the most beside each other: a box, a name, two buttons, a level further in.
 			if (zoom === 300) await calendarsBeside(d, c.site).catch(told);
 			if (zoom >= 200 && after < 600) await calendarMenu(d, c.site).catch(told);
+			if (shift) for (const problem of await shift.judge()) found.push(Error(problem));
 			if (found.length === 1) throw found[0];
 			if (found.length) throw Error(found.map(messageOf).join(' || '));
 		});

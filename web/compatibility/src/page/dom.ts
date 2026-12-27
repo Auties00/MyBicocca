@@ -279,6 +279,20 @@ export function viewport(): Viewport {
 	};
 }
 
+/**
+ * How high the window is and how much of it shows, as the browser says it, and where the top of `css`
+ * stands: one look, with nothing scrolled.
+ */
+export function windowShown(css?: string): { width: number; inner: number; shown: number; top: number | null } {
+	const part = css === undefined ? null : document.querySelector(css);
+	return {
+		width: innerWidth,
+		inner: innerHeight,
+		shown: window.visualViewport?.height ?? innerHeight,
+		top: part ? part.getBoundingClientRect().top : null
+	};
+}
+
 /** Safari 15, the only browser here without `overflow: clip`, gives some whole words a box too many. */
 const extraBoxes = () => !CSS.supports('overflow', 'clip');
 

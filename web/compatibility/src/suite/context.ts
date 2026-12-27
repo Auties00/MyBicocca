@@ -200,6 +200,8 @@ type Restore = (d: Device, site: Site) => Promise<void>;
 interface ScenarioScope {
 	lease: Device;
 	undo: Restore[];
+	/** Why the scenario ends as skipped if nothing else of it fails (`endAsSkipped`). */
+	skipped?: string;
 	/** Puts a line in the scenario's notes, which the report shows. */
 	note: (line: string) => void;
 }
@@ -261,6 +263,15 @@ const ALIVE_TIMEOUT = 60_000;
 /** Thrown by `skip`: the scenario ends as skipped with this reason. */
 export class Skip extends Error {
 	override name = 'Skip';
+}
+
+/**
+ * Lets the scenario run to its end, with every check after its steps, and end as skipped if none fails.
+ * `skip` would leave those checks out.
+ */
+export function endAsSkipped(reason: string): void {
+	const scope = scenarioScope.getStore();
+	if (scope) scope.skipped = reason;
 }
 
 /** Ends the scenario here as skipped: the device lacks what it needs. Never a pass. */
@@ -585,6 +596,7 @@ export function scenario(
 			}
 			const errors = await pageErrors(c.site, lease, (line) => t.diagnostic(line));
 			if (errors.length) throw Error('Exceptions: ' + errors.join(' | '));
+			if (record.skipped !== undefined) throw new Skip(record.skipped);
 		});
 		// Rejections of a body given up on land nowhere.
 		body.catch(() => {});

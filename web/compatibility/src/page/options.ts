@@ -121,6 +121,11 @@ export const NARROW_STRIP = 'Narrow, reached by its free strip: ';
  */
 export const DESKTOP_SITE_ZOOMED = 'The desktop site, zoomed by the browser: ';
 
+/** How the audit's line about a part that is `position: fixed` and does not stay in the window starts (suite/safariShift.ts). */
+export const ADRIFT = 'Fixed to the page, not to the window: ';
+/** How that line ends where a bare box beside the body moved along too: then the browser held nothing in the window. */
+export const BARE_TOO = ' (a bare box beside the body moved along too)';
+
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 

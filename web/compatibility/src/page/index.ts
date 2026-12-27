@@ -4,7 +4,7 @@
 import type { PageCore } from './contract.ts';
 import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
-import { still, viewport } from './dom.ts';
+import { still, viewport, windowShown } from './dom.ts';
 import { axe } from './axe.ts';
 import { decodesClip, playerFailed } from './video.ts';
 import { englishUi } from './english.ts';
@@ -96,6 +96,7 @@ export const api = {
 
 	// Steps and their waits.
 	viewport,
+	windowShown,
 	textSize,
 	lineWidths,
 	rootSize,

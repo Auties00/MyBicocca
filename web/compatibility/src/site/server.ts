@@ -4,7 +4,7 @@
 //
 // Paths of its own, on both ports, never shaped by the network:
 //   /__ci/setup.js                         `window.__ciSetup` for the document loading it (no-store)
-//   /__ci/blank, /__ci/reset, /__ci/wide   the suite's pages, with the same injections as the app's
+//   /__ci/blank, /__ci/plain, /__ci/reset, /__ci/wide   the suite's pages, with the same injections as the app's
 //   /__ci/axe.js                           axe-core, loaded by the page's audit when asked for
 //   /__ci/ui-strings.json                  the app's Italian interface strings (src/site/strings.ts)
 //   POST /__ci/error                       errors from pages: one JSON ErrorReport (src/page/options.ts)

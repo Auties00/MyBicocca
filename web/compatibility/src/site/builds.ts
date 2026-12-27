@@ -100,6 +100,15 @@ function suitePage(title: string, body = '<body>') {
 }
 export const SUITE_PAGES: Record<string, string> = {
 	'/__ci/blank': suitePage('blank'),
+	// A long text, a bar fixed at the top and one at the bottom, and nothing of the app: what is wrong here
+	// too is the browser's own (suite/safariShift.ts).
+	'/__ci/plain': suitePage(
+		'plain',
+		'<body style="margin:0;font:17px sans-serif">' +
+			'<header style="position:fixed;top:0;left:0;right:0;height:56px;background:#a5002d;color:#fff">Top</header>' +
+			`<main style="padding:72px 16px 96px">${'<p>A line of plain text to scroll through.</p>'.repeat(60)}</main>` +
+			'<nav style="position:fixed;bottom:10px;left:16px;right:16px;height:64px;background:#a5002d;color:#fff">Bottom</nav>'
+	),
 	// Where a scenario starts: nothing of the app is loaded (no PDF, no map, nothing holding storage).
 	'/__ci/reset': suitePage('reset'),
 	// Broken on purpose, for the test that the sweep sees what is broken.

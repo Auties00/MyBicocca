@@ -30,7 +30,7 @@ import {
 } from './dom.ts';
 import { lostColours } from './colours.ts';
 import { asksDesktop } from './features.ts';
-import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
+import { ADRIFT, BARE_TOO, DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
 import { brokenTitle, brokenWords } from './words.ts';
 
 /** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
@@ -617,38 +617,49 @@ function* endOutOfReach(): Generator<string> {
  * a size container holds what is fixed inside it, and the page is one, so its main button stood at the
  * page's end. The controls' own check never met that, as it scrolls to each control first. Asked in two ways:
  * a box fixed beside it must stand where one in the body does (it needs no page longer than the
- * window), and with the page scrolled to the middle it must not have moved along.
+ * window), and with the page scrolled to the middle it must not have moved along. `bareBox` is for Safari on
+ * iOS 26.0 alone (suite/safariShift.ts): a bare box beside the body is compared with and scrolled along, and
+ * where it moved too the line says so (BARE_TOO).
  */
-function* adrift(): Generator<string> {
+function* adrift(bareBox: boolean): Generator<string> {
 	const fixed = [...document.body.querySelectorAll('*')].filter((e) => {
 		const style = styleOf(e);
 		if (style.position !== 'fixed' || style.display === 'none' || style.visibility !== 'visible') return false;
 		return !e.closest('dialog,[popover],.maplibregl-map') && e.getClientRects().length > 0;
 	});
 	if (!fixed.length) return;
-	const corner = (parent: Element) => {
+	const boxIn = (parent: Element) => {
 		const box = document.createElement('i');
 		box.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;margin:0;visibility:hidden';
 		parent.append(box);
+		return box;
+	};
+	const corner = (parent: Element) => {
+		const box = boxIn(parent);
 		const { left, top } = box.getBoundingClientRect();
 		box.remove();
 		return { left, top };
 	};
-	const free = corner(document.body);
-	const lost = (e: Element) => 'Fixed to the page, not to the window: ' + describe(e);
+	const html = document.documentElement;
+	const free = corner(bareBox ? html : document.body);
+	const lost = (e: Element) => ADRIFT + describe(e);
 	for (const e of fixed) {
 		const at = corner(e.parentElement ?? document.body);
 		if (Math.abs(at.left - free.left) > 1.5 || Math.abs(at.top - free.top) > 1.5) yield lost(e);
 	}
-	const html = document.documentElement;
-	const tops = () => fixed.map((e) => e.getBoundingClientRect().top);
+	const bare = bareBox ? boxIn(html) : undefined;
+	const parts = bare ? [bare, ...fixed] : fixed;
+	const tops = () => parts.map((e) => e.getBoundingClientRect().top);
 	scrollWindow({ top: 0 });
 	const from = scrollY;
 	const before = tops();
 	scrollWindow({ top: (html.scrollHeight - innerHeight) / 2 });
 	const by = scrollY - from;
+	const now = tops();
+	const along = parts.filter((_, i) => Math.abs(before[i]! - now[i]! - by) < 2);
+	bare?.remove();
 	if (by <= 50) return;
-	for (const [i, top] of tops().entries()) if (Math.abs(before[i]! - top - by) < 2) yield lost(fixed[i]!);
+	for (const e of along) if (e !== bare) yield lost(e) + (bare && along.includes(bare) ? BARE_TOO : '');
 }
 
 /** The highest fixed ancestor of an element, or itself; nothing for what scrolls with the page. */
@@ -763,9 +774,9 @@ function* deadSquares(root: Element): Generator<string> {
 /**
  * Every problem of the layout in the top layer, or in `scope`, or in the page when nothing is open.
  * Scrolls as it goes and scrolls back where it started. What it cannot read is a problem of its own,
- * beside all the others.
+ * beside all the others. `bareBox`: see `adrift`.
  */
-export async function audit(scope?: string): Promise<string[]> {
+export async function audit(scope?: string | null, bareBox = false): Promise<string[]> {
 	const problems: string[] = [];
 	const root = scope ? document.querySelector(scope) : (topLayer()?.element ?? document.body);
 	if (!root) return ['Missing ' + scope];
@@ -840,7 +851,7 @@ export async function audit(scope?: string): Promise<string[]> {
 			problems.push(
 				...collect('the end of the page', endOutOfReach),
 				...collect('the tab bar', tabNames),
-				...collect('what is fixed', adrift),
+				...collect('what is fixed', () => adrift(bareBox)),
 				...(await headingsCovered()),
 				...collect('the squares of a grid', () => deadSquares(root))
 			);

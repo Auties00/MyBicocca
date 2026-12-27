@@ -10,8 +10,10 @@ import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } fr
 import { noAnswer } from '../../devices/ios/touchBound.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import type { Site } from '../../site/contract.ts';
-import { begin, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
+import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
+import { ADRIFT, BARE_TOO } from '../../page/options.ts';
+import { SafariShift } from '../safariShift.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');
@@ -237,6 +239,32 @@ if (which === 'skip') {
 		skip('no hinge to fold');
 	});
 	scenario('skipped before', async () => {}, { skip: 'decided before the run' });
+}
+
+if (which === 'skipped at its end') {
+	scenario('nothing else is wrong', async () => {
+		endAsSkipped('a known limit');
+		log('went on');
+	});
+	scenario('explained by the plain page', async () => {
+		const visual = { offsetLeft: 0, offsetTop: 0, width: 390, height: 715, scale: 1 };
+		const phone = {
+			open: async () => {},
+			keyboard: { shown: async () => false },
+			call: async (name: string) =>
+				name === 'windowShown' ? { width: 390, inner: 739, shown: 715, top: -24 } : { innerWidth: 390, innerHeight: 739, visual }
+		} as unknown as Device;
+		const shift = new SafariShift(phone, { url: () => 'plain' });
+		if ((await shift.keep('the page', [`${ADRIFT}nav.tabbar${BARE_TOO}`])).length || (await shift.judge()).length) throw Error('not explained');
+	});
+	scenario('a step fails after it', async () => {
+		endAsSkipped('a known limit');
+		throw Error('the step after');
+	});
+	scenario('the page threw too', async () => {
+		errors.push('TypeError: x is undefined');
+		endAsSkipped('a known limit');
+	});
 }
 
 if (which === 'unsupported') {

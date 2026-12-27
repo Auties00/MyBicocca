@@ -2,7 +2,7 @@
 // loopback ports, a stand-in for the university's API, a recorded video stream, and what a scenario
 // changes in them. Into every HTML document, before the app's own scripts, the server injects
 // `window.__ciSetup` (the options below), the setup bundle and the page bundle (`window.__ci`); the
-// suite's own pages (`/__ci/blank`, `/__ci/reset`, `/__ci/wide`) carry them too. axe-core is served
+// suite's own pages (`/__ci/blank`, `/__ci/plain`, `/__ci/reset`, `/__ci/wide`) carry them too. axe-core is served
 // at `/__ci/axe.js` and loaded by the page's audit only when asked for.
 import type { PageApi } from '../page/index.ts';
 import type { Fixture } from '../page/options.ts';

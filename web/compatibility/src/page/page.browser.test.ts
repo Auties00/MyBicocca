@@ -26,6 +26,7 @@ import type { PageApi } from './index.ts';
 import {
 	AXE_PATH,
 	ERROR_PATH,
+	BARE_TOO,
 	DESKTOP_SITE_ZOOMED,
 	NARROW_STRIP,
 	PROBE_DOC_PARAM,
@@ -1207,16 +1208,39 @@ for (const browserName of browsers)
 
 		test('the audit finds what is fixed to the page instead of the window', async () => {
 			await open('adrift');
-			const adrift = async () => (await call('audit')).filter((p) => p.startsWith('Fixed to the page'));
+			const adrift = async (...asked: Parameters<PageApi['audit']>) => (await call('audit', ...asked)).filter((p) => p.startsWith('Fixed to the page'));
 			const problems = await adrift();
 			assert.equal(problems.length, 1, problems.join(' | '));
 			assert.match(problems[0]!, /button\.held "Book"/);
+			assert.ok(!problems[0]!.endsWith(BARE_TOO), problems[0]);
+			// One look at the window, which scrolls nothing (suite/safariShift.ts).
+			const seen = await browser.execute(() => [innerWidth, innerHeight, scrollY, document.querySelector('.held')!.getBoundingClientRect().top]);
+			const { width, inner, shown, top } = await call('windowShown', '.held');
+			assert.deepEqual([width, inner, top], [seen[0], seen[1], seen[3]]);
+			assert.ok(Math.abs(inner - shown) < 20, `${shown} of ${inner}`);
+			assert.equal(await browser.execute(() => scrollY), seen[2]);
+			// With the bare box for Safari on iOS 26.0: caught by the body, it is the page's fault still; only where
+			// nothing at all is held did the box move too. Without it the audit never speaks of one.
+			const caught = (what: 'body' | 'documentElement') =>
+				browser.execute((what) => {
+					for (const e of [document.body, document.documentElement]) e.style.transform = e === document[what] ? 'translateY(0)' : '';
+				}, what);
+			await caught('body');
+			const byBody = await adrift(null, true);
+			assert.ok(byBody.length && byBody.every((p) => !p.endsWith(BARE_TOO)), byBody.join(' | '));
+			await caught('documentElement');
+			const byAll = await adrift(null, true);
+			assert.ok(byAll.some((p) => p.endsWith(BARE_TOO)), byAll.join(' | '));
+			const usual = await adrift();
+			assert.ok(usual.length && usual.every((p) => !p.endsWith(BARE_TOO)), usual.join(' | '));
+			await browser.execute(() => document.documentElement.removeAttribute('style'));
 			// On a page no longer than its window as well.
 			await browser.execute(() => document.querySelector('.text')?.remove());
 			assert.equal((await adrift()).length, 1);
+			assert.equal((await adrift(null, true)).length, 1);
 			await browser.execute(() => document.querySelector('.held')?.remove());
 			assert.deepEqual(await adrift(), []);
-			assert.equal(await call('exists', 'body i'), false, 'no probe left');
+			assert.equal(await call('exists', 'html i'), false, 'no probe left');
 		});
 
 		test('the audit wants the tab bar\u2019s names whole, all of them or none', async () => {
