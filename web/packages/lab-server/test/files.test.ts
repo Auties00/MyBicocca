@@ -54,6 +54,7 @@ test('a recording comes back byte for byte, and its details can be edited later'
 		venueRev: 3,
 		size: zip.byteLength,
 		uploadedBy: 'Phone A1',
+		durationMs: null,
 		setup: { test_id: 'E6' }
 	});
 	expect(await (await server.phone(token, 'GET', `${DATA}/recordings/rec-1`)).text()).toBe(
@@ -63,6 +64,26 @@ test('a recording comes back byte for byte, and its details can be edited later'
 	expect((await server.as(EDITOR, 'DELETE', `${DATA}/recordings/rec-1`)).status).toBe(200);
 	expect((await server.phone(token, 'GET', `${DATA}/recordings/rec-1/zip`)).status).toBe(404);
 	expect(await (await server.as(EDITOR, 'GET', `${DATA}/recordings`)).json()).toEqual([]);
+});
+
+test("a recording's length runs from its first reading to its last, whatever the stream", async () => {
+	const zip = randomBytes(100);
+	await putBytes('/recordings/rec-long/zip', zip, { 'X-Lab-Sha256': sha(zip) });
+	const streams = {
+		acc: { rows: 9, first_t_ns: 5_000_000_000, last_t_ns: 64_000_000_000 },
+		ble: { rows: 4, first_t_ns: 6_000_000_000, last_t_ns: 66_500_000_000 },
+		rtt: { rows: 0, first_t_ns: 0, last_t_ns: 0 }
+	};
+	const info = {
+		name: 'long',
+		venueRev: 3,
+		sha256: sha(zip),
+		manifest: JSON.stringify({ streams })
+	};
+	await server.phone(token, 'PUT', `${DATA}/recordings/rec-long/info`, info);
+	const all = (await (await server.as(VIEWER, 'GET', `${DATA}/recordings`)).json()) as Recording[];
+	expect(all.find((r) => r.id === 'rec-long')!.durationMs).toBe(61_500);
+	await server.as(EDITOR, 'DELETE', `${DATA}/recordings/rec-long`);
 });
 
 test('a damaged upload is refused and leaves nothing behind', async () => {

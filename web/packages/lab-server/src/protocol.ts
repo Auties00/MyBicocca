@@ -156,6 +156,8 @@ export interface Recording {
 	sha256: string;
 	uploadedAtMs: number;
 	uploadedBy: string;
+	/** From its first sensor reading to its last; null if manifest.json doesn't tell. */
+	durationMs: number | null;
 	/** From manifest.json: what was recorded, on which phone and when. */
 	setup: Record<string, unknown>;
 	phone: Record<string, unknown>;

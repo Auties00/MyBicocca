@@ -341,18 +341,14 @@ describe('where everyone is', () => {
 		say(ada, { type: 'at', at });
 		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
 		const later = await listen(EDITOR);
-		await later
-			.last('hello')
-			.toMatchObject({
-				people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
-			});
+		await later.last('hello').toMatchObject({
+			people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
+		});
 
 		const second = await listen(ADA);
-		await second
-			.last('hello')
-			.toMatchObject({
-				people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
-			});
+		await second.last('hello').toMatchObject({
+			people: expect.arrayContaining([expect.objectContaining({ id: ADA, at })])
+		});
 		say(ada, { type: 'at', at: null });
 		await viewer.last('at').toEqual({ type: 'at', id: ADA, at: null });
 		for (const page of [ada, viewer, later, second]) page.socket.close();
