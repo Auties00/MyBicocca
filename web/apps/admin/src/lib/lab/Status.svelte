@@ -71,7 +71,7 @@
 	{@attach tooltip(() => ({ text: state.more, side: 'bottom' }))}
 >
 	<state.icon aria-hidden="true" />
-	{state.text}<span class="sr-only">. {state.more}</span>
+	<span class="text">{state.text}</span><span class="sr-only">. {state.more}</span>
 </span>
 
 {#snippet preview()}
@@ -108,5 +108,13 @@
 
 	.bad {
 		color: var(--danger);
+	}
+
+	/* Next to the logo there is only room for bad news. */
+	@media (max-width: 480px) {
+		.status:not(.bad) > .text {
+			position: absolute;
+			clip-path: inset(50%);
+		}
 	}
 </style>

@@ -5,7 +5,9 @@
 	const lab = $derived(getLab()());
 </script>
 
-<main><MapPage {lab} /></main>
+<main>
+	{#key lab.building}<MapPage {lab} />{/key}
+</main>
 
 <style>
 	main {

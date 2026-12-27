@@ -15,6 +15,7 @@
 	import Profile from '#lib/lab/Profile.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
+	import Brand from '#lib/ui/Brand.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Tooltip from '#lib/ui/Tooltip.svelte';
 
@@ -40,8 +41,7 @@
 		}
 	}
 
-	function open(who: Me): Lab {
-		const building = who.buildings[0];
+	function open(who: Me, building = who.buildings[0]): Lab {
 		const api = buildingApi(building);
 		const venue = new Venue(api);
 		const readonly = who.role !== 'editor';
@@ -51,7 +51,18 @@
 			if (venue.link !== 'loading') walkable.changed(changes);
 		};
 		venue.open();
-		return { building, me: who, readonly, api, account, venue, editor: new Editor(), walkable };
+		const editor = new Editor();
+		return { building, choose, me: who, readonly, api, account, venue, editor, walkable };
+	}
+
+	function choose(building: string) {
+		if (!lab || building === lab.building) return;
+		if (lab.venue.waiting > 0) {
+			lab.venue.notice = 'Your last changes are still being saved. Try again in a moment.';
+			return;
+		}
+		close();
+		lab = open(lab.me, building);
 	}
 
 	function close() {
@@ -78,7 +89,7 @@
 		}
 		const unsent = before.venue.waiting;
 		close();
-		lab = open(who);
+		lab = open(who, before.building);
 		lab.venue.notice =
 			role === 'editor'
 				? 'You can edit now.'
@@ -108,7 +119,8 @@
 	] as const;
 </script>
 
-<svelte:head><title>{lab ? `${lab.building} · Lab` : 'Lab'}</title></svelte:head>
+<svelte:head><title>{lab ? `${lab.building} · MyBicocca Lab` : 'MyBicocca Lab'}</title></svelte:head
+>
 
 <svelte:window
 	onbeforeunload={(event) => {
@@ -118,7 +130,7 @@
 
 <div class="lab lab-theme" data-page-fill="viewport">
 	<header bind:clientWidth={width}>
-		<h1>{lab?.building ?? 'Lab'}</h1>
+		<h1><Brand /></h1>
 		<nav aria-label="Lab">
 			{#each PAGES as [path, name] (path)}
 				<a
@@ -184,8 +196,7 @@
 	}
 
 	h1 {
-		font: var(--type-title-s);
-		font-size: 1.125rem;
+		display: grid;
 	}
 
 	nav {

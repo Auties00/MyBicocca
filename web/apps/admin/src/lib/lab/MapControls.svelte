@@ -4,6 +4,8 @@
 
 <script lang="ts">
 	import IconArrowsOut from '~icons/ph/arrows-out-bold';
+	import IconBuilding from '~icons/ph/buildings-fill';
+	import IconDown from '~icons/ph/caret-down-bold';
 	import IconMinus from '~icons/ph/minus-bold';
 	import IconPlus from '~icons/ph/plus-bold';
 	import IconStack from '~icons/ph/stack-fill';
@@ -48,12 +50,44 @@
 		['Lift', '--area-lift']
 	];
 
+	let menu = $state<HTMLElement>();
+
 	const outdated = $derived(
 		[...walkable.busy.keys()].length > 0 || [...venue.grids.values()].some((g) => g.stale)
 	);
 </script>
 
 <div class="controls">
+	<div class="group">
+		<Button
+			variant="quiet"
+			icon={IconBuilding}
+			label="Choose the building"
+			aria-label="Building: {lab.building}"
+			popovertarget="{id}-buildings"
+		>
+			{lab.building}
+			<IconDown class="down" aria-hidden="true" />
+		</Button>
+		<div id="{id}-buildings" popover class="menu" bind:this={menu}>
+			{#each lab.me.buildings as building (building)}
+				<label>
+					<input
+						type="radio"
+						name="{id}-building"
+						checked={building === lab.building}
+						onchange={() => {
+							menu?.hidePopover();
+							lab.choose(building);
+						}}
+					/>
+					{building}
+				</label>
+			{/each}
+			{#if lab.me.buildings.length === 1}<p>The only building so far.</p>{/if}
+		</div>
+	</div>
+
 	<div class="group" role="group" aria-label="Floors">
 		{#each floors.toReversed() as floor (floor)}
 			<Button
@@ -72,20 +106,11 @@
 		/>
 	</div>
 
-	<div class="group zoom">
-		<Button
-			variant="quiet"
-			icon={IconMinus}
-			label="Zoom out"
-			keys="−"
-			onclick={() => onzoom(1 / 1.4)}
-		/>
-		<Button variant="quiet" icon={IconPlus} label="Zoom in" keys="+" onclick={() => onzoom(1.4)} />
-	</div>
-
 	<div class="group">
-		<Button variant="quiet" icon={IconStack} popovertarget="{id}-layers">Layers</Button>
-		<div id="{id}-layers" popover class="layers">
+		<Button variant="quiet" icon={IconStack} popovertarget="{id}-layers"
+			><span class="word">Layers</span></Button
+		>
+		<div id="{id}-layers" popover class="menu">
 			{#each LAYERS as [layer, name] (layer)}
 				<label>
 					<input type="checkbox" bind:checked={editor.layers[layer]} />
@@ -103,7 +128,25 @@
 		</div>
 	</div>
 
-	{#if position}<output class="group position">{position}</output>{/if}
+	<div class="right">
+		{#if position}<output class="group position">{position}</output>{/if}
+		<div class="group zoom">
+			<Button
+				variant="quiet"
+				icon={IconMinus}
+				label="Zoom out"
+				keys="−"
+				onclick={() => onzoom(1 / 1.4)}
+			/>
+			<Button
+				variant="quiet"
+				icon={IconPlus}
+				label="Zoom in"
+				keys="+"
+				onclick={() => onzoom(1.4)}
+			/>
+		</div>
+	</div>
 </div>
 
 {#snippet preview()}
@@ -146,16 +189,29 @@
 		border-radius: 13px;
 	}
 
+	.group :global(.down) {
+		display: inline-block;
+		inline-size: 11px;
+		block-size: 11px;
+		margin-inline-start: 3px;
+		color: var(--text-muted);
+	}
+
+	.right {
+		display: flex;
+		gap: 8px;
+		margin-inline-start: auto;
+	}
+
 	.position {
 		align-items: center;
-		margin-inline-start: auto;
 		padding-inline: 16px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		pointer-events: none;
 	}
 
-	.layers {
+	.menu {
 		position-area: block-start span-inline-end;
 		position: fixed;
 		inset: auto;
@@ -169,7 +225,7 @@
 		font: var(--type-ui);
 	}
 
-	.layers label {
+	.menu label {
 		display: flex;
 		align-items: center;
 		gap: 12px;
@@ -178,16 +234,16 @@
 		border-radius: var(--r-xs);
 	}
 
-	.layers label:hover {
+	.menu label:hover {
 		background: var(--surface-hover);
 	}
 
-	.layers input {
+	.menu input {
 		inline-size: 18px;
 		block-size: 18px;
 	}
 
-	.layers ul {
+	.menu ul {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 4px 12px;
@@ -196,13 +252,13 @@
 		font: var(--type-meta);
 	}
 
-	.layers li {
+	.menu li {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 	}
 
-	.layers p {
+	.menu p {
 		max-inline-size: 26ch;
 		margin: 8px 12px;
 		color: var(--text-muted);
@@ -225,6 +281,11 @@
 		.position,
 		.zoom {
 			display: none;
+		}
+
+		.word {
+			position: absolute;
+			clip-path: inset(50%);
 		}
 	}
 </style>
