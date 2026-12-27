@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version_id:
-        description: Target Cloudflare Version ID (leave blank to roll back to the previous deployment)
+        description: Target Cloudflare Version ID (blank for the previous deployment); none from before the last Durable Object migration
         type: string
         required: false
         default: ''
@@ -45,6 +45,7 @@ jobs:
         run: npm ci
 
       - name: Roll back Cloudflare Worker
+        id: rollback
         working-directory: web/apps/consumer
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -57,6 +58,13 @@ jobs:
           else
             npx wrangler rollback --yes --message "$REASON"
           fi
+
+      # Whether a migration lies between the two versions is Cloudflare's to say: a check of our own could
+      # stop a rollback it allows.
+      - name: Say what to do instead
+        if: failure() && steps.rollback.outcome == 'failure'
+        run: |
+          echo "::error title=Not rolled back::Cloudflare takes back no version from before the last Durable Object migration (migrations in web/apps/consumer/wrangler.jsonc), such as the one before the first release with SentOnce (v2). If the step above names one, undo the change in a new commit that keeps migrations, durable_objects and their classes as they are, and release that."
 
       - name: Verify production origin
         working-directory: web/apps/consumer

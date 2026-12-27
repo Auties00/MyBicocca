@@ -907,5 +907,6 @@ jobs:
             echo "| --- | --- |"
             echo "| **Commit** | \`${SHORT_SHA}\` |"
             echo "| **Mode** | \`wrangler deploy\` (Worker + Durable Objects + Chromium Container) |"
-            echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\` |"
+            echo "| **Rollback** | Run **Actions → Web App Rollback** or \`npx wrangler rollback\`, but **not** to a version from before the last entry of \`migrations\` in \`wrangler.jsonc\`: Cloudflare refuses it |"
+            echo "| **If refused** | Undo the change in a new commit that keeps \`migrations\`, \`durable_objects\` and their classes as they are, and release that |"
           } >> "$GITHUB_STEP_SUMMARY"
