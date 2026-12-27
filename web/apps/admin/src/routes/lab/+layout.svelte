@@ -4,7 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Role } from '@mybicocca/lab-server/protocol';
+	import type { Actor } from '@mybicocca/lab-server/protocol';
 	import IconX from '~icons/ph/x-bold';
 	import '#lib/ui/theme.css';
 	import { account, ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
@@ -64,11 +64,17 @@
 		return close;
 	});
 
-	/** An editor changed what this person may do. */
-	function reopen(before: Lab, role: Role) {
+	/** An editor changed what this person may do, or linked their login to someone or unlinked it. */
+	function follow(before: Lab, { id, role }: Pick<Actor, 'id' | 'role'>) {
+		const who = { ...before.me, id, role };
+		if (role === before.me.role) {
+			lab = { ...before, me: who };
+			lab.venue.notice = `You are ${lab.venue.nameOf(id)} here now.`;
+			return;
+		}
 		const unsent = before.venue.waiting;
 		close();
-		lab = open({ ...before.me, role });
+		lab = open(who);
 		lab.venue.notice =
 			role === 'editor'
 				? 'You can edit now.'
@@ -76,8 +82,9 @@
 	}
 
 	$effect(() => {
-		const role = lab?.venue.role;
-		if (lab && role && role !== lab.me.role) untrack(() => reopen(lab!, role));
+		const you = lab?.venue.you;
+		if (lab && you && (you.role !== lab.me.role || you.id !== lab.me.id))
+			untrack(() => follow(lab!, you));
 	});
 
 	$effect(() => {

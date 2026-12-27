@@ -210,6 +210,7 @@
 			{#each devices as device (device.id)}
 				{@const look = lookOf(device.model)}
 				{@const online = here.has(device.id)}
+				{@const by = venue.profiles.get(device.pairedBy)?.email ?? device.pairedBy}
 				<li
 					class={{ new: device.id === arrived?.id }}
 					animate:flip={{ duration: still() ? 0 : 260 }}
@@ -226,18 +227,13 @@
 						{/if}
 						<button
 							class="by"
-							aria-label="Paired by {venue.nameOf(device.pairedBy)} on {dayOf(device.pairedAtMs)}"
+							aria-label="Paired by {venue.nameOf(by)} on {dayOf(device.pairedAtMs)}"
 							{@attach tooltip(() => ({
-								text: `Paired by ${venue.nameOf(device.pairedBy)} on ${dayOf(device.pairedAtMs)}`,
+								text: `Paired by ${venue.nameOf(by)} on ${dayOf(device.pairedAtMs)}`,
 								tap: true
 							}))}
 						>
-							<Avatar
-								id={device.pairedBy}
-								name={venue.nameOf(device.pairedBy)}
-								picture={pictureOf(device.pairedBy)}
-								size={26}
-							/>
+							<Avatar id={by} name={venue.nameOf(by)} picture={pictureOf(by)} size={26} />
 						</button>
 					</div>
 					<div class="text">

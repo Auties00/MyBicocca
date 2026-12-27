@@ -17,8 +17,8 @@ export function doorOf(url: URL, env: Env): 'admin' | 'api' | 'local' | null {
 
 async function person(email: string | null, env: Env): Promise<Actor | null> {
 	if (!email) return null;
-	const id = email.toLowerCase();
-	return { kind: 'person', id, name: id, role: await registryStub(env).visit(id) };
+	const login = email.toLowerCase();
+	return { kind: 'person', name: login, ...(await registryStub(env).visit(login)) };
 }
 
 /** Access already keeps strangers out; checking its signature here covers a mistake in its settings. */

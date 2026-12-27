@@ -137,11 +137,27 @@ test('moving over the map is told once it settles, and again after a lost connec
 	await vi.advanceTimersByTimeAsync(1000);
 	expect(told()).toHaveLength(1);
 
-	say({ type: 'hello', rev: 7, people: [], role: 'editor' });
+	say({ type: 'hello', rev: 7, people: [], id: 'editor@example.org', role: 'editor' });
 	expect(told()).toHaveLength(2);
 	venue.moveTo(null);
 	await vi.advanceTimersByTimeAsync(1000);
 	expect(told().at(-1)).toEqual({ type: 'at', at: null });
+});
+
+test('someone is known by each of their logins', () => {
+	expect(venue.nameOf('ada@home.example')).toBe('Ada');
+	expect(venue.profiles.get('ada@home.example')?.email).toBe('ada@example.org');
+	expect(venue.nameOf('Phone A')).toBe('Phone A');
+});
+
+test('the server tells whose page this is now, and unsent edits stay', async () => {
+	expect(venue.you).toMatchObject({ id: 'editor@example.org', role: 'editor' });
+	answer = () => Promise.reject(new ApiError(0, 'offline'));
+	venue.edit([...move('c0', 5)]);
+	await vi.advanceTimersByTimeAsync(10);
+	say({ type: 'you', id: 'ada@example.org', role: 'editor' });
+	expect(venue.you).toMatchObject({ id: 'ada@example.org', role: 'editor' });
+	expect(venue.waiting).toBe(1);
 });
 
 test("someone else's move updates only them", async () => {

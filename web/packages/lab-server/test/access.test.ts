@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair } from 'jose';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Device, LiveMessage, Person, Profile } from '../src/protocol.ts';
 import {
 	ADMIN,
@@ -102,7 +102,8 @@ describe('people', () => {
 			['GET', '/lab/api/devices'],
 			['GET', '/lab/api/people'],
 			['PUT', '/lab/api/people', { order: [], roles: [{ email: VIEWER, role: 'editor' }] }],
-			['PUT', '/lab/api/profiles', { email: EDITOR, name: 'E', picture: null }]
+			['PUT', '/lab/api/profiles', { email: EDITOR, name: 'E', picture: null }],
+			['PUT', '/lab/api/logins', { email: VIEWER, person: EDITOR }]
 		];
 		for (const [method, path, body] of refused)
 			expect([method, path, await status(server.as(VIEWER, method, path, body))]).toEqual([
@@ -143,6 +144,7 @@ describe('choosing who edits', () => {
 			email: ADA,
 			name: null,
 			picture: null,
+			logins: [ADA],
 			role: 'viewer',
 			always: false,
 			seenAtMs: expect.any(Number)
@@ -209,7 +211,7 @@ describe('choosing who edits', () => {
 		const page = await listen(ADA);
 		await page.last('hello').toMatchObject({ role: 'viewer' });
 		await setRole(EDITOR, ADA, 'editor');
-		await page.last('role').toEqual({ type: 'role', role: 'editor' });
+		await page.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
 		const again = await listen(ADA);
 		await again.last('hello').toMatchObject({ role: 'editor' });
 		page.socket.close();
@@ -271,7 +273,12 @@ describe('names and pictures', () => {
 		const profiles = (await (
 			await server.as(VIEWER, 'GET', '/lab/api/profiles')
 		).json()) as Profile[];
-		expect(profiles).toContainEqual({ email: ADA, name: 'Ada', picture: first.sha });
+		expect(profiles).toContainEqual({
+			email: ADA,
+			name: 'Ada',
+			picture: first.sha,
+			logins: [ADA]
+		});
 		expect(await seen(VIEWER, first.sha)).toBe(200);
 
 		expect(await save(VIEWER, null, first.sha)).toBe(200);
@@ -325,6 +332,159 @@ describe('names and pictures', () => {
 			['https://pictures.example.com/missing.png', 422]
 		] as const)
 			expect([url, await status(get(url))]).toEqual([url, refused]);
+	});
+});
+
+describe('several logins for one person', () => {
+	const ADA = 'ada@example.org';
+	const HOME = 'ada@home.example';
+	const WORK = 'ada@work.example';
+	const link = (email: unknown, person: unknown, by = EDITOR) =>
+		status(server.as(by, 'PUT', '/lab/api/logins', { email, person }));
+	const me = async (login: string) => (await server.as(login, 'GET', '/lab/api/me')).json();
+	const find = async (login: string) => (await listed()).find((p) => p.logins.includes(login))!;
+
+	/** Everyone apart, looking only and without a name. */
+	beforeEach(async () => {
+		for (const login of [ADA, HOME, WORK]) {
+			await role(login);
+			await link(login, null);
+		}
+		for (const email of [ADA, HOME, WORK]) {
+			await setRole(EDITOR, email, 'viewer');
+			await server.as(EDITOR, 'PUT', '/lab/api/profiles', { email, name: null, picture: null });
+		}
+	});
+
+	const nameThem = (email: string, name: string) =>
+		server.as(EDITOR, 'PUT', '/lab/api/profiles', { email, name, picture: null });
+
+	test('they become one person, who may edit if any of them could', async () => {
+		await setRole(EDITOR, HOME, 'editor');
+		await nameThem(HOME, 'Ada');
+		expect(await link('Ada@Home.example', ADA)).toBe(200);
+		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, role: 'editor' });
+		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, role: 'editor' });
+		expect(await find(HOME)).toMatchObject({
+			email: ADA,
+			name: 'Ada',
+			logins: [ADA, HOME],
+			role: 'editor'
+		});
+		expect((await listed()).filter((p) => p.email === HOME)).toEqual([]);
+
+		// Not a person any more, so nothing can be done to it as if it were.
+		expect(await setRole(EDITOR, HOME, 'viewer')).toBe(404);
+		const profile = { email: HOME, name: 'x', picture: null };
+		expect(await status(server.as(EDITOR, 'PUT', '/lab/api/profiles', profile))).toBe(404);
+		expect(await link(HOME, WORK)).toBe(404);
+	});
+
+	test('unlinked, each may do what it could before', async () => {
+		await setRole(EDITOR, HOME, 'editor');
+		await nameThem(HOME, 'Home');
+		await nameThem(ADA, 'Ada');
+		await link(HOME, ADA);
+		expect(await link(HOME, null)).toBe(200);
+		expect(await find(ADA)).toMatchObject({ name: 'Ada', logins: [ADA], role: 'viewer' });
+		expect(await find(HOME)).toMatchObject({ name: 'Home', logins: [HOME], role: 'editor' });
+		expect(await link(HOME, null)).toBe(404);
+	});
+
+	test('someone made a viewer stays one with every login, linked or not', async () => {
+		await setRole(EDITOR, HOME, 'editor');
+		await link(HOME, ADA);
+		const { code } = (await (await server.as(HOME, 'POST', '/lab/api/codes')).json()) as {
+			code: string;
+		};
+		expect(await setRole(EDITOR, ADA, 'viewer')).toBe(200);
+		expect([await role(ADA), await role(HOME)]).toEqual(['viewer', 'viewer']);
+		await link(HOME, null);
+		expect([await role(ADA), await role(HOME)]).toEqual(['viewer', 'viewer']);
+		const body = JSON.stringify({ code, name: 'x' });
+		expect(await status(server.raw(`${PHONES}/lab/api/pair`, { method: 'POST', body }))).toBe(403);
+	});
+
+	test('a login in LAB_EDITORS keeps the whole person an editor', async () => {
+		await role(OTHER_EDITOR);
+		await link(OTHER_EDITOR, ADA);
+		expect(await find(ADA)).toMatchObject({ email: ADA, role: 'editor', always: true });
+		expect(await setRole(EDITOR, ADA, 'viewer')).toBe(403);
+		expect(await link(OTHER_EDITOR, null)).toBe(200);
+		expect(await role(OTHER_EDITOR)).toBe('editor');
+		expect(await role(ADA)).toBe('viewer');
+	});
+
+	test('whoever is linked brings their other logins along', async () => {
+		await link(HOME, ADA);
+		await link(ADA, WORK);
+		expect(await find(HOME)).toMatchObject({ email: WORK, logins: [WORK, ADA, HOME] });
+		expect(await me(HOME)).toMatchObject({ id: WORK });
+	});
+
+	test('nobody makes themselves a viewer by unlinking', async () => {
+		await setRole(EDITOR, HOME, 'editor');
+		await link(HOME, ADA);
+		expect(await link(HOME, null, ADA)).toBe(403);
+		expect(await role(ADA)).toBe('editor');
+		expect(await link(HOME, null, HOME)).toBe(200);
+		expect([await role(ADA), await role(HOME)]).toEqual(['viewer', 'editor']);
+	});
+
+	test('open pages learn who they are now, and count as one person', async () => {
+		await setRole(EDITOR, ADA, 'editor');
+		const [ada, home, viewer] = [await listen(ADA), await listen(HOME), await listen(VIEWER)];
+		await home.last('hello').toMatchObject({ id: HOME, role: 'viewer' });
+		await link(HOME, ADA);
+		await home.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
+		const theirs = () => {
+			const people = viewer.messages.findLast((m) => m.type === 'people')!;
+			return people.people.map((p) => p.id).filter((id) => id === ADA || id === HOME);
+		};
+		await expect.poll(theirs).toEqual([ADA]);
+		const at = { floor: '1', x: 1, y: 2, item: null };
+		home.socket.send(JSON.stringify({ type: 'at', at }));
+		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
+		const later = await listen(HOME);
+		await later.last('hello').toMatchObject({ id: ADA, role: 'editor' });
+
+		await link(HOME, null);
+		await home.last('you').toEqual({ type: 'you', id: HOME, role: 'viewer' });
+		await ada.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
+		await expect.poll(theirs).toEqual([ADA, HOME]);
+		for (const page of [ada, home, later, viewer]) page.socket.close();
+	});
+
+	test('the page of someone who may now edit hears so', async () => {
+		await setRole(EDITOR, HOME, 'editor');
+		const ada = await listen(ADA);
+		await ada.last('hello').toMatchObject({ role: 'viewer' });
+		await link(HOME, ADA);
+		await ada.last('you').toMatchObject({ role: 'editor' });
+		await link(HOME, null);
+		await ada.last('you').toMatchObject({ role: 'viewer' });
+		ada.socket.close();
+	});
+
+	test('the history names the login that was used', async () => {
+		await setRole(EDITOR, ADA, 'editor');
+		await link(HOME, ADA);
+		const edit = { ...batch('from-home'), edits: [{ ...batch('').edits[0], id: 'by-home' }] };
+		expect(await status(server.as(HOME, 'POST', `${DATA}/changes`, edit))).toBe(200);
+		const history = server.as(VIEWER, 'GET', `${DATA}/history?kind=checkpoint&id=by-home`);
+		expect(await (await history).json()).toMatchObject([{ by: HOME }]);
+	});
+
+	test('nonsense is refused, and only people link', async () => {
+		expect(await link(ADA, ADA)).toBe(404);
+		expect(await link('stranger@example.org', ADA)).toBe(404);
+		expect(await link(ADA, 'stranger@example.org')).toBe(404);
+		expect(await link(7, ADA)).toBe(400);
+		expect(await link(ADA, undefined)).toBe(400);
+		expect(await link(ADA, HOME, WORK)).toBe(403);
+		const { token } = await server.pairPhone('Not a person');
+		const wanted = { email: ADA, person: HOME };
+		expect(await status(server.phone(token, 'PUT', '/lab/api/logins', wanted))).toBe(403);
 	});
 });
 
@@ -399,6 +559,7 @@ test('a store from before names, order and models existed opens as it was', asyn
 				['people', 'name'],
 				['people', 'picture'],
 				['people', 'place'],
+				['people', 'same_as'],
 				['devices', 'model']
 			])
 				db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);

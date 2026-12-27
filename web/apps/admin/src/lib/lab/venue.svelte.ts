@@ -1,6 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- every map is replaced whole, or is bookkeeping nothing renders */
 import {
 	MAX_EDITS,
+	type Actor,
 	type AnyItem,
 	type Batch,
 	type Change,
@@ -9,12 +10,11 @@ import {
 	type Grid,
 	type Item,
 	type Kind,
+	type Known,
 	type LiveMessage,
 	type PageMessage,
 	type Present,
-	type Profile,
 	type Reading,
-	type Role,
 	type Spot
 } from '@mybicocca/lab-server/protocol';
 import { ApiError, type BuildingApi } from './api.ts';
@@ -32,6 +32,10 @@ const UNDO_STEPS = 200;
 const SPOT_MS = 400;
 const CHANGED_SINCE = 'Part of this has been changed again since, so that part was left alone.';
 
+/** Everyone, by each of the emails they sign in with. */
+const byLogin = (people: readonly Known[]) =>
+	new Map(people.flatMap((p) => p.logins.map((login) => [login, p] as const)));
+
 const nothing = () => Object.fromEntries(KINDS.map((k) => [k, new Map()])) as unknown as Items;
 
 /**
@@ -47,10 +51,10 @@ export class Venue {
 	unsaved = $state.raw<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
 	/** Everyone with the web Lab open and every connected phone, this browser's person included. */
 	people = $state.raw<Present[]>([]);
-	/** Names and pictures, by email. A new map whenever any of them, or the list of people, changed. */
-	profiles = $state.raw<ReadonlyMap<string, Profile>>(new Map());
-	/** What the server lets this person do; unknown until connected. */
-	role = $state<Role>();
+	/** Everyone by login. A new map whenever a profile, or the list of people, changed. */
+	profiles = $state.raw<ReadonlyMap<string, Known>>(new Map());
+	/** Who this person is to the server and what they may do; unknown until connected. */
+	you = $state.raw<Pick<Actor, 'id' | 'role'>>();
 	clashes = $state.raw<Clash[]>([]);
 	readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
 	grids = $state.raw<ReadonlyMap<string, Grid>>(new Map());
@@ -97,9 +101,10 @@ export class Venue {
 		return this.get(key.slice(0, cut) as Kind, key.slice(cut + 1)) as AnyItem | undefined;
 	}
 
-	/** What to call the person with this email; phones and people without a name stay as they are. */
+	/** What to call the person with this login; the names of phones stay as they are. */
 	nameOf(who: string): string {
-		return this.profiles.get(who)?.name ?? who;
+		const person = this.profiles.get(who);
+		return person?.name ?? person?.email ?? who;
 	}
 
 	/** Lets the others see where on the map this person is; null while they are on another page. */
@@ -301,7 +306,7 @@ export class Venue {
 				this.#api.readings(),
 				this.#api.clashes()
 			]);
-			this.profiles = new Map(profiles.map((p) => [p.email, p]));
+			this.profiles = byLogin(profiles);
 			this.grids = new Map(grids.map((g) => [g.floor, g]));
 			this.readings = new Map(readings.map((r) => [r.beacon, r]));
 			this.clashes = clashes;
@@ -344,7 +349,7 @@ export class Venue {
 				this.link = 'live';
 				this.#failures = 0;
 				this.people = message.people;
-				this.role = message.role;
+				this.you = message;
 				if (this.#spot) this.#saySpot();
 				if (message.rev > this.#rev) void this.#catchUp().catch(() => this.#socket?.close());
 				void this.#send();
@@ -357,8 +362,8 @@ export class Venue {
 			case 'refresh':
 				void this.#catchUp().catch(() => this.#socket?.close());
 				return;
-			case 'role':
-				this.role = message.role;
+			case 'you':
+				this.you = message;
 				return;
 			case 'people':
 				this.people = message.people;
@@ -369,7 +374,7 @@ export class Venue {
 			case 'profiles':
 				void this.#api
 					.profiles()
-					.then((all) => (this.profiles = new Map(all.map((p) => [p.email, p]))))
+					.then((all) => (this.profiles = byLogin(all)))
 					.catch(() => this.#socket?.close());
 				return;
 			case 'readings':

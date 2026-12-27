@@ -22,6 +22,7 @@
 	import { atZoom, closer, cutOut, moved, wholeOf, zoomOf, type Crop } from './crop.ts';
 	import { demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
+	import Logins from './Logins.svelte';
 	import { shaOf } from './photo.ts';
 	import Self from './Profile.svelte';
 
@@ -50,7 +51,9 @@
 	let leaving = $state(false);
 	let chooser = $state<HTMLInputElement>();
 
-	const known = $derived(venue.profiles.get(email) ?? { email, name: null, picture: null });
+	const known = $derived(
+		venue.profiles.get(email) ?? { email, name: null, picture: null, logins: [email] }
+	);
 	const old = $derived(known.picture ? api.pictureUrl(known.picture) : undefined);
 	/** What the person changed, so that nothing else is overwritten. */
 	let nameBefore = $state('');
@@ -70,6 +73,14 @@
 			address = '';
 			badAddress = problem = undefined;
 			getting = saving = over = leaving = false;
+		});
+	});
+
+	$effect(() => {
+		// Someone else, or a login linked just now, gave them another name.
+		const now = known.name ?? '';
+		untrack(() => {
+			if (name === nameBefore) name = nameBefore = now;
 		});
 	});
 
@@ -184,7 +195,11 @@
 			}
 			const now = name.trim();
 			const kept = now === nameBefore;
-			await account.saveProfile({ email, name: kept ? known.name : now || null, picture: sha });
+			await account.saveProfile({
+				email: known.email,
+				name: kept ? known.name : now || null,
+				picture: sha
+			});
 			who = null;
 		} catch (e) {
 			problem = `It wasn't saved: ${e instanceof Error ? e.message : String(e)}.`;
@@ -294,7 +309,7 @@
 
 <Dialog
 	bind:open={() => who !== null, (open) => !open && (who = null)}
-	title={email === me.id ? 'Your profile' : known.name || email}
+	title={known.email === me.id ? 'Your profile' : known.name || known.email}
 	width={460}
 	{mayClose}
 >
@@ -331,8 +346,8 @@
 			{:else}
 				<button type="button" class="choose" onclick={() => chooser?.click()}>
 					<Avatar
-						id={email}
-						name={name.trim() || email}
+						id={known.email}
+						name={name.trim() || known.email}
 						picture={picture === 'kept' ? old : undefined}
 						size={104}
 					/>
@@ -418,11 +433,8 @@
 			{/if}
 		{/if}
 
-		<Input label="Name" maxlength={MAX_NAME} placeholder={email} bind:value={name} />
-		<div class="email">
-			<span>Email</span>
-			<p>{email}</p>
-		</div>
+		<Input label="Name" maxlength={MAX_NAME} placeholder={known.email} bind:value={name} />
+		<Logins {lab} person={known} />
 
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 		<div class="actions">
@@ -584,17 +596,6 @@
 	.address > :global(button) {
 		min-block-size: 40px;
 		margin-block-start: 22px;
-	}
-
-	.email span {
-		padding-inline: 2px;
-		font: var(--type-meta);
-	}
-
-	.email p {
-		padding: 2px;
-		color: var(--text);
-		overflow-wrap: anywhere;
 	}
 
 	.problem {

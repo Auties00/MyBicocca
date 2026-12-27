@@ -317,8 +317,8 @@
 		stopDragging?.();
 	});
 
-	function leftWith(email: string): string {
-		const n = devices.filter((d) => d.pairedBy === email).length;
+	function leftWith({ logins }: Person): string {
+		const n = devices.filter((d) => logins.includes(d.pairedBy)).length;
 		if (n === 0) return '';
 		const which = n === 1 ? 'The phone or computer' : `The ${n} phones or computers`;
 		return `${which} they paired can still make changes until you remove ${n === 1 ? 'it' : 'them'} under Phones.`;
@@ -328,7 +328,8 @@
 </script>
 
 {#snippet tile(person: Person, inHand = false)}
-	{@const { email, name, picture, always, seenAtMs } = person}
+	{@const { email, name, picture, logins, always, seenAtMs } = person}
+	{@const emails = name ? logins : logins.slice(1)}
 	{#if editing}
 		<button
 			id={inHand ? undefined : `${id}-${email}`}
@@ -351,7 +352,7 @@
 		<h4>
 			{nameOf(person)}{#if email === me.id}<span class="you">You</span>{/if}
 		</h4>
-		{#if name}<p>{email}</p>{/if}
+		{#if emails.length > 0}<p>{emails.join(', ')}</p>{/if}
 	</div>
 	<div class="state">
 		{#if online.has(email)}
@@ -374,7 +375,7 @@
 		<Button
 			variant="quiet"
 			icon={IconEdit}
-			label="Change the name or picture of {nameOf(person)}"
+			label="Change the name, picture or logins of {nameOf(person)}"
 			onclick={() => (changing = email)}
 		/>
 	{/if}
@@ -390,7 +391,7 @@
 					change.
 				{:else}
 					Cloudflare decides who gets in. Someone new can look at everything here, and change it
-					once you make them an editor.
+					once you make them an editor. If someone signs in with two emails, link them under Edit.
 				{/if}
 			</p>
 		</div>
@@ -495,7 +496,7 @@
 	onconfirm={changeRole}
 >
 	{#if asking?.role === 'viewer'}
-		<p>They will only be able to look. {leftWith(asking.person.email)}</p>
+		<p>They will only be able to look. {leftWith(asking.person)}</p>
 	{:else}
 		<p>They can then change everything here, pair phones and choose who edits.</p>
 	{/if}
@@ -504,7 +505,7 @@
 
 {#snippet preview()}
 	{@const alone = { role: 'editor', always: true, seenAtMs: Date.now(), name: null, picture: null }}
-	{#each [demoLab(), demoLab( [], { members: [{ ...alone, email: 'editor@example.org' } as Person] } ), demoLab( [], { readonly: true } )] as one, i (i)}
+	{#each [demoLab(), demoLab( [], { members: [{ ...alone, email: 'editor@example.org', logins: ['editor@example.org'] } as Person] } ), demoLab( [], { readonly: true } )] as one, i (i)}
 		<div style="margin-inline: -24px; padding: 24px; background: var(--bg)"><Self lab={one} /></div>
 	{/each}
 {/snippet}

@@ -6,10 +6,10 @@ import type {
 	Device,
 	Grid,
 	Item,
+	Known,
 	LiveMessage,
 	Person,
 	Present,
-	Profile,
 	Reading,
 	Recording
 } from '@mybicocca/lab-server/protocol';
@@ -270,12 +270,17 @@ const DRAWN: Record<string, string> = {
 	grace: face('#a8714b', '#1b1512', '#f0d9a8')
 };
 
-export const DEMO_PROFILES: Profile[] = [
+export const DEMO_PROFILES: Known[] = [
 	{ email: 'editor@example.org', name: 'Edith', picture: null },
-	{ email: 'ada@example.org', name: 'Ada', picture: 'ada' },
+	{
+		email: 'ada@example.org',
+		name: 'Ada',
+		picture: 'ada',
+		logins: ['ada@example.org', 'ada@home.example']
+	},
 	{ email: 'grace@example.org', name: 'Grace', picture: 'grace' },
 	{ email: 'someone.with.a.very.long.address@example.org', name: null, picture: null }
-];
+].map((p) => ({ logins: [p.email], ...p }));
 
 export const DEMO_PEOPLE: Present[] = [
 	{
@@ -328,6 +333,7 @@ interface DemoOptions {
 	people?: Present[];
 	/** Never confirms a change, to show what waits to be saved. */
 	slow?: boolean;
+	readonly?: boolean;
 }
 
 /** A server in memory, holding the invented building and the invented people. */
@@ -339,7 +345,8 @@ export function demoServer({
 	devices = demoDevices(),
 	members = demoMembers(),
 	people = DEMO_PEOPLE,
-	slow = false
+	slow = false,
+	readonly = false
 }: DemoOptions = {}): { api: BuildingApi; account: AccountApi } {
 	const pictures = new Map(Object.entries(DRAWN));
 	const sockets = new Set<WebSocket>();
@@ -354,7 +361,9 @@ export function demoServer({
 	let rev = 7;
 	const api: BuildingApi = {
 		profiles: () =>
-			Promise.resolve(members.map(({ email, name, picture }) => ({ email, name, picture }))),
+			Promise.resolve(
+				members.map(({ email, name, picture, logins }) => ({ email, name, picture, logins }))
+			),
 		pictureUrl: (sha) => pictures.get(sha) ?? '',
 		snapshot: () => Promise.resolve({ building: 'Demo', rev, items: [...items.values()] }),
 		change: ({ edits }: Batch) => {
@@ -406,7 +415,8 @@ export function demoServer({
 			socket.close = () => void sockets.delete(socket);
 			sockets.add(socket);
 			setTimeout(() => {
-				const hello: LiveMessage = { type: 'hello', rev, people, role: 'editor' };
+				const [id, role] = ['editor@example.org', readonly ? 'viewer' : 'editor'] as const;
+				const hello: LiveMessage = { type: 'hello', rev, people, id, role };
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
 			});
 			return socket;
@@ -430,6 +440,31 @@ export function demoServer({
 		saveProfile: async (profile) => {
 			await soon();
 			members = members.map((p) => (p.email === profile.email ? { ...p, ...profile } : p));
+			tell({ type: 'profiles' });
+		},
+		link: async (email, person) => {
+			await soon();
+			const from = members.find((p) => p.logins.includes(email))!;
+			members = person
+				? members
+						.filter((p) => p !== from)
+						.map((p) =>
+							p.email === person
+								? {
+										...p,
+										name: p.name ?? from.name,
+										picture: p.picture ?? from.picture,
+										role: from.role === 'editor' ? 'editor' : p.role,
+										logins: [...p.logins, ...from.logins]
+									}
+								: p
+						)
+				: [
+						...members.map((p) =>
+							p === from ? { ...p, logins: p.logins.filter((l) => l !== email) } : p
+						),
+						{ ...from, email, name: null, picture: null, logins: [email], role: 'viewer' }
+					];
 			tell({ type: 'profiles' });
 		},
 		putPicture: (sha, picture) => {
@@ -462,13 +497,9 @@ export const demoApi = (clashes?: Clash[]) => demoServer({ clashes }).api;
 /** A web Lab on the invented building, for previews. */
 export function demoLab(
 	select: string[] = [],
-	{
-		readonly = false,
-		tool = 'select',
-		...options
-	}: { readonly?: boolean; tool?: Tool } & DemoOptions = {}
+	{ readonly = false, tool = 'select', ...options }: { tool?: Tool } & DemoOptions = {}
 ): Lab {
-	const { api, account } = demoServer(options);
+	const { api, account } = demoServer({ ...options, readonly });
 	const venue = new Venue(api);
 	const editor = new Editor();
 	const walkable = new WalkableAreas(venue, api, !readonly);

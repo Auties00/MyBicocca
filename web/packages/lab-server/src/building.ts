@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
-import type { Actor, Grid, LiveMessage, Present, RecordingInfo, Role } from './protocol.ts';
+import type { Actor, Grid, LiveMessage, Person, Present, RecordingInfo } from './protocol.ts';
 import { isId, isKind, isRecord, parseBatch, parsePageMessage, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
@@ -176,10 +176,10 @@ export class LabBuilding extends DurableObject<Env> {
 			return fail(426, 'expected a WebSocket');
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [actor.id]);
-		const { kind, id, name } = actor;
+		const { kind, id, name, role } = actor;
 		server.serializeAttachment({ kind, id, name, at: null, saidAtMs: 0 } satisfies Attached);
 		const people = this.#people();
-		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, role: actor.role };
+		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, id, role };
 		server.send(JSON.stringify(hello));
 		this.#tell({ type: 'people', people });
 		return new Response(null, { status: 101, webSocket: client });
@@ -228,13 +228,21 @@ export class LabBuilding extends DurableObject<Env> {
 	}
 
 	/** Drops a revoked device's connections. */
-	disconnect(actorId: string): void {
-		for (const ws of this.ctx.getWebSockets(actorId)) ws.close(4401, 'access removed');
+	disconnect(deviceId: string): void {
+		for (const ws of this.ctx.getWebSockets(deviceId)) ws.close(4401, 'access removed');
 	}
 
-	/** Tells someone's open pages what they may do from now on. */
-	tellRole(actorId: string, role: Role): void {
-		this.#tell({ type: 'role', role }, this.ctx.getWebSockets(actorId));
+	/** Tells every open page whose it is now and what they may do, by the login it was opened with. */
+	tellPeople(people: Person[]): void {
+		for (const ws of this.ctx.getWebSockets()) {
+			const who = ws.deserializeAttachment() as Attached;
+			const now = people.find((p) => who.kind === 'person' && p.logins.includes(who.name));
+			if (!now) continue;
+			ws.serializeAttachment({ ...who, id: now.email } satisfies Attached);
+			this.#tell({ type: 'you', id: now.email, role: now.role }, [ws]);
+		}
+		this.#tell({ type: 'people', people: this.#people() });
+		this.tellProfiles();
 	}
 
 	/** Tells every open page to ask again who is who. */

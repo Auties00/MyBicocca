@@ -20,6 +20,12 @@ and download nothing. `GET /lab/api/people` lists everyone who has signed in, an
 their order and roles with `PUT` and `{"order": [emails], "roles": [{"email", "role"}]}`, all or
 nothing. The emails in `LAB_EDITORS` are always editors, so there is someone to start with.
 
+Someone who signs in with two emails starts as two people. An editor makes them one with
+`PUT /lab/api/logins` and `{"email", "person"}`: the login `email`, and any linked to it, become logins
+of `person`. They are then known everywhere by that main email, and may edit if any of their logins
+may. What they do is still recorded under the login they used, which `logins` in the lists of people
+and profiles leads back to them, so `{"email", "person": null}` separates them again.
+
 `GET /lab/api/profiles` gives everyone's name and picture, to viewers too. Everyone changes their own,
 and editors anyone's, with `PUT` and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
 (JPEG, PNG or WebP, up to 200 kB). `POST /lab/api/linked-picture` with `{"url"}` answers with a picture

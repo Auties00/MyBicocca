@@ -1,6 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
 import { editors, type Env } from './env.ts';
-import type { Arrangement, Device, Paired, Person, Profile, Role } from './protocol.ts';
+import type {
+	Actor,
+	Arrangement,
+	Device,
+	Link,
+	Paired,
+	Person,
+	Profile,
+	Role
+} from './protocol.ts';
 
 const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
@@ -41,17 +50,20 @@ type DeviceRow = {
 	seen_at_ms: number;
 };
 
-type PersonRow = {
+/** One login. Someone's name, picture and place are those of their main one. */
+type LoginRow = {
 	email: string;
 	role: Role;
 	seen_at_ms: number;
 	name: string | null;
 	picture: string | null;
+	/** The main login of the person it is linked to; null for a main one. */
+	same_as: string | null;
 };
 
 /** Columns that came after the tables were first put online. */
 const ADDED = {
-	people: { name: 'TEXT', picture: 'TEXT', place: 'INTEGER' },
+	people: { name: 'TEXT', picture: 'TEXT', place: 'INTEGER', same_as: 'TEXT' },
 	devices: { model: 'TEXT' }
 };
 
@@ -98,10 +110,12 @@ export class LabRegistry extends DurableObject<Env> {
 		}
 	}
 
-	/** Notes that someone signed in, and tells what they may do. New people may only look. */
-	visit(email: string): Role {
+	/** Notes that someone signed in, and tells who they are. New people may only look. */
+	visit(email: string): Pick<Actor, 'id' | 'role'> {
 		const now = Date.now();
-		const known = this.#person(email);
+		const known = this.#sql
+			.exec<LoginRow>('SELECT * FROM people WHERE email = ?', email)
+			.toArray()[0];
 		if (!known)
 			this.#sql.exec(
 				"INSERT INTO people (email, role, seen_at_ms) VALUES (?, 'viewer', ?)",
@@ -110,56 +124,124 @@ export class LabRegistry extends DurableObject<Env> {
 			);
 		else if (now - known.seen_at_ms > SEEN_EVERY_MS)
 			this.#sql.exec('UPDATE people SET seen_at_ms = ? WHERE email = ?', now, email);
-		return editors(this.env).includes(email) ? 'editor' : (known?.role ?? 'viewer');
+		const id = known?.same_as ?? email;
+		return { id, role: this.#rights(this.#logins(id)).role };
 	}
 
 	people(): Person[] {
-		const always = editors(this.env);
-		return this.#sql
-			.exec<PersonRow>('SELECT * FROM people ORDER BY place IS NULL, place, email')
-			.toArray()
-			.map(({ email, role, seen_at_ms, name, picture }) => ({
+		const people = new Map<string, LoginRow[]>();
+		for (const row of this.#sql.exec<LoginRow>(
+			'SELECT * FROM people ORDER BY same_as IS NOT NULL, place IS NULL, place, email'
+		)) {
+			const logins = people.get(row.same_as ?? row.email);
+			if (logins) logins.push(row);
+			else people.set(row.email, [row]);
+		}
+		return [...people.values()].map((logins) => {
+			const [{ email, name, picture }] = logins;
+			return {
 				email,
 				name,
 				picture,
-				role: always.includes(email) ? 'editor' : role,
-				always: always.includes(email),
-				seenAtMs: seen_at_ms
-			}));
+				logins: logins.map((l) => l.email),
+				...this.#rights(logins),
+				seenAtMs: Math.max(...logins.map((l) => l.seen_at_ms))
+			};
+		});
+	}
+
+	/** Someone's logins, the main one first; none if `email` isn't a main login. */
+	#logins(email: string): LoginRow[] {
+		const logins = this.#sql
+			.exec<LoginRow>(
+				'SELECT * FROM people WHERE email = ?1 OR same_as = ?1 ORDER BY same_as IS NOT NULL, email',
+				email
+			)
+			.toArray();
+		return logins[0]?.same_as === null ? logins : [];
+	}
+
+	/** Whoever may edit with one of their logins may with all of them. */
+	#rights(logins: readonly LoginRow[]): Pick<Person, 'role' | 'always'> {
+		const always = logins.some((l) => editors(this.env).includes(l.email));
+		return {
+			always,
+			role: always || logins.some((l) => l.role === 'editor') ? 'editor' : 'viewer'
+		};
 	}
 
 	/**
-	 * False, with nothing changed, if it names someone who never signed in. A code that a new viewer
-	 * made before stops working.
+	 * Changes nothing if it names someone who isn't there, or changes the role of someone who is always
+	 * an editor. A code that a new viewer made before stops working.
 	 */
-	arrange({ order, roles }: Arrangement): boolean {
-		if (![...order, ...roles.map((r) => r.email)].every((email) => this.#person(email)))
-			return false;
+	arrange({ order, roles }: Arrangement): 'done' | 'unknown' | 'always' {
+		if (![...order, ...roles.map((r) => r.email)].every((email) => this.#logins(email).length > 0))
+			return 'unknown';
+		if (roles.some((r) => this.#rights(this.#logins(r.email)).always)) return 'always';
 		this.ctx.storage.transactionSync(() => {
 			if (order.length > 0) this.#sql.exec('UPDATE people SET place = NULL');
 			order.forEach((email, place) =>
 				this.#sql.exec('UPDATE people SET place = ? WHERE email = ?', place, email)
 			);
-			for (const { email, role } of roles) {
-				this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
-				if (role === 'viewer') this.#sql.exec('DELETE FROM codes WHERE made_by = ?', email);
-			}
+			for (const { email: person, role } of roles)
+				for (const { email } of this.#logins(person)) {
+					this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
+					if (role === 'viewer') this.#dropCodes(email);
+				}
 		});
-		return true;
+		return 'done';
 	}
 
-	/** Null if they never signed in; otherwise the picture that nobody uses any more, if any. */
+	#dropCodes(by: string): void {
+		this.#sql.exec('DELETE FROM codes WHERE made_by = ?', by);
+	}
+
+	/**
+	 * Changes nothing if it names someone who isn't there, or would make a viewer of `asker`, the login
+	 * of whoever wants it.
+	 */
+	link({ email, person }: Link, asker: string): 'done' | 'unknown' | 'own' {
+		return this.ctx.storage.transactionSync(() => {
+			if (person !== null) {
+				const joining = this.#logins(email);
+				const [main] = this.#logins(person);
+				if (joining.length === 0 || !main || email === person) return 'unknown';
+				this.#sql.exec(
+					'UPDATE people SET same_as = ?1 WHERE email = ?2 OR same_as = ?2',
+					person,
+					email
+				);
+				// Whoever stays keeps their name and picture, and gets those they don't have.
+				this.#sql.exec(
+					'UPDATE people SET name = COALESCE(name, ?), picture = COALESCE(picture, ?) WHERE email = ?',
+					joining[0].name,
+					joining[0].picture,
+					person
+				);
+				return 'done';
+			}
+			const [login] = this.#sql.exec<LoginRow>('SELECT * FROM people WHERE email = ?', email);
+			if (!login?.same_as) return 'unknown';
+			const alone = [login];
+			const staying = this.#logins(login.same_as).filter((l) => l.email !== email);
+			for (const logins of [alone, staying]) {
+				if (this.#rights(logins).role === 'editor') continue;
+				if (logins.some((l) => l.email === asker)) return 'own';
+				for (const l of logins) this.#dropCodes(l.email);
+			}
+			this.#sql.exec('UPDATE people SET same_as = NULL, place = NULL WHERE email = ?', email);
+			return 'done';
+		});
+	}
+
+	/** Null if there is no such person; otherwise the picture that nobody uses any more, if any. */
 	setProfile({ email, name, picture }: Profile): { unused: string | null } | null {
-		const before = this.#person(email);
+		const [before] = this.#logins(email);
 		if (!before) return null;
 		this.#sql.exec('UPDATE people SET name = ?, picture = ? WHERE email = ?', name, picture, email);
 		const old = before.picture;
 		const used = this.#sql.exec('SELECT 1 FROM people WHERE picture = ?', old).toArray().length > 0;
 		return { unused: used ? null : old };
-	}
-
-	#person(email: string): PersonRow | undefined {
-		return this.#sql.exec<PersonRow>('SELECT * FROM people WHERE email = ?', email).toArray()[0];
 	}
 
 	async createCode(by: string): Promise<{ code: string; endsAtMs: number }> {

@@ -7,6 +7,7 @@ const person = (email: string, role: Role): Person => ({
 	role,
 	name: null,
 	picture: null,
+	logins: [email],
 	always: false,
 	seenAtMs: 0
 });

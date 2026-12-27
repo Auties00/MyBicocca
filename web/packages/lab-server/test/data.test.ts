@@ -307,6 +307,7 @@ describe('live updates', () => {
 			type: 'hello',
 			rev: expect.any(Number),
 			people: [{ kind: 'device', id: phone.id, name: 'Phone A2', at: null }],
+			id: phone.id,
 			role: 'editor'
 		});
 		await send([checkpoint('after-removal')]);

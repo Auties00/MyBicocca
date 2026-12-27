@@ -5,7 +5,10 @@
 	const lab = $derived(getLab()());
 </script>
 
-<main><People {lab} /></main>
+<!-- Someone who becomes a viewer or an editor starts with a fresh page. -->
+<main>
+	{#key lab.readonly}<People {lab} />{/key}
+</main>
 
 <style>
 	main {

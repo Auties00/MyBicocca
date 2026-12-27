@@ -10,6 +10,8 @@ import {
 	type ErrorBody,
 	type Grid,
 	type Kind,
+	type Known,
+	type Link,
 	type Person,
 	type Profile,
 	type Reading,
@@ -70,6 +72,9 @@ export const account = {
 	/** Changes the order and the given roles together, or nothing. */
 	arrange: (arrangement: Arrangement) => send('PUT', 'people', arrangement),
 	saveProfile: (profile: Profile) => send('PUT', 'profiles', profile),
+	/** Makes a login someone's, or with null a person of its own again. */
+	link: (email: string, person: string | null) =>
+		send('PUT', 'logins', { email, person } satisfies Link),
 	/** Send a picture before the profile that names it. */
 	putPicture: (sha: string, picture: Blob) =>
 		call('PUT', `pictures/${sha}`, picture, picture.type).then((): void => undefined),
@@ -85,7 +90,7 @@ export type AccountApi = typeof account;
 export function buildingApi(building: string) {
 	const at = (path: string) => `${building}/${path}`;
 	return {
-		profiles: () => get<Profile[]>('profiles'),
+		profiles: () => get<Known[]>('profiles'),
 		pictureUrl: (sha: string) => `${API}/pictures/${sha}`,
 		snapshot: (since = 0) => get<Snapshot>(at(`snapshot?since=${since}`)),
 		change: (batch: Batch) => send<BatchResult>('POST', at('changes'), batch),

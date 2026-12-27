@@ -1,6 +1,6 @@
 import { actorOf, doorOf, fromOwnPage, isSignedIn, modelOf } from './auth.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
-import { buildingStub, buildings, editors, registryStub, type Env } from './env.ts';
+import { buildingStub, buildings, registryStub, type Env } from './env.ts';
 import { fail, json, readJson, readUpTo } from './http.ts';
 import {
 	API,
@@ -11,6 +11,8 @@ import {
 	type Actor,
 	type Arrangement,
 	type BackupFile,
+	type Known,
+	type Link,
 	type Profile,
 	type RecordingInfo,
 	type Role
@@ -95,7 +97,9 @@ async function account(
 	const registry = registryStub(env);
 	if (what === 'GET profiles') {
 		const people = await registry.people();
-		return json(people.map(({ email, name, picture }): Profile => ({ email, name, picture })));
+		return json(
+			people.map(({ email, name, picture, logins }): Known => ({ email, name, picture, logins }))
+		);
 	}
 	const everywhere = (tell: (of: ReturnType<typeof buildingStub>) => Promise<unknown>) =>
 		Promise.all(buildings(env).map((b) => tell(buildingStub(env, b))));
@@ -120,6 +124,11 @@ async function account(
 		}
 	}
 	if (actor.role !== 'editor') return fail(403, 'editors only');
+	const tellPeople = async () => {
+		const people = await registry.people();
+		await everywhere((b) => b.tellPeople(people));
+		return json({});
+	};
 	switch (what) {
 		case 'POST codes':
 			return json(await registry.createCode(actor.name));
@@ -135,16 +144,21 @@ async function account(
 		case 'PUT people': {
 			const wanted = parseArrangement(await readJson(request, 256 * 1024));
 			if (!wanted) return fail(400, 'an order and roles are needed');
-			for (const { email } of wanted.roles) {
-				if (email === actor.id) return fail(403, 'another editor has to change your role');
-				if (editors(env).includes(email)) return fail(403, 'always an editor, by LAB_EDITORS');
-			}
-			if (!(await registry.arrange(wanted))) return fail(404, 'no such person');
-			await everywhere(async (b) => {
-				for (const { email, role } of wanted.roles) await b.tellRole(email, role);
-				await b.tellProfiles();
-			});
-			return json({});
+			if (wanted.roles.some((r) => r.email === actor.id))
+				return fail(403, 'another editor has to change your role');
+			const done = await registry.arrange(wanted);
+			if (done === 'always') return fail(403, 'always an editor, by LAB_EDITORS');
+			if (done === 'unknown') return fail(404, 'no such person');
+			return tellPeople();
+		}
+		case 'PUT logins': {
+			const wanted = parseLink(await readJson(request, 4096));
+			if (!wanted) return fail(400, 'a login and a person are needed');
+			const done = await registry.link(wanted, actor.name);
+			if (done === 'unknown') return fail(404, 'no such login or person');
+			if (done === 'own')
+				return fail(403, 'it would leave you a viewer, so another editor has to do it');
+			return tellPeople();
 		}
 		default:
 			return fail(404, 'nothing here');
@@ -162,6 +176,12 @@ function parseArrangement(v: unknown): Arrangement | null {
 		roles.push({ email: r.email.toLowerCase(), role: r.role });
 	}
 	return { order: v.order.map((email: string) => email.toLowerCase()), roles };
+}
+
+function parseLink(v: unknown): Link | null {
+	if (!isRecord(v) || typeof v.email !== 'string') return null;
+	if (v.person !== null && typeof v.person !== 'string') return null;
+	return { email: v.email.toLowerCase(), person: v.person?.toLowerCase() ?? null };
 }
 
 function parseProfile(v: unknown): Profile | null {

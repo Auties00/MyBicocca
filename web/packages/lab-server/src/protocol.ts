@@ -177,24 +177,31 @@ export type Role = 'editor' | 'viewer';
 
 export interface Actor {
 	kind: 'person' | 'device';
-	/** An email address, or a device's id. */
+	/** A person's main email, whichever they signed in with, or a device's id. */
 	id: string;
+	/** The email they signed in with, or a device's name. */
 	name: string;
 	role: Role;
 }
 
 /** How someone is shown to the others; the email stands in for a missing name. */
 export interface Profile {
+	/** Their main one. */
 	email: string;
 	name: string | null;
 	/** The SHA-256 of their picture, a small square image. */
 	picture: string | null;
 }
 
+export interface Known extends Profile {
+	/** Every email they sign in with, the main one first. */
+	logins: string[];
+}
+
 /** Someone who has opened the web Lab at least once. */
-export interface Person extends Profile {
+export interface Person extends Known {
 	role: Role;
-	/** Named in LAB_EDITORS, so an editor whatever anyone chooses here. */
+	/** One of their logins is in LAB_EDITORS, so they are an editor whatever anyone chooses here. */
 	always: boolean;
 	seenAtMs: number;
 }
@@ -204,6 +211,13 @@ export interface Arrangement {
 	/** Emails; anyone left out comes after these. */
 	order: string[];
 	roles: { email: string; role: Role }[];
+}
+
+/** Makes a login one of someone's, along with any others linked to it, or a person of its own again. */
+export interface Link {
+	email: string;
+	/** The main email of the person who gets it; null to unlink it. */
+	person: string | null;
 }
 
 /** Where someone is on the map: the middle of what they see, and the key of the item they have open. */
@@ -238,17 +252,17 @@ export interface Device {
 }
 
 export type LiveMessage =
-	/** `role` is the listener's own, which may have changed while they were away. */
-	| { type: 'hello'; rev: number; people: Present[]; role: Role }
-	/** Only to the person whose role an editor just changed. */
-	| { type: 'role'; role: Role }
+	/** `id` and `role` are the listener's own, which may have changed while they were away. */
+	| { type: 'hello'; rev: number; people: Present[]; id: string; role: Role }
+	/** The same, whenever an editor may have changed either. */
+	| { type: 'you'; id: string; role: Role }
 	| { type: 'changes'; rev: number; batch: string; by: string; items: AnyItem[]; clashes: Clash[] }
 	/** Too many items to send: ask for a snapshot since the last revision you have. */
 	| { type: 'refresh'; rev: number }
 	| { type: 'people'; people: Present[] }
 	/** One person moved on the map. Only other people's pages hear it. */
 	| { type: 'at'; id: string; at: Spot | null }
-	/** Someone's name, picture or place in the list changed. */
+	/** Someone's name, picture, logins or place in the list changed. */
 	| { type: 'profiles' }
 	| { type: 'readings'; readings: Reading[] }
 	| { type: 'grid'; floor: string }
