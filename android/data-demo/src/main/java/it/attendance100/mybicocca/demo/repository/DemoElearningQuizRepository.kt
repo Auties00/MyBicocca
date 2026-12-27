@@ -104,7 +104,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean,
-    ) {
+    ): AttemptState {
         attempts.update { all ->
             all.mapValues { (_, list) ->
                 list.map {
@@ -113,6 +113,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
                 }
             }
         }
+        return AttemptState.Finished
     }
 
     override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview = AttemptReview(

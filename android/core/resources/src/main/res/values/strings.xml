@@ -1753,6 +1753,9 @@
     <string name="elearning_quiz_time_up_unsaved">Tempo scaduto. Alcune risposte non sono arrivate a E-Learning: restano su questo dispositivo e l\'app riprova da sola, ma E-Learning potrebbe non accettarle più.</string>
     <string name="elearning_quiz_confirm_close_unsaved">Alcune risposte non sono ancora salvate su E-Learning: restano su questo dispositivo e le ritrovi quando riprendi il tentativo.</string>
     <string name="elearning_quiz_attempt_closed">Il tentativo era già chiuso: controlla che le ultime risposte ci siano.</string>
+    <string name="elearning_quiz_overdue_title">Tempo scaduto</string>
+    <string name="elearning_quiz_overdue_body">Le risposte salvate restano: consegna il tentativo perché venga valutato.</string>
+    <string name="elearning_quiz_not_submitted">Il tempo per consegnare è finito: il tentativo non è stato consegnato.</string>
     <string name="elearning_quiz_time_up_submitted">Tempo scaduto: tentativo consegnato.</string>
     <string name="elearning_quiz_submitted_late">La consegna è arrivata a tempo scaduto: controlla che le ultime risposte ci siano.</string>
     <string name="elearning_quiz_answer_given_here">La tua risposta su questo dispositivo: %1$s</string>

@@ -32,6 +32,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -205,6 +206,17 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
+    fun `an attempt that only waits to be submitted is told apart from one that can't be loaded`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        coEvery { elearningApi.moodle.quiz.getAttemptData(any(), any(), any(), any()) } throws
+            MoodleException(statusCode = 200, errorCode = "stateoverdue", errorMessage = "")
+        val refused = runCatching { repository.loadAttemptPage(accountId, attemptId, 0) }
+        assertThat(refused.exceptionOrNull()).isInstanceOf(QuizAttemptOverdueException::class.java)
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
     fun `submitAttempt processes the flattened items and clears the draft answers`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
@@ -213,7 +225,9 @@ class ElearningQuizRepositoryImplTest {
             AttemptAnswer(slot = 2, fields = mapOf("q2:answer" to "B")),
         )
 
-        repository.submitAttempt(accountId, attemptId, answers, timeUp = false)
+        coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
+            MoodleProcessAttemptResponse(state = "abandoned")
+        assertThat(repository.submitAttempt(accountId, attemptId, answers, timeUp = false)).isEqualTo(AttemptState.Abandoned)
 
         val items = slot<List<MoodleKeyValue>>()
         coVerify {

@@ -10,7 +10,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.L
  * The attempt flow as the quiz sheet renders it: [Idle] when no attempt is open, [Loading]
  * while one starts or a review is fetched, [Resuming] while one already begun is opened again, which
  * the student may walk away from, [InProgress] for a live attempt, [Submitting] while
- * it finishes, and [Reviewing] for a finished attempt's read-only review.
+ * it finishes, [Overdue] when its time is up and it only waits for the student to submit it, and
+ * [Reviewing] for a finished attempt's read-only review.
  */
 sealed interface AttemptUiState {
     data object Idle : AttemptUiState
@@ -40,6 +41,7 @@ sealed interface AttemptUiState {
         val late: Boolean = false,
         val leftOut: List<LeftOutAnswer> = emptyList(),
     ) : AttemptUiState
+    data class Overdue(val attemptId: AttemptId) : AttemptUiState
     data class Submitting(val attemptId: AttemptId) : AttemptUiState
     data class Reviewing(val review: AttemptReview) : AttemptUiState
 }

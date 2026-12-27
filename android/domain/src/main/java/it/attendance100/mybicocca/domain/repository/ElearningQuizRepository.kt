@@ -81,6 +81,7 @@ interface ElearningQuizRepository {
      *
      * Throws [QuizAttemptClosedException] when the attempt is over, as [loadAttemptPage] and
      * [submitAttempt] do, and [QuizAttemptOutOfStepException] when it has moved on meanwhile.
+     * [loadAttemptPage] throws [QuizAttemptOverdueException] when the attempt only waits to be submitted.
      */
     suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState
 
@@ -89,7 +90,8 @@ interface ElearningQuizRepository {
 
     /**
      * Submits the attempt for grading with the final answers ([timeUp] marks an expired time
-     * limit) and clears the locally persisted drafts. The cached attempt list is not refreshed
+     * limit) and clears the locally persisted drafts. The state says how it ended: past the grace
+     * period the platform abandons the attempt instead. The cached attempt list is not refreshed
      * here; callers refresh attempts afterwards to surface the finished state and best grade.
      */
     suspend fun submitAttempt(
@@ -97,7 +99,7 @@ interface ElearningQuizRepository {
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean = false,
-    )
+    ): AttemptState
 
     /**
      * Loads the graded review of a finished attempt, reconciling the cached attempt state along

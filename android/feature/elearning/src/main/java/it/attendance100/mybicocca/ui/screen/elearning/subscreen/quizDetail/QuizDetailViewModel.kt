@@ -17,6 +17,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
 import it.attendance100.mybicocca.domain.usecase.account.ObserveActiveAccountUseCase
@@ -70,6 +71,7 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -83,8 +85,8 @@ import java.time.Instant
  * lifecycle markers and failures.
  *
  * Actions: [onStartAttempt] starts a server-side attempt and lands on its first page;
- * [resumeAttempt] reopens an in-progress one; [loadPage] moves between server pages, with
- * answers and flags accumulating across pages; [setAnswer] and [toggleFlag] mutate the live
+ * [resumeAttempt] reopens an in-progress one, and [submitOverdue] submits one whose time is up;
+ * [loadPage] moves between server pages, with answers and flags accumulating across pages; [setAnswer] and [toggleFlag] mutate the live
  * state; [onSaveDraft] persists answers without finishing, again and again until E-Learning has
  * them; [onTimeUp] submits at the end of the time, if E-Learning agrees that it is over; [onSubmit] finishes the attempt,
  * refreshes the history, and flows straight into the review; [viewReview] opens a finished
@@ -193,6 +195,8 @@ class QuizDetailViewModel @AssistedInject constructor(
                 .onFailure {
                     _attemptUi.value = AttemptUiState.Idle
                     oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(it))
+                    // There may be an open one that this device doesn't know of: the quiz then offers that.
+                    runCatching { refreshAttempts(accountId, quizId) }
                 }
         }
     }
@@ -202,7 +206,7 @@ class QuizDetailViewModel @AssistedInject constructor(
      * has other ones by now. Without its word on that, the attempt doesn't open.
      *
      * Past the end, asking for the attempt would close it without those answers: then they go first.
-     * One that E-Learning keeps open only to be submitted is submitted.
+     * One that E-Learning keeps open only to be submitted waits for the student to do that.
      */
     fun resumeAttempt(id: AttemptId) {
         if (_attemptUi.value == AttemptUiState.Idle) _attemptUi.value = AttemptUiState.Resuming
@@ -216,12 +220,17 @@ class QuizDetailViewModel @AssistedInject constructor(
         if (attempt(id)?.answers?.isNotEmpty() == true) save(accountId, id)
     }
 
-    private suspend fun reopenInTurn(accountId: AccountId, id: AttemptId) = try {
+    /** @param overdue E-Learning said that the attempt only waits to be submitted; the list here may be older. */
+    private suspend fun reopenInTurn(accountId: AccountId, id: AttemptId, overdue: Boolean = false): Unit = try {
         left -= id
         val kept = observeDraftAnswers(accountId, id).first()
+        // The list may be older than the end, and once the grace period is over too, asking for the
+        // attempt itself would end it unsubmitted.
+        if (!overdue && kept.isEmpty() && mayHaveEnded(accountId, id)) runCatching { refreshAttempts(accountId, quizId) }
+        val ended = overdue || listedState(accountId, id) == AttemptState.Overdue
         var late = false
         var outOfStep = false
-        val state = if (isOverdue(accountId, id) || (kept.isNotEmpty() && mayHaveEnded(accountId, id))) {
+        val state = if (kept.isNotEmpty() && (ended || mayHaveEnded(accountId, id))) {
             try {
                 saveDraft(accountId, id, kept)
             } catch (_: QuizAttemptOutOfStepException) {
@@ -230,15 +239,15 @@ class QuizDetailViewModel @AssistedInject constructor(
                 late = unsent.leftOut.isNotEmpty()
                 saveDraft(accountId, id, unsent.toSend)
             }
-        } else null
+        } else if (ended) AttemptState.Overdue else null
         when (state) {
             null -> open(accountId, id, kept)
             AttemptState.Overdue -> {
-                late = late || (kept.isNotEmpty() && isLate(endOf(accountId, id)))
-                submitAttempt(accountId, id, emptyList(), true)
-                showResult(accountId, id, timeUp = true, late = late)
+                if (outOfStep || (kept.isNotEmpty() && isLate(endOf(accountId, id)))) keepDraft(accountId, id, kept, emptyList())
+                waitForSubmission(id)
             }
-            AttemptState.Finished, AttemptState.Abandoned -> showResult(accountId, id, timeUp = true, late = late)
+            AttemptState.Finished, AttemptState.Abandoned ->
+                showResult(accountId, id, timeUp = true, late = late, ended = state)
             else -> open(accountId, id, if (outOfStep) kept else emptyList())
         }
     } catch (e: CancellationException) {
@@ -246,8 +255,82 @@ class QuizDetailViewModel @AssistedInject constructor(
     } catch (e: QuizAttemptClosedException) {
         endClosed(accountId, id, e)
     } catch (e: Exception) {
-        // When it can't be opened, the student is back at the quiz.
+        // The answers kept here go along when the student submits it.
+        if (overdue) waitForSubmission(id) else when (stateAfter(accountId, id, e)) {
+            AttemptState.Overdue -> reopenInTurn(accountId, id, overdue = true)
+            AttemptState.Finished, AttemptState.Abandoned -> endClosed(accountId, id, QuizAttemptClosedException(e))
+            else -> backToQuiz(e)
+        }
+    }
+
+    /**
+     * What has become of an attempt that E-Learning refuses to show. Past the closing time of the
+     * quiz it gives the same answer whatever the attempt's state is, but its list still tells.
+     */
+    private suspend fun stateAfter(accountId: AccountId, id: AttemptId, refusal: Exception): AttemptState? = when (refusal) {
+        is QuizAttemptOverdueException -> AttemptState.Overdue
+        // Nobody answered, so nothing is known.
+        is IOException -> null
+        else -> runCatching { refreshAttempts(accountId, quizId) }.fold({ listedState(accountId, id) }, { null })
+    }
+
+    /** E-Learning only waits for the attempt to be submitted, which nothing but the student's word does. */
+    private fun waitForSubmission(id: AttemptId) {
+        _attemptUi.value = AttemptUiState.Overdue(id)
+    }
+
+    /** The attempt can't be opened. */
+    private fun backToQuiz(cause: Exception) {
         _attemptUi.value = AttemptUiState.Idle
+        oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(cause))
+    }
+
+    /** The student submits an attempt whose time is up, with the answers that are still on this device. */
+    fun submitOverdue(id: AttemptId) {
+        if (_attemptUi.value != AttemptUiState.Idle && _attemptUi.value !is AttemptUiState.Overdue) return
+        _attemptUi.value = AttemptUiState.Submitting(id)
+        viewModelScope.launch {
+            val accountId = activeAccountId.filterNotNull().first()
+            saving.withLock { submitOverdueInTurn(accountId, id) }
+        }
+    }
+
+    private suspend fun submitOverdueInTurn(accountId: AccountId, id: AttemptId) = try {
+        val kept = observeDraftAnswers(accountId, id).first()
+        var unsent = try {
+            // Once the grace period is over, asking about the attempt would end it unsubmitted, while
+            // the submission itself is still taken for a moment.
+            if (kept.isEmpty() || !isInGracePeriod(accountId, id)) UnsentAnswers(kept, emptyList())
+            else kept.comparedWith(loadAttemptQuestions(accountId, id))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: QuizAttemptClosedException) {
+            throw e
+        } catch (_: Exception) {
+            UnsentAnswers(kept, emptyList())
+        }
+        var late = unsent.toSend.isNotEmpty() && isLate(endOf(accountId, id))
+        // E-Learning submits the attempt also when it is too late for the answers, and then doesn't
+        // look at them. While it does, it wants to know where the attempt has got to.
+        val ended = try {
+            submitAttempt(accountId, id, unsent.toSend, true)
+        } catch (_: QuizAttemptOutOfStepException) {
+            unsent = kept.comparedWith(loadAttemptQuestions(accountId, id))
+            try {
+                submitAttempt(accountId, id, unsent.toSend, true)
+            } catch (_: QuizAttemptOutOfStepException) {
+                late = true
+                submitAttempt(accountId, id, emptyList(), true)
+            }
+        }
+        late = late || unsent.leftOut.isNotEmpty()
+        showResult(accountId, id, timeUp = true, late = late, ended = ended)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: QuizAttemptClosedException) {
+        endClosed(accountId, id, e)
+    } catch (e: Exception) {
+        waitForSubmission(id)
         oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(e))
     }
 
@@ -267,8 +350,15 @@ class QuizDetailViewModel @AssistedInject constructor(
         return elearningNow().isAfter(end.minusSeconds(END_MARGIN_S))
     }
 
-    private suspend fun isOverdue(accountId: AccountId, id: AttemptId): Boolean =
-        observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == id }?.state == AttemptState.Overdue
+    private suspend fun listedState(accountId: AccountId, id: AttemptId): AttemptState? =
+        observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == id }?.state
+
+    /** Whether E-Learning surely still waits for the attempt to be submitted; no when that isn't known. */
+    private suspend fun isInGracePeriod(accountId: AccountId, id: AttemptId): Boolean {
+        val grace = observeQuiz(accountId, quizId).first().valueOrNull()?.gracePeriodSeconds ?: return false
+        val end = endOf(accountId, id) ?: return false
+        return elearningNow().isBefore(end.plusSeconds(grace - END_MARGIN_S))
+    }
 
     private suspend fun endOf(accountId: AccountId, id: AttemptId): Instant? {
         val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == id } ?: return null
@@ -299,7 +389,22 @@ class QuizDetailViewModel @AssistedInject constructor(
             } catch (e: QuizAttemptClosedException) {
                 if (attempt(id) != null) endClosed(accountId, id, e)
             } catch (e: Exception) {
-                oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(e))
+                val state = stateAfter(accountId, id, e)
+                val current = attempt(id)
+                when {
+                    state != AttemptState.Overdue && state != AttemptState.Finished && state != AttemptState.Abandoned ->
+                        oneShotChannel.trySend(QuizDetailOneShotEvent.RefreshFailed(e))
+                    // With the time up here too, the submission is on its way already.
+                    current == null || current.timeUp -> Unit
+                    // The end came earlier than this device knew.
+                    state == AttemptState.Overdue -> {
+                        left[id] = current
+                        _attemptUi.value = AttemptUiState.Resuming
+                        keepUnsent(accountId, id)
+                        saving.withLock { reopenInTurn(accountId, id, overdue = true) }
+                    }
+                    else -> endClosed(accountId, id, QuizAttemptClosedException(e))
+                }
             }
             updateAttempt(id) { it.copy(turning = false) }
         }
@@ -365,11 +470,26 @@ class QuizDetailViewModel @AssistedInject constructor(
                 markSent(id, unsent, arrived = true)
                 updateAttempt(id) { it.copy(unsaved = false, overdue = state == AttemptState.Overdue) }
                 when (state) {
-                    AttemptState.Overdue ->
-                        if (unsent.isNotEmpty() && isLate(before.page.endsAt)) updateAttempt(id) { it.copy(late = true) }
+                    AttemptState.Overdue -> {
+                        val refused = unsent.isNotEmpty() && isLate(before.page.endsAt)
+                        if (refused) updateAttempt(id) { it.copy(late = true) }
+                        val now = answersOf(id) ?: return false
+                        if (!now.timeUp && (now.turning || attempt(id) == null)) {
+                            // The time didn't run out in front of the student: they submit it themselves.
+                            val typed = now.answers.filterNot { it.hasArrived }
+                            val again = if (refused) unsent.filter { old -> typed.none { it.slot == old.slot } } else emptyList()
+                            keepDraft(accountId, id, typed + again, now.leftOut.map { it.slot })
+                            left -= id
+                            if (attempt(id) != null) waitForSubmission(id)
+                            return false
+                        }
+                    }
                     AttemptState.Finished, AttemptState.Abandoned -> {
+                        if (attempt(id) == null && unsent.isNotEmpty() && isLate(before.page.endsAt)) {
+                            oneShotChannel.trySend(QuizDetailOneShotEvent.TimeUp(late = true))
+                        }
                         left -= id
-                        if (attempt(id) != null) showResult(accountId, id, timeUp = true)
+                        if (attempt(id) != null) showResult(accountId, id, timeUp = true, ended = state)
                         return false
                     }
                     else -> {
@@ -381,13 +501,13 @@ class QuizDetailViewModel @AssistedInject constructor(
                 }
             }
             // The time is up and the answers are in, but the attempt still has to be submitted.
-            submitAttempt(accountId, id, emptyList(), true)
+            val ended = submitAttempt(accountId, id, emptyList(), true)
             left -= id
-            if (attempt(id) != null) showResult(accountId, id, timeUp = true)
+            if (attempt(id) != null) showResult(accountId, id, timeUp = true, ended = ended)
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
-            if (attempt(id) != null) endClosed(accountId, id, e)
+            closedWhileSaving(accountId, id, e)
         } catch (e: QuizAttemptOutOfStepException) {
             if (again && catchUp(accountId, id)) return saveInTurn(accountId, id, again = false)
             saveFailed(accountId, id, e)
@@ -422,7 +542,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
-            if (attempt(id) != null) endClosed(accountId, id, e)
+            closedWhileSaving(accountId, id, e)
             return false
         } catch (_: Exception) {
             return false
@@ -455,23 +575,43 @@ class QuizDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** E-Learning had already ended the attempt: on to its review, or back to the quiz. */
-    private suspend fun endClosed(accountId: AccountId, id: AttemptId, cause: QuizAttemptClosedException) {
+    /** Also a student who has left the attempt is told when it ended without their last answers. */
+    private suspend fun closedWhileSaving(accountId: AccountId, id: AttemptId, cause: QuizAttemptClosedException) {
+        if (attempt(id) != null) return endClosed(accountId, id, cause)
+        if (left.remove(id)?.answers?.any { !it.hasArrived } != true) return
         oneShotChannel.trySend(QuizDetailOneShotEvent.AttemptClosed(cause))
-        showResult(accountId, id)
+        runCatching { refreshAttempts(accountId, quizId) }
     }
 
-    /** @param timeUp The attempt was submitted because its time was up, and the student is told so. */
-    private suspend fun showResult(accountId: AccountId, id: AttemptId, timeUp: Boolean = false, late: Boolean = false) {
+    /** E-Learning had already ended the attempt: on to its review, or back to the quiz. */
+    private suspend fun endClosed(accountId: AccountId, id: AttemptId, cause: QuizAttemptClosedException) =
+        showResult(accountId, id, closed = cause)
+
+    /**
+     * @param timeUp The attempt was submitted because its time was up, and the student is told so.
+     * @param ended What E-Learning made of the submission, where it said so.
+     * @param closed E-Learning had ended the attempt before.
+     */
+    private suspend fun showResult(
+        accountId: AccountId,
+        id: AttemptId,
+        timeUp: Boolean = false,
+        late: Boolean = false,
+        ended: AttemptState? = null,
+        closed: QuizAttemptClosedException? = null,
+    ) {
         // Typed while the submission was on its way, which didn't have it.
         val tooLate = late || attempt(id)?.let { state -> state.late || state.answers.any { !it.hasArrived } } == true
         runCatching { refreshAttempts(accountId, quizId) }
-        if (timeUp) {
+        val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == id }
+        if (ended == AttemptState.Abandoned || attempt?.state == AttemptState.Abandoned) {
+            oneShotChannel.trySend(QuizDetailOneShotEvent.NotSubmitted)
+        } else if (closed != null) {
+            oneShotChannel.trySend(QuizDetailOneShotEvent.AttemptClosed(closed))
+        } else if (timeUp) {
             val quiz = observeQuiz(accountId, quizId).first().valueOrNull()
-            val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == id }
             // E-Learning notes the end itself when the last answers came too late for it.
-            val warn = tooLate || attempt?.state == AttemptState.Abandoned ||
-                (attempt?.timeFinish != null && attempt.timeFinish == quiz?.endOf(attempt))
+            val warn = tooLate || (attempt?.timeFinish != null && attempt.timeFinish == quiz?.endOf(attempt))
             oneShotChannel.trySend(QuizDetailOneShotEvent.TimeUp(warn))
         }
         runCatching { loadReview(accountId, id) }
@@ -542,9 +682,9 @@ class QuizDetailViewModel @AssistedInject constructor(
                 val asked = attempt(id) ?: return@launch
                 _attemptUi.value = AttemptUiState.Submitting(id)
                 try {
-                    submitAttempt(accountId, id, unsent, false)
-                    oneShotChannel.trySend(QuizDetailOneShotEvent.AttemptSubmitted(id))
-                    showResult(accountId, id)
+                    val ended = submitAttempt(accountId, id, unsent, false)
+                    if (ended != AttemptState.Abandoned) oneShotChannel.trySend(QuizDetailOneShotEvent.AttemptSubmitted(id))
+                    showResult(accountId, id, ended = ended)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: QuizAttemptClosedException) {

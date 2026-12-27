@@ -13,6 +13,7 @@ object QuizDetailTestTags {
     const val PRIMARY_ACTION = "quiz:action:primary"
     const val HISTORY_ACTION = "quiz:action:history"
     const val HISTORY_LIST = "quiz:historyList"
+    const val OVERDUE = "quiz:overdue"
 
     /** An attempt row in the history list, keyed by its stable attempt id. */
     fun attempt(id: Int): String = "quiz:attempt:$id"

@@ -27,6 +27,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptClosedException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import java.time.Instant
@@ -216,10 +217,10 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean,
-    ) {
+    ): AttemptState {
         val items = answers.toApiItems()
         val (api, token) = sessionManager.elearning()
-        attemptCall {
+        val answer = attemptCall {
             api.moodle.quiz.processAttempt(
                 attemptId = attemptId.value,
                 data = items,
@@ -230,6 +231,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
             )
         }
         quizDao.deleteAnswers(accountId.value, attemptId.value)
+        return AttemptState.fromRaw(answer.state)
     }
 
     override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview {
@@ -248,6 +250,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     } catch (e: MoodleException) {
         throw when (e.errorCode) {
             "attemptalreadyclosed" -> QuizAttemptClosedException(e)
+            "stateoverdue" -> QuizAttemptOverdueException(e)
             "submissionoutofsequencefriendlymessage" -> QuizAttemptOutOfStepException(e)
             else -> e
         }
