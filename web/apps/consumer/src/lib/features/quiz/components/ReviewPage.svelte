@@ -28,7 +28,14 @@
 		verdictCountLabels
 	} from '../format.ts';
 	import { moodleReviewUrl, quizPath } from '../links.ts';
-	import { overallFeedbackShown, scaledGrade, verdictCounts, type Verdict } from '../model.ts';
+	import {
+		neverSubmitted,
+		overallFeedbackShown,
+		scaledGrade,
+		verdictCounts,
+		verdictOf,
+		type Verdict
+	} from '../model.ts';
 	import { attemptsQuery, courseQuizzesQuery, reviewQuery } from '../queries.ts';
 	import { parseMark, parseQuestion } from '../questions.ts';
 	import { CombinedFeedback } from '../review.svelte.ts';
@@ -51,12 +58,18 @@
 
 	const quiz = $derived(quizzes.data?.quizzes.find((candidate) => candidate.id === quizId));
 	const name = $derived(quiz ? displayName(quiz.name, course.language) || quiz.name : undefined);
-	const questions = $derived(review.data?.questions.map(parseQuestion) ?? []);
 	const record = $derived(review.data?.attempt);
-	const number = $derived(
-		record?.attempt ??
-			attempts.data?.attempts.find((candidate) => candidate.id === attemptId)?.attempt ??
-			null
+	const listed = $derived(attempts.data?.attempts.find((candidate) => candidate.id === attemptId));
+	const number = $derived(record?.attempt ?? listed?.attempt ?? null);
+	const notSubmitted = $derived(neverSubmitted(record, listed));
+	const parsed = $derived(review.data?.questions.map(parseQuestion) ?? []);
+	/* Moodle leaves the answers of an attempt never submitted "complete": none of them waits for a grade. */
+	const questions = $derived(
+		notSubmitted
+			? parsed.map((question) =>
+					verdictOf(question.state) === 'pending' ? { ...question, state: null } : question
+				)
+			: parsed
 	);
 
 	/* Moodle's grade is on the quiz's scale already; the raw marks are rescaled when it's absent. */
@@ -157,8 +170,10 @@
 							<p class="percent">{formatPercent(grade / quiz.grade)}</p>
 						{/if}
 					{:else}
-						<p class="pending-title">{m.quiz_not_graded_yet()}</p>
-						{#if marksMax > 0}
+						<p class="pending-title">
+							{notSubmitted ? m.quiz_not_submitted() : m.quiz_not_graded_yet()}
+						</p>
+						{#if marksMax > 0 && !notSubmitted}
 							<p class="percent">
 								{m.quiz_marks_so_far({
 									marks: formatScore(marksSoFar),
@@ -218,7 +233,7 @@
 				size="page"
 				icon={IconExamDuotone}
 				title={m.quiz_review_unavailable_title()}
-				body={m.quiz_error_no_review()}
+				body={notSubmitted ? m.quiz_not_submitted() : m.quiz_error_no_review()}
 			>
 				{#snippet action()}
 					<Button variant="tonal" href={quizPath(course.id, quizId)}>{m.quiz_back_to_quiz()}</Button

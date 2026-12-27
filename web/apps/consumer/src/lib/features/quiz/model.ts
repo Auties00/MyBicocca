@@ -251,6 +251,18 @@ export function isOverdue(attempt: Pick<MoodleQuizAttempt, 'state'>): boolean {
 	return attempt.state === 'overdue';
 }
 
+/**
+ * Its time to be submitted passed, so Moodle abandoned the attempt and doesn't grade it. Asked of
+ * everything known about it: a teacher can reopen such an attempt, and what is stored here may be from
+ * before, so one word against it is enough.
+ */
+export function neverSubmitted(
+	...known: (Pick<MoodleQuizAttempt, 'state'> | undefined)[]
+): boolean {
+	const states = known.flatMap((attempt) => attempt?.state ?? []);
+	return states.length > 0 && states.every((state) => state === 'abandoned');
+}
+
 /** Null when the quiz allows any number of attempts. */
 export function maxAttempts(quiz: Pick<MoodleQuiz, 'attempts'>): number | null {
 	return quiz.attempts !== null && quiz.attempts > 0 ? quiz.attempts : null;

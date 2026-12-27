@@ -290,6 +290,7 @@
 	"quiz_error_access": "The quiz needs access the app doesn’t handle, such as a password: open it on the e-learning site.",
 	"quiz_error_overdue": "Time is up for this attempt: it only needs submitting.",
 	"quiz_error_not_finished": "The e-learning site didn’t close the attempt. Try again.",
+	"quiz_not_submitted": "The time to submit is over: the attempt wasn’t submitted.",
 	"quiz_overdue_title": "Time’s up",
 	"quiz_overdue_body": "The answers you saved are kept. Submit the attempt by {deadline}, or it won’t be graded.",
 	"quiz_overdue_body_open": "The answers you saved are kept: submit the attempt to have it graded.",

@@ -170,7 +170,9 @@ export function quizErrorMessage(error: DataError): string {
 		case 'stateoverdue':
 			return m.quiz_error_overdue();
 		case 'notfinished':
-			return m.quiz_error_not_finished();
+			return error.kind === 'rejected' && error.message === 'abandoned'
+				? m.quiz_not_submitted()
+				: m.quiz_error_not_finished();
 		case 'attemptstillinprogress':
 			return m.quiz_error_in_progress();
 		case 'noreview':

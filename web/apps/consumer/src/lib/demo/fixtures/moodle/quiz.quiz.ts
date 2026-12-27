@@ -32,10 +32,10 @@ const GRACE_SECONDS = 60;
 const CRON_SECONDS = 600;
 /**
  * How long an overdue attempt (a quiz with a grace period whose time ran out) waits to be
- * submitted before Moodle abandons it. The persona's quizzes submit on time, so an attempt is
- * overdue only when a test stores one so.
+ * submitted before Moodle abandons it, as the quiz list gives Sistemi operativi. The demo submits
+ * every attempt on time, so one is overdue only when a test stores one so.
  */
-const OVERDUE_SECONDS = 86_400;
+const OVERDUE_SECONDS = 3600;
 
 type AttemptState = 'inprogress' | 'overdue' | 'finished' | 'abandoned';
 
@@ -253,15 +253,25 @@ function attempts(): DemoAttempt[] {
 	for (const item of all) {
 		if (item.state === 'inprogress' && now() > deadlineOf(item) + CRON_SECONDS) {
 			finish(item, deadlineOf(item));
-		} else if (item.state === 'overdue' && now() > deadlineOf(item) + OVERDUE_SECONDS) {
+		} else if (item.state === 'overdue' && now() > graceEndOf(item) + CRON_SECONDS) {
 			item.state = 'abandoned';
 		}
 	}
 	return all;
 }
 
-/** What Moodle does first when asked for or to save an attempt: time up, it submits it as it stands. */
+function abandon(item: DemoAttempt): void {
+	item.state = 'abandoned';
+	item.timeModified = now();
+	persist();
+}
+
+/**
+ * What Moodle does first when asked for or to save an attempt: time up, it submits it as it stands, and
+ * abandons an overdue one whose grace period is over.
+ */
 function checkTime(item: DemoAttempt): void {
+	if (item.state === 'overdue' && now() >= graceEndOf(item)) return abandon(item);
 	if (item.state !== 'inprogress' || now() < deadlineOf(item)) return;
 	finish(item, deadlineOf(item));
 	persist();
@@ -272,6 +282,9 @@ function deadlineOf(item: DemoAttempt): number {
 	const end = item.timeStart + TIME_LIMIT;
 	return closes === null ? end : Math.min(end, epochSeconds(closes));
 }
+
+/** When an overdue attempt can no longer be submitted. */
+const graceEndOf = (item: DemoAttempt) => deadlineOf(item) + OVERDUE_SECONDS;
 
 function complete(item: DemoAttempt): void {
 	demoCompletion().set(DemoElearning.cmId(item.course, DemoElearning.QUIZ), item.timeFinish);
@@ -327,9 +340,7 @@ function wireAttempt(item: DemoAttempt) {
 		timefinish: item.timeFinish,
 		timemodified: item.timeModified,
 		timemodifiedoffline: 0,
-		timecheckstate: open
-			? deadlineOf(item) + (item.state === 'overdue' ? OVERDUE_SECONDS : 0)
-			: null,
+		timecheckstate: open ? (item.state === 'overdue' ? graceEndOf(item) : deadlineOf(item)) : null,
 		sumgrades: sumGrades(item),
 		gradednotificationsenttime: null
 	};
@@ -708,6 +719,11 @@ export const routes = [
 		const item = await attemptOf(request);
 		if (item === undefined) return notFound();
 		if (item.state !== 'inprogress' && item.state !== 'overdue') return closed();
+		// It takes a submission for a while after the grace period; a later one abandons the attempt.
+		if (item.state === 'overdue' && now() > graceEndOf(item) + GRACE_SECONDS) {
+			abandon(item);
+			return json({ state: item.state, warnings: [] });
+		}
 		const form = await request.form();
 		// Too late, it finishes the attempt all the same, without the answers sent.
 		const end = deadlineOf(item);
@@ -723,17 +739,23 @@ export const routes = [
 	route(`POST ${SERVER}?wsfunction=mod_quiz_get_attempt_review`, async (request) => {
 		const item = await attemptOf(request);
 		if (item === undefined) return notFound();
-		if (item.state !== 'finished') {
+		if (item.state === 'inprogress' || item.state === 'overdue') {
 			return moodleError('noreview', 'Non è possibile rivedere questo tentativo');
 		}
 		const sum = sumGrades(item);
 		const bank = demoBank(item.course);
 		const total = bank.reduce((value, question) => value + question.maxMark, 0);
 		return json({
-			grade: sum === null ? 'notyetgraded' : String(Math.round((sum / total) * GRADE * 100) / 100),
+			// An abandoned attempt has its answers, ungraded, and no grade at all.
+			grade:
+				item.state === 'abandoned'
+					? ''
+					: sum === null
+						? 'notyetgraded'
+						: String(Math.round((sum / total) * GRADE * 100) / 100),
 			attempt: wireAttempt(item),
 			additionaldata: [],
-			questions: questionsOf(item, true, true),
+			questions: questionsOf(item, item.state === 'finished', true),
 			warnings: []
 		});
 	})

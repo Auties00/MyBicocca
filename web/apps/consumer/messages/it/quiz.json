@@ -290,6 +290,7 @@
 	"quiz_error_access": "Il quiz richiede un accesso che l’app non gestisce, come una password: aprilo dal sito e-learning.",
 	"quiz_error_overdue": "Il tempo di questo tentativo è scaduto: va solo consegnato.",
 	"quiz_error_not_finished": "Il sito e-learning non ha chiuso il tentativo. Riprova.",
+	"quiz_not_submitted": "Il tempo per consegnare è finito: il tentativo non è stato consegnato.",
 	"quiz_overdue_title": "Tempo scaduto",
 	"quiz_overdue_body": "Le risposte salvate restano. Consegna il tentativo entro {deadline}, altrimenti non sarà valutato.",
 	"quiz_overdue_body_open": "Le risposte salvate restano: consegna il tentativo perché venga valutato.",
