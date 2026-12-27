@@ -171,7 +171,8 @@ it('choices stand one under the other on a zoomed page, and the mark is on the c
 		// The mark counts on rows of one height, and no touch area reaches into the next row.
 		'grid-auto-rows': '1fr'
 	});
-	expect(at('.segmented:not(.captioned) .segment::after', 195)['inset-block']).toBe('0');
+	expect(at('.segment input', 200)).toMatchObject({ 'inset-block': 'var(--out)' });
+	expect(at('.segmented:not(.captioned) .segment input', 195)['--out']).toBe('0px');
 	expect(at('.segmented:not(.captioned) .thumb', 195)).toMatchObject({
 		'inset-block': 'var(--pad) auto',
 		'inline-size': 'calc(100% - 2 * var(--pad))',

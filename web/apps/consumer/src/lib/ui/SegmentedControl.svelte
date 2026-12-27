@@ -245,8 +245,8 @@
 		}
 
 		/* Each choice answers in its own row alone. */
-		.segmented:not(.captioned) .segment::after {
-			inset-block: 0;
+		.segmented:not(.captioned) .segment input {
+			--out: 0px;
 		}
 
 		.segmented:not(.captioned) .thumb {
