@@ -9,8 +9,12 @@ import type { CfDurableObjectNamespace } from './browser/cfTypes.ts';
 
 /** Longer than a browser holds on to a request it may repeat. */
 const KEPT_MS = 10 * 60_000;
-/** An object that takes longer to say so holds nothing up: the request goes through. */
-const CLAIM_MS = 1_000;
+/**
+ * How long a request waits to hear that it is the first: an object that has to start may need more than
+ * a second. One that has said nothing by then holds it up no longer. It goes on unchecked, and so does
+ * its repeat when that hears nothing either: better twice, which is rare, than an exam nobody can book.
+ */
+const CLAIM_MS = 5_000;
 const KEY = /^[0-9a-f]{32}$/;
 
 /**

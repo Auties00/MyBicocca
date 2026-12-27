@@ -89,17 +89,29 @@ describe('a request that must not be sent on twice', () => {
 		expect(arrived).toHaveBeenCalledOnce();
 	});
 
+	it('goes on once where the keys are slow to answer both', async () => {
+		vi.useFakeTimers();
+		const { arrived, send } = relayWith(keys({ claims: [4_000, 4_000] }).namespace);
+		const first = send();
+		await vi.advanceTimersByTimeAsync(200);
+		const repeat = send();
+		await vi.advanceTimersByTimeAsync(5_000);
+		expect([alreadySent(await first), alreadySent(await repeat)]).toEqual([false, true]);
+		expect(arrived).toHaveBeenCalledOnce();
+	});
+
 	it('goes on when its key is claimed late, and the repeat that comes meanwhile does not', async () => {
 		vi.useFakeTimers();
-		const { arrived, send } = relayWith(keys({ claims: [5_000] }).namespace);
+		const { arrived, send } = relayWith(keys({ claims: [20_000] }).namespace);
 		const first = send();
 		await vi.advanceTimersByTimeAsync(500);
 		expect(alreadySent(await send())).toBe(true);
+		await vi.advanceTimersByTimeAsync(4_400);
 		expect(arrived).not.toHaveBeenCalled();
-		await vi.advanceTimersByTimeAsync(500);
+		await vi.advanceTimersByTimeAsync(100);
 		expect((await first).status).toBe(200);
 		// The late claim is answered after that: it changes nothing any more.
-		await vi.advanceTimersByTimeAsync(10_000);
+		await vi.advanceTimersByTimeAsync(30_000);
 		expect(arrived).toHaveBeenCalledOnce();
 	});
 
