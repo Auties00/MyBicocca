@@ -45,7 +45,7 @@ import {
 import { CdpTarget, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
-import { isDead } from './errors.ts';
+import { closedItself, isDead } from './errors.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { ABANDON, checkpoint, lease } from './lease.ts';
@@ -369,15 +369,27 @@ class Desktop implements DesktopDevice {
 		await o.on();
 	}
 
-	/** Runs a member's work: a browser or driver that stopped answering becomes DeviceDied. */
+	/**
+	 * Runs a member's work: a browser or driver that stopped answering becomes DeviceDied. A tab the
+	 * page opened that closed itself is no browser gone (closedItself): its window closed, as the
+	 * driver says of it, or the iOS device of a tab its inspector lists no more.
+	 */
 	async guard<T>(work: () => Promise<T>): Promise<T> {
 		try {
 			return await work();
 		} catch (error) {
 			if (error instanceof DeviceDied) throw error;
-			if (isDead(error)) throw new DeviceDied(firstLine(error), { cause: error });
-			throw error;
+			if (!isDead(error)) throw error;
+			if (await this.#closedItself(error))
+				throw Error(`The tab's window closed: DevTools lists it no more, its browser still answering`, { cause: error });
+			throw new DeviceDied(firstLine(error), { cause: error });
 		}
+	}
+
+	#closedItself(error: unknown): Promise<boolean> {
+		const s = this.#owner.#session;
+		if (!this.#tab || this.engine !== 'chromium' || !s) return Promise.resolve(false);
+		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(this.#debuggerAddress(s), 3000));
 	}
 
 	plan(): LaunchPlan {

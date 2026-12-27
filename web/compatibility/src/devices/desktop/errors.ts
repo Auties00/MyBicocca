@@ -64,3 +64,23 @@ export function isUnsupported(error: unknown): boolean {
 	const text = errorWords(error);
 	return !isDead(error) && UNSUPPORTED.some((pattern) => pattern.test(text));
 }
+
+/**
+ * Where a call to a tab the page opened failed as its DevTools connection closed, whether the tab
+ * closed itself, its browser still answering: DevTools still lists the browser's pages (`listed`)
+ * but not the tab. That is the tab's window closing, as a press that closes its own tab does
+ * (E-Learning's sign-in hands its token back and goes), not a browser gone. Where the list does not
+ * come, or still has the tab, it is the browser or the tab that died.
+ */
+export async function closedItself(
+	error: unknown,
+	tabId: string,
+	listed: () => Promise<{ id: string }[]>
+): Promise<boolean> {
+	if (!/CDP connection closed/i.test(errorWords(error))) return false;
+	try {
+		return !(await listed()).some((t) => t.id === tabId);
+	} catch {
+		return false;
+	}
+}
