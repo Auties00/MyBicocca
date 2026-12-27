@@ -555,16 +555,19 @@ export const calendarFlows: readonly Flow[] = listOf(Flow, 'Calendar flows').par
 
 export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
-		// A tap beside a menu opened inside a sheet closes the menu, and the sheet stays.
+		// A tap beside a menu opened inside a sheet closes the menu, does nothing else, and the sheet stays.
+		// Beside it at the sheet's foot: with text twice as large on a phone the menu opens above its
+		// button, over the sheet's title (android-29-phone-firefox-3, Firefox 162, first wave). The button
+		// there would open another sheet, were its click let through.
 		name: 'calendar-menu-beside',
 		route: 'calendar?view=week',
 		steps: [
 			press('main button', 'Vedi calendari'),
 			press(DIALOG + ' button[aria-label="Altre azioni per Lezioni"]'),
 			see('[popover] [role=menu]'),
-			press(DIALOG + ' h2'),
+			press(DIALOG + ' footer button', 'Segui un corso di studi'),
 			gone('[popover] [role=menu]'),
-			see(DIALOG + ' h2')
+			see(DIALOG + ' h2', 'Calendari')
 		]
 	},
 	{
