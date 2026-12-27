@@ -152,6 +152,11 @@ export interface Device {
 	 * not answered, with `answer` false). What it said, or undefined where none came.
 	 */
 	fullScreenHint?(wait?: number, answer?: boolean): Promise<string | undefined>;
+	/**
+	 * An iPhone's own full-screen player left as a person does, by its close button: the page's button opens
+	 * it, and the page's own controls are not in it. iPhones only.
+	 */
+	leaveVideo?(): Promise<void>;
 	forward(): Promise<void>;
 	reload(): Promise<void>;
 	/**

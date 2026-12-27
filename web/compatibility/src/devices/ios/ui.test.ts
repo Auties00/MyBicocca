@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { dotsDrawn, closePageMenu, displayed, gone, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { dotsDrawn, closePageMenu, displayed, gone, leaveVideo, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -194,3 +194,20 @@ test("the multitasking dots are touched where they are drawn, in Slide Over too"
 	// Slide Over, as iPadOS 15.5 gives it: at 0,0, drawn 20 points from the right edge.
 	assert.deepEqual(dotsDrawn({ x: 0, y: 0, width: 320, height: 1040 }, screen), { x: 630, y: 32 });
 });
+
+for (const playing of [false, true])
+	test(`iOS's full-screen player is closed by its own button${playing ? ', which a touch on the picture brings back while it plays' : ''}`, { timeout: 30_000 }, async () => {
+		let controls = !playing;
+		const done: string[] = [];
+		const browser = {
+			execute: async (_name: string, at: { fromX: number; fromY: number }) => {
+				done.push(`touch ${at.fromX},${at.fromY}`);
+				controls = true;
+			},
+			findElements: async () => (controls ? [{ 'element-6066-11e4-a52f-4d0cdf86b8b9': 'close' }] : []),
+			isElementDisplayed: async () => true,
+			elementClick: async (id: string) => void done.push(id)
+		} as unknown as WebdriverIO.Browser;
+		await leaveVideo({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 390, height: 844 }) });
+		assert.deepEqual(done, playing ? ['touch 195,281', 'close'] : ['close']);
+	});

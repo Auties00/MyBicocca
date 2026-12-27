@@ -109,6 +109,20 @@ export async function flick(ui: Native, from: Point, to: Point, ms = 300) {
 	});
 }
 
+/** The button that closes iOS's own full-screen player; Safari's own "CloseButton" is a tab's. */
+const LEAVE_VIDEO = 'type == "XCUIElementTypeButton" AND label IN {"Done", "Close"} AND NOT (name == "CloseButton")';
+
+/** iOS's own full-screen player closed by its button; while it plays, a touch on the picture shows it first. */
+export async function leaveVideo(ui: Native) {
+	await ui.native();
+	if (!(await displayed(ui, LEAVE_VIDEO)).length) {
+		const { width, height } = await ui.window();
+		const picture = { x: width / 2, y: height / 3 };
+		await flick(ui, picture, picture, 60);
+	}
+	await press(ui, LEAVE_VIDEO, "The full-screen player's close button", 5000);
+}
+
 /** XCUITest's press-and-drag takes a press of 0.5 to 60 seconds before the drag. */
 const holdSeconds = (seconds: number) => Math.min(60, Math.max(0.5, seconds));
 

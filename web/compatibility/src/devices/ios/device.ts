@@ -341,6 +341,7 @@ export class IosDevice implements Device {
 	readonly windowing?: Device['windowing'];
 	readonly window?: Device['window'];
 	readonly install?: Device['install'];
+	readonly leaveVideo?: Device['leaveVideo'];
 	readonly surroundings: NonNullable<Device['surroundings']>;
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
@@ -389,6 +390,7 @@ export class IosDevice implements Device {
 			shown: () => this.guard('keyboard', () => this.keyboardShown()),
 			hide: () => this.guard('keyboard', () => this.hideKeyboard())
 		};
+		if (core.target.family === 'phone') this.leaveVideo = () => this.guard('leave the video', () => ui.leaveVideo(this.native));
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
 		this.bars = {
 			measure: () => this.guard('bars', async () => this.inPixels((await this.screenPoints()).bars)),

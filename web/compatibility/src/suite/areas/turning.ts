@@ -375,8 +375,7 @@ area(() => {
 	scenario('a full-screen video turns on a phone', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
-		if (c.target.kind === 'ios') skip("An iPhone plays a video full screen in its own player, which today's button does not open yet");
-		if (!d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key to leave full screen with`);
+		if (!d.leaveVideo && !d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key to leave full screen with`);
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
 		if (why) skip(why);
@@ -393,8 +392,10 @@ area(() => {
 		await turnUpright(d, 'landscape');
 		await answerFullScreenHint(t, d, 'Full screen, turned');
 		await noMessage(d, 'a full-screen video, turned');
-		// Left by the player's own button ("Back while a video is full screen" is a scenario of its own).
-		await pressShowing(t, d, 'button[aria-label="Esci dallo schermo intero"]');
+		// Left by the player's own button, the system's on an iPhone ("Back while a video is full screen" is a
+		// scenario of its own).
+		if (d.leaveVideo) await d.leaveVideo();
+		else await pressShowing(t, d, 'button[aria-label="Esci dallo schermo intero"]');
 		await until(() => d.call('turnMessage', [], { again: true }), (m) => !m.fullscreen, 'the video out of full screen', 15_000);
 		await messageShows(d, 'out of full screen, still turned');
 		await turnUpright(d, 'portrait');

@@ -68,6 +68,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		forward: guard(() => d.forward()),
 		backKey: optional(d.backKey),
 		fullScreenHint: optional(d.fullScreenHint),
+		leaveVideo: optional(d.leaveVideo),
 		reload: guard(() => d.reload()),
 		call: ((name: never, args: never, options?: CallOptions) =>
 			enter(() => d.call(name, args, options))) as Device['call'],
