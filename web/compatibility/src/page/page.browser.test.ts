@@ -35,6 +35,10 @@ import {
 } from './options.ts';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');
+const WEB = join(import.meta.dirname, '../../..');
+/** The part of a component of the app that styles it, as a plain style sheet. */
+const styleOf = async (component: string) =>
+	/<style>([^]*)<\/style>/.exec(await readFile(join(WEB, 'apps/consumer/src/lib', component), 'utf8'))![1]!.replace(/:global\((.*?)\)/g, '$1');
 /** Tuesday, 27 October 2026 at 10:15 in Rome. */
 const FIXED = Date.parse('2026-10-27T10:15:00+01:00');
 
@@ -208,6 +212,51 @@ for (const browserName of browsers)
 			});
 			assert.ok(marks[0]!.y < marks[1]!.y && marks[1]!.y < marks[2]!.y, 'top to bottom');
 		}
+
+		test('the quiz’s bar shows its saving sign and its time whole beside a long name', async () => {
+			await open('short');
+			const styles = await Promise.all([
+				...['tokens.css', 'base.css'].map((file) => readFile(join(WEB, 'packages/styles/src', file), 'utf8')),
+				...['AttemptBar', 'SaveStatus', 'Timer'].map((name) => styleOf(`features/quiz/components/${name}.svelte`))
+			]);
+			const icon = '<svg viewBox="0 0 256 256" width="1.2em" height="1.2em"><path d="M0 0h256v256H0z"/></svg>';
+			const long = 'Algoritmi e strutture dati: esercitazione sulla programmazione dinamica';
+			const wrong: string[] = [];
+			for (const state of ['saving', 'pending', 'offline', 'error'])
+				for (const width of [320, 390])
+					for (const text of [100, 200]) {
+						const found = await browser.execute(
+							async (html: string, width: number) => {
+								const frame = document.createElement('iframe');
+								frame.style.cssText = `position: fixed; inset: 0 auto auto 0; border: 0; width: ${width}px; height: 300px`;
+								frame.srcdoc = html;
+								await new Promise((loaded) => {
+									frame.onload = loaded;
+									document.body.append(frame);
+								});
+								const page = frame.contentDocument!;
+								const box = (css: string) => page.querySelector(css)!.getBoundingClientRect();
+								const [bar, name, sign, timer, clock] = ['.bar', '.name', '.save svg', '.timer', '.clock'].map(box) as DOMRect[];
+								const padding = parseFloat(frame.contentWindow!.getComputedStyle(page.querySelector('.timer')!).paddingRight);
+								frame.remove();
+								return {
+									sign: [sign!.width, sign!.height],
+									beside: name!.right <= sign!.left && sign!.right <= timer!.left && timer!.right <= bar!.right,
+									time: clock!.right <= timer!.right - padding + 0.5
+								};
+							},
+							`<!doctype html><html style="font-size: ${text}%"><style>${styles.join('\n')}</style><body>
+							<header class="bar"><button style="flex: none; width: 40px; height: 40px"></button>
+							<div class="titles"><p class="course">${long}</p><p class="name">${long}</p></div>
+							<span class="save ${state}" role="status">${icon}<span class="text">Non salvato</span>${state === 'error' ? '<button class="retry">Riprova</button>' : ''}</span>
+							<span class="timer calm" role="timer">${icon}<span class="clock">29:46</span></span></header>`,
+							width
+						);
+						if (found.sign.some((side) => Math.abs(side - 18) > 0.5) || !found.beside || !found.time)
+							wrong.push(`${state}, ${width} px, text at ${text}%: ${JSON.stringify(found)}`);
+					}
+			assert.deepEqual(wrong, []);
+		});
 
 		test('seek finds the control a person would press', async () => {
 			await open('controls');

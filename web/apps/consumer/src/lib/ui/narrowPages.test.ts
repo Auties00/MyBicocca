@@ -32,6 +32,14 @@ it('in a narrow page of large text a button puts a label too long for one line u
 	);
 });
 
+/* Firefox on Android 10: "29:46" stood out of its pill, up to the edge of the screen. */
+it('the time of a quiz keeps its width in the bar, and the title gives way', () => {
+	expect(css('features/quiz/components/Timer.svelte')).toMatch(/\.timer \{[^}]*flex-shrink: 0;/);
+	expect(css('features/quiz/components/AttemptBar.svelte')).toMatch(
+		/\.titles \{[^}]*flex: 1 1 auto; min-inline-size: 0;/
+	);
+});
+
 it('a menu fits the page, and keeps its 220 px where there is room', () => {
 	const [, least, beside] =
 		/min-inline-size: min\((\d+)px, calc\(var\(--room-wide, 100vw\) - (\d+)px\)\);/.exec(
