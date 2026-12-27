@@ -17,6 +17,7 @@
 import type { Device } from '../../devices/device.ts';
 import { fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, skip } from '../context.ts';
+import { passedOver, passesLinks } from '../focusWalk.ts';
 import { until, visit } from '../steps.ts';
 
 /** The stops taken: the course's content with its seven sections open has about 40 controls. */
@@ -32,12 +33,12 @@ const LEAST_TOOLTIPS = 3;
 /** Where the focus is once it and the page hold still (page `focusPlace`): a stop is judged at rest. */
 async function settledStop(d: Device) {
 	let last = '';
-	let stop: { at: number | null; pageFocused: boolean; inMain: boolean; depth: number | null; top: number | null; stuck: boolean } | undefined;
+	let stop: { at: number | null; names: string[]; links: number[]; pageFocused: boolean; inMain: boolean; depth: number | null; top: number | null; stuck: boolean } | undefined;
 	await until(
 		async () => {
 			const state = await d.call('focusState', [], { again: true });
 			const place = await d.call('focusPlace', [], { again: true });
-			stop = { at: state.stop, pageFocused: state.pageFocused, ...place };
+			stop = { at: state.stop, names: state.names, links: state.links, pageFocused: state.pageFocused, ...place };
 			const now = JSON.stringify(stop);
 			const same = now === last;
 			last = now;
@@ -69,6 +70,10 @@ area(() => {
 			throw Error(`The course does not show its ${SECTIONS} sections open (main li:nth-child(${SECTIONS}) .section .toggle)`);
 		if (!(await d.call('center', ['main li:last-child .section']))) throw Error('The last section could not be brought to the middle of the page');
 		if (!(await d.call('focusOn', ['main li:last-child .section .toggle']))) throw Error("The last section's toggle did not take the focus: the walk had nowhere to start");
+		// The sections' contents settle in over 6 px: a tooltip placed meanwhile stands that much off. Tab goes to a
+		// link first, which has none, and Vivaldi's to a button.
+		const rest = await d.call('still', []);
+		if (rest !== true) t.diagnostic(`The page to walk was ${rest}`);
 		const hidden: string[] = [];
 		let tooltips = 0;
 		const astray: string[] = [];
@@ -87,6 +92,8 @@ area(() => {
 		// from the page's first stop: what stands above any other was not looked at.
 		let walked = 0;
 		let lastAt: number | null = null;
+		// The links above the start, for a browser whose Tab passes over them (focusWalk.ts); emptied once one is reached.
+		let links: Map<number, string> | undefined;
 		let end = '';
 		let early = false;
 		while (walked < STOPS) {
@@ -94,11 +101,13 @@ area(() => {
 			const stop = await settledStop(d);
 			if (told && !stop.pageFocused) {
 				end = `, where the focus left the page for the browser's own interface`;
-				early = lastAt !== 0;
+				early = lastAt === null || [...Array(lastAt).keys()].some((at) => !links?.has(at));
 				break;
 			}
 			walked++;
 			if (stop.at !== null) lastAt = stop.at;
+			if (passesLinks(c.target.browser)) links ??= new Map(stop.links.filter((at) => stop.at === null || at <= stop.at).map((at) => [at, stop.names[at]!]));
+			if (stop.at !== null && links?.has(stop.at)) links.clear();
 			if (stop.inMain && stop.at !== null) met.add(stop.at);
 			if (stop.inMain && stop.stuck) stuckOnce = true;
 			if (stop.inMain && stop.depth !== null) {
@@ -113,6 +122,8 @@ area(() => {
 			if (tooltip && !tooltip.next && !astray.includes(tooltip.how)) astray.push(tooltip.how);
 		}
 		t.diagnostic(`Tooltips of the focused control met: ${tooltips}, at ${walked} stops${end}${told ? '' : ' (the page never said it had the focus)'}`);
+		const said = passedOver([...(links?.values() ?? [])]);
+		if (said) t.diagnostic(said);
 		if (hidden.length) throw Error(`The focused control was hidden in full: ${hidden.join(' | ')}`);
 		if (astray.length) throw Error(`The tooltip does not stand next to the focused control: ${astray.join(' | ')}`);
 		if (early) throw Error(`After ${walked} presses of Shift+Tab${end}, last on ${lastAt === null ? 'no stop' : `stop ${lastAt + 1}`} of the page, not on its first: the controls above were not looked at`);

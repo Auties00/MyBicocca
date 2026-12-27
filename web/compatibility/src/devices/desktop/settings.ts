@@ -98,6 +98,12 @@ export const DEFAULT_SETTINGS: Settings = {
 
 /** Settings Chromium reads only at start; the rest change at once through CDP. */
 const CHROMIUM_LAUNCH_ONLY: (keyof Settings)[] = ['minimumFontSize'];
+/**
+ * Vivaldi sends a page the profile's text sizes again with every new frame and view (`CommitSettings` in its
+ * tabs_private_api.cc), over what `Page.setFontSizes` put there: its pages kept 19 px at twice the size (CI
+ * run 51976516744), while the profile's minimum size reached them.
+ */
+const VIVALDI_LAUNCH_ONLY: (keyof Settings)[] = ['fontSize', 'textScale'];
 /** Settings Firefox reads only from prefs at start: its text sizes, and every one before BiDi. */
 const FIREFOX_LAUNCH_ONLY: (keyof Settings)[] = ['fontSize', 'textScale', 'minimumFontSize'];
 const FIREFOX_EMULATED: (keyof Settings)[] = [
@@ -171,7 +177,7 @@ export class BrowserSettings {
 	 */
 	room?: { x: number; y: number; width: number; height: number };
 
-	constructor(engine: Engine, major: number | undefined, settings: Partial<Settings> | undefined, scale: number) {
+	constructor(engine: Engine, major: number | undefined, settings: Partial<Settings> | undefined, scale: number, browser?: string) {
 		this.#engine = engine;
 		this.#major = major;
 		this.#defaults = { ...DEFAULT_SETTINGS, ...settings };
@@ -184,6 +190,7 @@ export class BrowserSettings {
 				? FIREFOX_LAUNCH_ONLY
 				: [])
 			this.launchOnly.add(key);
+		if (browser === 'vivaldi') for (const key of VIVALDI_LAUNCH_ONLY) this.launchOnly.add(key);
 		if (engine === 'firefox' && !this.#bidiFirefox)
 			for (const key of FIREFOX_EMULATED) this.launchOnly.add(key);
 	}

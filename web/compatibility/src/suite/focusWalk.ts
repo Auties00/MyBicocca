@@ -5,6 +5,12 @@
 // round to the last. Every stop has the focus on the way round each way, with its ring showing. The focus
 // never leaves the dialog: not for the page behind it, nor for the browser's own interface, where Chrome on
 // Android keeps it (Tab enters the address bar, and Shift+Tab never brings it back: CI run 51154186076).
+//
+// One browser makes fewer stops by its own default: Vivaldi's Tab passes over links, until its student turns
+// on "Focus All Controls and Links" (Settings > Webpages; `vivaldi.webpages.tab_focuses_links`, false, handed
+// to the page as `tabs_to_links`: vivaldi_content_browser_client_parts.cc, and https://vivaldi.com/blog/tips/desktop-tips/tip-473/).
+// There the walk holds for every other stop, and says which links it could not ask for; one link reached, and
+// it asks for all of them.
 import type { PageApi } from '../page/index.ts';
 
 export type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -16,6 +22,15 @@ export interface Walker {
 	focus(): Promise<Focus>;
 }
 
+/** Whether a browser's Tab passes over links by its own default. */
+export const passesLinks = (browser: string) => browser === 'vivaldi';
+
+/** What a report says of the links Tab passed over; null for none. */
+export const passedOver = (names: string[]) =>
+	names.length
+		? `Not reached with Tab, as Vivaldi passes over links by its own default (Settings > Webpages > "Focus All Controls and Links" is off): ${[...new Set(names)].join(', ')}`
+		: null;
+
 const nameOf = (focus: Focus, at: number | null) => (at === null ? 'nothing' : (focus.names[at] ?? `stop ${at + 1}`));
 /** Where the focus is: a stop by its name, or what else in the dialog holds it (the dialog, a scroller). */
 const whereOf = (start: Focus, focus: Focus) => (focus.stop !== null ? nameOf(start, focus.stop) : (focus.active ?? 'nothing'));
@@ -25,12 +40,19 @@ const whereOf = (start: Focus, focus: Focus) => (focus.stop !== null ? nameOf(st
  * words for the scenario's failure: nothing when the walk held. Round once with Tab, from the focus it
  * opened with back to it, every stop reached on the way, then round once with Shift+Tab the same way.
  * `inside` says whether the walk ended in the dialog, for Escape to close it: never pressed into the
- * browser's interface.
+ * browser's interface. `linksPassed`: Tab passes over links here (`passesLinks`); `passed` names those.
  */
-export async function walkDialog(walker: Walker, start: Focus): Promise<{ problems: string[]; inside: boolean }> {
+export async function walkDialog(walker: Walker, start: Focus, linksPassed = false): Promise<{ problems: string[]; inside: boolean; passed: string[] }> {
 	const problems: string[] = [];
-	const count = start.names.length;
-	const last = count - 1;
+	const passing = new Set<number>(linksPassed ? start.links : []);
+	// The stops asked for, in order: all of them, or all but the links while none was reached.
+	let asked = start.names.map((_, at) => at).filter((at) => !passing.has(at));
+	const passed = () => [...passing].map((at) => nameOf(start, at));
+	/** The stop after `at` one way or the other, round at the ends. */
+	const following = (at: number | null, forward: boolean) => {
+		const way = forward ? asked : asked.toReversed();
+		return (at === null ? undefined : way.find((one) => (forward ? one > at : one < at))) ?? way[0]!;
+	};
 	const ringless = new Set<number>();
 	const reached = async (focus: Focus, visited: Set<number>, within: boolean) => {
 		if (focus.stop === null) return;
@@ -51,11 +73,11 @@ export async function walkDialog(walker: Walker, start: Focus): Promise<{ proble
 	const finish = (inside: boolean) => {
 		for (const one of misorder) if (one.visited.has(one.expected)) problems.push(one.message);
 		if (ringless.size) problems.push(`No focus ring on: ${[...ringless].map((at) => nameOf(start, at)).join(', ')}`);
-		return { problems, inside };
+		return { problems, inside, passed: passed() };
 	};
-	if (count === 0) {
-		problems.push('The dialog has no stop for Tab');
-		return { problems, inside: start.inside };
+	if (asked.length === 0) {
+		problems.push(passing.size ? 'The dialog has no stop for Tab but links, which this browser passes over' : 'The dialog has no stop for Tab');
+		return { problems, inside: start.inside, passed: passed() };
 	}
 	if (!start.inside) {
 		problems.push(`The dialog opened with the focus outside it, on ${start.active ?? 'nothing'}`);
@@ -64,22 +86,20 @@ export async function walkDialog(walker: Walker, start: Focus): Promise<{ proble
 
 	// A scroll area takes the focus in Firefox (a keyboard-focusable scroller), and a date field's parts each
 	// take a press: neither is a stop of the page's, and the walk goes by them without counting them.
-	const presses = 5 * count + 2;
+	const presses = 5 * start.names.length + 2;
 	let now = start;
 	for (const key of ['Tab', 'Shift+Tab'] as const) {
 		const forward = key === 'Tab';
-		// Where the dialog turns round: from the last stop to the first, or back from the first to the last.
-		const [from, to] = forward ? [last, 0] : [0, last];
 		// The focus it starts from counts as reached; its ring is not asked for (a script may have put it there).
 		const visited = new Set<number>(now.stop === null ? [] : [now.stop]);
 		let lastStop = now.stop;
 		let round = false;
 		// Where it goes round to: the stop it starts from, or (from the dialog itself) the first it reaches.
 		// Every step of the way round is taken, the one back home included.
-		let home = now.stop;
-		for (let press = 1; !(round && visited.size === count && now.stop === home); press++) {
+		let home = now.stop !== null && passing.has(now.stop) ? null : now.stop;
+		for (let press = 1; !(round && asked.every((at) => visited.has(at)) && now.stop === home); press++) {
 			if (press > presses) {
-				const never = start.names.filter((_, at) => !visited.has(at));
+				const never = asked.filter((at) => !visited.has(at)).map((at) => nameOf(start, at));
 				problems.push(
 					round
 						? `${key} went round the dialog without reaching: ${never.join(', ')}`
@@ -102,8 +122,14 @@ export async function walkDialog(walker: Walker, start: Focus): Promise<{ proble
 				return finish(true);
 			}
 			await reached(next, visited, next.stop !== null && next.stop === now.stop);
+			if (next.stop !== null && next.stop !== now.stop && passing.has(next.stop)) {
+				passing.clear();
+				asked = start.names.map((_, at) => at);
+			}
+			// Where the dialog turns round: from the last stop to the first, or back from the first to the last.
+			const [from, to] = forward ? [asked.at(-1), asked[0]] : [asked[0], asked.at(-1)];
 			if (next.stop !== null && next.stop !== lastStop) {
-				const expected = lastStop === null ? (forward ? 0 : last) : forward ? (lastStop + 1) % count : (lastStop + count - 1) % count;
+				const expected = following(lastStop, forward);
 				if (next.stop !== expected && !misorder.some((one) => one.message.startsWith(key + ' ')))
 					misorder.push({
 						message: `${key} went from ${lastStop === null ? whereOf(start, now) : nameOf(start, lastStop)} to ${nameOf(start, next.stop)}, not to ${nameOf(start, expected)}`,

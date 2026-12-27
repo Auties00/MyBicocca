@@ -212,7 +212,7 @@ class Desktop implements DesktopDevice {
 		this.#calls = owner === this ? new PageCalls() : owner.#calls;
 		this.#settings =
 			owner === this
-				? new BrowserSettings(this.engine, installed.major, options.settings, this.scale)
+				? new BrowserSettings(this.engine, installed.major, options.settings, this.scale, browser)
 				: owner.#settings;
 		this.#windows = owner === this ? new BrowserWindows<Desktop>(this) : owner.#windows;
 		const usual = this.usual;

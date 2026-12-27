@@ -16,6 +16,7 @@ describe('scripts', () => {
 		assert.equal(focusKey('safari', 'Tab'), 'Alt+Tab');
 		assert.equal(focusKey('safari', 'Shift+Tab'), 'Shift+Alt+Tab');
 		assert.equal(focusKey('safari', 'Escape'), 'Escape');
+		assert.equal(focusKey('safari', 'Plain Tab'), 'Tab');
 		assert.equal(focusKey('chromium', 'Tab'), 'Tab');
 		assert.equal(focusKey('firefox', 'Shift+Tab'), 'Shift+Tab');
 	});

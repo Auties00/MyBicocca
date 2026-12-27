@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { walkDialog, type Focus, type Walker } from './focusWalk.ts';
+import { passedOver, passesLinks, walkDialog, type Focus, type Walker } from './focusWalk.ts';
 
 // A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
 // stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
 type Place = number | string;
 let NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"'];
 
-function dialog(moves: { tab: (at: Place) => Place; shiftTab: (at: Place) => Place }, opts: { ringless?: number[]; start?: Place; noRingWithin?: boolean } = {}) {
+function dialog(moves: { tab: (at: Place) => Place; shiftTab: (at: Place) => Place }, opts: { ringless?: number[]; start?: Place; noRingWithin?: boolean; links?: number[] } = {}) {
 	let at: Place = opts.start ?? 0;
 	// Where the last press left the focus: a press that stays on it moved within the stop.
 	let before: Place | undefined;
@@ -18,6 +18,7 @@ function dialog(moves: { tab: (at: Place) => Place; shiftTab: (at: Place) => Pla
 			resting: typeof at === 'string' && at.startsWith('rest:'),
 			stop: typeof at === 'number' ? at : null,
 			names: NAMES,
+			links: opts.links ?? [],
 			active: at === 'browser' ? null : typeof at === 'number' ? NAMES[at] : at.replace(/^(in|rest):/, ''),
 			pageFocused: at !== 'browser',
 			ring: { visible: !(typeof at === 'number' && (opts.ringless?.includes(at) || (opts.noRingWithin && at === before))), how: '' }
@@ -41,7 +42,7 @@ const round = {
 
 test('a dialog Tab goes round both ways passes, ending inside', async () => {
 	const { walker, start, pressed } = dialog(round);
-	assert.deepEqual(await walkDialog(walker, start), { problems: [], inside: true });
+	assert.deepEqual(await walkDialog(walker, start), { problems: [], inside: true, passed: [] });
 	assert.deepEqual(pressed, ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']);
 });
 
@@ -139,4 +140,38 @@ test('the focus resting on something that is no stop (an end stop of a trap) fai
 	const walked = await walkDialog(walker, start);
 	assert.deepEqual(walked.problems, ['Tab left the focus on span, no stop of the dialog, from button "Avanti"']);
 	assert.equal(walked.inside, true);
+});
+
+// Vivaldi's Tab, which passes over links by its own default. Two of the dialog's four stops are links; `links` are the stops passed over.
+const pass = (links: number[], start: Place) => {
+	NAMES = ['button "Chiudi"', 'link "Dispensa"', 'button "Salva"', 'link "Aiuto"'];
+	const stops = [0, 1, 2, 3].filter((at) => !links.includes(at));
+	const step = (at: Place, by: 1 | -1) => {
+		if (typeof at !== 'number') return stops.at(by === 1 ? 0 : -1)!;
+		for (let to = (at + by + 4) % 4; ; to = (to + by + 4) % 4) if (stops.includes(to)) return to;
+	};
+	return dialog({ tab: (at) => step(at, 1), shiftTab: (at) => step(at, -1) }, { start, links: [1, 3] });
+};
+
+test('links passed over are named, not asked for, in the browser that passes over them', async (t) => {
+	t.after(() => (NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"']));
+	for (const start of [0, 1, 3, 'in:dialog'] as const) {
+		const { walker, start: at } = pass([1, 3], start);
+		assert.deepEqual(await walkDialog(walker, at, true), { problems: [], inside: true, passed: ['link "Dispensa"', 'link "Aiuto"'] }, `from ${start}`);
+	}
+	const other = pass([1, 3], 0);
+	assert.deepEqual((await walkDialog(other.walker, other.start)).problems, ['Tab did not go round the dialog in 22 presses, from button "Chiudi"; never reached: link "Dispensa", link "Aiuto"']);
+	assert.deepEqual(['vivaldi', 'chrome', 'safari'].filter(passesLinks), ['vivaldi']);
+	assert.equal(passedOver([]), null);
+	assert.match(passedOver(['link "Aiuto"', 'link "Aiuto"'])!, /own default .*: link "Aiuto"$/);
+});
+
+test('what is no link is asked for there too, and every link once one is reached', async (t) => {
+	t.after(() => (NAMES = ['input "PIN"', 'button "Annulla"', 'button "Avanti"']));
+	const button = pass([1, 2, 3], 0);
+	assert.deepEqual((await walkDialog(button.walker, button.start, true)).problems, ['Tab did not go round the dialog in 22 presses, from button "Chiudi"; never reached: button "Salva"']);
+	const one = pass([1], 0);
+	assert.deepEqual((await walkDialog(one.walker, one.start, true)).problems, ['Tab went round the dialog without reaching: link "Dispensa"']);
+	const all = pass([], 0);
+	assert.deepEqual(await walkDialog(all.walker, all.start, true), { problems: [], inside: true, passed: [] });
 });

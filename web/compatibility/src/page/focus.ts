@@ -279,6 +279,8 @@ export function focusState() {
 		stop: at < 0 ? null : at,
 		/** Each stop, described, in that order: for naming the stops a walk never reached. */
 		names: list.map((e) => describe(e)),
+		/** Which of them are links: Vivaldi's Tab passes over those (suite/focusWalk.ts). */
+		links: list.flatMap((e, at) => (e.matches('a[href], area[href]') ? [at] : [])),
 		/** Whether the document has the focus at all: not while the browser's own interface holds it. */
 		pageFocused: document.hasFocus()
 	};

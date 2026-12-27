@@ -361,6 +361,19 @@ describe('a viewport the screen cannot hold', () => {
 	});
 });
 
+describe('text sizes', () => {
+	it('are put into a page that runs, except in Vivaldi, which reads them at its start', async () => {
+		for (const [browser, runs] of [['chrome', true], ['brave', true], ['vivaldi', false]] as const) {
+			const settings = new BrowserSettings('chromium', 156, { fontSize: 24 }, 1, browser);
+			const { window, commands } = fakeWindow('chromium');
+			await settings.emulate(window);
+			assert.equal(commands.includes('Page.setFontSizes'), runs, browser);
+			for (const key of ['fontSize', 'textScale'] as const) assert.equal(settings.launchOnly.has(key), !runs, `${browser}, ${key}`);
+			assert.ok(settings.launchOnly.has('minimumFontSize'));
+		}
+	});
+});
+
 describe('forced colours not applied', () => {
 	it('is unsupported only where it is known not to apply: Chrome 91', () => {
 		assert.ok(forcedColorsNotApplied(91) instanceof Unsupported);

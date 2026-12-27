@@ -153,9 +153,10 @@ const KEYS: Record<string, string> = {
  * default; its users press Option+Tab, which goes round every control. Measured on Safari 27.3.1, macOS 26.7.5 (rented
  * Mac, 24 Dec 2026): in the sign-out, quiz-start, exam-book, pin-create and folder dialogs Tab went from
  * the first button to Chiudi and stayed there, and Option+Tab went round all of each dialog's stops, in
- * order. Other keys, and other engines, are pressed as asked.
+ * order. Other keys, and other engines, are pressed as asked; `Plain Tab` is Tab by itself in Safari too.
  */
 export function focusKey(engine: string, key: string): string {
+	if (key === 'Plain Tab') return 'Tab';
 	if (engine !== 'safari') return key;
 	if (key === 'Tab') return 'Alt+Tab';
 	if (key === 'Shift+Tab') return 'Shift+Alt+Tab';

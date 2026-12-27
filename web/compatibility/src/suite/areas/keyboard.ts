@@ -12,7 +12,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-import { walkDialog } from '../focusWalk.ts';
+import { passedOver, passesLinks, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -143,17 +143,22 @@ area((c) => {
 			// own interface, every stop reached each way with its ring; Escape then closes it. A menu or a
 			// popover may let Tab move on, as the ARIA menu pattern does, but only by closing: the focus never
 			// sits outside a layer still open.
-			await visit(d, c.site, layer.route);
-			await runSteps(d, steps);
-			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
-			if (layer.shows) await runSteps(d, [layer.shows]);
-			if (layer.fill) await runSteps(d, [layer.fill]);
-			const start = await focusSettled(d);
+			const openAgain = async () => {
+				await visit(d, c.site, layer.route);
+				await runSteps(d, steps);
+				await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open again`);
+				if (layer.shows) await runSteps(d, [layer.shows]);
+				if (layer.fill) await runSteps(d, [layer.fill]);
+				return focusSettled(d);
+			};
+			const start = await openAgain();
 			const depth = await d.call('depth', []);
 			if (start.layer === 'dialog') {
 				const walker = { key: (k: 'Tab' | 'Shift+Tab') => key(k), focus: () => focusSettled(d) };
-				const walked = await walkDialog(walker, start);
+				const walked = await walkDialog(walker, start, passesLinks(c.target.browser));
 				problems.push(...walked.problems);
+				const said = passedOver(walked.passed);
+				if (said) t.diagnostic(said);
 				if (walked.inside) {
 					// The walk ends where it began, which may be a field with text in it (the palette's, filled
 					// above): there the first Escape empties the field, and the next one closes the dialog.
@@ -177,10 +182,12 @@ area((c) => {
 				}
 			} else {
 				let ring: boolean | undefined;
+				const links = new Set(start.links);
 				for (let i = 0; i < Math.max(1, start.stops) + 1; i++) {
 					await key('Tab');
 					const state = await focusSettled(d);
 					if (state.inside) {
+						if (state.stop !== null) links.delete(state.stop);
 						if (ring === undefined) {
 							ring = state.ring.visible;
 							if (!ring) problems.push(`No focus ring after Tab: ${state.ring.how}`);
@@ -192,6 +199,26 @@ area((c) => {
 					break;
 				}
 				if (ring === undefined) t.diagnostic(`Tab closed the ${start.layer ?? 'layer'} at once: its focus ring is not checked`);
+				const said = passesLinks(c.target.browser) && links.size === start.links.length ? passedOver([...links].map((at) => start.names[at]!)) : null;
+				if (said) t.diagnostic(said);
+				// Safari's plain Tab makes fewer stops than the Option+Tab pressed above (scripts.ts `focusKey`), and
+				// may leave from any of them: by closing too.
+				if (c.target.browser === 'safari' && desktop) {
+					const plain = await openAgain();
+					let stops = 0;
+					for (let i = 0; i < Math.max(1, plain.stops) + 1; i++) {
+						await key('Plain Tab');
+						const state = await focusSettled(d);
+						if (state.inside) {
+							stops++;
+							continue;
+						}
+						if ((await d.call('depth', [])) >= depth)
+							problems.push(`Safari's plain Tab ${i + 1} left the open ${plain.layer ?? 'layer'} for ${state.active ?? 'nothing'} without closing it`);
+						break;
+					}
+					t.diagnostic(`Safari's plain Tab: ${stops} presses stayed in the ${plain.layer ?? 'layer'}, of ${plain.stops} stops`);
+				}
 			}
 			if (problems.length) throw Error(problems.join(' | '));
 		});
