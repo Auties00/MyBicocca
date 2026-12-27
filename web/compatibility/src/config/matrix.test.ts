@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, mayTurn } from './android.ts';
+import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeBelow, mayTurn } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
@@ -170,6 +170,22 @@ test('Chrome 138 on Android 9 keeps its address bar at the top; the other Chrome
 	assert.ok(old.length);
 	for (const t of old) assert.deepEqual(t.screens.map((s) => s.bars), ['top'], t.id);
 	assert.ok(android.some((t) => t.browser === 'chrome' && t.api !== '28' && t.screens.some((s) => s.bars === 'bottom')));
+});
+
+test('Android 9 has no cutout, with which its SystemUI dies on a turn; the later levels together have every one, on phones and on tablets', () => {
+	const turned = androidScreens.filter(({ t }) => t.api === '28' && !imageChromeBelow(t));
+	assert.ok(turned.length);
+	for (const { t, s } of turned) assert.equal(s.cutout, 'none', t.id);
+	for (const family of ['phone', 'tablet'])
+		assert.deepEqual(
+			values(androidScreens.filter(({ t }) => t.api !== '28' && t.family === family).map(({ s }) => s), 'cutout'),
+			new Set(['none', 'tall', 'corner', 'hole']),
+			family
+		);
+	// Each later level draws one on a phone and on a tablet; which ones, the seed picks.
+	for (const level of ANDROID_LEVELS.slice(1))
+		for (const family of ['phone', 'tablet'])
+			assert.ok(androidScreens.some(({ t, s }) => t.api === level && t.family === family && s.cutout !== 'none'), `Android level ${level}, ${family}`);
 });
 
 test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => {

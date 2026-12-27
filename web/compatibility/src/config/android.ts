@@ -90,6 +90,16 @@ const CUTOUTS = ['none', 'tall', 'corner', 'hole'] as const;
 /** The hole-punch cutout overlay came with Android 11 (API 30); tall and corner exist from Android 9. */
 const cutoutsFor = (api: string) =>
 	Number(api) >= 30 ? CUTOUTS : CUTOUTS.filter((c) => c !== 'hole');
+/**
+ * Android 9 is tested without a cutout. Its image has an early window manager that fails on a turn with one
+ * drawn: SystemUI hides the cutout, `ForcedSeamlessRotator.finish` reads its missing surface, and SystemUI
+ * dies. Android then acts as if the lock screen showed: the browser stops, and a full-screen video leaves full
+ * screen (CI runs 51976516744, 52091081027 and 52122564327). Later releases of Android 9 check for the
+ * surface (android-9.0.0_r11). So no cutout is covered on Android 9, and a real phone still on such an early
+ * release, whose cutout the system draws, could meet the same. The image's own Chrome keeps its cutout: only
+ * its notice is looked at.
+ */
+const diesTurnedWithCutout = (t: { kind: string; browser?: string; chrome?: string; api: string }) => t.api === '28' && !imageChromeBelow(t);
 /** Android font scales, from the smallest Settings offers to the largest. */
 export const ANDROID_TEXT = [0.85, 1, 1.15, 1.3, 1.5, 2] as const;
 
@@ -140,7 +150,7 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			if (t.family === 'phone' && i === small) screen.displaySize = SMALL_DISPLAY;
 			else screen.density = density;
 			const cutouts = cutoutsFor(t.api);
-			screen.cutout = cutouts[at(4, i, cutouts.length)];
+			screen.cutout = diesTurnedWithCutout(t) ? 'none' : cutouts[at(4, i, cutouts.length)];
 		}
 		// A phone stays upright: the app no longer turns where the whole screen's short side is under 600 px,
 		// a closed foldable's too (owner's decision, 25 Dec 2026). The seed's value stays for the others, so
