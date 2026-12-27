@@ -81,15 +81,33 @@ export const PROBE_DOC_PARAM = 'doc';
  */
 export const ERROR_PATH = '/__ci/error';
 
+/** Where a browser says what the site's policy stopped (site/outside.ts): `POST`, one JSON report. */
+export const POLICY_PATH = '/__ci/policy';
+
+/** Under it the site draws the pictures the pages would ask other hosts for: `/__ci/outside/<host><path>`. */
+export const OUTSIDE_PATH = '/__ci/outside/';
+
+/**
+ * The pictures of other hosts that the demo's data and the app name: libraries and their places, dishes,
+ * who made the app, recordings. Anything else outside is stopped, and fails the scenario.
+ */
+export const OUTSIDE_PICTURES = [
+	/^https:\/\/static\.affluences\.media\//,
+	/^https:\/\/unibicocca\.compasscloud\.it\/(images|public\/storage\/images)\//,
+	/^https:\/\/github\.com\/[^/?]+\.png(\?|$)/,
+	/^https:\/\/cdnapisec\.kaltura\.com\/p\/\d+\/thumbnail\//
+];
+
 /** The `stack` of an exception whose script the browser does not name ("Script error."). */
 export const NO_SOURCE = 'no source given: a script of another origin, or one the web inspector ran';
 
 export interface ErrorReport {
 	/**
 	 * exception: uncaught (window `error`); rejection: a promise rejected that no handler took;
-	 * console: `console.error`; setup: a part of the setup itself failed.
+	 * console: `console.error`; setup: a part of the setup itself failed; outside: something was asked of
+	 * another host, and stopped (`message` is its address).
 	 */
-	kind: 'exception' | 'rejection' | 'console' | 'setup';
+	kind: 'exception' | 'rejection' | 'console' | 'setup' | 'outside';
 	/** `location.pathname + location.search` of the document that reported it. */
 	page: string;
 	/** At most 2000 characters. */

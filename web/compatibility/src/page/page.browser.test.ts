@@ -614,15 +614,30 @@ for (const browserName of browsers)
 			assert.match(await browser.execute(() => String(window.fetch)), /\[native code\]/);
 		});
 
-		test('setup keeps window.open from opening anything, only when asked', async () => {
-			const windows = (await browser.getWindowHandles()).length;
+		test('setup keeps window.open from opening anything when asked, else from another host only', async () => {
+			const windows = await browser.getWindowHandles();
+			const opens = (address: string) => browser.execute((at) => window.open(at, '_blank') !== null, address);
 			await open('clean', { noWindows: true });
-			assert.equal(await browser.execute(() => window.open('/fixtures/clean.html', '_blank') === null), true);
+			assert.equal(await opens('/fixtures/clean.html'), false);
+			// Not an address stopped and reported: where nothing opens, nothing is asked of its host.
+			assert.equal(await opens('https://away.invalid/'), false);
 			await delay(500);
-			assert.equal((await browser.getWindowHandles()).length, windows, 'no window opened');
-			assert.deepEqual(site.errors, []);
+			assert.deepEqual(await browser.getWindowHandles(), windows, 'no window opened');
+			assert.equal(site.errors.length, 0, JSON.stringify(site.errors));
+
 			await open('clean');
-			assert.match(await browser.execute(() => String(window.open)), /\[native code\]/);
+			assert.equal(await opens('https://away.invalid/'), false);
+			await browser.waitUntil(async () => site.errors.length > 0, { timeout: 10000 });
+			assert.deepEqual(site.errors.map((e) => [e.kind, e.message, e.stack]), [['outside', 'https://away.invalid/', 'window.open']]);
+			assert.deepEqual(await browser.getWindowHandles(), windows, 'no window opened');
+			assert.equal(await opens('/fixtures/clean.html'), true);
+			const opened = (await browser.getWindowHandles()).filter((handle) => !windows.includes(handle));
+			assert.equal(opened.length, 1, 'a window of the browser');
+			await browser.switchToWindow(opened[0]!);
+			await browser.waitUntil(async () => (await browser.getUrl()).endsWith('/fixtures/clean.html'), { timeout: 10000 });
+			await browser.closeWindow();
+			await browser.switchToWindow(windows[0]!);
+			assert.equal(site.errors.length, 1, 'nothing more reported');
 		});
 
 		test('setup lays a link over the page for a press that leaves it, and the press takes it away', async () => {

@@ -115,6 +115,120 @@ for (const { name, capabilities } of BROWSERS)
 			return undefined;
 		}
 
+		it('stops what a page asks of another host, whichever way, and says its address', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			// `.invalid` is no host anywhere: a way the guard misses still reaches nobody.
+			const ways: Record<string, (at: string) => void> = {
+				picture: (at) => void (new Image().src = at),
+				markup: (at) => document.body.insertAdjacentHTML('beforeend', `<img src="${at}">`),
+				background: (at) => void (document.body.style.backgroundImage = `url(${at})`),
+				import: (at) => document.head.insertAdjacentHTML('beforeend', `<style>@import url(${at});</style>`),
+				font: (at) => {
+					document.head.insertAdjacentHTML('beforeend', `<style>@font-face{font-family:away;src:url(${at})}</style>`);
+					document.body.insertAdjacentHTML('beforeend', '<p style="font-family:away">away</p>');
+				},
+				script: (at) => void (document.head.append(Object.assign(document.createElement('script'), { src: at }))),
+				frame: (at) => document.body.insertAdjacentHTML('beforeend', `<iframe src="${at}"></iframe>`),
+				'picture in a frame': (at) => document.body.insertAdjacentHTML('beforeend', `<iframe srcdoc="<img src='${at}'>"></iframe>`),
+				video: (at) => document.body.insertAdjacentHTML('beforeend', `<video src="${at}"></video>`),
+				fetch: (at) => void fetch(at).catch(() => {}),
+				xhr: (at) => {
+					const asked = new XMLHttpRequest();
+					asked.open('GET', at);
+					asked.send();
+				},
+				beacon: (at) => void navigator.sendBeacon(at),
+				socket: (at) => void new WebSocket(at.replace('https', 'wss')),
+				'worker of a blob': (at) =>
+					void new Worker(URL.createObjectURL(new Blob([`fetch('${at}').catch(() => {})`], { type: 'text/javascript' }))),
+				form: (at) => {
+					document.body.insertAdjacentHTML('beforeend', `<form action="${at}" method="post"></form>`);
+					document.forms[document.forms.length - 1]!.submit();
+				},
+				link: (at) => {
+					document.body.insertAdjacentHTML('beforeend', `<a href="${at}" target="_blank">away</a>`);
+					[...document.links].at(-1)!.click();
+				},
+				window: (at) => void window.open(at)
+			};
+			await b.url(site.url('demo', '__ci/blank'));
+			for (const [way, ask] of Object.entries(ways)) {
+				site.reset();
+				await b.url(site.url('demo', '__ci/blank'));
+				const address = `https://${way.replaceAll(' ', '-')}.invalid/away`;
+				// Firefox also throws where it stops a form.
+				await b.execute(ask, address).catch(() => {});
+				await until(
+					() => site.errors.some((error) => /asked another host, stopped: (https|wss):/.test(error) && error.includes(new URL(address).host)),
+					() => `${way}: ${address} among ${JSON.stringify(site.errors)}`
+				);
+			}
+		});
+
+		it('stops what the service worker and a worker it serves ask of another host', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			await b.url(site.url('demo', '/?worker'));
+			await controlled(b);
+			site.reset();
+			await b.execute(() => navigator.serviceWorker.controller!.postMessage('away'));
+			await until(
+				() => site.errors.some((error) => error.includes('https://service-worker.invalid')),
+				() => 'the service worker among ' + JSON.stringify(site.errors)
+			);
+			await b.execute(() => void new Worker('/kept/worker.js'));
+			await until(
+				() => site.errors.some((error) => error.includes('https://worker.invalid')),
+				() => 'the worker among ' + JSON.stringify(site.errors)
+			);
+			// Its shell, kept: the policy is kept with it.
+			site.network = 'offline';
+			await b.url(site.url('demo', '/kept'));
+			await b.execute(() => void (new Image().src = 'https://offline.invalid/away'));
+			await until(
+				() => site.errors.some((error) => error.includes('https://offline.invalid')),
+				() => 'the kept page among ' + JSON.stringify(site.errors)
+			);
+			site.reset();
+			// The tests after it start without a worker.
+			await b.execute(() => navigator.serviceWorker.getRegistration().then((registration) => registration?.unregister()));
+			await b.url(site.url('demo', '__ci/blank'));
+		});
+
+		it('shows a plain picture of the site for one of the known hosts', async (t) => {
+			const b = edge(t, true);
+			if (!b) return;
+			site.reset();
+			await b.url(site.url('demo', '__ci/blank'));
+			const shown = await b.execute(
+				(addresses: string[]) =>
+					Promise.all(
+						addresses.map(async (address, i) => {
+							const image = new Image();
+							// Both ways a component sets it.
+							if (i % 2) image.setAttribute('src', address);
+							else image.src = address;
+							await image.decode();
+							return [new URL(image.src).pathname, image.naturalWidth, image.naturalHeight];
+						})
+					),
+				[
+					'https://static.affluences.media/sites-pictures/sites/a.jpeg',
+					'https://unibicocca.compasscloud.it/images/piatti/a_thumb.jpg',
+					'https://github.com/a.png?size=80',
+					'https://cdnapisec.kaltura.com/p/1/thumbnail/entry_id/a/width/640'
+				]
+			);
+			assert.deepEqual(shown, [
+				['/__ci/outside/static.affluences.media/sites-pictures/sites/a.jpeg', 1200, 800],
+				['/__ci/outside/unibicocca.compasscloud.it/images/piatti/a_thumb.jpg', 200, 150],
+				['/__ci/outside/github.com/a.png', 80, 80],
+				['/__ci/outside/cdnapisec.kaltura.com/p/1/thumbnail/entry_id/a/width/640', 640, 360]
+			]);
+			assert.deepEqual(site.errors, []);
+		});
+
 		it('runs the setup and the page bundle in every document', async (t) => {
 			const b = edge(t, true);
 			if (!b) return;

@@ -2,12 +2,19 @@
 // the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the
 // language (and seeds the app's stored preference where asked), loses or blocks storage, takes WebGL
 // away, keeps window.open from opening anything, counts WebGL draws, keeps the page's trace and input
-// log, sends the production build's direct requests to Moodle to the university stand-in, and reports
-// every uncaught exception, unhandled rejection and console.error to the server (options.ts:
-// ERROR_PATH).
+// log, sends the production build's direct requests to Moodle to the university stand-in and the
+// pictures of other hosts to the site, and reports every uncaught exception, unhandled rejection,
+// console.error and anything asked of another host to the server (options.ts: ERROR_PATH).
 // Each part is guarded: one that fails is reported and the others still run.
 import locales from 'ci:locales';
-import { ERROR_PATH, NO_SOURCE, type ErrorReport, type SetupOptions } from './options.ts';
+import {
+	ERROR_PATH,
+	NO_SOURCE,
+	OUTSIDE_PATH,
+	OUTSIDE_PICTURES,
+	type ErrorReport,
+	type SetupOptions
+} from './options.ts';
 
 const now = () => Math.round(performance.now());
 
@@ -540,6 +547,68 @@ function university() {
 	};
 }
 
+/**
+ * Pictures of other hosts (options.ts: OUTSIDE_PICTURES) come from the site, which draws its own. The
+ * app sets every one of them on an element that exists; one written in markup is stopped by the policy.
+ */
+function pictures() {
+	const own = (value: unknown) => {
+		const address = String(value);
+		return OUTSIDE_PICTURES.some((known) => known.test(address)) ? OUTSIDE_PATH + address.slice('https://'.length) : address;
+	};
+	const shown = [
+		[HTMLImageElement, 'src'],
+		[HTMLVideoElement, 'poster']
+	] as const;
+	for (const [{ prototype }, name] of shown) {
+		const property = Object.getOwnPropertyDescriptor(prototype, name);
+		Object.defineProperty(prototype, name, {
+			...property,
+			set(value: unknown) {
+				property?.set?.call(this, own(value));
+			}
+		});
+	}
+	const { setAttribute } = Element.prototype;
+	Element.prototype.setAttribute = function (name: string, value: string) {
+		const picture = shown.some(([type, attribute]) => name === attribute && this instanceof type);
+		setAttribute.call(this, name, picture ? own(value) : value);
+	};
+}
+
+/**
+ * Nothing goes to another host. What a page loads is stopped by the site's policy (site/outside.ts) and
+ * reported from here; the policy says nothing of going to a page or opening one, so that is stopped here:
+ * links and new windows everywhere, an address the page sets itself where the browser tells of it
+ * (Chromium 102, Safari 26.2, Firefox 147).
+ */
+function outside() {
+	document.addEventListener('securitypolicyviolation', (event) => report('outside', event.blockedURI, event.effectiveDirective));
+	const leaves = (address: string) => {
+		const { protocol, hostname } = new URL(address, document.baseURI);
+		return /^https?:$/.test(protocol) && hostname !== location.hostname;
+	};
+	addEventListener('click', (event) => {
+		const link = event.composedPath().find((part) => part instanceof HTMLAnchorElement);
+		if (event.defaultPrevented || !link?.href || !leaves(link.href)) return;
+		event.preventDefault();
+		report('outside', link.href, 'a link');
+	});
+	const { open } = window;
+	window.open = (address, ...rest) => {
+		if (!address || !leaves(String(address))) return open.call(window, address, ...rest);
+		report('outside', String(address), 'window.open');
+		return null;
+	};
+	const { navigation } = window as { navigation?: EventTarget };
+	navigation?.addEventListener('navigate', (event) => {
+		const { destination, cancelable } = event as Event & { destination: { url: string } };
+		if (!leaves(destination.url)) return;
+		if (cancelable) event.preventDefault();
+		report('outside', destination.url, 'an address');
+	});
+}
+
 /** Every transaction ends as it would, and the page hears nothing of it. */
 function silence() {
 	const { transaction } = IDBDatabase.prototype;
@@ -597,6 +666,8 @@ function setup(options: Partial<SetupOptions>) {
 			if (options.seedLanguage && options.language) seed(options.language, write);
 		});
 	if (options.build === 'prod') guarded('university', university);
+	guarded('pictures', pictures);
+	guarded('outside', outside);
 	guarded('storage', () => indexedDb(options.blockStorage ? undefined : options.loseStorage));
 	if (options.silentStorage) guarded('silentStorage', silence);
 	const { leave: left } = options;

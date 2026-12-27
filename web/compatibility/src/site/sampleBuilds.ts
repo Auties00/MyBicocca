@@ -42,7 +42,13 @@ self.addEventListener('activate', (event) => {
 		await self.clients.claim();
 	})());
 });
+self.addEventListener('message', (event) => {
+	if (event.data === 'away') fetch('https://service-worker.invalid/away').catch(() => {});
+});
 self.addEventListener('fetch', (event) => {
+	// A worker's script made here, as the app's worker unpacks its own.
+	if (event.request.url.endsWith('/kept/worker.js'))
+		return event.respondWith(new Response("fetch('https://worker.invalid/away').catch(() => {})", { headers: { 'Content-Type': 'text/javascript' } }));
 	if (event.request.mode !== 'navigate') return;
 	event.respondWith(fetch(event.request).catch(() => caches.open(SHELL).then((cache) => cache.match('/'))));
 });

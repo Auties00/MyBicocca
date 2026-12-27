@@ -8,9 +8,11 @@
 //   /__ci/axe.js                           axe-core, loaded by the page's audit when asked for
 //   /__ci/ui-strings.json                  the app's Italian interface strings (src/site/strings.ts)
 //   POST /__ci/error                       errors from pages: one JSON ErrorReport (src/page/options.ts)
+//   POST /__ci/policy                      what the site's policy stopped (src/site/outside.ts)
 //   /__ci/sw?<what>                        what the service worker says (its notes are put before it)
 //   /__ci/probe                            the probe's WebSocket, when `probe` was asked for
 // and, shaped like the app's own files:
+//   /__ci/outside/<host>/…                 plain pictures in place of other hosts' (src/site/outside.ts)
 //   /__ci/stream/…                         the recording made here (the demo built with
 //                                          VITE_DEMO_STREAM=/__ci/stream plays it)
 //   /relay/…                               the university stand-in, Moodle's sign-in socket
@@ -59,6 +61,8 @@ import {
 	AXE_PATH,
 	ERROR_PATH,
 	NO_SOURCE,
+	OUTSIDE_PATH,
+	POLICY_PATH,
 	PROBE_DOC_PARAM,
 	PROBE_PATH,
 	UI_STRINGS_PATH,
@@ -68,6 +72,7 @@ import { uiStrings } from './strings.ts';
 import { Build, type Builds, cacheControl, defaultBuilds, fileIn, SUITE_PAGES, WORKER_PATH } from './builds.ts';
 import { NOW, type Network, type Site, type SiteOptions, type SourcelessError } from './contract.ts';
 import { inject, SETUP_PATH, setupScript, type Bundles, type CiSetup } from './inject.ts';
+import { picture, policy, stopped } from './outside.ts';
 import { ProbeServer } from './probe.ts';
 import { clip, keep, Report } from './recording.ts';
 import { Recording, STREAM_PATH } from './stream.ts';
@@ -94,7 +99,7 @@ interface WorkerNote {
 	text: string;
 }
 /** The suite's own traffic: neither the page's requests nor its failures. */
-const QUIET = new Set([SETUP_PATH, ERROR_PATH, WORKER_PATH, UI_STRINGS_PATH]);
+const QUIET = new Set([SETUP_PATH, ERROR_PATH, POLICY_PATH, WORKER_PATH, UI_STRINGS_PATH]);
 /** Icons browsers look for by themselves: a 404 there is no failure of the page's. */
 const ICON_PROBE = /^\/(favicon\.ico|apple-touch-icon(-\d+x\d+)?(-precomposed)?\.png)$/;
 
@@ -453,6 +458,10 @@ class TestSite implements Site {
 		const { kind, page, message, stack, at, generation = this.#generation } = report.data;
 		// A document of an earlier scenario, reporting as it goes: not this scenario's error.
 		if (generation < this.#generation) return c.body(null, 204);
+		if (kind === 'outside') {
+			this.#outside(message, page, stack ?? '');
+			return c.body(null, 204);
+		}
 		const entry =
 			`#${generation} ${kind}: ${clip(message, 2000)} (${clip(page, 300)}, ${Math.round(at)} ms)` +
 			(stack ? '\n' + clip(stack, 4000) : '');
@@ -460,6 +469,12 @@ class TestSite implements Site {
 			this.sourceless.push({ entry, at: Date.now() });
 		this.#error(entry);
 		return c.body(null, 204);
+	}
+
+	/** Something was asked of another host: once per address, as the page and the browser both say it. */
+	#outside(address: string, page: string, by: string) {
+		const entry = `#${this.#generation} asked another host, stopped: ${clip(address, 500)} `;
+		if (!this.errors.some((error) => error.startsWith(entry))) this.#error(`${entry}(${clip(page, 300)}, ${by})`);
 	}
 
 	get worker() {
@@ -543,6 +558,8 @@ class TestSite implements Site {
 
 		app.use('*', async (c, next) => {
 			this.#watch(name, c);
+			// No answer to a socket's request.
+			(c.env as Partial<HttpBindings>).outgoing?.setHeader('Content-Security-Policy', policy(new URL(c.req.url).host));
 			await next();
 		});
 
@@ -554,6 +571,12 @@ class TestSite implements Site {
 			})
 		);
 		app.post(ERROR_PATH, bodyLimit({ maxSize: 256 * 1024 }), (c) => this.#report(c));
+		app.post(POLICY_PATH, bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
+			const report = stopped(await c.req.text());
+			if (!report) return c.text('Expected a report of the policy', 400);
+			this.#outside(report.address, report.page, report.by);
+			return c.body(null, 204);
+		});
 		app.get(WORKER_PATH, (c) => {
 			let what = new URL(c.req.url).search.slice(1);
 			try {
@@ -611,6 +634,9 @@ class TestSite implements Site {
 
 		app.use('*', (c, next) => this.#shape(name, c, next));
 
+		app.get(`${OUTSIDE_PATH}*`, (c) =>
+			c.body(picture(c.req.path), 200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=86400' })
+		);
 		app.get(
 			`${STREAM_PATH}/*`,
 			async (c) => (await this.#recording.answer(c.req.path)) ?? c.notFound()
@@ -631,7 +657,7 @@ class TestSite implements Site {
 		});
 
 		app.get('/service-worker.js', (c) => {
-			const code = build.worker();
+			const code = build.worker(new URL(c.req.url).host);
 			if (code === undefined) return c.notFound();
 			return c.body(code, 200, {
 				'Content-Type': 'text/javascript; charset=utf-8',

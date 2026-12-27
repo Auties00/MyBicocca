@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { appPath } from '../config/app.ts';
 import { WORKER_VERSION } from '../page/options.ts';
+import { policy } from './outside.ts';
 
 /** Where the service worker's notes go. */
 export const WORKER_PATH = '/__ci/sw';
@@ -51,7 +52,7 @@ export function cacheControl(path: string) {
  * Safari on iOS has left one "installing" for good with all it had cached. It also says which
  * `version` it is to a page that asks (`workerVersion`), whose question the app's worker never sees.
  */
-const workerNotes = (version: string) => `(() => {
+const workerNotes = (version: string, host: string) => `(() => {
 	self.addEventListener('message', (event) => {
 		if (event.data !== '${WORKER_VERSION}') return;
 		event.stopImmediatePropagation();
@@ -81,6 +82,16 @@ const workerNotes = (version: string) => `(() => {
 			);
 		}
 		return waitUntil.call(this, promise);
+	};
+	// A worker's script unpacked from what is kept comes without the site's headers, so without its policy.
+	const respondWith = FetchEvent.prototype.respondWith;
+	FetchEvent.prototype.respondWith = function (answer) {
+		if (this.request.destination !== 'worker') return respondWith.call(this, answer);
+		return respondWith.call(this, Promise.resolve(answer).then((response) => {
+			const headers = new Headers(response.headers);
+			headers.set('Content-Security-Policy', ${JSON.stringify(policy(host))});
+			return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+		}));
 	};
 })();
 `;
@@ -192,12 +203,12 @@ export class Build {
 		return this.#deployed(html);
 	}
 
-	worker() {
+	worker(host: string) {
 		if (this.#worker === undefined) return undefined;
 		let code = this.#deployed(this.#worker);
 		// A build with no id to change still gets a worker with other bytes.
 		if (this.#deploys && code === this.#worker) code += `\n// deploy ${this.#deploys}\n`;
-		return workerNotes(this.#deployed(this.#version ?? '')) + code;
+		return workerNotes(this.#deployed(this.#version ?? ''), host) + code;
 	}
 
 	/** The id it was built with, whatever has been deployed since. */
