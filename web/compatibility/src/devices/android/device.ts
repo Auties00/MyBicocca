@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, redrawPartlySeen, standing, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -194,6 +194,8 @@ export class AndroidDevice implements Device {
 	#resetNotes: string[] = [];
 	/** What the device did of its own during the scenario (Device.actionNotes). */
 	#actionNotes: string[] = [];
+	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
+	#keyboardGone = 0;
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
 	#redraws = 0;
@@ -1419,9 +1421,21 @@ export class AndroidDevice implements Device {
 			}
 		}
 		if (!('found' in markers)) {
-			// Under the keyboard, a person puts the keyboard away and looks again.
+			// Under the keyboard, a person puts the keyboard away and looks again, once the control stands still:
+			// a page can lay itself out again after the keyboard, later than its window grows (the app lock's
+			// PIN dialog, its "Avanti" 84 px lower, Firefox on Android 10, probe run 52002289858). Said with
+			// the times, after the keyboard went: when the control last moved, and when it stood still.
 			if (!retried && (await this.#e.keyboardShown())) {
 				await this.#hideKeyboard();
+				const start = Date.now();
+				const settled = await stillAfterKeyboard(() => this.call('target', []), (ms) => this.#sleep(ms));
+				const after = (ms: number) => `${Math.round(start - this.#keyboardGone + ms)} ms after the keyboard went`;
+				const line =
+					`${name}: the keyboard put away; ` +
+					(settled.moved === undefined ? 'the control did not move, ' : `the control moved last ${after(settled.moved)}, `) +
+					(settled.still ? `still ${after(settled.ms)}` : `not still ${after(settled.ms)}`);
+				console.log(line);
+				this.#actionNotes.push(line);
 				return this.#prove(what, true, lifted);
 			}
 			// At the foot of an edge-to-edge page, under Android's gesture handle: a person scrolls it up where
@@ -2050,6 +2064,7 @@ export class AndroidDevice implements Device {
 			if (Date.now() > end) throw new DeviceDied('The keyboard stayed up 10 s after BACK: BACK does not reach it, and goes to the browser instead');
 			await this.#sleep(250);
 		}
+		this.#keyboardGone = Date.now();
 		await this.#sleep(400);
 	}
 

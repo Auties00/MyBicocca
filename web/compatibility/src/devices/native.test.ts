@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -222,6 +222,32 @@ test('a set seen in part is drawn again once, where the control stood still, and
 	// Only a set seen in part is drawn again: a whole one, none at all or two copies are not.
 	for (const first of [{ found: { x: 1, y: 2 } }, { missing: true, screen: { width: 1, height: 1 } }, { ambiguous: true, count: 2 }] as const)
 		assert.equal(await redrawPartlySeen(first, at(330), { target: async () => at(330), redraw: async () => assert.fail('drawn again') }), undefined);
+});
+
+test('after the keyboard, a control is looked at until it stood still for 600 ms, and when it last moved is said', async () => {
+	const at = (y: number, x = 63) =>
+		({ rect: { x, y, width: 120, height: 44 }, viewport: { innerHeight: 575, visual: { offsetTop: 0, height: 575 } } }) as unknown as Placed;
+	const watch = async (looks: (Placed | null)[]) => {
+		let now = 0;
+		let seen = 0;
+		return stillAfterKeyboard(
+			async () => looks[Math.min(seen++, looks.length - 1)] ?? null,
+			async (ms) => void (now += ms),
+			() => now
+		);
+	};
+	assert.deepEqual(await watch([at(212)]), { still: true, ms: 600, moved: undefined }, 'still from the start');
+	// The PIN dialog: "Avanti" 20 px left and 84 px lower, 400 ms into the wait (Firefox on Android 10).
+	assert.deepEqual(await watch([at(212, 83), at(212, 83), at(296), at(296)]), { still: true, ms: 1000, moved: 400 }, 'moved once');
+	assert.equal((await watch([at(212), null])).still, false, 'taken off the page');
+	// The window grew with the control in its place: the page view moved, which counts as a move too.
+	const grown = (high: number) =>
+		({ rect: { x: 63, y: 296, width: 120, height: 44 }, viewport: { innerHeight: high, visual: { offsetTop: 0, height: high } } }) as unknown as Placed;
+	assert.deepEqual(await watch([grown(330), grown(480), grown(575), grown(575)]), { still: true, ms: 1000, moved: 400 }, 'the window grew');
+	let y = 0;
+	const moving = await watch(Array.from({ length: 40 }, () => at((y += 5))));
+	assert.equal(moving.still, false, 'never still');
+	assert.equal(moving.ms, 5000, 'given up after 5 s');
 });
 
 test('a control in an open dialog not drawn yet is looked for again, for 5 s at most', async () => {

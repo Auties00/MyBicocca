@@ -96,6 +96,39 @@ export async function holdsStill(
 	return false;
 }
 
+/** How often a control is looked at after the keyboard went (`stillAfterKeyboard`). */
+const KEYBOARD_LOOK = 200;
+
+/**
+ * Waits after the keyboard went, up to SETTLE_LIMIT ms, until the marked control and the page view have
+ * stood still for SETTLE ms, looked at every KEYBOARD_LOOK ms. A page can lay itself out again once the
+ * keyboard has gone, later than its window grows. Says whether it stood still, after how long, and when
+ * the control last moved (ms after the start): a control that keeps moving still fails where it is pressed.
+ */
+export async function stillAfterKeyboard(
+	target: () => Promise<Placed | null>,
+	sleep: (ms: number) => Promise<unknown>,
+	clock: () => number = Date.now
+): Promise<{ still: boolean; ms: number; moved?: number }> {
+	const start = clock();
+	let last = await target();
+	let since = start;
+	let moved: number | undefined;
+	while (clock() - start < SETTLE_LIMIT) {
+		await sleep(KEYBOARD_LOOK);
+		const now = await target();
+		const at = clock();
+		const same =
+			!!last && !!now && Math.abs(now.rect.x - last.rect.x) <= 1 && Math.abs(now.rect.y - last.rect.y) <= 1 && !viewMoved(last.viewport, now.viewport);
+		if (!same) {
+			last = now;
+			since = at;
+			moved = at - start;
+		} else if (at - since >= SETTLE) return { still: true, ms: at - start, moved };
+	}
+	return { still: false, ms: clock() - start, moved };
+}
+
 /** Whether a control stands where it stood, in a page view that did not move. */
 const samePlace = (a: Placed, b: Placed | null) =>
 	!!b && Math.abs(b.rect.x - a.rect.x) <= 1 && Math.abs(b.rect.y - a.rect.y) <= 1 && !viewMoved(a.viewport, b.viewport);
