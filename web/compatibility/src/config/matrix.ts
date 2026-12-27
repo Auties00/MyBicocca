@@ -27,14 +27,18 @@ const DESKTOP: readonly Runner[] = [
 	'macos-15',
 	'macos-26'
 ];
+/** What the report says of Safari on the newer macOS, which no target here can stand for (below). */
+export const SAFARI_ELSEWHERE =
+	"Safari on macOS 26 is not in this run: on GitHub's macOS 26 it draws no text. It was checked there once, on another Mac, on 27 December 2026 (Safari 27.3.1, macOS 26.7.5), without the width sweep: no fault of the app was found.";
 // One of each engine also pictures every page, to show a person what a change looks like.
-const PICTURES = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-26-safari'];
+const PICTURES = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
 /** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */
 const desktopParts = (runner: Runner, browser: string) => (runner === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
 for (const runner of DESKTOP) {
 	const browsers = ['chrome', 'firefox', 'msedge'] as const;
-	// Both macOS images ship the same Safari: it runs once, on the newer system.
-	for (const browser of runner === 'macos-26' ? [...browsers, 'safari' as const] : browsers) {
+	// Both macOS images ship the same Safari: it runs once, on the older system. On the newer one Safari 27.2
+	// draws no text, not even a plain page's (CI run 52087947606); on this one it draws all (52091212054).
+	for (const browser of runner === 'macos-15' ? [...browsers, 'safari' as const] : browsers) {
 		const id = `${runner}-${browser}`;
 		raw.push(...inParts({ kind: 'desktop' as const, runner, browser, id, pictures: PICTURES.includes(id) }, desktopParts(runner, browser)));
 	}
@@ -81,7 +85,7 @@ export const SWEEP_SHARDS = 4;
 for (const [browser, runner] of [
 	['chrome', 'ubuntu-24.04'],
 	['firefox', 'ubuntu-24.04'],
-	['safari', 'macos-26']
+	['safari', 'macos-15']
 ] as const)
 	for (let shard = 0; shard < SWEEP_SHARDS; shard++)
 		raw.push({

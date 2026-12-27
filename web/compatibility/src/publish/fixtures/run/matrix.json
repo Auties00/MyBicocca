@@ -30,8 +30,8 @@
 		},
 		{
 			"kind": "desktop",
-			"id": "macos-26-safari",
-			"runner": "macos-26",
+			"id": "macos-15-safari",
+			"runner": "macos-15",
 			"browser": "safari",
 			"pictures": false
 		},

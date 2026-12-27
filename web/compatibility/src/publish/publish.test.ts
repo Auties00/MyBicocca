@@ -54,7 +54,7 @@ describe('reading a run', () => {
 				['ubuntu-24.04-chrome', 'failed', 1],
 				['ubuntu-24.04-chrome-beta', 'broken', 0],
 				['windows-2025-msedge', 'broken', 0],
-				['macos-26-safari', 'cancelled', 0],
+				['macos-15-safari', 'cancelled', 0],
 				['ios-18.5-iphone-16', 'broken', 1],
 				['android-35-chrome-phone', 'failed', 2],
 				['android-30-opera-tablet', 'not run', 0]
@@ -211,7 +211,7 @@ describe('the HTML report', () => {
 	test('lists every job and links only the files it has, relative to the reports folder', () => {
 		const html = renderHtml({ jobs: load(), sha: '0123456789', today: TODAY, generated: new Date(0), has: (p) => !p.includes('003-map') });
 		assert.match(html, /^<!DOCTYPE html>/);
-		for (const id of ['ubuntu-24-04-chrome', 'macos-26-safari', 'android-30-opera-tablet']) assert.match(html, new RegExp(`id="j-${id}"`));
+		for (const id of ['ubuntu-24-04-chrome', 'macos-15-safari', 'android-30-opera-tablet']) assert.match(html, new RegExp(`id="j-${id}"`));
 		assert.match(html, /<h2 id="p-Android-phones">Android phones<\/h2>/);
 		assert.match(html, /href="report-ubuntu-24.04-chrome\/run\/film.mp4#t=123">film at 2:05</);
 		assert.match(html, /src="report-ubuntu-24.04-chrome\/run\/evidence\/003-dialog.png"/);
@@ -552,7 +552,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 		return root;
 	};
 	const chromeOnly = targets.filter((t) => t.id === 'ubuntu-24.04-chrome');
-	const chromeAndSafari = targets.filter((t) => t.id === 'ubuntu-24.04-chrome' || t.id === 'macos-26-safari');
+	const chromeAndSafari = targets.filter((t) => t.id === 'ubuntu-24.04-chrome' || t.id === 'macos-15-safari');
 	const mainEnv = (root: string, sha: string) => {
 		const file = join(root, 'push.json');
 		writeFileSync(file, JSON.stringify({ repository: { full_name: 'o/r' }, head_commit: { timestamp: '2026-12-20T09:00:00Z' } }));
@@ -565,6 +565,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 			const s3 = mockedS3();
 			const result = await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, fetcher: mockedGitHub({}).fetcher, targets: chromeOnly, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
 			assert.deepEqual(result.errors, []);
+			assert.doesNotMatch(result.comment, /Safari on macOS 26/, 'no Safari in this run');
 			assert.ok(s3.objects.has('web-compatibility/baselines/main5678/ubuntu-24.04-chrome/run/home-1280x800.png'));
 			const manifest = JSON.parse(s3.objects.get('web-compatibility/baselines/main5678/manifest.json')!.body.toString());
 			assert.deepEqual(manifest.pictures, { 'ubuntu-24.04-chrome/run/grades-1280x800.png': 'main5678', 'ubuntu-24.04-chrome/run/home-1280x800.png': 'main5678' });
@@ -582,31 +583,44 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 	});
 
 	test('stores the passing jobs’ pictures when only other targets failed, keeping the rest of the baselines', async () => {
-		const root = passing([chrome, { id: 104, name: 'macOS / macos-26-safari', status: 'completed', conclusion: 'failure' }]);
+		const root = passing([chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'failure' }]);
 		try {
 			const s3 = mockedS3();
 			s3.put(r2keys.latestBaselines, JSON.stringify({ sha: 'main1', at: 0 }));
-			s3.put(`${r2keys.baselines('main1')}/manifest.json`, JSON.stringify({ sha: 'main1', pictures: { 'macos-26-safari/run/home-1280x800.png': 'main1' } }));
+			s3.put(`${r2keys.baselines('main1')}/manifest.json`, JSON.stringify({ sha: 'main1', pictures: { 'macos-15-safari/run/home-1280x800.png': 'main1' } }));
 			await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
 			const manifest = JSON.parse(s3.objects.get(`${r2keys.baselines('main5678')}/manifest.json`)!.body.toString());
 			assert.equal(manifest.pictures['ubuntu-24.04-chrome/run/home-1280x800.png'], 'main5678');
-			assert.equal(manifest.pictures['macos-26-safari/run/home-1280x800.png'], 'main1', 'the failed target keeps its last baseline');
+			assert.equal(manifest.pictures['macos-15-safari/run/home-1280x800.png'], 'main1', 'the failed target keeps its last baseline');
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
 
 	test('stores no baselines from a run that did not finish', async () => {
-		for (const jobs of [[chrome], [chrome, { id: 104, name: 'macOS / macos-26-safari', status: 'completed', conclusion: 'cancelled' }]]) {
+		for (const jobs of [[chrome], [chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
 			const root = passing(jobs);
 			try {
 				const s3 = mockedS3();
 				const result = await publish({ root, env: mainEnv(root, 'bad0001'), store: s3.store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
 				assert.ok(![...s3.objects.keys()].some((k) => k.includes('/baselines/')));
-				assert.ok(result.notes.some((n) => /No baselines stored: 1 targets did not finish \(macos-26-safari\)/.test(n)));
+				assert.ok(result.notes.some((n) => /No baselines stored: 1 targets did not finish \(macos-15-safari\)/.test(n)));
+				assert.match(result.comment, /\n- Safari on macOS 26 is not in this run[^\n]*no fault of the app was found\.\n/);
+				assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Safari on macOS 26 is not in this run/);
 			} finally {
 				rmSync(root, { recursive: true, force: true });
 			}
+		}
+	});
+
+	test('says last what was tested outside the run, after the problems of the run itself', async () => {
+		const root = passing();
+		try {
+			const result = await publish({ root, env: mainEnv(root, 'main5678'), fetcher: mockedGitHub({}).fetcher, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
+			const said = result.comment.split('\n').filter((line) => /^- (R2 is not configured|Safari on macOS 26)/.test(line)).map((line) => line.slice(2, 8));
+			assert.deepEqual(said, ['R2 is ', 'Safari']);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
 		}
 	});
 

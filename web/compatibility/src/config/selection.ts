@@ -53,7 +53,7 @@ const COMPUTERS = words(`
 	windows-2022-firefox windows-2025-chrome windows-2025-chrome-125 windows-2025-firefox-125
 	windows-11-arm-msedge windows-11-arm-chrome-150 windows-11-arm-firefox-150
 	ubuntu-22.04-msedge ubuntu-24.04-chrome ubuntu-24.04-firefox ubuntu-26.04-chrome
-	macos-15-chrome macos-15-msedge macos-26-firefox macos-26-safari
+	macos-15-chrome macos-15-safari macos-26-firefox macos-26-msedge
 	chrome-91 chrome-141 firefox-115 firefox-140 msedge-104 msedge-119
 	brave vivaldi opera
 	widths-chrome-0 widths-chrome-1 widths-chrome-2 widths-chrome-3

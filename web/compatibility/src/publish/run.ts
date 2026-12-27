@@ -188,8 +188,11 @@ export async function publish(options: PublishOptions) {
 	/** What must fail the step once everything else is written. */
 	const errors: string[] = [];
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
-	const { targets, left } = select(options.targets ?? (await import('../config/matrix.ts')).targets, selection);
+	const matrix = await import('../config/matrix.ts');
+	const { targets, left } = select(options.targets ?? matrix.targets, selection);
 	if (left.length) notes.push(`${leftOut(selection, targets, left)}; the full report and the gate name them.`);
+	// Said last, so that it never takes a problem's place in the comment.
+	const elsewhere = targets.some((t) => t.kind === 'desktop' && t.browser === 'safari') ? [matrix.SAFARI_ELSEWHERE] : [];
 
 	let store = options.store;
 	if (!store && !run.fork) {
@@ -218,7 +221,7 @@ export async function publish(options: PublishOptions) {
 	}
 
 	const baselineUrl = (key: string) => (store && seen?.base ? store.url(`${keys.baselines(seen.base)}/${key}`) : undefined);
-	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, left, today, baseline: baselineUrl });
+	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, left, elsewhere, today, baseline: baselineUrl });
 	const links: Links = {
 		file: (path) => (store && uploaded.has(path) ? store.url(`${prefix}/${path}`) : undefined),
 		summary: (job) => (job.job?.id && run.runUrl ? `${run.runUrl}#summary-${job.job.id}` : job.job?.html_url),
@@ -239,7 +242,7 @@ export async function publish(options: PublishOptions) {
 		}
 	};
 	let state = await carry();
-	const render = () => renderComment({ jobs, sha: run.sha, links, notes: [...notes, ...state.notes], appearance: seen, approved: state.approved, history, today });
+	const render = () => renderComment({ jobs, sha: run.sha, links, notes: [...notes, ...state.notes, ...elsewhere], appearance: seen, approved: state.approved, history, today });
 	let comment = render();
 	const posting = options.reference || run.fork || run.pr === undefined ? undefined : await mayPost(gh, run);
 	if (posting === true) {
@@ -338,6 +341,8 @@ async function uploadReport(input: {
 	notes: string[];
 	/** The targets this run leaves to the other wave. */
 	left: readonly Target[];
+	/** What was tested outside this run. */
+	elsewhere: string[];
 	today: string;
 	baseline: (key: string) => string | undefined;
 }) {
@@ -346,7 +351,7 @@ async function uploadReport(input: {
 	const uploaded = new Set(input.early);
 	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
 	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
-	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${wholes(input.left).join(', ')}.`] : [])], today: input.today, has: available }));
+	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${wholes(input.left).join(', ')}.`] : []), ...input.elsewhere], today: input.today, has: available }));
 	let report: string | undefined;
 	if (store) {
 		const index = await uploadAll(store, [{ key: `${prefix}/index.html`, file: join(root, 'index.html') }]);

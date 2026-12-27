@@ -449,7 +449,7 @@ test('the schema refuses settings a browser or screen cannot have', () => {
 test('desktop: Safari once, Windows scaling, Beta report-only, old releases by rule', () => {
 	assert.deepEqual(
 		desktop.filter((t) => t.browser === 'safari' && t.channel === 'stable').map((t) => t.id),
-		['macos-26-safari']
+		['macos-15-safari']
 	);
 	assert.equal(of('old').filter((t) => t.browser === 'safari').length, 0);
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
@@ -553,7 +553,7 @@ test('every target is in the group its system and kind say, on a runner whose sl
 	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
 	assert.equal(group('brave'), 'Linux');
 	assert.equal(group('chrome-91'), 'Older browsers');
-	assert.equal(group('macos-26-safari'), 'macOS');
+	assert.equal(group('macos-15-safari'), 'macOS');
 	assert.equal(group('ios-15.5-phone-1'), 'iOS');
 	for (const t of targets)
 		assert.equal(MAC_GROUPS.includes(groupOf(t)), RUNNERS[t.runner] === 'macos', t.id);

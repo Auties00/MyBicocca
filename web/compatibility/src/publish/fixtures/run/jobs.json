@@ -24,7 +24,7 @@
 	},
 	{
 		"id": 104,
-		"name": "macOS / macos-26-safari",
+		"name": "macOS / macos-15-safari",
 		"status": "completed",
 		"conclusion": "cancelled",
 		"html_url": "https://github.com/o/r/actions/runs/9/job/104"
