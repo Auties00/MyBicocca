@@ -958,6 +958,22 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// A press beside an open menu closes it, and the link under it starts to load its page, whose
+		// styles arrive as the menu fades: Safari 27.3 hung there for good, 8 times of 8 (26 Dec 2026).
+		// Only where the account's menu is one, beside the sidebar.
+		name: 'menu-closed-as-a-page-loads',
+		wide: true,
+		route: 'services',
+		steps: [
+			press('nav button.account'),
+			see('[popover] .accounts'),
+			press('nav a.home'),
+			gone('[popover] .accounts'),
+			press('nav a.home'),
+			at('^/calendar')
+		]
+	},
+	{
 		name: 'library-seat',
 		route: LIBRARY + '/book',
 		// A strip of days, or the month where there is room for it.
