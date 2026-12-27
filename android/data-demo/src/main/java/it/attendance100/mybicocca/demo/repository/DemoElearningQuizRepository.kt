@@ -92,8 +92,13 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
 
     override fun elearningTime(): Instant = DemoClock.fixed.instant()
 
-    override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) =
-        drafts.update { it + (attemptId to unsent) }
+    override suspend fun keepDraft(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        unsent: List<AttemptAnswer>,
+        leftOut: List<Int>,
+        isTold: Boolean,
+    ) = drafts.update { it + (attemptId to unsent) }
 
     override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = flowOf(emptyList())
 

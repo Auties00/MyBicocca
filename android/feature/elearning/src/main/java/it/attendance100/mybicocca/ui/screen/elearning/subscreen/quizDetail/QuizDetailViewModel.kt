@@ -164,7 +164,7 @@ class QuizDetailViewModel @AssistedInject constructor(
     private val left = mutableMapOf<AttemptId, AttemptUiState.InProgress>()
     private var retries: Pair<AttemptId, Job>? = null
     private var autosave: Pair<AttemptId, Job>? = null
-    private val onScreen = MutableStateFlow(true)
+    private val onScreen = MutableStateFlow(false)
 
     private val oneShotChannel = Channel<QuizDetailOneShotEvent>(Channel.BUFFERED)
     val oneShotEvents: Flow<QuizDetailOneShotEvent> = oneShotChannel.receiveAsFlow()
@@ -257,7 +257,7 @@ class QuizDetailViewModel @AssistedInject constructor(
                 // They may have come too late, and then go along with the submission.
                 if (kept.isNotEmpty() && isLate(endOf(accountId, id))) {
                     val here = observeDraftAnswers(accountId, id).first()
-                    keepDraft(accountId, id, here + kept.filter { old -> here.none { it.slot == old.slot } }, emptyList())
+                    keepDraft(accountId, id, here + kept.filter { old -> here.none { it.slot == old.slot } })
                 }
                 waitForSubmission(id)
             }
@@ -505,8 +505,10 @@ class QuizDetailViewModel @AssistedInject constructor(
     private suspend fun keepUnsent(accountId: AccountId, id: AttemptId) = withContext(NonCancellable) {
         keeping.withLock {
             val state = answersOf(id) ?: return@withLock
+            // The note on the question tells the student of one left out, unless the result takes its place.
+            val isTold = attempt(id) != null && onScreen.value && !state.timeUp
             // Saving keeps them too, and says so when it can't.
-            runCatching { keepDraft(accountId, id, state.answers.filterNot { it.hasArrived }, state.leftOut.map { it.slot }) }
+            runCatching { keepDraft(accountId, id, state.answers.filterNot { it.hasArrived }, state.leftOut.map { it.slot }, isTold) }
         }
     }
 
@@ -698,7 +700,10 @@ class QuizDetailViewModel @AssistedInject constructor(
     /** The attempt came to the front or left it; on leaving, what hasn't arrived is sent once more. */
     fun onScreen(shown: Boolean) {
         onScreen.value = shown
-        if (!shown) onSaveDraft()
+        if (!shown) return onSaveDraft()
+        // What gave way while nobody was looking is seen now.
+        val id = (_attemptUi.value as? AttemptUiState.InProgress)?.takeIf { it.leftOut.isNotEmpty() }?.attemptId ?: return
+        viewModelScope.launch { keepUnsent(activeAccountId.filterNotNull().first(), id) }
     }
 
     /** The time is up: what is there goes to E-Learning, which submits the attempt if it agrees. */

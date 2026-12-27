@@ -260,10 +260,16 @@ class QuizOutageTest {
             }
         }
 
-        override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) {
+        override suspend fun keepDraft(
+            accountId: AccountId,
+            attemptId: AttemptId,
+            unsent: List<AttemptAnswer>,
+            leftOut: List<Int>,
+            isTold: Boolean,
+        ) {
             delay(writesMs)
             kept.value = kept.value.filter { old -> old.slot in leftOut && unsent.none { it.slot == old.slot } }
-                .map { it.copy(leftOut = LeftOut.Told) } + unsent
+                .map { if (it.leftOut == LeftOut.Told) it else it.copy(leftOut = if (isTold) LeftOut.Told else LeftOut.Untold) } + unsent
         }
 
         private fun forget(answers: List<AttemptAnswer>) {
@@ -311,12 +317,12 @@ class QuizOutageTest {
     }
 
     /** The app started anew, with nothing of the one before but what is kept on this device. */
-    private fun Moodle.open(): QuizDetailViewModel {
+    private fun Moodle.open(isDrawn: Boolean = true): QuizDetailViewModel {
         turns = AttemptTurns()
-        return page()
+        return page(isDrawn)
     }
 
-    private fun Moodle.page() = QuizDetailViewModel(
+    private fun Moodle.page(isDrawn: Boolean = true) = QuizDetailViewModel(
         key = SheetRoute.QuizDetail(quizId = quizId.value, courseId = 3),
         savedState = SavedStateHandle(),
         observeActiveAccount = mockk {
@@ -339,7 +345,7 @@ class QuizOutageTest {
         dropKept = DropKeptAnswersUseCase(this),
         leaveOut = LeaveOutAnswersUseCase(this),
         turns = turns,
-    )
+    ).apply { if (isDrawn) onScreen(true) }
 
     private val QuizDetailViewModel.attempt get() = attemptUi.value as AttemptUiState.InProgress
 
@@ -1314,6 +1320,74 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `an answer that gives way is told with the ended attempt, unless the student could see it`() {
+        val seen = LeftOut.Told
+        val unseen = LeftOut.Untold
+        val leavings = listOf<Pair<(QuizDetailViewModel) -> Unit, LeftOut>>(
+            { vm: QuizDetailViewModel -> vm.onSaveDraft() } to seen,
+            { vm: QuizDetailViewModel -> vm.onSaveDraft(); vm.closeAttempt() } to unseen,
+            { vm: QuizDetailViewModel -> vm.onScreen(false) } to unseen,
+        )
+        for ((leaving, leftOut) in leavings) for (comesBack in listOf(false, true)) {
+            val moodle = Moodle()
+            during(moodle) { vm ->
+                vm.type("changed")
+                moodle.answeredElsewhere(1, "web")
+                // It turns out only once the student has left.
+                moodle.takesMs = 500
+                leaving(vm)
+                wait(moodle, 5)
+                assertThat(moodle.answers).containsEntry(1, "web")
+                assertThat(moodle.kept.value.single().leftOut).isEqualTo(leftOut)
+                if (comesBack) vm.onScreen(true)
+                testScheduler.runCurrent()
+                val isSeen = leftOut == seen || (comesBack && vm.attemptUi.value is AttemptUiState.InProgress)
+                assertThat(moodle.kept.value.single().leftOut).isEqualTo(if (isSeen) seen else unseen)
+
+                // Submitted on the web, and the app started anew.
+                moodle.state = AttemptState.Finished
+                moodle.turns = AttemptTurns()
+                val waiting = moodle.waitingAnswers()
+                waiting.start(backgroundScope, isInFront)
+                testScheduler.runCurrent()
+                val replaced = waiting.ended.first()?.replaced.orEmpty()
+                assertThat(replaced).isEqualTo(if (isSeen) emptyList() else listOf(EndedAnswer(1, "1", "changed")))
+            }
+        }
+    }
+
+    @Test
+    fun `an attempt that opens behind the student's back tells nothing yet`() = runTest(mainDispatcherRule.dispatcher) {
+        val moodle = Moodle()
+        leftUnsent(moodle, "before")
+        moodle.answeredElsewhere(1, "web")
+        val vm = moodle.open(isDrawn = false)
+        vm.resumeAttempt(id)
+        testScheduler.runCurrent()
+        assertThat(vm.attempt.leftOut).hasSize(1)
+        assertThat(moodle.kept.value.single().leftOut).isEqualTo(LeftOut.Untold)
+        vm.onScreen(true)
+        testScheduler.runCurrent()
+        assertThat(moodle.kept.value.single().leftOut).isEqualTo(LeftOut.Told)
+        vm.closeAttempt()
+    }
+
+    @Test
+    fun `an answer that gives way as the attempt is submitted isn't dropped unseen`() {
+        val moodle = Moodle(end = start.plusSeconds(100), graceS = 600)
+        during(moodle) { vm ->
+            vm.type("changed")
+            moodle.answeredElsewhere(1, "web")
+            moodle.now = start.plusSeconds(101)
+            vm.onTimeUp()
+            wait(moodle, 5)
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(moodle.answers).containsEntry(1, "web")
+            assertThat(moodle.kept.value.single().leftOut).isNotEqualTo(LeftOut.Told)
+        }
+    }
+
+    @Test
     fun `an answer that gave way before isn't sent where E-Learning can't be asked`() {
         for (graceS in listOf(null, 60L)) for (seconds in listOf(90L, 120L)) for (submits in listOf(false, true)) {
             val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
@@ -1398,25 +1472,27 @@ class QuizOutageTest {
         leftUnsent(moodle, "before")
         moodle.turns = AttemptTurns()
         moodle.meanwhile()
-        val waiting = WaitingAnswers(
-            observeActiveAccount = mockk { every { this@mockk.invoke() } returns account },
-            observeConnectivity = mockk { every { this@mockk.invoke() } returns isOnline },
-            observeKept = ObserveKeptAnswersUseCase(moodle),
-            observeQuiz = ObserveQuizUseCase(moodle),
-            observeAttempts = ObserveQuizAttemptsUseCase(moodle),
-            refreshAttempts = RefreshQuizAttemptsUseCase(moodle),
-            loadQuestions = LoadAttemptQuestionsUseCase(moodle),
-            loadReview = LoadAttemptReviewUseCase(moodle),
-            saveDraft = SaveQuizDraftUseCase(moodle),
-            leaveOut = LeaveOutAnswersUseCase(moodle),
-            dropKept = DropKeptAnswersUseCase(moodle),
-            elearningTime = ElearningTimeUseCase(moodle),
-            turns = moodle.turns,
-        )
+        val waiting = moodle.waitingAnswers()
         waiting.start(backgroundScope, isInFront)
         testScheduler.runCurrent()
         block(waiting)
     }
+
+    private fun Moodle.waitingAnswers() = WaitingAnswers(
+        observeActiveAccount = mockk { every { this@mockk.invoke() } returns account },
+        observeConnectivity = mockk { every { this@mockk.invoke() } returns isOnline },
+        observeKept = ObserveKeptAnswersUseCase(this),
+        observeQuiz = ObserveQuizUseCase(this),
+        observeAttempts = ObserveQuizAttemptsUseCase(this),
+        refreshAttempts = RefreshQuizAttemptsUseCase(this),
+        loadQuestions = LoadAttemptQuestionsUseCase(this),
+        loadReview = LoadAttemptReviewUseCase(this),
+        saveDraft = SaveQuizDraftUseCase(this),
+        leaveOut = LeaveOutAnswersUseCase(this),
+        dropKept = DropKeptAnswersUseCase(this),
+        elearningTime = ElearningTimeUseCase(this),
+        turns = turns,
+    )
 
     @Test
     fun `an answer left on this device goes by itself once the app is open`() {

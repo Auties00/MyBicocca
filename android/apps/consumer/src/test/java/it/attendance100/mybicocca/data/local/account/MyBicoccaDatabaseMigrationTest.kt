@@ -193,10 +193,13 @@ class MyBicoccaDatabaseMigrationTest {
         open { db ->
             val dao = db.elearningQuizDao()
             val row = QuizAttemptAnswerEntity("acc", 7, 1, "{}", null, 50, "Quiz", "one", "1")
-            dao.replaceAnswers("acc", 7, listOf(row, row.copy(slot = 2)), emptyList())
+            dao.replaceAnswers("acc", 7, listOf(row, row.copy(slot = 2)), emptyList(), "No")
             dao.markLeftOut("acc", 7, listOf(1), "Untold")
             assertThat(dao.observeAllAnswers("acc").first().map { it.leftOut }).containsExactly("Untold", "No").inOrder()
-            dao.replaceAnswers("acc", 7, emptyList(), alsoKept = listOf(1))
+            dao.replaceAnswers("acc", 7, emptyList(), alsoKept = listOf(1, 2), leftOut = "Untold")
+            assertThat(dao.observeAllAnswers("acc").first().map { it.leftOut }).containsExactly("Untold", "Untold")
+            dao.replaceAnswers("acc", 7, emptyList(), alsoKept = listOf(1), leftOut = "Told")
+            dao.replaceAnswers("acc", 7, emptyList(), alsoKept = listOf(1), leftOut = "Untold")
             dao.markLeftOut("acc", 7, listOf(1), "Untold")
             assertThat(dao.observeAllAnswers("acc").first().single().leftOut).isEqualTo("Told")
         }

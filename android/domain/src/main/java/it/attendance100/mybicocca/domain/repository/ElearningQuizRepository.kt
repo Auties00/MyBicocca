@@ -72,14 +72,20 @@ interface ElearningQuizRepository {
 
     /**
      * Makes [unsent] the answers of an attempt that this device keeps, without sending them. Those
-     * kept for the slots in [leftOut], which the student is told about, stay; any others have
-     * arrived or been taken back.
+     * kept for the slots in [leftOut], which gave way to newer ones, stay, and [isTold] says whether
+     * the student has seen that; any others have arrived or been taken back.
      */
-    suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>)
+    suspend fun keepDraft(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        unsent: List<AttemptAnswer>,
+        leftOut: List<Int>,
+        isTold: Boolean,
+    )
 
     /**
      * Has this device leave the answers for [slots] alone from now on: the platform has newer ones
-     * from elsewhere. The student hasn't been told yet; [keepDraft] says that they have.
+     * from elsewhere. The student hasn't been told yet; [keepDraft] says when they have.
      */
     suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>)
 

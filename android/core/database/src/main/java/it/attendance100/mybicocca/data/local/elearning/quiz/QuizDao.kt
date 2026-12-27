@@ -111,11 +111,17 @@ interface QuizDao {
     suspend fun deleteSent(sent: List<QuizAttemptAnswerEntity>) =
         sent.forEach { deleteAnswer(it.accountId, it.attemptId, it.slot, it.fieldsJson) }
 
-    /** Makes [rows] the answers of an attempt, beside those of [alsoKept]. */
+    /** Makes [rows] the answers of an attempt, beside those of [alsoKept], which are left out. */
     @Transaction
-    suspend fun replaceAnswers(accountId: String, attemptId: Int, rows: List<QuizAttemptAnswerEntity>, alsoKept: List<Int>) {
+    suspend fun replaceAnswers(
+        accountId: String,
+        attemptId: Int,
+        rows: List<QuizAttemptAnswerEntity>,
+        alsoKept: List<Int>,
+        leftOut: String,
+    ) {
         deleteAnswersExcept(accountId, attemptId, rows.map { it.slot } + alsoKept)
-        if (alsoKept.isNotEmpty()) markLeftOut(accountId, attemptId, alsoKept, "Told")
+        if (alsoKept.isNotEmpty()) markLeftOut(accountId, attemptId, alsoKept, leftOut)
         if (rows.isNotEmpty()) upsertAnswers(rows)
     }
 

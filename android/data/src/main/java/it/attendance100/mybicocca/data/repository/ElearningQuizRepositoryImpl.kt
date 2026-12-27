@@ -196,7 +196,14 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         attemptId: AttemptId,
         unsent: List<AttemptAnswer>,
         leftOut: List<Int>,
-    ) = quizDao.replaceAnswers(accountId.value, attemptId.value, rowsOf(accountId, attemptId, unsent), leftOut)
+        isTold: Boolean,
+    ) = quizDao.replaceAnswers(
+        accountId.value,
+        attemptId.value,
+        rowsOf(accountId, attemptId, unsent),
+        leftOut,
+        (if (isTold) LeftOut.Told else LeftOut.Untold).name,
+    )
 
     override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) =
         quizDao.markLeftOut(accountId.value, attemptId.value, slots, LeftOut.Untold.name)
