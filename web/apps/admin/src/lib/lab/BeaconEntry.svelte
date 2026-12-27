@@ -101,15 +101,14 @@
 				{#if fields.code}<Code code={fields.code} />{/if}
 				<span class="end"><There {lab} who={there} size={20} />{@render charge()}</span>
 			</span>
-			{#if waiting || doubled}{@render flag()}
-			{:else if where}<span class="muted where">{where}</span>{/if}
+			<span class="line muted">
+				{#if waiting || doubled}{@render flag()}
+				{:else}<span class="where">{where}</span>{/if}
+				{#if reading}<span class="end figures">{briefly(reading.seenAtMs)}</span>{/if}
+			</span>
 			<span class="line">
 				<Slots {fields} />
-				{#if reading}
-					<span class="muted end figures">
-						{signal && `${signal} dBm · `}{briefly(reading.seenAtMs)}
-					</span>
-				{/if}
+				{#if signal}<span class="muted end figures">{signal} dBm</span>{/if}
 			</span>
 		</span>
 	{/if}
@@ -214,6 +213,7 @@
 	}
 
 	.late {
+		color: var(--text);
 		font: var(--type-label);
 	}
 

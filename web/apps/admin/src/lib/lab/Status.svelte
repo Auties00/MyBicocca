@@ -114,6 +114,7 @@
 	@media (max-width: 480px) {
 		.status:not(.bad) > .text {
 			position: absolute;
+			inset-inline-end: 0;
 			clip-path: inset(50%);
 		}
 	}

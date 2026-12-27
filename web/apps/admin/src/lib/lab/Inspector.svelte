@@ -474,7 +474,9 @@
 
 	.tabs {
 		display: flex;
-		gap: 2px;
+		gap: 1px;
+		/* It scrolls, so the grid would let it shrink to nothing. */
+		min-block-size: 46px;
 		margin-inline: -8px;
 		padding-block: 6px;
 		overflow-x: auto;
@@ -486,9 +488,9 @@
 		display: flex;
 		flex: none;
 		align-items: center;
-		gap: 6px;
+		gap: 5px;
 		min-block-size: 32px;
-		padding-inline: 9px;
+		padding-inline: 7px;
 		border-radius: 10px;
 		color: var(--text-muted);
 		font: var(--type-meta);

@@ -545,6 +545,7 @@
 	}
 
 	.code {
+		flex: none;
 		padding: 1px 7px;
 		border-radius: 7px;
 		background: var(--container);

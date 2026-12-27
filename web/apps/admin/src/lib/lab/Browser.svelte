@@ -525,6 +525,7 @@
 	}
 
 	.tiles > li.beacon {
+		display: grid;
 		contain-intrinsic-size: auto 148px;
 	}
 
