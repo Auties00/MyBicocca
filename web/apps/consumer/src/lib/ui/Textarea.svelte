@@ -72,6 +72,17 @@
 		transition: box-shadow var(--dur-fast) var(--ease-out);
 	}
 
+	/*
+	 * Safari 26 lets the field grow but does not keep the line being written in sight as it does: with the
+	 * keyboard open that line went behind the keyboard, or behind a bar at the page's foot. On iPhones and
+	 * iPads the field keeps its first height and scrolls inside, as it does before Safari 26.2.
+	 */
+	@supports (-webkit-touch-callout: none) and (field-sizing: content) {
+		textarea {
+			field-sizing: fixed;
+		}
+	}
+
 	@media (pointer: fine) {
 		textarea {
 			font-size: 0.9375rem;
