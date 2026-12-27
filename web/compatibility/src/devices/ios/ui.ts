@@ -604,6 +604,15 @@ export function dotsDrawn(own: Rect, screen: { width: number; height: number }):
 }
 
 /**
+ * Whether something on the screen stands where those dots are, at the top middle of the browser's window, and no
+ * lower: 30 points below them is the address, whose field was taken for them (15.5's by half the screen's width;
+ * iPadOS 18.6 upright, 27 Dec 2026: Safari's own button, pressed, opened the field and its keys over the divider).
+ */
+export function atDots(r: Rect, own: Rect): boolean {
+	return r.y + r.height / 2 < own.y + 2 * DOTS_Y && Math.abs(r.x + r.width / 2 - (own.x + own.width / 2)) < 80 && r.width < 120;
+}
+
+/**
  * Presses an item of the multitasking menu, in whichever app's tree it is: the browser's, or on iPadOS
  * 15.5 the system's own, which writes "Split view" and "Slide over" (26 Dec 2026). False if it does not show.
  */
@@ -652,25 +661,18 @@ async function pressHomeIcon(ui: Native, names: readonly string[]) {
 /** Touches the multitasking control of the browser's window, which opens its menu. */
 async function openMultitasking(ui: Native) {
 	const own = await appWindow(ui);
-	const centre = own.x + own.width / 2;
 	await turnTo(ui, ui.bundle);
 	let control: string | undefined;
 	try {
-		for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
-			const r = await rectOf(ui, id);
-			if (r.y < own.y + 40 && Math.abs(r.x + r.width / 2 - centre) < 80 && r.width < 120) control = id;
-		}
+		for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) if (atDots(await rectOf(ui, id), own)) control = id;
 		if (control) await ui.browser.elementClick(control);
 		else {
 			// iPadOS 15.5 draws it (its three dots show at the top middle) without a button the tree calls
 			// shown (CI run 51478606835, ios-15.5-tablet-2: the four window modes): found by place among
 			// every element there, and touched there; or, where the tree has nothing there at all, touched
 			// where they are drawn (at 405,12 of the 9th generation iPad's 810x1080, 26 Dec 2026). The menu
-			// must open from it: its item is pressed next, and fails if it is not there. Not lower than the
-			// dots: at half the screen's width the address was taken for them, 30 points below.
-			const near = nativeElements(await ui.browser.getPageSource()).elements.filter(
-				(e) => e.y + e.height / 2 < own.y + 2 * DOTS_Y && Math.abs(e.x + e.width / 2 - centre) < 80 && e.width < 120
-			);
+			// must open from it: its item is pressed next, and fails if it is not there.
+			const near = nativeElements(await ui.browser.getPageSource()).elements.filter((e) => atDots(e, own));
 			const [dots] = near.sort((a, b) => a.width * a.height - b.width * b.height);
 			const drawn = dotsDrawn(own, await ui.window());
 			if (!dots) console.log(`The tree has no multitasking control: touched where its three dots are drawn, at ${drawn.x},${drawn.y}, for a window of ${own.width}x${own.height} at ${own.x},${own.y}`);

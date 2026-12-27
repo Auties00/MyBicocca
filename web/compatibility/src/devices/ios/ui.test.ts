@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -234,6 +234,14 @@ test("the multitasking dots are touched where they are drawn, in Slide Over too"
 	assert.deepEqual(dotsDrawn({ x: 490, y: 0, width: 320, height: 1080 }, screen), { x: 650, y: 12 });
 	// Slide Over, as iPadOS 15.5 gives it: at 0,0, drawn 20 points from the right edge.
 	assert.deepEqual(dotsDrawn({ x: 0, y: 0, width: 320, height: 1040 }, screen), { x: 630, y: 32 });
+});
+
+test("the address below the multitasking dots is not taken for them", () => {
+	const own = { x: 0, y: 0, width: 820, height: 1180 };
+	assert.equal(atDots({ x: 390, y: 2, width: 40, height: 20 }, own), true);
+	assert.equal(atDots({ x: 380, y: 34, width: 60, height: 24 }, own), false, "Safari's address on an upright iPad");
+	assert.equal(atDots({ x: 0, y: 0, width: 80, height: 20 }, own), false, 'the clock');
+	assert.equal(atDots({ x: 635, y: 2, width: 40, height: 20 }, { x: 490, y: 0, width: 330, height: 1180 }), true, 'a window on the right');
 });
 
 for (const playing of [false, true])
