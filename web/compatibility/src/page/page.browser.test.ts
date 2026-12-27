@@ -2075,6 +2075,42 @@ for (const browserName of browsers)
 			assert.equal(bare.ring.visible, false, 'no ring: ' + bare.ring.how);
 		});
 
+		// Safari's date field matches :focus alone while one of its parts has the focus; here the field is made to.
+		test('a date field that is not :focus-visible has a ring where the focus puts one, and only there', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const style = document.createElement('style');
+				style.textContent =
+					'.date{margin:8px;padding:4px}.date input{outline:none}' +
+					'#by-box:focus-within,#text-box:focus-within{outline:2px solid #06c}#by-shadow:focus-within{box-shadow:0 0 0 2px #06c}#by-itself input:focus{outline:2px solid #06c}' +
+					'#always{outline:2px solid #888;box-shadow:inset 0 0 0 1px #888}#recoloured{outline:2px solid #888}#recoloured:focus-within{outline-color:#999;border-color:#06c}' +
+					'#own-always input{outline:2px solid #888}' +
+					// The frame is there all the time, and the focus rule takes a ring away.
+					'#own-kept input{outline:2px solid #888}.date input:focus{outline:none}#shadow-kept{box-shadow:0 0 0 2px #888}.date:focus-within{box-shadow:none}';
+				document.body.prepend(style);
+				for (const id of ['by-box', 'by-shadow', 'by-itself', 'none', 'always', 'recoloured', 'own-always', 'own-kept', 'shadow-kept', 'text-box']) {
+					const box = Object.assign(document.createElement('div'), { id, className: 'date' });
+					const input = Object.assign(document.createElement('input'), { type: id === 'text-box' ? 'text' : 'date' });
+					Object.assign(input, { matches: (selector: string) => !selector.includes(':focus-visible') && Element.prototype.matches.call(input, selector) });
+					box.append(input);
+					document.body.prepend(box);
+				}
+			});
+			const ring = async (id: string) => {
+				await browser.execute((id: string) => document.querySelector<HTMLElement>(`#${id} input`)!.focus(), id);
+				return (await call('focusState')).ring;
+			};
+			for (const [id, how] of [['by-box', /outline 2px solid .* on div/], ['by-shadow', /box-shadow .* on div/], ['by-itself', /outline 2px solid .* on input/]] as const) {
+				const shown = await ring(id);
+				assert.equal(shown.visible, true, `${id}: ${shown.how}`);
+				assert.match(shown.how, how, id);
+			}
+			for (const id of ['none', 'always', 'recoloured', 'own-always', 'own-kept', 'shadow-kept', 'text-box']) {
+				const shown = await ring(id);
+				assert.equal(shown.visible, false, `${id}: ${shown.how}`);
+			}
+		});
+
 		test('the focus back on the field of a label counts as back on the opener', async () => {
 			await open('checks');
 			assert.equal(await call('seek', { css: '#lock-art' }), 'found');

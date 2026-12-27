@@ -78,18 +78,32 @@ function ringShadow(shadow: string) {
 
 /** Declarations that can draw a focus ring. */
 const RING = /^(outline|box-shadow|border)/;
+/**
+ * The kind of ring a declaration puts there, of the two `ringOn` reads. Not `none`, nor a width, colour or
+ * offset alone; a value still in its `var()` reads as empty, and counts.
+ */
+function puts(style: CSSStyleDeclaration, property: string) {
+	const kind = property === 'outline-style' ? 'outline' : property === 'box-shadow' ? property : null;
+	return kind && !/^(none|initial|unset|revert|revert-layer)$/.test(style.getPropertyValue(property)) ? kind : null;
+}
 
 /**
  * The elements and pseudo-elements a rule that depends on the focus (`:focus`, `:focus-visible`,
- * `:focus-within`) styles now with a ring-drawing declaration, as `element` or `element::after`.
+ * `:focus-within`) styles now with a ring-drawing declaration, as `element` or `element::after`, with
+ * the kinds of ring such rules put there.
  */
 function focusStyled(candidates: Element[]) {
-	const styled = new Map<Element, Set<string | undefined>>();
+	const styled = new Map<Element, Map<string | undefined, Set<string>>>();
 	for (const rule of styleRules()) {
 		if (!rule.selectorText.includes(':focus')) continue;
 		const style = rule.style;
 		let draws = false;
-		for (let i = 0; i < style.length && !draws; i++) draws = RING.test(style[i]);
+		const kinds: string[] = [];
+		for (let i = 0; i < style.length; i++) {
+			draws ||= RING.test(style[i]);
+			const kind = puts(style, style[i]);
+			if (kind) kinds.push(kind);
+		}
 		if (!draws) continue;
 		for (const one of selectors(rule.selectorText)) {
 			if (!one.includes(':focus')) continue;
@@ -103,8 +117,9 @@ function focusStyled(candidates: Element[]) {
 					// A selector this browser does not know styles nothing here.
 				}
 				if (!hit) continue;
-				const on = styled.get(e) ?? new Set<string | undefined>();
-				on.add(pseudo ? '::' + pseudo[1] : undefined);
+				const on = styled.get(e) ?? new Map<string | undefined, Set<string>>();
+				const part = pseudo ? '::' + pseudo[1] : undefined;
+				on.set(part, new Set([...(on.get(part) ?? []), ...kinds]));
 				styled.set(e, on);
 			}
 		}
@@ -135,6 +150,11 @@ const resting = {
  *   the design draws itself, its label and what is drawn beside it.
  * A ring an element always has (a hairline shadow round a field) is not a focus ring: only what a
  * focus-dependent rule draws counts, besides the element's own outline.
+ *
+ * It shows only where the element matches :focus-visible, but for one: Safari's date and time fields match
+ * :focus alone while one of their parts (day, month, year) has the focus, and the field's box shows its ring
+ * all the same (Safari 27.3.1, in pictures and in the computed style). There a ring counts that a
+ * focus-dependent rule itself puts there, and no other, the field's own outline included.
  */
 function ring(active: Element, layer: Element | undefined): { visible: boolean; how: string } {
 	let focusVisible = true;
@@ -143,11 +163,13 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 	} catch {
 		// Older than :focus-visible: the ring is judged by the style alone.
 	}
-	const found = (how: string) => ({ visible: focusVisible, how: (focusVisible ? '' : 'not :focus-visible, ') + how });
+	const dated = active instanceof HTMLInputElement && /^(date|time|datetime-local|month|week)$/.test(active.type);
+	const partFocused = dated && !focusVisible;
+	const found = (how: string) => ({ visible: focusVisible || partFocused, how: (focusVisible ? '' : 'not :focus-visible, ') + how });
 	// Chromium's date and time fields: Shift+Tab enters on the calendar button, inside the field's own shadow
 	// tree, where the field matches neither :focus nor :focus-visible and the browser rings the button itself
 	// (seen in Edge's pictures).
-	if (active instanceof HTMLInputElement && /^(date|time|datetime-local|month|week)$/.test(active.type)) {
+	if (dated) {
 		let inPicker = false;
 		try {
 			inPicker = !active.matches(':focus');
@@ -160,7 +182,7 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 	const width = parseFloat(own.outlineWidth) || 0;
 	// A ring is drawn with its element: a field the design draws itself, faded out over its card, shows none.
 	const unseen = drawnElsewhere(active);
-	if (!unseen && own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
+	if (!unseen && !partFocused && own.outlineStyle !== 'none' && width >= 1 && !/rgba\(.*,\s*0\)|transparent/.test(own.outlineColor))
 		return found(`outline ${own.outlineWidth} ${own.outlineStyle} ${own.outlineColor} on ${describe(active)}`);
 	const candidates: Element[] = unseen ? [] : [active];
 	for (let p = active.parentElement, i = 0; p && i < 3 && p !== document.body; p = p.parentElement, i++) {
@@ -174,9 +196,9 @@ function ring(active: Element, layer: Element | undefined): { visible: boolean; 
 	}
 	const styled = focusStyled(candidates);
 	for (const e of candidates)
-		for (const pseudo of styled.get(e) ?? []) {
+		for (const [pseudo, kinds] of styled.get(e) ?? []) {
 			const how = ringOn(e, pseudo);
-			if (how) return found(how);
+			if (how && (!partFocused || kinds.has(how.split(' ')[0]))) return found(how);
 		}
 	return { visible: false, how: 'no focus ring on ' + describe(active) + ' or what draws it' };
 }
