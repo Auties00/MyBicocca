@@ -22,8 +22,14 @@ const SIDES: Side[] = ['width', 'height'];
  */
 export const SMALLEST: Size = { width: 375, height: 486 };
 
-/** Where windows stopped in this run: asked for once, then not dragged against again. */
-export type Limits = Partial<Record<Side, { least?: number; most?: number }>>;
+/**
+ * Where windows stopped in this run: asked for once, then not dragged against again. `places`: where on the
+ * screen a side was held short of its size. They say where not to go, never that a size cannot be had.
+ * `nearest`: the last window that was as near to a size as the system lets it, and what was asked for: the
+ * same size asked for page after page is not dragged for again ("no text under 11px" on a turned iPad: 844
+ * of 848 points asked for at each page, given up after 15 minutes, 26 Dec 2026).
+ */
+export type Limits = Partial<Record<Side, { least?: number; most?: number }>> & { places?: Partial<Record<Side, number[]>>; nearest?: { asked: string; card: Card; page: Size } };
 
 export interface Corner {
 	/** The page's viewport, in CSS pixels. */
@@ -57,11 +63,18 @@ const AWAY = 100;
 const CAUGHT = 12;
 
 /**
- * How far the window is moved when its corner is caught at a place of the screen: iPadOS 26.5 stops it
- * above the Dock, at 1057, whether it is let go at 1039, 1070, 1072 or 1077 (390x844 asked, ten drags).
- * Off the screen's top the bars take 22 less (`barsAt`), so its foot goes 58 down: 38 was held again.
+ * A window that does not stand at the screen's start has to end this far from the other edge, which catches
+ * its corner as well: 768 asked of a window at 40, the corner let go at 814 and at 820 each time, at 808 and
+ * at 802, twenty drags long (iPadOS 26.5, 26 Dec 2026).
  */
-const ASIDE = 80;
+const EDGE = 20;
+
+/**
+ * How far a side is to end from every place known to hold it, for the place not to have it: iPadOS 26.5
+ * stops a window's foot above the Dock, at 1057, whether it is let go at 1039, 1070, 1072 or 1077 (390x844
+ * asked, ten drags), and stopped it at 949 too.
+ */
+const CLEAR = 30;
 
 /**
  * How far apart a corner may come to rest at a place that holds it: at 1030, 1028 and 1026 in turn, where
@@ -119,6 +132,8 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 		return side === 'width' ? Math.abs(taken) <= 2 : taken >= -2 && taken <= barsAt(card.width);
 	};
 	const size = `${asked.width}x${asked.height}`;
+	const known = c.limits.nearest;
+	if (known?.asked === size && SIDES.every((side) => card[side] === known.card[side] && card[START[side]] === known.card[START[side]] && page[side] === known.page[side])) return page;
 	/** The page's size, once it fits its window. */
 	const read = async () => {
 		page = await c.page();
@@ -139,17 +154,62 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 		return Math.abs(by) <= 1 ? 0 : by;
 	};
 	const gains: Record<'held' | 'free', Gain> = { held: { follows: 2, lost: 0 }, free: { follows: 1, lost: 7 } };
-	const moved = new Set<Side>();
+	const moved = { width: 0, height: 0 };
 	/** How often the screen's edge took a side that was let go short of it. */
 	const caught = { width: 0, height: 0 };
-	/** Where a drag towards the size asked for left the corner. */
-	const left: Partial<Record<Side, number>> = {};
-	const aside = new Set<Side>();
+	/** Where drags towards the size asked for left the corner. */
+	const left: Record<Side, number[]> = { width: [], height: [] };
+	/** How often a side was moved on from a place that held it. */
+	const aside = { width: 0, height: 0 };
 	/** Sides seen to go with the corner: only such a one says where the system stops it. */
 	const followed = new Set<Side>();
 	/** Where a drag away left the corner. */
 	const rested: Partial<Record<Side, number>> = {};
-	for (let drags = 0; drags < 14; drags++) {
+	/**
+	 * What a drag loses of a height whose top is at the screen's, or comes there: nothing as wide as the screen, 6 or
+	 * 7 points at 375 (from y 32 to the top as well: 989 for 996, nine times over, iPadOS 26.5 on its side, 27 Dec 2026).
+	 */
+	let topLost = 0;
+	const places = (side: Side) => c.limits.places?.[side] ?? [];
+	const clear = (side: Side, end: number) => Math.min(Infinity, ...places(side).map((place) => Math.abs(end - place)));
+	/**
+	 * Whether a window as narrow or as wide as it gets keeps its middle where it is, once a drag has shown it.
+	 * One that was moved by hand does not: its start stays, and its end goes with the corner (iPadOS 26.5, 26 Dec 2026).
+	 */
+	let middle: boolean | undefined;
+	/** The width of the window whose height was dragged last: how a height goes changes with it. */
+	let measured: number | undefined;
+	/** The window moved: the page may have another height there, and no side is on its way back any more. */
+	const move = async (dx: number, dy: number) => {
+		card = await c.move(dx, dy);
+		await read();
+		for (const side of SIDES) {
+			delete goal[side];
+			delete rested[side];
+			left[side] = [];
+		}
+		middle = false;
+		measured = undefined;
+	};
+	/**
+	 * How far to move the window for a side to end clear of every place that holds it; 0 when the screen has no
+	 * room for that. The window as it still is has to stay on the screen too: its corner went over the lower edge
+	 * with one 1108 high moved to 112, and none could be dragged any more (iPadOS 26.5, 26 Dec 2026).
+	 */
+	const elsewhere = (side: Side, size: number) => {
+		const at = card[START[side]];
+		let best = 0;
+		let most = CLEAR - 1;
+		// The screen's own start last: the bars take more there.
+		for (let start = 0; start + Math.max(size, card[side]) < c.screen[side] - 2; start += 4) {
+			if (start && start + size > c.screen[side] - EDGE) break;
+			const by = start - at;
+			const room = Math.min(2 * CLEAR, clear(side, start + size)) - (start < SHORT ? CLEAR : 0);
+			if (Math.abs(by) >= SHORT && (room > most || (room === most && Math.abs(by) < Math.abs(best)))) [best, most] = [by, room];
+		}
+		return best;
+	};
+	for (let drags = 0; drags < 18; drags++) {
 		const side = SIDES.find((s) => way(s));
 		if (!side) break;
 		if (side === 'width' && card.height >= c.screen.height - 1) {
@@ -158,14 +218,30 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 			continue;
 		}
 		const held = card.width <= (c.limits.width?.least ?? SMALLEST.width) + 1 || card.width >= c.screen.width - 1;
+		if (held && side === 'height' && measured !== card.width) {
+			measured = card.width;
+			topLost = card.width >= c.screen.width - 1 ? 0 : 7;
+			gains.held = { follows: middle === false ? 1 : 2, lost: topLost };
+		}
 		const gain = gains[held ? 'held' : 'free'];
 		const wanted = way(side);
 		let by = wanted / gain.follows;
 		by += Math.sign(by) * gain.lost;
 		// The top at the screen's, or on its way there: the foot goes with the corner, to where it is to be.
 		const foot = card.y + card.height;
-		const topped = held && side === 'height' && (card.y < 1 || wanted / 2 > card.y);
-		if (topped) by = card.height + wanted - foot;
+		const topped = held && side === 'height' && (card.y < 1 || (middle !== false && wanted / 2 > card.y));
+		if (topped) by = card.height + wanted - foot + Math.sign(card.height + wanted - foot) * topLost;
+		// A place known to hold the size asked for: the window is moved on before it is dragged there.
+		const both = held && middle !== false && card[START[side]] >= 1 ? Math.min(card[START[side]], wanted / 2) : 0;
+		const there = card[START[side]] + card[side] + wanted - both;
+		if (aside[side] < 3 && clear(side, there) < CLEAR) {
+			const on = elsewhere(side, card[side] + wanted);
+			if (on) {
+				aside[side]++;
+				await move(side === 'width' ? on : 0, side === 'height' ? on : 0);
+				continue;
+			}
+		}
 		const straight = Math.abs(by) >= SHORT;
 		if (straight) delete goal[side];
 		else {
@@ -174,20 +250,25 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 			let away = -Math.sign(wanted) * AWAY;
 			const then = card[side] + away * gain.follows;
 			// Nor over the screen's edge once the window was moved on: it would be moved back for it.
-			const beyond = aside.has(side) && card[START[side]] + card[side] + away > c.screen[side] - 1;
+			const beyond = aside[side] > 0 && card[START[side]] + card[side] + away > c.screen[side] - 1;
 			if (beyond || then < (c.limits[side]?.least ?? SMALLEST[side]) || then > (c.limits[side]?.most ?? c.screen[side])) away = -away;
+			// Nor to a place that would hold it: what a drag away does there says nothing of the way back.
+			if (clear(side, card[START[side]] + card[side] + away) < CLEAR) away *= 1.6;
 			by = away;
 		}
 		const beyond = card[START[side]] + card[side] + by - (c.screen[side] - 1);
-		if (by > 0 && beyond > 0 && card[START[side]] > 0 && !moved.has(side)) {
-			moved.add(side);
-			card = await c.move(side === 'width' ? -card.x : 0, side === 'height' ? -card.y : 0);
+		if (by > 0 && (beyond > 0 || there > c.screen[side] - EDGE) && card[START[side]] > 0 && moved[side] < 3) {
+			moved[side]++;
+			await move(side === 'width' ? -card.x : 0, side === 'height' ? -card.y : 0);
 			continue;
 		}
 		const before = card[side];
+		const start = card[START[side]];
+		const atTop = topped && card.y < 1;
 		card = await c.drag(side === 'width' ? by : 0, side === 'height' ? by : 0);
 		await read();
 		const went = Math.abs(card[side] - before);
+		if (held && went > 1 && start >= 1) middle = Math.abs(card[START[side]] - start) > 1;
 		if (went > 1) followed.add(side);
 		else if (!followed.has(side) && stopped(side, card[side], by < 0, c.screen)) {
 			// Where a limit is known to be, and nothing moved: the limit, or a corner that was not caught.
@@ -199,20 +280,18 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 		}
 		const end = card[START[side]] + card[side];
 		if (by > 0 && card[side] >= c.screen[side] - 1 && off(side) < -1 && -off(side) <= CAUGHT) caught[side]++;
-		// Twice at the same place short of the size: the place holds it. The window is moved on, once.
-		else if (straight && end < c.screen[side] - 1 - ASIDE && way(side)) {
-			if (left[side] !== undefined && Math.abs(left[side] - end) <= HELD && !aside.has(side)) {
-				aside.add(side);
-				card = await c.move(side === 'width' ? ASIDE : 0, side === 'height' ? ASIDE : 0);
-				continue;
-			}
-			left[side] = end;
+		// Twice at the same place short of the size: the place holds it, and the next turn moves the window on.
+		else if (straight && end < c.screen[side] - 1 && way(side)) {
+			if (left[side].some((was) => Math.abs(was - end) <= HELD)) c.limits.places = { ...c.limits.places, [side]: [...places(side), end] };
+			left[side].push(end);
 		}
 		// Well short of where the corner went, and where a limit may be: that is the limit. A side that came
 		// there by going further than expected has shown how it follows, as any other (812 asked, 720 to 820
 		// six times over).
-		if (stopped(side, card[side], by < 0, c.screen) && went < (Math.abs(by) - gain.lost) * gain.follows - 3) {
+		if (stopped(side, card[side], by < 0, c.screen) && went < (Math.abs(by) - (atTop ? topLost : gain.lost)) * (atTop ? 1 : gain.follows) - 3) {
 			c.limits[side] = { ...c.limits[side], [by < 0 ? 'least' : 'most']: card[side] };
+		} else if (topped && card.y < 1) {
+			topLost = Math.min(12, Math.max(0, Math.abs(by) - Math.abs(card.height - foot)));
 		} else if (topped || (held && side === 'height' && card.y < 1)) {
 			// How far the height went with the top at the screen's says nothing of how it goes elsewhere.
 		} else if (straight || rested[side] === undefined || Math.abs(rested[side] - end) > HELD) {
@@ -237,6 +316,9 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 	const accepted = SIDES.filter((side) => !close(asked[side], page[side])).map((side) =>
 		caught[side] > 1 ? `the screen's whole ${side}, ${card[side]} points, whose edge catches a corner so near` : off(side) < 0 ? `its ${side === 'width' ? 'narrowest' : 'lowest'} window, ${card[side]} points` : `the screen's whole ${side}, ${card[side]} points`
 	);
-	if (accepted.length) console.log(`window: asked ${size}, the system gives ${given}: ${accepted.join(' and ')}`);
+	if (accepted.length) {
+		c.limits.nearest = { asked: size, card, page };
+		console.log(`window: asked ${size}, the system gives ${given}: ${accepted.join(' and ')}`);
+	}
 	return page;
 }

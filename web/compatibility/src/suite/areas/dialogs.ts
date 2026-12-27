@@ -69,7 +69,9 @@ area(() => {
 		await d.press({ css: PIN.submit });
 		await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
 		if (problems.length) throw Error(problems.join(' | '));
-	});
+		// An iPad's window is dragged to each size by its corner: 704 s on a rented Mac (26.5, 26 Dec 2026), and
+		// GitHub's take 1.4 to 3.8 times as long for the same scenarios.
+	}, { timeout: 30 * 60_000 });
 
 	scenario('dialog upright', async (_t, c) => {
 		const d = c.device;
