@@ -22,6 +22,8 @@ export interface InputWindow {
 	readonly scale: number;
 	/** Whether this is a window beside the page's, in the same browser (an app window, an opened tab). */
 	readonly isWindowOfOwner: boolean;
+	/** This window's handle at the driver. */
+	readonly handle: string;
 	readonly viewport?: Viewport;
 	readonly settings: BrowserSettings;
 	/** Where the viewport starts in the window, in CSS pixels: the browser's bars, measured at start and again as the window is sized for a viewport (settings.ts). */
@@ -145,8 +147,20 @@ function pointer(w: InputWindow): 'mouse' | 'touch' {
 async function tap(w: InputWindow, x: number, y: number) {
 	await w.snapshotWindows();
 	const s = await w.on();
-	// safaridriver may say "unknown error" for a press that took the page elsewhere: done only if it did.
+	// safaridriver may say "unknown error" for a press that took the page elsewhere, or that closed the tab the
+	// page opened (E-Learning's sign-in): done only if it did.
 	const from = w.engine === 'safari' ? await s.getUrl() : undefined;
+	// With no window left at all it is the browser that went.
+	const gone = async () => {
+		if (!w.isWindowOfOwner) return false;
+		const open = await s.getWindowHandles();
+		return open.length > 0 && !open.includes(w.handle);
+	};
+	let closed = false;
+	const place = async () => {
+		closed = await gone();
+		return closed ? 'nowhere: its tab closed' : s.getUrl();
+	};
 	await s.performActions([
 		{
 			type: 'pointer',
@@ -161,16 +175,17 @@ async function tap(w: InputWindow, x: number, y: number) {
 		}
 	]).catch(async (error: unknown) => {
 		if (from === undefined || !unanswered(error)) throw error;
-		const to = await movedFrom(() => s.getUrl(), from, 10_000);
+		const to = await movedFrom(place, from, 10_000);
 		if (to === undefined) throw error;
 		console.log(`The press: safaridriver said "unknown error", and the page went from ${from} to ${to}`);
 	});
+	if (closed) return;
 	try {
 		await s.releaseActions();
 	} catch (error) {
 		// A tab the page opened may close itself on the press (a sign-in handing back its session).
-		if (!w.isWindowOfOwner || !/no such window|window already closed/i.test(String(error)))
-			throw error;
+		if (w.isWindowOfOwner && /no such window|window already closed/i.test(String(error))) return;
+		if (!unanswered(error) || !(await gone().catch(() => false))) throw error;
 	}
 }
 
