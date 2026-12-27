@@ -283,7 +283,15 @@
 				}, end);
 			};
 			var sheetCame = function (event) {
-				var link = event.target;
+				var link;
+				/* Firefox denies the target of a load or error heard as the page is left while it loads
+				   ("Permission denied to access property 'target'", Android 10, first wave): no sheet of
+				   this page to mend then. */
+				try {
+					link = event.target;
+				} catch (e) {
+					return;
+				}
 				if (link && link.rel === 'stylesheet' && link.href) mendSheet(link);
 			};
 			addEventListener('error', sheetCame, true);

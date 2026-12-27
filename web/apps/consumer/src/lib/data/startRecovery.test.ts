@@ -629,6 +629,20 @@ describe("app.html's guard asks the server before it reloads", () => {
 		expect(page.reloads).toBe(0);
 	});
 
+	it('passes by a load or error whose target the browser denies as the page is left', () => {
+		// Firefox 162 for Android, leaving /login while it loaded: "Permission denied to access property
+		// 'target'" thrown in the sheets' check (android-29-phone-firefox-3-part2, first wave).
+		const page = open();
+		const denied = {
+			get target(): never {
+				throw new Error('Permission denied to access property "target"');
+			}
+		};
+		expect(() => page.dispatch('error', denied)).not.toThrow();
+		expect(() => page.dispatch("a link's load", denied)).not.toThrow();
+		expect(page.reloads).toBe(0);
+	});
+
 	it('says so where nothing shows after 2 s without an answer, and reloads once one comes', async () => {
 		const page = open();
 		page.cut();
