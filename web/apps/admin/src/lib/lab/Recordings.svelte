@@ -501,7 +501,6 @@
 	.phone {
 		display: grid;
 		place-items: center;
-		align-self: start;
 		block-size: 64px;
 	}
 
@@ -546,11 +545,11 @@
 
 	.code {
 		flex: none;
-		padding: 1px 7px;
+		padding: 2px 7px;
 		border-radius: 7px;
 		background: var(--container);
 		color: var(--on-container);
-		font: 700 0.75rem / 1.5 var(--font-ui);
+		font: 700 0.75rem / 1.42 var(--font-ui);
 	}
 
 	.chips {
@@ -562,7 +561,7 @@
 	.chip {
 		padding: 2px 9px;
 		border-radius: 8px;
-		font: 500 0.78125rem / 1.4 var(--font-ui);
+		font: 500 0.78125rem / 1.361 var(--font-ui);
 	}
 
 	.name {

@@ -595,7 +595,7 @@
 
 	.address > :global(button) {
 		min-block-size: 40px;
-		margin-block-start: 22px;
+		margin-block-start: 21px;
 	}
 
 	.problem {

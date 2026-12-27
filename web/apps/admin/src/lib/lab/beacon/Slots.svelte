@@ -54,7 +54,7 @@
 		gap: 4px;
 		padding: 0 6px;
 		border-radius: 999px;
-		font: 700 0.625rem / 1.6 var(--font-ui);
+		font: 700 0.625rem / 1.71 var(--font-ui);
 		white-space: nowrap;
 	}
 

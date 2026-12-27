@@ -140,7 +140,6 @@
 	.alone {
 		color: var(--text-muted);
 		font: var(--type-meta);
-		text-box: trim-both cap alphabetic;
 	}
 
 	.stack {

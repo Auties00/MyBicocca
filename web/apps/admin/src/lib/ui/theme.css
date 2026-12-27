@@ -4,10 +4,17 @@
  * Everything Carta works out at :root from another token is set again here, because var() resolves
  * where a property is declared.
  */
+/*
+ * The overrides put the middle of the capitals in the middle of a line. With Roboto's own numbers,
+ * rounded to whole pixels, all text sits a pixel or more too high in its button or field.
+ */
 @font-face {
 	font-family: 'Lab Roboto';
 	font-weight: 400;
 	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
 	src: url('./fonts/roboto-regular.woff') format('woff');
 }
 
@@ -15,6 +22,9 @@
 	font-family: 'Lab Roboto';
 	font-weight: 500 600;
 	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
 	src: url('./fonts/roboto-medium.woff') format('woff');
 }
 
@@ -22,6 +32,9 @@
 	font-family: 'Lab Roboto';
 	font-weight: 700 800;
 	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
 	src: url('./fonts/roboto-bold.woff') format('woff');
 }
 
@@ -117,14 +130,15 @@
 
 	--font-ui: 'Lab Roboto', Roboto, 'Segoe UI', system-ui, sans-serif;
 	--font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+	/* Browsers round the space above the letters down, so these leave an even number of pixels. */
 	--type-title-l: 700 1.625rem / 1.25 var(--font-ui);
 	--type-title-m: 700 1.375rem / 1.25 var(--font-ui);
-	--type-title-s: 700 1rem / 1.35 var(--font-ui);
-	--type-body: 400 0.9375rem / 1.5 var(--font-ui);
+	--type-title-s: 700 1rem / 1.375 var(--font-ui);
+	--type-body: 400 0.9375rem / 1.534 var(--font-ui);
 	--type-ui: 400 0.875rem / 1.43 var(--font-ui);
 	--type-ui-strong: 500 0.875rem / 1.43 var(--font-ui);
-	--type-meta: 400 0.78125rem / 1.4 var(--font-ui);
-	--type-label: 500 0.75rem / 1.33 var(--font-ui);
+	--type-meta: 400 0.78125rem / 1.361 var(--font-ui);
+	--type-label: 500 0.75rem / 1.42 var(--font-ui);
 
 	background: var(--bg);
 	color: var(--text);

@@ -148,7 +148,7 @@
 					href={resolve(path)}
 					aria-current={page.url.pathname === resolve(path) ? 'page' : undefined}
 				>
-					<span>{name}</span>
+					{name}
 				</a>
 			{/each}
 		</nav>
@@ -222,11 +222,6 @@
 		color: var(--text-muted);
 		font: var(--type-ui-strong);
 		text-decoration: none;
-	}
-
-	/* Centred by its capitals, like the words of the logo. */
-	nav span {
-		text-box: trim-both cap alphabetic;
 	}
 
 	nav a:hover {
