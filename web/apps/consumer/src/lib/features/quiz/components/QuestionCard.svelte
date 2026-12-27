@@ -365,6 +365,38 @@
 		background: var(--surface-sunken);
 	}
 
+	/*
+	 * An answer grows with its text, but Safari 26 does not keep the line being written in sight as the
+	 * field grows: with the keyboard open the tenth line, at 200% the eighth, went behind the row at the
+	 * page's foot. On iPhones and iPads the field keeps its six lines and scrolls inside, as it does
+	 * before Safari 26.2, which cannot let it grow. Safari puts it in the middle of what the keyboard
+	 * leaves in sight, where the row covers the end: on a phone it is never taller than six lines at the
+	 * text's usual size, for six at 200% reach behind the row.
+	 */
+	@supports (-webkit-touch-callout: none) and (field-sizing: content) {
+		.question :global(textarea) {
+			field-sizing: fixed;
+		}
+
+		@media (width < 600px) {
+			.question :global(textarea) {
+				min-block-size: 164px;
+			}
+		}
+
+		/*
+		 * A screen as short as the iPhone SE's (667 px; 693 px for others zoomed by iOS): 300 px are left
+		 * over the keyboard, and the row grows to 95 px as its words wrap, so in larger text the field is
+		 * lower still, two lines at 200%. By the screen's height: the window's changes with the keyboard.
+		 */
+		@media (width < 600px) and (max-device-height: 700px) {
+			.question :global(textarea) {
+				block-size: clamp(100px, 420px - 16rem, 164px);
+				min-block-size: 0;
+			}
+		}
+	}
+
 	.caption {
 		color: var(--text-muted);
 		font: var(--type-overline);
