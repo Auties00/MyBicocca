@@ -262,6 +262,28 @@ export async function onceFree<T>(act: () => Promise<T>, timeout = 20_000): Prom
 }
 
 /**
+ * The control of a press with one to take `instead` (config/schema.ts): its own where a finger reaches it (its
+ * middle shows, `reachable`), else the other, said in the report; where neither is in reach the step fails,
+ * naming both. Its own waited for first, as every press waits for its control.
+ */
+export async function eitherInReach(
+	d: Device,
+	step: { css: string; text?: string; instead?: { css: string; text?: string }; timeout?: number }
+): Promise<{ css: string; text?: string }> {
+	const first = { css: step.css, text: step.text };
+	if (!step.instead) return first;
+	await steady(d, first, step.timeout);
+	for (const what of [first, step.instead]) {
+		if (!(await d.call('reachable', [what.css], { again: true }))) continue;
+		const line = `Pressed ${describeControl(what)}${what === first ? '' : `, ${describeControl(first)} not being in reach`}`;
+		console.log(line);
+		noteInReport(line);
+		return what;
+	}
+	throw Error(`Neither ${describeControl(first)} nor ${describeControl(step.instead)} is in reach: something lies over the middle of each`);
+}
+
+/**
  * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
  * time; anything else the press throws fails the step.
@@ -348,7 +370,7 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					const next = steps[i + 1];
 					pressedAt = next?.do === 'tab' && next.to === 'opened' ? await path(d) : undefined;
 					if (next?.do === 'at' && next.passing) await d.call('addresses', ['keep']);
-					await pressSteadily(d, { css: step.css, text: step.text }, step.timeout);
+					await pressSteadily(d, step.instead ? await eitherInReach(d, step) : { css: step.css, text: step.text }, step.timeout);
 					break;
 				}
 				case 'fill': {

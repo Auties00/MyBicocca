@@ -663,6 +663,64 @@ for (const browserName of browsers)
 			assert.deepEqual(site.errors.filter((e) => e.kind === 'setup'), []);
 		});
 
+		test('reachable: the sheet\'s foot button and title in the two recorded layouts of calendar-menu-beside, and neither under one menu over both', async () => {
+			await open('clean');
+			// The layouts as recorded (CSS px of the window): Android 10 Firefox at 200 % text, 320 x 575, the menu over the
+			// title (first wave); the 17.5 iPhone SE with large text, 375 x 538, the menu over the foot's button (the rented Mac).
+			type Box = number[];
+			const lay = (menu: Box, title: Box, button: Box) =>
+				browser.execute(
+					(menu: Box, title: Box, button: Box) => {
+						document.getElementById('sheet')?.remove();
+						document.getElementById('menu')?.remove();
+						const at = (e: HTMLElement, box: Box) => {
+							const [l, t, r, b] = box as [number, number, number, number];
+							e.style.cssText = `position:fixed;margin:0;padding:0;border:0;left:${l}px;top:${t}px;width:${r - l}px;height:${b - t}px`;
+						};
+						const sheet = Object.assign(document.createElement('dialog'), { id: 'sheet' });
+						sheet.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;width:100%;height:100%;background:transparent';
+						const h2 = Object.assign(document.createElement('h2'), { textContent: 'Calendari' });
+						const foot = document.createElement('footer');
+						const go = Object.assign(document.createElement('button'), { textContent: 'Segui un corso di studi' });
+						at(h2, title);
+						at(go, button);
+						foot.append(go);
+						sheet.append(h2, foot);
+						document.body.append(sheet);
+						sheet.show();
+						const list = Object.assign(document.createElement('div'), { id: 'menu' });
+						list.setAttribute('popover', 'manual');
+						at(list, menu);
+						list.style.background = '#fff';
+						document.body.append(list);
+						list.showPopover();
+					},
+					menu,
+					title,
+					button
+				);
+			const button = 'dialog[open] footer button';
+			const title = 'dialog[open] h2';
+			const reach = async () => [await call('reachable', button), await call('reachable', title)];
+			// The middle a press aims at, outside the menu: the free one is pressed where the menu is not.
+			const outside = (css: string) =>
+				browser.execute((css: string) => {
+					const r = document.querySelector(css)!.getBoundingClientRect();
+					const m = document.getElementById('menu')!.getBoundingClientRect();
+					const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+					return x < m.left || x > m.right || y < m.top || y > m.bottom;
+				}, css);
+			await lay([5, 37, 295, 293], [16, 48, 140, 80], [16, 483, 304, 558]);
+			assert.deepEqual(await reach(), [true, false], 'Android at 200 %: the button free, the title under the menu');
+			assert.equal(await outside(button), true);
+			await lay([81, 325, 354, 528], [16, 50, 160, 87], [16, 474, 359, 522]);
+			assert.deepEqual(await reach(), [false, true], 'the iPhone SE: the button under the menu, the title free');
+			assert.equal(await outside(title), true);
+			await lay([5, 30, 370, 530], [16, 50, 160, 87], [16, 474, 359, 522]);
+			assert.deepEqual(await reach(), [false, false], 'one menu over both: neither, and the step fails');
+			await browser.execute(() => (document.getElementById('menu')?.remove(), document.getElementById('sheet')?.remove()));
+		});
+
 		test('target, paint and erase', async () => {
 			await open('controls');
 			assert.equal(await call('target'), null, 'nothing marked yet');

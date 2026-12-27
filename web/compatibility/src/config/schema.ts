@@ -13,7 +13,18 @@ import { RUNNERS, type Runner } from './runners.ts';
  *   tab    carry on in the tab the page opened, or back in the page's own
  */
 export const Step = z.discriminatedUnion('do', [
-	z.object({ do: z.literal('press'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
+	/**
+	 * `instead`: the control pressed where this one is not in reach, its middle under something (a menu open over
+	 * it): the first of the two a finger reaches is pressed, and named in the report; where neither is, the step
+	 * fails, naming both (suite/steps.ts `eitherInReach`).
+	 */
+	z.object({
+		do: z.literal('press'),
+		css: z.string(),
+		text: z.string().optional(),
+		instead: z.object({ css: z.string(), text: z.string().optional() }).optional(),
+		timeout: z.number().optional()
+	}),
 	z.object({ do: z.literal('fill'), css: z.string(), value: z.string(), timeout: z.number().optional() }),
 	z.object({ do: z.literal('see'), css: z.string(), text: z.string().optional(), timeout: z.number().optional() }),
 	/**

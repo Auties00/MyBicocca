@@ -16,7 +16,7 @@ import { begin, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer } from './layers.ts';
-import { arrived, audit, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, audit, eitherInReach, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -590,6 +590,33 @@ describe('uncontrolled', () => {
 			}
 		} as unknown as Device;
 		await assert.rejects(uncontrolled(device, site, 'it has none'), /should run none \(it has none\): v1 install/);
+	});
+});
+
+describe('eitherInReach', () => {
+	// The sheet's foot button, or its title where a menu lies over the button (calendar-menu-beside).
+	const step = { css: 'dialog[open] footer button', text: 'Segui un corso di studi', instead: { css: 'dialog[open] h2', text: 'Calendari' } };
+	const device = (reached: string[]) =>
+		({
+			call: async (fn: string, args: unknown[]) => {
+				if (fn === 'seek') return 'found';
+				if (fn === 'target') return { rect: { x: 16, y: 483, width: 288, height: 75 }, viewport: {} };
+				if (fn === 'reachable') return reached.includes(args[0] as string);
+				throw Error(`no ${fn}`);
+			}
+		}) as unknown as Device;
+	it('presses the foot button where it is free, also with the title free or under the menu (Android at 200 %)', async () => {
+		assert.equal((await eitherInReach(device(['dialog[open] footer button']), step)).css, step.css);
+		assert.equal((await eitherInReach(device(['dialog[open] footer button', 'dialog[open] h2']), step)).css, step.css);
+	});
+	it('presses the title where the menu lies over the button (iPhone SE)', async () => {
+		assert.deepEqual(await eitherInReach(device(['dialog[open] h2']), step), step.instead);
+	});
+	it('fails where neither is in reach, naming both', async () => {
+		await assert.rejects(eitherInReach(device([]), step), /Neither .*Segui un corso di studi.* nor .*Calendari.* is in reach/);
+	});
+	it('is the press itself for a step with nothing to take instead', async () => {
+		assert.deepEqual(await eitherInReach(device([]), { css: '#go' }), { css: '#go', text: undefined });
 	});
 });
 
