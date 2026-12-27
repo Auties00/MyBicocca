@@ -30,6 +30,16 @@ export interface Look extends ReturnType<PageApi['windowShown']> {
 export const mayShift = (target: Target) =>
 	target.kind === 'ios' && target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
 
+/**
+ * Starts Safari afresh where a keyboard opened earlier may have left it with the fault, which lasts until
+ * Safari ends: what is tested next is the app, with every check as strict. Every other target goes on as it is.
+ */
+export async function withoutShift(target: Target, device: Pick<Device, 'reopen'>, site: Pick<Site, 'url'>) {
+	if (!mayShift(target)) return;
+	await device.reopen(site.url('demo', '__ci/blank'));
+	noteInReport('Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves 24 px of its window missing until it ends');
+}
+
 /** Whether exactly Safari's 24 points are missing, with no keyboard open. `zoom` is the page zoom in percent. */
 export function short(look: Look, zoom: number) {
 	return look.keyboard === false && Math.abs(((look.inner - look.shown) * zoom) / 100 - SHIFT) <= NEAR;

@@ -8,7 +8,7 @@ import type { Device } from '../devices/device.ts';
 import { ADRIFT, BARE_TOO } from '../page/options.ts';
 import { begin, type Context } from './context.ts';
 import { audit } from './steps.ts';
-import { mayShift, plainToo, SafariShift, short, type Look } from './safariShift.ts';
+import { mayShift, plainToo, SafariShift, short, withoutShift, type Look } from './safariShift.ts';
 
 /** The study plan and the plain page as the iPhone with 26.0 gave them (rented Mac, 27 Dec 2026). */
 const app: Look = { width: 393, inner: 739, shown: 715, top: null, keyboard: false };
@@ -51,6 +51,17 @@ describe('the fault of Safari on iOS 26.0', () => {
 		const ids = targets.filter(mayShift).map((target) => target.id);
 		assert.ok(ids.length > 0);
 		for (const id of ids) assert.match(id, /^ios-26\.0-phone-\d/);
+	});
+
+	it('is left behind by a fresh Safari on an iPhone with 26.0; no other browser is started again', async () => {
+		const fresh: string[] = [];
+		for (const target of targets) {
+			const opened: string[] = [];
+			await withoutShift(target, { reopen: async (url) => void opened.push(url) }, { url: (build, path) => `${build}/${path}` });
+			if (opened.length) fresh.push(target.id);
+			for (const url of opened) assert.equal(url, 'demo/__ci/blank');
+		}
+		assert.deepEqual(fresh, targets.filter(mayShift).map((target) => target.id));
 	});
 
 	it('is exactly 24 points, half a point either way, with no keyboard', () => {
