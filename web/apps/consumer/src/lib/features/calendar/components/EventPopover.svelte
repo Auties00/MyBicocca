@@ -4,6 +4,7 @@
 	import { isPopoverOpen } from '#lib/ui/popoverOpen.ts';
 	import { tabOut } from '#lib/ui/tabOut.ts';
 	import { systemEdges } from '#lib/ui/windowRoom.ts';
+	import { onTabLeft } from '#lib/ui/tabLeft.ts';
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
 	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
@@ -159,6 +160,12 @@
 		(out.to ?? source).focus();
 		onclose(false);
 	}
+
+	function closeBehindTab(element: HTMLElement) {
+		return onTabLeft(element, () => {
+			if (eventId) onclose(false);
+		});
+	}
 </script>
 
 <svelte:document onkeydown={keydown} />
@@ -175,6 +182,7 @@
 	style:--x={x === undefined ? undefined : `${x}px`}
 	style:--y={y === undefined ? undefined : `${y}px`}
 	{@attach dismiss}
+	{@attach closeBehindTab}
 	{@attach layered ? undefined : overPage}
 >
 	{#if eventId && event}

@@ -20,6 +20,7 @@
 	import { focusBackIfFallen } from './opener.ts';
 	import { tabOut } from './tabOut.ts';
 	import { tapOnlyCloses } from './tapBeside.ts';
+	import { onTabLeft } from './tabLeft.ts';
 	import { closeOnEscape, roomIn, topHolder, type Room } from './topHolder.ts';
 	import { leavesWindow, squeezed, untransformed } from './windowRoom.ts';
 
@@ -248,6 +249,11 @@
 
 	$effect(() => {
 		if (open && surface) return tapOnlyCloses(surface);
+	});
+
+	$effect(() => {
+		const shown = surface;
+		if (open && shown) return onTabLeft(shown, () => shown.hidePopover());
 	});
 
 	const triggerProps: PopoverTriggerProps = $derived({
