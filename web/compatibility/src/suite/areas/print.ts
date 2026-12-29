@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
-import { pdfPages, pdfText, printedWords } from '../pdf.ts';
+import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
 import { settled, shown, until, visit } from '../steps.ts';
 
 /** Chrome before 108 fills a sheet after the other, 32,018 of them, for an empty row with a gap (the app's emptyRowsOnPaper.ts). */
@@ -35,6 +35,8 @@ area(() => {
 			await settled(d);
 			await shown(d, route);
 			const page = await d.call('mainTexts', []);
+			const plain = await d.call('plainTexts', []);
+			const heading = await d.call('mainHeading', []);
 			const pdf = await d.print();
 			const folder = join(c.results, 'print');
 			await mkdir(folder, { recursive: true });
@@ -45,7 +47,7 @@ area(() => {
 			if (!count) throw Error(`The print of ${route} has no page (print/${file})`);
 			if (count > ENDLESS) throw Error(`The print of ${route} does not end: ${count} pages (print/${file})`);
 			const print = pdfText(pdf);
-			const { held, lost } = printedWords(page, print.text);
+			const { held, lost } = printedWords(print.shapes ? plain.map((each) => each.text) : page, print.text);
 			const all = held.length + lost.length;
 			if (!all) throw Error(`${route} shows no text to look for in its print`);
 			// Fonts that do not say what their signs mean leave nothing to compare but that there are as many.
@@ -54,6 +56,18 @@ area(() => {
 				throw Error(
 					`The print of ${route} lacks the page's text: ${unread ? `${print.unknown} signs its fonts do not name` : `${held.length} of ${all} words`}, without ${lost.slice(0, 8).join(', ')} (print/${file})`
 				);
+			// On paper the page's own heading is its only name: Chrome 91's prints had none, and passed.
+			if (!heading) throw Error(`${route} shows no heading to look for in its print`);
+			if (!unread && !print.shapes && !printHolds(heading, print.text)) throw Error(`The print of ${route} lacks the page's heading, "${heading}" (print/${file})`);
+			// Half of the words were there without the last page's: Firefox 115 printed a quiz review without the
+			// end of its last question, and passed.
+			if (!plain.length) throw Error(`${route} shows no text at its end to look for in its print`);
+			const cut = unread ? [] : lostAtTheEnd(plain, print.text);
+			if (cut.length)
+				throw Error(
+					`The print of ${route} ends too soon: ${cut.map((each) => `"${each.text}" stands ${each.page} times on the page and ${each.print} in the print`).join(', ')} (print/${file})`
+				);
+			if (print.shapes) t.diagnostic('Only the text in the font’s own weight was looked for: this Firefox draws headings and names as shapes');
 			t.diagnostic(`${unread ? `${print.unknown} signs its fonts do not name` : `${held.length} of the page's ${all} words`} in the print`);
 			t.diagnostic(`${count} pages, ${Math.round(pdf.length / 1024)} KB: print/${file}`);
 			if (pdf.how) t.diagnostic(pdf.how);

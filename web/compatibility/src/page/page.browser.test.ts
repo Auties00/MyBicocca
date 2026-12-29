@@ -3079,6 +3079,31 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('mainTexts'), [], 'nothing where only the heading is left');
 		});
 
+		test('plainTexts: what any print holds as text, with how far down it stands', async () => {
+			await open('words');
+			const html = `<style>main p { font: 400 16px 'Instrument Sans Variable', sans-serif; margin: 0 }</style><p>Prima <b style="font-weight: 700">forte</b> dopo</p>
+				<p style="font-weight: 600">Titolo</p><p style="font-style: italic">Corsivo</p><p style="font-family: Newsreader Variable">Voto</p><p hidden>Nascosto</p><p>Ultima</p>`;
+			await browser.execute((html) => void (document.querySelector('main')!.innerHTML = html), html);
+			const texts = await call('plainTexts');
+			assert.deepEqual(texts.map(({ text }) => text), ['Prima', 'dopo', 'Ultima']);
+			await browser.execute(() => {
+				const style = document.createElement('style');
+				style.textContent = '@media screen, print { .no { display: none } } @media print { @supports (display: grid) { .cancel { display: none } } }';
+				document.querySelector('main')!.append(style);
+				document.querySelector('main > p:last-of-type')!.innerHTML = 'Ultima<span class="cancel"> Puoi annullarla</span>';
+			});
+			assert.deepEqual((await call('plainTexts')).map(({ text }) => text), ['Prima', 'dopo', 'Ultima'], 'without what the app hides on paper');
+			await browser.execute(() => {
+				document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<h1>Piano  di <b>studi</b></h1>');
+			});
+			assert.equal(await call('mainHeading'), 'Piano di studi');
+			await browser.execute(() => {
+				document.querySelector('main h1')!.setAttribute('style', 'position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden');
+			});
+			assert.equal(await call('mainHeading'), '', 'none where it is for screen readers alone');
+			assert.ok(texts[2].bottom > texts[0].bottom, JSON.stringify(texts));
+		});
+
 		test('contentTexts: what stands below the heading and what is around it, heard or only seen', async () => {
 			await open('words');
 			const html = `<header><a href="#">Tasse</a><h1>Terza rata</h1><p>Contributo</p></header>
