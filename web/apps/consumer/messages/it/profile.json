@@ -98,6 +98,8 @@
 	"profile_course_not_found_title": "Insegnamento non trovato.",
 	"profile_course_not_found_body": "Questo insegnamento non compare nel libretto della carriera attiva.",
 	"profile_simulator_title": "Simulatore della media",
+	"profile_simulator_tab": "Simula",
+	"profile_graded_tab": "Esami in media",
 	"profile_simulator_kind": "Tipo di media",
 	"profile_simulator_arithmetic": "Aritmetica",
 	"profile_simulator_weighted": "Ponderata",
@@ -117,13 +119,11 @@
 	"profile_hyp_grade_label": "Voto",
 	"profile_hyp_grade_placeholder": "18–30",
 	"profile_hyp_laude": "Con lode",
-	"profile_hyp_laude_hint": "Vale 31, come sul grafico.",
 	"profile_hyp_grade_invalid": "Voto non valido: il minimo è 18.",
 	"profile_hyp_grade_too_high": "Voto troppo alto: al massimo 30 e lode (31).",
-	"profile_hyp_cfu_label": "CFU dell’esame",
+	"profile_hyp_cfu_label": "CFU",
 	"profile_hyp_cfu_placeholder": "6",
 	"profile_hyp_cfu_invalid": "I CFU devono essere almeno 1.",
-	"profile_hyp_prompt": "Inserisci un voto per vedere la nuova media.",
 	"profile_hyp_prompt_credits": "Inserisci anche i CFU dell’esame.",
 	"profile_hyp_no_average": "Serve almeno un esame con voto per simulare la media.",
 	"profile_hyp_delta_up": "Sale di {delta}",
@@ -141,16 +141,18 @@
 	"profile_target_unreachable": "Con un solo esame non ci arrivi, nemmeno con 30 e lode.",
 	"profile_target_needs_credits": "Inserisci prima i CFU dell’esame.",
 	"profile_pick_title": "Da sostenere",
+	"profile_pick_label": "Esame",
+	"profile_pick_choose": "Scegli",
 	"profile_pick_clear": "Togli l’esame scelto",
-	"profile_graded_exams": "Esami che fanno media",
-	"profile_graded_exams_summary": [
+	"profile_graded_exams_count": [
 		{
-			"declarations": ["input count", "input credits", "local countPlural = count: plural"],
+			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "1 esame · {credits}",
-				"countPlural=other": "{count} esami · {credits}"
+				"countPlural=one": "1 esame",
+				"countPlural=other": "{count} esami"
 			}
 		}
-	]
+	],
+	"profile_graded_exams": "Esami che fanno media"
 }
