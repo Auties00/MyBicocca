@@ -22,7 +22,6 @@
 	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import { linkFragment } from '#lib/features/calendars/link.ts';
-	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
 	import CourseSelection from '#lib/features/courseSelection/components/CourseSelection.svelte';
 	import ElearningCourses from '#lib/features/courseSelection/components/ElearningCourses.svelte';
 	import { yearGroupTitle } from '#lib/features/courseSelection/labels.ts';
@@ -41,10 +40,8 @@
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { reducedMotion, UprightQuery } from '#lib/ui/media.ts';
-	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
-	import TextField from '#lib/ui/TextField.svelte';
 	import {
 		palettes,
 		theme,
