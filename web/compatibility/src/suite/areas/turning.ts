@@ -21,7 +21,7 @@ import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, 
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
-import { afreshIfStuck } from '../keyboardStuck.ts';
+import { afreshIfStuck, heightComesBack } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
 async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
@@ -543,9 +543,10 @@ area(() => {
 	// it. What Back does upright it may do turned as well, closing the sheet included (the sheet has no
 	// history entry of its own): what happens to the sheet, the digits and the address is noted. It fails
 	// only if Back leaves the app, or if the message goes while the phone still lies on its side. Two pages
-	// of the app come first, so that going back through the history stays in the app. Once it is judged, Safari is
-	// started afresh where it kept the visible part at the keyboard's height with no keyboard up (its own fault,
-	// measured on iOS 15.5 and 27.2): the scenarios after it test the app again.
+	// of the app come first, so that going back through the history stays in the app. Safari may keep the visible part
+	// at the keyboard's height with no keyboard up (its own fault, measured on iOS 15.5 and 27.2): the app must put
+	// that right, or it fails. Once it is judged, Safari is started afresh where the height is still so: the scenarios
+	// after it test the app again.
 	scenario('Back while turned', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
@@ -587,6 +588,7 @@ area(() => {
 		await noMessage(d, 'upright after Back twice');
 		const after = await d.call('fieldKept', [PIN.field], { again: true });
 		t.diagnostic(`Upright after Back twice: ${after ? `the PIN sheet open, the field holding "${after.value}"` : 'the PIN sheet closed'}, at ${upright}`);
+		await heightComesBack(c.target, d, (line) => t.diagnostic(line));
 	});
 
 	// A closed foldable is a phone; unfolded it is a tablet: turned and closed, the message; unfolded while

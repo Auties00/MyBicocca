@@ -1,9 +1,12 @@
 // A fault of Safari's own on iOS, measured on another Mac (29 Dec 2026): after a page is left with its keyboard
 // up and the phone turned, as "Back while turned" does, the visible part of the window stays at the keyboard's
 // height on the pages after it, on a plain page of the suite's too (iOS 15.5 always, 27.2 when the field is hidden
-// in the turn); it lasts until Safari ends. Where that scenario leaves it so, Safari is started afresh at its end,
-// so that the scenarios after it test the app again. The scenario's own verdict stays as it was, the start is
-// said in the report each time, and it is not one of the job's restarts after a crash.
+// in the turn); it lasts until Safari ends, or a keyboard comes and goes. The app puts it right itself (the app's
+// stuckHeight.ts), and "Back while turned" fails where it does not (`heightComesBack`). Where that scenario still
+// leaves it so, Safari is started afresh at its end, so that the scenarios after it test the app again. The
+// scenario's own verdict stays as it was, the start is said in the report each time, and it is not one of the job's
+// restarts after a crash.
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
@@ -30,6 +33,43 @@ async function look(device: Device): Promise<Shown> {
 	await settled(device);
 	const { inner, shown } = await device.call('windowShown', [], { again: true });
 	return { inner, shown, keyboard: await device.keyboard?.shown().catch(() => undefined) };
+}
+
+/** How long the app has to put the height right, and how long it must then stay so. Its own ways take 1.3 to 5.3 s, 11 at most. */
+const COMES_BACK = 25_000;
+const STAYS = 3000;
+
+/**
+ * Fails where Safari on iOS still shows the page at the keyboard's height, with no keyboard up, once the app had its
+ * time to put that right. The height must be whole and stay so: Safari may shorten it only a moment after the turn.
+ * Where it was short meanwhile, the report says so: a pass in which Safari never kept the height proves nothing of the
+ * app's cure. A keyboard that is really up, or a device that cannot say, is said and fails nothing.
+ */
+export async function heightComesBack(target: Target, device: Device, say: (line: string) => void, { within = COMES_BACK, stays = STAYS, every = 250 } = {}): Promise<void> {
+	if (target.kind !== 'ios' || target.browser !== 'safari') return;
+	const started = Date.now();
+	let was: Shown | undefined;
+	let whole: number | undefined;
+	for (;;) {
+		const now = await look(device);
+		const after = Date.now() - started;
+		if (now.inner - now.shown < KEYBOARD) {
+			whole ??= after;
+			if (after - whole >= stays) {
+				say(was ? `Safari kept the keyboard's height with no keyboard up (${said(was)}); ${(whole / 1000).toFixed(1)} s later the app had put it right (${said(now)})` : `Safari did not keep the keyboard's height this time (${said(now)}): the app's cure was not needed`);
+				return;
+			}
+		} else {
+			whole = undefined;
+			if (stuck(now)) was ??= now;
+			if (after > within) {
+				if (stuck(now)) throw Error(`The page stays at the keyboard's height with no keyboard up: ${said(now)}, ${Math.round(after / 1000)} s after the phone was turned back. Safari's own fault, which the app is to put right (its stuckHeight.ts)`);
+				say(`${said(now)} after ${Math.round(after / 1000)} s, ${now.keyboard ? 'a keyboard up' : 'the device not saying whether a keyboard is up'}: whether the app puts the height right was not seen`);
+				return;
+			}
+		}
+		await delay(every);
+	}
 }
 
 /**
