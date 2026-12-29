@@ -103,6 +103,26 @@ export function probeSandboxBlocksParentListeners(iframe: HTMLIFrameElement): bo
 	}
 }
 
+/**
+ * Puts the still empty frame in anew around `fill`, which gives it its first page: a frame's first page
+ * is no entry in the tab's history. In Firefox 115 a page set on a frame that had already loaded empty
+ * is one, and the first Back emptied the frame, leaving a white page, where it should leave the sign-in.
+ * Later pages take the place of the one before in every browser. The frame gets another window and
+ * document here: nothing may have taken hold of its first ones. Only for a frame that has loaded empty
+ * (`#emptyDocument`).
+ */
+export function fillAnew(frame: HTMLIFrameElement, fill: () => void): void {
+	const parent = frame.parentNode;
+	if (!parent) return fill();
+	const next = frame.nextSibling;
+	frame.remove();
+	try {
+		fill();
+	} finally {
+		parent.insertBefore(frame, next);
+	}
+}
+
 function tagOf(node: unknown): string {
 	return isElementNode(node) ? node.tagName.toLowerCase() : '';
 }
@@ -160,6 +180,12 @@ export class DomMirrorController {
 	readonly #onFirstPaint: (() => void) | undefined;
 	readonly #viewer: ViewerHandle;
 	readonly #iframe: HTMLIFrameElement | null;
+	/**
+	 * The frame's document as it was put in, until its first page. Another one before that tells that the
+	 * browser has loaded the empty frame as a page of its own (Firefox 115), after which the next is an
+	 * entry in the history. The others keep the one they put in; none to be seen is no answer.
+	 */
+	#emptyDocument: Document | null = null;
 	#dispatchToViewer: ((type: string, payload: Record<string, unknown>) => void) | null = null;
 
 	// PhantomStream element <-> nid identity index mirrored in lockstep with `createViewer`.
@@ -255,6 +281,7 @@ export class DomMirrorController {
 			'[data-phantomstream-ui="viewer"] > iframe'
 		);
 		if (this.#iframe) {
+			this.#emptyDocument = this.#iframe.contentDocument;
 			this.#iframe.setAttribute('title', 'UniMiB sign-in');
 			// Feature-detect Safari/WebKit where `sandbox="allow-same-origin"` blocks parent-realm
 			// DOM event listeners on `iframe.contentDocument`. On WebKit only, add `allow-scripts`
@@ -294,7 +321,13 @@ export class DomMirrorController {
 			this.#nodeToNid = new WeakMap();
 			this.#lastSnapshot = payload as SnapshotPayloadLike;
 			this.#snapshotLoading = true;
-			this.#dispatchToViewer?.(psType, payload);
+			const show = () => this.#dispatchToViewer?.(psType, payload);
+			/* Never filled, it is empty and hidden still: nobody types in it or reads it. */
+			const before = this.#emptyDocument;
+			const now = before && this.#iframe?.contentDocument;
+			this.#emptyDocument = null;
+			if (this.#iframe && now && now !== before) fillAnew(this.#iframe, show);
+			else show();
 			return;
 		}
 

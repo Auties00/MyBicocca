@@ -1,26 +1,63 @@
 <script lang="ts">
 	import { appLock } from '../../lock/appLock.svelte.ts';
+	import {
+		aloneOnPaper,
+		hidePage,
+		keepBehindLock,
+		neverOpen,
+		onceClosed
+	} from '../../lock/behindLock.svelte.ts';
+	import { outsideMenus } from '#lib/ui/modal.svelte.ts';
+	import { markModal } from '#lib/ui/modalMark.ts';
+	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import LockScreen from './LockScreen.svelte';
 
 	let dialog = $state<HTMLDialogElement>();
 	/** Where focus was when the lock came down, to give it back on unlock. */
 	let returnTo: HTMLElement | null = null;
+	/* Tab goes round inside it, never out to the browser's interface. */
+	let releaseTab: (() => void) | null = null;
+	let releasePage: (() => void) | null = null;
+	let releasePaper: (() => void) | null = null;
+	const letGo = () => {
+		releaseTab?.();
+		releaseTab = null;
+		releasePage?.();
+		releasePage = null;
+		releasePaper?.();
+		releasePaper = null;
+	};
 
 	$effect(() => appLock.watch());
+	$effect(() => letGo);
+	keepBehindLock();
+
+	const guard = neverOpen(() => !!dialog?.open, open);
+
+	function open() {
+		if (!appLock.locked || !dialog?.isConnected || dialog.open) return;
+		returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		show();
+	}
 
 	function show() {
-		dialog?.showModal();
-		dialog?.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+		if (!dialog) return;
+		dialog.showModal();
+		releasePaper ??= aloneOnPaper(dialog);
+		hidePage(false);
+		releaseTab ??= keepTabInside(dialog);
+		releasePage ??= markModal();
+		dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
 	}
 
 	// A modal dialog: the app behind it is inert and hidden until the PIN is right.
 	$effect(() => {
 		if (!dialog) return;
 		if (appLock.locked && !dialog.open) {
-			returnTo = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-			show();
-		} else if (!appLock.locked && dialog.open) {
-			dialog.close();
+			void onceClosed(open);
+		} else if (!appLock.locked) {
+			hidePage(false);
+			if (dialog.open) dialog.close();
 		}
 	});
 
@@ -30,11 +67,17 @@
 	 */
 	function closed() {
 		if (appLock.locked) {
+			guard();
 			show();
 			return;
 		}
-		const target = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
-		if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+		letGo();
+		const had = returnTo?.isConnected ? returnTo : document.querySelector('#main h1');
+		if (dialog && had instanceof HTMLElement) {
+			/* In a menu that closed as the lock came: its button. */
+			const target = had.getClientRects().length > 0 ? had : outsideMenus(had, dialog);
+			target.focus({ preventScroll: true });
+		}
 		returnTo = null;
 	}
 </script>
@@ -71,6 +114,12 @@
 	}
 
 	.gate::backdrop {
-		background: var(--bg);
+		background: var(--bg, Canvas);
+	}
+
+	@media print {
+		:global([data-holds-lock] > :not([data-holds-lock]):not([data-lock])) {
+			display: none !important;
+		}
 	}
 </style>

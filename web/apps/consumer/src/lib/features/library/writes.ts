@@ -1,4 +1,8 @@
-import { AffluencesError } from '@mybicocca/data-api/affluences';
+import {
+	AffluencesError,
+	type AffluencesDeviceAuth,
+	type AffluencesReservationResult
+} from '@mybicocca/data-api/affluences';
 import { LocalDate, LocalTime } from '@mybicocca/data-api/runtime';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
@@ -25,24 +29,74 @@ export interface BookingRequest {
 	duration: number;
 	/** Sent only when the seat asks for one. */
 	note: string | null;
+	/** Sent only when the seat asks for one. */
+	phone: string | null;
 }
 
 /**
- * Books a seat with the linked account, which Affluences confirms at once (no email step). The
- * linked email books it: the token belongs to that address.
+ * A seat booked at once, one the student still has to confirm from Affluences' email, or no answer
+ * that tells: the student is sent to where they can see it (the email, or with a link their
+ * bookings), never told that the seat is theirs, nor that it is not.
+ */
+export type BookingOutcome =
+	| { state: 'booked'; id: number | null }
+	| { state: 'awaiting' | 'unclear'; email: string; linked: boolean };
+
+/**
+ * What Affluences made of a booking. No live answer to a booking without a token has been seen yet,
+ * so without a link only the result that says so in words counts as booked. A flag alone or a code
+ * to enter with does not. With a link the booking's id is enough where there is no such word; one
+ * that isn't known tells nothing, whatever comes with it.
+ */
+export function bookingOutcome(
+	result: AffluencesReservationResult,
+	email: string,
+	linked: boolean
+): BookingOutcome {
+	const writtenTo = result.email?.trim() || email;
+	if (result.userValidation || result.success === 'reservation_confirm_request_send') {
+		return { state: 'awaiting', email: writtenTo, linked };
+	}
+	return result.success === 'reservation_confirmed_send' ||
+		(linked && result.success === null && result.reservationId !== null)
+		? { state: 'booked', id: result.reservationId }
+		: { state: 'unclear', email: writtenTo, linked };
+}
+
+/**
+ * Whether Affluences surely did not book: it answered, and said no. Without an answer, or with one
+ * that broke on the way, the seat may be booked all the same.
+ */
+export function refusedBooking(error: DataError): boolean {
+	return (
+		(error.kind === 'rejected' && error.status !== 408) ||
+		error.kind === 'not_found' ||
+		error.kind === 'auth' ||
+		error.kind === 'forbidden'
+	);
+}
+
+/**
+ * Books a seat. The linked account's booking is confirmed at once, with the linked email: the token
+ * belongs to that address. Without a link the university's email books it, and Affluences writes to
+ * it: the seat is lost unless the student confirms it from there within two hours.
  *
- * @returns The new booking's id, when Affluences gives it.
- * @throws DataFailure When the seat was taken meanwhile, the account isn't linked, or the network fails.
+ * A booking sent whose answer is lost is `unclear`, not a failure: made again, it could be a second one.
+ *
+ * @throws DataFailure When Affluences refuses: the seat was taken meanwhile, the email is not
+ * accepted, a phone number is needed.
  */
 export async function bookSeat(
 	scope: SessionScope,
 	link: LibraryLink,
 	request: BookingRequest
-): Promise<number | null> {
-	const { auth, email } = link;
+): Promise<BookingOutcome> {
+	const { auth } = link;
+	const email = auth ? link.email : scope.account.username;
 	const day = LocalDate.parse(request.day);
-	if (!auth || !email || day === undefined) throw notLinked();
-	const result = await mutate(
+	if (!email || day === undefined) throw notLinked();
+	const linked = auth !== undefined;
+	const sent = mutate(
 		() =>
 			scope.api.affluences.reservations.createReservation(
 				request.seatId,
@@ -56,14 +110,23 @@ export async function bookSeat(
 					note: request.note,
 					userFirstName: null,
 					userLastName: null,
-					userPhone: null,
+					userPhone: request.phone,
 					userDeviceToken: null
 				},
 				{ auth }
 			),
 		{ invalidate: reservationWrites(scope, request.siteId), name: 'library_book' }
 	);
-	return result.reservationId;
+	try {
+		return bookingOutcome(await sent, email, linked);
+	} catch (error) {
+		// Refused with the link's token: the booking was not looked at, and the link may be over.
+		if (auth && toDataError(error).kind === 'auth') {
+			throw await libraryLinks.refused(scope.account, scope.api.affluences, auth, error);
+		}
+		if (refusedBooking(toDataError(error))) throw error;
+		return { state: 'unclear', email, linked };
+	}
 }
 
 const alreadyGone = (error: DataError) =>
@@ -125,6 +188,56 @@ export function writeFailure(fallback: () => string) {
 	};
 }
 
+/** Whether Affluences wants a phone number the seat's listing did not ask for. */
+export function asksPhone(error: unknown): boolean {
+	const failure = toDataError(error);
+	return failure.kind === 'rejected' && failure.code === AffluencesError.PhoneRequired;
+}
+
+/** The sentence for a failed booking. */
+export function bookingFailure(error: unknown, email: string): string {
+	const failure = toDataError(error);
+	if (asksPhone(error)) return m.library_error_phone_required_body();
+	if (failure.kind === 'rejected' && failure.code === AffluencesError.EmailRequirementsDoNotMatch) {
+		return m.library_error_email_not_allowed_body({ email });
+	}
+	return writeFailure(m.library_retry_soon)(error);
+}
+
+/**
+ * What went wrong when asking for the link to `email`'s bookings: Affluences only sends it to an
+ * address with a booking, and one booked a moment ago counts once it is confirmed.
+ */
+export function linkFailure(
+	error: unknown,
+	email: string,
+	justBooked = false
+): { title: string; body: string } {
+	const failure = toDataError(error);
+	const status = 'status' in failure ? failure.status : undefined;
+	if (
+		failure.kind === 'not_found' ||
+		(failure.kind === 'rejected' && failure.code === AffluencesError.NotFound)
+	) {
+		return justBooked
+			? {
+					title: m.library_error_confirm_booking_first_title(),
+					body: m.library_error_confirm_booking_first_body({ email })
+				}
+			: {
+					title: m.library_error_no_reservations_title(),
+					body: m.library_error_no_reservations_body({ email })
+				};
+	}
+	if (status === 429) {
+		return {
+			title: m.library_error_rate_limited_title(),
+			body: m.library_error_rate_limited_body()
+		};
+	}
+	return { title: m.library_send_failed(), body: errorMessage(failure) };
+}
+
 /**
  * Emails `email` a validation link; once it is opened, the email belongs to the signed-in account.
  *
@@ -132,10 +245,15 @@ export function writeFailure(fallback: () => string) {
  * @throws DataFailure When Affluences refuses or can't be reached.
  */
 export async function requestLink(scope: SessionScope, email: string): Promise<string> {
-	const auth = await libraryLinks.deviceAuth(scope.api.affluences);
-	const answer = await mutate(() =>
-		scope.api.affluences.account.requestEmailValidation({ email }, auth)
-	);
+	const { affluences } = scope.api;
+	const ask = async (auth: AffluencesDeviceAuth) =>
+		mutate(() => affluences.account.requestEmailValidation({ email }, auth));
+	const device = await libraryLinks.deviceAuth(affluences);
+	const answer = await ask(device).catch(async (error: unknown) => {
+		// This browser's key doesn't count any more; the student never sees it, so it is renewed, once.
+		if (toDataError(error).kind !== 'auth') throw error;
+		return ask(await libraryLinks.renewDevice(affluences));
+	});
 	if (!answer.requestUuid) {
 		throw new DataFailure({ kind: 'decode', detail: 'Affluences sent no request uuid' });
 	}

@@ -9,6 +9,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { overPage } from '#lib/ui/overPage.ts';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		/** "Pagina 2", or "Riepilogo". */
@@ -46,6 +49,8 @@
 		ondismiss
 	}: Props = $props();
 
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+
 	/* Picking an answer changes the count; only a new page or a problem is worth announcing. */
 	const announcement = $derived(
 		!online ? `${where}. ${m.questionnaires_offline_band()}` : alert ? `${where}. ${status}` : where
@@ -54,7 +59,7 @@
 	let height = $state(0);
 </script>
 
-<div class="bar" bind:offsetHeight={height}>
+<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)} {@attach overPage}>
 	{#if failure}
 		<div class="band failure" role="alert">
 			<IconWarningCircle class="band-icon" aria-hidden="true" />
@@ -65,7 +70,7 @@
 			<IconButton icon={IconX} label={m.ui_close()} size="sm" onclick={ondismiss} />
 		</div>
 	{:else if !online}
-		<div class="band offline" data-offline-notice>
+		<div class="band offline" {@attach () => chrome?.holdOfflineNotice()}>
 			<IconWifiSlash class="band-icon" aria-hidden="true" />
 			<p class="band-text">{m.questionnaires_offline_band()}</p>
 		</div>
@@ -145,7 +150,7 @@
 	@media (width < 600px) {
 		.bar {
 			position: fixed;
-			inset-inline: var(--gutter);
+			inset-inline: calc(var(--gutter) + var(--safe-left)) calc(var(--gutter) + var(--safe-right));
 			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
 		}
 
@@ -153,6 +158,17 @@
 			display: block;
 			block-size: var(--bar-h);
 		}
+	}
+
+	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
+		min-inline-size: 0;
+	}
+
+	.bar:global([data-unpinned]) + .spacer {
+		display: none;
 	}
 
 	.row {
@@ -210,6 +226,7 @@
 	}
 
 	.place {
+		min-inline-size: 0;
 		font: var(--type-ui-strong);
 	}
 

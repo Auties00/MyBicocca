@@ -110,6 +110,15 @@
 		outline-offset: -2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		.name:focus-visible::after {
+			border-radius: var(--r-md);
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
+	}
+
 	.icon {
 		display: grid;
 		place-items: center;
@@ -164,5 +173,31 @@
 	.action {
 		position: relative;
 		z-index: var(--z-raised);
+	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .name {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.name {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* On a zoomed page the name goes under the icon and the button: between them it had three letters' width. */
+	@media (width < 280px) {
+		.text {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.action {
+			grid-column: 3;
+		}
 	}
 </style>

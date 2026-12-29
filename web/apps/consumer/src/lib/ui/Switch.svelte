@@ -32,7 +32,7 @@
 	<span class="switch">
 		<input
 			{...rest}
-			class="input"
+			class="input over-label"
 			type="checkbox"
 			role="switch"
 			aria-describedby={describedby}
@@ -62,6 +62,8 @@
 
 <style>
 	.labelled {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -106,15 +108,24 @@
 	}
 
 	.input {
-		position: absolute;
-		inset: -9px;
-		margin: 0;
-		opacity: 0;
+		--out: 9px;
+		inset: calc(-1 * var(--out));
+		inline-size: calc(100% + 2 * var(--out));
+		block-size: calc(100% + 2 * var(--out));
 		cursor: pointer;
-		z-index: 1;
+	}
+
+	/* In a label (its own, or a row) it covers all of that. */
+	:global(label) .switch {
+		position: static;
+	}
+
+	:global(label) .input {
+		--out: 0px;
 	}
 
 	.input:disabled {
+		pointer-events: auto;
 		cursor: not-allowed;
 	}
 

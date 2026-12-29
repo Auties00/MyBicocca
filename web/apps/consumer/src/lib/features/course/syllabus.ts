@@ -182,7 +182,18 @@ const LIST_TAGS = new Set(['ul', 'ol']);
 const TERMINALS = new Set(['.', '!', '?', ':', ';']);
 const LEADING_BULLET = /^[-–—•·]\s*/;
 const MARKDOWN_HEADER = /^\*\*\s*([^*]+?)\s*(?:\*\*)?$/;
-const SENTENCE_BOUNDARY = /(?<=[.!?])\s+(?=[A-ZÀ-ÖØ-Þ0-9])/;
+// Keep the punctuation on the preceding sentence. A lookbehind here prevents
+// Safari 15 and 16.0 from parsing the entire course module.
+function splitSentences(text: string): string[] {
+	const result: string[] = [];
+	let start = 0;
+	for (const match of text.matchAll(/[.!?]\s+(?=[A-Z\u00c0-\u00d6\u00d8-\u00de0-9])/g)) {
+		result.push(text.slice(start, match.index + 1));
+		start = match.index + match[0].length;
+	}
+	result.push(text.slice(start));
+	return result;
+}
 const HEADING_ENDINGS = new Set(['.', ',', ';']);
 
 const tag = (element: Element) => element.tagName.toLowerCase();
@@ -264,8 +275,7 @@ function splitTopLevelCommas(text: string): string[] {
 }
 
 function topicItems(detail: string): string[] {
-	return detail
-		.split(SENTENCE_BOUNDARY)
+	return splitSentences(detail)
 		.flatMap((sentence) => {
 			const parts = splitTopLevelCommas(sentence);
 			return parts.length >= 3 ? parts : [sentence];
@@ -330,7 +340,7 @@ export function parseProgramme(body: Element): ProgrammePart[] {
 	};
 	const runIn = (rest: Element) => {
 		const pieces = splitOnBreaks(rest).filter((piece) => piece !== '');
-		if (pieces.length === 1) pieces[0].split(SENTENCE_BOUNDARY).forEach(addLine);
+		if (pieces.length === 1) splitSentences(pieces[0]).forEach(addLine);
 		else pieces.forEach(addLine);
 	};
 
@@ -416,7 +426,7 @@ export function parseProgramme(body: Element): ProgrammePart[] {
 					return;
 				}
 				const colon = text.indexOf(':');
-				const sentences = text.split(SENTENCE_BOUNDARY);
+				const sentences = splitSentences(text);
 				if (colon >= 1 && colon <= 60) {
 					start(ordinal + text.slice(0, colon));
 					items.push(...topicItems(text.slice(colon + 1)));

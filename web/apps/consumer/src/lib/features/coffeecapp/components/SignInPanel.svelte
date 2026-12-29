@@ -16,9 +16,13 @@
 
 	interface Props {
 		scope: SessionScope;
+		/** Why a linked account is asked to sign in again. */
+		reason?: string;
+		/** Signed in: the account is read next. */
+		onlinked?: () => void;
 	}
 
-	let { scope }: Props = $props();
+	let { scope, reason, onlinked }: Props = $props();
 
 	let phone = $state('');
 	let region = $state(ITALY.iso);
@@ -37,7 +41,10 @@
 		failure = '';
 		try {
 			await signInCoffeecApp(scope, e164, password);
+			// The form stands until the account is read: its emptied field is no mistake.
+			attempted = false;
 			password = '';
+			onlinked?.();
 		} catch (error) {
 			const kind = toDataError(error).kind;
 			failure =
@@ -57,6 +64,7 @@
 			<h2 id="coffeecapp-sign-in-title">{m.coffeecapp_sign_in_title()}</h2>
 			<p>{m.coffeecapp_sign_in_body()}</p>
 		</div>
+		{#if reason}<Banner tone="warning" role="status" message={reason} />{/if}
 		{#if failure}<Banner tone="danger" role="alert" message={failure} />{/if}
 		<form onsubmit={signIn} novalidate>
 			<PhoneField

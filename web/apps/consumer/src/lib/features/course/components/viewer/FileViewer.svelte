@@ -26,6 +26,7 @@
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { filterStrip } from '#lib/ui/stickyStrip.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { displayName, findModule, moduleFiles, moduleTarget } from '../../content.ts';
@@ -159,17 +160,65 @@
 		entry !== undefined && extracted?.path === entry.path && 'failed' in extracted
 	);
 
+	const missing = $derived(
+		located.status === 'missing' ||
+			archive === 'unreadable' ||
+			(!!request?.entry && Array.isArray(archive) && entry === undefined)
+	);
+	const listing = $derived(Array.isArray(archive) && entry === undefined);
+
+	/**
+	 * What scrolls nothing itself: a message, a sound, a file without a preview. In a window too low
+	 * for it the whole viewer scrolls, its bar too, or the button at its end could not be reached.
+	 */
+	const plain = $derived(
+		missing ||
+			located.status === 'failed' ||
+			bytes.status === 'error' ||
+			shown === undefined ||
+			(!listing && ['audio', 'office', 'unknown'].includes(shown.kind.type))
+	);
+	/** What needs a height to scroll in, or to fit: the rest is as long as the file. */
+	const framed = $derived(
+		!plain && !listing && ['pdf', 'html', 'video'].includes(shown?.kind.type ?? '')
+	);
+
+	/*
+	 * What the bar's tools are for: the file shown, or the one still coming, as its name tells. Theirs
+	 * is the room beside the title from the start: come later, they wrap it in large text and push the
+	 * page down. It stays theirs under a failure too, or its message would move the page as it comes.
+	 */
+	const tooled = $derived.by(() => {
+		if (shown) return { ...shown, coming: false };
+		if (request === null) return undefined;
+		const own = file?.name ?? (request.by === 'module' ? request.name : request.file.name);
+		const name = request.entry?.split('/').at(-1) ?? own;
+		const type = request.entry ? classifyFile(name, null) : (kind ?? classifyFile(name, null));
+		const mime = file && !request.entry ? fileMime(file, type) : mimeFor(type, name);
+		return { name, kind: type, mime, coming: true };
+	});
+
+	/*
+	 * An archive's entry goes by its own name before the archive is read: come with it, the name and
+	 * what the entry is push the page down. An entry that is not in there leaves the archive's.
+	 */
+	const naming = $derived.by(() => {
+		if (request === null || !request.entry || missing || (kind && kind.type !== 'zip')) return;
+		const name = request.entry.split('/').at(-1) ?? request.entry;
+		const of = file?.name ?? (request.by === 'module' ? request.name : request.file.name);
+		return { name, kind: classifyFile(name, null), size: entry?.size, of };
+	});
 	const title = $derived(
-		entry?.name ??
+		naming?.name ??
 			(located.status === 'found' ? located.title : request?.by === 'module' ? request.name : '')
 	);
 	const subtitle = $derived.by(() => {
-		const name = entry?.name ?? file?.name;
-		const shownKind = entry ? classifyFile(entry.name, null) : kind;
-		const size = entry?.size ?? file?.size ?? bytes.data?.length;
+		const name = naming?.name ?? file?.name;
+		const shownKind = naming?.kind ?? kind;
+		const size = naming ? naming.size : (file?.size ?? bytes.data?.length);
 		if (name === undefined || shownKind === undefined) return undefined;
 		const parts = [kindLabel(shownKind, name), size ? formatBytes(size) : null];
-		if (entry && file) parts.push(m.course_viewer_in_archive({ name: file.name }));
+		if (naming) parts.push(m.course_viewer_in_archive({ name: naming.of }));
 		return parts.filter((part) => part).join(' · ');
 	});
 
@@ -233,7 +282,14 @@
 		);
 	}
 
-	const shareable = $derived(shown !== undefined && canShareFile(shown.name, shown.mime));
+	function openTab() {
+		if (shown === undefined) return;
+		if (shown.kind.type === 'pdf') openPdfInTab(shown.bytes, shown.name);
+		else
+			openInTab(shown.bytes, shown.kind.type === 'text' ? 'text/plain;charset=utf-8' : shown.mime);
+	}
+
+	const shareable = $derived(tooled !== undefined && canShareFile(tooled.name, tooled.mime));
 
 	async function share() {
 		if (shown === undefined) return;
@@ -285,16 +341,17 @@
 <svelte:window onkeydown={keydown} />
 <Immersive />
 
-<div class="viewer" data-course={course.slot}>
-	<header class="bar">
+<!-- The bar counts for the room the shell's bars must leave (barRoom.ts), and lets go with them. -->
+<div class={['viewer', { plain }]} data-course={course.slot}>
+	<header class="bar" {@attach filterStrip}>
 		<IconButton icon={IconX} label={m.course_viewer_close()} onclick={close} shortcut={['esc']} />
 		<div class="titles">
 			<h1 class="title">{title}</h1>
 			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
 		</div>
-		{#if shown}
-			<div class="tools">
-				{#if shown.kind.type === 'text'}
+		{#if tooled}
+			<div class={['tools', { coming: tooled.coming }]}>
+				{#if tooled.kind.type === 'text'}
 					<IconButton
 						icon={IconMagnifyingGlassMinus}
 						label={m.course_viewer_smaller()}
@@ -313,14 +370,14 @@
 						pressed={wrap}
 						onclick={toggleWrap}
 					/>
-				{:else if shown.kind.type === 'image'}
+				{:else if tooled.kind.type === 'image'}
 					<IconButton
 						icon={actual ? IconArrowsIn : IconArrowsOut}
 						label={actual ? m.course_image_fit() : m.course_image_actual()}
 						pressed={actual}
 						onclick={() => (actual = !actual)}
 					/>
-				{:else if shown.kind.type === 'pdf'}
+				{:else if tooled.kind.type === 'pdf'}
 					<IconButton
 						icon={IconMagnifyingGlassMinus}
 						label={m.course_pdf_zoom_out()}
@@ -334,7 +391,7 @@
 						onclick={() => (zoom = Math.min(ZOOMS.length - 1, zoom + 1))}
 					/>
 				{/if}
-				{#if shown.kind.type === 'html' || shown.kind.type === 'pdf'}
+				{#if tooled.kind.type === 'html' || tooled.kind.type === 'pdf'}
 					{@const current = themes[theme]}
 					<IconButton
 						icon={current.icon}
@@ -349,25 +406,18 @@
 						onclick={() => void share()}
 					/>
 				{/if}
-				{#if opensInTab(shown.kind, shown.mime)}
-					{@const target = shown}
+				{#if opensInTab(tooled.kind, tooled.mime)}
 					<IconButton
 						icon={IconArrowSquareOut}
 						label={m.course_viewer_new_tab()}
-						onclick={() =>
-							target.kind.type === 'pdf'
-								? openPdfInTab(target.bytes, target.name)
-								: openInTab(
-										target.bytes,
-										target.kind.type === 'text' ? 'text/plain;charset=utf-8' : target.mime
-									)}
+						onclick={openTab}
 					/>
 				{/if}
 				<span class="download">
 					<Button
 						variant="solid"
 						icon={IconDownloadSimple}
-						label={m.course_download_named({ name: shown.name })}
+						label={m.course_download_named({ name: tooled.name })}
 						onclick={() => shown && saveFile(shown.bytes, shown.name, shown.mime)}
 					>
 						<span class="download-label">{m.course_download()}</span>
@@ -377,8 +427,11 @@
 		{/if}
 	</header>
 
-	<div class="stage" aria-busy={shown === undefined && !bytes.error}>
-		{#if located.status === 'missing' || archive === 'unreadable' || (request?.entry && Array.isArray(archive) && entry === undefined)}
+	<div
+		class={['stage', { framed, tooled: tooled?.coming === false }]}
+		aria-busy={shown === undefined && !bytes.error}
+	>
+		{#if missing}
 			<div class="center">
 				<EmptyState
 					icon={IconFileDashed}
@@ -468,9 +521,23 @@
 <style>
 	.viewer {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto minmax(0, 1fr);
 		block-size: 100dvh;
 		background: var(--bg);
+	}
+
+	/*
+	 * The page scrolls: always for what has no scrolling of its own, and for every file in a window so
+	 * low that the bars let go. The bar then goes up with the page, and the file is as long as it is.
+	 */
+	.viewer.plain,
+	:global(html[data-bars-unpinned]) .viewer {
+		--view-height: auto;
+		--view-chain: auto;
+		grid-template-rows: auto 1fr;
+		block-size: auto;
+		min-block-size: 100dvh;
 	}
 
 	.bar {
@@ -478,7 +545,9 @@
 		align-items: center;
 		gap: 8px;
 		min-block-size: calc(var(--topbar-h) + var(--safe-top));
-		padding: var(--safe-top) 12px 0 8px;
+		/* The shell keeps the page clear of a turned phone's housing: the bar goes on to the edges. */
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(8px + var(--safe-left));
 		background: var(--surface);
 		box-shadow: 0 1px 0 var(--hairline);
 	}
@@ -511,6 +580,11 @@
 		gap: 2px;
 	}
 
+	/* Only their room: nothing to do with a file that is not there yet. */
+	.coming {
+		visibility: hidden;
+	}
+
 	.download {
 		margin-inline-start: 6px;
 	}
@@ -521,13 +595,51 @@
 		overflow: hidden;
 	}
 
+	.plain .stage,
+	:global(html[data-bars-unpinned]) .stage {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		min-block-size: auto;
+		overflow: visible;
+	}
+
+	:global(html[data-bars-unpinned]) .stage {
+		--view-image: calc(100dvh - 2 * var(--sp-4));
+	}
+
+	/*
+	 * What scrolls inside takes the window but a strip to scroll the page from, as the map does; never
+	 * more than a finger needs, or in text three times as large a window 107 px high left 27 px.
+	 */
+	:global(html[data-bars-unpinned]) .stage.framed {
+		--view-height: 100%;
+		grid-template-rows: minmax(0, 1fr);
+		block-size: calc(100dvh - min(var(--control-h), 44px));
+	}
+
 	.center {
 		display: grid;
 		place-content: center;
 		justify-items: center;
 		gap: 14px;
-		block-size: 100%;
+		block-size: var(--view-height, 100%);
 		padding: var(--sp-6);
+	}
+
+	/* A long word breaks rather than make the page wider than its window. */
+	.center > :global(*) {
+		min-inline-size: 0;
+		max-inline-size: 100%;
+		overflow-wrap: anywhere;
+	}
+
+	/* In a window this low a failure begins at the top, so that it says what it is without scrolling. */
+	:global(html[data-bars-unpinned]) .center:not([role]) {
+		padding-block: 0 var(--safe-bottom);
+	}
+
+	:global(html[data-bars-unpinned]) .center:not([role]) > :global(*) {
+		padding-block: var(--sp-2);
 	}
 
 	.loading {
@@ -561,5 +673,59 @@
 		.download-label {
 			display: none;
 		}
+
+		/* In the middle as before; where that is too low, its end scrolls clear of the tools. */
+		:global(html:not([data-bars-unpinned])) .plain .stage.tooled {
+			grid-template-rows: minmax(0, 1fr) auto minmax(
+					calc(var(--control-h) + 36px + var(--safe-bottom)),
+					1fr
+				);
+		}
+
+		:global(html:not([data-bars-unpinned])) .plain .stage.tooled > :global(*) {
+			grid-row: 2;
+		}
+
+		/* The bars let go: the tools too, under the title, on as many lines as they need. */
+		:global(html[data-bars-unpinned]) .bar {
+			flex-wrap: wrap;
+		}
+
+		:global(html[data-bars-unpinned]) .tools {
+			position: static;
+			flex-flow: row wrap;
+			flex-basis: 100%;
+			padding: 0 0 6px;
+			border-radius: 0;
+			background: none;
+			box-shadow: none;
+		}
+	}
+
+	/* The names wrap, and the tools keep to the screen. */
+	:global(html[data-large-text]) .title,
+	:global(html[data-large-text]) .subtitle {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	/* Beside the tools the title keeps some words to a line, or the tools go under it. */
+	:global(html[data-large-text]) .bar {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .titles {
+		flex-basis: min(8rem, 100% - var(--control-h) - 8px);
+	}
+
+	:global(html[data-large-text]) .tools {
+		gap: 0;
+		margin-inline-start: auto;
+		max-inline-size: calc(100vw - 24px);
+	}
+
+	:global(html[data-large-text]) .tools > :global(*) {
+		flex-shrink: 1;
+		min-inline-size: 44px;
 	}
 </style>

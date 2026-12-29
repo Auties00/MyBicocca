@@ -1,3 +1,4 @@
+import { ciSeedRecord } from '#lib/demo/ciFixture.ts';
 import { days } from '#lib/demo/dates.ts';
 import { DemoCourses, DemoElearning } from '#lib/demo/persona.ts';
 import { DEMO_LECTURE_SECONDS, demoEntryId } from '#lib/demo/fixtures/kaltura/playback.course.ts';
@@ -27,5 +28,9 @@ export function demoProgress(): ProgressMap {
 			};
 		})
 	);
-	return Object.fromEntries(entries.map((entry) => [entry.cmId, entry]));
+	// As the compatibility suite's account asks, when its test site set one (ciFixture.ts).
+	return ciSeedRecord(
+		Object.fromEntries(entries.map((entry) => [entry.cmId, entry])),
+		(entry) => entry.cmId
+	);
 }

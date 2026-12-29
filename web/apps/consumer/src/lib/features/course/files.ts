@@ -11,7 +11,7 @@ export type FileKind =
 	| { type: 'text' }
 	| { type: 'unknown' };
 
-/** The kinds a viewing preference is kept for, as Settings › Files lists them. */
+/** The kinds a viewing preference is kept for, as Settings › Opening files lists them. */
 export type ViewableKind = 'pdf' | 'image' | 'video' | 'audio' | 'html' | 'text' | 'zip';
 
 const TEXT_EXTENSIONS = new Set(

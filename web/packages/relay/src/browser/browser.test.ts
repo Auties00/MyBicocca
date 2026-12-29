@@ -994,6 +994,140 @@ describe('MoodleRemoteSession standby pre-navigation & exclusive claim', () => {
 	});
 });
 
+describe('MoodleRemoteSession completing a sign-in', () => {
+	const LAUNCH = 'https://elearning.unimib.it/admin/tool/mobile/launch.php';
+
+	/** A session with its client, over a browser that says what it is told. */
+	async function signingIn() {
+		const [cdpClient, cdpServer] = createMockSocketPair();
+		const [peer, client] = createMockSocketPair();
+		const commands: Array<{ method: string; params: Record<string, unknown> }> = [];
+		cdpServer.addEventListener('message', (ev) => {
+			const {
+				id,
+				method,
+				params = {}
+			} = JSON.parse(String(ev.data)) as {
+				id: number;
+				method: string;
+				params?: Record<string, unknown>;
+			};
+			commands.push({ method, params });
+			const results: Record<string, Record<string, unknown>> = {
+				'Target.createBrowserContext': { browserContextId: 'ctx-1' },
+				'Target.createTarget': { targetId: 'tgt-1' },
+				'Target.attachToTarget': { sessionId: 'sid-1' },
+				'Page.getFrameTree': { frameTree: { frame: { id: 'f-1' } } },
+				'Page.getNavigationHistory': { currentIndex: 0, entries: [] },
+				'Runtime.evaluate': {
+					result: { value: JSON.stringify({ href: 'https://idp.example/form', callbackHref: '' }) }
+				},
+				'Network.getCookies': {
+					cookies: [
+						{ name: 'MoodleSession', domain: 'elearning.unimib.it', path: '/' },
+						{ name: 'university', domain: '.unimib.it', path: '/' }
+					]
+				}
+			};
+			cdpServer.send(JSON.stringify({ id, result: results[method] ?? {} }));
+		});
+		const told: Array<Record<string, unknown>> = [];
+		peer.addEventListener('message', (ev) => {
+			if (typeof ev.data === 'string') told.push(JSON.parse(ev.data) as Record<string, unknown>);
+		});
+		const mux = new CdpMux(cdpClient);
+		const session = new MoodleRemoteSession({
+			cdp: mux,
+			client,
+			viewport: { width: 420, height: 740, dpr: 2 },
+			mode: 'unimib',
+			onClosed: () => {}
+		});
+		await session.start();
+		const emit = (method: string, params: Record<string, unknown>) =>
+			cdpServer.send(JSON.stringify({ method, params, sessionId: 'sid-1' }));
+		const launches = () =>
+			commands
+				.filter(
+					({ method, params }) =>
+						method === 'Page.navigate' && String(params.url).startsWith(LAUNCH)
+				)
+				.map(({ params }) => new URL(String(params.url)).searchParams.get('passport') ?? '');
+		/** Moodle's answer to the last launch, with these tokens. */
+		const answer = async (tokens: string, passport = launches().at(-1)!) => {
+			const signature = md5Hex(`https://elearning.unimib.it${passport}`);
+			emit('Fetch.requestPaused', {
+				requestId: 'r',
+				responseHeaders: [
+					{ name: 'Location', value: `mybicocca://token=${btoa(`${signature}:::${tokens}`)}` }
+				]
+			});
+			await new Promise((done) => setTimeout(done, 25));
+		};
+		const outcome = () => told.filter(({ type }) => type === 'auth_success' || type === 'error');
+		return { session, commands, told, emit, launches, answer, outcome, mux };
+	}
+
+	it('hands over both tokens at once, and launches once', async () => {
+		const { answer, launches, outcome, session, mux } = await signingIn();
+		await answer('key:::private');
+		expect(outcome()).toEqual([{ type: 'auth_success', wsToken: 'key', privateToken: 'private' }]);
+		expect(launches()).toHaveLength(1);
+		expect(session.closed).toBe(true);
+		mux.close();
+	});
+
+	it('launches once more without the private token, signed out of Moodle alone, and shows none of it', async () => {
+		const { answer, launches, outcome, commands, told, emit, mux } = await signingIn();
+		await answer('key');
+		expect(outcome()).toEqual([]);
+		expect(launches()).toHaveLength(2);
+		expect(launches()[1]).not.toBe(launches()[0]);
+		expect(commands.filter(({ method }) => method === 'Network.deleteCookies')).toEqual([
+			{
+				method: 'Network.deleteCookies',
+				params: { name: 'MoodleSession', domain: 'elearning.unimib.it', path: '/' }
+			}
+		]);
+		const shown = told.length;
+		emit('Page.frameNavigated', { frame: { id: 'f-1', url: 'https://idp.example/continue' } });
+		await new Promise((done) => setTimeout(done, 25));
+		expect(told).toHaveLength(shown);
+		await answer('key2:::private2');
+		expect(outcome()).toEqual([
+			{ type: 'auth_success', wsToken: 'key2', privateToken: 'private2' }
+		]);
+		mux.close();
+	});
+
+	it('fails when the second launch brings none either, and takes no first answer for it', async () => {
+		const { answer, launches, outcome, session, mux } = await signingIn();
+		await answer('key');
+		// Told of the first once more, in another way: the same answer counts once.
+		await answer('key', launches()[0]);
+		expect(outcome()).toEqual([]);
+		await answer('key');
+		expect(outcome()).toMatchObject([{ type: 'error', code: 'no_private_token' }]);
+		expect(launches()).toHaveLength(2);
+		expect(session.closed).toBe(true);
+		mux.close();
+	});
+
+	it('fails when a page of the second launch waits for the student, who sees none of it', async () => {
+		const { answer, launches, outcome, told, emit, mux } = await signingIn();
+		await answer('key');
+		const shown = told.length;
+		emit('Page.frameNavigated', { frame: { id: 'f-1', url: 'https://idp.example/form' } });
+		emit('Page.loadEventFired', {});
+		await new Promise((done) => setTimeout(done, 1_000));
+		expect(told).toHaveLength(shown);
+		await new Promise((done) => setTimeout(done, 2_500));
+		expect(outcome()).toMatchObject([{ type: 'error', code: 'no_private_token' }]);
+		expect(launches()).toHaveLength(2);
+		mux.close();
+	}, 10_000);
+});
+
 describe('MoodlePoolCoordinator pre-warming & Turnstile single-RTT flow', () => {
 	it('wakes the predicted container on /prewarm, /session, and turnstile_required responses', async () => {
 		const woken: string[] = [];

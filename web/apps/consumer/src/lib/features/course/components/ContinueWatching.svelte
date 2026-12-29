@@ -87,6 +87,7 @@
 	.watch {
 		display: grid;
 		grid-template-areas: 'thumb' 'text' 'actions';
+		grid-template-columns: minmax(0, 1fr);
 		gap: 12px;
 		padding: 12px;
 		border-radius: var(--r-lg);
@@ -135,6 +136,8 @@
 		grid-area: text;
 		align-self: end;
 		display: grid;
+		/* No wider than the card, or a long name runs out of it. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		padding-inline: 6px;
 	}
@@ -146,14 +149,11 @@
 		text-transform: uppercase;
 	}
 
+	/* Whole, on as many lines as it takes, as the section under it: most tabs name them nowhere else. */
 	.title {
-		display: -webkit-box;
-		overflow: hidden;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
+		overflow-wrap: break-word;
 	}
 
 	.title-lines {
@@ -165,11 +165,9 @@
 	}
 
 	.section {
-		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
-		white-space: nowrap;
-		text-overflow: ellipsis;
+		overflow-wrap: break-word;
 	}
 
 	.actions {
@@ -212,6 +210,39 @@
 		.actions > :global(:first-child) {
 			flex: none;
 			inline-size: auto;
+		}
+	}
+
+	/* The frame goes over the text once the text beside it holds few words. */
+	:global(html[data-large-text]) .time {
+		font-size: min(0.75rem, 14px);
+		white-space: nowrap;
+	}
+
+	/* Side by side while the button's word fits whole, otherwise one under the other. */
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .actions > :global(:first-child) {
+		flex: 1 1 auto;
+	}
+
+	@container (width < 18rem) {
+		:global(html[data-large-text]) .watch {
+			grid-template-areas: 'thumb' 'text' 'actions';
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	/* On a zoomed page too. */
+	@media (width < 280px) {
+		.actions {
+			flex-wrap: wrap;
+		}
+
+		.actions > :global(:first-child) {
+			flex: 1 1 auto;
 		}
 	}
 </style>

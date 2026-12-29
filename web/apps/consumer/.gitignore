@@ -2,6 +2,7 @@
 /.svelte-kit
 /build
 /build-demo
+/build-demo-ci
 .wrangler
 
 # Env

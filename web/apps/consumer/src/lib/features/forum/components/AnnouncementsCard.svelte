@@ -103,7 +103,7 @@
 						{/if}
 						<PostTime at={lastActivity(announcement)} />
 					</span>
-					{#if preview}<span class="preview">{preview}</span>{/if}
+					{#if preview}<span class="preview" lang="">{preview}</span>{/if}
 					<span class="by">
 						{announcement.userFullName}
 						{#if hasAttachments(announcement)}
@@ -121,6 +121,7 @@
 	/* Rows of the group, drawn as ListRow draws its own. */
 	li {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		overflow: clip;
 		background: var(--surface);
 		box-shadow: var(--inner-light);
@@ -265,6 +266,10 @@
 		block-size: 16px;
 	}
 
+	:global(html[data-large-text]) .all {
+		white-space: normal;
+	}
+
 	@media (hover: hover) {
 		.all:hover {
 			background: var(--state-hover);
@@ -274,6 +279,31 @@
 	@media (prefers-reduced-motion: reduce) {
 		.item {
 			transition: none;
+		}
+	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .subject {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.subject {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	@media (width < 280px) {
+		.item {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.when {
+			order: -1;
 		}
 	}
 </style>

@@ -114,7 +114,14 @@
 					onbackground();
 				});
 				basemap = created;
-			} catch {
+			} catch (error) {
+				/*
+				 * A browser without WebGL 2 (MapLibre's GPUInitializationError) is the device's: the map says
+				 * it can't be drawn here. Anything else that stops it starting is the app's, said with its
+				 * message, as an error.
+				 */
+				if (!(error instanceof Error && error.name === 'GPUInitializationError'))
+					console.error('The map did not start:', error);
 				onfail('device');
 			}
 		})();

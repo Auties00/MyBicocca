@@ -200,4 +200,38 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
+
+	/* The figure stops where a phone's tile holds it; the unit and the caption take lines of their own. */
+	:global(html[data-large-text]) .md .value {
+		font-size: min(1.75rem, 40px);
+	}
+
+	:global(html[data-large-text]) .xl .value {
+		font-size: min(clamp(3rem, 2.2rem + 3vw, 4rem), 90px);
+	}
+
+	:global(html[data-large-text]) .tile .figure {
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .line {
+		block-size: auto;
+		min-block-size: 20px;
+	}
+
+	:global(html[data-large-text]) .line .caption {
+		white-space: normal;
+	}
+
+	/* Nor is a caption cut on a phone less than 390 px wide. */
+	@media (width < 390px) {
+		.line {
+			block-size: auto;
+			min-block-size: 20px;
+		}
+
+		.line .caption {
+			white-space: normal;
+		}
+	}
 </style>

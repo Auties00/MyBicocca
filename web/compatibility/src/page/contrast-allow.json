@@ -1,0 +1,4 @@
+{
+	"$comment": "Low contrast the design chose. An axe finding is listed instead of failed only when its rule, the theme shown and the element all match an entry exactly: the element itself must match the selector (element.matches). Add an entry only with the reason a person judged it acceptable.",
+	"entries": []
+}

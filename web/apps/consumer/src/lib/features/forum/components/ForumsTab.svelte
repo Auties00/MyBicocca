@@ -53,25 +53,27 @@
 		retrying={forums.refreshing}
 	/>
 {:else if forums.data === undefined}
-	<!-- Two grouped lists, as the announcements and the other forums will be. -->
-	<div class="layout split" aria-busy="true" aria-label={m.forum_list_loading()}>
+	<!-- Two grouped lists, as the announcements and the other forums will be. The bars take their room before
+	     they are seen: enlarged text makes them taller than the rows. -->
+	<div
+		class={['layout', 'split', { early: !gate.visible }]}
+		role="status"
+		aria-busy="true"
+		aria-label={m.forum_list_loading()}
+	>
 		{#each [3, 2] as rows, group (group)}
 			<div class="group-skeleton">
 				<div class="head-skeleton">
-					{#if gate.visible}
-						<Skeleton variant="text" width="40%" height="1.2em" />
-						<Skeleton variant="text" width="25%" height="0.8em" />
-					{/if}
+					<Skeleton variant="text" width="40%" height="1.2em" />
+					<Skeleton variant="text" width="25%" height="0.8em" />
 				</div>
 				{#each { length: rows }, index (index)}
 					<div class="row-skeleton">
-						{#if gate.visible}
-							<Skeleton width="40px" height="40px" radius="var(--r-sm)" />
-							<span class="lines">
-								<Skeleton variant="text" width="{70 - index * 12}%" />
-								<Skeleton variant="text" width="45%" height="0.8em" />
-							</span>
-						{/if}
+						<Skeleton width="40px" height="40px" radius="var(--r-sm)" />
+						<span class="lines">
+							<Skeleton variant="text" width="{70 - index * 12}%" />
+							<Skeleton variant="text" width="45%" height="0.8em" />
+						</span>
 					</div>
 				{/each}
 			</div>
@@ -113,11 +115,15 @@
 		align-items: start;
 	}
 
-	@container page (width >= 820px) {
+	@container panel (width >= 820px) {
 		.split {
 			grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
 			gap: var(--sp-7);
 		}
+	}
+
+	.early :is(.head-skeleton, .row-skeleton) > :global(*) {
+		visibility: hidden;
 	}
 
 	.group-skeleton {

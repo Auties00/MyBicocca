@@ -195,4 +195,16 @@
 			border-radius: 0 0 calc(var(--r-lg) * 1.5) calc(var(--r-lg) * 1.5);
 		}
 	}
+
+	/* One fact under the other where they no longer share the line. */
+	:global(html[data-large-text]) .footer {
+		flex-wrap: wrap;
+	}
+
+	/* The same on a phone less than 390 px wide, before a fact is cut short. */
+	@media (width < 390px) {
+		.footer {
+			flex-wrap: wrap;
+		}
+	}
 </style>

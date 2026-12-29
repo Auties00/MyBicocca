@@ -155,6 +155,26 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
+	@supports not selector(:has(*)) {
+		.name:focus-visible::after {
+			z-index: 1;
+			border-radius: var(--r-2xs);
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+
+		.file:first-child .name::after {
+			border-start-start-radius: var(--r-lg);
+			border-start-end-radius: var(--r-lg);
+		}
+
+		.file:last-child .name::after {
+			border-end-start-radius: var(--r-lg);
+			border-end-end-radius: var(--r-lg);
+		}
+	}
+
 	.meta {
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -168,5 +188,29 @@
 	.more {
 		position: relative;
 		z-index: 1;
+	}
+
+	/* A file is told by the end of its name: in enlarged text and on a phone less than 390 px wide it is whole. */
+	:global(html[data-large-text]) .name {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+
+	@media (width < 390px) {
+		.name {
+			white-space: normal;
+			overflow-wrap: anywhere;
+		}
+	}
+
+	/* On a zoomed page the name goes under the icon and the button: between them it had three letters' width. */
+	@media (width < 280px) {
+		.text {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.more {
+			grid-column: 3;
+		}
 	}
 </style>

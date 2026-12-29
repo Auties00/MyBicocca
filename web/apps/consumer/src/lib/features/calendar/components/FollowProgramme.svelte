@@ -157,7 +157,7 @@
 			toast.success(m.calendars_programme_created());
 			manager.creating = false;
 		} catch {
-			toast.error(m.calendars_failed());
+			toast.error(m.calendars_failed(), { afterLock: 'same-account' });
 		} finally {
 			saving = false;
 		}
@@ -360,5 +360,12 @@
 		display: grid;
 		gap: 14px;
 		padding: 8px 4px;
+	}
+
+	/* In a zoomed page the search has 30 px beside the menu. */
+	@media (width < 320px) {
+		.filters {
+			grid-template-columns: minmax(0, 1fr);
+		}
 	}
 </style>

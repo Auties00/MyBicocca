@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Fixed and scrolled</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	/* A dialog in a low window: it scrolls as a whole, its title above the window once its field shows. */
+	#sheet { position: fixed; top: 0; left: 0; width: 320px; height: 160px; overflow: auto; margin: 0; padding: 0; }
+	#sheet h2 { height: 40px; margin: 0; }
+	#sheet .gap { height: 400px; }
+	/* A bar parked above the window, scrolling inside itself: nothing in it can be scrolled to. */
+	#parked { position: fixed; top: -200px; left: 400px; width: 200px; height: 100px; overflow: auto; }
+	#parked .gap { height: 400px; }
+</style>
+</head>
+<body>
+<div id="sheet"><h2 id="sheet-title">Confirm the PIN</h2><div class="gap"></div><input id="pin" aria-label="PIN"></div>
+<div id="parked"><h2 id="parked-title">Parked</h2><div class="gap"></div></div>
+<script>document.getElementById('sheet').scrollTop = 200;</script>
+</body>
+</html>

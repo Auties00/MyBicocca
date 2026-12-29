@@ -5,7 +5,10 @@
 	import { resolve } from '$app/paths';
 	import { careerInView } from '#lib/data/careerInView.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import PdfSheet from '#lib/features/course/components/viewer/PdfSheet.svelte';
+	import ReauthBar from '#lib/features/auth/components/ReauthBar.svelte';
 	import ReauthPrompt from '#lib/features/auth/components/ReauthPrompt.svelte';
+	import { Reauth } from '#lib/features/auth/reauth.svelte.ts';
 	import ProfilePane from '#lib/features/profile/components/ProfilePane.svelte';
 	import {
 		isProfileUrl,
@@ -19,6 +22,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import AppShell from '#lib/shell/AppShell.svelte';
 	import { sessionAccountModel } from '#lib/shell/sessionAccounts.ts';
+	import SaveSheetHost from '#lib/ui/SaveSheetHost.svelte';
+	import { saveSheet } from '#lib/ui/saveSheet.svelte.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 
 	interface Props {
@@ -29,7 +34,10 @@
 
 	const account = $derived(sessionAccountModel());
 
+	const reauth = new Reauth();
+
 	useSearch();
+	saveSheet.belongsTo(() => session.activeId);
 
 	/*
 	 * Keyed on the account, not on session.current: signing the same account in again reopens its
@@ -77,14 +85,20 @@
 		profilePane.show(to.url);
 	});
 
-	// Account events (expired sign-in, career changes) surface once as toasts. The active account's
-	// expired sign-in stays for ReauthPrompt, which signs it in again in place.
+	// Account events (a sign-in that ended, career changes) surface once as toasts. The active account's
+	// sign-in is ReauthPrompt's to ask for, in place, even where it became the active one meanwhile.
 	$effect(() => {
 		for (const event of session.events) {
-			if (event.type === 'reauth_required' && event.accountId === session.activeId) continue;
 			const name = session.accounts.find((a) => a.id === event.accountId)?.displayName ?? '';
 			if (event.type === 'reauth_required') {
-				toast.show({ message: m.shell_reauth_required({ name }), tone: 'warning', duration: 0 });
+				if (event.accountId !== session.activeId) {
+					toast.show({
+						message: m.shell_reauth_required({ name }),
+						tone: 'warning',
+						duration: 0,
+						afterLock: 'same-account'
+					});
+				}
 			} else if (event.type === 'new_career') {
 				toast.info(m.shell_new_career({ name: careerTitle(event.career) }));
 			} else {
@@ -96,10 +110,13 @@
 </script>
 
 {#if account && ready}
-	<AppShell {account}>
+	{#snippet reauthBar()}<ReauthBar {reauth} />{/snippet}
+	<AppShell {account} notice={reauth.postponed ? reauthBar : undefined}>
 		{@render children()}
 	</AppShell>
 	<ProfilePane />
-	<ReauthPrompt />
+	<PdfSheet />
+	<ReauthPrompt {reauth} />
+	<SaveSheetHost />
 	<AppLockGate />
 {/if}

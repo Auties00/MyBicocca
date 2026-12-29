@@ -88,6 +88,8 @@ export interface InlineSegment {
 	href?: string;
 	/** A forced line break (`<br>`); `text` is empty. */
 	br?: boolean;
+	/** The language of words in another than the notes' own (`<span lang="it">`), as a BCP 47 tag. */
+	lang?: string;
 }
 
 type Style = 'bold' | 'italic' | 'strike' | 'underline';
@@ -98,7 +100,13 @@ type Token =
 	| { kind: 'open' | 'close'; style: Style }
 	| { kind: 'code'; text: string }
 	| { kind: 'link'; text: string; href: string | undefined }
-	| { kind: 'br' };
+	| { kind: 'br' }
+	/** `<span>`, with the language it gives its words if any; `</span>`. */
+	| { kind: 'span'; lang: string | undefined }
+	| { kind: 'spanEnd' };
+
+/** `span lang="it"`, as the tag reads lowercased: GitHub keeps `lang`, the one attribute read. */
+const SPAN = /^span(?:\s+lang\s*=\s*(["']?)([a-z]{2,3}(?:-[a-z0-9]{1,8})*)\1)?$/;
 
 const TAGS: Readonly<Record<string, readonly [Style, 'open' | 'close']>> = {
 	b: ['bold', 'open'],
@@ -166,7 +174,10 @@ function tokenize(raw: string): Token[] {
 					.slice(index + 1, close)
 					.trim()
 					.toLowerCase();
+				const span = SPAN.exec(tag);
 				if (/^br\s*\/?$/.test(tag)) tokens.push({ kind: 'br' });
+				else if (span) tokens.push({ kind: 'span', lang: span[2] });
+				else if (tag === '/span') tokens.push({ kind: 'spanEnd' });
 				else if (TAGS[tag]) tokens.push({ kind: TAGS[tag][1], style: TAGS[tag][0] });
 				else if (!/^\/?[a-z][a-z0-9]*$/.test(tag)) text(raw.slice(index, close + 1));
 				index = close + 1;
@@ -194,7 +205,8 @@ function tokenize(raw: string): Token[] {
 /**
  * The styled runs of one line of inline Markdown: `` `code` ``, `**bold**`, `*italic*`,
  * `~~strike~~`, the inline HTML tags GitHub allows (`<b> <i> <u> <s> <del> <ins> <em> <strong>
- * <br>`), `[links](https://…)` and `@mentions`. A Markdown marker left without its pair stays as
+ * <br>`, and `<span lang="…">` for words in another language than the notes'), `[links](https://…)`
+ * and `@mentions`. A Markdown marker left without its pair stays as
  * text; an HTML tag without its pair, or an unknown tag, is dropped; underscores are not emphasis.
  */
 export function parseInline(raw: string): InlineSegment[] {
@@ -227,11 +239,21 @@ export function parseInline(raw: string): InlineSegment[] {
 	const tags: Record<Style, number> = { bold: 0, italic: 0, strike: 0, underline: 0 };
 	const styles: readonly Style[] = ['bold', 'italic', 'strike', 'underline'];
 	const segments: InlineSegment[] = [];
+	/* The open spans, each with the language it holds (an outer one's, without its own). */
+	const langs: (string | undefined)[] = [];
 	const push = (segment: InlineSegment) => {
 		for (const style of styles) if (markdown[style] || tags[style] > 0) segment[style] = true;
+		const lang = langs.at(-1);
+		if (lang) segment.lang = lang;
 		const last = segments.at(-1);
 		const plain = (item: InlineSegment) => !item.code && !item.href && !item.br;
-		if (last && plain(last) && plain(segment) && styles.every((s) => !!last[s] === !!segment[s])) {
+		if (
+			last &&
+			plain(last) &&
+			plain(segment) &&
+			last.lang === segment.lang &&
+			styles.every((s) => !!last[s] === !!segment[s])
+		) {
 			last.text += segment.text;
 		} else {
 			segments.push(segment);
@@ -261,6 +283,12 @@ export function parseInline(raw: string): InlineSegment[] {
 				break;
 			case 'close':
 				if (!dropped.has(index)) tags[token.style]--;
+				break;
+			case 'span':
+				langs.push(token.lang ?? langs.at(-1));
+				break;
+			case 'spanEnd':
+				langs.pop();
 				break;
 		}
 	});

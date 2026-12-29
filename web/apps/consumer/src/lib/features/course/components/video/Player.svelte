@@ -24,10 +24,12 @@
 	import { isTypingTarget } from '#lib/ui/platform.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { tapsBeside } from '#lib/ui/tapBeside.ts';
 	import { formatClock, formatClockLong } from '../../format.ts';
 	import { kalturaEntryQuery } from '../../queries.ts';
 	import { markWatched } from '../../video/completion.ts';
 	import { renditionLabel } from '../../video/hls.ts';
+	import { offersFullscreen } from '../../video/offersFullscreen.ts';
 	import { saveProgress, type VideoProgress } from '../../video/progress.ts';
 	import {
 		loadMaster,
@@ -104,6 +106,7 @@
 	const loadedTo = $derived(buffered.find((range) => range.start <= currentTime + 1)?.end ?? 0);
 	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
 	const pip = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
+	const fullscreenOffered = typeof document !== 'undefined' && offersFullscreen(document);
 
 	/** The recording being played, as it was when it started: saves after a switch use it. */
 	interface Recording {
@@ -246,6 +249,17 @@
 			await document.exitFullscreen().catch(() => undefined);
 			return;
 		}
+		/* Safari before 16.4, and any on an iPhone, enlarges only the video itself, in the system's player. */
+		if (!stage.requestFullscreen) {
+			const own = video as
+				| (HTMLVideoElement & {
+						webkitSupportsFullscreen?: boolean;
+						webkitEnterFullscreen?: () => void;
+				  })
+				| undefined;
+			if (own?.webkitSupportsFullscreen) own.webkitEnterFullscreen?.();
+			return;
+		}
 		await stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
 		const orientation = screen.orientation as ScreenOrientation & {
 			lock?: (orientation: 'landscape') => Promise<void>;
@@ -265,9 +279,24 @@
 		shown = true;
 		clearTimeout(hideTimer);
 		hideTimer = setTimeout(() => {
-			if (!paused && !menuOpen && !stage?.matches(':focus-within:has(:focus-visible)'))
-				shown = false;
+			if (!paused && !menuOpen && !(stage && keyboardFocusIn(stage))) shown = false;
 		}, HIDE_AFTER_MS);
+	}
+
+	/* Whether a control of `element` has the keyboard's focus, which keeps the controls up. */
+	function keyboardFocusIn(element: HTMLElement): boolean {
+		try {
+			return element.matches(':focus-within:has(:focus-visible)');
+		} catch {
+			// Chrome before 105 and Firefox before 121 know no :has(): only the focused element can match.
+			const active = document.activeElement;
+			return (
+				active !== element &&
+				!!active &&
+				element.contains(active) &&
+				active.matches(':focus-visible')
+			);
+		}
 	}
 
 	$effect(() => {
@@ -280,7 +309,7 @@
 	/* Taps: one shows or hides the controls; two on a side skip 10 s. Clicks play and pause. */
 	let lastTap = 0;
 	function pointerup(event: PointerEvent) {
-		if (event.target !== event.currentTarget) return;
+		if (event.target !== event.currentTarget || tapsBeside()) return;
 		if (event.pointerType === 'mouse') {
 			toggle();
 			wake();
@@ -305,7 +334,7 @@
 		{ keys: [['j'], ['left']], label: m.course_video_back() },
 		{ keys: [['l'], ['right']], label: m.course_video_forward() },
 		{ keys: [['m']], label: m.course_video_keys_mute() },
-		{ keys: [['f']], label: m.course_video_fullscreen() },
+		...(fullscreenOffered ? [{ keys: [['f']], label: m.course_video_fullscreen() }] : []),
 		...(onprevious ? [{ keys: [['shift', 'p']], label: m.course_video_keys_previous() }] : []),
 		...(onnext ? [{ keys: [['shift', 'n']], label: m.course_video_keys_next() }] : [])
 	]);
@@ -322,9 +351,9 @@
 			arrowleft: () => seekBy(-SKIP_SECONDS),
 			l: () => seekBy(SKIP_SECONDS),
 			arrowright: () => seekBy(SKIP_SECONDS),
-			f: () => void toggleFullscreen(),
 			m: () => (muted = !muted)
 		};
+		if (fullscreenOffered) actions.f = () => void toggleFullscreen();
 		if (event.shiftKey && key === 'n' && onnext) actions.n = onnext;
 		if (event.shiftKey && key === 'p' && onprevious) actions.p = onprevious;
 		const action = actions[key];
@@ -589,16 +618,18 @@
 						<IconPictureInPicture aria-hidden="true" />
 					</button>
 				{/if}
-				<button
-					type="button"
-					class="control"
-					onclick={() => void toggleFullscreen()}
-					aria-label={fullscreen ? m.course_video_exit_fullscreen() : m.course_video_fullscreen()}
-				>
-					{#if fullscreen}<IconCornersIn aria-hidden="true" />{:else}<IconCornersOut
-							aria-hidden="true"
-						/>{/if}
-				</button>
+				{#if fullscreenOffered}
+					<button
+						type="button"
+						class="control"
+						onclick={() => void toggleFullscreen()}
+						aria-label={fullscreen ? m.course_video_exit_fullscreen() : m.course_video_fullscreen()}
+					>
+						{#if fullscreen}<IconCornersIn aria-hidden="true" />{:else}<IconCornersOut
+								aria-hidden="true"
+							/>{/if}
+					</button>
+				{/if}
 			</div>
 		</div>
 	{/if}
@@ -680,8 +711,11 @@
 		font: var(--type-meta);
 	}
 
+	/* Over the controls' shade, which took the taps on the buttons' lower edge, but not over the scrub
+	   bar and its row. */
 	.center {
 		position: absolute;
+		z-index: 1;
 		inset-block-start: 50%;
 		inset-inline-start: 50%;
 		display: flex;
@@ -770,10 +804,57 @@
 		}
 	}
 
+	/* A phone on its side: the stage is wide but barely 210 px tall, and full-size buttons would overlap
+	   the scrub bar. The transport and the bar take their phone sizes. */
+	@media (max-height: 500px) {
+		/* No lower than play and the scrub bar need one above the other, and as tall as the words and the
+		   button of a failure: the page scrolls. Without the ratio, for which Safari 15.5 makes the stage as
+		   narrow as its height allows, and the row's end is cut off. */
+		.stage:not(.fullscreen) {
+			display: grid;
+			min-block-size: max(156px, min(56.25vw, 100dvh - 180px));
+			max-block-size: none;
+			aspect-ratio: auto;
+		}
+
+		.stage:not(.fullscreen) .error {
+			position: relative;
+		}
+
+		.stage:not(.fullscreen) .big {
+			inline-size: 56px;
+			block-size: 56px;
+		}
+
+		.stage:not(.fullscreen) .big :global(svg) {
+			inline-size: 26px;
+			block-size: 26px;
+		}
+
+		.stage:not(.fullscreen) .small {
+			inline-size: 40px;
+			block-size: 40px;
+		}
+
+		.stage:not(.fullscreen) .small :global(svg) {
+			inline-size: 18px;
+			block-size: 18px;
+		}
+
+		.stage:not(.fullscreen) .center {
+			margin-block-start: -20px;
+		}
+
+		.stage:not(.fullscreen) .controls {
+			padding-block-start: 16px;
+		}
+	}
+
 	.controls {
 		position: absolute;
 		inset: auto 0 0;
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 2px;
 		padding: 40px 12px 8px;
 		background: linear-gradient(transparent, oklch(0% 0 0 / 0.75));
@@ -791,6 +872,12 @@
 
 	.stage:not(.shown) .controls {
 		pointer-events: none;
+	}
+
+	.scrub,
+	.row {
+		position: relative;
+		z-index: 2;
 	}
 
 	.row {
@@ -839,7 +926,14 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* One line: the whole length wraps out of it, unseen, where the row has no room for it. */
 	.time {
+		display: flex;
+		flex-wrap: wrap;
+		column-gap: 0.3em;
+		overflow: hidden;
+		min-inline-size: 0;
+		block-size: 1.33em;
 		padding-inline: 8px;
 		font: var(--type-label);
 		font-variant-numeric: tabular-nums;
@@ -860,6 +954,21 @@
 		}
 	}
 
+	@supports not (container-type: inline-size) {
+		@media (width < 460px) {
+			.skip {
+				display: none;
+			}
+		}
+	}
+
+	/* No room for more than the buttons. */
+	@media (width < 240px) {
+		.time {
+			display: none;
+		}
+	}
+
 	.scrub {
 		--track: oklch(100% 0 0 / 0.25);
 		--fill: var(--course-bar, var(--accent));
@@ -869,6 +978,20 @@
 		background: transparent;
 		cursor: pointer;
 		appearance: none;
+	}
+
+	/* Wider than a phone's stage and in a window higher than the low one above: a finger's 24 px across the bar,
+	   2 px of it in the gaps above and below, so that nothing else moves and the track and its thumb stay where
+	   they were (WCAG 2.5.8; axe on a tablet, the round button 20 px away). Not on a phone's stage, where play's
+	   circle already reaches under the bar, nor in a low window, where the stage out of full screen can be as low
+	   as play and the bar allow one above the other. */
+	@media not all and (max-height: 500px) {
+		@container (width >= 480px) {
+			.scrub {
+				block-size: 24px;
+				margin: -2px 0;
+			}
+		}
 	}
 
 	.scrub::-webkit-slider-runnable-track {
@@ -922,5 +1045,26 @@
 		.center {
 			transition: none;
 		}
+	}
+
+	/* The time leaves the buttons beside it their room. */
+	:global(html[data-large-text]) .time {
+		font-size: min(0.75rem, 4.4vw);
+	}
+
+	/* A failure's words stay in the frame. */
+	:global(html[data-large-text]) .error-title,
+	:global(html[data-large-text]) .error-detail {
+		font-size: min(1rem, 4.4vw);
+		line-height: 1.25;
+	}
+
+	:global(html[data-large-text]) .error {
+		gap: 6px;
+		padding: 12px;
+	}
+
+	:global(html[data-large-text]) .error :global(.error-icon) {
+		display: none;
 	}
 </style>

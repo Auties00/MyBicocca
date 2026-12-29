@@ -572,11 +572,12 @@ private fun DateLabel(selectedDay: LocalDate, eventCount: Int, isToday: Boolean)
  * 28dp corners cap the group's ends, 6dp where rows touch. The expanded row morphs into a
  * fully rounded standalone card, rises one tonal step and unfolds [EventDetailContent]
  * under its header while the chevron flips; the event's accent bar stays as the leading
- * edge throughout.
+ * edge throughout. The week and day views' stack list reuses it, expanding its events in place
+ * the same way.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AgendaRow(
+internal fun AgendaRow(
     event: CalendarEvent,
     isFirst: Boolean,
     isLast: Boolean,

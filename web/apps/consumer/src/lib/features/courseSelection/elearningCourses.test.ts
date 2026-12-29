@@ -1,9 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { ElearningCoursesController } from './controller.svelte.ts';
-import type { PlanCourse } from './model.ts';
+import type { PlanCourse, SavedCourse } from './model.ts';
 import type { SpaceRole } from './moodle.ts';
-import { loadCourseSpaces, subscribe, type CourseSpaces, type SpaceEntry } from './queries.ts';
+import {
+	loadCourseSpaces,
+	subscribe,
+	type CatalogCourse,
+	type CourseSpaces,
+	type SpaceEntry
+} from './queries.ts';
 
 vi.mock('./queries.ts', () => ({ loadCourseSpaces: vi.fn(), subscribe: vi.fn() }));
 
@@ -104,5 +110,34 @@ describe('ElearningCoursesController', () => {
 		await controller.subscribe(controller.pending[0]);
 		expect(controller.complete).toBe(true);
 		expect(controller.groups?.[0].missing).toBe(0);
+	});
+
+	it('is loading a year until Moodle has answered for it or failed, and before the years are known', async () => {
+		const answers = [
+			Promise.withResolvers<CourseSpaces[]>(),
+			Promise.withResolvers<CourseSpaces[]>()
+		];
+		vi.mocked(loadCourseSpaces).mockImplementation((_, [saved]) =>
+			saved.adCod === 'A' ? answers[0].promise : answers[1].promise
+		);
+		const picks = {
+			scope,
+			selection: [{ adCod: 'A' }, { adCod: 'B' }] as SavedCourse[],
+			courses: [
+				{ code: 'A', courseYear: 2 },
+				{ code: 'B', courseYear: 3 }
+			] as CatalogCourse[]
+		};
+		const controller = new ElearningCoursesController();
+		expect(controller.yearLoading(undefined)).toBe(true);
+		const loads = controller.loadYears([picks], () => 2);
+		expect([2, 3].map((year) => controller.yearLoading(year))).toEqual([true, true]);
+		answers[0].resolve([course('A', [])]);
+		await vi.waitFor(() => expect(controller.yearLoading(2)).toBe(false));
+		expect(controller.yearLoading(3)).toBe(true);
+		answers[1].reject(new Error('Moodle did not answer'));
+		await loads;
+		expect(controller.yearError(3)).toBeDefined();
+		expect(controller.yearLoading(3)).toBe(false);
 	});
 });

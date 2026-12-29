@@ -120,6 +120,7 @@
 	"exams_not_now": "Non ora",
 	"exams_not_bookable": "Esse3 non consente di prenotare questo appello dal tuo libretto.",
 	"exams_refused": "Esse3 ha rifiutato la richiesta: «{reason}»",
+	"exams_unclear": "Non sappiamo se Esse3 ha registrato la richiesta. Controlla le tue prenotazioni prima di riprovare.",
 	"exams_questionnaires_link": "Vai ai questionari",
 	"exams_booked_title": "Esame prenotato",
 	"exams_booked_body": "{course}, {date}. La trovi tra le tue prenotazioni, con tutto quello che serve il giorno dell’esame.",

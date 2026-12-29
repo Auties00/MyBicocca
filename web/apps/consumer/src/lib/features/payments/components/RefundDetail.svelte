@@ -196,8 +196,8 @@
 	}
 
 	.dot :global(svg) {
-		inline-size: 12px;
-		block-size: 12px;
+		inline-size: min(12px * var(--icon-scale), 17px);
+		block-size: min(12px * var(--icon-scale), 17px);
 	}
 
 	.done .dot {
@@ -256,6 +256,23 @@
 		.step-text {
 			display: grid;
 			gap: 2px;
+		}
+	}
+
+	/* The amount stays on one line. */
+	:global(html[data-large-text]) .value {
+		font-size: min(clamp(2.5rem, 2rem + 4cqi, 3.5rem), 12vw, 79px);
+	}
+
+	/* 130 px, a page zoomed to 300%: the amount and the steps fit their cards. */
+	@media (width < 160px) {
+		.value {
+			font-size: 1.375rem;
+		}
+
+		.step-label {
+			min-inline-size: 0;
+			overflow-wrap: anywhere;
 		}
 	}
 </style>

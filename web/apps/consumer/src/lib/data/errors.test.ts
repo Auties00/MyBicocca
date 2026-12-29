@@ -1,3 +1,4 @@
+import { CredentialsRefusedError } from '#lib/api/auth/esse3Token.ts';
 import { AffluencesError } from '@mybicocca/data-api/affluences';
 import { EasyStaffPlanningError } from '@mybicocca/data-api/easystaff';
 import { KalturaError, MoodleError } from '@mybicocca/data-api/elearning';
@@ -5,7 +6,13 @@ import { createEsse3Api, Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure, ScrapeError } from '@mybicocca/data-api/runtime';
 import { describe, expect, it } from 'vitest';
 import { MoodleSessionRenewalError } from '#lib/api/auth/moodleAutologin.ts';
-import { LoginError, NetworkError, ReauthRequiredError, RelayError } from '#lib/api/errors.ts';
+import {
+	LoginError,
+	NetworkError,
+	ReauthRequiredError,
+	RelayError,
+	ServiceDownError
+} from '#lib/api/errors.ts';
 import { DataFailure, serverMessage, toDataError } from './errors.ts';
 
 /** A failure as the SDK builds it: the server's message, else its code, else the status. */
@@ -38,10 +45,15 @@ describe('serverMessage', () => {
 
 describe('toDataError', () => {
 	it('maps Esse3 statuses', () => {
+		// The sign-in was renewed and checked by then: a 401 left is about this one request.
 		expect(toDataError(new Esse3Error(failure(401)))).toEqual({
+			kind: 'forbidden',
+			service: 'esse3'
+		});
+		expect(toDataError(new CredentialsRefusedError(403))).toEqual({
 			kind: 'auth',
 			service: 'esse3',
-			reason: 'reauth_required'
+			reason: 'bad_credentials'
 		});
 		expect(toDataError(new Esse3Error(failure(404)))).toEqual({
 			kind: 'not_found',
@@ -76,6 +88,13 @@ describe('toDataError', () => {
 			service: 'moodle',
 			code: 'accessexception'
 		});
+		// A course the student may not enter, and maintenance: neither ends a sign-in.
+		expect(toDataError(new MoodleError(failure(200, 'requireloginerror')))).toMatchObject({
+			kind: 'forbidden'
+		});
+		expect(toDataError(new MoodleError(failure(200, 'sitemaintenance')))).toMatchObject({
+			kind: 'unavailable'
+		});
 		expect(
 			toDataError(new MoodleError(failure(200, 'canntenrol', 'Iscrizione disabilitata')))
 		).toEqual({
@@ -107,6 +126,14 @@ describe('toDataError', () => {
 		});
 	});
 
+	it('maps a service that is down, or a refusal not settled yet, to unavailable', () => {
+		expect(toDataError(new ServiceDownError('esse3', 'x'))).toEqual({
+			kind: 'unavailable',
+			service: 'esse3',
+			status: 0
+		});
+	});
+
 	it('maps login and renewal failures to auth errors', () => {
 		expect(toDataError(new LoginError('moodle', 'x', true))).toEqual({
 			kind: 'auth',
@@ -121,10 +148,12 @@ describe('toDataError', () => {
 		expect(toDataError(new ReauthRequiredError('moodle', 'x'))).toMatchObject({
 			reason: 'reauth_required'
 		});
+		// Whether that needs the student is settled first (accountSession.ts), and said by a
+		// ReauthRequiredError.
 		expect(toDataError(new MoodleSessionRenewalError('invalid_token', 'x'))).toEqual({
-			kind: 'auth',
-			service: 'moodle',
-			reason: 'reauth_required'
+			kind: 'unavailable',
+			service: 'moodleWeb',
+			status: 0
 		});
 		expect(toDataError(new MoodleSessionRenewalError('rate_limited', 'x'))).toEqual({
 			kind: 'unavailable',
@@ -132,9 +161,9 @@ describe('toDataError', () => {
 			status: 429
 		});
 		expect(toDataError(new MoodleSessionRenewalError('failed', 'x'))).toEqual({
-			kind: 'auth',
+			kind: 'unavailable',
 			service: 'moodleWeb',
-			reason: 'session_expired'
+			status: 0
 		});
 	});
 
@@ -145,6 +174,7 @@ describe('toDataError', () => {
 			status: 403
 		});
 		expect(toDataError(new RelayError('upstream_timeout', 504, 'x'))).toEqual({ kind: 'timeout' });
+		expect(toDataError(new RelayError('already_sent', 409, 'x'))).toEqual({ kind: 'timeout' });
 		expect(toDataError(new DOMException('x', 'TimeoutError'))).toEqual({ kind: 'timeout' });
 		expect(toDataError(new NetworkError('Failed to fetch')).kind).toMatch(/^(network|offline)$/);
 		expect(toDataError(new NetworkError('Failed to fetch', { offline: true }))).toEqual({

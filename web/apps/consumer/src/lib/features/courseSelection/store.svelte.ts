@@ -1,7 +1,8 @@
 import { careerKey } from '#lib/data/keys.ts';
 import { keyString } from '#lib/data/queryCache.ts';
-import { idbPersistence } from '#lib/data/queryStore.ts';
+import { StoredRecord } from '#lib/data/storedRecord.ts';
 import { session } from '#lib/data/session.svelte.ts';
+import { tellUnsaved } from '#lib/data/unsaved.ts';
 import type { SavedCourse } from './model.ts';
 import { parseSelection } from './selection.ts';
 
@@ -13,34 +14,34 @@ import { parseSelection } from './selection.ts';
 export class CourseSelectionStore {
 	/** The saved selection; undefined until read, and for a career that never saved one. */
 	saved = $state.raw<SavedCourse[] | undefined>();
-	readonly #key: string;
-	#ready: Promise<void> | undefined;
-	#written = false;
+	/* Read before written: storage that does not answer keeps the saved selection only in memory (storedRecord.ts). */
+	readonly #record: StoredRecord<unknown>;
 
 	constructor(accountId: string, careerId: number) {
-		this.#key = keyString(
-			careerKey({ account: { id: accountId }, career: { id: careerId } }, 'courses.selection')
+		this.#record = new StoredRecord(
+			keyString(
+				careerKey({ account: { id: accountId }, career: { id: careerId } }, 'courses.selection')
+			),
+			{
+				// What is stored, or the selection saved meanwhile (storedRecord.ts).
+				onread: (stored) => {
+					this.saved = parseSelection(stored);
+				},
+				onunsaved: tellUnsaved
+			}
 		);
 	}
 
 	/** Reads the stored selection, once; one saved before it arrives wins over it. */
 	load(): Promise<SavedCourse[] | undefined> {
-		this.#ready ??= idbPersistence
-			.read(this.#key, true)
-			.then((stored) => {
-				if (!this.#written) this.saved = parseSelection(stored?.data);
-			})
-			.catch(() => undefined);
-		return this.#ready.then(() => this.saved);
+		return this.#record.load().then(() => this.saved);
 	}
 
 	/** Keeps the selection; storage that refuses it leaves it for this visit only. */
 	async save(courses: readonly SavedCourse[]): Promise<void> {
-		this.#written = true;
-		this.saved = [...courses];
-		await idbPersistence
-			.write(this.#key, { data: this.saved, updatedAt: Date.now() }, true)
-			.catch(() => undefined);
+		const saved = [...courses];
+		this.saved = saved;
+		await this.#record.change(() => saved).catch(() => undefined);
 	}
 }
 

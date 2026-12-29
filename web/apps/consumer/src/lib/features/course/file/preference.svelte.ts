@@ -24,11 +24,12 @@ function read(): Choices {
 }
 
 /**
- * The remembered way to open each kind of file, per device as on Android. Settings › Files lists
- * and resets the same choices; a change in another tab arrives here too.
+ * The remembered way to open each kind of file, per device as on Android. Settings › Opening files
+ * lists and resets the same choices; a change in another tab arrives here too.
  */
 class FileOpenPreferences {
-	choices = $state.raw<Choices>(typeof localStorage === 'undefined' ? {} : read());
+	/* `read` guards every access: `typeof localStorage` would itself throw where storage is blocked. */
+	choices = $state.raw<Choices>(read());
 
 	constructor() {
 		if (typeof window === 'undefined') return;

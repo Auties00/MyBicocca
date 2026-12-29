@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { CoffeecAppError, type CoffeecAppSubWallet } from '@mybicocca/data-api/coffeecapp';
+import {
+	CoffeecAppError,
+	type CoffeecAppCreditCard,
+	type CoffeecAppSubWallet
+} from '@mybicocca/data-api/coffeecapp';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import {
 	accountFailure,
 	brokenPasswordRules,
+	cardExpiry,
 	coffeecAppTagUrl,
 	isBelowDispenserMinimum,
 	isOfferedPaymentSystem,
@@ -39,6 +44,21 @@ describe('normalizeTagUid', () => {
 		expect(normalizeTagUid('04A1B2C3D4')).toBeNull();
 		expect(normalizeTagUid('ZZA1B2C3')).toBeNull();
 		expect(normalizeTagUid('')).toBeNull();
+	});
+});
+
+describe('cardExpiry', () => {
+	it.each([
+		['2028-09-30T00:00:00Z', '09/28'],
+		['2028-12-31', '12/28'],
+		['09/28', '09/28'],
+		['0928', '0928'],
+		['2028-13-01', '2028-13-01'],
+		[null, null]
+	])('%s is shown as %s', (sent, shown) => {
+		expect(
+			cardExpiry({ expiry: null, expDate: null, expiration: sent } as CoffeecAppCreditCard)
+		).toBe(shown);
 	});
 });
 
