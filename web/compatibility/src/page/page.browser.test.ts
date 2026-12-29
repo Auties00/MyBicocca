@@ -1394,6 +1394,63 @@ for (const browserName of browsers)
 			await browser.execute(() => document.querySelector('dialog')?.remove());
 		});
 
+		test('on iOS the audit never asks for a place past the ends of the page, and still sees its end', async () => {
+			await open('ends');
+			// What it asks the browser for, and the browser taken for one of iOS where `ios` says so.
+			const asked = (ios: boolean) =>
+				browser.execute(async (ios) => {
+					const tops: number[] = [];
+					const { scrollTo } = window;
+					const { supports } = CSS;
+					window.scrollTo = ((to: ScrollToOptions) => {
+						tops.push(to.top!);
+						Reflect.apply(scrollTo, window, [to]);
+					}) as typeof window.scrollTo;
+					CSS.supports = ((...of: [string, string]) => (of[0] === '-webkit-touch-callout' ? ios : Reflect.apply(supports, CSS, of))) as typeof CSS.supports;
+					try {
+						const problems: string[] = await (window as unknown as { __ci: { audit(): Promise<string[]> } }).__ci.audit();
+						const last = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+						return { most: Math.max(...tops), least: Math.min(...tops), last, end: problems.filter((p) => p.startsWith('The end of the page')) };
+					} finally {
+						Object.assign(window, { scrollTo });
+						CSS.supports = supports;
+					}
+				}, ios);
+			// Safari's bars folded: 100 px more show, and `clientHeight` knows nothing of it.
+			const fold = () => browser.execute(() => {
+				const high = innerHeight + 100;
+				Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => high });
+				Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => high });
+			});
+			// A page longer than its window, its last words under the bar: seen only from its very end.
+			await browser.execute(() => {
+				document.querySelector('main')!.style.cssText = 'height: auto; padding-bottom: 0';
+			});
+			const long = await asked(true);
+			assert.ok(long.last > 0, 'the page is longer than its window');
+			assert.equal(long.most, long.last, 'to its end and no further');
+			assert.equal(long.least, 0);
+			assert.match(long.end.join(' | '), /^The end of the page stays under the tab bar: li "Six"/);
+			await fold();
+			assert.equal((await asked(true)).most, long.last - 100, 'to the end there is with the bars folded');
+			await open('ends');
+			// One that all fits has no other place than its top.
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.style.cssText = 'height: 40px';
+				main.innerHTML = '<p>Six</p>';
+			});
+			const short = await asked(true);
+			assert.deepEqual([short.most, short.least, short.last], [0, 0, 0]);
+			// Nor with the bars folded, where its end reckons to 100 px above its top.
+			await fold();
+			const folded = await asked(true);
+			assert.deepEqual([folded.most, folded.least], [0, 0], 'no place above the top');
+			// The others stop by themselves, and are asked as before: none of them takes itself for iOS.
+			assert.ok((await asked(false)).most > 0);
+			assert.equal(await browser.execute(() => CSS.supports('-webkit-touch-callout', 'none')), false);
+		});
+
 		test('the audit finds what sticks to a box that does not scroll, and not where only paint is contained', async () => {
 			await open('held');
 			const names = () =>

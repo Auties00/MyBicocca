@@ -231,12 +231,27 @@ export function reveal(e: Element, block: ScrollLogicalPosition, inline: ScrollL
 	}
 }
 
-/** Scrolls the window at once, as `reveal` does an element. */
+/** Whether this is a browser of an iPhone or iPad: only theirs know the property. */
+const onIos = () => CSS.supports('-webkit-touch-callout', 'none');
+
+/**
+ * Scrolls the window at once, as `reveal` does an element. Browsers stop at the page's ends by
+ * themselves. iOS does not (26.0: asked for 2346 where 1607 is the end, the page said 2346), and iOS 27
+ * may keep such a place: scrolled 735 px in a page 735 px high, its fixed tab bar "above the window"
+ * while the screen showed it in its place (iOS 27.0 and 27.2, CI runs 52122564327 and 51976516744;
+ * WebKit bug 336173). There the end is reckoned here: by `innerHeight`, as `clientHeight` stays at what
+ * shows with Safari's bars out (639 where 739 show, iOS 26.0).
+ */
 export function scrollWindow(options: { left?: number; top?: number }) {
+	const to = { ...options };
+	if (to.top !== undefined && onIos()) {
+		const shows = Math.min(innerHeight, window.visualViewport?.height ?? innerHeight);
+		to.top = Math.max(0, Math.min(to.top, document.documentElement.scrollHeight - shows));
+	}
 	try {
-		scrollTo({ ...options, behavior: 'instant' });
+		scrollTo({ ...to, behavior: 'instant' });
 	} catch {
-		scrollTo(options);
+		scrollTo(to);
 	}
 }
 
