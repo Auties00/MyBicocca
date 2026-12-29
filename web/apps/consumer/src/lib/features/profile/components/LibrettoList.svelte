@@ -1,24 +1,27 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { tick } from 'svelte';
+	import { afterNavigate, goto, snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import IconFoldAll from '~icons/ph/arrows-in-line-vertical';
+	import IconOpenAll from '~icons/ph/arrows-out-line-vertical';
 	import IconBooks from '~icons/ph/books-duotone';
-	import IconCursorClick from '~icons/ph/cursor-click';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
+	import { centreRow } from '#lib/ui/centreRow.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import { reducedMotion } from '#lib/ui/media.ts';
+	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { setCourseFrame } from '../courseFrame.ts';
+	import { YearFolds } from '../folds.svelte.ts';
 	import { Libretto } from '../libretto.svelte.ts';
 	import { profileIsPage } from '../pane.svelte.ts';
 	import { prerequisitesQuery } from '../queries.ts';
-	import { groupByYear, type LibrettoRow } from '../transcript.ts';
+	import { groupByYear, latestRow, openYears, type LibrettoRow } from '../transcript.ts';
 	import CourseDetail from './CourseDetail.svelte';
-	import { courseHref, staleMessage, yearAnchor, yearTitle } from './labels.ts';
+	import { courseHref, staleMessage, yearAnchor } from './labels.ts';
 	import LibrettoYear from './LibrettoYear.svelte';
 
 	interface Props {
@@ -27,9 +30,6 @@
 	}
 
 	let { url }: Props = $props();
-
-	/** From this width of the list, on the Profile's page, a course opens beside the list. */
-	const SPLIT_WIDTH = 840;
 
 	const libretto = new Libretto();
 	/* Passed courses as on a paper libretto, by date. */
@@ -41,15 +41,37 @@
 		() => libretto.scope && pendingIds.length > 0 && prerequisitesQuery(libretto.scope, pendingIds)
 	);
 
-	let width = $state(0);
-	/* Beside the list only on the Profile's own page: the pane over a page has no room for two. */
-	const split = $derived(width >= SPLIT_WIDTH && profileIsPage());
+	/* The pane over a page has no room for a list and a course: ListDetail finds that by its width. */
+	let twoPanes = $state<boolean>();
 	const selected = $derived(Number(url.searchParams.get('course')) || undefined);
+	const latest = $derived(groups && latestRow(groups)?.id);
+	/* With room for both the course passed last stands beside the list until one is picked. */
+	const shown = $derived(selected ?? (twoPanes ? latest : undefined));
+
+	/*
+	 * J and K go on from the course beside the list, but only once the page has opened: until then the
+	 * focus belongs to the page's title.
+	 */
+	let arrived = $state(false);
+	afterNavigate(() => {
+		arrived = true;
+	});
+	const current = $derived(selected ?? (arrived ? shown : undefined));
 
 	/* No room beside the list (a narrower window): the course opens on a page of its own instead. */
 	$effect(() => {
-		if (width === 0 || split || selected === undefined || !profileIsPage()) return;
+		if (twoPanes !== false || selected === undefined || !profileIsPage()) return;
 		void goto(courseHref({ id: selected }), { replaceState: true });
+	});
+
+	/* Alone in its column the list is several windows long: its years open and close. */
+	const folds = $derived(twoPanes !== true);
+	const years = $derived(groups?.map(({ year }) => year) ?? []);
+	const yearFolds = new YearFolds(() => openYears(groups ?? []));
+	const allOpen = $derived(years.every((year) => yearFolds.isOpen(year)));
+	snapshot({
+		capture: () => yearFolds.capture(),
+		restore: (state: [number, boolean][]) => yearFolds.restore(state)
 	});
 
 	/* The course beside the list sits in a column of its own, its actions inline. */
@@ -60,27 +82,73 @@
 	});
 
 	/** The libretto with `row` open beside it. */
-	function besideHref(row: LibrettoRow) {
+	function besideHref(row: Pick<LibrettoRow, 'id'>) {
 		return resolve(`profile/exams?course=${row.id}`);
 	}
 
-	/* A year linked from the Profile comes into view once its rows are there. */
-	let root = $state<HTMLElement>();
+	/* A year linked from the Profile opens and comes into view, once, when its rows are there. */
+	let listNode = $state<HTMLElement>();
+	let linked: string | undefined;
 	$effect(() => {
 		const hash = url.hash.slice(1);
-		if (!root || !hash || groups === undefined) return;
-		root.querySelector(`#${CSS.escape(hash)}`)?.scrollIntoView({ block: 'start' });
+		if (!listNode || !hash || hash === linked || groups === undefined) return;
+		linked = hash;
+		const target = groups.find(({ year }) => yearAnchor(year) === hash);
+		if (!target) return;
+		yearFolds.set(target.year, true);
+		void tick().then(() =>
+			listNode?.querySelector(`#${CSS.escape(hash)}`)?.scrollIntoView({ block: 'start' })
+		);
 	});
 
-	function jumpTo(year: number) {
-		root?.querySelector(`#${CSS.escape(yearAnchor(year))}`)?.scrollIntoView({
-			block: 'start',
-			behavior: reducedMotion.current ? 'auto' : 'smooth'
-		});
-	}
+	/* A course opened by a link can sit far down the list: its row comes into view once, centred. */
+	let revealed = false;
+	$effect(() => {
+		if (revealed || !twoPanes || !listNode || !groups || selected === undefined) return;
+		revealed = true;
+		/* The list's pane, which scrolls on its own beside the detail. */
+		const pane = listNode.closest<HTMLElement>('[data-tab-scroll]');
+		if (pane) centreRow(pane, besideHref({ id: selected }));
+	});
 </script>
 
-<div class="libretto" bind:this={root} bind:clientWidth={width}>
+{#snippet list()}
+	<div class={['list', { folds }]} bind:this={listNode}>
+		{#if folds && years.length > 1}
+			<div class="all">
+				<Button
+					variant="ghost"
+					size="sm"
+					icon={allOpen ? IconFoldAll : IconOpenAll}
+					onclick={() => yearFolds.setAll(years, !allOpen)}
+				>
+					{allOpen ? m.profile_years_collapse() : m.profile_years_expand()}
+				</Button>
+			</div>
+		{/if}
+		{#each groups ?? [] as group (group.year)}
+			<LibrettoYear
+				{group}
+				prerequisites={prerequisites.data}
+				selected={shown}
+				beside={twoPanes ? { href: besideHref } : undefined}
+				{folds}
+				bind:open={() => yearFolds.isOpen(group.year), (open) => yearFolds.set(group.year, open)}
+			/>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet course(id: number)}
+	{#key id}
+		<CourseDetail {id} closable={selected !== undefined} />
+	{/key}
+{/snippet}
+
+{#snippet picked()}{#if selected}{@render course(selected)}{/if}{/snippet}
+{#snippet first()}{#if latest}{@render course(latest)}{/if}{/snippet}
+
+<div class="libretto">
 	{#if libretto.staleError}
 		<ErrorState
 			variant="stale"
@@ -121,41 +189,20 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
-		<div class={['board', { split }]}>
-			<div class="list">
-				{#if groups.length > 1}
-					<nav class="years" aria-label={m.profile_years_label()}>
-						{#each groups as group (group.year)}
-							<Chip size="sm" onclick={() => jumpTo(group.year)}>{yearTitle(group.year)}</Chip>
-						{/each}
-					</nav>
-				{/if}
-				{#each groups as group (group.year)}
-					<LibrettoYear
-						{group}
-						prerequisites={prerequisites.data}
-						selected={split ? selected : undefined}
-						beside={split ? { href: besideHref } : undefined}
-					/>
-				{/each}
-			</div>
-
-			{#if split}
-				<aside class="detail" aria-label={m.profile_course_label()}>
-					{#if selected}
-						{#key selected}
-							<CourseDetail id={selected} />
-						{/key}
-					{:else}
-						<EmptyState
-							size="panel"
-							icon={IconCursorClick}
-							title={m.profile_libretto_pick_title()}
-						/>
-					{/if}
-				</aside>
-			{/if}
-		</div>
+		<!-- A course stands beside the list only on the Profile's own page: elsewhere it is a page or the pane. -->
+		<ListDetail
+			{list}
+			detail={selected !== undefined && twoPanes !== false ? picked : undefined}
+			placeholder={first}
+			listWidth={320}
+			detailMin={480}
+			bind:twoPanes
+			listLabel={m.profile_libretto_title()}
+			detailLabel={m.profile_course_label()}
+			current={current === undefined ? undefined : besideHref({ id: current })}
+			items={groups.flatMap((group) => group.rows.map(besideHref))}
+			closeHref={resolve('profile/exams')}
+		/>
 	{/if}
 </div>
 
@@ -172,65 +219,22 @@
 		gap: 2px;
 	}
 
-	.board,
+	/* Beside a course the years are groups of one list, alone cards that open. */
 	.list {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-6);
-		align-items: start;
-		min-inline-size: 0;
 	}
 
-	/* The rows measure the list, not the page: beside a course it is a narrow column. */
-	.list {
-		container: libretto / inline-size;
+	.folds {
+		gap: var(--sp-3);
 	}
 
-	/* On phones the years stand in one row that scrolls. */
-	.years {
+	/* Its words end where the cards do. */
+	.all {
 		display: flex;
-		gap: var(--sp-2);
-		margin-inline: calc(-1 * var(--sp-1));
-		padding: var(--sp-1);
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-
-	.years::-webkit-scrollbar {
-		display: none;
-	}
-
-	@container libretto (width >= 520px) {
-		.years {
-			flex-wrap: wrap;
-			overflow: visible;
-		}
-	}
-
-	/*
-	 * The Profile's page, wide: the list on the left, the open course beside it, held in view while
-	 * the list scrolls.
-	 */
-	.board.split {
-		grid-template-columns: minmax(360px, 5fr) minmax(0, 6fr);
-		column-gap: var(--sp-7);
-	}
-
-	.detail {
-		--row-fill: var(--row-tint);
-		position: sticky;
-		inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
-		max-block-size: calc(100dvh - var(--shell-inset-top) - var(--sp-8));
-		overflow-y: auto;
-		overscroll-behavior: contain;
-		padding: var(--sp-5);
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--inner-light);
-		scrollbar-width: thin;
-	}
-
-	/* Beside the course the names stay whole (see ListRow). */
-	.board.split .list {
-		--row-title-lines: none;
+		justify-content: flex-end;
+		margin-block: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-1));
+		margin-inline-end: -10px;
 	}
 </style>

@@ -44,9 +44,11 @@
 	interface Props {
 		/** `adsceId`. */
 		id: number;
+		/** False for the course a list shows before one is picked: closing it would bring it back. */
+		closable?: boolean;
 	}
 
-	let { id }: Props = $props();
+	let { id, closable = true }: Props = $props();
 
 	const libretto = new Libretto();
 	const frame = getCourseFrame();
@@ -295,6 +297,7 @@
 				title={loadingRow ? '' : title}
 				eyebrow={row ? yearTitle(row.year) : undefined}
 				loading={loadingRow}
+				{closable}
 			>
 				{@render facts()}
 			</DetailHeader>

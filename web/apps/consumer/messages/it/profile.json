@@ -47,8 +47,10 @@
 	"profile_chart_grade": "Voto",
 	"profile_libretto_title": "Libretto",
 	"profile_libretto_open": "Apri il libretto",
-	"profile_year": "Anno {year}",
+	"profile_year": "{year}° anno",
 	"profile_prerequisites": "Prerequisiti",
+	"profile_years_expand": "Espandi tutto",
+	"profile_years_collapse": "Comprimi tutto",
 	"profile_years_label": "Anni di corso",
 	"profile_year_exams": [
 		{
@@ -68,7 +70,6 @@
 	"profile_libretto_empty_title": "Il libretto è ancora vuoto.",
 	"profile_libretto_empty_body": "Gli insegnamenti del piano di studi compariranno qui.",
 	"profile_libretto_empty_action": "Apri il piano di studi",
-	"profile_libretto_pick_title": "Scegli un insegnamento",
 	"profile_course_label": "Insegnamento",
 	"profile_fact_credits": "Crediti",
 	"profile_fact_academic_year": "Anno accademico",

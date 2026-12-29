@@ -4,7 +4,6 @@
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Grade from '#lib/ui/Grade.svelte';
-	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import type { Href } from '#lib/ui/types.ts';
 	import type { PrerequisiteStatus } from '../attempts.ts';
@@ -18,21 +17,28 @@
 		yearTitle,
 		type RowStatus
 	} from './labels.ts';
+	import YearSection from './YearSection.svelte';
 
 	interface Props {
 		group: YearGroup;
 		selected?: number;
 		prerequisites?: Record<number, PrerequisiteStatus>;
-		/**
-		 * Beside the open course: one line each, and a row opens its course beside the list, in place
-		 * (`href` says where), rather than on a page of its own.
-		 */
+		/** Beside the open course a row opens its course there (`href` says where), not on a page of its own. */
 		beside?: { href: (row: LibrettoRow) => Href };
+		/** In one column the year opens and closes. */
+		folds?: boolean;
+		open?: boolean;
 	}
 
-	let { group, selected, prerequisites, beside }: Props = $props();
+	let {
+		group,
+		selected,
+		prerequisites,
+		beside,
+		folds = false,
+		open = $bindable(true)
+	}: Props = $props();
 
-	/* The credits first: beside an open course the line's end goes, and the date is the one to spare. */
 	function description(row: LibrettoRow, status: RowStatus): string[] {
 		const state =
 			row.state === 'passed' && row.date
@@ -43,7 +49,7 @@
 </script>
 
 <div class="year" id={yearAnchor(group.year)}>
-	<ListGroup title={yearTitle(group.year)} description={yearFacts(group)}>
+	<YearSection title={yearTitle(group.year)} facts={yearFacts(group)} {folds} bind:open>
 		{#each group.rows as row (row.id)}
 			{@const status = rowStatus(row, prerequisites)}
 			<ListRow
@@ -53,10 +59,7 @@
 				iconTone={status.tone}
 				href={beside ? beside.href(row) : courseHref(row)}
 				selected={row.id === selected}
-				dense={beside !== undefined}
-				chevron
-				data-sveltekit-replacestate={beside ? '' : undefined}
-				data-sveltekit-reset={beside ? 'false' : undefined}
+				chevron={beside === undefined}
 			>
 				{#snippet trailing()}
 					{#if row.grade || row.state === 'passed'}
@@ -69,7 +72,7 @@
 				{/snippet}
 			</ListRow>
 		{/each}
-	</ListGroup>
+	</YearSection>
 </div>
 
 <style>

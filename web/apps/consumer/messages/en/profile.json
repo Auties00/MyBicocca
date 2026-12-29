@@ -49,6 +49,8 @@
 	"profile_libretto_open": "Open transcript",
 	"profile_year": "Year {year}",
 	"profile_prerequisites": "Prerequisites",
+	"profile_years_expand": "Expand all",
+	"profile_years_collapse": "Collapse all",
 	"profile_years_label": "Course years",
 	"profile_year_exams": [
 		{
@@ -68,7 +70,6 @@
 	"profile_libretto_empty_title": "Your transcript is still empty.",
 	"profile_libretto_empty_body": "The courses of your study plan will show up here.",
 	"profile_libretto_empty_action": "Open your study plan",
-	"profile_libretto_pick_title": "Pick a course",
 	"profile_course_label": "Course",
 	"profile_fact_credits": "Credits",
 	"profile_fact_academic_year": "Academic year",
