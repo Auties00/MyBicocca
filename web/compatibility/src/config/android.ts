@@ -100,6 +100,18 @@ const cutoutsFor = (api: string) =>
  * its notice is looked at.
  */
 const diesTurnedWithCutout = (t: { kind: string; browser?: string; chrome?: string; api: string }) => t.api === '28' && !imageChromeBelow(t);
+/**
+ * A Pixel Tablet on Android 12 (API 31) is tested without a cutout: with any cutout overlay SystemUI dies at
+ * once and again (FATAL EXCEPTION: ScreenDecorations, `PrivacyDotViewController.initialize`: "parameter topLeft"
+ * null), and Android never becomes ready. android-31-tablet-firefox-2 ran no scenario in any wave (CI runs
+ * 52150353281, 52371075583). On this PC, the image of 26 Aug 2022 (SE1A.220826.008), tall, corner and hole each
+ * did it at the natural 2560x1600, at 1600x2560 and 1200x1920 and turned upright, none without a cutout; the
+ * phones' displays, upright by nature, keep theirs, and Android 12L's tablet (SE1B.240122.005) took the same
+ * commands without a crash. The tablet's display lies on its side by nature, and Android 12 puts its
+ * decorations on the sides there, where the privacy dot may find none of its corners (read from the stack, not
+ * proven).
+ */
+const diesWithCutout = (t: { api: string; family: string }) => t.api === '31' && t.family === 'tablet';
 /** Android font scales, from the smallest Settings offers to the largest. */
 export const ANDROID_TEXT = [0.85, 1, 1.15, 1.3, 1.5, 2] as const;
 
@@ -160,7 +172,7 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			if (t.family === 'phone' && i === small) screen.displaySize = SMALL_DISPLAY;
 			else screen.density = density;
 			const cutouts = cutoutsFor(t.api);
-			screen.cutout = diesTurnedWithCutout(t) ? 'none' : cutouts[at(4, i, cutouts.length)];
+			screen.cutout = diesTurnedWithCutout(t) || diesWithCutout(t) ? 'none' : cutouts[at(4, i, cutouts.length)];
 		}
 		// A phone stays upright: the app no longer turns where the whole screen's short side is under 600 px,
 		// a closed foldable's too (owner's decision, 25 Dec 2026). The seed's value stays for the others, so

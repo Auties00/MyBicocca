@@ -172,19 +172,24 @@ test('Chrome 138 on Android 9 keeps its address bar at the top; the other Chrome
 	assert.ok(android.some((t) => t.browser === 'chrome' && t.api !== '28' && t.screens.some((s) => s.bars === 'bottom')));
 });
 
-test('Android 9 has no cutout, with which its SystemUI dies on a turn; the later levels together have every one, on phones and on tablets', () => {
+test('Android 9 has no cutout, with which its SystemUI dies on a turn, nor a tablet on Android 12, whose SystemUI dies at boot; the later levels together have every one, on phones and on tablets', () => {
 	const turned = androidScreens.filter(({ t }) => t.api === '28' && !imageChromeBelow(t));
 	assert.ok(turned.length);
 	for (const { t, s } of turned) assert.equal(s.cutout, 'none', t.id);
+	const tablets31 = androidScreens.filter(({ t }) => t.api === '31' && t.family === 'tablet');
+	assert.ok(tablets31.length);
+	for (const { t, s } of tablets31) assert.equal(s.cutout, 'none', t.id);
+	// Its phones keep theirs.
+	assert.ok(androidScreens.some(({ t, s }) => t.api === '31' && t.family === 'phone' && s.cutout !== 'none'));
 	for (const family of ['phone', 'tablet'])
 		assert.deepEqual(
 			values(androidScreens.filter(({ t }) => t.api !== '28' && t.family === family).map(({ s }) => s), 'cutout'),
 			new Set(['none', 'tall', 'corner', 'hole']),
 			family
 		);
-	// Each later level draws one on a phone and on a tablet; which ones, the seed picks.
+	// Each later level draws one on a phone and on a tablet (Android 12 on a phone only); which ones, the seed picks.
 	for (const level of ANDROID_LEVELS.slice(1))
-		for (const family of ['phone', 'tablet'])
+		for (const family of ['phone', 'tablet'].filter((f) => !(level === '31' && f === 'tablet')))
 			assert.ok(androidScreens.some(({ t, s }) => t.api === level && t.family === family && s.cutout !== 'none'), `Android level ${level}, ${family}`);
 });
 
