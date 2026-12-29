@@ -3413,6 +3413,40 @@ for (const browserName of browsers)
 			assert.deepEqual((await call('states', '.stage > .overlay.error')).errors, [], 'but the one let through');
 		});
 
+		test('a page that stays blank says how it came and how far its start got', async () => {
+			await open('clean');
+			assert.equal(await call('pending'), true);
+			await browser.execute(() => {
+				const told = ((window as unknown as { told: { status: boolean } }).told = { status: true });
+				for (const heading of document.querySelectorAll('h1')) heading.remove();
+				for (const file of ['here.js', 'refused.js', 'away.js']) {
+					const link = document.createElement('link');
+					link.rel = 'modulepreload';
+					link.href = '/start/' + file;
+					document.head.append(link);
+				}
+				// Only what the page is told counts, not what this browser does with the links.
+				const navigation = performance.getEntriesByType('navigation');
+				const file = (name: string, responseStatus?: number) => ({ name: new URL('/start/' + name, location.href).href, responseEnd: 5, responseStatus });
+				performance.getEntriesByType = ((type: string) =>
+					type !== 'resource' ? navigation : [file('here.js', told.status ? 200 : undefined), file('refused.js', told.status ? 404 : undefined)]) as never;
+			});
+			const first = String(await call('pending'));
+			assert.match(first, /^no heading yet: \d+ ms loaded; navigation navigate; complete; 1 of 3 start files here, not refused\.js \(404\) away\.js; not started$/);
+			await browser.execute(() => void ((window as unknown as { told: { status: boolean } }).told.status = false));
+			assert.match(String(await call('pending')), /; 2 of 3 start files ended, not away\.js; not started$/, 'a browser that tells no status');
+			await browser.execute(() => {
+				for (let i = 0; i < 10; i++) {
+					dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+					dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+				}
+				(window as { __mybicoccaStarted?: boolean }).__mybicoccaStarted = true;
+			});
+			const second = String(await call('pending'));
+			assert.match(second, /^no heading yet: (\d+ ms left, \d+ ms given back as it was left(, |; )){2}navigation .*; started$/);
+			assert.ok(second.length < 400, `a wait keeps 400 characters: ${second.length}`);
+		});
+
 		test('inspect, layout shift and the rest answer JSON', async () => {
 			await open('controls');
 			const state = await call('inspect', '#save');
