@@ -3,7 +3,7 @@
 	import { online } from 'svelte/reactivity/window';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import type { ResolvedPathname } from '$app/types';
-	import IconCaretRight from '~icons/ph/caret-right-bold';
+	import IconCalendarBlank from '~icons/ph/calendar-blank';
 	import IconFloppyDisk from '~icons/ph/floppy-disk';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
 	import IconLockSimple from '~icons/ph/lock-simple-duotone';
@@ -13,7 +13,7 @@
 	import { toDataError } from '#lib/data/errors.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import FileDialogs from '#lib/features/course/components/FileDialogs.svelte';
-	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
+	import Fold from '#lib/features/course/components/Fold.svelte';
 	import RichEditor from '#lib/features/course/components/editor/RichEditor.svelte';
 	import type { CourseFile } from '#lib/features/course/content.ts';
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
@@ -37,6 +37,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { AssignmentState } from '../assignment.svelte.ts';
 	import { addPicked } from '../draft.ts';
@@ -54,7 +55,6 @@
 	} from '../labels.ts';
 	import { assignmentPath, assignmentsPath } from '../links.ts';
 	import {
-		activityInstructions,
 		awaitsStart,
 		handedIn,
 		onMoodleOnly,
@@ -81,6 +81,7 @@
 	import DropZone from './DropZone.svelte';
 	import StartDialog from './StartDialog.svelte';
 	import SubmitDialog from './SubmitDialog.svelte';
+	import Task from './Task.svelte';
 
 	interface Props {
 		courseId: number;
@@ -160,9 +161,13 @@
 	const mustStart = $derived(awaitsStart(config, submission));
 	let starting = $state(false);
 	const timerEnd = $derived(schedule && submission ? timedEnd(schedule, submission, config) : null);
-	const instructions = $derived(
-		assignment ? activityInstructions(assignment, model.status.data) : { html: null, files: [] }
-	);
+	/*
+	 * With room for both the task stands beside the editor; else it is a section over it that opens.
+	 * Measured here: Safari 15 and Chrome 91 know no container queries.
+	 */
+	let width = $state(0);
+	const beside = $derived(width >= 860);
+	let taskOpen = $state(false);
 
 	const clean = $derived(editorHtml(html));
 	const words = $derived(countWords(htmlToText(clean)));
@@ -427,22 +432,27 @@
 
 <svelte:window onkeydown={keydown} />
 
-<!-- In the row phones keep, where a subtitle would not show. -->
-{#snippet context()}
+<!-- The date, or the clock once it runs: always in sight, beside the editor or in a line over it. -->
+{#snippet when()}
+	{#if timerEnd !== null}
+		{@const left = Math.max(0, timerEnd - clock.now)}
+		<Timer {left} phase={timerPhase(left)} />
+	{:else}
+		<IconCalendarBlank class="when-icon" aria-hidden="true" />
+	{/if}
 	{#if schedule && phase}
-		<p class="context">{editorContext(schedule, phase, clock.now, timerEnd)}</p>
+		<p class="due">{editorContext(schedule, phase, clock.now, timerEnd)}</p>
 	{/if}
 {/snippet}
 
 <!-- A focused flow: on phones the tab bar steps aside, the top bar and Back stay. -->
-<Page width="reading" tabBar={false}>
-	<div class="editor" data-course={course.slot}>
+<Page width="dashboard" tabBar={false}>
+	<div class="editor" data-course={course.slot} bind:clientWidth={width}>
 		<PageHeader
 			title={m.assignment_editor_title()}
 			chromeTitle={assignment?.name}
 			eyebrow={assignment?.name ?? (model.list.data === undefined ? BLANK : undefined)}
 			back={{ href: detailHref, label: m.assignment_title_fallback() }}
-			meta={schedule && phase ? context : undefined}
 		/>
 
 		{#if model.list.data === undefined && model.list.error}
@@ -510,148 +520,166 @@
 				{/if}
 			</div>
 		{:else}
-			{#if instructions.html}
-				<details class="instructions">
-					<summary>
-						<IconCaretRight class="caret" aria-hidden="true" />
-						{m.assignment_editor_instructions_toggle()}
-					</summary>
-					<div class="instructions-body"><TeacherHtml html={instructions.html} size="sm" /></div>
-				</details>
-			{/if}
-
-			<form
-				class="form"
-				onsubmit={(event) => {
-					event.preventDefault();
-					if (drafts && canSaveDraft) void run(null);
-				}}
-			>
-				{#if config.text}
-					<section class="section">
-						<RichEditor
-							label={m.assignment_editor_text_label()}
-							initial={original.source}
-							bind:html
-							bind:element={textElement}
-							placeholder={m.assignment_editor_text_placeholder()}
-							disabled={saving === 'handin'}
-							error={overLimit && wordLimit !== null
-								? m.assignment_editor_words_over({ limit: wordLimit })
-								: undefined}
-						/>
-						<p class={['words', { over: overLimit }]}>
-							{wordLimit === null
-								? m.assignment_editor_words({ count: words })
-								: m.assignment_editor_words_limit({ count: words, limit: wordLimit })}
-						</p>
-					</section>
-				{/if}
-
-				{#if rules}
-					<section class="section" aria-labelledby="editor-files">
-						<div class="section-head">
-							<h2 class="label" id="editor-files" tabindex="-1">{m.assignment_editor_files()}</h2>
-							<span class="count">
-								{m.assignment_editor_count({ count: files.length, max: rules.maxFiles })}
-							</span>
-						</div>
-						{#if files.length > 0}
-							<DraftFiles
-								{files}
-								disabled={busy}
-								label={m.assignment_editor_files_label()}
-								onremove={remove}
-							/>
+			<div class={['layout', { beside }]}>
+				{#if beside}
+					<aside class="side">
+						<div class="when">{@render when()}</div>
+						{#if assignment}
+							<section class="task" aria-labelledby="editor-task">
+								<h2 class="label" id="editor-task">{m.assignment_brief()}</h2>
+								<Task {assignment} status={model.status.data} {courseId} />
+							</section>
 						{/if}
-						<div class="notices" role="status">
-							{#each notices as notice, index (index)}
-								<p class={{ warning: notice.warning }}>{notice.text}</p>
-							{/each}
-						</div>
-						{#if full}
-							<DropZone
-								compact
-								accept={acceptAttribute(rules.types)}
-								multiple={rules.maxFiles > 1}
-								disabled={busy}
-								action={rules.maxFiles === 1
-									? m.assignment_editor_replace()
-									: m.assignment_editor_choose()}
-								hint={rules.maxFiles === 1
-									? rulesText(rules)
-									: `${rulesText(rules)} · ${m.assignment_editor_same_name_hint()}`}
-								labelledby="editor-files"
-								onfiles={add}
-							/>
-						{:else}
-							<DropZone
-								accept={acceptAttribute(rules.types)}
-								multiple={rules.maxFiles - files.length > 1}
-								disabled={busy}
-								hint={rulesText(rules)}
-								labelledby="editor-files"
-								onfiles={add}
-							/>
-						{/if}
-					</section>
-				{/if}
-			</form>
-
-			{#if failure}
-				<Banner tone="danger" title={m.assignment_editor_failed()} message={failure} role="alert" />
-			{/if}
-
-			{#snippet barState()}
-				<div class="bar-state">
-					{#if timerEnd !== null}
-						{@const left = Math.max(0, timerEnd - clock.now)}
-						<Timer {left} phase={timerPhase(left)} />
+					</aside>
+				{:else}
+					<div class="when line" data-sticky-join {@attach stickyStrip}>{@render when()}</div>
+					{#if assignment}
+						<Fold title={m.assignment_brief()} level={2} bind:open={taskOpen}>
+							<div class="task-body">
+								<Task {assignment} status={model.status.data} {courseId} />
+							</div>
+						</Fold>
 					{/if}
-					<p class="bar-status" role="status">
-						{#if progress}
-							<Spinner size={16} />{progress}
-						{:else if blocker}
-							{blocker}
-						{:else if savedAt !== null}
-							{dirty
-								? m.assignment_editor_last_saved({ time: formatTime(savedAt) })
-								: m.assignment_editor_saved_at({ time: formatTime(savedAt) })}
-						{:else if drafts && !dirty}
-							{m.assignment_editor_unchanged_hint()}
-						{/if}
-					</p>
-				</div>
-			{/snippet}
-			<!-- A phone's bar is as slim as it can: where nothing new is to say, only its buttons. -->
-			<ActionBar children={compact.current && timerEnd === null && !news ? undefined : barState}>
-				{#snippet actions()}
-					{#if drafts}
-						<Button
-							variant="ghost"
-							icon={IconFloppyDisk}
-							disabled={!canSaveDraft}
-							loading={saving === 'draft'}
-							aria-keyshortcuts="Control+S Meta+S"
-							onclick={() => void run(null)}
-						>
-							{m.assignment_editor_save_draft()}
-						</Button>
-					{/if}
-					<Button
-						variant="solid"
-						icon={IconPaperPlaneTilt}
-						disabled={!canHandIn}
-						onclick={openConfirm}
+				{/if}
+				<!-- The same element in both: what is being written stays as the window changes. -->
+				<div class="work">
+					<form
+						class="form"
+						onsubmit={(event) => {
+							event.preventDefault();
+							if (drafts && canSaveDraft) void run(null);
+						}}
 					>
-						{!drafts
-							? m.assignment_editor_submit_now()
-							: compact.current
-								? m.assignment_editor_submit_short()
-								: m.assignment_editor_submit_for_grading()}
-					</Button>
-				{/snippet}
-			</ActionBar>
+						{#if config.text}
+							<section class="section">
+								<RichEditor
+									label={m.assignment_editor_text_label()}
+									initial={original.source}
+									bind:html
+									bind:element={textElement}
+									placeholder={m.assignment_editor_text_placeholder()}
+									disabled={saving === 'handin'}
+									error={overLimit && wordLimit !== null
+										? m.assignment_editor_words_over({ limit: wordLimit })
+										: undefined}
+								/>
+								<p class={['words', { over: overLimit }]}>
+									{wordLimit === null
+										? m.assignment_editor_words({ count: words })
+										: m.assignment_editor_words_limit({ count: words, limit: wordLimit })}
+								</p>
+							</section>
+						{/if}
+
+						{#if rules}
+							<section class="section" aria-labelledby="editor-files">
+								<div class="section-head">
+									<h2 class="label" id="editor-files" tabindex="-1">
+										{m.assignment_editor_files()}
+									</h2>
+									<span class="count">
+										{m.assignment_editor_count({ count: files.length, max: rules.maxFiles })}
+									</span>
+								</div>
+								{#if files.length > 0}
+									<DraftFiles
+										{files}
+										disabled={busy}
+										label={m.assignment_editor_files_label()}
+										onremove={remove}
+									/>
+								{/if}
+								<div class="notices" role="status">
+									{#each notices as notice, index (index)}
+										<p class={{ warning: notice.warning }}>{notice.text}</p>
+									{/each}
+								</div>
+								{#if full}
+									<DropZone
+										compact
+										accept={acceptAttribute(rules.types)}
+										multiple={rules.maxFiles > 1}
+										disabled={busy}
+										action={rules.maxFiles === 1
+											? m.assignment_editor_replace()
+											: m.assignment_editor_choose()}
+										hint={rules.maxFiles === 1
+											? rulesText(rules)
+											: `${rulesText(rules)} · ${m.assignment_editor_same_name_hint()}`}
+										labelledby="editor-files"
+										onfiles={add}
+									/>
+								{:else}
+									<DropZone
+										accept={acceptAttribute(rules.types)}
+										multiple={rules.maxFiles - files.length > 1}
+										disabled={busy}
+										hint={rulesText(rules)}
+										labelledby="editor-files"
+										onfiles={add}
+									/>
+								{/if}
+							</section>
+						{/if}
+					</form>
+
+					{#if failure}
+						<Banner
+							tone="danger"
+							title={m.assignment_editor_failed()}
+							message={failure}
+							role="alert"
+						/>
+					{/if}
+
+					{#snippet barState()}
+						<div class="bar-state">
+							<p class="bar-status" role="status">
+								{#if progress}
+									<Spinner size={16} />{progress}
+								{:else if blocker}
+									{blocker}
+								{:else if savedAt !== null}
+									{dirty
+										? m.assignment_editor_last_saved({ time: formatTime(savedAt) })
+										: m.assignment_editor_saved_at({ time: formatTime(savedAt) })}
+								{:else if drafts && !dirty}
+									{m.assignment_editor_unchanged_hint()}
+								{/if}
+							</p>
+						</div>
+					{/snippet}
+					<!-- A phone's bar is as slim as it can: where nothing new is to say, only its buttons. -->
+					<ActionBar children={compact.current && !news ? undefined : barState}>
+						{#snippet actions()}
+							{#if drafts}
+								<Button
+									variant="ghost"
+									icon={IconFloppyDisk}
+									disabled={!canSaveDraft}
+									loading={saving === 'draft'}
+									aria-keyshortcuts="Control+S Meta+S"
+									onclick={() => void run(null)}
+								>
+									{m.assignment_editor_save_draft()}
+								</Button>
+							{/if}
+							<Button
+								variant="solid"
+								icon={IconPaperPlaneTilt}
+								disabled={!canHandIn}
+								onclick={openConfirm}
+							>
+								{!drafts
+									? m.assignment_editor_submit_now()
+									: compact.current
+										? m.assignment_editor_submit_short()
+										: m.assignment_editor_submit_for_grading()}
+							</Button>
+						{/snippet}
+					</ActionBar>
+				</div>
+			</div>
 		{/if}
 	</div>
 </Page>
@@ -713,50 +741,93 @@
 		scroll-margin-block-end: 96px;
 	}
 
-	.context {
-		color: var(--text-muted);
-		font: var(--type-ui);
+	.form {
+		max-inline-size: var(--w-reading);
 	}
 
-	.instructions {
-		border-radius: var(--r-lg);
-		background: var(--course-container);
-		color: var(--text);
+	.layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--sp-5);
+		max-inline-size: var(--w-reading);
 	}
 
-	.instructions summary {
+	.beside {
+		max-inline-size: none;
+		grid-template-columns: minmax(0, var(--w-reading)) minmax(300px, 360px);
+		align-items: start;
+		gap: var(--page-gap);
+	}
+
+	/* As high as the work, so its bar can follow the whole of it. */
+	.work {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--page-gap);
+		min-inline-size: 0;
+	}
+
+	.beside > .work {
+		grid-area: 1 / 1;
+	}
+
+	/* A long task scrolls by itself: the work beside it stays where it is. */
+	.side {
+		--top: calc(var(--shell-inset-top) + var(--sp-5));
+		position: sticky;
+		inset-block-start: var(--top);
+		grid-area: 1 / 2;
+		display: grid;
+		gap: var(--sp-4);
+		overflow-y: auto;
+		max-block-size: calc(100dvh - var(--top) - 16px);
+		margin: -4px;
+		padding: 4px;
+		overscroll-behavior: contain;
+		scrollbar-width: thin;
+	}
+
+	.when {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
-		padding: 14px 18px;
-		border-radius: inherit;
+		gap: 6px 10px;
+	}
+
+	.when :global(.when-icon) {
+		flex: none;
+		inline-size: var(--icon);
+		block-size: var(--icon);
 		color: var(--course-ink);
+	}
+
+	/* A band of its own under the top bar, as a course's tabs: the page passes under it. */
+	.line {
+		position: sticky;
+		inset-block-start: var(--shell-inset-top);
+		z-index: var(--z-sticky);
+		margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) 0;
+		padding: 8px var(--gutter);
+		background: var(--bg);
+	}
+
+	.due {
+		flex: 1 1 10rem;
+		min-inline-size: 0;
 		font: var(--type-ui-strong);
-		list-style: none;
-		cursor: pointer;
 	}
 
-	.instructions summary::-webkit-details-marker {
-		display: none;
+	.task {
+		display: grid;
+		gap: var(--sp-3);
+		padding: 18px 20px;
+		border-radius: var(--r-lg);
+		background: var(--surface);
+		box-shadow: var(--inner-light);
 	}
 
-	.instructions :global(.caret) {
-		inline-size: 14px;
-		block-size: 14px;
-		transition: transform var(--dur-base) var(--spring-standard);
-	}
-
-	.instructions[open] :global(.caret) {
-		transform: rotate(90deg);
-	}
-
-	.instructions summary:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-
-	.instructions-body {
-		padding: 0 18px 16px;
+	.task-body {
+		padding: 2px 16px 16px;
 	}
 
 	.form {

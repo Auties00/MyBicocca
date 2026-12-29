@@ -38,7 +38,7 @@
 	const uid = $props.id();
 </script>
 
-<!-- A section that opens, one of a list's: several stand 2 px apart and share the list's round ends.
+<!-- A section that opens, by itself or in a list: there several stand 2 px apart and share its round ends.
      Its heading holds the button, so heading navigation finds every section. -->
 <div class={['section', { open, deferred }]} {id}>
 	<svelte:element this={`h${level}`} class="heading">
@@ -73,9 +73,13 @@
 
 <style>
 	.section {
-		border-radius: var(--r-2xs);
+		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
+	}
+
+	:global(li) > .section {
+		border-radius: var(--r-2xs);
 	}
 
 	:global(li:first-child) > .section {
