@@ -46,11 +46,11 @@ const syncedAt = new Map<string, number>();
 /**
  * Forgets the appointments that ended over a day ago, and those the portal no longer knows, such
  * as one cancelled from its email; fills in a QR the booking didn't return. At most every ten
- * minutes per account; see {@link reconcile} for why nothing is lost offline.
+ * minutes per account, unless `asked` for; see {@link reconcile} for why nothing is lost offline.
  */
-export async function syncReservations(scope: SessionScope): Promise<void> {
+export async function syncReservations(scope: SessionScope, asked = false): Promise<void> {
 	const now = Date.now();
-	if (!isSyncDue(syncedAt.get(scope.account.id), now)) return;
+	if (!asked && !isSyncDue(syncedAt.get(scope.account.id), now)) return;
 	syncedAt.set(scope.account.id, now);
 	// Not known while the storage gives no answer: nothing to check.
 	const list = await kept(scope)

@@ -9,9 +9,11 @@
 
 	interface Props {
 		reservation: Reservation;
+		/** Over the list, which the pane's own close button leads back to. */
+		beside: boolean;
 	}
 
-	let { reservation }: Props = $props();
+	let { reservation, beside }: Props = $props();
 </script>
 
 <Outcome
@@ -21,9 +23,11 @@
 	body={m.appointments_cancelled_body({ date: longWhen(reservation) })}
 >
 	{#snippet actions()}
-		<Button variant="solid" href={appointmentsHref()}>{m.appointments_back_to_list()}</Button>
+		{#if !beside}
+			<Button variant="solid" href={appointmentsHref()}>{m.appointments_back_to_list()}</Button>
+		{/if}
 		<Button
-			variant="ghost"
+			variant={beside ? 'tonal' : 'ghost'}
 			href={reservation.serviceId === null ? directoryHref() : bookingHref(reservation.serviceId)}
 		>
 			{m.appointments_book_again()}

@@ -5,6 +5,7 @@
 	import IconMagnifyingGlass from '~icons/ph/magnifying-glass-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { intlLocale } from '#lib/format/locale.ts';
+	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
@@ -14,6 +15,7 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SearchField from '#lib/ui/SearchField.svelte';
 	import {
 		directorySections,
@@ -109,129 +111,145 @@
 	<title>{header.title} · {m.app_name()}</title>
 </svelte:head>
 
-<Page width="dashboard">
-	<PageHeader title={header.title} subtitle={header.subtitle} back={header.back} />
+{#snippet reload()}
+	<ReloadButton
+		onrefresh={services.refresh}
+		refreshing={services.refreshing}
+		disabled={services.data === undefined}
+	/>
+{/snippet}
 
-	{#if services.error && services.data}
-		<ErrorState
-			variant="stale"
-			message={errorMessage(services.error)}
-			{updatedAt}
-			onretry={services.refresh}
-			retrying={services.refreshing}
+<PullToRefresh onrefresh={services.refresh} refreshing={services.refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			title={header.title}
+			subtitle={header.subtitle}
+			back={header.back}
+			actions={reload}
+			iconActions
 		/>
-	{/if}
 
-	<div class="body" {@attach measure}>
-		{#if services.status === 'error' && services.error}
+		{#if services.error && services.data}
 			<ErrorState
-				title={m.appointments_directory_failed()}
+				variant="stale"
 				message={errorMessage(services.error)}
+				{updatedAt}
 				onretry={services.refresh}
 				retrying={services.refreshing}
 			/>
-		{:else if !sections}
-			<div role="status" aria-busy="true" aria-label={m.appointments_directory_title()}>
-				{#if gate.visible}<DirectorySkeleton {wide} />{/if}
-			</div>
-		{:else if sections.length === 0}
-			<EmptyState
-				size="page"
-				icon={IconHeadset}
-				title={m.appointments_directory_empty_title()}
-				body={m.appointments_directory_empty_body()}
-			>
-				{#snippet action()}
-					<Button onclick={services.refresh} loading={services.refreshing}>
-						{m.common_retry()}
-					</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<div class={['directory', { split: wide }]}>
-				{#if !alone}
-					<div class="side">
-						<SearchField
-							label={m.appointments_search_label()}
-							placeholder={m.appointments_search_label()}
-							bind:value={search}
-						/>
-						{#if wide && open}
-							<nav
-								aria-label={m.appointments_sections_label()}
-								data-sveltekit-replacestate
-								data-sveltekit-reset="false"
-								{@attach endSearch}
-							>
-								<ListGroup label={m.appointments_sections_label()}>
-									{#each sections as item (item.id)}
-										<ListRow
-											title={sectionLabels[item.id]()}
-											description={sectionCaptions[item.id]()}
-											icon={sectionIcons[item.id]}
-											iconTone={sectionTones[item.id]}
-											href={directoryHref(item.id)}
-											selected={!searching && item.id === open.id}
-											chevron={false}
-										/>
+		{/if}
+
+		<div class="body" {@attach measure}>
+			{#if services.status === 'error' && services.error}
+				<ErrorState
+					title={m.appointments_directory_failed()}
+					message={errorMessage(services.error)}
+					onretry={services.refresh}
+					retrying={services.refreshing}
+				/>
+			{:else if !sections}
+				<div role="status" aria-busy="true" aria-label={m.appointments_directory_title()}>
+					{#if gate.visible}<DirectorySkeleton {wide} />{/if}
+				</div>
+			{:else if sections.length === 0}
+				<EmptyState
+					size="page"
+					icon={IconHeadset}
+					title={m.appointments_directory_empty_title()}
+					body={m.appointments_directory_empty_body()}
+				>
+					{#snippet action()}
+						<Button onclick={services.refresh} loading={services.refreshing}>
+							{m.common_retry()}
+						</Button>
+					{/snippet}
+				</EmptyState>
+			{:else}
+				<div class={['directory', { split: wide }]}>
+					{#if !alone}
+						<div class="side">
+							<SearchField
+								label={m.appointments_search_label()}
+								placeholder={m.appointments_search_label()}
+								bind:value={search}
+							/>
+							{#if wide && open}
+								<nav
+									aria-label={m.appointments_sections_label()}
+									data-sveltekit-replacestate
+									data-sveltekit-reset="false"
+									{@attach endSearch}
+								>
+									<ListGroup label={m.appointments_sections_label()}>
+										{#each sections as item (item.id)}
+											<ListRow
+												title={sectionLabels[item.id]()}
+												description={sectionCaptions[item.id]()}
+												icon={sectionIcons[item.id]}
+												iconTone={sectionTones[item.id]}
+												href={directoryHref(item.id)}
+												selected={!searching && item.id === open.id}
+												chevron={false}
+											/>
+										{/each}
+									</ListGroup>
+								</nav>
+							{/if}
+						</div>
+					{/if}
+
+					<div class="main">
+						{#if matches}
+							<p class="count" role="status">
+								{matchCount > 0 ? m.appointments_search_results({ count: matchCount }) : ''}
+							</p>
+							{#if matches.length === 0}
+								<EmptyState
+									size="section"
+									icon={IconMagnifyingGlass}
+									title={m.appointments_search_empty({ query: search.trim() })}
+								/>
+							{:else}
+								<div class="results">
+									{#each matches as group (group.id)}
+										<ListGroup title={sectionLabels[group.id]()} level={2}>
+											{@render serviceRows(group.services)}
+										</ListGroup>
 									{/each}
-								</ListGroup>
-							</nav>
+								</div>
+							{/if}
+						{:else if wide && open}
+							<ListGroup
+								title={sectionLabels[open.id]()}
+								description={m.appointments_section_count({ count: open.services.length })}
+								level={2}
+							>
+								{@render serviceRows(open.services)}
+							</ListGroup>
+						{:else if open}
+							<ListGroup label={m.appointments_services_label()}>
+								{@render serviceRows(open.services)}
+							</ListGroup>
+						{:else}
+							<ListGroup label={m.appointments_sections_label()}>
+								{#each sections as item (item.id)}
+									<ListRow
+										title={sectionLabels[item.id]()}
+										description={sectionCaptions[item.id]()}
+										meta={m.appointments_section_count({ count: item.services.length })}
+										icon={sectionIcons[item.id]}
+										iconTone={sectionTones[item.id]}
+										href={directoryHref(item.id)}
+									/>
+								{/each}
+							</ListGroup>
 						{/if}
 					</div>
-				{/if}
-
-				<div class="main">
-					{#if matches}
-						<p class="count" role="status">
-							{matchCount > 0 ? m.appointments_search_results({ count: matchCount }) : ''}
-						</p>
-						{#if matches.length === 0}
-							<EmptyState
-								size="section"
-								icon={IconMagnifyingGlass}
-								title={m.appointments_search_empty({ query: search.trim() })}
-							/>
-						{:else}
-							<div class="results">
-								{#each matches as group (group.id)}
-									<ListGroup title={sectionLabels[group.id]()} level={2}>
-										{@render serviceRows(group.services)}
-									</ListGroup>
-								{/each}
-							</div>
-						{/if}
-					{:else if wide && open}
-						<ListGroup
-							title={sectionLabels[open.id]()}
-							description={m.appointments_section_count({ count: open.services.length })}
-							level={2}
-						>
-							{@render serviceRows(open.services)}
-						</ListGroup>
-					{:else if open}
-						<ListGroup label={m.appointments_services_label()}>
-							{@render serviceRows(open.services)}
-						</ListGroup>
-					{:else}
-						<ListGroup label={m.appointments_sections_label()}>
-							{#each sections as item (item.id)}
-								<ListRow
-									title={sectionLabels[item.id]()}
-									description={sectionCaptions[item.id]()}
-									meta={m.appointments_section_count({ count: item.services.length })}
-									icon={sectionIcons[item.id]}
-									iconTone={sectionTones[item.id]}
-									href={directoryHref(item.id)}
-								/>
-							{/each}
-						</ListGroup>
-					{/if}
 				</div>
-			</div>
-		{/if}
-	</div>
-</Page>
+			{/if}
+		</div>
+	</Page>
+</PullToRefresh>
 
 <style>
 	.body {

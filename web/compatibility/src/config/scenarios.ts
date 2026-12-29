@@ -299,7 +299,9 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'exam-cancel',
 		uses: ['exams/components/BookingPage'],
 		route: 'services/exams/10001-25104-1',
-		open: [press('main button', 'Annulla prenotazione')]
+		// From 600 px the booking is a pane over the list, a dialog itself.
+		open: [press('main button', 'Annulla prenotazione')],
+		shows: see(DIALOG + ' h2', 'Annullare la prenotazione?')
 	},
 	{
 		name: 'questionnaire-leave',
@@ -315,13 +317,15 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'appointment-cancel',
 		uses: ['appointments/components/ReservationPage'],
 		route: 'services/appointments/BK-48213',
-		open: [press('main button', 'Annulla appuntamento')]
+		open: [press('main button', 'Annulla appuntamento')],
+		shows: see(DIALOG + ' h2', 'Annullare')
 	},
 	{
 		name: 'appointment-qr',
 		uses: ['appointments/components/QrViewer'],
 		route: 'services/appointments/BK-48213',
-		open: [press('button.qr')]
+		open: [press('button.qr')],
+		shows: see('dialog.viewer[open]')
 	},
 	{
 		name: 'library-menu',
@@ -928,13 +932,16 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main button', 'Prenota questo appello'),
 			confirm,
 			press('main a', 'Vedi la prenotazione'),
-			// The booking's own page, not the one booked from (/services/exams/book matches the shorter
-			// pattern and has the same h1): a missed press is told here, not two steps later.
+			// The booking's own address, not the one booked from (/services/exams/book matches the shorter
+			// pattern and has the same h1): a missed press is told here, not two steps later. On a phone it
+			// is a page, from 600 px a pane over the list.
 			at('^/services/exams/(?!book$)[^/]+$'),
-			see('main h1', 'Sistemi Operativi'),
+			see('main h1, main dialog[open] h2', 'Sistemi Operativi'),
 			press('main button', 'Annulla prenotazione'),
 			confirm,
-			gone(DIALOG)
+			// The question goes; the booking stays open where it was, and says that it is cancelled.
+			gone(DIALOG + ' .buttons'),
+			see('main h2', 'Prenotazione annullata')
 		]
 	},
 	{

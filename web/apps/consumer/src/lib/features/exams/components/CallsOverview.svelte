@@ -241,7 +241,6 @@
 <section class="overview" aria-labelledby={headingId}>
 	<header class="head">
 		<h2 id={headingId} class="title">{m.exams_overview_title()}</h2>
-		<p class="hint">{m.exams_overview_hint()}</p>
 	</header>
 
 	<div class="body">
@@ -380,7 +379,6 @@
 		letter-spacing: var(--track-title-m);
 	}
 
-	.hint,
 	.quiet {
 		color: var(--text-muted);
 		font: var(--type-meta);

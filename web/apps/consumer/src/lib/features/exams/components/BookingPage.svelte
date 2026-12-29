@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ResolvedPathname } from '$app/types';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
@@ -16,6 +17,7 @@
 	import { personName } from '#lib/format/names.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import BookingPane from '#lib/features/services/components/BookingPane.svelte';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -28,6 +30,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { callKindLabel, locationLine, sentenceWhen } from '../format.ts';
+	import { bookingHref } from '../links.ts';
 	import { callLabel, canCancel, examLocation, isUpcoming, toBooking } from '../model.ts';
 	import { outcomes } from '../outcomes.svelte.ts';
 	import { bookingsQuery, enrolledCountQuery } from '../queries.ts';
@@ -39,9 +42,11 @@
 
 	interface Props {
 		slug: string;
+		/** Over the list, from 600 px up, rather than a page of its own. */
+		pane?: { open: boolean; items: readonly ResolvedPathname[] };
 	}
 
-	let { slug }: Props = $props();
+	let { slug, pane }: Props = $props();
 
 	const scopeOf = flowScope();
 	const scope = $derived(scopeOf());
@@ -191,18 +196,37 @@
 </script>
 
 <svelte:head>
-	<title>{title || m.exams_booking_label()} · {m.exams_title()} · {m.app_name()}</title>
+	{#if pane?.open !== false}
+		<title>{title || m.exams_booking_label()} · {m.exams_title()} · {m.app_name()}</title>
+	{/if}
 </svelte:head>
 
 <svelte:window onbeforeunload={guard} />
-<Page width="dashboard">
-	<PageHeader
-		{title}
-		{subtitle}
-		back={{ href: shellHref('services/exams'), label: m.exams_title() }}
-		loading={pending && { eyebrow: false }}
-	/>
 
+{#if pane}
+	<BookingPane
+		open={pane.open}
+		title={title || m.exams_booking_label()}
+		{subtitle}
+		current={bookingHref(slug)}
+		items={pane.items}
+		closeHref={shellHref('services/exams')}
+	>
+		{@render content()}
+	</BookingPane>
+{:else}
+	<Page width="dashboard">
+		<PageHeader
+			{title}
+			{subtitle}
+			back={{ href: shellHref('services/exams'), label: m.exams_title() }}
+			loading={pending && { eyebrow: false }}
+		/>
+		{@render content()}
+	</Page>
+{/if}
+
+{#snippet content()}
 	{#if bookings.error && bookings.data && booking}
 		<ErrorState
 			variant="stale"
@@ -214,7 +238,9 @@
 	{/if}
 
 	{#if cancelled && !booking}
-		<div class="narrow"><CancelledPanel booking={cancelled} now={now.current} /></div>
+		<div class="narrow">
+			<CancelledPanel booking={cancelled} now={now.current} beside={pane !== undefined} />
+		</div>
 	{:else if bookings.status === 'error' && bookings.error && !bookings.data}
 		<ErrorState
 			title={m.exams_bookings_failed()}
@@ -338,7 +364,7 @@
 			</div>
 		</div>
 	{/if}
-</Page>
+{/snippet}
 
 <ConfirmDialog
 	bind:open={confirming}
