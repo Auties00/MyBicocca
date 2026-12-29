@@ -14,10 +14,12 @@
 	import { query, type QueryPolicy } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
+	import { edgeFade } from '#lib/features/map/edgeFade.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -30,7 +32,6 @@
 	import { areaTint, type AreaTint } from '../../catalog/areas.ts';
 	import { catalogClient } from '../../catalog/client.ts';
 	import type { CatalogCourse, CatalogSearchResult } from '../../catalog/model.ts';
-	import { searchRows } from '../../catalog/rows.ts';
 	import { bareCode } from '../../courseCode.ts';
 	import { catalogHref, coursesHref } from '../../links.ts';
 	import { enrolledCoursesQuery } from '../../queries.ts';
@@ -40,7 +41,7 @@
 	import EnrolButton from './EnrolButton.svelte';
 	import EnrolDialog from './EnrolDialog.svelte';
 	import SearchResults from './SearchResults.svelte';
-	import { compact, expanded } from '#lib/ui/media.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 
 	interface Props {
@@ -53,6 +54,7 @@
 	/** The catalog ships with the app: what the worker answers never goes stale. */
 	const FOREVER: QueryPolicy = { staleMs: Number.POSITIVE_INFINITY };
 	const SEARCH_DELAY = 120;
+	const PAGE = 30;
 
 	const root = query(() => ({
 		key: publicKey('elearning.catalog', 'root'),
@@ -134,8 +136,13 @@
 	const settling = $derived(
 		searching && (result?.query.trim() !== trimmed || result?.scope !== node)
 	);
-	/* Phones fold the waypoints three levels down into the hits' trails. */
-	const drawn = $derived(shown && searchRows(shown, compact.current ? 3 : Infinity));
+	/* A page of hits at a time: about three windows of a phone. */
+	let pages = $state(1);
+	const visible = $derived(shown?.hits.slice(0, pages * PAGE));
+	$effect(() => {
+		void trimmed;
+		pages = 1;
+	});
 	const looksLikeCode = $derived(/\d/.test(trimmed) && !/\s/.test(trimmed));
 
 	/*
@@ -152,18 +159,20 @@
 		expanded.current &&
 			searching &&
 			!searchFailed &&
-			(shown === undefined || shown.branches.length > 0)
+			(shown === undefined || shown.areas.length > 0)
 	);
 	/* The sticky search band's height: what focus scrolled under it must clear. */
 	let bandHeight = $state(0);
 
-	/** Android words the field by how deep the browse is. */
-	const placeholder = $derived.by(() => {
-		const depth = node === null ? 0 : (current?.ancestors.length ?? 0) + 1;
-		if (depth === 0) return m.elearning_search_placeholder_area();
-		if (depth === 1) return m.elearning_search_placeholder_category();
-		if (depth === 2) return m.elearning_search_placeholder_subcategory();
-		return m.elearning_search_placeholder_course();
+	/*
+	 * The areas that hold hits, as filters where they have no column of their own. Inside a folder
+	 * further down it is a filter too, the chosen one: taken off, the whole catalog is searched.
+	 */
+	const chips = $derived.by(() => {
+		if (!shown || (node === null ? rootSplit : twoPanes || !current)) return [];
+		const areas = shown.areas.map((area) => ({ ...area, chosen: area.key === current?.key }));
+		if (!current || areas.some((area) => area.chosen)) return areas;
+		return [{ key: current.key, name: current.name, count: shown.total, chosen: true }, ...areas];
 	});
 
 	const title = $derived(current?.name ?? m.elearning_catalog_title());
@@ -251,7 +260,24 @@
 
 {#snippet searchBand()}
 	<div class="search" bind:offsetHeight={bandHeight} data-sticky-join {@attach stickyStrip}>
-		<SearchField label={m.elearning_catalog_search()} {placeholder} size="lg" bind:value={text} />
+		<SearchField
+			label={m.elearning_catalog_search()}
+			placeholder={m.elearning_search_placeholder()}
+			size="lg"
+			bind:value={text}
+		/>
+		{#if chips.length > 0}
+			<div class="areas" role="group" aria-label={m.elearning_results_by_area()} {@attach edgeFade}>
+				{#each chips as chip (chip.key)}
+					<FilterChip
+						label={chip.name}
+						count={chip.chosen ? (shown?.total ?? chip.count) : chip.count}
+						selected={chip.chosen}
+						onchange={(on) => void goto(catalogHref(on ? chip.key : undefined, trimmed))}
+					/>
+				{/each}
+			</div>
+		{/if}
 	</div>
 {/snippet}
 
@@ -265,17 +291,16 @@
 					attempt++;
 				}}
 			/>
-		{:else if shown && drawn && drawn.rows.length > 0}
+		{:else if shown && visible && visible.length > 0}
 			<p class="summary" role="status">
 				{m.elearning_results({ count: shown.total })}
 				{#if current}
 					<span class="scope">{m.elearning_results_in({ place: current.name })}</span>
 				{/if}
 			</p>
-			<div class={['tree', { settling }]}>
+			<div class={['hits', { settling }]}>
 				<SearchResults
-					rows={drawn.rows}
-					query={shown.query}
+					hits={visible}
 					{tintOf}
 					{enrolled}
 					{offline}
@@ -283,11 +308,15 @@
 					label={m.elearning_results({ count: shown.total })}
 				/>
 			</div>
-			{#if shown.capped || drawn.capped}
+			{#if visible.length < shown.hits.length}
+				<div class="more">
+					<Button variant="tonal" onclick={() => pages++}>{m.elearning_results_more()}</Button>
+				</div>
+			{:else if shown.total > shown.hits.length}
 				<p class="capped">
 					{looksLikeCode
-						? m.elearning_results_capped_code({ count: drawn.hits })
-						: m.elearning_results_capped({ count: drawn.hits })}
+						? m.elearning_results_capped_code({ count: shown.hits.length })
+						: m.elearning_results_capped({ count: shown.hits.length })}
 				</p>
 			{/if}
 		{:else if shown && !settling}
@@ -515,7 +544,11 @@
 				{#snippet list()}
 					<!-- Mounted only beside the level, so a phone never draws what the pane shows. -->
 					{#if twoPanes}
-						<CatalogPane {current} query={searching ? trimmed : undefined} />
+						<CatalogPane
+							{current}
+							query={searching ? trimmed : undefined}
+							found={searching ? shown : undefined}
+						/>
 					{/if}
 				{/snippet}
 			</ListDetail>
@@ -808,11 +841,47 @@
 		font-weight: 400;
 	}
 
-	.tree {
+	.areas {
+		--fade-start: 0px;
+		--fade-end: 0px;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		margin: var(--sp-2) calc(-1 * var(--gutter)) 0;
+		padding: 2px var(--gutter);
+		overflow-x: auto;
+		scrollbar-width: none;
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 var(--fade-start),
+			#000 calc(100% - var(--fade-end)),
+			transparent
+		);
+	}
+	/* Safari and Chrome before 121. */
+	.areas::-webkit-scrollbar {
+		display: none;
+	}
+
+	.areas:global([data-more-start]) {
+		--fade-start: 32px;
+	}
+
+	.areas:global([data-more-end]) {
+		--fade-end: 32px;
+	}
+
+	.more {
+		display: grid;
+		justify-items: center;
+	}
+
+	.hits {
 		transition: opacity var(--dur-fast) var(--ease-out);
 	}
 
-	.tree.settling {
+	.hits.settling {
 		opacity: 0.6;
 		transition-delay: 150ms;
 	}
