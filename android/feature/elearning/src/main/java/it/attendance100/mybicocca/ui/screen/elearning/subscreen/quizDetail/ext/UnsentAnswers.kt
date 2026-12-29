@@ -128,6 +128,36 @@ fun AttemptAnswer.sent(sent: Map<String, String>, arrived: Boolean): AttemptAnsw
     return copy(known = if (arrived) listOf(now) else known?.let { (it + listOf(now)).distinct() })
 }
 
+/** The answer after E-Learning refused the save it was [before]; that changed nothing there. */
+fun AttemptAnswer.refused(before: AttemptAnswer): AttemptAnswer {
+    val noted = before.sent(before.fields, arrived = false).known.orEmpty() - before.known.orEmpty().toSet()
+    return copy(known = known?.minus(noted.toSet()))
+}
+
+/**
+ * These answers as they fit after a save of this device whose answer got lost. Where one was sent
+ * with the sequence number it still has, that save may have made it go up. Null when no such save is
+ * known, or when it had all that is here now: then E-Learning has them, or somebody else's instead.
+ */
+fun List<AttemptAnswer>.afterOwnSave(): List<AttemptAnswer>? {
+    if (all { answer -> answer.sentAsNow().let { sent -> sent.isNotEmpty() && sent.all(answer::isAs) } }) return null
+    return map { if (it.sentAsNow().isEmpty()) it else it.next() }.takeIf { it != this }
+}
+
+/** What was sent for the question with the sequence number the answer still has. */
+private fun AttemptAnswer.sentAsNow(): List<Map<String, String>> =
+    known.orEmpty().filter { it[SENT_WITH] != null && it[SENT_WITH] == sequence()?.value }
+
+private fun AttemptAnswer.isAs(sent: Map<String, String>) =
+    sent.all { (name, value) -> isNote(name) || fields[name] == value }
+
+private fun AttemptAnswer.next(): AttemptAnswer {
+    val (name, number) = sequence() ?: return this
+    return number.toIntOrNull()?.let { copy(fields = fields + (name to "${it + 1}")) } ?: this
+}
+
+private fun AttemptAnswer.sequence() = fields.entries.firstOrNull { isSequence(it.key) }
+
 private fun isSequence(name: String) = name.endsWith("sequencecheck")
 
 /** What stands beside the answer itself in [AttemptAnswer.known]. */
