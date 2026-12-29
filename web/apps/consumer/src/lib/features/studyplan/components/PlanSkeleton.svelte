@@ -24,6 +24,7 @@
 		</div>
 	</Card>
 	<div class="years">
+		<div class="all"><Skeleton width="7rem" height="32px" radius="var(--r-sm)" /></div>
 		{#each YEARS as rows, index (index)}
 			<div class="group">
 				<div class="segment head-segment">
@@ -137,7 +138,36 @@
 		}
 	}
 
-	@container page (width >= 1000px) {
+	.all {
+		display: none;
+	}
+
+	/* In one column the years fold: the one under way is open. */
+	@container page (width < 860px) {
+		.years {
+			gap: var(--sp-3);
+		}
+
+		.all {
+			display: flex;
+			justify-content: flex-end;
+			margin-block-start: calc(-1 * var(--sp-3));
+		}
+
+		.group:not(:nth-child(3)) .row {
+			display: none;
+		}
+
+		.group:not(:nth-child(3)) .head-segment {
+			border-radius: var(--r-lg);
+		}
+
+		.head-segment {
+			padding-block: 14px;
+		}
+	}
+
+	@container page (width >= 860px) {
 		.years {
 			grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 			align-items: start;
