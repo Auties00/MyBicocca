@@ -781,6 +781,60 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
+			await open('controls');
+			const page = () => browser.execute(() => document.body.outerHTML);
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			await call('paint');
+			assert.equal(await call('marksLeft'), 4, 'the box and its three marks');
+			await call('erase');
+			assert.equal(await call('marksLeft'), 0);
+			const untouched = await page();
+			await call('repaintOver');
+			assert.equal(await page(), untouched, 'no element of the page touched, none left behind');
+			assert.equal(await call('marksLeft'), 0);
+			// In an open dialog the box goes into the dialog, where the control is, and away again.
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.id = 'repaint-dialog';
+				dialog.innerHTML = '<button id="in-dialog" type="button">Connetti</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			assert.equal(await call('seek', { css: '#in-dialog' }), 'found');
+			const inDialog = await browser.execute(() => document.getElementById('repaint-dialog')!.outerHTML);
+			await call('repaintOver');
+			assert.equal(await browser.execute(() => document.getElementById('repaint-dialog')!.outerHTML), inDialog);
+			// While it stands it lies over all of the control and of its layer: the window, or a moved dialog's own box
+			// (fixed is relative to its padding box).
+			for (const transform of ['none', 'translate(13px, 40px)']) {
+				await browser.execute((moved) => {
+					const dialog = document.getElementById('repaint-dialog')!;
+					dialog.style.transform = moved as string;
+					const w = window as unknown as { laid?: number[] };
+					w.laid = undefined;
+					new MutationObserver((records, observer) => {
+						const box = records.flatMap((r) => [...r.addedNodes])[0] as HTMLElement | undefined;
+						if (!box) return;
+						observer.disconnect();
+						const [b, c, d] = [box, document.getElementById('in-dialog')!, dialog].map((e) => e.getBoundingClientRect());
+						const root = document.documentElement;
+						const inside = { left: d.left + dialog.clientLeft, top: d.top + dialog.clientTop };
+						const pad = { ...inside, right: inside.left + dialog.clientWidth, bottom: inside.top + dialog.clientHeight };
+						const layer = dialog.style.transform === 'none' ? { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight } : pad;
+						// How far the box falls short of the control and of the layer, each side: none.
+						w.laid = [b.left - c.left, b.top - c.top, c.right - b.right, c.bottom - b.bottom].map((n) => Math.max(0, n)).concat(
+							[b.left - layer.left, b.top - layer.top, layer.right - b.right, layer.bottom - b.bottom].map((n) => Math.abs(n))
+						);
+					}).observe(dialog, { childList: true });
+				}, transform);
+				await call('repaintOver');
+				const laid = await browser.execute(() => (window as unknown as { laid?: number[] }).laid);
+				assert.ok(laid?.every((d) => Math.abs(d) < 1), `${transform}: ${laid}`);
+			}
+			await browser.execute(() => document.getElementById('repaint-dialog')!.remove());
+		});
+
 		test('paint puts a field’s marks in its parent, over the field', async () => {
 			await open('controls');
 			assert.equal(await call('seek', { css: '#name' }), 'found');
