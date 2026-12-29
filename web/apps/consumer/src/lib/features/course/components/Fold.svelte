@@ -153,6 +153,7 @@
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
 		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 
 	.facts {

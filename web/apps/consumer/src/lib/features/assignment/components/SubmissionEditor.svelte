@@ -547,7 +547,13 @@
 						{/if}
 					</aside>
 				{:else}
-					<div class="when line" data-sticky-join {@attach stickyStrip}>{@render when()}</div>
+					<div
+						class={['when line', { timed: timerEnd !== null }]}
+						data-sticky-join
+						{@attach stickyStrip}
+					>
+						{@render when()}
+					</div>
 					{#if assignment}
 						<Fold title={m.assignment_brief()} level={2} bind:open={taskOpen}>
 							<div class="task-body">
@@ -821,6 +827,11 @@
 		margin: calc(-1 * var(--sp-3)) calc(-1 * var(--gutter)) 0;
 		padding: 8px var(--gutter);
 		background: var(--bg);
+	}
+
+	/* At doubled text it takes a sixth of a small phone, and the bar at the foot more: only a clock stays. */
+	:global(html[data-large-text]) .line:not(.timed) {
+		position: static;
 	}
 
 	.due {
