@@ -938,11 +938,25 @@ class QuizOutageTest {
             vm.onSaveDraft()
             wait(moodle, 9)
             vm.type("one, better")
+            // Longer than E-Learning takes answers after the end.
+            moodle.takesMs = 65_000
+            vm.leave()
+            wait(moodle, 140)
+            assertThat(moodle.answers).containsEntry(1, "one")
+            assertThat(moodle.stayed).containsExactly("one, better")
+        }
+    }
+
+    @Test
+    fun `an answer changed after a save whose answer got lost still arrives after leaving the attempt`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        during(moodle) { vm ->
+            changedAfterLostReply(moodle, vm)
             moodle.takesMs = 1_500
             vm.leave()
             wait(moodle, 20)
-            assertThat(moodle.answers).containsEntry(1, "one")
-            assertThat(moodle.stayed).containsExactly("one, better")
+            assertThat(moodle.answers).containsEntry(1, "one, changed")
+            assertThat(moodle.stayed).isEmpty()
         }
     }
 
@@ -1786,6 +1800,7 @@ class QuizOutageTest {
                 if (++rounds == 6) others.value = listOf(KeptAnswers(AttemptId(8), QuizId(51), "Other", kept.value))
             }
         }) { waiting ->
+            waiting.seen(waiting.ended.first()!!)
             while (rounds < 6) wait(moodle, 1)
             wait(moodle, 5)
             assertThat(waiting.ended.first()?.attemptId).isEqualTo(AttemptId(8))
