@@ -7,7 +7,7 @@ import java.util.concurrent.ConcurrentHashMap
  * still arrive, and would then look like the next one: while one is open, what the service shows
  * proves nothing about another.
  *
- * Kept in memory only. [T] is what tells later that the change did arrive.
+ * Kept in memory only: `UnansweredChanges` tells of those from before the app was closed. [T] is what tells later that the change did arrive.
  */
 internal class OpenChanges<T : Any> {
 

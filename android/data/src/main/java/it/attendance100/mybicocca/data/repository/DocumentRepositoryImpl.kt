@@ -80,8 +80,7 @@ class DocumentRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.TITLES, careerId)
             titles
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.TITLES, careerId, e)
-            readCachedTitles(careerId).ifEmpty { throw e }
+            savedData.showInstead(SavedData.TITLES, careerId, e) { readCachedTitles(careerId) }
         }
     }
 

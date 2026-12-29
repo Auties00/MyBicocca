@@ -11,10 +11,12 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpReques
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransaction
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenseResult
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * CoffeecApp account, tag, payment and dispenser state for the active MyBicocca account.
@@ -130,6 +132,15 @@ interface CoffeecAppRepository {
         qr: OfflineDispenserQr,
         onPhase: (OfflineDispensePhase) -> Unit = {},
     ): OfflineDispenseResult
+
+    /**
+     * The top-ups and machine payments that ended in [CoffeecAppPaymentUnclearException], or on which
+     * the app was closed, until [unclearTold]; the oldest first.
+     */
+    fun observeUnclear(): Flow<List<CoffeecAppUnclear>> = flowOf(emptyList())
+
+    /** The student has been told about [unclear]. */
+    suspend fun unclearTold(unclear: CoffeecAppUnclear) = Unit
 }
 
 class CoffeecAppNotLoggedInException : Exception("Not signed in to CoffeecApp")

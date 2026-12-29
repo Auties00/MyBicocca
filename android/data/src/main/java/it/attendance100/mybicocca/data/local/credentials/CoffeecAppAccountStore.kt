@@ -25,6 +25,9 @@ class CoffeecAppAccountStore @Inject constructor(
     @Named(CredentialsStore.EncryptedPrefsName) private val prefs: Lazy<SharedPreferences>,
     private val activeAccountStore: ActiveAccountStore,
 ) {
+    /** Top-ups and payments without an answer. */
+    internal val unanswered = UnansweredChanges("coffeecapp:unanswered", prefs)
+
     val activeAccountId: Flow<AccountId?> get() = activeAccountStore.activeAccountId
 
     data class Snapshot(
@@ -181,6 +184,7 @@ class CoffeecAppAccountStore @Inject constructor(
         prefs.get().edit {
             ALL_KEYS.forEach { remove(keyOf(accountId.value, it)) }
         }
+        unanswered.forgetAccount(accountId)
     }
 
     /**

@@ -30,19 +30,21 @@ import javax.net.ssl.SSLPeerUnverifiedException
  * @param isRead Tells the reads among the requests that aren't a GET, for services that read with a POST.
  * @param isSignIn Tells the sign-ins among the GETs, for services that take a password with one.
  *   They go out once as well: a refused password that is sent again counts as another try.
+ * @param onSignInSent Called when a sign-in has a connection and goes out on it.
  */
 fun HttpClientConfig<*>.sendChangesOnce(
     isRead: (Request) -> Boolean = { false },
     isSignIn: ((Request) -> Boolean)? = null,
+    onSignInSent: () -> Unit = {},
 ) {
     @Suppress("UNCHECKED_CAST")
     (this as HttpClientConfig<OkHttpConfig>).engine {
         addInterceptor(ChangesOnceInterceptor(isRead))
-        if (isSignIn != null) sendSignInsOnce(isSignIn)
+        if (isSignIn != null) sendSignInsOnce(isSignIn, onSignInSent)
     }
 }
 
-private fun OkHttpConfig.sendSignInsOnce(isSignIn: (Request) -> Boolean) {
+private fun OkHttpConfig.sendSignInsOnce(isSignIn: (Request) -> Boolean, onSent: () -> Unit) {
     val connections = ConnectionPool()
     config { connectionPool(connections) }
     addInterceptor { chain ->
@@ -66,7 +68,10 @@ private fun OkHttpConfig.sendSignInsOnce(isSignIn: (Request) -> Boolean) {
     }
     addNetworkInterceptor { chain ->
         // Without a body OkHttp can't be told to send a GET once, but it gives up at this exception.
-        if (chain.request().tag(Once::class.java)?.goesOutAgain() == true) throw ProtocolException("No answer to the sign-in")
+        chain.request().tag(Once::class.java)?.let { once ->
+            if (once.goesOutAgain()) throw ProtocolException("No answer to the sign-in")
+            onSent()
+        }
         chain.proceed(chain.request())
     }
 }

@@ -302,6 +302,19 @@ class MensaViewModel @Inject constructor(
     private val _events = Channel<MensaEvent>(Channel.BUFFERED)
     val events: Flow<MensaEvent> = _events.receiveAsFlow()
 
+    private val _unclearOrder = MutableStateFlow(false)
+
+    /**
+     * An order went out, but whether the canteen took it is unknown, also from the list of orders.
+     * True until the student has acknowledged it, also when the app was closed meanwhile.
+     */
+    val unclearOrder: StateFlow<Boolean> = _unclearOrder.asStateFlow()
+
+    fun unclearOrderTold() {
+        _unclearOrder.value = false
+        viewModelScope.launch { repository.unclearOrderTold() }
+    }
+
     private var scheduleJob: Job? = null
     private var pricingJob: Job? = null
     private var pendingMenuIdFocus: Int? = null
@@ -319,6 +332,7 @@ class MensaViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { fetchMenus() }
+        viewModelScope.launch { repository.observeUnclearOrder().collect { _unclearOrder.value = it } }
         // Plans the daily check again at the chosen time for anyone who turned it on: after a reinstall,
         // a cleared job, or a slot left over from an older build.
         viewModelScope.launch {
@@ -1205,7 +1219,8 @@ class MensaViewModel @Inject constructor(
                 },
                 onFailure = {
                     _submittingOrder.value = false
-                    _events.send(if (it is MensaOrderUnclearException) MensaEvent.OrderUnclear else MensaEvent.OrderFailed(it))
+                    // An unclear one is told through [unclearOrder].
+                    if (it !is MensaOrderUnclearException) _events.send(MensaEvent.OrderFailed(it))
                 },
             )
         }

@@ -197,12 +197,15 @@ class QuizDetailViewModel @AssistedInject constructor(
     }
 
     fun onStartAttempt() {
+        // Tapped twice, the second answer would take the place of the attempt that is open by then.
+        if (_attemptUi.value != AttemptUiState.Idle) return
+        _attemptUi.value = AttemptUiState.Loading
         viewModelScope.launch {
             val accountId = activeAccountId.filterNotNull().first()
-            _attemptUi.value = AttemptUiState.Loading
             runCatching { startAttempt(accountId, quizId) }
                 .onSuccess { id ->
                     oneShotChannel.trySend(QuizDetailOneShotEvent.AttemptStarted(id))
+                    _attemptUi.value = AttemptUiState.Resuming
                     // Also an attempt that was already open, with answers kept from it.
                     reopen(accountId, id)
                 }
@@ -223,6 +226,7 @@ class QuizDetailViewModel @AssistedInject constructor(
      * One that E-Learning keeps open only to be submitted waits for the student to do that.
      */
     fun resumeAttempt(id: AttemptId) {
+        if (_attemptUi.value == AttemptUiState.Loading) return
         if (_attemptUi.value == AttemptUiState.Idle) _attemptUi.value = AttemptUiState.Resuming
         viewModelScope.launch { reopen(activeAccountId.filterNotNull().first(), id) }
     }
@@ -838,9 +842,10 @@ class QuizDetailViewModel @AssistedInject constructor(
     }
 
     fun viewReview(attemptId: AttemptId) {
+        if (_attemptUi.value != AttemptUiState.Idle) return
+        _attemptUi.value = AttemptUiState.Loading
         viewModelScope.launch {
             val accountId = activeAccountId.filterNotNull().first()
-            _attemptUi.value = AttemptUiState.Loading
             runCatching { loadReview(accountId, attemptId) }
                 .onSuccess { _attemptUi.value = AttemptUiState.Reviewing(it) }
                 .onFailure {

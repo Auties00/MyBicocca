@@ -268,10 +268,6 @@ fun MensaPage(
                     outcomeTitle = strOrderFailed
                     outcome = SheetOutcome.Error(strOrderFailed, event.cause, (event.cause as? MensaServerMessageException)?.serverMessage)
                 }
-                MensaEvent.OrderUnclear -> {
-                    outcomeTitle = strTakeawayTitle
-                    outcome = SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody)
-                }
                 MensaEvent.OrderCancelled -> {
                     outcomeTitle = strOrderCancelledTitle
                     outcome = SheetOutcome.Success(strOrderCancelledTitle, strOrderCancelledBody)
@@ -286,6 +282,18 @@ fun MensaPage(
                 }
             }
         }
+    }
+
+    // Also from before the app was closed, and again until it is acknowledged.
+    val unclearOrder by viewModel.unclearOrder.collectAsStateWithLifecycle()
+    LaunchedEffect(unclearOrder) {
+        if (!unclearOrder) return@LaunchedEffect
+        outcomeTitle = strTakeawayTitle
+        outcome = SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody)
+    }
+    val closeOutcome = {
+        if (outcome is SheetOutcome.Unclear) viewModel.unclearOrderTold()
+        outcome = null
     }
 
     val current = backStack.last()
@@ -414,7 +422,7 @@ fun MensaPage(
         backTo = backTo,
         onBack = {
             when (display) {
-                MensaDisplay.Outcome -> outcome = null
+                MensaDisplay.Outcome -> closeOutcome()
                 MensaDisplay.ConfirmCancel -> pendingCancel = null
                 MensaDisplay.ConfirmLeaveSignUp -> leaveSignUp = null
                 MensaDisplay.ConfirmSignOut -> confirmSignOut = false
@@ -559,10 +567,10 @@ fun MensaPage(
             MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
                 SheetResultPage(
                     outcome = currentOutcome,
-                    onDismiss = { outcome = null },
+                    onDismiss = closeOutcome,
                     // Only an order that may have been sent offers a second button: where to check it.
                     onRetry = {
-                        outcome = null
+                        closeOutcome()
                         viewModel.openReservations()
                     }.takeIf { currentOutcome is SheetOutcome.Unclear },
                     retryText = stringResource(R.string.mensa_orders_title),

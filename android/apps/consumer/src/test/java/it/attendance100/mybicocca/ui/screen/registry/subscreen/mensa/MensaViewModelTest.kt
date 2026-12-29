@@ -824,6 +824,9 @@ class MensaViewModelTest {
         coEvery {
             repository.submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any())
         } throws MensaOrderUnclearException(IOException("unexpected end of stream"))
+        val unclear = MutableStateFlow(false)
+        every { repository.observeUnclearOrder() } returns unclear
+        coEvery { repository.unclearOrderTold() } answers { unclear.value = false }
         val vm = createViewModel(loggedIn = true)
         advanceUntilIdle()
         vm.addDishToCart(sampleDish)
@@ -832,12 +835,19 @@ class MensaViewModelTest {
 
         vm.events.test {
             vm.submitTakeawayOrder()
+            unclear.value = true
             advanceUntilIdle()
-            assertThat(awaitItem()).isEqualTo(MensaEvent.OrderUnclear)
+            expectNoEvents()
         }
+        assertThat(vm.unclearOrder.value).isTrue()
         assertThat(vm.submittingOrder.value).isFalse()
         assertThat(vm.cartDishes.value).isNotEmpty()
         coVerify(exactly = 1) { repository.submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any()) }
+
+        vm.unclearOrderTold()
+        advanceUntilIdle()
+        assertThat(vm.unclearOrder.value).isFalse()
+        assertThat(unclear.value).isFalse()
     }
 
     @Test
