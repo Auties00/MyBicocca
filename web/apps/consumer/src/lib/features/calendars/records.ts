@@ -240,20 +240,36 @@ export abstract class ExternalCalendarRecords {
 		});
 	}
 
-	/** Deletes an external calendar, and how it was shown. */
-	async deleteCalendar(id: string): Promise<void> {
-		await this.#transact([['folder', id], 'view'], (tables) => {
+	/** Deletes an external calendar, and how it was shown: that is returned, for `restoreCalendar`. */
+	async deleteCalendar(id: string): Promise<ViewSettings[]> {
+		return this.#transact([['folder', id], 'view'], (tables) => {
 			const calendar = tables.folder.get(id);
-			if (!alive(calendar)) return { changes: [], result: undefined };
+			if (!alive(calendar)) return { changes: [], result: [] };
 			const stamp = this.#stamp(calendar.updatedAt);
 			const prefix = externalCalendarId(id);
-			const views = [...tables.view.keys()]
-				.filter((key) => key === prefix || key.startsWith(`${prefix}/`))
-				.map((key): Change => ({ kind: 'view', drop: key }));
+			const views = [...tables.view.values()].filter(
+				({ id: key }) => key === prefix || key.startsWith(`${prefix}/`)
+			);
 			return {
 				changes: [
 					{ kind: 'folder', record: { ...calendar, updatedAt: stamp, deletedAt: stamp } },
-					...views
+					...views.map((view): Change => ({ kind: 'view', drop: view.id }))
+				],
+				result: views
+			};
+		});
+	}
+
+	/** Takes back `deleteCalendar`: the calendar in its place in the list, shown as it was. */
+	async restoreCalendar(id: string, views: readonly ViewSettings[]): Promise<void> {
+		await this.#transact([['folder', id], 'view'], (tables) => {
+			const calendar = tables.folder.get(id);
+			if (!calendar || alive(calendar)) return { changes: [], result: undefined };
+			const stamp = this.#stamp(calendar.updatedAt);
+			return {
+				changes: [
+					{ kind: 'folder', record: { ...calendar, updatedAt: stamp, deletedAt: null } },
+					...views.map((view): Change => ({ kind: 'view', record: { ...view, updatedAt: stamp } }))
 				],
 				result: undefined
 			};

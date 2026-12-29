@@ -428,7 +428,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'calendar-export',
-		uses: ['calendar/components/ExportDialog'],
+		uses: ['calendar/components/CalendarsSheet', 'calendar/components/ExportPane', 'calendar/components/ExportFoot'],
 		route: 'calendar?view=week',
 		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')],
 		shows: see(DIALOG + ' h2', 'Esporta calendari')
