@@ -158,7 +158,6 @@
 	],
 	"payments_outcome_pending_body": "pagoPA non ha ancora confermato il pagamento. Riprova tra qualche minuto.",
 	"payments_outcome_failed_body": "Il pagamento non è andato a buon fine: puoi riprovare.",
-	"payments_offline_actions": "Sei offline: pagamenti e documenti tornano disponibili quando ti riconnetti.",
 	"payments_invoice_missing_title": "Fattura non trovata.",
 	"payments_invoice_missing_body": "Non è tra le fatture di questa carriera.",
 	"payments_back_to_fees": "Torna alle tasse",

@@ -394,7 +394,7 @@
 					{#if !reservation.cancellationToken}
 						<p class="hint">{m.library_cancel_unavailable()}</p>
 					{:else if !network.online}
-						<p class="hint">{m.library_offline_write()}</p>
+						<p class="hint">{m.common_offline_action()}</p>
 					{/if}
 				{/if}
 			</div>

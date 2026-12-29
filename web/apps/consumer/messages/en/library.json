@@ -169,7 +169,6 @@
 	"library_booked_body": "At the library, check in from 10 minutes before the start.",
 	"library_add_calendar": "Add to calendar",
 	"library_go_to_bookings": "Go to bookings",
-	"library_offline_write": "You’re offline: you can book or cancel once you’re back online.",
 	"library_login_page_title": "Verify your email",
 	"library_will_send_link": "You’ll get an email from Affluences, the libraries’ service: open the link to see your bookings here.",
 	"library_email_label": "Institutional email",

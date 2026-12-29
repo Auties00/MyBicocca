@@ -160,7 +160,7 @@
 			<Banner tone="neutral" message={m.library_cancel_link_not_cancellable()} />
 		{:else}
 			{#if !network.online}
-				<Banner tone="warning" message={m.library_offline_write()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 			<div class="actions">
 				<Button

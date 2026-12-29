@@ -152,7 +152,6 @@
 	],
 	"payments_outcome_pending_body": "pagoPA hasn’t confirmed the payment yet. Check again in a few minutes.",
 	"payments_outcome_failed_body": "The payment didn’t go through: you can try again.",
-	"payments_offline_actions": "You’re offline: payments and documents come back when you reconnect.",
 	"payments_invoice_missing_title": "Invoice not found.",
 	"payments_invoice_missing_body": "It isn’t among this career’s invoices.",
 	"payments_back_to_fees": "Back to fees",

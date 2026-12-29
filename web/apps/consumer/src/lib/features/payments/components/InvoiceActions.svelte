@@ -231,7 +231,7 @@
 		{/if}
 
 		{#if !online}
-			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.payments_offline_actions()}</p>
+			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
 		{/if}
 
 		<!-- The way on takes the focus, which reads it out with its reason; the region would say it again. -->
