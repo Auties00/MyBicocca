@@ -24,16 +24,17 @@
 	import { formatTime } from '#lib/format/dates.ts';
 	import { sanitizeHtml } from '#lib/format/html.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
@@ -413,6 +414,9 @@
 		recapOf({ files: plan.files ?? files, text: edit.textEnabled ? clean : null })
 	);
 	const full = $derived(rules !== null && files.length >= rules.maxFiles);
+
+	/** What the bar says is worth a line of its own on a phone. */
+	const news = $derived(Boolean(progress || blocker) || (savedAt !== null && !dirty));
 </script>
 
 <svelte:head>
@@ -598,28 +602,30 @@
 				<Banner tone="danger" title={m.assignment_editor_failed()} message={failure} role="alert" />
 			{/if}
 
-			<div class="bar" {@attach pinIfRoom(16)}>
-				{#if timerEnd !== null}
-					{@const left = Math.max(0, timerEnd - clock.now)}
-					<Timer {left} phase={timerPhase(left)} />
-				{/if}
-				<p
-					class={['bar-status', { idle: !progress && !blocker && (savedAt === null || dirty) }]}
-					role="status"
-				>
-					{#if progress}
-						<Spinner size={16} />{progress}
-					{:else if blocker}
-						{blocker}
-					{:else if savedAt !== null}
-						{dirty
-							? m.assignment_editor_last_saved({ time: formatTime(savedAt) })
-							: m.assignment_editor_saved_at({ time: formatTime(savedAt) })}
-					{:else if drafts && !dirty}
-						{m.assignment_editor_unchanged_hint()}
+			{#snippet barState()}
+				<div class="bar-state">
+					{#if timerEnd !== null}
+						{@const left = Math.max(0, timerEnd - clock.now)}
+						<Timer {left} phase={timerPhase(left)} />
 					{/if}
-				</p>
-				<div class="bar-actions">
+					<p class="bar-status" role="status">
+						{#if progress}
+							<Spinner size={16} />{progress}
+						{:else if blocker}
+							{blocker}
+						{:else if savedAt !== null}
+							{dirty
+								? m.assignment_editor_last_saved({ time: formatTime(savedAt) })
+								: m.assignment_editor_saved_at({ time: formatTime(savedAt) })}
+						{:else if drafts && !dirty}
+							{m.assignment_editor_unchanged_hint()}
+						{/if}
+					</p>
+				</div>
+			{/snippet}
+			<!-- A phone's bar is as slim as it can: where nothing new is to say, only its buttons. -->
+			<ActionBar children={compact.current && timerEnd === null && !news ? undefined : barState}>
+				{#snippet actions()}
 					{#if drafts}
 						<Button
 							variant="ghost"
@@ -638,15 +644,14 @@
 						disabled={!canHandIn}
 						onclick={openConfirm}
 					>
-						{#if drafts}
-							<span class="long">{m.assignment_editor_submit_for_grading()}</span>
-							<span class="short">{m.assignment_editor_submit_short()}</span>
-						{:else}
-							{m.assignment_editor_submit_now()}
-						{/if}
+						{!drafts
+							? m.assignment_editor_submit_now()
+							: compact.current
+								? m.assignment_editor_submit_short()
+								: m.assignment_editor_submit_for_grading()}
 					</Button>
-				</div>
-			</div>
+				{/snippet}
+			</ActionBar>
 		{/if}
 	</div>
 </Page>
@@ -811,28 +816,11 @@
 		font-weight: 550;
 	}
 
-	.bar {
-		position: sticky;
-		inset-block-end: calc(var(--shell-inset-bottom) + 16px);
-		z-index: var(--z-sticky);
+	.bar-state {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
-		gap: 10px 16px;
-		padding: 10px 10px 10px 18px;
-		border-radius: var(--r-xl);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-2), var(--inner-light);
-	}
-
-	/*
-	 * Pinned, it would leave the page too little in sight (pinIfRoom: a phone on its side, a large text
-	 * size): it stands at the page's end, after the field, as the library's booking bar does.
-	 */
-	.bar:global([data-unpinned]) {
-		position: relative;
-		inset-block-end: auto;
+		gap: 4px 12px;
 	}
 
 	.bar-status {
@@ -845,97 +833,8 @@
 		font: var(--type-meta);
 	}
 
-	.bar-actions {
-		display: flex;
-		flex: 0 1 auto;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: 8px;
-	}
-
-	/* Enlarged, the hint has a line of its own, and a button that does not fit beside the other goes under it. */
-	:global(html[data-large-text]) .bar-status {
-		flex-basis: 100%;
-		hyphens: manual;
-	}
-
-	:global(html[data-large-text]) .bar-actions > :global(*) {
-		flex: 1 1 auto;
-		white-space: nowrap;
-	}
-
-	/*
-	 * A page zoomed to 200%: "Salva bozza" alone is wider than the bar there, and takes two lines. Beside
-	 * its icon "Salva" lost a letter to the next one: the words go without, as in the quiz's row.
-	 */
-	@media (width < 320px) {
-		:global(html[data-large-text]) .bar-actions > :global(*) {
-			white-space: normal;
-		}
-
-		:global(html[data-large-text]) .bar-actions > :global(.btn > svg) {
-			display: none;
-		}
-
-		:global(html[data-large-text]) .bar-actions > :global(.btn > .text) {
-			text-align: center;
-		}
-	}
-
 	.discard {
 		color: var(--text-muted);
 		font: var(--type-body);
-	}
-
-	.short {
-		display: none;
-	}
-
-	/* On phones the actions float at the bottom, as slim as they can; focus stops above them. */
-	@media (width < 600px) {
-		.editor :global(:is(button, input, textarea, summary, a, [contenteditable])),
-		.notices {
-			scroll-margin-block-end: 120px;
-		}
-
-		.bar {
-			padding: 10px;
-		}
-
-		.bar-status:empty,
-		.bar-status.idle {
-			display: none;
-		}
-
-		.bar-actions {
-			flex: 1 1 100%;
-		}
-
-		.bar-actions > :global(*) {
-			flex: 1 1 0;
-		}
-
-		/* Half a phone's width: the dialog it opens names the action in full. */
-		.long {
-			display: none;
-		}
-
-		.short {
-			display: inline;
-		}
-	}
-
-	/* A phone's page zoomed to 200%: beside each other the buttons had one letter to a line. */
-	@media (width < 320px) {
-		.bar-actions > :global(*) {
-			flex: 1 1 auto;
-		}
-	}
-
-	/* At the page's end the bar covers nothing: room kept for it would push what has focus under the top bar. */
-	.editor:global([data-bar-unpinned])
-		:global(:is(button, input, textarea, summary, a, [contenteditable])),
-	.editor:global([data-bar-unpinned]) .notices {
-		scroll-margin-block-end: 0;
 	}
 </style>

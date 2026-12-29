@@ -20,6 +20,7 @@
 	import { buildingHref } from '#lib/features/map/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canScanQr } from '#lib/qr/camera.ts';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -30,6 +31,7 @@
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Outcome from '#lib/ui/Outcome.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
@@ -310,10 +312,7 @@
 			<div class="side">
 				<!-- A booking that is over is only looked at. -->
 				{#if phase !== 'ended'}
-					<section
-						class={['dock', { live: phase === 'open' && !checkedIn }]}
-						aria-label={m.library_check_in()}
-					>
+					{#snippet said()}
 						{#if hint}
 							<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
 								{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
@@ -323,6 +322,9 @@
 								</span>
 							</p>
 						{/if}
+					{/snippet}
+					{#snippet above()}<div class="above">{@render said()}</div>{/snippet}
+					{#snippet checkIn()}
 						{#if !checkedIn}
 							<Button
 								variant="solid"
@@ -339,7 +341,20 @@
 								{m.library_check_in_again()}
 							</Button>
 						{/if}
-					</section>
+					{/snippet}
+					{#if compact.current && phase === 'open' && !checkedIn}
+						<!-- While one can check in, that stays at hand above the tab bar, as Android pins it. -->
+						<ActionBar
+							label={m.library_check_in()}
+							notice={hint ? above : undefined}
+							actions={checkIn}
+						/>
+					{:else}
+						<section class="check-in" aria-label={m.library_check_in()}>
+							{@render said()}
+							{@render checkIn()}
+						</section>
+					{/if}
 				{/if}
 				{#if building || phase !== 'ended'}
 					<ListGroup label={m.library_booking_actions()}>
@@ -480,7 +495,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	.dock {
+	.check-in {
 		display: grid;
 		gap: var(--sp-3);
 		padding: var(--sp-4);
@@ -489,23 +504,8 @@
 		box-shadow: var(--elev-1), var(--inner-light);
 	}
 
-	/*
-	 * Phones: while one can check in, that stays at hand above the tab bar, as Android pins it (see
-	 * LibraryPage).
-	 */
-	@media (width < 600px) {
-		.dock.live {
-			--spare: calc(
-				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 11rem - 160px
-			);
-			position: sticky;
-			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
-			z-index: var(--z-sticky);
-			padding: 12px;
-			border-radius: var(--r-xl);
-			background: var(--surface-raised);
-			box-shadow: var(--elev-3), var(--inner-light);
-		}
+	.above {
+		padding: 14px 16px 2px;
 	}
 
 	.hint {

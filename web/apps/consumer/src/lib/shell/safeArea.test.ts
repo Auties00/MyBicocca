@@ -61,12 +61,9 @@ describe('beside the camera of a phone on its side', () => {
 		}
 	);
 
-	it.each([
-		['lib/features/questionnaires/components/CompileBar.svelte', '.bar'],
-		['lib/features/studyplan/components/WizardBar.svelte', '.bar']
-	])('a bar over the page stands clear on both sides: %s', (component, selector) => {
+	it('a bar over the page stands clear on both sides', () => {
 		const inset = /\binset(?:-inline)?: ([^;]*safe-left[^;]*);/.exec(
-			rule(component, selector)
+			rule('lib/ui/ActionBar.svelte', '.foot')
 		)?.[1];
 		expect(inset).toContain('var(--safe-left)');
 		expect(inset).toContain('var(--safe-right)');

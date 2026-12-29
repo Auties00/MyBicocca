@@ -154,25 +154,6 @@ describe('in a browser without :has()', () => {
 		const bar = '.shell.fill-viewport .compact:not(.unpinned)';
 		expect(says('shell/TopBar.svelte', bar, 'margin-block-end')).toContain('--topbar-h');
 	});
-
-	it('keeps no room for an assignment’s bar that stands at the page’s end', () => {
-		const component = 'features/assignment/components/SubmissionEditor.svelte';
-		// `pinIfRoom` marks what stands around the bar: the element that holds it in the component.
-		const [around] = holders(component, 'pinIfRoom');
-		const { document } = parseHTML(
-			`<div class="${around}"><input><div class="notices"></div></div>`
-		);
-		const room = (selector: string) =>
-			keptRules(component)
-				.filter(({ body }) => body.includes('scroll-margin-block-end'))
-				.filter((rule) => document.querySelector(selector)?.matches(rule.selector))
-				.flatMap(({ body }) => [...body.matchAll(/scroll-margin-block-end:([^;]+)/g)])
-				.at(-1)?.[1]
-				.trim();
-		expect([room('input'), room('.notices')]).toEqual(['120px', '120px']);
-		document.querySelector('div')?.setAttribute('data-bar-unpinned', '');
-		expect([room('input'), room('.notices')]).toEqual(['0', '0']);
-	});
 });
 
 /*

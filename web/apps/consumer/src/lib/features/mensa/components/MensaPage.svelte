@@ -40,6 +40,7 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import { telemetry } from '#lib/telemetry/index.ts';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -135,7 +136,6 @@
 	import DishCourses from './DishCourses.svelte';
 	import DishRow from './DishRow.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface FavoriteDish {
@@ -1715,11 +1715,7 @@
 		{@render loading(menusGate)}
 	{:else if view === 'menu'}
 		<div class="workspace">
-			<section
-				class="menu-column"
-				class:with-cart={canBuildOrder && selectedDishCount > 0}
-				aria-label={m.mensa_menu()}
-			>
+			<section class="menu-column" aria-label={m.mensa_menu()}>
 				{#if isNarrow}
 					<ListGroup label={m.mensa_choose_place()}>
 						<ListRow
@@ -1929,7 +1925,7 @@
 
 				<!-- What was chosen and the way on, in sight from any dish; the list itself stands after them. -->
 				{#if selectedDishCount > 0 && canBuildOrder}
-					<div class="cart-bar" {@attach pinIfRoom(12)}>
+					<ActionBar>
 						<div class="cart-meta">
 							<strong>{m.mensa_cart_count({ count: selectedDishCount })}</strong>
 							{#if pricingBusy}
@@ -1940,12 +1936,14 @@
 								<small>{money(total)}</small>
 							{/if}
 						</div>
-						<Button
-							variant="solid"
-							disabled={pricingBusy || Boolean(cartPricingError)}
-							onclick={reviewOrder}>{m.mensa_review_order()}</Button
-						>
-					</div>
+						{#snippet actions()}
+							<Button
+								variant="solid"
+								disabled={pricingBusy || Boolean(cartPricingError)}
+								onclick={reviewOrder}>{m.mensa_review_order()}</Button
+							>
+						{/snippet}
+					</ActionBar>
 				{/if}
 			</section>
 
@@ -3268,37 +3266,8 @@
 			visibility: hidden;
 		}
 	}
-	.cart-bar {
-		position: sticky;
-		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
-		z-index: var(--z-sticky);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--sp-3);
-		padding: var(--sp-3) var(--sp-4);
-		border: 1px solid var(--hairline-strong);
-		border-radius: var(--r-xl);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-3);
-	}
-	/* What takes the focus comes to rest above the bar: its two lines and the gaps around it. */
-	.with-cart :global(.dish button) {
-		scroll-margin-block-end: 7rem;
-	}
-	/* Too little of the page would be left in sight (pinIfRoom): it stands after the dishes. */
-	.cart-bar:global([data-unpinned]) {
-		position: static;
-	}
-	/* The count takes the room beside its button; with large text the button goes below, as wide as the bar. */
 	.cart-meta {
 		display: grid;
-		flex: 999 0 auto;
-		max-inline-size: 100%;
-	}
-	.cart-bar :global(.btn) {
-		flex: 1 0 auto;
-		max-inline-size: 100%;
 	}
 	.cart-meta strong {
 		font: var(--type-body-strong);

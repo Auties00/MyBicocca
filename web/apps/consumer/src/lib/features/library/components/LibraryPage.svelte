@@ -7,6 +7,7 @@
 	import { session } from '#lib/data/session.svelte.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -196,7 +197,10 @@
 			</div>
 		</div>
 
-		<div class="dock">{@render bookButton('lg')}</div>
+		{#if compact.current}
+			<!-- At hand above the tab bar, as Android pins it. -->
+			<ActionBar>{#snippet actions()}{@render bookButton('lg')}{/snippet}</ActionBar>
+		{/if}
 	{/if}
 </Page>
 
@@ -216,32 +220,6 @@
 		.layout {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			column-gap: var(--sp-6);
-		}
-	}
-
-	/* Phones: the booking button stays at hand above the tab bar, as Android pins it. */
-	.dock {
-		display: none;
-	}
-
-	@media (width < 600px) {
-		.dock {
-			/*
-			 * What it leaves of the page between the bars, under 160px of which it isn't pinned: on a
-			 * phone on its side it would cover the links it floats over. Then the inset is far below the
-			 * window, where nothing sticks, and the button keeps its place at the page's end.
-			 */
-			--spare: calc(
-				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 74px - 160px
-			);
-			position: sticky;
-			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
-			z-index: var(--z-sticky);
-			display: grid;
-			padding: 8px;
-			border-radius: var(--r-xl);
-			background: var(--surface-raised);
-			box-shadow: var(--elev-3), var(--inner-light);
 		}
 	}
 

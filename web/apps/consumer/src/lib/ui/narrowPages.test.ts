@@ -305,8 +305,7 @@ it.each([
 	['features/profile/components/CourseDetail.svelte', '.outcome', '.when'],
 	['features/library/components/ZoneStep.svelte', '.zone', '.text'],
 	['features/appointments/components/MonthCalendar.svelte', '.switcher', '.title'],
-	['features/library/components/MonthPicker.svelte', '.switcher', '.title'],
-	['features/appointments/components/BookingPage.svelte', '.bar', '.bar-text']
+	['features/library/components/MonthPicker.svelte', '.switcher', '.title']
 ])(
 	'in a zoomed page the words in the row of %s %s have a line of their own',
 	(page, row, words) => {
@@ -331,28 +330,20 @@ it('two buttons of a decision stand one above the other where a word fits neithe
 	expect(at(320)['grid-template-columns']).not.toContain('auto-fit');
 });
 
-/* Beside each other they had one letter to a line, 206 px high. */
-it("in a zoomed page an assignment's buttons go one under the other where they don't fit side by side", () => {
-	const button = (width: number) =>
-		styles(
-			'features/assignment/components/SubmissionEditor.svelte',
-			'.bar-actions > :global(*)',
-			width
-		).flex;
-	expect([195, 240, 319].map(button)).toEqual(Array(3).fill('1 1 auto'));
-	expect(button(320)).toBe('1 1 0');
-	expect(
-		styles('features/assignment/components/SubmissionEditor.svelte', '.bar-actions', 195)[
-			'flex-wrap'
-		]
-	).toBe('wrap');
-});
-
-/* On one line "Salva bozza" was wider than the bar, and the page 63 px wider than its window. */
-it("in a zoomed page of large text the words of an assignment's buttons stay whole, on a second line", () => {
-	expect(css('features/assignment/components/SubmissionEditor.svelte')).toContain(
-		'white-space: nowrap; } @media (width < 320px) { :global(html[data-large-text]) .bar-actions > :global(*) { white-space: normal; } :global(html[data-large-text]) .bar-actions > :global(.btn > svg) { display: none; } '
-	);
+/* Beside each other an assignment's buttons had one letter to a line, 206 px high. */
+it('the bar at a page’s foot puts its words over its buttons, and those under each other, where they do not fit', () => {
+	const bar = (part: string, width = 195) => styles('ui/ActionBar.svelte', part, width);
+	expect(bar('.row')).toMatchObject({ display: 'flex', 'flex-wrap': 'wrap' });
+	expect(bar('.state')).toMatchObject({ flex: '999 1 6.5rem', 'min-inline-size': '0' });
+	expect(bar('.actions')).toMatchObject({
+		'flex-wrap': 'wrap',
+		flex: '1 0 auto',
+		'max-inline-size': '100%'
+	});
+	expect(bar('.actions > :global(.btn)')).toMatchObject({
+		flex: '1 1 auto',
+		'max-inline-size': '100%'
+	});
 });
 
 it('an area of the catalog has its longest word whole on the narrowest phone', () => {

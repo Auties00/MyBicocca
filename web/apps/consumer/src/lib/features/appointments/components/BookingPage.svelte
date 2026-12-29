@@ -15,6 +15,7 @@
 	import { romeDay } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
@@ -47,7 +48,6 @@
 	import Recap from './Recap.svelte';
 	import TimeSlots from './TimeSlots.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		serviceId: number;
@@ -552,21 +552,21 @@
 				<div class="single">
 					{@render calendar()}
 					{@render times()}
-					<div class="bar" {@attach pinIfRoom(12)}>
-						<div class="bar-text">
-							<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
-							<p class="bar-when" aria-live="polite">
-								{#if flow.day && flow.slot}
-									<DayTime day={shortPickerDay(flow.day)} time={slotRange(flow.day, flow.slot)} />
-								{:else}
-									{flow.day ? m.appointments_recap_time() : m.appointments_recap_none()}
-								{/if}
-							</p>
-						</div>
-						<Button variant="solid" trailingIcon={IconArrowRight} onclick={proceed}>
-							{m.common_continue()}
-						</Button>
-					</div>
+					<ActionBar>
+						<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
+						<p class="bar-when" aria-live="polite">
+							{#if flow.day && flow.slot}
+								<DayTime day={shortPickerDay(flow.day)} time={slotRange(flow.day, flow.slot)} />
+							{:else}
+								{flow.day ? m.appointments_recap_time() : m.appointments_recap_none()}
+							{/if}
+						</p>
+						{#snippet actions()}
+							<Button variant="solid" trailingIcon={IconArrowRight} onclick={proceed}>
+								{m.common_continue()}
+							</Button>
+						{/snippet}
+					</ActionBar>
 				</div>
 			{/if}
 		{/if}
@@ -690,31 +690,6 @@
 		max-inline-size: var(--w-form);
 	}
 
-	/* Above the floating tab bar of phones. */
-	.bar {
-		position: sticky;
-		inset-block-end: calc(var(--shell-inset-bottom) + var(--sp-3));
-		z-index: var(--z-sticky);
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-		padding: 10px 10px 10px var(--sp-4);
-		border-radius: var(--r-xl);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-3), var(--inner-light);
-	}
-
-	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
-	.bar:global([data-unpinned]) {
-		position: relative;
-		inset: auto;
-	}
-
-	.bar-text {
-		flex: 1;
-		min-inline-size: 0;
-	}
-
 	.bar-step {
 		color: var(--text-muted);
 		font: var(--type-label);
@@ -723,24 +698,5 @@
 	.bar-when {
 		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
-	}
-
-	/* On a short screen the bar, taller with its text, would cover the days: it stays at the page's end. */
-	@media (height < 700px) {
-		:global(html[data-large-text]) .bar {
-			position: static;
-		}
-	}
-
-	/* On a zoomed page the step stands over its button: beside it, it had a letter's width. */
-	@media (width < 320px) {
-		.bar {
-			flex-wrap: wrap;
-			justify-content: flex-end;
-		}
-
-		.bar-text {
-			flex-basis: 8rem;
-		}
 	}
 </style>
