@@ -333,7 +333,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'library-menu',
-		uses: ['library/components/CancelLinkMenu'],
+		uses: ['library/components/LibraryMenu'],
 		route: 'services/library',
 		open: [press('main button[aria-haspopup=menu]')],
 		// Phones have these as rows of the page.
@@ -347,9 +347,26 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'library-bookings-menu',
-		uses: ['library/components/CancelLinkMenu'],
+		uses: ['library/components/LibraryMenu'],
 		route: 'services/library/bookings',
 		open: [press('main button[aria-haspopup=menu]')],
+		wide: true
+	},
+	{
+		// From 600 px a booking opens over its lists; on phones it is a page.
+		name: 'library-booking',
+		uses: ['library/components/BookingPane'],
+		route: 'services/library/bookings',
+		open: [press('main .bookings a[href$="/bookings/8990"]')],
+		shows: see(DIALOG + ' h2', 'Dettaglio prenotazione'),
+		wide: true
+	},
+	{
+		name: 'library-menu-unlink',
+		uses: ['library/components/LibraryMenu'],
+		route: 'services/library',
+		open: [press('main button[aria-haspopup=menu]'), press('[role=menuitem]', 'Esci')],
+		shows: see(DIALOG + ' h2', 'Uscire dall’account della biblioteca?'),
 		wide: true
 	},
 	{
@@ -362,13 +379,16 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'library-check-in',
 		uses: ['library/components/CheckInDialog'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Verifica presenza')]
+		// The booking's own button: from 600 px it lies in a pane over the list, which has one too.
+		open: [press('main .side button', 'Verifica presenza')],
+		shows: see(DIALOG + ' h2', 'Verifica la presenza')
 	},
 	{
 		name: 'library-cancel',
 		uses: ['library/components/ReservationPage'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Cancella prenotazione')]
+		open: [press('main button', 'Cancella prenotazione')],
+		shows: see(DIALOG + ' h2', 'Cancellare la prenotazione?')
 	},
 	{
 		name: 'dish',
@@ -720,19 +740,6 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// A top-up with the saved card, credited at once.
-		name: 'coffeecapp-top-up',
-		route: 'services/coffeecapp',
-		steps: [
-			...coffeecApp,
-			press('main #top-up label', '20 €'),
-			see('main #top-up input[value="20"]:checked'),
-			press('main #top-up button', 'Paga 20,00 €'),
-			see('.toaster .message', 'Ricarica di 20,00 € completata'),
-			balance('22,85 €')
-		]
-	},
-	{
 		// On phones the tag, the cards and the account are rows that open pages of their own.
 		name: 'coffeecapp-parts',
 		route: 'services/coffeecapp',
@@ -752,6 +759,19 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
 			press('main a.row', 'Account'),
 			see('main #account button', 'Modifica profilo')
+		]
+	},
+	{
+		// A top-up with the saved card, credited at once.
+		name: 'coffeecapp-top-up',
+		route: 'services/coffeecapp',
+		steps: [
+			...coffeecApp,
+			press('main #top-up label', '20 €'),
+			see('main #top-up input[value="20"]:checked'),
+			press('main #top-up button', 'Paga 20,00 €'),
+			see('.toaster .message', 'Ricarica di 20,00 € completata'),
+			balance('22,85 €')
 		]
 	},
 	{

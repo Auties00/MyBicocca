@@ -21,7 +21,7 @@
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Sections from '#lib/ui/Sections.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
-	import { bookingsHref, homeHref, librariesHref, loginHref } from '../links.ts';
+	import { bookingsHref, homeHref, librariesHref, loginHref, reservationHref } from '../links.ts';
 	import { linkedReservations, unclearBookings } from '../live.svelte.ts';
 	import {
 		activeReservations,
@@ -30,11 +30,19 @@
 		type Reservation
 	} from '../model.ts';
 	import BookingItem from './BookingItem.svelte';
-	import CancelLinkMenu from './CancelLinkMenu.svelte';
+	import BookingPane from './BookingPane.svelte';
 	import CheckInCard from './CheckInCard.svelte';
 	import CheckInDialog from './CheckInDialog.svelte';
+	import LibraryMenu from './LibraryMenu.svelte';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import UnclearBookings from './UnclearBookings.svelte';
+
+	interface Props {
+		/** The booking open in the pane, from the address; on phones it has a page of its own. */
+		open?: number;
+	}
+
+	let { open }: Props = $props();
 
 	const clock = new Clock(30_000);
 	const own = linkedReservations();
@@ -69,6 +77,17 @@
 				? m.library_bookings_none_scheduled()
 				: m.library_bookings_scheduled_count({ count: active.length })
 	);
+
+	/* Without the bookings the page says why, in place of the pane. */
+	const opened = $derived(
+		link === undefined || (!reservations.data && (signedOut || reservations.error || unanswered))
+			? undefined
+			: open
+	);
+	const ids = $derived([...live, ...later, ...past].map((reservation) => reservation.id));
+	/* The pane lies over the lists, which keep their place and the focus for when it goes. */
+	const keep = $derived(compact.current ? undefined : 'false');
+	const afterSignIn = $derived(open === undefined ? bookingsHref() : reservationHref(open));
 
 	let canScan = $state(false);
 	$effect(() => {
@@ -107,7 +126,10 @@
 </script>
 
 <svelte:head>
-	<title>{m.library_my_bookings()} · {m.library_title()} · {m.app_name()}</title>
+	<title
+		>{opened === undefined ? m.library_my_bookings() : m.library_reservation_details()} · {m.library_title()}
+		· {m.app_name()}</title
+	>
 </svelte:head>
 
 {#snippet upcoming()}
@@ -118,7 +140,7 @@
 			{/snippet}
 		</EmptyState>
 	{:else}
-		<ul class="bookings" role="list">
+		<ul class="bookings" role="list" data-sveltekit-reset={keep}>
 			{#each live as reservation (reservation.id)}
 				<li>
 					<CheckInCard
@@ -141,7 +163,7 @@
 	{#if past.length === 0}
 		<EmptyState icon={IconArmchair} tone="neutral" title={m.library_no_past_bookings()} />
 	{:else}
-		<ul class="bookings" role="list">
+		<ul class="bookings" role="list" data-sveltekit-reset={keep}>
 			{#each past as reservation (reservation.id)}
 				<li><BookingItem {reservation} now={clock.now} /></li>
 			{/each}
@@ -169,7 +191,7 @@
 						onclick={refresh}
 					/>
 				{/if}
-				{#if !compact.current}<CancelLinkMenu />{/if}
+				{#if !compact.current}<LibraryMenu {link} />{/if}
 			{/snippet}
 		</PageHeader>
 
@@ -178,7 +200,7 @@
 		{#if link?.expired && active}
 			<Banner tone="warning" message={m.library_session_expired()}>
 				{#snippet actions()}
-					<Button size="sm" variant="solid" href={loginHref(bookingsHref())}>
+					<Button size="sm" variant="solid" href={loginHref(afterSignIn)}>
 						{m.library_verify()}
 					</Button>
 				{/snippet}
@@ -192,7 +214,7 @@
 				body={m.library_verify_email_body()}
 			>
 				{#snippet action()}
-					<Button variant="solid" href={loginHref(bookingsHref())}>{m.library_sign_in()}</Button>
+					<Button variant="solid" href={loginHref(afterSignIn)}>{m.library_sign_in()}</Button>
 				{/snippet}
 			</EmptyState>
 		{:else if reservations.error && !reservations.data}
@@ -242,6 +264,8 @@
 		{/if}
 	</Page>
 </PullToRefresh>
+
+<BookingPane id={opened} {ids} />
 
 {#if link}
 	<CheckInDialog bind:this={dialog} {link} {canScan} ondone={checkedIn} />
