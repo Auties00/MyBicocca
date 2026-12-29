@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconClock from '~icons/ph/clock';
 	import IconExamDuotone from '~icons/ph/exam-duotone';
@@ -22,10 +23,13 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import Meter from '#lib/ui/Meter.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import Stat from '#lib/ui/Stat.svelte';
 	import { formatInstant, formatScore, gradingMethodLabel } from '../format.ts';
@@ -187,6 +191,10 @@
 		const oldest = Math.min(...stale.map((answer) => answer.updatedAt ?? Infinity));
 		return Number.isFinite(oldest) ? new Date(oldest) : undefined;
 	});
+
+	const answers = [quizzes, attempts, best, access, attemptAccess];
+	const refreshing = $derived(answers.some((answer) => answer.refreshing));
+	const refresh = () => Promise.all(answers.map((answer) => answer.refresh()));
 </script>
 
 <svelte:head>
@@ -218,170 +226,185 @@
 	</div>
 {/snippet}
 
-<Page width="dashboard">
-	<div class="quiz" data-course={course.slot}>
-		{#if quiz && name}
-			<!-- The course's name can come after the quiz's: its line held while it is asked for, or the
+{#snippet reload()}
+	<IconButton
+		icon={IconArrowClockwise}
+		label={m.common_refresh()}
+		variant="outline"
+		loading={refreshing}
+		onclick={refresh}
+	/>
+{/snippet}
+
+<!-- Below 1024 px a pull refreshes, in place of the button. -->
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard">
+		<div class="quiz" data-course={course.slot}>
+			{#if quiz && name}
+				<!-- The course's name can come after the quiz's: its line held while it is asked for, or the
 			     title moves; with both answers in and no name, no line. -->
-			<PageHeader
-				eyebrow={course.title}
-				loading={course.title === undefined &&
-				(course.enrolled.status === 'pending' || course.record.status === 'pending')
-					? { subtitle: false }
-					: false}
-				title={name}
-				{back}
-			/>
-
-			{#if staleFailure}
-				<ErrorState
-					variant="stale"
-					message={errorMessage(staleFailure)}
-					{updatedAt}
-					onretry={() => {
-						void quizzes.refresh();
-						void attempts.refresh();
-						void best.refresh();
-					}}
-					retrying={quizzes.refreshing || attempts.refreshing || best.refreshing}
+				<PageHeader
+					eyebrow={course.title}
+					loading={course.title === undefined &&
+					(course.enrolled.status === 'pending' || course.record.status === 'pending')
+						? { subtitle: false }
+						: false}
+					title={name}
+					{back}
+					actions={expanded.current ? reload : undefined}
+					iconActions
 				/>
-			{/if}
 
-			{#if ready}
-				<div class="layout">
-					<section class="summary" aria-label={m.quiz_overview_label()}>
-						<div class="grade">
-							{#if bestGrade !== undefined}
-								<Stat
-									label={m.quiz_best_grade()}
-									value={formatScore(bestGrade, quiz)}
-									unit={quiz.grade !== null ? `/ ${formatScore(quiz.grade, quiz)}` : undefined}
-									caption={gradingMethodLabel(quiz.gradeMethod) ?? undefined}
-									size="lg"
-								/>
-								{#if quiz.grade}
-									<Meter
-										value={bestGrade}
-										max={quiz.grade}
+				{#if staleFailure}
+					<ErrorState
+						variant="stale"
+						message={errorMessage(staleFailure)}
+						{updatedAt}
+						onretry={() => {
+							void quizzes.refresh();
+							void attempts.refresh();
+							void best.refresh();
+						}}
+						retrying={quizzes.refreshing || attempts.refreshing || best.refreshing}
+					/>
+				{/if}
+
+				{#if ready}
+					<div class="layout">
+						<section class="summary" aria-label={m.quiz_overview_label()}>
+							<div class="grade">
+								{#if bestGrade !== undefined}
+									<Stat
 										label={m.quiz_best_grade()}
-										valueText={m.quiz_score_of({
-											score: formatScore(bestGrade, quiz),
-											max: formatScore(quiz.grade, quiz)
-										})}
-										marks={pass !== undefined ? [pass] : []}
-										hideLabel
+										value={formatScore(bestGrade, quiz)}
+										unit={quiz.grade !== null ? `/ ${formatScore(quiz.grade, quiz)}` : undefined}
+										caption={gradingMethodLabel(quiz.gradeMethod) ?? undefined}
+										size="lg"
 									/>
-								{/if}
-								{#if feedbackShown}
-									<GradeFeedback quizId={quiz.id} grade={bestGrade} />
-								{/if}
-							{:else}
-								<p class="grade-label">{m.quiz_best_grade()}</p>
-								{#if best.data}
-									<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+									{#if quiz.grade}
+										<Meter
+											value={bestGrade}
+											max={quiz.grade}
+											label={m.quiz_best_grade()}
+											valueText={m.quiz_score_of({
+												score: formatScore(bestGrade, quiz),
+												max: formatScore(quiz.grade, quiz)
+											})}
+											marks={pass !== undefined ? [pass] : []}
+											hideLabel
+										/>
+									{/if}
+									{#if feedbackShown}
+										<GradeFeedback quizId={quiz.id} grade={bestGrade} />
+									{/if}
 								{:else}
-									<div class="grade-failed">
-										{#if best.error}<p>{errorMessage(best.error)}</p>{/if}
-										<Button
-											variant="tonal"
-											size="sm"
-											loading={best.refreshing}
-											onclick={best.refresh}
-										>
-											{m.common_retry()}
-										</Button>
-									</div>
+									<p class="grade-label">{m.quiz_best_grade()}</p>
+									{#if best.data}
+										<p class="no-grade">{m.quiz_no_grade_yet()}</p>
+									{:else}
+										<div class="grade-failed">
+											{#if best.error}<p>{errorMessage(best.error)}</p>{/if}
+											<Button
+												variant="tonal"
+												size="sm"
+												loading={best.refreshing}
+												onclick={best.refresh}
+											>
+												{m.common_retry()}
+											</Button>
+										</div>
+									{/if}
 								{/if}
+							</div>
+							<div class="facts">
+								<Facts items={facts}>
+									{#snippet value(fact)}<Pieces parts={fact.value} />{/snippet}
+								</Facts>
+							</div>
+						</section>
+
+						<div class="side">
+							<div class="action">
+								<Card padding="lg">
+									{#if attempts.data}
+										<QuizAction
+											{quiz}
+											attempts={attempts.data.attempts}
+											access={access.data}
+											attemptAccess={attemptAccess.data}
+											courseId={course.id}
+											{online}
+											{now}
+										/>
+									{:else}
+										<!-- Without the attempts, starting could clash with one in progress or one too many. -->
+										<div class="action-failed">
+											<Button variant="tonal" size="lg" full disabled>{m.quiz_start()}</Button>
+											<p class="hint">{m.quiz_attempts_unknown()}</p>
+											<Button
+												variant="ghost"
+												size="sm"
+												loading={attempts.refreshing}
+												onclick={attempts.refresh}
+											>
+												{m.common_retry()}
+											</Button>
+										</div>
+									{/if}
+								</Card>
+							</div>
+							{#if own.length > 0}
+								<div class="attempts">
+									<AttemptList
+										{quiz}
+										attempts={own}
+										courseId={course.id}
+										reviewable={access.data?.canReviewMyAttempts !== false}
+										{online}
+									/>
+								</div>
 							{/if}
 						</div>
-						<div class="facts">
-							<Facts items={facts}>
-								{#snippet value(fact)}<Pieces parts={fact.value} />{/snippet}
-							</Facts>
-						</div>
-					</section>
 
-					<div class="side">
-						<div class="action">
-							<Card padding="lg">
-								{#if attempts.data}
-									<QuizAction
-										{quiz}
-										attempts={attempts.data.attempts}
-										access={access.data}
-										attemptAccess={attemptAccess.data}
-										courseId={course.id}
-										{online}
-										{now}
-									/>
-								{:else}
-									<!-- Without the attempts, starting could clash with one in progress or one too many. -->
-									<div class="action-failed">
-										<Button variant="tonal" size="lg" full disabled>{m.quiz_start()}</Button>
-										<p class="hint">{m.quiz_attempts_unknown()}</p>
-										<Button
-											variant="ghost"
-											size="sm"
-											loading={attempts.refreshing}
-											onclick={attempts.refresh}
-										>
-											{m.common_retry()}
-										</Button>
-									</div>
-								{/if}
-							</Card>
-						</div>
-						{#if own.length > 0}
-							<div class="attempts">
-								<AttemptList
-									{quiz}
-									attempts={own}
-									courseId={course.id}
-									reviewable={access.data?.canReviewMyAttempts !== false}
-									{online}
-								/>
-							</div>
+						{#if intro}
+							<section class="intro">
+								<Card title={m.quiz_instructions()} level={2} padding="lg">
+									<TeacherHtml html={intro} />
+								</Card>
+							</section>
 						{/if}
 					</div>
-
-					{#if intro}
-						<section class="intro">
-							<Card title={m.quiz_instructions()} level={2} padding="lg">
-								<TeacherHtml html={intro} />
-							</Card>
-						</section>
-					{/if}
-				</div>
+				{:else}
+					{@render coming()}
+				{/if}
+			{:else if quizzes.status === 'error' && quizzes.error && !quizzes.data}
+				<PageHeader title={m.quiz_title()} {back} />
+				<ErrorState
+					title={m.quiz_load_quiz_failed()}
+					size="page"
+					message={errorMessage(quizzes.error)}
+					onretry={quizzes.refresh}
+					retrying={quizzes.refreshing}
+				/>
+			{:else if quizzes.data && !quizzes.refreshing}
+				<PageHeader title={m.quiz_title()} {back} />
+				<EmptyState
+					size="page"
+					icon={IconExamDuotone}
+					title={m.quiz_not_found_title()}
+					body={m.quiz_not_found_body()}
+				>
+					{#snippet action()}
+						<Button variant="tonal" href={quizzesPath(course.id)}>{m.quiz_all_quizzes()}</Button>
+					{/snippet}
+				</EmptyState>
 			{:else}
+				<PageHeader title="" {back} loading={{ title: 1 }} />
 				{@render coming()}
 			{/if}
-		{:else if quizzes.status === 'error' && quizzes.error && !quizzes.data}
-			<PageHeader title={m.quiz_title()} {back} />
-			<ErrorState
-				title={m.quiz_load_quiz_failed()}
-				size="page"
-				message={errorMessage(quizzes.error)}
-				onretry={quizzes.refresh}
-				retrying={quizzes.refreshing}
-			/>
-		{:else if quizzes.data && !quizzes.refreshing}
-			<PageHeader title={m.quiz_title()} {back} />
-			<EmptyState
-				size="page"
-				icon={IconExamDuotone}
-				title={m.quiz_not_found_title()}
-				body={m.quiz_not_found_body()}
-			>
-				{#snippet action()}
-					<Button variant="tonal" href={quizzesPath(course.id)}>{m.quiz_all_quizzes()}</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<PageHeader title="" {back} loading={{ title: 1 }} />
-			{@render coming()}
-		{/if}
-	</div>
-</Page>
+		</div>
+	</Page>
+</PullToRefresh>
 
 <style>
 	.quiz {
