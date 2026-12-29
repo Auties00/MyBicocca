@@ -7,7 +7,7 @@ const hls = vi.hoisted(() => ({
 	onLoaded: undefined as ((event: string, data: object) => void) | undefined,
 	recover: vi.fn(),
 	load: vi.fn(),
-	stop: vi.fn(),
+	destroy: vi.fn(),
 	loading: true
 }));
 
@@ -24,13 +24,12 @@ vi.mock('hls.js', () => ({
 		levels = [];
 		recoverMediaError = hls.recover;
 		startLoad = hls.load;
-		stopLoad = hls.stop;
 		get loadingEnabled() {
 			return hls.loading;
 		}
 		loadSource() {}
 		attachMedia() {}
-		destroy() {}
+		destroy = hls.destroy;
 	}
 }));
 
@@ -235,20 +234,39 @@ describe('a video that breaks off once it has begun', () => {
 	});
 
 	/* Loading on after the notice, hls.js started a lesson with a spoilt piece again by itself, for 0.1 s. */
-	it('loads nothing more once it has failed, and not before', async () => {
-		hls.stop.mockClear();
+	it('leaves hls.js once it has failed, and not before', async () => {
+		hls.destroy.mockClear();
 		const video = new Video();
 		const { failures, source } = await attach(video);
 		for (let times = 1; times <= 4; times++) {
 			video.begin();
 			expect(failures).toEqual([]);
-			expect(hls.stop).not.toHaveBeenCalled();
+			expect(hls.destroy).not.toHaveBeenCalled();
+			expect(source.over).toBe(false);
 			video.refuse(3);
 			source.broke();
 			vi.advanceTimersByTime(3000);
 		}
 		expect(failures).toHaveLength(1);
-		expect(hls.stop).toHaveBeenCalledTimes(1);
+		expect(hls.destroy).toHaveBeenCalledTimes(1);
+		expect(source.over).toBe(true);
+	});
+
+	it('is paused by the time the student is told, and not when it is started again', async () => {
+		hls.destroy.mockClear();
+		/* Leaving hls.js empties the video: the player has noted the place by then. */
+		hls.destroy.mockImplementationOnce(() => expect(failures).toHaveLength(1));
+		const video = new Video();
+		const { failures, source } = await attach(video);
+		video.begin();
+		video.pause.mockImplementation(() => expect(failures).toEqual([]));
+		const fatal = { fatal: true, type: 'mediaError', details: 'fragParsingError' };
+		hls.onError!('hlsError', fatal);
+		expect(video.pause).not.toHaveBeenCalled();
+		hls.onError!('hlsError', fatal);
+		expect(video.pause).toHaveBeenCalledTimes(1);
+		expect(failures).toHaveLength(1);
+		source.destroy();
 	});
 
 	it('fails on the eleventh break in a minute where hls.js starts it again every time', async () => {
@@ -494,11 +512,12 @@ describe('a stream that does not begin', () => {
 	});
 
 	it('goes on loading through hls.js after that: it may still begin', async () => {
-		hls.stop.mockClear();
-		const { failures } = await attach();
+		hls.destroy.mockClear();
+		const { failures, source } = await attach();
 		vi.advanceTimersByTime(START_LIMIT_MS);
 		expect(failures).toMatchObject([{ name: 'TimeoutError' }]);
-		expect(hls.stop).not.toHaveBeenCalled();
+		expect(hls.destroy).not.toHaveBeenCalled();
+		expect(source.over).toBe(false);
 	});
 
 	it('still goes to the other address when the blob is refused later', async () => {

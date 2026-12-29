@@ -236,7 +236,6 @@ export class StreamSource {
 				at = video.currentTime;
 				seconds = waits ? seconds + 1 : 0;
 				if (seconds < STALL_LIMIT_S) return;
-				video.pause();
 				this.#fail(new DOMException('The stream stands still', 'TimeoutError'));
 			}, 1000);
 		};
@@ -260,9 +259,11 @@ export class StreamSource {
 		clearTimeout(this.#mending);
 		this.#watching.abort();
 		this.#starting.abort();
-		/* Loading on, it can start the video again by itself, and the notice is gone for a moment. */
-		this.#hls?.stopLoad();
+		/* What is still loaded would play on behind the notice. */
+		this.#video.pause();
 		this.#events.onfail(error);
+		/* It would load on, and starts the video by itself where it was just joining it again. */
+		this.#hls?.destroy();
 	}
 
 	/**
@@ -299,6 +300,11 @@ export class StreamSource {
 		hls.recoverMediaError();
 		/* After an error it calls fatal, hls.js has stopped loading and wouldn't begin again. */
 		if (!hls.loadingEnabled) hls.startLoad(at);
+	}
+
+	/** Whether it has failed for good; a notice that it hasn't begun yet is not that. */
+	get over(): boolean {
+		return this.#watching.signal.aborted;
 	}
 
 	/** Pins rendition `index`, or goes back to automatic with -1, keeping the place. */

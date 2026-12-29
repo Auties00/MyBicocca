@@ -119,10 +119,16 @@
 		completed: boolean;
 		entryId: string;
 		resumeAt: number;
+		/** Started over by "Riprova", at the very place it had stopped. */
+		retried: boolean;
 	}
 
 	let active: Recording | undefined;
 	let resumed = false;
+	/** Where the lesson last stood: the video says 0 while its stream is started again. */
+	let place = 0;
+	/** The recording to start over, and where. */
+	let again: { cmId: number; at: number } | undefined;
 	/** How the lesson was playing when the stream broke off. */
 	let broken: { playing: boolean; rate: number } | undefined;
 
@@ -138,6 +144,9 @@
 			return;
 		}
 		if (!ready || element === undefined || scope === undefined || entryId === undefined) return;
+		const at = untrack(() => (again?.cmId === cmId ? again.at : undefined));
+		again = undefined;
+		place = at ?? 0;
 		const recording: Recording = untrack(() => ({
 			cmId,
 			courseId,
@@ -147,7 +156,8 @@
 			manual,
 			completed,
 			entryId,
-			resumeAt: saved && !saved.completed ? saved.position : 0
+			resumeAt: at ?? (saved && !saved.completed ? saved.position : 0),
+			retried: at !== undefined
 		}));
 		const controller = new AbortController();
 		const { signal } = controller;
@@ -174,6 +184,7 @@
 		return () => {
 			controller.abort();
 			untrack(() => save(recording));
+			place = 0;
 			active = undefined;
 			attached?.destroy();
 			source = undefined;
@@ -187,18 +198,24 @@
 	}
 
 	function fail(error: unknown) {
+		stood();
+		save();
 		phase = 'failed';
+		/* Else `bind:paused` may play a video again that was paused right after it had started. */
+		paused = true;
 		unsupported = error instanceof UnsupportedPlayback;
 		failure = toDataError(error);
 	}
 
 	function retry() {
 		if (entry.error && entry.data === undefined) void entry.refresh();
+		again = place > 0 ? { cmId, at: place } : undefined;
 		attempt++;
 	}
 
 	/* Picks up where the student left off, unless the recording was watched to the end. */
 	function loaded() {
+		if (source?.over) return;
 		phase = 'ready';
 		if (video === undefined || active === undefined) return;
 		const before = broken;
@@ -211,7 +228,7 @@
 		}
 		resumed = true;
 		const at = active.resumeAt;
-		if (at > 5 && (duration === 0 || at < duration - 5)) video.currentTime = at;
+		if (active.retried || (at > 5 && (duration === 0 || at < duration - 5))) video.currentTime = at;
 		void video.play().catch(() => (paused = true));
 	}
 
@@ -243,7 +260,12 @@
 		});
 	}
 
+	function stood() {
+		if (phase !== 'failed' && video && video.currentTime > 0) place = video.currentTime;
+	}
+
 	function timeupdate() {
+		stood();
 		if (!paused && Date.now() - lastSave > SAVE_EVERY_MS) save();
 	}
 
@@ -259,7 +281,7 @@
 	}
 
 	function seekBy(seconds: number) {
-		if (video === undefined) return;
+		if (video === undefined || phase === 'failed') return;
 		video.currentTime = Math.max(0, Math.min(duration || Infinity, video.currentTime + seconds));
 		wake();
 	}
@@ -480,6 +502,7 @@
 		playsinline
 		preload="metadata"
 		onloadedmetadata={loaded}
+		onseeking={stood}
 		ontimeupdate={timeupdate}
 		onpause={() => save()}
 		onended={ended}
