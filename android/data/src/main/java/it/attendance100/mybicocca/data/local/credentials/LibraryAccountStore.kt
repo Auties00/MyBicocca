@@ -6,6 +6,7 @@ import dagger.Lazy
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
@@ -37,6 +38,7 @@ class LibraryAccountStore @Inject constructor(
     private val keys = PerAccountKeys(
         service = "affluences",
         names = listOf(NAME_AUTH_TOKEN, NAME_EMAIL, NAME_PENDING_VALIDATION, NAME_BOOKING_DRAFT, NAME_SENT_BOOKING),
+        keptOnAdopt = setOf(NAME_SENT_BOOKING),
         prefs = prefs,
         activeAccountStore = activeAccountStore,
     )
@@ -195,6 +197,8 @@ class LibraryAccountStore @Inject constructor(
                 durationMinutes = stored.durationMinutes,
                 email = stored.email,
                 linked = stored.linked,
+                answer = stored.answer?.let(LibraryBookingAnswer::valueOf),
+                confirmBy = stored.confirmBy?.let(Instant::parse),
             )
         }.getOrNull()
     }
@@ -211,6 +215,8 @@ class LibraryAccountStore @Inject constructor(
                 durationMinutes = value.durationMinutes,
                 email = value.email,
                 linked = value.linked,
+                answer = value.answer?.name,
+                confirmBy = value.confirmBy?.toString(),
             ),
         ),
     )
@@ -256,6 +262,8 @@ class LibraryAccountStore @Inject constructor(
         val durationMinutes: Int,
         val email: String,
         val linked: Boolean,
+        val answer: String? = null,
+        val confirmBy: String? = null,
     )
 
     private companion object {

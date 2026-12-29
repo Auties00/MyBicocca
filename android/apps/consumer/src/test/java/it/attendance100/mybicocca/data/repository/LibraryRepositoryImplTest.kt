@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteServi
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
@@ -63,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerializationException
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -1019,7 +1021,7 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `a booking is remembered before it goes out and forgotten once answered`() = runTest {
+    fun `a booking is remembered before it goes out, then with its answer or forgotten if refused`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
         coEvery { accountStore.apiKey() } returns "key"
@@ -1032,12 +1034,67 @@ class LibraryRepositoryImplTest {
         repeat(3) { runCatching { book() } }
 
         coVerifyOrder {
-            repeat(3) {
+            accountStore.setSentBooking(account, sentBooking(linked = false))
+            api.reservations.createReservation(10, any(), null)
+            accountStore.setSentBooking(
+                account,
+                sentBooking(linked = false).copy(
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+                ),
+            )
+            repeat(2) {
                 accountStore.setSentBooking(account, sentBooking(linked = false))
                 api.reservations.createReservation(10, any(), null)
                 accountStore.clearSentBooking(account)
             }
         }
+    }
+
+    @Test
+    fun `a booking is answered without waiting for the list of bookings`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns "auth"
+        val list = CompletableDeferred<AffluencesMyReservations>()
+        coEvery { api.account.getMyReservations(any()) } coAnswers { list.await() }
+        coEvery { api.reservations.createReservation(10, any(), any()) } returns
+            AffluencesReservationResult(success = "reservation_confirmed_send")
+
+        assertThat(withTimeout(1_000) { book() }).isInstanceOf(LibraryBookingOutcome.Confirmed::class.java)
+
+        coVerify(exactly = 1) { api.account.getMyReservations(any()) }
+        coVerify(exactly = 1) {
+            accountStore.setSentBooking(account, sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed))
+        }
+        coVerify(exactly = 0) { reservationDao.syncWithServer(any(), any(), any()) }
+        list.complete(AffluencesMyReservations(results = emptyList()))
+        coVerify(exactly = 1) { reservationDao.syncWithServer(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a booking refused for the app version is not unclear when the student leaves before the second try`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { api.reservations.createReservation(10, any(), null) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
+        val renewing = CompletableDeferred<Unit>()
+        coEvery { api.account.checkIn(any()) } coAnswers {
+            renewing.complete(Unit)
+            awaitCancellation()
+        }
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+
+        val job = launch { book() }
+        renewing.await()
+        coVerify(exactly = 1) { accountStore.clearSentBooking(account) }
+        job.cancel()
+        job.join()
+
+        coVerify(exactly = 1) { accountStore.setSentBooking(any(), any()) }
     }
 
     @Test
