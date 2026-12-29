@@ -1506,14 +1506,13 @@
 		{@const detailSaved = favoriteDishIds.includes(detailDishId)}
 		{#if showHeading}
 			<div class="panel-heading">
-				<h2>{m.mensa_dish_details()}</h2>
+				<h2>{formatDishName(currentDish.name)}</h2>
 				<button
 					class="icon-action"
 					aria-label={m.ui_close()}
 					onclick={() => (detailDishId = undefined)}><IconX /></button
 				>
 			</div>
-			<h3>{formatDishName(currentDish.name)}</h3>
 		{/if}
 		{#if activeDishList.length > 1 && activeDishIndex >= 0}
 			<div class="detail-nav">
@@ -3103,9 +3102,6 @@
 	.cart-row button.cart-remove-btn:hover {
 		background: var(--surface-hover);
 		color: var(--danger);
-	}
-	.dish-detail h3 {
-		font: var(--type-title-s);
 	}
 	.beside {
 		display: flex;
