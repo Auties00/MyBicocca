@@ -484,6 +484,8 @@
 		background: var(--surface-raised);
 		color: var(--text);
 		box-shadow: var(--elev-overlay), var(--inner-light);
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		overflow: hidden;
 		opacity: 0;
 		transform: scale(0.96);
@@ -496,7 +498,6 @@
 
 	.palette[open] {
 		display: flex;
-		flex-direction: column;
 		opacity: 1;
 		transform: none;
 		transition-duration: 160ms;

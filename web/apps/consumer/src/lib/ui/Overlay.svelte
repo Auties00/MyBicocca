@@ -265,6 +265,8 @@
 	.overlay {
 		--w: 560px;
 		position: fixed;
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		margin: 0;
 		background: var(--surface-raised);
 		color: var(--text);
@@ -277,7 +279,6 @@
 
 	.overlay[open] {
 		display: flex;
-		flex-direction: column;
 	}
 
 	/*

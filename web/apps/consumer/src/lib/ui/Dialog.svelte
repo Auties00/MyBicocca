@@ -301,6 +301,8 @@
 		background: var(--surface-raised);
 		color: var(--text);
 		box-shadow: var(--elev-overlay), var(--inner-light);
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		overscroll-behavior: contain;
 		opacity: 0;
 		transform: translateY(6px) scale(0.97);
@@ -326,7 +328,6 @@
 	 */
 	.dialog[open] {
 		display: flex;
-		flex-direction: column;
 		opacity: 1;
 		transform: none;
 		will-change: transform;
