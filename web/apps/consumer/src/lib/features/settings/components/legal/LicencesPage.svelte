@@ -252,7 +252,7 @@
 
 	.caret {
 		display: flex;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		transition: transform var(--dur-base) var(--ease-out);
 	}
 

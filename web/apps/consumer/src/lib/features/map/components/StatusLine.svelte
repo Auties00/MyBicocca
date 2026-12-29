@@ -67,7 +67,7 @@
 		inline-size: 8px;
 		block-size: 8px;
 		border-radius: 50%;
-		background: var(--text-subtle);
+		background: var(--icon-subtle);
 	}
 
 	.free {
@@ -84,7 +84,7 @@
 
 	.closed .dot {
 		background: transparent;
-		box-shadow: inset 0 0 0 2px var(--text-subtle);
+		box-shadow: inset 0 0 0 2px var(--icon-subtle);
 	}
 
 	.checking .dot {

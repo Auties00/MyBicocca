@@ -394,7 +394,7 @@
 		inline-size: 10px;
 		block-size: 10px;
 		border-radius: 50%;
-		background: var(--text-subtle);
+		background: var(--icon-subtle);
 	}
 
 	.correct .dot {

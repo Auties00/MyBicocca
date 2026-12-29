@@ -210,7 +210,7 @@
 	.row :global(.chevron) {
 		inline-size: 18px;
 		block-size: 18px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	/* A table from the width where the state and the grade fit in their own columns. */

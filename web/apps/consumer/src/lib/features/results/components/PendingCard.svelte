@@ -168,7 +168,7 @@
 	.card :global(.chevron) {
 		inline-size: 18px;
 		block-size: 18px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.selected :global(.chevron) {

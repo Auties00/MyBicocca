@@ -313,7 +313,7 @@
 
 	.locked .badge {
 		background: var(--surface-sunken);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.text {
@@ -354,7 +354,7 @@
 		block-size: 14px;
 		margin-inline-start: 4px;
 		vertical-align: -1px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.locked .name {

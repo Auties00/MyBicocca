@@ -464,7 +464,7 @@
 	.chevron {
 		grid-area: chevron;
 		display: flex;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		margin-inline: var(--cell-gap) -4px;
 	}
 

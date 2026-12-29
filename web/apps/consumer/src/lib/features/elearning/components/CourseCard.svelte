@@ -363,7 +363,7 @@
 		/* Reached by keyboard it comes to stand over the page's round button, never under it. */
 		scroll-margin-block-end: max(0px, var(--fab-top, 0px) + 8px - var(--tabbar-h, 0px));
 		border-radius: var(--r-pill);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		cursor: pointer;
 		touch-action: manipulation;
 		transition:

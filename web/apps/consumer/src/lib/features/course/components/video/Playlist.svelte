@@ -161,7 +161,7 @@
 	.glyph {
 		display: grid;
 		padding-block-start: 1px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.glyph :global(svg) {

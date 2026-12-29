@@ -331,7 +331,7 @@
 	.item :global(.caret) {
 		inline-size: 16px;
 		block-size: 16px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	/* 24px tall, the least target to tap (WCAG 2.5.8); the margins keep the line's 20px. */

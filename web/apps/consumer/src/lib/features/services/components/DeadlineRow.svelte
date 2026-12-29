@@ -315,7 +315,7 @@
 		inset-inline-end: 14px;
 		display: flex;
 		align-items: center;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		transition:
 			transform var(--dur-spring) var(--spring-pop),
 			color var(--dur-fast) var(--ease-out);

@@ -138,7 +138,7 @@
 
 	.zone :global(.chevron) {
 		flex-shrink: 0;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

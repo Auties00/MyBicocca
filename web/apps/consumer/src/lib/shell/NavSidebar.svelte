@@ -493,7 +493,7 @@
 	.account :global(.account-caret) {
 		inline-size: 16px;
 		block-size: 16px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.avatar-button {

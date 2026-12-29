@@ -155,7 +155,7 @@
 	.results :global(.plus) {
 		inline-size: 18px;
 		block-size: 18px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.more {

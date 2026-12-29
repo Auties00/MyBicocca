@@ -214,7 +214,7 @@
 	.body > :global(.chevron) {
 		inline-size: 18px;
 		block-size: 18px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	/* Keeps its line until the listing says whether the library is open. */

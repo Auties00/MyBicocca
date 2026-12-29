@@ -360,7 +360,7 @@
 		position: absolute;
 		inset-block: 0 calc(max(6px, var(--h) * 92%) + 4px);
 		left: calc(50% - 1px);
-		border-inline-start: 2px dotted var(--text-subtle);
+		border-inline-start: 2px dotted var(--icon-subtle);
 	}
 
 	.axis {

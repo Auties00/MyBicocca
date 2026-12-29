@@ -272,7 +272,7 @@
 	}
 
 	.value :global(.caret) {
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.footer {

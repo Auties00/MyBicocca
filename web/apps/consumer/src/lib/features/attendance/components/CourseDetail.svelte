@@ -507,7 +507,7 @@
 		block-size: 88px;
 		border: 2px dashed var(--track);
 		border-radius: 50%;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.blank :global(svg) {

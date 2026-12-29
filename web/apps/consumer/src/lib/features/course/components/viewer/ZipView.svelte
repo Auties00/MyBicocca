@@ -148,6 +148,6 @@
 	a :global(.chevron) {
 		inline-size: var(--icon-sm);
 		block-size: var(--icon-sm);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 </style>

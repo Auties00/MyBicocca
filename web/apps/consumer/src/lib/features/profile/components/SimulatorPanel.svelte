@@ -311,7 +311,7 @@
 	.arrow {
 		display: inline-flex;
 		align-self: center;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		transition:
 			opacity var(--dur-base) var(--ease-out),
 			transform var(--dur-slow) var(--spring-standard);
