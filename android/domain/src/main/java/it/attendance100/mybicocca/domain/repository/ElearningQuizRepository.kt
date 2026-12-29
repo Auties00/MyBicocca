@@ -89,6 +89,9 @@ interface ElearningQuizRepository {
      */
     suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>)
 
+    /** The student knows that the answers of the attempt wait here, because its quiz is hidden. */
+    suspend fun waitingTold(accountId: AccountId, attemptId: AttemptId)
+
     /** Drops [answers] from this device, but not one that has taken the place of one of them since. */
     suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>)
 

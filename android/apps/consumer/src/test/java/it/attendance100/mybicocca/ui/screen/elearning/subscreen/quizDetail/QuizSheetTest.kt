@@ -41,6 +41,8 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptPage
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
@@ -74,11 +76,13 @@ class QuizSheetTest {
     private val control = SheetDismissControl {}
     private var fontScale by mutableFloatStateOf(1f)
     private var width by mutableStateOf(411.dp)
+    private lateinit var ui: MutableStateFlow<AttemptUiState>
 
     /** The sheet with an attempt that [listed] says is still open or not, in a quiz that has closed. */
     private fun show(state: AttemptUiState, listed: AttemptState? = null, hasClosed: Boolean = true): QuizDetailViewModel {
         val quizId = QuizId(50)
         val ended = Instant.now().minusSeconds(60)
+        ui = MutableStateFlow(state)
         val viewModel: QuizDetailViewModel = mockk(relaxed = true) {
             every { quiz } returns MutableStateFlow(
                 if (listed == null) Loadable.NotYetLoaded
@@ -89,7 +93,7 @@ class QuizSheetTest {
                 else Loadable.Loaded(listOf(QuizAttempt(AttemptId(7), quizId, 1, 1, listed, null, ended.minusSeconds(600), null, null, null, false))),
             )
             every { bestGrade } returns MutableStateFlow(Loadable.NotYetLoaded)
-            every { attemptUi } returns MutableStateFlow(state)
+            every { attemptUi } returns ui
             every { oneShotEvents } returns emptyFlow()
         }
         // The loading never comes to rest.
@@ -125,6 +129,21 @@ class QuizSheetTest {
     @Test
     fun `the student may walk away while an attempt is opened again`() {
         assertThat(mayClose(AttemptUiState.Resuming)).isTrue()
+    }
+
+    @Test
+    fun `an attempt that opens while the sheet slides away asks before it closes`() {
+        assertThat(mayClose(AttemptUiState.Resuming)).isTrue()
+        val question = AttemptQuestion(
+            slot = 1, type = "shortanswer", pageIndex = 0, html = "<div class=\"formulation\"><div class=\"qtext\">?</div></div>",
+            state = "todo", mark = null, maxMark = 1.0, flagged = false, sequenceCheck = "1",
+        )
+        ui.value = AttemptUiState.InProgress(AttemptId(7), AttemptPage(AttemptId(7), 0, null, listOf(question)), emptyList(), flagged = emptySet())
+        compose.mainClock.advanceTimeBy(2_000)
+        assertThat(control.confirmDismiss()).isFalse()
+        compose.mainClock.advanceTimeBy(2_000)
+        val title = ApplicationProvider.getApplicationContext<Context>().getString(R.string.elearning_quiz_confirm_close_title)
+        compose.onNodeWithText(title).assertIsDisplayed()
     }
 
     @Test
@@ -198,8 +217,12 @@ class QuizSheetTest {
         val open = listOf(EndedAnswer(2, "2", "two"))
         val newer = listOf(EndedAnswer(3, "3", "three"))
         val context = ApplicationProvider.getApplicationContext<Context>()
-        fun attempt(missing: List<EndedAnswer>, unsure: List<EndedAnswer>, replaced: List<EndedAnswer>) =
-            EndedAttempt(AccountId("acc-1"), AttemptId(7), "Quiz", missing, unsure, replaced, emptyList())
+        fun attempt(
+            missing: List<EndedAnswer>,
+            unsure: List<EndedAnswer>,
+            replaced: List<EndedAnswer>,
+            waiting: List<EndedAnswer> = emptyList(),
+        ) = EndedAttempt(AccountId("acc-1"), AttemptId(7), "Quiz", missing, unsure, replaced, emptyList(), waiting)
         var shown by mutableStateOf(attempt(sure, emptyList(), emptyList()))
         compose.setContent {
             CompositionLocalProvider(LocalHapticManager provides mockk(relaxed = true)) {
@@ -211,12 +234,14 @@ class QuizSheetTest {
             attempt(sure, open, emptyList()) to R.string.elearning_quiz_ended_title,
             attempt(emptyList(), open, newer) to R.string.elearning_quiz_ended_title_unsure,
             attempt(emptyList(), emptyList(), newer) to R.string.elearning_quiz_ended_title_unsure,
+            attempt(emptyList(), emptyList(), newer, waiting = open) to R.string.elearning_quiz_ended_title,
         )) {
             shown = attempt
             compose.waitForIdle()
             compose.onNodeWithText(context.getString(title)).assertIsDisplayed()
             compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_ended_missing)).assertCountEquals(attempt.missing.size)
             compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_ended_unsure)).assertCountEquals(attempt.unsure.size)
+            compose.onAllNodesWithText(context.getString(R.string.elearning_quiz_hidden_waiting)).assertCountEquals(attempt.waiting.size)
         }
     }
 }

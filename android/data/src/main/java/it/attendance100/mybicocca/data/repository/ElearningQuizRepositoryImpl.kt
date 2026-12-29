@@ -33,6 +33,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfSt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.endOf
 import it.attendance100.mybicocca.domain.repository.ElearningQuizRepository
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -114,6 +115,9 @@ class ElearningQuizRepositoryImpl @Inject constructor(
                         quizId = answers.firstNotNullOfOrNull { it.quizId }?.let(::QuizId),
                         quizName = answers.firstNotNullOfOrNull { it.quizName },
                         answers = answers.map { it.toDomain() },
+                        endsAt = answers.firstNotNullOfOrNull { it.endsAtMs }?.let(Instant::ofEpochMilli),
+                        graceSeconds = answers.firstNotNullOfOrNull { it.graceS },
+                        isWaitingTold = answers.all { it.waitingTold },
                     )
                 }
             }
@@ -135,7 +139,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         val response = api.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = MoodleTokenAuth(token))
         val rows = response.quizzes.map { it.toEntity(accountId) }
         quizDao.replaceForCourse(accountId.value, courseId.value, rows)
-        rows.forEach { quizDao.nameAnswers(accountId.value, it.quizId) }
+        rows.forEach { noteQuiz(accountId, it.quizId) }
         stamp(accountId, ElearningSyncScope.COURSE_QUIZZES, courseId.value.toLong())
     }
 
@@ -154,7 +158,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         }
         val rows = attemptsResp.attempts.map { it.toEntity(accountId) }
         quizDao.replaceAttempts(accountId.value, quizId.value, rows)
-        quizDao.nameAnswers(accountId.value, quizId.value)
+        noteQuiz(accountId, quizId.value)
         runCatching {
             val best = api.moodle.quiz.getUserBestGrade(quizId.value, auth = auth)
             val quizMaxGrade = quizDao.observe(accountId.value, quizId.value).firstOrNull()?.maxGrade
@@ -208,8 +212,27 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) =
         quizDao.markLeftOut(accountId.value, attemptId.value, slots, LeftOut.Untold.name)
 
+    override suspend fun waitingTold(accountId: AccountId, attemptId: AttemptId) =
+        quizDao.markWaitingTold(accountId.value, attemptId.value)
+
     override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) =
         quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) })
+
+    /** Notes with the answers kept here what their quiz says, which goes from this device once it is hidden. */
+    private suspend fun noteQuiz(accountId: AccountId, quizId: Int) {
+        quizDao.nameAnswers(accountId.value, quizId)
+        val quiz = quizDao.observe(accountId.value, quizId).firstOrNull()?.toDomain()
+        quizDao.observeAttempts(accountId.value, quizId).firstOrNull().orEmpty().map { it.toDomain() }.forEach { attempt ->
+            if (quiz != null || attempt.endsAt != null) {
+                quizDao.noteEnd(accountId.value, attempt.id.value, endOf(quiz, attempt), quiz?.graceS)
+            }
+        }
+    }
+
+    private fun endOf(quiz: Quiz?, attempt: QuizAttempt?): Long? =
+        (attempt?.let { quiz?.endOf(it) } ?: attempt?.endsAt)?.toEpochMilli()
+
+    private val Quiz.graceS: Long get() = gracePeriodSeconds ?: 0
 
     private suspend fun rowsOf(
         accountId: AccountId,
@@ -218,8 +241,13 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     ): List<QuizAttemptAnswerEntity> {
         if (answers.isEmpty()) return emptyList()
         val quizId = quizDao.quizOf(accountId.value, attemptId.value)
-        val name = quizId?.let { quizDao.nameOf(accountId.value, it) }
-        return answers.map { it.toEntity(accountId, attemptId).copy(quizId = quizId, quizName = name) }
+        val quiz = quizId?.let { quizDao.observe(accountId.value, it).firstOrNull() }?.toDomain()
+        val attempt = quizId?.let { quizDao.observeAttempts(accountId.value, it).firstOrNull() }
+            ?.firstOrNull { it.attemptId == attemptId.value }?.toDomain()
+        return answers.map {
+            it.toEntity(accountId, attemptId)
+                .copy(quizId = quizId, quizName = quiz?.name, endsAtMs = endOf(quiz, attempt), graceS = quiz?.graceS)
+        }
     }
 
     override suspend fun saveDraft(

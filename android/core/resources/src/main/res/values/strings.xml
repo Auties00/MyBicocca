@@ -1755,6 +1755,7 @@
     <string name="elearning_quiz_ended_title_unsure">Risposte da controllare</string>
     <string name="elearning_quiz_ended_missing">Il tentativo è finito prima che queste risposte arrivassero a E-Learning.</string>
     <string name="elearning_quiz_ended_unsure">Il tentativo è finito: E-Learning potrebbe non avere queste risposte.</string>
+    <string name="elearning_quiz_hidden_waiting">E-Learning non mostra più questo quiz: le risposte restano su questo telefono e partono se torna visibile.</string>
     <string name="elearning_quiz_ended_question">Domanda %1$s</string>
     <string name="elearning_quiz_ended_seen">Ho capito</string>
     <string name="elearning_quiz_attempt_closed">Il tentativo era già chiuso: controlla che le ultime risposte ci siano.</string>

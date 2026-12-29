@@ -41,6 +41,7 @@ import it.attendance100.mybicocca.domain.usecase.elearning.quiz.RefreshQuizAttem
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SaveQuizDraftUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.StartQuizAttemptUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SubmitQuizAttemptUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.WaitingAnswersToldUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.LeftOutAnswer
@@ -140,6 +141,16 @@ class QuizOutageTest {
         var hidesReview = false
 
         var hidesOthers = false
+
+        /** Whether this device has lost the quiz and its attempts, as after the next look at the course. */
+        var isForgotten = false
+
+        /** Whether the list says when the attempt ends. */
+        var listsEnd = false
+        var listIsDown = false
+
+        /** Whether the student knows of answers that wait for a hidden quiz. */
+        var isWaitingTold = false
 
         /** Whether the teacher keeps the whole quiz from the student. */
         var hidesQuiz = false
@@ -282,11 +293,16 @@ class QuizOutageTest {
 
         override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = forget(answers)
 
+        override suspend fun waitingTold(accountId: AccountId, attemptId: AttemptId) {
+            isWaitingTold = true
+        }
+
         /** What this device keeps of other attempts. */
         val others = MutableStateFlow<List<KeptAnswers>>(emptyList())
 
         override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = combine(kept, others) { answers, others ->
-            (if (answers.isEmpty()) emptyList() else listOf(KeptAnswers(current, quizId, "Quiz", answers))) + others
+            (if (answers.isEmpty()) emptyList() else 
+                listOf(KeptAnswers(current, quizId, "Quiz", answers, end, end?.let { graceS ?: 0 }, isWaitingTold))) + others
         }
 
         override suspend fun submitAttempt(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>, timeUp: Boolean): AttemptState =
@@ -300,20 +316,25 @@ class QuizOutageTest {
 
         override suspend fun refreshAttempts(accountId: AccountId, quizId: QuizId) {
             listRefreshed()
-            if (isDown) throw IOException("no answer")
+            if (isDown || listIsDown) throw IOException("no answer")
             if (if (quizId == this@QuizOutageTest.quizId) hidesQuiz else hidesOthers) throw QuizNotAccessibleException(IllegalStateException("requireloginerror"))
             listed = null
         }
 
         override fun observe(accountId: AccountId, quizId: QuizId): Flow<Loadable<Quiz>> =
-            flowOf(Loadable.Loaded(mockk<Quiz>(relaxed = true) {
+            flowOf(if (isForgotten) Loadable.NotYetLoaded else Loadable.Loaded(mockk<Quiz>(relaxed = true) {
                 every { timeLimitSeconds } returns null
                 every { timeClose } returns end
                 every { gracePeriodSeconds } returns graceS
             }))
 
         override fun observeAttempts(accountId: AccountId, quizId: QuizId): Flow<Loadable<List<QuizAttempt>>> =
-            flowOf(Loadable.Loaded(listOf(QuizAttempt(current, quizId, 1, 1, listed ?: state, null, start, finishedAt, null, null, false))))
+            flowOf(
+                Loadable.Loaded(
+                    if (isForgotten && !listsEnd) emptyList()
+                    else listOf(QuizAttempt(current, quizId, 1, 1, listed ?: state, null, start, finishedAt, null, null, false, end.takeIf { listsEnd })),
+                ),
+            )
     }
 
     /** The app started anew, with nothing of the one before but what is kept on this device. */
@@ -465,6 +486,78 @@ class QuizOutageTest {
             assertThat(vm.attempt.unsaved).isFalse()
             assertThat(vm.attempt.leftOut).isEmpty()
             assertThat(moodle.answers).containsEntry(1, "one, changed")
+        }
+    }
+
+    /** An answer that arrived just before the end without a word about it, and was changed since. */
+    private suspend fun TestScope.changedAfterLostReply(moodle: Moodle, vm: QuizDetailViewModel) {
+        wait(moodle, 85)
+        vm.type("one")
+        moodle.losesNextReply = true
+        vm.onSaveDraft()
+        assertThat(moodle.answers).containsEntry(1, "one")
+        wait(moodle, 10)
+        vm.type("one, changed")
+        moodle.asked.clear()
+    }
+
+    @Test
+    fun `an answer changed after a save whose answer got lost counts, however the attempt ends`() {
+        for (isSubmitted in listOf(false, true)) {
+            val moodle = Moodle(end = start.plusSeconds(100))
+            during(moodle) { vm ->
+                changedAfterLostReply(moodle, vm)
+                if (isSubmitted) vm.onSubmit() else {
+                    wait(moodle, 5)
+                    vm.onTimeUp()
+                }
+                assertThat(moodle.asked.filterNot { it.startsWith("submit") || it.startsWith("process") }).isEmpty()
+                assertThat(moodle.answers).containsEntry(1, "one, changed")
+                assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+                assertThat(moodle.kept.value).isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun `it counts also when the app is opened again after the end`() {
+        // Without a grace period the attempt ends with it; within a short one it waits to be submitted.
+        for (graceS in listOf(null, 100L)) runTest(mainDispatcherRule.dispatcher) {
+            val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
+            val before = moodle.open()
+            before.onStartAttempt()
+            changedAfterLostReply(moodle, before)
+            moodle.isDown = true
+            before.onSaveDraft()
+            before.closeAttempt()
+            wait(moodle, 25)
+            moodle.isDown = false
+            if (graceS != null) moodle.state = AttemptState.Overdue
+
+            val vm = moodle.open()
+            if (graceS == null) vm.resumeAttempt(id) else vm.submitOverdue(id)
+            assertThat(moodle.asked.filterNot { it.startsWith("submit") || it.startsWith("process") }).isEmpty()
+            assertThat(moodle.answers).containsEntry(1, "one, changed")
+            assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(moodle.kept.value).isEmpty()
+        }
+    }
+
+    @Test
+    fun `an answer that went before the end and got lost doesn't replace the web's`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        during(moodle) { vm ->
+            wait(moodle, 85)
+            vm.type("one")
+            moodle.losesNext = "process 1"
+            vm.onSaveDraft()
+            moodle.answeredElsewhere(1, "web")
+            wait(moodle, 12)
+            assertThat(moodle.answers).containsEntry(1, "web")
+            wait(moodle, 3)
+            vm.onTimeUp()
+            assertThat(moodle.answers).containsEntry(1, "web")
+            assertThat(moodle.kept.value.map { it.fields["q1:answer"] }).containsExactly("one")
         }
     }
 
@@ -975,6 +1068,36 @@ class QuizOutageTest {
             assertThat(vm.oneShotEvents.first()).isEqualTo(QuizDetailOneShotEvent.TimeUp(late = false))
         }
     }
+
+    @Test
+    fun `while the list can't be loaded, going on with an attempt past its end doesn't give it up`() {
+        // Also when this device doesn't have the quiz, only when its attempt ends.
+        for (hasQuiz in listOf(true, false)) afterTheEnd(seconds = 630) { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            moodle.isForgotten = !hasQuiz
+            moodle.listsEnd = true
+            moodle.listIsDown = true
+            vm.resumeAttempt(id)
+            assertThat(moodle.asked).isEmpty()
+            moodle.assertNotSubmitted()
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Idle)
+            assertThat(vm.oneShotEvents.first()).isInstanceOf(QuizDetailOneShotEvent.RefreshFailed::class.java)
+
+            moodle.listIsDown = false
+            vm.resumeAttempt(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+        }
+    }
+
+    @Test
+    fun `an answer E-Learning has already isn't kept again for an attempt that waits to be submitted`() =
+        afterTheEnd(seconds = 200, answer = "one") { moodle, vm ->
+            moodle.state = AttemptState.Overdue
+            moodle.answers[1] = "one"
+            vm.resumeAttempt(id)
+            assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Overdue(id))
+            assertThat(moodle.kept.value).isEmpty()
+        }
 
     @Test
     fun `answers kept on this device go while E-Learning still takes them, without submitting`() =
@@ -1490,6 +1613,7 @@ class QuizOutageTest {
         saveDraft = SaveQuizDraftUseCase(this),
         leaveOut = LeaveOutAnswersUseCase(this),
         dropKept = DropKeptAnswersUseCase(this),
+        waitingTold = WaitingAnswersToldUseCase(this),
         elearningTime = ElearningTimeUseCase(this),
         turns = turns,
     )
@@ -1734,11 +1858,45 @@ class QuizOutageTest {
             assertThat(waiting.ended.first()).isNull()
             assertThat(moodle.kept.value).hasSize(1)
         }
-        val endless = Moodle()
-        waiting(endless, meanwhile = { hidesQuiz = true }) { waiting ->
-            wait(endless, 3_600)
+    }
+
+    @Test
+    fun `the end counts also once the hidden quiz has gone from this device`() {
+        for (graceS in listOf(null, 600L)) {
+            val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
+            waiting(moodle, meanwhile = { hidesQuiz = true; isForgotten = true; now = start.plusSeconds(101) }) { waiting ->
+                wait(moodle, 50 + (graceS ?: 0))
+                assertThat(waiting.ended.first()).isNull()
+                wait(moodle, 400)
+                assertThat(waiting.ended.first()!!.unsure).containsExactly(EndedAnswer(1, "1", "changed"))
+            }
+        }
+    }
+
+    @Test
+    fun `answers for a hidden quiz without an end are told once, and go when it is back`() {
+        val moodle = Moodle()
+        waiting(moodle, meanwhile = { hidesQuiz = true }) { waiting ->
+            val told = waiting.ended.first()!!
+            assertThat(told.waiting).containsExactly(EndedAnswer(1, "1", "changed"))
+            assertThat(told.missing + told.unsure).isEmpty()
+            wait(moodle, 700)
+            assertThat(waiting.ended.first()).isEqualTo(told)
+            waiting.seen(told)
+            wait(moodle, 700)
             assertThat(waiting.ended.first()).isNull()
-            assertThat(endless.kept.value).hasSize(1)
+            assertThat(moodle.stayed).containsExactly("changed")
+
+            // Nor when the app is started again.
+            val next = moodle.waitingAnswers()
+            next.start(backgroundScope, isInFront)
+            wait(moodle, 700)
+            assertThat(next.ended.first()).isNull()
+
+            moodle.hidesQuiz = false
+            wait(moodle, 310)
+            assertThat(moodle.answers).containsEntry(1, "changed")
+            assertThat(moodle.kept.value).isEmpty()
         }
     }
 

@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizAttem
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.ObserveQuizUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.RefreshQuizAttemptsUseCase
 import it.attendance100.mybicocca.domain.usecase.elearning.quiz.SaveQuizDraftUseCase
+import it.attendance100.mybicocca.domain.usecase.elearning.quiz.WaitingAnswersToldUseCase
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.comparedWith
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.isIn
@@ -50,11 +51,12 @@ import javax.inject.Singleton
 data class EndedAnswer(val slot: Int, val number: String?, val text: String)
 
 /**
- * An attempt that ended with answers left on this device.
+ * An attempt that ended with answers left on this device, or that they can't reach any more.
  *
  * @property missing Those E-Learning surely doesn't have.
  * @property unsure Those it may not have; it doesn't show them, as when the teacher hides the review.
  * @property replaced Those it has newer ones for, given elsewhere.
+ * @property waiting Those of an attempt that hasn't ended, as far as anybody knows, but whose quiz is hidden.
  */
 data class EndedAttempt(
     val accountId: AccountId,
@@ -64,6 +66,7 @@ data class EndedAttempt(
     val unsure: List<EndedAnswer>,
     val replaced: List<EndedAnswer>,
     val kept: List<AttemptAnswer>,
+    val waiting: List<EndedAnswer> = emptyList(),
 )
 
 /**
@@ -87,6 +90,7 @@ class WaitingAnswers @Inject constructor(
     private val saveDraft: SaveQuizDraftUseCase,
     private val leaveOut: LeaveOutAnswersUseCase,
     private val dropKept: DropKeptAnswersUseCase,
+    private val waitingTold: WaitingAnswersToldUseCase,
     private val elearningTime: ElearningTimeUseCase,
     private val turns: AttemptTurns,
 ) {
@@ -109,9 +113,10 @@ class WaitingAnswers @Inject constructor(
         }
     }
 
-    /** The student has seen what is left of the attempt. */
+    /** The student has seen what is left of the attempt; what still waits for its quiz stays. */
     suspend fun seen(attempt: EndedAttempt) {
         dropKept(attempt.accountId, attempt.attemptId, attempt.kept)
+        if (attempt.waiting.isNotEmpty()) waitingTold(attempt.accountId, attempt.attemptId)
         takeBack(attempt.accountId, attempt.attemptId)
     }
 
@@ -168,7 +173,12 @@ class WaitingAnswers @Inject constructor(
     } catch (_: QuizNotAccessibleException) {
         // A notice from before the quiz was hidden knows more.
         val isTold = found.value.any { it.attemptId == kept.attemptId && it.accountId == accountId }
-        if (!isTold && isOverForGood(accountId, kept)) tell(accountId, kept, null)
+        val until = takenUntil(accountId, kept)
+        when {
+            isTold -> Unit
+            until == null -> tellWaiting(accountId, kept)
+            elearningTime().isAfter(until) -> tell(accountId, kept, null)
+        }
         // The teacher may show it again.
         Outcome.Failed
     } catch (_: Exception) {
@@ -214,14 +224,35 @@ class WaitingAnswers @Inject constructor(
         }
     }
 
-    /** Whether nothing can reach the attempt any more, as far as this device knows. */
-    private suspend fun isOverForGood(accountId: AccountId, kept: KeptAnswers): Boolean {
-        val quizId = kept.quizId ?: return false
+    /** Until when something can reach the attempt; null when this device doesn't know of an end. */
+    private suspend fun takenUntil(accountId: AccountId, kept: KeptAnswers): Instant? {
+        val quizId = kept.quizId ?: return null
         val quiz = observeQuiz(accountId, quizId).first().valueOrNull()
         val attempt = observeAttempts(accountId, quizId).first().valueOrNull()?.firstOrNull { it.id == kept.attemptId }
-        val end = attempt?.endsAt ?: attempt?.let { quiz?.endOf(it) } ?: return false
-        val graceS = if (quiz == null) UNKNOWN_GRACE_S else quiz.gracePeriodSeconds ?: 0
-        return elearningTime().isAfter(end.plusSeconds(graceS + TAKEN_AFTER_END_S))
+        // The quiz goes from this device soon after it is hidden.
+        val end = attempt?.endsAt ?: attempt?.let { quiz?.endOf(it) } ?: kept.endsAt ?: return null
+        val graceS = if (quiz == null) kept.graceSeconds ?: UNKNOWN_GRACE_S else quiz.gracePeriodSeconds ?: 0
+        return end.plusSeconds(graceS + TAKEN_AFTER_END_S)
+    }
+
+    /** Without an end nobody would ever hear of answers whose quiz stays hidden. */
+    private fun tellWaiting(accountId: AccountId, kept: KeptAnswers) {
+        val words = kept.answers.filter { it.text != null }
+        val waiting = words.filter { it.leftOut == LeftOut.No }
+        val replaced = words.filter { it.leftOut == LeftOut.Untold }
+        if (kept.isWaitingTold || (waiting.isEmpty() && replaced.isEmpty())) return
+        found.update {
+            it + EndedAttempt(
+                accountId = accountId,
+                attemptId = kept.attemptId,
+                quizName = kept.quizName,
+                missing = emptyList(),
+                unsure = emptyList(),
+                replaced = replaced.map { answer -> answer.told() },
+                kept = replaced,
+                waiting = waiting.map { answer -> answer.told() },
+            )
+        }
     }
 
     private fun isBefore(end: Instant?, seconds: Long) =

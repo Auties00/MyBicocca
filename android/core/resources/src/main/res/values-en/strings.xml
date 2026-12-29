@@ -1752,6 +1752,7 @@
     <string name="elearning_quiz_ended_title_unsure">Answers to check</string>
     <string name="elearning_quiz_ended_missing">The attempt ended before these answers reached E-Learning.</string>
     <string name="elearning_quiz_ended_unsure">The attempt has ended: E-Learning may not have these answers.</string>
+    <string name="elearning_quiz_hidden_waiting">E-Learning no longer shows this quiz: the answers stay on this phone and go out if it comes back.</string>
     <string name="elearning_quiz_ended_question">Question %1$s</string>
     <string name="elearning_quiz_ended_seen">Got it</string>
     <string name="elearning_quiz_attempt_closed">The attempt was already closed: check that your last answers are there.</string>

@@ -11,7 +11,9 @@ import androidx.room.Entity
  *
  * The quiz, the answer in words ([text]) and the question's [number] are kept beside it, to show the
  * answer once neither the attempt nor the question can be loaded any more. [leftOut] says whether it
- * stays here only because the platform has a newer one, and if the student knows.
+ * stays here only because the platform has a newer one, and if the student knows. [endsAtMs] and
+ * [graceS] say until when the platform takes it, for when the quiz isn't on this device any more, and
+ * [waitingTold] whether the student knows that it waits here for a hidden quiz.
  */
 @Entity(
     tableName = "elearning_quiz_attempt_answers",
@@ -28,4 +30,7 @@ data class QuizAttemptAnswerEntity(
     val text: String? = null,
     val number: String? = null,
     @ColumnInfo(name = "left_out", defaultValue = "No") val leftOut: String = "No",
+    @ColumnInfo(name = "ends_at_ms") val endsAtMs: Long? = null,
+    @ColumnInfo(name = "grace_s") val graceS: Long? = null,
+    @ColumnInfo(name = "waiting_told", defaultValue = "0") val waitingTold: Boolean = false,
 )

@@ -104,6 +104,8 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
 
     override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) = Unit
 
+    override suspend fun waitingTold(accountId: AccountId, attemptId: AttemptId) = Unit
+
     override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = Unit
 
     override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {

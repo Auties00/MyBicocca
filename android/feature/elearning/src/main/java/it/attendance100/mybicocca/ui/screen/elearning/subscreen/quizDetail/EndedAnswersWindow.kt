@@ -73,7 +73,8 @@ fun EndedAnswersContent(attempt: EndedAttempt, onSeen: () -> Unit, modifier: Mod
                 Text(
                     // Nothing may be claimed that the words below leave open.
                     text = stringResource(
-                        if (attempt.missing.isEmpty()) R.string.elearning_quiz_ended_title_unsure else R.string.elearning_quiz_ended_title,
+                        if (attempt.missing.isEmpty() && attempt.waiting.isEmpty()) R.string.elearning_quiz_ended_title_unsure
+                        else R.string.elearning_quiz_ended_title,
                     ),
                     style = MaterialTheme.typography.headlineSmallEmphasized,
                     color = scheme.onSurface,
@@ -85,6 +86,7 @@ fun EndedAnswersContent(attempt: EndedAttempt, onSeen: () -> Unit, modifier: Mod
             }
             Answers(attempt.missing) { stringResource(R.string.elearning_quiz_ended_missing) }
             Answers(attempt.unsure) { stringResource(R.string.elearning_quiz_ended_unsure) }
+            Answers(attempt.waiting) { stringResource(R.string.elearning_quiz_hidden_waiting) }
             Answers(attempt.replaced) {
                 pluralStringResource(
                     R.plurals.elearning_quiz_answers_left_out,

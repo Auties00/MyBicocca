@@ -55,9 +55,6 @@ interface QuizDao {
     )
     suspend fun quizOf(accountId: String, attemptId: Int): Int?
 
-    @Query("SELECT name FROM elearning_quizzes WHERE account_id = :accountId AND quiz_id = :quizId")
-    suspend fun nameOf(accountId: String, quizId: Int): String?
-
     /** Fills in the quiz of answers that were kept before it was on this device. */
     @Query(
         "UPDATE elearning_quiz_attempt_answers SET quiz_id = :quizId, quiz_name = " +
@@ -66,6 +63,19 @@ interface QuizDao {
             "(SELECT attempt_id FROM elearning_quiz_attempts WHERE account_id = :accountId AND quiz_id = :quizId))"
     )
     suspend fun nameAnswers(accountId: String, quizId: Int)
+
+    /** Keeps the end of an attempt beside its answers; an unknown grace period leaves the one before. */
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET ends_at_ms = :endsAtMs, grace_s = COALESCE(:graceS, grace_s) " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId"
+    )
+    suspend fun noteEnd(accountId: String, attemptId: Int, endsAtMs: Long?, graceS: Long?)
+
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET waiting_told = 1 " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId"
+    )
+    suspend fun markWaitingTold(accountId: String, attemptId: Int)
 
     @Query(
         "UPDATE elearning_quiz_attempt_answers SET left_out = :leftOut " +

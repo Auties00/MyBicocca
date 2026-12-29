@@ -188,6 +188,33 @@ class MyBicoccaDatabaseMigrationTest {
     }
 
     @Test
+    fun `version 13 keeps unsent quiz answers and learns when their attempt ends`() = runBlocking {
+        create(13) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(
+                "INSERT INTO elearning_quiz_attempt_answers (account_id, attempt_id, slot, fields_json, quiz_id, text, left_out) " +
+                    "VALUES ('acc', 7, 1, '{}', 50, 'one', 'Untold')",
+            )
+        }
+        open { db ->
+            val dao = db.elearningQuizDao()
+            suspend fun row() = dao.observeAllAnswers("acc").first().single()
+            val old = row()
+            assertThat(old.text).isEqualTo("one")
+            assertThat(old.leftOut).isEqualTo("Untold")
+            assertThat(old.endsAtMs).isNull()
+            assertThat(old.graceS).isNull()
+            assertThat(old.waitingTold).isFalse()
+
+            dao.noteEnd("acc", 7, 5_000, 60)
+            // The quiz has gone from this device, which says nothing about its grace period.
+            dao.noteEnd("acc", 7, 6_000, null)
+            dao.markWaitingTold("acc", 7)
+            assertThat(row()).isEqualTo(old.copy(endsAtMs = 6_000, graceS = 60, waitingTold = true))
+        }
+    }
+
+    @Test
     fun `an answer the student was told about isn't untold again`() = runBlocking {
         create(12) { it.execSQL(ACCOUNT) }
         open { db ->
