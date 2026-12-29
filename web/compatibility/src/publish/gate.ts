@@ -5,7 +5,7 @@
 //   here, where the matrix only warns. A target with no job in the run fails, and a whole
 //   group (config/groups.ts) with no job is named: the gate never passes on what it did not see. A
 //   target run in parts (config/parts.ts) needs a job of each that succeeded, and is counted once.
-// - A run of the small set or of one wave (MYBICOCCA_SELECTION, config/selection.ts) is judged by its own
+// - A run of the small set (MYBICOCCA_SELECTION, config/selection.ts) is judged by its own
 //   targets, and the summary names every target it did not run. The small set is the one of the matrix's
 //   day (MYBICOCCA_SMALL_DAY), not the gate's: a device whose two weeks end meanwhile is still judged.
 // - The verdict, for a release of a full set with its failures named (src/publish/released.ts), goes to
@@ -25,8 +25,8 @@
 // commits), checked to be at the run's commit (GITHUB_SHA); or any other run whose commit is the head
 // of an open pull request (the newest, when several). Only then is visual.json required; for every
 // other run it is ignored, there or not. A push to the default branch is never looked up. When GitHub
-// cannot tell (after its reads are retried on 5xx and 429), the gate fails. A run of the full set or of a
-// wave, started by hand, is never a pull request's (`pullRequestsOwn`): the small set takes the pictures.
+// cannot tell (after its reads are retried on 5xx and 429), the gate fails. A run of the full set,
+// started by hand, is never a pull request's (`pullRequestsOwn`): the small set takes the pictures.
 //
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
 // event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
@@ -170,12 +170,12 @@ export async function gate(options: GateOptions = {}) {
 			` · ${some('quarantined')} quarantined` +
 			` · ${some('report-only')} report only · appearance: ${visual}`,
 		'',
-		...(left.length ? [`${leftOut(selection, targets, left, total)}: ${wholes(left).join(', ')}`, ''] : []),
+		...(left.length ? [`${leftOut(left, total)}: ${wholes(left).join(', ')}`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
-	else core.info(`${left.length ? `${leftOut(selection, targets, left, total)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
+	else core.info(`${left.length ? `${leftOut(left, total)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
 	return { ok, problems, failing: named };
 }

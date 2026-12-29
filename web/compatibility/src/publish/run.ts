@@ -175,8 +175,7 @@ export async function publish(options: PublishOptions) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
 	// On main (`reference`) the run is main's, whatever pull request its commit heads.
-	const selection = selectionOf(env);
-	// Nor is a run of the full set or of a wave, started by hand: the comment and its ticks are the small set's.
+	// Nor is a run of the full set, started by hand: the comment and its ticks are the small set's.
 	const run =
 		!pullRequestsOwn(env)
 			? { ...runContext(env), pr: undefined, pullRequest: false }
@@ -190,8 +189,8 @@ export async function publish(options: PublishOptions) {
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
 	const matrix = await import('../config/matrix.ts');
 	const all = options.targets ?? matrix.targets;
-	const { targets, left, total } = select(all, selection, dayOf(env));
-	if (left.length) notes.push(`${leftOut(selection, targets, left, total)}; the full report and the gate name them.`);
+	const { targets, left, total } = select(all, selectionOf(env), dayOf(env));
+	if (left.length) notes.push(`${leftOut(left, total)}; the full report and the gate name them.`);
 	// Said last, so that it never takes a problem's place in the comment.
 	const elsewhere = targets.some((t) => t.kind === 'desktop' && t.browser === 'safari') ? [matrix.SAFARI_ELSEWHERE] : [];
 
@@ -273,7 +272,7 @@ export async function publish(options: PublishOptions) {
 		errors.push(...recorded.errors);
 	}
 
-	// Of every target of the matrix, so that the other wave's minutes are not forgotten; a small set's own
+	// Of every target of the matrix, so that the minutes of those a small set leaves out are not forgotten; its own
 	// targets (a width sweep in one job) are not the matrix's, and its chosen scenarios are not a target's time.
 	writeDurations(root, jobs, { history, targets: all, run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
 
@@ -341,7 +340,7 @@ async function uploadReport(input: {
 	seen: Appearance | undefined;
 	run: RunContext;
 	notes: string[];
-	/** The targets this run leaves to the other wave. */
+	/** The targets this run leaves to the full set. */
 	left: readonly Target[];
 	/** What was tested outside this run. */
 	elsewhere: string[];

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
 import { groupOf, jobName } from '../config/groups.ts';
 import { targets as matrix } from '../config/matrix.ts';
+import { whole } from '../config/parts.ts';
 import { Target } from '../config/schema.ts';
 import { JOINED, select } from '../config/selection.ts';
 import { pageMarker, runMarker } from './approvals.ts';
@@ -110,26 +111,29 @@ describe('the gate’s visual approval', () => {
 		assert.equal((await run(files({ run: '9/1', compared: 4, unmatched: 0, pages: [] }), gh())).ok, true);
 	});
 
-	test('judges a run of one wave by its own targets, and names those it left out', async () => {
-		const targets = [desktop('vivaldi'), desktop('chrome-150')];
-		const jobs = join(dir, 'one-wave.json');
-		writeFileSync(jobs, JSON.stringify([job('vivaldi', 'success')]));
-		const summary = join(dir, 'one-wave.md');
-		writeFileSync(summary, '');
-		const run = async (selection: string, env: NodeJS.ProcessEnv = {}) => {
+	test('judges a small set by its own targets, and names those it left out; a full set by all, and asks it for no pictures', async () => {
+		const day = '2027-01-01';
+		const { targets: own, left } = select(matrix, 'small', day);
+		const jobs = join(dir, 'one-set.json');
+		const summary = join(dir, 'one-set.md');
+		const run = async (ran: readonly Target[], selection: string, env: NodeJS.ProcessEnv = {}) => {
+			writeFileSync(jobs, JSON.stringify(ran.map((t) => ({ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: 'success' }))));
+			writeFileSync(summary, '');
 			process.env.GITHUB_STEP_SUMMARY = summary;
 			try {
-				return await gate({ jobs, targets, env: { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: summary, MYBICOCCA_SELECTION: selection, ...env }, today: '2026-12-20' });
+				return await gate({ jobs, targets: matrix, env: { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: summary, MYBICOCCA_SELECTION: selection, MYBICOCCA_SMALL_DAY: day, ...env }, today: '2026-12-20' });
 			} finally {
 				delete process.env.GITHUB_STEP_SUMMARY;
 			}
 		};
-		assert.equal((await run('first')).ok, true);
-		assert.match(readFileSync(summary, 'utf8'), /the first of two waves: 1 of 2 targets\. The other 1 run only in the second wave: chrome-150/);
-		assert.equal((await run('all')).ok, false);
-		// The second wave is judged alone, and asks for no pictures even at an open pull request's head.
-		writeFileSync(jobs, JSON.stringify([job('chrome-150', 'success')]));
-		assert.equal((await run('second', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: undefined })).ok, true);
+		assert.equal((await run(own, 'small')).ok, true);
+		const said = readFileSync(summary, 'utf8');
+		assert.match(said, /This run is the small set: \d+ of \d+ targets/);
+		for (const t of left) assert.ok(said.includes(whole(t)), t.id);
+		assert.equal((await run(own.slice(1), 'small')).ok, false, 'one of its own missing');
+		assert.equal((await run(own, 'all')).ok, false);
+		// A full set asks for no pictures even at an open pull request's head.
+		assert.equal((await run(matrix, 'all', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: undefined })).ok, true);
 		assert.match(readFileSync(summary, 'utf8'), /appearance: compared by the small set/);
 	});
 
@@ -138,7 +142,7 @@ describe('the gate’s visual approval', () => {
 		const both = [job('a-part1', 'success'), job('a-part2', 'success')];
 		assert.equal(judge(parts, both, '2026-12-20').passed, true);
 		// The file the test above wrote to: core.summary keeps the first of the process.
-		const summary = join(dir, 'one-wave.md');
+		const summary = join(dir, 'one-set.md');
 		const file = join(dir, 'parts.json');
 		const said = async (jobs: Job[]) => {
 			writeFileSync(file, JSON.stringify([...jobs, job('b', 'success')]));

@@ -87,7 +87,7 @@ A job starts scenarios for 295 minutes, and what is left then fails as "Not run"
 machines needs more than that for the whole suite on Android, where another takes 160. So every Android
 target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 and
 Chrome on Android 9 as three, iOS 15.4 and what only gets the "too old" notice as one), and each does every
-second scenario, or every third (`src/config/parts.ts`). They are one target: in the same wave, counted once,
+second scenario, or every third (`src/config/parts.ts`). They are one target: in the same set, counted once,
 and passed only when every part has passed. With Chrome on Android 9 "fixture empty" runs as the very last
 scenario of the last part: there the emulator's renderer crashes when its empty week page is photographed,
 and a loss then costs that scenario alone.
@@ -96,7 +96,7 @@ and a loss then costs that scenario alone.
 
 ```bash
 npm ci
-node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION: one wave)
+node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION=small: the small set)
 node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop targets run locally as is)
 node src/cli/run.ts <target-id>-part2   # one of its jobs, where it runs in parts
 MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches

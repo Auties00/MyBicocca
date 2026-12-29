@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
+import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { NOT_CHOSEN } from '../config/selection.ts';
 import type { Appearance } from './appearance.ts';
@@ -354,24 +355,23 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		}
 	});
 
-	test('says that a run is only one wave, and names what it did not run', async () => {
-		const matrix = [...targets, ...targets.filter((t) => t.id === 'ubuntu-24.04-chrome').map((t) => ({ ...t, id: 'chrome-150' }))].filter((t) => ['ubuntu-24.04-chrome', 'chrome-150'].includes(t.id));
-		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'first' }, store: withBaselines().store, fetcher: github().fetcher, targets: matrix, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(result.comment, /This run is the first of two waves: 1 of 2 targets/);
-		assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Not in this run: chrome-150\./);
+	test('says that a run is only the small set, and names what it did not run', async () => {
+		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: '2027-01-01' }, store: withBaselines().store, fetcher: github().fetcher, targets: fullMatrix, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.match(result.notes.join('\n'), /This run is the small set: \d+ of \d+ targets/);
+		const said = /Not in this run: ([^<]*)\./.exec(readFileSync(join(root, 'index.html'), 'utf8'))?.[1].split(', ') ?? [];
+		assert.ok(said.includes('chrome-141') && !said.includes('chrome-91'), said.join(', '));
 	});
 
-	for (const selection of ['second', 'first', 'all'])
-		test(`a run of ${selection === 'all' ? 'the full set' : `the ${selection} wave`}, though dispatched for a pull request, leaves the small set’s comment and its ticks alone`, async () => {
-			rmSync(join(root, 'comment.md'), { force: true });
-			const gh = github();
-			const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
-			const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: selection }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-			assert.equal(result.posted, false);
-			assert.ok(!existsSync(join(root, 'comment.md')));
-			assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
-			assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
-		});
+	test('a run of the full set, though dispatched for a pull request, leaves the small set’s comment and its ticks alone', async () => {
+		rmSync(join(root, 'comment.md'), { force: true });
+		const gh = github();
+		const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
+		const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: 'all' }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, false);
+		assert.ok(!existsSync(join(root, 'comment.md')));
+		assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
+		assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
+	});
 
 	test('carries over a tick from the bot’s comment while the page looks as approved', async () => {
 		const s3 = withBaselines();
