@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Colours in a notation no browser knows</title>
+<!-- `tint()` stands for what an older browser does not know, as Chrome 91 does not know oklch(). -->
+<style>
+	:root { --hue: 20; --ink: tint(40% var(--hue)); --on: initial; --off: ; }
+	p { margin: 0; line-height: 40px; }
+	/* Lost: refused only once it is used. */
+	.fill { background: var(--ink); }
+	.mark::before { content: '*'; background-color: tint(90% var(--hue)); }
+	.shade { box-shadow: 0 0 4px var(--ink); transition: box-shadow 1s; }
+	/* Not lost: another declaration holds, or the browser refused it when it read it. */
+	.over { color: var(--ink); }
+	.over { color: rgb(20, 40, 60); }
+	.gated { color: var(--ink); }
+	@supports not (color: tint(40% 20)) { .gated { color: rgb(20, 40, 60); } }
+	.before { color: rgb(20, 40, 60); color: tint(40% 20); }
+	.toggled { color: var(--on, rgb(20, 40, 60)) var(--off, rgb(200, 200, 200)); }
+	.kept { color: var(--none, rgb(20, 40, 60)); }
+	.unseen { background: var(--ink); display: none; }
+</style>
+</head>
+<body>
+<main>
+	<p class="fill" aria-hidden="true">Fill</p>
+	<p class="mark">Mark</p>
+	<p class="shade">Shade</p>
+	<p class="over">Over</p>
+	<p class="gated">Gated</p>
+	<p class="before">Before</p>
+	<p class="toggled">Toggled</p>
+	<p class="kept">Kept</p>
+	<p class="unseen">Unseen</p>
+</main>
+</body>
+</html>

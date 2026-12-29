@@ -1,7 +1,21 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
+	import { setFabTop } from './fabTop.ts';
+	import {
+		iconPlace,
+		labelFits,
+		labelFitsBeside,
+		labelReaches,
+		moved,
+		placeByBar,
+		type IconPlace,
+		type TextPlace
+	} from './labelRoom.ts';
 	import { expanded } from './media.ts';
+	import { overPage } from './overPage.ts';
 	import type { PopoverTriggerProps } from './Popover.svelte';
+	import { onBarsUnpinned, onTabBar, shellBars } from './shellBars.ts';
 	import { tooltip } from './tooltip.svelte.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
@@ -26,6 +40,13 @@
 		fade?: number;
 		/** Reserves space below scrolling content so the button never covers the last row. */
 		spacer?: boolean;
+		/**
+		 * Text that does not scroll away from under the button: where the label would reach over it, the
+		 * button shows its icon alone.
+		 */
+		clearOf?: TextPlace;
+		/** Where the icon alone stands, for text that cannot stand beside it either; read with `clearOf`. */
+		iconAt?: IconPlace;
 	}
 
 	let {
@@ -40,13 +61,20 @@
 		flaggedHint,
 		fade = 0,
 		spacer = true,
+		clearOf,
+		iconAt = $bindable(),
 		...trigger
 	}: Props = $props();
 
 	const link = $derived(internalHref(href));
 	/** Down the page the button folds to its icon, out of the reader's way; back up, it unfolds. */
 	let scrolledDown = $state(false);
-	const folded = $derived(secondary || scrolledDown);
+	let tight = $state(false);
+	/** In a low window it stands beside the tab bar instead of above it. */
+	let beside = $state(false);
+	/** It has found its place: until then it takes it at once, not seen folding as the page opens. */
+	let settled = $state(false);
+	const folded = $derived(secondary || scrolledDown || tight);
 	const hidden = $derived(fade >= 0.9);
 	const accessibleLabel = $derived(
 		folded ? (flagged && flaggedHint ? `${label} · ${flaggedHint}` : label) : undefined
@@ -69,6 +97,60 @@
 			{ passive: true }
 		);
 	}
+
+	/** Told on only where it moved: `clearOf` may be made from it, and a new one measures again. */
+	let place: IconPlace | undefined;
+
+	/** The label shows only where the window holds it, and where it leaves `clearOf` free. */
+	function keepClear(button: HTMLElement) {
+		const main = secondary
+			? (button.parentElement?.querySelector<HTMLElement>('.fab:not(.secondary)') ?? button)
+			: button;
+		let bar: HTMLElement | undefined;
+		const look = (text?: TextPlace) => {
+			const { tabs } = shellBars();
+			if (tabs && tabs !== bar) {
+				if (bar) resized.unobserve(bar);
+				resized.observe((bar = tabs));
+			}
+			const by = placeByBar(main);
+			beside = by === 'beside';
+			tight =
+				by === 'crowded' ||
+				!labelFits(button) ||
+				(beside && !labelFitsBeside(button)) ||
+				(!!text && labelReaches(button, text));
+			const now = iconPlace(button);
+			if (moved(place, now)) iconAt = place = now;
+			setFabTop(button);
+		};
+		const update = () => look(untrack(() => clearOf));
+		// On the next frame: folding changes the button's own size, which is not to be done while sizes
+		// are being told, or browsers report it as an error of the page.
+		let frame = 0;
+		const resized = new ResizeObserver(() => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(update);
+		});
+		resized.observe(button);
+		const offs = [on(window, 'resize', update), onBarsUnpinned(update), onTabBar(update)];
+		$effect(() => {
+			// Once it stands there, its place is told on.
+			void beside;
+			look(clearOf);
+		});
+		// Once its place is drawn, a frame later.
+		let settling = requestAnimationFrame(() => {
+			settling = requestAnimationFrame(() => (settled = true));
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			cancelAnimationFrame(settling);
+			resized.disconnect();
+			offs.forEach((off) => off());
+			setFabTop(button, true);
+		};
+	}
 </script>
 
 {#snippet content()}
@@ -78,24 +160,30 @@
 {/snippet}
 
 {#if !expanded.current}
-	{#if !secondary && spacer}
+	{#if spacer}
 		<!-- Room under the last row, so the button never covers it. -->
-		<div class="space" aria-hidden="true"></div>
+		<div class={['space', { second: secondary }]} aria-hidden="true"></div>
 	{/if}
 	{#if unavailable !== undefined}
 		<button
 			type="button"
-			class={['fab', 'unavailable', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={[
+				'fab',
+				'unavailable',
+				{ folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }
+			]}
 			style={fadeStyle}
 			aria-disabled="true"
 			aria-hidden={hidden || undefined}
 			aria-label={accessibleLabel}
 			{@attach tooltip(unavailable)}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</button
 		>
 	{:else if link}
 		<a
-			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={['fab', { folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }]}
 			style={fadeStyle}
 			href={link}
 			aria-hidden={hidden || undefined}
@@ -103,20 +191,24 @@
 			aria-keyshortcuts={shortcut}
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</a
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</a
 		>
 	{:else}
 		<button
 			{...trigger}
 			type="button"
-			class={['fab', { folded, secondary, flagged, faded: fade > 0, hidden }]}
+			class={['fab', { folded, beside, settled, secondary, flagged, faded: fade > 0, hidden }]}
 			style={fadeStyle}
 			aria-hidden={hidden || undefined}
 			aria-label={accessibleLabel}
 			aria-keyshortcuts={shortcut}
 			tabindex={hidden ? -1 : undefined}
 			{onclick}
-			{@attach secondary ? undefined : foldOnScroll}>{@render content()}</button
+			{@attach secondary ? undefined : foldOnScroll}
+			{@attach overPage}
+			{@attach keepClear}>{@render content()}</button
 		>
 	{/if}
 {/if}
@@ -126,18 +218,26 @@
 		block-size: var(--control-h-lg);
 	}
 
+	/* The page's own padding is room enough for the smaller one, but where text is enlarged. */
+	.space.second {
+		display: none;
+		block-size: var(--control-h);
+	}
+
 	.fab {
-		--fab-icon: 20px;
+		--fab-icon: calc(20px * var(--icon-scale));
+		--fab-gap: 8px;
+		--fab-end: 20px;
 		--fab-bottom: max(var(--gutter), calc(var(--shell-inset-bottom) + 16px));
 		position: fixed;
-		inset-inline-end: var(--gutter);
+		inset-inline-end: calc(var(--gutter) + var(--safe-right));
 		inset-block-end: var(--fab-bottom);
 		z-index: var(--z-nav);
 		display: inline-flex;
 		align-items: center;
 		block-size: var(--control-h-lg);
 		min-inline-size: var(--control-h-lg);
-		padding-inline: calc((var(--control-h-lg) - var(--fab-icon)) / 2) 20px;
+		padding-inline: calc((var(--control-h-lg) - var(--fab-icon)) / 2) var(--fab-end);
 		border-radius: var(--r-md);
 		background: var(--accent);
 		color: var(--on-accent);
@@ -189,7 +289,7 @@
 	.label {
 		overflow: hidden;
 		max-inline-size: 16em;
-		padding-inline-start: 8px;
+		padding-inline-start: var(--fab-gap);
 		transition:
 			max-inline-size var(--dur-base) var(--ease-out),
 			padding var(--dur-base) var(--ease-out),
@@ -198,6 +298,19 @@
 
 	.folded {
 		padding-inline-end: calc((var(--control-h-lg) - var(--fab-icon)) / 2);
+	}
+
+	.fab:not(.settled),
+	.fab:not(.settled) .label {
+		transition: none;
+	}
+
+	/* Level with the tab bar (`placeByBar`). */
+	.beside {
+		--fab-bottom: calc(
+			var(--chrome-bottom) + max(10px, var(--safe-bottom)) +
+				(var(--tabbar-h) - var(--control-h-lg)) / 2
+		);
 	}
 
 	/* Above the main button, on the same edge: the page's second action. */
@@ -251,10 +364,42 @@
 		outline-offset: 2px;
 	}
 
+	/*
+	 * In a window too low for the shell's bars (AppShell) it would cover half of what is left: it
+	 * stands after the page's content, as the tab bar does.
+	 */
+	:global(html[data-bars-unpinned]) .fab {
+		position: relative;
+		inset: auto;
+		display: flex;
+		flex: none;
+		align-self: flex-end;
+		justify-self: end;
+		inline-size: fit-content;
+		margin-inline-start: auto;
+	}
+
+	:global(html[data-bars-unpinned] [data-page-fill]) .fab {
+		margin: var(--sp-3) var(--gutter) var(--sp-4) auto;
+	}
+
+	:global(html[data-bars-unpinned]) .space {
+		display: none;
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		.fab,
 		.label {
 			transition: none;
 		}
+	}
+
+	:global(html[data-large-text]) .space.second {
+		display: block;
+	}
+
+	/* Never wider than a phone. */
+	:global(html[data-large-text]) .fab {
+		font-size: min(0.875rem, 6.4vw);
 	}
 </style>

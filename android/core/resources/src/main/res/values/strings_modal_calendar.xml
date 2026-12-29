@@ -213,4 +213,31 @@
     <string name="calendar_import_link_scan">Scansiona QR</string>
     <string name="calendar_import_link_field">Link del calendario</string>
     <string name="calendar_import_link_open">Apri calendario</string>
+
+    <!-- Week view: a stack's "+N" and the list it opens (same strings as the web app) -->
+    <string name="calendar_more_events">+%1$d</string>
+    <plurals name="calendar_more_events_range_label">
+        <item quantity="one">+1 altro, dalle %2$s alle %3$s</item>
+        <item quantity="other">+%1$d altri, dalle %2$s alle %3$s</item>
+    </plurals>
+    <plurals name="calendar_more_events_at_label">
+        <item quantity="one">+1 altro, alle %2$s</item>
+        <item quantity="other">+%1$d altri, alle %2$s</item>
+    </plurals>
+    <plurals name="calendar_event_count">
+        <item quantity="one">1 impegno</item>
+        <item quantity="other">%1$d impegni</item>
+    </plurals>
+    <string name="calendar_stack_subtitle">%1$s · %2$s</string>
+    <plurals name="calendar_more_events_short">
+        <item quantity="one">+1 altro</item>
+        <item quantity="other">+%1$d altri</item>
+    </plurals>
+    <string name="calendar_list_open_day">Apri giorno</string>
+    <plurals name="calendar_stack_member_label">
+        <item quantity="one">%1$s, %2$d di 1 impegno: mostra tutti</item>
+        <item quantity="other">%1$s, %2$d di %3$d impegni: mostra tutti</item>
+    </plurals>
+    <string name="calendar_in_progress">In corso</string>
+    <string name="calendar_cancelled_flag">Annullato</string>
 </resources>

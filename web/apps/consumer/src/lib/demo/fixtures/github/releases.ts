@@ -3,7 +3,8 @@ import { json, route } from '../../router.ts';
 /**
  * GitHub's release list of the MyBicocca repository, as its API answers it (the fields the
  * settings read, and a few more), copied from the real releases: the nightly pre-release is there
- * because GitHub lists it too.
+ * because GitHub lists it too. The notes are in English; an Italian word in them (a career's name,
+ * as Esse3 gives it) is marked `<span lang="it">`, which GitHub keeps and the settings read.
  */
 const releases = [
 	{
@@ -25,7 +26,7 @@ const releases = [
 			'- **Beta updates**: opt in from **Settings › About › Update Settings** to get Nightly builds with the latest changes, and switch back to the stable channel at any time.',
 			'- **Update notifications**: the app checks for updates in the background (every 6 hours by default, adjustable from 15 minutes to once a day) and notifies you when one is available.',
 			'- **Background downloads**: an update can download automatically, on Wi-Fi only unless you allow mobile data. It keeps going in the background with a progress notification and a *Cancel* button, and nothing installs without your confirmation.',
-			"- **E-learning by career**: the year chips now show only the courses of your selected career, and each of your other careers gets its own chip (e.g. *Triennale*), so a bachelor's and a master's no longer mix.",
+			'- **E-learning by career**: the year chips now show only the courses of your selected career, and each of your other careers gets its own chip (e.g. *<span lang="it">Triennale</span>*), so a bachelor\'s and a master\'s no longer mix.',
 			"- **Degree badges**: career tiles show the degree level, and provisional careers (a master's started before the bachelor's is awarded) get their own status chip.",
 			'- **Announcements**: messages from the MyBicocca team can now appear inside the app at startup.',
 			'',

@@ -6,6 +6,7 @@
 	import IconX from '~icons/ph/x-bold';
 	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { GAP, splitGaps, type Gap, type Response } from '../questions.ts';
 
 	interface Props {
@@ -28,6 +29,11 @@
 
 	function control(gap: Gap, index: number, glyphs: Element): HTMLElement {
 		const label = gap.label ?? m.quiz_gap_label({ number: index + 1 });
+		/*
+		 * Named by the app, not by Moodle, the gap is in the interface's language inside the teacher's
+		 * text (lang=""), as its mark is; the teacher's choices in it keep theirs.
+		 */
+		const own = gap.label === null;
 		const value = response[gap.name] ?? gap.value;
 		let element: HTMLInputElement | HTMLSelectElement;
 		if (gap.kind === 'menu') {
@@ -36,6 +42,7 @@
 				const item = document.createElement('option');
 				item.value = option.value;
 				item.textContent = option.value === gap.blank && !option.label ? '—' : option.label || '—';
+				if (own) item.lang = '';
 				select.append(item);
 			}
 			select.value = value;
@@ -57,6 +64,7 @@
 		}
 		element.className = `gap ${gap.kind}`;
 		element.setAttribute('aria-label', label);
+		if (own) element.lang = getLocale();
 		if (!review || gap.mark === null) return element;
 		const wrap = document.createElement('span');
 		wrap.className = `marked ${gap.mark}`;
@@ -66,6 +74,8 @@
 		if (glyph) mark.append(glyph.cloneNode(true));
 		mark.setAttribute('role', 'img');
 		mark.setAttribute('aria-label', MARK_LABELS[gap.mark]());
+		// The app's own word inside the teacher's text (lang=""): in the interface's language.
+		mark.lang = getLocale();
 		wrap.append(element, mark);
 		return wrap;
 	}
@@ -186,6 +196,7 @@
 	}
 
 	.cloze :global(.mark) {
+		--icon-scale: 1;
 		display: inline-grid;
 		place-items: center;
 		inline-size: 20px;
@@ -210,5 +221,14 @@
 	.cloze :global(.partial .mark) {
 		background: var(--warning-solid);
 		color: var(--on-warning-solid);
+	}
+
+	/* The mark goes under a gap that takes the whole line of a zoomed page. */
+	@media (width < 320px) {
+		.cloze :global(.marked) {
+			flex-wrap: wrap;
+			max-inline-size: 100%;
+			white-space: normal;
+		}
 	}
 </style>

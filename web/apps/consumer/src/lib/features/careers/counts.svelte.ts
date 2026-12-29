@@ -19,19 +19,20 @@ import { publishedResultsQuery } from '#lib/features/services/sources.ts';
 export class CareerCounts<T> {
 	readonly #query: CareersQuery<T>;
 	readonly #count: (data: T) => number;
+	/* Kept, not a getter: the tabs read it once each, and it goes through every career's rows. */
+	readonly counts: ReadonlyMap<number, number> = $derived.by(
+		() =>
+			// eslint-disable-next-line svelte/prefer-svelte-reactivity -- rebuilt whole by the derived
+			new Map(
+				this.#query.careers.flatMap((item) =>
+					item.data === undefined ? [] : [[item.career.id, this.#count(item.data)] as const]
+				)
+			)
+	);
 
 	constructor(options: (scope: CareerScope) => QueryOptions<T>, count: (data: T) => number) {
 		this.#query = new CareersQuery(options, (all) => (all.length > 1 ? openCareers(all) : []));
 		this.#count = count;
-	}
-
-	get counts(): ReadonlyMap<number, number> {
-		// eslint-disable-next-line svelte/prefer-svelte-reactivity -- built whole on each read
-		return new Map(
-			this.#query.careers.flatMap((item) =>
-				item.data === undefined ? [] : [[item.career.id, this.#count(item.data)] as const]
-			)
-		);
 	}
 }
 

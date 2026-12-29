@@ -1,3 +1,5 @@
+import { openNewTab } from '#lib/newTab.ts';
+
 /**
  * Card registration, the bank's 3-D Secure check and external checkouts happen on the provider's
  * own pages, in a tab of their own, as Android opens them in a Custom Tab.
@@ -6,21 +8,22 @@
 /**
  * A tab opened during the click, before its address is known: browsers (Safari above all) block
  * `window.open` once the click's activation has passed, as it has after a request. Call it
- * synchronously in the handler, then `go` to the address, or `close` it if there is none.
+ * synchronously in the handler, then `go` to the address, or `close` it if there is none. `go` says
+ * whether there was a tab to go there: none opened, or the student closed it, a link is needed instead.
  */
 export interface PendingTab {
-	go(url: string): void;
+	go(url: string): boolean;
 	close(): void;
 }
 
 export function openPendingTab(): PendingTab {
-	const tab = window.open('about:blank', '_blank');
+	const tab = openNewTab();
 	if (tab) tab.opener = null;
 	return {
 		go(url) {
-			// The blank tab was blocked or closed: try once more, which at worst shows the popup bar.
-			if (!tab || tab.closed) window.open(url, '_blank', 'noopener');
-			else tab.location.href = url;
+			if (!tab || tab.closed) return false;
+			tab.location.href = url;
+			return true;
 		},
 		close() {
 			tab?.close();

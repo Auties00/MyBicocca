@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { onReturn } from './externalTab.ts';
+import { onReturn, openPendingTab } from './externalTab.ts';
 
 let page: EventTarget & { visibilityState: DocumentVisibilityState };
 let win: EventTarget;
@@ -17,6 +17,28 @@ beforeEach(() => {
 afterEach(() => {
 	vi.useRealTimers();
 	vi.unstubAllGlobals();
+});
+
+describe('openPendingTab', () => {
+	it('goes to the address in the tab the click opened, and says so', () => {
+		const tab = { opener: win as unknown, closed: false, location: { href: '' } };
+		Object.assign(win, { open: () => tab });
+		expect(openPendingTab().go('https://example.org/')).toBe(true);
+		expect(tab).toMatchObject({ opener: null, location: { href: 'https://example.org/' } });
+	});
+
+	it('says that there is none, blocked or closed meanwhile, and opens nothing late', () => {
+		const open = vi.fn<() => object | null>(() => null);
+		Object.assign(win, { open });
+		expect(openPendingTab().go('https://example.org/')).toBe(false);
+		const tab = { closed: false, location: { href: '' } };
+		open.mockReturnValue(tab);
+		const pending = openPendingTab();
+		tab.closed = true;
+		expect(pending.go('https://example.org/')).toBe(false);
+		expect(tab.location.href).toBe('');
+		expect(open).toHaveBeenCalledTimes(2);
+	});
 });
 
 describe('onReturn', () => {

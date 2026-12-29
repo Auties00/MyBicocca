@@ -11,8 +11,8 @@ const MINOR = new Set(
 	].flatMap((words) => words.split(' '))
 );
 
-/** Roman numerals of more than one letter: single letters are ordinary words ("i", "e"). */
-const ROMAN = new Set(['ii', 'iii', 'iv', 'vi', 'vii', 'viii', 'ix', 'xi', 'xii']);
+/** A roman numeral up to 49 of more than one letter: single letters are ordinary words ("i", "e"). */
+const ROMAN = /^(?=..)(?:xl|x{0,3})(?:ix|iv|v?i{0,3})$/i;
 
 /** Elided articles and prepositions before an apostrophe: "l'Informatica", "dell'Ambiente". */
 const ELIDED = new Set(['l', 'un', 'd', 'dell', 'all', 'dall', 'nell', 'sull']);
@@ -33,19 +33,17 @@ function capitalizeWord(word: string): string {
 
 /** Whether `word`, lower-cased, stands for a roman numeral at that place. */
 const isRoman = (word: string, first: boolean, last: boolean) =>
-	ROMAN.has(word) || (last && !first && /^[ivx]$/.test(word));
+	ROMAN.test(word) || (last && !first && /^[ivx]$/.test(word));
 
-function caseWord(word: string, first: boolean, last: boolean): string {
-	// A lone "i" is the article, except at the end, where no article can stand: "Fisica I".
-	if (isRoman(word, first, last)) {
-		return word.toLocaleUpperCase('it-IT');
-	}
+/** `beforeWord`: another word follows, as after an article, a preposition or a conjunction. */
+function caseWord(word: string, first: boolean, beforeWord: boolean): string {
 	const elision = /^(\p{L}+)['’](.+)$/u.exec(word);
 	if (elision && ELIDED.has(elision[1])) {
 		const article = first ? capitalizeWord(elision[1]) : elision[1];
 		return `${article}'${capitalizeWord(elision[2])}`;
 	}
-	if (!first && MINOR.has(word)) return word;
+	// A lone letter that no word follows is a name: "Fisica I", "Turno E (mattina)".
+	if (!first && MINOR.has(word) && (beforeWord || word.length > 1)) return word;
 	return capitalizeWord(word);
 }
 
@@ -63,25 +61,85 @@ export function personName(text: string): string {
 		);
 }
 
-/** Lower-case words, Esse3's final apostrophes turned back into accents. */
+/** Esse3's final apostrophe turned back into an accent; one that closes a quote stays. */
+const accented = (word: string) =>
+	/^['’‘]/.test(word)
+		? word
+		: word.replace(/([aeiou])['’]$/u, (_, vowel: string) => ACCENTED[vowel]);
+
+/** Lower-case words, their accents as people write them. */
 function lowerWords(text: string): string[] {
 	return text
 		.toLocaleLowerCase('it-IT')
 		.trim()
 		.split(/\s+/)
 		.filter((word) => word !== '')
-		.map((word) => word.replace(/([aeiou])['’]$/u, (_, vowel: string) => ACCENTED[vowel]));
+		.map(accented);
+}
+
+/** A word in capitals in small letters, but for roman numerals and for letters that name something ("E-O"). */
+const lowered = (word: string) =>
+	accented(
+		word.replace(/\p{L}+/gu, (letters, at: number) =>
+			ROMAN.test(letters) || (letters.length === 1 && /[-/]/.test(word.charAt(at - 1)))
+				? letters
+				: letters.toLocaleLowerCase('it-IT')
+		)
+	);
+
+/**
+ * A name typed in small letters: most of its letters are, and it doesn't open with a word in capitals,
+ * after an article or not ("L'INFORMATICA nella scuola").
+ */
+const isSmall = (text: string) =>
+	!/^[^\p{L}]*(?:\p{Lu}{1,3}['’\s]+)*\p{Lu}{4}/u.test(text) &&
+	text.replace(/\P{Ll}/gu, '').length >= text.replace(/\P{Lu}/gu, '').length;
+
+/**
+ * For each word, whether it stands in a part of the name (between brackets, colons or dashes) of two
+ * words or more, all in capitals: written so for no other reason than that Esse3 does.
+ */
+function inCapitals(words: readonly string[]): boolean[] {
+	const parts: string[][] = [[]];
+	const part = words.map((word) => {
+		if (word.startsWith('(')) parts.push([]);
+		const at = parts.length - 1;
+		if (/[\p{L}\p{N}]/u.test(word)) parts[at].push(word);
+		if (/^[-–—]+$|[:)]$/.test(word)) parts.push([]);
+		return at;
+	});
+	return part.map((at) => parts[at].length > 1 && !/\p{Ll}/u.test(parts[at].join('')));
 }
 
 /**
  * An Esse3 name, which comes in capitals ("ALGORITMI E STRUTTURE DATI"), in Italian title case
  * ("Algoritmi e Strutture Dati"). Esse3 writes final accents as an apostrophe
  * ("AFFIDABILITA'"), which becomes the accented vowel.
+ *
+ * What someone typed in small letters stays so, and so do capitals that say something: a word of a
+ * name otherwise in small letters ("Programmazione in MATLAB"), a short one alone in brackets
+ * ("(AI)"), a roman numeral, the letter of a group ("Turno E").
  */
 export function italianTitleCase(text: string): string {
-	const words = lowerWords(text);
+	const words = text.split(/\s+/).filter((word) => word !== '');
+	const small = isSmall(text);
+	const capitals = inCapitals(words);
 	return words
-		.map((word, index) => caseWord(word, index === 0, index === words.length - 1))
+		.map((word, index) => {
+			const first = index === 0;
+			if (/^\(\p{Lu}{1,3}\)\p{P}?$/u.test(word)) return word;
+			if (!/\p{Lu}/u.test(word)) return first ? capitalizeWord(accented(word)) : accented(word);
+			if (small && !capitals[index]) return word;
+			// "ALGORITMI-compitino": the part in capitals alone.
+			if (/\p{Ll}/u.test(word))
+				return word.replace(/\p{L}{2,}/gu, (part) =>
+					/\p{Ll}/u.test(part) || ROMAN.test(part)
+						? part
+						: capitalize(part.toLocaleLowerCase('it-IT'))
+				);
+			const beforeWord = /^['’"“«]?[\p{L}\p{N}]/u.test(words[index + 1] ?? '');
+			return caseWord(lowered(word), first, beforeWord);
+		})
 		.join(' ');
 }
 

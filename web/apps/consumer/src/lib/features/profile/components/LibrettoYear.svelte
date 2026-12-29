@@ -53,9 +53,8 @@
 				href={beside ? beside.href(row) : courseHref(row, view)}
 				selected={row.id === selected}
 				dense={beside !== undefined}
-				data-sveltekit-noscroll={beside ? '' : undefined}
 				data-sveltekit-replacestate={beside ? '' : undefined}
-				data-sveltekit-keepfocus={beside ? '' : undefined}
+				data-sveltekit-reset={beside ? 'false' : undefined}
 			>
 				{#snippet trailing()}
 					<span class={['values', `view-${view}`]}>

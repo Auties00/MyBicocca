@@ -79,7 +79,16 @@
 		const release = () => (pinned = undefined);
 		const key = (event: KeyboardEvent) => SCROLL_KEYS.has(event.key) && release();
 		const ended = () => (settled = true);
-		const scroll = () => settled && release();
+		// Safari and Chrome before 114 send no scrollend: there a scroll ends once it has rested a moment.
+		const untold = !('onscrollend' in window);
+		let resting: ReturnType<typeof setTimeout> | undefined;
+		const scroll = () => {
+			if (settled) release();
+			else if (untold) {
+				clearTimeout(resting);
+				resting = setTimeout(ended, 150);
+			}
+		};
 		window.addEventListener('wheel', release, { passive: true });
 		window.addEventListener('touchmove', release, { passive: true });
 		window.addEventListener('keydown', key);
@@ -91,6 +100,7 @@
 			window.removeEventListener('keydown', key);
 			window.removeEventListener('scrollend', ended);
 			window.removeEventListener('scroll', scroll);
+			clearTimeout(resting);
 		};
 	});
 </script>
@@ -125,19 +135,11 @@
 
 <style>
 	.index {
-		display: none;
-	}
-
-	@container page (width >= 1000px) {
-		.index {
-			position: sticky;
-			inset-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 24px);
-			display: grid;
-			gap: 10px;
-			max-block-size: calc(100dvh - var(--topbar-h) - var(--control-h-lg) - 48px);
-			overflow-y: auto;
-			scrollbar-width: thin;
-		}
+		display: grid;
+		gap: 10px;
+		max-block-size: calc(100dvh - var(--topbar-h) - var(--control-h-lg) - 48px);
+		overflow-y: auto;
+		scrollbar-width: thin;
 	}
 
 	.heading {

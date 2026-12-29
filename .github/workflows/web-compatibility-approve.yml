@@ -1,0 +1,44 @@
+name: Web compatibility approvals
+
+# Ticking a changed page in the compatibility report's comment approves it; this re-runs the PR's
+# gate job so the required check follows. GitHub runs issue_comment workflows only from the default
+# branch.
+on:
+  issue_comment:
+    types: [edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-compatibility-approve-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    name: Re-run the compatibility gate
+    # Only the bot's own comment on a pull request; approve.ts checks the editor's write access.
+    if: github.event.issue.pull_request && github.event.comment.user.login == 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Re-run the gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/approve.ts

@@ -6,6 +6,8 @@ interface Options {
 	deadline: () => number | null;
 	/** The quiz's limit in seconds, if any: a timed attempt always shows its countdown. */
 	timeLimit: () => number | null;
+	/** The time it goes by, in epoch milliseconds: Moodle's, where the device's is wrong. */
+	time?: () => number;
 	/** Time counts only while the attempt can still be answered. */
 	running: () => boolean;
 	/** The countdown entered a later phase: a warning, the last minute, or the end. */
@@ -21,11 +23,18 @@ export class AttemptClock {
 	now = $state(Date.now());
 
 	readonly #options: Options;
+	readonly #time: () => number;
 	#phase: TimerPhase | undefined;
 
 	constructor(options: Options) {
 		this.#options = options;
+		this.#time = options.time ?? Date.now;
 		$effect(() => untrack(() => this.start()));
+		// A clock put right shows at once.
+		$effect(() => {
+			this.#time();
+			untrack(() => this.#tick());
+		});
 	}
 
 	/** Starts ticking, as the component that created the clock mounts; returns the stop. */
@@ -34,7 +43,7 @@ export class AttemptClock {
 		// Ticks just after each second turns, so the display never skips or lingers one.
 		const tick = () => {
 			this.#tick();
-			timer = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+			timer = setTimeout(tick, 1000 - (this.#time() % 1000) + 5);
 		};
 		tick();
 		// Timers sleep in a hidden tab: coming back catches up at once.
@@ -46,6 +55,11 @@ export class AttemptClock {
 			clearTimeout(timer);
 			document.removeEventListener('visibilitychange', wake);
 		};
+	}
+
+	/** Reports the end again when it comes, after time ran out by this clock and not by Moodle's. */
+	again(): void {
+		this.#phase = undefined;
 	}
 
 	/** Milliseconds left, never below zero; null when nothing ends the attempt. */
@@ -68,7 +82,7 @@ export class AttemptClock {
 	}
 
 	#tick(): void {
-		this.now = Date.now();
+		this.now = this.#time();
 		if (!this.#options.running()) return;
 		const phase = this.phase;
 		const previous = this.#phase;

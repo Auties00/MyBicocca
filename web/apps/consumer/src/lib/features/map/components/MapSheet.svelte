@@ -1,16 +1,16 @@
-<script lang="ts" module>
-	export type Detent = 'peek' | 'half' | 'full';
-</script>
-
 <script lang="ts">
 	import { onDestroy, onMount, type Snippet } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
+	import { filterStrip } from '#lib/ui/stickyStrip.ts';
+	import { sheetPlaces, type Detent } from '../sheetHeights.ts';
 	import { setSheetHead } from './sheetHead.ts';
 
 	interface Props {
 		children: Snippet;
 		label: string;
 		detent: Detent;
+		/** The level's head scrolls with its list. */
+		whole: boolean;
 		heights: Record<Detent, number>;
 		/** How much of the sheet shows: the detent's height, or where a drag holds it. */
 		visible: number;
@@ -21,7 +21,8 @@
 		onhead: (height: number) => void;
 	}
 
-	let { children, label, detent, heights, visible, ondrag, ondetent, onhead }: Props = $props();
+	let { children, label, detent, whole, heights, visible, ondrag, ondetent, onhead }: Props =
+		$props();
 
 	setSheetHead((node) => {
 		onhead(node.offsetHeight);
@@ -30,7 +31,7 @@
 		return () => observer.disconnect();
 	});
 
-	const order: readonly Detent[] = ['peek', 'half', 'full'];
+	const places = $derived(sheetPlaces(heights));
 
 	let dragging = $state(false);
 	let measured = $state(false);
@@ -50,11 +51,16 @@
 		return () => cancelAnimationFrame(frame);
 	});
 
+	/** With one place only, nothing raises or lowers the sheet. */
+	const still = $derived(places.length === 1);
+
 	/** Where a drag may start: anywhere while lowered, only the grip and header when raised. */
 	function grabs(event: PointerEvent): boolean {
 		if (event.button !== 0 || !(event.target instanceof Element)) return false;
 		if (event.target.closest('input, textarea, select')) return false;
-		return detent !== 'full' || !!event.target.closest('[data-grip], [data-level-head]');
+		if (still) return false;
+		const from = whole ? '[data-grip]' : '[data-grip], [data-level-head]';
+		return detent !== 'full' || !!event.target.closest(from);
 	}
 
 	/* The drag is followed on the window, so it goes on when the finger leaves the sheet. */
@@ -113,12 +119,12 @@
 		dragging = false;
 		ondrag(undefined);
 		/* A flick moves one detent its way; a slow drag settles on the nearest. */
-		const index = order.indexOf(detent);
+		const index = places.findIndex((place) => heights[place] === heights[detent]);
 		let next: Detent;
 		if (Math.abs(velocity) > 0.5) {
-			next = order[Math.max(0, Math.min(order.length - 1, index + (velocity < 0 ? 1 : -1)))];
+			next = places[Math.max(0, Math.min(places.length - 1, index + (velocity < 0 ? 1 : -1)))];
 		} else {
-			next = order.reduce((best, candidate) =>
+			next = places.reduce((best, candidate) =>
 				Math.abs(heights[candidate] - height) < Math.abs(heights[best] - height) ? candidate : best
 			);
 		}
@@ -141,7 +147,8 @@
 	 */
 	function focusin(event: FocusEvent) {
 		const target = event.target;
-		if (detent === 'full' || !(target instanceof Element)) return;
+		// Raised only for want of a lower place, it is to stay up once the window grows.
+		if ((detent === 'full' && !still) || !(target instanceof Element)) return;
 		if (target.closest('input')) ondetent('full');
 		else if (
 			target.matches(':focus-visible') &&
@@ -156,12 +163,12 @@
 	}
 
 	function toggle() {
-		ondetent(detent === 'full' ? 'half' : detent === 'half' ? 'full' : 'half');
+		ondetent(detent === 'full' ? places.at(-2)! : detent === 'half' ? 'full' : 'half');
 	}
 </script>
 
 <section
-	class={['sheet', detent, { dragging, measured }]}
+	class={['sheet', detent, { dragging, measured, whole, still }]}
 	aria-label={label}
 	style:--full={`${heights.full}px`}
 	style:--shown={`${visible}px`}
@@ -170,16 +177,19 @@
 	onfocusin={focusin}
 	onwheel={wheel}
 >
-	<div class="grip" data-grip>
-		<button
-			type="button"
-			class="handle"
-			aria-label={detent === 'full' ? m.map_sheet_collapse() : m.map_sheet_expand()}
-			aria-expanded={detent === 'full'}
-			onclick={toggle}
-		>
-			<span class="bar"></span>
-		</button>
+	<!-- Counted in the room the shell's bars leave (barRoom.ts): in a low window they let go for the list. -->
+	<div class="grip" data-grip {@attach filterStrip}>
+		{#if !still}
+			<button
+				type="button"
+				class="handle"
+				aria-label={detent === 'full' ? m.map_sheet_collapse() : m.map_sheet_expand()}
+				aria-expanded={detent === 'full'}
+				onclick={toggle}
+			>
+				<span class="bar"></span>
+			</button>
+		{/if}
 	</div>
 	<div class="content">
 		{@render children()}
@@ -219,10 +229,16 @@
 		touch-action: pan-y;
 	}
 
+	/* Nothing to drag: a finger scrolls the list, or the page, from anywhere on it. */
+	.still {
+		touch-action: pan-y;
+	}
+
 	.grip {
 		display: flex;
 		justify-content: center;
 		flex: none;
+		block-size: 24px;
 	}
 
 	.handle {
@@ -249,5 +265,23 @@
 	.content {
 		flex: 1;
 		min-block-size: 0;
+	}
+
+	/* As MapPanel does on wide screens: the level scrolls, its head with the list. */
+	.whole :global([data-level]) {
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		scroll-padding-block-end: calc(var(--shell-inset-bottom) + 8px);
+		scrollbar-width: thin;
+	}
+
+	.whole :global([data-level-body]) {
+		flex: none;
+		overflow: visible;
+	}
+
+	/* The page scrolls too, to the tab bar at its end: a finger at the list's end goes on to it. */
+	:global(html[data-bars-unpinned]) .whole :global([data-level]) {
+		overscroll-behavior: auto;
 	}
 </style>

@@ -20,6 +20,7 @@ import it.attendance100.mybicocca.domain.model.career.CareerStatus
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -265,6 +266,8 @@ class LibraryViewModelTest {
         linked = linked,
     )
 
+    private val booked get() = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed)
+
     private fun advanceToConfirm(
         vm: LibraryViewModel,
         lib: Library = library(),
@@ -483,7 +486,7 @@ class LibraryViewModelTest {
         vm.submit()
 
         assertThat(vm.backStack.value.last()).isEqualTo(
-            LibraryPage.BookingEmailConfirm("mario.rossi@campus.unimib.it"),
+            LibraryPage.BookingEmailConfirm(sentBooking(linked = false).copy(answer = LibraryBookingAnswer.AwaitingEmailConfirmation)),
         )
         coVerify(exactly = 1) {
             bookSeat(any(), any(), any(), any(), any(), any(), "mario.rossi@campus.unimib.it", "Mario Rossi", null)
@@ -550,7 +553,9 @@ class LibraryViewModelTest {
 
         vm.submit()
         assertThat(vm.backStack.value.last()).isEqualTo(
-            LibraryPage.BookingEmailConfirm("mario.rossi@campus.unimib.it"),
+            LibraryPage.BookingEmailConfirm(
+                sentBooking(linked = false).copy(seatName = "16163", answer = LibraryBookingAnswer.AwaitingEmailConfirmation),
+            ),
         )
     }
 
@@ -1064,7 +1069,7 @@ class LibraryViewModelTest {
         answer.complete(LibraryBookingOutcome.Confirmed("1"))
 
         assertThat(vm.submitting.value).isFalse()
-        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done)
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done(booked))
         assertThat(vm.selectedSeat.value?.resourceId).isEqualTo(10)
         coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
@@ -1089,7 +1094,7 @@ class LibraryViewModelTest {
         }
         assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Confirm)
         vm.submit()
-        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done)
+        assertThat(vm.backStack.value.last()).isEqualTo(LibraryPage.Done(booked))
     }
 
     @Test
@@ -1111,6 +1116,28 @@ class LibraryViewModelTest {
         vm.finishBooking()
         assertThat(vm.backStack.value).containsExactly(LibraryPage.Home)
         coVerify(exactly = 1) { clearSentBooking() }
+    }
+
+    @Test
+    fun `an answer the student has not seen is told when the sheet opens, until they leave it`() = runTest {
+        listOf(
+            booked to LibraryPage.Done(booked),
+            sentBooking(linked = false).copy(answer = LibraryBookingAnswer.AwaitingEmailConfirmation).let {
+                it to LibraryPage.BookingEmailConfirm(it)
+            },
+        ).forEach { (sent, page) ->
+            clearMocks(clearSentBooking, answers = false)
+            coEvery { getPendingState.sentBooking() } returns sent
+            val vm = viewModel(account = account(), linkedEmail = sent.email.takeIf { sent.linked }, libraries = listOf(library()))
+            coEvery { refreshReservations() } throws IOException("offline")
+
+            vm.onSheetOpened()
+
+            assertThat(vm.backStack.value).containsExactly(LibraryPage.Home, page).inOrder()
+            coVerify(exactly = 0) { clearSentBooking() }
+            vm.finishBooking()
+            coVerify(exactly = 1) { clearSentBooking() }
+        }
     }
 
     @Test
@@ -1163,7 +1190,7 @@ class LibraryViewModelTest {
         vm.submit()
         vm.submit()
 
-        assertThat(vm.backStack.value.count { it == LibraryPage.Done }).isEqualTo(1)
+        assertThat(vm.backStack.value.count { it == LibraryPage.Done(booked) }).isEqualTo(1)
         coVerify(exactly = 1) { bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) }
     }
 
@@ -1285,7 +1312,7 @@ class LibraryViewModelTest {
         assertThat(LibraryPage.Seats.depth()).isEqualTo(5)
         assertThat(LibraryPage.Confirm.depth()).isEqualTo(6)
         assertThat(LibraryPage.Login(fromBooking = true).depth()).isEqualTo(7)
-        assertThat(LibraryPage.Done.depth()).isEqualTo(8)
+        assertThat(LibraryPage.Done(booked).depth()).isEqualTo(8)
     }
 
     @Test

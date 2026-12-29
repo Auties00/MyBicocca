@@ -29,12 +29,11 @@
 	});
 </script>
 
-<span class={['tile', tone, size]} aria-hidden="true">
+<span class={['tile', tone, size, { dated: parts?.year }]} aria-hidden="true">
 	{#if parts}
 		<span class="day">{parts.day}</span>
-		<span class="month"
-			>{parts.month}{#if parts.year}&nbsp;{parts.year}{/if}</span
-		>
+		<span class="month">{parts.month}</span>
+		{#if parts.year}<span class="month">{parts.year}</span>{/if}
 	{:else}
 		<span class="day infinity">∞</span>
 	{/if}
@@ -67,7 +66,6 @@
 
 	.sm .month {
 		margin-block-start: 2px;
-		font-size: 9px;
 	}
 
 	.pending {
@@ -102,9 +100,23 @@
 
 	.month {
 		margin-block-start: 3px;
-		font: 600 10px / 1.2 var(--font-ui);
+		font: 600 11px / 1.2 var(--font-ui);
 		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		white-space: nowrap;
+	}
+
+	/* Another year's takes a line of its own: beside the month it is wider than the tile. */
+	.dated .day {
+		font-size: 18px;
+	}
+
+	.dated .month {
+		margin-block-start: 1px;
+		line-height: 1;
+	}
+
+	.sm.dated .day {
+		font-size: 16px;
 	}
 </style>

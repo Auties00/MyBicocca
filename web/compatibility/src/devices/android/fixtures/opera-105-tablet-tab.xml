@@ -1,0 +1,120 @@
+<!-- Captured: CI run 51976516744, android-30-tablet-opera-1-part2 screen 1, start-1-screen.xml (Opera 105 on an Android 11 tablet, its one tab in the strip above the address bar). Attributes the parser ignores removed. -->
+<hierarchy index="0" class="hierarchy" rotation="0">
+  <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][136,136]">
+    <android.view.View index="0" package="com.android.systemui" class="android.view.View" text="" resource-id="com.android.systemui:id/display_cutout" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][136,136]" />
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout index="1" package="com.android.systemui" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,136]">
+    <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" resource-id="com.android.systemui:id/status_bar_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,136]">
+      <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" resource-id="com.android.systemui:id/status_bar" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,136]">
+        <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/status_bar_contents" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[136,0][1200,136]">
+          <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[152,0][668,136]">
+            <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/status_bar_left_side" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[152,0][668,136]">
+              <android.widget.TextView index="0" package="com.android.systemui" class="android.widget.TextView" text="00:20" content-desc="00:20" resource-id="com.android.systemui:id/clock" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[152,0][246,136]" />
+              <android.widget.FrameLayout index="1" package="com.android.systemui" class="android.widget.FrameLayout" text="" resource-id="com.android.systemui:id/notification_icon_area" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[246,0][668,136]">
+                <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/notification_icon_area_inner" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[246,0][668,136]">
+                  <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" resource-id="com.android.systemui:id/notificationIcons" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[246,0][668,136]">
+                    <android.widget.ImageView index="0" package="com.android.systemui" class="android.widget.ImageView" text="" content-desc="Notifica di Appium Settings: " checkable="false" checked="false" clickable="false" scrollable="false" bounds="[246,0][290,136]" />
+                    <android.widget.ImageView index="1" package="com.android.systemui" class="android.widget.ImageView" text="" content-desc="Notifica di Sistema Android: Configura la tastiera fisica" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[290,0][334,136]" />
+                    <android.widget.ImageView index="2" package="com.android.systemui" class="android.widget.ImageView" text="" content-desc="Android System notification: Serial console enabled" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[334,0][378,136]" />
+                  </android.widget.FrameLayout>
+                </android.widget.LinearLayout>
+              </android.widget.FrameLayout>
+            </android.widget.LinearLayout>
+          </android.widget.FrameLayout>
+          <android.widget.LinearLayout index="1" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/system_icon_area" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[668,0][1184,136]">
+            <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/system_icons" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[668,0][1184,136]">
+              <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/statusIcons" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[668,0][1168,136]">
+                <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" content-desc="Segnale Wi-Fi completo." resource-id="com.android.systemui:id/wifi_combo" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1091,46][1126,90]">
+                  <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/wifi_group" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1096,46][1126,90]">
+                    <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" resource-id="com.android.systemui:id/wifi_combo" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1096,53][1126,83]">
+                      <android.widget.ImageView index="0" package="com.android.systemui" class="android.widget.ImageView" text="" resource-id="com.android.systemui:id/wifi_signal" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1096,53][1126,83]" />
+                    </android.widget.FrameLayout>
+                  </android.widget.LinearLayout>
+                </android.widget.FrameLayout>
+                <android.widget.FrameLayout index="1" package="com.android.systemui" class="android.widget.FrameLayout" text="" content-desc="Telefono: tre barre." resource-id="com.android.systemui:id/mobile_combo" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1126,46][1156,90]">
+                  <android.widget.LinearLayout index="0" package="com.android.systemui" class="android.widget.LinearLayout" text="" resource-id="com.android.systemui:id/mobile_group" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1126,46][1156,90]">
+                    <android.widget.FrameLayout index="0" package="com.android.systemui" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1126,53][1156,83]">
+                      <android.widget.ImageView index="0" package="com.android.systemui" class="android.widget.ImageView" text="" resource-id="com.android.systemui:id/mobile_signal" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1126,53][1156,83]" />
+                    </android.widget.FrameLayout>
+                  </android.widget.LinearLayout>
+                </android.widget.FrameLayout>
+              </android.widget.LinearLayout>
+              <android.widget.LinearLayout index="1" package="com.android.systemui" class="android.widget.LinearLayout" text="" content-desc="Batteria in carica, 100%." resource-id="com.android.systemui:id/battery" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1168,0][1184,136]">
+                <android.widget.ImageView index="0" package="com.android.systemui" class="android.widget.ImageView" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[1168,55][1184,81]" />
+              </android.widget.LinearLayout>
+            </android.widget.LinearLayout>
+          </android.widget.LinearLayout>
+        </android.widget.LinearLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+  <android.widget.FrameLayout index="2" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+    <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+      <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+        <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/action_bar_root" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+          <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="android:id/content" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+            <android.view.ViewGroup index="0" package="com.opera.browser" class="android.view.ViewGroup" text="" resource-id="com.opera.browser:id/activity_root" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+              <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/main_frame" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/start_page_parent" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/browser_fragment" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                <android.widget.FrameLayout index="2" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/main_statusbar_drawing_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1888]" />
+                <android.view.ViewGroup index="3" package="com.opera.browser" class="android.view.ViewGroup" text="" resource-id="com.opera.browser:id/snackbar_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,136][1200,1888]" />
+                <android.widget.FrameLayout index="4" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/appbar_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,136][1200,338]">
+                  <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/tab_bar" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[0,136][1200,224]">
+                    <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/tabui2_tab_bar_recycler_wrapper" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[8,144][1112,224]">
+                      <android.view.ViewGroup index="0" package="com.opera.browser" class="android.view.ViewGroup" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[8,144][1112,224]" />
+                      <androidx.recyclerview.widget.RecyclerView index="1" package="com.opera.browser" class="androidx.recyclerview.widget.RecyclerView" text="" resource-id="com.opera.browser:id/tabui2_tab_bar_recycler" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[8,144][1112,224]">
+                        <android.view.View index="0" package="com.opera.browser" class="android.view.View" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[8,144][9,145]" />
+                        <android.view.ViewGroup index="1" package="com.opera.browser" class="android.view.ViewGroup" text="" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[13,144][453,224]">
+                          <android.view.View index="0" package="com.opera.browser" class="android.view.View" text="" resource-id="com.opera.browser:id/thumbnail" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[25,166][61,202]" />
+                          <android.widget.TextView index="1" package="com.opera.browser" class="android.widget.TextView" text="blank" resource-id="com.opera.browser:id/title" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[77,163][373,205]" />
+                          <android.widget.ImageView index="2" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Chiudi" resource-id="com.opera.browser:id/close_button" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[373,152][453,216]" />
+                        </android.view.ViewGroup>
+                        <android.view.View index="2" package="com.opera.browser" class="android.view.View" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[457,144][458,145]" />
+                      </androidx.recyclerview.widget.RecyclerView>
+                    </android.widget.FrameLayout>
+                    <android.widget.ImageView index="1" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Nuova scheda" resource-id="com.opera.browser:id/tab_bar_fixed_add_tab" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[1112,144][1192,224]" />
+                  </android.widget.FrameLayout>
+                  <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/appbar_root" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[0,224][1200,336]">
+                    <android.widget.LinearLayout index="0" package="com.opera.browser" class="android.widget.LinearLayout" text="" resource-id="com.opera.browser:id/appbar_actions_start" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,232][304,328]">
+                      <android.widget.ImageView index="0" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Indietro" resource-id="com.opera.browser:id/back" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[8,232][104,328]" />
+                      <android.widget.ImageView index="1" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Avanti" resource-id="com.opera.browser:id/forward" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[104,232][200,328]" />
+                      <android.widget.ImageView index="2" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Apri pagina iniziale" resource-id="com.opera.browser:id/action_home" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[200,232][296,328]" />
+                    </android.widget.LinearLayout>
+                    <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/omnibox_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[304,232][908,328]">
+                      <android.widget.RelativeLayout index="0" package="com.opera.browser" class="android.widget.RelativeLayout" text="" resource-id="com.opera.browser:id/omnibox_root" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[304,232][908,328]">
+                        <android.view.View index="0" package="com.opera.browser" class="android.view.View" text="" content-desc="Visualizza informazioni sul sito" resource-id="com.opera.browser:id/left_state_button" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[304,232][384,328]" />
+                        <android.widget.EditText index="1" package="com.opera.browser" class="android.widget.EditText" text="127.0.0.1:34979/__ci/blank" resource-id="com.opera.browser:id/url_field" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[392,232][876,328]" hint="Cerca o chiedi qualcosa" />
+                      </android.widget.RelativeLayout>
+                    </android.widget.FrameLayout>
+                    <android.widget.LinearLayout index="2" package="com.opera.browser" class="android.widget.LinearLayout" text="" resource-id="com.opera.browser:id/appbar_actions_end" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[908,224][1200,336]">
+                      <android.widget.ImageView index="0" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="1" resource-id="com.opera.browser:id/tab_bar_tab_gallery" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[916,232][1012,328]" />
+                      <android.widget.ImageView index="1" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Personalizza Opera e accedi ai contenuti salvati" resource-id="com.opera.browser:id/action_profile" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[1012,232][1108,328]" />
+                      <android.widget.ImageView index="2" package="com.opera.browser" class="android.widget.ImageView" text="" content-desc="Menu della pagina con funzioni di condivisione, traduzione e altro" resource-id="com.opera.browser:id/toolbar_page_menu" checkable="false" checked="false" clickable="true" scrollable="false" bounds="[1108,232][1180,328]" />
+                    </android.widget.LinearLayout>
+                  </android.widget.FrameLayout>
+                </android.widget.FrameLayout>
+              </android.widget.FrameLayout>
+              <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/root_overlay_ui" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/tabui2_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/edit_omnibar_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                <android.widget.FrameLayout index="2" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/main_fragment_container" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                <android.widget.LinearLayout index="3" package="com.opera.browser" class="android.widget.LinearLayout" text="" resource-id="com.opera.browser:id/bottom_bar" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,1888][1200,1920]" />
+              </android.widget.FrameLayout>
+              <android.widget.FrameLayout index="2" package="com.opera.browser" class="android.widget.FrameLayout" text="" resource-id="com.opera.browser:id/chromium_container_view" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                  <android.view.View index="0" package="com.opera.browser" class="android.view.View" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                </android.widget.FrameLayout>
+                <android.widget.FrameLayout index="1" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                  <android.widget.FrameLayout index="0" package="com.opera.browser" class="android.widget.FrameLayout" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]">
+                    <android.view.View index="0" package="com.opera.browser" class="android.view.View" text="" checkable="false" checked="false" clickable="false" scrollable="false" bounds="[0,0][1200,1920]" />
+                  </android.widget.FrameLayout>
+                </android.widget.FrameLayout>
+              </android.widget.FrameLayout>
+            </android.view.ViewGroup>
+          </android.widget.FrameLayout>
+        </android.widget.FrameLayout>
+      </android.widget.FrameLayout>
+    </android.widget.FrameLayout>
+  </android.widget.FrameLayout>
+</hierarchy>

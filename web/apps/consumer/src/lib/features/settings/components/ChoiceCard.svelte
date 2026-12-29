@@ -33,7 +33,7 @@
 <!-- A native radio under a picture: arrow keys move between the cards of a group, Space picks. -->
 <label class={['card', { checked }]}>
 	<input
-		class="sr-only"
+		class="over-label"
 		type="radio"
 		{name}
 		{value}
@@ -53,6 +53,8 @@
 
 <style>
 	.card {
+		position: relative;
+		isolation: isolate;
 		container-type: inline-size;
 		display: grid;
 		gap: 10px;
@@ -77,7 +79,22 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
+	@supports not selector(:has(*)) {
+		.card input:focus-visible {
+			border: 0;
+			border-radius: inherit;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+	}
+
 	.art {
+		/* Nothing in the picture may lie over the control. */
+		isolation: isolate;
 		display: block;
 		border-radius: var(--r-md);
 		outline: 2px solid transparent;
@@ -128,8 +145,10 @@
 		transform: scale(1);
 	}
 
+	/* Zoomed pages and enlarged text let columns go to nothing (see base.css): "Sistema" keeps its line. */
 	.text {
 		display: grid;
+		grid-auto-columns: auto;
 		gap: 1px;
 		min-inline-size: 0;
 	}
@@ -148,6 +167,41 @@
 	@container (width < 160px) {
 		.description {
 			display: none;
+		}
+	}
+
+	/* Three to a phone's row: the name under its knob, as large as the card holds. */
+	@container (width < 9rem) {
+		:global(html[data-large-text]) .caption {
+			flex-direction: column;
+			gap: 4px;
+		}
+
+		:global(html[data-large-text]) .label {
+			font-size: min(0.875rem, 15cqi);
+		}
+	}
+
+	/*
+	 * The same where container queries are unknown: on a phone 15% of a card's width, less its padding, is
+	 * told from the window's, and a window under 292 px has two cards to a row or one.
+	 */
+	@supports not (container-type: inline-size) {
+		@media (width < 600px) {
+			:global(html[data-large-text]) .caption {
+				flex-direction: column;
+				gap: 4px;
+			}
+
+			:global(html[data-large-text]) .label {
+				font-size: min(0.875rem, calc(((100vw - 36px) / var(--columns) - 12px) * 0.15));
+			}
+		}
+
+		@media (width < 292px) {
+			:global(html[data-large-text]) .label {
+				font-size: min(0.875rem, 15vw, 18px);
+			}
 		}
 	}
 </style>

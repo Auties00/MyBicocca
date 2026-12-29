@@ -96,6 +96,7 @@
 	}
 
 	h2 {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 		overflow-wrap: break-word;
@@ -115,6 +116,7 @@
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

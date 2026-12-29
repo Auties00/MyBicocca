@@ -18,7 +18,6 @@
 				<Skeleton variant="text" width="45%" />
 			</div>
 		</div>
-		<div class="middle"><Skeleton height="4px" radius="var(--r-pill)" /></div>
 		<div class={['body', { deadlines }]}>
 			{#if deadlines}<Skeleton variant="text" width="80%" />{/if}
 		</div>
@@ -49,7 +48,7 @@
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
 		gap: 12px;
-		padding: 16px 16px 10px;
+		padding: 16px;
 		font: var(--type-row-title);
 	}
 
@@ -58,8 +57,8 @@
 		gap: 6px;
 	}
 
-	.middle {
-		padding: 0 16px 14px;
+	.body {
+		grid-row: 3;
 	}
 
 	.body.deadlines {

@@ -1,10 +1,14 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import IconCameraSlash from '~icons/ph/camera-slash';
 	import IconKeyboard from '~icons/ph/keyboard';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { curtain } from '#lib/ui/curtain.svelte.ts';
+	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
+	import { markModal } from '#lib/ui/modalMark.ts';
+	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { openCamera, type CameraFailure } from './camera.ts';
 	import { qrReader, type QrReader } from './reader.ts';
@@ -98,6 +102,17 @@
 	}
 
 	let dialogElement: HTMLDialogElement | undefined;
+	/* Tab goes round inside it, never out to the browser's interface. */
+	let releaseTab: (() => void) | null = null;
+	/* What opened it, which Safari did not focus: the browser would give the focus back elsewhere. */
+	let opener: HTMLElement | null = null;
+	let releasePage: (() => void) | null = null;
+	const letGo = () => {
+		releaseTab?.();
+		releaseTab = null;
+		releasePage?.();
+		releasePage = null;
+	};
 
 	/*
 	 * Opening focuses the dialog's first button, whose tooltip reads state: untracked, so the
@@ -106,10 +121,20 @@
 	function present(dialog: HTMLDialogElement) {
 		dialogElement = dialog;
 		untrack(() => {
+			// Its code came only after the app was locked: not over the lock, and no camera behind it.
+			if (curtain.down) {
+				open = false;
+				void tick().then(onclose);
+				return;
+			}
+			opener = openerFor(dialog);
 			dialog.showModal();
+			releaseTab = keepTabInside(dialog);
+			releasePage = markModal(dialog);
 			void start();
 		});
 		return () => {
+			letGo();
 			open = false;
 			stop();
 		};
@@ -129,15 +154,34 @@
 		dialogElement?.close();
 	}
 
+	/*
+	 * The app is locked: the camera reads nothing on behind the lock. The focus goes back at once, not
+	 * as `closed` runs: the lock takes it next, and returns it there after the PIN.
+	 */
+	$effect(() => {
+		if (!curtain.down) return;
+		untrack(() => {
+			if (!open) return;
+			leave();
+			focusBackIfFallen(opener);
+		});
+	});
+
 	function manual() {
 		leave(onmanual);
 	}
 
 	/* Every way out goes through the dialog's close: Escape, the buttons, a scan. */
 	function closed() {
+		letGo();
 		open = false;
 		stop();
+		const back = opener;
+		/* Before what follows, which may open another layer (the code typed instead), for that to return to. */
+		focusBackIfFallen(back);
 		(ending ?? onclose)();
+		/* After the updates that sets off, unless they have put the focus somewhere. */
+		requestAnimationFrame(() => focusBackIfFallen(back));
 	}
 </script>
 
@@ -272,7 +316,8 @@
 		}
 
 		.scanner::backdrop {
-			background: var(--scrim);
+			/* Before Chrome 122 and Safari 17.4 a backdrop inherits no variables. */
+			background: var(--scrim, rgb(0 0 0 / 0.4));
 		}
 
 		.bar {

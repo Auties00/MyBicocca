@@ -7,7 +7,7 @@
 	const gate = new LoadingGate(() => true);
 </script>
 
-<div class="skeleton" aria-busy="true" aria-label={m.forum_thread_loading()}>
+<div class="skeleton" role="status" aria-busy="true" aria-label={m.forum_thread_loading()}>
 	{#if gate.visible}
 		<div class="card opening">
 			<span class="head">

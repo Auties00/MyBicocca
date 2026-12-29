@@ -82,7 +82,7 @@ const ACTIONS: readonly Action[] = [
 	},
 	{
 		id: 'library-seat',
-		href: resolve('services/library'),
+		href: resolve('services/library/libraries'),
 		icon: IconBooks,
 		title: m.search_action_library_seat,
 		place: () => [m.shell_services(), m.shell_service_library()],

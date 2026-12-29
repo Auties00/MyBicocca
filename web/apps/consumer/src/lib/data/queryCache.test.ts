@@ -206,6 +206,20 @@ describe('QueryCache', () => {
 		expect(cache.peek(['acct', 'a', '-', 'k']).data).toBeUndefined();
 	});
 
+	it('fails a strict removal (a sign-out) that leaves the pages on disk, memory forgotten all the same', async () => {
+		const cache = new QueryCache({
+			toError,
+			persistence: {
+				read: async () => undefined,
+				write: async () => {},
+				remove: () => Promise.reject(new Error('Internal error opening database'))
+			}
+		});
+		cache.set(['acct', 'a', '-', 'k'], () => 'x');
+		await expect(cache.remove(['acct', 'a'], { strict: true })).rejects.toThrow('Internal error');
+		expect(cache.peek(['acct', 'a', '-', 'k']).data).toBeUndefined();
+	});
+
 	it('goes to the network when the storage never answers, and still shows what it brings', async () => {
 		vi.useFakeTimers();
 		try {

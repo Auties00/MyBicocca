@@ -5,6 +5,7 @@ import {
 	type CoffeecAppUserInfo,
 	type CoffeecAppWallet
 } from '@mybicocca/data-api/coffeecapp';
+import { DecodeError } from '@mybicocca/data-api/runtime';
 import type { ExternalHref } from '#lib/ui/types.ts';
 
 function isHttpsHref(uri: string): uri is `https:${string}` {
@@ -84,8 +85,45 @@ export function cardShortLabel(card: CoffeecAppCreditCard): string {
 	return last4 ? `•••• ${last4}` : cardLabel(card);
 }
 
+/** "09/28", as the card itself says it: BitX sends a date and time. Anything else is shown as it came. */
 export function cardExpiry(card: CoffeecAppCreditCard): string | null {
-	return card.expiry ?? card.expDate ?? card.expiration ?? null;
+	const raw = card.expiry ?? card.expDate ?? card.expiration ?? null;
+	const [, year, month] = raw?.match(/^\d{2}(\d{2})-(0[1-9]|1[0-2])-\d{2}/) ?? [];
+	return year ? `${month}/${year}` : raw;
+}
+
+/** CoffeecApp has paused adding cards: it gave no form for one, and no reason. */
+export class CardsPausedError extends Error {
+	override readonly name = 'CardsPausedError';
+}
+
+/** What BitX leaves out comes as nothing, or as the word "null". */
+const isLeftOut = (said: string | null | undefined): boolean =>
+	!said?.trim() || said.trim().toLowerCase() === 'null';
+
+/**
+ * The form BitX answered with for adding a card.
+ *
+ * @throws CardsPausedError When it gave none.
+ */
+export function cardForm(uri: string | null): string {
+	if (uri === null || isLeftOut(uri)) throw new CardsPausedError();
+	return uri;
+}
+
+/**
+ * Whether `error` is how BitX says that adding cards is paused: the word "null" for a reason, or a request
+ * refused without any. A server error that says nothing is an outage.
+ */
+export function saysCardsPaused(error: unknown): boolean {
+	// It answered with JSON, but nothing in it.
+	if (error instanceof DecodeError) return true;
+	if (!(error instanceof CoffeecAppError)) return false;
+	const { serverMessage, code, status } = error;
+	// The link is refused, or it is asked again too soon or too late: these say so by themselves.
+	if ([401, 408, 429].includes(status) || code === CoffeecAppError.Unauthorized) return false;
+	if (!isLeftOut(serverMessage)) return false;
+	return !!serverMessage?.trim() || (status < 500 && isLeftOut(code));
 }
 
 /** External methods the web can complete: https checkouts, and not Apple Pay (iOS only). */

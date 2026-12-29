@@ -120,6 +120,7 @@
 	"exams_not_now": "Not now",
 	"exams_not_bookable": "Esse3 doesn’t allow booking this call from your record book.",
 	"exams_refused": "Esse3 refused the request: “{reason}”",
+	"exams_unclear": "We don’t know whether Esse3 recorded your request. Check your bookings before trying again.",
 	"exams_questionnaires_link": "Go to questionnaires",
 	"exams_booked_title": "Exam booked",
 	"exams_booked_body": "{course}, {date}. It’s among your bookings now, with everything you need on the day.",

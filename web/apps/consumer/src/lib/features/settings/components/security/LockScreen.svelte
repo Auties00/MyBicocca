@@ -18,6 +18,7 @@
 	let now = $state(Date.now());
 	let forgetting = $state(false);
 	let signingOut = $state(false);
+	let signOutFailed = $state(false);
 
 	const waitUntil = $derived(appLock.failures.until);
 	const waiting = $derived(waitUntil > now);
@@ -60,8 +61,13 @@
 	 */
 	async function signOutEverywhere() {
 		signingOut = true;
+		signOutFailed = false;
 		try {
 			for (const account of [...session.accounts]) await session.signOut(account.id);
+			// And those kept that this start couldn't read: nobody stays behind a PIN no one knows.
+			await session.signOutUnseen();
+		} catch {
+			signOutFailed = true;
 		} finally {
 			signingOut = false;
 		}
@@ -127,6 +133,7 @@
 		{:else}
 			<div class="forget">
 				<p>{m.settings_lock_forgot_body()}</p>
+				<p class="message" role="alert">{signOutFailed ? m.ui_error_generic() : ''}</p>
 				<div class="actions">
 					<Button variant="ghost" disabled={signingOut} onclick={() => (forgetting = false)}>
 						{m.ui_back()}
@@ -145,8 +152,8 @@
 		display: grid;
 		place-items: center;
 		min-block-size: 100%;
-		padding: calc(var(--sp-6) + var(--safe-top)) var(--gutter)
-			calc(var(--sp-6) + var(--safe-bottom));
+		padding: calc(var(--sp-6) + var(--safe-top)) calc(var(--gutter) + var(--safe-right))
+			calc(var(--sp-6) + var(--safe-bottom)) calc(var(--gutter) + var(--safe-left));
 		background: radial-gradient(90% 60% at 50% 0%, var(--container), transparent 70%), var(--bg);
 	}
 

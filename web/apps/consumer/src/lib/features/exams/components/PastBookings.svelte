@@ -6,44 +6,44 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { kindLabel } from '../format.ts';
 	import { bookingHref } from '../links.ts';
 	import type { Booking } from '../model.ts';
 
 	interface Props {
 		bookings: readonly Booking[];
+		/** Whether all are shown: the page keeps it, for its tabs and the paper make this list anew. */
+		expanded?: boolean;
 	}
 
-	let { bookings }: Props = $props();
+	let { bookings, expanded = $bindable(false) }: Props = $props();
 
 	/** The latest few; the rest on request, since a third-year history runs to dozens. */
 	const FIRST = 5;
 
-	let expanded = $state(false);
 	const shown = $derived(expanded ? bookings : bookings.slice(0, FIRST));
 </script>
 
 <div class="past">
 	<ListGroup label={m.exams_past_heading()} lazy={expanded && bookings.length > 50}>
 		{#each shown as booking (booking.slug)}
+			{#snippet grade()}<Grade grade={booking.grade} />{/snippet}
+			{@const graded = booking.published && booking.grade.kind !== 'unknown'}
 			<ListRow
 				title={booking.title || m.exams_kind_unknown()}
-				description={[kindLabel(booking.kind, booking.callType), booking.at?.getFullYear()]
+				description={[
+					kindLabel(booking.kind, booking.callType),
+					booking.at?.getFullYear(),
+					graded ? null : m.exams_awaiting_result()
+				]
 					.filter(Boolean)
 					.join(' · ')}
 				href={bookingHref(booking.slug)}
-				lines={1}
+				trailing={graded ? grade : undefined}
+				chevron
 			>
 				{#snippet leading()}
 					{#if booking.at}<DateBadge date={booking.at} size="sm" tone="neutral" />{/if}
-				{/snippet}
-				{#snippet trailing()}
-					{#if booking.published && booking.grade.kind !== 'unknown'}
-						<Grade grade={booking.grade} />
-					{:else}
-						<StatusChip status="pending" label={m.exams_awaiting_result()} size="sm" />
-					{/if}
 				{/snippet}
 			</ListRow>
 		{/each}

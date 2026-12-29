@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Controls</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	main { padding: 16px; }
+	button { display: block; width: 160px; height: 48px; margin: 8px 0; }
+	.faded { opacity: 0; position: fixed; top: 0; left: 200px; }
+	.radio input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+	.radio span { display: inline-block; width: 120px; height: 40px; background: #ddd; }
+	.card { width: 300px; height: 400px; background: #eef; border: 0; }
+	.field { width: 300px; height: 200px; padding: 20px; background: #efe; }
+	.field input { width: 200px; height: 32px; margin-top: 100px; }
+	.spacer { height: 1600px; }
+</style>
+</head>
+<body>
+<main>
+	<h1>Controls</h1>
+	<button id="save" style="color: rgb(1, 2, 3)">Save</button>
+	<div class="faded"><button id="twin">Save</button></div>
+	<button id="off" disabled>Send</button>
+	<label class="radio" id="pick-label"><input type="radio" name="pick" id="pick"><span>Pick</span></label>
+	<button class="card" id="card">A tall card</button>
+	<div class="field" id="field"><input id="name" aria-label="Name"></div>
+	<div class="spacer"></div>
+	<button id="far">Far away</button>
+	<!-- Its middle shows, its bottom is cut by the window's edge. -->
+	<button id="cut" style="position: fixed; bottom: -20px; left: 400px; width: 120px; height: 60px; margin: 0">Cut</button>
+</main>
+</body>
+</html>

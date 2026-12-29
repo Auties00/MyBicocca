@@ -13,7 +13,7 @@
 	} from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { fullDate, monthYear, weekdayNarrow } from '../format.ts';
+	import { fullDate, monthYear, weekdayLong, weekdayNarrow } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 
 	interface Props {
@@ -89,7 +89,10 @@
 	>
 		<div class="row" role="row">
 			{#each weeks[0] as day (day)}
-				<span class="weekday" role="columnheader" aria-hidden="true">{weekdayNarrow(day)}</span>
+				<!-- A row needs cells a reader can reach: the letter is drawn, the whole name is read. -->
+				<span class="weekday" role="columnheader" aria-label={weekdayLong(day)}>
+					<span aria-hidden="true">{weekdayNarrow(day)}</span>
+				</span>
 			{/each}
 		</div>
 		{#each weeks as week (week[0])}

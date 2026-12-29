@@ -43,6 +43,8 @@ export type BrowserErrorCode =
 	| 'pool_full'
 	| 'invalid_ticket'
 	| 'invalid_token'
+	/** Moodle gave a token without its private one, twice. */
+	| 'no_private_token'
 	| 'navigation_failed'
 	| 'rate_limited'
 	| 'turnstile_failed';
@@ -102,7 +104,7 @@ export type ServerBrowserMessage =
 	| {
 			type: 'auth_success';
 			wsToken: string;
-			privateToken: string | null;
+			privateToken: string;
 	  }
 	| {
 			type: 'error';
