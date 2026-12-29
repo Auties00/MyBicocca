@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
-import it.attendance100.mybicocca.data.network.isOutage
 import it.attendance100.mybicocca.data.network.leavesSavedData
+import it.attendance100.mybicocca.data.network.refusesSignIn
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.sync.SavedData
@@ -57,7 +57,7 @@ class SavedDataRepositoryImpl @Inject constructor(
         val readAt = account?.let { dataStore.data.first()[key(it, kind, careerId)] }?.let(Instant::ofEpochMilli)
         // Without a time they were saved by a version of the app that didn't note it.
         if (account != null && (readAt != null || rows.isNotEmpty())) {
-            shown.update { it + (Shown(account, kind, careerId) to SavedDataShown(readAt, cause.isOutage())) }
+            shown.update { it + (Shown(account, kind, careerId) to SavedDataShown(readAt, noAnswer = !cause.refusesSignIn())) }
         }
         return rows.ifEmpty { throw cause }
     }
