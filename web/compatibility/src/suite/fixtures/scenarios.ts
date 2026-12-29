@@ -13,6 +13,7 @@ import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
 import { ADRIFT, BARE_TOO } from '../../page/options.ts';
+import { inTurn, NoneAfter } from '../inTurn.ts';
 import { SafariShift } from '../safariShift.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
@@ -313,6 +314,25 @@ if (which === 'abandoned') {
 		log(`next sees network ${c.site.network}, active ${c.active ? 'set' : 'unset'}`);
 	});
 }
+
+// Several flows in one scenario: one fails, one cannot be done here, one passes, one is still at it when the time runs out.
+if (which === 'in-turn' || which === 'in-turn-hangs')
+	scenario(
+		'flows in turn',
+		async (t, c) => {
+			const flows = ['fails', 'not here', 'passes', which === 'in-turn' ? 'hides' : 'hangs', 'last'].map((name) => ({ name }));
+			const problems = await inTurn(t, flows, async ({ name }) => {
+				await c.device.open(name);
+				if (name === 'fails') throw Error('no button "Continua"');
+				if (name === 'not here') skip('no camera');
+				if (name === 'hides') throw new NoneAfter('a tab in front; not judged: hides, last');
+				// As a step that waits: over once the browser no longer answers it.
+				while (name === 'hangs') await delay(50, await c.device.call('url', []));
+			});
+			if (problems.length) throw Error(problems.join(' || '));
+		},
+		{ timeout: which === 'in-turn' ? 5000 : 700 }
+	);
 
 if (which === 'only') {
 	scenario('page alpha', async () => {});

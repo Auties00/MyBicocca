@@ -231,6 +231,29 @@ test('a scenario given up can change neither the site nor the context of the nex
 	assert.ok(lines.some((l) => l.startsWith('redeploy refused: This scenario was given up')), lines.join('\n'));
 });
 
+/** What a flow of the case noted, and the flows the page was opened for. */
+const said = (notes: string[]) => notes.filter((n) => /^(fails|not here|passes|hides|hangs|last)\b/.test(n)).map((n) => n.replace(/\d+ s/, 'N s'));
+const opened = (lines: string[]) => lines.filter((l) => /^open (fails|not here|passes|hides|hangs|last)$/.test(l)).map((l) => l.slice('open '.length));
+
+test('flows in turn: each once, whatever the one before gave, until one stands in the way of the rest', async () => {
+	const { by, lines, notes } = await runCase('in-turn');
+	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hides']);
+	assert.equal(by('flows in turn')?.error, 'fails: no button "Continua" || a tab in front; not judged: hides, last');
+	assert.deepEqual(said(notes), [
+		'fails: failed after N s: no button "Continua"',
+		'not here not run: no camera',
+		'passes: N s',
+		'hides: failed after N s: a tab in front; not judged: hides, last'
+	]);
+});
+
+test('a scenario of flows given up still says which had run, and the failure of one before', async () => {
+	const { by, lines, notes } = await runCase('in-turn-hangs');
+	assert.match(by('flows in turn')!.error!, /^The scenario took longer than/);
+	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hangs']);
+	assert.deepEqual(said(notes), ['fails: failed after N s: no button "Continua"', 'not here not run: no camera', 'passes: N s']);
+});
+
 test('MYBICOCCA_ONLY keeps the scenarios it matches, and the start', async () => {
 	const { results } = await runCase('only', { MYBICOCCA_ONLY: '^page ' });
 	assert.deepEqual(
