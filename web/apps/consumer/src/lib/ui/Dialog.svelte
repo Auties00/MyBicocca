@@ -405,6 +405,12 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
+		/*
+		 * Its own, beside the dialog's and the page's (modal.svelte.ts). Firefox for Android asks only the
+		 * scroller under the finger, even one that no longer scrolls since the keyboard has gone: a swipe
+		 * down reloaded the app and lost what was typed.
+		 */
+		overscroll-behavior: contain;
 		padding: 16px 24px 24px;
 	}
 
@@ -438,6 +444,8 @@
 		display: flex;
 		flex-direction: column;
 		min-block-size: 0;
+		/* As the body's. */
+		overscroll-behavior: contain;
 		overflow: auto;
 	}
 
@@ -472,6 +480,11 @@
 
 	.dialog:global([data-tiny]) .content {
 		overflow: visible;
+	}
+
+	/* The dialog scrolls then, from a swipe on its body too, which newer Chrome would hold back. */
+	.dialog:global([data-tiny]) .body {
+		overscroll-behavior: auto;
 	}
 
 	@media (width < 600px) {

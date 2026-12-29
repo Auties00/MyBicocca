@@ -426,6 +426,8 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
+		/* As in Dialog: Firefox's pull-to-refresh asks only the scroller under the finger. */
+		overscroll-behavior: contain;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
 		/*
