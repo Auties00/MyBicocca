@@ -430,8 +430,8 @@ export class IosDevice implements Device {
 		this.popups = {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows()),
-			// Safari has the camera refused beforehand (`prepare`); for its in-app sheet nothing is written.
-			...(core.target.browser === 'sfsafariviewcontroller' && { refuseCamera: () => this.guard('popups', () => this.refuseCamera()) })
+			// Safari has the camera refused beforehand (`prepare`); for its in-app sheet and for Firefox nothing is written.
+			...((core.target.browser === 'sfsafariviewcontroller' || core.target.browser === 'firefox') && { refuseCamera: () => this.guard('popups', () => this.refuseCamera()) })
 		};
 		// No film on iOS 27: recording the screen is load a hosted Mac on the xcode-27 image does not have
 		// to spare (loadOff.ts). The pictures at a failure stay.
