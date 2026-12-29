@@ -45,6 +45,8 @@ export interface Corner {
 	closeSide(): Promise<void>;
 	readonly screen: Size;
 	readonly pointsPerCss: number;
+	/** The most the browser's bars take of a wide window, where that is more than Safari's. */
+	readonly bars?: number;
 	readonly limits: Limits;
 }
 
@@ -98,6 +100,11 @@ const LOWER = 200;
  * 820x1180, 170 at 375x705, 192 at 411x1079 and 505x1079). They fold away as a page scrolls.
  */
 const barsAt = (width: number) => (width < 568 ? 212 : 130);
+/**
+ * The same of Firefox's, which are as high in a wide window: 146 at 1180x525, 1180x627 and 1180x820, 138 at
+ * 590x525 (iPadOS 27.2, another Mac, 29 Dec 2026).
+ */
+export const FIREFOX_BARS = 170;
 
 /** What a side makes of a drag: how much it goes for each point, and the points it stops short (less than none: goes further). */
 interface Gain {
@@ -131,7 +138,7 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 	let page = await c.page();
 	const fits = (side: Side) => {
 		const taken = card[side] - page[side] * c.pointsPerCss;
-		return side === 'width' ? Math.abs(taken) <= 2 : taken >= -2 && taken <= barsAt(card.width);
+		return side === 'width' ? Math.abs(taken) <= 2 : taken >= -2 && taken <= Math.max(barsAt(card.width), c.bars ?? 0);
 	};
 	const size = `${asked.width}x${asked.height}`;
 	const known = c.limits.nearest;
