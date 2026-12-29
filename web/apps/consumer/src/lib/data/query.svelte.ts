@@ -10,6 +10,7 @@ import {
 	type QueryStatus
 } from './queryCache.ts';
 import { idbPersistence } from './queryStore.ts';
+import { reloadOnceStorageAnswers } from './storageReload.ts';
 
 export type { QueryKey, QueryPolicy, QueryStatus } from './queryCache.ts';
 
@@ -33,11 +34,25 @@ export const policies = {
 	none: { staleMs: 0 }
 } satisfies Record<string, QueryPolicy | ((minutes: number) => QueryPolicy)>;
 
+/** Whether there is an IndexedDB to keep entries in: where storage is blocked, its global can throw. */
+function hasIndexedDb(): boolean {
+	try {
+		return typeof indexedDB !== 'undefined';
+	} catch {
+		return false;
+	}
+}
+
+const reloadAfterStorage = reloadOnceStorageAnswers((key) => cache.refresh(key));
+
 /** The app's query cache; `query`, `mutate` and the helpers below are what components use. */
 export const cache = new QueryCache({
 	toError: toDataError,
-	persistence: typeof indexedDB === 'undefined' ? undefined : idbPersistence,
-	onSettle: onQuerySettle
+	persistence: hasIndexedDb() ? idbPersistence : undefined,
+	onSettle: (key, settle) => {
+		onQuerySettle(key, settle);
+		reloadAfterStorage(key, settle);
+	}
 });
 
 if (typeof document !== 'undefined') {

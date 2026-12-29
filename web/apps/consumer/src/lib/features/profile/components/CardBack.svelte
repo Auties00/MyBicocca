@@ -14,11 +14,14 @@
 
 	let { signature, email, photo, revealed }: Props = $props();
 
-	/* Six marks scattered at different depths: the further ones drift more. */
+	/*
+	 * Six marks scattered at different depths: the further ones drift more, but not so far that two of
+	 * them lie over each other under the text, wherever the pointer is on the card.
+	 */
 	const marks = [
 		{ x: 61.8, y: 186.7, size: 92, turn: -7.5, alpha: 0.2, dx: 45, dy: 15 },
 		{ x: 25.3, y: 100.3, size: 32.2, turn: 20, alpha: 0.17, dx: 57, dy: 30 },
-		{ x: 143.4, y: 175.4, size: 36.8, turn: 20, alpha: 0.135, dx: 75, dy: 30 },
+		{ x: 143.4, y: 175.4, size: 36.8, turn: 20, alpha: 0.135, dx: 57, dy: 30 },
 		{ x: 80.2, y: 115.2, size: 18.4, turn: -20, alpha: 0.125, dx: 90, dy: 48 },
 		{ x: 175.1, y: 215.1, size: 13.8, turn: -20, alpha: 0.1, dx: 90, dy: 45 },
 		{ x: 127.6, y: 122.6, size: 6.9, turn: 40, alpha: 0.05, dx: 150, dy: 60 }
@@ -76,6 +79,7 @@
 		inset-block-start: calc((var(--y) - var(--size) / 2) * var(--u));
 		inline-size: calc(var(--size) * var(--u));
 		aspect-ratio: 1;
+		color: var(--mark);
 		transform: translate(
 				calc((0.5 - var(--tx)) * var(--dx) * var(--u)),
 				calc((0.5 - var(--ty)) * var(--dy) * var(--u))
@@ -101,8 +105,14 @@
 		row-gap: calc(8 * var(--u));
 	}
 
+	.label,
+	.address {
+		position: relative;
+		z-index: 1;
+	}
+
 	.label {
-		font: 500 calc(10 * var(--u)) / 1.3 var(--font-ui);
+		font: 500 max(11px, 10 * var(--u)) / 1.3 var(--font-ui);
 	}
 
 	.signature {
@@ -160,9 +170,7 @@
 	}
 
 	.address {
-		overflow: hidden;
-		font: 500 calc(12 * var(--u)) / 1.35 var(--font-ui);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
+		font: 500 max(11px, 12 * var(--u)) / 1.35 var(--font-ui);
 	}
 </style>

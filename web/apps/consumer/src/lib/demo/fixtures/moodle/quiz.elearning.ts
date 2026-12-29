@@ -1,5 +1,5 @@
 import { days, epochSeconds } from '../../dates.ts';
-import { DemoCourses, DemoElearning } from '../../persona.ts';
+import { DemoCourses, DemoElearning, type DemoCourse } from '../../persona.ts';
 import { json, route } from '../../router.ts';
 import { QUIZ_TITLE } from './calendar.elearning.ts';
 import { demoQuizIntro } from './course.course.ts';
@@ -7,7 +7,7 @@ import { demoQuizIntro } from './course.course.ts';
 /**
  * The self-assessment quiz of each persona course (`mod_quiz_get_quizzes_by_courses`), which
  * turns the calendar's course-module ids into quiz ids. Sistemi operativi gives an attempt that
- * runs out of time an hour's grace to be handed in.
+ * runs out of time an hour's grace to be handed in; Algoritmi has a second quiz, still to open.
  */
 
 const GRACE_SECONDS = 3600;
@@ -25,6 +25,46 @@ export const REVIEW = {
 	reviewoverallfeedback: 0x01110
 };
 
+interface DemoQuiz {
+	course: DemoCourse;
+	id: number;
+	cmId: number;
+	name: string;
+	intro: string;
+	section: number;
+	opens: Date;
+	closes: Date | null;
+}
+
+function demoQuizzes(course: DemoCourse): DemoQuiz[] {
+	const quizzes: DemoQuiz[] = [
+		{
+			course,
+			id: DemoElearning.quizId(course),
+			cmId: DemoElearning.cmId(course, DemoElearning.QUIZ),
+			name: QUIZ_TITLE,
+			intro: demoQuizIntro(course),
+			section: 1,
+			opens: days(-7, 9),
+			closes: DemoElearning.quizClosesAt(course)
+		}
+	];
+	const later = DemoElearning.laterQuiz;
+	if (course === later.course) {
+		quizzes.push({
+			course,
+			id: later.id,
+			cmId: later.cmId,
+			name: later.title,
+			intro: '',
+			section: later.week + 1,
+			opens: later.opensAt(),
+			closes: null
+		});
+	}
+	return quizzes;
+}
+
 const SERVER = 'https://elearning.unimib.it/webservice/rest/server.php';
 
 export const routes = [
@@ -36,22 +76,22 @@ export const routes = [
 				.map(([, value]) => Number(value));
 			const quizzes = DemoCourses.all
 				.filter((course) => ids.length === 0 || ids.includes(course.moodleCourseId))
-				.map((course) => {
-					const closes = DemoElearning.quizClosesAt(course);
+				.flatMap(demoQuizzes)
+				.map(({ course, id, cmId, name, intro, section, opens, closes }) => {
 					return {
-						id: DemoElearning.quizId(course),
-						coursemodule: DemoElearning.cmId(course, DemoElearning.QUIZ),
+						id,
+						coursemodule: cmId,
 						course: course.moodleCourseId,
-						name: QUIZ_TITLE,
-						intro: demoQuizIntro(course),
+						name,
+						intro,
 						introformat: 1,
 						introfiles: [],
-						section: 1,
+						section,
 						visible: true,
 						groupmode: 0,
 						groupingid: 0,
 						lang: '',
-						timeopen: epochSeconds(days(-7, 9)),
+						timeopen: epochSeconds(opens),
 						timeclose: closes === null ? 0 : epochSeconds(closes),
 						timelimit: 1800,
 						...(course === DemoCourses.operatingSystems

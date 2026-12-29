@@ -79,7 +79,7 @@
 	"studyplanedit_path_missing": "Da scegliere",
 	"studyplanedit_path_mandatory": "Obbligatorio",
 	"studyplanedit_current": "Attuale",
-	"studyplanedit_condition": "Condizione: {note}",
+	"studyplanedit_condition": "Condizione:",
 	"studyplanedit_approval_automatic": "Approvazione automatica",
 	"studyplanedit_approval_manual": "Richiede approvazione",
 	"studyplanedit_approval_automatic_if_compliant": "Approvazione automatica se conforme",

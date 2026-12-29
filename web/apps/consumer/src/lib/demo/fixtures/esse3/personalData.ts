@@ -3,10 +3,15 @@ import { bytes, esse3Error, json, route } from '../../router.ts';
 
 const API = 'https://s3w.si.unimib.it/e3rest/api';
 
-/** Stands in for the Esse3 photo: the initials on the brand red, as the Android demo draws it. */
+/**
+ * Stands in for the Esse3 photo: the initials on the brand red, as the Android demo draws it. On an
+ * element's canvas: Safari draws on an `OffscreenCanvas` only from 16.4 on.
+ */
 async function initialsAvatar(): Promise<Blob> {
 	const size = 512;
-	const canvas = new OffscreenCanvas(size, size);
+	const canvas = document.createElement('canvas');
+	canvas.width = size;
+	canvas.height = size;
 	const context = canvas.getContext('2d');
 	if (context === null) return new Blob();
 	context.fillStyle = '#A71E3B';
@@ -16,7 +21,7 @@ async function initialsAvatar(): Promise<Blob> {
 	context.textAlign = 'center';
 	context.textBaseline = 'middle';
 	context.fillText(`${DemoStudent.firstName[0]}${DemoStudent.lastName[0]}`, size / 2, size / 2);
-	return canvas.convertToBlob({ type: 'image/png' });
+	return new Promise((done) => canvas.toBlob((blob) => done(blob ?? new Blob()), 'image/png'));
 }
 
 function person() {

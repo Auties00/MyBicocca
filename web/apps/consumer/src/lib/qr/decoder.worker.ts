@@ -1,3 +1,4 @@
+import '#lib/polyfills.ts';
 import { decodeQr } from './decode.ts';
 
 /** A camera frame to read. */

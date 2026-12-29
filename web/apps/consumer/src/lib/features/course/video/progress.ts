@@ -1,5 +1,6 @@
+import { keptData, type KeptData } from '#lib/data/keptData.ts';
 import { accountKey } from '#lib/data/keys.ts';
-import { cache, prefetch, setQueryData, type QueryOptions } from '#lib/data/query.svelte.ts';
+import type { QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { PlaylistItem } from '../content.ts';
 
@@ -34,24 +35,20 @@ const COMPLETION_RATIO = 0.9;
 /** Below this share a recording counts as not started. */
 const STARTED_RATIO = 0.01;
 
-const YEAR_MS = 365 * 24 * 60 * 60_000;
-
 /**
  * Every recording's progress of the account, by cmId: what Today's "continue watching" and the
- * course pages read. Nothing loads it from a server: it lives in the encrypted query store, so
- * signing out wipes it, and a load only returns what is kept.
+ * course pages read. Nothing loads it from a server: it lives in the encrypted store, so signing
+ * out wipes it, read before anything is written over it (keptData.ts).
  */
+function kept(scope: SessionScope): KeptData<ProgressMap> {
+	return keptData(accountKey(scope.account, 'course.videoProgress'), async () =>
+		__DEMO__ ? (await import('./demoProgress.ts')).demoProgress() : {}
+	);
+}
+
+/** The progress kept; while the storage gives no answer, not known (none, an error). */
 export function videoProgressQuery(scope: SessionScope): QueryOptions<ProgressMap> {
-	const key = accountKey(scope.account, 'course.videoProgress');
-	return {
-		key,
-		load: async () => {
-			const kept = cache.peek<ProgressMap>(key).data;
-			if (kept !== undefined) return kept;
-			return __DEMO__ ? (await import('./demoProgress.ts')).demoProgress() : {};
-		},
-		policy: { staleMs: Number.POSITIVE_INFINITY, persist: true, encrypt: true, maxAgeMs: YEAR_MS }
-	};
+	return kept(scope).query();
 }
 
 /**
@@ -76,22 +73,31 @@ export function mergeProgress(
 	};
 }
 
-/** Saves a recording's progress, returning what was kept before and what is kept now. */
+/**
+ * Saves a recording's progress, returning what was kept before and what is kept now, as far as they
+ * are known: while the storage gives no answer, as if nothing was kept. It neither fails nor waits.
+ */
 export async function saveProgress(
 	scope: SessionScope,
 	update: ProgressUpdate
 ): Promise<{ previous: VideoProgress | undefined; saved: VideoProgress }> {
-	const options = videoProgressQuery(scope);
-	await prefetch(options);
+	const now = Date.now();
 	let previous: VideoProgress | undefined;
 	let saved: VideoProgress | undefined;
-	setQueryData<ProgressMap>(options.key, (current = {}) => {
+	await kept(scope).change((current) => {
 		previous = current[update.cmId];
-		saved = mergeProgress(previous, update, Date.now());
+		saved = mergeProgress(previous, update, now);
 		return { ...current, [update.cmId]: saved };
 	});
-	if (saved === undefined) throw new Error('Progress was not saved');
-	return { previous, saved };
+	return { previous, saved: saved ?? mergeProgress(undefined, update, now) };
+}
+
+/**
+ * Whether a recording may start: what was kept of it is known, or can't be while the storage gives no
+ * answer (keptData.ts). Then it plays from the start, and the place saved joins what is kept later.
+ */
+export function progressSettled(progress: { data: unknown; error: unknown }): boolean {
+	return progress.data !== undefined || progress.error !== undefined;
 }
 
 export function progressRatio(progress: VideoProgress | undefined): number {

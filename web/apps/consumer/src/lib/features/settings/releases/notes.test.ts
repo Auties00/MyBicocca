@@ -47,6 +47,21 @@ describe('parseReleaseNotes', () => {
 });
 
 describe('parseInline', () => {
+	it('gives words in a span with a language that language', () => {
+		expect(
+			parseInline('chips (e.g. *<span lang="it">Triennale</span>*) and <span>more</span>')
+		).toEqual([
+			{ text: 'chips (e.g. ' },
+			{ text: 'Triennale', italic: true, lang: 'it' },
+			{ text: ') and more' }
+		]);
+		expect(parseInline("<span lang='it'>a <b>b</b></span> c")).toEqual([
+			{ text: 'a ', lang: 'it' },
+			{ text: 'b', bold: true, lang: 'it' },
+			{ text: ' c' }
+		]);
+	});
+
 	it('styles Markdown and the inline HTML GitHub allows', () => {
 		expect(parseInline('a **b** *c* ~~d~~ <u>e</u> `f`')).toEqual([
 			{ text: 'a ' },

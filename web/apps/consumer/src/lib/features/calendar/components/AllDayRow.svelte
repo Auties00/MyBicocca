@@ -133,16 +133,17 @@
 		background: var(--sw-container-selected);
 	}
 
-	.chip:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: 1px;
-	}
-
 	.chip.cancelled {
 		background: color-mix(in oklch, var(--sw-container) 40%, var(--calendar-bg, var(--bg)));
 		box-shadow: none;
 		outline: 1.5px dashed var(--sw-accent);
 		outline-offset: -1.5px;
+	}
+
+	/* After the cancelled one's dashes, which are an outline too: the ring takes their place. */
+	.chip:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 1px;
 	}
 
 	.title,

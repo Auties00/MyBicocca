@@ -261,6 +261,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px 8px;
+		overflow-wrap: anywhere;
 		font: var(--type-ui-strong);
 	}
 

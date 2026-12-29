@@ -9,11 +9,6 @@ import { capitalize, italianTitleCase, sentenceCase } from '#lib/format/names.ts
 import type { Deadline, DeadlineSource } from './deadlines.ts';
 import type { DeadlineStream } from './streams.ts';
 
-/** Esse3 names in capitals in title case; names someone typed in mixed case stay as written. */
-export function displayName(name: string): string {
-	return /\p{Ll}/u.test(name) ? name.trim() : italianTitleCase(name);
-}
-
 /** A room code such as "U4-08" never breaks at its hyphen. */
 export function roomName(room: string): string {
 	return room.replaceAll('-', '\u2011');
@@ -27,10 +22,10 @@ export function onDay(date: Date): { date: string; day: number } {
 	return { date: formatDate(date, 'dayMonth').replaceAll(' ', '\u00a0'), day: date.getDate() };
 }
 
-/** Courses are names, in title case; an invoice's name is a description, in sentence case. */
+/** Courses in title case, as on their own pages; an invoice's name is a description, in sentence case. */
 export function deadlineTitle(item: Deadline): string {
 	if (item.title !== null)
-		return item.source === 'fee' ? sentenceCase(item.title) : displayName(item.title);
+		return item.source === 'fee' ? sentenceCase(item.title) : italianTitleCase(item.title);
 	switch (item.source) {
 		case 'result':
 			return m.services_fallback_result();

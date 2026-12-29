@@ -24,6 +24,7 @@
 	import { afterNavigate, goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import KeyHints, { type KeyHint } from './KeyHints.svelte';
+	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import { isTypingTarget } from './platform.ts';
 	import { expanded } from './media.ts';
 	import { registerShortcuts } from './shortcuts.svelte.ts';
@@ -127,6 +128,12 @@
 			if (frameId !== undefined) cancelAnimationFrame(frameId);
 			observer.disconnect();
 		};
+	});
+
+	/* The shell hides its top bar beside a section's navigation pane (see AppShell). */
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+	$effect(() => {
+		if (navigation && twoPanes) return chrome?.holdPaneNavigation();
 	});
 
 	/* An overview may load data of its own: mount it only where it can show. */
@@ -293,7 +300,7 @@
 				data-tab-scroll={twoPanes ? `list:${listLabel}` : undefined}
 				bind:this={listPane}
 			>
-				{@render list()}
+				<div class="room">{@render list()}</div>
 			</section>
 			<section
 				class="detail"
@@ -301,6 +308,7 @@
 				data-vt-page={twoPanes ? '' : undefined}
 				bind:this={detailPane}
 			>
+				{#if navigation && twoPanes}{@render chrome?.notice?.()}{/if}
 				{#if detail}
 					{@render detail()}
 				{:else if placeholder && showPlaceholder}
@@ -344,12 +352,24 @@
 		font-size: var(--inherited-font-size);
 	}
 
+	/*
+	 * Unregistered, `--inherited-font-size` would be `1em` of the frame's threshold, and every pane's
+	 * text over a thousand pixels tall. The body's size is what the panes inherit wherever they are.
+	 */
+	:global(html[data-unregistered]) .split {
+		font-size: 1rem;
+	}
+
 	.list,
 	.detail {
 		min-inline-size: 0;
 	}
 
-	.list {
+	/*
+	 * The container is inside the pane, not the pane: Chrome 120 crashes when a container appears and
+	 * gains padding in one layout, which is what turning a tablet does to the list.
+	 */
+	.room {
 		container: list / inline-size;
 	}
 
@@ -413,7 +433,7 @@
 				padding-inline: var(--navigation-pane-padding);
 			}
 
-			:global(.shell:has(.topbar.collapsed)) .list {
+			:global(html[data-top-bar-over]) .list {
 				--list-inset-top: var(--shell-inset-top);
 			}
 

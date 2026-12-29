@@ -195,9 +195,10 @@ export class QueryCache {
 
 	/**
 	 * Forgets every query under `prefix`, in memory and in IndexedDB, as signing out does. A
-	 * storage that fails to forget never fails the caller: memory is what pages show.
+	 * storage that fails to forget never fails the caller (memory is what pages show), unless
+	 * `strict`: a sign-out, which must not say it is done with an account's pages still on disk.
 	 */
-	async remove(prefix: QueryKey): Promise<void> {
+	async remove(prefix: QueryKey, { strict = false }: { strict?: boolean } = {}): Promise<void> {
 		const path = keyString(prefix);
 		for (const entry of [...this.#entries.values()]) {
 			if (!within(entry.key, path)) continue;
@@ -208,7 +209,8 @@ export class QueryCache {
 			for (const listener of entry.listeners) replacement.listeners.add(listener);
 			this.#emit(replacement);
 		}
-		await this.#options.persistence?.remove(path).catch(ignore);
+		const removing = this.#options.persistence?.remove(path);
+		await (strict ? removing : removing?.catch(ignore));
 	}
 
 	/**

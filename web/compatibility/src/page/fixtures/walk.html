@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="it">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width" />
+		<title>walk</title>
+		<style>
+			button:focus-visible,
+			input:focus-visible {
+				outline: 3px solid #1565c0;
+				outline-offset: 2px;
+			}
+		</style>
+	</head>
+	<body>
+		<!-- Dialogs for the keyboard walk (suite/focusWalk.ts): a good one, which Tab goes round as the ARIA
+		dialog pattern has it, one whose Tab leaves for the page behind it, one with a control the page
+		counts and Tab never reaches, a modal one that lets Tab leave for the browser's interface, and traps
+		that keep Tab inside the wrong way (data-tab and data-shift-tab, below). -->
+		<!-- Not modal, and ahead of the page in the document: Tab goes on from its last stop to the page behind. -->
+		<dialog id="early">
+			<button>Primo</button>
+			<button>Secondo</button>
+			<button>Terzo</button>
+		</dialog>
+		<main>
+			<button id="open-good" onclick="document.getElementById('good').showModal()">Good</button>
+			<button id="open-early" onclick="document.getElementById('early').show()">Early</button>
+			<button id="open-unreachable" onclick="document.getElementById('unreachable').showModal()">Unreachable</button>
+			<button id="open-leaky" onclick="document.getElementById('leaky').showModal()">Leaky</button>
+			<button id="open-order" onclick="document.getElementById('order').showModal()">Order</button>
+			<button id="open-back-order" onclick="document.getElementById('back-order').showModal()">Back order</button>
+			<button id="open-first-last" onclick="const d = document.getElementById('first-last'); d.showModal(); d.focus()">First last</button>
+			<button id="open-shift-leak" onclick="document.getElementById('shift-leak').showModal()">Shift leak</button>
+			<button id="open-resting" onclick="document.getElementById('resting').showModal()">Resting</button>
+			<a href="#behind" id="behind">Behind</a>
+		</main>
+		<dialog id="good" data-round>
+			<label>PIN <input name="pin" /></label>
+			<!-- Its parts take Tab first, and Chromium's Shift+Tab enters on its calendar button. -->
+			<label>Data <input type="date" name="day" /></label>
+			<button>Annulla</button>
+			<button>Avanti</button>
+		</dialog>
+		<dialog id="unreachable" data-round>
+			<button>Primo</button>
+			<!-- Disabled by its fieldset, not by an attribute of its own: the browser skips it. -->
+			<fieldset disabled style="border: 0; padding: 0; margin: 0"><button>Nascosto</button></fieldset>
+			<button>Ultimo</button>
+		</dialog>
+		<!-- A modal dialog as the browser leaves it: Tab goes on from its last stop to the browser's interface. -->
+		<dialog id="leaky">
+			<button>Primo</button>
+			<button>Ultimo</button>
+		</dialog>
+		<!-- Traps that keep Tab inside the wrong way: Tab and Shift+Tab go through the buttons in the order
+		data-tab and data-shift-tab name them, round; "out" lets go of the focus (it falls to the page, as
+		when the browser's interface takes it), "rest" puts it on a span that is no stop. -->
+		<dialog id="order" data-tab="A C B D" data-shift-tab="D B C A">
+			<button>A</button><button>B</button><button>C</button><button>D</button>
+		</dialog>
+		<dialog id="back-order" data-tab="A B C D" data-shift-tab="D B C A">
+			<button>A</button><button>B</button><button>C</button><button>D</button>
+		</dialog>
+		<dialog id="first-last" tabindex="-1" aria-label="First last" data-tab="D A B C" data-shift-tab="D C B A">
+			<button>A</button><button>B</button><button>C</button><button>D</button>
+		</dialog>
+		<dialog id="shift-leak" data-tab="A B C D" data-shift-tab="D C B out">
+			<button>A</button><button>B</button><button>C</button><button>D</button>
+		</dialog>
+		<dialog id="resting" data-tab="A B C D rest" data-shift-tab="D C B A">
+			<button>A</button><button>B</button><button>C</button><button>D</button><span tabindex="-1">·</span>
+		</dialog>
+		<script>
+			for (const dialog of document.querySelectorAll('dialog[data-tab]'))
+				dialog.addEventListener('keydown', (event) => {
+					if (event.key !== 'Tab') return;
+					event.preventDefault();
+					const order = (event.shiftKey ? dialog.dataset.shiftTab : dialog.dataset.tab).split(' ');
+					const at = order.indexOf(document.activeElement.textContent);
+					const to = order[(at + 1) % order.length];
+					if (to === 'out') document.activeElement.blur();
+					else if (to === 'rest') dialog.querySelector('span').focus();
+					else [...dialog.querySelectorAll('button')].find((b) => b.textContent === to).focus();
+				});
+			// Round inside, as the ARIA dialog pattern has it: from the last stop to the first, Shift+Tab back.
+			for (const dialog of document.querySelectorAll('dialog[data-round]'))
+				dialog.addEventListener('keydown', (event) => {
+					if (event.key !== 'Tab') return;
+					const stops = [...dialog.querySelectorAll('input, button')].filter((e) => !e.matches(':disabled'));
+					const at = stops.indexOf(document.activeElement);
+					const to = event.shiftKey ? (at === 0 ? stops.at(-1) : null) : at === stops.length - 1 ? stops[0] : null;
+					if (!to) return;
+					event.preventDefault();
+					to.focus();
+				});
+		</script>
+	</body>
+</html>

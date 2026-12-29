@@ -251,6 +251,18 @@ export function isOverdue(attempt: Pick<MoodleQuizAttempt, 'state'>): boolean {
 	return attempt.state === 'overdue';
 }
 
+/**
+ * Its time to be submitted passed, so Moodle abandoned the attempt and doesn't grade it. Asked of
+ * everything known about it: a teacher can reopen such an attempt, and what is stored here may be from
+ * before, so one word against it is enough.
+ */
+export function neverSubmitted(
+	...known: (Pick<MoodleQuizAttempt, 'state'> | undefined)[]
+): boolean {
+	const states = known.flatMap((attempt) => attempt?.state ?? []);
+	return states.length > 0 && states.every((state) => state === 'abandoned');
+}
+
 /** Null when the quiz allows any number of attempts. */
 export function maxAttempts(quiz: Pick<MoodleQuiz, 'attempts'>): number | null {
 	return quiz.attempts !== null && quiz.attempts > 0 ? quiz.attempts : null;
@@ -348,6 +360,29 @@ export function attemptDeadline(
 ): number | null {
 	const seconds = access === undefined ? attempt.timeCheckState : access.endtime;
 	return seconds !== null && seconds > 0 ? seconds * SECOND : null;
+}
+
+/** How long after a quiz's grace period Moodle still takes a submission, unless the site says otherwise. */
+const LAST_MINUTE_MS = 60_000;
+/** A question about an attempt can arrive this much after it was sent, and a clock never asked of be wrong. */
+const ON_ITS_WAY_MS = 15_000;
+const CLOCK_UNKNOWN_MS = 300_000;
+
+/**
+ * Whether an overdue attempt can still be submitted, but is lost by asking Moodle for its access rules: for a
+ * minute after the grace period Moodle takes the submission, while the question has it abandon the attempt.
+ */
+export function lostIfAsked(
+	{ endtime }: Pick<AttemptAccess, 'endtime'>,
+	gracePeriod: number | null | undefined,
+	now: number,
+	clockKnown: boolean
+): boolean {
+	if (!endtime) return false;
+	if (gracePeriod === null || gracePeriod === undefined) return true;
+	const end = (endtime + gracePeriod) * SECOND;
+	const around = clockKnown ? ON_ITS_WAY_MS : CLOCK_UNKNOWN_MS;
+	return now >= end - around && now <= end + LAST_MINUTE_MS + around;
 }
 
 /**

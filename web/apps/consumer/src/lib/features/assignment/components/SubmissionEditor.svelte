@@ -31,6 +31,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
@@ -487,7 +488,7 @@
 				{/snippet}
 			</EmptyState>
 		{:else if !started || config === undefined}
-			<div class="form" aria-busy="true" aria-label={m.course_loading()}>
+			<div class="form" role="status" aria-busy="true" aria-label={m.course_loading()}>
 				{#if gate.visible}
 					<Skeleton width="30%" height="0.8em" />
 					<Skeleton width="100%" height="180px" radius="14px" />
@@ -588,7 +589,7 @@
 				<Banner tone="danger" title={m.assignment_editor_failed()} message={failure} role="alert" />
 			{/if}
 
-			<div class="bar">
+			<div class="bar" {@attach pinIfRoom(16)}>
 				<p
 					class={['bar-status', { idle: !progress && !blocker && (savedAt === null || dirty) }]}
 					role="status"
@@ -806,6 +807,15 @@
 		box-shadow: var(--elev-2), var(--inner-light);
 	}
 
+	/*
+	 * Pinned, it would leave the page too little in sight (pinIfRoom: a phone on its side, a large text
+	 * size): it stands at the page's end, after the field, as the library's booking bar does.
+	 */
+	.bar:global([data-unpinned]) {
+		position: relative;
+		inset-block-end: auto;
+	}
+
 	.bar-status {
 		display: flex;
 		flex: 1 1 200px;
@@ -865,5 +875,12 @@
 		.short {
 			display: inline;
 		}
+	}
+
+	/* At the page's end the bar covers nothing: room kept for it would push what has focus under the top bar. */
+	.editor:global([data-bar-unpinned])
+		:global(:is(button, input, textarea, summary, a, [contenteditable])),
+	.editor:global([data-bar-unpinned]) .notices {
+		scroll-margin-block-end: 0;
 	}
 </style>

@@ -16,6 +16,8 @@
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 	import type { AccountModel } from './account.ts';
 	import AccountMenu from './AccountMenu.svelte';
+	import { drawnBar } from './drawnBar.ts';
+	import { fitTitle } from './fitTitle.ts';
 	import { activeDestination, shellHref } from './nav.ts';
 	import { shell } from './shell.svelte.ts';
 
@@ -23,11 +25,22 @@
 		chrome: PageChrome;
 		/** Phones: the bar is always there, with brand, search and account. */
 		compact: boolean;
+		/** Typing with less than three bars of page left: the bar steps aside from the field (AppShell). */
+		aside?: boolean;
+		/** In a window too low for it (AppShell): it scrolls away with the page. */
+		unpinned?: boolean;
 		account: AccountModel;
 		destinationHref: (id: DestinationId) => string;
 	}
 
-	let { chrome, compact, account, destinationHref }: Props = $props();
+	let {
+		chrome,
+		compact,
+		aside = false,
+		unpinned = false,
+		account,
+		destinationHref
+	}: Props = $props();
 
 	const me = $derived(account.accounts.find((a) => a.id === account.activeId));
 	const accountHrefs: readonly string[] = [shellHref('profile'), shellHref('settings')];
@@ -60,10 +73,15 @@
 	const accountRoot = $derived(compact && accountHrefs.includes(path));
 	/*
 	 * Between a navigation and the new page's header reporting, the state still describes the page
-	 * left behind: it is dropped rather than shown for a frame or two under the new URL.
+	 * left behind: it is dropped rather than shown for a frame or two under the new URL. A bar that
+	 * scrolls away never takes over the title: gone with it, or both in sight.
 	 */
 	const current = $derived(
-		chrome.header.path === page.url.pathname ? chrome.header : { collapsed: false }
+		chrome.header.path !== page.url.pathname
+			? { collapsed: false }
+			: unpinned
+				? { ...chrome.header, collapsed: !!chrome.header.inBar }
+				: chrome.header
 	);
 	const header = $derived(
 		accountRoot
@@ -79,6 +97,12 @@
 	const shown = $derived(compact || (header.collapsed && !destinationPage));
 	/* On phones the wordmark gives way to the title; with no title it stays. */
 	const brandAway = $derived(header.collapsed && !!header.title);
+	const collapsed = $derived(header.collapsed && shown);
+	/* What sticks to the top beside a scrolled page stands below the bar (ListDetail's list). */
+	$effect(() => {
+		document.documentElement.toggleAttribute('data-top-bar-over', collapsed);
+		return () => document.documentElement.removeAttribute('data-top-bar-over');
+	});
 </script>
 
 <header
@@ -86,13 +110,17 @@
 		'topbar',
 		{
 			compact,
-			collapsed: header.collapsed && shown,
+			collapsed,
 			shown,
 			'brand-away': brandAway,
-			switching
+			switching,
+			aside,
+			unpinned
 		}
 	]}
-	inert={!shown}
+	inert={!shown || aside}
+	data-shell-topbar
+	{@attach drawnBar}
 >
 	<!-- Back, the wordmark and the title share one cell, so Back arriving with the page moves nothing. -->
 	<div class={['lead', { back: header.back }]}>
@@ -114,7 +142,12 @@
 		{/if}
 		{#if header.title}
 			{#key header.title}
-				<span class="title" aria-hidden={!header.collapsed}>{header.title}</span>
+				<span
+					class="title"
+					lang={header.titleLang}
+					aria-hidden={!header.collapsed}
+					{@attach fitTitle}>{header.title}</span
+				>
 			{/key}
 		{/if}
 	</div>
@@ -169,6 +202,15 @@
 		transition: opacity var(--dur-base) var(--ease-out);
 	}
 
+	/* Out of sight and out of the way of taps; its place in the layout is kept, so nothing moves. */
+	.aside {
+		visibility: hidden;
+	}
+
+	.unpinned {
+		position: relative;
+	}
+
 	.shown {
 		background: var(--veil);
 		-webkit-backdrop-filter: var(--veil-filter);
@@ -195,7 +237,7 @@
 	}
 
 	/* Over a page that fills the viewport (the map), the bar floats like the tab bar. */
-	:global(.shell:has([data-page-fill='viewport'])) .compact {
+	:global(.shell.fill-viewport) .compact:not(.unpinned) {
 		margin-block-end: calc(-1 * (var(--topbar-h) + var(--safe-top)));
 	}
 
@@ -240,6 +282,31 @@
 		transition:
 			opacity var(--dur-fast) var(--ease-out),
 			transform var(--dur-base) var(--ease-out);
+	}
+
+	/*
+	 * Beside the search and the account there may be no room for the name (a phone's page zoomed to
+	 * 300%): it wraps under the mark, out of the one line this shows, and the mark stands for both.
+	 * It has its own padding, the gap before the search and 4 px of the search button's empty edge: at
+	 * 320 px the largest text needs them, and ends 14 px from the glass.
+	 */
+	.brand {
+		inline-size: max-content;
+		min-inline-size: 0;
+		max-inline-size: calc(100% + 12px + 12px);
+	}
+
+	.brand :global(.wordmark) {
+		flex-wrap: wrap;
+		row-gap: 1.3em;
+		min-inline-size: var(--mark);
+		block-size: max(var(--mark), 1.3em);
+		overflow: hidden;
+	}
+
+	/* As high as the line: alone in it, the mark would stand at its top. */
+	.brand :global(.wordmark .mark) {
+		margin-block: max(0px, calc((1.3em - var(--mark)) / 2));
 	}
 
 	.brand-away .brand {
@@ -340,5 +407,46 @@
 		.topbar {
 			display: none;
 		}
+	}
+
+	/*
+	 * The bar keeps its height, as iOS's own bars do: a long title takes two lines rather than losing
+	 * its end, in enlarged text and, where it does not fit its line, at the design's size too
+	 * (`data-lines`). This is its smallest size; `fitTitle` gives it what the bar has room for, and
+	 * lets a title too long even so take more lines, in a bar that much taller.
+	 */
+	:global(html[data-large-text]) .title,
+	.title[data-lines] {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		-webkit-hyphens: manual;
+		hyphens: manual;
+		overflow-wrap: anywhere;
+		font-size: min(1.0625rem, 20px, max(17px, 5.1vw));
+		line-height: 1.15;
+		white-space: normal;
+	}
+
+	/*
+	 * With too little room beside the buttons for a word (a phone's page zoomed to 200%), the title has
+	 * the width of the bar under them, and the bar is taller by it: `fitTitle` says so and how much.
+	 */
+	.topbar:global([data-title-below]) {
+		display: grid;
+		grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+		row-gap: 0;
+		justify-items: start;
+		padding-block-end: 8px;
+	}
+
+	.topbar:global([data-title-below]) .lead {
+		display: contents;
+	}
+
+	.topbar:global([data-title-below]) .title {
+		grid-area: 2 / 1 / auto / -1;
+		margin-inline-start: 0;
 	}
 </style>

@@ -13,6 +13,8 @@
 		note?: string;
 		/** The time is still free, so booking it again may work; otherwise another must be picked. */
 		retry: boolean;
+		/** Not surely failed: there may be an appointment, so neither another try nor another time is offered. */
+		unclear?: boolean;
 	}
 </script>
 
@@ -106,7 +108,9 @@
 	title={phase === 'running'
 		? m.appointments_progress_title()
 		: phase === 'failed'
-			? m.appointments_booking_failed_title()
+			? failure.unclear
+				? m.appointments_pass_label()
+				: m.appointments_booking_failed_title()
 			: m.appointments_confirm_title()}
 	size="sm"
 	role="alertdialog"
@@ -155,7 +159,11 @@
 		</p>
 	{:else}
 		<div class="failure">
-			<Banner tone="danger" message={failure.message} role="alert" />
+			<Banner
+				tone={failure.unclear ? 'warning' : 'danger'}
+				message={failure.message}
+				role="alert"
+			/>
 			{#if failure.note}<p class="lead">{failure.note}</p>{/if}
 		</div>
 	{/if}
@@ -172,6 +180,10 @@
 			</Button>
 			<Button variant="solid" icon={IconArrowClockwise} onclick={book} {@attach focus}>
 				{m.common_retry()}
+			</Button>
+		{:else if phase === 'failed' && failure.unclear}
+			<Button variant="solid" onclick={close} {@attach focus}>
+				{m.ui_close()}
 			</Button>
 		{:else if phase === 'failed'}
 			<Button variant="solid" icon={IconClock} onclick={close} {@attach focus}>

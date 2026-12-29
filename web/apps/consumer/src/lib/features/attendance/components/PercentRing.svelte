@@ -80,4 +80,9 @@
 	.empty .value {
 		color: var(--text-subtle);
 	}
+
+	/* As large as the ring holds. */
+	:global(html[data-large-text]) .value {
+		font-size: min(0.75rem, 14px);
+	}
 </style>

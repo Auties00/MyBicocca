@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { scrollByKeyboard } from './scrollByKeyboard.ts';
 
 	interface Props {
 		/** Rich text to style: rendered markup from a trusted, sanitised source (Moodle HTML after cleaning). */
@@ -10,7 +11,7 @@
 	let { children, size = 'md' }: Props = $props();
 </script>
 
-<div class={['prose', size]}>{@render children()}</div>
+<div class={['prose', size]} {@attach scrollByKeyboard}>{@render children()}</div>
 
 <style>
 	.prose {

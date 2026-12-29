@@ -14,9 +14,11 @@
 	import type { Snippet } from 'svelte';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
+	import { followHeld, type Held } from './heldActions.ts';
 	import { compact } from './media.ts';
 	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import Skeleton from './Skeleton.svelte';
+	import { filterStrip } from './stickyStrip.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
 
 	interface Props {
@@ -86,19 +88,37 @@
 
 	const heading = chrome?.watchHeading(() => ({
 		title: titleBars ? undefined : (chromeTitle ?? title),
+		titleLang: titleBars || chromeTitle !== undefined ? undefined : titleLang,
 		back,
 		inBar: compact.current
 	}));
+
+	/* The actions given may hold nothing yet, or nothing at all. */
+	let held = $state<Held>('nothing');
+	const acts = $derived(actions ? held : 'nothing');
+	/* On phones only this, the actions and the meta row stay of the header. */
+	const warned = $derived(!!subtitle && subtitleTone !== 'muted');
+	const bareRow = $derived(acts === 'nothing' && !warned);
 </script>
 
-<header class={['header', { display, sans }]}>
+<header class={['header', { display, sans, bare: bareRow && !(meta && !pinMeta) }]}>
 	{#if back && backHref}
 		<a class="back" href={backHref}>
 			<IconArrowLeft aria-hidden="true" />
 			{back.label}
 		</a>
 	{/if}
-	<div class="row">
+	<div
+		class={[
+			'row',
+			{
+				unsettled: skeleton !== undefined,
+				eyebrowed: eyebrow || skeleton?.eyebrow,
+				icons: acts === 'icons',
+				bare: bareRow
+			}
+		]}
+	>
 		<div class="titles">
 			{#if eyebrow}
 				<p class={['eyebrow', { code: eyebrowCode }]} translate={eyebrowCode ? 'no' : undefined}>
@@ -139,7 +159,14 @@
 				</p>
 			{/if}
 		</div>
-		{#if actions}<div class="actions">{@render actions()}</div>{/if}
+		{#if actions}
+			<div
+				class={['actions', { none: acts === 'nothing' }]}
+				{@attach (group) => followHeld(group, (now) => (held = now))}
+			>
+				{@render actions()}
+			</div>
+		{/if}
 	</div>
 	{#if meta && !pinMeta}<div class="meta">{@render meta()}</div>{/if}
 </header>
@@ -149,6 +176,7 @@
 		class="meta pinned"
 		data-sticky-join={compact.current ? '' : undefined}
 		data-solid-topbar={compact.current ? '' : undefined}
+		{@attach chrome && compact.current ? filterStrip : undefined}
 	>
 		{@render meta()}
 	</div>
@@ -214,18 +242,13 @@
 		flex: 1 1 auto;
 	}
 
-	/* Icon buttons alone (and their menus) never take a row of their own. :has() can't nest. */
-	.row:has(> .actions > :global(.icon-only)):not(
-			:has(> .actions > :not(:global(.icon-only), :global([popover])))
-		) {
+	/* Icon buttons alone (and their menus) never take a row of their own. */
+	.row.icons {
 		flex-wrap: nowrap;
 		gap: 16px;
 	}
 
-	.row:has(> .actions > :global(.icon-only)):not(
-			:has(> .actions > :not(:global(.icon-only), :global([popover])))
-		)
-		.titles {
+	.row.icons .titles {
 		min-inline-size: 0;
 	}
 
@@ -236,7 +259,8 @@
 	@media (width >= 1024px) {
 		.row {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) auto;
+			/* Wide actions wrap rather than squeeze the title to a letter a line. */
+			grid-template-columns: minmax(min(100%, 280px), 1fr) auto;
 			align-items: center;
 			gap: 6px 24px;
 		}
@@ -254,7 +278,7 @@
 			grid-row: 1;
 		}
 
-		.row:has(.eyebrow) .actions {
+		.eyebrowed .actions {
 			grid-row: 2;
 		}
 	}
@@ -271,6 +295,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-display-m);
 		letter-spacing: var(--track-display-m);
 		text-wrap: balance;
@@ -288,6 +313,7 @@
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		max-inline-size: 60ch;
 		color: var(--text-muted);
 		font-size: 1rem;
@@ -315,8 +341,24 @@
 		gap: 8px;
 	}
 
-	/* Svelte's anchors are text nodes, so :empty never matches: no element child means empty. */
-	.actions:not(:has(> *)) {
+	/*
+	 * Beside the title or under it: the texts still to come decide. Shown before, the actions would jump
+	 * across the page as those arrive. After 2 s they show all the same: a text may be slow, or never
+	 * come. Phones hide the texts, and from 1024px the actions have a column.
+	 */
+	@media (600px <= width < 1024px) {
+		.unsettled .actions {
+			animation: wait 1ms 2s backwards;
+		}
+	}
+
+	@keyframes wait {
+		from {
+			visibility: hidden;
+		}
+	}
+
+	.actions.none {
 		display: none;
 	}
 
@@ -342,8 +384,7 @@
 		.eyebrow,
 		.title,
 		.subtitle:not(.warning, .danger),
-		.row:not(:has(.actions > *, .subtitle.warning, .subtitle.danger)),
-		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) {
+		.bare {
 			position: absolute;
 			inline-size: 1px;
 			block-size: 1px;
@@ -369,8 +410,18 @@
 			border-block-end: 1px solid var(--hairline);
 		}
 
-		.header:not(:has(.actions > *, .meta, .subtitle.warning, .subtitle.danger)) + .pinned {
+		.header.bare + .pinned {
 			margin-block-start: calc(-1 * var(--page-padding-top));
 		}
+	}
+
+	/* The actions go under the title, and keep to the page. */
+	:global(html[data-large-text]) .actions {
+		max-inline-size: 100%;
+	}
+
+	:global(html[data-large-text]) .row:not(.icons),
+	:global(html[data-large-text]) .actions {
+		flex-wrap: wrap;
 	}
 </style>

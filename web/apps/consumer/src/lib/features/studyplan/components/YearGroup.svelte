@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconCaretRight from '~icons/ph/caret-right';
 	import { italianTitleCase } from '#lib/format/names.ts';
 	import { gradeText, rowGrade } from '#lib/features/profile/format.ts';
 	import type { LibrettoRow } from '#lib/features/profile/transcript.ts';
@@ -42,8 +41,8 @@
 	{/snippet}
 	{#each group.courses as course (course.id)}
 		{@const record = recordOf(course.code)}
-		{#snippet status()}
-			{#if record?.state === 'passed'}
+		{#snippet grade()}
+			{#if record}
 				<span class="grade">
 					<Grade
 						grade={rowGrade(record.grade, true)}
@@ -52,16 +51,19 @@
 							: undefined}
 					/>
 				</span>
-			{:else}
-				<span class="attended">{m.studyplan_activity_attended()}</span>
 			{/if}
-			<span class="chevron"><IconCaretRight aria-hidden="true" /></span>
 		{/snippet}
 		<ListRow
 			title={italianTitleCase(course.name)}
-			description={course.code ?? undefined}
+			description={[
+				course.code,
+				record?.state === 'attended' ? m.studyplan_activity_attended() : null
+			]
+				.filter(Boolean)
+				.join(' · ')}
 			href={record ? studyPlanExamHref(record.id) : undefined}
-			trailing={record?.state === 'passed' || record?.state === 'attended' ? status : undefined}
+			trailing={record?.state === 'passed' ? grade : undefined}
+			chevron
 		>
 			{#snippet leading()}<CreditChip credits={course.credits} />{/snippet}
 		</ListRow>
@@ -79,21 +81,5 @@
 	.grade {
 		min-inline-size: 2.5ch;
 		text-align: end;
-	}
-
-	.attended {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	.chevron {
-		display: flex;
-		margin-inline-end: -4px;
-		color: var(--text-subtle);
-	}
-
-	.chevron :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
 	}
 </style>

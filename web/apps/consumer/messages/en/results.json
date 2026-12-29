@@ -68,6 +68,7 @@
 	"results_open_study_plan": "See in study plan",
 	"results_book_call": "Book an exam call",
 	"results_refused": "Esse3 didn’t accept the request: {reason}",
+	"results_unclear": "We don’t know whether Esse3 recorded your choice. Check the result before trying again.",
 	"results_unconfirmed_title": "Esse3 didn’t confirm your answer",
 	"results_unconfirmed_body": "The result still shows as waiting for a decision. Check again in a moment: if it stays that way, you can answer again.",
 	"results_check_again": "Check again",

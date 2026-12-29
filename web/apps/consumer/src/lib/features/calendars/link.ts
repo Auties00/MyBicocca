@@ -10,6 +10,8 @@
  * UTF-8, raw DEFLATE, base64url without padding, after `#` so the server never sees it.
  */
 
+import { deflateRaw, inflateRaw } from '#lib/deflateRaw.ts';
+
 export const CALENDAR_LINK_BASE = 'https://web.mybicocca.it/calendario';
 const LEGACY_CALENDAR_LINK_BASE = 'https://web.mybicocca.it/cartella';
 const ACCEPTED_BASES = [CALENDAR_LINK_BASE, LEGACY_CALENDAR_LINK_BASE];
@@ -180,41 +182,10 @@ function fromBase64Url(text: string): Uint8Array | null {
 	}
 }
 
-async function collect(stream: ReadableStream<Uint8Array>, limit: number): Promise<Uint8Array> {
-	const reader = stream.getReader();
-	const chunks: Uint8Array[] = [];
-	let length = 0;
-	for (;;) {
-		const { done, value } = await reader.read();
-		if (done) break;
-		length += value.length;
-		if (length > limit) {
-			await reader.cancel();
-			throw new RangeError('Too large');
-		}
-		chunks.push(value);
-	}
-	const out = new Uint8Array(length);
-	let offset = 0;
-	for (const chunk of chunks) {
-		out.set(chunk, offset);
-		offset += chunk.length;
-	}
-	return out;
-}
-
-function piped(bytes: Uint8Array, transform: CompressionStream | DecompressionStream) {
-	const source = new Blob([bytes as Uint8Array<ArrayBuffer>]).stream();
-	return source.pipeThrough(transform as ReadableWritablePair<Uint8Array, Uint8Array>);
-}
-
 /** The link that opens `calendar`. */
 export async function encodeCalendarLink(calendar: SharedCalendar): Promise<string> {
 	const json = new TextEncoder().encode(encodeCanonical(calendar));
-	const compressed = await collect(
-		piped(json, new CompressionStream('deflate-raw')),
-		Number.POSITIVE_INFINITY
-	);
+	const compressed = await deflateRaw(json);
 	return `${CALENDAR_LINK_BASE}#${toBase64Url(compressed)}`;
 }
 
@@ -235,7 +206,7 @@ export async function decodeCalendarFragment(fragment: string): Promise<DecodedC
 	if (bytes === null || bytes.length === 0) return { ok: false, error: 'malformed' };
 	let json: Uint8Array;
 	try {
-		json = await collect(piped(bytes, new DecompressionStream('deflate-raw')), MAX_JSON_BYTES);
+		json = await inflateRaw(bytes, MAX_JSON_BYTES);
 	} catch {
 		return { ok: false, error: 'malformed' };
 	}

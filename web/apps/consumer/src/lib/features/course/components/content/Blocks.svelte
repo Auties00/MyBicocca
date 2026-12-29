@@ -208,4 +208,19 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .label {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.label {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
 </style>

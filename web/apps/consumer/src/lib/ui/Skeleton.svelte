@@ -102,4 +102,10 @@
 			transform: translateX(100%);
 		}
 	}
+
+	/* Widths in em stay in the card. */
+	:global(html[data-large-text]) .line,
+	:global(html[data-large-text]) .box {
+		max-inline-size: 100%;
+	}
 </style>

@@ -54,4 +54,21 @@
 		color: var(--on-accent);
 		transform: scale(1.06);
 	}
+
+	/* As large as the circle holds. */
+	:global(html[data-large-text]) .badge {
+		font-size: min(0.8125rem, 16px);
+	}
+
+	:global(html[data-large-text]) .badge.long {
+		font-size: min(0.6875rem, 12px);
+	}
+
+	:global(html[data-large-text]) .badge.lg {
+		font-size: min(1rem, 22px);
+	}
+
+	:global(html[data-large-text]) .badge.lg.long {
+		font-size: min(0.8125rem, 16px);
+	}
 </style>

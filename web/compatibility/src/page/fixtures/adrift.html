@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Fixed inside a container</title>
+<!-- `contain: layout` is what a size container brought along until Chrome 129: what is fixed inside it
+     counts from it. The bar, outside it, stays in the window. -->
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	.page { contain: layout; margin: 40px 20px 0; padding-bottom: 80px; }
+	.text { height: 300vh; }
+	button { height: 48px; }
+	.held { position: fixed; right: 16px; bottom: 16px; }
+	.bar { position: fixed; left: 16px; bottom: 16px; }
+</style>
+</head>
+<body>
+<main class="page"><p>Appointments</p><div class="text"></div><button class="held">Book</button></main>
+<button class="bar">Back</button>
+</body>
+</html>

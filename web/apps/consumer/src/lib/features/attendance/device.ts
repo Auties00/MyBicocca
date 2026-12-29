@@ -1,3 +1,4 @@
+import { v4 as randomUUID } from 'uuid';
 const TOKEN_KEY = 'mybicocca:attendance-device';
 
 /**
@@ -8,11 +9,11 @@ export function deviceToken(): string {
 	try {
 		const stored = localStorage.getItem(TOKEN_KEY);
 		if (stored) return stored;
-		const token = crypto.randomUUID();
+		const token = randomUUID();
 		localStorage.setItem(TOKEN_KEY, token);
 		return token;
 	} catch {
-		return crypto.randomUUID();
+		return randomUUID();
 	}
 }
 

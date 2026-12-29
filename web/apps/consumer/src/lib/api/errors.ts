@@ -52,6 +52,22 @@ export class LoginError extends Error {
 	}
 }
 
+/**
+ * The service can't be used right now, and the student can do nothing about it: it is down, or a
+ * refusal of its isn't settled yet (data/serviceHealth.ts). Nothing kept is given up for it.
+ */
+export class ServiceDownError extends Error {
+	override readonly name = 'ServiceDownError';
+
+	constructor(
+		readonly service: AuthService,
+		message: string,
+		options?: ErrorOptions
+	) {
+		super(message, options);
+	}
+}
+
 /** A session can't be renewed without the user: no stored password, or the stored one was refused. */
 export class ReauthRequiredError extends Error {
 	override readonly name = 'ReauthRequiredError';

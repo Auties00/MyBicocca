@@ -1,16 +1,5 @@
-<script lang="ts" module>
-	/* Counted: pull areas nest (a thread in its forum), and only the last one out lets go. */
-	let containing = 0;
-
-	function containOverscroll(): () => void {
-		if (containing++ === 0) document.documentElement.style.overscrollBehaviorY = 'contain';
-		return () => {
-			if (--containing === 0) document.documentElement.style.overscrollBehaviorY = '';
-		};
-	}
-</script>
-
 <script lang="ts">
+	import { containOverscroll } from './overscroll.ts';
 	import type { Snippet } from 'svelte';
 	import { on } from 'svelte/events';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
@@ -18,6 +7,7 @@
 	import { haptics } from './haptics.svelte.ts';
 	import { expanded } from './media.ts';
 	import Spinner from './Spinner.svelte';
+	import { pinched } from './viewport.ts';
 
 	interface Props {
 		/** Runs on release; the spinner stays until it settles and `refreshing` is false again. */
@@ -49,12 +39,16 @@
 	});
 
 	/*
-	 * Only from the top: a pull inside content scrolled down is just scrolling back up. Surfaces
+	 * Only from the top: a pull inside content scrolled down is just scrolling back up, and over a page
+	 * enlarged with two fingers it only moves there. Surfaces
 	 * with a drag of their own (`data-no-pull`, the agenda sheet) keep it.
 	 */
 	function atTop(target: EventTarget | null, root: HTMLElement): boolean {
-		if (window.scrollY > 0) return false;
+		if (window.scrollY > 0 || pinched()) return false;
 		if (!(target instanceof Element) || target.closest('[data-no-pull]')) return false;
+		/* An open dialog or menu stands above the page, even one that belongs to it: a swipe on it is
+		   no pull, and a refresh would take what it holds away. */
+		if (target.closest('dialog, [popover]') || document.querySelector('dialog[open]')) return false;
 		/* Nested pull areas (a forum inside its course): the innermost one refreshes. */
 		if (target.closest('[data-pull]') !== root) return false;
 		for (let node: Element | null = target; node && node !== root; node = node.parentElement) {

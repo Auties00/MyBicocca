@@ -12,6 +12,7 @@
 	import IconScan from '~icons/ph/scan';
 	import IconWarning from '~icons/ph/warning-circle-duotone';
 	import IconXCircle from '~icons/ph/x-circle-duotone';
+	import { atMost } from '#lib/data/accountWrites.ts';
 	import type { SessionScope } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import QrScanner from '#lib/qr/QrScanner.svelte';
@@ -23,27 +24,25 @@
 	import TextField from '#lib/ui/TextField.svelte';
 	import type { OfflinePhase } from '../bluetooth.ts';
 	import { isFailedStatus, isTerminalStatus, type TransactionStatus } from '../dispenser.ts';
-	import {
-		DispenserSession,
-		dispenserApi,
-		type DispenserError
-	} from '../dispenserSession.svelte.ts';
-	import { describeError } from '../errors.ts';
+	import { dispenserSession } from '../dispenserSession.svelte.ts';
+	import { dispenserErrorText } from '../errors.ts';
 	import { formatMilliEuros } from '../model.ts';
 
 	interface Props {
 		scope: SessionScope;
+		/** The CoffeecApp account's id. */
+		uid: string;
 		locale: string;
 		/** Below a cent the machine refuses to open: send the student to top up instead. */
 		lowBalance: boolean;
 		ontopup: () => void;
 	}
 
-	let { scope, locale, lowBalance, ontopup }: Props = $props();
+	let { scope, uid, locale, lowBalance, ontopup }: Props = $props();
 
 	// The page re-creates this dialog per account, so the session's account never changes.
 	// svelte-ignore state_referenced_locally
-	const session = new DispenserSession(dispenserApi(scope, (error) => describeError(error)));
+	const session = dispenserSession(scope);
 	const view = $derived(session.view);
 	const formId = $props.id();
 
@@ -57,15 +56,26 @@
 	// Leaving the page mid-session ends it too: the dialog's own close never runs.
 	$effect(() => () => session.end());
 
-	/** Opens on the camera when the browser has one, else on the code field. */
+	/** How long the camera waits for storage to say what was never answered. */
+	const RECALL_MS = 1_000;
+
+	/** Opens on a payment still under way, else on the camera when the browser has one, else on the code field. */
 	export async function show() {
+		if (session.resume()) {
+			open = true;
+			return;
+		}
 		session.end();
 		code = '';
 		codeError = undefined;
 		open = true;
+		const recalled = session.recall();
 		canScan = await canScanQr();
-		// Dismissed while the camera was looked for: nothing opens over the page.
-		if (canScan && open) scanning = true;
+		await atMost(recalled, RECALL_MS);
+		// Dismissed, a code typed or a payment to tell of meanwhile: nothing opens over it.
+		if (canScan && open && session.view.kind === 'entry') scanning = true;
+		// Told late, it still comes before the next payment.
+		if (await recalled) scanning = false;
 	}
 
 	function submitCode(event: SubmitEvent) {
@@ -75,58 +85,14 @@
 			input?.focus();
 			return;
 		}
-		void session.submit(code, lowBalance);
+		void session.submit(code, lowBalance, uid);
 	}
 
 	async function again() {
-		session.end();
+		session.goOn();
 		await tick();
 		if (canScan) scanning = true;
 		else input?.focus();
-	}
-
-	function errorText(kind: DispenserError): { title: string; body: string } {
-		switch (kind) {
-			case 'invalid_qr':
-				return {
-					title: m.coffeecapp_dispenser_invalid_title(),
-					body: m.coffeecapp_dispenser_invalid()
-				};
-			case 'bill_qr':
-				return {
-					title: m.coffeecapp_dispenser_invalid_title(),
-					body: m.coffeecapp_dispenser_bill()
-				};
-			case 'low_balance':
-				return { title: m.coffeecapp_dispenser_low_title(), body: m.coffeecapp_wallet_low() };
-			case 'rejected':
-				return {
-					title: m.coffeecapp_dispenser_rejected_title(),
-					body: m.coffeecapp_dispenser_rejected()
-				};
-			case 'bluetooth_unsupported':
-				return {
-					title: m.coffeecapp_dispenser_offline_title(),
-					body: m.coffeecapp_dispenser_bluetooth_unsupported()
-				};
-			case 'bluetooth_off':
-				return {
-					title: m.coffeecapp_dispenser_offline_title(),
-					body: m.coffeecapp_dispenser_bluetooth_off()
-				};
-			case 'offline_failed':
-				return {
-					title: m.coffeecapp_dispenser_offline_failed_title(),
-					body: m.coffeecapp_dispenser_offline_failed()
-				};
-			case 'unconfirmed':
-				return {
-					title: m.coffeecapp_dispenser_offline_failed_title(),
-					body: m.coffeecapp_dispenser_unconfirmed()
-				};
-			case 'lost':
-				return { title: m.coffeecapp_dispenser_lost_title(), body: m.coffeecapp_dispenser_lost() };
-		}
 	}
 
 	function statusText(status: TransactionStatus): string {
@@ -178,7 +144,7 @@
 	size="sm"
 	dismissible={!session.busy}
 	onclosed={() => {
-		session.end();
+		session.goOn();
 		scanning = false;
 	}}
 >
@@ -254,7 +220,7 @@
 			{/if}
 		</div>
 	{:else}
-		{@const text = errorText(view.error)}
+		{@const text = dispenserErrorText(view.error)}
 		<div role="alert">
 			<EmptyState
 				size="section"
@@ -284,7 +250,10 @@
 			{@const qr = view.qr}
 			{#if view.phase === null}
 				<Button variant="ghost" onclick={() => (open = false)}>{m.coffeecapp_cancel()}</Button>
-				<Button variant="solid" icon={IconBluetooth} onclick={() => void session.authorizeOffline()}
+				<Button
+					variant="solid"
+					icon={IconBluetooth}
+					onclick={() => void session.authorizeOffline(uid)}
 					>{m.coffeecapp_dispenser_offline_pay({
 						amount: formatMilliEuros(qr.amountMilliEuros, locale)
 					})}</Button
@@ -302,6 +271,10 @@
 						ontopup();
 					}}>{m.coffeecapp_top_up()}</Button
 				>
+			{:else if view.error === 'unclear' || view.error === 'unconfirmed' || view.error === 'lost'}
+				<!-- The balance is looked at first: trying again isn't the way on. -->
+				<Button variant="ghost" onclick={again}>{m.coffeecapp_try_again()}</Button>
+				<Button variant="solid" onclick={() => (open = false)}>{m.ui_close()}</Button>
 			{:else}
 				<Button variant="ghost" onclick={() => (open = false)}>{m.coffeecapp_cancel()}</Button>
 				<Button variant="solid" onclick={again}>{m.coffeecapp_try_again()}</Button>
@@ -317,7 +290,7 @@
 		manualLabel={m.coffeecapp_dispenser_type_code()}
 		onscan={(raw) => {
 			scanning = false;
-			void session.submit(raw, lowBalance);
+			void session.submit(raw, lowBalance, uid);
 		}}
 		onclose={() => (scanning = false)}
 		onmanual={async () => {

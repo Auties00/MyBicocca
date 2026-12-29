@@ -75,7 +75,7 @@
 								class={['slot', { taken: !slot.available, picked: selected?.start === slot.start }]}
 							>
 								<input
-									class="sr-only"
+									class="over-label"
 									type="radio"
 									name="{id}-slot"
 									value={slot.start}
@@ -158,6 +158,7 @@
 
 	.slot {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		place-items: center;
 		min-block-size: 44px;
@@ -203,6 +204,19 @@
 		outline-offset: 2px;
 	}
 
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
+	@supports not selector(:has(*)) {
+		.slot input:focus-visible {
+			border: 0;
+			border-radius: inherit;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: 2px;
+		}
+	}
+
 	.full,
 	.problem {
 		display: grid;
@@ -219,6 +233,13 @@
 	@media (prefers-reduced-motion: reduce) {
 		.slot {
 			transition: none;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.title {
+			overflow-wrap: anywhere;
 		}
 	}
 </style>

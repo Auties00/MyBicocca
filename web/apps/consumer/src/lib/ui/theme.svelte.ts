@@ -101,9 +101,11 @@ class ThemeController {
 		root.style.setProperty('--reveal-r', `${radius}px`);
 		root.dataset.vt = 'theme';
 		const transition = startTypedTransition(commit, 'theme');
-		transition.finished.finally(() => {
-			delete root.dataset.vt;
-		});
+		void transition.finished
+			.catch(() => undefined)
+			.finally(() => {
+				delete root.dataset.vt;
+			});
 	}
 
 	#apply() {

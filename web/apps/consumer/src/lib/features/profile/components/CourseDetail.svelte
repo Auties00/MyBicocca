@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconCalculator from '~icons/ph/calculator';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
@@ -36,7 +35,7 @@
 	import { getCourseFrame } from '../courseFrame.ts';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
-	import { profileIsPage } from '../pane.svelte.ts';
+	import { opensBesideLibretto } from '../pane.svelte.ts';
 	import { rowPrerequisitesQuery, rowQuery, rowTestsQuery } from '../queries.ts';
 	import { courseKey } from '../transcript.ts';
 	import { yearTitle } from './labels.ts';
@@ -79,14 +78,9 @@
 	const back = $derived(
 		frame.back ?? { href: resolve(`profile/exams${view}`), label: m.profile_libretto_title() }
 	);
-	/*
-	 * Where the Profile's page is wide enough to hold the libretto and a course side by side (from
-	 * 1280 px, beside the sidebar), a course opens beside the list: the address of one on a page of
-	 * its own gives way to the list with it open.
-	 */
-	const roomBeside = new MediaQuery('(width >= 1280px)', false);
+	/* The address of a course on a page of its own gives way to the libretto with it open. */
 	$effect(() => {
-		if (frame.docked || !valid || !roomBeside.current || !profileIsPage()) return;
+		if (frame.docked || !valid || !opensBesideLibretto(page.url)) return;
 		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';
 		void goto(resolve(`profile/exams?${credits}course=${id}`), { replaceState: true });
 	});
@@ -439,5 +433,20 @@
 	.hint {
 		color: var(--text-muted);
 		font: var(--type-meta);
+	}
+
+	/* On a zoomed page "Superato" has no room between the tick and the mark: it goes under both. */
+	@media (width < 320px) {
+		.outcome {
+			display: flex;
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.when {
+			order: 1;
+			flex-basis: 100%;
+			min-inline-size: 0;
+		}
 	}
 </style>

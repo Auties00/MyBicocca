@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<!-- A light theme by day and a dark one by night: the WebView tells the page which one it is. -->
+	<style name="Theme.Compat" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

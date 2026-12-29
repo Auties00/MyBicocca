@@ -45,12 +45,22 @@
 		margin-block-start: 3px;
 		color: var(--text-muted);
 		font: var(--type-overline);
-		font-size: 0.5625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 	}
 
 	.selected .unit {
 		color: inherit;
 		opacity: 0.8;
+	}
+
+	/* Grows as far as the chip holds it. */
+	:global(html[data-large-text]) .value {
+		font-size: min(1rem, 22px);
+	}
+
+	:global(html[data-large-text]) .unit {
+		font-size: min(0.6875rem, 12px);
+		letter-spacing: 0;
 	}
 </style>

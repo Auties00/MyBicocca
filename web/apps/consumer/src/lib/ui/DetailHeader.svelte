@@ -217,6 +217,7 @@
 	}
 
 	.subtitle {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-ui);
 		font-variant-numeric: tabular-nums;
