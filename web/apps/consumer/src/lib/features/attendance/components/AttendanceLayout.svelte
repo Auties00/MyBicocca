@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
@@ -16,14 +16,18 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
+	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader, { type HeaderSkeleton } from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import type { Href, Icon } from '#lib/ui/types.ts';
 	import { checkInFlow } from '../checkInFlow.svelte.ts';
-	import { checkInSubtitle, courseHeading } from '../labels.ts';
+	import { courseHeading } from '../labels.ts';
 	import { attendanceQuery } from '../queries.ts';
 	import { setAttendanceShell } from '../shell.ts';
+	import CheckInSheet from './CheckInSheet.svelte';
 	import CourseList from './CourseList.svelte';
 	import { expanded } from '#lib/ui/media.ts';
 
@@ -75,7 +79,7 @@
 	const heading = $derived(course && courseHeading(course));
 	const pending = $derived(courses.data === undefined && courses.status === 'pending');
 
-	/* Where one level fits, the page shows the list, a course or the check-in. */
+	/* Where one level fits, the page shows the list or a course, and the check-in in a sheet over the list. */
 	const level = $derived<'list' | 'course' | 'check-in'>(
 		slug !== undefined ? 'course' : page.route.id === CHECK_IN ? 'check-in' : 'list'
 	);
@@ -88,9 +92,7 @@
 	const count = $derived(
 		courses.data !== undefined && courses.data.length > 0
 			? m.attendance_to_attend({ count: courses.data.length })
-			: pending
-				? undefined
-				: m.attendance_desc()
+			: undefined
 	);
 
 	/*
@@ -99,7 +101,7 @@
 	 * names its level; alone, it names the level.
 	 */
 	const header = $derived.by((): Header => {
-		if (wide || level === 'list') {
+		if (wide || level !== 'course') {
 			const checkInOpen = wide && level !== 'course';
 			return {
 				title: m.attendance_title(),
@@ -117,29 +119,22 @@
 				loading: pending && { eyebrow: false }
 			};
 		}
-		if (level === 'course') {
-			return {
-				title: heading?.title ?? (pending ? '' : m.attendance_course_label()),
-				eyebrow: heading?.eyebrow,
-				subtitle: heading?.teacher,
-				back: toList,
-				action: pending
-					? 'pending'
-					: course?.elearningId == null
-						? undefined
-						: {
-								href: resolve(`elearning/${course.elearningId}`),
-								label: m.attendance_open_elearning(),
-								icon: IconGraduationCap,
-								variant: 'tonal'
-							},
-				loading: pending
-			};
-		}
 		return {
-			title: m.attendance_check_in(),
-			subtitle: flow ? checkInSubtitle(flow.phase) : undefined,
-			back: toList
+			title: heading?.title ?? (pending ? '' : m.attendance_course_label()),
+			eyebrow: heading?.eyebrow,
+			subtitle: heading?.teacher,
+			back: toList,
+			action: pending
+				? 'pending'
+				: course?.elearningId == null
+					? undefined
+					: {
+							href: resolve(`elearning/${course.elearningId}`),
+							label: m.attendance_open_elearning(),
+							icon: IconGraduationCap,
+							variant: 'tonal'
+						},
+			loading: pending
 		};
 	});
 
@@ -155,6 +150,16 @@
 		]
 			.filter(Boolean)
 			.join(' · ')
+	);
+
+	pageKey(
+		() =>
+			!closed &&
+			level !== 'check-in' && {
+				key: 'r',
+				label: m.attendance_check_in(),
+				run: () => goto(checkInHref, { reset: false })
+			}
 	);
 
 	/* An outcome that has been seen is cleared on the way out, so coming back finds the form. */
@@ -178,10 +183,18 @@
 </svelte:head>
 
 {#snippet headerAction()}
+	{#if wide || level !== 'course'}
+		<ReloadButton
+			onrefresh={courses.refresh}
+			refreshing={courses.refreshing}
+			disabled={courses.data === undefined}
+		/>
+	{/if}
 	{#if header.action === 'pending'}
 		<Skeleton width="11.5rem" height="var(--control-h)" radius="var(--r-sm)" />
 	{:else if header.action}
 		<Button
+			data-sveltekit-reset={header.action.href === checkInHref ? 'false' : undefined}
 			variant={header.action.variant}
 			icon={header.action.icon}
 			href={header.action.href}
@@ -202,43 +215,53 @@
 	<CourseList {courses} selected={wide ? slug : undefined} dense={wide} />
 {/snippet}
 
-<Page width="dashboard">
-	<PageHeader
-		title={header.title}
-		eyebrow={header.eyebrow}
-		subtitle={header.subtitle}
-		back={header.back}
-		actions={header.action ? headerAction : undefined}
-		loading={header.loading}
-		meta={several && (wide || level === 'list') ? careers : undefined}
-		pinMeta
-	/>
-	{#if closed && scope && (wide || level === 'list')}
-		<ClosedCareerBanner
-			career={scope.career}
-			message={m.common_career_closed_attendance()}
-			base={listHref}
+<PullToRefresh onrefresh={courses.refresh} refreshing={courses.refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			title={header.title}
+			eyebrow={header.eyebrow}
+			subtitle={header.subtitle}
+			back={header.back}
+			actions={header.action || wide || level !== 'course' ? headerAction : undefined}
+			loading={header.loading}
+			meta={several && (wide || level !== 'course') ? careers : undefined}
+			pinMeta
 		/>
-	{/if}
-	<!-- Beside the list the check-in is the default pane: the index route shows it there. -->
-	<ListDetail
-		{list}
-		detail={level === 'list' ? undefined : children}
-		placeholder={children}
-		listWidth={340}
-		detailMin={424}
-		bind:twoPanes
-		listLabel={m.attendance_courses_label()}
-		current={slug === undefined ? undefined : courseHref(slug)}
-		items={courses.data?.map((item) => courseHref(item.slug))}
-		closeHref={listHref}
-	/>
-	{#if level === 'list' && !wide}
-		<Fab
-			icon={IconQrCode}
-			label={m.attendance_check_in()}
-			href={checkInHref}
-			unavailable={closed ? m.common_career_closed_action() : undefined}
+		{#if closed && scope && (wide || level !== 'course')}
+			<ClosedCareerBanner
+				career={scope.career}
+				message={m.common_career_closed_attendance()}
+				base={listHref}
+			/>
+		{/if}
+		<!-- Beside the list the check-in is the default pane: the index route shows it there. -->
+		<ListDetail
+			{list}
+			detail={level === 'course' ? children : undefined}
+			placeholder={children}
+			listWidth={340}
+			detailMin={424}
+			bind:twoPanes
+			listLabel={m.attendance_courses_label()}
+			current={slug === undefined ? undefined : courseHref(slug)}
+			items={courses.data?.map((item) => courseHref(item.slug))}
+			closeHref={listHref}
 		/>
-	{/if}
-</Page>
+		{#if level !== 'course' && !wide}
+			<!-- The sheet comes over the list, which stays where it is. -->
+			<div data-sveltekit-reset="false">
+				<Fab
+					icon={IconQrCode}
+					label={m.attendance_check_in()}
+					href={checkInHref}
+					shortcut="R"
+					unavailable={closed ? m.common_career_closed_action() : undefined}
+				/>
+			</div>
+		{/if}
+	</Page>
+</PullToRefresh>
+
+{#if flow && twoPanes === false}
+	<CheckInSheet open={level === 'check-in'} {flow} />
+{/if}

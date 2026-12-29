@@ -273,9 +273,11 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'scanner',
 		needs: 'camera',
-		uses: ['attendance/components/CheckIn'],
+		// The check-in is a sheet itself on a narrow window: the scanner opens over it.
+		uses: ['attendance/components/CheckInScanner'],
 		route: 'services/attendance/check-in',
-		open: [press('main button', 'Scansiona')]
+		open: [press('main button', 'Scansiona')],
+		shows: see('dialog.scanner[open]')
 	},
 	{
 		name: 'result-accept',
