@@ -1431,7 +1431,9 @@ return true;`,
 		for (const popup of POPUPS) {
 			if (!(await ui.displayed(this.native, popup.find)).length) continue;
 			if (popup.keyboardDown && (await this.driverSeesKeys())) continue;
-			const decline = (await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id));
+			const decline =
+				(await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id)) ??
+				(popup.below ? await ui.fromBelow(this.native, buttons(popup), page) : undefined);
 			if (!decline) continue;
 			await this.driver.elementClick(decline);
 			answered.push(popup.name);
