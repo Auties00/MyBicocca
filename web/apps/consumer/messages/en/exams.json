@@ -45,7 +45,7 @@
 	"exams_kind_written_oral": "Written and oral",
 	"exams_kind_unknown": "Exam",
 	"exams_partial": "Partial exam",
-	"exams_kind_with_partial": "{kind} · partial exam",
+	"exams_kind_with_partial": "{kind}, partial",
 	"exams_call_written": "Written exam",
 	"exams_call_oral": "Oral exam",
 	"exams_call_written_oral": "Written and oral exam",

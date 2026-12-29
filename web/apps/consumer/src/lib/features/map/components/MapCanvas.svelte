@@ -406,8 +406,10 @@
 </div>
 
 <style>
-	/* Squared paper under the map, seen while it loads or when it can't be drawn. */
+	/* Squared paper under the map, seen while it loads or when it can't be drawn. A long press is the map's
+	   own, as in MapLibre's style sheet, which is not loaded: iOS opens no menu over it. */
 	.canvas {
+		-webkit-touch-callout: none;
 		--grid-line: color-mix(in oklch, var(--border) 50%, transparent);
 		position: absolute;
 		inset: 0;

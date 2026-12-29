@@ -29,9 +29,13 @@
 		building: Building;
 		catalog: Query<RoomsCatalog>;
 		data: BuildingData;
+		/** The room open beside it, on wide screens. */
+		open?: string;
+		/** In the first panel, or the only one. */
+		first?: boolean;
 	}
 
-	let { building, catalog, data }: Props = $props();
+	let { building, catalog, data, open, first = true }: Props = $props();
 
 	const view = getMapView();
 	let freeOnly = $state(false);
@@ -64,12 +68,18 @@
 
 {#snippet freeNow()}<span class="free">{m.map_free_now_count({ count: free })}</span>{/snippet}
 
-<Level key={buildingPlaceId(building.code)}>
+<Level
+	key={buildingPlaceId(building.code)}
+	transition={open === undefined}
+	beside={open !== undefined}
+	{first}
+>
 	{#snippet head()}
 		<LevelHeader
 			title={buildingName(building)}
 			subtitle={`${building.address}, ${building.city}`}
 			back={{ href: mapHref(view.filter), label: m.map_back_to_buildings() }}
+			level={open === undefined ? 1 : 2}
 		>
 			{#snippet leading()}<AliasBadge {building} size="lg" />{/snippet}
 			{#snippet actions()}
@@ -148,7 +158,7 @@
 			{@const label = unknownFloors ? m.map_floor_all() : floorLabel(group.floor)}
 			<section class="floor">
 				<GroupHead title={label} meta={m.map_room_count({ count: group.rooms.length })} />
-				<RoomGrid rooms={group.rooms} status={(code) => data.status(code)} {label} />
+				<RoomGrid rooms={group.rooms} status={(code) => data.status(code)} {label} {open} />
 			</section>
 		{/each}
 	{/if}

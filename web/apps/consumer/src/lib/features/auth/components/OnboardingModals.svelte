@@ -64,6 +64,11 @@
 		flow.esse3Failure !== null && flow.esse3Failure !== 'bad_credentials' ? flow.esse3Failure : null
 	);
 
+	/** Linked: said for a moment, then the window goes and its row says it. */
+	function closeLinked() {
+		setTimeout(() => (flow.affluencesModalOpen = false), 900);
+	}
+
 	// Poll Affluences every 4s while modal is open and awaiting link click.
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	$effect(() => {
@@ -76,12 +81,7 @@
 			pollTimer = setInterval(() => {
 				if (document.visibilityState === 'visible' && navigator.onLine) {
 					void flow.verifyAffluencesLink(true).then((ok) => {
-						if (ok && flow.step === 'affluences') {
-							setTimeout(() => {
-								flow.affluencesModalOpen = false;
-								if (flow.step === 'affluences') flow.next();
-							}, 900);
-						}
+						if (ok) closeLinked();
 					});
 				}
 			}, 4_000);
@@ -115,12 +115,7 @@
 			flow.affluencesUuid
 		) {
 			void flow.verifyAffluencesLink(true).then((ok) => {
-				if (ok && flow.step === 'affluences') {
-					setTimeout(() => {
-						flow.affluencesModalOpen = false;
-						if (flow.step === 'affluences') flow.next();
-					}, 900);
-				}
+				if (ok) closeLinked();
 			});
 		}
 	}
@@ -449,13 +444,7 @@
 
 	{#snippet footer()}
 		{#if flow.affluencesStatus === 'connected'}
-			<Button
-				variant="solid"
-				onclick={() => {
-					flow.affluencesModalOpen = false;
-					if (flow.step === 'affluences') flow.next();
-				}}
-			>
+			<Button variant="solid" onclick={() => (flow.affluencesModalOpen = false)}>
 				{m.onboarding_continue()}
 			</Button>
 		{:else if flow.affluencesNoBookingsEmail}
@@ -468,7 +457,7 @@
 			>
 				{m.onboarding_affluences_use_another_email()}
 			</Button>
-			<Button variant="solid" onclick={() => flow.skipAffluences()}>
+			<Button variant="solid" onclick={() => (flow.affluencesModalOpen = false)}>
 				{m.onboarding_continue()}
 			</Button>
 		{:else if flow.affluencesEditingEmail}
@@ -495,12 +484,7 @@
 				icon={IconEnvelopeSimple}
 				onclick={async () => {
 					const ok = await flow.verifyAffluencesLink(false);
-					if (ok && flow.step === 'affluences') {
-						setTimeout(() => {
-							flow.affluencesModalOpen = false;
-							if (flow.step === 'affluences') flow.next();
-						}, 900);
-					}
+					if (ok) closeLinked();
 				}}
 			>
 				{m.onboarding_affluences_verify_cta()}

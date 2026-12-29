@@ -50,8 +50,14 @@
 	.pieces {
 		/* As wide as " · " in the text: what fitted a line still does. */
 		--dot: 0.5em;
-		display: block;
+		/*
+		 * One box in its line: Safari counts each fact as a line of its own where a row has a limit of
+		 * lines, and cut the facts after it. The other browsers never counted them.
+		 */
+		display: inline-block;
+		inline-size: 100%;
 		min-inline-size: 0;
+		vertical-align: top;
 		clip-path: inset(-1em -100vw -1em 0);
 	}
 

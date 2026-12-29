@@ -154,7 +154,7 @@
 					label: m.calendars_delete(),
 					icon: IconTrash,
 					tone: 'danger',
-					onselect: () => manager.askDelete(node.calendar)
+					onselect: () => manager.remove(node.calendar)
 				}
 			);
 		}

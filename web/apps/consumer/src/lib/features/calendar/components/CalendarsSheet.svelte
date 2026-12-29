@@ -12,14 +12,14 @@
 	import { entrySwatch } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import CalendarLinkForm from './CalendarLinkForm.svelte';
 	import CalendarList from './CalendarList.svelte';
 	import ColorPicker from './ColorPicker.svelte';
-	import ExportDialog from './ExportDialog.svelte';
+	import ExportFoot from './ExportFoot.svelte';
+	import ExportPane from './ExportPane.svelte';
 	import FollowProgramme from './FollowProgramme.svelte';
 	import ShareDialog from './ShareDialog.svelte';
 
@@ -35,17 +35,10 @@
 
 	const formId = $props.id();
 
-	/* Importing takes a pasted link or a scan of its QR code. */
-	let importing = $state(false);
-
-	function showImport() {
-		manager.leaveSheet();
-		importing = true;
-	}
+	const busy = $derived(manager.page === 'export' && manager.exports?.preparing === true);
 
 	function openLink(fragment: string) {
-		importing = false;
-		/* Done with the sheet too: the calendar opens on the page. */
+		/* Done with the sheet: the calendar opens on the page. */
 		manager.open = false;
 		if (onimport) {
 			onimport(fragment);
@@ -79,37 +72,56 @@
 	const colorEntry = $derived(manager.colorEntry);
 </script>
 
-<Overlay bind:open={manager.open} title={m.calendars_title()} onlyWhileShown>
-	{#snippet actions()}
-		<IconButton icon={IconTrayArrowDown} label={m.calendars_import()} onclick={showImport} />
-		<IconButton
-			icon={IconTrayArrowUp}
-			label={m.calendars_export()}
-			onclick={() => manager.showExport()}
-		/>
-	{/snippet}
-	<CalendarList {manager} variant="sheet" {onmanagecourses} />
+{#snippet listActions()}
+	<IconButton icon={IconTrayArrowDown} label={m.calendars_import()} onclick={manager.showImport} />
+	<IconButton
+		icon={IconTrayArrowUp}
+		label={m.calendars_export()}
+		onclick={() => manager.showExport()}
+	/>
+{/snippet}
+
+<!-- One window: importing and exporting are pages of it, with the way back to the list. -->
+<Overlay
+	bind:open={manager.open}
+	page={manager.page}
+	title={manager.page === 'import'
+		? m.calendars_import_title()
+		: manager.page === 'export'
+			? m.calendars_export_title()
+			: m.calendars_title()}
+	actions={manager.page === 'list' ? listActions : undefined}
+	onback={manager.page === 'list' || busy ? undefined : manager.showList}
+	dismissible={!busy}
+	onlyWhileShown
+>
+	{#if manager.page === 'import'}
+		<div class="form">
+			<p class="note">{m.calendars_import_body()}</p>
+			<CalendarLinkForm id="{formId}-import" onopen={openLink} />
+		</div>
+	{:else if manager.page === 'export'}
+		<ExportPane {manager} />
+	{:else}
+		<CalendarList {manager} variant="sheet" {onmanagecourses} />
+	{/if}
 	{#snippet footer()}
-		<Button variant="tonal" icon={IconGraduationCap} onclick={manager.followProgramme}>
-			{m.calendars_follow_programme()}
-		</Button>
+		{#if manager.page === 'import'}
+			<Button variant="ghost" onclick={manager.pageDone}>{m.ui_cancel()}</Button>
+			<Button variant="solid" type="submit" form="{formId}-import">
+				{m.calendars_import_open()}
+			</Button>
+		{:else if manager.page === 'export'}
+			<ExportFoot {manager} />
+		{:else}
+			<Button variant="tonal" icon={IconGraduationCap} onclick={manager.followProgramme}>
+				{m.calendars_follow_programme()}
+			</Button>
+		{/if}
 	{/snippet}
 </Overlay>
 
 <FollowProgramme {manager} />
-
-<Overlay bind:open={importing} title={m.calendars_import_title()} size="sm">
-	<div class="form">
-		<p class="note">{m.calendars_import_body()}</p>
-		<CalendarLinkForm id="{formId}-import" onopen={openLink} />
-	</div>
-	{#snippet footer()}
-		<Button variant="ghost" onclick={() => (importing = false)}>{m.ui_cancel()}</Button>
-		<Button variant="solid" type="submit" form="{formId}-import">
-			{m.calendars_import_open()}
-		</Button>
-	{/snippet}
-</Overlay>
 
 <Overlay
 	bind:open={manager.renaming}
@@ -155,16 +167,6 @@
 </Overlay>
 
 <ShareDialog {manager} />
-<ExportDialog {manager} />
-
-<ConfirmDialog
-	bind:open={manager.deleting}
-	title={m.calendars_delete_title({ name: pending?.name ?? '' })}
-	message={m.calendars_delete_body()}
-	confirmLabel={m.calendars_delete_confirm()}
-	tone="danger"
-	onconfirm={manager.confirmDelete}
-/>
 
 <style>
 	.form {

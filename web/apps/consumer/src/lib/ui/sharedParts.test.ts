@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 function holds(query: string, size: { width: number; height: number }): boolean {
 	if (!/width|height/.test(query)) return false;
 	return query.split(' and ').every((part) => {
+		if (part === 'screen') return true;
 		const range = /^\((?:(\d+)px (<=?) )?(width|height) ([<>]=?) (\d+)px\)$/.exec(part.trim());
 		if (!range) throw new Error(`This test does not know the query ${part}`);
 		const [, least, from, side, sign, limit] = range;

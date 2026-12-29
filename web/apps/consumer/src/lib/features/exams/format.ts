@@ -22,7 +22,7 @@ import {
 	type ExamLocation
 } from './model.ts';
 
-/** "Written", or "Written · partial exam". */
+/** "Written", or "Written, partial". */
 export function kindLabel(kind: ExamKind, type: CallType = 'final'): string {
 	const label = {
 		written: m.exams_kind_written,

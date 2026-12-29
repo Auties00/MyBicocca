@@ -16,9 +16,13 @@
 		children: Snippet;
 		/** Names the level for page transitions; one level on screen at a time takes it. */
 		transition?: boolean;
+		/** The panel beside it shows what was opened from it: it stays where the user had scrolled it. */
+		beside?: boolean;
+		/** In the first panel, or the only one: why no map shows is said here. */
+		first?: boolean;
 	}
 
-	let { key, head, children, transition = true }: Props = $props();
+	let { key, head, children, transition = true, beside = false, first = true }: Props = $props();
 
 	const view = getMapView();
 	/* Only the level in the phone sheet measures its head, for the sheet's lowered height. */
@@ -32,7 +36,7 @@
 	const keepScroll: Attachment<HTMLElement> = (node) => {
 		// In a low window the level scrolls instead of its body (MapSheet): one of the two is at 0.
 		const both = [node, node.querySelector('[data-level-body]')!];
-		const restored = view.scrollToRestore(key);
+		const restored = view.scrollToRestore(key, beside);
 		if (restored !== undefined) for (const one of both) one.scrollTop = restored;
 		let top = restored ?? 0;
 		const track = () => (top = Math.max(...both.map((one) => one.scrollTop)));
@@ -63,9 +67,9 @@
 		data-tab-scroll="map-{key}"
 	>
 		<div class="content">
-			{#if view.notice && (view.notice.levels === 'all' || key === 'directory')}
+			{#if view.notice && first}
 				<!-- Shown only: MapView says it to a screen reader, once and not at every level. -->
-				<div class="notice"><Banner tone="warning" message={view.notice.text} /></div>
+				<div class="notice"><Banner tone="warning" message={view.notice} /></div>
 			{/if}
 			{@render children()}
 		</div>

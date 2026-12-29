@@ -88,22 +88,23 @@ export class CalendarsManager {
 		this.tree.entries.some((entry) => !entry.visible && entry.shownByDefault)
 	);
 
-	/** Whether the Calendari sheet is open. */
+	/** Whether the Calendari sheet is open, and which of its pages it shows. */
 	open = $state(false);
+	page = $state<'list' | 'import' | 'export'>('list');
+	/** The page was opened from the list in the sheet, which it goes back to when it is done. */
+	#fromList = false;
 	/** Whether the follow-programme flow is open. */
 	creating = $state(false);
-	/** An external calendar being renamed or waiting for its deletion to be confirmed. */
+	/** An external calendar being renamed. */
 	pending = $state.raw<ExternalCalendar | null>(null);
 	renaming = $state(false);
-	deleting = $state(false);
 	/** The share dialog and what it shares. */
 	sharing = $state(false);
 	share = $state.raw<ShareSource | null>(null);
 	/** The colour dialog and the feed it colours. */
 	coloring = $state(false);
 	colorEntry = $state.raw<CalendarEntry | null>(null);
-	/** The export dialog and its choices. */
-	exporting = $state(false);
+	/** The export page's choices. */
 	exports = $state.raw<CalendarExport | null>(null);
 
 	constructor() {
@@ -119,7 +120,22 @@ export class CalendarsManager {
 	}
 
 	showList = (): void => {
+		this.page = 'list';
 		this.open = true;
+	};
+
+	#showPage(page: 'import' | 'export'): void {
+		this.#fromList = this.open;
+		this.page = page;
+		this.open = true;
+	}
+
+	showImport = (): void => this.#showPage('import');
+
+	/** What the page was for is done: back to the list it came from, or to the calendar. */
+	pageDone = (): void => {
+		if (this.#fromList) this.page = 'list';
+		else this.open = false;
 	};
 
 	/** Opens the follow-programme flow in place of the Calendari sheet, so two sheets never stack. */
@@ -183,22 +199,20 @@ export class CalendarsManager {
 		void this.#write((store) => store.reorderCalendars(ids));
 	};
 
-	askDelete = (calendar: ExternalCalendar): void => {
-		this.pending = calendar;
-		this.deleting = true;
-	};
-
 	askRename = (calendar: ExternalCalendar): void => {
 		this.pending = calendar;
 		this.renaming = true;
 	};
 
-	/** Deletes the external calendar the user confirmed. Throws when it fails. */
-	confirmDelete = async (): Promise<void> => {
-		const pending = this.pending;
-		if (!pending || !this.store) return;
-		await this.store.deleteCalendar(pending.id);
-		toast.success(m.calendars_calendar_deleted());
+	/** Deletes an external calendar at once: nothing has left this browser, so a tap brings it back. */
+	remove = (calendar: ExternalCalendar): void => {
+		void this.#write(async (store) => {
+			const views = await store.deleteCalendar(calendar.id);
+			toast.show({
+				message: m.calendars_calendar_deleted({ name: calendar.name }),
+				undo: () => void this.#write(() => store.restoreCalendar(calendar.id, views))
+			});
+		});
 	};
 
 	rename = async (name: string): Promise<boolean> => {
@@ -229,9 +243,8 @@ export class CalendarsManager {
 	};
 
 	showExport = (preset: ExportPreset = {}): void => {
-		this.leaveSheet();
 		this.exports = new CalendarExport(this, preset);
-		this.exporting = true;
+		this.#showPage('export');
 	};
 
 	async #write(change: (store: ExternalCalendarsStore) => Promise<unknown>): Promise<void> {

@@ -82,22 +82,15 @@ const toEsse3Signed: readonly Step[] = [
 	press(DIALOG + ' button[type=submit]'),
 	...toElearning
 ];
-/** After E-Learning: its courses, then friends' calendars left for later, up to the canteen. */
-const toMensa = [
+/** After E-Learning: its courses, then friends' calendars left for later, up to the three services in one step. */
+const toServices = [
 	title('E-Learning ·'),
 	next('Continua'),
 	title('Calendari dagli amici'),
 	next('Magari dopo'),
-	title('La mensa senza fila')
+	title('Servizi aggiuntivi')
 ];
-const toCoffeecapp = [
-	...toMensa,
-	next('Magari dopo'),
-	title('Biblioteche sempre sotto mano'),
-	next('Magari dopo'),
-	title('Ricarica ai distributori')
-];
-const toProtection = [...toCoffeecapp, next('Magari dopo'), title('Bloccare MyBicocca?')];
+const toProtection = [...toServices, next('Continua'), title('Bloccare MyBicocca?')];
 /**
  * Where the onboarding's layers start: the demo's tour on its palette step, the latest an address can
  * name (the app's stepUrl.svelte.ts resumes only the language and theme steps; the ones after Esse3
@@ -391,13 +384,13 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'onboarding-mensa',
 		uses: ['auth/components/OnboardingModals'],
 		route: TOUR,
-		open: [...tourAfterElearning, ...toMensa, next('Accedi con Fresh & Natural')]
+		open: [...tourAfterElearning, ...toServices, press('main .step-list button', 'Mensa')]
 	},
 	{
 		name: 'onboarding-coffeecapp',
 		uses: ['auth/components/OnboardingModals'],
 		route: TOUR,
-		open: [...tourAfterElearning, ...toCoffeecapp, next('Accedi con CoffeecApp')]
+		open: [...tourAfterElearning, ...toServices, press('main .step-list button', 'CoffeecApp')]
 	},
 	{
 		name: 'onboarding-pin',
@@ -428,7 +421,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'calendar-export',
-		uses: ['calendar/components/ExportDialog'],
+		uses: ['calendar/components/CalendarsSheet', 'calendar/components/ExportPane', 'calendar/components/ExportFoot'],
 		route: 'calendar?view=week',
 		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')],
 		shows: see(DIALOG + ' h2', 'Esporta calendari')
@@ -624,7 +617,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			fill('input[name=j_password]', PASSWORD),
 			press('button', 'Accedi'),
 			// Back in the onboarding (the tab closed, or the page came back), E-Learning signed in: its
-			// courses' step shows only once it is (toMensa's first title).
+			// courses' step shows only once it is (toServices' first title).
 			tab('page'),
 			...toProtection,
 			next('Non ora'),

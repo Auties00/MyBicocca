@@ -12,11 +12,19 @@
 		rooms: readonly MapRoom[];
 		status: (code: string) => RoomStatus | undefined;
 		label: string;
+		/** The room open beside the grid. */
+		open?: string;
 	}
 
-	let { rooms, status, label }: Props = $props();
+	let { rooms, status, label, open }: Props = $props();
 
 	const view = getMapView();
+
+	/* The open room's tile comes into sight, also as J and K go through them. */
+	const inSight = (tile: HTMLElement) => {
+		// Folded away, the panel lies outside the map, which would scroll there.
+		if (!tile.closest('[inert]')) tile.scrollIntoView({ block: 'nearest' });
+	};
 </script>
 
 <ul class="grid" aria-label={label}>
@@ -24,7 +32,9 @@
 		{@const now = status(room.code)}
 		<li class="cell">
 			<a
-				class="inner"
+				class={['inner', { open: open === room.code }]}
+				aria-current={open === room.code ? 'page' : undefined}
+				{@attach open === room.code && inSight}
 				href={roomHref(room.building, room.code, view.filter)}
 				data-place={roomPlaceId(room)}
 			>
@@ -192,6 +202,17 @@
 	.inner:active {
 		background: var(--state-press);
 		transition-duration: 0s;
+	}
+
+	.open,
+	.open:hover {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.open .seats,
+	.open .status :global(*) {
+		color: inherit;
 	}
 
 	.status {

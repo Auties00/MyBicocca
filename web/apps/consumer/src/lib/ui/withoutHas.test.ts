@@ -1,40 +1,17 @@
 import { globSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseHTML } from 'linkedom';
-import { compile, parse } from 'svelte/compiler';
+import { compile } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 const sourceOf = (component: string) =>
 	readFileSync(fileURLToPath(new URL(`../${component}`, import.meta.url)), 'utf8');
-
-/** The classes of the elements that directly hold one with `{@attach attachment(...)}`. */
-function holders(component: string, attachment: string): string[] {
-	const found: string[] = [];
-	const source = sourceOf(component);
-	const visit = (node: unknown, holder: string): void => {
-		if (Array.isArray(node)) return node.forEach((item) => visit(item, holder));
-		if (!node || typeof node !== 'object') return;
-		const { type, start, end } = node as { type?: string; start: number; end: number };
-		if (type === 'AttachTag' && source.slice(start, end).includes(`${attachment}(`)) {
-			found.push(holder);
-		}
-		const own = type === 'RegularElement' ? node : undefined;
-		const { attributes, fragment, ...rest } = node as Record<string, unknown>;
-		visit(attributes, holder);
-		const inside = own ? (/class="([^"]+)"/.exec(source.slice(start, end))?.[1] ?? '') : holder;
-		visit(fragment, inside);
-		visit(Object.values(rest), holder);
-	};
-	visit(parse(source, { modern: true }).fragment, '');
-	return found;
-}
 
 /**
  * The rules of a component that Chrome before 105 and Firefox before 121 keep: those browsers know no
  * :has() and drop every rule that names it. Svelte's own scoping classes are left out.
  */
 function keptRules(component: string): { selector: string; body: string }[] {
-	const source = readFileSync(fileURLToPath(new URL(`../${component}`, import.meta.url)), 'utf8');
+	const source = sourceOf(component);
 	const css =
 		compile(source, { filename: component, generate: 'client', dev: false }).css?.code ?? '';
 	return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]

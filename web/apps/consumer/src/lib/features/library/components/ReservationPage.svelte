@@ -346,6 +346,7 @@
 						<!-- While one can check in, that stays at hand above the tab bar, as Android pins it. -->
 						<ActionBar
 							label={m.library_check_in()}
+							alone={!hint}
 							notice={hint ? above : undefined}
 							actions={checkIn}
 						/>

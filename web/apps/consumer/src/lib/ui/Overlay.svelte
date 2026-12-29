@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import IconX from '~icons/ph/x';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
@@ -29,6 +29,8 @@
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
+		/** Which of its pages a window with several shows: a new one starts at its top, the focus on its title. */
+		page?: string;
 		dismissible?: boolean;
 		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
 		onbeforeclose?: () => boolean;
@@ -54,6 +56,7 @@
 		wide = 'dialog',
 		size = 'md',
 		onback,
+		page,
 		dismissible = true,
 		onbeforeclose,
 		onlyWhileShown = false,
@@ -95,6 +98,17 @@
 		return () => {
 			reopened = true;
 		};
+	});
+
+	let shownPage = untrack(() => page);
+	$effect(() => {
+		if (page === shownPage) return;
+		shownPage = page;
+		if (!open) return;
+		void tick().then(() => {
+			sheet?.querySelector<HTMLElement>(':scope > .body')?.scrollTo(0, 0);
+			sheet?.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true });
+		});
 	});
 
 	function dismiss() {
@@ -277,7 +291,8 @@
 			<IconButton icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />
 		{/if}
 		<div class="heading">
-			<h2 id="{id}-title" class="title">{title}</h2>
+			<!-- Never a stop of the Tab key: a new page of the window puts the focus here. -->
+			<h2 id="{id}-title" class="title" tabindex="-1">{title}</h2>
 			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
@@ -397,10 +412,20 @@
 		padding-block: 6px;
 	}
 
+	/* Between two buttons a word has room for longer: Close stays beside it. */
+	.has-back .heading {
+		flex-basis: min(5.5rem, 100%);
+	}
+
 	.title {
 		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
+	}
+
+	/* Focused by the script alone, so that a new page is read from its title. */
+	.title:focus {
+		outline: none;
 	}
 
 	.subtitle {

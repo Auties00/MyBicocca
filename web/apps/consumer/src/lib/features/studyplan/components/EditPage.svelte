@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
@@ -193,7 +194,7 @@
 
 	beforeNavigate((navigation) => {
 		const current = editor;
-		if (leaving || submitted || !current) return;
+		if (leaving || submitted || !current || backClosesWindow(navigation)) return;
 		const to = navigation.to?.url;
 		if (navigation.type !== 'leave' && to?.pathname === page.url.pathname) return;
 		if (sending) {
