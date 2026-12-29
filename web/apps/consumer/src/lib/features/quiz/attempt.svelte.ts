@@ -39,6 +39,14 @@ const ASK_AGAIN_MS = 15_000;
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'offline';
 
 /**
+ * What the attempt says of its saving. It follows the connection: `saveState` is `offline` only once a
+ * save has failed for it. Offline comes before a failed save too, which can't be tried again until the
+ * connection is back; then the state itself shows once more.
+ */
+export const shownSaveState = (state: SaveState, online: boolean): SaveState =>
+	online ? state : 'offline';
+
+/**
  * `overdue`: time ran out on a quiz with a grace period, and Moodle waits for the submission
  * instead of closing the attempt. `running`: by Moodle's clock there is time left, and the attempt
  * goes on with the answers saved.
