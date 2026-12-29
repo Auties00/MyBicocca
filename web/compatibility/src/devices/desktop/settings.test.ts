@@ -8,7 +8,8 @@ import { BrowserSettings, forcedColorsNotApplied, setViewport } from './settings
  * A window of a browser as settings.ts drives it: every command it gets, in order. `bars` are the
  * browser's real ones, which a test may grow after the start (an infobar); the page reads the window
  * less them, or the emulated size. `tallest`: a window manager that keeps the window no taller.
- * `late`: the page heights the first readings give before the page has its window's.
+ * `late`: the page heights the first readings give before the page has its window's. `slide`: the bars'
+ * height at each reading, while one slides in. `topIn`: their height in a window that high.
  */
 function fakeWindow(
 	engine: 'chromium' | 'firefox',
@@ -16,12 +17,16 @@ function fakeWindow(
 		headless = false,
 		tallest = Infinity,
 		barAfter,
-		late = []
+		late = [],
+		slide = [],
+		topIn
 	}: {
 		headless?: boolean;
 		tallest?: number;
 		barAfter?: { reads: number; top: number };
 		late?: number[];
+		slide?: number[];
+		topIn?: (height: number) => number;
 	} = {}
 ) {
 	const commands: string[] = [];
@@ -41,6 +46,7 @@ function fakeWindow(
 		executeScript: async () => {
 			reads++;
 			if (barAfter && reads > barAfter.reads) bars.top = barAfter.top;
+			bars.top = slide.shift() ?? topIn?.(rect.height) ?? bars.top;
 			return metrics();
 		}
 	};
@@ -227,6 +233,40 @@ describe('a bar the browser puts up after the start', () => {
 			'Emulation.setDeviceMetricsOverride 1280×0',
 			'Emulation.setDeviceMetricsOverride 1280×800'
 		]);
+	});
+
+	// CI run 52150353281, "minimum font size 20px": a window for bars of 71, then 796 of 800 pixels shown.
+	it('is waited for while it slides in by a few pixels a reading', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1920, height: 1200 };
+		const { window, commands, bars } = fakeWindow('chromium', { slide: [67, 71, 75, 81, 88, 92, 93] });
+		bars.left = 31;
+		window.viewportOffset = { left: 31, top: 67 };
+		await settings.resize(window, { width: 1280, height: 800 });
+		assert.deepEqual(window.viewportOffset, { left: 31, top: 93 });
+		assert.deepEqual(commands, [
+			'window 0,0 1342×898',
+			'Emulation.setDeviceMetricsOverride 1280×0',
+			// Sized once, for the whole bar: 924 less 93 and 31 is 800.
+			'window 0,0 1342×924',
+			'Emulation.setDeviceMetricsOverride 1280×0',
+			'Emulation.setDeviceMetricsOverride 1280×800'
+		]);
+	});
+
+	it('is made room for once more where the bars take other pixels in the new size', async () => {
+		const settings = new BrowserSettings('chromium', undefined, undefined, 1);
+		settings.room = { x: 0, y: 0, width: 1680, height: 1002 };
+		let strip = false;
+		const { window, commands } = fakeWindow('chromium', { topIn: (height) => (!strip ? 80 : height < 950 ? 113 : 115) });
+		await settings.resize(window, { width: 390, height: 844 });
+		strip = true;
+		await settings.resize(window, { width: 390, height: 844, devicePixelRatio: 3 });
+		assert.deepEqual(window.viewportOffset, { left: 12, top: 115 });
+		assert.deepEqual(
+			commands.filter((c) => c.startsWith('window')),
+			['window 0,0 1280×936', 'window 0,0 1280×969', 'window 0,0 1280×971']
+		);
 	});
 
 	it('is an error naming the readings where they never hold still', async () => {
