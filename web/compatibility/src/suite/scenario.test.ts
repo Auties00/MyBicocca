@@ -17,6 +17,7 @@ const FIXTURE = fileURLToPath(new URL('./fixtures/scenarios.ts', import.meta.url
 interface Result {
 	name: string;
 	status: 'pass' | 'fail' | 'skip';
+	todo?: string | boolean;
 	reason?: string;
 	error?: string;
 }
@@ -33,12 +34,12 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 		for await (const event of run({ files: [FIXTURE], isolation: 'process', concurrency: false })) {
 			if (event.type === 'test:diagnostic') notes.push((event.data as { message: string }).message);
 			if (event.type !== 'test:pass' && event.type !== 'test:fail') continue;
-			const data = event.data as { name: string; skip?: string | boolean; details: { error?: { cause?: unknown; message?: string } } };
+			const data = event.data as { name: string; skip?: string | boolean; todo?: string | boolean; details: { error?: { cause?: unknown; message?: string } } };
 			if (event.type === 'test:pass')
 				results.push({ name: data.name, status: data.skip === undefined ? 'pass' : 'skip', reason: typeof data.skip === 'string' ? data.skip : undefined });
 			else {
 				const cause = data.details.error?.cause;
-				results.push({ name: data.name, status: 'fail', error: cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? data.details.error?.message) });
+				results.push({ name: data.name, status: 'fail', todo: data.todo, error: cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? data.details.error?.message) });
 			}
 		}
 	} finally {
@@ -311,4 +312,17 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 		assert.equal(begun(lines, name).length, 1, `${which}: begun once`);
 		assert.ok(!notes.some((n) => n.startsWith('ran again')), `${which}: no rerun noted`);
 	}
+});
+
+test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
+	const { by, notes } = await runCase('known');
+	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
+	assert.match(String(by('known fails')?.todo), /^Known red until 2027-01-12: a reason /);
+	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);
+	assert.deepEqual([by('in no entry')?.status, by('in no entry')?.todo], ['fail', undefined]);
+	assert.equal(by('known passes')?.status, 'pass');
+	// What the page threw meanwhile keeps it red: a known red hides no fault of the app's.
+	assert.deepEqual([by('known, and the page threw')?.status, by('known, and the page threw')?.todo], ['fail', undefined]);
+	assert.match(by('known, and the page threw')!.error!, /^the marks are not drawn: 1 of 3 \| Exceptions: TypeError: the app threw meanwhile$/);
+	assert.equal(notes.filter((n) => /^Known red passed: .*remove the entry$/.test(n)).length, 1);
 });

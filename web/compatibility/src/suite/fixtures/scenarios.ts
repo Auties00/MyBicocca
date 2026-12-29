@@ -5,7 +5,9 @@ import { appendFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Known } from '../../config/known.ts';
 import { targets } from '../../config/matrix.ts';
+import { whole } from '../../config/parts.ts';
 import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
 import { noAnswer } from '../../devices/ios/touchBound.ts';
 import { lease } from '../../devices/desktop/lease.ts';
@@ -111,12 +113,27 @@ const site = {
 	close: async () => {}
 } as unknown as Site;
 
+/** Four known reds of the fixture's own target. */
+const known: Known[] = ['known fails', 'known fails otherwise', 'known passes', 'known, and the page threw'].map((scenario) => ({
+	target: whole(targets.find((t) => t.kind === 'desktop' && !t.part)!),
+	scenario,
+	says: '^the marks are not drawn',
+	reason: 'a reason',
+	run: '52456123524',
+	added: '2026-12-29',
+	until: '2027-01-12'
+}));
+
 const results = mkdtempSync(join(tmpdir(), 'suite-fixture-'));
 let launches = 0;
 log(`results ${results}`);
 const context: Context = {
 	// A target of the kind the case asks for, in one part: every scenario is the job's.
-	target: targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!,
+	target: {
+		...targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!,
+		...(which === 'known' ? { small: '2026-12-30' } : {})
+	},
+	...(which === 'known' ? { known } : {}),
 	site,
 	results,
 	restartsLeft: Number(process.env.MYBICOCCA_FIXTURE_RESTARTS ?? 3),
@@ -459,3 +476,22 @@ if (which === 'still-words')
 		attempt('says it stood still');
 		throw Error('ran again: the simulator stood still for 80 s (the page wrote this)');
 	});
+
+// Known reds: failing as known, failing otherwise, passing, failing as known while the page threw, and the same words
+// in a scenario no entry names.
+if (which === 'known') {
+	scenario('known fails', async () => {
+		throw Error('the marks are not drawn: 1 of 3');
+	});
+	scenario('known fails otherwise', async () => {
+		throw Error('another failure');
+	});
+	scenario('known passes', async () => {});
+	scenario('known, and the page threw', async () => {
+		errors.push('TypeError: the app threw meanwhile');
+		throw Error('the marks are not drawn: 1 of 3');
+	});
+	scenario('in no entry', async () => {
+		throw Error('the marks are not drawn: 1 of 3');
+	});
+}

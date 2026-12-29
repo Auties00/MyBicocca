@@ -21,8 +21,19 @@ const IOS_MINUTES: Readonly<Record<string, number>> = { '15': 210, '17': 300, '1
 /** The in-app views run fewer scenarios than Safari: their share of its minutes. */
 const IN_APP: Readonly<Record<string, number>> = { sfsafariviewcontroller: 0.55, wkwebview: 0.75 };
 
+/**
+ * The share of its minutes a target takes with only its chosen scenarios (`only`, the small set's phones and
+ * tablets): 26 to 47 % on the targets of wave 52150353281.
+ */
+export const CHOSEN_SHARE = 0.35;
+
 /** Minutes a job is expected to take before it has been measured. */
 export function estimate(target: Target): number {
+	return target.only ? all(target) * CHOSEN_SHARE : all(target);
+}
+
+/** Minutes of a job with all its scenarios. */
+function all(target: Target): number {
 	switch (target.kind) {
 		case 'ios':
 			// Below app.html's gate only the notice is checked.
@@ -100,7 +111,10 @@ export function share(groups: readonly { minutes: number; jobs: number }[], slot
 	return given;
 }
 
-/** One matrix per group, each with its slots: the macOS groups share macOS's 5, the others the rest. */
+/**
+ * One matrix per group with targets in the list, each with its slots: the macOS groups share macOS's 5, the
+ * others the rest. A group the list has nothing of (the small set's) gets none: GitHub refuses an empty matrix.
+ */
 export function plan(list: readonly Target[] = targets, durations = readDurations()): Plan[] {
 	const plans = GROUPS.map((group) => ({
 		group,
@@ -109,7 +123,7 @@ export function plan(list: readonly Target[] = targets, durations = readDuration
 			durations
 		),
 		maxParallel: 0
-	}));
+	})).filter((p) => p.targets.length > 0);
 	const mac = plans.filter((p) => MAC_GROUPS.includes(p.group));
 	const rest = plans.filter((p) => !MAC_GROUPS.includes(p.group));
 	for (const [own, slots] of [

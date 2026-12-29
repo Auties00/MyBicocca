@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { imageChromeBelow } from '../config/android.ts';
 import { targets } from '../config/matrix.ts';
 import { whole, wholes } from '../config/parts.ts';
+import { smallSet } from '../config/selection.ts';
 import { emptyLast } from './areas/states.ts';
 
 /** They ask about the job's own machine (`eachPart`), as the start itself does. */
@@ -86,6 +87,61 @@ describe('targets run in parts', () => {
 			assert.deepEqual(parts.map((p) => p.part), parts.map((_, i) => ({ index: i + 1, of: parts.length })), t.id);
 			const settings = ({ id: _, part: __, ...rest }: (typeof parts)[number]) => rest;
 			for (const p of parts) assert.deepEqual(settings(p), settings(t), t.id);
+		}
+	});
+});
+
+describe('the small set’s choice of scenarios (config/selection.ts)', () => {
+	/** By id: every job of the small set, and every target of it whole, as listed.ts lists them. */
+	let small: Record<string, string[]>;
+	let full: Record<string, string[]>;
+	before(() => {
+		const run = (set?: string) => {
+			const env: NodeJS.ProcessEnv = { ...process.env, ...(set ? { MYBICOCCA_LISTED_SET: set } : {}) };
+			delete env.MYBICOCCA_ONLY;
+			const { status, stdout, stderr } = spawnSync(process.execPath, [fileURLToPath(new URL('./fixtures/listed.ts', import.meta.url))], { env, encoding: 'utf8', maxBuffer: 2 ** 28 });
+			assert.equal(status, 0, stderr);
+			return JSON.parse(stdout) as Record<string, string[]>;
+		};
+		small = run('small');
+		full = run();
+	});
+	const NOT = 'not chosen: ';
+
+	test('a target with a choice runs its chosen scenarios once, between its parts, and says each other one as not chosen once', () => {
+		const chosen = Object.entries(small).filter(([id, names]) => !/-part\d+$/.test(id) && names.some((n) => n.startsWith(NOT)));
+		assert.ok(chosen.length >= 3, 'the phones and tablets of the small set');
+		for (const [id, names] of chosen) {
+			const all = full[id];
+			assert.ok(all, `${id} in the full matrix`);
+			// Whole, it is the full target's scenarios, each either run or said not chosen, none lost, none twice.
+			assert.deepEqual(names.map((n) => n.replace(NOT, '')).sort(), [...all].sort(), id);
+			assert.ok(names.filter((n) => !n.startsWith(NOT)).length < all.length / 2, `${id}: a choice, not nearly all`);
+			const jobs = Object.keys(small).filter((job) => job.replace(/-part\d+$/, '') === id && job !== id);
+			if (!jobs.length) continue;
+			const run = jobs.flatMap((job) => small[job].filter((n) => !n.startsWith(NOT) && !EACH.includes(n)));
+			assert.deepEqual([...run].sort(), names.filter((n) => !n.startsWith(NOT) && !EACH.includes(n)).sort(), `${id}: the chosen ones dealt out`);
+			// Not chosen: said in the first part alone.
+			for (const job of jobs) assert.equal(small[job].some((n) => n.startsWith(NOT)), job.endsWith('-part1'), job);
+		}
+	});
+
+	test('each kind of scenario a choice names is a scenario of its target: a renamed one is no longer lost unseen', () => {
+		// "reduced motion: flows" became two scenarios (flows-in-two-2), and the small set's choice took neither.
+		for (const [id, chosen] of Object.entries(smallSet('2027-01-01'))) {
+			if (!chosen.only) continue;
+			const names = full[id];
+			assert.ok(names, `${id} in the full matrix`);
+			const kinds = /^\^\((.*)\)$/.exec(chosen.only)?.[1]?.split(/\|(?![^(]*\))/) ?? [];
+			assert.ok(kinds.length > 1, `${id}: its choice as kinds of scenario, ^(a|b|...)`);
+			for (const kind of kinds) assert.ok(names.some((n) => new RegExp(`^(${kind})`).test(n)), `${id}: "${kind}" names no scenario of it`);
+		}
+	});
+
+	test('starting the browser runs on every job, chosen or not, and a desktop of the small set says nothing not chosen', () => {
+		for (const [id, names] of Object.entries(small)) {
+			assert.equal(names[0], EACH[0], id);
+			if (/^(ubuntu|macos|windows|chrome-|firefox-|widths-)/.test(id)) assert.ok(!names.some((n) => n.startsWith(NOT)), id);
 		}
 	});
 });

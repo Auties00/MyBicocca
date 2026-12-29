@@ -5,8 +5,11 @@
 //   here, where the matrix only warns. A target with no job in the run fails, and a whole
 //   group (config/groups.ts) with no job is named: the gate never passes on what it did not see. A
 //   target run in parts (config/parts.ts) needs a job of each that succeeded, and is counted once.
-// - A run of one wave (MYBICOCCA_SELECTION, config/selection.ts) is judged by that wave's targets, and
-//   the summary names every target it did not run.
+// - A run of the small set or of one wave (MYBICOCCA_SELECTION, config/selection.ts) is judged by its own
+//   targets, and the summary names every target it did not run. The small set is the one of the matrix's
+//   day (MYBICOCCA_SMALL_DAY), not the gate's: a device whose two weeks end meanwhile is still judged.
+// - The verdict, for a release of a full set with its failures named (src/publish/released.ts), goes to
+//   the file `verdict` names: the failing targets only when they are the gate's only problem.
 // - On a pull request, every page that looks different from main's must be approved: ticked in the
 //   bot's sticky comment written by the same run (src/publish/approvals.ts). The changed pages come
 //   from `visual.json`, which the report job writes and the gate job downloads; without it, or when it
@@ -22,19 +25,20 @@
 // commits), checked to be at the run's commit (GITHUB_SHA); or any other run whose commit is the head
 // of an open pull request (the newest, when several). Only then is visual.json required; for every
 // other run it is ignored, there or not. A push to the default branch is never looked up. When GitHub
-// cannot tell (after its reads are retried on 5xx and 429), the gate fails.
+// cannot tell (after its reads are retried on 5xx and 429), the gate fails. A run of the full set or of a
+// wave, started by hand, is never a pull request's (`pullRequestsOwn`): the small set takes the pictures.
 //
 // Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
 // event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
 // jobs, `actions: read`, unless a jobs file is given; the bot's comment, `pull-requests: read`).
-import { existsSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import * as core from '@actions/core';
 import { GROUPS, groupOf, jobsByTarget, neverRan } from '../config/groups.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
 import { wholes } from '../config/parts.ts';
 import { expired } from '../config/quarantine.ts';
 import type { Target } from '../config/schema.ts';
-import { leftOut, select, selectionOf } from '../config/selection.ts';
+import { dayOf, leftOut, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
 import { Appearance } from './appearance.ts';
 import { approval } from './approvals.ts';
 import { type Job, forPullRequest, gitHub, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
@@ -93,6 +97,8 @@ export interface GateOptions {
 	env?: NodeJS.ProcessEnv;
 	fetcher?: typeof fetch;
 	today?: string;
+	/** Where the verdict is written (`Verdict` of src/publish/released.ts), for a release with failures named. */
+	verdict?: string;
 }
 
 export async function gate(options: GateOptions = {}) {
@@ -103,7 +109,7 @@ export async function gate(options: GateOptions = {}) {
 	else if (gh && env.GITHUB_RUN_ID) jobs = await runJobs(gh, env.GITHUB_RUN_ID);
 	else throw Error('The run’s jobs were not given, and cannot be asked of GitHub without GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID');
 	const selection = selectionOf(env);
-	const { targets, left } = select(options.targets ?? matrixTargets, selection);
+	const { targets, left, total } = select(options.targets ?? matrixTargets, selection, dayOf(env));
 	const { passed, verdicts, failing, missingGroups } = judge(targets, jobs, options.today);
 	const problems: string[] = [];
 	for (const v of verdicts) {
@@ -113,7 +119,8 @@ export async function gate(options: GateOptions = {}) {
 	}
 	for (const g of missingGroups) problems.push(`The group ${g} has no job in this run`);
 	if (!targets.length) problems.push('The matrix has no targets: nothing to judge');
-	if (!passed && failing.length) problems.push(`${wholes(failing).length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}`);
+	const targetsFailed = !passed && failing.length ? `${wholes(failing).length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}` : undefined;
+	if (targetsFailed) problems.push(targetsFailed);
 
 	// Visual approval, on pull requests.
 	const event = readEvent(env.GITHUB_EVENT_PATH, { lenient: true });
@@ -127,8 +134,8 @@ export async function gate(options: GateOptions = {}) {
 	const resolved = toDefault ? {} : event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
 	const pr = resolved.pr?.number;
 	let visual = 'not a pull request';
-	// The first wave takes the pictures, and its gate reads the ticks.
-	if (selection === 'second') visual = 'compared by the first wave';
+	// The small set takes the pictures, and its gate reads the ticks.
+	if (!pullRequestsOwn(env)) visual = 'compared by the small set';
 	else if (resolved.error) {
 		visual = 'whether this is a pull request’s run could not be told';
 		problems.push(`${resolved.named !== undefined ? `Pull request #${resolved.named} could not be used` : 'The pull request could not be told'}: ${resolved.error}`);
@@ -148,6 +155,10 @@ export async function gate(options: GateOptions = {}) {
 	}
 
 	const ok = problems.length === 0;
+	// The failing targets, only when they are all that is wrong: a release may name them, never anything else.
+	const others = problems.filter((p) => p !== targetsFailed);
+	const named = targetsFailed && !others.length ? wholes(failing) : [];
+	if (options.verdict) writeFileSync(options.verdict, JSON.stringify({ ok, selection, failing: named, problems }, null, '\t') + '\n');
 	/** The targets of which a job ended so. */
 	const some = (...outcomes: Outcome[]) => wholes(verdicts.filter((v) => outcomes.includes(v.outcome))).length;
 	const all = wholes(verdicts).length;
@@ -158,12 +169,12 @@ export async function gate(options: GateOptions = {}) {
 			` · ${some('quarantined')} quarantined` +
 			` · ${some('report-only')} report only · appearance: ${visual}`,
 		'',
-		...(left.length ? [`${leftOut(selection, targets, left)}: ${wholes(left).join(', ')}`, ''] : []),
+		...(left.length ? [`${leftOut(selection, targets, left, total)}: ${wholes(left).join(', ')}`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
-	else core.info(`${left.length ? `${leftOut(selection, targets, left)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
-	return { ok, problems };
+	else core.info(`${left.length ? `${leftOut(selection, targets, left, total)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
+	return { ok, problems, failing: named };
 }
