@@ -37,7 +37,7 @@
 		code: string;
 		catalog: Query<RoomsCatalog>;
 		data: BuildingData;
-		/** In the first panel, or the only one. */
+		/** In the only panel; beside its building, that says the address and the way there. */
 		first?: boolean;
 	}
 
@@ -103,25 +103,26 @@
 	<title>{heading} · {title} · {m.app_name()}</title>
 </svelte:head>
 
+{#snippet directions()}
+	<Button
+		variant="tonal"
+		size="sm"
+		icon={IconMapPin}
+		href={directionsHref(building)}
+		label={m.map_directions_hint({ building: title })}
+	>
+		{m.map_directions()}
+	</Button>
+{/snippet}
+
 <Level key={`room:${building.code}/${code}`} {first}>
 	{#snippet head()}
 		<LevelHeader
 			title={heading}
-			subtitle={`${building.address}, ${building.city}`}
+			actions={first ? directions : undefined}
+			subtitle={first ? `${building.address}, ${building.city}` : undefined}
 			back={{ href: buildingHref(building.code, view.filter), label: title }}
-		>
-			{#snippet actions()}
-				<Button
-					variant="tonal"
-					size="sm"
-					icon={IconMapPin}
-					href={directionsHref(building)}
-					label={m.map_directions_hint({ building: title })}
-				>
-					{m.map_directions()}
-				</Button>
-			{/snippet}
-		</LevelHeader>
+		/>
 	{/snippet}
 
 	{#if catalog.error && !catalog.data}

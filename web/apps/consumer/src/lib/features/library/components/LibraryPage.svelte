@@ -199,7 +199,7 @@
 
 		{#if compact.current}
 			<!-- At hand above the tab bar, as Android pins it. -->
-			<ActionBar>{#snippet actions()}{@render bookButton('lg')}{/snippet}</ActionBar>
+			<ActionBar alone>{#snippet actions()}{@render bookButton('lg')}{/snippet}</ActionBar>
 		{/if}
 	{/if}
 </Page>

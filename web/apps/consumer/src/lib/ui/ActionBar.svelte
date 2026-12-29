@@ -28,13 +28,25 @@
 		 * the page is.
 		 */
 		foot?: boolean;
+		/** One button and nothing else: it floats by itself, with no bar round it. */
+		alone?: boolean;
 		/** What else of a row stays in sight as its control takes the focus. */
 		more?: number;
 		/** Names the bar as a part of the page, where its buttons don't say enough. */
 		label?: string;
 	}
 
-	let { actions, children, start, notice, hint, foot = false, more, label }: Props = $props();
+	let {
+		actions,
+		children,
+		start,
+		notice,
+		hint,
+		foot = false,
+		alone = false,
+		more,
+		label
+	}: Props = $props();
 
 	/** Between the bar and what is under it, as in the style. */
 	const GAP = 10;
@@ -43,7 +55,7 @@
 </script>
 
 <div
-	class={['bar', { foot }]}
+	class={['bar', { foot, alone }]}
 	role={label ? 'group' : undefined}
 	aria-label={label}
 	bind:offsetHeight={height}
@@ -88,6 +100,16 @@
 	/* The buttons' corners follow the bar's, an even gap all round. */
 	.row :global(.btn) {
 		border-radius: calc(var(--r-xl) - var(--bar-pad));
+	}
+
+	.alone {
+		--bar-pad: 0px;
+		background: none;
+		box-shadow: none;
+	}
+
+	.alone .row :global(.btn) {
+		box-shadow: var(--elev-3);
 	}
 
 	/* Beside the buttons while it has room for some words there, else over them. */
