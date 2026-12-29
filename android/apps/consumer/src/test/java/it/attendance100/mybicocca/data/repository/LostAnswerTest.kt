@@ -335,9 +335,9 @@ class LostAnswerTest {
 
         order(Answer(hangUp = true), before = orders(), after = orders())
         assertThat(prefs.keys()).contains("compass:unanswered")
-        runBlocking { compass.clearAccount(AccountId("acc-a")) }
+        runBlocking { compass.clearAccount(AccountId("acc-b")) }
         assertThat(prefs.keys()).contains("compass:unanswered")
-        runBlocking { CompassAccountStore(lazyPrefs, activeAccount).clearAccount(AccountId("acc-a")) }
+        runBlocking { compass.clearAccount(AccountId("acc-a")) }
         assertThat(prefs.keys()).doesNotContain("compass:unanswered")
     }
 
