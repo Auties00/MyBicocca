@@ -7,6 +7,7 @@
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import type { AreaTint } from '../../catalog/areas.ts';
 	import type { CatalogCourse, CatalogHit } from '../../catalog/model.ts';
 	import { bareCode } from '../../courseCode.ts';
@@ -53,62 +54,61 @@
 		{@const tint = tintOf(hit.area)}
 		<li class="row" style:--area-h={tint.hue} style:--area-c={tint.chroma}>
 			{#if hit.kind === 'category'}
+				{@const trail = hit.trail.join(' › ')}
+				{@const courses = m.elearning_category_courses({
+					count: hit.courses,
+					shown: formatNumber(hit.courses)
+				})}
 				<a class="item category" href={catalogHref(hit.key)}>
 					<span class="chip" aria-hidden="true"><IconFolder /></span>
 					<span class="texts">
 						<span class="name" lang="it"><Highlight text={hit.name} ranges={hit.nameRanges} /></span
 						>
-						<span class="facts">
-							{#if hit.trail.length > 0}<span lang="it">{hit.trail.join(' › ')}</span>{/if}
-							<span>
-								{m.elearning_category_courses({
-									count: hit.courses,
-									shown: formatNumber(hit.courses)
-								})}
-							</span>
-						</span>
+						<span class="facts"><Pieces parts={[...(trail ? [trail] : []), courses]} /></span>
 					</span>
 					<IconCaretRight class="caret" aria-hidden="true" />
 				</a>
 			{:else}
 				{@const open = expanded.has(hit.course.id)}
 				{@const code = codeOf(hit.course.code, hit.codeRanges)}
+				{#snippet programme()}
+					{#if hit.programme}
+						<span lang="it"
+							><a class="programme" href={catalogHref(hit.programme.key)}>{hit.programme.name}</a
+							>{#if hit.part}, {hit.part}{/if}</span
+						>
+					{/if}
+				{/snippet}
+				{#snippet numbers()}
+					<span class="code" translate="no"
+						><Highlight text={code.text} ranges={code.ranges} /></span
+					>
+				{/snippet}
+				{#snippet editions()}
+					<button
+						type="button"
+						class="editions-toggle"
+						aria-expanded={open}
+						aria-controls="{id}-editions-{hit.course.id}"
+						onclick={() => toggle(hit.course.id)}
+					>
+						{m.elearning_editions_more({ count: hit.editions.length })}
+						<IconCaretDown class={open ? 'toggle-caret open' : 'toggle-caret'} aria-hidden="true" />
+					</button>
+				{/snippet}
+				{@const facts = [
+					...(hit.programme ? [{ text: programme }] : []),
+					{ text: numbers },
+					...(hit.year === null ? [] : [academicYearLabel(hit.year)]),
+					...(hit.editions.length > 0 ? [{ text: editions }] : [])
+				]}
 				<div class="item course">
 					<span class="chip" aria-hidden="true"><IconBookOpen /></span>
 					<div class="texts">
 						<span class="name" lang="it"
 							><Highlight text={hit.course.name} ranges={hit.nameRanges} /></span
 						>
-						<span class="facts">
-							<span class="code" translate="no"
-								><Highlight text={code.text} ranges={code.ranges} /></span
-							>
-							{#if hit.programme}
-								<span lang="it"
-									><a class="programme" href={catalogHref(hit.programme.key)}
-										>{hit.programme.name}</a
-									>{#if hit.part}, {hit.part}{/if}</span
-								>
-							{/if}
-							{#if hit.year !== null}
-								<span class="period">{academicYearLabel(hit.year)}</span>
-							{/if}
-						</span>
-						{#if hit.editions.length > 0}
-							<button
-								type="button"
-								class="editions-toggle"
-								aria-expanded={open}
-								aria-controls="{id}-editions-{hit.course.id}"
-								onclick={() => toggle(hit.course.id)}
-							>
-								{m.elearning_editions_more({ count: hit.editions.length })}
-								<IconCaretDown
-									class={open ? 'toggle-caret open' : 'toggle-caret'}
-									aria-hidden="true"
-								/>
-							</button>
-						{/if}
+						<span class="facts"><Pieces parts={facts} /></span>
 					</div>
 					<span class="enrol">
 						<EnrolButton
@@ -244,10 +244,6 @@
 		overflow-wrap: anywhere;
 	}
 
-	.facts > span + span::before {
-		content: '· ';
-	}
-
 	.code,
 	.period {
 		font-variant-numeric: tabular-nums slashed-zero;
@@ -273,14 +269,13 @@
 		color: var(--icon-subtle);
 	}
 
-	/* 24px tall, the least target to tap (WCAG 2.5.8); the margins keep the line's 20px. */
+	/* 24px tall, the least target to tap (WCAG 2.5.8); the margins keep the line as high as its text. */
 	.editions-toggle {
 		display: inline-flex;
 		align-items: center;
-		justify-self: start;
 		gap: 4px;
 		min-block-size: 24px;
-		margin: 0 -6px -4px;
+		margin: -4px -6px;
 		padding: 2px 6px;
 		border-radius: var(--r-xs);
 		color: light-dark(

@@ -194,8 +194,8 @@ export function pathTo(index: CatalogIndex, at: number): number[] {
 	return path.reverse();
 }
 
-/** The codes a programme's category carries after its name: "Informatica [E3102Q - E3101Q]". */
-const DEGREE_CODES = /\s*\[[A-Z]\d{4}[A-Z][^\]]*\]\s*$/;
+/** The codes a programme's category carries after its name: "Informatica [E3102Q - E3101Q]", "[SP029D]". */
+const DEGREE_CODES = /\s*\[(?=[^\]]*\d)[A-Z0-9][A-Z0-9 -]*\]\s*$/;
 
 /** The category that only gathers a programme's academic years. */
 const TEACHINGS = 'Insegnamenti';

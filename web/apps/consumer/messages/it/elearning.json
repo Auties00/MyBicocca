@@ -38,7 +38,6 @@
 	"elearning_deadlines_stale": "Scadenze non aggiornate: le ultime caricate risalgono a {time}.",
 	"elearning_deadlines_stale_now": "Scadenze non aggiornate: le ultime sono state caricate poco fa.",
 	"elearning_catalog_title": "Aggiungi corso",
-	"elearning_select_area": "Seleziona un’area didattica",
 	"elearning_catalog_root": "Catalogo",
 	"elearning_catalog_path": "Percorso nel catalogo",
 	"elearning_catalog_search": "Cerca nel catalogo",
@@ -84,8 +83,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "+1 altra edizione",
-				"countPlural=other": "+{count} altre edizioni"
+				"countPlural=one": "+1 edizione",
+				"countPlural=other": "+{count} edizioni"
 			}
 		}
 	],

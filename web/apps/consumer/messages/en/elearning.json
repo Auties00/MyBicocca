@@ -38,7 +38,6 @@
 	"elearning_deadlines_stale": "Deadlines not updated: these were loaded {time}.",
 	"elearning_deadlines_stale_now": "Deadlines not updated: these were loaded moments ago.",
 	"elearning_catalog_title": "Add course",
-	"elearning_select_area": "Select a teaching area",
 	"elearning_catalog_root": "Catalogue",
 	"elearning_catalog_path": "Path in the catalogue",
 	"elearning_catalog_search": "Search the catalogue",
@@ -84,8 +83,8 @@
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "+1 other edition",
-				"countPlural=other": "+{count} other editions"
+				"countPlural=one": "+1 edition",
+				"countPlural=other": "+{count} editions"
 			}
 		}
 	],

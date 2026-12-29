@@ -41,7 +41,7 @@
 	import EnrolButton from './EnrolButton.svelte';
 	import EnrolDialog from './EnrolDialog.svelte';
 	import SearchResults from './SearchResults.svelte';
-	import { expanded } from '#lib/ui/media.ts';
+	import { compact, expanded } from '#lib/ui/media.ts';
 	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 
 	interface Props {
@@ -54,7 +54,6 @@
 	/** The catalog ships with the app: what the worker answers never goes stale. */
 	const FOREVER: QueryPolicy = { staleMs: Number.POSITIVE_INFINITY };
 	const SEARCH_DELAY = 120;
-	const PAGE = 30;
 
 	const root = query(() => ({
 		key: publicKey('elearning.catalog', 'root'),
@@ -136,7 +135,8 @@
 	const settling = $derived(
 		searching && (result?.query.trim() !== trimmed || result?.scope !== node)
 	);
-	/* A page of hits at a time: about three windows of a phone. */
+	/* A page of hits at a time: no more than about three windows of a phone. */
+	const PAGE = untrack(() => (compact.current ? 20 : 30));
 	let pages = $state(1);
 	const visible = $derived(shown?.hits.slice(0, pages * PAGE));
 	$effect(() => {
@@ -230,6 +230,12 @@
 		};
 	}
 
+	/* The chosen area can stand past the row's end: it is brought in, beside the one before it. */
+	function showChosen(row: HTMLElement) {
+		const chosen = row.querySelector<HTMLElement>('[aria-pressed="true"]');
+		if (chosen) row.scrollLeft = chosen.offsetLeft - row.offsetLeft - 48;
+	}
+
 	function searchEverywhere() {
 		void goto(catalogHref(undefined, trimmed));
 	}
@@ -267,7 +273,13 @@
 			bind:value={text}
 		/>
 		{#if chips.length > 0}
-			<div class="areas" role="group" aria-label={m.elearning_results_by_area()} {@attach edgeFade}>
+			<div
+				class="areas"
+				role="group"
+				aria-label={m.elearning_results_by_area()}
+				{@attach edgeFade}
+				{@attach showChosen}
+			>
 				{#each chips as chip (chip.key)}
 					<FilterChip
 						label={chip.name}
@@ -367,7 +379,7 @@
 				{title}
 				titleLang={current ? 'it' : undefined}
 				eyebrow={current && current.ancestors.length > 0 ? current.area.name : undefined}
-				subtitle={node === null ? m.elearning_select_area() : levelCourses}
+				subtitle={levelCourses}
 				loading={node !== null && current === undefined && level.status === 'pending'
 					? { eyebrow: false }
 					: false}
@@ -752,6 +764,8 @@
 
 	.panes {
 		display: grid;
+		/* Or a row of filters makes the page as wide as itself. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-6);
 		align-items: start;
 	}
@@ -774,6 +788,7 @@
 
 	.main {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-5);
 		min-inline-size: 0;
 	}
