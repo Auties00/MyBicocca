@@ -6,7 +6,7 @@
 //   push's own: neither stands for the full one. None found is no failure: nothing is released, and the run
 //   says so. Run by src/cli/released.ts in web-app.yml's `full-set` job; the release job needs it.
 // - `acceptance`: a release of a full set whose gate failed, started by hand on main (RELEASE_RUN, web-app.yml's
-//   `release` and `accepted`). The run it names must be a finished full set, "release" ticked or not (the owner
+//   `release` and `accepted`). The run it names must be a finished full set, "release" ticked or not (an administrator
 //   decides here), for this commit or its tree, its
 //   build, report and gate must have run, the gate's only problem must be its failing targets (its verdict,
 //   src/publish/gate.ts, from the run's `gate` artifact), and every one of them must be named.
@@ -134,7 +134,7 @@ export async function acceptance(options: AcceptanceOptions): Promise<{ ok: bool
 }
 
 /**
- * Whether a full set whose gate failed may be released with its failures named by the owner (comma-separated
+ * Whether a full set whose gate failed may be released with its failures named by an administrator (comma-separated
  * ids, `failing` as the gate gave them): every failing target must be named. A gate that failed for anything
  * but its targets names none, and so is never accepted.
  */

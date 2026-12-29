@@ -39,7 +39,7 @@ on:
         default: ''
       # A short run: nothing is built or tested, the job `accepted` checks the run named and the release deploys its build.
       release:
-        description: On main - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs. The owner's decision, unlike starting a full set, which everyone with write access may
+        description: On main - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs. Only an administrator of the repository may, while everyone with write access may start a full set
         required: false
         default: ''
       accepted:
@@ -884,7 +884,7 @@ jobs:
   # this commit or its tree: none, and the run ends with a notice, not released (not red). 3) Before a
   # release someone starts "Full compatibility test" (web-compatibility-full.yml) by hand on main with
   # "release" ticked, about two days: its own gate passing releases that commit. 4) Failures that are known and not the app's do not hold a release
-  # forever: once the full set has finished, the owner starts a short run by hand on main naming it
+  # forever: once the full set has finished, an administrator of the repository starts a short run by hand on main naming it
   # (release, its run id) and the failures accepted (accepted). Its job accepted checks that the run is a
   # full set for this commit or its tree, that its build, report and gate ran, that the gate failed for its
   # targets only, and that every failing target is named; the release then deploys that run's build.
@@ -921,7 +921,7 @@ jobs:
 
   accepted:
     name: Full set accepted for release
-    # A run started by hand naming a finished full set (release) and the failures accepted: by the owner, on main.
+    # A run started by hand naming a finished full set (release) and the failures accepted: by an administrator, on main.
     if: github.event_name == 'workflow_dispatch' && inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -932,16 +932,26 @@ jobs:
       run:
         working-directory: web/compatibility
     steps:
-      - name: By the owner, on main
+      # GitHub is asked who that is: the repository's owner is an organisation, no person. Who starts it, and who
+      # runs it again; an answer that does not come stops the release.
+      - name: By an administrator, on main
         working-directory: .
         env:
+          GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
+          AGAIN: ${{ github.triggering_actor }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$ACTOR" != "$OWNER" ]; then
-            echo "::error title=Not released::A full set is released only from main, by $OWNER (this is $GITHUB_REF, by $ACTOR)"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error title=Not released::A full set is released only from main (this is $GITHUB_REF)"
             exit 1
           fi
+          for who in "$ACTOR" "$AGAIN"; do
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$who/permission" --jq .permission)
+            if [ "$role" != admin ]; then
+              echo "::error title=Not released::A full set is released with its failures accepted only by an administrator of the repository ($who has the role ${role:-none})"
+              exit 1
+            fi
+          done
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

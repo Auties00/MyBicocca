@@ -69,9 +69,9 @@ releases its commit once its gate passes. While a full set runs, nothing is merg
 failures named (below) needs main to still have the code the full set tested, and a merge meanwhile
 leaves it nothing to release.
 
-A full set whose gate failed only for known faults that are not the app's can still be released, by
-the owner, once it has finished: a short run on main names it and the targets whose failure is
-accepted.
+A full set whose gate failed only for known faults that are not the app's can still be released, by an
+administrator of the repository, once it has finished: a short run on main names it and the targets whose
+failure is accepted.
 
 ```bash
 gh workflow run web-app.yml --ref main -f release=<the full set's run id> -f accepted=<id>,<id>

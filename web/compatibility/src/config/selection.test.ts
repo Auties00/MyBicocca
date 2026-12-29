@@ -111,7 +111,6 @@ test('main releases only what a full set passed for: a push looks for one, the f
 	assert.ok(blockOf('full-set').includes('\n      passed: ${{ steps.lookup.outputs.passed }}\n'));
 	// The release of a full set by hand: nothing else runs, and its check comes before the deploy.
 	assert.equal(ofJob('accepted', 'if'), "github.event_name == 'workflow_dispatch' && inputs.release");
-	assert.ok(blockOf('accepted').includes('[ "$GITHUB_REF" != refs/heads/main ] || [ "$ACTOR" != "$OWNER" ]'), 'by the owner, on main');
 	assert.ok(blockOf('accepted').includes('\n          run-id: ${{ inputs.release }}\n') && blockOf('accepted').includes('\n          name: gate\n'));
 	assert.ok(blockOf('accepted').includes('\n        run: node src/cli/released.ts --run "$RUN" --verdict full-set/gate.json\n'));
 	assert.ok(blockOf('accepted').includes('\n          ACCEPTED: ${{ inputs.accepted }}\n'));
@@ -176,6 +175,24 @@ test('each run started by hand has a check of its own name, and a name of its ow
 	// None of them is a pull request's; the small set is, and a run given no selection.
 	for (const selection of ['first', 'second', 'all']) assert.equal(pullRequestsOwn({ MYBICOCCA_SELECTION: selection }), false, selection);
 	assert.ok(pullRequestsOwn({ MYBICOCCA_SELECTION: 'small' }) && pullRequestsOwn({}));
+});
+
+test('a full set’s failures are accepted only by an administrator, on main, whoever runs it again', { skip: process.platform === 'win32' && !process.env.SHELL ? 'needs bash' : false }, () => {
+	const step = blockOf('accepted').split(/\n      - /).find((s) => s.startsWith('name: By an administrator, on main\n'))!;
+	assert.equal(blockOf('accepted').split(/\n      - /).indexOf(step), 1, 'before every other step');
+	const text = step.split('        run: |\n')[1].replace(/^          /gm, '');
+	// GitHub's answer to who has which role; one it does not know fails, as `gh` does.
+	const gh = 'gh() { case "$2" in */collaborators/boss/permission) echo admin;; */collaborators/helper/permission) echo write;; *) return 1;; esac; }\n';
+	const run = (GITHUB_REF: string, ACTOR: string, AGAIN: string) => spawnSync('bash', ['-e', '-c', gh + text], { env: { ...process.env, GITHUB_REPOSITORY: 'o/r', GITHUB_REF, ACTOR, AGAIN } }).status;
+	assert.equal(run('refs/heads/main', 'boss', 'boss'), 0);
+	for (const [ref, actor, again] of [
+		['refs/heads/other', 'boss', 'boss'],
+		['refs/heads/main', 'helper', 'helper'],
+		['refs/heads/main', 'boss', 'helper'],
+		['refs/heads/main', 'helper', 'boss'],
+		['refs/heads/main', 'nobody', 'boss']
+	])
+		assert.equal(run(ref, actor, again), 1, `${actor}, run by ${again}, on ${ref}`);
 });
 
 const workflows = fileURLToPath(new URL('../../../../.github/workflows/', import.meta.url));
