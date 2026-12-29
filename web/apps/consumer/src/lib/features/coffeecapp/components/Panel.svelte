@@ -7,29 +7,19 @@
 		id: string;
 		title: string;
 		description?: string;
-		/** The heading as a small label, for a panel whose content is its own headline (the balance). */
-		eyebrow?: boolean;
 		/** The balance's tint, which marks the panel the page is about. */
 		hero?: boolean;
 		actions?: Snippet;
 		children: Snippet;
 	}
 
-	let {
-		id,
-		title,
-		description,
-		eyebrow = false,
-		hero = false,
-		actions,
-		children
-	}: Props = $props();
+	let { id, title, description, hero = false, actions, children }: Props = $props();
 </script>
 
 <section class={['panel', { hero }]} {id} aria-labelledby="{id}-title">
 	<div class="heading">
 		<div class="line">
-			<h2 class={{ eyebrow }} id="{id}-title">{title}</h2>
+			<h2 id="{id}-title">{title}</h2>
 			{#if actions}<div class="actions">{@render actions()}</div>{/if}
 		</div>
 		{#if description}<p>{description}</p>{/if}
@@ -88,12 +78,5 @@
 
 	p {
 		color: var(--text-muted);
-	}
-
-	h2.eyebrow {
-		color: var(--text-muted);
-		font: var(--type-overline);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
 	}
 </style>

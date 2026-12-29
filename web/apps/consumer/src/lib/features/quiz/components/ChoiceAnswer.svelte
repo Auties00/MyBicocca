@@ -85,9 +85,8 @@
 </fieldset>
 
 <style>
+	/* No grid: Chrome 90 kept the legend's room twice in one, 40 px above the first answer. */
 	.choices {
-		display: grid;
-		gap: 8px;
 		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
@@ -275,9 +274,10 @@
 	}
 
 	.clear {
-		justify-self: start;
+		display: block;
 		min-block-size: var(--hit-min);
 		padding: 4px 8px;
+		margin-block-start: 8px;
 		margin-inline-start: -8px;
 		border: 0;
 		border-radius: var(--r-sm);

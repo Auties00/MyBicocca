@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { m } from '#lib/paraglide/messages.js';
 	import { useEnrollments } from '../enrollments.svelte.ts';
 	import ProgrammeSummary from './ProgrammeSummary.svelte';
 
@@ -13,7 +12,6 @@
 {#if loading || (latest && first)}
 	<div class="overview">
 		<ProgrammeSummary {latest} {first} />
-		<p class="hint">{m.documents_enrollments_overview_select()}</p>
 	</div>
 {/if}
 
@@ -23,10 +21,5 @@
 		gap: var(--sp-5);
 		max-inline-size: 640px;
 		padding-block: var(--sp-2) var(--sp-4);
-	}
-
-	.hint {
-		color: var(--text-muted);
-		text-wrap: pretty;
 	}
 </style>

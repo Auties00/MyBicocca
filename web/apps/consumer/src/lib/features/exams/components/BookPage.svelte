@@ -134,9 +134,9 @@
 	const single = $derived(!wide && slug !== null);
 	/*
 	 * Where the calendar can't sit beside the list but a pane has room for it, the page offers it
-	 * in the list's place. Two panes show both, so there is nothing to choose.
+	 * in the list's place. Two panes show both, and without calls there is nothing to choose.
 	 */
-	const switchable = $derived(!wide && roomy);
+	const switchable = $derived(!wide && roomy && (calls.data === undefined || all.length > 0));
 	const calendar = $derived(switchable && view === 'calendar');
 	const views = $derived<SegmentedOption<BookView>[]>([
 		{ value: 'list', label: m.exams_view_list(), icon: IconListBullets },
@@ -151,7 +151,11 @@
 	});
 	const headerSubtitle = $derived(
 		single && headerCall
-			? [callKindLabel(headerCall.kind, headerCall.callType), headerCall.code]
+			? /* Of a call its card says the kind, on phones too, where this line isn't drawn. */
+				[
+					headerCall === call ? null : callKindLabel(headerCall.kind, headerCall.callType),
+					headerCall.code
+				]
 					.filter(Boolean)
 					.join(' · ')
 			: subtitle
@@ -285,6 +289,7 @@
 										selected={slug ?? undefined}
 										{href}
 										now={now.current}
+										beside={wide}
 									/>
 								{:else if course && !focused}
 									<EmptyState
@@ -414,6 +419,5 @@
 		display: grid;
 		gap: var(--sp-5);
 		align-content: start;
-		max-inline-size: var(--w-reading);
 	}
 </style>

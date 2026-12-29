@@ -27,7 +27,7 @@
 		type TimeSpan
 	} from '../layout.ts';
 	import { cardText } from '../measure.ts';
-	import { weekendWeights } from '../weekColumns.ts';
+	import { weekendWeight } from '../weekColumns.ts';
 	import { pinched } from '#lib/ui/viewport.ts';
 	import { isAllDay, isInProgress, type CalendarEvent } from '../model.ts';
 	import { eventSwatch, type CalendarColors } from '../palette.ts';
@@ -99,11 +99,18 @@
 	const layouts = $derived(
 		new Map(allDays.map((day) => [day, layoutDay(byDay.get(day) ?? [])] as const))
 	);
-	/* All-day events sit in a row above the hours, as tall on every page as the fullest day needs. */
+	/* All-day events sit in a row above the hours. */
 	const allDay = $derived(
 		new Map(allDays.map((day) => [day, (byDay.get(day) ?? []).filter(isAllDay)] as const))
 	);
-	const allDayLines = $derived(Math.max(0, ...[...allDay.values()].map((list) => list.length)));
+	const linesOf = (page: readonly IsoDate[]) =>
+		Math.max(0, ...page.map((day) => allDay.get(day)?.length ?? 0));
+	let dragX = $state(0);
+	let settling = $state(false);
+	/* As tall as the days shown need. While a finger brings a page beside them in, as tall as the
+	   fullest of them all, so that they pass each other at one height; then it glides to the new days'. */
+	const allDayMost = $derived(linesOf(allDays));
+	const allDayLines = $derived(dragX !== 0 || settling ? allDayMost : linesOf(days));
 	const hours = $derived(
 		Array.from(
 			{ length: Math.floor(span.end / 60) - Math.ceil(span.start / 60) + 1 },
@@ -127,15 +134,17 @@
 	let scroller = $state<HTMLElement>();
 	let viewportWidth = $state(0);
 	let headHeight = $state(0);
-	let dragX = $state(0);
-	let settling = $state(false);
+	/** What a scrollbar that takes room takes of the grid's width. */
+	let barWidth = $state(0);
+	/** A finger has turned a page: before that what arrives takes its place at once. */
+	let swiped = $state(false);
 
-	/* Wider than a phone, an empty Saturday or Sunday takes half a column: the weekdays get the room. */
+	/* Wider than a phone, an empty weekend's days take half a column each: the weekdays get the room. */
 	const sharesWeek = (page: readonly IsoDate[]) => !narrow && page.length === 7;
 	function weights(page: readonly IsoDate[]): number[] {
 		if (!sharesWeek(page)) return page.map(() => 1);
-		const [saturday, sunday] = weekendWeights(page, byDay);
-		return [1, 1, 1, 1, 1, saturday, sunday];
+		const weekend = weekendWeight(page, byDay);
+		return [1, 1, 1, 1, 1, weekend, weekend];
 	}
 	const columns = $derived(
 		new Map(
@@ -162,6 +171,7 @@
 		draw: (x, moving) => {
 			dragX = x;
 			settling = moving;
+			if (x !== 0) swiped = true;
 		},
 		drag: (fraction) => ondrag?.(fraction),
 		page: (delta) => onpage?.(delta)
@@ -294,8 +304,15 @@
 	 * observer's first report can come later.
 	 */
 	function measure(element: HTMLElement) {
+		/* Not `scroller`: this runs before it is bound, and its bar would be known a frame late. */
+		const box = element.closest<HTMLElement>('.scroller');
+		const readBar = () => {
+			if (box) barWidth = box.offsetWidth - box.clientWidth;
+		};
+		readBar();
 		viewportWidth = element.clientWidth;
 		const observer = new ResizeObserver(([entry]) => {
+			readBar();
 			viewportWidth = entry.contentRect.width;
 		});
 		observer.observe(element);
@@ -535,6 +552,7 @@
 	style:--odd-alpha={oddAlpha}
 	style:--body-h="{bodyHeight}px"
 	style:--head-h="{headHeight}px"
+	style:--bar-w="{barWidth}px"
 	style:--bottom-inset={bottomInset}
 >
 	<div
@@ -549,7 +567,7 @@
 	>
 		<div class="grid">
 			<div class="gutter" aria-hidden="true">
-				{#if header || allDayLines > 0}<div class="gutter-head"></div>{/if}
+				{#if header || allDayMost > 0}<div class="gutter-head"></div>{/if}
 				<div class="labels">
 					<!-- By place, not by hour: an event before eight, once loaded, makes the day start earlier, and
 					     the labels then change their text and stay where they are. -->
@@ -581,11 +599,12 @@
 							inert={!current}
 							aria-hidden={!current}
 						>
-							{#if header || allDayLines > 0}
+							{#if header || allDayMost > 0}
 								<div class="head" {@attach current ? measureHead : undefined}>
 									{#if header}{@render header(page)}{/if}
-									{#if allDayLines > 0}
+									{#if allDayMost > 0}
 										<AllDayRow
+											glides={swiped}
 											days={page}
 											byDay={allDay}
 											lines={allDayLines}
@@ -749,6 +768,10 @@
 	.narrow .scroller {
 		scrollbar-width: none;
 	}
+	/* Safari and Chrome before 121. */
+	.narrow .scroller::-webkit-scrollbar {
+		display: none;
+	}
 
 	/*
 	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
@@ -764,14 +787,12 @@
 		position: relative;
 	}
 
-	.narrow .grid {
-		padding-inline-end: var(--sp-2);
-	}
-
 	/* A finger held on a card would select its text on an iPhone, and held beside one, the nearest text. */
 	.grid {
 		display: grid;
 		grid-template-columns: var(--gutter-w) minmax(0, 1fr);
+		/* The page's margin at its end, of which the scrollbar takes its part. */
+		padding-inline-end: max(0px, var(--timeline-end, var(--gutter)) - var(--bar-w, 0px));
 		padding-block-end: calc(16px + var(--bottom-inset));
 		user-select: none;
 	}

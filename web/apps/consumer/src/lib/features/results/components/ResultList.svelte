@@ -31,7 +31,6 @@
 		{
 			id: 'pending',
 			title: m.results_pending_heading(),
-			caption: split.pending.length > 0 ? m.results_pending_description() : undefined,
 			count: split.pending.length,
 			content: pending
 		},
@@ -40,7 +39,6 @@
 					{
 						id: 'archive',
 						title: m.results_archive_heading(),
-						caption: m.results_archive_description(),
 						count: split.archived.length,
 						content: archive
 					}

@@ -49,8 +49,6 @@
 {#if !wide}
 	<PageHeader
 		title={m.forum_new_discussion()}
-		subtitle={forum.name ? m.forum_new_in({ forum: forum.name }) : undefined}
-		loading={forum.name === undefined ? { eyebrow: false } : false}
 		back={{ href: forumHref, label: forum.name ?? m.forum_back() }}
 	/>
 {/if}
@@ -60,10 +58,7 @@
 	aria-labelledby={wide ? 'new-discussion-title' : undefined}
 >
 	{#if wide}
-		<header class="head">
-			<h2 class="title" id="new-discussion-title">{m.forum_new_discussion()}</h2>
-			{#if forum.name}<p class="where">{m.forum_new_in({ forum: forum.name })}</p>{/if}
-		</header>
+		<h2 class="title" id="new-discussion-title">{m.forum_new_discussion()}</h2>
 	{/if}
 
 	{#if forum.forum === undefined}
@@ -96,26 +91,16 @@
 		max-inline-size: 780px;
 	}
 
-	.stacked {
-		margin-block-start: var(--page-gap);
-	}
-
-	.head {
-		min-inline-size: 0;
-		display: grid;
-		gap: 4px;
+	/* On phones the top bar holds the title and the page has no header. */
+	@media (width >= 600px) {
+		.stacked {
+			margin-block-start: var(--page-gap);
+		}
 	}
 
 	.title {
 		font: 650 1.375rem / 1.25 var(--font-ui);
 		letter-spacing: -0.01em;
-	}
-
-	.where {
-		min-inline-size: 0;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		font-size: 0.875rem;
 	}
 
 	.card {

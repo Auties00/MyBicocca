@@ -3,7 +3,9 @@
 	import IconBank from '~icons/ph/bank';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
+	import IconCalendarSlash from '~icons/ph/calendar-slash';
 	import IconCheckCircle from '~icons/ph/check-circle';
+	import IconEnded from '~icons/ph/check-circle-fill';
 	import IconClock from '~icons/ph/clock';
 	import IconEnvelope from '~icons/ph/envelope-simple';
 	import IconMapTrifold from '~icons/ph/map-trifold';
@@ -20,17 +22,19 @@
 	import { canScanQr } from '#lib/qr/camera.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import Chip from '#lib/ui/Chip.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import { saveCalendarEvent } from '#lib/ui/files.ts';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Outcome from '#lib/ui/Outcome.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { bookingBuilding, bookingPlace } from '../catalog.ts';
 	import {
 		bookingDay,
@@ -140,7 +144,8 @@
 	});
 
 	const hint = $derived.by(() => {
-		if (!reservation) return '';
+		// While it's open the button and its dialog say the rest.
+		if (!reservation || (phase === 'open' && !checkedIn)) return '';
 		if (checkedIn) return m.library_checked_in_body();
 		if (phase === 'early') {
 			return m.library_verification_opens({
@@ -148,7 +153,7 @@
 				minutes: CHECK_IN_LEAD_MINUTES
 			});
 		}
-		return canScan ? m.library_qr_or_code() : m.library_code_only();
+		return '';
 	});
 
 	async function cancel() {
@@ -201,7 +206,11 @@
 <!-- In the header's own row, which phones keep in the page too. -->
 {#snippet status()}
 	{#if reservation}
-		<Chip>{bookingStatus(reservation, now)}</Chip>
+		<StatusChip
+			status={phase === 'ended' ? 'neutral' : 'accent'}
+			icon={phase === 'ended' ? IconEnded : undefined}
+			label={bookingStatus(reservation, now)}
+		/>
 	{:else}
 		<div class="chip-place" aria-hidden="true"></div>
 	{/if}
@@ -252,7 +261,7 @@
 		<div class="layout" role="status" aria-busy="true" aria-label={m.library_reservation()}>
 			<div class="column">
 				{#if gate.visible}
-					<Skeleton variant="block" height="6.5rem" radius="var(--r-xl)" />
+					<Skeleton variant="block" height="6.5rem" radius="var(--r-lg)" />
 					<Skeleton variant="block" height="12rem" radius="var(--r-lg)" />
 				{/if}
 			</div>
@@ -296,52 +305,29 @@
 					</dl>
 				{/if}
 				<Facts items={facts} label={m.library_reservation()} />
-				{#if building || phase !== 'ended'}
-					<div class="links">
-						{#if building}
-							<Button icon={IconMapTrifold} href={buildingHref(building.code)}>
-								{m.library_show_on_map()}
-							</Button>
-						{/if}
-						{#if phase !== 'ended'}
-							<Button icon={IconCalendarPlus} onclick={addToCalendar}>
-								{m.library_add_calendar()}
-							</Button>
-						{/if}
-					</div>
-				{/if}
 			</div>
 
-			<!-- A booking that is over is only looked at. -->
-			{#if phase !== 'ended'}
-				<section class="dock" aria-label={m.library_check_in()}>
-					<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
-						{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
-						<span>
-							{#if checkedIn}<strong>{m.library_checked_in()}.</strong>{/if}
-							{hint}
-						</span>
-					</p>
-					{#if !reservation.cancellationToken}
-						<p class="hint">{m.library_cancel_unavailable()}</p>
-					{:else if !network.online}
-						<p class="hint">{m.library_offline_write()}</p>
-					{/if}
-					<div class="actions">
-						{#if reservation.cancellationToken}
-							<Button
-								variant="outline"
-								size="lg"
-								disabled={!network.online}
-								onclick={() => (confirming = true)}
-							>
-								{m.library_cancel_short()}
-							</Button>
+			<div class="side">
+				<!-- A booking that is over is only looked at. -->
+				{#if phase !== 'ended'}
+					<section
+						class={['dock', { live: phase === 'open' && !checkedIn }]}
+						aria-label={m.library_check_in()}
+					>
+						{#if hint}
+							<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
+								{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
+								<span>
+									{#if checkedIn}<strong>{m.library_checked_in()}.</strong>{/if}
+									{hint}
+								</span>
+							</p>
 						{/if}
 						{#if !checkedIn}
 							<Button
 								variant="solid"
 								size="lg"
+								full
 								icon={IconQrCode}
 								disabled={phase !== 'open'}
 								onclick={() => checkInDialog?.show()}
@@ -349,13 +335,47 @@
 								{m.library_check_in()}
 							</Button>
 						{:else if checkInAgain}
-							<Button size="lg" icon={IconQrCode} onclick={() => checkInDialog?.show()}>
+							<Button size="lg" full icon={IconQrCode} onclick={() => checkInDialog?.show()}>
 								{m.library_check_in_again()}
 							</Button>
 						{/if}
-					</div>
-				</section>
-			{/if}
+					</section>
+				{/if}
+				{#if building || phase !== 'ended'}
+					<ListGroup label={m.library_booking_actions()}>
+						{#if building}
+							<ListRow
+								icon={IconMapTrifold}
+								title={m.library_show_on_map()}
+								href={buildingHref(building.code)}
+							/>
+						{/if}
+						{#if phase !== 'ended'}
+							<ListRow
+								icon={IconCalendarPlus}
+								title={m.library_add_calendar()}
+								onclick={addToCalendar}
+							/>
+							{#if reservation.cancellationToken}
+								<ListRow
+									icon={IconCalendarSlash}
+									iconTone="danger"
+									title={m.library_cancel()}
+									disabled={!network.online}
+									onclick={() => (confirming = true)}
+								/>
+							{/if}
+						{/if}
+					</ListGroup>
+				{/if}
+				{#if phase !== 'ended'}
+					{#if !reservation.cancellationToken}
+						<p class="hint">{m.library_cancel_unavailable()}</p>
+					{:else if !network.online}
+						<p class="hint">{m.library_offline_write()}</p>
+					{/if}
+				{/if}
+			</div>
 		</div>
 	{/if}
 </Page>
@@ -369,7 +389,7 @@
 	title={m.library_cancel_confirmation()}
 	message={shown
 		? m.library_confirm_cancel({
-				seat: shown.seatShort,
+				seat: seatLabel(shown.seatShort),
 				library: shown.library,
 				when: whenLong(shown.start, shown.end, true)
 			})
@@ -382,8 +402,15 @@
 />
 
 <style>
-	.layout,
-	.column {
+	.layout {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-4);
+		max-inline-size: var(--w-reading);
+	}
+
+	.column,
+	.side {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-content: start;
@@ -391,21 +418,28 @@
 		gap: var(--sp-4);
 	}
 
-	.layout {
-		max-inline-size: var(--w-reading);
+	/* One column: the way in comes right after the facts, and what else can be done after it. */
+	.side {
+		display: contents;
 	}
 
 	/* Wide: the code to show at the desk and the facts on the left, what to do beside them. */
 	@container page (width >= 860px) {
 		.layout:not(.ended) {
-			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-			column-gap: var(--sp-6);
+			display: grid;
+			align-items: start;
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			column-gap: var(--page-gap);
 			max-inline-size: none;
+		}
+
+		.layout:not(.ended) > .side {
+			display: grid;
 		}
 	}
 
 	.chip-place {
-		block-size: 32px;
+		block-size: 26px;
 	}
 
 	.ticket {
@@ -414,11 +448,18 @@
 		gap: 4px;
 		margin: 0;
 		padding: var(--sp-5);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--container);
 		color: var(--on-container);
 		box-shadow: var(--inner-light);
 		text-align: center;
+	}
+
+	/* Over: the code is of no more use at the desk. */
+	.ended .ticket {
+		background: var(--surface-sunken);
+		box-shadow: none;
+		color: var(--text-muted);
 	}
 
 	.ticket dt {
@@ -439,34 +480,21 @@
 		overflow-wrap: anywhere;
 	}
 
-	.links {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-	}
-
 	.dock {
 		display: grid;
 		gap: var(--sp-3);
 		padding: var(--sp-4);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-	}
-
-	.actions > :global(*) {
-		flex: 1 1 auto;
-	}
-
-	/* Phones: what to do stays at hand above the tab bar, as Android pins it (see LibraryPage). */
+	/*
+	 * Phones: while one can check in, that stays at hand above the tab bar, as Android pins it (see
+	 * LibraryPage).
+	 */
 	@media (width < 600px) {
-		.dock {
+		.dock.live {
 			--spare: calc(
 				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 11rem - 160px
 			);
@@ -474,6 +502,7 @@
 			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
 			z-index: var(--z-sticky);
 			padding: 12px;
+			border-radius: var(--r-xl);
 			background: var(--surface-raised);
 			box-shadow: var(--elev-3), var(--inner-light);
 		}

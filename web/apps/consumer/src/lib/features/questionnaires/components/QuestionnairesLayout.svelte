@@ -60,6 +60,11 @@
 		const pending = questionnaires.pending.length;
 		return pendingLine(pending, questionnaires.outstanding.length - pending);
 	});
+
+	/* With nothing to fill in there is nothing to say beside the list: it has the page. */
+	const alone = $derived(
+		loaded && !gate.visible && selected === undefined && questionnaires.pending.length === 0
+	);
 </script>
 
 <!-- An open activity or compilation names the page itself. -->
@@ -78,19 +83,17 @@
 {/snippet}
 
 {#snippet list()}
-	<div class="list">
-		{#if !loaded || gate.visible}
-			<div aria-busy="true">
-				{#if gate.visible}<ListSkeleton />{/if}
-			</div>
-		{:else}
-			<ActivityList
-				{questionnaires}
-				selected={twoPanes ? selected : undefined}
-				beside={twoPanes === true}
-			/>
-		{/if}
-	</div>
+	{#if !loaded || gate.visible}
+		<div aria-busy="true">
+			{#if gate.visible}<ListSkeleton />{/if}
+		</div>
+	{:else}
+		<ActivityList
+			{questionnaires}
+			selected={twoPanes ? selected : undefined}
+			beside={twoPanes === true && !alone}
+		/>
+	{/if}
 {/snippet}
 
 {#if compiling}
@@ -142,6 +145,9 @@
 					<Button href={shellHref('services/exams')}>{m.questionnaires_empty_action()}</Button>
 				{/snippet}
 			</EmptyState>
+		{:else if alone}
+			{@render list()}
+			{@render children()}
 		{:else}
 			<!-- Beside the list, the index route's overview stands in for an open course. -->
 			<ListDetail
@@ -160,9 +166,3 @@
 		{/if}
 	</Page>
 {/if}
-
-<style>
-	.list {
-		max-inline-size: var(--w-reading);
-	}
-</style>

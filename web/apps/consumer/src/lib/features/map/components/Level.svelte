@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import Banner from '#lib/ui/Banner.svelte';
 	import { getMapView } from '../view.svelte.ts';
 	import { getSheetHead, hasSheetHead } from './sheetHead.ts';
 
@@ -61,7 +62,13 @@
 		data-level-body
 		data-tab-scroll="map-{key}"
 	>
-		{@render children()}
+		<div class="content">
+			{#if view.notice && (view.notice.levels === 'all' || key === 'directory')}
+				<!-- Shown only: MapView says it to a screen reader, once and not at every level. -->
+				<div class="notice"><Banner tone="warning" message={view.notice.text} /></div>
+			{/if}
+			{@render children()}
+		</div>
 	</div>
 </div>
 
@@ -112,7 +119,7 @@
 		min-block-size: 0;
 		opacity: var(--level-body-opacity, 1);
 		transition: opacity var(--dur-base) var(--ease-out);
-		padding: 0 var(--sp-3) var(--level-end, var(--sp-4));
+		padding: 0 var(--sp-4) var(--level-end, var(--sp-4));
 		overflow: hidden;
 		overscroll-behavior: contain;
 		scroll-timeline: --level-body block;
@@ -122,5 +129,20 @@
 
 	.scrollable {
 		overflow-y: auto;
+	}
+
+	.notice {
+		padding-block-end: var(--sp-2);
+	}
+
+	/* As wide as the head: the scrollbar's room comes out of the margin at the end, not on top of it. */
+	@supports (inline-size: 1cqi) {
+		.body {
+			padding-inline-end: 0;
+		}
+
+		.content {
+			inline-size: calc(100cqi - 2 * var(--sp-4));
+		}
 	}
 </style>

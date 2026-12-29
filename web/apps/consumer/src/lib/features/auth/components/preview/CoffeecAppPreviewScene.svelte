@@ -1,8 +1,9 @@
 <script lang="ts">
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconNfc from '~icons/ph/contactless-payment';
 	import IconCreditCard from '~icons/ph/credit-card';
-	import IconSignOut from '~icons/ph/sign-out';
+	import IconPlus from '~icons/ph/plus';
+	import Panel from '#lib/features/coffeecapp/components/Panel.svelte';
+	import WalletPanel from '#lib/features/coffeecapp/components/WalletPanel.svelte';
 	import {
 		TOP_UP_AMOUNTS,
 		formatMilliEuros,
@@ -27,103 +28,90 @@
 	let { sizeClass }: Props = $props();
 
 	const locale = $derived(getLocale());
-	const amounts = $derived(
-		TOP_UP_AMOUNTS.map((value) => ({
+	const amounts = $derived([
+		...TOP_UP_AMOUNTS.map((value) => ({
 			value: String(value),
 			label: formatWholeEuros(value, locale)
-		}))
-	);
-	const card = 'Visa •••• 4242';
+		})),
+		{ value: 'other', label: m.coffeecapp_amount_other() }
+	]);
+	const nothing = () => {};
 </script>
 
-<!-- The CoffeecApp page signed in, as CoffeecAppPage.svelte lays it out. -->
+<!-- The CoffeecApp page signed in, as CoffeecAppPage.svelte lays it out, with its own panels. -->
 <PreviewAppShell {sizeClass} active="services" mobileTitle={m.coffeecapp_title()} mobileBack>
 	<Page width="dashboard">
 		<PageHeader
 			title={m.coffeecapp_title()}
-			subtitle={m.coffeecapp_subtitle()}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
 		/>
 
-		<div class="layout">
+		<div class={['layout', { two: sizeClass === 'expanded' }]}>
 			<div class="column">
-				<section class="panel wallet-hero">
-					<div class="panel-heading">
-						<p class="eyebrow">{m.coffeecapp_balance()}</p>
-						<IconButton
-							icon={IconArrowClockwise}
-							label={m.coffeecapp_refresh()}
-							onclick={() => {}}
-						/>
-					</div>
-					<p class="balance">{formatMilliEuros(12_400, locale)}</p>
-				</section>
-
-				<section class="panel">
-					<div class="panel-heading">
-						<div>
-							<h2>{m.coffeecapp_top_up()}</h2>
-							{#if sizeClass !== 'compact'}<p>{m.coffeecapp_top_up_body()}</p>{/if}
-						</div>
-					</div>
+				<WalletPanel
+					wallet={{ totalBalance: 12_400, subWallets: [] }}
+					ended={false}
+					updatedAt={undefined}
+					{locale}
+					refreshing={false}
+					onrefresh={nothing}
+					ondispenser={nothing}
+					ontopup={nothing}
+				/>
+				<Panel id="preview-top-up" title={m.coffeecapp_top_up()}>
 					<SegmentedControl label={m.coffeecapp_amount()} full options={amounts} value="10" />
-					<Button variant="solid" icon={IconCreditCard} full onclick={() => {}}>
-						{m.coffeecapp_pay_with_card({ card })}
+					<Button variant="solid" icon={IconCreditCard} full onclick={nothing}>
+						{m.coffeecapp_pay_amount_with_card({
+							amount: formatMilliEuros(10_000, locale),
+							card: '•••• 4242'
+						})}
 					</Button>
-				</section>
-
-				<section class="panel">
-					<h2>{m.coffeecapp_tag()}</h2>
-					<div class="row">
-						<span class="glyph" aria-hidden="true"><IconNfc /></span>
+				</Panel>
+				<Panel id="preview-tag" title={m.coffeecapp_tag()}>
+					<div class="line">
+						<span class="glyph"><IconNfc /></span>
 						<div>
-							<p class="row-title">{m.coffeecapp_tag_linked()}</p>
+							<p class="title">{m.coffeecapp_tag_linked()}</p>
 							<p class="code">{formatTagUid('04A1B2C3D4E5F6')}</p>
 						</div>
 					</div>
-				</section>
+				</Panel>
 			</div>
 
 			{#if sizeClass === 'expanded'}
-				<aside class="column">
-					<section class="panel">
-						<div class="panel-heading">
-							<p class="eyebrow">{m.coffeecapp_account()}</p>
-							<IconButton icon={IconSignOut} label={m.coffeecapp_sign_out()} onclick={() => {}} />
+				<div class="column">
+					<Panel id="preview-cards" title={m.coffeecapp_cards()}>
+						{#snippet actions()}
+							<IconButton icon={IconPlus} label={m.coffeecapp_add_card()} onclick={nothing} />
+						{/snippet}
+						<div class="line">
+							<span class="glyph"><IconCreditCard /></span>
+							<p class="title">Visa •••• 4242</p>
 						</div>
-						<h2>{PREVIEW_STUDENT.name}</h2>
-						<dl class="facts">
-							<div>
-								<dt>{m.coffeecapp_phone()}</dt>
-								<dd>+39 333 123 4567</dd>
-							</div>
-						</dl>
-					</section>
-					<section class="panel">
-						<h2>{m.coffeecapp_cards()}</h2>
-						<div class="row">
-							<span class="glyph" aria-hidden="true"><IconCreditCard /></span>
-							<p class="row-title">{card}</p>
+					</Panel>
+					<Panel id="preview-account" title={m.coffeecapp_account()}>
+						<p class="title">{PREVIEW_STUDENT.name}</p>
+						<div>
+							<p>{m.coffeecapp_phone()}</p>
+							<p class="value">+39 333 123 4567</p>
 						</div>
-					</section>
-				</aside>
+					</Panel>
+				</div>
 			{/if}
 		</div>
 	</Page>
 </PreviewAppShell>
 
 <style>
-	/* CoffeecAppPage.svelte's layout and panels */
+	/* CoffeecAppPage.svelte's layout, and the lines of its panels. */
 	.layout {
 		display: grid;
 		gap: var(--sp-4);
 		align-items: start;
 	}
 
-	@container page (width >= 960px) {
-		.layout {
-			grid-template-columns: minmax(0, 1fr) minmax(280px, 360px);
-		}
+	.two {
+		grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
 	}
 
 	.column {
@@ -132,64 +120,12 @@
 		min-inline-size: 0;
 	}
 
-	.panel {
-		display: grid;
-		gap: var(--sp-3);
-		min-inline-size: 0;
-		padding: var(--sp-5);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-lg);
-		background: var(--surface-raised);
-	}
-
-	.panel h2,
-	.panel p {
+	p {
 		margin: 0;
-	}
-
-	.panel h2 {
-		font: var(--type-title-s);
-	}
-
-	.panel p {
 		color: var(--text-muted);
 	}
 
-	.panel-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-
-	.panel-heading > div {
-		display: grid;
-		gap: var(--sp-1);
-	}
-
-	.panel-heading > :global(button) {
-		margin-block: calc(var(--control-h) / -2);
-	}
-
-	.eyebrow {
-		font: var(--type-label-s, inherit);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-
-	.wallet-hero {
-		background:
-			radial-gradient(120% 140% at 100% 0%, var(--accent-container) 0%, transparent 60%),
-			var(--surface-raised);
-	}
-
-	.balance {
-		font: var(--type-display-m, var(--type-title-l));
-		font-variant-numeric: tabular-nums;
-		color: var(--text) !important;
-	}
-
-	.row {
+	.line {
 		display: flex;
 		align-items: center;
 		gap: var(--sp-3);
@@ -197,37 +133,27 @@
 
 	.glyph {
 		display: inline-grid;
+		flex: none;
 		place-items: center;
 		inline-size: 40px;
 		block-size: 40px;
 		border-radius: var(--r-md);
-		background: var(--accent-container);
-		color: var(--accent-text);
+		background: var(--container);
+		color: var(--on-container);
 		font-size: 1.25rem;
 	}
 
-	.row-title {
-		color: var(--text) !important;
+	.title {
+		color: var(--text);
 		font-weight: 600;
 	}
 
+	.value {
+		color: var(--text);
+	}
+
 	.code {
-		font-family: var(--font-mono, monospace);
+		font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
 		letter-spacing: 0.04em;
-	}
-
-	.facts {
-		display: grid;
-		gap: var(--sp-3);
-		margin: 0;
-	}
-
-	.facts dt {
-		color: var(--text-muted);
-		font: var(--type-label-s, inherit);
-	}
-
-	.facts dd {
-		margin: 0;
 	}
 </style>

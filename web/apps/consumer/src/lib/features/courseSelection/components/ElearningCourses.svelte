@@ -166,7 +166,7 @@
 							{:else}
 								<!-- The spaces to follow ask for it; the other splits only offer it. -->
 								<Button
-									variant={space.own ? 'tonal' : 'outline'}
+									variant={space.own ? 'tonal' : 'ghost'}
 									size="sm"
 									loading={status === 'subscribing'}
 									label={m.courses_elearning_subscribe_to({ course: name })}

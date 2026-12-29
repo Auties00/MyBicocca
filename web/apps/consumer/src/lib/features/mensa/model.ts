@@ -594,7 +594,7 @@ export function visibleCaloricInfo(
 	if (!desc || /^0(\s|$)/i.test(desc)) return null;
 	const rawColor = (caloricIcon?.color ?? fallbackColor)?.trim();
 	const color = rawColor && /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : null;
-	return { text: desc, color };
+	return { text: desc.replace(/kcal\b/i, 'kcal'), color };
 }
 
 export function formatNutritionAmount(

@@ -10,7 +10,7 @@
 	import { displayTitle, fullDate } from '../format.ts';
 	import { ZOOM_MAX, ZOOM_MIN } from '../layout.ts';
 	import { drawnPane, type PaneBounds } from '../paneWidth.ts';
-	import { weekendWeights } from '../weekColumns.ts';
+	import { weekendWeight } from '../weekColumns.ts';
 	import AgendaList from './AgendaList.svelte';
 	import CalendarChips from './CalendarChips.svelte';
 	import CalendarList from './CalendarList.svelte';
@@ -38,12 +38,14 @@
 	const docked = $derived(ctl.docked);
 
 	/*
-	 * Saturday and Sunday take a full column where something is on them, else half of one: over the
-	 * week in day and week, over every week shown in month. They animate as the view changes, and the
-	 * head, the timeline and the month grid read them (weekColumns.css).
+	 * Saturday and Sunday take a full column each where something is on one of them, else half of one:
+	 * over the week shown, or over every week of the month. In day view the row of days is only for
+	 * choosing one: all seven are equal. The widths animate as the view changes, and the head, the
+	 * timeline and the month grid read them (weekColumns.css).
 	 */
+	const weeks = $derived(monthWeeks(monthOf(date)));
 	const weekend = $derived(
-		weekendWeights(view === 'month' ? monthWeeks(monthOf(date)).flat() : weekDays(date), data.byDay)
+		view === 'day' ? 1 : weekendWeight(view === 'month' ? weeks.flat() : weekDays(date), data.byDay)
 	);
 
 	/*
@@ -200,8 +202,8 @@
 	}
 
 	function resizeKey(event: KeyboardEvent) {
-		const { min, max } = paneBounds();
-		const current = paneWidth ?? min;
+		// From the width drawn: the one kept can be wider than this window lets it be.
+		const { min, max, now: current } = pane;
 		const next =
 			event.key === 'ArrowLeft'
 				? current + PANE_STEP
@@ -313,13 +315,13 @@
 			<section
 				class="main wk-scope"
 				aria-label={ctl.title}
-				style:--wk-sat={weekend[0]}
-				style:--wk-sun={weekend[1]}
+				style:--wk-sat={weekend}
+				style:--wk-sun={weekend}
 				style:--wk-figure={view === 'month' ? 0 : 1}
 				style:--wk-gap={view === 'month' ? '4px' : '0px'}
 			>
 				{#if view === 'month'}
-					<div class={['month', { split: !docked }]}>
+					<div class={['month', { split: !docked }]} style:--weeks={weeks.length}>
 						<div class="month-column">
 							<div class="month-grid" data-no-pull {@attach pagesMonths}>
 								<MonthGrid
@@ -488,6 +490,11 @@
 		grid-template-columns: minmax(0, 1fr) var(--pane-w);
 	}
 
+	/* The panel beside it has the page's margin. */
+	.frame.docked .main {
+		--timeline-end: 0px;
+	}
+
 	.frame.sided {
 		--side-w: 264px;
 	}
@@ -518,11 +525,11 @@
 		block-size: 100%;
 		min-block-size: 0;
 		overflow-y: auto;
-		padding: var(--sp-1) var(--sp-3) var(--sp-3) var(--gutter);
+		padding: var(--sp-1) var(--sp-3) 0 var(--gutter);
 		scrollbar-width: thin;
 	}
 
-	/* The density, at the foot of the column however short the window. */
+	/* The density, at the foot of the column however short the window: nothing of the list shows under it. */
 	.zoom {
 		position: sticky;
 		inset-block-end: 0;
@@ -530,7 +537,7 @@
 		gap: 2px;
 		margin-block-start: auto;
 		margin-inline-start: -8px;
-		padding-block: var(--sp-2) 0;
+		padding-block: var(--sp-2) var(--sp-3);
 		background: var(--calendar-bg, var(--bg));
 	}
 
@@ -624,8 +631,13 @@
 		min-block-size: 0;
 	}
 
+	/*
+	 * Over the day's list the days keep the height at which they show a line of their events: 40 px of
+	 * day and 22 of line inside (MonthGrid), 8 of padding and 4 of gap around, and 2 to spare so that
+	 * no rounding takes the line away.
+	 */
 	.month-grid {
-		min-block-size: 260px;
+		min-block-size: calc(var(--weeks) * 76px + 36px);
 		overscroll-behavior: none;
 	}
 

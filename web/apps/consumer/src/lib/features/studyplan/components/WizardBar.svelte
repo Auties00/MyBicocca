@@ -6,7 +6,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import { overPage } from '#lib/ui/overPage.ts';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
-	import { onBarsUnpinned } from '#lib/ui/shellBars.ts';
+	import { roomAtEnd } from '#lib/ui/roomAtEnd.ts';
 
 	interface Props {
 		/** The step on screen, from 0, of `total`; the total is unknown before the rules load. */
@@ -28,48 +28,17 @@
 	let { index, total, action, primary, enabled, advancing, hint, onback, onaction }: Props =
 		$props();
 
-	/*
-	 * Keyboard focus scrolls a row into view above the bar rather than under it: while the bar is
-	 * shown, the document's scroll padding reserves the height it covers. The browser scrolls the
-	 * checkbox, not its row, hence the half row more.
-	 */
+	/* The browser scrolls the checkbox into view, not its row, hence the half row more. */
 	const ROW_BELOW_CONTROL = 36;
 
 	let height = $state(0);
-
-	function reserve(node: HTMLElement) {
-		const root = document.documentElement;
-		const before = root.style.scrollPaddingBlockEnd;
-		const update = () => {
-			if (node.hasAttribute('data-unpinned')) {
-				root.style.scrollPaddingBlockEnd = before;
-				return;
-			}
-			const covered = parseFloat(getComputedStyle(node).bottom) + node.offsetHeight;
-			root.style.scrollPaddingBlockEnd = `${Math.ceil(covered) + ROW_BELOW_CONTROL}px`;
-		};
-		const observer = new ResizeObserver(update);
-		observer.observe(node);
-		// Unpinned (pinIfRoom) it covers nothing.
-		const pinned = new MutationObserver(update);
-		pinned.observe(node, { attributeFilter: ['data-unpinned'] });
-		const stopBars = onBarsUnpinned(update);
-		window.addEventListener('resize', update);
-		return () => {
-			observer.disconnect();
-			pinned.disconnect();
-			stopBars();
-			window.removeEventListener('resize', update);
-			root.style.scrollPaddingBlockEnd = before;
-		};
-	}
 </script>
 
 <div
 	class="bar"
 	bind:offsetHeight={height}
 	{@attach pinIfRoom(10)}
-	{@attach reserve}
+	{@attach roomAtEnd(ROW_BELOW_CONTROL)}
 	{@attach overPage}
 >
 	<div class="inner">

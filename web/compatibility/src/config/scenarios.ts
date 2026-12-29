@@ -360,7 +360,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'library-cancel',
 		uses: ['library/components/ReservationPage'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Cancella')]
+		open: [press('main button', 'Cancella prenotazione')]
 	},
 	{
 		name: 'dish',
@@ -444,7 +444,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'coffeecapp-profile',
 		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/EditProfileDialog'],
 		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button[aria-label="Modifica profilo"]')]
+		open: [...coffeecApp, press('main #account button', 'Modifica profilo')]
 	},
 	{
 		name: 'coffeecapp-password',

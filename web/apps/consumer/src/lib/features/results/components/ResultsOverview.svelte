@@ -2,7 +2,6 @@
 	import { resolve } from '$app/paths';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconCheck from '~icons/ph/check-bold';
-	import IconHourglass from '~icons/ph/hourglass-medium';
 	import IconX from '~icons/ph/x-bold';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -35,7 +34,6 @@
 		{#if pending.length > 0}
 			<div class="lead">
 				<p class="statement">{m.results_overview_pending({ count: pending.length })}</p>
-				<p class="hint">{m.results_overview_select()}</p>
 				<div><Button href={resultHref(pending[0].id)}>{m.results_overview_decide()}</Button></div>
 			</div>
 
@@ -49,10 +47,6 @@
 					<li>
 						<span class="icon reject"><IconX aria-hidden="true" /></span>
 						{m.results_rule_reject()}
-					</li>
-					<li>
-						<span class="icon"><IconHourglass aria-hidden="true" /></span>
-						{m.results_rule_deadline()}
 					</li>
 				</ul>
 			</section>
@@ -80,8 +74,6 @@
 					</Button>
 				</div>
 			</section>
-
-			<p class="hint">{m.results_overview_select()}</p>
 		{/if}
 	</div>
 {/if}
@@ -103,10 +95,6 @@
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 		text-wrap: balance;
-	}
-
-	.hint {
-		color: var(--text-muted);
 	}
 
 	.lead > div {

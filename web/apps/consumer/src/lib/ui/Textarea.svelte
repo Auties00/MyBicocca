@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import type { HTMLTextareaAttributes } from 'svelte/elements';
 	import { m } from '#lib/paraglide/messages.js';
 	import Field from './Field.svelte';
@@ -16,6 +17,8 @@
 		/** Minimum visible lines; the field grows with its content up to `maxRows`. */
 		rows?: number;
 		maxRows?: number;
+		/** Right side of the label row; a character counter stands there with `maxlength`. */
+		aside?: Snippet;
 	}
 
 	let {
@@ -30,12 +33,14 @@
 		rows = 3,
 		maxRows = 12,
 		maxlength,
+		aside: beside,
 		...rest
 	}: Props = $props();
 </script>
 
 <Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet aside()}
+		{@render beside?.()}
 		{#if maxlength}
 			<span aria-hidden="true">{m.ui_char_count({ count: value.length, max: maxlength })}</span>
 		{/if}

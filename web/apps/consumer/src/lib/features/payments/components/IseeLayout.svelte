@@ -52,7 +52,7 @@
 				action={isee.declarable === null ? guide : undefined}
 			/>
 			{#if isee.declarable !== null}
-				<DeclareCard year={isee.declarable} />
+				<div class="declare"><DeclareCard year={isee.declarable} /></div>
 			{/if}
 		</div>
 	{/snippet}
@@ -69,6 +69,11 @@
 	.empty {
 		display: grid;
 		gap: var(--sp-5);
-		max-inline-size: var(--w-reading);
+	}
+
+	/* Under the message, which stands in the page's middle. */
+	.declare {
+		justify-self: center;
+		inline-size: min(100%, var(--w-reading));
 	}
 </style>

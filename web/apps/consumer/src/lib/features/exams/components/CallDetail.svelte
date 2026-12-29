@@ -17,9 +17,11 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import DateBadge from '#lib/ui/DateBadge.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import Textarea from '#lib/ui/Textarea.svelte';
 	import {
+		callKindLabel,
 		callState,
 		examCountdown,
 		longWhen,
@@ -127,7 +129,10 @@
 
 <svelte:window onbeforeunload={guard} />
 
-<article class="call" aria-label={call.title || m.exams_call_unknown()}>
+<article
+	class={['call', { beside: facts.length > 0 }]}
+	aria-label={call.title || m.exams_call_unknown()}
+>
 	<div class="panel">
 		{#if label}<p class="label">{label}</p>{/if}
 		<div class="when">
@@ -135,16 +140,19 @@
 				<DateBadge date={call.date} size="lg" tone={open ? 'accent' : 'neutral'} />
 			{/if}
 			<div class="when-text">
-				<p class="date">{when}</p>
+				<p class="date"><Pieces parts={when} /></p>
 				<p class="chips">
 					<StatusChip status={chip.status} label={chip.long} size="sm" />
-					{#if soon}<span class="soon">{soon}</span>{/if}
+					<span class="soon">
+						<Pieces parts={[callKindLabel(call.kind, call.callType), ...(soon ? [soon] : [])]} />
+					</span>
 				</p>
 			</div>
 		</div>
 
 		<div class="book">
-			<p class="sentence">{windowSentence(call, now)}</p>
+			<!-- Open, the chip and the details say until when. -->
+			{#if !open}<p class="sentence">{windowSentence(call, now)}</p>{/if}
 			{#if bookable}
 				{#if noting}
 					<div class="note" {@attach focusField}>
@@ -158,12 +166,6 @@
 							bind:value={note}
 							disabled={submitting}
 						/>
-					</div>
-				{:else}
-					<div class="add-note">
-						<Button variant="ghost" size="sm" icon={IconNotePencil} onclick={() => (noting = true)}>
-							{m.exams_add_note()}
-						</Button>
 					</div>
 				{/if}
 				{#if reason}
@@ -189,8 +191,15 @@
 					>
 						{m.exams_book_cta()}
 					</Button>
-					{#if !network.online}<p class="offline" role="status">{m.exams_offline_write()}</p>{/if}
+					{#if !network.online}<p class="offline" role="status">{m.common_offline_action()}</p>{/if}
 				</div>
+				{#if !noting}
+					<div class="add-note">
+						<Button variant="ghost" size="sm" icon={IconNotePencil} onclick={() => (noting = true)}>
+							{m.exams_add_note()}
+						</Button>
+					</div>
+				{/if}
 			{:else if !recorded}
 				<p class="unavailable">{m.exams_not_bookable()}</p>
 			{/if}
@@ -225,6 +234,20 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-5);
 		align-content: start;
+	}
+
+	/* On a page of its own, wide: the details stand beside the call. */
+	@container (width >= 860px) {
+		.beside {
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+			grid-template-rows: auto 1fr;
+			align-items: start;
+			column-gap: var(--page-gap);
+		}
+
+		.beside > :global(:nth-child(2)) {
+			grid-area: 1 / 2 / span 2;
+		}
 	}
 
 	.panel {
@@ -287,6 +310,7 @@
 	}
 
 	.sentence {
+		max-inline-size: var(--w-reading);
 		font: var(--type-body);
 		text-wrap: pretty;
 	}
@@ -294,6 +318,14 @@
 	.add-note {
 		margin-block: calc(-1 * var(--sp-2));
 		margin-inline-start: -10px;
+	}
+
+	/* On a zoomed page its words take a second line rather than leave the card. */
+	.add-note > :global(.btn) {
+		max-inline-size: 100%;
+		block-size: auto;
+		white-space: normal;
+		text-align: start;
 	}
 
 	.cta {
@@ -325,6 +357,7 @@
 	}
 
 	.notes-text {
+		max-inline-size: var(--w-reading);
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 		text-wrap: pretty;
@@ -343,6 +376,12 @@
 			inline-size: 100%;
 			/* Two lines on the narrowest phones, rather than a card wider than the screen. */
 			white-space: normal;
+		}
+	}
+
+	@media (width < 340px) {
+		.cta > :global(.btn) {
+			padding-inline: 12px;
 		}
 	}
 

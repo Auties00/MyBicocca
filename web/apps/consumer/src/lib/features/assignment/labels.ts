@@ -51,8 +51,8 @@ export function formatList(items: readonly string[]): string {
 	return format.format(items);
 }
 
-/** The page's subtitle: when it is due, or that it never is. */
-export function dueLine(schedule: Schedule, now: number): string {
+/** When it is due, or that it never is. */
+function dueLine(schedule: Schedule, now: number): string {
 	if (schedule.due === null) return m.assignment_no_deadline();
 	return schedule.due < now
 		? m.assignment_due_passed({ moment: formatMoment(schedule.due) })
@@ -60,8 +60,8 @@ export function dueLine(schedule: Schedule, now: number): string {
 }
 
 /**
- * The editor's subtitle: the due date with how long is left (on a timed assignment's clock, when
- * it runs), or once it has passed, until when late work is taken.
+ * The editor's line: the due date with how long is left (a timed assignment's clock says that by
+ * itself, until it is over), or once it has passed, until when late work is taken.
  */
 export function editorContext(
 	schedule: Schedule,
@@ -71,11 +71,7 @@ export function editorContext(
 ): string {
 	const due = dueLine(schedule, now);
 	if (timerEnd !== null && phase === 'open') {
-		return `${due} · ${
-			timerEnd > now
-				? m.assignment_context_timer({ span: formatSpan(timerEnd - now) })
-				: m.assignment_context_timer_over()
-		}`;
+		return timerEnd > now ? due : `${due} · ${m.assignment_context_timer_over()}`;
 	}
 	if (schedule.due === null) return due;
 	if (phase === 'open') {

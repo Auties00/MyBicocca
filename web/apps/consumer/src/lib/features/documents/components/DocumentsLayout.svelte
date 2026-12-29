@@ -142,18 +142,13 @@
 </Page>
 
 {#snippet item()}
-	<div class={['item', { alone }]}>{@render children()}</div>
+	<div class="item">{@render children()}</div>
 {/snippet}
 
 <style>
 	.list,
 	.item {
 		container: documents / inline-size;
-	}
-
-	.list,
-	.item.alone {
-		max-inline-size: var(--w-reading);
 	}
 
 	.item {

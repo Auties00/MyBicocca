@@ -54,7 +54,9 @@
 			{m.exams_view_booking()}
 		</Button>
 		{#if call.date}
-			<Button icon={IconCalendarPlus} onclick={addToCalendar}>{m.exams_add_calendar()}</Button>
+			<Button variant="ghost" icon={IconCalendarPlus} onclick={addToCalendar}
+				>{m.exams_add_calendar()}</Button
+			>
 		{/if}
 		<Button variant="ghost" href={bookHref()}>{m.exams_book_another()}</Button>
 	{/snippet}

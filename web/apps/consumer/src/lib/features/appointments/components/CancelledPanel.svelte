@@ -23,6 +23,7 @@
 	{#snippet actions()}
 		<Button variant="solid" href={appointmentsHref()}>{m.appointments_back_to_list()}</Button>
 		<Button
+			variant="ghost"
 			href={reservation.serviceId === null ? directoryHref() : bookingHref(reservation.serviceId)}
 		>
 			{m.appointments_book_again()}

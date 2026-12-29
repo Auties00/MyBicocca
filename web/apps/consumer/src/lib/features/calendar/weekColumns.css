@@ -1,7 +1,7 @@
 /*
  * The seven weekday columns, shared by the week's head, the timeline's columns and the month grid.
  * An element with the `wk-scope` class owns four animated numbers (set inline by the calendar):
- * how wide Saturday and Sunday are, in weekday columns; how much of the head's day numbers shows
+ * how wide Saturday and Sunday are, in weekday columns (the same for both); how much of the head's day numbers shows
  * (1 in day and week, 0 in month); and the gap between columns. Everything inside reads them, so a
  * change of view moves all of it together, frame by frame.
  */

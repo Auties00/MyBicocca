@@ -16,10 +16,18 @@
 		refreshing?: boolean;
 		/** What the spinner announces. */
 		label?: string;
+		/** What it holds draws its focus frame outside itself: 6 px of the page's margin for it, on each side. */
+		framed?: boolean;
 		children: Snippet;
 	}
 
-	let { onrefresh, refreshing = false, label = m.common_refreshing(), children }: Props = $props();
+	let {
+		onrefresh,
+		refreshing = false,
+		label = m.common_refreshing(),
+		framed = false,
+		children
+	}: Props = $props();
 
 	/** How far to pull, in px, before letting go refreshes. */
 	const THRESHOLD = 72;
@@ -143,7 +151,7 @@
 	}
 </script>
 
-<div class="pull" data-pull {@attach expanded.current ? undefined : gesture}>
+<div class={['pull', { framed }]} data-pull {@attach expanded.current ? undefined : gesture}>
 	<div
 		class={['indicator', { pulling, ready: pull >= THRESHOLD, busy }]}
 		style:--pull="{pull}px"
@@ -167,6 +175,11 @@
 		flex-direction: column;
 		min-block-size: 0;
 		overflow-x: clip;
+	}
+
+	.framed {
+		margin-inline: -6px;
+		padding-inline: 6px;
 	}
 
 	.indicator {

@@ -21,6 +21,7 @@
 	import { useDeadlines } from '../deadlines.svelte.ts';
 	import { DEADLINE_SOURCES, parseKinds, type DeadlineSource } from '../deadlines.ts';
 	import { kindFilters, staleLine } from '../labels.ts';
+	import DeadlineBoard from './DeadlineBoard.svelte';
 	import DeadlinesError from './DeadlinesError.svelte';
 	import DeadlinesSkeleton from './DeadlinesSkeleton.svelte';
 	import DeadlineTimeline from './DeadlineTimeline.svelte';
@@ -53,13 +54,13 @@
 	const filterable = $derived(!loading && present.length > 1);
 
 	/**
-	 * Always one line, so the header keeps its height through every state. It turns into the
-	 * warning when a refresh fails over the data shown; with nothing listed, the empty or error
-	 * state below says it once.
+	 * It turns into the warning when a refresh fails over the data shown; with nothing listed, the
+	 * empty or error state below says it once.
 	 */
 	const subtitle = $derived.by(() => {
 		if (loading) return m.common_loading();
-		if (unchecked || all.length === 0) return m.services_deadlines_subtitle_unknown();
+		if (unchecked) return m.services_deadlines_subtitle_unknown();
+		if (all.length === 0) return undefined;
 		if (deadlines.stale && deadlines.updatedAt !== undefined)
 			return staleLine(deadlines.updatedAt, now.current);
 		if (shown.length < all.length)
@@ -85,7 +86,7 @@
 	<title>{m.shell_service_deadlines()} · {m.app_name()}</title>
 </svelte:head>
 
-<!-- The row keeps its height in every state, chips or not, so the list below never moves. -->
+<!-- The row keeps its height while loading, chips or not, so the list below never moves; with no deadline there is no row. -->
 {#snippet filters()}
 	<div
 		class="filters"
@@ -118,17 +119,22 @@
 
 <!-- Below 1024 px a pull refreshes, in place of the button. -->
 <PullToRefresh onrefresh={() => deadlines.refresh()} refreshing={deadlines.refreshing}>
-	<Page width="reading">
+	<Page width="dashboard">
 		<PageHeader
 			title={m.shell_service_deadlines()}
 			{subtitle}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
 			actions={expanded.current ? refresh : undefined}
-			meta={filters}
+			meta={loading || all.length > 0 ? filters : undefined}
 			pinMeta
 		/>
 
-		<div class="main">
+		<DeadlineBoard
+			deadlines={all}
+			today={deadlines.today}
+			{loading}
+			month={loading || (!unchecked && all.length > 0)}
+		>
 			{#if loading}
 				<DeadlinesSkeleton rows={5} />
 			{:else if unchecked}
@@ -159,7 +165,7 @@
 				{/if}
 				<StaleNotice {deadlines} />
 			{/if}
-		</div>
+		</DeadlineBoard>
 	</Page>
 </PullToRefresh>
 
@@ -179,11 +185,5 @@
 		padding: 4px var(--gutter);
 		overflow-x: auto;
 		scrollbar-width: none;
-	}
-
-	.main {
-		display: grid;
-		gap: var(--sp-5);
-		min-inline-size: 0;
 	}
 </style>

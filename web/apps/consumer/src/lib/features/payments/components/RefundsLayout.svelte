@@ -34,6 +34,7 @@
 
 <PaymentsLayout
 	title={m.shell_service_refunds()}
+	kind={m.payments_refund_fallback()}
 	{subtitle}
 	data={refunds}
 	{selected}

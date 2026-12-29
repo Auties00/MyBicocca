@@ -23,7 +23,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { AssignmentState } from '../assignment.svelte.ts';
-	import { dueLine, failureText, gradeText, lateNote } from '../labels.ts';
+	import { failureText, gradeText, lateNote } from '../labels.ts';
 	import { assignmentsPath, editorPath } from '../links.ts';
 	import {
 		activityInstructions,
@@ -49,7 +49,7 @@
 
 	let { courseId, assignId }: Props = $props();
 
-	/** Holds the title's and the subtitle's lines while the name loads. */
+	/** Holds the title's line while the name loads. */
 	const BLANK = '\u00a0';
 
 	const course = getCourse();
@@ -175,17 +175,12 @@
 <Page width="dashboard">
 	<div class="assignment" data-course={course.slot}>
 		{#if assignment}
-			<PageHeader
-				{title}
-				eyebrow={course.title}
-				{back}
-				subtitle={model.schedule ? dueLine(model.schedule, clock.now) : undefined}
-			/>
+			<PageHeader {title} eyebrow={course.title} {back} />
 		{:else if model.list.data !== undefined || model.list.error}
 			<PageHeader title={m.assignment_title_fallback()} eyebrow={course.title} {back} />
 		{:else}
 			<div class={['title-pending', { shown: gate.visible }]} aria-busy="true">
-				<PageHeader title={BLANK} subtitle={BLANK} eyebrow={course.title} {back} />
+				<PageHeader title={BLANK} eyebrow={course.title} {back} />
 			</div>
 		{/if}
 
@@ -294,7 +289,7 @@
 							<section class="section" aria-labelledby="assignment-brief">
 								<h2 class="heading" id="assignment-brief">{m.assignment_brief()}</h2>
 								{#if intro}
-									<TeacherHtml html={intro} />
+									<div class="text-card"><TeacherHtml html={intro} /></div>
 								{:else if files.length === 0}
 									<p class="quiet">{m.assignment_no_brief()}</p>
 								{/if}
@@ -306,7 +301,9 @@
 						{#if hasInstructions}
 							<section class="section" aria-labelledby="assignment-instructions">
 								<h2 class="heading" id="assignment-instructions">{m.assignment_instructions()}</h2>
-								{#if instructions.html}<TeacherHtml html={instructions.html} />{/if}
+								{#if instructions.html}
+									<div class="text-card"><TeacherHtml html={instructions.html} /></div>
+								{/if}
 								{#if instructions.files.length > 0}
 									<FileList
 										files={instructions.files}
@@ -555,14 +552,10 @@
 	}
 
 	/* While the name loads, the title's line holds a placeholder bar. */
-	.title-pending.shown :global(:is(h1, .subtitle)) {
+	.title-pending.shown :global(h1) {
 		inline-size: min(60%, 26ch);
 		border-radius: var(--r-sm);
 		background: var(--track);
-	}
-
-	.title-pending.shown :global(.subtitle) {
-		inline-size: min(30%, 14ch);
 	}
 
 	@container assignment (width >= 860px) {
@@ -571,9 +564,9 @@
 		}
 
 		.layout {
-			grid-template-columns: minmax(0, var(--w-reading)) minmax(300px, 360px);
+			grid-template-columns: minmax(0, var(--w-reading)) minmax(300px, 380px);
 			justify-content: start;
-			gap: var(--sp-8);
+			gap: var(--page-gap);
 		}
 
 		.side {

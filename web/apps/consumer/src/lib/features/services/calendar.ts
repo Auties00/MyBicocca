@@ -1,4 +1,5 @@
-import { LOOK_AHEAD_DAYS, LOOK_BACK_DAYS, type Deadline } from './deadlines.ts';
+import type { DueTone } from '#lib/format/due.ts';
+import { deadlineTone, LOOK_AHEAD_DAYS, LOOK_BACK_DAYS, type Deadline } from './deadlines.ts';
 
 /** `2026-10-27`, local: a day's key and its `datetime`. */
 export function isoDay(date: Date): string {
@@ -12,9 +13,7 @@ export function dayAnchor(iso: string): string {
 }
 
 /** Strongest first. */
-export const DAY_TONES = ['overdue', 'urgent', 'calm'] as const;
-
-export type DayTone = (typeof DAY_TONES)[number];
+export const DAY_TONES = ['danger', 'warning', 'muted'] as const satisfies readonly DueTone[];
 
 export interface CalendarDay {
 	date: Date;
@@ -24,20 +23,19 @@ export interface CalendarDay {
 	inWindow: boolean;
 	isToday: boolean;
 	/** One per deadline that day, in list order. */
-	tones: DayTone[];
+	tones: DueTone[];
 	/** The strongest of them, which tints the day; null without deadlines. */
-	tone: DayTone | null;
+	tone: DueTone | null;
 }
 
 /** The window's days in Monday-to-Sunday weeks, each day with its deadlines' tones. */
 export function calendarWeeks(deadlines: readonly Deadline[], today: Date): CalendarDay[][] {
 	const at = (offset: number) =>
 		new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset);
-	const tones = new Map<string, DayTone[]>();
+	const tones = new Map<string, DueTone[]>();
 	for (const item of deadlines) {
 		const key = isoDay(item.date);
-		const tone: DayTone = item.days < 0 ? 'overdue' : item.urgent ? 'urgent' : 'calm';
-		tones.set(key, [...(tones.get(key) ?? []), tone]);
+		tones.set(key, [...(tones.get(key) ?? []), deadlineTone(item)]);
 	}
 	const lead = (at(-LOOK_BACK_DAYS).getDay() + 6) % 7;
 	const trail = (7 - at(LOOK_AHEAD_DAYS).getDay()) % 7;

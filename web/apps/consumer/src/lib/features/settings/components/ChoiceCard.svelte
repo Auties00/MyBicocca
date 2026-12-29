@@ -57,6 +57,8 @@
 		isolation: isolate;
 		container-type: inline-size;
 		display: grid;
+		/* As wide as the card: a long name must not widen the picture. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 10px;
 		align-content: start;
 		min-inline-size: 0;
@@ -167,6 +169,14 @@
 	@container (width < 160px) {
 		.description {
 			display: none;
+		}
+	}
+
+	/* On the narrowest phones the name needs all of the card's width. */
+	@container (width < 100px) {
+		.caption {
+			gap: 6px;
+			padding-inline: 0;
 		}
 	}
 

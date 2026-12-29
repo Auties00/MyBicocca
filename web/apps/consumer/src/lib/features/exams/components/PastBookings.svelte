@@ -37,7 +37,7 @@
 					graded ? null : m.exams_awaiting_result()
 				]
 					.filter(Boolean)
-					.join(' · ')}
+					.map(String)}
 				href={bookingHref(booking.slug)}
 				trailing={graded ? grade : undefined}
 				chevron

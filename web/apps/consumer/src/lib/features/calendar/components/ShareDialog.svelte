@@ -226,7 +226,7 @@
 			{#if split}<p class="note">{m.calendars_share_note()}</p>{/if}
 			{#if !split && canShare}
 				<Button
-					variant="tonal"
+					variant="ghost"
 					icon={IconShareNetwork}
 					disabled={!share?.link}
 					onclick={() => void send()}
@@ -238,7 +238,6 @@
 				{m.calendars_share_copy()}
 			</Button>
 		{:else}
-			<p class="note">{m.calendars_share_note_choose()}</p>
 			<Button variant="solid" disabled={!share?.shared} onclick={() => (step = 'code')}>
 				{m.calendars_share_next()}
 			</Button>
@@ -267,10 +266,6 @@
 		inset-block-start: 0;
 	}
 
-	.split .code {
-		justify-items: start;
-	}
-
 	.qr-empty {
 		inline-size: 208px;
 		block-size: 208px;
@@ -283,10 +278,6 @@
 		font: var(--type-meta);
 		text-align: center;
 		text-wrap: pretty;
-	}
-
-	.split .summary {
-		text-align: start;
 	}
 
 	.link {

@@ -5,7 +5,6 @@
 	import { page } from '$app/state';
 	import IconDotsNine from '~icons/ph/dots-nine';
 	import IconLink from '~icons/ph/link';
-	import IconQrCode from '~icons/ph/qr-code';
 	import IconScan from '~icons/ph/scan';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import { network } from '#lib/data/network.svelte.ts';
@@ -158,7 +157,7 @@
 
 {#snippet choices()}
 	{#if offline}
-		<Banner tone="warning" icon={IconWifiSlash} message={m.attendance_offline()} role="status" />
+		<Banner tone="warning" icon={IconWifiSlash} message={m.common_offline_action()} role="status" />
 	{/if}
 	<ListGroup label={m.attendance_check_in()}>
 		<ListRow
@@ -168,6 +167,7 @@
 			iconTone="accent"
 			disabled={offline}
 			onclick={() => (dialog = 'code')}
+			chevron
 		/>
 		{#if canScan}
 			<ListRow
@@ -177,6 +177,7 @@
 				iconTone="info"
 				disabled={offline}
 				onclick={openScanner}
+				chevron
 			/>
 		{/if}
 		<ListRow
@@ -186,13 +187,14 @@
 			iconTone="info"
 			disabled={offline}
 			onclick={() => (dialog = 'link')}
+			chevron
 		/>
 	</ListGroup>
 {/snippet}
 
 {#snippet forms(flow: CheckInFlow)}
 	{#if offline}
-		<Banner tone="warning" icon={IconWifiSlash} message={m.attendance_offline()} role="status" />
+		<Banner tone="warning" icon={IconWifiSlash} message={m.common_offline_action()} role="status" />
 	{/if}
 	<div class="methods">
 		<section class="method" aria-labelledby="{headingId}-lesson">
@@ -227,16 +229,16 @@
 					full
 					disabled={flow.code.trim() === '' || offline}
 				>
-					{m.attendance_check_in()}
+					{m.attendance_record()}
 				</Button>
 			</form>
 		</section>
 
 		<section class="method" aria-labelledby="{headingId}-elearning">
 			{@render method(
-				IconQrCode,
+				IconLink,
 				'info',
-				m.attendance_other_activities(),
+				m.attendance_link_label(),
 				m.attendance_elearning_presence(),
 				`${headingId}-elearning`
 			)}
@@ -354,14 +356,14 @@
 					form="{headingId}-code"
 					disabled={flow.code.trim() === '' || offline}
 				>
-					{m.attendance_check_in()}
+					{m.attendance_record()}
 				</Button>
 			{/snippet}
 		</Dialog>
 
 		<Dialog
 			open={dialog === 'link'}
-			title={m.attendance_other_activities()}
+			title={m.attendance_link_label()}
 			description={m.attendance_elearning_presence()}
 			size="sm"
 			onclose={() => (dialog = null)}

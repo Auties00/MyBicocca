@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import IconTimer from '~icons/ph/timer';
 	import IconPassword from '~icons/ph/password';
 	import IconLockSimple from '~icons/ph/lock-simple';
@@ -83,7 +84,7 @@
 	}
 </script>
 
-<SectionPage title={m.settings_security_title()} subtitle={m.settings_security_page_subtitle()}>
+<SectionPage title={m.settings_security_title()}>
 	<ChoiceGroup
 		title={m.settings_lock_group_title()}
 		description={m.settings_lock_group_description()}
@@ -94,7 +95,6 @@
 			value="off"
 			checked={shown === 'off'}
 			label={m.settings_lock_off()}
-			description={m.settings_lock_off_description()}
 			onselect={choose}
 		>
 			{#snippet preview()}
@@ -106,7 +106,6 @@
 			value="on"
 			checked={shown === 'on'}
 			label={m.settings_lock_on()}
-			description={m.settings_lock_on_description()}
 			onselect={choose}
 		>
 			{#snippet preview()}<LockedPreview />{/snippet}
@@ -133,25 +132,18 @@
 						/>
 					</span>
 				</li>
-				<!-- Actions rather than places: no chevron. -->
 				<ListRow
 					title={m.settings_pin_change_title()}
-					description={m.settings_lock_change_description()}
 					icon={IconPassword}
 					iconTone="accent"
 					onclick={() => ask('change')}
-				>
-					{#snippet trailing()}{/snippet}
-				</ListRow>
+				/>
 				<ListRow
 					title={m.settings_lock_now()}
-					description={m.settings_lock_now_description()}
 					icon={IconLockSimple}
 					iconTone="accent"
 					onclick={() => appLock.lockEverywhere()}
-				>
-					{#snippet trailing()}{/snippet}
-				</ListRow>
+				/>
 			</ListGroup>
 		</section>
 	{/if}
@@ -188,10 +180,11 @@
 					{/snippet}
 				</ListRow>
 			{/if}
+			{#snippet note()}
+				{#if usageData.enabled}<p>{m.settings_support_code_hint()}</p>{/if}
+				<p><a href={resolve('settings/privacy')}>{m.settings_privacy_subtitle()}</a></p>
+			{/snippet}
 		</ListGroup>
-		{#if usageData.enabled}
-			<p class="hint">{m.settings_support_code_hint()}</p>
-		{/if}
 	</section>
 </SectionPage>
 
@@ -261,13 +254,5 @@
 		font-family: var(--font-mono, ui-monospace, monospace);
 		font-variant-numeric: tabular-nums slashed-zero;
 		letter-spacing: 0.04em;
-	}
-
-	.hint {
-		padding-inline: 16px;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-		text-wrap: pretty;
 	}
 </style>

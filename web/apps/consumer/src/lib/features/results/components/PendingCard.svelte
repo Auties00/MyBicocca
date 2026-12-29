@@ -3,7 +3,7 @@
 	import IconHourglass from '~icons/ph/hourglass-medium-fill';
 	import { dueLabel, dueTone } from '#lib/format/due.ts';
 	import Grade from '#lib/ui/Grade.svelte';
-	import { decideByLine, resultHref, resultTitle, spokenGrade, takenOnLine } from '../format.ts';
+	import { resultHref, resultTitle, spokenGrade, takenOnLine } from '../format.ts';
 	import type { ExamResult } from '../model.ts';
 
 	interface Props {
@@ -36,11 +36,6 @@
 				<IconHourglass aria-hidden="true" />
 				{dueLabel(days)}
 			</span>
-			{#if result.deadline}
-				<span class="by">
-					{decideByLine(result.deadline)}
-				</span>
-			{/if}
 		</span>
 	</span>
 	<IconCaretRight class="chevron" aria-hidden="true" />
@@ -133,17 +128,13 @@
 		letter-spacing: var(--track-meta);
 	}
 
-	.selected .taken,
-	.selected .by {
+	.selected .taken {
 		color: inherit;
 		opacity: 0.8;
 	}
 
 	.due {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px 8px;
 		margin-block-start: 4px;
 	}
 
@@ -174,11 +165,6 @@
 		color: var(--on-danger-container);
 	}
 
-	.by {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
 	.card :global(.chevron) {
 		inline-size: 18px;
 		block-size: 18px;
@@ -194,7 +180,7 @@
 		display: none;
 	}
 
-	/* Compact phones: tighter gap lets countdown pill and deadline date share one line. */
+	/* Compact phones: a tighter gap leaves the name more room. */
 	@container results (width < 380px) {
 		.card {
 			column-gap: var(--sp-3);

@@ -423,7 +423,7 @@ describe('mensa model', () => {
 
 		expect(visibleCaloricInfo({ description: '0 Kcal', color: '#4A85AA' })).toBeNull();
 		expect(visibleCaloricInfo({ description: '340 Kcal', color: '#21962E' })).toEqual({
-			text: '340 Kcal',
+			text: '340 kcal',
 			color: '#21962E'
 		});
 

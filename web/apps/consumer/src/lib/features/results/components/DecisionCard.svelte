@@ -7,7 +7,7 @@
 	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
-	import { decideByLine } from '../format.ts';
+	import { decideHint } from '../format.ts';
 	import type { Choice, ExamResult } from '../model.ts';
 
 	interface Props {
@@ -32,23 +32,22 @@
 		>
 		<p class={['countdown', dueTone(days)]}>
 			<IconHourglass aria-hidden="true" />
-			{dueLabel(days)}{#if result.deadline}<span class="sr-only"
-					>, {decideByLine(result.deadline, 'long')}</span
-				>{/if}
+			{dueLabel(days)}
 		</p>
 	</div>
-	<p class="hint">{m.results_decide_hint()}</p>
+	{#if result.deadline}<p class="hint">{decideHint(result.deadline)}</p>{/if}
 
 	{#if !network.online}
 		<p class="offline" role="status">
 			<IconWifiSlash aria-hidden="true" />
-			{m.results_offline_hint()}
+			{m.common_offline_action()}
 		</p>
 	{/if}
 
 	<!-- The safe choice is the wider one; the irreversible loss sits apart, on the leading side. -->
 	<div class="actions">
 		<Button
+			variant="ghost"
 			size="lg"
 			icon={IconX}
 			full

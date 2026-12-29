@@ -26,11 +26,11 @@ export function cfu(value: number): string {
 }
 
 /** "7 attività · 51 CFU": credits as Android shows them, without decimals. */
-export function yearSummary(group: PlanYear): string {
-	return m.studyplan_year_summary({
-		activities: m.studyplan_activities_count({ count: group.courses.length }),
-		credits: cfu(Math.trunc(group.credits))
-	});
+export function yearFacts(group: PlanYear): string[] {
+	return [
+		m.studyplan_activities_count({ count: group.courses.length }),
+		cfu(Math.trunc(group.credits))
+	];
 }
 
 function facetText(value: Facet): string {

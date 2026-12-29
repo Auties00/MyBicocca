@@ -158,6 +158,7 @@
 	{/if}
 	{#snippet footer()}
 		<Button
+			variant="ghost"
 			icon={IconDownloadSimple}
 			loading={asked !== null && opener.downloading.has(asked.file.url)}
 			onclick={() => choose('download')}
@@ -201,7 +202,7 @@
 			{@const request = office.request}
 			{@const downloadFirst = !handoff || missed}
 			<Button
-				variant={downloadFirst ? 'solid' : 'tonal'}
+				variant={downloadFirst ? 'solid' : 'ghost'}
 				icon={IconDownloadSimple}
 				loading={opener.downloading.has(request.file.url)}
 				onclick={() => void save(request, closeOffice)}
@@ -210,7 +211,7 @@
 			</Button>
 			{#if handoff}
 				<Button
-					variant={downloadFirst ? 'tonal' : 'solid'}
+					variant={downloadFirst ? 'ghost' : 'solid'}
 					icon={IconArrowSquareOut}
 					loading={opening}
 					onclick={() => void launch(request, office.app)}

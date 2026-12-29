@@ -24,7 +24,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { siteDate, whenLong } from '../format.ts';
+	import { seatLabel, siteDate, whenLong } from '../format.ts';
 	import { bookingsHref, cancelHref, homeHref } from '../links.ts';
 	import { cancelTokenOf, toCancelPreview } from '../model.ts';
 	import { reservationToCancelQuery } from '../queries.ts';
@@ -186,7 +186,7 @@
 	title={m.library_cancel_confirmation()}
 	message={booking
 		? m.library_confirm_cancel({
-				seat: booking.seat ?? '',
+				seat: seatLabel(booking.seat ?? ''),
 				library: booking.library ?? '',
 				when: range ? whenLong(range.start, range.end, true) : ''
 			})

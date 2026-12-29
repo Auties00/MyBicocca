@@ -11,6 +11,7 @@
 	import { roomOverKeyboard, tooLow } from './pulledPage.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, pinched, shownHeight, visiblePart } from './viewport.ts';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		open: boolean;
@@ -66,6 +67,8 @@
 	let drag = $state(0);
 	let dragging = $state(false);
 	let closing = $state(false);
+	/** Whether the body scrolls. */
+	let scrolling = $state(false);
 	let pointer: number | undefined;
 	let startY = 0;
 	let lastY = 0;
@@ -275,7 +278,7 @@
 		{/if}
 		<div class="heading">
 			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if subtitle}<p id="{id}-subtitle" class="subtitle">{subtitle}</p>{/if}
+			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
 			{#if actions}{@render actions()}{/if}
@@ -285,10 +288,16 @@
 		</div>
 	</header>
 	{#if subheader && filled}<div class="subheader">{@render subheader()}</div>{/if}
-	<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+	<div
+		class={['body', { 'over-foot': footer }]}
+		{@attach scrollStop(
+			() => `${id}-title`,
+			(now) => (scrolling = now)
+		)}
+	>
 		{#if filled}{@render children()}{/if}
 	</div>
-	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
+	{#if footer}<footer class={['foot', { lined: scrolling }]}>{@render footer()}</footer>{/if}
 </dialog>
 
 <style>
@@ -421,6 +430,8 @@
 	}
 
 	.body {
+		/* A list's rows would be white on white. */
+		--row-fill: var(--row-tint);
 		/* As in Dialog: Safari resolves a zero basis before it sizes the fit-content sheet, and kept
 		   nothing of the body but what the header covered. */
 		flex: 1 1 auto;
@@ -445,6 +456,10 @@
 		outline-offset: -2px;
 	}
 
+	.over-foot {
+		padding-block-end: 12px;
+	}
+
 	.subheader + .body {
 		padding-block-start: 16px;
 	}
@@ -452,9 +467,14 @@
 	.foot {
 		display: flex;
 		flex-wrap: wrap-reverse;
+		align-items: center;
 		justify-content: flex-end;
 		gap: 8px;
 		padding: 12px 24px 24px;
+	}
+
+	/* Only while something of the body lies behind it. */
+	.lined {
 		box-shadow: 0 -1px 0 var(--hairline);
 	}
 
@@ -532,6 +552,18 @@
 
 		.foot > :global(*) {
 			flex: 1 1 auto;
+		}
+
+		/* Two share the row equally; a label too long for its half takes a row of its own. */
+		.foot > :global(.btn:first-child:nth-last-child(2)),
+		.foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex: 1 1 calc(50% - 4px);
+		}
+
+		/* Large labels may wrap, so they would fit any half: they keep their own width, and go under each other. */
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2)),
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex-basis: auto;
 		}
 
 		/* It has nothing to scroll: a finger drawn over it would pull the page behind the sheet, on

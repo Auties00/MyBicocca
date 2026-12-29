@@ -14,6 +14,7 @@
 	import { mutation } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatClockLong } from '#lib/features/course/format.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -190,9 +191,9 @@
 		</Button>
 	{/if}
 	{#if !online && action.kind !== 'blocked'}
-		<p class="hint offline"><IconWifiSlash aria-hidden="true" />{m.quiz_offline_hint()}</p>
+		<p class="hint offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
 	{:else if hint}
-		<p class="hint">{hint}</p>
+		<p class="hint"><Pieces parts={hint} /></p>
 	{/if}
 	{#if action.kind === 'blocked' && action.reason === 'denied' && reasons.length > 0}
 		<Banner tone="warning">
@@ -216,18 +217,45 @@
 		gap: 10px;
 	}
 
+	/* Across a tablet's page: what starting means, then the button at its end, as wide as its words. */
+	@container action (width >= 560px) {
+		.action {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 12px 24px;
+		}
+
+		.action > :global(.btn) {
+			grid-column: 2;
+			grid-row: 1;
+		}
+
+		.action > :global(.btn:only-child) {
+			grid-column: 1 / -1;
+			justify-self: start;
+			inline-size: auto;
+		}
+
+		.hint {
+			grid-column: 1;
+			grid-row: 1;
+		}
+
+		.action > :global(.banner) {
+			grid-column: 1 / -1;
+		}
+	}
+
 	.hint {
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
-		text-align: center;
-		text-wrap: balance;
+		text-wrap: pretty;
 	}
 
 	.offline {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		gap: 6px;
 		color: var(--warning);
 	}

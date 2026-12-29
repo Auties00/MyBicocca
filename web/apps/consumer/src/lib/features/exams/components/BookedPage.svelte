@@ -148,7 +148,6 @@
 							{
 								id: 'past',
 								title: m.exams_past_heading(),
-								caption: m.exams_past_description(),
 								count: split.past.length,
 								content: past
 							}

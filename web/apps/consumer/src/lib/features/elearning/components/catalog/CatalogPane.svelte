@@ -2,10 +2,11 @@
 	import IconBooks from '~icons/ph/books';
 	import IconFolder from '~icons/ph/folder-simple';
 	import IconFolderOpen from '~icons/ph/folder-open';
+	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { areaTint } from '../../catalog/areas.ts';
-	import type { CatalogLevel } from '../../catalog/model.ts';
+	import type { CatalogLevel, CatalogSearchResult } from '../../catalog/model.ts';
 	import { catalogHref } from '../../links.ts';
 
 	interface Props {
@@ -13,9 +14,11 @@
 		current: CatalogLevel | undefined;
 		/** The search under way, which a sibling carries on in. */
 		query?: string;
+		/** A search of the whole catalog: the pane filters its results by the areas that hold them. */
+		found?: Pick<CatalogSearchResult, 'total' | 'branches'>;
 	}
 
-	let { current, query }: Props = $props();
+	let { current, query, found }: Props = $props();
 
 	/*
 	 * The catalog's pane, as Services' is: the way down from the catalog to the open level, then
@@ -28,51 +31,80 @@
 	const areas = $derived(depth === 0);
 </script>
 
-<nav class="nav" aria-label={m.elearning_catalog_path()}>
-	<ul class="items" role="list">
+{#snippet results(from: Pick<CatalogSearchResult, 'total' | 'branches'>)}
+	<li>
+		<a class="item root current" href={catalogHref(undefined, query)} aria-current="page">
+			<span class="mark" aria-hidden="true"><IconBooks /></span>
+			<span class="label">{m.elearning_results_everywhere()}</span>
+			<span class="count">{formatNumber(from.total)}</span>
+		</a>
+	</li>
+	{#each from.branches as branch (branch.key)}
+		{@const tint = areaTint(branch.name)}
 		<li>
-			<a class="item root" href={catalogHref()}>
-				<span class="mark" aria-hidden="true"><IconBooks /></span>
-				<span class="label">{m.elearning_catalog_root()}</span>
+			<a class="item" href={catalogHref(branch.key, query)}>
+				<span
+					class="mark area"
+					style:--area-h={tint.hue}
+					style:--area-c={tint.chroma}
+					aria-hidden="true"
+				></span>
+				<span class="label" lang="it">{branch.name}</span>
+				<span class="count">{formatNumber(branch.count)}</span>
 			</a>
 		</li>
-		{#if current === undefined}
-			{#each { length: 6 }, index (index)}
-				<li class="skeleton" aria-hidden="true">
-					<Skeleton height="40px" radius="var(--r-md)" />
-				</li>
-			{/each}
-		{:else}
-			{#each current.ancestors as ancestor, index (ancestor.key)}
-				<li style:--indent={indent(index + 1)}>
-					<a class="item" href={catalogHref(ancestor.key)}>
-						<span class="mark" aria-hidden="true"><IconFolderOpen /></span>
-						<span class="label">{ancestor.name}</span>
-					</a>
-				</li>
-			{/each}
-			{#each current.siblings as sibling (sibling.key)}
-				{@const open = sibling.key === current.key}
-				{@const tint = areas ? areaTint(sibling.name) : undefined}
-				<li style:--indent={indent(depth + 1)}>
-					<a
-						class={['item', { current: open }]}
-						href={catalogHref(sibling.key, query || undefined)}
-						aria-current={open ? 'page' : undefined}
+	{/each}
+{/snippet}
+
+{#snippet way()}
+	<li>
+		<a class="item root" href={catalogHref()}>
+			<span class="mark" aria-hidden="true"><IconBooks /></span>
+			<span class="label">{m.elearning_catalog_root()}</span>
+		</a>
+	</li>
+	{#if current === undefined}
+		{#each { length: 6 }, index (index)}
+			<li class="skeleton" aria-hidden="true">
+				<Skeleton height="40px" radius="var(--r-md)" />
+			</li>
+		{/each}
+	{:else}
+		{#each current.ancestors as ancestor, index (ancestor.key)}
+			<li style:--indent={indent(index + 1)}>
+				<a class="item" href={catalogHref(ancestor.key)}>
+					<span class="mark" aria-hidden="true"><IconFolderOpen /></span>
+					<span class="label">{ancestor.name}</span>
+				</a>
+			</li>
+		{/each}
+		{#each current.siblings as sibling (sibling.key)}
+			{@const open = sibling.key === current.key}
+			{@const tint = areas ? areaTint(sibling.name) : undefined}
+			<li style:--indent={indent(depth + 1)}>
+				<a
+					class={['item', { current: open }]}
+					href={catalogHref(sibling.key, query || undefined)}
+					aria-current={open ? 'page' : undefined}
+				>
+					<span
+						class={['mark', { area: areas }]}
+						style:--area-h={tint?.hue}
+						style:--area-c={tint?.chroma}
+						aria-hidden="true"
 					>
-						<span
-							class={['mark', { area: areas }]}
-							style:--area-h={tint?.hue}
-							style:--area-c={tint?.chroma}
-							aria-hidden="true"
-						>
-							{#if !areas}<IconFolder />{/if}
-						</span>
-						<span class="label">{sibling.name}</span>
-					</a>
-				</li>
-			{/each}
-		{/if}
+						{#if !areas}<IconFolder />{/if}
+					</span>
+					<span class="label">{sibling.name}</span>
+				</a>
+			</li>
+		{/each}
+	{/if}
+{/snippet}
+
+<nav class="nav" aria-label={found ? m.elearning_results_by_area() : m.elearning_catalog_path()}>
+	<ul class="items" role="list">
+		{#if found}{@render results(found)}{:else}{@render way()}{/if}
 	</ul>
 </nav>
 
@@ -177,12 +209,19 @@
 	}
 
 	.label {
-		display: -webkit-box;
 		flex: 1;
 		min-inline-size: 0;
-		-webkit-box-orient: vertical;
-		-webkit-line-clamp: 2;
-		line-clamp: 2;
-		overflow: hidden;
+		overflow-wrap: break-word;
+	}
+
+	.count {
+		flex: none;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.current .count {
+		color: inherit;
 	}
 </style>

@@ -1,0 +1,26 @@
+import { render } from 'svelte/server';
+import { expect, it } from 'vitest';
+import { rowParts } from '#lib/testing/rows.ts';
+import ListRow from './ListRow.svelte';
+import Pieces from './Pieces.svelte';
+
+const html = (parts: string | string[]) => render(Pieces, { props: { parts } }).body;
+const row = (props: Record<string, unknown>) =>
+	render(ListRow, { props: { title: 'Scritto · parziale', description: '9:00 · U6', ...props } })
+		.body;
+
+it('takes a text apart at its dots, and writes one without a dot as it is', () => {
+	expect(html('2 PDF · 1 video').match(/class="piece[ "]/g)).toHaveLength(2);
+	expect(html('2 PDF · 1 video')).toBe(html(['2 PDF', '1 video']));
+	expect(html('2 PDF')).not.toContain('class="piece');
+});
+
+it('a row breaks between the facts of its title and description, not where they are cut to one line', () => {
+	expect(row({}).match(/class="piece[ "]/g)).toHaveLength(4);
+	expect(rowParts(row({}))[0]).toMatchObject({ title: 'Scritto parziale', description: '9:00 U6' });
+	expect(row({ dense: true })).not.toContain('class="piece');
+});
+
+it('leaves a text in a language of its own to whoever wrote it', () => {
+	expect(row({ titleLang: 'it', descriptionLang: 'it' })).not.toContain('class="piece');
+});

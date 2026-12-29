@@ -2,7 +2,6 @@
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { v4 as randomUUID } from 'uuid';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
-	import IconBrowser from '~icons/ph/browser';
 	import {
 		MOODLE_REMOTE_PATH,
 		openRemoteMoodleLoginPopup,
@@ -35,8 +34,6 @@
 		onerror?: (code: ElearningErrorCode | 'unknown') => void;
 		/** Called when the student left the sign-in without signing in; by default it can be opened again here. */
 		ongivenup?: () => void;
-		/** Says how the sign-in works; left out where the window around it already does. */
-		intro?: boolean;
 		/** Tab already opened synchronously inside the opener's click handler, if any. */
 		initialPopup?: Window | null;
 		/** Opens the sign-in again; by default under a state of this flow's own. */
@@ -79,7 +76,6 @@
 		onauthenticated,
 		onerror,
 		ongivenup,
-		intro = true,
 		initialPopup = null,
 		launch = launchOwn,
 		accepts = (state) => issued.has(state)
@@ -320,13 +316,6 @@
 			</Button>
 		</div>
 	{:else}
-		{#if intro}
-			<div class="intro-row">
-				<span class="icon-badge"><IconBrowser aria-hidden="true" /></span>
-				<p class="intro-copy">{m.onboarding_elearning_body()}</p>
-			</div>
-		{/if}
-
 		{#if authError}
 			<Banner
 				tone="danger"
@@ -351,36 +340,6 @@
 	.auth-flow {
 		display: grid;
 		gap: 18px;
-	}
-
-	.intro-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-	}
-
-	.icon-badge {
-		display: grid;
-		place-items: center;
-		inline-size: 44px;
-		block-size: 44px;
-		flex-shrink: 0;
-		border-radius: var(--r-md);
-		background: var(--container);
-		color: var(--accent-text);
-		box-shadow: var(--inner-light);
-	}
-
-	.icon-badge :global(svg) {
-		inline-size: 22px;
-		block-size: 22px;
-	}
-
-	.intro-copy {
-		margin: 0;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 
 	.waiting-state {

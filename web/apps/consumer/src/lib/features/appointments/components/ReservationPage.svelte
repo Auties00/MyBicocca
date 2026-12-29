@@ -69,7 +69,7 @@
 	const section = $derived(
 		shown ? serviceSection({ name: shown.serviceName, group: shown.serviceGroup }) : undefined
 	);
-	const title = $derived(shown ? displayName(shown.serviceName) : m.appointments_title());
+	const title = $derived(shown ? displayName(shown.serviceName) : m.appointments_pass_label());
 	const gate = new LoadingGate(() => reservations.data === undefined);
 	const joinHref = $derived(
 		reservation?.webConferenceUrl && /^https?:\/\//i.test(reservation.webConferenceUrl)
@@ -165,7 +165,6 @@
 		titleLang={shown ? 'it' : undefined}
 		subtitle={section ? sectionLabels[section]() : undefined}
 		back={{ href: appointmentsHref(), label: m.appointments_title() }}
-		sans
 	/>
 
 	{#if cancelled && !reservation}
@@ -224,7 +223,6 @@
 						{#if reservation.entryId !== null}
 							<ListRow
 								title={m.appointments_pdf()}
-								description={m.appointments_pdf_hint()}
 								icon={IconFilePdf}
 								disabled={!network.online}
 								onclick={openReminder}
@@ -234,7 +232,6 @@
 						{#if !ended}
 							<ListRow
 								title={m.appointments_add_calendar()}
-								description={m.appointments_calendar_hint()}
 								icon={IconCalendarPlus}
 								onclick={addToCalendar}
 							/>
@@ -257,9 +254,8 @@
 					<section class="cancel" aria-labelledby="{ids}-cancel">
 						<div class="cancel-text">
 							<h2 class="cancel-title" id="{ids}-cancel">{m.appointments_cancel_heading()}</h2>
-							<p class="cancel-body">{m.appointments_cancel_hint()}</p>
 							{#if !network.online}
-								<p class="cancel-body">{m.appointments_cancel_offline()}</p>
+								<p class="cancel-body">{m.common_offline_action()}</p>
 							{/if}
 						</div>
 						<Button
@@ -305,10 +301,10 @@
 	}
 
 	/* Wide: the pass on the left, what to do with it beside. */
-	@container page (width >= 960px) {
+	@container page (width >= 860px) {
 		.layout {
-			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-			column-gap: var(--sp-8);
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			column-gap: var(--page-gap);
 			max-inline-size: none;
 		}
 	}

@@ -4,13 +4,14 @@
 	import IconClipboardText from '~icons/ph/clipboard-text';
 	import IconExam from '~icons/ph/exam';
 	import IconBooks from '~icons/ph/books';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { calendarDays } from '#lib/format/dates.ts';
 	import { dueLabel, dueTone, type DueTone } from '#lib/format/due.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { courseSlot } from '#lib/ui/courseSlot.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { activeEditions } from '../choices.svelte.ts';
-	import { periodLabel } from '../courseCode.ts';
+	import { periodLabel, plainCode } from '../courseCode.ts';
 	import type { CourseGroup, EnrolledCourse } from '../courses.ts';
 	import type { CourseDeadline } from '../deadlines.ts';
 	import { courseHref, deadlineHref } from '../links.ts';
@@ -58,7 +59,7 @@
 				edition.id,
 				periods.indexOf(periods[index]) === periods.lastIndexOf(periods[index])
 					? periods[index]
-					: `${periods[index]} · ${edition.code.code ?? edition.shortName}`
+					: `${periods[index]} · ${plainCode(edition)}`
 			])
 		);
 	});
@@ -113,8 +114,10 @@
 				<a class="link" href={courseHref(active.id)}>{active.fullName}</a>
 			</svelte:element>
 			<p class="meta">
-				{#if !tabbed}<span>{tabLabels.get(active.id)}</span>{/if}
-				<span class="code" translate="no">{active.idNumber ?? active.shortName}</span>
+				{#snippet code()}<span class="code" translate="no">{plainCode(active)}</span>{/snippet}
+				<Pieces
+					parts={tabbed ? [{ text: code }] : [tabLabels.get(active.id) ?? '', { text: code }]}
+				/>
 			</p>
 		</div>
 		<button
@@ -337,15 +340,12 @@
 	}
 
 	.meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 8px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
 
 	.code {
-		min-inline-size: 0;
+		display: block;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
@@ -360,6 +360,8 @@
 		inline-size: 36px;
 		block-size: 36px;
 		margin-block-start: -2px;
+		/* Reached by keyboard it comes to stand over the page's round button, never under it. */
+		scroll-margin-block-end: max(0px, var(--fab-top, 0px) + 8px - var(--tabbar-h, 0px));
 		border-radius: var(--r-pill);
 		color: var(--text-subtle);
 		cursor: pointer;
@@ -458,11 +460,12 @@
 		list-style: none;
 	}
 
+	/* The head's columns: the icon under the course's, the name under its name. */
 	.deadline {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 10px;
+		gap: 12px;
 		min-block-size: 40px;
 		padding: 6px 10px;
 		border-radius: var(--r-sm);
@@ -485,6 +488,7 @@
 
 	.kind {
 		display: grid;
+		place-items: center;
 		color: var(--course-ink);
 	}
 
@@ -522,7 +526,7 @@
 	}
 
 	.extra {
-		padding: 4px 10px 2px 36px;
+		padding: 4px 10px 2px 58px;
 		color: var(--text-muted);
 		font: var(--type-label);
 	}
@@ -530,7 +534,7 @@
 	/* A narrow card puts the due label under the title rather than squeezing both onto a line. */
 	@container (width < 340px) {
 		.deadline {
-			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-columns: 36px minmax(0, 1fr);
 			row-gap: 0;
 		}
 
@@ -564,7 +568,7 @@
 	/* A phone's card has no room for the due label beside a larger title: it goes under it. */
 	@container (width < 430px) {
 		:global(html[data-large-text]) .deadline {
-			grid-template-columns: auto minmax(0, 1fr);
+			grid-template-columns: 36px minmax(0, 1fr);
 			row-gap: 0;
 		}
 

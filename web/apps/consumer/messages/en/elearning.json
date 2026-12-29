@@ -113,12 +113,11 @@
 	"elearning_open_course": "Open course",
 	"elearning_show_in_courses": "See in your courses",
 	"elearning_enrol_title": "Enrol in this course?",
-	"elearning_enrol_body": "You’ll use e-learning’s self-enrolment: the course will appear among your courses and you’ll receive the teachers’ announcements.",
+	"elearning_enrol_body": "It will appear among your courses and you’ll receive the teachers’ announcements.",
 	"elearning_enrol_key": "Enrolment key",
 	"elearning_enrol_key_hint": "Some courses require one: the teacher gives it out.",
 	"elearning_enrol_have_key": "I have an enrolment key",
 	"elearning_enrol_view_on_moodle": "View on e-learning",
 	"elearning_enrol_failed": "Enrolment failed",
-	"elearning_enrol_offline": "You’re offline: you can enrol once you’re back online.",
 	"elearning_enrolled_success": "Enrolled in {name}"
 }

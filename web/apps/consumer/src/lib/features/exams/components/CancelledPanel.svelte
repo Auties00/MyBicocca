@@ -30,7 +30,8 @@
 	{#snippet actions()}
 		<Button variant="solid" href={shellHref('services/exams')}>{m.exams_back_to_bookings()}</Button>
 		{#if reopen}
-			<Button href={bookHref({ call: booking.slug })}>{m.exams_book_again()}</Button>
+			<Button variant="ghost" href={bookHref({ call: booking.slug })}>{m.exams_book_again()}</Button
+			>
 		{/if}
 	{/snippet}
 </Outcome>

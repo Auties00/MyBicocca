@@ -10,6 +10,7 @@
 	import { reloadIfStarting, retryCode } from '#lib/data/preloadRecovery.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 
 	/*
@@ -69,27 +70,39 @@
 			? m.common_error_storage_not_answering()
 			: page.error?.codeNotLoaded
 				? m.common_error_network()
-				: page.status === 404
-					? m.common_error_not_found()
-					: m.common_error_unexpected()
+				: m.common_error_unexpected()
 	);
+	const notFound = $derived(
+		page.status === 404 && !page.error?.storageNotAnswering && !page.error?.codeNotLoaded
+	);
+	/* Without the storage or the code no other page opens either: only Retry helps there. */
+	const elsewhere = $derived(!page.error?.storageNotAnswering && !page.error?.codeNotLoaded);
 </script>
 
 <svelte:head>
-	<title>{m.ui_error_title()} · {m.app_name()}</title>
+	<title>{notFound ? m.ui_not_found_title() : m.ui_error_title()} · {m.app_name()}</title>
 </svelte:head>
+
+{#snippet toCalendar()}
+	<!-- Loaded anew: what failed may be left in the page. -->
+	<Button href={resolve('calendar')} data-sveltekit-reload>{m.ui_to_calendar()}</Button>
+{/snippet}
 
 <main class={['page', { pinned: page.error?.storageNotAnswering }]}>
 	{#snippet anyway()}
 		<Button variant="ghost" onclick={signIn}>{m.common_error_storage_sign_in()}</Button>
 	{/snippet}
-	<ErrorState
-		size="page"
-		{message}
-		{retrying}
-		onretry={page.status === 404 ? undefined : retry}
-		action={signInOffered ? anyway : undefined}
-	/>
+	{#if notFound}
+		<EmptyState size="page" title={m.ui_not_found_title()} action={toCalendar} />
+	{:else}
+		<ErrorState
+			size="page"
+			{message}
+			{retrying}
+			onretry={retry}
+			action={signInOffered ? anyway : elsewhere ? toCalendar : undefined}
+		/>
+	{/if}
 </main>
 
 <style>

@@ -7,6 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import IconChip from '#lib/ui/IconChip.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import { signInCoffeecApp } from '../session.ts';
 	import { ITALY } from '../phone.ts';
@@ -59,7 +60,7 @@
 
 <div class="signed-out">
 	<section class="panel" aria-labelledby="coffeecapp-sign-in-title">
-		<span class="hero-glyph" aria-hidden="true"><IconCoffee /></span>
+		<IconChip icon={IconCoffee} tone="accent" size="lg" />
 		<div class="copy">
 			<h2 id="coffeecapp-sign-in-title">{m.coffeecapp_sign_in_title()}</h2>
 			<p>{m.coffeecapp_sign_in_body()}</p>
@@ -69,7 +70,6 @@
 		<form onsubmit={signIn} novalidate>
 			<PhoneField
 				label={m.coffeecapp_phone()}
-				description={m.coffeecapp_phone_hint()}
 				placeholder={m.coffeecapp_phone_placeholder()}
 				bind:value={phone}
 				bind:region
@@ -136,16 +136,5 @@
 		margin-block-start: var(--sp-2);
 		padding-block-start: var(--sp-4);
 		border-block-start: 1px solid var(--hairline);
-	}
-
-	.hero-glyph {
-		display: inline-grid;
-		place-items: center;
-		inline-size: 56px;
-		block-size: 56px;
-		border-radius: var(--r-lg);
-		background: var(--container);
-		color: var(--on-container);
-		font-size: 1.75rem;
 	}
 </style>

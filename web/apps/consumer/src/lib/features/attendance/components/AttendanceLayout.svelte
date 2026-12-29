@@ -199,9 +199,7 @@
 {/snippet}
 
 {#snippet list()}
-	<div class="list">
-		<CourseList {courses} selected={wide ? slug : undefined} dense={wide} />
-	</div>
+	<CourseList {courses} selected={wide ? slug : undefined} dense={wide} />
 {/snippet}
 
 <Page width="dashboard">
@@ -244,9 +242,3 @@
 		/>
 	{/if}
 </Page>
-
-<style>
-	.list {
-		max-inline-size: var(--w-reading);
-	}
-</style>

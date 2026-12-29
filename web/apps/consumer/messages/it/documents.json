@@ -31,7 +31,6 @@
 	"documents_enrollments_not_found_body": "La carriera aperta ora non ha un’iscrizione per quell’anno.",
 	"documents_enrollments_back": "Tutte le iscrizioni",
 	"documents_enrollments_overview_overline": "Corso attuale",
-	"documents_enrollments_overview_select": "Scegli un anno accademico per vedere cosa registra Esse3: tipo, agevolazioni, corso e date.",
 	"documents_enrollments_stat_year": "Anno di corso",
 	"documents_enrollments_stat_year_value": "{year} di {total}",
 	"documents_enrollments_stat_credits": "CFU per laurearsi",
@@ -110,9 +109,8 @@
 	"documents_enrollment_field_inserted": "Registrata il",
 	"documents_enrollment_field_updated": "Aggiornata il",
 	"documents_renewal_enrolled_title": "Iscrizione all’a.a. {year} attiva.",
-	"documents_renewal_enrolled_body": "Esse3 registra un’iscrizione attiva per l’anno accademico in corso.",
 	"documents_renewal_due_title": "Rinnova l’iscrizione all’a.a. {year}.",
-	"documents_renewal_due_body": "Il rinnovo si fa sul portale Esse3, che potrebbe chiederti di accedere. Completandolo viene emessa la prima rata delle tasse.",
+	"documents_renewal_due_body": "Si fa sul portale Esse3. Alla fine viene emessa la prima rata delle tasse.",
 	"documents_renewal_action": "Rinnova su Esse3",
 	"documents_degrees_count": [
 		{
@@ -128,7 +126,7 @@
 	"documents_degrees_detail_label": "Dettagli del titolo",
 	"documents_degrees_load_failed": "Impossibile caricare i titoli",
 	"documents_degrees_empty_title": "Nessun titolo registrato.",
-	"documents_degrees_empty_body": "La segreteria registra diploma e lauree all’immatricolazione. Se ne manca uno, può aggiungerlo la segreteria studenti.",
+	"documents_degrees_empty_body": "Se manca il diploma o una laurea, può aggiungerli la segreteria studenti.",
 	"documents_degrees_not_found_title": "Questo titolo non risulta.",
 	"documents_degrees_not_found_body": "Potrebbe appartenere a un altro account.",
 	"documents_degrees_back": "Tutti i titoli",
@@ -142,7 +140,6 @@
 			}
 		}
 	],
-	"documents_degrees_overview_select": "Il diploma e le lauree come li registra la segreteria. Scegline uno per vederne voto, istituto e documenti.",
 	"documents_degrees_overview_open": "Vedi tutti i dettagli",
 	"documents_degrees_headline_fallback": "Titolo",
 	"documents_degrees_category_high_school": "Maturità",

@@ -62,7 +62,7 @@
 		display: grid;
 		place-items: center;
 		flex-shrink: 0;
-		inline-size: 42px;
+		inline-size: 40px;
 		aspect-ratio: 3 / 2;
 		overflow: hidden;
 		border-radius: 6px;

@@ -14,15 +14,13 @@
 		courseHref,
 		rowStatus,
 		yearAnchor,
-		yearSummary,
+		yearFacts,
 		yearTitle,
-		type LibrettoView,
 		type RowStatus
 	} from './labels.ts';
 
 	interface Props {
 		group: YearGroup;
-		view: LibrettoView;
 		selected?: number;
 		prerequisites?: Record<number, PrerequisiteStatus>;
 		/**
@@ -32,17 +30,20 @@
 		beside?: { href: (row: LibrettoRow) => Href };
 	}
 
-	let { group, view, selected, prerequisites, beside }: Props = $props();
+	let { group, selected, prerequisites, beside }: Props = $props();
 
-	function description(row: LibrettoRow, status: RowStatus): string {
-		return row.state === 'passed' && row.date
-			? m.profile_passed_on({ date: formatDate(row.date) })
-			: status.label;
+	/* The credits first: beside an open course the line's end goes, and the date is the one to spare. */
+	function description(row: LibrettoRow, status: RowStatus): string[] {
+		const state =
+			row.state === 'passed' && row.date
+				? m.profile_passed_on({ date: formatDate(row.date) })
+				: status.label;
+		return [formatCredits(row.credits), state];
 	}
 </script>
 
 <div class="year" id={yearAnchor(group.year)}>
-	<ListGroup title={yearTitle(group.year)} description={yearSummary(group)}>
+	<ListGroup title={yearTitle(group.year)} description={yearFacts(group)}>
 		{#each group.rows as row (row.id)}
 			{@const status = rowStatus(row, prerequisites)}
 			<ListRow
@@ -50,23 +51,21 @@
 				description={description(row, status)}
 				icon={status.icon}
 				iconTone={status.tone}
-				href={beside ? beside.href(row) : courseHref(row, view)}
+				href={beside ? beside.href(row) : courseHref(row)}
 				selected={row.id === selected}
 				dense={beside !== undefined}
+				chevron
 				data-sveltekit-replacestate={beside ? '' : undefined}
 				data-sveltekit-reset={beside ? 'false' : undefined}
 			>
 				{#snippet trailing()}
-					<span class={['values', `view-${view}`]}>
-						<span class="credits">{formatCredits(row.credits)}</span>
-						{#if row.grade || row.state === 'passed'}
-							<span class="grade">
-								<Grade grade={rowGrade(row.grade, row.state === 'passed')} />
-							</span>
-						{:else}
-							<span class="grade none" aria-hidden="true">—</span>
-						{/if}
-					</span>
+					{#if row.grade || row.state === 'passed'}
+						<span class="grade">
+							<Grade grade={rowGrade(row.grade, row.state === 'passed')} />
+						</span>
+					{:else}
+						<span class="grade none" aria-hidden="true">—</span>
+					{/if}
 				{/snippet}
 			</ListRow>
 		{/each}
@@ -78,22 +77,11 @@
 		scroll-margin-block-start: calc(var(--shell-inset-top) + 64px);
 	}
 
-	.values {
-		display: inline-flex;
-		align-items: baseline;
-		gap: 16px;
-		font-variant-numeric: tabular-nums;
-		white-space: nowrap;
-	}
-
-	.credits {
-		color: var(--text-muted);
-		font: var(--type-ui);
-	}
-
 	.grade {
 		min-inline-size: 2.5ch;
+		font-variant-numeric: tabular-nums;
 		text-align: end;
+		white-space: nowrap;
 	}
 
 	.grade.none {
@@ -101,32 +89,16 @@
 		font: 600 1.0625rem / 1.2 var(--font-ui);
 	}
 
-	.view-grades .credits,
-	.view-credits .grade {
-		display: none;
+	/* Under the name (see ListRow) every grade starts where the name does, "30L" and "—" alike. */
+	@container (width < 248px) {
+		.grade {
+			min-inline-size: 0;
+		}
 	}
 
-	.view-credits .credits {
-		color: var(--text);
-		font: 600 0.9375rem / 1.2 var(--font-ui);
-	}
-
-	/* Wide lists show both, the grade last, as a table would. */
-	@container libretto (width >= 560px) {
-		.values .credits,
-		.values .grade {
-			display: inline;
-		}
-
-		.values .grade {
-			min-inline-size: 3em;
-		}
-
-		.values .credits {
-			min-inline-size: 7ch;
-			color: var(--text-muted);
-			font: var(--type-ui);
-			text-align: end;
+	@container (width < 14rem) {
+		:global(html[data-large-text]) .grade {
+			min-inline-size: 0;
 		}
 	}
 </style>

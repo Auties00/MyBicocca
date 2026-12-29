@@ -1,9 +1,11 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconClock from '~icons/ph/clock';
 	import IconExamDuotone from '~icons/ph/exam-duotone';
 	import IconHourglass from '~icons/ph/hourglass-medium';
+	import IconListNumbers from '~icons/ph/list-numbers';
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
@@ -17,8 +19,11 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { reducedMotion } from '#lib/ui/media.ts';
+	import Overlay from '#lib/ui/Overlay.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import {
 		errorCode,
@@ -37,7 +42,7 @@
 		type Verdict
 	} from '../model.ts';
 	import { attemptsQuery, courseQuizzesQuery, reviewQuery } from '../queries.ts';
-	import { parseMark, parseQuestion } from '../questions.ts';
+	import { parseMark, parseQuestion, type Question } from '../questions.ts';
 	import { CombinedFeedback } from '../review.svelte.ts';
 	import GradeFeedback from './GradeFeedback.svelte';
 	import QuestionCard from './QuestionCard.svelte';
@@ -127,6 +132,18 @@
 		() => (review.data === undefined && review.status === 'pending') || !quizSettled
 	);
 	const updatedAt = $derived(review.updatedAt ? new Date(review.updatedAt) : undefined);
+	/* Where the index has no column of its own, a button brings it. */
+	let indexOpen = $state(false);
+	async function show(question: Question) {
+		indexOpen = false;
+		await tick();
+		const card = document.getElementById(`question-${question.slot}`);
+		card?.focus({ preventScroll: true });
+		card?.scrollIntoView({
+			block: 'start',
+			behavior: reducedMotion.current ? 'instant' : 'smooth'
+		});
+	}
 	const back = $derived({ href: quizPath(course.id, quizId), label: name ?? m.quiz_title() });
 </script>
 
@@ -139,10 +156,7 @@
 		<PageHeader
 			eyebrow={course.title}
 			title={number ? m.quiz_review_of({ number }) : m.quiz_review()}
-			subtitle={name}
-			loading={name === undefined && !quizSettled ? { eyebrow: false } : false}
 			{back}
-			sans
 		/>
 
 		{#if review.error && review.data}
@@ -196,11 +210,25 @@
 				{#if feedbackShown && quiz && grade !== null}
 					<div class="overall"><GradeFeedback quizId={quiz.id} {grade} /></div>
 				{/if}
-				<div class={['facts', { three: facts.length === 3 }]}><Facts items={facts} /></div>
+				<div class="facts"><Facts items={facts} /></div>
 			</section>
 
 			<div class="layout">
 				<div class="questions">
+					{#if questions.length > 1}
+						<div class="strip" data-sticky-join {@attach stickyStrip}>
+							<h2 class="strip-title">{m.quiz_navigator()}</h2>
+							<Button
+								variant="tonal"
+								size="sm"
+								icon={IconListNumbers}
+								aria-label={m.quiz_review_go_label()}
+								onclick={() => (indexOpen = true)}
+							>
+								{m.quiz_review_go()}
+							</Button>
+						</div>
+					{/if}
 					{#each questions as question (question.slot)}
 						<QuestionCard
 							{question}
@@ -224,7 +252,7 @@
 				<aside class="side" aria-label={m.quiz_navigator()}>
 					<div class="side-card">
 						<h2 class="side-title">{m.quiz_navigator()}</h2>
-						<ReviewIndex {questions} />
+						<ReviewIndex {questions} onselect={(question) => void show(question)} />
 					</div>
 				</aside>
 			</div>
@@ -268,6 +296,10 @@
 		{/if}
 	</div>
 </Page>
+
+<Overlay bind:open={indexOpen} title={m.quiz_navigator()} size="sm">
+	<div class="sheet"><ReviewIndex {questions} onselect={(question) => void show(question)} /></div>
+</Overlay>
 
 <style>
 	.review {
@@ -385,13 +417,6 @@
 		background: transparent;
 	}
 
-	/* Started, submitted and time taken share a row once they fit. */
-	@container (width >= 660px) {
-		.three :global(.facts) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
 	.layout {
 		display: grid;
 		gap: var(--sp-6);
@@ -409,6 +434,10 @@
 			inset-block-start: calc(var(--topbar-h) + 24px);
 			display: block;
 			align-self: start;
+		}
+
+		.layout .strip {
+			display: none;
 		}
 	}
 
@@ -430,6 +459,30 @@
 		display: flex;
 		justify-content: center;
 		padding-block-start: var(--sp-4);
+	}
+
+	/* In reach all along the questions, which pass under it: a band of its own, as a course's tabs. */
+	.strip {
+		position: sticky;
+		inset-block-start: var(--shell-inset-top);
+		z-index: var(--z-sticky);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px 12px;
+		margin-inline: calc(-1 * var(--gutter));
+		padding: 8px var(--gutter);
+		background: var(--bg);
+	}
+
+	.strip-title {
+		font: var(--type-title-m);
+		letter-spacing: var(--track-title-m);
+	}
+
+	.sheet {
+		padding-block: 4px 8px;
 	}
 
 	.side {

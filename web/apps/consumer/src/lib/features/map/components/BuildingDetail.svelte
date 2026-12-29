@@ -2,6 +2,7 @@
 	import IconMapPin from '~icons/ph/map-pin';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import type { Query } from '#lib/data/query.svelte.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -61,6 +62,8 @@
 	});
 </script>
 
+{#snippet freeNow()}<span class="free">{m.map_free_now_count({ count: free })}</span>{/snippet}
+
 <Level key={buildingPlaceId(building.code)}>
 	{#snippet head()}
 		<LevelHeader
@@ -71,7 +74,7 @@
 			{#snippet leading()}<AliasBadge {building} size="lg" />{/snippet}
 			{#snippet actions()}
 				<Button
-					variant="solid"
+					variant="tonal"
 					size="sm"
 					icon={IconMapPin}
 					href={directionsHref(building)}
@@ -107,10 +110,12 @@
 		{/if}
 		<div class="summary">
 			<p class="counts">
-				<span>{m.map_room_count({ count: rooms.length })}</span>
-				{#if data.schedule}
-					<span class="free">{m.map_free_now_count({ count: free })}</span>
-				{/if}
+				<Pieces
+					parts={[
+						m.map_room_count({ count: rooms.length }),
+						...(data.schedule ? [{ text: freeNow }] : [])
+					]}
+				/>
 			</p>
 			<FilterChip label={m.map_free_only()} bind:selected={freeOnly} disabled={!data.schedule} />
 		</div>
@@ -155,21 +160,13 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--sp-3);
-		padding: var(--sp-1) var(--sp-2) 0;
+		padding-block-start: var(--sp-1);
 	}
 
 	.counts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--sp-2);
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-
-	.counts span + span::before {
-		content: '·';
-		margin-inline-end: var(--sp-2);
-		color: var(--text-subtle);
 	}
 
 	.free {

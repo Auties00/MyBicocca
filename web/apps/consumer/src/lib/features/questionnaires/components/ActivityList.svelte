@@ -10,6 +10,7 @@
 	import type { QuestionnaireActivity } from '../model.ts';
 	import type { Questionnaires } from '../questionnaires.svelte.ts';
 	import StatusGlyph from './StatusGlyph.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		questionnaires: Questionnaires;
@@ -30,7 +31,7 @@
 			{@const flagged = activity.status === 'partial' || activity.status === 'misconfigured'}
 			{#snippet rowDescription()}
 				<span class="meta">
-					{#if meta}<span>{meta}</span>{/if}
+					{#if meta}<span><Pieces parts={meta} /></span>{/if}
 					{#if flagged}
 						<span class={['status', activity.status]}>{statusLabel(activity.status)}</span>
 					{/if}

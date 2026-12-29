@@ -28,6 +28,8 @@ export class MapState {
 	hovered = $state<string>();
 	/** The list row pointed at or focused, by place id: a room row lights alone, not its siblings. */
 	hoveredRow = $state<string>();
+	/** Beside the map's panels: why no map shows, said at the top of the list to use instead. */
+	notice = $state<{ text: string; levels: 'all' | 'directory' }>();
 	/**
 	 * While going up a level: the level arrived at and the place left (`building:U18`), whose row
 	 * takes focus and comes into view there.

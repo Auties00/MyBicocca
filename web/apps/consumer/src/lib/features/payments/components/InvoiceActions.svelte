@@ -199,19 +199,17 @@
 							icon={IconReceipt}
 							loading={busy === 'receipt'}
 							disabled={!online}
-							aria-describedby="{headingId}-receipt"
 							onclick={receipt}
 						>
 							{m.payments_receipt()}
 						</Button>
-						<p class="hint" id="{headingId}-receipt">{m.payments_receipt_hint()}</p>
 					</div>
 				{/if}
 				{#if available.status}
 					<div class="action">
 						<Button
 							full
-							variant={available.notice || available.receipt ? 'outline' : 'tonal'}
+							variant={available.notice || available.receipt ? 'ghost' : 'tonal'}
 							icon={IconArrowsClockwise}
 							loading={busy === 'status'}
 							onclick={status}
@@ -324,7 +322,7 @@
 
 	@container payments (width >= 480px) {
 		.secondary {
-			grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 		}
 	}
 

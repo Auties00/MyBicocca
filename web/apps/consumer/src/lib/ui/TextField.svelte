@@ -22,6 +22,8 @@
 		icon?: Icon;
 		/** Inside the field on the right: a unit, an icon button. */
 		trailing?: Snippet;
+		/** Right side of the label row. */
+		aside?: Snippet;
 		/**
 		 * What comes after the typed text and goes without saying (the ending of an address): drawn only
 		 * where it leaves the field room for a few characters.
@@ -43,6 +45,7 @@
 		labelLang,
 		icon: Glyph,
 		trailing,
+		aside,
 		ending,
 		id,
 		input = $bindable(),
@@ -62,7 +65,7 @@
 	/>
 {/snippet}
 
-<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
+<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {aside} {id}>
 	{#snippet children(field)}
 		<div class={['box', { invalid: field.invalid || invalid, disabled: rest.disabled }]}>
 			{#if Glyph}<span class="glyph"><Glyph aria-hidden="true" /></span>{/if}

@@ -148,7 +148,7 @@
 	}
 </script>
 
-<Panel id="top-up" title={m.coffeecapp_top_up()} description={m.coffeecapp_top_up_body()}>
+<Panel id="top-up" title={m.coffeecapp_top_up()}>
 	{#if pending}
 		<Banner
 			tone="info"

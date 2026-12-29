@@ -11,19 +11,18 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
-	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { setCourseFrame } from '../courseFrame.ts';
 	import { Libretto } from '../libretto.svelte.ts';
-	import { profileIsPage, profilePane } from '../pane.svelte.ts';
+	import { profileIsPage } from '../pane.svelte.ts';
 	import { prerequisitesQuery } from '../queries.ts';
 	import { groupByYear, type LibrettoRow } from '../transcript.ts';
 	import CourseDetail from './CourseDetail.svelte';
-	import { courseHref, staleMessage, yearAnchor, yearTitle, type LibrettoView } from './labels.ts';
+	import { courseHref, staleMessage, yearAnchor, yearTitle } from './labels.ts';
 	import LibrettoYear from './LibrettoYear.svelte';
 
 	interface Props {
-		/** The libretto's address: `?view=credits` lists the credits, `?course=` opens one beside it. */
+		/** The libretto's address: `?course=` opens a course beside it. */
 		url: URL;
 	}
 
@@ -33,9 +32,6 @@
 	const SPLIT_WIDTH = 840;
 
 	const libretto = new Libretto();
-	const view = $derived<LibrettoView>(
-		url.searchParams.get('view') === 'credits' ? 'credits' : 'grades'
-	);
 	/* Passed courses as on a paper libretto, by date. */
 	const groups = $derived(libretto.plan && groupByYear(libretto.plan, 'date'));
 	const pendingIds = $derived(
@@ -53,7 +49,7 @@
 	/* No room beside the list (a narrower window): the course opens on a page of its own instead. */
 	$effect(() => {
 		if (width === 0 || split || selected === undefined || !profileIsPage()) return;
-		void goto(courseHref({ id: selected }, view), { replaceState: true });
+		void goto(courseHref({ id: selected }), { replaceState: true });
 	});
 
 	/* The course beside the list sits in a column of its own, its actions inline. */
@@ -63,12 +59,9 @@
 		back: { href: resolve('profile/exams'), label: m.profile_libretto_title() }
 	});
 
-	/** The libretto with `row` open beside it, in the view on screen. */
+	/** The libretto with `row` open beside it. */
 	function besideHref(row: LibrettoRow) {
-		const query = [view === 'credits' ? 'view=credits' : undefined, `course=${row.id}`]
-			.filter((part) => part !== undefined)
-			.join('&');
-		return resolve(`profile/exams?${query}`);
+		return resolve(`profile/exams?course=${row.id}`);
 	}
 
 	/* A year linked from the Profile comes into view once its rows are there. */
@@ -84,16 +77,6 @@
 			block: 'start',
 			behavior: reducedMotion.current ? 'auto' : 'smooth'
 		});
-	}
-
-	function setView(next: LibrettoView) {
-		const query = [
-			next === 'credits' ? 'view=credits' : undefined,
-			split && selected ? `course=${selected}` : undefined
-		]
-			.filter((part) => part !== undefined)
-			.join('&');
-		profilePane.show(query ? resolve(`profile/exams?${query}`) : resolve('profile/exams'));
 	}
 </script>
 
@@ -128,7 +111,7 @@
 		</div>
 	{:else if groups.length === 0}
 		<EmptyState
-			size="panel"
+			size={profileIsPage() ? 'page' : 'panel'}
 			icon={IconBooks}
 			title={m.profile_libretto_empty_title()}
 			body={m.profile_libretto_empty_body()}
@@ -140,31 +123,16 @@
 	{:else}
 		<div class={['board', { split }]}>
 			<div class="list">
-				<!-- The years to jump to, and what the rows show: one bar over the list. -->
-				<div class="toolbar">
-					{#if groups.length > 1}
-						<nav class="years" aria-label={m.profile_years_label()}>
-							{#each groups as group (group.year)}
-								<Chip size="sm" onclick={() => jumpTo(group.year)}>{yearTitle(group.year)}</Chip>
-							{/each}
-						</nav>
-					{/if}
-					<div class="view">
-						<SegmentedControl
-							label={m.profile_view_label()}
-							options={[
-								{ value: 'grades', label: m.profile_grades() },
-								{ value: 'credits', label: m.profile_credits() }
-							]}
-							value={view}
-							onchange={setView}
-						/>
-					</div>
-				</div>
+				{#if groups.length > 1}
+					<nav class="years" aria-label={m.profile_years_label()}>
+						{#each groups as group (group.year)}
+							<Chip size="sm" onclick={() => jumpTo(group.year)}>{yearTitle(group.year)}</Chip>
+						{/each}
+					</nav>
+				{/if}
 				{#each groups as group (group.year)}
 					<LibrettoYear
 						{group}
-						{view}
 						prerequisites={prerequisites.data}
 						selected={split ? selected : undefined}
 						beside={split ? { href: besideHref } : undefined}
@@ -183,7 +151,6 @@
 							size="panel"
 							icon={IconCursorClick}
 							title={m.profile_libretto_pick_title()}
-							body={m.profile_libretto_pick_body()}
 						/>
 					{/if}
 				</aside>
@@ -218,20 +185,10 @@
 		container: libretto / inline-size;
 	}
 
-	/* Phones: the switch across the width, the years under it in a row that scrolls. */
-	.toolbar {
-		display: grid;
-		gap: var(--sp-3);
-	}
-
-	.view {
-		display: grid;
-	}
-
+	/* On phones the years stand in one row that scrolls. */
 	.years {
 		display: flex;
 		gap: var(--sp-2);
-		order: 1;
 		margin-inline: calc(-1 * var(--sp-1));
 		padding: var(--sp-1);
 		overflow-x: auto;
@@ -242,23 +199,10 @@
 		display: none;
 	}
 
-	/* Wider: the years on the left, the switch on the right, on one line. */
 	@container libretto (width >= 520px) {
-		.toolbar {
-			display: flex;
-			flex-wrap: wrap;
-			align-items: center;
-			justify-content: space-between;
-		}
-
 		.years {
 			flex-wrap: wrap;
-			order: 0;
 			overflow: visible;
-		}
-
-		.view {
-			margin-inline-start: auto;
 		}
 	}
 
@@ -272,6 +216,7 @@
 	}
 
 	.detail {
+		--row-fill: var(--row-tint);
 		position: sticky;
 		inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
 		max-block-size: calc(100dvh - var(--shell-inset-top) - var(--sp-8));
@@ -284,16 +229,8 @@
 		scrollbar-width: thin;
 	}
 
-	.board.split .toolbar {
-		display: grid;
-		justify-content: stretch;
-	}
-
-	.board.split .years {
-		order: 1;
-	}
-
-	.board.split .view {
-		margin-inline-start: 0;
+	/* Beside the course the names stay whole (see ListRow). */
+	.board.split .list {
+		--row-title-lines: none;
 	}
 </style>

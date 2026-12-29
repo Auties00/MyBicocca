@@ -7,9 +7,10 @@
 	import { formatDate } from '#lib/format/dates.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { dayAnchor, isoDay } from '../calendar.ts';
-	import { deadlineUrgency, type Deadline, type DeadlineSource } from '../deadlines.ts';
+	import { deadlineTone, type Deadline, type DeadlineSource } from '../deadlines.ts';
 	import { deadlineDetail, deadlineKind, deadlineTitle, deadlineWhen } from '../labels.ts';
 	import { deadlineHref } from '../links.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		item: Deadline;
@@ -41,13 +42,13 @@
 	};
 
 	const Glyph = $derived(icons[item.source]);
-	const urgency = $derived(deadlineUrgency(item));
+	const tone = $derived(deadlineTone(item));
 	const month = $derived(formatDate(item.date, 'month').replace('.', ''));
 	const iso = $derived(isoDay(item.date));
 	const detail = $derived(deadlineDetail(item));
 </script>
 
-<li class={['row', urgency, { continued, first, last, dense }]}>
+<li class={['row', tone, { continued, first, last, dense }]}>
 	<!-- The numerals are for the eye: the link names the full date, heard in any list of links. -->
 	<span class="date" aria-hidden="true">
 		{#if !continued}
@@ -60,10 +61,8 @@
 		<time class="sr-only" datetime={iso}>{formatDate(item.date, 'full')}</time>
 		<span class="kicker">
 			<span class="kicker-lead">
-				<Glyph aria-hidden="true" />
-				<span class="kind">{deadlineKind(item)}</span>
-				<span class="sep" aria-hidden="true">·</span>
-				<span class="when">{deadlineWhen(item)}</span>
+				<span class="kind"><Glyph aria-hidden="true" />{deadlineKind(item)}</span>
+				<span class="when"><span class="sep" aria-hidden="true">·</span>{deadlineWhen(item)}</span>
 			</span>
 			{#if item.career?.tag}
 				<span class="career" translate="no">{item.career.tag}</span>
@@ -73,7 +72,7 @@
 			>{deadlineTitle(item)}</span
 		>
 		{#if detail}
-			<span class="detail">{detail}</span>
+			<span class="detail"><Pieces parts={detail} /></span>
 		{/if}
 		<span class="chevron" aria-hidden="true"><IconCaretRight /></span>
 	</a>
@@ -97,12 +96,12 @@
 		padding-block-end: 10px;
 	}
 
-	.urgent {
-		--node: var(--accent);
-		--ink: var(--accent-text);
+	.warning {
+		--node: var(--warning-graphic);
+		--ink: var(--warning);
 	}
 
-	.overdue {
+	.danger {
 		--node: var(--danger);
 		--ink: var(--danger);
 	}
@@ -234,11 +233,16 @@
 		text-transform: uppercase;
 	}
 
+	/* The dot stands in the space before the time left. Where that begins a line, the space lies
+	   outside the lead, which shows nothing there: no line begins or ends with a dot. */
 	.kicker-lead {
+		--space: calc(1ch + 8px);
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		row-gap: 2px;
 		min-inline-size: 0;
+		margin-inline-start: calc(-1 * var(--space));
+		clip-path: inset(0 0 0 var(--space));
 		white-space: nowrap;
 	}
 
@@ -246,13 +250,29 @@
 		flex-shrink: 0;
 		inline-size: 14px;
 		block-size: 14px;
-		margin-inline-end: 1px;
 	}
 
 	.kind,
-	.sep,
 	.when {
 		flex-shrink: 0;
+		margin-inline-start: var(--space);
+	}
+
+	.kind {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+	}
+
+	.when {
+		position: relative;
+	}
+
+	.sep {
+		position: absolute;
+		inset-inline-start: calc(-1 * var(--space));
+		inline-size: var(--space);
+		text-align: center;
 	}
 
 	.career {
@@ -362,6 +382,29 @@
 		.card {
 			padding-inline: 14px calc(34px + 18px * (var(--icon-scale) - 1));
 		}
+
+		/* "Appello · Entro 2 giorni" is as wide as what a phone of 320 px leaves it. */
+		.kicker-lead {
+			flex-wrap: wrap;
+			white-space: normal;
+		}
+
+		.when {
+			flex-shrink: 1;
+		}
+	}
+
+	@supports not (container-type: inline-size) {
+		@media (width < 392px) {
+			.kicker-lead {
+				flex-wrap: wrap;
+				white-space: normal;
+			}
+
+			.when {
+				flex-shrink: 1;
+			}
+		}
 	}
 
 	/* The date keeps to its column, and the reason for the deadline wraps. */
@@ -399,6 +442,14 @@
 	/* A phone's card has two short lines for "Laboratorio di Programmazione Web": it takes a third. */
 	@media (width < 600px) {
 		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	@media (width < 390px) {
+		.detail {
 			display: block;
 			-webkit-line-clamp: none;
 			line-clamp: none;

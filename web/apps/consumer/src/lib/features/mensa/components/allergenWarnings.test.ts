@@ -6,6 +6,7 @@ import { styles } from '#lib/testing/styles.ts';
 import { dishAllergens } from '../model.ts';
 import AllergenWarnings from './AllergenWarnings.svelte';
 import CatalogView from './CatalogView.svelte';
+import DishRow from './DishRow.svelte';
 
 const allergen = (id: number, name: string): CompassAllergen => ({
 	id,
@@ -59,6 +60,11 @@ describe('a dish names every allergen of the person it holds', () => {
 			warnings(render(AllergenWarnings, { props: { dish, allergenIds } }).body);
 		expect(of([EGGS.id])).toEqual(['contains: Uova']);
 		expect(of([])).toEqual([]);
+	});
+
+	it.each(CASES)('in a row of the menu: %s', (_, dish, expected) => {
+		const row = render(DishRow, { props: { dish, allergenIds: mine, onopen: () => {} } });
+		expect(warnings(row.body)).toEqual(expected);
 	});
 
 	it.each(CASES)('among all dishes: %s', (_, dish, expected) => {
@@ -117,25 +123,16 @@ describe('a dish names every allergen of the person it holds', () => {
 		expect(name['grid-template-columns']).toBe('minmax(0, 1fr)');
 	});
 
-	it('the picture over the menu names no dish that is hidden', () => {
-		const page = readFileSync(new URL('./MensaPage.svelte', import.meta.url), 'utf8');
-		const [, featured] = /const featuredDish = \$derived\(([^;]+)\);/.exec(page) ?? [];
-		expect(featured).toContain('visibleCourseEntries');
-		expect(featured).not.toMatch(/\bcourses\b/);
-	});
-
 	/* One rule for all: a place with words of its own would forget one of them again. */
-	it('in the menu, the dish’s window and the order as well', () => {
+	it('in the dish’s window and the order as well', () => {
 		const page = readFileSync(new URL('./MensaPage.svelte', import.meta.url), 'utf8');
 		const order = page.slice(page.indexOf('{#snippet cartRows()}'));
 		expect(order.slice(0, order.indexOf('{/snippet}'))).toContain('<AllergenWarnings {dish}');
-		const menu = page.slice(page.indexOf('class="dish-name"'));
-		expect(menu.slice(0, menu.indexOf('</button>'))).toContain('<AllergenWarnings {dish}');
 		expect(page).toContain('<AllergenWarnings dish={currentDishAllergens}');
 		expect(page).toMatch(
 			/currentDishAllergens = \$derived\(\s*dishAllergens\(currentDish, selectedDetail\)/
 		);
-		for (const file of ['MensaPage', 'CatalogView'])
+		for (const file of ['MensaPage', 'CatalogView', 'DishRow'])
 			expect(readFileSync(new URL(`./${file}.svelte`, import.meta.url), 'utf8')).not.toMatch(
 				/mensa_allergen_(contains|traces)/
 			);

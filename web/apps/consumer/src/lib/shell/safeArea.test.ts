@@ -63,8 +63,7 @@ describe('beside the camera of a phone on its side', () => {
 
 	it.each([
 		['lib/features/questionnaires/components/CompileBar.svelte', '.bar'],
-		['lib/features/studyplan/components/WizardBar.svelte', '.bar'],
-		['lib/features/mensa/components/MensaPage.svelte', '.mobile-cart-bar']
+		['lib/features/studyplan/components/WizardBar.svelte', '.bar']
 	])('a bar over the page stands clear on both sides: %s', (component, selector) => {
 		const inset = /\binset(?:-inline)?: ([^;]*safe-left[^;]*);/.exec(
 			rule(component, selector)

@@ -3,6 +3,7 @@
 	import IconClock from '~icons/ph/clock';
 	import IconExam from '~icons/ph/exam';
 	import IconLock from '~icons/ph/lock-simple';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { displayName } from '#lib/features/course/content.ts';
 	import ListRow from '#lib/ui/ListRow.svelte';
 	import { quizStatus } from '../format.ts';
@@ -20,8 +21,6 @@
 
 	const state = $derived(quizState(item, now));
 	const name = $derived(displayName(item.quiz.name, language) || item.quiz.name);
-	/* Spaced in the text itself, so the parts read apart to screen readers too. */
-	const SEPARATOR = ' · ';
 	const status = $derived(quizStatus(item, now));
 	const Glyph = $derived(
 		state === 'upcoming'
@@ -45,9 +44,7 @@
 		</span>
 	{/snippet}
 	{#snippet description()}
-		{#each status as part, index (index)}
-			<span>{index > 0 ? SEPARATOR : ''}<span class={part.tone}>{part.text}</span></span>
-		{/each}
+		<Pieces parts={status} />
 	{/snippet}
 </ListRow>
 
@@ -82,15 +79,5 @@
 
 	:is(.closed, .restricted, .upcoming) :global(.glyph) {
 		color: var(--text-muted);
-	}
-
-	.warning {
-		color: var(--warning);
-		font-weight: 550;
-	}
-
-	.danger {
-		color: var(--danger);
-		font-weight: 550;
 	}
 </style>

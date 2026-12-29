@@ -74,7 +74,7 @@
 
 <ConfirmDialog
 	open={unlinkOpen}
-	title={m.coffeecapp_unlink_tag()}
+	title={m.coffeecapp_unlink_tag_title()}
 	message={m.coffeecapp_unlink_tag_message()}
 	confirmLabel={m.coffeecapp_unlink_tag()}
 	tone="danger"

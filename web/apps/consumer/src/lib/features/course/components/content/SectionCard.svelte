@@ -6,6 +6,7 @@
 	import type { CountKind, OutlineSection } from '../../content.ts';
 	import type { ProgressMap } from '../../video/progress.ts';
 	import TeacherHtml from '../TeacherHtml.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import Blocks from './Blocks.svelte';
 
 	interface Props {
@@ -49,8 +50,8 @@
 
 	const subtitle = $derived(
 		card.counts.length === 0
-			? m.course_no_resources()
-			: card.counts.map(({ kind, count }) => counts[kind]({ count })).join(' · ')
+			? [m.course_no_resources()]
+			: card.counts.map(({ kind, count }) => counts[kind]({ count }))
 	);
 	const finished = $derived(
 		completion !== undefined && completion.tracked > 0 && completion.done === completion.tracked
@@ -77,7 +78,7 @@
 				<span class="title" lang={card.title === null ? undefined : ''}
 					>{card.title ?? m.course_section_fallback({ number: card.ordinal })}</span
 				>
-				<span class="subtitle">{subtitle}</span>
+				<span class="subtitle"><Pieces parts={subtitle} /></span>
 			</span>
 			<IconCaretDown class="chevron" aria-hidden="true" />
 		</button>
@@ -131,6 +132,7 @@
 
 	.heading {
 		margin: 0;
+		border-radius: inherit;
 		font: inherit;
 	}
 
@@ -164,6 +166,11 @@
 		outline-offset: -2px;
 	}
 
+	.open .toggle {
+		border-end-start-radius: var(--r-2xs);
+		border-end-end-radius: var(--r-2xs);
+	}
+
 	/* The section's number in a small tonal chip, as the app's icon chips are. */
 	.badge {
 		display: grid;
@@ -180,7 +187,7 @@
 			color var(--dur-base) var(--ease-out);
 	}
 
-	.open .badge,
+	/* Filled once all of it is done: the caret says it is open. */
 	.finished .badge {
 		background: var(--course-bar);
 		color: var(--surface);

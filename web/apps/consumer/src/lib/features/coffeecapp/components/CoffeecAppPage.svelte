@@ -109,7 +109,7 @@
 <Page width="dashboard">
 	<PageHeader
 		title={m.coffeecapp_title()}
-		subtitle={m.coffeecapp_subtitle()}
+		subtitle={account.data ? undefined : m.coffeecapp_subtitle()}
 		back={{ href: shellHref('services'), label: m.shell_services() }}
 	/>
 
@@ -152,8 +152,8 @@
 					<TagPanel bind:this={tagPanel} {scope} {tagUid} {ended} />
 				</div>
 				<aside class="column">
-					<AccountPanel {scope} {info} {locale} {ended} />
 					<CardsPanel {scope} cards={info.ccards} {ended} />
+					<AccountPanel {scope} {info} {locale} {ended} />
 				</aside>
 			</div>
 			<DispenserDialog

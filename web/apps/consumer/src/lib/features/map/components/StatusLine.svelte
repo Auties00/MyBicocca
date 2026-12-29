@@ -53,6 +53,11 @@
 		gap: 7px;
 	}
 
+	/* The line stands on the word, not on the dot: the time beside it is level with it at any size. */
+	.word {
+		align-self: baseline;
+	}
+
 	.sketch {
 		display: flex;
 	}

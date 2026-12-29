@@ -19,6 +19,8 @@
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
 	import { editorHtml } from '#lib/features/course/editor/editorHtml.ts';
 	import { FileOpener, setFileOpener } from '#lib/features/course/file/opener.svelte.ts';
+	import Timer from '#lib/features/quiz/components/Timer.svelte';
+	import { timerPhase } from '#lib/features/quiz/model.ts';
 	import { formatTime } from '#lib/format/dates.ts';
 	import { sanitizeHtml } from '#lib/format/html.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -95,12 +97,11 @@
 		() => courseId,
 		() => assignId
 	);
-	/* It ticks by the nearer of the due date and a running timed attempt's end. */
+	/* It ticks by the due date, and by the second while a timed attempt's time is shown. */
 	const clock = new Clock(() => {
-		const { schedule, submission, config } = model;
-		const timer = schedule && submission ? timedEnd(schedule, submission, config) : null;
-		const next = [schedule?.due, timer].filter((at) => at != null);
-		return next.length === 0 ? 5 * 60_000 : tickAfter(Math.min(...next) - Date.now());
+		if (timerEnd !== null) return 500;
+		const due = model.schedule?.due ?? null;
+		return due === null ? 5 * 60_000 : tickAfter(due - Date.now());
 	});
 	const detailHref = $derived(assignmentPath(courseId, assignId));
 
@@ -204,7 +205,7 @@
 	);
 	const blocker = $derived.by(() => {
 		if (!started || busy) return null;
-		if (!isOnline) return m.assignment_offline_hint();
+		if (!isOnline) return m.common_offline_action();
 		if (!plan.hasContent) {
 			if (!edit.filesEnabled) return m.assignment_editor_empty_text_hint();
 			return edit.textEnabled
@@ -422,14 +423,22 @@
 
 <svelte:window onkeydown={keydown} />
 
+<!-- In the row phones keep, where a subtitle would not show. -->
+{#snippet context()}
+	{#if schedule && phase}
+		<p class="context">{editorContext(schedule, phase, clock.now, timerEnd)}</p>
+	{/if}
+{/snippet}
+
 <!-- A focused flow: on phones the tab bar steps aside, the top bar and Back stay. -->
 <Page width="reading" tabBar={false}>
 	<div class="editor" data-course={course.slot}>
 		<PageHeader
 			title={m.assignment_editor_title()}
+			chromeTitle={assignment?.name}
 			eyebrow={assignment?.name ?? (model.list.data === undefined ? BLANK : undefined)}
-			subtitle={schedule && phase ? editorContext(schedule, phase, clock.now, timerEnd) : undefined}
 			back={{ href: detailHref, label: m.assignment_title_fallback() }}
+			meta={schedule && phase ? context : undefined}
 		/>
 
 		{#if model.list.data === undefined && model.list.error}
@@ -590,6 +599,10 @@
 			{/if}
 
 			<div class="bar" {@attach pinIfRoom(16)}>
+				{#if timerEnd !== null}
+					{@const left = Math.max(0, timerEnd - clock.now)}
+					<Timer {left} phase={timerPhase(left)} />
+				{/if}
 				<p
 					class={['bar-status', { idle: !progress && !blocker && (savedAt === null || dirty) }]}
 					role="status"
@@ -609,6 +622,7 @@
 				<div class="bar-actions">
 					{#if drafts}
 						<Button
+							variant="ghost"
 							icon={IconFloppyDisk}
 							disabled={!canSaveDraft}
 							loading={saving === 'draft'}
@@ -692,6 +706,11 @@
 	.editor :global(:is(button, input, textarea, summary, a, [contenteditable])),
 	.notices {
 		scroll-margin-block-end: 96px;
+	}
+
+	.context {
+		color: var(--text-muted);
+		font: var(--type-ui);
 	}
 
 	.instructions {
@@ -818,7 +837,7 @@
 
 	.bar-status {
 		display: flex;
-		flex: 1 1 200px;
+		flex: 1 1 104px;
 		align-items: center;
 		gap: 8px;
 		min-inline-size: 0;
@@ -828,10 +847,39 @@
 
 	.bar-actions {
 		display: flex;
-		flex: 1 1 auto;
+		flex: 0 1 auto;
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 8px;
+	}
+
+	/* Enlarged, the hint has a line of its own, and a button that does not fit beside the other goes under it. */
+	:global(html[data-large-text]) .bar-status {
+		flex-basis: 100%;
+		hyphens: manual;
+	}
+
+	:global(html[data-large-text]) .bar-actions > :global(*) {
+		flex: 1 1 auto;
+		white-space: nowrap;
+	}
+
+	/*
+	 * A page zoomed to 200%: "Salva bozza" alone is wider than the bar there, and takes two lines. Beside
+	 * its icon "Salva" lost a letter to the next one: the words go without, as in the quiz's row.
+	 */
+	@media (width < 320px) {
+		:global(html[data-large-text]) .bar-actions > :global(*) {
+			white-space: normal;
+		}
+
+		:global(html[data-large-text]) .bar-actions > :global(.btn > svg) {
+			display: none;
+		}
+
+		:global(html[data-large-text]) .bar-actions > :global(.btn > .text) {
+			text-align: center;
+		}
 	}
 
 	.discard {
@@ -860,7 +908,7 @@
 		}
 
 		.bar-actions {
-			flex-basis: 100%;
+			flex: 1 1 100%;
 		}
 
 		.bar-actions > :global(*) {
@@ -874,6 +922,13 @@
 
 		.short {
 			display: inline;
+		}
+	}
+
+	/* A phone's page zoomed to 200%: beside each other the buttons had one letter to a line. */
+	@media (width < 320px) {
+		.bar-actions > :global(*) {
+			flex: 1 1 auto;
 		}
 	}
 

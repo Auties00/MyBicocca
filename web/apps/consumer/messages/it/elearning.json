@@ -113,12 +113,11 @@
 	"elearning_open_course": "Apri il corso",
 	"elearning_show_in_courses": "Vedi tra i tuoi corsi",
 	"elearning_enrol_title": "Iscriverti al corso?",
-	"elearning_enrol_body": "Userai l’iscrizione spontanea di e-learning: il corso comparirà tra i tuoi corsi e riceverai le comunicazioni dei docenti.",
+	"elearning_enrol_body": "Comparirà tra i tuoi corsi e riceverai gli avvisi dei docenti.",
 	"elearning_enrol_key": "Chiave di iscrizione",
 	"elearning_enrol_key_hint": "Alcuni corsi la richiedono: la comunica il docente.",
 	"elearning_enrol_have_key": "Ho una chiave di iscrizione",
 	"elearning_enrol_view_on_moodle": "Vedi su e-learning",
 	"elearning_enrol_failed": "Iscrizione non riuscita",
-	"elearning_enrol_offline": "Sei offline: potrai iscriverti quando torni online.",
 	"elearning_enrolled_success": "Iscritto a {name}"
 }

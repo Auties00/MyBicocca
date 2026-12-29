@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { EasyStaffPlanningService } from '@mybicocca/data-api/easystaff';
+	import { on } from 'svelte/events';
 	import IconHeadset from '~icons/ph/headset-duotone';
 	import IconMagnifyingGlass from '~icons/ph/magnifying-glass-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -73,6 +74,9 @@
 					back: { href: appointmentsHref(), label: m.appointments_title() }
 				}
 	);
+	/* A section pressed while searching shows its offices, the open one too: the search is over. */
+	const endSearch = (nav: HTMLElement) => on(nav, 'click', () => (search = ''));
+
 	const gate = new LoadingGate(() => services.status === 'pending');
 	const updatedAt = $derived(services.updatedAt ? new Date(services.updatedAt) : undefined);
 
@@ -144,57 +148,60 @@
 				{/snippet}
 			</EmptyState>
 		{:else}
-			{#if !alone}
-				<div class="search">
-					<SearchField
-						label={m.appointments_search_label()}
-						placeholder={m.appointments_search_label()}
-						bind:value={search}
-					/>
-				</div>
-			{/if}
-
-			{#if matches}
-				<p class="count" role="status">
-					{matchCount > 0 ? m.appointments_search_results({ count: matchCount }) : ''}
-				</p>
-				{#if matches.length === 0}
-					<EmptyState
-						size="section"
-						icon={IconMagnifyingGlass}
-						title={m.appointments_search_empty({ query: search.trim() })}
-					/>
-				{:else}
-					<div class="results">
-						{#each matches as group (group.id)}
-							<ListGroup title={sectionLabels[group.id]()} level={2}>
-								{@render serviceRows(group.services)}
-							</ListGroup>
-						{/each}
+			<div class={['directory', { split: wide }]}>
+				{#if !alone}
+					<div class="side">
+						<SearchField
+							label={m.appointments_search_label()}
+							placeholder={m.appointments_search_label()}
+							bind:value={search}
+						/>
+						{#if wide && open}
+							<nav
+								aria-label={m.appointments_sections_label()}
+								data-sveltekit-replacestate
+								data-sveltekit-reset="false"
+								{@attach endSearch}
+							>
+								<ListGroup label={m.appointments_sections_label()}>
+									{#each sections as item (item.id)}
+										<ListRow
+											title={sectionLabels[item.id]()}
+											description={sectionCaptions[item.id]()}
+											icon={sectionIcons[item.id]}
+											iconTone={sectionTones[item.id]}
+											href={directoryHref(item.id)}
+											selected={!searching && item.id === open.id}
+											chevron={false}
+										/>
+									{/each}
+								</ListGroup>
+							</nav>
+						{/if}
 					</div>
 				{/if}
-			{:else if wide && open}
-				<div class="split">
-					<nav
-						class="sections"
-						aria-label={m.appointments_sections_label()}
-						data-sveltekit-replacestate
-						data-sveltekit-reset="false"
-					>
-						<ListGroup label={m.appointments_sections_label()}>
-							{#each sections as item (item.id)}
-								<ListRow
-									title={sectionLabels[item.id]()}
-									description={sectionCaptions[item.id]()}
-									icon={sectionIcons[item.id]}
-									iconTone={sectionTones[item.id]}
-									href={directoryHref(item.id)}
-									selected={item.id === open.id}
-								/>
-							{/each}
-						</ListGroup>
-					</nav>
-					<section class="offices" aria-label={sectionLabels[open.id]()}>
+
+				<div class="main">
+					{#if matches}
+						<p class="count" role="status">
+							{matchCount > 0 ? m.appointments_search_results({ count: matchCount }) : ''}
+						</p>
+						{#if matches.length === 0}
+							<EmptyState
+								size="section"
+								icon={IconMagnifyingGlass}
+								title={m.appointments_search_empty({ query: search.trim() })}
+							/>
+						{:else}
+							<div class="results">
+								{#each matches as group (group.id)}
+									<ListGroup title={sectionLabels[group.id]()} level={2}>
+										{@render serviceRows(group.services)}
+									</ListGroup>
+								{/each}
+							</div>
+						{/if}
+					{:else if wide && open}
 						<ListGroup
 							title={sectionLabels[open.id]()}
 							description={m.appointments_section_count({ count: open.services.length })}
@@ -202,28 +209,26 @@
 						>
 							{@render serviceRows(open.services)}
 						</ListGroup>
-					</section>
+					{:else if open}
+						<ListGroup label={m.appointments_services_label()}>
+							{@render serviceRows(open.services)}
+						</ListGroup>
+					{:else}
+						<ListGroup label={m.appointments_sections_label()}>
+							{#each sections as item (item.id)}
+								<ListRow
+									title={sectionLabels[item.id]()}
+									description={sectionCaptions[item.id]()}
+									meta={m.appointments_section_count({ count: item.services.length })}
+									icon={sectionIcons[item.id]}
+									iconTone={sectionTones[item.id]}
+									href={directoryHref(item.id)}
+								/>
+							{/each}
+						</ListGroup>
+					{/if}
 				</div>
-			{:else if open}
-				<div class="offices">
-					<ListGroup label={m.appointments_services_label()}>
-						{@render serviceRows(open.services)}
-					</ListGroup>
-				</div>
-			{:else}
-				<ListGroup label={m.appointments_sections_label()}>
-					{#each sections as item (item.id)}
-						<ListRow
-							title={sectionLabels[item.id]()}
-							description={sectionCaptions[item.id]()}
-							meta={m.appointments_section_count({ count: item.services.length })}
-							icon={sectionIcons[item.id]}
-							iconTone={sectionTones[item.id]}
-							href={directoryHref(item.id)}
-						/>
-					{/each}
-				</ListGroup>
-			{/if}
+			</div>
 		{/if}
 	</div>
 </Page>
@@ -235,13 +240,17 @@
 		align-content: start;
 	}
 
-	.search {
-		max-inline-size: 480px;
+	.directory,
+	.side,
+	.main {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--sp-4);
+		align-content: start;
 	}
 
 	.count {
 		min-block-size: 1lh;
-		margin-block-start: calc(-1 * var(--sp-2));
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -251,14 +260,14 @@
 		gap: var(--sp-6);
 	}
 
+	/* The search over the sections, both in sight while a long list of offices scrolls. */
 	.split {
-		display: grid;
 		grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
 		align-items: start;
 		gap: var(--sp-7);
 	}
 
-	.sections {
+	.split .side {
 		position: sticky;
 		inset-block-start: calc(var(--shell-inset-top) + var(--sp-3));
 	}

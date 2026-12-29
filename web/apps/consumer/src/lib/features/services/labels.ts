@@ -6,7 +6,7 @@ import { cached, intlLocale } from '#lib/format/locale.ts';
 import { formatCurrency } from '#lib/format/numbers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { capitalize, italianTitleCase, sentenceCase } from '#lib/format/names.ts';
-import type { Deadline, DeadlineSource } from './deadlines.ts';
+import { isOverdue, type Deadline, type DeadlineSource } from './deadlines.ts';
 import type { DeadlineStream } from './streams.ts';
 
 /** A room code such as "U4-08" never breaks at its hyphen. */
@@ -114,21 +114,28 @@ export interface SummaryInput {
 }
 
 /**
- * The hub banner's figures (spec §1.4), each a phrase of its own: "2 urgenti", "Prossima l’1 nov".
- * They never call an overdue date "next", and never say that nothing is due while a source is
- * missing.
+ * The hub banner's figures (spec §1.4), each a phrase of its own: "1 scaduta", "2 entro 7 giorni",
+ * "Prossima l’1 nov", two of them at most.
+ * They never call an overdue date "next", also one Esse3 holds overdue before its day, and never
+ * say that nothing is due while a source is missing.
  */
 export function summaryParts({ status, complete, deadlines }: SummaryInput): string[] {
 	if (status === 'pending') return [m.common_loading()];
 	if (deadlines === undefined) return [m.services_summary_sync_failed()];
 	if (deadlines.length === 0)
 		return [complete ? m.services_summary_none() : m.services_summary_sync_failed()];
-	const upcoming = deadlines.find((item) => item.days >= 0);
-	const when = upcoming
-		? m.services_summary_next(onDay(upcoming.date))
-		: m.services_summary_overdue_on(onDay(deadlines[0].date));
-	const urgent = deadlines.filter((item) => item.urgent).length;
-	return urgent === 0 ? [when] : [m.services_summary_urgent({ count: urgent }), when];
+	const late = deadlines.filter(isOverdue);
+	const overdue = late.length;
+	const upcoming = deadlines.find((item) => !isOverdue(item));
+	if (!upcoming && overdue === 1 && late[0].days < 0) {
+		return [m.services_summary_overdue_on(onDay(late[0].date))];
+	}
+	const soon = deadlines.filter((item) => item.urgent && !isOverdue(item)).length;
+	return [
+		...(overdue > 0 ? [m.services_summary_overdue({ count: overdue })] : []),
+		...(soon > 0 ? [m.services_summary_soon({ count: soon })] : []),
+		...(upcoming ? [m.services_summary_next(onDay(upcoming.date))] : [])
+	].slice(0, 2);
 }
 
 /** The banner's line on one row, owning up to the sources it lacks. */

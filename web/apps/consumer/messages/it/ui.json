@@ -10,6 +10,8 @@
 	"ui_optional": "(facoltativo)",
 	"ui_notifications": "Notifiche",
 	"ui_error_title": "Qualcosa non ha funzionato",
+	"ui_to_calendar": "Vai al calendario",
+	"ui_not_found_title": "Pagina non trovata",
 	"ui_error_generic": "Non è stato possibile completare l’operazione. Riprova tra un momento.",
 	"ui_updated_ago": "Aggiornato {time}",
 	"ui_offline_data_from": "Offline · dati di {time}",

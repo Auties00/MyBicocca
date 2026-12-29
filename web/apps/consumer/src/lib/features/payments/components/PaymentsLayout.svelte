@@ -26,6 +26,8 @@
 		listHref: ResolvedPathname;
 		listLabel: string;
 		detailLabel: string;
+		/** What one item is ("Rimborso"): the title of a link to one that isn't there. */
+		kind?: string;
 		/** The heading of the error that replaces the page when nothing could be loaded. */
 		failedTitle: string;
 		/** Stands for the whole page when there is nothing to list. */
@@ -48,6 +50,7 @@
 		listHref,
 		listLabel,
 		detailLabel,
+		kind,
 		failedTitle,
 		empty,
 		skeleton,
@@ -95,7 +98,7 @@
 			};
 		}
 		return {
-			title: item?.title ?? (data.loaded ? title : ''),
+			title: item?.title ?? (data.loaded ? (kind ?? title) : ''),
 			subtitle: item?.subtitle,
 			back: { href: listHref, label: title },
 			loading: !data.loaded && { eyebrow: false }

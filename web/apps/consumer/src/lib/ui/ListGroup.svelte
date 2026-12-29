@@ -1,12 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		/** `ListRow`s. */
 		children: Snippet;
 		/** Heading shown as the group's first segment. */
 		title?: string;
-		description?: string;
+		/** A list of facts has a dot between them, and breaks its line there. */
+		description?: string | readonly string[];
 		level?: 2 | 3 | 4;
 		/** sm: a smaller title, for dense lists and lists inside a pane. */
 		size?: 'md' | 'sm';
@@ -14,6 +16,8 @@
 		actions?: Snippet;
 		/** Accessible name when there is no visible title. */
 		label?: string;
+		/** A line under the rows, on the edge of their text: what holds for all of them. */
+		note?: string | Snippet;
 		/** Skip rendering work for off-screen rows; use for long lists (≥ 50 rows). */
 		lazy?: boolean;
 		/**
@@ -31,6 +35,7 @@
 		size = 'md',
 		actions,
 		label,
+		note,
 		lazy = false,
 		columns = false
 	}: Props = $props();
@@ -47,7 +52,11 @@
 		<div class="head">
 			<div class="heading">
 				<svelte:element this={`h${level}`} id={headingId} class="title">{title}</svelte:element>
-				{#if description}<p class="description">{description}</p>{/if}
+				{#if description?.length}
+					<p class="description">
+						<Pieces parts={description} />
+					</p>
+				{/if}
 			</div>
 			{#if actions}<div class="actions">{@render actions()}</div>{/if}
 		</div>
@@ -55,6 +64,11 @@
 	<ul class="rows" role="list">
 		{@render children()}
 	</ul>
+	{#if note}
+		<div class="note">
+			{#if typeof note === 'string'}<p>{note}</p>{:else}{@render note()}{/if}
+		</div>
+	{/if}
 </section>
 
 <style>
@@ -67,11 +81,13 @@
 		container-type: inline-size;
 	}
 
+	/* The actions go under the heading once it would hold few words beside them. */
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 12px;
+		gap: 8px 12px;
 		padding: 18px 16px 14px;
 		border-radius: var(--outer) var(--outer) var(--inner) var(--inner);
 		background: var(--row-fill, var(--surface));
@@ -79,6 +95,7 @@
 	}
 
 	.heading {
+		flex: 1 1 min(8rem, 100%);
 		min-inline-size: 0;
 	}
 
@@ -105,7 +122,7 @@
 	.actions {
 		display: flex;
 		align-items: center;
-		flex: none;
+		flex: 0 1 auto;
 		gap: 8px;
 	}
 
@@ -116,6 +133,16 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/* 12 px under the rows, with the group's own gap. */
+	.note {
+		margin-block-start: 10px;
+		padding-inline: 16px;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		letter-spacing: var(--track-meta);
+		text-wrap: pretty;
 	}
 
 	.rows > :global(li) {
@@ -132,10 +159,18 @@
 		border-end-end-radius: var(--outer);
 	}
 
-	@container (width >= 680px) {
+	@container (width >= 620px) {
 		.columns .rows {
 			grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-			gap: var(--sp-2);
+			gap: var(--sp-3);
+			/* A name whole in one wide row stays whole in half of it. */
+			--row-title-lines: none;
+		}
+
+		/* A card beside a taller one is as tall, its contents in its middle, and all of it is pressed. */
+		.columns .rows > :global(li) {
+			display: grid;
+			grid-auto-columns: minmax(0, 1fr);
 		}
 
 		.columns .rows > :global(li) {
@@ -147,34 +182,6 @@
 			padding-inline: 4px;
 			background: none;
 			box-shadow: none;
-		}
-	}
-
-	/* The actions go under the heading once it would hold few words beside them. */
-	:global(html[data-large-text]) .head {
-		flex-wrap: wrap;
-	}
-
-	:global(html[data-large-text]) .heading {
-		flex: 1 1 min(8rem, 100%);
-	}
-
-	:global(html[data-large-text]) .actions {
-		flex: 0 1 auto;
-	}
-
-	/* Nor beside "Completato" on a phone's page zoomed to 200%, where "anno" broke. */
-	@media (width < 280px) {
-		.head {
-			flex-wrap: wrap;
-		}
-
-		.heading {
-			flex: 1 1 min(8rem, 100%);
-		}
-
-		.actions {
-			flex: 0 1 auto;
 		}
 	}
 

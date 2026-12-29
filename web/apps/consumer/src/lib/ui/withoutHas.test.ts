@@ -67,6 +67,16 @@ describe('in a browser without :has()', () => {
 		expect(says('shell/AppShell.svelte', offline, '--shell-band')).toContain('--band-h');
 	});
 
+	it('starts the page, and what sticks in it, below the offline notice', () => {
+		const shell = 'shell/AppShell.svelte';
+		expect(says(shell, '.shell', '--shell-inset-top')).toBe(
+			'max(var(--bars-top), var(--shell-band))'
+		);
+		const page = ':not(.own-offline-notice):not(.immersive):not(.fill-viewport)';
+		expect(says(shell, `.offline${page}`, '--shell-content-top')).toContain('--shell-band');
+		expect(says(shell, `.offline.tabs${page}`, '--shell-content-top')).toContain('--shell-band');
+	});
+
 	it('leaves the offline notice out where the page has its own', () => {
 		const anchor = '.shell.own-offline-notice .anchor';
 		expect(says('shell/OfflineBand.svelte', anchor, 'display')).toBe('none');

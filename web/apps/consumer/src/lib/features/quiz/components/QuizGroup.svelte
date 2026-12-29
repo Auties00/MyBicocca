@@ -3,6 +3,7 @@
 	import IconExam from '~icons/ph/exam';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { groupTitle } from '../format.ts';
 	import { completionOf, sectionNumber, type QuizGroup, type QuizItem } from '../model.ts';
 	import QuizRow from './QuizRow.svelte';
@@ -40,9 +41,7 @@
 				? m.quiz_count_shown({ shown: items.length, count: group.items.length })
 				: m.quiz_count({ count: group.items.length }),
 			completion.done > 0 && m.quiz_group_done({ count: completion.done })
-		]
-			.filter(Boolean)
-			.join(' · ')
+		].filter((part) => part !== false)
 	);
 	const finished = $derived(completion.total > 0 && completion.done === completion.total);
 	const id = $props.id();
@@ -67,7 +66,7 @@
 			</span>
 			<span class="titles">
 				<span class="title">{title}</span>
-				<span class="subtitle">{subtitle}</span>
+				<span class="subtitle"><Pieces parts={subtitle} /></span>
 			</span>
 			<IconCaretDown class="chevron" aria-hidden="true" />
 		</button>
@@ -89,7 +88,7 @@
 
 <style>
 	.group {
-		--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
+		--row-fill: var(--row-tint);
 		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
@@ -113,6 +112,7 @@
 
 	.heading {
 		margin: 0;
+		border-radius: inherit;
 		font: inherit;
 	}
 
@@ -146,6 +146,11 @@
 		outline-offset: -2px;
 	}
 
+	.open .toggle {
+		border-end-start-radius: var(--r-2xs);
+		border-end-end-radius: var(--r-2xs);
+	}
+
 	.badge {
 		position: relative;
 		display: grid;
@@ -172,16 +177,8 @@
 		transition: color var(--dur-base) var(--ease-out);
 	}
 
-	.open .badge {
-		background: var(--course-bar);
-	}
-
-	.open .digit,
-	.open .badge :global(.glyph) {
-		color: var(--surface);
-	}
-
-	.finished:not(.open) .badge {
+	/* Filled once all of it is done, as on the Content tab: the caret says it is open. */
+	.finished .badge {
 		background: var(--course-bar);
 		color: var(--surface);
 	}

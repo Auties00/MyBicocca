@@ -31,7 +31,9 @@
 
 	const pending = $derived(!loaded && query.status === 'pending');
 	const title = $derived(degrees.find(id));
-	const heading = $derived(title ? headline(title) : pending ? '' : m.shell_service_degrees());
+	const heading = $derived(
+		title ? headline(title) : pending ? '' : m.documents_degrees_headline_fallback()
+	);
 	const subtitle = $derived(title ? subtitleOf(title) : undefined);
 	const sections = $derived(title ? titleSections(title) : []);
 </script>
@@ -46,7 +48,6 @@
 		{subtitle}
 		back={{ href: shellHref('services/degrees'), label: m.shell_service_degrees() }}
 		loading={pending && { eyebrow: false }}
-		sans
 	/>
 	{#if query.error && loaded}
 		<ErrorState

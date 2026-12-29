@@ -8,7 +8,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { yearSummary, yearTitle } from '../labels.ts';
+	import { yearFacts, yearTitle } from '../labels.ts';
 	import type { PlanYear } from '../plan.ts';
 	import CreditChip from './CreditChip.svelte';
 	import { studyPlanExamHref } from '../links.ts';
@@ -19,14 +19,18 @@
 		recordOf: (code: string | null) => LibrettoRow | undefined;
 		/** Whether the record book has loaded: only then can credits be counted as earned. */
 		known: boolean;
+		/** `adsceId` of the open course. */
+		selected?: number;
+		/** The open course stands beside the list. */
+		beside?: boolean;
 	}
 
-	let { group, recordOf, known }: Props = $props();
+	let { group, recordOf, known, selected, beside = false }: Props = $props();
 
 	const complete = $derived(known && group.earned >= group.credits && group.credits > 0);
 </script>
 
-<ListGroup title={yearTitle(group.year)} description={yearSummary(group)}>
+<ListGroup title={yearTitle(group.year)} description={yearFacts(group)}>
 	{#snippet actions()}
 		{#if complete}
 			<Badge tone="success">{m.studyplan_year_complete()}</Badge>
@@ -56,14 +60,13 @@
 		<ListRow
 			title={italianTitleCase(course.name)}
 			description={[
-				course.code,
-				record?.state === 'attended' ? m.studyplan_activity_attended() : null
-			]
-				.filter(Boolean)
-				.join(' · ')}
+				...(course.code ? [course.code] : []),
+				...(record?.state === 'attended' ? [m.studyplan_activity_attended()] : [])
+			]}
 			href={record ? studyPlanExamHref(record.id) : undefined}
 			trailing={record?.state === 'passed' ? grade : undefined}
-			chevron
+			selected={record !== undefined && record.id === selected}
+			chevron={!beside}
 		>
 			{#snippet leading()}<CreditChip credits={course.credits} />{/snippet}
 		</ListRow>
@@ -81,5 +84,10 @@
 	.grade {
 		min-inline-size: 2.5ch;
 		text-align: end;
+	}
+
+	/* Enlarged, it stands under the name, on the same edge. */
+	:global(html[data-large-text]) .grade {
+		text-align: start;
 	}
 </style>

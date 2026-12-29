@@ -48,6 +48,7 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		container-type: inline-size;
 	}
 
 	.part {
@@ -63,6 +64,10 @@
 
 	.part:first-child {
 		padding-block-start: 4px;
+	}
+
+	.part:last-child {
+		padding-block-end: 0;
 	}
 
 	.number {
@@ -128,5 +133,24 @@
 	/* The number's column grows with it. */
 	:global(html[data-large-text]) .part {
 		grid-template-columns: max-content minmax(0, 1fr);
+	}
+
+	/* With large text on a phone it goes over the words: beside it, "Esercitazioni" broke. */
+	@container (width < 14rem) {
+		.part,
+		:global(html[data-large-text]) .part {
+			grid-template-columns: minmax(0, 1fr);
+			row-gap: 4px;
+		}
+
+		.number {
+			display: flex;
+			align-items: baseline;
+			gap: 0.3em;
+		}
+
+		.body {
+			padding-block-start: 0;
+		}
 	}
 </style>

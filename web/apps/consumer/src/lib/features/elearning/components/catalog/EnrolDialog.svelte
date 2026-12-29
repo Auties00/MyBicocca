@@ -72,7 +72,17 @@
 					<p class="code" translate="no">{bareCode(course.code)}</p>
 				</div>
 			</div>
-			<p class="body">{m.elearning_enrol_body()}</p>
+			<p class="body">
+				{m.elearning_enrol_body()}
+				<a
+					class="view"
+					href={moodleCourseUrl(course.id)}
+					target="_blank"
+					rel="external noopener noreferrer"
+				>
+					{m.elearning_enrol_view_on_moodle()}<IconArrowSquareOut aria-hidden="true" />
+				</a>
+			</p>
 
 			{#if askKey || wantsKey}
 				<TextField
@@ -96,18 +106,11 @@
 				<Banner tone="danger" role="alert" message={failure} title={m.elearning_enrol_failed()} />
 			{/if}
 			{#if offline}
-				<Banner tone="warning" message={m.elearning_enrol_offline()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 		</form>
 	{/if}
 	{#snippet footer()}
-		{#if course}
-			<span class="view">
-				<Button variant="ghost" trailingIcon={IconArrowSquareOut} href={moodleCourseUrl(course.id)}>
-					{m.elearning_enrol_view_on_moodle()}
-				</Button>
-			</span>
-		{/if}
 		<Button variant="ghost" disabled={enrol.pending} onclick={() => (open = false)}>
 			{m.ui_cancel()}
 		</Button>
@@ -202,14 +205,18 @@
 		}
 	}
 
+	/* Whole on the next line where this one has no room: its sign alone meant nothing. */
 	.view {
-		margin-inline-end: auto;
+		display: inline-block;
+		color: var(--accent-text);
+		font-weight: 600;
+		text-underline-offset: 3px;
 	}
 
-	@media (width < 600px) {
-		.view {
-			flex-basis: 100%;
-			order: 1;
-		}
+	.view :global(svg) {
+		inline-size: 1em;
+		block-size: 1em;
+		margin-inline-start: 4px;
+		vertical-align: -0.125em;
 	}
 </style>

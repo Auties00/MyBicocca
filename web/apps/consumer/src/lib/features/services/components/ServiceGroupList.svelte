@@ -3,7 +3,7 @@
 	import { shellHref } from '#lib/shell/nav.ts';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { groupCaptions, servicesOf } from '../hub.ts';
+	import { servicesOf } from '../hub.ts';
 
 	interface Props {
 		group: ServiceGroup;
@@ -12,7 +12,7 @@
 	let { group }: Props = $props();
 </script>
 
-<ListGroup title={serviceGroupLabels[group]()} description={groupCaptions[group]()}>
+<ListGroup title={serviceGroupLabels[group]()}>
 	{#each servicesOf(group) as service (service.id)}
 		<ListRow
 			title={service.label()}

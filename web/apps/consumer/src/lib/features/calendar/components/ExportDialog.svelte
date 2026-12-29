@@ -99,12 +99,7 @@
 						onchange={(on) => exports.toggle(choice.entry.id, on)}
 					/>
 				{/snippet}
-				<ListRow
-					title={choice.name}
-					description={m.calendars_export_snapshot_row()}
-					control={check}
-					controlStart
-				/>
+				<ListRow title={choice.name} control={check} controlStart />
 			{/each}
 		</ListGroup>
 	{/if}
@@ -185,7 +180,7 @@
 			</Button>
 			{#if shareable}
 				<Button
-					variant="tonal"
+					variant="ghost"
 					icon={IconShare}
 					disabled={!exports?.canExport || busy}
 					onclick={() => void run('share')}

@@ -17,9 +17,16 @@
 	import type { Status } from '#lib/ui/types.ts';
 	import { verdictLabels } from '../format.ts';
 	import { verdictOf, type Verdict } from '../model.ts';
-	import { htmlToEssay, textToHtml, type Question, type Response } from '../questions.ts';
+	import {
+		htmlToEssay,
+		onlyNearlyExact,
+		textToHtml,
+		type Question,
+		type Response
+	} from '../questions.ts';
 	import ChoiceAnswer from './ChoiceAnswer.svelte';
 	import ClozeAnswer from './ClozeAnswer.svelte';
+	import NotSaved from './NotSaved.svelte';
 
 	interface Props {
 		question: Question;
@@ -28,6 +35,8 @@
 		flagged?: boolean;
 		/** While the page saves, loads or submits. */
 		disabled?: boolean;
+		/** The answers are not being saved: said beside the field too, while one is written on a phone. */
+		unsaved?: 'error' | 'offline';
 		/** The attempt on the e-learning site, for questions answered there. */
 		moodleUrl?: `https://${string}`;
 		onanswer?: (name: string, value: string) => void;
@@ -40,6 +49,7 @@
 		response = {},
 		flagged = false,
 		disabled = false,
+		unsaved,
 		moodleUrl,
 		onanswer,
 		onflag
@@ -72,6 +82,10 @@
 				})
 			: null
 	);
+	/* A right answer says it already, but for a number that was only near enough. */
+	const rightAnswer = $derived(
+		review && (verdict !== 'correct' || onlyNearlyExact(question)) ? question.rightAnswer : null
+	);
 	const headingId = $props.id();
 
 	/*
@@ -99,14 +113,16 @@
 	tabindex="-1"
 >
 	<header class="head">
-		<h2 class="number" id={headingId}>
-			{#if info}
-				<IconInfo aria-hidden="true" />{m.quiz_information()}
-			{:else}
-				{m.quiz_question({ number: question.number ?? '' })}
-			{/if}
-		</h2>
-		{#if points && !review}<span class="points">{points}</span>{/if}
+		<div class="which">
+			<h2 class="number" id={headingId}>
+				{#if info}
+					<IconInfo aria-hidden="true" />{m.quiz_information()}
+				{:else}
+					{m.quiz_question({ number: question.number ?? '' })}
+				{/if}
+			</h2>
+			{#if points && !review}<span class="points">{points}</span>{/if}
+		</div>
 		<span class="end">
 			{#if verdict}
 				<StatusChip status={STATUS[verdict]} label={verdictLabels[verdict]()} size="sm" />
@@ -115,7 +131,7 @@
 			{#if !review && !info && onflag}
 				<Button
 					size="sm"
-					variant={flagged ? 'tonal' : 'ghost'}
+					variant="ghost"
 					icon={flagged ? IconFlagFill : IconFlag}
 					label={m.quiz_flag_question()}
 					pressed={flagged}
@@ -154,7 +170,9 @@
 				readonly={review}
 				{disabled}
 				oninput={(event) => onanswer?.(gap.name, event.currentTarget.value)}
-			/>
+			>
+				{#snippet aside()}<NotSaved state={unsaved} />{/snippet}
+			</TextField>
 		</div>
 	{:else if body.kind === 'essay'}
 		{#if review || body.name === null}
@@ -176,7 +194,9 @@
 				maxRows={20}
 				{disabled}
 				oninput={(event) => answerEssay(name, body.html, event.currentTarget.value)}
-			/>
+			>
+				{#snippet aside()}<NotSaved state={unsaved} />{/snippet}
+			</Textarea>
 		{/if}
 	{:else if body.kind === 'cloze'}
 		<ClozeAnswer html={body.html} gaps={body.gaps} {response} {review} {disabled} {onanswer} />
@@ -212,12 +232,12 @@
 		</p>
 	{/if}
 
-	{#if review && (question.rightAnswer || question.feedback || question.comment)}
+	{#if review && (rightAnswer || question.feedback || question.comment)}
 		<div class="outcome">
-			{#if question.rightAnswer}
+			{#if rightAnswer}
 				<section class="tile right">
 					<h3 class="tile-title"><IconSealCheck aria-hidden="true" />{m.quiz_right_answer()}</h3>
-					<TeacherHtml html={question.rightAnswer} size="sm" />
+					<TeacherHtml html={rightAnswer} size="sm" />
 				</section>
 			{/if}
 			{#if question.feedback}
@@ -239,6 +259,7 @@
 <style>
 	.question {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: 16px;
 		min-inline-size: 0;
 		padding: 20px;
@@ -285,8 +306,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
 		gap: 6px 12px;
 		min-block-size: 32px;
+	}
+
+	.which {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 12px;
+		min-inline-size: 0;
 	}
 
 	.number {
@@ -315,9 +345,13 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: flex-end;
 		gap: 8px 12px;
-		margin-inline-start: auto;
+	}
+
+	/* The flag's sign or its word stands on the card's edge, whichever side it falls on. Pressed or
+	   not it takes the same room, so pressing it never sends it to another line. */
+	.end > :global(.btn.ghost) {
+		margin-inline: -12px;
 	}
 
 	.prompt {
@@ -514,11 +548,17 @@
 	}
 
 	.right {
-		background: var(--gold-container);
+		background: var(--success-container);
 	}
 
 	.right .tile-title {
-		color: var(--on-gold-container);
+		color: var(--on-success-container);
+	}
+
+	/* Two right answers come as "Merge sort, Insertion sort", each in a paragraph of its own. */
+	.right :global(p) {
+		display: inline;
+		margin: 0;
 	}
 
 	.feedback {

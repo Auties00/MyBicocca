@@ -10,6 +10,8 @@
 	"ui_optional": "(optional)",
 	"ui_notifications": "Notifications",
 	"ui_error_title": "Something went wrong",
+	"ui_to_calendar": "Go to the calendar",
+	"ui_not_found_title": "Page not found",
 	"ui_error_generic": "The operation couldn’t be completed. Please try again in a moment.",
 	"ui_updated_ago": "Updated {time}",
 	"ui_offline_data_from": "Offline · data from {time}",

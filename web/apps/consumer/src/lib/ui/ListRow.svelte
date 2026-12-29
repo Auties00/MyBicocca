@@ -4,6 +4,7 @@
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconChip from './IconChip.svelte';
+	import Pieces from './Pieces.svelte';
 	import { descriptionLines, titleLines as titleClamp } from './rowLines.ts';
 	import {
 		externalHref,
@@ -29,8 +30,12 @@
 		badge?: Snippet;
 		/** Read by screen readers after the title: what the row shows only visually (a grade tile). */
 		spoken?: string;
-		/** Supporting text under the title; a snippet can colour part of it (a status word). */
-		description?: string | Snippet;
+		/**
+		 * Supporting text under the title; a snippet can colour part of it (a status word). A list of
+		 * facts has a dot between them, and breaks its line there; none of them is cut unless the row
+		 * has one line for them all.
+		 */
+		description?: string | readonly string[] | Snippet;
 		/** Language of the description when it differs from the UI's (a teacher's or Esse3's text). */
 		descriptionLang?: string;
 		/** Right-aligned secondary value: a date, an amount, a count. */
@@ -46,8 +51,8 @@
 		/** Right side, inside the link: a status chip. Replaces the chevron unless `chevron`. */
 		trailing?: Snippet;
 		/**
-		 * The chevron of a link or button row. By default it shows unless `trailing` is given;
-		 * true keeps it next to `trailing`, false drops it.
+		 * The chevron of a row that leads somewhere. By default a link has one unless `trailing` is given;
+		 * true keeps it next to `trailing`, and gives it to a button that opens a pane or a form.
 		 */
 		chevron?: boolean;
 		/** A Switch or Checkbox: the whole row becomes its label and toggles it. */
@@ -126,9 +131,10 @@
 		}
 	]);
 	const caret = $derived(
-		!dense && chevron !== false && !external && !!(internal || onclick) && (chevron || !trailing)
+		!dense && !external && !!(internal || onclick) && (chevron ?? (!!internal && !trailing))
 	);
 	const clamp = $derived(titleClamp({ control: !!control, dense, titleLines }));
+	const facts = $derived(typeof description === 'object' ? description : undefined);
 	const descriptionClamp = $derived(descriptionLines({ control: !!control, dense, lines }));
 </script>
 
@@ -142,18 +148,28 @@
 	{/if}
 	<span class="main">
 		<span class="head">
-			<span class="title" lang={titleLang} style:--title-lines={clamp}>{title}</span>
+			<span class="title" lang={titleLang} style:--title-lines={clamp}
+				>{#if clamp === 1 || titleLang}{title}{:else}<Pieces parts={title} />{/if}</span
+			>
 			{#if badge}<span class="badge">{@render badge()}</span>{/if}
 		</span>
 		{#if spoken}<span class="sr-only">{spoken}</span>{/if}
-		{#if description}
+		{#if facts ? facts.length > 0 : description}
 			<span
 				class="description"
 				lang={descriptionLang}
 				style:--lines={descriptionClamp}
 				style:--lines-on-phone={descriptionClamp === 'none' ? 'none' : 3}
 			>
-				{#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
+				{#if facts}
+					{#if descriptionClamp === 1}{facts.join(' · ')}{:else}<Pieces parts={facts} />{/if}
+				{:else if typeof description === 'function'}
+					{@render description()}
+				{:else if typeof description === 'string' && descriptionClamp !== 1 && !descriptionLang}
+					<Pieces parts={description} />
+				{:else}
+					{description}
+				{/if}
 			</span>
 		{/if}
 	</span>
@@ -266,7 +282,8 @@
 		grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 		grid-template-areas: 'leading main meta trailing chevron';
 		align-items: center;
-		column-gap: 12px;
+		/* Each part brings its own gap: one that isn't there leaves no room behind. */
+		--cell-gap: 12px;
 		inline-size: 100%;
 		min-block-size: 60px;
 		padding: 10px 16px;
@@ -380,6 +397,7 @@
 	.leading {
 		grid-area: leading;
 		display: flex;
+		margin-inline-end: var(--cell-gap);
 	}
 
 	.main {
@@ -400,8 +418,9 @@
 	.title {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
-		-webkit-line-clamp: var(--title-lines);
-		line-clamp: var(--title-lines);
+		/* --row-title-lines: in a narrow column a list names its entries in full (ListDetail, ListGroup). */
+		-webkit-line-clamp: var(--row-title-lines, var(--title-lines));
+		line-clamp: var(--row-title-lines, var(--title-lines));
 		overflow: hidden;
 		min-inline-size: 0;
 		font: var(--type-row-title);
@@ -426,6 +445,7 @@
 
 	.meta {
 		grid-area: meta;
+		margin-inline-start: var(--cell-gap);
 		color: var(--text-muted);
 		font: var(--type-ui);
 		font-variant-numeric: tabular-nums;
@@ -435,6 +455,7 @@
 
 	.trailing {
 		grid-area: trailing;
+		margin-inline-start: var(--cell-gap);
 		display: flex;
 		align-items: center;
 		gap: 8px;
@@ -444,7 +465,7 @@
 		grid-area: chevron;
 		display: flex;
 		color: var(--text-subtle);
-		margin-inline-end: -4px;
+		margin-inline: var(--cell-gap) -4px;
 	}
 
 	.chevron :global(svg) {
@@ -470,7 +491,7 @@
 
 		.inner:not(.meta-end) .meta {
 			justify-self: start;
-			margin-block: -4px 4px;
+			margin: -4px 0 4px;
 			font: var(--type-meta);
 		}
 	}
@@ -478,7 +499,7 @@
 	/* A 320 px window with a scrollbar: at the usual gaps "Programmazione" was 2 to 12 px short of room. */
 	@container (width < 288px) {
 		.inner {
-			column-gap: 8px;
+			--cell-gap: 8px;
 		}
 	}
 
@@ -517,6 +538,7 @@
 		:global(html[data-large-text]) .meta,
 		:global(html[data-large-text]) .trailing {
 			justify-self: start;
+			margin-inline-start: 0;
 		}
 	}
 
@@ -540,6 +562,7 @@
 
 		.has-leading > .has-trailing :is(.meta, .trailing) {
 			justify-self: start;
+			margin-inline-start: 0;
 		}
 	}
 
@@ -563,6 +586,10 @@
 			grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
 		}
 
+		.row > .inner .meta {
+			margin-inline-start: 0;
+		}
+
 		.has-actions > .inner,
 		.has-actions > .actions {
 			grid-column: 1 / -1;
@@ -582,7 +609,7 @@
 	@supports not (container-type: inline-size) {
 		@media (width < 336px) {
 			.inner {
-				column-gap: 8px;
+				--cell-gap: 8px;
 			}
 		}
 
@@ -603,7 +630,7 @@
 
 			.inner:not(.meta-end) .meta {
 				justify-self: start;
-				margin-block: -4px 4px;
+				margin: -4px 0 4px;
 				font: var(--type-meta);
 			}
 
@@ -615,6 +642,7 @@
 
 			.has-leading > .has-trailing :is(.meta, .trailing) {
 				justify-self: start;
+				margin-inline-start: 0;
 			}
 		}
 
@@ -631,6 +659,10 @@
 			:global(html[data-large-text]) .has-leading > .inner {
 				grid-template-columns: minmax(0, 1fr) auto auto;
 				grid-template-areas: 'leading trailing chevron' 'main main main' 'meta meta meta';
+			}
+
+			.row > .inner .meta {
+				margin-inline-start: 0;
 			}
 
 			.has-actions > .inner,

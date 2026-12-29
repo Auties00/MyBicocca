@@ -1,4 +1,4 @@
-import type { CompassAllergen } from '@mybicocca/data-api/compass';
+import type { CompassAllergen, CompassMenuDish } from '@mybicocca/data-api/compass';
 import { LocalDate } from '@mybicocca/data-api/runtime';
 import { addDays, startOfWeek, type IsoDate } from '#lib/format/days.ts';
 import type { WallClock } from '#lib/format/rome.ts';
@@ -691,24 +691,6 @@ export const PREVIEW_LIBRARIES: readonly Library[] = [
 /* Mensa (Fresh & Natural / Compass)                                          */
 /* -------------------------------------------------------------------------- */
 
-export interface PreviewMensaDish {
-	id: number;
-	name: string;
-	courseId: number;
-	kcal: string;
-	kcalColor: string;
-	tags: readonly string[];
-	allergens: CompassAllergen[];
-	inCart?: boolean;
-	starred?: boolean;
-}
-
-export interface PreviewMensaCourse {
-	id: number;
-	name: string;
-	dishes: readonly PreviewMensaDish[];
-}
-
 function allergen(id: number, name: string): CompassAllergen {
 	return {
 		id,
@@ -721,91 +703,54 @@ function allergen(id: number, name: string): CompassAllergen {
 	};
 }
 
-export const PREVIEW_MENSA_COURSES: readonly PreviewMensaCourse[] = [
+function dish(id: number, name: string, kcal: number, allergens: CompassAllergen[] = []) {
+	return {
+		id,
+		name,
+		shortName: null,
+		menu: null,
+		mealType: null,
+		dishType: null,
+		image: null,
+		userAllergens: null,
+		majorAllergens: allergens,
+		traceAllergens: [],
+		fixedAlternative: null,
+		color: null,
+		qty: null,
+		caloricIcon: { description: `${kcal} kcal`, color: '#2e9e5b' },
+		customLetters: []
+	} satisfies CompassMenuDish;
+}
+
+export const PREVIEW_MENSA_COURSES = [
 	{
 		id: 1,
 		name: 'Primi piatti',
 		dishes: [
-			{
-				id: 1001,
-				name: 'Trofie al pesto genovese',
-				courseId: 1,
-				kcal: '420 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Vegetariano'],
-				allergens: [allergen(37, 'Frumento'), allergen(7, 'Latte')],
-				inCart: true,
-				starred: true
-			},
-			{
-				id: 1002,
-				name: 'Risotto allo zafferano',
-				courseId: 1,
-				kcal: '380 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Senza glutine'],
-				allergens: [allergen(7, 'Latte')],
-				starred: false
-			},
-			{
-				id: 1003,
-				name: 'Pasta al pomodoro e basilico',
-				courseId: 1,
-				kcal: '360 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Vegano'],
-				allergens: [allergen(37, 'Frumento')]
-			}
+			dish(1001, 'Trofie al pesto genovese', 420, [allergen(37, 'Frumento'), allergen(7, 'Latte')]),
+			dish(1002, 'Risotto allo zafferano', 380, [allergen(7, 'Latte')]),
+			dish(1003, 'Pasta al pomodoro e basilico', 360, [allergen(37, 'Frumento')])
 		]
 	},
 	{
 		id: 2,
 		name: 'Secondi piatti',
 		dishes: [
-			{
-				id: 1004,
-				name: 'Petto di pollo alle erbe',
-				courseId: 2,
-				kcal: '290 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Alto contenuto proteico'],
-				allergens: [],
-				inCart: true,
-				starred: true
-			},
-			{
-				id: 1005,
-				name: 'Filetto di salmone al forno',
-				courseId: 2,
-				kcal: '340 kcal',
-				kcalColor: '#d98a1f',
-				tags: ['Senza glutine'],
-				allergens: [allergen(4, 'Pesce')]
-			}
+			dish(1004, 'Petto di pollo alle erbe', 290),
+			dish(1005, 'Filetto di salmone al forno', 340, [allergen(4, 'Pesce')])
 		]
 	},
 	{
 		id: 4,
 		name: 'Contorni',
 		dishes: [
-			{
-				id: 1006,
-				name: 'Patate arrosto al rosmarino',
-				courseId: 4,
-				kcal: '210 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Vegano'],
-				allergens: []
-			},
-			{
-				id: 1007,
-				name: 'Verdure grigliate di stagione',
-				courseId: 4,
-				kcal: '115 kcal',
-				kcalColor: '#2e9e5b',
-				tags: ['Vegano'],
-				allergens: []
-			}
+			dish(1006, 'Patate arrosto al rosmarino', 210),
+			dish(1007, 'Verdure grigliate di stagione', 115)
 		]
 	}
 ];
+
+/** In the order, and saved, by the dishes' ids. */
+export const PREVIEW_MENSA_ORDER: readonly number[] = [1001, 1004];
+export const PREVIEW_MENSA_SAVED: readonly number[] = [1001, 1004];

@@ -373,44 +373,14 @@
 				{#if searching}
 					<div class={['panes', { split: rootSplit }]}>
 						{#if rootSplit && shown}
-							<nav class="side" aria-label={m.elearning_results_by_area()}>
-								<ListGroup label={m.elearning_results_by_area()}>
-									<ListRow
-										title={m.elearning_results_everywhere()}
-										meta={formatNumber(shown.total)}
-										metaEnd
-										selected
-									>
-										{#snippet leading()}
-											<span class="swatch all" aria-hidden="true"></span>
-										{/snippet}
-									</ListRow>
-									{#each shown.branches as branch (branch.key)}
-										{@const accent = tintOf(branch.key)}
-										<ListRow
-											title={branch.name}
-											titleLang="it"
-											href={catalogHref(branch.key, trimmed)}
-											meta={formatNumber(branch.count)}
-											metaEnd
-										>
-											{#snippet leading()}
-												<span
-													class="swatch"
-													style:--area-h={accent.hue}
-													style:--area-c={accent.chroma}
-													aria-hidden="true"
-												></span>
-											{/snippet}
-										</ListRow>
-									{/each}
-								</ListGroup>
-							</nav>
+							<div class="side">
+								<CatalogPane current={undefined} found={shown} query={trimmed} />
+							</div>
 						{:else if rootSplit}
 							<div class="side side-skeleton" aria-hidden="true">
 								{#each [0, 1, 2, 3, 4] as row (row)}
 									<div class="side-skeleton-row">
-										<Skeleton width="12px" height="12px" radius="4px" />
+										<Skeleton width="14px" height="14px" radius="4px" />
 										<span class="skeleton-text">
 											<Skeleton variant="text" width={`${78 - row * 9}%`} />
 										</span>
@@ -698,7 +668,7 @@
 		list-style: none;
 	}
 
-	@container catalog-section (width >= 680px) {
+	@container catalog-section (width >= 620px) {
 		.tiles {
 			grid-template-columns: repeat(4, minmax(0, 1fr));
 			gap: 14px;
@@ -784,24 +754,7 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-width: none;
-		padding-inline: var(--navigation-pane-padding);
-	}
-
-	/* Each area's accent, as its results wear it. */
-	.swatch {
-		display: block;
-		inline-size: 12px;
-		block-size: 12px;
-		border-radius: 4px;
-		background: light-dark(
-			oklch(52% var(--area-c) var(--area-h)),
-			oklch(72% calc(var(--area-c) * 0.8) var(--area-h))
-		);
-	}
-
-	.swatch.all {
-		background: none;
-		box-shadow: inset 0 0 0 2px currentColor;
+		padding-inline-end: var(--navigation-pane-padding);
 	}
 
 	.search + .panes > .side {
@@ -909,13 +862,14 @@
 	.side-skeleton-row {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		min-block-size: 48px;
-		padding-inline: 12px;
+		gap: 19px;
+		min-block-size: 40px;
+		padding-inline: 15px 10px;
 	}
 
-	/* As many tiles to a row as hold their names. */
+	/* As many as have room for the longest name's word, 7.2rem, and a tile's sides; four at most, as above. */
 	:global(html[data-large-text]) .tiles {
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr));
+		--least: max(7.25rem + 32px, (100% - 42px) / 4 - 1px);
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least)), 1fr));
 	}
 </style>

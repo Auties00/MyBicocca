@@ -221,7 +221,7 @@
 
 	/* The segments share a row of a fixed width: less room beside their labels, and a second line. */
 	:global(html[data-large-text]) .segment {
-		font-size: min(0.875rem, 6vw);
+		font-size: min(0.875rem, 6vw, calc(21vw / var(--count)));
 		padding: 4px 6px;
 		white-space: normal;
 		text-align: center;
@@ -255,6 +255,11 @@
 			block-size: calc((100% - 2 * var(--pad)) / var(--count));
 			border-radius: var(--r-md);
 			transform: translateY(calc(var(--index) * 100%));
+		}
+
+		/* A row each: how many there are no longer limits the size of their names. */
+		:global(html[data-large-text]) .segmented:not(.captioned) .segment {
+			font-size: min(0.875rem, 6vw);
 		}
 	}
 </style>

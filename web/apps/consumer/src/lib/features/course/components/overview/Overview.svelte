@@ -116,9 +116,12 @@
 	<title>{course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
-<!-- The information card as it will be, bars over its words: as tall at any text size. -->
+<!-- The information as it will be, bars over its words: as tall at any text size. -->
 {#snippet factsComing()}
-	<div class="facts coming" aria-hidden="true"><InfoPanel syllabus={usualFacts} /></div>
+	<div class="facts coming section" aria-hidden="true">
+		<h2 class="heading">{m.course_info_title()}</h2>
+		<InfoPanel syllabus={usualFacts} />
+	</div>
 {/snippet}
 
 {#if stale && info.error}
@@ -171,7 +174,10 @@
 		{#if factsPending}
 			{@render factsComing()}
 		{:else if hasFacts}
-			<div class="facts"><InfoPanel {syllabus} /></div>
+			<section class="section facts" aria-labelledby="overview-info">
+				<h2 class="heading" id="overview-info">{m.course_info_title()}</h2>
+				<InfoPanel {syllabus} />
+			</section>
 		{/if}
 
 		<div class="main">
@@ -261,14 +267,15 @@
 	   wide window can still leave it narrow. */
 	@container panel (width >= 820px) {
 		.overview {
-			grid-template-columns: minmax(0, 36rem) minmax(320px, 36%);
+			grid-template-columns: minmax(0, 1fr) clamp(320px, 36%, 380px);
 			grid-template-rows: auto 1fr;
-			justify-content: space-between;
 			grid-template-areas: 'main facts' 'main people';
 			column-gap: clamp(var(--sp-6), 4cqi, var(--sp-9));
 		}
 
-		.main {
+		/* The lines, of headings and of the programme, go up to the side column; text keeps a width to read. */
+		.main > .block,
+		.main > .section > :global(:not(.heading):not(.parts)) {
 			max-inline-size: 36rem;
 		}
 

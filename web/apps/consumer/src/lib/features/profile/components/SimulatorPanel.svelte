@@ -264,7 +264,7 @@
 		gap: var(--sp-5);
 		padding: var(--sp-5);
 		border-radius: var(--r-lg);
-		background: var(--surface);
+		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
 	}
 

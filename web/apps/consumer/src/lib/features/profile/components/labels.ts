@@ -32,8 +32,12 @@ export function creditsOf(passed: number, total: number): string {
 
 /** "7 su 7 esami · 51 su 51 CFU"; years worth no credits (prerequisites) leave them out. */
 export function yearSummary(group: YearGroup): string {
+	return yearFacts(group).join(' · ');
+}
+
+export function yearFacts(group: YearGroup): string[] {
 	const exams = m.profile_year_exams({ passed: group.passed, total: group.rows.length });
-	return group.credits > 0 ? `${exams} · ${creditsOf(group.passedCredits, group.credits)}` : exams;
+	return group.credits > 0 ? [exams, creditsOf(group.passedCredits, group.credits)] : [exams];
 }
 
 /** How far into a year the student is: by credits, or by exams for years worth none. */
@@ -65,14 +69,9 @@ export function rowStatus(
 	return { icon: IconCircleDashed, tone: 'neutral', label: m.profile_pending() };
 }
 
-/** What the libretto's rows show on the right. */
-export type LibrettoView = 'grades' | 'credits';
-
-/** A course of the libretto, keeping the list's view for the list beside it. */
-export function courseHref(row: Pick<LibrettoRow, 'id'>, view: LibrettoView): ResolvedPathname {
-	return view === 'credits'
-		? resolve(`profile/exams/${row.id}?view=credits`)
-		: resolve(`profile/exams/${row.id}`);
+/** A course of the libretto on a page of its own. */
+export function courseHref(row: Pick<LibrettoRow, 'id'>): ResolvedPathname {
+	return resolve(`profile/exams/${row.id}`);
 }
 
 /** Why the libretto on screen could not be updated: offline says so, anything else is generic. */

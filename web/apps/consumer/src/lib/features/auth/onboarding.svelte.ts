@@ -300,6 +300,8 @@ export class OnboardingController {
 	mensaSignUpOpen = $state(false);
 	coffeecAppModalOpen = $state(false);
 	pinModalOpen = $state(false);
+	/** Makes the PIN's window anew for every opening, so each one starts blank. */
+	pinRun = $state(0);
 
 	constructor(mode: OnboardingMode) {
 		this.mode = mode;
@@ -1248,6 +1250,11 @@ export class OnboardingController {
 		this.protectionPin = '';
 		this.protectionStage = 'ask_lock';
 		if (this.step === 'protection') this.next();
+	}
+
+	askPin(): void {
+		this.pinRun++;
+		this.pinModalOpen = true;
 	}
 
 	confirmPin(pin: string): void {

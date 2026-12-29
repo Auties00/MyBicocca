@@ -16,9 +16,8 @@
 	"exams_book_action": "Prenota un esame",
 	"exams_upcoming_heading": "In programma",
 	"exams_past_heading": "Prenotazioni passate",
-	"exams_past_description": "Gli appelli già sostenuti, con l’esito quando è pubblicato.",
 	"exams_empty_title": "Nessun esame in programma.",
-	"exams_empty_body": "Prenota un appello: lo ritroverai qui, con tutto quello che serve il giorno dell’esame.",
+	"exams_empty_body": "Quelli che prenoti compaiono qui.",
 	"exams_bookings_failed": "Impossibile caricare le prenotazioni",
 	"exams_calls_failed": "Impossibile caricare gli appelli",
 	"exams_calls_count": [
@@ -41,20 +40,6 @@
 			}
 		}
 	],
-	"exams_open_calls": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} appello prenotabile ora",
-				"countPlural=other": "{count} appelli prenotabili ora"
-			}
-		}
-	],
-	"exams_open_calls_none": "Nessun appello aperto ora",
-	"exams_next_closing": "{course}: iscrizioni fino al {date}",
-	"exams_next_closing_today": "{course}: ultimo giorno per prenotarsi",
-	"exams_next_opening": "Le prossime iscrizioni aprono il {date}",
 	"exams_kind_written": "Scritto",
 	"exams_kind_oral": "Orale",
 	"exams_kind_written_oral": "Scritto e orale",
@@ -123,7 +108,7 @@
 	"exams_unclear": "Non sappiamo se Esse3 ha registrato la richiesta. Controlla le tue prenotazioni prima di riprovare.",
 	"exams_questionnaires_link": "Vai ai questionari",
 	"exams_booked_title": "Esame prenotato",
-	"exams_booked_body": "{course}, {date}. La trovi tra le tue prenotazioni, con tutto quello che serve il giorno dell’esame.",
+	"exams_booked_body": "{course}, {date}. La trovi tra le tue prenotazioni.",
 	"exams_view_booking": "Vedi la prenotazione",
 	"exams_add_calendar": "Aggiungi al calendario",
 	"exams_all_calls": "Tutti gli appelli",
@@ -174,7 +159,6 @@
 	"exams_cancel_until": "Puoi annullarla fino a {date}.",
 	"exams_cancel_while_open": "Puoi annullarla finché le iscrizioni restano aperte.",
 	"exams_no_calls_short": "Nessun appello prenotabile",
-	"exams_offline_write": "Sei offline: potrai prenotare o annullare quando torni online.",
 	"exams_refused_title": "Esse3 non ha accettato la prenotazione",
 	"exams_refusal_quote": "«{reason}»",
 	"exams_result_pending": "L’esito comparirà qui quando la commissione lo pubblica.",
@@ -197,7 +181,6 @@
 	"exams_add_note": "Aggiungi una nota per la commissione",
 	"exams_fact_degree": "Corso di studio",
 	"exams_outcome_passed": "Superato",
-	"exams_exam_when": "Esame {when}",
 	"exams_closes_when": "Chiude {when}",
 	"exams_ics_start": "Inizio alle {time}",
 	"exams_overview_title": "Calendario degli esami",

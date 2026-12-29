@@ -109,9 +109,15 @@
 	}
 </script>
 
+{#snippet add()}
+	<Button variant="tonal" icon={IconPlus} loading={adding} onclick={addCard}
+		>{m.coffeecapp_add_card()}</Button
+	>
+{/snippet}
+
 <Panel id="cards" title={m.coffeecapp_cards()}>
 	{#snippet actions()}
-		{#if !ended}
+		{#if !ended && cards.length > 0}
 			<IconButton
 				icon={IconPlus}
 				label={m.coffeecapp_add_card()}
@@ -150,7 +156,7 @@
 			size="panel"
 			icon={IconCreditCard}
 			title={m.coffeecapp_no_cards()}
-			body={m.coffeecapp_no_cards_body()}
+			action={ended ? undefined : add}
 		/>
 	{:else}
 		<ul class="cards">
@@ -180,7 +186,7 @@
 
 <ConfirmDialog
 	open={confirmOpen}
-	title={m.coffeecapp_remove_card()}
+	title={m.coffeecapp_remove_card_title()}
 	message={cardToRemove ? m.coffeecapp_remove_card_message({ card: cardLabel(cardToRemove) }) : ''}
 	confirmLabel={m.coffeecapp_remove_card()}
 	tone="danger"

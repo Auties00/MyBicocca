@@ -50,7 +50,7 @@
 	const title = $derived(
 		named && academicYear !== undefined
 			? enrollmentTitle(academicYear)
-			: m.shell_service_enrollments()
+			: m.documents_enrollment_group_enrollment()
 	);
 	const subtitle = $derived.by(() => {
 		if (enrollment) {

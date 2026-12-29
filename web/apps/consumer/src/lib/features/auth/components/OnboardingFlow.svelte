@@ -1,6 +1,6 @@
 <script lang="ts">
 	import '#lib/features/calendar/swatch.css';
-	import { onDestroy, onMount, tick, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCaretDown from '~icons/ph/caret-down';
@@ -214,49 +214,6 @@
 
 	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
 
-	/* The mensa copy is only as wide as its one-line buttons need, so the art beside it takes the rest. */
-	let stepShell = $state<HTMLElement>();
-	let copyColumn = $state<number>();
-	function measureCopyColumn() {
-		const copy = stepShell?.querySelector<HTMLElement>('.copy-pane');
-		const row = copy?.querySelector<HTMLElement>('.actions-bar');
-		if (!copy || !row || !stepShell?.classList.contains('is-wide-copy')) {
-			copyColumn = undefined;
-			return;
-		}
-		const rowLeft = row.getBoundingClientRect().left - copy.getBoundingClientRect().left;
-		copyColumn = Math.ceil(rowLeft + naturalRowWidth(row) + 16);
-	}
-	// The width the buttons need on one line, whatever the column currently wraps them to.
-	function naturalRowWidth(row: HTMLElement): number {
-		const items = [...row.children] as HTMLElement[];
-		const saved = items.map((el) => [el.style.width, el.style.flexShrink]);
-		const wrap = row.style.flexWrap;
-		row.style.flexWrap = 'nowrap';
-		for (const el of items) {
-			el.style.width = 'max-content';
-			el.style.flexShrink = '0';
-		}
-		const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-		const width =
-			items.reduce((sum, el) => sum + el.getBoundingClientRect().width, 0) +
-			gap * Math.max(0, items.length - 1);
-		items.forEach((el, i) => {
-			[el.style.width, el.style.flexShrink] = saved[i];
-		});
-		row.style.flexWrap = wrap;
-		return width;
-	}
-	$effect(() => {
-		void flow.step;
-		void tick().then(measureCopyColumn);
-	});
-	$effect(() => {
-		if (!stepShell) return;
-		const observer = new ResizeObserver(measureCopyColumn);
-		observer.observe(stepShell);
-		return () => observer.disconnect();
-	});
 	let handoffActive = $state(false);
 	/* The sign-in this page came back from ended in another tab, with the setup: that tab has the app. */
 	let finishedElsewhere = $state(false);
@@ -336,6 +293,7 @@
 		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
 	);
 
+	let stepShell = $state<HTMLElement>();
 	/* The page scrolls, or on some layouts the words' column or its list. */
 	startAtTop(
 		() => stepScreen(flow),
@@ -520,15 +478,18 @@
 			{m.courses_step_title()}
 		{/if}
 	</h1>
-	<p class="step-body">
-		{#if coursePage && coursePage.academicYear > 0}
-			{m.onboarding_courses_year_body({ year: academicYearLabel(coursePage.academicYear) })}
-		{:else if loadingPlan}
-			{m.onboarding_courses_loading_body()}
-		{:else}
-			{m.courses_step_body()}
-		{/if}
-	</p>
+	<!-- With no course to follow, the list says so in its place. -->
+	{#if coursePage || loadingPlan}
+		<p class="step-body">
+			{#if coursePage && coursePage.academicYear > 0}
+				{m.onboarding_courses_year_body({ year: academicYearLabel(coursePage.academicYear) })}
+			{:else if loadingPlan}
+				{m.onboarding_courses_loading_body()}
+			{:else}
+				{m.courses_step_body()}
+			{/if}
+		</p>
+	{/if}
 	<div class="step-list">
 		{#if careerTabs.length > 1 && flow.coursesCareerId !== null}
 			<!-- One list per career: the tab on screen loads first, the others follow. -->
@@ -760,7 +721,7 @@
 									oninput={(e) => (flow.mensaEmail = e.currentTarget.value)}
 								/>
 								<PasswordField
-									label={m.onboarding_mensa_password_label()}
+									label={m.onboarding_password_label()}
 									bind:value={flow.mensaPassword}
 								/>
 								<Button
@@ -770,7 +731,7 @@
 									loading={flow.mensaStatus === 'loading'}
 									disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
 								>
-									{m.onboarding_mensa_cta()}
+									{m.onboarding_sign_in()}
 								</Button>
 							</form>
 						{/if}
@@ -875,7 +836,6 @@
 								{/if}
 								<PhoneField
 									label={m.coffeecapp_phone()}
-									description={m.coffeecapp_phone_hint()}
 									placeholder={m.coffeecapp_phone_placeholder()}
 									bind:value={flow.coffeecAppPhone}
 									bind:region={flow.coffeecAppRegion}
@@ -985,16 +945,14 @@
 		{:else}
 			<!-- First-Launch Adaptive Layout: Mobile Flow / Tablet Editorial / Full-Viewport Desktop Split -->
 			<div
-				bind:this={stepShell}
-				style:--copy-col={copyColumn === undefined ? undefined : `${copyColumn}px`}
 				class={[
 					'editorial-step',
 					{
 						'is-theme': flow.step === 'theme',
-						'is-list': isListStep,
-						'is-wide-copy': flow.step === 'mensa' || flow.step === 'coffeecapp'
+						'is-list': isListStep
 					}
 				]}
+				bind:this={stepShell}
 			>
 				<div class="preview-pane">
 					<div class="showcase-canvas">
@@ -1056,7 +1014,6 @@
 								</div>
 							{:else if flow.step === 'theme' && flow.themeStage === 'brightness'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_brightness_title()}</h1>
-								<p class="step-body">{m.onboarding_brightness_body()}</p>
 								<div class="theme-controls">
 									<div class="palette-picker" role="radiogroup" aria-label={m.shell_theme_label()}>
 										{#each themeModes as value (value)}
@@ -1082,7 +1039,6 @@
 								</div>
 							{:else if flow.step === 'theme'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_theme_title()}</h1>
-								<p class="step-body">{m.onboarding_theme_body()}</p>
 								<div class="theme-controls">
 									<div
 										class="palette-picker"
@@ -1159,7 +1115,6 @@
 									<h1 class="step-title" tabindex="-1">
 										{m.onboarding_protection_timeout_title()}
 									</h1>
-									<p class="step-body">{m.onboarding_protection_timeout_body()}</p>
 									<div class="inline-control">
 										<SegmentedControl
 											label={m.onboarding_protection_timeout_title()}
@@ -1306,7 +1261,7 @@
 										dock={{
 											primaryLabel: m.onboarding_protection_lock_enable(),
 											primaryIcon: IconLockKey,
-											onprimary: () => (flow.pinModalOpen = true),
+											onprimary: () => flow.askPin(),
 											secondaryLabel: m.onboarding_protection_lock_skip(),
 											onsecondary: () => flow.skipProtection()
 										}}
@@ -1513,7 +1468,9 @@
 		min-block-size: 170px;
 	}
 
+	/* --room is what the artwork on the frame's edge may take beyond this box: up to the next words. */
 	.showcase-canvas {
+		--room: calc(12px + var(--gutter));
 		flex: 1;
 		display: grid;
 		place-items: center;
@@ -1931,7 +1888,7 @@
 
 		/* The lists of a step sit on the card: their rows are tinted apart from it. */
 		.card-shell .step-list {
-			--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
+			--row-fill: var(--row-tint);
 		}
 
 		.editorial-step {
@@ -1940,6 +1897,7 @@
 		}
 
 		.showcase-canvas {
+			--room: calc(20px + var(--gutter));
 			padding: 20px;
 		}
 
@@ -1982,24 +1940,11 @@
 
 		.onboarding.is-split .editorial-step {
 			grid-template-rows: minmax(0, 1fr);
-			grid-template-columns: clamp(348px, 31vw, 448px) minmax(0, 1fr);
+			/* The same on every step, wide enough for two buttons on one line and for a list's rows. */
+			grid-template-columns: clamp(480px, 42vw, 600px) minmax(0, 1fr);
 			max-inline-size: none;
 			gap: 0;
 			block-size: 100%;
-		}
-
-		/* The mensa copy keeps its buttons on one line; the art starts after them and shrinks only as far as that needs. */
-		.onboarding.is-split .editorial-step.is-wide-copy {
-			grid-template-columns: var(--copy-col, clamp(460px, 42vw, 600px)) minmax(0, 1fr);
-		}
-
-		.onboarding.is-split .editorial-step.is-wide-copy .copy-pane {
-			padding-inline-end: 0;
-		}
-
-		/* The course list gets a wider rail, so its rows and their splits fit on one line. */
-		.onboarding.is-split .editorial-step.is-list {
-			grid-template-columns: clamp(460px, 42vw, 620px) minmax(0, 1fr);
 		}
 
 		.onboarding.is-split .copy-pane {
@@ -2025,7 +1970,10 @@
 			gap: 12px;
 		}
 
-		/* The list scrolls inside the rail, between its header and the dock; the preview stays. */
+		/*
+		 * A list takes the height it needs and has the actions right under it, as every step has under
+		 * its words; one that is too long scrolls between the header and the actions.
+		 */
 		.onboarding.is-split .editorial-step.is-list .preview-pane {
 			display: flex;
 		}
@@ -2035,9 +1983,7 @@
 		}
 
 		.onboarding.is-split .editorial-step.is-list .rail-body {
-			align-content: stretch;
-			gap: 20px;
-			padding-block: 16px 0;
+			grid-template-rows: minmax(0, auto) auto;
 		}
 
 		.onboarding.is-split .display-title {
@@ -2087,7 +2033,9 @@
 		}
 
 		.onboarding.is-split .showcase-canvas {
-			padding: clamp(16px, 2vw, 28px);
+			--around: clamp(20px, 3vw, 48px);
+			--room: calc(var(--around) + 18px);
+			padding: var(--around);
 		}
 	}
 
@@ -2149,6 +2097,15 @@
 		font: var(--type-meta);
 	}
 
+	/* Under 400 px three names stand beside their pictures only cut: they stand under them. */
+	@media (width < 400px) {
+		.palette-chip {
+			flex-direction: column;
+			gap: 4px;
+			padding-inline: 4px;
+		}
+	}
+
 	/* The step scrolls with the page instead of being cut at the screen's end, and the names stay whole. */
 	:global(html[data-large-text]) .onboarding:not(.is-split) {
 		block-size: auto;
@@ -2197,6 +2154,64 @@
 			margin-block: -8px calc(-1 * var(--dock-end));
 			padding-block: 8px var(--dock-end);
 			background: var(--doodle-surface);
+		}
+	}
+
+	/*
+	 * A low window (a page zoomed to 200 or 400 %) has the same three: the step scrolls with the page,
+	 * the picture shows only where 170 px are left for it, and the actions stay in sight.
+	 */
+	@media (height < 640px) {
+		.onboarding:not(.is-split) {
+			block-size: auto;
+			overflow: visible;
+		}
+
+		.onboarding:not(.is-split) .preview-pane {
+			container: preview / size;
+			min-block-size: 0;
+		}
+	}
+
+	@media (300px <= height < 640px) {
+		:global(html:not([data-large-text])) .onboarding:not(.is-split) .dock-wrap {
+			--dock-end: calc(16px + var(--safe-bottom) + var(--chrome-bottom));
+			position: sticky;
+			inset-block-end: 0;
+			z-index: var(--z-sticky);
+			margin-block: -8px calc(-1 * var(--dock-end));
+			padding-block: 8px var(--dock-end);
+			background: var(--doodle-surface);
+		}
+	}
+
+	@container preview (height < 170px) {
+		.onboarding:not(.is-split) .showcase-canvas {
+			display: none;
+		}
+	}
+
+	@supports not (container-type: size) {
+		@media (height < 640px) {
+			.onboarding:not(.is-split) .preview-pane {
+				display: none;
+			}
+		}
+	}
+
+	/* Beside the picture there is no page to scroll: under 420 px a list's words and actions scroll with it. */
+	@media (height < 420px) {
+		.onboarding.is-split .editorial-step.is-list .copy-pane {
+			overflow-y: auto;
+		}
+
+		.onboarding.is-split .editorial-step.is-list .rail-body {
+			flex: none;
+			grid-template-rows: auto auto;
+		}
+
+		.onboarding.is-split .editorial-step.is-list .copy-stack {
+			overflow: visible;
 		}
 	}
 </style>

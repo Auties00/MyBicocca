@@ -19,7 +19,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
-	import IconChip from '#lib/ui/IconChip.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import type { Icon } from '#lib/ui/types.ts';
@@ -129,17 +130,13 @@
 		for (const { kind } of kinds) fileOpenPreferences.set(kind, undefined);
 		resetDone = true;
 		// The button leaves with the last saved choice: focus moves to the first row it reset.
-		list?.querySelector<HTMLElement>('.kind')?.focus();
+		list?.querySelector<HTMLElement>('.choice')?.focus();
 	}
 </script>
 
-{#snippet row(item: Kind)}
+{#snippet value(item: Kind)}
 	{@const choice = current(item.kind)}
-	<IconChip icon={item.icon} tone="accent" />
-	<span class="text">
-		<span class="label">{item.label()}</span>
-		<span class="formats">{item.formats()}</span>
-	</span>
+	<span class="sr-only">{m.settings_files_choice_label({ kind: item.label() })}</span>
 	<span class={['value', { set: choice !== 'ask' }]}>
 		{#if choice === 'view'}<IconEye aria-hidden="true" />{/if}
 		{#if choice === 'download'}<IconDownloadSimple aria-hidden="true" />{/if}
@@ -148,49 +145,60 @@
 	</span>
 {/snippet}
 
-<SectionPage title={m.settings_files_title()} subtitle={m.settings_files_page_subtitle()}>
+<SectionPage title={m.settings_files_title()}>
 	<!-- As on Android: each kind shows its current choice; the row opens the choices. -->
-	<ul class="kinds" role="list" bind:this={list}>
-		{#each kinds as item (item.kind)}
-			<li>
-				{#if compact.current}
-					<button
-						type="button"
-						class="kind"
-						aria-haspopup="dialog"
-						aria-expanded={sheetOpen && sheetFor.kind === item.kind}
-						onclick={() => openSheet(item)}
-					>
-						{@render row(item)}
-					</button>
-				{:else}
-					<Menu
-						label={m.settings_files_choice_label({ kind: item.label() })}
-						placement="bottom-end"
-						width="min(320px, calc(100vw - 32px))"
-						items={options.map((option) => ({
-							label: option.label,
-							description: option.description,
-							radio: true,
-							checked: option.value === current(item.kind),
-							onselect: () => choose(item.kind, option.value)
-						}))}
-					>
-						{#snippet trigger(props)}
-							<button type="button" class="kind" {...props}>{@render row(item)}</button>
-						{/snippet}
-					</Menu>
-				{/if}
-			</li>
-		{/each}
-	</ul>
+	<div class="kinds" bind:this={list}>
+		<ListGroup label={m.settings_files_title()}>
+			{#each kinds as item (item.kind)}
+				<ListRow
+					title={item.label()}
+					description={item.formats()}
+					icon={item.icon}
+					iconTone="accent"
+				>
+					{#snippet trailing()}
+						{#if compact.current}
+							<button
+								type="button"
+								class="choice"
+								aria-haspopup="dialog"
+								aria-expanded={sheetOpen && sheetFor.kind === item.kind}
+								onclick={() => openSheet(item)}
+							>
+								{@render value(item)}
+							</button>
+						{:else}
+							<Menu
+								label={m.settings_files_choice_label({ kind: item.label() })}
+								placement="bottom-end"
+								width="min(320px, calc(100vw - 32px))"
+								items={options.map((option) => ({
+									label: option.label,
+									description: option.description,
+									radio: true,
+									checked: option.value === current(item.kind),
+									onselect: () => choose(item.kind, option.value)
+								}))}
+							>
+								{#snippet trigger(props)}
+									<button type="button" class="choice" {...props}>{@render value(item)}</button>
+								{/snippet}
+							</Menu>
+						{/if}
+					{/snippet}
+				</ListRow>
+			{/each}
+			{#snippet note()}
+				<ul class="notes" role="list">
+					<li>{m.settings_files_note_office()}</li>
+					<li>{m.settings_files_note_other()}</li>
+					<li class="pointer">{m.settings_files_note_shift()}</li>
+				</ul>
+			{/snippet}
+		</ListGroup>
+	</div>
 
 	<div class="footer">
-		<ul class="notes" role="list">
-			<li>{m.settings_files_note_office()}</li>
-			<li>{m.settings_files_note_other()}</li>
-			<li class="pointer">{m.settings_files_note_shift()}</li>
-		</ul>
 		{#if anySet}
 			<Button variant="outline" icon={IconArrowCounterClockwise} onclick={reset}>
 				{m.settings_files_reset()}
@@ -212,82 +220,42 @@
 {/if}
 
 <style>
-	.kinds {
-		display: grid;
-		gap: 2px;
-		margin: 0;
+	/* The whole row is its button, which its box covers. */
+	.choice {
+		display: block;
 		padding: 0;
-		list-style: none;
-	}
-
-	.kind {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		inline-size: 100%;
-		min-block-size: 64px;
-		padding: 10px 12px 10px 16px;
-		border-radius: var(--r-2xs);
-		background: var(--surface);
-		box-shadow: var(--inner-light);
-		color: var(--text);
-		text-align: start;
+		background: none;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
-		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
-	li:first-child .kind {
-		border-start-start-radius: var(--r-lg);
-		border-start-end-radius: var(--r-lg);
+	.choice::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
 	}
 
-	li:last-child .kind {
-		border-end-start-radius: var(--r-lg);
-		border-end-end-radius: var(--r-lg);
+	.choice:focus-visible {
+		outline: none;
 	}
 
-	@media (hover: hover) {
-		.kind:hover {
-			background: color-mix(in oklch, var(--surface), var(--text) 4%);
-			transition-duration: 0s;
-		}
-	}
-
-	.kind[aria-expanded='true'] {
-		background: color-mix(in oklch, var(--surface), var(--text) 6%);
-	}
-
-	.kind:focus-visible {
+	.choice:focus-visible::after {
+		outline: 2px solid var(--focus);
 		outline-offset: -2px;
 	}
 
-	.text {
-		display: grid;
-		flex: 1;
-		gap: 1px;
-		min-inline-size: 0;
-	}
-
-	.label {
-		font: var(--type-body-strong);
-		font-size: 0.9375rem;
-	}
-
-	.formats {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-		text-wrap: pretty;
+	@media (hover: hover) {
+		.kinds :global(li:hover) {
+			--row-fill: color-mix(in oklch, var(--surface), var(--text) 4%);
+		}
 	}
 
 	/* "Ask" is the default and stays quiet; a saved choice reads in the accent with its glyph. */
 	.value {
 		display: inline-flex;
-		flex-shrink: 0;
 		align-items: center;
 		gap: 6px;
-		padding: 6px 4px 6px 10px;
 		color: var(--text-muted);
 		font: var(--type-ui);
 		white-space: nowrap;
@@ -317,47 +285,13 @@
 		display: grid;
 		gap: 6px;
 		margin: 0;
-		padding-inline-start: 20px;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-	}
-
-	.notes li::marker {
-		color: var(--text-subtle);
+		padding: 0;
+		list-style: none;
 	}
 
 	@media not (pointer: fine) {
 		.pointer {
 			display: none;
-		}
-	}
-
-	/* The choice goes under the kind of file where it would leave it few words. */
-	:global(html[data-large-text]) .kind {
-		flex-wrap: wrap;
-	}
-
-	:global(html[data-large-text]) .text {
-		flex-basis: 8rem;
-	}
-
-	:global(html[data-large-text]) .value {
-		padding-inline-start: 0;
-	}
-
-	/* On a zoomed page too. */
-	@media (width < 320px) {
-		.kind {
-			flex-wrap: wrap;
-		}
-
-		.text {
-			flex-basis: 8rem;
-		}
-
-		.value {
-			padding-inline-start: 0;
 		}
 	}
 </style>

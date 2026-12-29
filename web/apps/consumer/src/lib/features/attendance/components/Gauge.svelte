@@ -179,4 +179,17 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 	}
+
+	/* As large as the ring holds. */
+	:global(html[data-large-text]) .large .value {
+		font-size: min(3.75rem, 60px);
+	}
+
+	:global(html[data-large-text]) .small .value {
+		font-size: min(1.25rem, 22px);
+	}
+
+	:global(html[data-large-text]) .caption {
+		font-size: min(0.8125rem, 17px);
+	}
 </style>

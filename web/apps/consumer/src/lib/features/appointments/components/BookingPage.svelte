@@ -440,7 +440,7 @@
 				<p class="form-problem" role="alert">{m.appointments_form_invalid()}</p>
 			{/if}
 			{#if !network.online}
-				<Banner tone="warning" message={m.appointments_offline_book()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 			<Button
 				variant="solid"
@@ -492,7 +492,7 @@
 				{@render about()}
 				<div aria-busy="true">
 					{#if columns === 1}
-						<div class="single pick">
+						<div class="single">
 							{@render calendar()}
 							{@render times()}
 						</div>
@@ -549,7 +549,7 @@
 					{@render form(false)}
 				</div>
 			{:else}
-				<div class="single pick">
+				<div class="single">
 					{@render calendar()}
 					{@render times()}
 					<div class="bar" {@attach pinIfRoom(12)}>
@@ -607,10 +607,6 @@
 		max-inline-size: var(--w-form);
 	}
 
-	.single.pick {
-		max-inline-size: 440px;
-	}
-
 	/* The form stays in view while the day and time are picked beside it. */
 	.aside {
 		position: sticky;
@@ -655,7 +651,7 @@
 	}
 
 	.about {
-		max-inline-size: 440px;
+		max-inline-size: var(--w-form);
 		border-radius: var(--r-lg);
 		background: var(--surface-sunken);
 	}
@@ -691,7 +687,7 @@
 	}
 
 	.area {
-		max-inline-size: 420px;
+		max-inline-size: var(--w-form);
 	}
 
 	/* Above the floating tab bar of phones. */

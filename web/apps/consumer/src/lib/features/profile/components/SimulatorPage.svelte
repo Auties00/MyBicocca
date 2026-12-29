@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import IconBooks from '~icons/ph/books-duotone';
 	import IconRadioOff from '~icons/ph/circle';
 	import IconRadioOn from '~icons/ph/radio-button-fill';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -7,6 +8,8 @@
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from '#lib/ui/Button.svelte';
+	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -14,7 +17,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { gradeText } from '../format.ts';
 	import { Libretto } from '../libretto.svelte.ts';
-	import { profilePane } from '../pane.svelte.ts';
+	import { profileIsPage, profilePane } from '../pane.svelte.ts';
 	import type { AverageKind, SimulationBase } from '../simulator.ts';
 	import { groupByYear, type LibrettoRow } from '../transcript.ts';
 	import { staleMessage, yearTitle } from './labels.ts';
@@ -116,6 +119,17 @@
 			onretry={libretto.refresh}
 			retrying={libretto.refreshing}
 		/>
+	{:else if libretto.summary && base.current === null && graded?.length === 0}
+		<!-- Every projection starts from an average: without one the form would answer nothing. -->
+		<EmptyState
+			size={profileIsPage() ? 'page' : 'section'}
+			icon={IconBooks}
+			title={m.profile_hyp_no_average()}
+		>
+			{#snippet action()}
+				<Button href={resolve('services/study-plan')}>{m.profile_libretto_empty_action()}</Button>
+			{/snippet}
+		</EmptyState>
 	{:else}
 		<div class="board" bind:clientWidth={boardWidth}>
 			<div class="layout">
@@ -157,7 +171,7 @@
 						{#if pendingYears.length > 0}
 							<!-- Still to take, a year at a time: picking one fills its credits in the simulator. -->
 							<section class="pending">
-								<SectionHeader title={m.profile_pick_title()} description={m.profile_pick_hint()} />
+								<SectionHeader title={m.profile_pick_title()} />
 								{#each pendingYears as group (group.year)}
 									<ListGroup title={yearTitle(group.year)} size="sm" level={3}>
 										{#each group.rows as row (row.id)}
@@ -192,7 +206,7 @@
 									<ListRow
 										title={italianTitleCase(row.name)}
 										description={row.date
-											? `${formatCredits(row.credits)} · ${formatDate(row.date)}`
+											? [formatCredits(row.credits), formatDate(row.date)]
 											: formatCredits(row.credits)}
 									>
 										{#snippet trailing()}

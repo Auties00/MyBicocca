@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bareCode, parseCourseCode, periodLabel } from './courseCode.ts';
+import { bareCode, parseCourseCode, periodLabel, plainCode } from './courseCode.ts';
 
 describe('parseCourseCode', () => {
 	it('reads the academic year, year of study and code', () => {
@@ -55,6 +55,18 @@ describe('periodLabel', () => {
 		expect(periodLabel(parseCourseCode('2425-2-X-T1'))).toBe('2024/25 T1');
 		expect(periodLabel(parseCourseCode('0910-1-X'))).toBe('2009/10');
 		expect(periodLabel(parseCourseCode('CDS-X-Y'))).toBeNull();
+	});
+});
+
+describe('plainCode', () => {
+	const code = (idNumber: string | null, shortName: string) =>
+		plainCode({ code: parseCourseCode(idNumber), shortName });
+	it('leaves out the year and the stream, which the period says', () => {
+		expect(code('2627-2-E3101Q107', 'x')).toBe('E3101Q107');
+		expect(code('2627-2-E3101Q107-T1', 'x')).toBe('E3101Q107');
+	});
+	it('falls back to the short name', () => {
+		expect(code(null, 'Tutorato')).toBe('Tutorato');
 	});
 });
 

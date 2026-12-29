@@ -134,6 +134,10 @@
 			transform var(--dur-spring) var(--spring-pop);
 	}
 
+	.input[aria-invalid='true'] + .box {
+		box-shadow: inset 0 0 0 1.5px var(--danger);
+	}
+
 	.input:checked + .box,
 	.input:indeterminate + .box {
 		background: var(--accent);

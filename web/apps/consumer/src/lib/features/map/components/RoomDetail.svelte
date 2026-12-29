@@ -88,6 +88,9 @@
 					: undefined
 	);
 
+	/* Until the catalogue is in, the address's code; a room it doesn't have is no name to show. */
+	const heading = $derived(room?.name ?? (data.rooms ? m.exams_ticket_room() : code));
+
 	function retry() {
 		if (bookingsFailed) void data.occupation.refresh();
 		if (detailsFailed) void data.showcase.refresh();
@@ -95,13 +98,13 @@
 </script>
 
 <svelte:head>
-	<title>{room?.name ?? code} · {title} · {m.app_name()}</title>
+	<title>{heading} · {title} · {m.app_name()}</title>
 </svelte:head>
 
 <Level key={`room:${building.code}/${code}`}>
 	{#snippet head()}
 		<LevelHeader
-			title={room?.name ?? code}
+			title={heading}
 			subtitle={`${building.address}, ${building.city}`}
 			back={{ href: buildingHref(building.code, view.filter), label: title }}
 		>
@@ -298,7 +301,7 @@
 	.stack {
 		display: grid;
 		gap: var(--sp-4);
-		padding: var(--sp-1) var(--sp-1) 0;
+		padding-block-start: var(--sp-1);
 	}
 
 	.card {
@@ -342,7 +345,6 @@
 	}
 
 	.heading {
-		padding-inline: var(--sp-2);
 		font: var(--type-ui-strong);
 		font-size: 0.9375rem;
 	}

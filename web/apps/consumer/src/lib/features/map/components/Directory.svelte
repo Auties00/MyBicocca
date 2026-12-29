@@ -220,12 +220,36 @@
 		}
 	}
 
+	/* One line, scrolling sideways under the search: an edge with more fades. */
 	.chips {
+		--fade-start: 0px;
+		--fade-end: 0px;
 		display: flex;
-		flex-wrap: wrap;
 		align-items: center;
 		gap: 6px;
-		margin-block-start: var(--sp-3);
+		margin: var(--sp-3) calc(-1 * var(--sp-4)) 0;
+		padding: 2px var(--sp-4);
+		overflow-x: auto;
+		scrollbar-width: none;
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			#000 var(--fade-start),
+			#000 calc(100% - var(--fade-end)),
+			transparent
+		);
+	}
+	/* Safari and Chrome before 121. */
+	.chips::-webkit-scrollbar {
+		display: none;
+	}
+
+	.chips:global([data-more-start]) {
+		--fade-start: 32px;
+	}
+
+	.chips:global([data-more-end]) {
+		--fade-end: 32px;
 	}
 
 	@media (width >= 600px) {
@@ -239,41 +263,13 @@
 		}
 	}
 
-	/* Phones keep the chips on one line, scrolling sideways under the search: an edge with more fades. */
-	@media (width < 600px) {
-		.chips {
-			--fade-start: 0px;
-			--fade-end: 0px;
-			flex-wrap: nowrap;
-			margin-inline: calc(-1 * var(--sp-4));
-			padding: 2px var(--sp-4);
-			overflow-x: auto;
-			scrollbar-width: none;
-			mask-image: linear-gradient(
-				to right,
-				transparent,
-				#000 var(--fade-start),
-				#000 calc(100% - var(--fade-end)),
-				transparent
-			);
-		}
-
-		.chips:global([data-more-start]) {
-			--fade-start: 32px;
-		}
-
-		.chips:global([data-more-end]) {
-			--fade-end: 32px;
-		}
-	}
-
 	.title {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--sp-3);
 		min-block-size: 44px;
-		padding: var(--sp-2) var(--sp-2) 0;
+		padding-block-start: var(--sp-2);
 	}
 
 	.title h2 {
@@ -288,7 +284,7 @@
 	}
 
 	.hint {
-		padding: var(--sp-4) var(--sp-2);
+		padding-block: var(--sp-4);
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

@@ -23,7 +23,6 @@
 					<Skeleton variant="text" width="60%" />
 				{/if}
 			</p>
-			<p class="hint">{m.documents_degrees_overview_select()}</p>
 		</div>
 		<div class="latest">
 			{#if latest}
@@ -58,11 +57,6 @@
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 		text-wrap: balance;
-	}
-
-	.hint {
-		color: var(--text-muted);
-		text-wrap: pretty;
 	}
 
 	.latest {

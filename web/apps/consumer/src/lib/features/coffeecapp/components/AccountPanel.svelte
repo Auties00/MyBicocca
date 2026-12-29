@@ -12,7 +12,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { deleteAccount, resendEmailVerification } from '../api.ts';
@@ -78,16 +79,7 @@
 	}
 </script>
 
-<Panel id="account" title={m.coffeecapp_account()} eyebrow>
-	{#snippet actions()}
-		{#if !ended}
-			<IconButton
-				icon={IconPencil}
-				label={m.coffeecapp_edit_profile()}
-				onclick={() => profileDialog?.show()}
-			/>
-		{/if}
-	{/snippet}
+<Panel id="account" title={m.coffeecapp_account()}>
 	<p class="name">{name}</p>
 
 	<dl class="facts">
@@ -145,23 +137,35 @@
 		{/if}
 	</dl>
 
-	<div class="actions">
-		{#if !ended}
-			<Button variant="outline" size="sm" icon={IconKey} onclick={() => passwordDialog?.show()}
-				>{m.coffeecapp_change_password()}</Button
-			>
-		{/if}
-		<Button variant="outline" size="sm" icon={IconSignOut} onclick={() => (signOutOpen = true)}
-			>{m.coffeecapp_sign_out()}</Button
-		>
+	<div class="rows">
+		<ListGroup label={m.coffeecapp_account_actions()}>
+			{#if !ended}
+				<ListRow
+					icon={IconPencil}
+					title={m.coffeecapp_edit_profile()}
+					onclick={() => profileDialog?.show()}
+				/>
+				<ListRow
+					icon={IconKey}
+					title={m.coffeecapp_change_password()}
+					onclick={() => passwordDialog?.show()}
+				/>
+			{/if}
+			<ListRow
+				icon={IconSignOut}
+				title={m.coffeecapp_sign_out()}
+				onclick={() => (signOutOpen = true)}
+			/>
+			{#if !ended}
+				<ListRow
+					icon={IconTrash}
+					iconTone="danger"
+					title={m.coffeecapp_delete_account()}
+					onclick={() => (deleteOpen = true)}
+				/>
+			{/if}
+		</ListGroup>
 	</div>
-	{#if !ended}
-		<div class="danger">
-			<Button variant="ghost" size="sm" icon={IconTrash} onclick={() => (deleteOpen = true)}
-				>{m.coffeecapp_delete_account()}</Button
-			>
-		</div>
-	{/if}
 </Panel>
 
 <EditProfileDialog bind:this={profileDialog} {scope} {info} />
@@ -236,20 +240,8 @@
 		margin-inline-start: calc(-1 * var(--sp-2));
 	}
 
-	.actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-		padding-block-start: var(--sp-3);
-		border-block-start: 1px solid var(--hairline);
-	}
-
-	.danger {
-		display: flex;
-		margin-inline-start: calc(-1 * var(--sp-2));
-	}
-
-	.danger :global(button) {
-		color: var(--danger);
+	/* Rows on a card of their own colour. */
+	.rows {
+		--row-fill: var(--row-tint);
 	}
 </style>

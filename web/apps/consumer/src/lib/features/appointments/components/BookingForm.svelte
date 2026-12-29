@@ -1,8 +1,8 @@
 <script lang="ts">
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { m } from '#lib/paraglide/messages.js';
+	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import Select from '#lib/ui/Select.svelte';
-	import Switch from '#lib/ui/Switch.svelte';
 	import Textarea from '#lib/ui/Textarea.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import {
@@ -65,8 +65,18 @@
 		{@const value = values[field.code] ?? ''}
 		{#if field.kind === 'consent'}
 			{@const problem = error(field)}
-			<div class={['consent', { invalid: problem }]}>
-				<p class="consent-text" id="{id}-{field.code}">
+			<div class="consent">
+				<Checkbox
+					id="{id}-{field.code}"
+					checked={value === CONSENT_ON}
+					{disabled}
+					data-field={field.code}
+					aria-invalid={problem ? true : undefined}
+					aria-errormessage={problem ? `${id}-${field.code}-error` : undefined}
+					onchange={(event) => onchange(field.code, event.currentTarget.checked ? CONSENT_ON : '')}
+				/>
+				<!-- A press on the sentence ticks the box; one on its link opens the notice. -->
+				<label class="consent-text" for="{id}-{field.code}">
 					{#if field.label === GDPR_LABEL}
 						{m.appointments_gdpr_prefix()}{#if field.policyUrl}<a
 								href={field.policyUrl}
@@ -85,16 +95,7 @@
 					{:else}
 						<span lang="it">{field.label}</span>
 					{/if}
-				</p>
-				<Switch
-					checked={value === CONSENT_ON}
-					{disabled}
-					data-field={field.code}
-					aria-labelledby="{id}-{field.code}"
-					aria-invalid={problem ? true : undefined}
-					aria-errormessage={problem ? `${id}-${field.code}-error` : undefined}
-					onchange={(event) => onchange(field.code, event.currentTarget.checked ? CONSENT_ON : '')}
-				/>
+				</label>
 				{#if problem}
 					<p class="consent-error" id="{id}-{field.code}-error">{problem}</p>
 				{/if}
@@ -158,23 +159,16 @@
 
 	.consent {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto;
-		align-items: center;
-		gap: var(--sp-2) var(--sp-4);
-		padding: var(--sp-3) var(--sp-4);
-		border-radius: var(--r-md);
-		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--hairline);
-	}
-
-	.consent.invalid {
-		box-shadow: inset 0 0 0 1px var(--danger);
+		grid-template-columns: auto minmax(0, 1fr);
+		align-items: start;
+		gap: var(--sp-1) 12px;
 	}
 
 	.consent-text {
 		font: var(--type-ui);
 		font-size: 0.9375rem;
 		text-wrap: pretty;
+		cursor: pointer;
 	}
 
 	.consent-text a {
@@ -186,7 +180,7 @@
 	}
 
 	.consent-error {
-		grid-column: 1 / -1;
+		grid-column: 2;
 		color: var(--danger);
 		font: var(--type-meta);
 	}

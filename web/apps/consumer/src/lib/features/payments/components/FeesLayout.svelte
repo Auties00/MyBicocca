@@ -37,6 +37,7 @@
 
 <PaymentsLayout
 	title={m.shell_service_fees()}
+	kind={m.payments_col_invoice()}
 	{subtitle}
 	data={fees}
 	{selected}

@@ -244,6 +244,8 @@
 	let pendingSlot: number | undefined;
 	let navigated = false;
 	let heading = $state<HTMLElement>();
+	let courseCut = $state(false);
+	let nameCut = $state(false);
 
 	$effect(() => {
 		const target = requested;
@@ -366,6 +368,8 @@
 	<AttemptBar
 		course={course.title}
 		name={name ?? m.quiz_title()}
+		bind:courseCut
+		bind:nameCut
 		saveState={attempt.saveState}
 		onretry={() => void retrySave()}
 		{countdown}
@@ -377,6 +381,13 @@
 
 	<div class="frame">
 		<section class="main" aria-labelledby="attempt-heading">
+			<!-- What the bar above has cut, in full; a screen reader has read all of it there. -->
+			{#if courseCut || nameCut}
+				<div class="whole" aria-hidden="true">
+					{#if courseCut}<p class="whole-course">{course.title}</p>{/if}
+					{#if nameCut}<p class="whole-name">{name ?? m.quiz_title()}</p>{/if}
+				</div>
+			{/if}
 			<div class={['page-head', { over }]}>
 				<h1 class="page-label" id="attempt-heading" tabindex="-1" bind:this={heading}>
 					<span class="attempt-number">
@@ -384,7 +395,8 @@
 							? m.quiz_attempt_number({ number: record.attempt })
 							: m.quiz_attempt_unknown()}
 					</span>
-					<span>{pageLabel}</span>
+					<!-- The dock says it below, where it stands. -->
+					<span class={['page-of', { docked: showQuestions }]}>{pageLabel}</span>
 				</h1>
 				{#if total !== null && total > 1}
 					<ProgressBar value={current + 1} max={total} label={pageLabel} hideLabel size="sm" />
@@ -483,6 +495,9 @@
 							response={attempt.responses.get(question.slot) ?? {}}
 							flagged={attempt.flags.get(question.slot) ?? question.flagged}
 							disabled={busy || ending.timeUp}
+							unsaved={attempt.saveState === 'error' || attempt.saveState === 'offline'
+								? attempt.saveState
+								: undefined}
 							{moodleUrl}
 							onanswer={(field, value) => attempt.answer(question.slot, field, value)}
 							onflag={() => attempt.toggleFlag(question.slot)}
@@ -593,6 +608,8 @@
 <style>
 	.attempt {
 		--bar-h: 60px;
+		/* The page's own bar takes the shell's place, and is in the scroll padding already. */
+		--shell-inset-top: 0px;
 		display: grid;
 		grid-template-rows: auto 1fr auto;
 		min-block-size: 100dvh;
@@ -604,9 +621,8 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-7);
 		inline-size: 100%;
-		/* The dashboard page's column at its left edge, so the attempt's title keeps every page's. */
 		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
-		margin-inline: 0 auto;
+		margin-inline: auto;
 		padding: var(--sp-5) var(--gutter) var(--sp-8);
 	}
 
@@ -616,6 +632,23 @@
 		gap: var(--sp-5);
 		min-inline-size: 0;
 		container-type: inline-size;
+	}
+
+	.whole {
+		display: grid;
+		gap: 2px;
+		overflow-wrap: anywhere;
+	}
+
+	.whole-course {
+		color: var(--course-ink);
+		font: var(--type-overline);
+		letter-spacing: var(--track-overline);
+		text-transform: uppercase;
+	}
+
+	.whole-name {
+		font: var(--type-title-s);
 	}
 
 	/* State takes the course's colour, as the navigator's answered tiles do; the app's is for actions. */
@@ -640,6 +673,17 @@
 		color: var(--text);
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
+	}
+
+	@media (width < 1024px) {
+		.page-of.docked {
+			position: absolute;
+			overflow: hidden;
+			inline-size: 1px;
+			block-size: 1px;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 
 	.questions {

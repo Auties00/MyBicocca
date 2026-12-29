@@ -209,8 +209,7 @@
 
 	@media (hover: hover) {
 		.free:not(.picked):hover {
-			background: var(--container);
-			color: var(--on-container);
+			background: var(--surface-hover);
 			transition-duration: 0s;
 		}
 	}
@@ -228,8 +227,8 @@
 	/* The picked day squares off a little, as Android morphs it. */
 	.picked {
 		border-radius: 32%;
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--container);
+		color: var(--on-container);
 		font-weight: 700;
 	}
 

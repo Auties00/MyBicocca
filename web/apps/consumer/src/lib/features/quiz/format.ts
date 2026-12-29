@@ -51,13 +51,16 @@ export function quizStatus(item: QuizItem, now: Date): StatusPart[] {
 			}
 		];
 	}
-	const parts: StatusPart[] = [
-		{ text: state === 'completed' ? m.quiz_state_completed() : m.quiz_state_available() }
-	];
+	/* Moodle's "completed" may only mean "opened": the closing stays, the rest is on the quiz's page. */
+	if (state === 'completed') {
+		const done: StatusPart[] = [{ text: m.quiz_state_completed() }];
+		return closes ? [...done, { text: closingLabel(closes, now) }] : done;
+	}
+	const parts: StatusPart[] = [{ text: m.quiz_state_available() }];
 	if (closes) {
 		parts.push({
 			text: closingLabel(closes, now),
-			tone: state === 'open' && closingSoon(quiz, now) ? 'warning' : undefined
+			tone: closingSoon(quiz, now) ? 'warning' : undefined
 		});
 	}
 	if ((quiz.timeLimit ?? 0) > 0) {
@@ -65,12 +68,6 @@ export function quizStatus(item: QuizItem, now: Date): StatusPart[] {
 	}
 	if (quiz.attempts === 1) parts.push({ text: m.quiz_single_attempt() });
 	return parts;
-}
-
-export function quizStatusLine(item: QuizItem, now: Date): string {
-	return quizStatus(item, now)
-		.map((part) => part.text)
-		.join(' · ');
 }
 
 /** A group's heading: its section's name, "Section N" when unnamed, or what the group gathers. */

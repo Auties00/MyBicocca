@@ -4,6 +4,7 @@ import {
 	answered,
 	GAP,
 	htmlToEssay,
+	onlyNearlyExact,
 	parseQuestion,
 	questionFields,
 	splitGaps,
@@ -163,6 +164,34 @@ describe('parseQuestion', () => {
 		expect(parsed.feedback).toBe('Giusto.<br>log₂ 1024 + 1.');
 		expect(parsed.rightAnswer).toBe('La risposta corretta è: 11');
 		expect(parsed.mark).toBe(1);
+	});
+
+	it('tells a number within the tolerance from the exact one', () => {
+		const answer = (value: string, rightAnswer: string | null, type = 'numerical') =>
+			onlyNearlyExact({
+				type,
+				rightAnswer,
+				body: {
+					kind: 'text',
+					gap: {
+						kind: 'text',
+						name: 'a',
+						value,
+						label: null,
+						numeric: true,
+						size: null,
+						mark: null
+					}
+				}
+			});
+		expect(answer('3,15', 'La risposta corretta è: 3,14')).toBe(true);
+		expect(answer('3.140', 'La risposta corretta è: <b>3,14</b>')).toBe(false);
+		expect(answer('-2', 'La risposta corretta è: −2')).toBe(false);
+		expect(answer('2', 'La risposta corretta è: −2')).toBe(true);
+		expect(answer('1200', 'La risposta corretta è: 1,2e3')).toBe(false);
+		expect(answer('3,14 m', 'La risposta corretta è: 3,14 m')).toBe(true);
+		expect(answer('3,15', null)).toBe(false);
+		expect(answer('Rossi', 'La risposta corretta è: Rossi', 'shortanswer')).toBe(false);
 	});
 
 	it('reads an essay and whether Moodle keeps it as HTML', () => {

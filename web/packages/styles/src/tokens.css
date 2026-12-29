@@ -88,6 +88,8 @@
 		--surface-raised: light-dark(oklch(100% 0 0), var(--g3));
 		--surface-sunken: light-dark(var(--g3), oklch(15.5% 0.004 var(--hue)));
 		--surface-hover: light-dark(var(--g3), var(--g4));
+		/* What a list on a card, a pane or a window gives its rows (--row-fill), to tell them from it. */
+		--row-tint: color-mix(in oklch, var(--bg) 75%, var(--surface));
 		--container: var(--c3);
 		--container-hover: var(--c4);
 		--container-press: var(--c5);

@@ -194,9 +194,8 @@
 	}
 
 	.name {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		min-inline-size: 0;
+		overflow-wrap: anywhere;
 	}
 
 	a :global(.check) {

@@ -157,6 +157,11 @@
 
 	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
 	let bandHeight = $state(0);
+	/* From then on the page glides out of the band's way and back: the connection may come and go. */
+	let wasOffline = $state(false);
+	$effect(() => {
+		if (band !== 'online') wasOffline = true;
+	});
 
 	const tabs = setupTabMemory(chrome);
 	const destinationHref = (id: DestinationId) => tabs.href(id);
@@ -282,6 +287,7 @@
 			tabbar: tabBar,
 			unpinned,
 			offline: band !== 'online',
+			glides: wasOffline,
 			fill: chrome.fill !== undefined,
 			'fill-viewport': chrome.fill === 'viewport',
 			'own-offline-notice': chrome.ownOfflineNotice,
@@ -346,13 +352,15 @@
 	 * What the shell's floating bars cover at the viewport's edges, for pages that float UI over
 	 * them or run under them: the top bar (always there on phones, appearing over the content once
 	 * the title scrolls away from 600 px), the phone tab bar with its gap to the screen's edge, and,
-	 * while the offline band shows, the distance from the top to just below it.
+	 * while the offline band shows, the distance from the top to just below it, which the page and
+	 * what sticks in it keep clear of too.
 	 */
 	.shell {
 		--shell-content-top: var(--sp-2);
 		/* What stands above a page that takes the window's height. */
 		--fill-top: calc(var(--shell-content-top) + var(--notice-h, 0px));
-		--shell-inset-top: calc(var(--topbar-h) + var(--safe-top));
+		--bars-top: calc(var(--topbar-h) + var(--safe-top));
+		--shell-inset-top: max(var(--bars-top), var(--shell-band));
 		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 		--shell-band: 0px;
 		--band-top: calc(var(--safe-top) + 10px);
@@ -370,13 +378,16 @@
 
 	/* Unpinned, they cover nothing. */
 	.unpinned {
-		--shell-inset-top: var(--safe-top);
+		--bars-top: var(--safe-top);
 		--shell-inset-bottom: calc(var(--safe-bottom) + var(--chrome-bottom));
 	}
 
 	.tabs:not(.immersive) {
-		--band-top: calc(var(--shell-inset-top) + 6px);
-		--fill-top: calc(var(--topbar-h) + var(--safe-top) + var(--notice-h, 0px));
+		--shell-content-top: 0px;
+		--band-top: calc(var(--bars-top) + 6px);
+		--fill-top: calc(
+			var(--topbar-h) + var(--safe-top) + var(--shell-content-top) + var(--notice-h, 0px)
+		);
 	}
 
 	.rail {
@@ -396,7 +407,7 @@
 	.immersive,
 	.fill-viewport:not(.tabs),
 	.pane-navigation:not(.tabs) {
-		--shell-inset-top: var(--safe-top);
+		--bars-top: var(--safe-top);
 	}
 
 	.pane-navigation:not(.tabs) :global(.topbar) {
@@ -410,6 +421,15 @@
 	/* A page's own offline notice (`holdOfflineNotice`) replaces the band (see OfflineBand). */
 	.offline:not(.own-offline-notice) {
 		--shell-band: calc(var(--band-top) + var(--band-h) + 6px);
+	}
+
+	/* The page starts below it. The map runs under it, and moves its panels itself. */
+	.offline:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
+		--shell-content-top: max(var(--sp-2), calc(var(--shell-band) - var(--page-padding-top)));
+	}
+
+	.offline.tabs:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
+		--shell-content-top: calc(var(--shell-band) - var(--bars-top));
 	}
 
 	.tabs,
@@ -440,6 +460,10 @@
 		padding-block-start: var(--shell-content-top);
 	}
 
+	.glides .main {
+		transition: padding-block-start var(--dur-base) var(--ease-out);
+	}
+
 	.notice {
 		inline-size: 100%;
 		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
@@ -448,7 +472,7 @@
 	}
 
 	.tabs .main {
-		padding-block: 0 var(--shell-inset-bottom);
+		padding-block: var(--shell-content-top) var(--shell-inset-bottom);
 	}
 
 	.tabbar .main {

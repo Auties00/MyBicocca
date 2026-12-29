@@ -165,7 +165,7 @@
 			<SectionNote
 				icon={IconEnvelope}
 				tone="accent"
-				title={m.library_verify_email()}
+				title={link?.expired ? m.library_link_expired_title() : m.library_verify_email()}
 				body={m.library_verify_email_body()}
 			>
 				{#snippet action()}
@@ -174,15 +174,13 @@
 							{m.library_book_at({ library: suggested.name })}
 						</Button>
 					{/if}
-					<Button href={loginHref()}>{m.library_verify()}</Button>
+					<Button variant={suggested ? 'ghost' : 'tonal'} href={loginHref()}
+						>{m.library_verify()}</Button
+					>
 				{/snippet}
 			</SectionNote>
 		{:else}
-			<SectionNote
-				icon={IconArmchair}
-				title={m.library_no_bookings()}
-				body={suggested && m.library_no_bookings_body()}
-			>
+			<SectionNote icon={IconArmchair} title={m.library_no_bookings()}>
 				{#snippet action()}
 					{#if suggested}
 						<Button variant="solid" icon={IconArmchair} href={bookHref(suggested.id)}>
@@ -211,8 +209,8 @@
 	<Page width="dashboard">
 		<PageHeader
 			title={m.library_title()}
-			subtitle={m.library_subtitle_home()}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
+			iconActions={linked}
 		>
 			{#snippet actions()}
 				{#if link !== undefined && !compact.current}
@@ -244,7 +242,7 @@
 		<LinkUnanswered />
 		<div class={['content', { unread: link === undefined }]} hidden={own.unanswered !== undefined}>
 			<UnclearBookings sent={unclear.sent} lead />
-			{#if link?.expired && !linked}
+			{#if link?.expired && !linked && (active?.length || compact.current)}
 				<Banner tone="warning" message={m.library_session_expired()} />
 			{/if}
 

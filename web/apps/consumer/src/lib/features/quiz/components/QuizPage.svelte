@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import type { MoodleCourseModule } from '@mybicocca/data-api/elearning';
 	import IconCalendarX from '~icons/ph/calendar-x';
 	import IconClock from '~icons/ph/clock';
 	import IconExamDuotone from '~icons/ph/exam-duotone';
@@ -16,6 +15,7 @@
 	import { displayName } from '#lib/features/course/content.ts';
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
 	import { isRenderableHtml } from '#lib/format/html.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import Card from '#lib/ui/Card.svelte';
@@ -28,7 +28,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import Stat from '#lib/ui/Stat.svelte';
-	import { formatInstant, formatScore, gradingMethodLabel, quizStatusLine } from '../format.ts';
+	import { formatInstant, formatScore, gradingMethodLabel } from '../format.ts';
 	import { quizzesPath } from '../links.ts';
 	import {
 		isOpenAttempt,
@@ -66,14 +66,6 @@
 	const now = $derived(minute.current);
 
 	const quiz = $derived(quizzes.data?.quizzes.find((candidate) => candidate.id === quizId));
-	const module = $derived.by((): MoodleCourseModule | undefined => {
-		if (quiz === undefined) return undefined;
-		for (const section of course.contents.data ?? []) {
-			const found = section.modules.find((candidate) => candidate.id === quiz.courseModule);
-			if (found) return found;
-		}
-		return undefined;
-	});
 	const name = $derived(quiz ? displayName(quiz.name, course.language) || quiz.name : undefined);
 	const own = $derived(ownAttempts(attempts.data?.attempts ?? []));
 
@@ -166,7 +158,6 @@
 		return list;
 	});
 
-	const subtitle = $derived(quiz ? quizStatusLine({ quiz, module }, now) : undefined);
 	const intro = $derived(quiz && isRenderableHtml(quiz.intro) ? quiz.intro : null);
 	/*
 	 * The page waits for the grade, the attempts and whether the grade has feedback, each an answer or
@@ -239,9 +230,7 @@
 					? { subtitle: false }
 					: false}
 				title={name}
-				{subtitle}
 				{back}
-				sans
 			/>
 
 			{#if staleFailure}
@@ -305,8 +294,10 @@
 								{/if}
 							{/if}
 						</div>
-						<div class={['facts', { even: facts.length % 2 === 0, three: facts.length === 3 }]}>
-							<Facts items={facts} />
+						<div class="facts">
+							<Facts items={facts}>
+								{#snippet value(fact)}<Pieces parts={fact.value} />{/snippet}
+							</Facts>
 						</div>
 					</section>
 
@@ -365,7 +356,7 @@
 				{@render coming()}
 			{/if}
 		{:else if quizzes.status === 'error' && quizzes.error && !quizzes.data}
-			<PageHeader title={m.quiz_title()} {back} sans />
+			<PageHeader title={m.quiz_title()} {back} />
 			<ErrorState
 				title={m.quiz_load_quiz_failed()}
 				size="page"
@@ -374,7 +365,7 @@
 				retrying={quizzes.refreshing}
 			/>
 		{:else if quizzes.data && !quizzes.refreshing}
-			<PageHeader title={m.quiz_title()} {back} sans />
+			<PageHeader title={m.quiz_title()} {back} />
 			<EmptyState
 				size="page"
 				icon={IconExamDuotone}
@@ -386,7 +377,7 @@
 				{/snippet}
 			</EmptyState>
 		{:else}
-			<PageHeader title="" {back} loading={{ title: 1 }} sans />
+			<PageHeader title="" {back} loading={{ title: 1 }} />
 			{@render coming()}
 		{/if}
 	</div>
@@ -430,19 +421,6 @@
 		min-inline-size: 0;
 	}
 
-	/* Two or four facts pair up and three share a row, rather than leave cells empty. */
-	@container (width >= 660px) {
-		.three :global(.facts) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
-	@container (width >= 760px) {
-		.even :global(.facts) {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-
 	@container page (width >= 480px) {
 		.facts {
 			--facts-h: 122px;
@@ -451,6 +429,7 @@
 
 	.action {
 		grid-area: action;
+		container: action / inline-size;
 	}
 
 	.attempts {
@@ -458,11 +437,11 @@
 		min-inline-size: 0;
 	}
 
-	@container page (width >= 880px) {
+	@container page (width >= 860px) {
 		.layout {
 			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
 			grid-template-areas: 'summary side' 'intro side';
-			column-gap: var(--sp-7);
+			column-gap: var(--page-gap);
 		}
 
 		.summary,
@@ -527,7 +506,7 @@
 
 	.action-failed {
 		display: grid;
-		justify-items: center;
+		justify-items: start;
 		gap: 10px;
 	}
 
@@ -535,8 +514,7 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
-		text-align: center;
-		text-wrap: balance;
+		text-wrap: pretty;
 	}
 
 	.skeleton-grade {

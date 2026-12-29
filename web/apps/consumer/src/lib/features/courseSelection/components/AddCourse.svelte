@@ -142,8 +142,6 @@
 	}
 
 	.results {
-		/* Rows on an overlay, whose surface is the rows' own, are tinted apart from it. */
-		--row-fill: color-mix(in oklch, var(--bg) 75%, var(--surface));
 		display: grid;
 		gap: 12px;
 		transition: opacity var(--dur-fast) var(--ease-out);

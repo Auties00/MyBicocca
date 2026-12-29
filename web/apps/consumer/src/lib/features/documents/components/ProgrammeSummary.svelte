@@ -224,8 +224,13 @@
 	}
 
 	/* Values wrap. */
+	/* A year is never broken: with no room beside its name it stands under it. */
+	:global(html[data-large-text]) .stat {
+		flex-wrap: wrap;
+	}
+
 	:global(html[data-large-text]) .value {
 		white-space: normal;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 </style>

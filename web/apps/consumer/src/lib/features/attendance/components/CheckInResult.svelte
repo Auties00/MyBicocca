@@ -33,7 +33,7 @@
 						? m.attendance_edit_code()
 						: m.attendance_edit_link()}
 			</Button>
-			<Button onclick={ondone}>{m.attendance_done()}</Button>
+			<Button variant="ghost" onclick={ondone}>{m.attendance_done()}</Button>
 		{:else}
 			<Button variant="solid" onclick={ondone}>{m.attendance_done()}</Button>
 		{/if}

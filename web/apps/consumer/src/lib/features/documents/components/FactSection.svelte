@@ -22,7 +22,7 @@
 	{#if section.note !== undefined}
 		<p class="note" lang="it">{section.note}</p>
 	{:else}
-		<Facts items={section.facts} />
+		<Facts items={section.facts} lines />
 	{/if}
 </section>
 

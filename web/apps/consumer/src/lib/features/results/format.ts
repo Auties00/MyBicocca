@@ -1,7 +1,6 @@
 import { resolve } from '$app/paths';
 import type { ResolvedPathname } from '$app/types';
 import type { ExamGrade } from '#lib/data/esse3/grades.ts';
-import { capitalize } from '#lib/format/names.ts';
 import { formatDate } from '#lib/format/dates.ts';
 import { formatGrade } from '#lib/format/grades.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
@@ -20,7 +19,6 @@ export function resultTitle(result: Pick<ExamResult, 'title'>): string {
 }
 
 const SENTENCE_STYLES = {
-	dayMonth: { day: 'numeric', month: 'short' },
 	medium: { dateStyle: 'medium' },
 	long: { dateStyle: 'long' }
 } satisfies Record<string, Intl.DateTimeFormatOptions>;
@@ -54,9 +52,9 @@ export function takenOnLine(date: Date): string {
 	return m.results_taken_on(sentenceDate(date, 'medium'));
 }
 
-/** "Decidi entro il 1° nov", or with the month in full and the year. */
-export function decideByLine(date: Date, style: 'dayMonth' | 'long' = 'dayMonth'): string {
-	return m.results_decide_by(sentenceDate(date, style));
+/** "Se non lo rifiuti entro il 1° novembre 2026, il voto resta valido." */
+export function decideHint(deadline: Date): string {
+	return m.results_decide_hint(sentenceDate(deadline, 'long'));
 }
 
 /** "Non rifiutato entro l’8 ottobre 2026: il voto resta valido." */
@@ -76,21 +74,11 @@ export function spokenGrade(grade: ExamGrade): string {
 	return m.results_grade({ grade: formatGrade(grade, { full: true }) });
 }
 
-/** The line under the result's title: what to do by when, else when it was taken. */
-export function detailSubtitle(result: ExamResult): string {
-	if (result.pending && result.deadline) return decideByLine(result.deadline);
-	if (result.takenOn) return takenOnLine(result.takenOn);
-	return capitalize(gradeInWords(result.grade));
-}
-
-/** What the result's page tells beside the grade, leaving out what its subtitle already says. */
+/** What the result's page tells beside the grade. */
 export function resultFacts(result: ExamResult): Fact[] {
 	const facts: Fact[] = [];
-	if (result.pending && result.takenOn) {
-		facts.push({
-			label: m.results_fact_taken_on(),
-			value: capitalize(formatDate(result.takenOn, 'full'))
-		});
+	if (result.takenOn) {
+		facts.push({ label: m.results_fact_taken_on(), value: formatDate(result.takenOn, 'long') });
 	}
 	if (result.callDescription) {
 		facts.push({ label: m.results_fact_call(), value: result.callDescription });

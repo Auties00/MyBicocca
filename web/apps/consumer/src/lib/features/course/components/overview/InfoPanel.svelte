@@ -43,67 +43,49 @@
 </script>
 
 <!-- What the syllabus says of the course, as rows of the app's lists: label on the left, value on the right. -->
-<section class="info" aria-labelledby="course-info-title">
-	<h2 class="heading" id="course-info-title">{m.course_info_title()}</h2>
-
-	<dl class="facts">
-		{#if syllabus.credits !== null}
-			<div class="row">
-				<dt>{m.course_credits_caption()}</dt>
-				<dd>{formatNumber(syllabus.credits)} {m.course_credits_unit()}</dd>
-			</div>
-		{/if}
-		{#if syllabus.hours !== null}
-			<div class="row">
-				<dt>{m.course_hours_caption()}</dt>
-				<dd>{formatNumber(syllabus.hours)} {m.course_hours_unit()}</dd>
-			</div>
-		{/if}
-		{#if language !== null}
-			<div class="row">
-				<dt>{m.course_language_caption()}</dt>
-				<dd>{language}</dd>
-			</div>
-		{/if}
-		{#if syllabus.level !== null}
-			<div class="row">
-				<dt>{m.course_level_caption()}</dt>
-				<dd>{levelName[syllabus.level]()}</dd>
-			</div>
-		{/if}
-		{#if syllabus.semester !== null}
-			{@const term = syllabus.semester}
-			<div class="row term">
-				<dt>{semesterName[term]()}</dt>
-				<dd>{semesterRange[term]()}</dd>
-				<ol class="months" aria-hidden="true">
-					{#each monthNames as { month, initial } (month)}
-						<li class={{ on: teachesIn(term, month) }}>
-							<span class="initial">{initial}</span>
-							<span class="tick"></span>
-						</li>
-					{/each}
-				</ol>
-			</div>
-		{/if}
-	</dl>
-</section>
+<dl class="facts">
+	{#if syllabus.credits !== null}
+		<div class="row">
+			<dt>{m.course_credits_caption()}</dt>
+			<dd>{formatNumber(syllabus.credits)} {m.course_credits_unit()}</dd>
+		</div>
+	{/if}
+	{#if syllabus.hours !== null}
+		<div class="row">
+			<dt>{m.course_hours_caption()}</dt>
+			<dd>{formatNumber(syllabus.hours)} {m.course_hours_unit()}</dd>
+		</div>
+	{/if}
+	{#if language !== null}
+		<div class="row">
+			<dt>{m.course_language_caption()}</dt>
+			<dd>{language}</dd>
+		</div>
+	{/if}
+	{#if syllabus.level !== null}
+		<div class="row">
+			<dt>{m.course_level_caption()}</dt>
+			<dd>{levelName[syllabus.level]()}</dd>
+		</div>
+	{/if}
+	{#if syllabus.semester !== null}
+		{@const term = syllabus.semester}
+		<div class="row term">
+			<dt>{semesterName[term]()}</dt>
+			<dd>{semesterRange[term]()}</dd>
+			<ol class="months" aria-hidden="true">
+				{#each monthNames as { month, initial } (month)}
+					<li class={{ on: teachesIn(term, month) }}>
+						<span class="initial">{initial}</span>
+						<span class="tick"></span>
+					</li>
+				{/each}
+			</ol>
+		</div>
+	{/if}
+</dl>
 
 <style>
-	.info {
-		display: grid;
-		gap: 12px;
-		min-inline-size: 0;
-	}
-
-	.heading {
-		padding-inline: 4px;
-		color: var(--text-muted);
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-	}
-
 	.facts {
 		display: grid;
 		gap: 2px;

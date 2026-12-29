@@ -30,6 +30,7 @@
 	import { moduleIcon } from '../icons.ts';
 	import TeacherHtml from '../TeacherHtml.svelte';
 	import WatchProgress from '../WatchProgress.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { moduleMeta } from './moduleMeta.ts';
 
 	interface Props {
@@ -46,6 +47,11 @@
 
 	const opener = getFileOpener();
 	const name = $derived(displayName(module.name, language));
+	/* Moodle's own "Presenze" of the kind "Presenze": once is enough. */
+	const meta = $derived.by(() => {
+		const line = moduleMeta(module, progress, language, now);
+		return line === name ? '' : line;
+	});
 	const target = $derived(moduleTarget(module, language));
 	const locked = $derived(isLocked(module));
 	const done = $derived(isCompleted(module) || progress?.completed === true);
@@ -117,6 +123,14 @@
 	function click(event: MouseEvent) {
 		if (file !== null && href !== undefined) opener.click(event, { file, href });
 	}
+	/* A name with nothing under it stands beside the middle of its sign. */
+	const alone = $derived(
+		!meta &&
+			!restriction &&
+			!failure &&
+			!(progress && !progress.completed && ratio > 0.01) &&
+			(locked || !isRenderableHtml(module.description))
+	);
 </script>
 
 <li
@@ -135,7 +149,7 @@
 			<Glyph />
 		{/if}
 	</span>
-	<div class="text">
+	<div class={['text', { alone }]}>
 		{#if external !== undefined}
 			<a class="name" href={external} target="_blank" rel="noopener noreferrer external">
 				{name}<IconArrowSquareOut class="out" aria-label={m.course_opens_new_tab()} />
@@ -152,16 +166,16 @@
 		{:else}
 			<span class="name">{name}</span>
 		{/if}
-		<p class="meta">
+		<p class={['meta', { 'sr-only': !meta && !restriction && !failure }]}>
 			{#if done}<span class="sr-only">{m.course_completed()}. </span>{/if}
 			{#if restriction}
 				<span class="restriction">{restriction}</span>
 			{:else if failure}
 				<span class="failure" role="status"
-					>{m.course_download_failed()} · {errorMessage(failure)}</span
+					><Pieces parts={[m.course_download_failed(), errorMessage(failure)]} /></span
 				>
-			{:else}
-				{moduleMeta(module, progress, language, now)}
+			{:else if meta}
+				<Pieces parts={meta} />
 			{/if}
 		</p>
 		{#if !locked && isRenderableHtml(module.description) && module.modName !== 'label'}
@@ -307,6 +321,10 @@
 		gap: 2px;
 		min-inline-size: 0;
 		padding-block: 1px;
+	}
+
+	.text.alone {
+		align-self: center;
 	}
 
 	.name {

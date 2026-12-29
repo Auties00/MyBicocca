@@ -775,7 +775,7 @@
 		border-radius: calc(var(--r-sm) - 4px);
 		background: var(--accent);
 		color: var(--on-accent);
-		font: 500 1.0625rem / 1 var(--font-display);
+		font-weight: 700;
 	}
 
 	.wide .today .number {
@@ -943,10 +943,6 @@
 	/* A month's rows share the page's height: their words grow as far as the rows hold them. */
 	:global(html[data-large-text]) .wide .day {
 		font-size: min(0.9375rem, 20px);
-	}
-
-	:global(html[data-large-text]) .wide .today .day {
-		font-size: min(1.0625rem, 20px);
 	}
 
 	:global(html[data-large-text]) .chip,

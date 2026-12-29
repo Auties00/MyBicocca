@@ -16,15 +16,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import { centreRow } from '#lib/ui/centreRow.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
-	import Fab from '#lib/ui/Fab.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { StudyPlanData } from '../data.svelte.ts';
 	import { planSubtitle } from '../labels.ts';
 	import { studyPlanExamHref } from '../links.ts';
@@ -60,12 +59,11 @@
 	const stale = $derived(data.error !== undefined && plan !== undefined);
 	/** Editing needs a fresh plan: a stale one may predate the plan it would replace. */
 	const editable = $derived(data.request !== undefined && !stale);
-	/* Edit path is a header action, so whether the window is open never moves the page. */
 	const canEdit = $derived(!!plan && editable);
-	const windowText = $derived(
-		data.path?.windowEnd
-			? m.studyplan_window_until({ date: formatDate(data.path.windowEnd, 'long') })
-			: m.studyplan_window_open()
+	const until = $derived(
+		canEdit && data.path?.windowEnd
+			? m.studyplan_edit_until({ date: formatDate(data.path.windowEnd, 'long') })
+			: undefined
 	);
 
 	const byCode = $derived(
@@ -114,6 +112,17 @@
 		},
 		back: { href: planHref, label: m.shell_service_study_plan() }
 	});
+
+	/* A course opened by a link can sit far down the plan: its row comes into view once, centred. */
+	let listNode = $state<HTMLElement>();
+	let revealed = false;
+	$effect(() => {
+		if (revealed || !twoPanes || !listNode || selected === undefined || loading) return;
+		if (!records.data) return;
+		revealed = true;
+		/* The list's pane, which scrolls on its own beside the detail. */
+		if (listNode.parentElement) centreRow(listNode.parentElement, studyPlanExamHref(selected));
+	});
 </script>
 
 {#snippet compile()}
@@ -122,8 +131,20 @@
 	</Button>
 {/snippet}
 
+<!-- A rare act, and only while the window is open: it stands at the end of the plan's card. -->
+{#snippet edit()}
+	{#if until}<span class="until">{until}</span>{/if}
+	<Button
+		icon={IconPencil}
+		href={editHref}
+		unavailable={closed ? m.common_career_closed_action() : undefined}
+	>
+		{m.studyplan_edit_path()}
+	</Button>
+{/snippet}
+
 {#snippet list()}
-	<div class="plan">
+	<div class="plan" bind:this={listNode}>
 		{#if stale && data.error}
 			<ErrorState
 				variant="stale"
@@ -137,11 +158,17 @@
 		{#if loading}
 			<PlanSkeleton />
 		{:else if plan}
-			<PlanSummary {plan} {years} {earned} />
+			<PlanSummary {plan} {years} {earned} edit={canEdit || closed ? edit : undefined} />
 
 			<section class="years" aria-label={m.studyplan_years_label()}>
 				{#each years as group (group.year)}
-					<YearGroup {group} {recordOf} known={records.data !== undefined} />
+					<YearGroup
+						{group}
+						{recordOf}
+						known={records.data !== undefined}
+						{selected}
+						beside={twoPanes === true && hasDetail}
+					/>
 				{/each}
 			</section>
 		{:else if plan === null}
@@ -176,24 +203,7 @@
 			loading={subtitleLoading && { eyebrow: false }}
 			meta={several ? careers : undefined}
 			pinMeta
-		>
-			{#snippet actions()}
-				{#if canEdit && expanded.current}
-					<Button variant="solid" icon={IconPencil} href={editHref} {@attach tooltip(windowText)}>
-						{m.studyplan_edit_path()}
-					</Button>
-				{:else if closed && plan && expanded.current}
-					<Button
-						variant="solid"
-						icon={IconPencil}
-						href={editHref}
-						unavailable={m.common_career_closed_action()}
-					>
-						{m.studyplan_edit_path()}
-					</Button>
-				{/if}
-			{/snippet}
-		</PageHeader>
+		/>
 		{#snippet careers()}
 			{#if scope}<CareerTabs career={scope.career} base={planHref} />{/if}
 		{/snippet}
@@ -223,15 +233,6 @@
 		{@render list()}
 		{@render children()}
 	{/if}
-	<!-- An open exam brings its own actions: the plan's give way while it is shown. -->
-	{#if (canEdit || (closed && plan)) && !hasDetail}
-		<Fab
-			icon={IconPencil}
-			label={m.studyplan_edit_path()}
-			href={editHref}
-			unavailable={closed ? m.common_career_closed_action() : undefined}
-		/>
-	{/if}
 </Page>
 
 <style>
@@ -243,6 +244,13 @@
 	.years {
 		display: grid;
 		gap: var(--sp-6);
+	}
+
+	.until {
+		flex: 1 1 14rem;
+		color: var(--text-muted);
+		font: var(--type-meta);
+		text-wrap: pretty;
 	}
 
 	@container page (width >= 1000px) {

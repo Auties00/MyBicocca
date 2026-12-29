@@ -22,7 +22,7 @@
 </script>
 
 <section class={['declare', { compact }]} aria-labelledby={headingId}>
-	{#if !compact}<IconChip icon={IconSeal} tone="accent" size="lg" />{/if}
+	{#if !compact}<span class="seal"><IconChip icon={IconSeal} tone="accent" size="lg" /></span>{/if}
 	<div class="text">
 		<h2 id={headingId}>{m.payments_isee_declare_title({ year: label })}</h2>
 		<p>{m.payments_isee_declare_body({ year: label })}</p>
@@ -31,14 +31,14 @@
 		<Button variant="solid" href={INPS_ISEE} trailingIcon={IconArrowSquareOut}>
 			{m.payments_isee_declare()}
 		</Button>
-		<Button href={ISEE_GUIDE} icon={IconBookOpen}>{m.payments_isee_guide()}</Button>
+		<Button variant="ghost" href={ISEE_GUIDE} icon={IconBookOpen}>{m.payments_isee_guide()}</Button>
 	</div>
 </section>
 
 <style>
 	.declare {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 		gap: var(--sp-3) var(--sp-4);
 		padding: var(--sp-5);
@@ -48,8 +48,17 @@
 	}
 
 	.compact {
-		grid-template-columns: minmax(0, 1fr);
 		padding: var(--sp-4);
+	}
+
+	/* On the card's own colour the tile needs another. */
+	.seal :global(.chip) {
+		--chip-bg: var(--surface);
+	}
+
+	/* Beside the words only where they keep long lines: narrower, words and buttons share one edge. */
+	.seal {
+		display: none;
 	}
 
 	.text {
@@ -71,22 +80,22 @@
 	}
 
 	.buttons {
-		grid-column: 1 / -1;
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
 	}
 
 	@container payments (width >= 560px) {
+		.declare:not(.compact) {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.seal {
+			display: grid;
+		}
+
 		.declare:not(.compact) .buttons {
 			grid-column: 2;
-		}
-	}
-
-	/* On a zoomed page the words go under the icon. */
-	@media (width < 280px) {
-		.declare {
-			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

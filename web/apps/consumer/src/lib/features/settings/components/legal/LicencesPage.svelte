@@ -67,7 +67,7 @@
 	</details>
 {/snippet}
 
-<SectionPage title={m.settings_licences_title()} subtitle={m.settings_licences_page_subtitle()}>
+<SectionPage title={m.settings_licences_title()}>
 	<section class="own" aria-labelledby="licences-own">
 		<h2 class="own-title" id="licences-own">{m.settings_licences_own_title()}</h2>
 		<p class="own-body">{m.settings_licences_own_body()}</p>

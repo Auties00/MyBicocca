@@ -100,6 +100,5 @@
 	.empty {
 		display: grid;
 		gap: var(--sp-5);
-		max-inline-size: var(--w-reading);
 	}
 </style>

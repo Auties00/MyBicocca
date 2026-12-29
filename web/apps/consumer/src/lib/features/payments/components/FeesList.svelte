@@ -27,7 +27,6 @@
 		{
 			id: 'to-pay',
 			title: m.payments_to_pay_heading(),
-			caption: toPay.length > 0 && !beside ? m.payments_to_pay_description() : undefined,
 			count: toPay.length,
 			content: due
 		},
@@ -36,7 +35,6 @@
 					{
 						id: 'history',
 						title: m.payments_history_heading(),
-						caption: beside ? undefined : m.payments_history_description(),
 						count: settled,
 						content: history
 					}

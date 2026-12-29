@@ -1,11 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"services_subtitle": "Didattica, prenotazioni, documenti e tasse, in un unico posto.",
 	"services_nav_label": "Elenco dei servizi",
-	"services_group_teaching_caption": "Percorso, presenze ed esiti",
-	"services_group_bookings_caption": "Appelli, sportelli e posti studio",
-	"services_group_documents_caption": "Iscrizioni e titoli",
-	"services_group_fees_caption": "La tua posizione amministrativa",
 	"services_summary_sync_failed": "Sincronizzazione non riuscita",
 	"services_summary_none": "Nessuna scadenza imminente",
 	"services_summary_next": [
@@ -32,16 +27,17 @@
 			}
 		}
 	],
-	"services_summary_urgent": [
+	"services_summary_overdue": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} urgente",
-				"countPlural=other": "{count} urgenti"
+				"countPlural=one": "{count} scaduta",
+				"countPlural=other": "{count} scadute"
 			}
 		}
 	],
+	"services_summary_soon": "{count} entro 7 giorni",
 	"services_upcoming_title": "Prossime scadenze",
 	"services_upcoming_all": "Tutte le scadenze",
 	"services_deadlines_subtitle": [
@@ -55,7 +51,7 @@
 		}
 	],
 	"services_deadlines_none_title": "Nessuna scadenza imminente.",
-	"services_deadlines_none_body": "Nei prossimi 30 giorni non hai esiti da decidere, tasse da pagare né esami.",
+	"services_deadlines_none_body": "Niente esiti da decidere, tasse da pagare o esami nei prossimi 30 giorni.",
 	"services_deadlines_none_action": "Cerca un appello",
 	"services_deadlines_filtered_none": "Nessuna scadenza di questo tipo.",
 	"services_deadlines_show_all": "Mostra tutte",
@@ -114,8 +110,8 @@
 	"services_section_next_week": "Settimana prossima",
 	"services_section_later": "Più avanti",
 	"services_calendar_label": "Calendario delle scadenze",
-	"services_legend_overdue": "Scadute",
-	"services_legend_urgent": "Entro 7 giorni",
+	"services_legend_overdue": "Scadute o oggi",
+	"services_legend_urgent": "Entro 2 giorni",
 	"services_legend_later": "Più avanti",
 	"services_calendar_day": [
 		{

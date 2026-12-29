@@ -201,7 +201,6 @@
 		{subtitle}
 		back={{ href: shellHref('services/exams'), label: m.exams_title() }}
 		loading={pending && { eyebrow: false }}
-		sans
 	/>
 
 	{#if bookings.error && bookings.data && booking}
@@ -263,7 +262,7 @@
 						{m.exams_receipt()}
 					</Button>
 					{#if booking.at}
-						<Button icon={IconCalendarPlus} onclick={addToCalendar}>
+						<Button variant="ghost" icon={IconCalendarPlus} onclick={addToCalendar}>
 							{m.exams_add_calendar()}
 						</Button>
 					{/if}
@@ -289,7 +288,7 @@
 							{/if}
 						</p>
 						{#if !network.online && cancellable}
-							<p class="offline">{m.exams_offline_write()}</p>
+							<p class="offline">{m.common_offline_action()}</p>
 						{/if}
 					</div>
 					{#if cancellable}
@@ -366,10 +365,10 @@
 	}
 
 	/* Wide: the day's ticket on the left, the booking's details and cancellation beside it. */
-	@container page (width >= 1000px) {
+	@container page (width >= 860px) {
 		.layout {
-			grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-			column-gap: var(--sp-8);
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			column-gap: var(--page-gap);
 			max-inline-size: none;
 		}
 	}
@@ -382,6 +381,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
+	}
+
+	/* On phones they fill their line, or one each. */
+	@container page (width < 600px) {
+		.actions > :global(.btn) {
+			flex: 1 1 auto;
+		}
 	}
 
 	.cancel {

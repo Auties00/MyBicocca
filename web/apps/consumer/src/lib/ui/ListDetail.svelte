@@ -99,12 +99,14 @@
 
 	/*
 	 * CSS decides the layout (see the styles); this only reports it. A hidden pane has no box, so
-	 * two panes means both have one. Resize observations arrive after layout and before paint.
+	 * two panes means both have one. Read at once at first: a page opened with an item would draw a
+	 * phone's header for a frame, then move down.
 	 */
 	$effect(() => {
 		const list = listPane;
 		const detail = detailPane;
 		if (!list || !detail) return;
+		twoPanes = split();
 		let listShown = false;
 		let detailShown = false;
 		let frameId: number | undefined;
@@ -114,8 +116,10 @@
 				else detailShown = entry.contentRect.width > 0;
 			}
 			const next = listShown && detailShown;
+			/* What a pane says last holds: one gone and back within a frame changes nothing. */
+			if (frameId !== undefined) cancelAnimationFrame(frameId);
+			frameId = undefined;
 			if (next !== twoPanes) {
-				if (frameId !== undefined) cancelAnimationFrame(frameId);
 				frameId = requestAnimationFrame(() => {
 					frameId = undefined;
 					twoPanes = next;
@@ -431,6 +435,14 @@
 				scrollbar-width: none;
 				padding-block-end: var(--sp-6);
 				padding-inline: var(--navigation-pane-padding);
+			}
+
+			/* A page's own list starts on the line of the title over it: the padding, room for the rows'
+			   shadows and focus rings, lies outside. */
+			.list-detail:not(.navigation) > .frame > .split > .list {
+				margin-inline-start: calc(-1 * var(--navigation-pane-padding));
+				/* Few words fit a line here: a name takes the lines it needs. */
+				--row-title-lines: none;
 			}
 
 			:global(html[data-top-bar-over]) .list {

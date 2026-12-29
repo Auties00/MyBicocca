@@ -431,8 +431,15 @@
 		min-inline-size: 0;
 	}
 
+	/* The column is narrow: what a calendar is goes under its name, as a career's state does. */
 	.side .title-line {
-		flex-wrap: nowrap;
+		display: grid;
+		justify-items: start;
+		gap: 1px;
+	}
+
+	.side .title-line .name {
+		max-inline-size: 100%;
 	}
 
 	.name {
@@ -463,10 +470,6 @@
 		overflow: visible;
 		overflow-wrap: anywhere;
 		white-space: normal;
-	}
-
-	:global(html[data-large-text]) .side .title-line {
-		flex-wrap: wrap;
 	}
 
 	.tag {

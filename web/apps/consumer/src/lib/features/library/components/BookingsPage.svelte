@@ -112,11 +112,7 @@
 
 {#snippet upcoming()}
 	{#if active?.length === 0}
-		<EmptyState
-			icon={IconArmchair}
-			title={m.library_no_bookings()}
-			body={m.library_no_bookings_body()}
-		>
+		<EmptyState icon={IconArmchair} title={m.library_no_bookings()}>
 			{#snippet action()}
 				<Button variant="solid" href={librariesHref()}>{m.library_book()}</Button>
 			{/snippet}
@@ -161,6 +157,7 @@
 			{subtitle}
 			back={{ href: homeHref(), label: m.library_title() }}
 			loading={loading && { eyebrow: false }}
+			iconActions
 		>
 			{#snippet actions()}
 				{#if expanded.current && !signedOut}
@@ -178,14 +175,12 @@
 
 		<UnclearBookings sent={unclear.sent} />
 
-		{#if link?.expired}
+		{#if link?.expired && active}
 			<Banner tone="warning" message={m.library_session_expired()}>
 				{#snippet actions()}
-					{#if active}
-						<Button size="sm" variant="solid" href={loginHref(bookingsHref())}>
-							{m.library_verify()}
-						</Button>
-					{/if}
+					<Button size="sm" variant="solid" href={loginHref(bookingsHref())}>
+						{m.library_verify()}
+					</Button>
 				{/snippet}
 			</Banner>
 		{/if}
@@ -193,7 +188,7 @@
 			<EmptyState
 				size="page"
 				icon={IconEnvelope}
-				title={m.library_verify_email()}
+				title={link?.expired ? m.library_link_expired_title() : m.library_verify_email()}
 				body={m.library_verify_email_body()}
 			>
 				{#snippet action()}

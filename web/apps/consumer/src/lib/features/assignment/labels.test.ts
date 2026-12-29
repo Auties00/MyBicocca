@@ -155,6 +155,9 @@ describe('countdowns', () => {
 		expect(editorContext(schedule({ due: NOW - HOUR }), 'late', NOW)).toMatch(
 			new RegExp(` · ${m.assignment_context_late_open()}$`)
 		);
+		const timed = schedule({ due: NOW + 3 * HOUR });
+		expect(editorContext(timed, 'open', NOW, NOW + HOUR)).toMatch(/^Scade [^·]*$/);
+		expect(editorContext(timed, 'open', NOW, NOW - 1)).toContain(m.assignment_context_timer_over());
 		expect(lateNote(schedule(), 'open')).toBeNull();
 		expect(lateNote(schedule({ due: NOW - HOUR }), 'late')).toBe(
 			m.assignment_submit_late_note_open()

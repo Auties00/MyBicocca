@@ -57,6 +57,11 @@ export function periodLabel(code: CourseCode): string | null {
 	return code.stream === null ? year : `${year} T${code.stream}`;
 }
 
+/** The code a course is known by, without the year its period already tells; else its short name. */
+export function plainCode(course: { code: CourseCode; shortName: string }): string {
+	return course.code.code ?? course.shortName;
+}
+
 /** The short code a catalog lists, without its leading `yyyy-n-` edition prefix. */
 export function bareCode(shortName: string): string {
 	return shortName.replace(/^\d{4}-\d-/, '');

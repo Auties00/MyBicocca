@@ -3,7 +3,6 @@
 	import type { ResolvedPathname } from '$app/types';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
-	import IconCheckCircle from '~icons/ph/check-circle-fill';
 	import { formatDate, formatTime, formatWeekday } from '#lib/format/dates.ts';
 	import { toIsoDate, toJsDate } from '#lib/format/days.ts';
 	import { capitalize } from '#lib/format/names.ts';
@@ -11,6 +10,7 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import type { Status } from '#lib/ui/types.ts';
 	import { callKindLabel, callState } from '../format.ts';
 	import { bookingHref } from '../links.ts';
@@ -46,7 +46,7 @@
 		time: string | null;
 		tone: DayTone;
 		course: string;
-		line: string;
+		facts: string[];
 		/** Where it stands in a word, for the day's name on a screen reader. */
 		status: string;
 		/** What the row marks beside it, as the list does: a call closing soon, or a booking. */
@@ -73,13 +73,11 @@
 				time: call.timed ? formatTime(call.date) : null,
 				tone,
 				course: call.title || m.exams_call_unknown(),
-				line: [
+				facts: [
 					callKindLabel(call.kind, call.callType),
 					callLabel(call.description, call.title),
 					state.window
-				]
-					.filter(Boolean)
-					.join(' · '),
+				].filter((fact) => !!fact) as string[],
 				status: state.label,
 				mark: tone === 'closing' ? 'closing' : undefined,
 				href: href(call)
@@ -93,9 +91,9 @@
 				time: booking.timed ? formatTime(booking.at) : null,
 				tone: 'booked',
 				course: booking.title || m.exams_call_unknown(),
-				line: [m.exams_booked_chip(), callKindLabel(booking.kind, booking.callType), booking.room]
-					.filter(Boolean)
-					.join(' · '),
+				facts: [callKindLabel(booking.kind, booking.callType), booking.room].filter(
+					(fact) => !!fact
+				) as string[],
 				status: m.exams_booked_chip(),
 				mark: 'booked',
 				href: bookingHref(booking.slug)
@@ -237,6 +235,9 @@
 	}
 </script>
 
+{#snippet closing()}<span class="closing">{m.exams_status_closing()}</span>{/snippet}
+{#snippet isBooked()}<span class="booked-word">{m.exams_booked_chip()}</span>{/snippet}
+
 <section class="overview" aria-labelledby={headingId}>
 	<header class="head">
 		<h2 id={headingId} class="title">{m.exams_overview_title()}</h2>
@@ -334,14 +335,7 @@
 				<h3 class="agenda-title">{title}</h3>
 				<ListGroup label={title}>
 					{#each shownEntries as entry (entry.id)}
-						<ListRow
-							title={entry.course}
-							description={line}
-							href={entry.href}
-							lines={3}
-							trailing={entry.mark === 'booked' ? mark : undefined}
-							chevron
-						>
+						<ListRow title={entry.course} description={line} href={entry.href} lines={3}>
 							{#snippet leading()}
 								<span
 									class={['time', { untimed: !entry.time }]}
@@ -352,13 +346,12 @@
 							{/snippet}
 						</ListRow>
 						{#snippet line()}
-							{#if entry.mark === 'closing'}
-								<span class="closing">{m.exams_status_closing()}</span> ·
-							{/if}
-							{entry.line}
-						{/snippet}
-						{#snippet mark()}
-							<span class="booked-mark"><IconCheckCircle aria-hidden="true" /></span>
+							<Pieces
+								parts={[
+									...(entry.mark ? [{ text: entry.mark === 'closing' ? closing : isBooked }] : []),
+									...entry.facts
+								]}
+							/>
 						{/snippet}
 					{/each}
 				</ListGroup>
@@ -639,14 +632,9 @@
 		color: var(--text-subtle);
 	}
 
-	.booked-mark {
-		display: flex;
+	.booked-word {
 		color: var(--success);
-	}
-
-	.booked-mark :global(svg) {
-		inline-size: 20px;
-		block-size: 20px;
+		font-weight: 600;
 	}
 
 	.closing {

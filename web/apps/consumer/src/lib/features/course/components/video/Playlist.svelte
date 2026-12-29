@@ -104,7 +104,7 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0 12px;
-		padding-inline: 8px;
+		padding-inline: var(--head-inset, 0);
 	}
 
 	h2 {

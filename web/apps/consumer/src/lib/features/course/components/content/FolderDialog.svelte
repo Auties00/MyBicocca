@@ -10,6 +10,7 @@
 	import { classifyFile } from '../../files.ts';
 	import { moduleFileHref } from '../../links.ts';
 	import { fileIcon } from '../icons.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { kindLabel } from './moduleMeta.ts';
 
 	interface Props {
@@ -53,15 +54,17 @@
 					</a>
 					<span class="meta">
 						{#if failed}
-							<span class="failed">{m.course_download_failed()} · {errorMessage(failed)}</span>
+							<span class="failed"
+								><Pieces parts={[m.course_download_failed(), errorMessage(failed)]} /></span
+							>
 						{:else}
-							{[
-								kindLabel(kind, file.name),
-								file.size === null ? null : formatBytes(file.size),
-								file.folder === '/' ? null : file.folder.replace(/^\/|\/$/g, '')
-							]
-								.filter((part) => part)
-								.join(' · ')}
+							<Pieces
+								parts={[
+									kindLabel(kind, file.name),
+									file.size === null ? null : formatBytes(file.size),
+									file.folder === '/' ? null : file.folder.replace(/^\/|\/$/g, '')
+								].filter((part): part is string => !!part)}
+							/>
 						{/if}
 					</span>
 				</span>
@@ -93,14 +96,15 @@
 		grid-template-columns: 40px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
-		padding: 8px 6px 8px 8px;
+		padding: 8px;
 		border-radius: var(--r-md);
+		background: var(--row-fill);
 		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
 	@media (hover: hover) {
 		.file:has(.name:hover) {
-			background: var(--state-hover);
+			background-image: linear-gradient(var(--state-hover), var(--state-hover));
 			transition-duration: 0s;
 		}
 	}

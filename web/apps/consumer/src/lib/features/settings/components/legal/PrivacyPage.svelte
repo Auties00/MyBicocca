@@ -61,11 +61,7 @@
 	];
 </script>
 
-<SectionPage
-	title={m.settings_privacy_title()}
-	subtitle={m.settings_privacy_page_subtitle()}
-	width="dashboard"
->
+<SectionPage title={m.settings_privacy_title()} subtitle={m.settings_privacy_page_subtitle()}>
 	<div class="topics">
 		{#each topics as topic (topic.id)}
 			<section class="topic" aria-labelledby="privacy-{topic.id}">
@@ -90,12 +86,8 @@
 </SectionPage>
 
 <style>
-	/*
-	 * A card per topic: paragraphs read better apart than as rows of one list. Two columns where
-	 * there is room.
-	 */
+	/* A card per topic: paragraphs read better apart than as rows of one list. */
 	.topics {
-		container: topics / inline-size;
 		display: grid;
 		gap: var(--sp-3);
 	}
@@ -109,17 +101,6 @@
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
-	}
-
-	@container topics (width >= 760px) {
-		.topics {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-
-		/* An odd one out at the end takes the whole row. */
-		.topic:last-child:nth-child(odd) {
-			grid-column: 1 / -1;
-		}
 	}
 
 	.text {

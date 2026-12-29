@@ -8,7 +8,10 @@
 	type Variant = 'solid' | 'tonal' | 'outline' | 'ghost' | 'danger';
 
 	interface Base extends Omit<HTMLAttributes<HTMLElement>, 'children' | 'onclick' | 'class'> {
-		/** solid = the one primary action of a view; tonal (default) = secondary; danger = destructive. */
+		/**
+		 * solid = the one primary action of a view, ghost = the others beside it; tonal (default) = an
+		 * action with no stronger one beside it; danger = destructive.
+		 */
 		variant?: Variant;
 		size?: 'sm' | 'md' | 'lg';
 		icon?: Icon;
@@ -90,7 +93,9 @@
 		<span class="spinner"><Spinner size={size === 'sm' ? 14 : 18} /></span>
 	{/if}
 	{#if LeadingIcon}<LeadingIcon aria-hidden="true" />{/if}
-	{#if children}<span class="text">{@render children()}</span>{/if}
+	{#if children}
+		<span class={['text', { led: LeadingIcon !== undefined }]}>{@render children()}</span>
+	{/if}
 	{#if TrailingIcon}<TrailingIcon aria-hidden="true" />{/if}
 {/snippet}
 
@@ -278,9 +283,9 @@
 		place-items: center;
 	}
 
-	/* A label longer than the button takes a second line. */
+	/* A label longer than the button takes a second line. Its letters' tails lie in the padding. */
 	:global(html[data-large-text]) .btn {
-		padding-block: 8px;
+		padding-block: max(8px, 0.5em);
 		-webkit-hyphens: manual;
 		hyphens: manual;
 		white-space: normal;
@@ -293,6 +298,11 @@
 
 	:global(html[data-large-text]) .text {
 		min-inline-size: 0;
+	}
+
+	/* The lines start beside the icon: centred in what is left, they would stand away from it. */
+	:global(html[data-large-text]) .led {
+		text-align: start;
 	}
 
 	/*
@@ -308,11 +318,18 @@
 		}
 	}
 
+	/* Under its icon a label is centred with it. */
+	@media (200px <= width < 360px) {
+		:global(html[data-large-text]) .led {
+			text-align: center;
+		}
+	}
+
 	/* So does one in a page zoomed to 200% or 300%, where nothing may be wider than the window. */
 	@media (width < 320px) {
 		.btn:not(.icon-only) {
 			max-inline-size: 100%;
-			padding: 8px 12px;
+			padding: max(8px, 0.5em) 12px;
 			-webkit-hyphens: manual;
 			hyphens: manual;
 			white-space: normal;
@@ -321,6 +338,10 @@
 
 		.text {
 			min-inline-size: 0;
+		}
+
+		.led {
+			text-align: start;
 		}
 	}
 
@@ -339,6 +360,11 @@
 			flex-wrap: wrap;
 			gap: 4px 6px;
 		}
+
+		.led,
+		:global(html[data-large-text]) .led {
+			text-align: center;
+		}
 	}
 
 	/* So does it in a dialog that Firefox's zoom on a field leaves as narrow: "Inquadra" broke in two. */
@@ -355,5 +381,9 @@
 
 	:global(dialog[data-narrow]) .btn.sm:not(.icon-only) {
 		font-size: min(0.8125rem, var(--fits));
+	}
+
+	:global(dialog[data-narrow]) .led {
+		text-align: center;
 	}
 </style>

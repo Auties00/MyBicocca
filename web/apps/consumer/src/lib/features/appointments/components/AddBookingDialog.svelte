@@ -105,7 +105,7 @@
 		{#if failure}
 			<Banner tone="danger" message={failure} role="alert" />
 		{:else if !network.online}
-			<Banner tone="warning" message={m.appointments_add_offline()} role="status" />
+			<Banner tone="warning" message={m.common_offline_action()} role="status" />
 		{/if}
 	</form>
 	{#snippet footer()}

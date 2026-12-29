@@ -126,6 +126,13 @@
 		container: cell / inline-size;
 	}
 
+	/* On the narrowest phones two tiles to a row leave "Occupata" no gap before three digits of seats. */
+	@container level (width < 340px) {
+		.inner {
+			padding-inline: 10px;
+		}
+	}
+
 	/*
 	 * The name, with the seats beside it, over the status. The seats keep the width of three
 	 * digits, so whether a name wraps depends on the name alone.
