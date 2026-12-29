@@ -94,14 +94,15 @@
 {:else}
 	<div class="when">
 		{#if durations.length > 0}
-			<fieldset class="card">
-				<legend class="card-title">
+			<section class="card" aria-labelledby="{id}-duration">
+				<h2 class="card-title" id="{id}-duration">
 					<IconHourglass aria-hidden="true" />{m.library_duration()}
-				</legend>
-				<div class="chips">
+				</h2>
+				<div class="chips" role="radiogroup" aria-labelledby="{id}-duration">
 					{#each durations as option (option)}
 						<label class="chip">
 							<input
+								class="over-label"
 								type="radio"
 								name="{id}-duration"
 								value={option}
@@ -112,7 +113,7 @@
 						</label>
 					{/each}
 				</div>
-			</fieldset>
+			</section>
 		{/if}
 
 		<div class="layout">
@@ -137,6 +138,7 @@
 						{@const chip = dayChip(option, today)}
 						<label class={['day-chip', { today: option === today }]}>
 							<input
+								class="over-label"
 								type="radio"
 								name="{id}-day"
 								value={option}
@@ -280,14 +282,7 @@
 		color: var(--accent-text);
 	}
 
-	/* Floated, the legend lays out like the other cards' titles, inside the card. */
-	legend.card-title {
-		float: left;
-		inline-size: 100%;
-	}
-
 	.chips {
-		clear: both;
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
@@ -295,16 +290,9 @@
 
 	.chip {
 		position: relative;
-		display: inline-grid;
-	}
-
-	.chip input,
-	.day-chip input {
-		position: absolute;
-		inset: 0;
-		margin: 0;
-		opacity: 0;
+		isolation: isolate;
 		cursor: pointer;
+		display: inline-grid;
 	}
 
 	.chip span {
@@ -365,6 +353,8 @@
 
 	.day-chip {
 		position: relative;
+		isolation: isolate;
+		cursor: pointer;
 		display: grid;
 		flex-shrink: 0;
 	}

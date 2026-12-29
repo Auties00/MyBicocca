@@ -157,7 +157,7 @@
 		retrying={contents.refreshing}
 	/>
 {:else if contents.data === undefined}
-	<div class="sections" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="sections" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
 			{#each { length: 6 }, index (index)}
 				<div class="skeleton">
@@ -179,12 +179,14 @@
 	/>
 {:else}
 	<div class="content">
-		<SectionIndex
-			{outline}
-			completion={sectionCompletion}
-			bind:pinned
-			onselect={(card) => void reveal(card)}
-		/>
+		<div class="aside">
+			<SectionIndex
+				{outline}
+				completion={sectionCompletion}
+				bind:pinned
+				onselect={(card) => void reveal(card)}
+			/>
+		</div>
 		<ol class="sections">
 			{#each outline as card, index (card.section.id)}
 				<li>
@@ -231,10 +233,21 @@
 		gap: var(--sp-7);
 	}
 
-	@container panel (width >= 820px) {
+	.aside {
+		display: none;
+	}
+
+	/* The index and the column kept for it come at one width: the panel's, whatever stands beside it. */
+	@container panel (width >= 1000px) {
 		.content {
 			grid-template-columns: 220px minmax(0, 1fr);
 			align-items: start;
+		}
+
+		.aside {
+			position: sticky;
+			inset-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 24px);
+			display: block;
 		}
 	}
 

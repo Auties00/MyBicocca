@@ -25,8 +25,8 @@ The app is static (adapter-static, no SSR) and runs entirely in the browser. Mos
 services don't allow cross-origin requests, so those go through [`relay`](relay): a stateless proxy
 at `/relay/{host}{path}` that never follows redirects and hands cookies back to the app, which keeps
 its own cookie jars. In development a Vite plugin serves it; in production a Cloudflare Worker does
-(`wrangler.jsonc`, assets from `build/`, the worker only for `/relay/*`). Moodle's web services and
-Kaltura are called directly.
+(`wrangler.jsonc`, assets from `build/`, the worker for `/relay/*` and for addresses no file has: a
+page's gets the app's page, any other a 404). Moodle's web services and Kaltura are called directly.
 
 The worker also serves `POST /relay/x/telemetry`, where every app (this one, and the Android and
 iOS apps) sends its usage and performance data (journey timings, screen views, kinds of errors, Web
@@ -41,6 +41,18 @@ The demo build runs the same SDK against fixtures in each service's wire format
 (`src/lib/demo`), so a demo page exercises the same code as a live one. In development,
 `localStorage['mybicocca:demo-scenarios']` makes any service or request slow, empty, failing or
 offline; `src/lib/demo/router.ts` documents it.
+
+### Offline
+
+The service worker (`src/service-worker`, `src/lib/offline`) takes pages from the network and falls
+back to the copy it keeps. A new version installs beside the old one and takes over once the old
+one's pages are closed; downloads the old one still has in the background don't hold it back.
+
+Known limit: if the host never answers a page load and that tab is closed, the old worker stays in
+charge. Opening the app again does show the new version. Measured on Windows with the app opened and
+closed about every 36 seconds, Edge switched workers 301 seconds after the tab was closed, and
+Firefox still hadn't after 13 minutes and 20 openings. The worker from before the bundles has the
+same limit: 319 seconds in Edge, and no switch in Firefox in the 2 minutes it was followed.
 
 ## Layout
 
@@ -57,7 +69,8 @@ offline; `src/lib/demo/router.ts` documents it.
 | `src/lib/format`     | Dates, numbers, grades, names, deadlines                                   |
 | `src/lib/demo`       | Demo persona, fixtures and transport                                       |
 | `src/lib/styles`     | Tokens (OKLCH colour ramps, type, spacing), base styles, fonts             |
-| `src/service-worker` | Offline start: the app shell precached, lazy code cached on first use      |
+| `src/lib/offline`    | What the service worker keeps, as bundles, and which file answers          |
+| `src/service-worker` | Offline use: the start as it installs, then the other pages' code and art  |
 | `messages/{it,en}`   | Translations, one file per area (Paraglide)                                |
 | `tools/screenshots`  | The screenshot catalogue (the Android shots' names) and its capture tool   |
 

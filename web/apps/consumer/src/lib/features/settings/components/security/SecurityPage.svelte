@@ -25,7 +25,8 @@
 	import SectionPage from '../SectionPage.svelte';
 	import ThemePreview from '../appearance/ThemePreview.svelte';
 	import LockedPreview from './LockedPreview.svelte';
-	import PinDialog, { type PinDialogMode } from './PinDialog.svelte';
+	import PinDialog from './PinDialog.svelte';
+	import type { PinDialogMode } from './pinSteps.ts';
 
 	type LockChoice = 'off' | 'on';
 
@@ -147,7 +148,7 @@
 					description={m.settings_lock_now_description()}
 					icon={IconLockSimple}
 					iconTone="accent"
-					onclick={() => appLock.lock()}
+					onclick={() => appLock.lockEverywhere()}
 				>
 					{#snippet trailing()}{/snippet}
 				</ListRow>

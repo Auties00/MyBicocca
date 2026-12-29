@@ -102,13 +102,18 @@ export interface DemoRoute {
 	readonly handle: DemoHandler;
 	/** The answer when there is nothing to show, for the `empty` scenario. */
 	readonly empty?: DemoHandler;
+	/**
+	 * The route answers what the account is (its careers): the `empty` scenario empties it, but the
+	 * compatibility suite's `empty` account (ciFixture.ts), a student with no data, keeps it.
+	 */
+	readonly account?: true;
 }
 
 /** A route for `spec`, written `METHOD https://host/path[?name=value]`. */
 export function route(
 	spec: string,
 	handle: DemoHandler,
-	variants: { empty?: DemoHandler } = {}
+	variants: { empty?: DemoHandler; account?: true } = {}
 ): DemoRoute {
 	const [method, address] = spec.trim().split(/\s+/, 2) as [DemoMethod, string];
 	const url = new URL(address);
@@ -145,7 +150,9 @@ export function match(
 }
 
 export function json(body: unknown, init: ResponseInit = {}): Response {
-	return Response.json(body, init);
+	const headers = new Headers(init.headers);
+	if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+	return new Response(JSON.stringify(body), { ...init, headers });
 }
 
 /** A page for the SDK's scrapers. */

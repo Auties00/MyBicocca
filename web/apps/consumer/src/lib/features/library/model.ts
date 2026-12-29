@@ -7,10 +7,11 @@ import {
 	type AffluencesReservationToCancel,
 	type AffluencesResourceTypeInfo,
 	type AffluencesSiteCard,
+	type AffluencesSiteDetails,
 	type AffluencesWeekTimetable
 } from '@mybicocca/data-api/affluences';
-import { isIsoDate, type IsoDate } from '#lib/format/days.ts';
-import { romeDate } from '#lib/format/rome.ts';
+import { addDays, isIsoDate, type IsoDate } from '#lib/format/days.ts';
+import { romeDate, romeWallClock } from '#lib/format/rome.ts';
 
 /** The site of the university's library system, whose children are the bookable libraries. */
 export const LIBRARY_ROOT_ID = '61aa6184-f707-4dbd-9acb-45ff4e20c6b7';
@@ -122,16 +123,34 @@ export function activeReservations(
 ): Reservation[] {
 	return wires
 		.flatMap((wire) => toReservation(wire) ?? [])
-		.filter((reservation) => reservation.endsAt > now)
+		.filter((reservation) => !isOver(reservation, now))
 		.sort((a, b) => a.startsAt - b.startsAt);
 }
+
+/** The bookings that are over, the latest first. */
+export function pastReservations(
+	wires: readonly AffluencesMyReservation[],
+	now: number
+): Reservation[] {
+	return wires
+		.flatMap((wire) => toReservation(wire) ?? [])
+		.filter((reservation) => isOver(reservation, now))
+		.sort((a, b) => b.startsAt - a.startsAt || b.endsAt - a.endsAt);
+}
+
+/** Over by the clock, or closed by the library before its time. */
+export const isOver = (reservation: Reservation, now: number) =>
+	reservation.endsAt <= now || reservation.state === 'past';
+
+export const isOngoing = (reservation: Reservation, now: number) =>
+	!isOver(reservation, now) && reservation.startsAt <= now;
 
 export type CheckInPhase = 'early' | 'open' | 'ended';
 
 /** Where `now` falls in the check-in window, which opens shortly before the start. */
 export function checkInPhase(reservation: Reservation, now: number): CheckInPhase {
-	if (now < reservation.startsAt - CHECK_IN_LEAD_MINUTES * MINUTE_MS) return 'early';
-	return now > reservation.endsAt ? 'ended' : 'open';
+	if (now > reservation.endsAt || reservation.state === 'past') return 'ended';
+	return now < reservation.startsAt - CHECK_IN_LEAD_MINUTES * MINUTE_MS ? 'early' : 'open';
 }
 
 /** When the check-in window opens, on the library's wall clock. */
@@ -171,7 +190,7 @@ export type OccupancyLevel = 'low' | 'mid' | 'high';
 /** How busy an occupancy reads: the thresholds Android colours green, amber and red. */
 export function occupancyLevel(percent: number): OccupancyLevel {
 	if (percent < 40) return 'low';
-	return percent < 75 ? 'mid' : 'high';
+	return percent < 70 ? 'mid' : 'high';
 }
 
 /** Minutes of the day in "HH:mm", "HH:mm:ss" or "yyyy-MM-dd HH:mm:ss"; undefined otherwise. */
@@ -224,11 +243,33 @@ export function toLiveStatus(live: AffluencesLiveData): LiveStatus {
 	};
 }
 
+/** The library's wall clock when an answer came. */
+export interface AnsweredAt {
+	day: IsoDate;
+	minutes: number;
+	/** Still true of now; an older one, kept for a page without network, is not. */
+	live: boolean;
+}
+
+/** How long an answer about this moment is true of it: it is asked for again every minute. */
+const LIVE_MS = 5 * MINUTE_MS;
+
+export function answeredAt(updatedAt: number, now: number): AnsweredAt {
+	const { date, minutes } = romeWallClock(updatedAt);
+	const live = Math.abs(now - updatedAt) < LIVE_MS && date === romeWallClock(now).date;
+	return { day: date, minutes, live };
+}
+
 /** One slot of the day's forecast; slots differ in length. */
 export interface ForecastSlot {
 	start: number;
 	end: number;
 	occupancy: number;
+}
+
+function forecastSource(live: AffluencesLiveData): readonly AffluencesForecastSlot[] {
+	const today = live.forecasts.find((day) => day.todayOffset === 0)?.forecasts;
+	return today && today.length > 0 ? today : live.todayForecasts;
 }
 
 /**
@@ -237,14 +278,13 @@ export interface ForecastSlot {
  * slot without an end lasts until the next one.
  */
 export function forecastSlots(live: AffluencesLiveData): ForecastSlot[] {
-	const today = live.forecasts.find((day) => day.todayOffset === 0)?.forecasts;
-	const source: readonly AffluencesForecastSlot[] =
-		today && today.length > 0 ? today : live.todayForecasts;
-	const parsed = source
+	const parsed = forecastSource(live)
 		.flatMap((slot) => {
 			const start = parseClock(slot.hourRange[0]);
 			if (start === undefined || slot.occupancyPercentage === null) return [];
-			return [{ start, end: parseClock(slot.hourRange[1]), occupancy: slot.occupancyPercentage }];
+			const end = parseClock(slot.hourRange[1]);
+			// A slot that ends at midnight lasts to the end of its day.
+			return [{ start, end: end === 0 ? DAY_MINUTES : end, occupancy: slot.occupancyPercentage }];
 		})
 		.sort((a, b) => a.start - b.start);
 	return parsed.map((slot, index) => {
@@ -253,6 +293,14 @@ export function forecastSlots(live: AffluencesLiveData): ForecastSlot[] {
 			slot.end !== undefined && slot.end > slot.start ? slot.end : (next ?? slot.start + 60);
 		return { start: slot.start, end, occupancy: Math.max(0, Math.min(100, slot.occupancy)) };
 	});
+}
+
+/** The day the forecast is about, as its hours say it, else the day it is listed under. */
+export function forecastDay(live: AffluencesLiveData): IsoDate | undefined {
+	const stamped = forecastSource(live).find((slot) => dayOf(slot.hourRange[0]));
+	return (
+		dayOf(stamped?.hourRange[0]) ?? dayOf(live.forecasts.find((day) => day.todayOffset === 0)?.day)
+	);
 }
 
 export function slotAt(slots: readonly ForecastSlot[], minutes: number): number {
@@ -281,6 +329,117 @@ export function weekHours(timetable: AffluencesWeekTimetable): DayHours[] {
 			return open === undefined || close === undefined ? [] : [{ open, close }];
 		})
 	}));
+}
+
+/**
+ * The seven days from today, out of the weeks as Affluences keeps them, Monday to Sunday. Each week
+ * is kept on its own: one from before may be the same as the other, and one alone may start later.
+ */
+export function weekAhead(days: readonly DayHours[], today: IsoDate): DayHours[] {
+	const end = addDays(today, 7);
+	return days
+		.filter((item) => item.day >= today && item.day < end)
+		.filter((item, index, all) => all.findIndex(({ day }) => day === item.day) === index)
+		.sort((a, b) => a.day.localeCompare(b.day))
+		.map((item) => ({ ...item, today: item.day === today }));
+}
+
+/** The status of this moment by the opening hours of this very day; undefined where they are not known. */
+function statusByHours(
+	hours: readonly DayHours[],
+	{ date, minutes }: { date: IsoDate; minutes: number }
+): LiveStatus | undefined {
+	const today = hours.find((item) => item.day === date);
+	if (!today) return undefined;
+	/* Hours that end after midnight last to the end of their day. */
+	const range = today.ranges.find(
+		({ open, close }) => open <= minutes && (minutes < close || close <= open)
+	);
+	const first = (ranges: readonly OpeningRange[]) =>
+		ranges.length > 0 ? Math.min(...ranges.map(({ open }) => open)) : undefined;
+	let opens: StatusChange | undefined;
+	if (!range) {
+		let day = date;
+		let next = first(today.ranges.filter(({ open }) => open > minutes));
+		while (next === undefined) {
+			day = addDays(day, 1);
+			const later = hours.find((item) => item.day === day);
+			if (!later) break;
+			next = first(later.ranges);
+		}
+		opens = next === undefined ? undefined : { day, minutes: next };
+	}
+	return {
+		open: range !== undefined,
+		occupancy: null,
+		closes: range && { day: date, minutes: range.close },
+		opens,
+		text: null
+	};
+}
+
+/**
+ * What can be said of a library at this moment. An answer is good until the closing or the opening it
+ * names; without one still to come, only while it has just been given. After that the timetable
+ * tells, where this very day is in it and the answer has not shown it wrong, and otherwise nothing
+ * does.
+ */
+export function statusNow({
+	status,
+	answered,
+	hours = [],
+	now
+}: {
+	status: LiveStatus | undefined;
+	answered: AnsweredAt | undefined;
+	hours?: readonly DayHours[];
+	now: { date: IsoDate; minutes: number };
+}): LiveStatus | undefined {
+	if (status && answered) {
+		const until = status.closes ?? status.opens;
+		const day = until?.day ?? answered.day;
+		const comesAfter = (date: IsoDate, minutes: number) =>
+			until !== undefined && (date < day || (date === day && minutes < until.minutes));
+		const good = comesAfter(now.date, now.minutes);
+		if (answered.live && (good || !comesAfter(answered.day, answered.minutes))) return status;
+		if (good) return { ...status, occupancy: null, text: null };
+		/* An unusual closing: the answer and the timetable disagree about the answer's own moment. */
+		if (answered.day === now.date) {
+			const then = statusByHours(hours, { date: answered.day, minutes: answered.minutes });
+			const closes = status.closes?.minutes;
+			if (then?.open !== status.open || (closes !== undefined && closes !== then.closes?.minutes)) {
+				return undefined;
+			}
+		}
+	}
+	return statusByHours(hours, now);
+}
+
+/** What a library offers that the app has a word and an icon for. */
+export type FacilityKind = 'accessibility' | 'power' | 'wifi' | 'ac' | 'study_room';
+const FACILITIES: readonly string[] = [
+	'accessibility',
+	'power',
+	'wifi',
+	'ac',
+	'study_room'
+] satisfies FacilityKind[];
+
+export interface Facility {
+	/** Undefined for one only Affluences names. */
+	kind: FacilityKind | undefined;
+	name: string;
+}
+
+/** The library's facilities, each once; one without a name or a known kind says nothing. */
+export function facilities(details: AffluencesSiteDetails): Facility[] {
+	const list = details.services.flatMap((service): Facility[] => {
+		const type = service.type.trim().toLowerCase();
+		if (FACILITIES.includes(type)) return [{ kind: type as FacilityKind, name: type }];
+		const name = service.name.trim();
+		return name ? [{ kind: undefined, name }] : [];
+	});
+	return list.filter((item, index) => list.findIndex(({ name }) => name === item.name) === index);
 }
 
 export type ZoneColor =
@@ -338,6 +497,7 @@ export interface Seat {
 	noteRequired: boolean;
 	/** What the note is for ("Cognome e nome"); a seat with one asks for it. */
 	noteLabel: string | null;
+	phoneRequired: boolean;
 	slots: SeatSlot[];
 }
 
@@ -351,6 +511,7 @@ export function toSeat(resource: AffluencesAvailableResource): Seat {
 		description: blankToNull(resource.description),
 		noteRequired: resource.noteRequired,
 		noteLabel: blankToNull(resource.noteDescription),
+		phoneRequired: resource.userPhoneRequired,
 		slots: resource.hours.flatMap((slot) => {
 			const start = parseClock(slot.hour);
 			return start === undefined ? [] : [{ start, bookable: slot.placesBookable }];

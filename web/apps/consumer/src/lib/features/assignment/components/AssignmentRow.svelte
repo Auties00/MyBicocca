@@ -215,12 +215,12 @@
 	/* A table from the width where the state and the grade fit in their own columns. */
 	@container assignments (width >= 640px) {
 		.row {
-			grid-template-columns: 52px minmax(0, 1fr) 168px 18px;
+			grid-template-columns: 52px minmax(0, 1fr) 168px calc(18px * var(--icon-scale));
 			gap: 18px;
 		}
 
 		.row.grades {
-			grid-template-columns: 52px minmax(0, 1fr) 168px 72px 18px;
+			grid-template-columns: 52px minmax(0, 1fr) 168px 72px calc(18px * var(--icon-scale));
 		}
 
 		.stage {

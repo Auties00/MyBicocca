@@ -1,15 +1,18 @@
 /**
  * Smoke-tests a deployed web-app origin (a Cloudflare Version URL, PR preview, or production).
- * Verifies the HTML shell, an immutable JS bundle, the service worker, SPA fallback routing, and
- * the Worker CORS relay and its telemetry endpoint before or after promoting traffic.
+ * Verifies the HTML shell, an immutable JS bundle, the service worker, SPA fallback routing, missing
+ * files, and the Worker CORS relay and its telemetry endpoint before or after promoting traffic.
+ * With `--rollback`, a missing file answered with the page is only a warning: versions deployed
+ * before the Worker answered for missing files do so.
  */
 
 const rawBaseUrl = process.argv[2];
 if (!rawBaseUrl) {
-	console.error('Usage: node scripts/smoke.ts <base-url>');
+	console.error('Usage: node scripts/smoke.ts <base-url> [--rollback]');
 	process.exit(1);
 }
 
+const rollback = process.argv.includes('--rollback');
 const baseUrl = rawBaseUrl.replace(/\/+$/, '');
 const MAX_ATTEMPTS = 8;
 const RETRY_DELAY_MS = 3_000;
@@ -113,6 +116,21 @@ async function main(): Promise<void> {
 	const spaType = spaRes.headers.get('content-type') ?? '';
 	assert(spaType.includes('text/html'), `GET /login expected text/html, got "${spaType}"`);
 	console.log('PASS GET /login (200 text/html SPA fallback)');
+
+	// A missing file must be a 404 no browser keeps, never the page.
+	for (const path of ['/_app/immutable/smoke-missing.js', '/map-assets/smoke-missing.json']) {
+		const check = async () => {
+			const res = await fetchWithTimeout(`${baseUrl}${path}`);
+			const cache = res.headers.get('cache-control') ?? '';
+			assert(
+				res.status === 404 && cache.includes('no-store'),
+				`GET ${path} expected 404 no-store, got ${res.status} "${cache}"`
+			);
+			console.log(`PASS GET ${path} (404 no-store)`);
+		};
+		if (rollback) await check().catch((error: Error) => console.log(`WARN ${error.message}`));
+		else await retry(`GET ${path}`, check);
+	}
 
 	// 5. Worker CORS relay route (must run Worker code, never fall back to SPA HTML).
 	const relayRes = await fetchWithTimeout(`${baseUrl}/relay/example.com/`);

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Errors</title>
+<script>
+	console.error('logged', new TypeError('a logged error'));
+	Promise.reject(new RangeError('nobody caught this'));
+	setTimeout(() => {
+		throw new SyntaxError('thrown at load');
+	});
+</script>
+</head>
+<body>
+	<h1>Errors</h1>
+</body>
+</html>

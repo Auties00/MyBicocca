@@ -13,6 +13,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { pinched } from '#lib/ui/viewport.ts';
 	import { busyLevel } from '../busy.ts';
 	import {
 		clockTime,
@@ -39,6 +40,8 @@
 		heads?: Snippet;
 		onselect: (date: IsoDate) => void;
 		onopen?: (event: CalendarEvent, chip: HTMLElement) => void;
+		/** Wide: a busy day's "+N", which lists the day's events; without it, it selects the day. */
+		onmore?: (day: IsoDate, opener: HTMLElement) => void;
 		/** Pages to the next (+1) or previous (-1) month on horizontal touch swipe. */
 		onstep?: (delta: 1 | -1) => void;
 	}
@@ -54,6 +57,7 @@
 		heads,
 		onselect,
 		onopen,
+		onmore,
 		onstep
 	}: Props = $props();
 
@@ -189,7 +193,7 @@
 		let start: { x: number; y: number; t: number; id: number } | null = null;
 		let horizontal = false;
 		const down = (event: PointerEvent) => {
-			if (!onstep || event.pointerType === 'mouse' || !event.isPrimary) return;
+			if (!onstep || event.pointerType === 'mouse' || !event.isPrimary || pinched()) return;
 			start = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
 			horizontal = false;
 		};
@@ -341,10 +345,13 @@
 															type="button"
 															class="more"
 															tabindex={-1}
-															aria-label={m.calendar_more_events_label({
+															data-pile={list[0]?.id}
+															aria-haspopup={onmore ? 'dialog' : undefined}
+															aria-label={m.calendar_more_events_short({
 																count: list.length - fits
 															})}
-															onclick={() => onselect(day)}
+															onclick={(click) =>
+																onmore ? onmore(day, click.currentTarget) : onselect(day)}
 														>
 															{m.calendar_more_events({ count: list.length - fits })}
 														</button>
@@ -396,7 +403,7 @@
 	.stage {
 		position: relative;
 		min-block-size: 0;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	/* While two months pass each other, the stage shows only what is inside it. */
@@ -425,15 +432,17 @@
 	.weekdays span {
 		color: var(--text-muted);
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: var(--track-overline);
 		text-align: center;
 		text-transform: uppercase;
 	}
 
+	/* A finger held on an event would select its text on an iPhone, and held beside one, the nearest text. */
 	.grid {
 		display: grid;
 		gap: 4px;
+		user-select: none;
 	}
 
 	.cell {
@@ -455,8 +464,9 @@
 		background: color-mix(in oklch, var(--heat) 50%, var(--track));
 	}
 
+	/* A little over three quarters: the white day number keeps 4.5:1 in every palette. */
 	.l3 {
-		background: color-mix(in oklch, var(--heat) 75%, var(--track));
+		background: color-mix(in oklch, var(--heat) 80%, var(--track));
 		color: var(--on-accent);
 	}
 
@@ -467,6 +477,15 @@
 
 	.compact .cell {
 		aspect-ratio: 1 / 1.05;
+		/* The least height is the number's; it must not widen the square through the ratio. */
+		max-inline-size: 100%;
+		min-block-size: 0.8125rem;
+	}
+
+	/* Placed, as Safari 15.5 and 17.5 stretch no row to a height that comes from a ratio. */
+	.compact .day {
+		position: absolute;
+		inset: 0;
 	}
 
 	.day {
@@ -479,7 +498,7 @@
 		font: 500 0.8125rem / 1 var(--font-ui);
 		font-variant-numeric: tabular-nums;
 		cursor: pointer;
-		touch-action: pan-y;
+		touch-action: var(--touch-swipe);
 	}
 
 	.today .day {
@@ -540,7 +559,6 @@
 
 	.wide .weekdays span {
 		padding-block-end: 2px;
-		font-size: 0.6875rem;
 	}
 
 	.wide .grid {
@@ -600,13 +618,134 @@
 		box-shadow: none;
 	}
 
-	/* Days of the next and previous month recede: fainter ink and fainter events, still links. */
-	.wide .outside .day {
-		color: var(--text-subtle);
+	/*
+	 * Chrome before 111 and Safari before 16.2 mix no colours: the busyness is the accent laid over
+	 * the neutral fill, in a layer under the day's contents; the rings drop their fade.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.l1,
+		.l2,
+		.l3 {
+			isolation: isolate;
+			background: var(--track);
+		}
+
+		.l1::before,
+		.l2::before,
+		.l3::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--heat);
+			pointer-events: none;
+		}
+
+		.l1::before {
+			opacity: 0.25;
+		}
+
+		.l2::before {
+			opacity: 0.5;
+		}
+
+		.l3::before {
+			opacity: 0.8;
+		}
+
+		.today:not(.selected)::after {
+			box-shadow: inset 0 0 0 1.5px var(--accent-text);
+		}
+
+		.wide .cell {
+			box-shadow: inset 0 0 0 1px var(--hairline);
+		}
+
+		.wide .l1,
+		.wide .l2,
+		.wide .l3,
+		.wide .l4 {
+			isolation: isolate;
+			background: var(--surface);
+		}
+
+		.wide .l4::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--heat);
+			pointer-events: none;
+		}
+
+		.wide .l1::before {
+			opacity: 0.08;
+		}
+
+		.wide .l2::before {
+			opacity: 0.15;
+		}
+
+		.wide .l3::before {
+			opacity: 0.23;
+		}
+
+		.wide .l4::before {
+			opacity: 0.32;
+		}
+
+		.wide .outside {
+			background: transparent;
+			box-shadow: none;
+		}
+
+		.wide .outside::before {
+			content: none;
+		}
 	}
 
-	.wide .outside .chips {
+	/*
+	 * Days of the next and previous month recede: fainter ink and fainter events, still links. The
+	 * ink is the muted one, which still reads at 4.5:1; only the colour bars fade.
+	 */
+	.wide .outside .day,
+	.wide .outside .chip,
+	.wide .outside .chip .time,
+	.wide .outside .more {
+		color: var(--text-muted);
+	}
+
+	.wide .outside .chip .bar {
 		opacity: 0.5;
+	}
+
+	.wide .outside .chip.all-day {
+		background: color-mix(in oklch, var(--sw-container) 50%, transparent);
+	}
+
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the mix above would leave no fill
+	 * at all: the half-strength fill is the event's colour in a layer under the words instead.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.wide .outside .chip.all-day {
+			position: relative;
+			isolation: isolate;
+			background: transparent;
+		}
+
+		.wide .outside .chip.all-day::before {
+			content: '';
+			position: absolute;
+			inset: 0;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--sw-container);
+			opacity: 0.5;
+			pointer-events: none;
+		}
 	}
 
 	.wide .day {
@@ -656,6 +795,16 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
+	}
+
+	/*
+	 * The events take no part in the height of their row: it is what decides how many are shown, and
+	 * where the grid is as low as it can be, each line shown would make the row taller, and one line
+	 * fewer lower, while its height is being told (the browser reports that as an error).
+	 */
+	.chips,
+	.chip-skeleton {
+		block-size: 0;
 	}
 
 	.chips li {
@@ -732,10 +881,24 @@
 		font-weight: 600;
 	}
 
+	/* Darker than the muted ink, as the chips' times: they sit on the heat tint. */
 	.more,
 	.summary-dots {
-		color: var(--text-muted);
+		color: color-mix(in oklch, var(--text-muted) 65%, var(--text));
 		font-weight: 600;
+	}
+
+	/*
+	 * Without color-mix() the darker ink is invalid once its variables are in, and the text would
+	 * take its parent's colour, the white of a busy day included: the full ink instead, which keeps
+	 * its contrast on the tint.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.chip .time,
+		.more,
+		.summary-dots {
+			color: var(--text);
+		}
 	}
 
 	.summary-dots {
@@ -775,5 +938,24 @@
 
 	.chip-skeleton {
 		padding: 4px;
+	}
+
+	/* A month's rows share the page's height: their words grow as far as the rows hold them. */
+	:global(html[data-large-text]) .wide .day {
+		font-size: min(0.9375rem, 20px);
+	}
+
+	:global(html[data-large-text]) .wide .today .day {
+		font-size: min(1.0625rem, 20px);
+	}
+
+	:global(html[data-large-text]) .chip,
+	:global(html[data-large-text]) .more,
+	:global(html[data-large-text]) .summary-dots {
+		font-size: min(0.75rem, 16px);
+	}
+
+	:global(html[data-large-text]) .wide .weekdays span {
+		font-size: min(0.6875rem, 18px);
 	}
 </style>

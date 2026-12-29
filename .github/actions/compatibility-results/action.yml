@@ -1,0 +1,44 @@
+name: Compatibility results
+description: >-
+  Summarises a compatibility target in the job summary and keeps its results as the `report-<id>`
+  artifact the report job reads. Call it with `if: always()`.
+inputs:
+  id:
+    description: The target's id (matrix.id).
+    required: true
+runs:
+  using: composite
+  steps:
+    # Each step repeats always(): a failed target must still be summarised and kept.
+    - name: Summarise the target
+      if: always()
+      uses: ctrf-io/github-test-reporter@fdea40942e2afa76f3e6c21a5c411f934c2a0404 # v1.6.0
+      with:
+        report-path: web/compatibility/results/**/ctrf.json
+        title: ${{ inputs.id }}
+        summary-report: true
+        failed-report: true
+        skipped-report: true
+        annotate: false
+        pull-request: false
+        exit-on-no-files: false
+    # Only the failed scenarios' films, and never a browser's profile (src/report/trim.ts).
+    - name: Keep what the report needs
+      if: always()
+      continue-on-error: true
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/cli/trim.ts results
+    - name: Save the results
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: report-${{ inputs.id }}
+        # Should the step above not have run: no profile, and no recording left half made.
+        path: |
+          web/compatibility/results/
+          !web/compatibility/results/**/profiles-*/**
+          !web/compatibility/results/**/*.raw.*
+        retention-days: 14
+        if-no-files-found: ignore
+        overwrite: true

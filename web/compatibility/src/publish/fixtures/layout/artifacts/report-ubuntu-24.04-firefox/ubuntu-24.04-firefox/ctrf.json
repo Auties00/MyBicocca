@@ -1,0 +1,56 @@
+{
+	"reportFormat": "CTRF",
+	"specVersion": "0.3.0",
+	"results": {
+		"tool": {
+			"name": "node:test"
+		},
+		"summary": {
+			"tests": 2,
+			"passed": 1,
+			"failed": 1,
+			"skipped": 0,
+			"pending": 0,
+			"other": 0,
+			"start": 1797724800000,
+			"stop": 1797725400000
+		},
+		"tests": [
+			{
+				"name": "the browser starts",
+				"status": "passed",
+				"duration": 1000,
+				"extra": {
+					"notes": []
+				}
+			},
+			{
+				"name": "pages at every width",
+				"status": "failed",
+				"duration": 1000,
+				"extra": {
+					"notes": [],
+					"filmAt": 64000,
+					"kind": "product"
+				},
+				"message": "grades at 390x844: a word is split"
+			}
+		],
+		"environment": {
+			"extra": {
+				"target": "ubuntu-24.04-firefox",
+				"platform": "desktop",
+				"device": "ubuntu-24.04",
+				"browser": "firefox",
+				"browserVersion": "146.0",
+				"system": "Ubuntu 24.04",
+				"screen": "1280x800",
+				"started": 1797724800000,
+				"ended": 1797725400000,
+				"died": [],
+				"unprevented": [],
+				"film": "film.mp4"
+			}
+		}
+	}
+}

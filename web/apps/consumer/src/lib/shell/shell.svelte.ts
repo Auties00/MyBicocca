@@ -17,6 +17,13 @@ class ShellState {
 	/** Expanded size class only: the sidebar folded to the rail (Ctrl/⌘+B), remembered. */
 	sidebarCollapsed = $state(readCollapsed());
 
+	/** What stands over the page and is no part of it. */
+	closeLayers() {
+		this.paletteOpen = false;
+		this.shortcutsOpen = false;
+		this.accountOpen = false;
+	}
+
 	toggleSidebar() {
 		this.sidebarCollapsed = !this.sidebarCollapsed;
 		try {

@@ -28,11 +28,11 @@
 
 <section class={['panel', { hero }]} {id} aria-labelledby="{id}-title">
 	<div class="heading">
-		<div>
+		<div class="line">
 			<h2 class={{ eyebrow }} id="{id}-title">{title}</h2>
-			{#if description}<p>{description}</p>{/if}
+			{#if actions}<div class="actions">{@render actions()}</div>{/if}
 		</div>
-		{#if actions}<div class="actions">{@render actions()}</div>{/if}
+		{#if description}<p>{description}</p>{/if}
 	</div>
 	{@render children()}
 </section>
@@ -56,22 +56,24 @@
 	}
 
 	.heading {
-		display: flex;
-		align-items: start;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-
-	.heading > div:first-child {
 		display: grid;
 		gap: var(--sp-1);
 		min-inline-size: 0;
 	}
 
+	.line {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-3);
+	}
+
+	/* On the heading's middle; taller than it, they reach into the space around it and make no line higher. */
 	.actions {
 		display: flex;
 		flex: none;
 		gap: var(--sp-1);
+		margin-block: calc(var(--control-h) / -2);
 	}
 
 	h2,
@@ -80,6 +82,7 @@
 	}
 
 	h2 {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 	}
 

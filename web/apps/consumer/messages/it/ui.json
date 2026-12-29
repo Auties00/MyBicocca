@@ -1,5 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
+	"ui_unsupported_browser": "Questo browser è troppo vecchio per MyBicocca. Aggiornalo (su iPhone e iPad: aggiorna iOS) o apri MyBicocca con un browser recente.",
 	"ui_close": "Chiudi",
 	"ui_cancel": "Annulla",
 	"ui_back": "Indietro",
@@ -23,5 +24,9 @@
 	"ui_keys_step": "Elemento successivo o precedente",
 	"ui_keys_close": "Chiudi l’elemento aperto",
 	"ui_previous": "Precedente",
-	"ui_next": "Successivo"
+	"ui_next": "Successivo",
+	"ui_save_ready": "Il file è pronto. Per tenerlo sul dispositivo, scegli «Salva su File».",
+	"ui_save_or_share": "Salva o condividi",
+	"ui_turn_phone_title": "Gira il telefono",
+	"ui_turn_phone_text": "MyBicocca si usa in verticale."
 }

@@ -73,7 +73,8 @@
 				{formatNumber(card.ordinal)}
 			</span>
 			<span class="titles">
-				<span class="title"
+				<!-- A section the teacher named is in their language; the fallback is the UI's. -->
+				<span class="title" lang={card.title === null ? undefined : ''}
 					>{card.title ?? m.course_section_fallback({ number: card.ordinal })}</span
 				>
 				<span class="subtitle">{subtitle}</span>
@@ -111,8 +112,6 @@
 		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
-		/* The root already keeps clear of the top bar; this clears the sticky tabs. */
-		scroll-margin-block-start: calc(var(--control-h-lg) + 8px);
 	}
 
 	:global(li:first-child) > .section {
@@ -127,7 +126,7 @@
 
 	.deferred {
 		content-visibility: auto;
-		contain-intrinsic-size: auto 76px;
+		contain-intrinsic-block-size: auto 76px;
 	}
 
 	.heading {
@@ -263,6 +262,23 @@
 
 		.open .contents {
 			animation: none;
+		}
+	}
+
+	/* The number's line is no taller than its square. */
+	:global(html[data-large-text]) .badge {
+		font-size: min(0.875rem, 24px);
+		line-height: 1;
+	}
+
+	/* On a zoomed page the name goes under the section's number. */
+	@media (width < 280px) {
+		.titles {
+			grid-area: 2 / 1 / 3 / -1;
+		}
+
+		.toggle :global(.chevron) {
+			grid-column: 3;
 		}
 	}
 </style>

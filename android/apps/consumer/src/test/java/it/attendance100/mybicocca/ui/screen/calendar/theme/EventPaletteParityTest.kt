@@ -15,7 +15,7 @@ import org.junit.Test
 class EventPaletteParityTest {
 
     @Serializable
-    private data class Swatch(val accent: String, val container: String, val onContainer: String)
+    private data class Swatch(val accent: String, val container: String, val onContainer: String, val containerHover: String)
 
     @Serializable
     private data class Themes(val light: Swatch, val dark: Swatch)
@@ -38,9 +38,9 @@ class EventPaletteParityTest {
 
     private val colors = Fixtures.decode<Colors>("calendar/colors.json")
 
-    private fun Swatch.argb() = listOf(accent, container, onContainer).map { it.removePrefix("#").toLong(16).toInt() }
+    private fun Swatch.argb() = listOf(accent, container, onContainer, containerHover).map { it.removePrefix("#").toLong(16).toInt() }
 
-    private fun EventColorVariant.argb() = listOf(accent, container, onContainer).map { it.toArgb() }
+    private fun EventColorVariant.argb() = listOf(accent, container, onContainer, containerHover).map { it.toArgb() }
 
     private fun EventPalette.fixed() = mapOf(
         "inProgress" to inProgress,

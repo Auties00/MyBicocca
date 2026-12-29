@@ -196,5 +196,9 @@
 	"mensa_temporary_password_body": "You signed in with the temporary password from the email. Replace it with your own now.",
 	"mensa_temporary_password_change": "Change password",
 	"mensa_temporary_password_keep": "Not now",
-	"mensa_temporary_password_failed": "Couldn't change the password. Try again."
+	"mensa_temporary_password_failed": "Couldn't change the password. Try again.",
+	"mensa_link_ended": "Your canteen link has ended. Sign in again to update your orders and place new ones.",
+	"mensa_order_unclear_title": "Your order may already have been sent",
+	"mensa_order_unclear_body": "The canteen didn’t answer. Before you send it again, check whether it’s among your orders.",
+	"mensa_order_send_anyway": "Send anyway"
 }

@@ -165,19 +165,21 @@
 		gap: 4px;
 		block-size: 100dvh;
 		padding: 12px var(--navigation-pane-padding) max(12px, var(--safe-bottom));
+		/* Clear of an iPhone's camera housing when it lies on that side. */
+		padding-inline-start: calc(var(--navigation-pane-padding) + var(--safe-left));
 		overflow-y: auto;
 		scrollbar-width: none;
 		box-shadow: inset -1px 0 0 var(--navigation-pane-divider);
 	}
 
 	.sidebar {
-		inline-size: var(--sidebar-w);
+		inline-size: calc(var(--sidebar-w) + var(--safe-left));
 	}
 
 	.rail {
 		--item-h: 60px;
 		--gap: 4px;
-		inline-size: var(--rail-w);
+		inline-size: calc(var(--rail-w) + var(--safe-left));
 		align-items: stretch;
 	}
 
@@ -207,6 +209,11 @@
 		border-radius: var(--r-sm);
 		color: inherit;
 		text-decoration: none;
+	}
+
+	/* Large text: the name leaves the button beside it, which grows too, its room. */
+	.sidebar .home :global(.wordmark) {
+		font-size: min(1.0625rem, 35px - 0.25rem);
 	}
 
 	/* Arriving from the sign-in pages, their wordmark flies into this one (authTransitions.ts). */
@@ -444,6 +451,7 @@
 	}
 
 	.account-name {
+		min-inline-size: 0;
 		font: var(--type-ui-strong);
 	}
 
@@ -453,6 +461,33 @@
 		font: var(--type-meta);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* Darker than the muted ink on the row's hover and pressed fills, where it loses contrast. */
+	@media (hover: hover) {
+		.account:hover .account-career {
+			color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
+		}
+	}
+
+	.account[aria-expanded='true'] .account-career {
+		color: color-mix(in oklch, var(--text-muted) 75%, var(--text));
+	}
+
+	/*
+	 * Without color-mix() (Chrome before 111, Safari before 16.2) the mix is invalid once its
+	 * variables are in, and the line would take whatever colour the row inherits: the full ink.
+	 */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		@media (hover: hover) {
+			.account:hover .account-career {
+				color: var(--text);
+			}
+		}
+
+		.account[aria-expanded='true'] .account-career {
+			color: var(--text);
+		}
 	}
 
 	.account :global(.account-caret) {
@@ -479,5 +514,10 @@
 		.side {
 			display: none;
 		}
+	}
+
+	/* The rail keeps its width, and its labels their size, as iOS's own bars do. */
+	:global(html[data-large-text]) .rail .label {
+		font-size: min(0.75rem, 12px);
 	}
 </style>

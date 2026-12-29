@@ -238,4 +238,24 @@
 			transition: none;
 		}
 	}
+
+	/* On a zoomed page the month has a line of its own over its two arrows. */
+	@media (width < 280px) {
+		.switcher {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.title {
+			flex: 1 1 100%;
+			min-inline-size: 0;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: a day has 12 px, and two digits of the usual size ran into the next day's. */
+	@media (width < 160px) {
+		.day {
+			font-size: min(0.5625rem, 7vw);
+		}
+	}
 </style>

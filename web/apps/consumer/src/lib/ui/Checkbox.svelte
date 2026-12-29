@@ -32,7 +32,7 @@
 	<span class="checkbox">
 		<input
 			{...rest}
-			class="input"
+			class="input over-label"
 			type="checkbox"
 			aria-describedby={describedby}
 			bind:checked
@@ -58,6 +58,8 @@
 
 <style>
 	.labelled {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: flex-start;
 		gap: 12px;
@@ -89,15 +91,24 @@
 	}
 
 	.input {
-		position: absolute;
-		inset: -11px;
-		margin: 0;
-		opacity: 0;
+		--out: 11px;
+		inset: calc(-1 * var(--out));
+		inline-size: calc(100% + 2 * var(--out));
+		block-size: calc(100% + 2 * var(--out));
 		cursor: pointer;
-		z-index: 1;
+	}
+
+	/* In a label (its own, or a row) it covers all of that. */
+	:global(label) .checkbox {
+		position: static;
+	}
+
+	:global(label) .input {
+		--out: 0px;
 	}
 
 	.input:disabled {
+		pointer-events: auto;
 		cursor: not-allowed;
 	}
 
@@ -114,8 +125,8 @@
 	}
 
 	.box :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
+		inline-size: min(14px * var(--icon-scale), 17px);
+		block-size: min(14px * var(--icon-scale), 17px);
 		opacity: 0;
 		transform: scale(0.5);
 		transition:

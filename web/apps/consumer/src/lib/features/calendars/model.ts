@@ -1,3 +1,4 @@
+import { v4 as randomUUID } from 'uuid';
 import type { SystemSource } from '#lib/features/calendar/model.ts';
 import type { ColorKey } from './colors.ts';
 import type { SharedCalendar } from './link.ts';
@@ -83,7 +84,7 @@ export const systemEventIds = {
 export const ROME_ZONE = 'Europe/Rome';
 
 export function newId(): string {
-	return crypto.randomUUID();
+	return randomUUID();
 }
 
 /**

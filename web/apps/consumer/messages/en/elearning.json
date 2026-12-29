@@ -12,7 +12,6 @@
 	"elearning_editions_label": "Editions of {name}",
 	"elearning_add_favorite": "Add to favourites",
 	"elearning_remove_favorite": "Remove from favourites",
-	"elearning_progress": "{percent} complete",
 	"elearning_deadline_assign": "Assignment",
 	"elearning_deadline_quiz": "Quiz",
 	"elearning_deadlines_label": "Deadlines of {name}",

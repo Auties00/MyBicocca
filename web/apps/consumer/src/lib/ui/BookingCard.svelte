@@ -80,19 +80,23 @@
 </Card>
 
 <style>
+	/* The status goes under the text where beside it the longest word of the title would not fit. */
 	.main {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px;
 		min-block-size: 84px;
 		padding: 16px;
 	}
 
+	/* A column, not a grid: a word wider than the card still breaks in it. */
 	.text {
-		display: grid;
+		display: flex;
 		flex: 1;
+		flex-direction: column;
 		gap: 2px;
-		min-inline-size: 0;
+		max-inline-size: 100%;
 	}
 
 	.title {
@@ -110,7 +114,10 @@
 		color: var(--text-muted);
 	}
 
+	/* Its one line, cut short when long, asks for no room of its own. */
 	.subtitle {
+		inline-size: 0;
+		min-inline-size: 100%;
 		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -152,5 +159,58 @@
 
 	.pending {
 		font-weight: 600;
+	}
+
+	/*
+	 * Nothing is cut short, and the status goes under a text with less than 7rem beside it. Long words
+	 * may break with a hyphen here (base.css): then they ask for less room.
+	 */
+	:global(html[data-large-text]) .text {
+		flex-basis: 7rem;
+	}
+
+	:global(html[data-large-text]) .title {
+		display: block;
+	}
+
+	:global(html[data-large-text]) .when {
+		flex: 0 1 auto;
+	}
+
+	:global(html[data-large-text]) .subtitle {
+		inline-size: auto;
+	}
+
+	:global(html[data-large-text]) .subtitle,
+	:global(html[data-large-text]) .place span,
+	:global(html[data-large-text]) .when {
+		white-space: normal;
+	}
+
+	/* Nor on a phone less than 390 px wide: the room of an exam lost its letters beside the time. */
+	@media (width < 390px) {
+		.text {
+			flex-basis: 7rem;
+		}
+
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+
+		.when {
+			flex: 0 1 auto;
+		}
+
+		.subtitle {
+			inline-size: auto;
+		}
+
+		.subtitle,
+		.place span,
+		.when {
+			white-space: normal;
+		}
 	}
 </style>

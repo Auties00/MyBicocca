@@ -18,9 +18,9 @@ export function objectUrl(
 	};
 }
 
-/** Saves `bytes` to the device's downloads as `name`. */
-export function saveFile(bytes: Uint8Array, name: string, mime: string): void {
-	download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }), name);
+/** Saves `bytes` to the device's downloads as `name`; `save` is `askDownload`'s where they had to load. */
+export function saveFile(bytes: Uint8Array, name: string, mime: string, save = download): void {
+	save(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime }), name);
 }
 
 /** Opens `bytes` in a new tab, where the browser shows a PDF, an image or a video itself. */

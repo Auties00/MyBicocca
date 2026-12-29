@@ -59,6 +59,9 @@ const DEFAULT_IDLE_TIMEOUT_MS = 75_000;
 const DEFAULT_STANDBY_TTL_MS = 90_000;
 const READY_FALLBACK_MS = 3_000;
 const MAX_STANDBY_MUTATIONS = 64;
+/** The longest a repeated launch takes, and a page of it stays: past that it waits for the student. */
+const REPEAT_LIMIT_MS = 15_000;
+const REPEAT_PAGE_MS = 3_000;
 
 /**
  * Injected into the page's main world so SPID/CIE/IDEM popups (`window.open` and
@@ -535,7 +538,8 @@ interface TrackedStylesheet {
 export class MoodleRemoteSession {
 	readonly #cdp: CdpMux;
 	readonly #onClosed: () => void;
-	readonly #passport: string;
+	/** One per launch: an answer to an earlier one is no answer. */
+	#passport: string;
 	readonly #sessionTtlMs: number;
 	readonly #idleTimeoutMs: number;
 	readonly #standbyTtlMs: number;
@@ -553,6 +557,11 @@ export class MoodleRemoteSession {
 	#docSeq = 1;
 	#readySent = false;
 	#closed = false;
+	/** The launch is being repeated, out of the student's sight. */
+	#repeating = false;
+	#repeatTimer: ReturnType<typeof setTimeout> | undefined;
+	#repeatPageTimer: ReturnType<typeof setTimeout> | undefined;
+	readonly #answers = new Set<string>();
 	#lastActivity = Date.now();
 	#ttlTimer: ReturnType<typeof setTimeout> | undefined;
 	#idleInterval: ReturnType<typeof setInterval> | undefined;
@@ -808,6 +817,8 @@ export class MoodleRemoteSession {
 		clearInterval(this.#idleInterval);
 		clearTimeout(this.#standbyTimer);
 		clearTimeout(this.#readyFallbackTimer);
+		clearTimeout(this.#repeatTimer);
+		clearTimeout(this.#repeatPageTimer);
 		this.#unsubCdpClose?.();
 		this.#clearStandbyBuffers();
 
@@ -1101,7 +1112,7 @@ export class MoodleRemoteSession {
 	}
 
 	#sendAssetBytes(urls: string[], mime: string, bytes: Uint8Array): void {
-		if (this.#closed) return;
+		if (this.#closed || this.#repeating) return;
 		if (this.#client && this.#client.readyState !== 1) return;
 		if (bytes.byteLength === 0 || bytes.byteLength > MAX_SINGLE_ASSET_BYTES) return;
 		if (this.#totalAssetBytes + bytes.byteLength > MAX_SESSION_ASSET_BYTES) return;
@@ -1331,6 +1342,7 @@ export class MoodleRemoteSession {
 	}
 
 	async #handleTopFrameNavigated(url: string): Promise<void> {
+		clearTimeout(this.#repeatPageTimer);
 		if (url.startsWith(CALLBACK_PREFIX)) {
 			await this.#completeFromCallbackUrl(url);
 			return;
@@ -1396,6 +1408,12 @@ export class MoodleRemoteSession {
 			}
 
 			const href = info.href ?? '';
+			// One of a sign-in's pages goes on by itself: one that stays is a form to fill in.
+			if (this.#repeating && !this.#closed) {
+				clearTimeout(this.#repeatPageTimer);
+				this.#repeatPageTimer = setTimeout(() => void this.#failRepeat(), REPEAT_PAGE_MS);
+				return;
+			}
 			if (href && !href.startsWith(LAUNCH_URL_PREFIX) && !this.#readySent) {
 				await this.#evalInMirror('globalThis.__mbBridge?.forceSnapshot()');
 			}
@@ -1405,7 +1423,9 @@ export class MoodleRemoteSession {
 	}
 
 	async #completeFromCallbackUrl(url: string): Promise<void> {
-		if (this.#closed) return;
+		// Heard of in more ways than one, each is taken once.
+		if (this.#closed || this.#answers.has(url)) return;
+		this.#answers.add(url);
 		this.#sendJson({ type: 'status', phase: 'completing' });
 		const encoded = url.slice(CALLBACK_PREFIX.length);
 		const verified = verifyAndParseLaunchToken(encoded, MOODLE_SITE_URL, this.#passport);
@@ -1414,11 +1434,40 @@ export class MoodleRemoteSession {
 			await this.dispose();
 			return;
 		}
-		this.#sendJson({
-			type: 'auth_success',
-			wsToken: verified.wsToken,
-			privateToken: verified.privateToken
-		});
+		const { wsToken, privateToken } = verified;
+		if (privateToken === null) return this.#repeatLaunch();
+		this.#sendJson({ type: 'auth_success', wsToken, privateToken });
+		await this.dispose();
+	}
+
+	/**
+	 * Moodle gives the private token only right after a sign-in to itself. So its session is dropped, and
+	 * only its own, and the launch made again: the university's, still open, signs in to it anew without
+	 * the student. Once; a page that waits for them ends it, and nobody is asked twice.
+	 */
+	async #repeatLaunch(): Promise<void> {
+		if (this.#repeating) return this.#failRepeat();
+		this.#repeating = true;
+		this.#repeatTimer = setTimeout(() => void this.#failRepeat(), REPEAT_LIMIT_MS);
+		try {
+			const { cookies = [] } = await this.#tab<{
+				cookies?: Array<{ name: string; domain: string; path: string }>;
+			}>('Network.getCookies', { urls: [MOODLE_SITE_URL] });
+			const host = new URL(MOODLE_SITE_URL).hostname;
+			for (const { name, domain, path } of cookies) {
+				if (domain.replace(/^\./, '') !== host) continue;
+				await this.#tab('Network.deleteCookies', { name, domain, path });
+			}
+			this.#passport = randomHex(16);
+			await this.#navigateLaunch();
+		} catch {
+			await this.#failRepeat();
+		}
+	}
+
+	async #failRepeat(): Promise<void> {
+		if (this.#closed) return;
+		this.#sendError('no_private_token', 'Moodle gave no private token.');
 		await this.dispose();
 	}
 
@@ -1453,7 +1502,7 @@ export class MoodleRemoteSession {
 		this.#lastActivity = Date.now();
 		const msg = parseClientMessage(raw);
 		if (!msg) return;
-		if (msg.type === 'ping') return;
+		if (msg.type === 'ping' || this.#repeating) return;
 
 		this.#enqueueAction(() => this.#executeClientAction(msg));
 	}
@@ -1742,6 +1791,8 @@ export class MoodleRemoteSession {
 	#chunkSeq = 0;
 
 	#sendJson(payload: ServerBrowserMessage): void {
+		// Nothing of a launch being repeated is shown, only how it ends.
+		if (this.#repeating && payload.type !== 'auth_success' && payload.type !== 'error') return;
 		if (!this.#client) {
 			this.#bufferStandbyMessage(payload);
 			return;

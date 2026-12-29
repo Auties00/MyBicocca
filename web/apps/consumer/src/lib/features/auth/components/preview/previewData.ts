@@ -494,7 +494,6 @@ function makeCourse(
 	id: number,
 	idNumber: string,
 	fullName: string,
-	progress: number | null,
 	moodleFavourite: boolean,
 	order: number
 ): EnrolledCourse {
@@ -505,7 +504,6 @@ function makeCourse(
 		displayName: fullName,
 		idNumber,
 		code: parseCourseCode(idNumber),
-		progress,
 		moodleFavourite,
 		hidden: false,
 		order,
@@ -517,32 +515,32 @@ export const PREVIEW_COURSE_GROUPS: readonly CourseGroup[] = [
 	{
 		key: 'code:E3101Q112',
 		editions: [
-			makeCourse(4012, '2526-2-E3101Q112-T1', 'Basi di Dati', 78, true, 0),
-			makeCourse(3012, '2425-2-E3101Q112-T1', 'Basi di Dati', 100, false, 1)
+			makeCourse(4012, '2526-2-E3101Q112-T1', 'Basi di Dati', true, 0),
+			makeCourse(3012, '2425-2-E3101Q112-T1', 'Basi di Dati', false, 1)
 		]
 	},
 	{
 		key: 'code:E3101Q114',
-		editions: [makeCourse(4014, '2526-2-E3101Q114-T1', 'Sistemi Operativi', 64, true, 2)]
+		editions: [makeCourse(4014, '2526-2-E3101Q114-T1', 'Sistemi Operativi', true, 2)]
 	},
 	{
 		key: 'code:E3101Q109',
 		editions: [
-			makeCourse(4009, '2526-2-E3101Q109', 'Algoritmi e Strutture Dati', 92, true, 3),
-			makeCourse(3009, '2425-2-E3101Q109', 'Algoritmi e Strutture Dati', 100, false, 4)
+			makeCourse(4009, '2526-2-E3101Q109', 'Algoritmi e Strutture Dati', true, 3),
+			makeCourse(3009, '2425-2-E3101Q109', 'Algoritmi e Strutture Dati', false, 4)
 		]
 	},
 	{
 		key: 'code:E3101Q118',
-		editions: [makeCourse(4018, '2526-2-E3101Q118', 'Reti di Calcolatori', 55, false, 5)]
+		editions: [makeCourse(4018, '2526-2-E3101Q118', 'Reti di Calcolatori', false, 5)]
 	},
 	{
 		key: 'code:E3101Q121',
-		editions: [makeCourse(4021, '2526-3-E3101Q121', 'Ingegneria del Software', 42, false, 6)]
+		editions: [makeCourse(4021, '2526-3-E3101Q121', 'Ingegneria del Software', false, 6)]
 	},
 	{
 		key: 'code:E3101Q125',
-		editions: [makeCourse(4025, '2526-3-E3101Q125', 'Intelligenza Artificiale', 30, false, 7)]
+		editions: [makeCourse(4025, '2526-3-E3101Q125', 'Intelligenza Artificiale', false, 7)]
 	}
 ];
 

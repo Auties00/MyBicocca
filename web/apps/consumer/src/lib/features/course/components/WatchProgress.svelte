@@ -47,4 +47,16 @@
 	.current::after {
 		background: var(--course-bar, var(--accent));
 	}
+
+	/* Chrome before 111 and Safari before 16.2 mix no colours: the hue laid over the track instead. */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.progress::after {
+			background: var(--course-bar, var(--accent));
+			opacity: 0.55;
+		}
+
+		.current::after {
+			opacity: 1;
+		}
+	}
 </style>

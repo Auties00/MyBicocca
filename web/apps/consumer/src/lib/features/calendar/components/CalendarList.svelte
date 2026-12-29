@@ -398,11 +398,14 @@
 		padding-inline: calc(var(--depth) * 14px + 6px) 0;
 	}
 
+	/* A closed career with nothing shown recedes: its name in the muted ink, which still reads. */
 	.group.dim .text {
-		opacity: 0.62;
+		color: var(--text-muted);
 	}
 
 	.toggle {
+		position: relative;
+		isolation: isolate;
 		display: flex;
 		align-items: center;
 		gap: 10px;
@@ -450,6 +453,20 @@
 		font: var(--type-meta);
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+
+	/* Enlarged, a name or its description takes the lines it needs: the row's buttons leave it too
+	   little room for one. */
+	:global(html[data-large-text]) .name,
+	:global(html[data-large-text]) .description,
+	:global(html[data-large-text]) .group :global(.career .name) {
+		overflow: visible;
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+
+	:global(html[data-large-text]) .side .title-line {
+		flex-wrap: wrap;
 	}
 
 	.tag {
@@ -547,7 +564,13 @@
 		.sheet .more:has(:global([aria-expanded='true'])) :global(.btn) {
 			--fg: var(--text);
 		}
+	}
 
+	/*
+	 * Only a mouse finds the side column's menus under the pointer: a touch screen (even one that
+	 * also says it hovers, as Firefox on Android tablets does) shows them, and so does focus.
+	 */
+	@media (hover: hover) and (pointer: fine) {
 		.side .row .more {
 			opacity: 0;
 		}
@@ -563,7 +586,7 @@
 		}
 	}
 
-	@media (hover: none) {
+	@media (hover: none), (pointer: coarse), (pointer: none) {
 		.count {
 			display: none;
 		}
@@ -622,5 +645,66 @@
 	.hint:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: 1px;
+	}
+
+	/*
+	 * A page zoomed to 300%: a row's menu was off the right edge, out of reach. The box and the menu share
+	 * the first line, the name has the next to itself, and a level steps in by less.
+	 */
+	@media (width < 200px) {
+		.list,
+		.groups,
+		.tree,
+		.row {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.group {
+			grid-template-columns: auto minmax(0, 1fr);
+		}
+
+		.row,
+		.group {
+			padding-inline: calc(var(--depth) * 8px) 0;
+		}
+
+		/* The name starts under the menu, which is higher than the box, and grows with the text. */
+		.toggle {
+			grid-column: 1;
+			grid-row: 1;
+			flex-wrap: wrap;
+			row-gap: max(10px, calc(var(--control-h-sm) - 28px));
+			padding-inline: 0;
+		}
+
+		.toggle .text {
+			flex: 1 1 100%;
+		}
+
+		.group-name {
+			grid-column: 1 / -1;
+			grid-row: 2;
+		}
+
+		.more,
+		.entry .more {
+			grid-column: -2;
+			grid-row: 1;
+			flex-wrap: wrap;
+			align-self: start;
+			justify-content: flex-end;
+			justify-self: end;
+		}
+
+		.name,
+		.description,
+		.group :global(.career .name) {
+			overflow-wrap: anywhere;
+			white-space: normal;
+		}
+
+		.tag {
+			flex: 0 1 auto;
+		}
 	}
 </style>

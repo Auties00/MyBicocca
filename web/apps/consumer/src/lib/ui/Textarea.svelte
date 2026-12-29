@@ -10,6 +10,8 @@
 		error?: string;
 		hideLabel?: boolean;
 		optional?: boolean;
+		/** Language of the label when it differs from the UI's (a booking portal's Italian field). */
+		labelLang?: string;
 		id?: string;
 		/** Minimum visible lines; the field grows with its content up to `maxRows`. */
 		rows?: number;
@@ -23,6 +25,7 @@
 		error,
 		hideLabel,
 		optional,
+		labelLang,
 		id,
 		rows = 3,
 		maxRows = 12,
@@ -31,7 +34,7 @@
 	}: Props = $props();
 </script>
 
-<Field {label} {description} {error} {hideLabel} {optional} {id}>
+<Field {label} {labelLang} {description} {error} {hideLabel} {optional} {id}>
 	{#snippet aside()}
 		{#if maxlength}
 			<span aria-hidden="true">{m.ui_char_count({ count: value.length, max: maxlength })}</span>
@@ -67,6 +70,17 @@
 		font: var(--type-body);
 		resize: vertical;
 		transition: box-shadow var(--dur-fast) var(--ease-out);
+	}
+
+	/*
+	 * Safari 26 lets the field grow but does not keep the line being written in sight as it does: with the
+	 * keyboard open that line went behind the keyboard, or behind a bar at the page's foot. On iPhones and
+	 * iPads the field keeps its first height and scrolls inside, as it does before Safari 26.2.
+	 */
+	@supports (-webkit-touch-callout: none) and (field-sizing: content) {
+		textarea {
+			field-sizing: fixed;
+		}
 	}
 
 	@media (pointer: fine) {

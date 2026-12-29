@@ -136,6 +136,17 @@
 		background: var(--on-accent);
 	}
 
+	/* Chrome before 111 and Safari before 16.2 mix no colours, and would keep the whole pill in month. */
+	@supports not (color: color-mix(in oklch, red, red)) {
+		.month .selected {
+			background: none;
+		}
+
+		.month .selected .weekday {
+			color: var(--text-muted);
+		}
+	}
+
 	@media (hover: hover) {
 		.head:not(.selected):hover {
 			background: var(--state-hover);
@@ -145,5 +156,18 @@
 	.head:focus-visible {
 		outline: 2px solid var(--focus);
 		outline-offset: -2px;
+	}
+
+	/* Room for the number's line and its dot. */
+	:global(html[data-large-text]) .weekday {
+		font-size: min(0.6875rem, 16px);
+	}
+
+	:global(html[data-large-text]) .number {
+		font-size: min(0.9375rem, 6.4vw);
+	}
+
+	:global(html[data-large-text]) .figures {
+		block-size: calc(var(--wk-figure, 1) * (0.9375rem * 1.2 + 8px));
 	}
 </style>

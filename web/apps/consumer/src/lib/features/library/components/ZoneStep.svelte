@@ -32,13 +32,12 @@
 		retrying={info.refreshing}
 	/>
 {:else if !zones}
+	<!-- The bars take their room before they are seen: enlarged text makes them taller than the row. -->
 	<ul class="zones" aria-busy="true">
 		{#each { length: 4 }, index (index)}
-			<li class="zone placeholder">
-				{#if gate.visible}
-					<Skeleton variant="block" width="40px" height="40px" radius="12px" />
-					<span class="text"><Skeleton width="70%" /><Skeleton width="45%" /></span>
-				{/if}
+			<li class={['zone', 'placeholder', { early: !gate.visible }]}>
+				<Skeleton variant="block" width="40px" height="40px" radius="12px" />
+				<span class="text"><Skeleton width="70%" /><Skeleton width="45%" /></span>
 			</li>
 		{/each}
 	</ul>
@@ -98,6 +97,10 @@
 		background: var(--surface);
 	}
 
+	.early > :global(*) {
+		visibility: hidden;
+	}
+
 	@media (hover: hover) {
 		a.zone:hover {
 			background: var(--surface-hover);
@@ -118,6 +121,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: var(--type-ui-strong);
 		font-size: 0.9375rem;
 	}
@@ -140,6 +144,34 @@
 	@media (prefers-reduced-motion: reduce) {
 		.zone {
 			transition: none;
+		}
+	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .detail {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.detail {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* On a zoomed page a zone's name goes under its colour. */
+	@media (width < 280px) {
+		.zone {
+			flex-wrap: wrap;
+			justify-content: space-between;
+		}
+
+		.text {
+			order: 1;
+			flex-basis: 100%;
 		}
 	}
 </style>
