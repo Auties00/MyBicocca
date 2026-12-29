@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
 import { expect, it } from 'vitest';
 import { rowParts } from '#lib/testing/rows.ts';
@@ -23,4 +24,11 @@ it('a row breaks between the facts of its title and description, not where they 
 
 it('leaves a text in a language of its own to whoever wrote it', () => {
 	expect(row({ titleLang: 'it', descriptionLang: 'it' })).not.toContain('class="piece');
+});
+
+it('stands as one box in its line, so that Safari cuts none of it by a limit of lines', () => {
+	const css = readFileSync(new URL('./Pieces.svelte', import.meta.url), 'utf8');
+	const rule = /\.pieces \{([\s\S]*?)\n\t\}/.exec(css)?.[1];
+	expect(rule).toContain('display: inline-block;');
+	expect(rule).toContain('inline-size: 100%;');
 });
