@@ -36,7 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
+import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
@@ -45,6 +45,7 @@ import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments,
 import { filmStart, filmStop, type Film } from './film.ts';
 import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
+import { fingerLost, MOST_LOST, touchLog } from './lostFinger.ts';
 import {
 	crop,
 	estimate,
@@ -219,6 +220,9 @@ export class Core {
 	 * starts again; a reboot gives none back.
 	 */
 	readonly firstTap: FirstTapArm;
+	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
+	lostFingers = 0;
+	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
 	/** The keyboard by the page's word, in Safari's in-app sheet alone (`pageHasKeys`): every lease's, as the page is. */
 	readonly sheetKeys?: SheetKeys;
 	readonly appium: Appium;
@@ -1107,6 +1111,7 @@ return true;`,
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
 				const armed = await armClick(this);
+				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
@@ -1137,6 +1142,11 @@ return true;`,
 					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
 						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
+						console.log(line);
+						this.acted.push(line);
+						continue;
+					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
+						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
 						console.log(line);
 						this.acted.push(line);
 						continue;
@@ -1638,6 +1648,25 @@ return true;`,
 
 	reopen(url: string) {
 		return this.guard('reopen', () => this.reopenNow(url));
+	}
+
+	/**
+	 * Whether the simulator lost the finger of the press made at `tapped` (`fingerLost`), and it may be made
+	 * again: not past the job's count, not where its log cannot be read, and not where the page has had the
+	 * lift or a click after all, asked last.
+	 */
+	private async fingerLost(armed: string | null, tapped: number): Promise<boolean> {
+		if (this.core.lostFingers >= MOST_LOST) return false;
+		const until = Date.now();
+		const log = await this.core.touchLog(tapped).catch((error: unknown) => {
+			console.log(`The simulator's touch log could not be read: ${messageOf(error)}`);
+			return '';
+		});
+		if (!fingerLost(log, tapped, until)) return false;
+		const seen = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
+		if (!seen || seen.doc !== armed || !seen.cancelled || seen.up || seen.click) return false;
+		this.core.lostFingers++;
+		return true;
 	}
 
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */

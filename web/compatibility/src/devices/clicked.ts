@@ -57,6 +57,9 @@ export class ClickedElsewhere extends Error {}
  */
 export class TapTaken extends Error {}
 
+/** A press the browser cancelled: the finger's down reached the page, no lift and no click. A device may know why (devices/ios/lostFinger.ts). */
+export class Cancelled extends Error {}
+
 const deviceGone = (error: unknown) => error instanceof DeviceDied || error instanceof Abandoned;
 
 /** Arms the page's count; the document's id, or null where the page cannot be asked (said by the wait). */
@@ -137,7 +140,7 @@ export async function clicked(
 		if (seen.click) return waitedOn() ? `its click came ${after()}, the page busy meanwhile` : undefined;
 		if (seen.prevented) return `the page kept the click from coming itself (finger up on ${seen.up ?? 'nothing'})`;
 		const where = `finger down on ${seen.down ?? 'nothing'}, up on ${seen.up ?? 'nothing'}`;
-		if (seen.cancelled) throw Error(`${describeControl(what)}: the browser cancelled the press (${where}): no click`);
+		if (seen.cancelled) throw new Cancelled(`${describeControl(what)}: the browser cancelled the press (${where}): no click`);
 		// The click's time runs from the finger's up as it is first seen, and only while the page is idle:
 		// a hold of its thread starts it again.
 		if (seen.up) upAt ??= Date.now();
