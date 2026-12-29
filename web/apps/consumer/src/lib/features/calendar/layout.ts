@@ -443,7 +443,8 @@ export interface Opening {
  * the half hour, or the start of what is under way if earlier, as long as now stays on screen. Otherwise half an hour
  * before the first event, moved up if needed so the screen doesn't end in empty hours the last
  * event (a point in time aside, such as a 23:59 deadline) doesn't reach. A top edge that still
- * cuts a card lands on a whole hour, in line with the grid.
+ * cuts a card lands on a whole hour, in line with the grid. In a window that shows less than an
+ * hour, now comes before both: it never opens after it.
  */
 export function openingMinute({ window, events: all, today: day, visible }: Opening): number {
 	const events = timed(all);
@@ -462,7 +463,8 @@ export function openingMinute({ window, events: all, today: day, visible }: Open
 			.filter((range) => range.start <= today.now && today.now < range.end)
 			.map((range) => range.start - 10);
 		const hourBefore = Math.floor((today.now - 60) / 30) * 30;
-		target = clamp(Math.max(Math.min(hourBefore, ...running), today.now + 30 - visible));
+		const latest = Math.min(today.now - 10, today.now + 30 - visible);
+		target = clamp(Math.max(Math.min(hourBefore, ...running), latest));
 	} else if (ranges.length === 0) {
 		return window.start;
 	} else {
@@ -474,8 +476,8 @@ export function openingMinute({ window, events: all, today: day, visible }: Open
 	const cuts = ranges.some((range) => range.start < target && range.end > target + 15);
 	if (!cuts || target % 60 === 0) return target;
 	const hour = Math.floor(target / 60) * 60;
-	const keepsNow = ahead && now !== null ? hour + visible >= now + 30 : true;
-	return clamp(keepsNow ? hour : hour + 60);
+	if (!ahead || now === null || hour + visible >= now + 30) return clamp(hour);
+	return hour + 60 > now ? target : clamp(hour + 60);
 }
 
 export function clampZoom(zoom: number): number {
