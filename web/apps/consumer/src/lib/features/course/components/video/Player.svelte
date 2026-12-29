@@ -934,7 +934,8 @@
 		overflow: hidden;
 		min-inline-size: 0;
 		block-size: 1.33em;
-		padding-inline: 8px;
+		/* None at its end, where the row's free room is: 8 px short, a phone at twice the text lost the length. */
+		padding-inline: 8px 0;
 		font: var(--type-label);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;

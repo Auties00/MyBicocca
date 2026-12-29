@@ -345,5 +345,15 @@
 	:global(dialog[data-narrow]) .btn:not(.icon-only) {
 		flex-wrap: wrap;
 		gap: 4px 6px;
+		--fits: calc((var(--visible-width) - 52px) / 7.2);
+		padding-inline: 6px;
+		/* And the letters are only as large as "appuntamento", 7.1 times as wide as they are high, has room
+		   for beside the dialog's own 52 px: with the text twice as large "password" broke in two. Firefox has
+		   enlarged them already. */
+		font-size: min(0.875rem, var(--fits));
+	}
+
+	:global(dialog[data-narrow]) .btn.sm:not(.icon-only) {
+		font-size: min(0.8125rem, var(--fits));
 	}
 </style>
