@@ -74,6 +74,7 @@ import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, TabStuck } from './closeTabs.ts';
+import { barOverPage, LAST_FIREFOX } from './barOverPage.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -1556,6 +1557,7 @@ export class AndroidDevice implements Device {
 	 */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#redrawn = false;
+		await this.#barOffPage(describeControl(what));
 		try {
 			return await this.#prove(what);
 		} catch (error) {
@@ -1593,6 +1595,51 @@ export class AndroidDevice implements Device {
 			after = await height();
 		}
 		return `${swipes} swipe${swipes === 1 ? '' : 's'}, the page ${Math.round(before)} px high, then ${Math.round(after)}`;
+	}
+
+	/**
+	 * Firefox up to 132 with its address bar at the top and Android's animations off can leave a page under its bar
+	 * after the bar came back (barOverPage.ts): a student ends that with a scroll that moves the bar, and so does the
+	 * suite, before a press, only where the sign is there. Said in the log and the report each time, with whether
+	 * the scroll ended it; the press is proven afterwards as ever.
+	 */
+	async #barOffPage(name: string): Promise<void> {
+		// The cheap conditions first: the page view is read from the screen's tree only where it can be so.
+		if (!this.#state.reducedMotion || this.#app?.engine !== 'gecko' || this.#placed !== 'top' || !(Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX)) return;
+		if (await this.#e.keyboardShown()) return;
+		const look = async () => {
+			const view = pageView(await this.#tree(), this.#pkg());
+			const { visual } = await this.call('viewport', [], { again: true });
+			return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#placed, view, visual }) : undefined;
+		};
+		const first = await look().catch(() => undefined);
+		if (first === undefined) return;
+		// Looked at twice: a page the keyboard has just left, or a bar still folding, says its new height a moment later.
+		await this.#sleep(700);
+		const over = await look().catch(() => undefined);
+		if (over === undefined || Math.abs(over - first) > 4) return;
+		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
+		// the press goes on as it is.
+		const layer = await this.call('layer', [], { again: true }).catch(() => 'layer that could not be read');
+		if (layer) {
+			const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); not scrolled, a ${layer} being open`;
+			console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
+			this.#actionNotes.push(line);
+			return;
+		}
+		const view = pageView(await this.#tree(), this.#pkg());
+		if (!view) return;
+		const x = (view.left + view.right) / 2;
+		const height = view.bottom - view.top;
+		// Down the page and back: the bar folds away and comes again, as under a student's finger.
+		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.45, 450);
+		await this.#sleep(700);
+		await this.#e.swipe(x, view.top + height * 0.45, x, view.top + height * 0.7, 450);
+		await this.#sleep(900);
+		const still = await look().catch(() => undefined);
+		const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); a finger's scroll ${still === undefined ? 'ended it: the page and the bar agree again' : `left it so (${still} px)`}`;
+		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
+		this.#actionNotes.push(line);
 	}
 
 	locate(what: { css: string; text?: string }): Promise<Point> {
