@@ -74,6 +74,19 @@ test('covered: the bottom marker under a bar', () => {
 	assert.equal('covered' in result && result.seen, 3);
 });
 
+test("found under the soft shadow of the browser's toolbar, not under a layer that dims the page", () => {
+	const marks = [control(900, 18, 132, 132), ...markers(966, 30, 138)];
+	/** The picture with the light each row has left, by its distance from the top. */
+	const dimmed = (light: (y: number) => number) => {
+		const png = PNG.sync.read(picture(1080, 600, marks));
+		for (let i = 0; i < png.data.length; i++) if (i % 4 < 3) png.data[i] = Math.round(png.data[i] * light(Math.floor(i / 4 / 1080)));
+		return PNG.sync.write(png);
+	};
+	// 223 of 255 at the toolbar, 234 ten points down, none left at thirty (3 pixels a point).
+	assert.deepEqual(findMarkers(dimmed((y) => Math.min(1, 0.875 + 0.0014 * y))), { found: { x: 966, y: 84 } });
+	assert.ok('missing' in findMarkers(dimmed(() => 0.8)));
+});
+
 test('covered: only some colours seen', () => {
 	const png = picture(1080, 2340, markers(400, 1012, 1138).slice(0, 2));
 	assert.deepEqual(findMarkers(png), { covered: true, seen: 2 });
