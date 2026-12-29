@@ -526,7 +526,7 @@
 	</div>
 </div>
 
-<FileDialogs />
+<FileDialogs links={false} />
 
 <style>
 	.viewer {

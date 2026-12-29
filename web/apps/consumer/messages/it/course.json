@@ -240,6 +240,8 @@
 			}
 		}
 	],
+	"course_keys_open_with": "Scegli come aprire il file",
+	"course_keys_new_tab": "Anteprima in una nuova scheda",
 	"course_open_question": "Vuoi vederlo qui o scaricarlo?",
 	"course_view_here": "Visualizza qui",
 	"course_remember_choice": "Ricorda la scelta per {kind}",
