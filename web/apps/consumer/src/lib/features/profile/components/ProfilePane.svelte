@@ -4,6 +4,7 @@
 	import { careerParam } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import { lastOpen } from '#lib/ui/lastOpen.svelte.ts';
 	import { expanded } from '#lib/ui/media.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import { profilePane } from '../pane.svelte.ts';
@@ -13,7 +14,12 @@
 	/* From 600 px the Profile is this pane over the page; below, a page of its own. */
 	const scope = $derived(viewScope());
 	const several = $derived((scope?.account.careers.length ?? 0) > 1);
-	const url = $derived(profilePane.url);
+	/* Closing it leaves its address at once: the page it showed stays until it has slid out. */
+	const shown = lastOpen(
+		() => profilePane.open,
+		() => ({ url: profilePane.url, inner: profilePane.inner })
+	);
+	const url = $derived(shown.current.url);
 	const route = $derived(profileRoute(url));
 
 	/* Another career in the pane is another career in view: Servizi follows. */
@@ -37,15 +43,12 @@
 	open={profilePane.open}
 	title={profileTitle(route)}
 	subtitle={profileSubtitle(scope)}
-	subheader={profilePane.open && scope && route.name === 'home' && several
-		? careerHeader
-		: undefined}
+	subheader={scope && route.name === 'home' && several ? careerHeader : undefined}
 	wide="side"
 	size={expanded.current ? 'lg' : 'md'}
-	onback={profilePane.inner ? () => profilePane.back() : undefined}
+	onlyWhileShown
+	onback={shown.current.inner ? () => profilePane.back() : undefined}
 	onclose={() => profilePane.close()}
 >
-	{#if profilePane.open}
-		<ProfileBody {url} docked />
-	{/if}
+	<ProfileBody {url} docked />
 </Overlay>
