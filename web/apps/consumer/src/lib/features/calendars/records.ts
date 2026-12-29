@@ -264,7 +264,7 @@ export abstract class ExternalCalendarRecords {
 	async restoreCalendar(id: string, views: readonly ViewSettings[]): Promise<void> {
 		await this.#transact([['folder', id], 'view'], (tables) => {
 			const calendar = tables.folder.get(id);
-			if (!calendar || alive(calendar)) return { changes: [], result: undefined };
+			if (!calendar || calendar.deletedAt === null) return { changes: [], result: undefined };
 			const stamp = this.#stamp(calendar.updatedAt);
 			return {
 				changes: [

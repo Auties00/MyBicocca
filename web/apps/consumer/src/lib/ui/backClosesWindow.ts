@@ -1,4 +1,4 @@
-import type { BeforeNavigate } from '@sveltejs/kit';
+import type { BeforeNavigate } from '$app/navigation';
 
 /** An open window (Dialog, Overlay): whether Back may close it now, and how. */
 export interface OpenWindow {

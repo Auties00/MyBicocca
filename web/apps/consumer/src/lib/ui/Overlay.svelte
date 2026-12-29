@@ -291,7 +291,8 @@
 			<IconButton icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />
 		{/if}
 		<div class="heading">
-			<h2 id="{id}-title" class="title" tabindex={page === undefined ? undefined : -1}>{title}</h2>
+			<!-- Never a stop of the Tab key: a new page of the window puts the focus here. -->
+			<h2 id="{id}-title" class="title" tabindex="-1">{title}</h2>
 			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
