@@ -4,7 +4,6 @@
 	export interface OpenOption<T extends string> {
 		value: T;
 		label: string;
-		description: string;
 		icon: Icon;
 	}
 </script>
@@ -60,7 +59,6 @@
 			<span class="glyph"><option.icon aria-hidden="true" /></span>
 			<span class="text">
 				<span class="label">{option.label}</span>
-				<span class="description">{option.description}</span>
 			</span>
 			<span class="check"
 				>{#if checked}<IconCheck aria-hidden="true" />{/if}</span
@@ -147,11 +145,5 @@
 
 	.label {
 		font: var(--type-ui-strong);
-	}
-
-	.description {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
 	}
 </style>

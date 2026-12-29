@@ -84,19 +84,16 @@
 		{
 			value: 'view',
 			label: m.settings_files_view_label(),
-			description: m.settings_files_view_description(),
 			icon: IconEye
 		},
 		{
 			value: 'download',
 			label: m.settings_files_download_label(),
-			description: m.settings_files_download_description(),
 			icon: IconDownloadSimple
 		},
 		{
 			value: 'ask',
 			label: m.settings_files_ask_label(),
-			description: m.settings_files_ask_description(),
 			icon: IconQuestion
 		}
 	];
@@ -174,7 +171,6 @@
 								width="min(320px, calc(100vw - 32px))"
 								items={options.map((option) => ({
 									label: option.label,
-									description: option.description,
 									radio: true,
 									checked: option.value === current(item.kind),
 									onselect: () => choose(item.kind, option.value)
@@ -192,7 +188,6 @@
 				<ul class="notes" role="list">
 					<li>{m.settings_files_note_office()}</li>
 					<li>{m.settings_files_note_other()}</li>
-					<li class="pointer">{m.settings_files_note_shift()}</li>
 				</ul>
 			{/snippet}
 		</ListGroup>
@@ -287,11 +282,5 @@
 		margin: 0;
 		padding: 0;
 		list-style: none;
-	}
-
-	@media not (pointer: fine) {
-		.pointer {
-			display: none;
-		}
 	}
 </style>
