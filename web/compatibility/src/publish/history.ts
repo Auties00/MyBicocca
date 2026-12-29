@@ -74,7 +74,8 @@ export function record(history: History, jobs: JobResult[], run: { run: string; 
 				next.checks[key] = added(next.checks[key], [run.run, result(scenario.test.status), scenario.test.duration]);
 			}
 		const ms = jobDuration(job.job, job.configurations);
-		if (ms !== undefined) next.targets[job.id] = [...(next.targets[job.id] ?? []), [run.run, ms] as [string, number]].slice(-KEEP);
+		// A small set's target runs only its chosen scenarios (`only`): its time is not the target's.
+		if (ms !== undefined && !job.target?.only) next.targets[job.id] = [...(next.targets[job.id] ?? []), [run.run, ms] as [string, number]].slice(-KEEP);
 	}
 	// Checks and targets that have not run in the runs kept are gone from the matrix.
 	const kept = new Set(next.runs.map((r) => r.run));
@@ -114,7 +115,8 @@ export function stats(entries: History['checks'][string] | undefined): Stats | u
 /**
  * `config/durations.json` (its contract is `Durations` in config/schema.ts): how long each target's
  * job last took, in whole minutes. This run's measure where its job ran to the end; else the last one
- * the history has; else the previous file's. Targets the matrix no longer has are left out.
+ * the history has; else the previous file's. Targets the matrix no longer has are left out, and so is a job
+ * that ran a target's chosen scenarios only (the small set's `only`).
  */
 export function durations(
 	jobs: JobResult[],
@@ -123,6 +125,8 @@ export function durations(
 	const measured = new Map<string, number>();
 	for (const job of jobs) {
 		if (job.status !== 'passed' && job.status !== 'failed') continue;
+		// Its chosen scenarios only (the small set's `only`, config/selection.ts): not the target's time.
+		if (job.target?.only) continue;
 		const ms = jobDuration(job.job, job.configurations);
 		if (ms !== undefined) measured.set(job.id, ms);
 	}

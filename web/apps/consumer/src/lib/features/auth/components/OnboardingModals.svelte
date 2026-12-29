@@ -234,6 +234,8 @@
 				return m.onboarding_error_elearning_incomplete();
 			case 'no_window':
 				return m.onboarding_error_elearning_no_window();
+			case 'not_answering':
+				return m.common_error_storage_not_answering();
 			default:
 				return flow.elearningError satisfies never;
 		}
@@ -357,7 +359,7 @@
 	<Button variant="tonal" onclick={() => (flow.moodleModalOpen = false)}>
 		{m.onboarding_close()}
 	</Button>
-	<Button variant="solid" onclick={() => flow.openMoodleAuth()}>
+	<Button variant="solid" onclick={() => flow.retryMoodle()}>
 		{m.onboarding_error_retry()}
 	</Button>
 {/snippet}
@@ -381,7 +383,12 @@
 		{:else if flow.elearningError}
 			<div class="error-sheet" role="alert">
 				<span class="error-badge"><IconShieldWarning aria-hidden="true" /></span>
-				<h3>{m.onboarding_error_elearning_title()}</h3>
+				<!-- Without an answer nobody knows how the sign-in went: it may well have worked. -->
+				<h3>
+					{flow.elearningError === 'not_answering'
+						? m.onboarding_elearning_unfinished_title()
+						: m.onboarding_error_elearning_title()}
+				</h3>
 				<p>{elearningErrorCopy}</p>
 			</div>
 		{:else}

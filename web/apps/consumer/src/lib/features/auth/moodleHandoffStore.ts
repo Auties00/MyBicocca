@@ -9,7 +9,7 @@ import {
 	StorageNotAnswering,
 	visit
 } from '#lib/data/idb.ts';
-import { withLock } from '#lib/data/locks.ts';
+import { LOCK_WAIT_MS, withLock } from '#lib/data/locks.ts';
 import { vault } from '#lib/data/vault.ts';
 import type { ElearningErrorCode } from './moodleSignInProtocol.ts';
 
@@ -32,6 +32,10 @@ export const MOODLE_TOKENS_TTL_MS = 2 * 60_000;
 export const MOODLE_TAKEN_TTL_MS = 30_000;
 /** How long a page that is being replaced may still hold what it came back for. */
 const REPLACED_GRACE_MS = 2_000;
+/** How often it is looked at meanwhile. */
+const REPLACED_ASKS = 20;
+/** How long an answer still gets once the time for it went by unnoticed. */
+const LAST_WAIT_MS = 500;
 
 const PREFIX = 'handoff/';
 
@@ -307,13 +311,16 @@ export function takeTokens(
  * The progress kept under `state`, for the page the tab came back to. It stays sealed a moment more
  * (`MOODLE_TAKEN_TTL_MS`, never past its own time), until that page forgets it: a page can itself be
  * replaced right after taking it, by a load the browser had under way, and the next takes it again.
- * No sign-in goes on under the state from here on.
+ * No sign-in goes on under the state from here on. `unanswered` where storage did not give it: it may
+ * still be there.
  */
-export function takeProgress<T>(state: string, now: number): Promise<T | undefined> {
-	return guarded('taking the progress', undefined, () =>
+export function takeProgress<T>(state: string, now: number): Promise<T | 'unanswered' | undefined> {
+	return guarded('taking the progress', 'unanswered' as const, () =>
 		exclusive(state, async (since) => {
 			const meta = await liveMeta(state, now);
 			if (meta === undefined) return undefined;
+			// Read first: storage that gives no answer here leaves it all the time it has.
+			const progress = await vault.get<T>(sealedKey(state, 'progress'));
 			if (!meta.returned)
 				await idbPut(
 					'meta',
@@ -325,29 +332,66 @@ export function takeProgress<T>(state: string, now: number): Promise<T | undefin
 					} satisfies HandoffMeta,
 					since
 				);
-			return vault.get<T>(sealedKey(state, 'progress'));
+			return progress;
 		})
 	);
 }
 
 /**
- * Makes this page the one that comes back under `state`, until it ends that (the function given back)
- * or is gone. Undefined where another page is: a duplicated tab has the state's name too, and the
- * setup stays with the tab that took it. A page this one replaces is given a moment to be gone.
+ * Makes this page the one that comes back under `state`, until it ends that (`release`) or is gone.
+ * `elsewhere` where another page took the setup: a duplicated tab has the state's name too, and the setup
+ * stays with the tab that took it. A page this one replaces is given a moment to be gone. `unanswered`
+ * where nobody can say yet: the browser gives no answer, or a page has the lock and has taken nothing (one
+ * the browser froze there). Only who has the lock takes the setup, so this page then leaves it as it is.
  */
-export function holdReturn(state: string): Promise<(() => void) | undefined> {
+export async function holdReturn(
+	state: string
+): Promise<(() => void) | 'elsewhere' | 'unanswered'> {
 	const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
-	if (locks === undefined) return Promise.resolve(() => {});
+	if (locks === undefined) return () => {};
+	for (let refused = 0; refused <= REPLACED_ASKS; refused++) {
+		if (refused > 0)
+			await new Promise((resolve) => setTimeout(resolve, REPLACED_GRACE_MS / REPLACED_ASKS));
+		const answer = await askReturn(locks, `mybicocca:moodle-return:${state}`);
+		if (answer !== 'held') return answer;
+	}
+	const now = Date.now();
+	return guarded('reading the state', 'unanswered' as const, async () => {
+		const meta = await liveMeta(state, now);
+		return meta === undefined || meta.returned || meta.consumed ? 'elsewhere' : 'unanswered';
+	});
+}
+
+/**
+ * Asks for the lock: its release, or `held` where the browser says that another page has it. Only that
+ * says so: a slow phone, busy starting the page, takes seconds to give a free lock, and the setup was lost
+ * over it. One given after this page stopped waiting is let go at once.
+ */
+function askReturn(
+	locks: LockManager,
+	name: string
+): Promise<(() => void) | 'held' | 'unanswered'> {
 	return new Promise((resolve) => {
 		let late = false;
-		const timer = setTimeout(() => {
-			late = true;
-			resolve(undefined);
-		}, REPLACED_GRACE_MS);
+		let timer: ReturnType<typeof setTimeout>;
+		const wait = (ms: number) => {
+			const due = Date.now() + ms;
+			timer = setTimeout(() => {
+				// The device slept, or the page was busy, over it: the answer may be here, behind this timer.
+				if (Date.now() - due > LAST_WAIT_MS) return wait(LAST_WAIT_MS);
+				late = true;
+				resolve('unanswered');
+			}, ms);
+		};
+		wait(LOCK_WAIT_MS);
 		locks
-			.request(`mybicocca:moodle-return:${state}`, () => {
+			.request(name, { ifAvailable: true }, (lock) => {
 				clearTimeout(timer);
 				if (late) return undefined;
+				if (lock === null) {
+					resolve('held');
+					return undefined;
+				}
 				// Left, even if the browser keeps it: the next page is the one that comes back.
 				return new Promise<void>((release) => {
 					onLeave(release);

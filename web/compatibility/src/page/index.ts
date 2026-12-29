@@ -29,7 +29,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, holdToast, liftFromBottom, paint, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, holdToast, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -75,7 +75,7 @@ import {
 import { screenful, textSpacing } from './spacing.ts';
 import { sweep } from './sweep.ts';
 import { translate } from './translate.ts';
-import { contentTexts, mainTexts } from './words.ts';
+import { contentTexts, mainHeading, mainTexts, plainTexts } from './words.ts';
 
 export const api = {
 	// The contract's core: finding a control, and the marks native taps look for.
@@ -87,6 +87,8 @@ export const api = {
 	target,
 	paint,
 	erase,
+	marksLeft,
+	repaintOver,
 	aimed,
 	liftFromBottom,
 	url,
@@ -105,6 +107,8 @@ export const api = {
 	iconSize,
 	contentTexts,
 	mainTexts,
+	mainHeading,
+	plainTexts,
 	still,
 	inspect,
 	turnMessage,

@@ -1171,3 +1171,13 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	},
 	...calendarFlows
 ]);
+
+/**
+ * The flows in two parts, in their order, about even in time (on an open foldable 11 and 13 of 24 minutes):
+ * "reduced motion: flows" is a scenario for each, as a slow device does not get through all in one limit.
+ */
+export const flowParts = (() => {
+	const second = flows.findIndex((flow) => flow.name === 'sign-in-same-tab');
+	if (second < 1) throw Error('No flow "sign-in-same-tab" to start the second part with');
+	return [flows.slice(0, second), flows.slice(second)] as const;
+})();

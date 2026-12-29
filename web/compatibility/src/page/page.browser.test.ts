@@ -781,6 +781,60 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
+			await open('controls');
+			const page = () => browser.execute(() => document.body.outerHTML);
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			await call('paint');
+			assert.equal(await call('marksLeft'), 4, 'the box and its three marks');
+			await call('erase');
+			assert.equal(await call('marksLeft'), 0);
+			const untouched = await page();
+			await call('repaintOver');
+			assert.equal(await page(), untouched, 'no element of the page touched, none left behind');
+			assert.equal(await call('marksLeft'), 0);
+			// In an open dialog the box goes into the dialog, where the control is, and away again.
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.id = 'repaint-dialog';
+				dialog.innerHTML = '<button id="in-dialog" type="button">Connetti</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			assert.equal(await call('seek', { css: '#in-dialog' }), 'found');
+			const inDialog = await browser.execute(() => document.getElementById('repaint-dialog')!.outerHTML);
+			await call('repaintOver');
+			assert.equal(await browser.execute(() => document.getElementById('repaint-dialog')!.outerHTML), inDialog);
+			// While it stands it lies over all of the control and of its layer: the window, or a moved dialog's own box
+			// (fixed is relative to its padding box).
+			for (const transform of ['none', 'translate(13px, 40px)']) {
+				await browser.execute((moved) => {
+					const dialog = document.getElementById('repaint-dialog')!;
+					dialog.style.transform = moved as string;
+					const w = window as unknown as { laid?: number[] };
+					w.laid = undefined;
+					new MutationObserver((records, observer) => {
+						const box = records.flatMap((r) => [...r.addedNodes])[0] as HTMLElement | undefined;
+						if (!box) return;
+						observer.disconnect();
+						const [b, c, d] = [box, document.getElementById('in-dialog')!, dialog].map((e) => e.getBoundingClientRect());
+						const root = document.documentElement;
+						const inside = { left: d.left + dialog.clientLeft, top: d.top + dialog.clientTop };
+						const pad = { ...inside, right: inside.left + dialog.clientWidth, bottom: inside.top + dialog.clientHeight };
+						const layer = dialog.style.transform === 'none' ? { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight } : pad;
+						// How far the box falls short of the control and of the layer, each side: none.
+						w.laid = [b.left - c.left, b.top - c.top, c.right - b.right, c.bottom - b.bottom].map((n) => Math.max(0, n)).concat(
+							[b.left - layer.left, b.top - layer.top, layer.right - b.right, layer.bottom - b.bottom].map((n) => Math.abs(n))
+						);
+					}).observe(dialog, { childList: true });
+				}, transform);
+				await call('repaintOver');
+				const laid = await browser.execute(() => (window as unknown as { laid?: number[] }).laid);
+				assert.ok(laid?.every((d) => Math.abs(d) < 1), `${transform}: ${laid}`);
+			}
+			await browser.execute(() => document.getElementById('repaint-dialog')!.remove());
+		});
+
 		test('paint puts a field’s marks in its parent, over the field', async () => {
 			await open('controls');
 			assert.equal(await call('seek', { css: '#name' }), 'found');
@@ -1394,6 +1448,63 @@ for (const browserName of browsers)
 			await browser.execute(() => document.querySelector('dialog')?.remove());
 		});
 
+		test('on iOS the audit never asks for a place past the ends of the page, and still sees its end', async () => {
+			await open('ends');
+			// What it asks the browser for, and the browser taken for one of iOS where `ios` says so.
+			const asked = (ios: boolean) =>
+				browser.execute(async (ios) => {
+					const tops: number[] = [];
+					const { scrollTo } = window;
+					const { supports } = CSS;
+					window.scrollTo = ((to: ScrollToOptions) => {
+						tops.push(to.top!);
+						Reflect.apply(scrollTo, window, [to]);
+					}) as typeof window.scrollTo;
+					CSS.supports = ((...of: [string, string]) => (of[0] === '-webkit-touch-callout' ? ios : Reflect.apply(supports, CSS, of))) as typeof CSS.supports;
+					try {
+						const problems: string[] = await (window as unknown as { __ci: { audit(): Promise<string[]> } }).__ci.audit();
+						const last = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+						return { most: Math.max(...tops), least: Math.min(...tops), last, end: problems.filter((p) => p.startsWith('The end of the page')) };
+					} finally {
+						Object.assign(window, { scrollTo });
+						CSS.supports = supports;
+					}
+				}, ios);
+			// Safari's bars folded: 100 px more show, and `clientHeight` knows nothing of it.
+			const fold = () => browser.execute(() => {
+				const high = innerHeight + 100;
+				Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => high });
+				Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => high });
+			});
+			// A page longer than its window, its last words under the bar: seen only from its very end.
+			await browser.execute(() => {
+				document.querySelector('main')!.style.cssText = 'height: auto; padding-bottom: 0';
+			});
+			const long = await asked(true);
+			assert.ok(long.last > 0, 'the page is longer than its window');
+			assert.equal(long.most, long.last, 'to its end and no further');
+			assert.equal(long.least, 0);
+			assert.match(long.end.join(' | '), /^The end of the page stays under the tab bar: li "Six"/);
+			await fold();
+			assert.equal((await asked(true)).most, long.last - 100, 'to the end there is with the bars folded');
+			await open('ends');
+			// One that all fits has no other place than its top.
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.style.cssText = 'height: 40px';
+				main.innerHTML = '<p>Six</p>';
+			});
+			const short = await asked(true);
+			assert.deepEqual([short.most, short.least, short.last], [0, 0, 0]);
+			// Nor with the bars folded, where its end reckons to 100 px above its top.
+			await fold();
+			const folded = await asked(true);
+			assert.deepEqual([folded.most, folded.least], [0, 0], 'no place above the top');
+			// The others stop by themselves, and are asked as before: none of them takes itself for iOS.
+			assert.ok((await asked(false)).most > 0);
+			assert.equal(await browser.execute(() => CSS.supports('-webkit-touch-callout', 'none')), false);
+		});
+
 		test('the audit finds what sticks to a box that does not scroll, and not where only paint is contained', async () => {
 			await open('held');
 			const names = () =>
@@ -1779,7 +1890,7 @@ for (const browserName of browsers)
 			const lines = async (which: string) => {
 				await open('drawn', {}, `?case=${which}`);
 				const got = await call('textBoxes', 24);
-				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below };
+				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below, covered: got.covered };
 			};
 			// A see-through label or link stretched over a row or a card lets its text count.
 			assert.ok((await lines('label')).main.includes('Row under a label'));
@@ -1790,12 +1901,29 @@ for (const browserName of browsers)
 				['sheet', 'Row under a sheet'],
 				['before', 'Row under a white before'],
 				['image', 'Row under an image']
-			])
-				assert.ok(!(await lines(which)).texts.includes(text), `${which}: ${text} counted`);
+			]) {
+				const got = await lines(which);
+				assert.ok(!got.texts.includes(text), `${which}: ${text} counted`);
+				// And named as covered, with what covers it and how high that is.
+				const cover = got.covered.find((c) => c.text === text);
+				assert.ok(cover && cover.by && cover.high > 0, `${which}: ${JSON.stringify(got.covered)}`);
+			}
+			// A sheet with words of its own over the line: the cover named is the sheet, as high as it, not its words.
+			const words = await lines('sheet-words');
+			const sheet = words.covered.find((c) => c.text === 'Row under a sheet with words');
+			assert.ok(sheet && /div\b/.test(sheet.by) && sheet.high >= 100, JSON.stringify(words.covered));
 			// The page's own text below the view is counted there; a heading clipped to a pixel is not.
 			const below = await lines('below');
 			assert.deepEqual([below.main.length, below.below], [0, 2]);
 			assert.equal((await lines('hidden-below')).below, 0);
+			// The Profile's pane over the page is its own part, the page under its backdrop not; any other dialog is not.
+			const pane = await lines('pane');
+			assert.ok(pane.main.includes('The pane over the page') && pane.main.includes('Its own text'), pane.texts.join(' | '));
+			assert.ok(!pane.texts.includes('Calendar under the pane'), 'the page under the backdrop counted');
+			assert.deepEqual((await lines('error')).main, [], 'another dialog over the page passed for the page');
+			const shown = await lines('open-dialog');
+			assert.ok(shown.texts.includes('The pane over the page') && !shown.main.includes('The pane over the page'), shown.texts.join(' | '));
+			assert.ok(shown.main.includes('Row beside a dialog'), shown.texts.join(' | '));
 		});
 
 		test('axe loads on demand and runs WCAG 2.2', async () => {
@@ -3077,6 +3205,31 @@ for (const browserName of browsers)
 				for (const e of document.querySelectorAll<HTMLElement>('main > :not(h1)')) e.style.setProperty('display', 'none', 'important');
 			});
 			assert.deepEqual(await call('mainTexts'), [], 'nothing where only the heading is left');
+		});
+
+		test('plainTexts: what any print holds as text, with how far down it stands', async () => {
+			await open('words');
+			const html = `<style>main p { font: 400 16px 'Instrument Sans Variable', sans-serif; margin: 0 }</style><p>Prima <b style="font-weight: 700">forte</b> dopo</p>
+				<p style="font-weight: 600">Titolo</p><p style="font-style: italic">Corsivo</p><p style="font-family: Newsreader Variable">Voto</p><p hidden>Nascosto</p><p>Ultima</p>`;
+			await browser.execute((html) => void (document.querySelector('main')!.innerHTML = html), html);
+			const texts = await call('plainTexts');
+			assert.deepEqual(texts.map(({ text }) => text), ['Prima', 'dopo', 'Ultima']);
+			await browser.execute(() => {
+				const style = document.createElement('style');
+				style.textContent = '@media screen, print { .no { display: none } } @media print { @supports (display: grid) { .cancel { display: none } } }';
+				document.querySelector('main')!.append(style);
+				document.querySelector('main > p:last-of-type')!.innerHTML = 'Ultima<span class="cancel"> Puoi annullarla</span>';
+			});
+			assert.deepEqual((await call('plainTexts')).map(({ text }) => text), ['Prima', 'dopo', 'Ultima'], 'without what the app hides on paper');
+			await browser.execute(() => {
+				document.querySelector('main')!.insertAdjacentHTML('afterbegin', '<h1>Piano  di <b>studi</b></h1>');
+			});
+			assert.equal(await call('mainHeading'), 'Piano di studi');
+			await browser.execute(() => {
+				document.querySelector('main h1')!.setAttribute('style', 'position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden');
+			});
+			assert.equal(await call('mainHeading'), '', 'none where it is for screen readers alone');
+			assert.ok(texts[2].bottom > texts[0].bottom, JSON.stringify(texts));
 		});
 
 		test('contentTexts: what stands below the heading and what is around it, heard or only seen', async () => {

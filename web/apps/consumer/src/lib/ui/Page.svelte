@@ -95,4 +95,17 @@
 	.fill {
 		flex: none;
 	}
+
+	/*
+	 * Firefox 115 loses the end of a long page on paper where this container goes over several sheets
+	 * (the Libretto's last courses, a quiz review's last question); 128 prints it all. From 125 on it
+	 * knows `content-visibility`.
+	 */
+	@media print {
+		@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
+			.page {
+				container-type: normal;
+			}
+		}
+	}
 </style>

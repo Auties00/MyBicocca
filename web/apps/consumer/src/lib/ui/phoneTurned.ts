@@ -73,11 +73,15 @@ export const isSideways = ({ angle }: ScreenFacts) =>
 const NARROWEST = 320;
 
 /**
- * Whether a window is no wider than the phone's screen upright. One pixel more counts too: the page is
- * made smaller by the screen's rounded width, so a screen of 277.33 shows 321 instead of 320.
+ * How much wider than upright a window may be and still be none of a turned phone. The page is made
+ * smaller by the screen's rounded width, so a screen of 277.33 shows 321 instead of 320; and app.html
+ * lays a page of 320 out up to 327 wide for a moment once a field is left, to undo Firefox's zoom.
  */
+export const NOT_TURNED_PX = 8;
+
+/** Whether a window is no wider than the phone's screen upright. */
 const fitsUpright = (facts: ScreenFacts, width: number) =>
-	width <= Math.max(shortSide(facts), NARROWEST) + 1;
+	width <= Math.max(shortSide(facts), NARROWEST) + NOT_TURNED_PX;
 
 /**
  * Whether Firefox may still tell how the phone stood before. Firefox 136 kept its 90 degrees after the
@@ -88,7 +92,11 @@ const fitsUpright = (facts: ScreenFacts, width: number) =>
  */
 function mayBeOldAngle(facts: ScreenFacts): boolean {
 	const { gecko, windowWidth = 0, uprightWidth = 0 } = facts;
-	return gecko === true && fitsUpright(facts, uprightWidth) && windowWidth <= uprightWidth;
+	return (
+		gecko === true &&
+		fitsUpright(facts, uprightWidth) &&
+		windowWidth <= uprightWidth + NOT_TURNED_PX
+	);
 }
 
 /**

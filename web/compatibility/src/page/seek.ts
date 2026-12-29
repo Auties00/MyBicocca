@@ -630,6 +630,36 @@ export function liftFromBottom(edge: number): number {
 	return Math.max(0, start - control.getBoundingClientRect().bottom);
 }
 
+/** How many marks the page's documents still hold: none once `erase` ran. */
+export function marksLeft(): number {
+	let left = 0;
+	for (const doc of documents()) left += doc.querySelectorAll('[' + MARKER + ']').length;
+	return left;
+}
+
+/**
+ * Lays a box of the suite's own over the whole layer the marked control is in (the open dialog, or the
+ * window) for two frames, then takes it away, so that a browser that left the erased marks on the screen
+ * paints that place anew (Firefox on Android 12 kept the top mark of the Esse3 dialog's button for 6 to
+ * 10 s: CI runs 51976516744, 52122564327, 52150353281). Over the whole layer, not the control's box: in
+ * device run 52401706416 a box over the button left the mark's strip as it was, and the stale part of the
+ * screen need not lie where the page says the control is (Firefox's toolbar and keyboard move what it
+ * draws). No element of the app's is touched: the box goes into the open dialog, or the body, fixed over
+ * all of it (over the dialog's own box where a transform makes fixed relative to it). Its colour is next to
+ * nothing, and it is no mark (`marksLeft`).
+ */
+export async function repaintOver(): Promise<void> {
+	const control = marked();
+	if (!control) return;
+	const box = control.ownerDocument.createElement('span');
+	box.setAttribute('aria-hidden', 'true');
+	box.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;z-index:2147483647;pointer-events:none;background:rgba(127,127,127,0.004)';
+	(control.closest('dialog[open]') ?? control.ownerDocument.body).appendChild(box);
+	await frames(2);
+	box.remove();
+	await frames(2);
+}
+
 /** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */
 export function erase(): void {
 	for (const doc of documents()) eraseIn(doc);

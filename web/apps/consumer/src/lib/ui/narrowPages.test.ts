@@ -32,6 +32,39 @@ it('in a narrow page of large text a button puts a label too long for one line u
 	);
 });
 
+/*
+ * Firefox on Android 10, text twice as large: enlarged for a password field, the page shows 160 px of
+ * its 320, and "password" broke in two on the button that changes it.
+ */
+it('in a dialog Firefox shows a narrow part of, no word breaks on a button', () => {
+	const button = css('ui/Button.svelte');
+	const dialog = css('ui/Dialog.svelte');
+	const px = (from: string, pattern: RegExp) => Number(pattern.exec(from)![1]);
+	const [, rules] = /dialog\[data-narrow\]\) \.btn:not\(\.icon-only\) \{([^}]*)\}/.exec(button)!;
+	const aside = px(rules, /--fits: calc\(\(var\(--visible-width\) - (\d+)px\)/);
+	const letters = px(rules, /--fits: calc\([^;]* \/ ([\d.]+)\);/);
+	const largest = px(rules, /font-size: min\(([\d.]+)rem, var\(--fits\)\);/);
+	const padding = px(rules, /padding-inline: (\d+)px;/);
+	const margins = px(
+		dialog,
+		/\[data-narrow\]\) \{ inline-size: min\(var\(--visible-width\) - (\d+)px/
+	);
+	const own = px(
+		dialog,
+		/\[data-narrow\]\) :is\(\.head, \.body, \.foot\) \{ padding-inline: (\d+)px;/
+	);
+	// "appuntamento", the widest word on a button: 99 px at 14.
+	const word = 99 / 14;
+	for (const seen of [130, 160, 200, 259])
+		for (const rem of [16, 32]) {
+			const size = Math.min(largest * rem, (seen - aside) / letters);
+			expect(word * size).toBeLessThanOrEqual(seen - margins - 2 * own - 2 * padding);
+		}
+	expect(button).toMatch(
+		/dialog\[data-narrow\]\) \.btn\.sm:not\(\.icon-only\) \{ font-size: min\(0\.8125rem, var\(--fits\)\);/
+	);
+});
+
 /* Firefox on Android 10: "29:46" stood out of its pill, up to the edge of the screen. */
 it('the time of a quiz keeps its width in the bar, and the title gives way', () => {
 	expect(css('features/quiz/components/Timer.svelte')).toMatch(/\.timer \{[^}]*flex-shrink: 0;/);
@@ -397,6 +430,6 @@ it('in a page Firefox enlarged, a dialog has the room of one in a page as narrow
 /* "Inquadra" at 200% is 118 px of the 211 a small phone shows then: beside its icon it had 107. */
 it('in a page Firefox enlarged, a button of a dialog puts its icon over a label too long beside it', () => {
 	expect(css('ui/Button.svelte')).toContain(
-		':global(dialog[data-narrow]) .btn:not(.icon-only) { flex-wrap: wrap; gap: 4px 6px; }'
+		':global(dialog[data-narrow]) .btn:not(.icon-only) { flex-wrap: wrap; gap: 4px 6px;'
 	);
 });

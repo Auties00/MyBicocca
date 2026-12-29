@@ -25,35 +25,60 @@ version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 
 the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
 desktop browsers draw the map.
 
-## The two waves
+## The small set, the full set and its waves
 
-The whole matrix takes two to three days on GitHub's free plan. A pull request and a push to main
-therefore run the first wave only, about a day (`src/config/selection.ts`): every browser, every
-system, every iOS and Android version and every kind of device at least once. It leaves out:
+The whole matrix, the full set, takes two to three days on GitHub's free plan. A pull request and a
+push to main therefore run the small set, about two hours (`src/config/selection.ts`), chosen by what
+finds the app's faults:
 
-- two of an Android phone's or foldable's three configurations and one of a tablet's two, though every
-  text size, theme, screen size, cutout, bar position and way of navigating runs somewhere;
-- most devices of each iOS version (one runs of 15.5, 17.5, 18.6, 26.5 and 27.0, two of 26.0 and 27.2),
-  Firefox on the iPad and on iOS 26.5, and the in-app views on iOS 15.5;
-- older desktop releases but two of Chrome, Firefox and Edge each, the Beta channels, some pairs of
-  browser and system, and the page widths in Safari.
+- the current Chrome, Firefox, Edge and Safari, and the oldest Chrome and Firefox the app supports, each
+  with every scenario;
+- the page widths in Chrome and in Firefox, each sweep in one job (Safari's run in the full set);
+- the current Android phone with Chrome and the current iPhone, with the scenarios that found the app's
+  faults (`FAULT_SCENARIOS`: the layers, flows, turning, text spacing, page zoom and the pages a fault
+  showed on);
+- for two weeks each, the devices an app fault showed on in a full set (`JOINED`), with those scenarios
+  or fewer. Past its date a device leaves the set by itself, and the run's log says so.
 
-The rest is the second wave. Start it by hand, on a branch that still has the commit:
+The report names a device's other scenarios as not chosen. The day the matrix chose the set on is the
+one the report and the gate judge it by, though the run ends after a device's two weeks.
+
+The full set runs by hand, before a release, on the commit to release:
 
 ```bash
-gh workflow run web-app.yml --ref <branch> -f selection=second   # or all, for both
+gh workflow run web-app.yml --ref main -f selection=all
 ```
 
-The second wave has a queue and a check of its own, "Web compatibility gate (second wave)". It goes on
-when the pull request is closed, and doesn't touch the bot's comment: its results are in its run's
-summary. No run started by hand releases the app, only a push to main whose first wave passed. To
-release again, re-run that push's run.
+It has a queue and a check of its own, "Web compatibility gate (full set)", and its run is named
+"Web App: full set". Its two waves can still run one at a time (`-f selection=first`, then `second`):
+the first has every browser, every system, every iOS and Android version and every kind of device at
+least once, the second the rest. None of these runs writes the bot's comment or takes a pull request's
+pictures: that is the small set's. Their results are in their runs' summaries, and the full report
+and the gate's summary name every target a run left out.
 
-It takes up to 18 of the 20 machines GitHub gives at once, for about two days: a first wave started
-meanwhile takes longer, and on main a release with it.
+The full set takes up to 18 of the 20 machines GitHub gives at once, for about two days: a small set
+started meanwhile takes longer.
 
-For `all` on an open pull request add `-f pr=<number>`. The bot's comment says that a run was one wave
-only, and the full report and the gate's summary name every target left out.
+## Releasing
+
+A push to main releases only when a full set passed for that commit, or for one with the same tree (a
+pull request's head merged unchanged). Without one the push's run ends with the notice "not released:
+no full set has passed for this commit", not red. A full set started by hand on main releases its
+commit once its gate passes. While a full set runs, nothing is merged into main: a release with
+failures named (below) needs main to still have the code the full set tested, and a merge meanwhile
+leaves it nothing to release.
+
+A full set whose gate failed only for known faults that are not the app's can still be released, by
+the owner, once it has finished: a short run on main names it and the targets whose failure is
+accepted.
+
+```bash
+gh workflow run web-app.yml --ref main -f release=<the full set's run id> -f accepted=<id>,<id>
+```
+
+Its job "Full set accepted for release" checks that the run is a full set for this commit or its tree,
+that its build, its report and its gate ran, that the gate failed for its targets only, and that every
+failing target is named; the release then deploys the build that full set tested.
 
 ## Targets in two jobs
 

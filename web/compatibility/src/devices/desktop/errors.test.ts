@@ -44,15 +44,19 @@ describe('driver errors', () => {
 
 describe('a tab that closed itself', () => {
 	const gone = Error('CDP connection closed: no tab T1 at localhost:9222');
+	const discarded = Error('Browsing context has been discarded when running "execute/sync" with method "POST"');
 	it('is a tab DevTools lists no more, its browser still answering', async () => {
 		assert.ok(await closedItself(gone, 'T1', async () => [{ id: 'T0' }]));
 		const pending = Error('CDP connection closed: the tab or its browser is gone');
 		assert.ok(await closedItself(pending, 'T1', async () => []));
+		assert.ok(await closedItself(discarded, 'T1', async () => [{ id: 'T0' }]), 'Firefox 115');
 	});
 	it('is no browser that died, nor a tab still listed, nor another dead browser’s words', async () => {
 		assert.equal(await closedItself(gone, 'T1', () => Promise.reject(Error('fetch failed'))), false, 'no list: the browser went');
 		assert.equal(await closedItself(gone, 'T1', async () => [{ id: 'T0' }, { id: 'T1' }]), false, 'listed: the tab died');
 		assert.equal(await closedItself(Error('chrome not reachable'), 'T1', async () => []), false);
+		assert.equal(await closedItself(discarded, 'T1', () => Promise.reject(Error('Failed to decode response from marionette'))), false, 'Firefox gone');
+		assert.equal(await closedItself(discarded, 'T1', async () => [{ id: 'T1' }]), false, 'Firefox still lists it: the tab died');
 	});
 	it('reads as a window that closed, not as a dead browser', () => {
 		const said = Error(`The tab's window closed: DevTools lists it no more, its browser still answering`, { cause: gone });

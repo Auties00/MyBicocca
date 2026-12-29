@@ -3,7 +3,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
+import { groupOf, jobName } from '../config/groups.ts';
+import { targets as matrix } from '../config/matrix.ts';
 import { Target } from '../config/schema.ts';
+import { JOINED, select } from '../config/selection.ts';
 import { pageMarker, runMarker } from './approvals.ts';
 import { gate, holds, judge, verdict } from './gate.ts';
 import { type Job, MARKER } from './github.ts';
@@ -127,7 +130,7 @@ describe('the gate’s visual approval', () => {
 		// The second wave is judged alone, and asks for no pictures even at an open pull request's head.
 		writeFileSync(jobs, JSON.stringify([job('chrome-150', 'success')]));
 		assert.equal((await run('second', { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: undefined })).ok, true);
-		assert.match(readFileSync(summary, 'utf8'), /appearance: compared by the first wave/);
+		assert.match(readFileSync(summary, 'utf8'), /appearance: compared by the small set/);
 	});
 
 	test('a target run in parts passes only with each of its jobs, and is one target in the words', async () => {
@@ -231,5 +234,52 @@ describe('the gate’s visual approval', () => {
 		});
 		assert.equal(result.ok, true);
 		assert.equal(asked, 0);
+	});
+});
+
+describe('the gate’s verdict and the small set’s day', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'gate-verdict-'));
+	after(() => rmSync(dir, { recursive: true, force: true }));
+	afterEach(() => {
+		process.exitCode = 0;
+	});
+	const push = { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main' };
+	const judged = async (targets: Target[], jobs: Job[], env: NodeJS.ProcessEnv = {}) => {
+		writeFileSync(join(dir, 'jobs.json'), JSON.stringify(jobs));
+		const verdict = join(dir, 'gate.json');
+		rmSync(verdict, { force: true });
+		const result = await gate({ jobs: join(dir, 'jobs.json'), targets, env: { ...push, ...env }, today: '2026-12-20', verdict });
+		return { ...result, written: JSON.parse(readFileSync(verdict, 'utf8')) as { ok: boolean; selection: string; failing: string[]; problems: string[] } };
+	};
+
+	test('names every failing target when they are the gate’s only problem', async () => {
+		const result = await judged([desktop('a'), desktop('b-part1', { part: { index: 1, of: 2 } }), desktop('b-part2', { part: { index: 2, of: 2 } }), desktop('c')], [job('a', 'failure'), job('b-part1', 'success'), job('b-part2', 'cancelled'), job('c', 'success')]);
+		assert.equal(result.ok, false);
+		assert.deepEqual(result.failing, ['a', 'b']);
+		assert.deepEqual(result.written, { ok: false, selection: 'all', failing: ['a', 'b'], problems: result.problems });
+	});
+
+	test('names none when anything else is wrong too, or nothing is', async () => {
+		// A group with no job at all, beside a failing target.
+		const other = await judged([desktop('a'), desktop('w', { runner: 'windows-2025' })], [job('a', 'failure')]);
+		assert.equal(other.ok, false);
+		assert.equal(other.problems.length, 2);
+		assert.deepEqual(other.failing, []);
+		assert.deepEqual(other.written.failing, []);
+		const passed = await judged([desktop('a')], [job('a', 'success')]);
+		assert.ok(passed.ok && !passed.failing.length && passed.written.ok);
+	});
+
+	test('judges the small set of the matrix’s day: a joined device that failed is judged after its last day', async () => {
+		const joined = JOINED.reduce((a, b) => (a.until <= b.until ? a : b));
+		const nextDay = new Date(Date.parse(joined.until) + 86_400_000).toISOString().slice(0, 10);
+		const ran = select(matrix, 'small', joined.until).targets;
+		const jobs = ran.map((t) => ({ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: t.id.startsWith(joined.id) ? 'failure' : 'success' }));
+		const result = await judged([...matrix], jobs, { MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: joined.until });
+		assert.equal(result.ok, false);
+		assert.deepEqual(result.failing, [joined.id]);
+		// The day after, the same run is judged without it: the day decides, not the gate's.
+		const later = await judged([...matrix], jobs, { MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: nextDay });
+		assert.ok(later.ok, later.problems.join('; '));
 	});
 });

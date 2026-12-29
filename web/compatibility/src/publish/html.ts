@@ -9,6 +9,7 @@ import type { Appearance } from './appearance.ts';
 import { pageAnchor } from './approvals.ts';
 import { blocks, jobLabel, platform, problems, tally } from './jobs.ts';
 import { type Configuration, type JobResult, type Scenario, checks, failedScenarios, filmOf } from './load.ts';
+import { NOT_CHOSEN } from '../config/selection.ts';
 
 export interface HtmlInput {
 	jobs: JobResult[];
@@ -78,11 +79,13 @@ function scenarioRow(c: Configuration, s: Scenario) {
 
 function configuration(c: Configuration) {
 	const d = c.device;
-	const noted = c.scenarios.filter((s) => s.test.status !== 'passed' || s.extra.notes.length);
+	// The small set's scenarios a target did not choose: counted and listed by name, neither passed nor skipped.
+	const unchosen = c.scenarios.filter((s) => s.test.status === 'pending' && s.test.message === NOT_CHOSEN);
+	const noted = c.scenarios.filter((s) => (s.test.status !== 'passed' || s.extra.notes.length) && !unchosen.includes(s));
 	const passed = c.scenarios.filter((s) => s.test.status === 'passed' && !s.extra.notes.length);
 	const failed = failedScenarios(c).length;
 	const facts = [
-		`${c.scenarios.filter((s) => s.test.status === 'passed').length} passed, ${failed} failed, ${c.scenarios.filter((s) => s.test.status === 'skipped').length} skipped`,
+		`${c.scenarios.filter((s) => s.test.status === 'passed').length} passed, ${failed} failed, ${c.scenarios.filter((s) => s.test.status === 'skipped').length} skipped${unchosen.length ? `, ${unchosen.length} not chosen` : ''}`,
 		d?.ended !== undefined ? minutes(d.ended - d.started) : '<span class="broken">did not finish</span>',
 		film(c),
 		fileLink(`${c.dir}/ctrf.json`, 'CTRF')
@@ -95,6 +98,7 @@ ${d?.died.length ? `<p>The browser was restarted:</p><ul>${d.died.map((w) => `<l
 ${d?.unprevented.length ? `<p>Popups answered although setup should have prevented them: ${escape(d.unprevented.join(', '))}</p>` : ''}
 ${noted.length ? `<table><thead><tr><th>Result</th><th>Scenario</th><th>Time</th><th>Evidence</th></tr></thead><tbody>${noted.map((s) => scenarioRow(c, s)).join('\n')}</tbody></table>` : ''}
 ${passed.length ? `<details><summary>${passed.length} passed</summary><p class="muted">${passed.map((s) => escape(s.test.name)).join(' · ')}</p></details>` : ''}
+${unchosen.length ? `<details><summary>${unchosen.length} not chosen</summary><p class="muted">${escape(NOT_CHOSEN)}: ${unchosen.map((s) => escape(s.test.name)).join(' · ')}</p></details>` : ''}
 </div>`;
 }
 

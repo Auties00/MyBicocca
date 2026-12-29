@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { pdfPages, pdfText, printedWords } from './pdf.ts';
+import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from './pdf.ts';
 
 const pdf = (...parts: (string | Buffer)[]) => Buffer.concat(parts.map((p) => (typeof p === 'string' ? Buffer.from(p, 'latin1') : p)));
 
@@ -54,18 +54,59 @@ const printed = (content: string, { wide = true, packed = false } = {}) => {
 
 test('the text of a PDF: glyphs read by their font, in pieces and by numbers, plainly and in object streams', () => {
 	const content = 'q BT /F4 16 Tf 1 0 0 -1 24 30 Tm <00010002> Tj [<0010> -20 <0010> <0011>] TJ (\\000\\005) Tj ET Q';
-	for (const packed of [false, true]) assert.deepEqual(pdfText(printed(content, { packed })), { text: 'Tassefi', unknown: 0 });
-	assert.deepEqual(pdfText(printed('BT /F4 1 Tf <010203> Tj ET', { wide: false })), { text: 'abc', unknown: 0 });
+	for (const packed of [false, true]) assert.deepEqual(pdfText(printed(content, { packed })), { text: 'Tassefi', unknown: 0, shapes: false });
+	assert.deepEqual(pdfText(printed('BT /F4 1 Tf <010203> Tj ET', { wide: false })), { text: 'abc', unknown: 0, shapes: false });
+});
+
+test('the text of a PDF: what a marked piece says of itself, instead of the signs in it', () => {
+	const content = 'BT /F4 16 Tf <0001> Tj /Span<</ActualText <FEFF00660069>>> BDC <0002> Tj /P <</MCID 0>> BDC <0002> Tj EMC <0002> Tj EMC <0003> Tj /P <</MCID 1>> BDC <0010> Tj EMC ET';
+	assert.deepEqual(pdfText(printed(content)), { text: 'Tfibs', unknown: 0, shapes: false });
+});
+
+test('the text of a PDF: a page behind a stream shorter than the number of its length', () => {
+	const short = deflateSync(Buffer.from('q'));
+	const page = printed('BT /F4 16 Tf <0001> Tj ET').subarray(8);
+	const all = pdf(`%PDF-1.7\n410 0 obj\n<< /Length 411 0 R /Filter /FlateDecode >>\nstream\n`, short, `\nendstream\nendobj\n411 0 obj\n${short.length}\nendobj\n`, page);
+	assert.equal(pdfText(all).text, 'T');
 });
 
 test('the text of a PDF: none where nothing is drawn, and signs a font does not name are counted', () => {
-	assert.deepEqual(pdfText(printed('q 1 0 0 1 0 0 cm Q')), { text: '', unknown: 0 });
-	assert.deepEqual(pdfText(printed('BT /F9 1 Tf <010203> Tj /F4 1 Tf <0001> Tj ET')), { text: 'T', unknown: 3 });
-	assert.deepEqual(pdfText(pdf('%PDF-1.7\n%%EOF')), { text: '', unknown: 0 });
+	assert.deepEqual(pdfText(printed('q 1 0 0 1 0 0 cm Q')), { text: '', unknown: 0, shapes: false });
+	assert.deepEqual(pdfText(printed('BT /F9 1 Tf <010203> Tj /F4 1 Tf <0001> Tj ET')), { text: 'T', unknown: 3, shapes: false });
+	assert.deepEqual(pdfText(pdf('%PDF-1.7\n%%EOF')), { text: '', unknown: 0, shapes: false });
 });
 
 test('the page\u2019s words in a print: whatever their case, over a line, in letters drawn as one', () => {
 	const page = ['Contributo onnicomprensivo', 'Pagata', 'il 3 di', 'Verifica'];
 	assert.deepEqual(printedWords(page, 'CONTRIBUTO onnicompren-sivoPagataVeri\ufb01ca'), { held: ['contributo', 'onnicomprensivo', 'pagata', 'verifica'], lost: [] });
 	assert.deepEqual(printedWords(page, 'Tasse'), { held: [], lost: ['contributo', 'onnicomprensivo', 'pagata', 'verifica'] });
+});
+
+test('a print holds a heading whole, over a line too, or not', () => {
+	assert.equal(printHolds('Probabilit\u00e0 e Statistica', 'Appelli\nPROBABILIT\u00c0 E\nSTATISTICA'), true);
+	assert.equal(printHolds('Probabilit\u00e0 e Statistica', 'Appelli Statistica Probabilit\u00e0'), false);
+});
+
+test('a print holds the end of its page: its lowest texts, as often as the page', () => {
+	const row = (bottom: number) => ({ text: 'Da sostenere', bottom });
+	const page = [row(100), { text: 'Superato il 2 giu 2025', bottom: 200 }, row(300), { text: 'Propedeuticit\u00e0 non soddisfatte', bottom: 400 }, row(500), { text: '\u2013', bottom: 510 }];
+	assert.deepEqual(lostAtTheEnd(page, 'Da sostenereSuperato il 2 giu 2025Da soste-\nnerePropedeuticit\u00e0 non sodd\u2026Da sostenere'), []);
+	assert.deepEqual(lostAtTheEnd(page, 'Da sostenereSuperato il 2 giu 2025Da sostenere'), [
+		{ text: 'Da sostenere', page: 3, print: 2 },
+		{ text: 'Propedeuticit\u00e0 non soddisfatte', page: 1, print: 0 }
+	]);
+	assert.deepEqual(lostAtTheEnd(page, 'Da sostenereDa sosterePropedeuticit\u00e0 non soddisfatteDa sostenere, da sostenere'), [], 'what stands higher may stay off the paper');
+	assert.deepEqual(lostAtTheEnd(page, ''), lostAtTheEnd(page, 'Superato'));
+	const beside = [{ text: 'ieri \u00b7 Laura Conti', bottom: 100 }, { text: 'Laura Conti', bottom: 200 }];
+	assert.deepEqual(lostAtTheEnd(beside, 'Laura Conti'), [{ text: 'ieri \u00b7 Laura Conti', page: 1, print: 0 }], 'a name within another text is that text');
+});
+
+test('a PDF says that cairo wrote it, in the open or in an object stream', () => {
+	const info = '1 0 obj\n<< /Producer (cairo 1.17.4 (https://cairographics.org))\n>>\nendobj\n';
+	assert.equal(pdfText(Buffer.from('%PDF-1.5\n' + info)).shapes, true);
+	const inside = '<< /Producer (cairo 1.18.0 (https://cairographics.org)) >>';
+	const data = deflateSync(Buffer.from('7 0 ' + inside));
+	const packed = Buffer.concat([Buffer.from(`%PDF-1.5\n2 0 obj\n<< /Type /ObjStm /N 1 /First 4 /Length ${data.length} /Filter /FlateDecode >>\nstream\n`), data, Buffer.from('\nendstream\nendobj\n')]);
+	assert.equal(pdfText(packed).shapes, true);
+	assert.equal(pdfText(Buffer.from('%PDF-1.4\n1 0 obj\n<< /Producer (Skia/PDF m149) >>\nendobj\n')).shapes, false);
 });

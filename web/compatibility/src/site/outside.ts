@@ -20,6 +20,30 @@ export function policy(host: string) {
 	].join('; ');
 }
 
+/** The icon app.html names (`<link rel="icon">`), which Chrome 91 may ask for after its page has gone. */
+export const APP_ICON = '/favicon-32.png';
+
+/** The newest Chrome seen asking a left page's icon from the page after it (CI runs 52456123524, 52496071882). */
+const OLD_CHROME = 91;
+
+/**
+ * Whether a stopped request is Chrome's own, not a page's: an old Chrome (OLD_CHROME or older, by its user agent)
+ * asks, from the suite's blank page that took the app's place, for the icon of the app's page that left, on one of
+ * the suite's own hosts. The app's page is gone by then, and the blank page names no icon (builds.ts). The same
+ * request from an app page, another icon, another host or another browser stays a failure.
+ */
+export function leftPageIcon(report: { address: string; page: string }, agent: string | undefined, hosts: readonly string[]): boolean {
+	const chrome = /Chrome\/(\d+)\./.exec(agent ?? '');
+	if (!chrome || Number(chrome[1]) > OLD_CHROME || /Edg\//.test(agent ?? '')) return false;
+	try {
+		const page = new URL(report.page);
+		const address = new URL(report.address);
+		return page.pathname === '/__ci/blank' && hosts.includes(page.host) && hosts.includes(address.host) && address.pathname === APP_ICON && !address.search;
+	} catch {
+		return false;
+	}
+}
+
 /** What a browser posts to `report-uri`; older ones name the directive only as `violated-directive`. */
 const Stopped = z.object({
 	'csp-report': z.object({

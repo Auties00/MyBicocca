@@ -307,8 +307,8 @@
 	 */
 	@media (width >= 600px) {
 		.scanner {
-			inset: var(--vv-top) 0 var(--vv-bottom);
-			inline-size: min(480px, calc(100vw - 2 * var(--sp-6)));
+			inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
+			inline-size: min(480px, calc(100vw - var(--vv-left) - var(--vv-right) - 2 * var(--sp-6)));
 			block-size: min(640px, calc(var(--vv-height, 100dvh) - 2 * var(--sp-6)));
 			margin: auto;
 			border-radius: var(--r-xl);

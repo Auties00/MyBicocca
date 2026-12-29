@@ -11,9 +11,9 @@
 // - the pull request's latest run of the web app workflow for its head commit has a gate job that
 //   has finished (one still running reads the ticks when it gets there). Any run at that commit is
 //   the pull request's: its `pull_request` run, a `workflow_dispatch` run (with or without the `pr`
-//   input, as for the screenshot bot's commits), or a push to its branch; but not one of the
-//   matrix's second wave (config/selection.ts), which has nothing to approve, nor a push to main at
-//   that same commit, whose gate a release follows.
+//   input, as for the screenshot bot's commits), or a push to its branch; but not one started by hand
+//   by name (`BY_HAND`, config/selection.ts: the full set, its waves, a release), whose report writes no
+//   comment and so has nothing to approve, nor a push to main at that same commit, whose gate a release follows.
 // Then it re-runs that job (`POST /actions/jobs/{id}/rerun`). A run still in progress, which GitHub
 // refuses to re-run a job of, is tolerated: the log says so, and a hidden note in the bot's comment
 // records that the ticks changed while the run was going; its gate job reads them when it runs
@@ -28,7 +28,7 @@
 // `pull-requests: write` (the pull request's head, and the hidden note in the bot's comment),
 // `contents: read` (the collaborator's permission; `metadata: read` is implied).
 import { z } from 'zod';
-import { SECOND_RUN } from '../config/selection.ts';
+import { BY_HAND } from '../config/selection.ts';
 import { messageOf } from '../errors.ts';
 import { type GitHub, MARKER, gitHub, headOf, isBot, readEvent } from './github.ts';
 
@@ -81,7 +81,7 @@ export async function rerunGate(gh: GitHub, pr: number, workflow: string, gate: 
 	const head = await headOf(gh, pr);
 	const runs = await gh.get(`/repos/${gh.repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?head_sha=${head}&per_page=50`, Runs);
 	const latest = runs.workflow_runs
-		.filter((r) => r.head_sha === head && r.display_title !== SECOND_RUN && !(r.event === 'push' && r.head_branch === 'main'))
+		.filter((r) => r.head_sha === head && !BY_HAND.includes(r.display_title ?? '') && !(r.event === 'push' && r.head_branch === 'main'))
 		.sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
 	if (!latest) return { rerun: false, why: `no ${workflow} run for ${head.slice(0, 7)} yet` };
 	let job: z.infer<typeof Jobs>['jobs'][number] | undefined;

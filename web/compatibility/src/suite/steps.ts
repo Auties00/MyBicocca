@@ -668,6 +668,9 @@ export async function noAlerts(d: Device, where: string, except?: string) {
  * Fails with every problem the layout audit finds in the page, the top layer or `scope`, once the
  * browser's folding bars are folded. A layout answers a change over several frames: only what is still
  * wrong after a while is wrong. `shift` keeps what may be Safari's own fault apart (suite/safariShift.ts).
+ * The failure ends with what the screen showed of the page then, the visible part of the window: Safari can
+ * leave it at the keyboard's height on later pages (402x216 of 402x651 on the iPhone of iOS 27.2), which
+ * config/known.ts tells by these words.
  */
 export async function audit(d: Device, where: string, scope?: string, shift?: Pick<SafariShift, 'keep'>) {
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
@@ -686,7 +689,20 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
 	}
 	for (const line of lines) if (!problems.includes(line)) noteInReport(`${where}: ${line}`);
 	if (shift) problems = await shift.keep(where, problems);
-	if (problems.length) throw Error(`${where}: ${problems.join(' | ')}`);
+	if (problems.length) throw Error(`${where}: ${problems.join(' | ')}${await visiblePart(d)}`);
+}
+
+/**
+ * " [the visible part 402x216 of the window 402x651]": what the screen showed of the page, and ", the keyboard up"
+ * where the device says a keyboard really is up (a field left in use, not Safari's fault); nothing where the page
+ * does not say.
+ */
+async function visiblePart(d: Device) {
+	const v = await d.call('viewport', [], { again: true }).catch(() => null);
+	if (!v?.visual) return '';
+	const r = Math.round;
+	const up = (await d.keyboard?.shown().catch(() => false)) ? ', the keyboard up' : '';
+	return ` [the visible part ${r(v.visual.width)}x${r(v.visual.height)} of the window ${r(v.innerWidth)}x${r(v.innerHeight)}${up}]`;
 }
 
 /** The control's state, once it stays right: what is still wrong after a while is wrong. */
