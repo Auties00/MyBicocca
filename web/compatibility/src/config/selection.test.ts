@@ -143,14 +143,12 @@ const fullSet = fileOf(FULL_WORKFLOW);
 /** What starts a workflow, and all it takes, as written. */
 const triggers = (text: string) => /\non:\n([\s\S]*?)\n(?=\S)/.exec(text)?.[1] ?? '';
 
-test('the full set starts only by hand: its workflow has no other trigger, its first job refuses a bot, and nothing else asks for it', () => {
+test('the full set starts only by hand: its workflow has no other trigger, and nothing else asks for it', () => {
 	assert.deepEqual([...triggers(fullSet).matchAll(/^  (\w+):/gm)].map((m) => m[1]), ['workflow_dispatch']);
-	// Every job but the first waits for it.
 	const jobs = fullSet.split('\njobs:\n')[1].split(/\n(?=  \w[\w-]*:\n)/).filter((job) => /^  \w/.test(job));
-	assert.equal(jobs.length, 2);
-	assert.match(jobs[1], /\n    needs: started\n/);
-	assert.match(jobs[1], new RegExp(`\n    name: ${CALLER}\n`));
-	assert.match(jobs[1], /\n    uses: \.\/\.github\/workflows\/web-app\.yml\n    with:\n      selection: all\n      release-when-passed: \$\{\{ inputs\.release \}\}\n/);
+	assert.equal(jobs.length, 1);
+	assert.match(jobs[0], new RegExp(`\n    name: ${CALLER}\n`));
+	assert.match(jobs[0], /\n    uses: \.\/\.github\/workflows\/web-app\.yml\n    with:\n      selection: all\n      release-when-passed: \$\{\{ inputs\.release \}\}\n/);
 	assert.doesNotMatch(fullSet, /continue-on-error|always\(\)|\n    if:/);
 	// web-app.yml started by itself, or by a bot for a pull request, is given no selection: the small set.
 	assert.deepEqual([...triggers(workflow).split('  workflow_dispatch:')[1].split('  workflow_call:')[0].matchAll(/^      ([\w-]+):/gm)].map((m) => m[1]), ['pr', 'release', 'accepted']);
@@ -161,22 +159,43 @@ test('the full set starts only by hand: its workflow has no other trigger, its f
 	}
 });
 
-test('the full set’s first job passes a person who starts it or runs it again, and refuses every bot', { skip: process.platform === 'win32' && !process.env.SHELL ? 'needs bash' : false }, () => {
-	const step = /        run: \|\n((?:          .*\n)+)/.exec(fullSet)![1].replace(/^          /gm, '');
-	const run = (GITHUB_EVENT_NAME: string, ACTOR: string, AGAIN: string) => spawnSync('bash', ['-e', '-o', 'pipefail', '-c', step], { env: { ...process.env, GITHUB_EVENT_NAME, ACTOR, AGAIN } }).status;
-	assert.equal(run('workflow_dispatch', 'someone', 'someone'), 0);
-	assert.equal(run('workflow_dispatch', 'someone', 'another-one'), 0);
-	for (const [event, actor, again] of [
-		['workflow_dispatch', 'github-actions[bot]', 'github-actions[bot]'],
-		['workflow_dispatch', 'someone', 'github-actions[bot]'],
-		['workflow_dispatch', 'dependabot[bot]', 'someone'],
-		['workflow_dispatch', '', 'someone'],
-		['workflow_dispatch', 'someone', ''],
-		['pull_request', 'someone', 'someone'],
-		['push', 'someone', 'someone'],
-		['schedule', 'someone', 'someone']
+test('web-app.yml’s first step passes a full set that a person started or ran again with its workflow, and refuses any other caller and every bot', { skip: process.platform === 'win32' && !process.env.SHELL ? 'needs bash' : false }, () => {
+	const first = blockOf('changes').split('\n    steps:\n')[1].replace(/^ +#.*\n/gm, '').split(/\n(?=      - )/)[0];
+	assert.match(first, /\n        if: inputs\.selection == 'all'\n/);
+	assert.match(first, /\n          CALLER: \$\{\{ github\.workflow_ref \}\}\n          ACTOR: \$\{\{ github\.actor \}\}\n          AGAIN: \$\{\{ github\.triggering_actor \}\}\n/);
+	const step = first.split('        run: |\n')[1].replace(/^          /gm, '');
+	const own = `o/r/.github/workflows/${FULL_WORKFLOW}@refs/heads/main`;
+	const run = (CALLER: string, GITHUB_EVENT_NAME: string, ACTOR: string, AGAIN: string) => spawnSync('bash', ['-e', '-c', step], { env: { ...process.env, GITHUB_REPOSITORY: 'o/r', CALLER, GITHUB_EVENT_NAME, ACTOR, AGAIN } }).status;
+	assert.equal(run(own, 'workflow_dispatch', 'someone', 'someone'), 0);
+	assert.equal(run(own, 'workflow_dispatch', 'someone', 'another-one'), 0);
+	for (const [caller, event, actor, again] of [
+		[own, 'workflow_dispatch', 'github-actions[bot]', 'github-actions[bot]'],
+		[own, 'workflow_dispatch', 'someone', 'github-actions[bot]'],
+		[own, 'workflow_dispatch', 'dependabot[bot]', 'someone'],
+		[own, 'workflow_dispatch', '', 'someone'],
+		[own, 'workflow_dispatch', 'someone', ''],
+		[own, 'pull_request', 'someone', 'someone'],
+		[own, 'push', 'someone', 'someone'],
+		[own, 'schedule', 'someone', 'someone'],
+		['o/r/.github/workflows/nightly.yml@refs/heads/main', 'workflow_dispatch', 'someone', 'someone'],
+		[`other/r/.github/workflows/${FULL_WORKFLOW}@refs/heads/main`, 'workflow_dispatch', 'someone', 'someone'],
+		['', 'workflow_dispatch', 'someone', 'someone']
 	])
-		assert.equal(run(event, actor, again), 1, `${event} by ${actor}, run by ${again}`);
+		assert.equal(run(caller, event, actor, again), 1, `${caller}: ${event} by ${actor}, run by ${again}`);
+});
+
+test('nothing of a full set runs without that first step: every job needs its job, and the gate fails without it', () => {
+	const jobs = [...workflow.split('\njobs:\n')[1].matchAll(/^  (\w[\w-]*):$/gm)].map((m) => m[1]);
+	const needs = (job: string): string[] => (ofJob(job, 'needs') ?? '').replace(/[[\]]/g, '').split(', ').filter(Boolean);
+	const reaches = (job: string): boolean => job === 'changes' || needs(job).some(reaches);
+	// These two are never a full set's: a release of one by hand, and a closed pull request's.
+	assert.deepEqual(jobs.filter((job) => !reaches(job)), ['cleanup-preview', 'accepted']);
+	assert.match(ofJob('accepted', 'if')!, /inputs\.release$/);
+	assert.match(ofJob('cleanup-preview', 'if')!, /^github\.event_name == 'pull_request' && /);
+	assert.ok(blockOf('verified').includes('\n        run: test "${{ needs.changes.result }}" = success\n'));
+	// Run again alone, the gate and the release ask themselves whether it was a bot.
+	for (const job of ['verified', 'release'])
+		assert.match(blockOf(job).split('\n    steps:\n')[1].replace(/^ +#.*\n/gm, ''), /^      - name: .*\n        if: inputs\.selection == 'all' && contains\(github\.triggering_actor, '\['\)\n(?:        working-directory: \.\n)?        run: exit 1\n/, job);
 });
 
 test('the full set gives its jobs every permission they ask for: with less, GitHub starts none', () => {

@@ -46,8 +46,9 @@ on:
         description: With release - the full set's failing targets whose failure is accepted (their ids, comma-separated); every one must be named
         required: false
         default: ''
-  # The full set: "Full compatibility test" (web-compatibility-full.yml), which a person starts by hand and
-  # nothing else calls. The workflow above has no input for it, so what a bot starts is the small set.
+  # The full set: "Full compatibility test" (web-compatibility-full.yml), which a person starts by hand; the
+  # first step of `changes` refuses any other caller. The workflow above has no input for it, so what a bot
+  # starts is the small set.
   workflow_call:
     inputs:
       selection:
@@ -95,6 +96,20 @@ jobs:
       firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
       firefox-runner: ${{ steps.versions.outputs.firefox-runner }}
     steps:
+      # The full set only for "Full compatibility test", started by a person: GitHub gives a called workflow its
+      # caller's file, event and people. A workflow's own token can start another workflow and run one again: its
+      # actor is a bot, and nobody can have a name with brackets. Every other job needs this one.
+      - name: The full set is started by a person, by hand
+        if: inputs.selection == 'all'
+        env:
+          CALLER: ${{ github.workflow_ref }}
+          ACTOR: ${{ github.actor }}
+          AGAIN: ${{ github.triggering_actor }}
+        run: |
+          if [[ "$CALLER" != "$GITHUB_REPOSITORY/.github/workflows/web-compatibility-full.yml@"* ]] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ -z "$ACTOR" ] || [ -z "$AGAIN" ] || [[ "$ACTOR$AGAIN" == *'['* ]]; then
+            echo "::error title=Not started::The full set is started by a person, by hand, with Full compatibility test (this is $CALLER, $GITHUB_EVENT_NAME, by $ACTOR, run by $AGAIN)"
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -636,6 +651,11 @@ jobs:
         shell: bash
         working-directory: web/compatibility
     steps:
+      # Running only the failed jobs again leaves out the first one, which asks who it was.
+      - name: Not run again by a bot
+        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
+        working-directory: .
+        run: exit 1
       # Without this, a failed first job would leave no step to run and the gate would pass.
       - name: Require the change check
         working-directory: .
@@ -1006,6 +1026,11 @@ jobs:
     env:
       HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
+      # As in the gate: a full set's release run again alone asks who it was here only.
+      - name: Not run again by a bot
+        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 
