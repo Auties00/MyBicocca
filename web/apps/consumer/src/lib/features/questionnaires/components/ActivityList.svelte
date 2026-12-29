@@ -1,5 +1,6 @@
 <script lang="ts">
 	import IconChecks from '~icons/ph/checks';
+	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -50,41 +51,38 @@
 	</ListGroup>
 {/snippet}
 
-<Sections
-	label={m.questionnaires_title()}
-	sections={[
-		{
-			id: 'todo',
-			title: m.questionnaires_todo_heading(),
-			caption:
-				questionnaires.outstanding.length > 0 ? m.questionnaires_todo_description() : undefined,
-			count: questionnaires.outstanding.length,
-			content: todo
-		},
-		...(questionnaires.done.length > 0
-			? [
-					{
-						id: 'done',
-						title: m.questionnaires_done_heading(),
-						count: questionnaires.done.length,
-						content: done
-					}
-				]
-			: [])
-	]}
-/>
+<SwipeTabs>
+	<Sections
+		label={m.questionnaires_title()}
+		sections={[
+			{
+				id: 'todo',
+				title: m.questionnaires_todo_heading(),
+				caption:
+					questionnaires.outstanding.length > 0 ? m.questionnaires_todo_description() : undefined,
+				count: questionnaires.outstanding.length,
+				content: todo
+			},
+			...(questionnaires.done.length > 0
+				? [
+						{
+							id: 'done',
+							title: m.questionnaires_done_heading(),
+							count: questionnaires.done.length,
+							content: done
+						}
+					]
+				: [])
+		]}
+	/>
+</SwipeTabs>
 
 {#snippet todo()}
 	{#if questionnaires.outstanding.length > 0}
 		{@render rows(questionnaires.outstanding)}
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.questionnaires_all_done_title()}
-			body={m.questionnaires_all_done_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.questionnaires_all_done_title()} />
 	{/if}
 {/snippet}
 
