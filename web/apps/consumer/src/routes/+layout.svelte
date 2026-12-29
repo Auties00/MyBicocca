@@ -20,6 +20,7 @@
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
 	import { installedOnIos } from '#lib/ui/files.ts';
 	import { keepToStart } from '#lib/ui/pageStart.ts';
+	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
@@ -48,9 +49,11 @@
 	onMount(() => {
 		registerServiceWorker();
 		const untrack = trackViewportMetrics();
+		const unfollow = followStuckHeight();
 		const letGo = installedOnIos() ? keepToStart() : undefined;
 		return () => {
 			untrack();
+			unfollow();
 			letGo?.();
 		};
 	});
