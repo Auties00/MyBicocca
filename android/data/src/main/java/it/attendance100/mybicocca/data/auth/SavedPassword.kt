@@ -82,6 +82,14 @@ class SavedPassword(
     private var unansweredAt = NEVER
 
     @Volatile
+    private var signInLeft = false
+
+    /** A sign-in has a connection and goes out on it: from here on Esse3 may read the password. */
+    fun signInLeaves() {
+        signInLeft = true
+    }
+
+    @Volatile
     private var outage: Outage? = null
 
     private class Outage(val at: Long, val cause: Throwable)
@@ -186,13 +194,15 @@ class SavedPassword(
         // Esse3 may have read the password and refused it all the same.
         if (now() - unansweredAt in 0 until UNANSWERED_FOR_MS) throw unavailable()
         if (!health.esse3Answers(since = refusedAt)) throw unavailable()
+        signInLeft = false
         try {
             withContext(SettlingContext()) { signIn() }
         } catch (cause: CancellationException) {
             throw cause
         } catch (cause: Exception) {
             if ((cause as? Esse3Exception)?.refusesPassword() != true) {
-                if (!cause.neverReachedServer()) unansweredAt = now()
+                // While it was still looking for a connection, it can be tried again right away.
+                if (signInLeft) unansweredAt = now()
                 throw cause
             }
             store.setRefusals(accountId, credentials, CredentialsStore.FINAL_REFUSALS)

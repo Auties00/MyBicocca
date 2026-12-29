@@ -55,7 +55,10 @@ class Esse3ApiFactory(
         }
         install(HttpMetrics) { service = Service.ESSE3 }
         observeRateLimit(budget)
-        sendChangesOnce(isSignIn = { it.url.encodedPath.endsWith("/login") })
+        sendChangesOnce(
+            isSignIn = { it.url.encodedPath.endsWith("/login") },
+            onSignInSent = { savedPassword?.signInLeaves() },
+        )
         configure()
     }
 
