@@ -230,7 +230,10 @@
 			{#key scope.account.id}
 				<!-- What has no place in one column waits out of sight, with what was begun in it. -->
 				<div class="layout" {@attach measure}>
-					<div class={['column', { pair }]} hidden={alone === 'cards' || alone === 'account'}>
+					<div
+						class={['column', { pair: pair && !alone }]}
+						hidden={alone === 'cards' || alone === 'account'}
+					>
 						<div hidden={alone !== undefined}>
 							<WalletPanel
 								wallet={info.wallet}
