@@ -67,7 +67,7 @@
 	"documents_enrollment_group_disability": "Disabilità",
 	"documents_enrollment_group_programme": "Corso di studio",
 	"documents_enrollment_group_location": "Sede",
-	"documents_enrollment_group_dates": "Date",
+	"documents_enrollment_group_more": "Altri dati",
 	"documents_enrollment_group_notes": "Note",
 	"documents_enrollment_field_type": "Tipo iscrizione",
 	"documents_enrollment_field_student_type": "Tipologia studente",
@@ -130,17 +130,6 @@
 	"documents_degrees_not_found_title": "Questo titolo non risulta.",
 	"documents_degrees_not_found_body": "Potrebbe appartenere a un altro account.",
 	"documents_degrees_back": "Tutti i titoli",
-	"documents_degrees_overview": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Un titolo registrato.",
-				"countPlural=other": "{count} titoli registrati."
-			}
-		}
-	],
-	"documents_degrees_overview_open": "Vedi tutti i dettagli",
 	"documents_degrees_headline_fallback": "Titolo",
 	"documents_degrees_category_high_school": "Maturità",
 	"documents_degrees_category_italian": "Titoli italiani",

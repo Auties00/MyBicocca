@@ -1,5 +1,6 @@
 <script lang="ts">
-	import DegreesOverview from '#lib/features/documents/components/DegreesOverview.svelte';
+	import DegreeDetail from '#lib/features/documents/components/DegreeDetail.svelte';
 </script>
 
-<DegreesOverview />
+<!-- Beside the list the newest one is open; alone, the layout shows the list instead. -->
+<DegreeDetail />

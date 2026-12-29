@@ -67,7 +67,7 @@
 	"documents_enrollment_group_disability": "Disability",
 	"documents_enrollment_group_programme": "Degree programme",
 	"documents_enrollment_group_location": "Location",
-	"documents_enrollment_group_dates": "Dates",
+	"documents_enrollment_group_more": "Other details",
 	"documents_enrollment_group_notes": "Notes",
 	"documents_enrollment_field_type": "Enrolment type",
 	"documents_enrollment_field_student_type": "Student type",
@@ -130,17 +130,6 @@
 	"documents_degrees_not_found_title": "This qualification isn’t on record.",
 	"documents_degrees_not_found_body": "It may belong to another account.",
 	"documents_degrees_back": "All degrees",
-	"documents_degrees_overview": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "One qualification on record.",
-				"countPlural=other": "{count} qualifications on record."
-			}
-		}
-	],
-	"documents_degrees_overview_open": "See every detail",
 	"documents_degrees_headline_fallback": "Qualification",
 	"documents_degrees_category_high_school": "High school diploma",
 	"documents_degrees_category_italian": "Italian qualifications",

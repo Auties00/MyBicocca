@@ -28,8 +28,8 @@
 	import FactSections from './FactSections.svelte';
 
 	interface Props {
-		/** The academic year from the URL, as written there. */
-		year: string;
+		/** The academic year from the URL, as written there; without one, the newest, beside the list. */
+		year?: string;
 	}
 
 	let { year }: Props = $props();
@@ -41,7 +41,13 @@
 	const gate = new LoadingGate(() => query.status === 'pending');
 	const updatedAt = $derived(query.updatedAt ? new Date(query.updatedAt) : undefined);
 
-	const academicYear = $derived(/^\d{4}$/.test(year) ? Number(year) : undefined);
+	const academicYear = $derived(
+		year === undefined
+			? enrollments.years[0]?.academicYear
+			: /^\d{4}$/.test(year)
+				? Number(year)
+				: undefined
+	);
 	const enrollment = $derived(
 		academicYear === undefined ? undefined : enrollments.find(academicYear)
 	);
@@ -69,10 +75,13 @@
 	};
 </script>
 
+<!-- The newest, open beside the list, leaves the page its own name. -->
 <svelte:head>
-	<title
-		>{named && academicYear !== undefined ? `${title} · ` : ''}{m.shell_service_enrollments()} · {m.app_name()}</title
-	>
+	{#if year !== undefined}
+		<title
+			>{named && academicYear !== undefined ? `${title} · ` : ''}{m.shell_service_enrollments()} · {m.app_name()}</title
+		>
+	{/if}
 </svelte:head>
 
 {#if !view.wide}
@@ -106,7 +115,7 @@
 	</EmptyState>
 {:else}
 	<article class="detail" aria-busy={!loaded || undefined}>
-		{#if named}<DetailHeader {title} {subtitle} />{/if}
+		{#if named}<DetailHeader {title} {subtitle} closable={year !== undefined} />{/if}
 
 		{#if !enrollment}
 			{#if gate.visible}<DetailSkeleton />{/if}
