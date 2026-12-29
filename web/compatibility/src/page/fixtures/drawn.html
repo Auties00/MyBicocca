@@ -30,9 +30,26 @@
 		before: '<div class="row"><p>Row under a white before</p><span class="stretched white"></span></div>',
 		image: '<div class="row"><p>Row under an image</p><img class="over" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23eee%22/%3E%3C/svg%3E"></div>',
 		below: '<div class="spacer"></div><p>Own text below the view</p><p>And more of it</p>',
-		'hidden-below': '<div class="spacer"></div><h2 class="hidden">A heading clipped to a pixel</h2>'
+		'hidden-below': '<div class="spacer"></div><h2 class="hidden">A heading clipped to a pixel</h2>',
+		pane: '<div class="row"><p>Calendar under the pane</p></div>',
+		error: '<div class="row"><p>A page under an error</p></div>',
+		'open-dialog': '<div class="row"><p>Row beside a dialog</p></div>'
 	};
-	document.getElementById('main').innerHTML = cases[new URLSearchParams(location.search).get('case')] ?? '';
+	const which = new URLSearchParams(location.search).get('case');
+	document.getElementById('main').innerHTML = cases[which] ?? '';
+	// A pane its address opens over the page (the Profile beside the rail), modal; another modal over it; or a dialog only shown, not modal.
+	if (which === 'pane' || which === 'open-dialog' || which === 'error') {
+		const dialog = document.createElement('dialog');
+		dialog.innerHTML = `<div class="${which === 'pane' ? 'profile' : 'message'}"><h2>The pane over the page</h2><p>Its own text</p></div>`;
+		// The pane over all of the window's right side; the dialog only shown well below the row.
+		dialog.style.cssText =
+			which !== 'open-dialog'
+				? 'margin:0 0 0 auto;width:300px;height:100vh;max-height:none;border:0;background:#fff'
+				: 'position:absolute;inset:auto;left:0;top:300px;margin:0;width:300px;border:0;background:#fff';
+		document.body.append(dialog);
+		if (which !== 'open-dialog') dialog.showModal();
+		else dialog.show();
+	}
 </script>
 </body>
 </html>

@@ -1805,6 +1805,14 @@ for (const browserName of browsers)
 			const below = await lines('below');
 			assert.deepEqual([below.main.length, below.below], [0, 2]);
 			assert.equal((await lines('hidden-below')).below, 0);
+			// The Profile's pane over the page is its own part, the page under its backdrop not; any other dialog is not.
+			const pane = await lines('pane');
+			assert.ok(pane.main.includes('The pane over the page') && pane.main.includes('Its own text'), pane.texts.join(' | '));
+			assert.ok(!pane.texts.includes('Calendar under the pane'), 'the page under the backdrop counted');
+			assert.deepEqual((await lines('error')).main, [], 'another dialog over the page passed for the page');
+			const shown = await lines('open-dialog');
+			assert.ok(shown.texts.includes('The pane over the page') && !shown.main.includes('The pane over the page'), shown.texts.join(' | '));
+			assert.ok(shown.main.includes('Row beside a dialog'), shown.texts.join(' | '));
 		});
 
 		test('axe loads on demand and runs WCAG 2.2', async () => {

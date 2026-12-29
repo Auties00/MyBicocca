@@ -13,7 +13,7 @@ export interface TextBox {
 	top: number;
 	width: number;
 	height: number;
-	/** In the page's own part (`main`), not in the bars and menus round it. */
+	/** In the page's own part (`main`, or the Profile's pane over it: `ownParts`), not in the bars and menus round it. */
 	main?: boolean;
 }
 
@@ -94,6 +94,18 @@ function visuallyHidden(e: Element): boolean {
 }
 
 /**
+ * The page's own part: `main`, and the Profile's pane open over it, which is then what a person sees of the
+ * page. Beside the rail (a window from 600 to 1023 px wide) the Profile's address opens its pane over the
+ * calendar, by design (routes/(app)/+layout.svelte), and main stands under the pane's backdrop: Safari's
+ * five pictures of the Profile at 820x900 were red with the pane drawn whole (CI run 52150353281). Only that
+ * pane (as in words.ts): any other dialog over a page, an error's say, must not stand in for the page.
+ */
+function ownParts(): Element[] {
+	const pane = document.querySelector('dialog[open] .profile')?.closest('dialog');
+	return [...document.querySelectorAll('main'), ...(pane ? [pane] : [])];
+}
+
+/**
  * The lines of text drawn in the visual viewport, those of `main` first and the largest first, at most
  * `limit`: one per line a text node takes, at least 6 CSS pixels each way and wholly in view, and what
  * is met at its middle is its own element, or shows through see-through ones (not covered by a sheet, a
@@ -113,13 +125,14 @@ export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; b
 	const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
 	const range = document.createRange();
 	const judged = new Map<Element, boolean>();
+	const own = ownParts();
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 		const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim();
 		const owner = node.parentElement;
 		if (text.length < 2 || !owner || owner.closest('script,style,noscript,template,title')) continue;
 		if (!judged.has(owner)) judged.set(owner, seen(owner));
 		if (!judged.get(owner)) continue;
-		const main = !!owner.closest('main');
+		const main = own.some((part) => part.contains(owner));
 		range.selectNodeContents(node);
 		for (const r of range.getClientRects()) {
 			if (r.width < 6 || r.height < 6) continue;
