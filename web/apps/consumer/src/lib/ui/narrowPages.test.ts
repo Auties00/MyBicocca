@@ -254,15 +254,15 @@ it('what stands in for the canteen menu is as wide as the menu, and as high as t
 	);
 });
 
-/* On a day without a menu it came up from below. A slow menu holds it back for two seconds at most. */
-it('what stands under the canteen menu waits unseen until the menu is there', () => {
-	const file = 'features/mensa/components/MensaPage.svelte';
-	const page = css(file);
-	expect(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).toContain(
-		'waiting: !scheduleReady && !schedule.error'
+/* On a day without a menu it came up from below, and a menu that arrived pushed it down. */
+it('nothing stands under the canteen menu in one column', () => {
+	const page = readFileSync(
+		new URL('../features/mensa/components/MensaPage.svelte', import.meta.url),
+		'utf8'
 	);
-	expect(page).toContain('.side-column.waiting:not(:focus-within) { animation: unseen 2s; }');
-	expect(page).toContain('@keyframes unseen { from, to { visibility: hidden; } }');
+	const markup = page.slice(page.indexOf('</script>'));
+	expect(markup).toMatch(/\{#if !isNarrow\}\s*<aside class="side-column">/);
+	expect(markup.match(/<aside/g)).toHaveLength(1);
 });
 
 /* The days came while the cards still stood for their shortest time, and pushed them 190 px down. */

@@ -58,6 +58,7 @@
 	class:allergen-trace={severity === 'trace'}
 	class:selected
 	class:dish-unavailable={dimmed}
+	data-dish={dish.id}
 >
 	<button type="button" class="dish-photo" tabindex="-1" aria-hidden="true" onclick={onopen}>
 		{#if photo}
