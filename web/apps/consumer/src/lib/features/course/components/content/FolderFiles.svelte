@@ -4,7 +4,6 @@
 	import { formatBytes } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import Overlay from '#lib/ui/Overlay.svelte';
 	import type { CourseFile } from '../../content.ts';
 	import { getFileOpener } from '../../file/opener.svelte.ts';
 	import { classifyFile } from '../../files.ts';
@@ -14,72 +13,61 @@
 	import { kindLabel } from './moduleMeta.ts';
 
 	interface Props {
-		open: boolean;
-		title: string;
 		courseId: number;
 		cmId: number;
 		files: readonly CourseFile[];
-		onclose: () => void;
 	}
 
-	let { open, title, courseId, cmId, files, onclose }: Props = $props();
+	let { courseId, cmId, files }: Props = $props();
 
 	const opener = getFileOpener();
 </script>
 
-<Overlay
-	{open}
-	{title}
-	subtitle={m.course_folder_count({ count: files.length })}
-	wide="dialog"
-	size="md"
-	{onclose}
->
-	<ul class="files" role="list">
-		{#each files as file (file.url)}
-			{@const kind = classifyFile(file.name, file.mime)}
-			{@const Glyph = fileIcon(kind)}
-			{@const href = moduleFileHref(courseId, cmId, file)}
-			{@const failed = opener.failed?.url === file.url ? opener.failed.error : null}
-			<li class="file">
-				<span class="icon" aria-hidden="true"><Glyph /></span>
-				<span class="text">
-					<a
-						class="name"
-						{href}
-						title={file.name}
-						onclick={(event) => opener.click(event, { file, href })}
-					>
-						{file.name}
-					</a>
-					<span class="meta">
-						{#if failed}
-							<span class="failed"
-								><Pieces parts={[m.course_download_failed(), errorMessage(failed)]} /></span
-							>
-						{:else}
-							<Pieces
-								parts={[
-									kindLabel(kind, file.name),
-									file.size === null ? null : formatBytes(file.size),
-									file.folder === '/' ? null : file.folder.replace(/^\/|\/$/g, '')
-								].filter((part): part is string => !!part)}
-							/>
-						{/if}
-					</span>
+<!-- The files of a folder, under its row. -->
+<ul class="files" role="list">
+	{#each files as file (file.url)}
+		{@const kind = classifyFile(file.name, file.mime)}
+		{@const Glyph = fileIcon(kind)}
+		{@const href = moduleFileHref(courseId, cmId, file)}
+		{@const failed = opener.failed?.url === file.url ? opener.failed.error : null}
+		<li class="file">
+			<span class="icon" aria-hidden="true"><Glyph /></span>
+			<span class="text">
+				<a
+					class="name"
+					{href}
+					title={file.name}
+					onclick={(event) => opener.click(event, { file, href })}
+				>
+					{file.name}
+				</a>
+				<span class="meta">
+					{#if failed}
+						<span class="failed"
+							><Pieces parts={[m.course_download_failed(), errorMessage(failed)]} /></span
+						>
+					{:else}
+						<Pieces
+							parts={[
+								kindLabel(kind, file.name),
+								file.size === null ? null : formatBytes(file.size),
+								file.folder === '/' ? null : file.folder.replace(/^\/|\/$/g, '')
+							].filter((part): part is string => !!part)}
+						/>
+					{/if}
 				</span>
-				<span class="action">
-					<IconButton
-						icon={IconDownloadSimple}
-						label={m.course_download_named({ name: file.name })}
-						loading={opener.downloading.has(file.url)}
-						onclick={() => void opener.download(file)}
-					/>
-				</span>
-			</li>
-		{/each}
-	</ul>
-</Overlay>
+			</span>
+			<span class="action">
+				<IconButton
+					icon={IconDownloadSimple}
+					label={m.course_download_named({ name: file.name })}
+					loading={opener.downloading.has(file.url)}
+					onclick={() => void opener.download(file)}
+				/>
+			</span>
+		</li>
+	{/each}
+</ul>
 
 <style>
 	.files {
@@ -93,13 +81,23 @@
 	.file {
 		position: relative;
 		display: grid;
-		grid-template-columns: 40px minmax(0, 1fr) auto;
+		grid-template-columns: 36px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
-		padding: 8px;
-		border-radius: var(--r-md);
-		background: var(--row-fill);
+		padding: 6px 8px;
+		border-radius: var(--r-2xs);
+		background: var(--surface);
 		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+
+	.file:first-child {
+		border-start-start-radius: var(--r-sm);
+		border-start-end-radius: var(--r-sm);
+	}
+
+	.file:last-child {
+		border-end-start-radius: var(--r-sm);
+		border-end-end-radius: var(--r-sm);
 	}
 
 	@media (hover: hover) {
@@ -117,7 +115,7 @@
 	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
 	@supports not selector(:has(*)) {
 		.name:focus-visible::after {
-			border-radius: var(--r-md);
+			border-radius: var(--r-2xs);
 			outline: 2px solid var(--focus);
 			outline-offset: -2px;
 		}
@@ -126,9 +124,9 @@
 	.icon {
 		display: grid;
 		place-items: center;
-		inline-size: 40px;
-		block-size: 40px;
-		border-radius: 12px;
+		inline-size: 36px;
+		block-size: 36px;
+		border-radius: var(--r-sm);
 		background: var(--info-container);
 		color: var(--on-info-container);
 	}
@@ -144,7 +142,7 @@
 		min-inline-size: 0;
 	}
 
-	/* Folder files often differ only at the end of long names: two lines keep the endings. */
+	/* Files often differ only at the end of long names: two lines keep the endings. */
 	.name {
 		display: -webkit-box;
 		overflow: hidden;

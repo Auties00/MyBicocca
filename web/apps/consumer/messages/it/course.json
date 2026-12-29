@@ -22,6 +22,7 @@
 	"course_go_to_lesson": "Vai alla lezione",
 	"course_section_fallback": "Sezione {number}",
 	"course_completed": "Completato",
+	"course_section_completed": "Completata",
 	"course_info_title": "Informazioni",
 	"course_credits_caption": "Crediti",
 	"course_credits_unit": "CFU",
@@ -64,7 +65,6 @@
 	"course_content_failed": "Impossibile caricare i contenuti del corso",
 	"course_content_empty_title": "Ancora nessun contenuto.",
 	"course_content_empty_body": "I materiali del corso appariranno qui appena il docente li pubblica.",
-	"course_index_title": "Sezioni",
 	"course_index_label": "Indice delle sezioni",
 	"course_section_empty": "Nessuna risorsa in questa sezione.",
 	"course_no_resources": "Nessuna risorsa",
@@ -230,16 +230,6 @@
 	"course_copy_link": "Copia link",
 	"course_link_copied": "Link copiato",
 	"course_link_copy_failed": "Non è stato possibile copiare il link.",
-	"course_folder_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "{count} file",
-				"countPlural=other": "{count} file"
-			}
-		}
-	],
 	"course_keys_open_with": "Scegli come aprire il file",
 	"course_keys_new_tab": "Anteprima in una nuova scheda",
 	"course_open_question": "Vuoi vederlo qui o scaricarlo?",

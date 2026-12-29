@@ -463,3 +463,42 @@ export function completionSummary(
 	}
 	return { done, tracked };
 }
+
+/** Where an address leads on the Content tab. */
+export interface Landing {
+	card: OutlineSection;
+	/** The activity it names, if it names more than a section. */
+	module?: MoodleCourseModule;
+}
+
+/** What an address of the Content tab names: `#cm-<id>`, `?folder=<id>` or `?section=<id>`. */
+export function landingIn(
+	outline: readonly OutlineSection[],
+	url: Pick<URL, 'hash' | 'searchParams'>
+): Landing | undefined {
+	const row = /^#cm-(\d+)$/.exec(url.hash)?.[1];
+	const folder = url.searchParams.get('folder');
+	const named = row ?? folder;
+	if (named !== null && named !== undefined) {
+		const found = findModule(outline, Number(named));
+		if (found) return found;
+	}
+	const section = Number(url.searchParams.get('section'));
+	const card = outline.find((card) => card.section.id === section);
+	return card && { card };
+}
+
+/**
+ * The section a student goes on with: that of the recording they left, else the first with something
+ * left to do, else the first.
+ */
+export function goOnWith(
+	outline: readonly OutlineSection[],
+	lastSeen: number | undefined,
+	done: ReadonlySet<number>
+): OutlineSection | undefined {
+	const watching = lastSeen === undefined ? undefined : findModule(outline, lastSeen)?.card;
+	if (watching) return watching;
+	const tracked = outline.some((card) => done.has(card.section.id));
+	return (tracked ? outline.find((card) => !done.has(card.section.id)) : undefined) ?? outline[0];
+}

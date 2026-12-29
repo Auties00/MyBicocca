@@ -34,6 +34,12 @@ export const DIALOG = 'dialog[open]';
 const confirm = press(DIALOG + ' .buttons button:last-child');
 const primary = press(DIALOG + ' footer button:last-child');
 const LIBRARY = 'services/library/4912615d-501b-4c4e-a2a7-ccaec81c5429';
+/**
+ * The first section of a course that isn't open: opened where it is, or chosen in the list of sections
+ * where one stands beside them.
+ */
+const ANOTHER_SECTION =
+	'main button.toggle[aria-expanded=false], main nav a[data-section]:not([aria-current])';
 /** An event's details as a popover beside its card (wide layouts; a phone opens a sheet instead). */
 const EVENT_BESIDE = { panel: '[data-event-details]', anchor: 'button.card.selected[data-event]' };
 const startQuiz = [
@@ -224,7 +230,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		uses: ['course/components/content/ModuleRow'],
 		route: 'elearning/5101/content',
 		open: [
-			press('main button.toggle[aria-expanded=false]'),
+			press(ANOTHER_SECTION),
 			press('main button[aria-label^="Altre azioni"]')
 		]
 	},
@@ -239,17 +245,11 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		uses: ['course/components/FileDialogs'],
 		route: 'elearning/5101/content',
 		open: [
-			press('main button.toggle[aria-expanded=false]'),
+			press(ANOTHER_SECTION),
 			press('main button[aria-label^="Altre azioni"]'),
 			press('[role=menuitem]', 'Apri con')
 		],
 		shows: see(DIALOG)
-	},
-	{
-		name: 'folder',
-		uses: ['course/components/content/FolderDialog'],
-		route: 'elearning/5101/content?folder=510113',
-		open: []
 	},
 	{
 		name: 'enrol',
@@ -1003,18 +1003,19 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// A tap beside an open menu closes it and does nothing else: the second closes the section, which
-		// the first did before in every browser, old and new (25 Dec 2026).
+		// A tap beside an open menu closes it and does nothing else: the second closes the folder, which
+		// the first did before in every browser, old and new (25 Dec 2026, on a section's own toggle).
 		name: 'menu-tap-beside',
-		route: 'elearning/5101/content',
+		route: 'elearning/5101/content?folder=510113',
 		steps: [
-			press('main button.toggle[aria-expanded=false]'),
-			press('main button[aria-label^="Altre azioni"]'),
+			see('main li.row button[aria-label^="Scarica"]'),
+			press('main li.row button[aria-label^="Altre azioni"]'),
 			see('[popover] [role=menu]'),
-			press('main button.toggle[aria-expanded=true]'),
+			press('main li.row button[aria-expanded=true][aria-controls$="-files"]'),
 			gone('[popover] [role=menu]'),
-			press('main button.toggle[aria-expanded=true]'),
-			gone('main button[aria-label^="Altre azioni"]')
+			see('main li.row button[aria-label^="Scarica"]'),
+			press('main li.row button[aria-expanded=true][aria-controls$="-files"]'),
+			gone('main li.row button[aria-label^="Scarica"]')
 		]
 	},
 	{
