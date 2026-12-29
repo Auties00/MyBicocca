@@ -2,13 +2,9 @@
 	import '#lib/features/calendar/swatch.css';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import IconArrowRight from '~icons/ph/arrow-right';
-	import IconBookOpen from '~icons/ph/book-open-text';
-	import IconCaretDown from '~icons/ph/caret-down';
 	import IconCheck from '~icons/ph/check-bold';
 	import IconClipboardText from '~icons/ph/clipboard-text';
 	import IconCircleHalf from '~icons/ph/circle-half';
-	import IconCoffee from '~icons/ph/coffee';
-	import IconForkKnife from '~icons/ph/fork-knife';
 	import IconGraduationCap from '~icons/ph/graduation-cap';
 	import IconLockKey from '~icons/ph/lock-key';
 	import IconMoon from '~icons/ph/moon';
@@ -77,6 +73,7 @@
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
+	import ServiceList from './ServiceList.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
@@ -227,7 +224,6 @@
 		await waitForTaken(state);
 		elsewhereStored = true;
 	}
-	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
 
 	/*
 	 * Tokens a sign-in sealed while this tab slept are taken on coming back to it. Back from the
@@ -290,7 +286,10 @@
 
 	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
 	const isListStep = $derived(
-		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
+		flow.step === 'career' ||
+			flow.step === 'courses' ||
+			flow.step === 'elearning_courses' ||
+			flow.step === 'optional_services'
 	);
 
 	let stepShell = $state<HTMLElement>();
@@ -301,14 +300,15 @@
 	);
 
 	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
-		optional_services: 'mensa',
 		career: 'esse3',
 		courses: 'welcome',
 		elearning_courses: 'elearning',
 		friends: 'friends'
 	};
 	const activeScene = $derived<PreviewSceneKind>(
-		SCENES[flow.step] ?? (flow.step as PreviewSceneKind)
+		flow.step === 'optional_services'
+			? flow.shownService
+			: (SCENES[flow.step] ?? (flow.step as PreviewSceneKind))
 	);
 
 	/*
@@ -589,6 +589,15 @@
 	{/if}
 {/snippet}
 
+{#snippet servicesStep()}
+	<h1 class="step-title" tabindex="-1">{m.onboarding_optional_title()}</h1>
+	<p class="step-body">{m.onboarding_optional_body()}</p>
+	{#if flow.commitError}
+		<Banner tone="danger" role="alert" message={flow.commitError} />
+	{/if}
+	<div class="step-list"><ServiceList {flow} /></div>
+{/snippet}
+
 {#snippet elearningCoursesStep()}
 	<h1 class="step-title" tabindex="-1">
 		{#if elearningPage && (elearningPage.courseYear > 0 || flow.spaces.plannedYears.length > 1)}
@@ -633,6 +642,25 @@
 					continueYears(flow.courseYearsOf(), shownCourseYear, (year) => flow.showCourseYear(year))
 			}}
 		/>
+	{:else if flow.step === 'optional_services' && !isTourMode}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_optional_finish_cta(),
+				primaryIcon: IconCheck,
+				primaryLoading: flow.committing,
+				onprimary: () => void enterApp()
+			}}
+		/>
+	{:else if flow.step === 'optional_services'}
+		<OnboardingChrome
+			variant="dock"
+			dock={{
+				primaryLabel: m.onboarding_continue(),
+				primaryTrailingIcon: IconArrowRight,
+				onprimary: () => flow.next()
+			}}
+		/>
 	{:else}
 		<OnboardingChrome
 			variant="dock"
@@ -662,223 +690,8 @@
 	{/if}
 
 	<div class="stage">
-		{#if flow.step === 'optional_services'}
-			<!-- AddAccount Step 3: Carta Surface Card with Expandable Services -->
-			<section class="card-shell">
-				<header class="card-head-block">
-					<h1 class="step-title" tabindex="-1">{m.onboarding_optional_title()}</h1>
-					<p class="step-body">{m.onboarding_optional_body()}</p>
-				</header>
-
-				{#if flow.commitError}
-					<Banner tone="danger" role="alert" message={flow.commitError} />
-				{/if}
-
-				<div class="service-list">
-					<section class={['service-item', { connected: flow.mensaStatus === 'connected' }]}>
-						<button
-							type="button"
-							class="service-trigger"
-							aria-expanded={expandedOptional === 'mensa'}
-							onclick={() => (expandedOptional = expandedOptional === 'mensa' ? null : 'mensa')}
-						>
-							<span class={['svc-badge', { done: flow.mensaStatus === 'connected' }]}>
-								{#if flow.mensaStatus === 'connected'}
-									<IconCheck aria-hidden="true" />
-								{:else}
-									<IconForkKnife aria-hidden="true" />
-								{/if}
-							</span>
-							<span class="svc-meta">
-								<strong>{m.onboarding_service_mensa()}</strong>
-								<small>
-									{flow.mensaStatus === 'connected'
-										? m.onboarding_mensa_connected()
-										: m.onboarding_mensa_open_cta()}
-								</small>
-							</span>
-							<span class={['caret', { open: expandedOptional === 'mensa' }]}>
-								<IconCaretDown aria-hidden="true" />
-							</span>
-						</button>
-						{#if expandedOptional === 'mensa' && flow.mensaStatus !== 'connected'}
-							<form
-								class="service-panel"
-								onsubmit={(e) => {
-									e.preventDefault();
-									void flow.submitMensa();
-								}}
-							>
-								{#if flow.mensaBadCredentials}
-									<Banner tone="danger" message={m.onboarding_error_mensa_credentials_body()} />
-								{:else if flow.mensaError}
-									<Banner tone="danger" message={flow.mensaError} />
-								{/if}
-								<TextField
-									label={m.onboarding_mensa_email_label()}
-									type="email"
-									value={flow.mensaEmail || flow.normalizedEmail}
-									oninput={(e) => (flow.mensaEmail = e.currentTarget.value)}
-								/>
-								<PasswordField
-									label={m.onboarding_password_label()}
-									bind:value={flow.mensaPassword}
-								/>
-								<Button
-									type="submit"
-									variant="solid"
-									full
-									loading={flow.mensaStatus === 'loading'}
-									disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
-								>
-									{m.onboarding_sign_in()}
-								</Button>
-							</form>
-						{/if}
-					</section>
-
-					<section class={['service-item', { connected: flow.affluencesStatus === 'connected' }]}>
-						<button
-							type="button"
-							class="service-trigger"
-							aria-expanded={expandedOptional === 'affluences'}
-							onclick={() =>
-								(expandedOptional = expandedOptional === 'affluences' ? null : 'affluences')}
-						>
-							<span class={['svc-badge', { done: flow.affluencesStatus === 'connected' }]}>
-								{#if flow.affluencesStatus === 'connected'}
-									<IconCheck aria-hidden="true" />
-								{:else}
-									<IconBookOpen aria-hidden="true" />
-								{/if}
-							</span>
-							<span class="svc-meta">
-								<strong>{m.onboarding_service_affluences()}</strong>
-								<small>
-									{flow.affluencesStatus === 'connected'
-										? m.onboarding_affluences_connected()
-										: flow.effectiveAffluencesEmail}
-								</small>
-							</span>
-							<span class={['caret', { open: expandedOptional === 'affluences' }]}>
-								<IconCaretDown aria-hidden="true" />
-							</span>
-						</button>
-						{#if expandedOptional === 'affluences' && flow.affluencesStatus !== 'connected'}
-							<div class="service-panel">
-								{#if flow.affluencesNoBookingsEmail}
-									<Banner
-										tone="info"
-										message={m.onboarding_affluences_no_bookings_body({
-											email: flow.affluencesNoBookingsEmail
-										})}
-									/>
-								{:else if flow.affluencesError}
-									<Banner tone="danger" message={flow.affluencesError} />
-								{/if}
-								{#if flow.affluencesNotOpened}
-									<Banner tone="warning" message={m.onboarding_error_link_not_opened_body()} />
-								{/if}
-								<Button
-									variant="solid"
-									full
-									loading={flow.affluencesStatus === 'loading'}
-									onclick={() =>
-										flow.affluencesStatus === 'awaiting_action'
-											? void flow.verifyAffluencesLink(false)
-											: void flow.sendAffluencesLink()}
-								>
-									{flow.affluencesStatus === 'awaiting_action'
-										? m.onboarding_affluences_verify_cta()
-										: m.onboarding_affluences_send_cta()}
-								</Button>
-							</div>
-						{/if}
-					</section>
-
-					<section class={['service-item', { connected: flow.coffeecAppStatus === 'connected' }]}>
-						<button
-							type="button"
-							class="service-trigger"
-							aria-expanded={expandedOptional === 'coffeecapp'}
-							onclick={() =>
-								(expandedOptional = expandedOptional === 'coffeecapp' ? null : 'coffeecapp')}
-						>
-							<span class={['svc-badge', { done: flow.coffeecAppStatus === 'connected' }]}>
-								{#if flow.coffeecAppStatus === 'connected'}
-									<IconCheck aria-hidden="true" />
-								{:else}
-									<IconCoffee aria-hidden="true" />
-								{/if}
-							</span>
-							<span class="svc-meta">
-								<strong>{m.coffeecapp_title()}</strong>
-								<small>
-									{flow.coffeecAppStatus === 'connected'
-										? m.onboarding_coffeecapp_connected()
-										: m.onboarding_coffeecapp_open_cta()}
-								</small>
-							</span>
-							<span class={['caret', { open: expandedOptional === 'coffeecapp' }]}>
-								<IconCaretDown aria-hidden="true" />
-							</span>
-						</button>
-						{#if expandedOptional === 'coffeecapp' && flow.coffeecAppStatus !== 'connected'}
-							<form
-								class="service-panel"
-								onsubmit={(e) => {
-									e.preventDefault();
-									void flow.submitCoffeecApp();
-								}}
-							>
-								{#if flow.coffeecAppError}
-									<Banner tone="danger" message={flow.coffeecAppError} />
-								{/if}
-								<PhoneField
-									label={m.coffeecapp_phone()}
-									placeholder={m.coffeecapp_phone_placeholder()}
-									bind:value={flow.coffeecAppPhone}
-									bind:region={flow.coffeecAppRegion}
-									error={flow.coffeecAppPhoneInvalid ? m.coffeecapp_phone_invalid() : undefined}
-									oninput={() => {
-										flow.coffeecAppBadCredentials = false;
-										flow.coffeecAppPhoneInvalid = false;
-									}}
-								/>
-								<PasswordField
-									label={m.coffeecapp_password()}
-									autocomplete="current-password"
-									error={flow.coffeecAppBadCredentials ? m.coffeecapp_sign_in_failed() : undefined}
-									bind:value={flow.coffeecAppPassword}
-									oninput={() => (flow.coffeecAppBadCredentials = false)}
-								/>
-								<Button
-									type="submit"
-									variant="solid"
-									full
-									loading={flow.coffeecAppStatus === 'loading'}
-									disabled={!flow.coffeecAppPhone.trim() || !flow.coffeecAppPassword}
-								>
-									{m.coffeecapp_sign_in()}
-								</Button>
-								<p class="coffeecapp-app-note">{m.coffeecapp_account_in_app()}</p>
-							</form>
-						{/if}
-					</section>
-				</div>
-
-				<OnboardingChrome
-					variant="dock"
-					dock={{
-						primaryLabel: m.onboarding_optional_finish_cta(),
-						primaryIcon: IconCheck,
-						primaryLoading: flow.committing,
-						onprimary: () => void enterApp()
-					}}
-				/>
-			</section>
-		{:else if !isTourMode}
-			<!-- AddAccount Steps 1–2: Centered Carta Surface Card -->
+		{#if !isTourMode}
+			<!-- A further account's steps: Centered Carta Surface Card -->
 			<section class="card-shell">
 				{#if flow.step === 'esse3'}
 					<OnboardingPreviewScenes scene="esse3" iconOnly />
@@ -923,6 +736,8 @@
 				{:else if isListStep}
 					{#if flow.step === 'career'}
 						<div class="card-emblem" aria-hidden="true"><IconStudent /></div>
+					{:else if flow.step === 'optional_services'}
+						<OnboardingPreviewScenes scene={flow.shownService} iconOnly />
 					{:else}
 						<OnboardingPreviewScenes
 							scene={flow.step === 'courses' ? 'esse3' : 'elearning'}
@@ -934,6 +749,8 @@
 							{@render careerStep()}
 						{:else if flow.step === 'courses'}
 							{@render coursesStep()}
+						{:else if flow.step === 'optional_services'}
+							{@render servicesStep()}
 						{:else}
 							{@render elearningCoursesStep()}
 						{/if}
@@ -979,6 +796,8 @@
 								{@render coursesStep()}
 							{:else if flow.step === 'elearning_courses'}
 								{@render elearningCoursesStep()}
+							{:else if flow.step === 'optional_services'}
+								{@render servicesStep()}
 							{:else if flow.step === 'friends'}
 								{@render friendsStep()}
 							{:else if flow.step === 'welcome'}
@@ -1082,31 +901,6 @@
 								{#if !online}
 									<Banner tone="warning" message={m.common_error_offline()} />
 								{/if}
-							{:else if flow.step === 'affluences'}
-								<h1 class="step-title" tabindex="-1">{m.onboarding_affluences_title()}</h1>
-								<p class="step-body">{m.onboarding_affluences_body()}</p>
-								{#if flow.affluencesBookings === 'none'}
-									<div class="nothing-to-link-note">
-										<p>
-											{m.onboarding_affluences_nothing_to_link({
-												email: flow.affluencesCheckedEmail || flow.normalizedEmail
-											})}
-										</p>
-										<Button
-											variant="ghost"
-											size="sm"
-											onclick={() => flow.openAffluencesModal(true)}
-										>
-											{m.onboarding_affluences_booked_elsewhere()}
-										</Button>
-									</div>
-								{/if}
-							{:else if flow.step === 'mensa'}
-								<h1 class="step-title" tabindex="-1">{m.onboarding_mensa_title()}</h1>
-								<p class="step-body">{m.onboarding_mensa_body()}</p>
-							{:else if flow.step === 'coffeecapp'}
-								<h1 class="step-title" tabindex="-1">{m.onboarding_coffeecapp_title()}</h1>
-								<p class="step-body">{m.onboarding_coffeecapp_body()}</p>
 							{:else if flow.step === 'protection'}
 								{#if flow.protectionStage === 'ask_lock'}
 									<h1 class="step-title" tabindex="-1">{m.onboarding_protection_lock_title()}</h1>
@@ -1195,65 +989,6 @@
 										onprimary: () => flow.openMoodleAuth()
 									}}
 								/>
-							{:else if flow.step === 'affluences'}
-								{@const nothingToLink = flow.affluencesBookings === 'none'}
-								<OnboardingChrome
-									variant="dock"
-									dock={{
-										primaryLabel: nothingToLink
-											? m.onboarding_continue()
-											: m.onboarding_affluences_open_cta(),
-										primaryIcon: nothingToLink ? undefined : IconBookOpen,
-										primaryTrailingIcon: nothingToLink ? IconArrowRight : undefined,
-										primaryLoading: flow.affluencesBookings === 'checking',
-										onprimary: () =>
-											nothingToLink ? flow.skipAffluences() : flow.signInWithAffluences(),
-										secondaryLabel: nothingToLink ? undefined : m.onboarding_maybe_later(),
-										onsecondary: nothingToLink ? undefined : () => flow.skipAffluences()
-									}}
-								/>
-							{:else if flow.step === 'mensa'}
-								<OnboardingChrome
-									variant="dock"
-									dock={{
-										primaryLabel: m.onboarding_mensa_open_cta(),
-										primaryIcon: IconForkKnife,
-										onprimary: () => {
-											flow.mensaError = null;
-											flow.mensaBadCredentials = false;
-											flow.mensaModalOpen = true;
-										},
-										secondaryLabel: m.onboarding_maybe_later(),
-										onsecondary: () => flow.skipMensa()
-									}}
-								/>
-							{:else if flow.step === 'coffeecapp'}
-								{#if flow.coffeecAppStatus === 'connected'}
-									<!-- Back on the step after signing in: the sign-in is kept, so only going on is offered. -->
-									<OnboardingChrome
-										variant="dock"
-										dock={{
-											primaryLabel: m.onboarding_continue(),
-											primaryTrailingIcon: IconArrowRight,
-											onprimary: () => flow.next()
-										}}
-									/>
-								{:else}
-									<OnboardingChrome
-										variant="dock"
-										dock={{
-											primaryLabel: m.onboarding_coffeecapp_open_cta(),
-											primaryIcon: IconCoffee,
-											onprimary: () => {
-												flow.coffeecAppError = null;
-												flow.coffeecAppBadCredentials = false;
-												flow.coffeecAppModalOpen = true;
-											},
-											secondaryLabel: m.onboarding_maybe_later(),
-											onsecondary: () => flow.skipCoffeecApp()
-										}}
-									/>
-								{/if}
 							{:else if flow.step === 'protection'}
 								{#if flow.protectionStage === 'ask_lock'}
 									<OnboardingChrome
@@ -1797,78 +1532,6 @@
 		pointer-events: none;
 	}
 
-	.service-list {
-		display: grid;
-		gap: 10px;
-		inline-size: 100%;
-	}
-
-	.service-item {
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
-		overflow: hidden;
-	}
-
-	.service-trigger {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		inline-size: 100%;
-		padding: 14px 16px;
-		text-align: start;
-	}
-
-	.svc-badge {
-		display: grid;
-		place-items: center;
-		inline-size: 40px;
-		block-size: 40px;
-		flex-shrink: 0;
-		border-radius: var(--r-md);
-		background: var(--container);
-		color: var(--accent-text);
-	}
-
-	.svc-badge.done {
-		background: var(--success-container);
-		color: var(--on-success-container);
-	}
-
-	.svc-meta {
-		flex: 1;
-		display: grid;
-		gap: 2px;
-		min-inline-size: 0;
-	}
-
-	.svc-meta strong {
-		font: var(--type-row-title);
-	}
-
-	.svc-meta small {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.caret {
-		color: var(--text-muted);
-		transition: transform var(--dur-base) var(--ease-out);
-	}
-
-	.caret.open {
-		transform: rotate(180deg);
-	}
-
-	.service-panel {
-		display: grid;
-		gap: 12px;
-		padding: 0 16px 16px;
-	}
-
 	/* --- Tablet (600px–1023px): spacious editorial vertical layout with full tablet rail preview --- */
 	@media (width >= 600px) {
 		.stage {
@@ -2039,24 +1702,6 @@
 		}
 	}
 
-	.nothing-to-link-note {
-		display: grid;
-		justify-items: start;
-		gap: 8px;
-		padding: 12px 14px;
-		border-radius: var(--r-md);
-		background: var(--surface-sunken);
-		border: 1px solid var(--border-subtle);
-		text-align: start;
-	}
-
-	.nothing-to-link-note p {
-		margin: 0;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
-	}
-
 	.handoff-overlay {
 		position: fixed;
 		inset: 0;
@@ -2089,12 +1734,6 @@
 			opacity: 1;
 			transform: none;
 		}
-	}
-
-	.coffeecapp-app-note {
-		margin: 0;
-		color: var(--text-muted);
-		font: var(--type-meta);
 	}
 
 	/* Under 400 px three names stand beside their pictures only cut: they stand under them. */

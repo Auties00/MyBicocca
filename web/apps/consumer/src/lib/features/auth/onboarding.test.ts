@@ -81,9 +81,6 @@ describe('OnboardingController', () => {
 	it('follows the FirstLaunch step order and tracks progress excluding Welcome', () => {
 		const flow = new OnboardingController('first_launch');
 		expect(flow.steps).toEqual(FIRST_LAUNCH_STEPS);
-		expect(FIRST_LAUNCH_STEPS.indexOf('mensa')).toBeLessThan(
-			FIRST_LAUNCH_STEPS.indexOf('affluences')
-		);
 		expect(flow.step).toBe('welcome');
 		expect(flow.trackedIndex).toBe(-1);
 		expect(flow.canGoBack).toBe(false);
@@ -123,9 +120,7 @@ describe('OnboardingController', () => {
 			'elearning',
 			'elearning_courses',
 			'friends',
-			'mensa',
-			'affluences',
-			'coffeecapp',
+			'optional_services',
 			'protection',
 			'complete'
 		]);
@@ -254,7 +249,7 @@ describe('OnboardingController', () => {
 		const enabled = vi.spyOn(appLock, 'enabled', 'get').mockReturnValue(true);
 		try {
 			const flow = new OnboardingController('first_launch');
-			flow.jumpTo('coffeecapp');
+			flow.jumpTo('optional_services');
 			flow.next();
 			expect(flow.step).toBe('complete');
 		} finally {
