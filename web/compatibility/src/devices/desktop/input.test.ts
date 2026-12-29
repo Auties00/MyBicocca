@@ -158,6 +158,28 @@ describe('a press that safaridriver answers with "unknown error"', () => {
 	});
 });
 
+describe('a press that closes the tab the page opened, under Firefox 140’s driver', () => {
+	it('is done where that tab alone is gone, and fails where it is still listed, was the page itself, or Firefox is gone', async () => {
+		const lost = async (tab: boolean, listed: () => Promise<string[]>) => {
+			let released = 0;
+			const session = {
+				getWindowHandles: listed,
+				performActions: async () => {
+					throw Error('WebDriverError: BrowsingContext does no longer exist when running "actions" with method "POST"');
+				},
+				releaseActions: async () => void released++
+			};
+			await press({ ...window().w, engine: 'firefox', headless: true, isWindowOfOwner: tab, handle: tab ? 'tab' : 'page', on: async () => session as never }, { css: 'button' });
+			return released;
+		};
+		assert.equal(await lost(true, async () => ['page']), 0);
+		await assert.rejects(lost(true, async () => ['page', 'tab']), /no longer exist/);
+		await assert.rejects(lost(true, async () => []), /no longer exist/);
+		await assert.rejects(lost(false, async () => ['other']), /no longer exist/);
+		await assert.rejects(lost(true, () => Promise.reject(Error('Failed to decode response from marionette'))), /no longer exist/);
+	});
+});
+
 describe('a control that the screen does not show', () => {
 	onGitHub();
 	const covered = () => {
