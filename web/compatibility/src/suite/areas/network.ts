@@ -261,9 +261,11 @@ area(() => {
 	scenario('a lesson whose recording does not come', async (_t, c) => {
 		const d = c.device;
 		c.site.hold = /^\/__ci\/stream\//;
-		await visit(d, c.site, 'elearning/5101/video/510131', { player: false });
+		// Asked first: the player tells a browser that cannot play the lessons so at once, maybe before the
+		// visit looks (Chrome 91, CI run 52553481303).
 		const why = await cannotPlay(d);
 		if (why) skip(why);
+		await visit(d, c.site, 'elearning/5101/video/510131', { player: false });
 		await until(async () => c.site.holding, (count) => count > 0, 'the lesson to ask for its recording', 30_000, 250);
 		const failed = () => d.call('exists', [PLAYER_FAILED], { again: true });
 		await until(failed, (e) => e, 'the lesson player to say that its recording does not come', 45_000);
