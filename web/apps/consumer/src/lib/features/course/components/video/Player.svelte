@@ -812,7 +812,7 @@
 		   narrow as its height allows, and the row's end is cut off. */
 		.stage:not(.fullscreen) {
 			display: grid;
-			min-block-size: max(156px, min(56.25vw, 100dvh - 180px));
+			min-block-size: max(160px, min(56.25vw, 100dvh - 180px));
 			max-block-size: none;
 			aspect-ratio: auto;
 		}
@@ -980,17 +980,15 @@
 		appearance: none;
 	}
 
-	/* Wider than a phone's stage and in a window higher than the low one above: a finger's 24 px across the bar,
-	   2 px of it in the gaps above and below, so that nothing else moves and the track and its thumb stay where
-	   they were (WCAG 2.5.8; axe on a tablet, the round button 20 px away). Not on a phone's stage, where play's
-	   circle already reaches under the bar, nor in a low window, where the stage out of full screen can be as low
-	   as play and the bar allow one above the other. */
-	@media not all and (max-height: 500px) {
-		@container (width >= 480px) {
-			.scrub {
-				block-size: 24px;
-				margin: -2px 0;
-			}
+	/* Wider than a phone's stage: a finger's 24 px across the bar, 2 px of it in the gaps above and below, so
+	   that nothing else moves and the track and its thumb stay where they were (WCAG 2.5.8; axe on a tablet,
+	   the round button 20 px away). In a low window too, as a tablet's on its side with the text enlarged is
+	   (330 px): its stage above is never lower than play and this bar need one above the other. Not on a
+	   phone's stage, where play's circle already reaches under the bar. */
+	@container (width >= 480px) {
+		.scrub {
+			block-size: 24px;
+			margin: -2px 0;
 		}
 	}
 
@@ -1049,7 +1047,7 @@
 
 	/* The time leaves the buttons beside it their room. */
 	:global(html[data-large-text]) .time {
-		font-size: min(0.75rem, 4.4vw);
+		font-size: min(0.75rem, 4vw);
 	}
 
 	/* A failure's words stay in the frame. */
