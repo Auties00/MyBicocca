@@ -22,14 +22,12 @@
 		}
 	],
 	"payments_fees_empty_title": "No fees.",
-	"payments_fees_empty_body": "There are no invoices for your career.",
 	"payments_fees_empty_action": "Check in Esse3",
 	"payments_fees_load_failed": "Couldn’t load your fees",
 	"payments_fees_list_label": "Invoices",
 	"payments_fees_detail_label": "Invoice details",
 	"payments_to_pay_heading": "To pay",
 	"payments_nothing_due_title": "No fees to pay.",
-	"payments_nothing_due_body": "New instalments will show up here.",
 	"payments_history_heading": "History",
 	"payments_year_paid": "{amount} paid",
 	"payments_year_unknown": "No academic year",
@@ -143,7 +141,6 @@
 	"payments_outcome_failed": "Payment failed",
 	"payments_outcome_unknown": "Payment status unavailable",
 	"payments_outcome_none": "No pagoPA transaction",
-	"payments_outcome_none_body": "No payment has been started with pagoPA for this invoice yet.",
 	"payments_outcome_paid": [
 		{
 			"declarations": ["input amount", "input date", "input day"],
@@ -170,7 +167,6 @@
 		}
 	],
 	"payments_isee_empty_title": "No ISEE declarations.",
-	"payments_isee_empty_body": "No ISEE declarations found for your career.",
 	"payments_isee_load_failed": "Couldn’t load your ISEE",
 	"payments_isee_list_label": "Years with an ISEE",
 	"payments_isee_detail_label": "ISEE details",
@@ -214,7 +210,6 @@
 		}
 	],
 	"payments_refunds_empty_title": "No refunds.",
-	"payments_refunds_empty_body": "There are no refunds in your name.",
 	"payments_refunds_empty_action": "See your fees",
 	"payments_refunds_load_failed": "Couldn’t load your refunds",
 	"payments_refunds_list_label": "Refunds",
