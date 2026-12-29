@@ -401,17 +401,31 @@
 		else void goto(pending.href);
 	}
 
-	registerShortcuts(
-		() => drafts && [{ keys: [['mod', 's']], label: m.assignment_editor_save_draft() }]
+	const handInLabel = $derived(
+		drafts ? m.assignment_editor_submit_for_grading() : m.assignment_editor_submit_now()
 	);
+	registerShortcuts(() => [
+		...(drafts ? [{ keys: [['mod', 's']], label: m.assignment_editor_save_draft() }] : []),
+		{ keys: [['mod', 'enter']], label: handInLabel }
+	]);
 
-	/* Ctrl/⌘+S saves the draft, unless a dialog is open: it owns the keyboard. */
+	/*
+	 * Ctrl/⌘+S saves the draft, Ctrl/⌘+Enter asks to hand it in, unless a dialog is open: it owns the
+	 * keyboard. Taken before the text's editor, where Enter with Ctrl would start a new line.
+	 */
 	function keydown(event: KeyboardEvent) {
-		if (event.defaultPrevented || event.key.toLowerCase() !== 's') return;
+		const key = event.key.toLowerCase();
+		if (event.defaultPrevented || (key !== 's' && key !== 'enter')) return;
 		if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
-		event.preventDefault();
-		if (confirming || discarding) return;
-		if (drafts && canSaveDraft) void run(null);
+		const inDialog = confirming || discarding;
+		if (key === 's') {
+			event.preventDefault();
+			if (!inDialog && drafts && canSaveDraft) void run(null);
+		} else if (!inDialog) {
+			event.preventDefault();
+			event.stopPropagation();
+			if (canHandIn && !event.repeat) openConfirm();
+		}
 	}
 
 	const gate = new LoadingGate(() => !started);
@@ -430,7 +444,7 @@
 	>
 </svelte:head>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window onkeydowncapture={keydown} />
 
 <!-- The date, or the clock once it runs: always in sight, beside the editor or in a line over it. -->
 {#snippet when()}
@@ -668,13 +682,10 @@
 								variant="solid"
 								icon={IconPaperPlaneTilt}
 								disabled={!canHandIn}
+								aria-keyshortcuts="Control+Enter Meta+Enter"
 								onclick={openConfirm}
 							>
-								{!drafts
-									? m.assignment_editor_submit_now()
-									: compact.current
-										? m.assignment_editor_submit_short()
-										: m.assignment_editor_submit_for_grading()}
+								{drafts && compact.current ? m.assignment_editor_submit_short() : handInLabel}
 							</Button>
 						{/snippet}
 					</ActionBar>
