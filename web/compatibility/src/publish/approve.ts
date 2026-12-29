@@ -12,8 +12,8 @@
 //   has finished (one still running reads the ticks when it gets there). Any run at that commit is
 //   the pull request's: its `pull_request` run, a `workflow_dispatch` run (with or without the `pr`
 //   input, as for the screenshot bot's commits), or a push to its branch; but not one started by hand
-//   by name (`BY_HAND`, config/selection.ts: the full set, its waves, a release), whose report writes no
-//   comment and so has nothing to approve, nor a push to main at that same commit, whose gate a release follows.
+//   by name (`BY_HAND`, config/selection.ts: a release of a full set), which has nothing to approve, nor a
+//   push to main at that same commit, whose gate a release follows.
 // Then it re-runs that job (`POST /actions/jobs/{id}/rerun`). A run still in progress, which GitHub
 // refuses to re-run a job of, is tolerated: the log says so, and a hidden note in the bot's comment
 // records that the ticks changed while the run was going; its gate job reads them when it runs

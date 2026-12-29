@@ -1,0 +1,61 @@
+# The full set of the compatibility suite: every browser and device of the matrix, two to three days on
+# GitHub's machines. Every pull request and push to main runs the small set (web-app.yml); this runs only
+# when a person starts it: Actions, "Full compatibility test", "Run workflow". Whoever can write to the
+# repository can. It tests the newest commit of the branch or tag chosen there under "Use workflow from".
+#
+# It runs web-app.yml's own jobs, so a full set and a small one are built, tested and judged alike. Its
+# results are in the run's summary; it writes no comment and takes no pictures.
+name: Full compatibility test
+# A release looks for its runs by these names (FULL_RELEASE_RUN and FULL_RUN in web/compatibility/src/config/selection.ts).
+run-name: "${{ inputs.release && 'Full compatibility test, for a release' || 'Full compatibility test' }}"
+
+# By hand only: no push, pull request, label or schedule (web/compatibility/src/config/selection.test.ts holds the file to that).
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: For a release - once everything passes, main is released with this commit
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One at a time for a branch: a second waits, and none stops one that is running.
+concurrency:
+  group: web-compatibility-full-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # A workflow's own token can start another workflow too, and re-run one: its actor is a bot. GitHub lets
+  # nobody have a name with brackets. Every other job waits for this one.
+  started:
+    name: Started by a person
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - env:
+          ACTOR: ${{ github.actor }}
+          AGAIN: ${{ github.triggering_actor }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ -z "$ACTOR" ] || [ -z "$AGAIN" ] || [[ "$ACTOR$AGAIN" == *'['* ]]; then
+            echo "::error title=Not started::The full set is started by a person, by hand (this is $GITHUB_EVENT_NAME, by $ACTOR, run by $AGAIN)"
+            exit 1
+          fi
+
+  full:
+    # The jobs' names begin with this one (CALLER in web/compatibility/src/config/groups.ts).
+    name: Full set
+    needs: started
+    # The most any of its jobs asks for: with less, GitHub starts none of them.
+    permissions:
+      actions: read
+      checks: read
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/web-app.yml
+    with:
+      selection: all
+      release-when-passed: ${{ inputs.release }}
+    secrets: inherit

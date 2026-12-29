@@ -125,7 +125,7 @@ describe('the gate’s visual approval', () => {
 			}
 		};
 		assert.equal((await run('first')).ok, true);
-		assert.match(readFileSync(summary, 'utf8'), /the first of two waves: 1 of 2 targets\. The other 1 run only in the second wave, started by hand: chrome-150/);
+		assert.match(readFileSync(summary, 'utf8'), /the first of two waves: 1 of 2 targets\. The other 1 run only in the second wave: chrome-150/);
 		assert.equal((await run('all')).ok, false);
 		// The second wave is judged alone, and asks for no pictures even at an open pull request's head.
 		writeFileSync(jobs, JSON.stringify([job('chrome-150', 'success')]));

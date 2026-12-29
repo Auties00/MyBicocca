@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { FIRST_RUN, FULL_RUN, RELEASE_RUN, SECOND_RUN } from '../config/selection.ts';
+import { RELEASE_RUN } from '../config/selection.ts';
 import { approve } from './approve.ts';
 import { MARKER } from './github.ts';
 
@@ -58,20 +58,7 @@ describe('re-running the gate when a page is ticked', () => {
 		assert.deepEqual(gh.reruns, ['/repos/o/r/actions/jobs/51/rerun']);
 	});
 
-	test('passes over a run of the second wave: the ticks are the small set’s', async () => {
-		const gh = github({
-			runs: [
-				{ id: 2, created_at: '2026-12-20T10:00:00Z', head_sha: 'head1', event: 'pull_request', display_title: 'A pull request' },
-				{ id: 9, created_at: '2026-12-20T12:00:00Z', head_sha: 'head1', event: 'workflow_dispatch', display_title: SECOND_RUN }
-			]
-		});
-		const result = await approve({ env: event(), fetcher: gh.fetcher });
-		assert.equal(result.why, 're-ran the gate of run 2');
-	});
-
 	for (const [title, what] of [
-		[FULL_RUN, 'the full set'],
-		[FIRST_RUN, 'the first wave'],
 		[RELEASE_RUN, 'a release of a full set']
 	])
 		test(`passes over a run of ${what}, started by hand: it writes no comment, and the ticks are the small set’s`, async () => {

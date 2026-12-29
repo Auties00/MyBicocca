@@ -1,7 +1,7 @@
 name: Web App
-# The runs started by hand by name (BY_HAND in web/compatibility/src/config/selection.ts): a release looks
-# for the full set's, and none of them is a pull request's. Else GitHub's own.
-run-name: "${{ inputs.release && 'Web App: release of a full set' || inputs.selection == 'second' && 'Web App: second wave' || inputs.selection == 'all' && 'Web App: full set' || inputs.selection == 'first' && 'Web App: first wave' || '' }}"
+# A release of a full set by name (BY_HAND in web/compatibility/src/config/selection.ts): it is no pull
+# request's run. Else GitHub's own.
+run-name: "${{ inputs.release && 'Web App: release of a full set' || '' }}"
 
 on:
   push:
@@ -19,6 +19,7 @@ on:
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
+      - '.github/workflows/web-compatibility-full.yml'
       - '.github/workflows/web-compatibility-group.yml'
       - '.github/workflows/web-compatibility-prototypes.yml'
       - '.github/actions/**'
@@ -36,36 +37,42 @@ on:
         description: Pull request this run is for (empty for none)
         required: false
         default: ''
-      selection:
-        description: Which compatibility targets run (web/compatibility/src/config/selection.ts). all, the full set, before a release
-        type: choice
-        options: [small, all, first, second]
-        default: small
       # A short run: nothing is built or tested, the job `accepted` checks the run named and the release deploys its build.
       release:
-        description: On main, by the owner only - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs
+        description: On main - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs. The owner's decision, unlike starting a full set, which everyone with write access may
         required: false
         default: ''
       accepted:
         description: With release - the full set's failing targets whose failure is accepted (their ids, comma-separated); every one must be named
         required: false
         default: ''
+  # The full set: "Full compatibility test" (web-compatibility-full.yml), which a person starts by hand and
+  # nothing else calls. The workflow above has no input for it, so what a bot starts is the small set.
+  workflow_call:
+    inputs:
+      selection:
+        description: Which compatibility targets run (web/compatibility/src/config/selection.ts).
+        type: string
+        required: true
+      release-when-passed:
+        description: On main, whether the release follows once the gate passes.
+        type: boolean
+        required: true
 
 env:
-  # Pull requests and pushes to main run the small set, about two hours; the full set (all), or one of
-  # its two waves, only when started by hand.
+  # Pull requests and pushes to main run the small set, about two hours; only "Full compatibility test" gives another.
   MYBICOCCA_SELECTION: ${{ inputs.selection || 'small' }}
 
 permissions:
   contents: read
 
 # A run takes hours: one that started finishes, and the newest commit gets the next run. A closed pull
-# request's run stops, so its previews are deleted at once and stay deleted. The full set and its
-# waves, started by hand, have queues of their own: the next commit doesn't wait for their end, and they
-# go on when the pull request is closed. They take up to 18 of the 20 machines GitHub gives at once, so a
-# small set started meanwhile takes longer. A release of a full set waits for no run of main's.
+# request's run stops, so its previews are deleted at once and stay deleted. The full set waits in the queue
+# of its own workflow, and here for nothing: the next commit doesn't wait for its end. It takes up to 18 of
+# the 20 machines GitHub gives at once, so a small set started meanwhile takes longer. A release of a full
+# set waits for no run of main's.
 concurrency:
-  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || (inputs.selection == 'second' || inputs.selection == 'all' || inputs.selection == 'first') && format('{0}-{1}', inputs.selection, github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
+  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || inputs.selection == 'all' && format('full-{0}', github.run_id) || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 jobs:
@@ -100,7 +107,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
-          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(full|group|prototypes))\.yml$|\.github/actions/)'
           if grep -qE "$paths" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
@@ -610,9 +617,9 @@ jobs:
   # The required check. Only the release needs it, which a pull request's run never has, so approving
   # pictures (ticking them in the bot's comment, then re-running this job) re-runs nothing else.
   verified:
-    # A name of its own for each run started by hand, so that none passes for a pull request's check;
-    # a release looks for the full set's (FULL_GATE in web/compatibility/src/config/selection.ts).
-    name: Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || inputs.selection == 'all' && ' (full set)' || inputs.selection == 'first' && ' (first wave)' || '' }}
+    # The full set's has a name of its own, so that it never passes for a pull request's check; a release
+    # looks for it (FULL_GATE in web/compatibility/src/config/selection.ts).
+    name: Web compatibility gate${{ inputs.selection == 'all' && ' (full set)' || '' }}
     if: always() && github.event.action != 'closed' && !inputs.release
     needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
     runs-on: ubuntu-latest
@@ -875,16 +882,12 @@ jobs:
   # How a release goes. 1) A change is merged into main after its pull request's small set passed. 2) A
   # push to main runs the small set again, and full-set looks for a run of the full set that passed for
   # this commit or its tree: none, and the run ends with a notice, not released (not red). 3) Before a
-  # release the owner starts the full set by hand on main (selection all), about two days: its own gate
-  # passing releases that commit. 4) Failures that are known and not the app's do not hold a release
+  # release someone starts "Full compatibility test" (web-compatibility-full.yml) by hand on main with
+  # "release" ticked, about two days: its own gate passing releases that commit. 4) Failures that are known and not the app's do not hold a release
   # forever: once the full set has finished, the owner starts a short run by hand on main naming it
   # (release, its run id) and the failures accepted (accepted). Its job accepted checks that the run is a
   # full set for this commit or its tree, that its build, report and gate ran, that the gate failed for its
-  # targets only, and that every failing target is named; the release then deploys that run's build. 5)
-  # Later, Macs of our own: a self-hosted runner, labelled for this repo, takes the iOS and macOS groups of
-  # a run started by hand only (runs-on from the group's input when the event is workflow_dispatch,
-  # GitHub's macos-* otherwise). Never for pull_request events: the repo is public, and a stranger's pull
-  # request must not run code on a machine of ours. No runner is registered yet.
+  # targets only, and that every failing target is named; the release then deploys that run's build.
   full-set:
     name: Full set passed for this commit
     needs: verified
@@ -968,11 +971,11 @@ jobs:
     name: Deploy & verify web.mybicocca.it
     needs: [verified, full-set, accepted]
     # Only main. A push, after its own small set's gate, when the full set passed for its commit or tree
-    # (full-set). The full set started by hand, after its own gate. A release of a full set started by hand
+    # (full-set). The full set started by hand to release (release-when-passed), after its own gate. A release of a full set started by hand
     # (release), after accepted. No other run releases.
     # Without a status function here GitHub would skip it: a job skipped anywhere before the gate (the
     # second build of Firefox for iOS, the later rounds of Macs) counts, though the gate itself passed.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.release && inputs.selection == 'all' && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.selection == 'all' && inputs.release-when-passed && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
     # The rollback's too: neither runs into the other, and a rollback waits for no compatibility run.
     # Only one waits: a second rollback cancels a release still waiting for the first.
     concurrency:

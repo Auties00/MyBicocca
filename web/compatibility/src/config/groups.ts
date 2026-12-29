@@ -37,6 +37,12 @@ export function groupOf(target: Target): Group {
 	}
 }
 
+/** The job of web-compatibility-full.yml that calls web-app.yml: the full set's jobs are named after it too. */
+export const CALLER = 'Full set';
+
+/** A job's name in web-app.yml, whichever workflow called it: `Full set / iOS / ios-x` is `iOS / ios-x`. */
+export const ownName = (name: string) => (name.startsWith(`${CALLER} / `) ? name.slice(CALLER.length + 3) : name);
+
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;
 

@@ -1,9 +1,9 @@
 // The matrix in sets. All of it, the full set, takes two to three days on GitHub's free plan, too long to
 // wait for with a change: pull requests and pushes to main run the small set, about two hours, and the
-// full set runs before a release, started by hand on the commit to release (web-app.yml's `selection`,
-// `all`); a push to main releases only what a full set passed for (src/publish/released.ts). The two
-// waves of the full set can still be started by hand one at a time. (Not the macOS waves of
-// cli/waves.ts, which run again what no Mac took.)
+// full set runs before a release, started by hand on the commit to release (web-compatibility-full.yml,
+// "Full compatibility test"); a push to main releases only what a full set passed for (src/publish/released.ts).
+// No workflow starts one of its two waves alone any more: MYBICOCCA_SELECTION still gives them, to list or run
+// their targets by hand.
 //
 // The small set is chosen by what finds the app's faults, not by what is most used: a base (the current
 // Chrome, Firefox and Safari, the oldest Chrome and Firefox supported, every width, the current Android
@@ -187,30 +187,20 @@ export function select(targets: readonly Target[], selection: Selection, today?:
 	return { targets: targets.filter((t) => inFirst(t) === wanted), left: targets.filter((t) => inFirst(t) !== wanted), total };
 }
 
-/**
- * How web-app.yml names a run of the second wave. It is never a pull request's run: it takes no
- * pictures, and must not write over the small set's comment, stand in for its gate or release.
- */
-export const SECOND_RUN = 'Web App: second wave';
-
-/** How web-app.yml names a run of the full set, which a release looks for (src/publish/released.ts). */
-export const FULL_RUN = 'Web App: full set';
-
-/** How web-app.yml names a run of the first wave, started by hand. */
-export const FIRST_RUN = 'Web App: first wave';
+/** The full set's workflow, and how it names its runs: with "release" ticked, and without. */
+export const FULL_WORKFLOW = 'web-compatibility-full.yml';
+export const FULL_RUN = 'Full compatibility test';
+export const FULL_RELEASE_RUN = 'Full compatibility test, for a release';
 
 /** How web-app.yml names a run that releases a finished full set with its failures named (src/publish/released.ts). */
 export const RELEASE_RUN = 'Web App: release of a full set';
 
-/**
- * The runs started by hand by name. None is a pull request's: none writes its comment, takes its pictures or
- * stands in for its gate (publish/run.ts, publish/gate.ts, publish/approve.ts); the small set does all of that.
- */
-export const BY_HAND: readonly string[] = [FIRST_RUN, SECOND_RUN, FULL_RUN, RELEASE_RUN];
+/** web-app.yml's own runs that are no pull request's though started at its commit (publish/approve.ts). */
+export const BY_HAND: readonly string[] = [RELEASE_RUN];
 
 /**
- * Whether a run is one a pull request has: the small set, or a run given no selection (by hand, off GitHub). A
- * run of the full set or of one of its waves is not, though it be dispatched for a pull request (`BY_HAND`).
+ * Whether a run is one a pull request has: the small set, or a run given no selection (by hand, off GitHub).
+ * The full set is not: it writes no comment, takes no pictures and stands in for no pull request's gate.
  */
 export const pullRequestsOwn = (env: NodeJS.ProcessEnv) => !env.MYBICOCCA_SELECTION || selectionOf(env) === 'small';
 
@@ -229,4 +219,4 @@ export function selectionOf(env: NodeJS.ProcessEnv): Selection {
 export const leftOut = (selection: Selection, ran: readonly Target[], left: readonly Target[], total = count(ran) + count(left)) =>
 	selection === 'small'
 		? `This run is the small set: ${total - count(left)} of ${total} targets (each browser’s width sweep in one job). The other ${count(left)} run in the full set, started by hand before a release`
-		: `This run is the ${selection} of two waves: ${count(ran)} of ${count(ran) + count(left)} targets. The other ${count(left)} ${selection === 'first' ? 'run only in the second wave, started by hand' : 'belong to the first wave'}`;
+		: `This run is the ${selection} of two waves: ${count(ran)} of ${count(ran) + count(left)} targets. The other ${count(left)} ${selection === 'first' ? 'run only in the second wave' : 'belong to the first wave'}`;

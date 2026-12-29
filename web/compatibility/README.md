@@ -25,7 +25,7 @@ version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 
 the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
 desktop browsers draw the map.
 
-## The small set, the full set and its waves
+## The small set and the full set
 
 The whole matrix, the full set, takes two to three days on GitHub's free plan. A pull request and a
 push to main therefore run the small set, about two hours (`src/config/selection.ts`), chosen by what
@@ -43,18 +43,19 @@ finds the app's faults:
 The report names a device's other scenarios as not chosen. The day the matrix chose the set on is the
 one the report and the gate judge it by, though the run ends after a device's two weeks.
 
-The full set runs by hand, before a release, on the commit to release:
+The full set runs only when a person starts it, before a release: on GitHub, Actions, "Full compatibility
+test", "Run workflow", on the branch or tag chosen there, or
 
 ```bash
-gh workflow run web-app.yml --ref main -f selection=all
+gh workflow run web-compatibility-full.yml --ref main -f release=true
 ```
 
-It has a queue and a check of its own, "Web compatibility gate (full set)", and its run is named
-"Web App: full set". Its two waves can still run one at a time (`-f selection=first`, then `second`):
-the first has every browser, every system, every iOS and Android version and every kind of device at
-least once, the second the rest. None of these runs writes the bot's comment or takes a pull request's
-pictures: that is the small set's. Their results are in their runs' summaries, and the full report
-and the gate's summary name every target a run left out.
+Everyone with write access can start one, and run a finished one again. `release` ticked, main is released
+once everything passes; not ticked, nothing follows. No push, pull request or schedule starts it
+(`.github/workflows/web-compatibility-full.yml` has no other trigger), and its first job refuses one that a
+bot started. It runs web-app.yml's own jobs, waits in a queue of its own and has a check of its own, "Web
+compatibility gate (full set)". It writes no bot's comment and takes no pull request's pictures: that is the
+small set's. Its results are in its run's summary.
 
 The full set takes up to 18 of the 20 machines GitHub gives at once, for about two days: a small set
 started meanwhile takes longer.
@@ -63,8 +64,8 @@ started meanwhile takes longer.
 
 A push to main releases only when a full set passed for that commit, or for one with the same tree (a
 pull request's head merged unchanged). Without one the push's run ends with the notice "not released:
-no full set has passed for this commit", not red. A full set started by hand on main releases its
-commit once its gate passes. While a full set runs, nothing is merged into main: a release with
+no full set has passed for this commit", not red. A full set started on main with `release` ticked
+releases its commit once its gate passes. While a full set runs, nothing is merged into main: a release with
 failures named (below) needs main to still have the code the full set tested, and a merge meanwhile
 leaves it nothing to release.
 

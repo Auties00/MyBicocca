@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { GROUPS, groupOf } from './groups.ts';
+import { CALLER, GROUPS, groupOf } from './groups.ts';
 import { targets } from './matrix.ts';
 import { whole } from './parts.ts';
 import { minutesOf, plan } from './plan.ts';
@@ -13,12 +14,12 @@ import {
 	BY_HAND,
 	FAULT_SCENARIOS,
 	FIRST,
-	FIRST_RUN,
 	FULL_GATE,
+	FULL_RELEASE_RUN,
 	FULL_RUN,
+	FULL_WORKFLOW,
 	JOINED,
 	RELEASE_RUN,
-	SECOND_RUN,
 	SMALL,
 	dayOf,
 	leftOut,
@@ -91,7 +92,7 @@ test('the first wave takes less than a day by the plan’s own minutes', () => {
 	assert.ok(hours <= 24, `${hours.toFixed(1)} hours`);
 });
 
-// What the workflow file itself must hold to for the second wave, which is started by hand.
+// What the workflow file itself must hold to: the small set by itself, the full set and a release by hand.
 const workflow = readFileSync(fileURLToPath(new URL('../../../../.github/workflows/web-app.yml', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
 const blockOf = (job: string) => workflow.split(`\n  ${job}:\n`)[1]?.split(/\n  \w[\w-]*:\n/)[0] ?? '';
 /** One key of a job, as written. */
@@ -102,7 +103,7 @@ test('main releases only what a full set passed for: a push looks for one, the f
 	// The status function is needed: without one GitHub skips the job when any before the gate was skipped.
 	assert.equal(
 		ofJob('release', 'if'),
-		"${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.release && inputs.selection == 'all' && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}"
+		"${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.selection == 'all' && inputs.release-when-passed && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}"
 	);
 	// The push's lookup, on a push to main only, after its own gate; none found is said, and not red.
 	assert.equal(ofJob('full-set', 'if'), "${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}");
@@ -166,20 +167,65 @@ test('the gate’s step passes only when gate.ts does, which gets the comparison
 });
 
 test('each run started by hand has a check of its own name, and a name of its own; a release finds the full set’s by them', () => {
-	const gate = "Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || inputs.selection == 'all' && ' (full set)' || inputs.selection == 'first' && ' (first wave)' || '' }}";
+	const gate = "Web compatibility gate${{ inputs.selection == 'all' && ' (full set)' || '' }}";
 	assert.equal(ofJob('verified', 'name'), gate);
 	assert.ok(gate.includes(`'${FULL_GATE.replace('Web compatibility gate', '')}'`));
-	assert.ok(
-		workflow.includes(
-			`\nrun-name: "\${{ inputs.release && '${RELEASE_RUN}' || inputs.selection == 'second' && '${SECOND_RUN}' || inputs.selection == 'all' && '${FULL_RUN}' || inputs.selection == 'first' && '${FIRST_RUN}' || '' }}"\n`
-		)
-	);
-	assert.deepEqual(BY_HAND, [FIRST_RUN, SECOND_RUN, FULL_RUN, RELEASE_RUN]);
+	assert.ok(workflow.includes(`\nrun-name: "\${{ inputs.release && '${RELEASE_RUN}' || '' }}"\n`));
+	assert.ok(fullSet.includes(`\nrun-name: "\${{ inputs.release && '${FULL_RELEASE_RUN}' || '${FULL_RUN}' }}"\n`));
+	assert.deepEqual(BY_HAND, [RELEASE_RUN]);
 	// None of them is a pull request's; the small set is, and a run given no selection.
 	for (const selection of ['first', 'second', 'all']) assert.equal(pullRequestsOwn({ MYBICOCCA_SELECTION: selection }), false, selection);
 	assert.ok(pullRequestsOwn({ MYBICOCCA_SELECTION: 'small' }) && pullRequestsOwn({}));
-	// The choice offered by hand: the small set first, and every selection there is.
-	assert.ok(workflow.includes('\n        options: [small, all, first, second]\n        default: small\n'));
+});
+
+const workflows = fileURLToPath(new URL('../../../../.github/workflows/', import.meta.url));
+const fileOf = (name: string) => readFileSync(join(workflows, name), 'utf8').replaceAll('\r\n', '\n');
+const fullSet = fileOf(FULL_WORKFLOW);
+/** What starts a workflow, and all it takes, as written. */
+const triggers = (text: string) => /\non:\n([\s\S]*?)\n(?=\S)/.exec(text)?.[1] ?? '';
+
+test('the full set starts only by hand: its workflow has no other trigger, its first job refuses a bot, and nothing else asks for it', () => {
+	assert.deepEqual([...triggers(fullSet).matchAll(/^  (\w+):/gm)].map((m) => m[1]), ['workflow_dispatch']);
+	// Every job but the first waits for it.
+	const jobs = fullSet.split('\njobs:\n')[1].split(/\n(?=  \w[\w-]*:\n)/).filter((job) => /^  \w/.test(job));
+	assert.equal(jobs.length, 2);
+	assert.match(jobs[1], /\n    needs: started\n/);
+	assert.match(jobs[1], new RegExp(`\n    name: ${CALLER}\n`));
+	assert.match(jobs[1], /\n    uses: \.\/\.github\/workflows\/web-app\.yml\n    with:\n      selection: all\n      release-when-passed: \$\{\{ inputs\.release \}\}\n/);
+	assert.doesNotMatch(fullSet, /continue-on-error|always\(\)|\n    if:/);
+	// web-app.yml started by itself, or by a bot for a pull request, is given no selection: the small set.
+	assert.deepEqual([...triggers(workflow).split('  workflow_dispatch:')[1].split('  workflow_call:')[0].matchAll(/^      ([\w-]+):/gm)].map((m) => m[1]), ['pr', 'release', 'accepted']);
+	for (const name of readdirSync(workflows).filter((f) => f.endsWith('.yml') && f !== FULL_WORKFLOW)) {
+		const text = fileOf(name);
+		assert.doesNotMatch(text, /uses: \.\/\.github\/workflows\/web-(app|compatibility-full)\.yml/, name);
+		assert.doesNotMatch(text, /workflow run web-compatibility-full|web-compatibility-full\.yml\/dispatches|-f selection/, name);
+	}
+});
+
+test('the full set’s first job passes a person who starts it or runs it again, and refuses every bot', { skip: process.platform === 'win32' && !process.env.SHELL ? 'needs bash' : false }, () => {
+	const step = /        run: \|\n((?:          .*\n)+)/.exec(fullSet)![1].replace(/^          /gm, '');
+	const run = (GITHUB_EVENT_NAME: string, ACTOR: string, AGAIN: string) => spawnSync('bash', ['-e', '-o', 'pipefail', '-c', step], { env: { ...process.env, GITHUB_EVENT_NAME, ACTOR, AGAIN } }).status;
+	assert.equal(run('workflow_dispatch', 'someone', 'someone'), 0);
+	assert.equal(run('workflow_dispatch', 'someone', 'another-one'), 0);
+	for (const [event, actor, again] of [
+		['workflow_dispatch', 'github-actions[bot]', 'github-actions[bot]'],
+		['workflow_dispatch', 'someone', 'github-actions[bot]'],
+		['workflow_dispatch', 'dependabot[bot]', 'someone'],
+		['workflow_dispatch', '', 'someone'],
+		['workflow_dispatch', 'someone', ''],
+		['pull_request', 'someone', 'someone'],
+		['push', 'someone', 'someone'],
+		['schedule', 'someone', 'someone']
+	])
+		assert.equal(run(event, actor, again), 1, `${event} by ${actor}, run by ${again}`);
+});
+
+test('the full set gives its jobs every permission they ask for: with less, GitHub starts none', () => {
+	const asked = (text: string) => [...text.matchAll(/^\s+(actions|checks|contents|pull-requests|\w[\w-]*): (read|write)$/gm)].map((m) => [m[1], m[2]]);
+	const given = new Map(asked(fullSet.split('\n  full:\n')[1]).map(([what, level]) => [what, level]));
+	assert.ok(asked(workflow).length > 5);
+	for (const file of [workflow, fileOf('web-compatibility-group.yml'), fileOf('web-compatibility-prototypes.yml')])
+		for (const [what, level] of asked(file)) assert.ok(given.get(what) === 'write' || given.get(what) === level, `${what}: ${level}`);
 });
 
 test('no value in the workflows has a bare colon, with which GitHub refuses the whole file', () => {
@@ -208,10 +254,11 @@ test('a pull request and a push to main start on the same paths, the composite a
 	assert.doesNotMatch('android/app/build.gradle.kts', pattern);
 });
 
-test('the full set and its waves have queues of their own, which no push or pull request waits in', () => {
+test('the full set waits in a queue of its own, which no push or pull request waits in', () => {
+	assert.ok(fullSet.includes('\n  group: web-compatibility-full-${{ github.ref }}\n  cancel-in-progress: false\n'));
 	assert.ok(
 		workflow.includes(
-			"\n  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || (inputs.selection == 'second' || inputs.selection == 'all' || inputs.selection == 'first') && format('{0}-{1}', inputs.selection, github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}\n"
+			"\n  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || inputs.selection == 'all' && format('full-{0}', github.run_id) || github.event.pull_request.number || inputs.pr || github.ref }}\n"
 		)
 	);
 });
