@@ -37,9 +37,11 @@
 		code: string;
 		catalog: Query<RoomsCatalog>;
 		data: BuildingData;
+		/** In the first panel, or the only one. */
+		first?: boolean;
 	}
 
-	let { building, code, catalog, data }: Props = $props();
+	let { building, code, catalog, data, first = true }: Props = $props();
 
 	const view = getMapView();
 	const title = $derived(buildingTitle(building));
@@ -101,7 +103,7 @@
 	<title>{heading} · {title} · {m.app_name()}</title>
 </svelte:head>
 
-<Level key={`room:${building.code}/${code}`}>
+<Level key={`room:${building.code}/${code}`} {first}>
 	{#snippet head()}
 		<LevelHeader
 			title={heading}

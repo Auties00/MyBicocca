@@ -19,6 +19,7 @@
 	import { buildings, findBuilding, type BuildingCategory } from '../catalog.ts';
 	import { CORNER_GAP, cornerFits } from '../cornerRoom.ts';
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
+	import { buildingTitle } from '../names.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
 	import { headCrowds, sheetHeights, sheetStand, type Detent } from '../sheetHeights.ts';
@@ -47,7 +48,7 @@
 	}
 
 	/**
-	 * Width of the map area from which the directory stays open beside a building or room: a
+	 * Width of the map area from which what was opened stands beside the list it was opened from: a
 	 * desktop with the sidebar open, leaving a third of the map in view.
 	 */
 	const SPLIT_WIDTH = 1150;
@@ -119,10 +120,7 @@
 	/* Beside no list, on a phone or with the panel folded away, a card over the empty map says it. */
 	const noteOnMap = $derived(compact.current || collapsed);
 	$effect(() => {
-		view.notice =
-			failureText && !noteOnMap
-				? { text: failureText, levels: split ? 'directory' : 'all' }
-				: undefined;
+		view.notice = noteOnMap ? undefined : failureText;
 	});
 
 	/*
@@ -313,11 +311,29 @@
 
 	registerShortcuts(() => level !== 'directory' && [{ keys: [['esc']], label: m.map_keys_up() }]);
 
+	registerShortcuts(
+		() => split && level !== 'directory' && [{ keys: [['j'], ['k']], label: m.ui_keys_step() }]
+	);
+
+	/** Beside its list, J and K open the next and the previous of its places. */
+	function step(delta: 1 | -1) {
+		const places = [...(root?.querySelectorAll<HTMLAnchorElement>('.panel a[data-place]') ?? [])];
+		const list = places[0]?.closest('.panel');
+		const rows = places.filter((place) => place.closest('.panel') === list);
+		const now = rows.findIndex((row) => row.getAttribute('aria-current') === 'page');
+		const next = rows[now + delta];
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a row's own address, resolved
+		if (now >= 0 && next) void goto(next.href, { replace: true });
+	}
+
 	function keydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (event.defaultPrevented) return;
 		const target = event.target;
 		if (target instanceof HTMLElement && target.closest('input, textarea, dialog')) return;
-		up();
+		if (event.key === 'Escape') return up();
+		if (event.altKey || event.ctrlKey || event.metaKey || !split || level === 'directory') return;
+		if (event.key === 'j') step(1);
+		else if (event.key === 'k') step(-1);
 	}
 </script>
 
@@ -334,11 +350,11 @@
 		</div>
 	{:else if building && room}
 		{#key `${building.code}/${room}`}
-			<RoomDetail {building} code={room} {catalog} {data} />
+			<RoomDetail {building} code={room} {catalog} {data} first={!split} />
 		{/key}
 	{:else if building}
 		{#key building.code}
-			<BuildingDetail {building} {catalog} {data} />
+			<BuildingDetail {building} {catalog} {data} first={!split} />
 		{/key}
 	{/if}
 {/snippet}
@@ -386,7 +402,16 @@
 		<div class="panels">
 			<div class="stack" bind:offsetWidth={panelWidth} inert={collapsed}>
 				{#if split}
-					<MapPanel label={m.map_buildings_title()}>{@render directory(false)}</MapPanel>
+					<!-- One level at the left, what was opened from it at the right: buildings and building, building and room. -->
+					{#if building && room}
+						<MapPanel label={buildingTitle(building)}>
+							{#key building.code}
+								<BuildingDetail {building} {catalog} {data} open={room} />
+							{/key}
+						</MapPanel>
+					{:else}
+						<MapPanel label={m.map_buildings_title()}>{@render directory(false)}</MapPanel>
+					{/if}
 					{#if level !== 'directory'}
 						<MapPanel label={m.map_title()} detail>{@render detailLevel(true)}</MapPanel>
 					{:else}
