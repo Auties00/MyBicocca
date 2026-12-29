@@ -3,6 +3,7 @@ import {
 	isPhone,
 	isPhoneTurned,
 	isSideways,
+	NOT_TURNED_PX,
 	screenFacts,
 	shortSide,
 	type ScreenFacts
@@ -79,7 +80,7 @@ class TurnedPhone {
 	}
 
 	#widestUpright(facts: ScreenFacts): number {
-		return Math.max(shortSide(facts), this.#width);
+		return Math.max(shortSide(facts), this.#width) + NOT_TURNED_PX;
 	}
 
 	look() {
