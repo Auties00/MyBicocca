@@ -2,6 +2,7 @@
 	import IconNfc from '~icons/ph/contactless-payment';
 	import IconCreditCard from '~icons/ph/credit-card';
 	import IconPlus from '~icons/ph/plus';
+	import IconUser from '~icons/ph/user-circle';
 	import Panel from '#lib/features/coffeecapp/components/Panel.svelte';
 	import WalletPanel from '#lib/features/coffeecapp/components/WalletPanel.svelte';
 	import {
@@ -15,6 +16,8 @@
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
@@ -53,8 +56,6 @@
 					ended={false}
 					updatedAt={undefined}
 					{locale}
-					refreshing={false}
-					onrefresh={nothing}
 					ondispenser={nothing}
 					ontopup={nothing}
 				/>
@@ -67,15 +68,42 @@
 						})}
 					</Button>
 				</Panel>
-				<Panel id="preview-tag" title={m.coffeecapp_tag()}>
-					<div class="line">
-						<span class="glyph"><IconNfc /></span>
-						<div>
-							<p class="title">{m.coffeecapp_tag_linked()}</p>
-							<p class="code">{formatTagUid('04A1B2C3D4E5F6')}</p>
+				{#if sizeClass === 'expanded'}
+					<Panel id="preview-tag" title={m.coffeecapp_tag()}>
+						<div class="line">
+							<span class="glyph"><IconNfc /></span>
+							<div>
+								<p class="title">{m.coffeecapp_tag_linked()}</p>
+								<p class="code">{formatTagUid('04A1B2C3D4E5F6')}</p>
+							</div>
 						</div>
-					</div>
-				</Panel>
+					</Panel>
+				{:else}
+					<ListGroup label={m.coffeecapp_title()}>
+						<ListRow
+							icon={IconNfc}
+							title={m.coffeecapp_tag()}
+							meta={m.coffeecapp_row_linked()}
+							chevron
+							onclick={nothing}
+						/>
+						<ListRow
+							icon={IconCreditCard}
+							title={m.coffeecapp_cards()}
+							meta="1"
+							metaEnd
+							chevron
+							onclick={nothing}
+						/>
+						<ListRow
+							icon={IconUser}
+							title={m.coffeecapp_account()}
+							description="+39 333 123 4567"
+							chevron
+							onclick={nothing}
+						/>
+					</ListGroup>
+				{/if}
 			</div>
 
 			{#if sizeClass === 'expanded'}

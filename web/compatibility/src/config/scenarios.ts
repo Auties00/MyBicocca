@@ -120,6 +120,14 @@ export const coffeecApp: readonly Step[] = [
 	press('main button[type=submit]', 'Accedi'),
 	see('main #balance button', 'Usa un distributore')
 ];
+/**
+ * The same on the address of one of its parts (`services/coffeecapp?view=tag`): a page of its own on
+ * phones and tablets, and on a desktop the panel brought into sight among the others.
+ */
+const coffeecAppAt = (part: 'tag' | 'cards' | 'account'): readonly Step[] => [
+	...coffeecApp.slice(0, -1),
+	see(`main #${part} button`)
+];
 /** CoffeecApp's wallet: its balance as the page writes it. */
 const balance = (euros: string) => see('main #balance .balance', euros);
 /**
@@ -443,33 +451,33 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'coffeecapp-profile',
 		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/EditProfileDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Modifica profilo')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Modifica profilo')]
 	},
 	{
 		name: 'coffeecapp-password',
 		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/ChangePasswordDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Cambia password')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Cambia password')]
 	},
 	{
 		name: 'coffeecapp-card',
 		uses: ['coffeecapp/components/CardsPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #cards button[aria-label^="Rimuovi "]')]
+		route: 'services/coffeecapp?view=cards',
+		open: [...coffeecAppAt('cards'), press('main #cards button[aria-label^="Rimuovi "]')]
 	},
 	{
 		name: 'coffeecapp-unlink',
 		uses: ['coffeecapp/components/TagPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #tag button', 'Scollega tag')]
+		route: 'services/coffeecapp?view=tag',
+		open: [...coffeecAppAt('tag'), press('main #tag button', 'Scollega tag')]
 	},
 	{
 		// Linking a tag over the one linked; with none, "Collega tag" opens the same dialog (the flow).
 		name: 'coffeecapp-tag',
 		uses: ['coffeecapp/components/TagPanel', 'coffeecapp/components/LinkTagDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #tag button', 'Cambia tag')]
+		route: 'services/coffeecapp?view=tag',
+		open: [...coffeecAppAt('tag'), press('main #tag button', 'Cambia tag')]
 	},
 	{
 		name: 'coffeecapp-dispenser',
@@ -481,14 +489,14 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'coffeecapp-sign-out',
 		uses: ['coffeecapp/components/AccountPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Esci')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Esci')]
 	},
 	{
 		name: 'coffeecapp-delete',
 		uses: ['coffeecapp/components/AccountPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Elimina account')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Elimina account')]
 	},
 	{
 		name: 'shortcuts',
@@ -697,9 +705,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// The demo's tag unlinked, then another linked by its code.
 		name: 'coffeecapp-tag',
-		route: 'services/coffeecapp',
+		route: 'services/coffeecapp?view=tag',
 		steps: [
-			...coffeecApp,
+			...coffeecAppAt('tag'),
 			press('main #tag button', 'Scollega tag'),
 			confirm,
 			gone(DIALOG),
@@ -722,6 +730,28 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main #top-up button', 'Paga 20,00 €'),
 			see('.toaster .message', 'Ricarica di 20,00 € completata'),
 			balance('22,85 €')
+		]
+	},
+	{
+		// On phones the tag, the cards and the account are rows that open pages of their own.
+		name: 'coffeecapp-parts',
+		route: 'services/coffeecapp',
+		phone: true,
+		steps: [
+			...coffeecApp,
+			gone('main #tag'),
+			press('main a.row', 'Tag NFC'),
+			see('main #tag button', 'Cambia tag'),
+			gone('main #balance'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
+			see('main #balance button', 'Usa un distributore'),
+			press('main a.row', 'Carte salvate'),
+			see('main #cards button[aria-label^="Rimuovi "]'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
+			press('main a.row', 'Account'),
+			see('main #account button', 'Modifica profilo')
 		]
 	},
 	{
@@ -760,9 +790,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// The fields start empty, as a fill needs (the profile's start filled in: its layer is checked).
 		name: 'coffeecapp-password',
-		route: 'services/coffeecapp',
+		route: 'services/coffeecapp?view=account',
 		steps: [
-			...coffeecApp,
+			...coffeecAppAt('account'),
 			press('main #account button', 'Cambia password'),
 			fill(DIALOG + ' input[autocomplete=current-password]', 'demo'),
 			fill(DIALOG + ' .new input', 'Bicocca-2026x'),
@@ -774,8 +804,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	},
 	{
 		name: 'coffeecapp-sign-out',
-		route: 'services/coffeecapp',
-		steps: [...coffeecApp, press('main #account button', 'Esci'), confirm, gone(DIALOG), see('main h2', 'Accedi a CoffeecApp')]
+		route: 'services/coffeecapp?view=account',
+		steps: [...coffeecAppAt('account'), press('main #account button', 'Esci'), confirm, gone(DIALOG), see('main h2', 'Accedi a CoffeecApp')]
 	},
 	{
 		// The same sign-in where no second window can open: the page goes to E-Learning's sign-in itself,
