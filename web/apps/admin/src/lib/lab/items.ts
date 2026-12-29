@@ -1,6 +1,8 @@
-import type { AnyItem, Edit, Item, Kind } from '@mybicocca/lab-server/protocol';
+import type { AnyItem, Edit, Item, Kind, Reading } from '@mybicocca/lab-server/protocol';
+import { estimate, isFlat } from './beacon/battery.ts';
 import { AREA_USES, LINE_LAYERS } from './editor.svelte.ts';
 import { keyOf } from './edits.ts';
+import type { Print } from './beacon/model.svelte.ts';
 import type { Venue } from './venue.svelte.ts';
 
 export function titleOf(item: AnyItem): string {
@@ -47,6 +49,45 @@ const collator = new Intl.Collator('en', { numeric: true });
 
 export const byTitle = (a: AnyItem, b: AnyItem) => collator.compare(titleOf(a), titleOf(b));
 
+export const SORTS = {
+	floor: 'Floor',
+	name: 'Name',
+	code: 'Code',
+	signal: 'Strongest signal',
+	seen: 'Last heard',
+	battery: 'Emptiest battery'
+} as const;
+
+export type Sort = keyof typeof SORTS;
+
+/** In another order than by floor; those that can't tell come last. */
+export function sorted(
+	beacons: readonly Item<'beacon'>[],
+	by: Sort,
+	readings: ReadonlyMap<string, Reading>
+): Item<'beacon'>[] {
+	const all = beacons.toSorted(byTitle);
+	if (by === 'code')
+		return all.sort((a, b) =>
+			collator.compare(a.fields.code || '\uffff', b.fields.code || '\uffff')
+		);
+	const worth = (b: Item<'beacon'>): number | null | undefined => {
+		const reading = readings.get(b.id);
+		if (by === 'signal') return reading?.rssi;
+		if (by === 'seen') return reading?.seenAtMs;
+		if (by === 'battery') {
+			const left = estimate(b.fields)?.left;
+			return isFlat(b.fields, reading) ? 1 : left === undefined ? null : -left;
+		}
+		return null;
+	};
+	const worths = new Map(all.map((b) => [b, worth(b) ?? -Infinity]));
+	return all.sort((a, b) => {
+		const [x, y] = [worths.get(a)!, worths.get(b)!];
+		return x === y ? 0 : y - x;
+	});
+}
+
 /** For each beacon that shares a broadcast ID, the others that broadcast it too. */
 export function doubledBeacons(beacons: Iterable<Item<'beacon'>>): Map<string, Item<'beacon'>[]> {
 	const byId = new Map<string, Item<'beacon'>[]>();
@@ -70,6 +111,18 @@ export function doubledBeacons(beacons: Iterable<Item<'beacon'>>): Map<string, I
 	}
 	return doubled;
 }
+
+/** The floor an item is on; null for a route, and for a beacon that isn't on the map. */
+export function floorOf(item: AnyItem): string | null {
+	if (item.kind === 'beacon' && item.fields.x == null) return null;
+	return (item.fields as { floor?: string | null }).floor || null;
+}
+
+/** What a beacon's case says, as in the phone app. */
+export const printOf = ({ fields }: Item<'beacon'>): Print => ({
+	name: fields.label,
+	below: [fields.building, fields.floor].filter(Boolean).join(' - ')
+});
 
 /** Deletes items, taking deleted checkpoints out of the routes through them. */
 export function deletion(venue: Venue, keys: Iterable<string>): Edit[] {

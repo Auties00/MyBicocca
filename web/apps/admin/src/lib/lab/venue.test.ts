@@ -13,11 +13,14 @@ let sent: Batch[];
 /** What the server does with the next batches; null lets them through. */
 let answer: ((batch: Batch) => Promise<BatchResult>) | null;
 let say: (message: LiveMessage) => void;
+/** What this page told the server about itself. */
+let said: string[];
 
 beforeEach(async () => {
 	vi.useFakeTimers();
 	const demo = demoApi([]);
 	sent = [];
+	said = [];
 	answer = null;
 	api = {
 		...demo,
@@ -27,6 +30,7 @@ beforeEach(async () => {
 		},
 		live: () => {
 			const socket = demo.live();
+			socket.send = (text) => void said.push(String(text));
 			say = (message) =>
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }));
 			return socket;
@@ -105,4 +109,63 @@ test('an item deleted elsewhere disappears here', () => {
 		clashes: []
 	});
 	expect(venue.get('checkpoint', 'c1')).toBeUndefined();
+});
+
+test('it is known which fields of which items are still unsaved', async () => {
+	answer = () => Promise.reject(new ApiError(0, 'offline'));
+	venue.edit([...move('c0', 5)]);
+	venue.edit([{ op: 'set', kind: 'checkpoint', id: 'c0', fields: { y: 1 } }]);
+	venue.edit([{ op: 'delete', kind: 'checkpoint', id: 'c1' }]);
+	await vi.advanceTimersByTimeAsync(20);
+	expect([...venue.unsaved].map(([key, fields]) => [key, [...fields]])).toEqual([
+		['checkpoint c0', ['x', 'y']],
+		['checkpoint c1', []]
+	]);
+
+	answer = null;
+	await vi.advanceTimersByTimeAsync(60_000);
+	expect(venue.unsaved.size).toBe(0);
+});
+
+test('moving over the map is told once it settles, and again after a lost connection', async () => {
+	const spot = (x: number) => ({ floor: '1', x, y: 2, item: null });
+	const told = () => said.filter((t) => t !== 'ping').map((t) => JSON.parse(t) as unknown);
+	for (const x of [1, 2, 3]) venue.moveTo(spot(x));
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told()).toEqual([{ type: 'at', at: spot(3) }]);
+	venue.moveTo(spot(3));
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told()).toHaveLength(1);
+
+	say({ type: 'hello', rev: 7, people: [], id: 'editor@example.org', role: 'editor' });
+	expect(told()).toHaveLength(2);
+	venue.moveTo(null);
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(told().at(-1)).toEqual({ type: 'at', at: null });
+});
+
+test('someone is known by each of their logins', () => {
+	expect(venue.nameOf('ada@home.example')).toBe('Ada');
+	expect(venue.profiles.get('ada@home.example')?.email).toBe('ada@example.org');
+	expect(venue.nameOf('Phone A')).toBe('Phone A');
+});
+
+test('the server tells whose page this is now, and unsent edits stay', async () => {
+	expect(venue.you).toMatchObject({ id: 'editor@example.org', role: 'editor' });
+	answer = () => Promise.reject(new ApiError(0, 'offline'));
+	venue.edit([...move('c0', 5)]);
+	await vi.advanceTimersByTimeAsync(10);
+	say({ type: 'you', id: 'ada@example.org', role: 'editor' });
+	expect(venue.you).toMatchObject({ id: 'ada@example.org', role: 'editor' });
+	expect(venue.waiting).toBe(1);
+});
+
+test("someone else's move updates only them", async () => {
+	const at = { floor: '2', x: 1, y: 1, item: 'checkpoint c2' };
+	say({ type: 'at', id: 'ada@example.org', at });
+	expect(venue.people.map((p) => [p.name, p.at?.item])).toEqual([
+		['ada@example.org', 'checkpoint c2'],
+		['editor@example.org', undefined],
+		['Phone A', undefined]
+	]);
 });

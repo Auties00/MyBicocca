@@ -4,6 +4,7 @@
 
 <script lang="ts">
 	import Button from '#lib/ui/Button.svelte';
+	import Disclosure from '#lib/ui/Disclosure.svelte';
 	import Self from './Clashes.svelte';
 	import { demoLab } from './demo.ts';
 	import { KIND_NAMES } from './editor.svelte.ts';
@@ -18,59 +19,60 @@
 </script>
 
 {#if venue.clashes.length > 0}
-	<details>
-		<summary>
-			{venue.clashes.length === 1
+	<div class="clashes">
+		<Disclosure
+			title={venue.clashes.length === 1
 				? 'Two people changed the same thing'
 				: `Two people changed the same thing ${venue.clashes.length} times`}
-		</summary>
-		<ul role="list">
-			{#each venue.clashes as clash (clash.n)}
-				{@const key = `${clash.kind} ${clash.id}`}
-				{@const item = venue.find(key)}
-				<li>
-					<p class="about">
-						{#if item}
-							<button class="link" onclick={() => editor.show(key)}>{titleOf(item)}</button>
-						{:else}A deleted {KIND_NAMES[clash.kind][0]}{/if}{#if clash.field}, {fieldName(
-								clash.kind,
-								clash.field,
-								venue
-							).toLowerCase()}{/if}
-						<span class="muted">{when(clash.atMs)}</span>
-					</p>
-					{#if clash.field}
-						<p>
-							Now: {valueText(clash.field, clash.keptValue, venue)}
-							<span class="muted">({clash.keptBy})</span>
+		>
+			<ul role="list">
+				{#each venue.clashes as clash (clash.n)}
+					{@const key = `${clash.kind} ${clash.id}`}
+					{@const item = venue.find(key)}
+					<li>
+						<p class="about">
+							{#if item}
+								<button class="link" onclick={() => editor.show(key)}>{titleOf(item)}</button>
+							{:else}A deleted {KIND_NAMES[clash.kind][0]}{/if}{#if clash.field}, {fieldName(
+									clash.kind,
+									clash.field,
+									venue
+								).toLowerCase()}{/if}
+							<span class="muted">{when(clash.atMs)}</span>
 						</p>
-						<p>
-							Replaced: {valueText(clash.field, clash.lostValue, venue)}
-							<span class="muted">({clash.lostBy})</span>
-						</p>
-					{:else}
-						<p>
-							{clash.lostValue === null
-								? `${clash.lostBy} deleted it, ${clash.keptBy} changed it meanwhile, so it is back.`
-								: `${clash.keptBy} deleted it while ${clash.lostBy} was changing it.`}
-						</p>
-					{/if}
-					{#if !readonly}
-						<div class="actions">
-							<Button onclick={() => venue.settle(clash, false)}>Keep it as it is</Button>
-							<Button variant="quiet" onclick={() => venue.settle(clash, true)}>
-								{clash.field
-									? 'Use the replaced one'
-									: clash.lostValue === null
-										? 'Delete it'
-										: 'Bring it back'}
-							</Button>
-						</div>
-					{/if}
-				</li>
-			{/each}
-		</ul>
-	</details>
+						{#if clash.field}
+							<p>
+								Now: {valueText(clash.field, clash.keptValue, venue)}
+								<span class="muted">({venue.nameOf(clash.keptBy)})</span>
+							</p>
+							<p>
+								Replaced: {valueText(clash.field, clash.lostValue, venue)}
+								<span class="muted">({venue.nameOf(clash.lostBy)})</span>
+							</p>
+						{:else}
+							<p>
+								{clash.lostValue === null
+									? `${venue.nameOf(clash.lostBy)} deleted it, ${venue.nameOf(clash.keptBy)} changed it meanwhile, so it is back.`
+									: `${venue.nameOf(clash.keptBy)} deleted it while ${venue.nameOf(clash.lostBy)} was changing it.`}
+							</p>
+						{/if}
+						{#if !readonly}
+							<div class="actions">
+								<Button onclick={() => venue.settle(clash, false)}>Keep it as it is</Button>
+								<Button variant="quiet" onclick={() => venue.settle(clash, true)}>
+									{clash.field
+										? 'Use the replaced one'
+										: clash.lostValue === null
+											? 'Delete it'
+											: 'Bring it back'}
+								</Button>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</Disclosure>
+	</div>
 {/if}
 
 {#snippet preview()}
@@ -78,18 +80,17 @@
 {/snippet}
 
 <style>
-	details {
-		margin: 12px 12px 0;
+	.clashes {
+		margin: 14px 14px 0;
+		padding-inline: 14px;
 		border-radius: var(--r-sm);
 		background: var(--warning-container);
 		color: var(--on-warning-container);
 		font: var(--type-ui);
 	}
 
-	summary {
-		padding: 8px 12px;
-		border-radius: inherit;
-		cursor: pointer;
+	.clashes :global(h3) {
+		font: var(--type-ui-strong);
 	}
 
 	ul {
@@ -97,7 +98,7 @@
 		gap: 12px;
 		max-block-size: 40dvh;
 		overflow-y: auto;
-		padding: 4px 12px 12px;
+		padding-block: 4px 14px;
 	}
 
 	li {

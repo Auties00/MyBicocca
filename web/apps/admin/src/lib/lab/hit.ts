@@ -12,13 +12,14 @@ export interface Clickable {
 	lines: readonly Item<'line'>[];
 }
 
-/** The key of the topmost item at `p`, looking up to `reach` metres around it. */
+/** The key of the topmost item at `p`, looking up to `reach` metres around it, or as far as told. */
 export function hit(
 	p: Point,
 	floor: Clickable,
 	layers: Record<Layer, boolean>,
 	reach: number,
-	roomsReach: number
+	roomsReach: number,
+	beaconsReach: number
 ): string | null {
 	const closest = <K extends Kind>(
 		items: readonly Item<K>[],
@@ -33,7 +34,7 @@ export function hit(
 		return best && `${best.kind} ${best.id}`;
 	};
 	if (layers.beacons) {
-		const key = closest(floor.beacons, (b) => ({ x: b.fields.x!, y: b.fields.y! }), reach);
+		const key = closest(floor.beacons, (b) => ({ x: b.fields.x!, y: b.fields.y! }), beaconsReach);
 		if (key) return key;
 	}
 	if (layers.checkpoints) {

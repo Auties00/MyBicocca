@@ -1,5 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the selection is replaced whole, never changed in place */
-import type { AreaUse, BeaconStatus, Kind, LineLayer } from '@mybicocca/lab-server/protocol';
+import type { AreaUse, BeaconStatus, Kind, LineLayer, Spot } from '@mybicocca/lab-server/protocol';
+import type { Sort } from './items.ts';
 
 export type Tool = 'select' | 'beacon' | 'checkpoint' | 'room' | 'line' | 'area';
 
@@ -55,14 +56,18 @@ export class Editor {
 		checkpoints: true,
 		walkable: false
 	});
+	/** How the list shows the beacons. */
+	list = $state<{ sort: Sort; tiles: boolean }>({ sort: 'floor', tiles: false });
 	/** The beacon the next click on the map puts there. */
 	placing = $state<string | null>(null);
 	/** The route the next clicked checkpoints are added to. */
 	routing = $state<string | null>(null);
 	/** An item just made, whose name the person types next. */
 	fresh = $state<string | null>(null);
-	/** Asks the map to show an item; a new object asks again. */
-	shown = $state.raw<{ key: string } | null>(null);
+	/** Asks the map to show an item; a new object asks again. `again` if it was open already. */
+	shown = $state.raw<{ key: string; again: boolean } | null>(null);
+	/** Asks the map to go where someone else is, without choosing anything there. */
+	visited = $state.raw<{ who: string; at: Spot } | null>(null);
 
 	pick(tool: Tool): void {
 		this.tool = tool;
@@ -98,7 +103,8 @@ export class Editor {
 
 	/** Selects an item and brings it into view. */
 	show(key: string): void {
+		const again = this.selection.size === 1 && this.selection.has(key);
 		this.select(key);
-		this.shown = { key };
+		this.shown = { key, again };
 	}
 }

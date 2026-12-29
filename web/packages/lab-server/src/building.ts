@@ -1,17 +1,21 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
-import type { Actor, Grid, LiveMessage, RecordingInfo, Role } from './protocol.ts';
-import { isId, isKind, isRecord, parseBatch, parseReadings } from './schema.ts';
+import type { Actor, Grid, LiveMessage, Person, Present, RecordingInfo } from './protocol.ts';
+import { isId, isKind, isRecord, parseBatch, parsePageMessage, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 const MAX_LIVE_ITEMS = 300;
+const MAX_PAGE_MESSAGE = 1024;
 const BACKUP_HOUR_UTC = 2;
 const DAILY_BACKUPS_KEPT = 60;
 
 /** Set by the Worker after it has checked who is asking. */
 export const ACTOR_HEADER = 'X-Lab-Actor';
+
+/** What a connection remembers about whoever is behind it. */
+type Attached = Present & { saidAtMs: number };
 
 export const backupPrefix = (building: string) => `backups/${building}/`;
 
@@ -172,20 +176,26 @@ export class LabBuilding extends DurableObject<Env> {
 			return fail(426, 'expected a WebSocket');
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [actor.id]);
-		server.serializeAttachment(actor.name);
+		const { kind, id, name, role } = actor;
+		server.serializeAttachment({ kind, id, name, at: null, saidAtMs: 0 } satisfies Attached);
 		const people = this.#people();
-		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, role: actor.role };
+		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, id, role };
 		server.send(JSON.stringify(hello));
 		this.#tell({ type: 'people', people });
 		return new Response(null, { status: 101, webSocket: client });
 	}
 
-	#people(leaving?: WebSocket): string[] {
-		const names = this.ctx
+	/** Everyone connected, once each: with several pages open, they are where they last moved. */
+	#people(leaving?: WebSocket): Present[] {
+		const present = this.ctx
 			.getWebSockets()
 			.filter((ws) => ws !== leaving && ws.readyState === WebSocket.OPEN)
-			.map((ws) => ws.deserializeAttachment() as string);
-		return [...new Set(names)].sort();
+			.map((ws) => ws.deserializeAttachment() as Attached)
+			.sort((a, b) => a.saidAtMs - b.saidAtMs)
+			.map(({ kind, id, name, at }): Present => ({ kind, id, name, at }));
+		return [...new Map(present.map((p) => [p.id, p])).values()].sort((a, b) =>
+			a.name.localeCompare(b.name)
+		);
 	}
 
 	#tell(message: LiveMessage, to = this.ctx.getWebSockets()): void {
@@ -199,21 +209,45 @@ export class LabBuilding extends DurableObject<Env> {
 		}
 	}
 
-	/** Clients only listen; changes go through POST, which answers with what became of them. */
-	override webSocketMessage(): void {}
+	/** Pages only say where they are; changes go through POST, which answers with what became of them. */
+	override webSocketMessage(ws: WebSocket, text: string | ArrayBuffer): void {
+		if (typeof text !== 'string' || text.length > MAX_PAGE_MESSAGE) return;
+		const said = parsePageMessage(text);
+		const who = ws.deserializeAttachment() as Attached;
+		if (!said || who.kind !== 'person') return;
+		ws.serializeAttachment({ ...who, at: said.at, saidAtMs: Date.now() } satisfies Attached);
+		const others = this.ctx.getWebSockets().filter((other) => {
+			const { kind, id } = other.deserializeAttachment() as Attached;
+			return kind === 'person' && id !== who.id;
+		});
+		this.#tell({ type: 'at', id: who.id, at: said.at }, others);
+	}
 
 	override webSocketClose(ws: WebSocket): void {
 		this.#tell({ type: 'people', people: this.#people(ws) });
 	}
 
 	/** Drops a revoked device's connections. */
-	disconnect(actorId: string): void {
-		for (const ws of this.ctx.getWebSockets(actorId)) ws.close(4401, 'access removed');
+	disconnect(deviceId: string): void {
+		for (const ws of this.ctx.getWebSockets(deviceId)) ws.close(4401, 'access removed');
 	}
 
-	/** Tells someone's open pages what they may do from now on. */
-	tellRole(actorId: string, role: Role): void {
-		this.#tell({ type: 'role', role }, this.ctx.getWebSockets(actorId));
+	/** Tells every open page whose it is now and what they may do, by the login it was opened with. */
+	tellPeople(people: Person[]): void {
+		for (const ws of this.ctx.getWebSockets()) {
+			const who = ws.deserializeAttachment() as Attached;
+			const now = people.find((p) => who.kind === 'person' && p.logins.includes(who.name));
+			if (!now) continue;
+			ws.serializeAttachment({ ...who, id: now.email } satisfies Attached);
+			this.#tell({ type: 'you', id: now.email, role: now.role }, [ws]);
+		}
+		this.#tell({ type: 'people', people: this.#people() });
+		this.tellProfiles();
+	}
+
+	/** Tells every open page to ask again who is who. */
+	tellProfiles(): void {
+		this.#tell({ type: 'profiles' });
 	}
 
 	async #planBackup(): Promise<void> {

@@ -4,9 +4,9 @@
 
 <script lang="ts">
 	import type { Item } from '@mybicocca/lab-server/protocol';
-	import IconDown from '~icons/ph/caret-down';
-	import IconUp from '~icons/ph/caret-up';
-	import IconX from '~icons/ph/x';
+	import IconDown from '~icons/ph/caret-down-bold';
+	import IconUp from '~icons/ph/caret-up-bold';
+	import IconX from '~icons/ph/x-bold';
 	import Button from '#lib/ui/Button.svelte';
 	import { DEMO_ITEMS, demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -92,8 +92,7 @@
 	}
 
 	h3 {
-		font: var(--type-ui-strong);
-		letter-spacing: normal;
+		font: var(--type-title-s);
 	}
 
 	p,

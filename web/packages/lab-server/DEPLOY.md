@@ -60,9 +60,10 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
   token lacks a permission, that token needs _Workers Scripts: Edit_ and _Workers R2 Storage: Edit_ on
   the account, and _Workers Routes: Edit_ on the zone.
 - **Letting someone in** takes the Access policy. They can only look, until an editor makes them one on
-  the web Lab's People page, where they show up after their first visit.
+  the web Lab's People page, where they show up after their first visit. Someone with two emails needs
+  both in the policy, and becomes one person under Edit → their pencil → _Link another login_.
 - **Taking someone out:** make them a viewer on People, and remove the phones and computers they paired
-  on Phones, as those don't go through Access. Then remove them from the policy, and revoke their
+  on Phones, as those don't go through Access. Then remove all their emails from the policy, and revoke their
   session under Zero Trust → Team & Resources → Users.
 - **A lost phone:** Remove on the Phones page cuts it off at once.
 - **Backups** are written to the bucket every day something changed, under `backups/`. The last 30 days

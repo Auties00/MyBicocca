@@ -7,6 +7,7 @@
 	import type { HTMLButtonAttributes, SvelteHTMLElements } from 'svelte/elements';
 	import IconPlus from '~icons/ph/plus';
 	import Self from './Button.svelte';
+	import { keysOf, tooltip, type Tip } from './tooltip.svelte.ts';
 
 	interface Props extends Omit<HTMLButtonAttributes, 'class'> {
 		/** primary = the one main action of a view; quiet = in toolbars and rows. */
@@ -14,8 +15,14 @@
 		icon?: Component<SvelteHTMLElements['svg']>;
 		/** Needed when there is no text; also shown as a tooltip. */
 		label?: string;
+		/** The shortcut that does the same, shown in the tooltip: "Ctrl+Z". */
+		keys?: string;
+		tipSide?: Tip['side'];
 		/** A toggle that is on. */
 		pressed?: boolean;
+		/** Makes it a link that downloads this file from the server, under the name in `download`. */
+		href?: string;
+		download?: string;
 		children?: Snippet;
 	}
 
@@ -23,24 +30,39 @@
 		variant = 'normal',
 		icon: Icon,
 		label,
+		keys,
+		tipSide,
 		pressed,
+		href,
 		children,
 		type = 'button',
 		...rest
 	}: Props = $props();
+
+	/** The names that `aria-keyshortcuts` knows. */
+	const NAMES: Record<string, string> = { Ctrl: 'Control', Esc: 'Escape', Del: 'Delete', '−': '-' };
+	const spoken = $derived(
+		keys &&
+			keysOf(keys)
+				.map((k) => (k === '+' ? 'Plus' : (NAMES[k] ?? k)))
+				.join('+')
+	);
 </script>
 
-<button
-	{type}
+<svelte:element
+	this={href === undefined ? 'button' : 'a'}
+	type={href === undefined ? type : undefined}
+	{href}
 	{...rest}
-	class={[variant, { bare: !children }]}
-	aria-label={children ? undefined : label}
-	title={label}
+	class={['button', variant, { bare: !children }]}
+	aria-label={children ? rest['aria-label'] : label}
+	aria-keyshortcuts={spoken}
 	aria-pressed={pressed}
+	{@attach tooltip(() => (label ? { text: label, keys, side: tipSide } : undefined))}
 >
 	{#if Icon}<Icon aria-hidden="true" />{/if}
 	{#if children}<span>{@render children()}</span>{/if}
-</button>
+</svelte:element>
 
 {#snippet preview()}
 	<div style="display: flex; flex-wrap: wrap; gap: 8px">
@@ -48,82 +70,88 @@
 			<Self variant={kind} icon={IconPlus}>Add</Self>
 			<Self variant={kind} disabled>Not now</Self>
 		{/each}
-		<Self variant="quiet" icon={IconPlus} label="Add" />
+		<Self variant="quiet" icon={IconPlus} label="Add" keys="A" />
+		<Self variant="quiet" icon={IconPlus} label="Can't be added now" disabled />
 		<Self variant="quiet" pressed>On</Self>
+		<Self href="#Button" download="demo.txt">A link</Self>
 	</div>
 {/snippet}
 
 <style>
-	button {
-		--bg: var(--container);
-		--bg-hover: var(--container-hover);
-		--fg: var(--on-container);
+	.button {
+		--bg: var(--surface-hover);
+		--bg-hover: color-mix(in oklab, var(--surface-hover), var(--text) 9%);
+		--bg-press: color-mix(in oklab, var(--surface-hover), var(--text) 16%);
+		--fg: var(--text);
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		gap: 6px;
-		min-block-size: 32px;
-		padding-inline: 12px;
-		border-radius: var(--r-xs);
+		gap: 8px;
+		min-block-size: 36px;
+		padding-inline: 14px;
+		border-radius: 12px;
 		background: var(--bg);
 		color: var(--fg);
 		font: var(--type-ui-strong);
 		white-space: nowrap;
-		transition: background-color var(--dur-fast) var(--ease-out);
+		text-decoration: none;
+		transition: background-color 140ms var(--ease-out);
 	}
 
-	button :global(svg) {
+	.button :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;
 	}
 
 	.bare {
-		inline-size: 32px;
+		inline-size: 36px;
 		padding: 0;
 	}
 
 	.primary {
 		--bg: var(--accent);
 		--bg-hover: var(--accent-hover);
+		--bg-press: var(--accent-press);
 		--fg: var(--on-accent);
 	}
 
 	.quiet {
 		--bg: transparent;
-		--bg-hover: var(--state-hover);
-		--fg: var(--text);
+		--bg-hover: var(--surface-hover);
 	}
 
 	.danger {
 		--bg: var(--danger-container);
-		--bg-hover: color-mix(in oklab, var(--danger-container), var(--danger) 12%);
+		--bg-hover: color-mix(in oklab, var(--danger-container), var(--on-danger-container) 10%);
+		--bg-press: color-mix(in oklab, var(--danger-container), var(--on-danger-container) 18%);
 		--fg: var(--on-danger-container);
 	}
 
-	button[aria-pressed='true'] {
+	.button[aria-pressed='true'] {
 		--bg: var(--container);
 		--bg-hover: var(--container-hover);
+		--bg-press: var(--container-press);
 		--fg: var(--on-container);
 	}
 
 	@media (hover: hover) {
-		button:hover:not(:disabled) {
+		.button:hover:not(:disabled) {
 			background: var(--bg-hover);
 			transition-duration: 0s;
 		}
 	}
 
-	button:active:not(:disabled) {
-		background: color-mix(in oklab, var(--bg-hover), currentColor 8%);
+	.button:active:not(:disabled) {
+		background: var(--bg-press);
 	}
 
-	button:disabled {
+	.button:disabled {
 		opacity: 0.45;
 		cursor: not-allowed;
 	}
 
 	@media (pointer: coarse) {
-		button {
+		.button {
 			min-block-size: 44px;
 		}
 

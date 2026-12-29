@@ -1,6 +1,7 @@
 import {
 	API,
 	type Actor,
+	type Arrangement,
 	type Batch,
 	type BatchResult,
 	type Change,
@@ -9,16 +10,18 @@ import {
 	type ErrorBody,
 	type Grid,
 	type Kind,
+	type Known,
+	type Link,
 	type Person,
+	type Profile,
 	type Reading,
 	type Recording,
-	type Role,
 	type Snapshot
 } from '@mybicocca/lab-server/protocol';
 
 export type Me = Actor & { buildings: string[] };
 
-/** The server said no. `status` 0 means it couldn't be reached. */
+/** The server said no, in words that end a sentence. `status` 0 means it couldn't be reached. */
 export class ApiError extends Error {
 	readonly status: number;
 
@@ -39,12 +42,13 @@ async function call(method: string, path: string, body?: BodyInit, type?: string
 			redirect: 'manual'
 		});
 	} catch {
-		throw new ApiError(0, "Can't reach the server");
+		throw new ApiError(0, "the server can't be reached");
 	}
-	if (response.type === 'opaqueredirect') throw new ApiError(401, 'Your sign-in has expired');
+	if (response.type === 'opaqueredirect')
+		throw new ApiError(401, 'your sign-in has expired, so reload the page');
 	if (!response.ok) {
 		const problem = (await response.json().catch(() => null)) as ErrorBody | null;
-		throw new ApiError(response.status, problem?.error ?? `The server answered ${response.status}`);
+		throw new ApiError(response.status, problem?.error ?? `the server answered ${response.status}`);
 	}
 	return response;
 }
@@ -59,16 +63,35 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 export const me = () => get<Me>('me');
-export const devices = () => get<Device[]>('devices');
-export const removeDevice = (id: string) => send('DELETE', `devices/${id}`);
-export const people = () => get<Person[]>('people');
-export const setRole = (email: string, role: Role) => send('PUT', 'people', { email, role });
-export const pairingCode = () => send<{ code: string; endsAtMs: number }>('POST', 'codes');
+
+/** The people and devices, which all buildings share. */
+export const account = {
+	devices: () => get<Device[]>('devices'),
+	removeDevice: (id: string) => send('DELETE', `devices/${id}`),
+	people: () => get<Person[]>('people'),
+	/** Changes the order and the given roles together, or nothing. */
+	arrange: (arrangement: Arrangement) => send('PUT', 'people', arrangement),
+	saveProfile: (profile: Profile) => send('PUT', 'profiles', profile),
+	/** Makes a login someone's, or with null a person of its own again. */
+	link: (email: string, person: string | null) =>
+		send('PUT', 'logins', { email, person } satisfies Link),
+	/** Send a picture before the profile that names it. */
+	putPicture: (sha: string, picture: Blob) =>
+		call('PUT', `pictures/${sha}`, picture, picture.type).then((): void => undefined),
+	/** A picture from another site, brought by the server. */
+	linkedPicture: async (url: string) =>
+		(await call('POST', 'linked-picture', JSON.stringify({ url }), 'application/json')).blob(),
+	pairingCode: () => send<{ code: string; endsAtMs: number }>('POST', 'codes')
+};
+
+export type AccountApi = typeof account;
 
 /** Everything about one building. */
 export function buildingApi(building: string) {
 	const at = (path: string) => `${building}/${path}`;
 	return {
+		profiles: () => get<Known[]>('profiles'),
+		pictureUrl: (sha: string) => `${API}/pictures/${sha}`,
 		snapshot: (since = 0) => get<Snapshot>(at(`snapshot?since=${since}`)),
 		change: (batch: Batch) => send<BatchResult>('POST', at('changes'), batch),
 		/** Newest first, up to `limit`, from before revision `before` on. */

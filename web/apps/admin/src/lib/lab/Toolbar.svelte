@@ -6,14 +6,14 @@
 	import type { AreaUse, LineLayer } from '@mybicocca/lab-server/protocol';
 	import type { Component } from 'svelte';
 	import type { SvelteHTMLElements } from 'svelte/elements';
-	import IconRedo from '~icons/ph/arrow-u-up-right';
-	import IconUndo from '~icons/ph/arrow-u-up-left';
-	import IconBeacon from '~icons/ph/broadcast';
-	import IconCursor from '~icons/ph/cursor';
-	import IconCheckpoint from '~icons/ph/flag';
-	import IconLine from '~icons/ph/line-segments';
-	import IconArea from '~icons/ph/polygon';
-	import IconRoom from '~icons/ph/tag';
+	import IconRedo from '~icons/ph/arrow-u-up-right-bold';
+	import IconUndo from '~icons/ph/arrow-u-up-left-bold';
+	import IconBeacon from '~icons/ph/broadcast-fill';
+	import IconCursor from '~icons/ph/cursor-fill';
+	import IconCheckpoint from '~icons/ph/flag-fill';
+	import IconLine from '~icons/ph/line-segments-fill';
+	import IconArea from '~icons/ph/polygon-fill';
+	import IconRoom from '~icons/ph/tag-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import { demoLab } from './demo.ts';
 	import { AREA_USES, LINE_LAYERS, type Tool } from './editor.svelte.ts';
@@ -24,23 +24,25 @@
 
 	const { editor, venue } = $derived(lab);
 
-	const TOOLS: [Tool, string, Component<SvelteHTMLElements['svg']>][] = [
-		['select', 'Select and move (V)', IconCursor],
-		['beacon', 'Add a beacon (B)', IconBeacon],
-		['checkpoint', 'Add a checkpoint (C)', IconCheckpoint],
-		['room', 'Add a room name (R)', IconRoom],
-		['line', 'Draw walls, doors and stairs (W)', IconLine],
-		['area', 'Correct walkable areas (A)', IconArea]
+	const TOOLS: [Tool, string, string, Component<SvelteHTMLElements['svg']>][] = [
+		['select', 'Select and move', 'V', IconCursor],
+		['beacon', 'Add a beacon', 'B', IconBeacon],
+		['checkpoint', 'Add a checkpoint', 'C', IconCheckpoint],
+		['room', 'Add a room name', 'R', IconRoom],
+		['line', 'Draw walls, doors and stairs', 'W', IconLine],
+		['area', 'Correct walkable areas', 'A', IconArea]
 	];
 </script>
 
 <div class="toolbar">
 	<div class="bar" role="toolbar" aria-label="Tools" aria-orientation="vertical">
-		{#each TOOLS as [tool, label, icon] (tool)}
+		{#each TOOLS as [tool, label, keys, icon] (tool)}
 			<Button
 				variant="quiet"
 				{icon}
 				{label}
+				{keys}
+				tipSide="right"
 				pressed={editor.tool === tool}
 				onclick={() => editor.pick(tool)}
 			/>
@@ -49,14 +51,18 @@
 		<Button
 			variant="quiet"
 			icon={IconUndo}
-			label="Undo (Ctrl+Z)"
+			label="Undo"
+			keys="Ctrl+Z"
+			tipSide="right"
 			disabled={!venue.canUndo}
 			onclick={() => venue.undo()}
 		/>
 		<Button
 			variant="quiet"
 			icon={IconRedo}
-			label="Redo (Ctrl+Shift+Z)"
+			label="Redo"
+			keys="Ctrl+Shift+Z"
+			tipSide="right"
 			disabled={!venue.canRedo}
 			onclick={() => venue.redo()}
 		/>
@@ -109,29 +115,43 @@
 
 	.bar {
 		display: grid;
-		gap: 2px;
-		padding: 4px;
-		border-radius: var(--r-sm);
-		background: var(--surface-raised);
+		gap: 4px;
+		padding: 6px;
+		border-radius: 20px;
+		background: var(--surface);
 		box-shadow: var(--elev-1);
 	}
 
-	.options {
-		margin-block-start: 136px;
+	.bar > :global(button) {
+		min-block-size: 40px;
+		border-radius: 14px;
 	}
 
-	.options :global(button) {
+	.bar:not(.options) > :global(button) {
+		inline-size: 40px;
+	}
+
+	.bar > :global(button svg) {
+		inline-size: 20px;
+		block-size: 20px;
+	}
+
+	.options {
+		margin-block-start: 176px;
+	}
+
+	.options > :global(button) {
 		justify-content: flex-start;
 	}
 
 	hr {
-		inline-size: 100%;
-		margin-block: 4px;
+		inline-size: 24px;
+		margin: 4px auto;
 		border: 0;
-		border-block-start: 1px solid var(--hairline);
+		border-block-start: 1px solid var(--border);
 	}
 
-	@media (max-width: 800px) {
+	@container map (max-width: 800px) {
 		.toolbar {
 			flex-direction: column;
 			inset: 8px 8px auto;

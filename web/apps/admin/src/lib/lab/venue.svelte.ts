@@ -1,6 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- every map is replaced whole, or is bookkeeping nothing renders */
 import {
 	MAX_EDITS,
+	type Actor,
 	type AnyItem,
 	type Batch,
 	type Change,
@@ -9,9 +10,12 @@ import {
 	type Grid,
 	type Item,
 	type Kind,
+	type Known,
 	type LiveMessage,
+	type PageMessage,
+	type Present,
 	type Reading,
-	type Role
+	type Spot
 } from '@mybicocca/lab-server/protocol';
 import { ApiError, type BuildingApi } from './api.ts';
 import { edited, keyOf, replay, reversed, stepOf, type Step } from './edits.ts';
@@ -24,7 +28,13 @@ const KINDS: Kind[] = ['floor', 'line', 'area', 'room', 'beacon', 'checkpoint', 
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
 const PING_MS = 30_000;
 const UNDO_STEPS = 200;
+/** Others see where this person went this much later, however fast the map moves. */
+const SPOT_MS = 400;
 const CHANGED_SINCE = 'Part of this has been changed again since, so that part was left alone.';
+
+/** Everyone, by each of the emails they sign in with. */
+const byLogin = (people: readonly Known[]) =>
+	new Map(people.flatMap((p) => p.logins.map((login) => [login, p] as const)));
 
 const nothing = () => Object.fromEntries(KINDS.map((k) => [k, new Map()])) as unknown as Items;
 
@@ -37,9 +47,14 @@ export class Venue {
 	link = $state<Link>('loading');
 	/** Batches the server hasn't confirmed yet. */
 	waiting = $state(0);
-	people = $state.raw<string[]>([]);
-	/** What the server lets this person do; unknown until connected. */
-	role = $state<Role>();
+	/** The fields of each item that the server hasn't confirmed yet, by the item's key. */
+	unsaved = $state.raw<ReadonlyMap<string, ReadonlySet<string>>>(new Map());
+	/** Everyone with the web Lab open and every connected phone, this browser's person included. */
+	people = $state.raw<Present[]>([]);
+	/** Everyone by login. A new map whenever a profile, or the list of people, changed. */
+	profiles = $state.raw<ReadonlyMap<string, Known>>(new Map());
+	/** Who this person is to the server and what they may do; unknown until connected. */
+	you = $state.raw<Pick<Actor, 'id' | 'role'>>();
 	clashes = $state.raw<Clash[]>([]);
 	readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
 	grids = $state.raw<ReadonlyMap<string, Grid>>(new Map());
@@ -63,6 +78,8 @@ export class Venue {
 	readonly #redo: Step[][] = [];
 	#socket: WebSocket | null = null;
 	#failures = 0;
+	#spot: Spot | null = null;
+	#spotTimer: ReturnType<typeof setTimeout> | undefined;
 	#timers = new Set<ReturnType<typeof setTimeout>>();
 	#closed = false;
 
@@ -84,6 +101,27 @@ export class Venue {
 		return this.get(key.slice(0, cut) as Kind, key.slice(cut + 1)) as AnyItem | undefined;
 	}
 
+	/** What to call the person with this login; the names of phones stay as they are. */
+	nameOf(who: string): string {
+		const person = this.profiles.get(who);
+		return person?.name ?? person?.email ?? who;
+	}
+
+	/** Lets the others see where on the map this person is; null while they are on another page. */
+	moveTo(spot: Spot | null): void {
+		if (JSON.stringify(spot) === JSON.stringify(this.#spot)) return;
+		this.#spot = spot;
+		this.#spotTimer ??= setTimeout(() => {
+			this.#spotTimer = undefined;
+			this.#saySpot();
+		}, SPOT_MS);
+	}
+
+	#saySpot(): void {
+		if (this.link !== 'live') return;
+		this.#socket?.send(JSON.stringify({ type: 'at', at: this.#spot } satisfies PageMessage));
+	}
+
 	open(): void {
 		this.#closed = false;
 		void this.#connect();
@@ -93,6 +131,8 @@ export class Venue {
 		this.#closed = true;
 		for (const t of this.#timers) clearTimeout(t);
 		this.#timers.clear();
+		clearTimeout(this.#spotTimer);
+		this.#spotTimer = undefined;
 		this.#socket?.close();
 		this.#socket = null;
 	}
@@ -154,10 +194,23 @@ export class Venue {
 			const part = edits.slice(i, i + MAX_EDITS);
 			this.#pending.push({ id: crypto.randomUUID(), base: this.#rev, edits: part });
 		}
-		this.waiting = this.#pending.length;
+		this.#countWaiting();
 		this.#refresh(edits.map(keyOf));
 		void this.#send();
 		return steps;
+	}
+
+	#countWaiting(): void {
+		const unsaved = new Map<string, Set<string>>();
+		for (const { edits } of this.#pending)
+			for (const edit of edits) {
+				const key = keyOf(edit);
+				const fields = unsaved.get(key) ?? new Set();
+				if (edit.op === 'set') for (const field of Object.keys(edit.fields)) fields.add(field);
+				unsaved.set(key, fields);
+			}
+		this.unsaved = unsaved;
+		this.waiting = this.#pending.length;
 	}
 
 	/** Shows the given items as the server knows them, with the unsent edits on top. */
@@ -228,7 +281,7 @@ export class Venue {
 					this.notice = `A change was refused and taken back: ${e.message}.`;
 				}
 				this.#refresh(batch.edits.map(keyOf));
-				this.waiting = this.#pending.length;
+				this.#countWaiting();
 			}
 		} finally {
 			this.#sending = false;
@@ -247,11 +300,13 @@ export class Venue {
 	async #connect(): Promise<void> {
 		try {
 			await this.#catchUp();
-			const [grids, readings, clashes] = await Promise.all([
+			const [profiles, grids, readings, clashes] = await Promise.all([
+				this.#api.profiles(),
 				this.#api.grids(),
 				this.#api.readings(),
 				this.#api.clashes()
 			]);
+			this.profiles = byLogin(profiles);
 			this.grids = new Map(grids.map((g) => [g.floor, g]));
 			this.readings = new Map(readings.map((r) => [r.beacon, r]));
 			this.clashes = clashes;
@@ -294,7 +349,8 @@ export class Venue {
 				this.link = 'live';
 				this.#failures = 0;
 				this.people = message.people;
-				this.role = message.role;
+				this.you = message;
+				if (this.#spot) this.#saySpot();
 				if (message.rev > this.#rev) void this.#catchUp().catch(() => this.#socket?.close());
 				void this.#send();
 				return;
@@ -306,11 +362,20 @@ export class Venue {
 			case 'refresh':
 				void this.#catchUp().catch(() => this.#socket?.close());
 				return;
-			case 'role':
-				this.role = message.role;
+			case 'you':
+				this.you = message;
 				return;
 			case 'people':
 				this.people = message.people;
+				return;
+			case 'at':
+				this.people = this.people.map((p) => (p.id === message.id ? { ...p, at: message.at } : p));
+				return;
+			case 'profiles':
+				void this.#api
+					.profiles()
+					.then((all) => (this.profiles = byLogin(all)))
+					.catch(() => this.#socket?.close());
 				return;
 			case 'readings':
 				this.readings = new Map([

@@ -572,6 +572,27 @@ function toItem(row: ItemRow): AnyItem {
 	} as AnyItem;
 }
 
+/** How long the streams of a recording's manifest.json run, all together. */
+function durationOf(streams: Record<string, unknown>): number | null {
+	let first = Infinity;
+	let last = -Infinity;
+	for (const stream of Object.values(streams)) {
+		if (!isRecord(stream) || !stream.rows) continue;
+		const { first_t_ns: from, last_t_ns: to } = stream;
+		if (typeof from !== 'number' || typeof to !== 'number' || from <= 0) continue;
+		first = Math.min(first, from);
+		last = Math.max(last, to);
+	}
+	return last > first ? Math.round((last - first) / 1e6) : null;
+}
+
+const rowsOf = (streams: Record<string, unknown>) =>
+	Object.fromEntries(
+		Object.entries(streams).flatMap(([name, s]) =>
+			isRecord(s) && typeof s.rows === 'number' ? [[name, s.rows]] : []
+		)
+	);
+
 function toRecording(r: RecordingRow): Recording {
 	const manifest = JSON.parse(r.manifest) as Record<string, unknown>;
 	const part = (key: string) => (isRecord(manifest[key]) ? manifest[key] : {});
@@ -583,6 +604,8 @@ function toRecording(r: RecordingRow): Recording {
 		sha256: r.sha256,
 		uploadedAtMs: r.uploaded_at_ms,
 		uploadedBy: r.uploaded_by,
+		durationMs: durationOf(part('streams')),
+		rows: rowsOf(part('streams')),
 		setup: part('setup'),
 		phone: part('phone'),
 		clock: part('clock')

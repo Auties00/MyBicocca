@@ -283,7 +283,7 @@ describe('live updates', () => {
 
 	test('a change reaches everyone connected', async () => {
 		const live = await listen();
-		await live.next('hello').toMatchObject({ people: ['Phone A1'] });
+		await live.next('hello').toMatchObject({ people: [{ kind: 'device', name: 'Phone A1' }] });
 		const { rev } = await send([checkpoint('live')]);
 		await live.next('changes').toMatchObject({ rev, by: EDITOR, items: [{ id: 'live' }] });
 		live.socket.close();
@@ -306,7 +306,8 @@ describe('live updates', () => {
 		await other.next('hello').toEqual({
 			type: 'hello',
 			rev: expect.any(Number),
-			people: ['Phone A2'],
+			people: [{ kind: 'device', id: phone.id, name: 'Phone A2', at: null }],
+			id: phone.id,
 			role: 'editor'
 		});
 		await send([checkpoint('after-removal')]);

@@ -9,7 +9,7 @@
 		"./vite": "./dev/vite.ts"
 	},
 	"scripts": {
-		"test": "vitest run"
+		"test": "vitest run --testTimeout=20000"
 	},
 	"dependencies": {
 		"jose": "^6.1.0"

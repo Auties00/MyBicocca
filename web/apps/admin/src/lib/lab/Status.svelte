@@ -3,79 +3,119 @@
 </script>
 
 <script lang="ts">
+	import type { Component } from 'svelte';
+	import type { SvelteHTMLElements } from 'svelte/elements';
+	import IconBusy from '~icons/ph/cloud-arrow-up-fill';
+	import IconSaved from '~icons/ph/cloud-check-fill';
+	import IconOffline from '~icons/ph/cloud-slash-fill';
+	import IconEye from '~icons/ph/eye-fill';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
 	import Self from './Status.svelte';
 
 	let { lab }: { lab: Lab } = $props();
 
-	const { venue, readonly, me } = $derived(lab);
-	const others = $derived(venue.people.filter((p) => p !== me.name));
+	const { venue, readonly } = $derived(lab);
 
-	const shown = $derived.by(() => {
+	interface State {
+		look: 'good' | 'busy' | 'bad';
+		icon: Component<SvelteHTMLElements['svg']>;
+		text: string;
+		more: string;
+	}
+
+	const state = $derived.by((): State => {
 		const n = venue.waiting;
 		const changes = n === 1 ? '1 change' : `${n} changes`;
-		if (venue.link === 'signed-out') return ['bad', 'Signed out. Reload to sign in again'];
+		if (venue.link === 'signed-out')
+			return {
+				look: 'bad',
+				icon: IconOffline,
+				text: 'Signed out',
+				more: 'Reload the page to sign in again.'
+			};
 		if (venue.link === 'offline')
-			return ['bad', n > 0 ? `Offline, ${changes} waiting` : 'Offline, trying again'];
-		if (venue.link === 'loading') return ['busy', 'Loading'];
-		if (n > 0) return ['busy', 'Saving'];
-		return ['good', readonly ? 'Up to date, you can look but not edit' : 'Saved'];
+			return {
+				look: 'bad',
+				icon: IconOffline,
+				text: n > 0 ? `Offline, ${changes} waiting` : 'Offline',
+				more:
+					n > 0
+						? 'Keep this tab open: your changes are sent once the server answers again.'
+						: 'Trying to reach the server again.'
+			};
+		if (venue.link === 'loading')
+			return { look: 'busy', icon: IconBusy, text: 'Loading', more: 'Getting the building.' };
+		if (n > 0)
+			return { look: 'busy', icon: IconBusy, text: 'Saving', more: `${changes} on the way.` };
+		if (readonly)
+			return {
+				look: 'good',
+				icon: IconEye,
+				text: 'View only',
+				more: 'You can look but not edit. An editor can change that under People.'
+			};
+		return {
+			look: 'good',
+			icon: IconSaved,
+			text: 'Saved',
+			more: 'Everyone else sees your changes.'
+		};
 	});
 </script>
 
-<div class="status">
-	{#if others.length > 0}
-		<span class="people" title={others.join('\n')}>
-			{others.length === 1 ? `${others[0]} is here too` : `${others.length} others are here`}
-		</span>
-	{/if}
-	<span class={['link', shown[0]]} role="status"><span class="dot"></span>{shown[1]}</span>
-</div>
+<span
+	class={['status', state.look]}
+	role="status"
+	{@attach tooltip(() => ({ text: state.more, side: 'bottom' }))}
+>
+	<state.icon aria-hidden="true" />
+	<span class="text">{state.text}</span><span class="sr-only">. {state.more}</span>
+</span>
 
 {#snippet preview()}
-	<Self lab={demoLab()} />
-	<Self lab={demoLab([], { readonly: true })} />
+	<div style="display: flex; gap: 32px">
+		<Self lab={demoLab()} />
+		<Self lab={demoLab([], { readonly: true })} />
+	</div>
 {/snippet}
 
 <style>
 	.status {
-		display: flex;
+		position: relative;
+		display: inline-flex;
 		align-items: center;
-		gap: 16px;
-		min-inline-size: 0;
+		gap: 7px;
+		min-block-size: 32px;
 		color: var(--text-muted);
-		font: var(--type-meta);
+		font: var(--type-ui-strong);
 		white-space: nowrap;
 	}
 
-	.people {
-		overflow: hidden;
-		text-overflow: ellipsis;
+	.status :global(svg) {
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
-	.link {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+	.good :global(svg) {
+		color: var(--success);
 	}
 
-	.dot {
-		inline-size: 8px;
-		block-size: 8px;
-		border-radius: 50%;
-		background: var(--success-solid);
-	}
-
-	.busy .dot {
-		background: var(--warning-graphic);
+	.busy :global(svg) {
+		color: var(--warning);
 	}
 
 	.bad {
 		color: var(--danger);
 	}
 
-	.bad .dot {
-		background: var(--danger-solid);
+	/* Next to the logo there is only room for bad news. */
+	@media (max-width: 480px) {
+		.status:not(.bad) > .text {
+			position: absolute;
+			inset-inline-end: 0;
+			clip-path: inset(50%);
+		}
 	}
 </style>

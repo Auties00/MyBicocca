@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Item } from '@mybicocca/lab-server/protocol';
-	import IconCamera from '~icons/ph/camera';
+	import IconCamera from '~icons/ph/camera-fill';
 	import Button from '#lib/ui/Button.svelte';
 	import { ApiError } from './api.ts';
 	import { demoLab } from './demo.ts';
@@ -76,7 +76,7 @@
 		/>
 	</div>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+{#if error}<p class="error" role="alert">{error}.</p>{/if}
 
 {#snippet preview()}
 	{@const b1 = { kind: 'beacon', id: 'b1', rev: 1, fields: { label: 'B1', status: 'mounted' } }}
@@ -87,7 +87,7 @@
 	img {
 		inline-size: 100%;
 		max-block-size: 220px;
-		border-radius: var(--r-xs);
+		border-radius: var(--r-sm);
 		object-fit: cover;
 	}
 

@@ -1,22 +1,30 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount, untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Role } from '@mybicocca/lab-server/protocol';
-	import IconX from '~icons/ph/x';
-	import { ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
+	import type { Actor } from '@mybicocca/lab-server/protocol';
+	import IconX from '~icons/ph/x-bold';
+	import '#lib/ui/theme.css';
+	import { account, ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
+	import Here from '#lib/lab/Here.svelte';
 	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
+	import ProfileCard from '#lib/lab/ProfileCard.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
+	import Brand from '#lib/ui/Brand.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Tooltip from '#lib/ui/Tooltip.svelte';
 
 	let { children }: { children: Snippet } = $props();
 
 	let lab = $state.raw<Lab>();
 	let problem = $state<string>();
+	/** Whose profile is open. */
+	let seen = $state<string | null>(null);
 
 	setLab(() => lab!);
 
@@ -33,8 +41,7 @@
 		}
 	}
 
-	function open(who: Me): Lab {
-		const building = who.buildings[0];
+	function open(who: Me, building = who.buildings[0]): Lab {
 		const api = buildingApi(building);
 		const venue = new Venue(api);
 		const readonly = who.role !== 'editor';
@@ -44,7 +51,29 @@
 			if (venue.link !== 'loading') walkable.changed(changes);
 		};
 		venue.open();
-		return { building, me: who, readonly, api, venue, editor: new Editor(), walkable };
+		const editor = new Editor();
+		return {
+			building,
+			choose,
+			me: who,
+			readonly,
+			api,
+			account,
+			venue,
+			editor,
+			walkable,
+			showProfile: (who) => (seen = who)
+		};
+	}
+
+	function choose(building: string) {
+		if (!lab || building === lab.building) return;
+		if (lab.venue.waiting > 0) {
+			lab.venue.notice = 'Your last changes are still being saved. Try again in a moment.';
+			return;
+		}
+		close();
+		lab = open(lab.me, building);
 	}
 
 	function close() {
@@ -57,11 +86,21 @@
 		return close;
 	});
 
-	/** An editor changed what this person may do. */
-	function reopen(before: Lab, role: Role) {
+	/** An editor changed what this person may do, or linked their login to someone or unlinked it. */
+	function follow(before: Lab, { id, role }: Pick<Actor, 'id' | 'role'>) {
+		const who = { ...before.me, id, role };
+		if (role === before.me.role) {
+			lab = { ...before, me: who };
+			// The names don't know of an unlinked login yet.
+			lab.venue.notice =
+				id === who.name
+					? `${id} is a person of its own again.`
+					: `You are ${lab.venue.nameOf(id)} here now.`;
+			return;
+		}
 		const unsent = before.venue.waiting;
 		close();
-		lab = open({ ...before.me, role });
+		lab = open(who, before.building);
 		lab.venue.notice =
 			role === 'editor'
 				? 'You can edit now.'
@@ -69,8 +108,9 @@
 	}
 
 	$effect(() => {
-		const role = lab?.venue.role;
-		if (lab && role && role !== lab.me.role) untrack(() => reopen(lab!, role));
+		const you = lab?.venue.you;
+		if (lab && you && (you.role !== lab.me.role || you.id !== lab.me.id))
+			untrack(() => follow(lab!, you));
 	});
 
 	$effect(() => {
@@ -80,6 +120,8 @@
 		untrack(() => walkable.adopt(grids));
 	});
 
+	let width = $state(0);
+
 	const PAGES = [
 		['/lab', 'Map'],
 		['/lab/recordings', 'Recordings'],
@@ -88,7 +130,8 @@
 	] as const;
 </script>
 
-<svelte:head><title>{lab ? `${lab.building} · Lab` : 'Lab'}</title></svelte:head>
+<svelte:head><title>{lab ? `${lab.building} · MyBicocca Lab` : 'MyBicocca Lab'}</title></svelte:head
+>
 
 <svelte:window
 	onbeforeunload={(event) => {
@@ -96,9 +139,9 @@
 	}}
 />
 
-<div class="lab" data-page-fill="viewport">
-	<header>
-		<h1>{lab?.building ?? 'Lab'}</h1>
+<div class="lab lab-theme" data-page-fill="viewport">
+	<header bind:clientWidth={width}>
+		<h1><Brand /></h1>
 		<nav aria-label="Lab">
 			{#each PAGES as [path, name] (path)}
 				<a
@@ -109,11 +152,21 @@
 				</a>
 			{/each}
 		</nav>
-		{#if lab}<Status {lab} />{/if}
+		{#if lab}
+			<div class="now">
+				<Here
+					{lab}
+					most={width < 480 ? 3 : width < 800 ? 4 : 6}
+					onphones={() => void goto(resolve('/lab/phones'))}
+				/>
+				<Status {lab} />
+			</div>
+		{/if}
 	</header>
 
 	{#if lab}
 		{@render children()}
+		<ProfileCard {lab} bind:who={seen} onmap={() => void goto(resolve('/lab'))} />
 		{#if lab.venue.notice}
 			<div class="notice" role="status">
 				{lab.venue.notice}
@@ -131,6 +184,7 @@
 			<Button variant="primary" onclick={start}>Try again</Button>
 		</div>
 	{/if}
+	<Tooltip />
 </div>
 
 <style>
@@ -143,53 +197,53 @@
 	header {
 		display: flex;
 		align-items: center;
-		gap: 20px;
-		min-block-size: 48px;
-		padding-inline: 16px;
-		border-block-end: 1px solid var(--hairline);
+		gap: 4px 20px;
+		min-block-size: 55px;
+		padding-inline: 20px 18px;
+		border-block-end: 1px solid var(--border);
 		background: var(--surface);
 	}
 
-	header > :global(.status) {
-		margin-inline-start: auto;
-	}
-
 	h1 {
-		font: var(--type-title-s);
+		display: grid;
 	}
 
 	nav {
 		display: flex;
-		align-self: stretch;
+		gap: 2px;
 	}
 
 	nav a {
-		position: relative;
 		display: grid;
 		align-items: center;
-		padding-inline: 10px;
+		min-block-size: 36px;
+		padding-inline: 13px;
+		border-radius: 12px;
 		color: var(--text-muted);
-		font: var(--type-ui);
+		font: var(--type-ui-strong);
 		text-decoration: none;
 	}
 
-	nav a:hover,
-	nav a[aria-current] {
+	nav a:hover {
+		background: var(--surface-hover);
 		color: var(--text);
 	}
 
-	nav a[aria-current]::after {
-		content: '';
-		position: absolute;
-		inset: auto 10px -1px;
-		block-size: 2px;
-		border-radius: 1px;
-		background: var(--accent);
+	nav a[aria-current] {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.now {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		margin-inline-start: auto;
 	}
 
 	.notice {
 		position: fixed;
-		inset-block-end: 68px;
+		inset-block-end: 76px;
 		inset-inline: 16px;
 		z-index: var(--z-band);
 		display: flex;
@@ -198,8 +252,8 @@
 		inline-size: fit-content;
 		max-inline-size: 60ch;
 		margin-inline: auto;
-		padding: 8px 8px 8px 16px;
-		border-radius: var(--r-sm);
+		padding: 8px 8px 8px 18px;
+		border-radius: var(--r-md);
 		background: var(--surface-raised);
 		box-shadow: var(--elev-overlay);
 		font: var(--type-ui);
@@ -213,33 +267,26 @@
 		padding: 24px;
 	}
 
-	@media (max-width: 800px) {
-		header {
-			gap: 8px;
-			padding-inline: 12px;
-		}
-
-		header :global(.people) {
-			display: none;
-		}
-	}
-
-	@media (max-width: 480px) {
+	@media (max-width: 640px) {
 		header {
 			flex-wrap: wrap;
-			row-gap: 0;
+			padding: 4px 8px 6px 16px;
 		}
 
-		h1,
-		header > :global(.status) {
-			padding-block-start: 10px;
+		.now {
+			gap: 8px;
+			padding-inline-end: 6px;
 		}
 
 		nav {
 			order: 1;
 			flex-basis: 100%;
-			block-size: 40px;
-			margin-inline: -10px;
+			justify-content: space-between;
+			margin-inline-start: -8px;
+		}
+
+		nav a {
+			min-block-size: 44px;
 		}
 	}
 </style>

@@ -1,0 +1,186 @@
+/*
+ * Halo, the Lab's own look: one family of wine tones, and crimson only for the chosen beacon and the
+ * one main action. The roles keep Carta's names, so shared and Lab-only parts read the same tokens.
+ * Everything Carta works out at :root from another token is set again here, because var() resolves
+ * where a property is declared.
+ */
+/*
+ * The overrides put the middle of the capitals in the middle of a line. With Roboto's own numbers,
+ * rounded to whole pixels, all text sits a pixel or more too high in its button or field.
+ */
+@font-face {
+	font-family: 'Lab Roboto';
+	font-weight: 400;
+	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
+	src: url('./fonts/roboto-regular.woff') format('woff');
+}
+
+@font-face {
+	font-family: 'Lab Roboto';
+	font-weight: 500 600;
+	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
+	src: url('./fonts/roboto-medium.woff') format('woff');
+}
+
+@font-face {
+	font-family: 'Lab Roboto';
+	font-weight: 700 800;
+	font-display: swap;
+	ascent-override: 100%;
+	descent-override: 28%;
+	line-gap-override: 0%;
+	src: url('./fonts/roboto-bold.woff') format('woff');
+}
+
+.lab-theme {
+	--bg: light-dark(#e1d8da, #0b0808);
+	--surface: light-dark(#fbf7f7, #1a0d10);
+	--surface-raised: light-dark(#ffffff, #261317);
+	--surface-sunken: light-dark(#f2eaec, #110709);
+	--surface-hover: light-dark(#efe4e6, #2d181d);
+	--container: light-dark(#6b444c, #5b3940);
+	--container-hover: light-dark(#7a515a, #68434b);
+	--container-press: light-dark(#865c66, #754d56);
+	--on-container: light-dark(#fff1f3, #ffd9df);
+	--accent: light-dark(#b80f3c, #d81648);
+	--accent-hover: light-dark(#9e0c33, #c4123f);
+	--accent-press: light-dark(#860a2b, #ab0f36);
+	--on-accent: #ffffff;
+	--accent-text: light-dark(#a50d35, #ff93a9);
+	--text: light-dark(#2a1519, #f3e7e9);
+	--text-muted: light-dark(#6d4b52, #c09ba1);
+	--text-subtle: var(--text-muted);
+	--border: light-dark(#dcc7cc, #3a1b22);
+	--border-strong: light-dark(#96727a, #8a666d);
+	--hairline: var(--border);
+	--hairline-strong: var(--border-strong);
+	--focus: light-dark(#2a1519, #ffd9df);
+	--track: light-dark(#dcc7cc, #3a1b22);
+
+	--danger: light-dark(#9a3412, #ffb59a);
+	--danger-solid: light-dark(#b23c10, #c2410c);
+	--danger-container: light-dark(#fbe0d3, #54200f);
+	--on-danger-container: light-dark(#7a2509, #ffcdb9);
+	--warning: light-dark(#7a4b00, #ffc876);
+	--warning-graphic: light-dark(#8a5800, #ffb84d);
+	--warning-container: light-dark(#ffe3a3, #4a2e05);
+	--on-warning-container: light-dark(#4a2f00, #ffdfa3);
+	--success: light-dark(#176b3a, #5fe08f);
+	--success-solid: light-dark(#176b3a, #3fae6a);
+
+	--map-ground: light-dark(#e1d8da, #0b0808);
+	--map-paper: light-dark(#fffcfc, #150b0d);
+	--map-edge: light-dark(#cdb6bc, #33191f);
+	--map-wall: light-dark(#4b3238, #d9ccce);
+	--map-opening: light-dark(#96727a, #8a666d);
+	--map-stairs: light-dark(#96727a, #8a666d);
+	--map-text: light-dark(#6d4b52, #a98b90);
+	--halo: light-dark(#d3bbc1, #4e343a);
+	--halo-line: light-dark(#96727a, #8a666d);
+	--halo-hover: light-dark(#6b444c, #7a525b);
+	--halo-hover-line: light-dark(#4b3238, #ffd9df);
+	/* A beacon that isn't up: the phone's greys, plus their light counterparts. */
+	--halo-off: light-dark(#e6dfe0, #262122);
+	--halo-off-line: light-dark(#9c8f91, #6f6266);
+	--halo-dot: light-dark(#6b444c, #dcc3c8);
+	--case-shadow: light-dark(#4a0f2066, #000000b3);
+	--tape: light-dark(#ffc800, #ffd21f);
+	--tape-edge: light-dark(#5c4100, #150b0d);
+	--tape-text: light-dark(#6b4b00, #ffd21f);
+	--area-corridor: light-dark(#2c6fa8, #5aa7e6);
+	--area-room: light-dark(#2e7d4f, #58c27f);
+	--area-stairs: light-dark(#9a6200, #f0a63c);
+	--area-lift: light-dark(#7a4fb5, #b796f0);
+
+	/* What a beacon broadcasts, in the phone app's colours. */
+	--uid: light-dark(#16a34a, #4ade80);
+	--uid-container: light-dark(#d3f2df, #123c25);
+	--on-uid: light-dark(#14532d, #79e8aa);
+	--tlm: light-dark(#ea580c, #fb923c);
+	--tlm-container: light-dark(#fce1cf, #4e1f06);
+	--on-tlm: light-dark(#7a2e0a, #ffb58a);
+	--ibeacon: light-dark(#2563eb, #60a5fa);
+	--ibeacon-container: light-dark(#d9e9fb, #103457);
+	--on-ibeacon: light-dark(#123f73, #8dc8ff);
+	--url: light-dark(#0891b2, #22d3ee);
+	--url-container: light-dark(#cff0f3, #0b3b40);
+	--on-url: light-dark(#0e4a52, #7be3ec);
+	--silent: light-dark(#9c8f91, #6e6467);
+	--silent-container: light-dark(#e9e1e2, #2a2526);
+	--on-silent: light-dark(#655659, #a3999b);
+
+	--elev-1:
+		0 0 0 1px light-dark(transparent, #3a1b22), 0 1px 2px light-dark(#4a0f2024, transparent),
+		0 10px 28px -10px light-dark(#4a0f2040, #000000cc);
+	--elev-overlay:
+		0 0 0 1px var(--border), 0 2px 6px light-dark(#4a0f201f, #00000066),
+		0 18px 40px -12px light-dark(#4a0f2052, #000000d9);
+	--scrim: light-dark(#2a151966, #050303b8);
+
+	--r-xs: 11px;
+	--r-sm: 14px;
+	--r-md: 18px;
+	--r-lg: 24px;
+
+	--font-ui: 'Lab Roboto', Roboto, 'Segoe UI', system-ui, sans-serif;
+	--font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
+	/* Browsers round the space above the letters down, so these leave an even number of pixels. */
+	--type-title-l: 700 1.625rem / 1.25 var(--font-ui);
+	--type-title-m: 700 1.375rem / 1.25 var(--font-ui);
+	--type-title-s: 700 1rem / 1.375 var(--font-ui);
+	--type-body: 400 0.9375rem / 1.534 var(--font-ui);
+	--type-ui: 400 0.875rem / 1.43 var(--font-ui);
+	--type-ui-strong: 500 0.875rem / 1.43 var(--font-ui);
+	--type-meta: 400 0.78125rem / 1.361 var(--font-ui);
+	--type-label: 500 0.75rem / 1.42 var(--font-ui);
+
+	background: var(--bg);
+	color: var(--text);
+	font: var(--type-ui);
+	accent-color: light-dark(#6b444c, #ffd9df);
+	scrollbar-color: var(--border-strong) transparent;
+}
+
+/* A menu that opens comes from its button's side. */
+.lab-theme .pops[popover] {
+	opacity: 0;
+	translate: 0 var(--from, -6px);
+}
+
+.lab-theme .pops:popover-open {
+	opacity: 1;
+	translate: 0;
+}
+
+@starting-style {
+	.lab-theme .pops:popover-open {
+		opacity: 0;
+		translate: 0 var(--from, -6px);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.lab-theme .pops[popover] {
+		transition:
+			opacity 150ms var(--ease-out),
+			translate 200ms var(--ease-out),
+			display 200ms allow-discrete,
+			overlay 200ms allow-discrete;
+	}
+}
+
+/* Roboto pulls 1s together, which would undo figures that line up. */
+.lab-theme :is(.figures, input, output, dd, td) {
+	font-kerning: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.lab-theme :is(h1, h2, h3) {
+	letter-spacing: normal;
+}

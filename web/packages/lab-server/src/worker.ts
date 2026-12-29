@@ -1,13 +1,19 @@
-import { actorOf, doorOf, fromOwnPage, isSignedIn } from './auth.ts';
+import { actorOf, doorOf, fromOwnPage, isSignedIn, modelOf } from './auth.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
-import { buildingStub, buildings, editors, registryStub, type Env } from './env.ts';
-import { fail, json, readJson } from './http.ts';
+import { buildingStub, buildings, registryStub, type Env } from './env.ts';
+import { fail, json, readJson, readUpTo } from './http.ts';
 import {
 	API,
+	MAX_NAME,
 	MAX_PHOTO_BYTES,
+	MAX_PICTURE_BYTES,
 	MAX_RECORDING_BYTES,
 	type Actor,
+	type Arrangement,
 	type BackupFile,
+	type Known,
+	type Link,
+	type Profile,
 	type RecordingInfo,
 	type Role
 } from './protocol.ts';
@@ -18,9 +24,16 @@ export { LabRegistry } from './registry.ts';
 
 const SHA256 = /^[0-9a-f]{64}$/;
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+/** The web Lab redraws what it gets from another site, so more kinds will do there. */
+const LINKED_TYPES = [...PHOTO_TYPES, 'image/gif', 'image/avif'];
+const MAX_LINKED_BYTES = 10 * 1024 * 1024;
+const LINK_WAIT_MS = 10_000;
+/** The account's own paths that have a second part; any other longer path is a building's. */
+const ACCOUNT_LISTS = ['devices', 'people', 'pictures'];
 
 const recordingKey = (building: string, id: string) => `recordings/${building}/${id}.zip`;
 const photoKey = (building: string, sha: string) => `photos/${building}/${sha}`;
+const pictureKey = (sha: string) => `people/${sha}`;
 
 const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
 const toHex = (bytes: ArrayBuffer | undefined) =>
@@ -45,7 +58,8 @@ export default {
 		const actor = await actorOf(request, url, env);
 		if (!actor) return fail(401, 'sign in first');
 		if (!fromOwnPage(request, url, actor)) return fail(403, 'wrong origin');
-		if (path.length === 1 || path[0] === 'devices') return account(request, env, path, actor);
+		if (path.length === 1 || ACCOUNT_LISTS.includes(path[0]))
+			return account(request, env, path, actor);
 		if (!buildings(env).includes(path[0])) return fail(404, 'no such building');
 		return building(request, url, env, path, actor);
 	}
@@ -63,7 +77,7 @@ async function pair(request: Request, env: Env): Promise<Response> {
 	const name = isRecord(body) && typeof body.name === 'string' ? body.name.trim() : '';
 	if (!isRecord(body) || typeof body.code !== 'string' || !name || name.length > 80)
 		return fail(400, 'a code and a name are needed');
-	const paired = await registryStub(env).pair(body.code, name);
+	const paired = await registryStub(env).pair(body.code, name, modelOf(request));
 	if (paired === 'slow') return fail(429, 'too many wrong codes, wait ten minutes');
 	if (paired === 'wrong') return fail(403, 'wrong or expired code');
 	return json(paired);
@@ -76,33 +90,75 @@ async function account(
 	path: string[],
 	actor: Actor
 ): Promise<Response> {
-	const what = `${request.method} ${path[0]}`;
+	const [list, id] = path;
+	const what = `${request.method} ${list}`;
 	if (what === 'GET me') return json({ ...actor, buildings: buildings(env) });
-	if (actor.kind !== 'person' || actor.role !== 'editor') return fail(403, 'editors only');
+	if (actor.kind !== 'person') return fail(403, 'people only');
 	const registry = registryStub(env);
+	if (what === 'GET profiles') {
+		const people = await registry.people();
+		return json(
+			people.map(({ email, name, picture, logins }): Known => ({ email, name, picture, logins }))
+		);
+	}
+	const everywhere = (tell: (of: ReturnType<typeof buildingStub>) => Promise<unknown>) =>
+		Promise.all(buildings(env).map((b) => tell(buildingStub(env, b))));
+	switch (what) {
+		case 'GET pictures':
+		case 'PUT pictures':
+			return photo(request, env, pictureKey, id, MAX_PICTURE_BYTES);
+		case 'POST linked-picture':
+			return linkedPicture(await readJson(request, 4096));
+		case 'PUT profiles': {
+			const profile = parseProfile(await readJson(request, 4096));
+			if (!profile) return fail(400, 'an email, a name and a picture are needed');
+			if (actor.role !== 'editor' && profile.email !== actor.id)
+				return fail(403, 'only editors change how others are shown');
+			if (profile.picture !== null && !(await env.FILES.head(pictureKey(profile.picture))))
+				return fail(409, 'send the picture first');
+			const done = await registry.setProfile(profile);
+			if (!done) return fail(404, 'no such person');
+			if (done.unused) await env.FILES.delete(pictureKey(done.unused));
+			await everywhere((b) => b.tellProfiles());
+			return json({});
+		}
+	}
+	if (actor.role !== 'editor') return fail(403, 'editors only');
+	const tellPeople = async () => {
+		const people = await registry.people();
+		await everywhere((b) => b.tellPeople(people));
+		return json({});
+	};
 	switch (what) {
 		case 'POST codes':
 			return json(await registry.createCode(actor.name));
 		case 'GET devices':
 			return json(await registry.devices());
 		case 'DELETE devices': {
-			if (!isId(path[1]) || !(await registry.revoke(path[1]))) return fail(404, 'no such device');
-			await Promise.all(buildings(env).map((b) => buildingStub(env, b).disconnect(path[1])));
+			if (!isId(id) || !(await registry.revoke(id))) return fail(404, 'no such device');
+			await everywhere((b) => b.disconnect(id));
 			return json({});
 		}
 		case 'GET people':
 			return json(await registry.people());
 		case 'PUT people': {
-			const body = await readJson(request, 4096);
-			if (!isRecord(body) || typeof body.email !== 'string' || !isRole(body.role))
-				return fail(400, 'an email and a role are needed');
-			const email = body.email.toLowerCase();
-			if (email === actor.id) return fail(403, 'another editor has to change your role');
-			if (editors(env).includes(email)) return fail(403, 'always an editor, by LAB_EDITORS');
-			const { role } = body;
-			if (!(await registry.setRole(email, role))) return fail(404, 'no such person');
-			await Promise.all(buildings(env).map((b) => buildingStub(env, b).tellRole(email, role)));
-			return json({});
+			const wanted = parseArrangement(await readJson(request, 256 * 1024));
+			if (!wanted) return fail(400, 'an order and roles are needed');
+			if (wanted.roles.some((r) => r.email === actor.id))
+				return fail(403, 'another editor has to change your role');
+			const done = await registry.arrange(wanted);
+			if (done === 'always') return fail(403, 'always an editor, by LAB_EDITORS');
+			if (done === 'unknown') return fail(404, 'no such person');
+			return tellPeople();
+		}
+		case 'PUT logins': {
+			const wanted = parseLink(await readJson(request, 4096));
+			if (!wanted) return fail(400, 'a login and a person are needed');
+			const done = await registry.link(wanted, actor.name);
+			if (done === 'unknown') return fail(404, 'no such login or person');
+			if (done === 'own')
+				return fail(403, 'it would leave you a viewer, so another editor has to do it');
+			return tellPeople();
 		}
 		default:
 			return fail(404, 'nothing here');
@@ -110,6 +166,65 @@ async function account(
 }
 
 const isRole = (v: unknown): v is Role => v === 'editor' || v === 'viewer';
+
+function parseArrangement(v: unknown): Arrangement | null {
+	if (!isRecord(v) || !Array.isArray(v.order) || !Array.isArray(v.roles)) return null;
+	if (!v.order.every((email) => typeof email === 'string')) return null;
+	const roles: Arrangement['roles'] = [];
+	for (const r of v.roles as unknown[]) {
+		if (!isRecord(r) || typeof r.email !== 'string' || !isRole(r.role)) return null;
+		roles.push({ email: r.email.toLowerCase(), role: r.role });
+	}
+	return { order: v.order.map((email: string) => email.toLowerCase()), roles };
+}
+
+function parseLink(v: unknown): Link | null {
+	if (!isRecord(v) || typeof v.email !== 'string') return null;
+	if (v.person !== null && typeof v.person !== 'string') return null;
+	return { email: v.email.toLowerCase(), person: v.person?.toLowerCase() ?? null };
+}
+
+function parseProfile(v: unknown): Profile | null {
+	if (!isRecord(v) || typeof v.email !== 'string') return null;
+	const { name, picture } = v;
+	if (name !== null && (typeof name !== 'string' || name.trim().length > MAX_NAME)) return null;
+	if (picture !== null && (typeof picture !== 'string' || !SHA256.test(picture))) return null;
+	return { email: v.email.toLowerCase(), name: name?.trim() || null, picture };
+}
+
+/** Passes on a picture from another site, which a browser usually may not read by itself. */
+async function linkedPicture(body: unknown): Promise<Response> {
+	const url = isRecord(body) && typeof body.url === 'string' ? URL.parse(body.url) : null;
+	if (url?.protocol !== 'https:' || url.username || url.password)
+		return fail(400, 'an https address is needed');
+	try {
+		const found = await fetch(url, {
+			headers: { Accept: LINKED_TYPES.join(', ') },
+			signal: AbortSignal.timeout(LINK_WAIT_MS)
+		});
+		const type = found.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() ?? '';
+		if (!found.ok || !found.body) return fail(422, 'that address has no picture');
+		if (!LINKED_TYPES.includes(type)) {
+			await found.body.cancel();
+			return fail(422, "that address isn't a picture");
+		}
+		const bytes = await readUpTo(found.body, MAX_LINKED_BYTES);
+		return bytes ? picture(bytes, type, 'no-store') : fail(422, 'that picture is too big');
+	} catch {
+		return fail(422, "that address didn't answer");
+	}
+}
+
+function picture(body: BodyInit, type: string, cache: string): Response {
+	return new Response(body, {
+		headers: {
+			'Content-Type': type,
+			'Cache-Control': cache,
+			'X-Content-Type-Options': 'nosniff',
+			'Content-Security-Policy': "default-src 'none'"
+		}
+	});
+}
 
 async function building(
 	request: Request,
@@ -123,7 +238,8 @@ async function building(
 	if (!reads && actor.role !== 'editor') return fail(403, 'editors only');
 	if (id !== undefined ? !isId(id) : request.method === 'DELETE') return fail(400, 'bad id');
 
-	if (what === 'photos') return photo(request, env, name, id);
+	if (what === 'photos')
+		return photo(request, env, (sha) => photoKey(name, sha), id, MAX_PHOTO_BYTES);
 	if (what === 'backups' && reads) {
 		if (actor.role !== 'editor') return fail(403, 'editors only');
 		return id === undefined ? listBackups(env, name) : backupFile(env, name, id);
@@ -223,29 +339,24 @@ function parseInfo(v: unknown): RecordingInfo | null {
 async function photo(
 	request: Request,
 	env: Env,
-	building: string,
-	sha: string | undefined
+	keyOf: (sha: string) => string,
+	sha: string | undefined,
+	maxBytes: number
 ): Promise<Response> {
 	if (!sha || !SHA256.test(sha)) return fail(400, 'bad photo name');
-	const key = photoKey(building, sha);
+	const key = keyOf(sha);
 	if (request.method === 'GET') {
 		const found = await env.FILES.get(key);
 		if (!found) return fail(404, 'no such photo');
-		return new Response(found.body, {
-			headers: {
-				'Content-Type': found.httpMetadata?.contentType ?? 'application/octet-stream',
-				'Cache-Control': 'private, max-age=31536000, immutable',
-				'X-Content-Type-Options': 'nosniff',
-				'Content-Security-Policy': "default-src 'none'"
-			}
-		});
+		const type = found.httpMetadata?.contentType ?? 'application/octet-stream';
+		return picture(found.body, type, 'private, max-age=31536000, immutable');
 	}
 	if (request.method !== 'PUT') return fail(404, 'nothing here');
 	const type = request.headers.get('Content-Type') ?? '';
 	if (!PHOTO_TYPES.includes(type)) return fail(415, 'only JPEG, PNG or WebP');
-	if (Number(request.headers.get('Content-Length')) > MAX_PHOTO_BYTES) return fail(413, 'too big');
+	if (Number(request.headers.get('Content-Length')) > maxBytes) return fail(413, 'too big');
 	const bytes = await request.arrayBuffer();
-	if (bytes.byteLength > MAX_PHOTO_BYTES) return fail(413, 'too big');
+	if (bytes.byteLength > maxBytes) return fail(413, 'too big');
 	if (toHex(await crypto.subtle.digest('SHA-256', bytes)) !== sha)
 		return fail(422, 'the photo arrived damaged');
 	await env.FILES.put(key, bytes, { httpMetadata: { contentType: type } });
