@@ -19,7 +19,7 @@ async function records() {
 			entries: async (prefix: string) => [...kept].filter(([key]) => key.startsWith(prefix))
 		} as never,
 		lock: (_name: string, run: () => Promise<unknown>) => run(),
-		bus: { send: () => undefined, listen: () => () => undefined } as never,
+		bus: { post: () => undefined, listen: () => () => undefined } as never,
 		now: () => 0,
 		volatile: async () => false,
 		persistStorage: async () => undefined
