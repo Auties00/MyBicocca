@@ -107,7 +107,7 @@ const app: Licence = {
 	name: 'MyBicocca',
 	version: String(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version),
 	licence: 'AGPL-3.0',
-	url: 'https://github.com/Auties00/MyBicocca',
+	url: 'https://github.com/MyBicocca/MyBicocca',
 	text: existsSync(own) ? readFileSync(own, 'utf8').trim() : undefined
 };
 
