@@ -1,4 +1,5 @@
 import { beforeNavigate, goto } from '$app/navigation';
+import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 import { on } from 'svelte/events';
 import { attemptPath, quizPath, reviewPath, sameAppHref } from './links.ts';
 
@@ -102,7 +103,7 @@ export class LeaveGuard {
 	constructor(options: Options) {
 		this.#options = options;
 		beforeNavigate((navigation) => {
-			if (this.#released || !this.#options.active()) return;
+			if (this.#released || !this.#options.active() || backClosesWindow(navigation)) return;
 			if (navigation.type === 'leave') {
 				if (this.#options.dirty()) {
 					void this.#options.flush().catch(() => undefined);

@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { online } from 'svelte/reactivity/window';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import type { ResolvedPathname } from '$app/types';
 	import IconCaretRight from '~icons/ph/caret-right-bold';
 	import IconFloppyDisk from '~icons/ph/floppy-disk';
@@ -369,7 +370,7 @@
 	let pending: { delta: number } | { href: ResolvedPathname } | null = null;
 
 	beforeNavigate((navigation) => {
-		if (leaving) return;
+		if (leaving || backClosesWindow(navigation)) return;
 		if (busy) {
 			navigation.cancel();
 			return;

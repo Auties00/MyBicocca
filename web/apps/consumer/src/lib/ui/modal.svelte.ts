@@ -1,5 +1,6 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
+import { windowOpened } from './backClosesWindow.ts';
 import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
 import { markModal } from './modalMark.ts';
@@ -63,14 +64,25 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		let releaseTab: (() => void) | null = null;
 		/* The page behind keeps still while it is open. */
 		let releasePage: (() => void) | null = null;
+		/* Back closes it, as Escape does, where the browser doesn't by itself. */
+		let releaseBack: (() => void) | null = null;
 		const letGoOfPage = () => {
 			releasePage?.();
 			releasePage = null;
+			releaseBack?.();
+			releaseBack = null;
 		};
 		const letGo = () => {
 			releaseTab?.();
 			releaseTab = null;
 			letGoOfPage();
+		};
+		const dismiss = () => {
+			if (options.requestClose) options.requestClose();
+			else {
+				letGoOfPage();
+				dialog.close();
+			}
 		};
 
 		// A swipe on a dialog that has nothing to scroll goes on to the page, and on a page without a
@@ -128,6 +140,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				dialog.showModal();
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
+				releaseBack ??= windowOpened({ dismissible: options.dismissible, dismiss });
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
@@ -180,13 +193,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			pressedOutside = outside(e);
 		};
 		const click = (e: MouseEvent) => {
-			if (pressedOutside && outside(e) && dialog.open && options.dismissible()) {
-				if (options.requestClose) options.requestClose();
-				else {
-					letGoOfPage();
-					dialog.close();
-				}
-			}
+			if (pressedOutside && outside(e) && dialog.open && options.dismissible()) dismiss();
 			pressedOutside = false;
 		};
 		const cancel = (e: Event) => {
