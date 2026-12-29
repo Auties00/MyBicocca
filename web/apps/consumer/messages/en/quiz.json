@@ -160,6 +160,8 @@
 	"quiz_save_failed": "Couldn’t save",
 	"quiz_save_offline": "Offline: saving once you’re back",
 	"quiz_navigator": "Questions",
+	"quiz_review_all": "All",
+	"quiz_review_missed": "To review",
 	"quiz_review_go": "Go to…",
 	"quiz_review_go_label": "Go to a question",
 	"quiz_navigator_open": "Questions, page {position}",
