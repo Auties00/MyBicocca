@@ -66,7 +66,7 @@
 
 	/*
 	 * Where the dialog sits follows the visible area through `viewport.ts` (`--vv-top`, `--vv-bottom`,
-	 * `--vv-height`), keyboard included. Here: the layout for what the keyboard leaves, the focused
+	 * `--vv-left`, `--vv-right`, `--vv-height`), keyboard included. Here: the layout for what the keyboard leaves, the focused
 	 * field kept in sight, and Firefox's zoom on a focused field, which `viewport.ts` leaves alone as it
 	 * does any zoom.
 	 */
@@ -286,9 +286,9 @@
 	.dialog {
 		--w: 520px;
 		position: fixed;
-		inset: var(--vv-top) 0 var(--vv-bottom);
+		inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
 		margin: auto;
-		inline-size: min(100% - 32px, var(--w));
+		inline-size: min(100% - var(--vv-left) - var(--vv-right) - 32px, var(--w));
 		block-size: fit-content;
 		/* The home indicator's room, less what the keyboard covers of it: a phone on its side has none
 		   to spare, and the actions covered the field. */

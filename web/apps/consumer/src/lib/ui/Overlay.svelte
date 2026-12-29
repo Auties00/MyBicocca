@@ -556,9 +556,9 @@
 		.wide-dialog {
 			/* The home indicator's room, less what the keyboard covers of it. */
 			--free-bottom: max(0px, var(--safe-bottom) - var(--vv-bottom));
-			inset: var(--vv-top) 0 var(--vv-bottom);
+			inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
 			margin: auto;
-			inline-size: min(100% - 48px, var(--w));
+			inline-size: min(100% - var(--vv-left) - var(--vv-right) - 48px, var(--w));
 			block-size: fit-content;
 			/* Its margins give way on a visible height too small for them (a phone on its side, its
 			   keyboard up): half of it stays the dialog's. */
@@ -602,9 +602,9 @@
 
 		.wide-side {
 			--w: 440px;
-			inset: calc(8px + var(--viewport-inset-top)) calc(8px + var(--safe-right))
+			inset: calc(8px + var(--viewport-inset-top)) calc(8px + var(--safe-right) + var(--vv-right))
 				calc(8px + var(--vv-bottom) + var(--sheet-safe-bottom)) auto;
-			inline-size: min(100% - 16px, var(--w));
+			inline-size: min(100% - var(--vv-left) - var(--vv-right) - 16px, var(--w));
 			block-size: auto;
 			max-block-size: none;
 			border-radius: var(--r-xl);

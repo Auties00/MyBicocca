@@ -476,9 +476,9 @@
 		--from-top: min(12vh, max(4px + var(--safe-top), var(--vv-height, 100dvh) - 60vh));
 		--room: calc(var(--vv-height, 100dvh) - var(--from-top) - 4px);
 		position: fixed;
-		inset: calc(var(--vv-top) + var(--from-top)) 0 auto;
+		inset: calc(var(--vv-top) + var(--from-top)) var(--vv-right) auto var(--vv-left);
 		margin-inline: auto;
-		inline-size: min(100% - 32px, 640px);
+		inline-size: min(100% - var(--vv-left) - var(--vv-right) - 32px, 640px);
 		max-block-size: min(76vh, 640px, var(--room));
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
