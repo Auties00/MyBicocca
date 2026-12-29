@@ -368,4 +368,9 @@
 	.pair > :global(div:not([hidden])) {
 		display: grid;
 	}
+
+	/* What is left over goes between the balance and its button, not into the button. */
+	.pair :global(#balance) {
+		align-content: space-between;
+	}
 </style>

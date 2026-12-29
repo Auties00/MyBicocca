@@ -747,17 +747,17 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		steps: [
 			...coffeecApp,
 			gone('main #tag'),
-			press('main a.row', 'Tag NFC'),
+			press('main li.row a', 'Tag NFC'),
 			see('main #tag button', 'Cambia tag'),
 			gone('main #balance'),
 			{ do: 'back' },
 			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
 			see('main #balance button', 'Usa un distributore'),
-			press('main a.row', 'Carte salvate'),
+			press('main li.row a', 'Carte salvate'),
 			see('main #cards button[aria-label^="Rimuovi "]'),
 			{ do: 'back' },
 			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
-			press('main a.row', 'Account'),
+			press('main li.row a', 'Account'),
 			see('main #account button', 'Modifica profilo')
 		]
 	},
