@@ -1,5 +1,7 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { CourseFolds, firstColumn, TWO_COLUMNS } from './courseFolds.svelte.ts';
+
+afterEach(() => vi.unstubAllGlobals());
 
 it('in one column only the first kind is open, until the student opens or closes one', () => {
 	const folds = new CourseFolds((index) => index === 0);
@@ -25,6 +27,16 @@ it('in two columns every kind is open, and what was closed is closed again in on
 	expect(folds.isOpen(1, 0)).toBe(true);
 	folds.width = 390;
 	expect(folds.isOpen(1, 0)).toBe(false);
+});
+
+it('with text at twice its size two columns need more room', () => {
+	vi.stubGlobal('document', { documentElement: {} });
+	vi.stubGlobal('getComputedStyle', () => ({ fontSize: '32px' }));
+	const folds = new CourseFolds(() => true);
+	folds.width = 740;
+	expect(folds.folding).toBe(true);
+	folds.width = 930;
+	expect(folds.folding).toBe(false);
 });
 
 it('the two columns end as near to each other as the order allows', () => {

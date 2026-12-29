@@ -3,6 +3,16 @@ import { compact, printed } from '#lib/ui/media.ts';
 
 /** From this width of its own the dishes stand in two columns, every kind open. */
 export const TWO_COLUMNS = 600;
+/** The same in the page's letters: with larger text, two columns would break the names word by word. */
+export const TWO_COLUMNS_REM = 28;
+
+const twoColumns = () => {
+	const rem =
+		typeof document === 'undefined'
+			? 16
+			: parseFloat(getComputedStyle(document.documentElement).fontSize);
+	return Math.max(TWO_COLUMNS, TWO_COLUMNS_REM * (rem || 16));
+};
 
 /**
  * Which kinds of dishes are open. In one column a menu is some nine windows long, so its kinds open and
@@ -12,7 +22,7 @@ export class CourseFolds {
 	/** The list's own width; 0 until it is measured. */
 	width = $state(0);
 	readonly folding = $derived(
-		!printed.current && (this.width ? this.width < TWO_COLUMNS : compact.current)
+		!printed.current && (this.width ? this.width < twoColumns() : compact.current)
 	);
 	readonly #chosen = new SvelteMap<number, boolean>();
 	readonly #byDefault: (index: number) => boolean;
