@@ -1357,16 +1357,24 @@ class Desktop implements DesktopDevice {
 	 * logged when it is needed. Not an error when the page stays unfocused: Chrome 91 drawn under Xvfb,
 	 * with no window manager to give its window the focus, has none from its start (its very first
 	 * reset, before any scenario, logs it), and its keyboard checks pass all the same.
+	 * Chrome 160 and later no longer give it back on the switch: the page then has no focus on its next
+	 * document, and a field focused by script matches no :focus, though the page may say it has the focus
+	 * right after the switch. DevTools' bringToFront does, in Chrome 159, 160 and 161 alike (measured on
+	 * 29 Dec 2026 with each one's own driver): in Chromium it is asked after every switch, and said in the line.
 	 */
 	async #regainFocus(): Promise<void> {
 		const s = this.live();
 		const focused = async () => (await s.executeScript('return document.hasFocus()', [])) === true;
 		if (await focused()) return;
 		await s.switchToWindow(this.#handle);
-		const after = await focused();
-		console.warn(
-			`${this.target.browser}: the page had no focus after the reset; switched to its window again, ${after ? 'which gave it back' : 'and it still has none'}`
-		);
+		let after = await focused();
+		let how = 'switched to its window again';
+		if (this.engine === 'chromium') {
+			await this.cdp('Page.bringToFront').catch(() => {});
+			after = await focused();
+			how += ' and brought it to the front by DevTools';
+		}
+		console.warn(`${this.target.browser}: the page had no focus after the reset; ${how}, ${after ? 'which gave it back' : 'and it still has none'}`);
 	}
 
 	async alive(): Promise<boolean> {

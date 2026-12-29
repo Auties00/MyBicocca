@@ -2005,8 +2005,12 @@ for (const browserName of browsers)
 				// A dialog Tab leaves takes the focus into the browser's own interface, where WebDriver's
 				// keys, clicks and new documents never fetch it: switching to the window again does (the
 				// desktop reset does the same between scenarios). Left there, every later test's page had
-				// no focus (Firefox: from this test to the end of the run).
-				if (!walked.inside) await browser.switchToWindow(await browser.getWindowHandle());
+				// no focus (Firefox: from this test to the end of the run). Chrome 160 and later take it
+				// back only by DevTools' bringToFront, as the desktop reset asks them too.
+				if (!walked.inside) {
+					await browser.switchToWindow(await browser.getWindowHandle());
+					if (browserName !== 'firefox') await browser.sendCommandAndGetResult('Page.bringToFront', {});
+				}
 				return walked;
 			};
 			const good = await walk('good');
