@@ -1,7 +1,10 @@
 <script lang="ts">
 	import IconPlay from '~icons/ph/play-fill';
+	import { goto } from '$app/navigation';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import type { CourseState } from '../course.svelte.ts';
 	import { formatClock, formatClockLong } from '../format.ts';
@@ -34,7 +37,19 @@
 		].filter((part) => part !== undefined)
 	);
 	const id = $props.id();
+
+	registerShortcuts(() => item && [{ keys: [['v']], label: m.course_keys_watch() }]);
+
+	function keydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.key.toLowerCase() !== 'v' || !item || isTypingTarget(event.target)) return;
+		if (document.querySelector('dialog[open]')) return;
+		event.preventDefault();
+		void goto(coursePath(course.id, 'video', item.cmId));
+	}
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 {#if item}
 	{@const href = coursePath(course.id, 'video', item.cmId)}

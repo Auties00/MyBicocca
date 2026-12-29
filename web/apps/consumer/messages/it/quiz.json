@@ -28,8 +28,6 @@
 			}
 		}
 	],
-	"quiz_expand_all": "Espandi tutto",
-	"quiz_collapse_all": "Comprimi tutto",
 	"quiz_filter_label": "Mostra",
 	"quiz_filter_all": "Tutti",
 	"quiz_filter_todo": "Da fare",

@@ -28,8 +28,6 @@
 			}
 		}
 	],
-	"quiz_expand_all": "Expand all",
-	"quiz_collapse_all": "Collapse all",
 	"quiz_filter_label": "Show",
 	"quiz_filter_all": "All",
 	"quiz_filter_todo": "To do",
