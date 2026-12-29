@@ -48,6 +48,35 @@ test('an entry covers its failure only: in its flows, saying what it says', () =
 	assert.ok(!covers(layer, Error('appointment-qr open: A dialog off what the screen shows')));
 });
 
+test('Safari left at the keyboard\u2019s height: known only where every part says the visible part stayed so', () => {
+	const of = (scenario: string) => KNOWN.find((k) => k.target === 'ios-27.2-phone-2' && k.scenario === scenario)!;
+	// The words of CI run 52489105110, with what the screen showed (suite/steps.ts audit).
+	const zoom = of('page zoom 200%');
+	const covered = 'services at zoom 200%: Covered: a.tab "Calendario" by nothing (at -29 of 108, scrolled 3786 of 3691) | Fixed to the page, not to the window: nav.tabbar "Navigazione principale"';
+	const security = 'settings/security at zoom 200%: Covered: button.btn.ghost.sm.icon-only "Copia il codice di supporto" by a.tab "Servizi" (at 60 of 108, scrolled 1910 of 2098, its top at 34) | The end of the page stays under the tab bar: p.hint "Indica questo codice"';
+	const press = 'Step "press main button "Vedi calendari"": main button "Vedi calendari": the page says a press where it is marked meets nothing: the point is off the screen (point 108,146; the control 184 to 236; the window 201x326; the visible part 201x108 at 0,0 (page top 0); scrolled 0), not the control';
+	const stuck = ' [the visible part 201x108 of the window 201x326]';
+	assert.ok(covers(zoom, Error(`${covered}${stuck} || ${security}${stuck} || ${press}`)));
+	assert.ok(covers(zoom, Error(`${covered}${stuck}`)));
+	// The same failure with the visible part whole, in any one part, counts; so does one that does not say it.
+	assert.ok(!covers(zoom, Error(`${covered} [the visible part 201x326 of the window 201x326]`)));
+	assert.ok(!covers(zoom, Error(`${covered}${stuck} || ${security} [the visible part 201x326 of the window 201x326]`)));
+	assert.ok(!covers(zoom, Error(covered)));
+	// A keyboard that really is up: a field left in use, not Safari's fault.
+	assert.ok(!covers(zoom, Error(`${covered} [the visible part 201x108 of the window 201x326, the keyboard up]`)));
+	assert.ok(!covers(zoom, Error(press.replace('the visible part 201x108', 'the visible part 201x326'))));
+	// Another failure beside it counts.
+	assert.ok(!covers(zoom, Error(`${covered}${stuck} || Zoom 200% did not reach the page: it is 402px wide`)));
+	assert.ok(!covers(zoom, Error(`services at zoom 200%: A word split over lines: h1 "Servizi"${stuck}`)));
+	const spacing = of('text spacing (WCAG 1.4.12)');
+	const fees = 'services/fees with text spacing at its screen: Cannot be scrolled into view: a.tab "Calendario" (at 6,575 98x64; shown 0,0 402x216; scrolled to 0) | The end of the page stays under the tab bar: span.amount "612,00 €"';
+	const coffee = 'services/coffeecapp with text spacing at its screen: The end of the page stays under the tab bar: p.create "Non hai un account?" | Fixed to the page, not to the window: div.progress ""';
+	const kept = ' [the visible part 402x216 of the window 402x651]';
+	assert.ok(covers(spacing, Error(`${fees}${kept} || ${coffee}${kept}`)));
+	assert.ok(!covers(spacing, Error(`${fees}${kept} || ${coffee} [the visible part 402x651 of the window 402x651]`)));
+	assert.ok(!covers(spacing, Error(`${fees}${kept} || the PIN dialog with text spacing at its screen: text cut, shown whole nowhere on the page: p "Scegli"`)));
+});
+
 test('an entry is for its target in any of its parts, through its last day', () => {
 	const list = [entry()];
 	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2-part1', small: '2027-01-12' }, 'reduced motion: flows 1 of 2', list), list);
