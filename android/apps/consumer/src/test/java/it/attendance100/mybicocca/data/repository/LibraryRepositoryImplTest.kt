@@ -1140,7 +1140,7 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `a remembered booking is forgotten once its seat is in the list of bookings`() = runTest {
+    fun `a remembered booking is forgotten once its seat is in the list of bookings and confirmed`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
         coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
@@ -1156,10 +1156,11 @@ class LibraryRepositoryImplTest {
         coEvery { api.account.getMyReservations(any()) } returnsMany listOf(
             emptyList(),
             listOf(seat.copy(state = AffluencesReservationState.Cancelled)),
+            listOf(seat.copy(state = AffluencesReservationState.AwaitingConfirmation)),
             listOf(seat.copy(resourceName = "11"), seat.copy(startDateTime = "2026-06-16T09:00:00Z")),
         ).map { AffluencesMyReservations(results = it) }
 
-        repeat(3) { repository.refreshReservations() }
+        repeat(4) { repository.refreshReservations() }
         coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
 
         coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = listOf(seat))

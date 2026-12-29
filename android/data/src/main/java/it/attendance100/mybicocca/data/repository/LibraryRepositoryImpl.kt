@@ -38,6 +38,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
+import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
 import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
@@ -497,13 +498,18 @@ class LibraryRepositoryImpl @Inject constructor(
         return true
     }
 
-    /** A seat found in the list is where the student looks for it: nothing is left to tell. */
+    /**
+     * A seat found in the list is where the student looks for it: nothing is left to tell. Not so one
+     * that still waits for its confirmation by email, as the list does not say that.
+     */
     private suspend fun forgetSentBookingIfListed(accountId: AccountId, reservations: List<LibraryReservation>) {
         val booking = runCatching { accountStore.sentBooking(accountId) }.getOrNull() ?: return
         val start = booking.date.atTime(booking.startTime)
-        if (reservations.any { it.start == start && it.shortSeatName() == booking.seatName }) {
-            forgetSentBooking(accountId)
+        val listed = reservations.any {
+            it.start == start && it.shortSeatName() == booking.seatName &&
+                it.state != LibraryReservationState.AwaitingConfirmation
         }
+        if (listed) forgetSentBooking(accountId)
     }
 
     /**
