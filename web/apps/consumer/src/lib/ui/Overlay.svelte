@@ -412,6 +412,11 @@
 		padding-block: 6px;
 	}
 
+	/* Between two buttons a word has room for longer: Close stays beside it. */
+	.has-back .heading {
+		flex-basis: min(5.5rem, 100%);
+	}
+
 	.title {
 		min-inline-size: 0;
 		font: var(--type-title-m);
