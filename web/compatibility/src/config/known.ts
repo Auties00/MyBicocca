@@ -91,31 +91,7 @@ export const KNOWN: readonly Known[] = [
 		run: '52476297066',
 		added: ADDED,
 		until: UNTIL
-	})),
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'flow coffeecapp-password',
-		says: '^Step "fill dialog\\[open\\] input\\[autocomplete=current-password\\] [^"]*": Timed out after 20 s waiting for the software keyboard',
-		reason:
-			'In the iOS 27.2 simulator the software keyboard does not come for the CoffeecApp password field (the suite\u2019s reading: ' +
-			'the driver does not see it); its cure is being written.',
-		run: RUN,
-		added: ADDED,
-		until: UNTIL
-	},
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'reduced motion: flows 1 of 2',
-		// Only that flow: another failing in the same part still counts.
-		flows: ['coffeecapp-password'],
-		says: '^Step "fill dialog\\[open\\] input\\[autocomplete=current-password\\] [^"]*": Timed out after 20 s waiting for the software keyboard',
-		reason:
-			'In the iOS 27.2 simulator the software keyboard does not come for the CoffeecApp password field (the suite\u2019s reading: ' +
-			'the driver does not see it); its cure is being written.',
-		run: '52476297066',
-		added: ADDED,
-		until: UNTIL
-	}
+	}))
 ];
 
 /** How the report, the log and the comment name a known red. */
