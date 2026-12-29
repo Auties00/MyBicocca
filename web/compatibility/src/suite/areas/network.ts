@@ -8,6 +8,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, cannotPlay, keptOffline, noAlerts, onceFree, path, PLAYER_FAILED, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { astray, landing, leftHow, type Left } from '../backLanding.ts';
+import { openLeaving } from '../leftAtOnce.ts';
 
 /** The browser's own check for a new service worker, which it makes whatever the app does. */
 const WORKER_CHECK = / GET \/service-worker\.js(\?|$)/;
@@ -189,7 +190,8 @@ area(() => {
 		const page = c.site.url('demo', `services?left=${after}`);
 		const away = c.site.url('demo', `__ci/blank?left=${after}`);
 		c.site.leave = { after, to: away };
-		await d.call('go', [page]);
+		// It may be gone again before the driver has seen its call come (Safari 27.2 on macOS).
+		await openLeaving(d, page, away);
 		await until(() => d.call('url', [], { again: true }), (u) => u === away, `the page to leave ${after} ms after its start`, 30_000);
 		c.site.leave = undefined;
 		return { before, page, away, after };
