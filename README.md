@@ -60,7 +60,7 @@ results on your device, nowhere else.
 
 ## Installation
 
-- <img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Android_robot_head.svg" height="13">&nbsp;**Android**: Download the latest signed APK from [**GitHub Releases**](https://github.com/Auties00/MyBicocca/releases/latest). Coming soon to the Google Play Store!
+- <img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Android_robot_head.svg" height="13">&nbsp;**Android**: Download the latest signed APK from [**GitHub Releases**](https://github.com/MyBicocca/MyBicocca/releases/latest). Coming soon to the Google Play Store!
 - <img src="https://api.iconify.design/material-symbols/language.svg?color=%23fff" width="24" height="24" align="absbottom">&nbsp;**Web**: Open [**web.mybicocca.it**](https://web.mybicocca.it) on desktop *(installable as a PWA)* or mobile, or run it locally from [`web/web-app`](web/web-app).
 - &nbsp;<img src="https://upload.wikimedia.org/wikipedia/commons/3/31/Apple_logo_white.svg" height="20" align="top"> &nbsp;**iOS**: Coming soon to the App Store. In the meantime, you can use the web app in the browser on iPhone and iPad.
 

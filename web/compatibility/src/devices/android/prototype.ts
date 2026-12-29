@@ -48,7 +48,17 @@ async function step(steps: Step[], name: string, work: () => Promise<string | vo
 	}
 }
 
-const path = async (device: Device) => new URL(await device.call('url', [], { again: true, timeout: 30_000 })).pathname;
+// Between two documents Firefox 122's page may answer with no address for a moment ("Invalid URL" in two of the
+// prototype's steps, CI run 52553481303): that is not yet the page, and the wait goes on; it fails, with what
+// the page said, only when the address has not come in its time.
+const path = async (device: Device) => {
+	const at = String(await device.call('url', [], { again: true, timeout: 30_000 }));
+	try {
+		return new URL(at).pathname;
+	} catch {
+		return `no address yet ("${at}")`;
+	}
+};
 
 async function expectPath(device: Device, wanted: string) {
 	const end = Date.now() + 30_000;
