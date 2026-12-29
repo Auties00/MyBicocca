@@ -102,6 +102,7 @@
 	/* On the axis of the arrows of the rows under it. */
 	.member :global(.mail) {
 		inline-size: 18px;
+		max-inline-size: none;
 		block-size: 18px;
 		margin-inline-end: -4px;
 		color: var(--icon-subtle);
