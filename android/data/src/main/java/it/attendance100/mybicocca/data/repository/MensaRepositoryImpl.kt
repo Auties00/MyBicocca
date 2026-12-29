@@ -54,6 +54,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -345,38 +347,50 @@ class MensaRepositoryImpl constructor(
             withBearerAuth { auth ->
                 // Reading takes a while; the account may have been switched since.
                 if (accountStore.email().orEmpty() != account) throw MensaNotLoggedInException()
-                val result = try {
-                    api.takeaway.submitTakeawayOrder(
-                        turnId = turnId,
-                        reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
-                        menuId = menuId,
-                        dishesQtyJson = encodeDishQtyMap(filtered),
-                        mealTypeId = mealTypeId,
-                        serviceId = serviceId,
-                        placeId = placeId,
-                        userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
-                        auth = auth,
-                    )
-                } catch (cause: Exception) {
-                    if (!cause.leavesOutcomeOpen()) throw cause
-                    val listed = readTakeawayReservations().orEmpty()
-                        // Another account's orders prove nothing about this one.
-                        .takeIf { accountStore.email().orEmpty() == account }.orEmpty()
-                    val placed = order?.takeUnless { openOrders.any(account) }?.matching(listed)?.singleOrNull()
-                    if (placed == null) {
-                        openOrders.add(account, order)
-                        throw MensaOrderUnclearException(cause)
+                val accountId = (owner as? ServiceSlot.Of)?.accountId?.value.orEmpty()
+                accountStore.unanswered.during(ORDER, accountId, account, { it is MensaOrderUnclearException }) {
+                    val result = try {
+                        api.takeaway.submitTakeawayOrder(
+                            turnId = turnId,
+                            reservationDate = date.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                            menuId = menuId,
+                            dishesQtyJson = encodeDishQtyMap(filtered),
+                            mealTypeId = mealTypeId,
+                            serviceId = serviceId,
+                            placeId = placeId,
+                            userNote = userNote?.trim()?.takeIf { it.isNotEmpty() },
+                            auth = auth,
+                        )
+                    } catch (cause: Exception) {
+                        if (!cause.leavesOutcomeOpen()) throw cause
+                        val listed = readTakeawayReservations().orEmpty()
+                            // Another account's orders prove nothing about this one.
+                            .takeIf { accountStore.email().orEmpty() == account }.orEmpty()
+                        val placed = order
+                            ?.takeUnless { openOrders.any(account) || accountStore.unanswered.mayStillArrive(ORDER, account) }
+                            ?.matching(listed)?.singleOrNull()
+                        if (placed == null) {
+                            openOrders.add(account, order)
+                            throw MensaOrderUnclearException(cause)
+                        }
+                        return@withBearerAuth placed.id to placed.code
                     }
-                    return@withBearerAuth placed.id to placed.code
+                    if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
+                        error(result.messaggio ?: "Order submission failed (${result.status})")
+                    }
+                    openOrders.blur(account)
+                    result.reservationId to result.reservationCode
                 }
-                if (!result.status.equals("success", ignoreCase = true) && result.reservationId == null) {
-                    error(result.messaggio ?: "Order submission failed (${result.status})")
-                }
-                openOrders.blur(account)
-                result.reservationId to result.reservationCode
             }
         }
     }.also { runCatching { getTakeawayReservations() } }
+
+    // The session only says that another account is shown; its e-mail can be spelled another way.
+    override fun observeUnclearOrder(): Flow<Boolean> = combine(accountStore.unanswered.untold, sessionFlow) { orders, session ->
+        session != null && accountStore.email().let { email -> orders.any { it.user == email } }
+    }.distinctUntilChanged()
+
+    override suspend fun unclearOrderTold() = accountStore.unanswered.told(ORDER, accountStore.email().orEmpty())
 
     /** The orders the service lists now, or null when it doesn't tell. */
     private suspend fun readTakeawayReservations(): List<MensaReservation>? =
@@ -460,6 +474,7 @@ class MensaRepositoryImpl constructor(
     }.toString()
 
     private companion object {
+        const val ORDER = "order"
         const val LINK_CHECK_MS = 60_000L
     }
 }

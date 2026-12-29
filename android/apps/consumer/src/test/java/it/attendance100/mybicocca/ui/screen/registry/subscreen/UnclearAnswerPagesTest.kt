@@ -4,6 +4,9 @@ import android.content.Context
 import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +27,8 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear.Kind
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
@@ -221,6 +226,8 @@ class UnclearAnswerPagesTest {
         compose.waitForIdle()
     }
 
+    private val unclearOrder = MutableStateFlow(false)
+
     private fun mensa(): MensaViewModel {
         val repository: MensaRepository = mockk(relaxed = true) {
             every { observeSession() } returns MutableStateFlow(MensaSession("ada@example.invalid", "Ada", "U-1", 5.0))
@@ -229,8 +236,12 @@ class UnclearAnswerPagesTest {
             coEvery { getMenuSchedule(any()) } answers { daySchedule(firstArg()) }
             coEvery { getTakeawayServices() } returns listOf(sampleService)
             coEvery { getTakeawayReservations() } returns emptyList()
-            coEvery { submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any()) } throws
-                MensaOrderUnclearException(noAnswer)
+            coEvery { submitTakeawayOrder(any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+                unclearOrder.value = true
+                throw MensaOrderUnclearException(noAnswer)
+            }
+            every { observeUnclearOrder() } returns unclearOrder
+            coEvery { unclearOrderTold() } answers { unclearOrder.value = false }
         }
         val preferences: MensaAllergenPreferencesRepository = mockk(relaxed = true) {
             every { observe() } returns MutableStateFlow(MensaAllergenPreferences())
@@ -261,15 +272,45 @@ class UnclearAnswerPagesTest {
         text(R.string.mensa_orders_title).performClick()
         settle()
         assertThat(vm.backStack.value.last()).isEqualTo(MensaSubPage.Reservations)
+        assertThat(unclearOrder.value).isFalse()
+    }
+
+    @Test
+    fun an_order_the_app_was_closed_on_is_told_until_the_student_has_read_it() {
+        compose.mainClock.autoAdvance = false
+        unclearOrder.value = true
+        val vm = mensa()
+        var isOpen by mutableStateOf(true)
+        show { if (isOpen) MensaPage(viewModel = vm) }
+        text(R.string.mensa_takeaway_unclear_body).assertIsDisplayed()
+
+        // Swiping the sheet away says nothing about having read it.
+        onUi { isOpen = false }
+        onUi { isOpen = true }
+        text(R.string.mensa_takeaway_unclear_body).assertIsDisplayed()
+        text(R.string.common_close).performClick()
+        settle()
+        assertThat(unclearOrder.value).isFalse()
+        text(R.string.mensa_takeaway_unclear_body).assertDoesNotExist()
     }
 
     private val card = CoffeecAppCard("card", "4242")
+
+    /** What the repository keeps for the student, also when the app is closed. */
+    private val kept = MutableStateFlow<List<CoffeecAppUnclear>>(emptyList())
+
+    private fun unclear(kind: Kind): Nothing {
+        kept.value += CoffeecAppUnclear("uid-a", kind)
+        throw CoffeecAppPaymentUnclearException(noAnswer)
+    }
 
     private fun coffeecApp(configure: CoffeecAppRepository.() -> Unit): CoffeecAppViewModel {
         val repository: CoffeecAppRepository = mockk(relaxed = true) {
             every { observeSession() } returns MutableStateFlow(
                 CoffeecAppSession("+390000000000", "uid-a", CoffeecAppWallet(4_200), tag = null, cards = listOf(card)),
             )
+            every { observeUnclear() } returns kept
+            coEvery { unclearTold(any()) } answers { kept.value -= firstArg<CoffeecAppUnclear>() }
             configure()
         }
         val ble: CoffeecAppBleDispenser = mockk(relaxed = true) {
@@ -286,7 +327,7 @@ class UnclearAnswerPagesTest {
 
     @Test
     fun a_top_up_without_an_answer_asks_to_check_the_balance() {
-        val vm = coffeecApp { coEvery { rechargeWithCard(any(), any()) } throws CoffeecAppPaymentUnclearException(noAnswer) }
+        val vm = coffeecApp { coEvery { rechargeWithCard(any(), any()) } answers { unclear(Kind.TopUp) } }
         show { CoffeecAppPage(viewModel = vm) }
         onUi { vm.navigate(CoffeecAppPage.TopUp) }
         onUi { vm.rechargeWithCard(card, 5_000) }
@@ -294,11 +335,18 @@ class UnclearAnswerPagesTest {
         text(R.string.coffeecapp_topup_unclear).assertIsDisplayed()
         text(R.string.coffeecapp_topup_failed).assertDoesNotExist()
         text(R.string.coffeecapp_wallet_title).assertIsDisplayed()
+        // It stays there and on the home until the student closes it.
+        onUi { vm.back() }
+        text(R.string.coffeecapp_topup_unclear).assertIsDisplayed()
+        compose.onNodeWithContentDescription(context.getString(R.string.common_close)).performClick()
+        settle()
+        text(R.string.coffeecapp_topup_unclear).assertDoesNotExist()
+        assertThat(kept.value).isEmpty()
     }
 
     @Test
     fun a_machine_payment_without_an_answer_leads_to_the_balance_and_not_to_a_second_scan() {
-        val vm = coffeecApp { coEvery { offlineDispense(any(), any()) } throws CoffeecAppPaymentUnclearException(noAnswer) }
+        val vm = coffeecApp { coEvery { offlineDispense(any(), any()) } answers { unclear(Kind.MachinePayment) } }
         show { CoffeecAppPage(viewModel = vm) }
         onUi { vm.navigate(CoffeecAppPage.Dispenser) }
         onUi { vm.openDispenserCode("""{"v":1,"mid":"M-1","tid":"tx","n":"Macchina","amt":50,"cur":"EUR","ts":0}""") }
@@ -310,6 +358,35 @@ class UnclearAnswerPagesTest {
         text(R.string.coffeecapp_wallet_title).performScrollTo().performClick()
         compose.waitForIdle()
         assertThat(vm.state.value.page).isEqualTo(CoffeecAppPage.Home)
+        assertThat(vm.state.value.message).isNull()
+        assertThat(kept.value).isEmpty()
+    }
+
+    @Test
+    fun a_machine_payment_that_turns_out_unclear_as_its_page_is_left_is_told_on_the_home() {
+        val vm = coffeecApp { coEvery { offlineDispense(any(), any()) } answers { unclear(Kind.MachinePayment) } }
+        show { CoffeecAppPage(viewModel = vm) }
+        onUi { vm.navigate(CoffeecAppPage.Dispenser) }
+        onUi {
+            // The answer comes and the page goes before anything is drawn.
+            vm.openDispenserCode(machine)
+            vm.back()
+        }
+
+        text(R.string.coffeecapp_dispenser_payment_unclear_body).assertIsDisplayed()
+        assertThat(kept.value).isNotEmpty()
+    }
+
+    @Test
+    fun what_was_unclear_when_the_app_was_closed_is_told_at_the_next_opening() {
+        kept.value = listOf(CoffeecAppUnclear("uid-b", Kind.TopUp), CoffeecAppUnclear("uid-a", Kind.MachinePayment))
+        val vm = coffeecApp {}
+        show { CoffeecAppPage(viewModel = vm) }
+
+        text(R.string.coffeecapp_dispenser_payment_unclear_body).assertIsDisplayed()
+        onUi { vm.dismissHomeMessage() }
+        text(R.string.coffeecapp_dispenser_payment_unclear_body).assertDoesNotExist()
+        assertThat(kept.value).containsExactly(CoffeecAppUnclear("uid-b", Kind.TopUp))
     }
 
     private val machine = """{"v":1,"mid":"M-1","tid":"tx","n":"Macchina","amt":50,"cur":"EUR","ts":0}"""
@@ -323,7 +400,7 @@ class UnclearAnswerPagesTest {
                 payments++
                 secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
                 answer.await()
-                throw CoffeecAppPaymentUnclearException(noAnswer)
+                unclear(Kind.MachinePayment)
             }
         }
         show { CoffeecAppPage(viewModel = vm) }
@@ -361,7 +438,7 @@ class UnclearAnswerPagesTest {
             coEvery { offlineDispense(any(), any()) } coAnswers {
                 secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
                 answer.await()
-                throw CoffeecAppPaymentUnclearException(noAnswer)
+                unclear(Kind.MachinePayment)
             }
         }
         show { CoffeecAppPage(viewModel = vm) }
@@ -388,7 +465,7 @@ class UnclearAnswerPagesTest {
                 }
                 secondArg<(OfflineDispensePhase) -> Unit>()(OfflineDispensePhase.RECORDING_TRANSACTION)
                 answer.await()
-                throw CoffeecAppPaymentUnclearException(noAnswer)
+                unclear(Kind.MachinePayment)
             }
         }
         show { CoffeecAppPage(viewModel = vm) }
@@ -468,7 +545,7 @@ class UnclearAnswerPagesTest {
         val vm = coffeecApp {
             coEvery { rechargeWithCard(any(), any()) } coAnswers {
                 answer.await()
-                throw CoffeecAppPaymentUnclearException(noAnswer)
+                unclear(Kind.TopUp)
             }
         }
         show { CoffeecAppPage(viewModel = vm) }

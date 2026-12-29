@@ -409,6 +409,7 @@ fun CoffeecAppPage(
                         scanOnOpen = state.scanOnOpen,
                         onScanOpened = viewModel::consumeScanOnOpen,
                         onLeave = viewModel::back,
+                        onCheckBalance = viewModel::checkBalance,
                         onCode = viewModel::openDispenserCode,
                         onClose = viewModel::closeDispenser,
                         onRetry = viewModel::retryDispenser,

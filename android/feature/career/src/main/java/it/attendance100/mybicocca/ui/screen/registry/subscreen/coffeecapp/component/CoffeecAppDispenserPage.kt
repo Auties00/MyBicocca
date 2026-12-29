@@ -77,6 +77,7 @@ internal fun CoffeecAppDispenserPage(
     scanOnOpen: Boolean = false,
     onScanOpened: () -> Unit = {},
     onLeave: () -> Unit = {},
+    onCheckBalance: () -> Unit = onLeave,
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -212,7 +213,7 @@ internal fun CoffeecAppDispenserPage(
                     onScan = { showQr = true },
                     onRetry = onRetry,
                     onTopUp = onTopUp,
-                    onCheckBalance = onLeave,
+                    onCheckBalance = onCheckBalance,
                     bluetoothBlocked = bluetooth.blocked,
                     onGrantBluetooth = bluetooth::launch,
                 )

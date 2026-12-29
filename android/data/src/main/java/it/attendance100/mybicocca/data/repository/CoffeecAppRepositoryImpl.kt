@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.data.coffeecapp.CoffeecAppBleDispenser
 import it.attendance100.mybicocca.data.coffeecapp.newCoffeecAppPkceVerifier
 import it.attendance100.mybicocca.data.coffeecapp.toAuth
 import it.attendance100.mybicocca.data.local.credentials.CoffeecAppAccountStore
+import it.attendance100.mybicocca.data.local.credentials.UnansweredChanges
 import it.attendance100.mybicocca.data.network.OpenChanges
 import it.attendance100.mybicocca.data.network.leavesOutcomeOpen
 import it.attendance100.mybicocca.data.remote.coffeecapp.api.CoffeecAppApi
@@ -44,6 +45,7 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSubWallet
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransaction
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppWallet
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenseResult
@@ -67,6 +69,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -478,27 +481,30 @@ class CoffeecAppRepositoryImpl(
         fallback: String,
         send: suspend () -> T,
     ): T? = withContext(NonCancellable) {
-        try {
-            send().also {
-                // A confirmation settles its own top-up; of any other nothing is known from here on.
+        store.unanswered.during(TOP_UP, store.activeOwnerId().orEmpty(), auth.uid, { it is CoffeecAppPaymentUnclearException }) {
+            try {
+                send().also {
+                    // A confirmation settles its own top-up; of any other nothing is known from here on.
+                    if (topUp?.transactionId != null) openTopUps.settle(auth.uid) { it == topUp }
+                    openTopUps.blur(auth.uid)
+                }
+            } catch (error: Exception) {
+                if (!error.leavesOutcomeOpen()) {
+                    if (error !is CoffeecAppException || error.isUnauthorized) throw error
+                    throw error.asPaymentError(fallback)
+                }
+                val balance = runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
+                    .also { currentCoroutineContext().ensureActive() }
+                    .getOrNull()?.wallet?.totalBalanceMilliEuros
+                // Asked to confirm the same top-up again: it is the open one itself.
                 if (topUp?.transactionId != null) openTopUps.settle(auth.uid) { it == topUp }
-                openTopUps.blur(auth.uid)
+                val isOneOpen = openTopUps.any(auth.uid) || store.unanswered.mayStillArrive(TOP_UP, auth.uid)
+                if (topUp == null || isOneOpen || balance != topUp.balanceAfter) {
+                    openTopUps.add(auth.uid, topUp)
+                    throw CoffeecAppPaymentUnclearException(error)
+                }
+                null
             }
-        } catch (error: Exception) {
-            if (!error.leavesOutcomeOpen()) {
-                if (error !is CoffeecAppException || error.isUnauthorized) throw error
-                throw error.asPaymentError(fallback)
-            }
-            val balance = runCatching { loadUser(auth, store.snapshot().phone.orEmpty()) }
-                .also { currentCoroutineContext().ensureActive() }
-                .getOrNull()?.wallet?.totalBalanceMilliEuros
-            // Asked to confirm the same top-up again: it is the open one itself.
-            if (topUp?.transactionId != null) openTopUps.settle(auth.uid) { it == topUp }
-            if (topUp == null || openTopUps.any(auth.uid) || balance != topUp.balanceAfter) {
-                openTopUps.add(auth.uid, topUp)
-                throw CoffeecAppPaymentUnclearException(error)
-            }
-            null
         }
     }
 
@@ -704,6 +710,7 @@ class CoffeecAppRepositoryImpl(
         var transactionId: String? = null
         // From when the payment goes out until it is known to be refused.
         var maybeRecorded = false
+        var sent: UnansweredChanges.Change? = null
         var mine = false
         onPhase(OfflineDispensePhase.SCANNING)
         try {
@@ -716,6 +723,7 @@ class CoffeecAppRepositoryImpl(
                     // One of an earlier window may still be on its way.
                     mine = mine || payment.tryLock()
                     check(mine) { "Another payment is on its way" }
+                    if (sent == null) sent = store.unanswered.begin(MACHINE_PAYMENT, store.activeOwnerId().orEmpty(), payer.uid)
                     maybeRecorded = true
                     try {
                         api.dispensers.recordOfflineTransaction(
@@ -739,6 +747,7 @@ class CoffeecAppRepositoryImpl(
                 transactionId = response.transactionId
                 onPhase(OfflineDispensePhase.AUTHORIZING)
             }
+            maybeRecorded = false
         } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             if (maybeRecorded) {
@@ -747,11 +756,26 @@ class CoffeecAppRepositoryImpl(
             }
             throw if (error is CoffeecAppException) error.asDispenserError() else error
         } finally {
+            sent?.let { store.unanswered.end(it, isUnclear = maybeRecorded) }
             if (mine) payment.unlock()
         }
         onPhase(OfflineDispensePhase.DONE)
         return OfflineDispenseResult(transactionId = transactionId, machineId = qr.machineId)
     }
+
+    override fun observeUnclear(): Flow<List<CoffeecAppUnclear>> = store.unanswered.untold.map { changes ->
+        changes.map {
+            CoffeecAppUnclear(it.user, if (it.kind == TOP_UP) CoffeecAppUnclear.Kind.TopUp else CoffeecAppUnclear.Kind.MachinePayment)
+        }.distinct()
+    }
+
+    override suspend fun unclearTold(unclear: CoffeecAppUnclear) = store.unanswered.told(
+        when (unclear.kind) {
+            CoffeecAppUnclear.Kind.TopUp -> TOP_UP
+            CoffeecAppUnclear.Kind.MachinePayment -> MACHINE_PAYMENT
+        },
+        unclear.uid,
+    )
 
     private suspend fun loadUser(auth: CoffeecAppAuth, phone: String): CoffeecAppSession {
         if (store.snapshot().toAuth()?.uid != auth.uid) throw CoffeecAppNotLoggedInException()
@@ -1018,6 +1042,8 @@ class CoffeecAppRepositoryImpl(
     )
 
     private companion object {
+        const val TOP_UP = "topup"
+        const val MACHINE_PAYMENT = "machine"
         const val RENEWED_RECENTLY_MS = 60_000L
     }
 }
