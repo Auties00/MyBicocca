@@ -34,6 +34,15 @@ test('the provider’s labels stand in its own file alone: the target lists and 
 	}
 });
 
+test('Windows on ARM is given the x64 packages, before anything is installed', () => {
+	const text = readFileSync(fileURLToPath(new URL('../../../../.github/workflows/web-compatibility-group.yml', import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
+	const first = text.split('\n    steps:\n')[1].split(/\n(?=      - )/)[0];
+	// GitHub's words for a system and a processor (runner.os, runner.arch): X86, X64, ARM (32 bit) or ARM64.
+	assert.match(first, /^      - name: .*\n(?:        #.*\n)*        if: runner\.os == 'Windows' && runner\.arch == 'ARM64'\n/);
+	assert.match(first, /\n        run: echo npm_config_arch=x64 >> "\$GITHUB_ENV"$/);
+	assert.ok(targets.some((t) => t.runner === provider.runsOn({ system: 'windows', arch: 'arm64' })), 'no target needs it any more');
+});
+
 test('another plan is one value: with its slots every job may start at once, and none of the machines kept free is taken', () => {
 	const slots = { total: 500, macos: 50, reserved: 2 };
 	const plans = plan(targets, undefined, slots);
