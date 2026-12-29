@@ -474,7 +474,7 @@ export interface Landing {
 /** What an address of the Content tab names: `#cm-<id>`, `?folder=<id>` or `?section=<id>`. */
 export function landingIn(
 	outline: readonly OutlineSection[],
-	url: Pick<URL, 'hash' | 'searchParams'>
+	url: { hash: string; searchParams: Pick<URLSearchParams, 'get'> }
 ): Landing | undefined {
 	const row = /^#cm-(\d+)$/.exec(url.hash)?.[1];
 	const folder = url.searchParams.get('folder');
