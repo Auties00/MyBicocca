@@ -72,10 +72,13 @@
 	const measure: Attachment<HTMLElement> = (layout) => {
 		const read = () => {
 			const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-			wide = getComputedStyle(layout).gridTemplateColumns.split(' ').length > 1;
+			const beside = getComputedStyle(layout).gridTemplateColumns.split(' ').length > 1;
+			wide = beside;
 			measured = true;
-			pair = !wide && layout.clientWidth >= Math.max(600, 37.5 * rem);
+			pair = !beside && layout.clientWidth >= Math.max(600, 37.5 * rem);
 		};
+		/* At once, before it is drawn: the observer's first word then changes nothing. */
+		read();
 		const observer = new ResizeObserver(read);
 		observer.observe(layout);
 		return () => observer.disconnect();
