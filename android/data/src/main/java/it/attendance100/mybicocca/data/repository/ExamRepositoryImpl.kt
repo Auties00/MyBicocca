@@ -134,8 +134,9 @@ class ExamRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.EXAM_CALLS, careerId)
             calls
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.EXAM_CALLS, careerId, e)
-            examCacheDao.getCalls(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
+            savedData.showInstead(SavedData.EXAM_CALLS, careerId, e) {
+                examCacheDao.getCalls(careerId.value).map { it.toDomain() }
+            }
         }
     }
 
@@ -246,8 +247,9 @@ class ExamRepositoryImpl @Inject constructor(
                 totals[booking.key]?.let { booking.copy(totalBookings = it) } ?: booking
             }
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.EXAM_BOOKINGS, careerId, e)
-            examCacheDao.getBookings(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
+            savedData.showInstead(SavedData.EXAM_BOOKINGS, careerId, e) {
+                examCacheDao.getBookings(careerId.value).map { it.toDomain() }
+            }
         }
     }
 
@@ -310,8 +312,9 @@ class ExamRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.EXAM_RESULTS, careerId)
             results
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.EXAM_RESULTS, careerId, e)
-            examCacheDao.getResults(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
+            savedData.showInstead(SavedData.EXAM_RESULTS, careerId, e) {
+                examCacheDao.getResults(careerId.value).map { it.toDomain() }
+            }
         }
     }
 

@@ -35,6 +35,8 @@ val LocalSavedDataShown = compositionLocalOf<Map<SavedData, SavedDataShown>> { e
 fun SavedDataNotice(kind: SavedData, modifier: Modifier = Modifier) {
     val shown = LocalSavedDataShown.current[kind] ?: return
     val serviceDown = shown.noAnswer && LocalIsOnline.current
+    val readAt = shown.readAt
+    if (readAt == null && !serviceDown) return
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = modifier
@@ -48,11 +50,13 @@ fun SavedDataNotice(kind: SavedData, modifier: Modifier = Modifier) {
             if (serviceDown) {
                 Text(text = stringResource(R.string.service_unavailable), style = MaterialTheme.typography.bodySmall, color = color)
             }
-            Text(
-                text = stringResource(R.string.saved_data_updated, relativeTimeLabel(shown.readAt).asString()),
-                style = MaterialTheme.typography.bodySmall,
-                color = color,
-            )
+            if (readAt != null) {
+                Text(
+                    text = stringResource(R.string.saved_data_updated, relativeTimeLabel(readAt).asString()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color,
+                )
+            }
         }
     }
 }

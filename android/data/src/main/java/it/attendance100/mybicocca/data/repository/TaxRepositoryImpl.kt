@@ -147,14 +147,13 @@ class TaxRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.INVOICES, careerId)
             mapped
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.INVOICES, careerId, e)
-            val itemsByInvoice = taxCacheDao.getChargeItems(careerId.value)
-                .groupBy { it.invoiceId }
-            taxCacheDao.getInvoices(careerId.value)
-                .map { invoice ->
+            savedData.showInstead(SavedData.INVOICES, careerId, e) {
+                val itemsByInvoice = taxCacheDao.getChargeItems(careerId.value)
+                    .groupBy { it.invoiceId }
+                taxCacheDao.getInvoices(careerId.value).map { invoice ->
                     invoice.toDomain(itemsByInvoice[invoice.invoiceId].orEmpty().map { it.toDomain() })
                 }
-                .ifEmpty { throw e }
+            }
         }
     }
 
@@ -185,8 +184,9 @@ class TaxRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.ISEE, careerId)
             declarations
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.ISEE, careerId, e)
-            taxCacheDao.getIseeDeclarations(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
+            savedData.showInstead(SavedData.ISEE, careerId, e) {
+                taxCacheDao.getIseeDeclarations(careerId.value).map { it.toDomain() }
+            }
         }
     }
 
@@ -248,8 +248,9 @@ class TaxRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.REFUNDS, careerId)
             refunds
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.REFUNDS, careerId, e)
-            taxCacheDao.getRefunds(careerId.value).map { it.toDomain() }.ifEmpty { throw e }
+            savedData.showInstead(SavedData.REFUNDS, careerId, e) {
+                taxCacheDao.getRefunds(careerId.value).map { it.toDomain() }
+            }
         }
     }
 
