@@ -49,6 +49,7 @@ import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.s
 import { toIsoDate } from '#lib/format/days.ts';
 import { MoodleSignIn } from './moodleSignIn.ts';
 import { settleTaken } from './moodleHandoffStore.ts';
+import { dropReturn } from './signInDocument.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -132,9 +133,10 @@ export interface MoodleResumeProgress {
 
 /**
  * How a load that came back from the E-Learning sign-in went; `elsewhere`, the sign-in (and the setup
- * with it) ended in another tab.
+ * with it) ended in another tab; `unanswered`, the browser did not give what is kept, which stays for
+ * the page loaded again.
  */
-export type MoodleResume = 'none' | 'restored' | 'failed' | 'elsewhere';
+export type MoodleResume = 'none' | 'restored' | 'failed' | 'elsewhere' | 'unanswered';
 
 /** A friend's calendar picked in onboarding, added to the calendar once the account is saved. */
 export interface StagedCalendar {
@@ -234,7 +236,7 @@ export class OnboardingController {
 
 	// E-Learning staged state
 	elearningStatus = $state<ServiceStepStatus>('idle');
-	elearningError = $state<SignInFailure | ElearningErrorCode | null>(null);
+	elearningError = $state<SignInFailure | ElearningErrorCode | 'not_answering' | null>(null);
 	verifiedElearning = $state.raw<VerifiedElearningSession | null>(null);
 
 	// Affluences staged state
@@ -284,6 +286,8 @@ export class OnboardingController {
 	// Active modal sheets
 	esse3ModalOpen = $state(false);
 	moodleModalOpen = $state(false);
+	/** The state the browser did not answer for: the tab and its address still name it. */
+	#unanswered = $state<string>();
 	/** The sign-in's tab, opened inside the user's click. */
 	moodlePopup: Window | null = null;
 	/** This tab's E-Learning sign-ins, the progress kept for each; with no window, the sheet says so. */
@@ -830,11 +834,17 @@ export class OnboardingController {
 		if (!state) return 'none';
 		this.moodleModalOpen = true;
 		this.elearningStatus = 'loading';
-		const { progress, tokens, error, elsewhere } = await this.moodle.resume(
+		const { progress, tokens, error, elsewhere, unanswered } = await this.moodle.resume(
 			state,
 			errorCode,
 			(kept) => kept.version === MOODLE_PROGRESS_VERSION && kept.mode === this.mode
 		);
+		if (unanswered) {
+			this.elearningStatus = 'idle';
+			this.elearningError = 'not_answering';
+			this.#unanswered = state;
+			return 'unanswered';
+		}
 		/* Nothing is staged here: the account is the other tab's, and so are its pages. */
 		if (elsewhere) {
 			this.elearningStatus = 'idle';
@@ -857,6 +867,26 @@ export class OnboardingController {
 		}
 		void this.completeElearning(tokens);
 		return 'restored';
+	}
+
+	/**
+	 * "Retry" on a sign-in that failed: another one. Not where the browser did not answer: the setup is
+	 * still kept, and the page loaded again asks for it anew.
+	 */
+	retryMoodle(reload: () => void = () => location.reload()): void {
+		if (this.elearningError === 'not_answering') reload();
+		else this.openMoodleAuth();
+	}
+
+	/**
+	 * The dialog saying that the browser did not answer was closed instead: true, once, and the state is
+	 * named no more, for a setup from the start. What was kept goes in its time.
+	 */
+	unansweredLeft(): boolean {
+		if (this.#unanswered === undefined || this.moodleModalOpen) return false;
+		dropReturn(this.#unanswered);
+		this.#unanswered = undefined;
+		return true;
 	}
 
 	/**

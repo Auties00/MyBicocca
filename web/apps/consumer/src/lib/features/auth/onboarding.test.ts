@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Career } from '#lib/data/account.ts';
 import { session, type VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import { v4 as randomUUID } from 'uuid';
-import { idbEntries } from '#lib/data/idb.ts';
+import { idbEntries, idbGet, StorageNotAnswering } from '#lib/data/idb.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
 import { withLock } from '#lib/data/locks.ts';
 import { ACCOUNTS_LOCK } from '#lib/data/orphans.ts';
@@ -527,6 +527,165 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
 		}
 	});
+
+	it('waits for a lock given late, which is no other page holding it', async () => {
+		const locks = memoryLocks();
+		const before = navigator.locks;
+		/* A slow phone: free, but given only after seconds, the page still starting. */
+		const slow = {
+			...locks,
+			request: async (...asked: Parameters<typeof locks.request>) => {
+				if (asked[0].includes('moodle-return')) await new Promise((r) => setTimeout(r, 3_000));
+				return locks.request(...asked);
+			}
+		};
+		Object.defineProperty(navigator, 'locks', { value: slow, configurable: true });
+		vi.stubGlobal('sessionStorage', undefined);
+		try {
+			const { state } = await launched(null);
+			const page = new OnboardingController('add_account');
+			expect(await page.resumeMoodle(state)).toBe('restored');
+			expect(page.step).toBe('elearning');
+			page.dispose();
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	}, 20_000);
+
+	it('keeps the setup where the browser never answers for the lock, or a page frozen before it took anything has it', async () => {
+		const before = navigator.locks;
+		const use = (value: object) =>
+			Object.defineProperty(navigator, 'locks', { value, configurable: true });
+		const locks = memoryLocks();
+		const never = {
+			...locks,
+			request: (...asked: Parameters<typeof locks.request>) =>
+				asked[0].includes('moodle-return') ? new Promise(() => {}) : locks.request(...asked)
+		};
+		vi.stubGlobal('sessionStorage', undefined);
+		try {
+			const { state } = await launched(null);
+			use(never);
+			const mute = new OnboardingController('add_account');
+			expect(await mute.resumeMoodle(state)).toBe('unanswered');
+			expect(mute.elearningStatus).toBe('idle');
+			expect(mute.elearningError).toBe('not_answering');
+			expect(mute.moodleModalOpen).toBe(true);
+			expect(mute.verifiedEsse3).toBeNull();
+
+			const frozen = memoryLocks();
+			void frozen.request(`mybicocca:moodle-return:${state}`, () => new Promise(() => {}));
+			use(frozen);
+			const behind = new OnboardingController('add_account');
+			expect(await behind.resumeMoodle(state)).toBe('unanswered');
+			mute.dispose();
+			behind.dispose();
+
+			/* Loaded again, the browser answering: all there. A duplicated tab still gets nothing. */
+			use(memoryLocks());
+			const again = new OnboardingController('add_account');
+			expect(await again.resumeMoodle(state)).toBe('restored');
+			expect(again.pickedCareers.map(({ id }) => id)).toEqual([1, 3]);
+			const twin = new OnboardingController('add_account');
+			expect(await twin.resumeMoodle(state)).toBe('none');
+			expect(twin.verifiedEsse3).toBeNull();
+			again.dispose();
+		} finally {
+			use(before);
+		}
+	}, 30_000);
+
+	it('leaves all where storage gives no answer, for the page loaded again, until the dialog is closed', async () => {
+		const names = new Map<string, string>();
+		vi.stubGlobal('sessionStorage', {
+			getItem: (key: string) => names.get(key) ?? null,
+			setItem: (key: string, value: string) => void names.set(key, value),
+			removeItem: (key: string) => void names.delete(key)
+		});
+		const NAMED = 'moodle-return';
+		const before = navigator.locks;
+		const locks = memoryLocks();
+		Object.defineProperty(navigator, 'locks', { value: locks, configurable: true });
+		vi.spyOn(console, 'warn').mockImplementation(() => {});
+		try {
+			const { state } = await launched(null);
+			names.set(NAMED, state);
+			/* First a page that is frozen with the lock, and took nothing. */
+			let thaw = () => {};
+			void locks.request(
+				`mybicocca:moodle-return:${state}`,
+				() => new Promise<void>((resolve) => (thaw = resolve))
+			);
+			const behind = new OnboardingController('add_account');
+			expect(await behind.resumeMoodle(state)).toBe('unanswered');
+			expect(names.get(NAMED)).toBe(state);
+			behind.dispose();
+			thaw();
+			const read = vi.spyOn(vault, 'get').mockRejectedValue(new StorageNotAnswering());
+			const page = new OnboardingController('add_account');
+			expect(await page.resumeMoodle(state)).toBe('unanswered');
+			expect(page.elearningError).toBe('not_answering');
+			expect(names.get(NAMED)).toBe(state);
+			expect(locks.held.has(`mybicocca:moodle-return:${state}`)).toBe(false);
+			/* None of its time is taken either: it was not given. */
+			expect((await idbGet<{ returned?: boolean }>('meta', `handoff/${state}`))?.returned).toBe(
+				undefined
+			);
+
+			const reload = vi.fn<() => void>();
+			const open = vi.spyOn(page, 'openMoodleAuth').mockImplementation(() => {});
+			page.retryMoodle(reload);
+			expect(reload).toHaveBeenCalledOnce();
+			expect(open).not.toHaveBeenCalled();
+			expect(page.unansweredLeft()).toBe(false);
+			expect(names.get(NAMED)).toBe(state);
+
+			read.mockRestore();
+			const again = new OnboardingController('add_account');
+			expect(await again.resumeMoodle(state)).toBe('restored');
+			again.dispose();
+
+			/* Closed instead: the state is named no more, said once; any other failure opens a sign-in. */
+			names.set(NAMED, state);
+			page.moodleModalOpen = false;
+			expect(page.unansweredLeft()).toBe(true);
+			expect(names.has(NAMED)).toBe(false);
+			expect(page.unansweredLeft()).toBe(false);
+			page.elearningError = 'signin_failed';
+			page.retryMoodle(reload);
+			expect(open).toHaveBeenCalledOnce();
+			expect(reload).toHaveBeenCalledOnce();
+			page.dispose();
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	}, 20_000);
+
+	it('gives nothing to a duplicated tab while the browser never answers, whichever asks first', async () => {
+		const before = navigator.locks;
+		const locks = memoryLocks();
+		let mute = true;
+		const some = {
+			...locks,
+			request: (...asked: Parameters<typeof locks.request>) =>
+				mute && asked[0].includes('moodle-return') ? new Promise(() => {}) : locks.request(...asked)
+		};
+		Object.defineProperty(navigator, 'locks', { value: some, configurable: true });
+		vi.stubGlobal('sessionStorage', undefined);
+		try {
+			const { state } = await launched(null);
+			const pair = [0, 1].map(() => new OnboardingController('add_account'));
+			const first = pair.map((page) => page.resumeMoodle(state));
+			expect(await Promise.all(first)).toEqual(['unanswered', 'unanswered']);
+			mute = false;
+			const both = [0, 1].map(() => new OnboardingController('add_account'));
+			const got = await Promise.all(both.map((page) => page.resumeMoodle(state)));
+			expect(got.sort()).toEqual(['none', 'restored']);
+			for (const page of [...pair, ...both]) page.dispose();
+		} finally {
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	}, 30_000);
 
 	it('names the state in the tab while the setup is kept, whichever way the page found it', async () => {
 		const named = new Map<string, string>();

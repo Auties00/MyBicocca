@@ -38,6 +38,8 @@ export interface MoodleReturn<P> {
 	error: ElearningErrorCode | 'unknown' | null;
 	/** The tokens were taken by another tab: the sign-in, and the setup with it, ended there. */
 	elsewhere?: boolean;
+	/** The browser did not answer: what is kept is still there, for this tab loaded again. */
+	unanswered?: boolean;
 }
 
 /**
@@ -183,14 +185,20 @@ export class MoodleSignIn<P> {
 		fits: (progress: P) => boolean
 	): Promise<MoodleReturn<P>> {
 		const release = await holdReturn(state);
-		if (release === undefined) {
+		if (release === 'elsewhere') {
 			dropReturn(state);
 			return { error: null };
 		}
+		/* All stays: the tab and its entry name the state still, for the page loaded again. */
+		if (release === 'unanswered') return { error: null, unanswered: true };
 		// A tab that started hidden reads nothing until it is shown (idb.ts): its time is taken then.
 		await inView();
 		const now = Date.now();
 		const progress = await takeProgress<P>(state, now);
+		if (progress === 'unanswered') {
+			release();
+			return { error: null, unanswered: true };
+		}
 		const error = elearningErrorCode(errorCode) ?? (await failureOf(state, now)) ?? null;
 		if (progress === undefined || !fits(progress)) {
 			const elsewhere = error === null && (await takenElsewhere(state, now));
