@@ -11,13 +11,15 @@ export const GROUPS = [
 	'Linux',
 	'Older browsers',
 	'Windows',
-	'iOS',
-	'macOS'
+	'iOS and macOS'
 ] as const;
 export type Group = (typeof GROUPS)[number];
 
-/** The groups on macOS runners, which have a limit of their own; the others share the rest. */
-export const MAC_GROUPS: readonly Group[] = ['iOS', 'macOS'];
+/**
+ * What runs on Macs, which have a limit of their own; the others share the rest. One group, so that a Mac
+ * goes to whatever is left: iOS with 4 and macOS with 1 left one of the 5 unused once macOS was through.
+ */
+export const MAC_GROUPS: readonly Group[] = ['iOS and macOS'];
 
 /** The first Android API level of the second group (Android 14). */
 const ANDROID_14 = 34;
@@ -25,7 +27,7 @@ const ANDROID_14 = 34;
 export function groupOf(target: Target): Group {
 	if (target.kind === 'android')
 		return Number(target.api) < ANDROID_14 ? 'Android 9 to 13' : 'Android 14 to 17';
-	if (target.kind === 'ios') return 'iOS';
+	if (target.kind === 'ios') return 'iOS and macOS';
 	if (target.kind === 'old') return 'Older browsers';
 	switch (provider.system(target.runner)) {
 		case 'linux':
@@ -33,14 +35,14 @@ export function groupOf(target: Target): Group {
 		case 'windows':
 			return 'Windows';
 		case 'macos':
-			return 'macOS';
+			return 'iOS and macOS';
 	}
 }
 
 /** The job of web-compatibility-full.yml that calls web-app.yml: the full set's jobs are named after it too. */
 export const CALLER = 'Full set';
 
-/** A job's name in web-app.yml, whichever workflow called it: `Full set / iOS / ios-x` is `iOS / ios-x`. */
+/** A job's name in web-app.yml, whichever workflow called it: `Full set / Linux / opera` is `Linux / opera`. */
 export const ownName = (name: string) => (name.startsWith(`${CALLER} / `) ? name.slice(CALLER.length + 3) : name);
 
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */

@@ -582,8 +582,8 @@ test('every target is in the group its system and kind say, on a runner whose sl
 	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
 	assert.equal(group('brave'), 'Linux');
 	assert.equal(group('chrome-91'), 'Older browsers');
-	assert.equal(group('macos-15-safari'), 'macOS');
-	assert.equal(group('ios-15.5-phone-1'), 'iOS');
+	assert.equal(group('macos-15-safari'), 'iOS and macOS');
+	assert.equal(group('ios-15.5-phone-1'), 'iOS and macOS');
 	for (const t of targets)
 		assert.equal(MAC_GROUPS.includes(groupOf(t)), provider.system(t.runner) === 'macos', t.id);
 });

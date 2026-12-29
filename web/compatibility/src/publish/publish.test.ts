@@ -615,7 +615,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 	});
 
 	test('stores the passing jobs’ pictures when only other targets failed, keeping the rest of the baselines', async () => {
-		const root = passing([chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'failure' }]);
+		const root = passing([chrome, { id: 104, name: 'iOS and macOS / macos-15-safari', status: 'completed', conclusion: 'failure' }]);
 		try {
 			const s3 = mockedS3();
 			s3.put(r2keys.latestBaselines, JSON.stringify({ sha: 'main1', at: 0 }));
@@ -630,7 +630,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 	});
 
 	test('stores no baselines from a run that did not finish', async () => {
-		for (const jobs of [[chrome], [chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
+		for (const jobs of [[chrome], [chrome, { id: 104, name: 'iOS and macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
 			const root = passing(jobs);
 			try {
 				const s3 = mockedS3();
