@@ -47,6 +47,7 @@ vi.mock('../basemap.ts', () => ({
 			getCenter: () => map.stands.center,
 			getZoom: () => map.stands.zoom,
 			getPadding: () => map.stands.padding,
+			setMaxBounds: () => undefined,
 			cameraForBounds: () => ({ center: { lng: 9.2, lat: 45.5 }, zoom: 15 }),
 			jumpTo: (to: FakeMap['stands']) => {
 				map.jumps.push(to);
