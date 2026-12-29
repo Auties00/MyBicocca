@@ -1779,7 +1779,7 @@ for (const browserName of browsers)
 			const lines = async (which: string) => {
 				await open('drawn', {}, `?case=${which}`);
 				const got = await call('textBoxes', 24);
-				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below };
+				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below, covered: got.covered };
 			};
 			// A see-through label or link stretched over a row or a card lets its text count.
 			assert.ok((await lines('label')).main.includes('Row under a label'));
@@ -1790,8 +1790,17 @@ for (const browserName of browsers)
 				['sheet', 'Row under a sheet'],
 				['before', 'Row under a white before'],
 				['image', 'Row under an image']
-			])
-				assert.ok(!(await lines(which)).texts.includes(text), `${which}: ${text} counted`);
+			]) {
+				const got = await lines(which);
+				assert.ok(!got.texts.includes(text), `${which}: ${text} counted`);
+				// And named as covered, with what covers it and how high that is.
+				const cover = got.covered.find((c) => c.text === text);
+				assert.ok(cover && cover.by && cover.high > 0, `${which}: ${JSON.stringify(got.covered)}`);
+			}
+			// A sheet with words of its own over the line: the cover named is the sheet, as high as it, not its words.
+			const words = await lines('sheet-words');
+			const sheet = words.covered.find((c) => c.text === 'Row under a sheet with words');
+			assert.ok(sheet && /div\b/.test(sheet.by) && sheet.high >= 100, JSON.stringify(words.covered));
 			// The page's own text below the view is counted there; a heading clipped to a pixel is not.
 			const below = await lines('below');
 			assert.deepEqual([below.main.length, below.below], [0, 2]);

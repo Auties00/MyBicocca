@@ -4,7 +4,7 @@
 // on GitHub's macOS 26 runner, 182 pictures with 91 "picture" and 91 "paint" scenarios green (first
 // wave, 26 December 2026).
 import type { Viewport } from './contract.ts';
-import { styleOf, viewport } from './dom.ts';
+import { describe, styleOf, viewport } from './dom.ts';
 
 /** A line of text the page shows, in CSS pixels of the layout viewport, with its first characters. */
 export interface TextBox {
@@ -15,6 +15,19 @@ export interface TextBox {
 	height: number;
 	/** In the page's own part (`main`), not in the bars and menus round it. */
 	main?: boolean;
+}
+
+/** The page's fonts as it is pictured: whether they are all loaded, and how many faces failed. */
+export interface Fonts {
+	status: string;
+	failed: number;
+}
+
+/** A line of `main` in view that something covers: the line, what covers it, and how high that is (CSS px). */
+export interface Covered {
+	text: string;
+	by: string;
+	high: number;
 }
 
 /** Whether nothing between the element and the root makes it invisible: hidden, faded out or see-through text. */
@@ -54,13 +67,18 @@ function seeThrough(e: Element): boolean {
 	return true;
 }
 
-/** Whether the line's own element is what shows at the point: met first, or under see-through ones only. */
-function onTop(owner: Element, x: number, y: number): boolean {
+/**
+ * What shows at the point instead of the line's own element: null when it shows (met first, or under
+ * see-through ones only), undefined when the point never meets it (it takes no pointer: not counted).
+ */
+function coveredBy(owner: Element, x: number, y: number): Element | null | undefined {
+	let cover: Element | null = null;
 	for (const hit of document.elementsFromPoint(x, y)) {
-		if (owner === hit || owner.contains(hit) || hit.contains(owner)) return true;
-		if (!seeThrough(hit)) return false;
+		if (owner === hit || owner.contains(hit) || hit.contains(owner)) return cover;
+		// The highest of what lies over it: a sheet, not the words on it.
+		if (!seeThrough(hit) && (!cover || hit.getBoundingClientRect().height > cover.getBoundingClientRect().height)) cover = hit;
 	}
-	return false;
+	return cover ?? undefined;
 }
 
 /** Text clipped to nothing on purpose (a visually hidden heading): full lines in a box of a pixel. */
@@ -81,14 +99,17 @@ function visuallyHidden(e: Element): boolean {
  * is met at its middle is its own element, or shows through see-through ones (not covered by a sheet, a
  * dialog or a bar of the page). Their boxes are where a picture of the viewport must have something
  * drawn, with the viewport to place them in it. `below`: how many lines of `main`, shown and of full
- * size, lie wholly below the view within what the page can be scrolled to (a low window, large text).
+ * size, lie wholly below the view within what the page can be scrolled to (a low window, large text);
+ * `covered`: the lines of `main` in view that something covers (the tab bar over a row, a sheet);
+ * `fonts`: document.fonts' status and its failed faces, for a picture with no text at all.
  */
-export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; below: number } {
+export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; below: number; covered: Covered[]; fonts: Fonts } {
 	const view = viewport();
 	const { offsetLeft, offsetTop, width, height } = view.visual;
 	const scrollable = (document.scrollingElement ?? document.documentElement).scrollHeight - scrollY;
 	const boxes: (TextBox & { area: number })[] = [];
 	let below = 0;
+	const covered: Covered[] = [];
 	const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
 	const range = document.createRange();
 	const judged = new Map<Element, boolean>();
@@ -108,11 +129,18 @@ export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; b
 				continue;
 			}
 			if (r.top < offsetTop || r.bottom > offsetTop + height) continue;
-			if (!onTop(owner, r.left + r.width / 2, r.top + r.height / 2)) continue;
+			const cover = coveredBy(owner, r.left + r.width / 2, r.top + r.height / 2);
+			if (cover !== null) {
+				if (cover && main && !visuallyHidden(owner)) covered.push({ text: text.slice(0, 30), by: describe(cover), high: cover.getBoundingClientRect().height });
+				continue;
+			}
 			boxes.push({ text: text.slice(0, 30), left: r.left, top: r.top, width: r.width, height: r.height, main, area: r.width * r.height });
 		}
 	}
 	// The page's own part first: the menus round it are drawn on a page that shows nothing.
 	boxes.sort((a, b) => Number(b.main) - Number(a.main) || b.area - a.area);
-	return { boxes: boxes.slice(0, limit).map(({ area: _, ...box }) => box), viewport: view, below };
+	let failed = 0;
+	document.fonts?.forEach((face) => void (face.status === 'error' && failed++));
+	const fonts = { status: document.fonts?.status ?? 'unknown', failed };
+	return { boxes: boxes.slice(0, limit).map(({ area: _, ...box }) => box), viewport: view, below, covered, fonts };
 }
