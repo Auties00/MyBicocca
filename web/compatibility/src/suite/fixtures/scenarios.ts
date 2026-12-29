@@ -16,6 +16,7 @@ import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context }
 import { messageOf } from '../../errors.ts';
 import { ADRIFT, BARE_TOO } from '../../page/options.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
+import { afreshIfStuck } from '../keyboardStuck.ts';
 import { SafariShift } from '../safariShift.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
@@ -289,6 +290,37 @@ if (which === 'unsupported') {
 	scenario('cannot be set', async () => {
 		throw new Unsupported('Android cannot set forced colours');
 	});
+}
+
+// Safari left at the keyboard's height, with a sheet of the system's over the page.
+if (which === 'stuck') {
+	let shown = 216;
+	let sheet: string[] = [];
+	Object.assign(fake, {
+		info: { platform: 'ios', browser: 'safari' },
+		keyboard: { shown: async () => false },
+		popups: { answer: async () => [], windows: async () => sheet },
+		call: async (name: string) =>
+			name === 'windowShown' ? { width: 402, inner: 651, shown, top: null } : { innerWidth: 402, innerHeight: 651, visual: { offsetLeft: 0, offsetTop: 0, width: 402, height: shown, scale: 1 }, scrollX: 0, scrollY: 0 },
+		reopen: async () => {
+			log('Safari afresh');
+			shown = 651;
+			sheet = [];
+		}
+	});
+	hooks.failed = async (name) => log(`evidence of ${name}: ${shown} px shown`);
+	const safari = { kind: 'ios', browser: 'safari' } as Context['target'];
+	for (const [name, left, fails] of [
+		['fails, stuck', [], true],
+		['leaves a sheet, stuck', ['Never Forget a Password Again'], false],
+		['passes, stuck', [], false]
+	] as const)
+		scenario(name, async (t) => {
+			shown = 216;
+			sheet = [...left];
+			undo(async (device, real) => void (await afreshIfStuck(safari, device, real, (line) => t.diagnostic(line))));
+			if (fails) throw Error('the app is left');
+		});
 }
 
 if (which === 'undo') {

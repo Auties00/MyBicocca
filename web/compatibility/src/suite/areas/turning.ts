@@ -14,13 +14,14 @@ import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
 import { barsAstray, withTheWindow } from '../otherBar.ts';
-import { area, scenario, skip } from '../context.ts';
+import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
 import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
+import { afreshIfStuck } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
 async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
@@ -542,10 +543,13 @@ area(() => {
 	// it. What Back does upright it may do turned as well, closing the sheet included (the sheet has no
 	// history entry of its own): what happens to the sheet, the digits and the address is noted. It fails
 	// only if Back leaves the app, or if the message goes while the phone still lies on its side. Two pages
-	// of the app come first, so that going back through the history stays in the app.
+	// of the app come first, so that going back through the history stays in the app. Once it is judged, Safari is
+	// started afresh where it kept the visible part at the keyboard's height with no keyboard up (its own fault,
+	// measured on iOS 15.5 and 27.2): the scenarios after it test the app again.
 	scenario('Back while turned', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
+		undo(async (device, site) => void (await afreshIfStuck(c.target, device, site, (line) => t.diagnostic(line))));
 		const app = new URL(c.site.url('demo', '')).origin;
 		/** Where Back went: a page of the app's, or the scenario fails. */
 		const inApp = async (when: string) => {
