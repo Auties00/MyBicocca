@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { after, before } from 'node:test';
-import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeBelow, mayTurn } from './android.ts';
+import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeBelow, mayTurn, noSystemDark } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
@@ -186,6 +186,14 @@ test('Android 9 has no cutout, with which its SystemUI dies on a turn; the later
 	for (const level of ANDROID_LEVELS.slice(1))
 		for (const family of ['phone', 'tablet'])
 			assert.ok(androidScreens.some(({ t, s }) => t.api === level && t.family === family && s.cutout !== 'none'), `Android level ${level}, ${family}`);
+});
+
+test('Chrome on Android 9 has light screens only: it leaves the system dark mode out of the page', () => {
+	const nine = androidScreens.filter(({ t }) => noSystemDark(t));
+	assert.ok(nine.length);
+	for (const { t, s } of nine) assert.equal(s.dark, false, t.id);
+	// Its other browsers keep dark screens.
+	assert.ok(androidScreens.some(({ t, s }) => t.api === '28' && t.browser !== 'chrome' && s.dark));
 });
 
 test('the in-app views run on Android: Custom Tabs and a pinned WebView', () => {

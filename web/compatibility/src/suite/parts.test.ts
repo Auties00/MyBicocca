@@ -9,7 +9,7 @@ import { whole, wholes } from '../config/parts.ts';
 import { emptyLast } from './areas/states.ts';
 
 /** They ask about the job's own machine (`eachPart`), as the start itself does. */
-const EACH = ['the browser starts', 'the policies took effect', 'the browser reads its flags', 'no window besides the page'];
+const EACH = ['the browser starts', 'the policies took effect', 'the browser reads its flags', "the screen's colour scheme reaches the page", 'no window besides the page'];
 
 describe('targets run in parts', () => {
 	/** By id: every job of the matrix, and every target whole. */

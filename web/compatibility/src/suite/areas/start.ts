@@ -6,6 +6,7 @@
 // - Android: Chrome takes its policies from the device owner (TestDPC), which chrome://policy lists; `unreadFlags` (devices/android) reads chrome://version for the flags the browser ignored.
 import { Env } from '../../config/env.ts';
 import { area, context, scenario, skip, start } from '../context.ts';
+import { schemeMismatch, schemeSkip } from '../scheme.ts';
 
 start();
 
@@ -60,5 +61,19 @@ area(() => {
 		const unread = await unreadFlags(d, target);
 		if (unread.length) throw Error(`chrome://version shows the browser did not read ${unread.join(' ')}: is it the debug app?`);
 		t.diagnostic('Flags read');
+	}, { eachPart: true });
+
+	// The colour scheme the screen sets is the one the page sees: a browser that leaves the system's dark
+	// mode out (Chrome on Android 9, 27 December 2026) tests a dark screen light, and every result of it
+	// would be counted as dark.
+	scenario("the screen's colour scheme reaches the page", async (t, c) => {
+		const d = c.device;
+		const why = schemeSkip(c.target, c.screen);
+		if (why) skip(why);
+		await d.open(c.site.url('demo', '__ci/blank'));
+		const { dark } = await d.call('appearance', [], { again: true });
+		const wrong = schemeMismatch(c.screen!.dark, dark);
+		if (wrong) throw Error(wrong);
+		t.diagnostic(`The page sees the screen's colour scheme: ${dark ? 'dark' : 'light'}`);
 	}, { eachPart: true });
 });

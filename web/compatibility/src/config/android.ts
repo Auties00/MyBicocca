@@ -119,6 +119,16 @@ export const androidText = (t: { api: string; image: string }, drawn: number) =>
  * stay upright, as in the Android app (PR #185): the web app asks to turn them back.
  */
 export const mayTurn = (family: string, posture?: string) => family === 'tablet' || (family === 'foldable' && posture !== 'closed');
+/**
+ * Whether the browser leaves the system's dark mode out of the page: Chrome on Android 9 (138, the API 28
+ * image). Its dark screens ran light wherever a page was saved (CI runs 51976516744 and 52122564327, probe
+ * run 52138395834): the light theme colour on every one (android-28-phone-chrome-3, android-28-tablet-
+ * chrome-1), while every other dark Android screen was dark; likely, Chrome follows the system there only
+ * from Android 10. Its screens are light (the image's own Chrome 69's too, which no page call reaches), so
+ * that no dark one is counted as tested; the start's colour check (areas/start.ts) holds it.
+ */
+export const noSystemDark = (t: { api: string; browser: string }) => t.api === '28' && t.browser === 'chrome';
+
 /** A smallest width under 320 dp, from a larger display size. */
 const SMALL_DISPLAY = 300;
 
@@ -140,7 +150,7 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'scr
 			// Gesture navigation came with Android 10 (API 29).
 			navigation: Number(t.api) < 29 || at(0, i, 2) ? 'threebutton' : 'gestural',
 			text: androidText(t, ANDROID_TEXT[at(12, i, ANDROID_TEXT.length)]),
-			dark: at(3, i, 2) === 1,
+			dark: at(3, i, 2) === 1 && !noSystemDark(t),
 			turned: at(2, i, 2) === 1
 		};
 		if (t.family === 'foldable') screen.posture = POSTURES[i];
