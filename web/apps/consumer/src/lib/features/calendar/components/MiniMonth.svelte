@@ -173,7 +173,7 @@
 
 	.weekday {
 		padding-block: 4px;
-		color: var(--text-subtle);
+		color: var(--text-muted);
 		font: var(--type-overline);
 		font-size: 0.6875rem;
 		text-align: center;
@@ -209,7 +209,7 @@
 	}
 
 	.outside {
-		color: var(--text-subtle);
+		color: var(--text-muted);
 	}
 
 	.today {
