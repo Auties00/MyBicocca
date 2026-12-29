@@ -6,7 +6,7 @@ import { DURATIONS_FILE } from './files.ts';
 import { GROUPS, type Group, groupOf, MAC_GROUPS } from './groups.ts';
 import { IOS_UNSUPPORTED } from './ios.ts';
 import { targets } from './matrix.ts';
-import { SLOTS } from './runners.ts';
+import { provider } from './runners.ts';
 import { Durations, type Target } from './schema.ts';
 
 /** Every this many jobs of a group, the shortest left goes next. */
@@ -112,10 +112,10 @@ export function share(groups: readonly { minutes: number; jobs: number }[], slot
 }
 
 /**
- * One matrix per group with targets in the list, each with its slots: the macOS groups share macOS's 5, the
- * others the rest. A group the list has nothing of (the small set's) gets none: GitHub refuses an empty matrix.
+ * One matrix per group with targets in the list, each with its slots: the macOS groups share the Macs, the
+ * others the rest (provider.slots, runners.ts). A group the list has nothing of (the small set's) gets none: GitHub refuses an empty matrix.
  */
-export function plan(list: readonly Target[] = targets, durations = readDurations()): Plan[] {
+export function plan(list: readonly Target[] = targets, durations = readDurations(), slots = provider.slots): Plan[] {
 	const plans = GROUPS.map((group) => ({
 		group,
 		targets: ordered(
@@ -126,16 +126,16 @@ export function plan(list: readonly Target[] = targets, durations = readDuration
 	})).filter((p) => p.targets.length > 0);
 	const mac = plans.filter((p) => MAC_GROUPS.includes(p.group));
 	const rest = plans.filter((p) => !MAC_GROUPS.includes(p.group));
-	for (const [own, slots] of [
-		[mac, SLOTS.macos],
-		[rest, SLOTS.total - SLOTS.reserved - SLOTS.macos]
+	for (const [own, free] of [
+		[mac, slots.macos],
+		[rest, slots.total - slots.reserved - slots.macos]
 	] as const) {
 		const given = share(
 			own.map((p) => ({
 				minutes: p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0),
 				jobs: p.targets.length
 			})),
-			slots
+			free
 		);
 		for (const [i, p] of own.entries()) p.maxParallel = given[i];
 	}

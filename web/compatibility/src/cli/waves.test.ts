@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { jobsByTarget, neverRan } from '../config/groups.ts';
+import { jobsByTarget } from '../config/groups.ts';
+import { provider } from '../config/runners.ts';
 import { judge } from '../publish/gate.ts';
 import { nextWave, withLost } from './waves.ts';
 import { targets } from '../config/matrix.ts';
@@ -15,9 +16,9 @@ const ran = (name: string, conclusion = 'failure') => ({ name, status: 'complete
 const unacquired = (name: string) => ({ name, status: 'completed', conclusion: 'cancelled', runner_name: '' });
 
 test('a job no runner took never ran; one cancelled on a runner did', () => {
-	assert.equal(neverRan(unacquired('iOS / ios-a')), true);
-	assert.equal(neverRan({ ...ran('iOS / ios-a'), conclusion: 'cancelled' }), false);
-	assert.equal(neverRan(ran('iOS / ios-a')), false);
+	assert.equal(provider.neverRan(unacquired('iOS / ios-a')), true);
+	assert.equal(provider.neverRan({ ...ran('iOS / ios-a'), conclusion: 'cancelled' }), false);
+	assert.equal(provider.neverRan(ran('iOS / ios-a')), false);
 });
 
 test('the next wave holds only the targets no runner took, with no more slots than targets', () => {

@@ -1,16 +1,17 @@
 // What a job is, for the comment and the HTML report: the platform it is listed under, its labels,
 // whether it holds the gate, and the problems its failures add up to.
 import { whole } from '../config/parts.ts';
+import { provider } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
 import type { DeviceExtra } from '../report/contract.ts';
 import type { Kind } from '../report/kind.ts';
-import { browserLabel, readable, runnerSystem, targetSystem } from '../report/names.ts';
+import { browserLabel, readable, targetSystem } from '../report/names.ts';
 import { holds } from './gate.ts';
 import { type Configuration, type JobResult, type Scenario, isFailure } from './load.ts';
 
 const PLATFORMS: [string, (t: Target) => boolean][] = [
-	['Windows', (t) => t.kind === 'desktop' && t.runner.startsWith('windows')],
-	['macOS', (t) => t.kind === 'desktop' && t.runner.startsWith('macos')],
+	['Windows', (t) => t.kind === 'desktop' && provider.system(t.runner) === 'windows'],
+	['macOS', (t) => t.kind === 'desktop' && provider.system(t.runner) === 'macos'],
 	['Linux', (t) => t.kind === 'desktop'],
 	['Older browsers', (t) => t.kind === 'old'],
 	['Other browsers', (t) => t.kind === 'other'],
@@ -69,8 +70,8 @@ function targetLabel(t: Target) {
 	// One job per configuration of an emulator (`<emulator>-<n>`, config/android.ts): the number tells them apart.
 	if (t.kind === 'android') return `${targetSystem(t)} ${t.family} (${t.device})${/-\d$/.test(whole(t)) ? `, configuration ${whole(t).slice(-1)}` : ''}`;
 	if (t.kind === 'ios') return `${t.device}, iOS ${t.version}`;
-	if (t.kind === 'sweep') return `${runnerSystem(t.runner)}, pages ${t.shard + 1} of ${t.count}`;
-	return runnerSystem(t.runner);
+	if (t.kind === 'sweep') return `${provider.systemName(t.runner)}, pages ${t.shard + 1} of ${t.count}`;
+	return provider.systemName(t.runner);
 }
 
 export function jobBrowser(job: JobResult) {

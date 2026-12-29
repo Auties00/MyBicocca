@@ -68,9 +68,9 @@ permissions:
 
 # A run takes hours: one that started finishes, and the newest commit gets the next run. A closed pull
 # request's run stops, so its previews are deleted at once and stay deleted. The full set waits in the queue
-# of its own workflow, and here for nothing: the next commit doesn't wait for its end. It takes up to 18 of
-# the 20 machines GitHub gives at once, so a small set started meanwhile takes longer. A release of a full
-# set waits for no run of main's.
+# of its own workflow, and here for nothing: the next commit doesn't wait for its end. It takes all but two of
+# the machines the plan gives at once (SLOTS in web/compatibility/src/config/githubRunners.ts), so a small set
+# started meanwhile takes longer. A release of a full set waits for no run of main's.
 concurrency:
   group: web-app-${{ inputs.release && format('release-{0}', github.ref) || inputs.selection == 'all' && format('full-{0}', github.run_id) || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event.action == 'closed' }}
@@ -93,6 +93,7 @@ jobs:
       xcuitest: ${{ steps.versions.outputs.xcuitest }}
       firefox-tag: ${{ steps.versions.outputs.firefox-tag }}
       firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
+      firefox-runner: ${{ steps.versions.outputs.firefox-runner }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -287,7 +288,7 @@ jobs:
     name: Build Firefox for iOS
     needs: changes
     if: needs.changes.outputs.compat == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ needs.changes.outputs.firefox-runner }}
     timeout-minutes: 180
     outputs:
       # Whether a Mac took the job: `firefox-ios-again` runs when none did.
@@ -331,7 +332,7 @@ jobs:
     name: Build Firefox for iOS (again)
     needs: [changes, firefox-ios]
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.taken != 'true' }}
-    runs-on: xcode-27
+    runs-on: ${{ needs.changes.outputs.firefox-runner }}
     timeout-minutes: 180
     defaults:
       run:
@@ -883,11 +884,12 @@ jobs:
   # push to main runs the small set again, and full-set looks for a run of the full set that passed for
   # this commit or its tree: none, and the run ends with a notice, not released (not red). 3) Before a
   # release someone starts "Full compatibility test" (web-compatibility-full.yml) by hand on main with
-  # "release" ticked, about two days: its own gate passing releases that commit. 4) Failures that are known and not the app's do not hold a release
-  # forever: once the full set has finished, an administrator of the repository starts a short run by hand on main naming it
-  # (release, its run id) and the failures accepted (accepted). Its job accepted checks that the run is a
-  # full set for this commit or its tree, that its build, report and gate ran, that the gate failed for its
-  # targets only, and that every failing target is named; the release then deploys that run's build.
+  # "release" ticked, two to three days: its own gate passing releases that commit. 4) Failures that are known
+  # and not the app's do not hold a release forever: once the full set has finished, an administrator of the
+  # repository starts a short run by hand on main naming it (release, its run id) and the failures accepted
+  # (accepted). Its job accepted checks that the run is a full set for this commit or its tree, that its build,
+  # report and gate ran, that the gate failed for its targets only, and that every failing target is named; the
+  # release then deploys that run's build.
   full-set:
     name: Full set passed for this commit
     needs: verified
@@ -981,8 +983,8 @@ jobs:
     name: Deploy & verify web.mybicocca.it
     needs: [verified, full-set, accepted]
     # Only main. A push, after its own small set's gate, when the full set passed for its commit or tree
-    # (full-set). The full set started by hand to release (release-when-passed), after its own gate. A release of a full set started by hand
-    # (release), after accepted. No other run releases.
+    # (full-set). The full set started by hand to release (release-when-passed), after its own gate. A release of
+    # a full set named by hand (release), after accepted. No other run releases.
     # Without a status function here GitHub would skip it: a job skipped anywhere before the gate (the
     # second build of Firefox for iOS, the later rounds of Macs) counts, though the gate itself passed.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.selection == 'all' && inputs.release-when-passed && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}

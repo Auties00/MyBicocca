@@ -9,7 +9,7 @@ import { targets } from './matrix.ts';
 import { whole } from './parts.ts';
 import { minutesOf, plan } from './plan.ts';
 import type { Target } from './schema.ts';
-import { RUNNERS, SLOTS } from './runners.ts';
+import { provider } from './runners.ts';
 import {
 	BY_HAND,
 	FAULT_SCENARIOS,
@@ -337,7 +337,7 @@ test('the base: Chrome, Firefox, Edge on Windows and Safari current, the oldest 
 	const base = small.targets.filter((t) => whole(t) in SMALL);
 	const desktop = base.filter((t) => t.kind === 'desktop');
 	assert.deepEqual([...new Set(desktop.map((t) => t.browser))].sort(), ['chrome', 'firefox', 'msedge', 'safari']);
-	assert.ok(desktop.some((t) => RUNNERS[t.runner] === 'windows'), 'Windows, which many students use');
+	assert.ok(desktop.some((t) => provider.system(t.runner) === 'windows'), 'Windows, which many students use');
 	assert.ok(desktop.every((t) => !t.only && !t.reportOnly && !('scale' in t && t.scale && t.scale !== 1)), 'the desktops run all, unscaled');
 	for (const browser of ['chrome', 'firefox']) {
 		const oldest = Math.min(...targets.flatMap((t) => (t.kind === 'old' && t.browser === browser ? [t.old] : [])));
@@ -373,9 +373,9 @@ test('the small set has light and dark and large text between its devices', () =
 
 test('the small set takes the slots of one round at most, the Macs’ 5 among them', () => {
 	const plans = plan(small.targets, undefined);
-	const macs = small.targets.filter((t) => RUNNERS[t.runner] === 'macos' || t.kind === 'ios').length;
-	assert.ok(macs <= SLOTS.macos, `${macs} Macs`);
-	assert.ok(small.targets.length <= SLOTS.total - SLOTS.reserved, `${small.targets.length} jobs`);
+	const macs = small.targets.filter((t) => provider.system(t.runner) === 'macos' || t.kind === 'ios').length;
+	assert.ok(macs <= provider.slots.macos, `${macs} Macs`);
+	assert.ok(small.targets.length <= provider.slots.total - provider.slots.reserved, `${small.targets.length} jobs`);
 	for (const p of plans) assert.equal(p.maxParallel, p.targets.length, p.group);
 	// The matrix has no group of nothing: GitHub refuses an empty matrix.
 	assert.ok(plans.every((p) => p.targets.length > 0));

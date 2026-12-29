@@ -27,7 +27,7 @@ desktop browsers draw the map.
 
 ## The small set and the full set
 
-The whole matrix, the full set, takes two to three days on GitHub's free plan. A pull request and a
+The whole matrix, the full set, takes two to three days with 20 jobs at once, 5 of them on Macs. A pull request and a
 push to main therefore run the small set, about two hours (`src/config/selection.ts`), chosen by what
 finds the app's faults:
 
@@ -57,8 +57,8 @@ bot started. It runs web-app.yml's own jobs, waits in a queue of its own and has
 compatibility gate (full set)". It writes no bot's comment and takes no pull request's pictures: that is the
 small set's. Its results are in its run's summary.
 
-The full set takes up to 18 of the 20 machines GitHub gives at once, for about two days: a small set
-started meanwhile takes longer.
+The full set takes all but two of the machines the plan gives at once (`SLOTS`, `src/config/githubRunners.ts`): a
+small set started meanwhile takes longer.
 
 ## Releasing
 

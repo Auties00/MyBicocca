@@ -56,9 +56,12 @@ jobs:
       # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
       # (src/cli/mirror.ts) and asked there first, hash checked.
       MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
-      # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
-      npm_config_arch: ${{ matrix.runner == 'windows-11-arm' && 'x64' || '' }}
     steps:
+      - name: Take the x64 packages on Windows for ARM
+        # The films' encoder has no ARM build for Windows, which runs the x64 one as well.
+        if: runner.os == 'Windows' && runner.arch == 'ARM64'
+        working-directory: .
+        run: echo npm_config_arch=x64 >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -74,7 +77,7 @@ jobs:
         with:
           pinned-files: |
             web/compatibility/src/devices/desktop/releases.lock.json
-            ${{ startsWith(matrix.runner, 'ubuntu-') && 'web/compatibility/src/devices/android/pins.ts' || startsWith(matrix.runner, 'windows-') && 'web/compatibility/src/devices/desktop/pins.ts' || '' }}
+            ${{ runner.os == 'Linux' && 'web/compatibility/src/devices/android/pins.ts' || runner.os == 'Windows' && 'web/compatibility/src/devices/desktop/pins.ts' || '' }}
           kind: ${{ matrix.kind }}
           browser: ${{ matrix.browser }}
           version: ${{ matrix.old || matrix.browserVersion || 'current' }}

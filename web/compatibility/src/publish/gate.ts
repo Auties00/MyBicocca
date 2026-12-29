@@ -33,7 +33,8 @@
 // jobs, `actions: read`, unless a jobs file is given; the bot's comment, `pull-requests: read`).
 import { existsSync, writeFileSync } from 'node:fs';
 import * as core from '@actions/core';
-import { GROUPS, groupOf, jobsByTarget, neverRan } from '../config/groups.ts';
+import { GROUPS, groupOf, jobsByTarget } from '../config/groups.ts';
+import { provider } from '../config/runners.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
 import { wholes } from '../config/parts.ts';
 import { expired } from '../config/quarantine.ts';
@@ -76,7 +77,7 @@ export function judge(targets: readonly Target[], jobs: Job[], today = day(new D
 	const verdicts = targets.map((t) => {
 		const job = byId.get(t.id);
 		// Not run in any wave: no result, and so no pass.
-		if (job && neverRan(job)) return verdict(t, 'not run (no runner took it)', today);
+		if (job && provider.neverRan(job)) return verdict(t, 'not run (no runner took it)', today);
 		return verdict(t, job ? (job.conclusion ?? job.status ?? 'unfinished') : 'missing', today);
 	});
 	// A group that never ran at all (the job calling it failed, or was not in the workflow).

@@ -11,6 +11,7 @@
 import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Env } from '../../config/env.ts';
+import { provider } from '../../config/runners.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
 import { serveWith } from '../../site/server.ts';
 import { makeBuilds } from '../../site/sampleBuilds.ts';
@@ -135,7 +136,7 @@ async function main() {
 	const screen: Screen = { text: 1, dark: false, turned: false, navigation: 'threebutton' };
 	const target = CheckedTarget.parse({
 		kind: 'android',
-		runner: 'ubuntu-24.04',
+		runner: provider.runsOn({ system: 'linux', version: '24.04', kvm: true }),
 		id: `prototype-${browser}${version ? '-' + version : ''}`,
 		browser,
 		api,

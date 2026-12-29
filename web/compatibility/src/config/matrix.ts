@@ -9,57 +9,58 @@ import { groupOf } from './groups.ts';
 import { IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED, below, iosTargets } from './ios.ts';
 import { quarantine, quarantined } from './quarantine.ts';
 import { inParts } from './parts.ts';
-import { MAX_JOBS, type Runner } from './runners.ts';
-import { CheckedTarget, type Target } from './schema.ts';
+import { type Needs, provider } from './runners.ts';
+import { CheckedTarget, type Listed, type Target } from './schema.ts';
 import { lowest, old } from './support.ts';
 
-type Input = z.input<typeof Target>;
-const raw: Input[] = [];
+const raw: Listed[] = [];
 
+/** The desktops, by the name their targets begin with. */
 // Windows 11 is the consumer system; the other two are the servers built from Windows 10 and 11.
-const DESKTOP: readonly Runner[] = [
-	'windows-2022',
-	'windows-2025',
-	'windows-11-arm',
-	'ubuntu-22.04',
-	'ubuntu-24.04',
-	'ubuntu-26.04',
-	'macos-15',
-	'macos-26'
-];
+const DESKTOP = {
+	'windows-2022': { system: 'windows', version: '2022' },
+	'windows-2025': { system: 'windows', version: '2025' },
+	'windows-11-arm': { system: 'windows', version: '11', arch: 'arm64' },
+	'ubuntu-22.04': { system: 'linux', version: '22.04' },
+	'ubuntu-24.04': { system: 'linux', version: '24.04' },
+	'ubuntu-26.04': { system: 'linux', version: '26.04' },
+	'macos-15': { system: 'macos', version: '15' },
+	'macos-26': { system: 'macos', version: '26' }
+} as const satisfies Record<string, Needs>;
+type Desktop = keyof typeof DESKTOP;
 /** What the report says of Safari on the newer macOS, which no target here can stand for (below). */
 export const SAFARI_ELSEWHERE =
 	"Safari on macOS 26 is not in this run: on GitHub's macOS 26 it draws no text. It was checked there once, on another Mac, on 27 December 2026 (Safari 27.3.1, macOS 26.7.5), without the width sweep: no fault of the app was found.";
 // One of each engine also pictures every page, to show a person what a change looks like.
 const PICTURES = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
 /** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */
-const desktopParts = (runner: Runner, browser: string) => (runner === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
-for (const runner of DESKTOP) {
+const desktopParts = (desktop: Desktop, browser: string) => (desktop === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
+for (const desktop of Object.keys(DESKTOP) as Desktop[]) {
 	const browsers = ['chrome', 'firefox', 'msedge'] as const;
 	// Both macOS images ship the same Safari: it runs once, on the older system. On the newer one Safari 27.2
 	// draws no text, not even a plain page's (CI run 52087947606); on this one it draws all (52091212054).
-	for (const browser of runner === 'macos-15' ? [...browsers, 'safari' as const] : browsers) {
-		const id = `${runner}-${browser}`;
-		raw.push(...inParts({ kind: 'desktop' as const, runner, browser, id, pictures: PICTURES.includes(id) }, desktopParts(runner, browser)));
+	for (const browser of desktop === 'macos-15' ? [...browsers, 'safari' as const] : browsers) {
+		const id = `${desktop}-${browser}`;
+		raw.push(...inParts({ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, id, pictures: PICTURES.includes(id) }, desktopParts(desktop, browser)));
 	}
 }
 // The system's display scaling, as laptops ship it: 125% on the server, 150% on the consumer system.
-for (const [scale, runner] of [
+for (const [scale, desktop] of [
 	[1.25, 'windows-2025'],
 	[1.5, 'windows-11-arm']
 ] as const)
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
 		raw.push(
 			...inParts(
-				{ kind: 'desktop' as const, runner, browser, scale, id: `${runner}-${browser}-${Math.round(scale * 100)}`, pictures: false },
-				desktopParts(runner, browser)
+				{ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, scale, id: `${desktop}-${browser}-${Math.round(scale * 100)}`, pictures: false },
+				desktopParts(desktop, browser)
 			)
 		);
 // What comes next: run in full and reported, never failing the gate.
 for (const browser of ['chrome', 'firefox', 'msedge'] as const)
 	raw.push({
 		kind: 'desktop',
-		runner: 'ubuntu-24.04',
+		needs: DESKTOP['ubuntu-24.04'],
 		browser,
 		channel: 'beta',
 		reportOnly: true,
@@ -71,7 +72,7 @@ for (const browser of ['chrome', 'firefox', 'msedge'] as const)
 for (const { browser, version, why } of old)
 	raw.push({
 		kind: 'old',
-		runner: browser === 'firefox' && version < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04',
+		needs: DESKTOP[browser === 'firefox' && version < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04'],
 		browser,
 		old: version,
 		why,
@@ -79,10 +80,10 @@ for (const { browser, version, why } of old)
 	});
 // Browsers built on Chromium that people choose instead of Chrome and Edge, as their makers ship them.
 for (const browser of ['brave', 'vivaldi', 'opera'] as const)
-	raw.push({ kind: 'other', runner: 'ubuntu-24.04', browser, id: browser });
+	raw.push({ kind: 'other', needs: DESKTOP['ubuntu-24.04'], browser, id: browser });
 // Every page at each width from 320 to 3840 pixels, in four parts per engine.
 export const SWEEP_SHARDS = 4;
-for (const [browser, runner] of [
+for (const [browser, desktop] of [
 	['chrome', 'ubuntu-24.04'],
 	['firefox', 'ubuntu-24.04'],
 	['safari', 'macos-15']
@@ -90,7 +91,7 @@ for (const [browser, runner] of [
 	for (let shard = 0; shard < SWEEP_SHARDS; shard++)
 		raw.push({
 			kind: 'sweep',
-			runner,
+			needs: DESKTOP[desktop],
 			browser,
 			shard,
 			count: SWEEP_SHARDS,
@@ -98,8 +99,8 @@ for (const [browser, runner] of [
 		});
 
 function build(): Target[] {
-	const out = [...raw, ...iosTargets, ...androidTargets].map((t) => {
-		const parsed = CheckedTarget.safeParse(t);
+	const out = [...raw, ...iosTargets, ...androidTargets].map(({ needs, ...t }) => {
+		const parsed = CheckedTarget.safeParse({ ...t, runner: provider.runsOn(needs) });
 		if (!parsed.success) throw Error(`Target ${t.id}: ${z.prettifyError(parsed.error)}`);
 		return parsed.data;
 	});
@@ -114,12 +115,12 @@ function build(): Target[] {
 		if (ids.has(t.id)) throw Error(`Two targets are named ${t.id}`);
 		ids.add(t.id);
 	}
-	// One matrix per group (groups.ts): GitHub's limit is each matrix's.
+	// One matrix per group (groups.ts): the limit is each matrix's.
 	const perGroup = new Map<string, number>();
 	for (const t of out) perGroup.set(groupOf(t), (perGroup.get(groupOf(t)) ?? 0) + 1);
 	for (const [group, count] of perGroup)
-		if (count >= MAX_JOBS)
-			throw Error(`${count} ${group} jobs: GitHub allows fewer than ${MAX_JOBS} in one matrix`);
+		if (count >= provider.maxJobs)
+			throw Error(`${count} ${group} jobs: a matrix must have fewer than ${provider.maxJobs}`);
 	return quarantined(out, quarantine);
 }
 

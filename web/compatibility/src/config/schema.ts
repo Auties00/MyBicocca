@@ -2,7 +2,7 @@
 // app's pages, and the jobs of the matrix. Parsed with zod where they are read from outside (the
 // matrix from GITHUB_OUTPUT, a target from the command line), and used as plain types elsewhere.
 import { z } from 'zod';
-import { RUNNERS, type Runner } from './runners.ts';
+import { type Needs, provider } from './runners.ts';
 
 /**
  * One thing a student does or expects. Steps find controls as a person does, by what they say, so
@@ -174,8 +174,8 @@ export const Screen = z.object({
 export type Screen = z.infer<typeof Screen>;
 
 const common = {
-	/** The GitHub-hosted runner the job runs on. */
-	runner: z.enum(Object.keys(RUNNERS) as [Runner, ...Runner[]]),
+	/** The label of the machine the job runs on, which the provider gives for what the target needs (runners.ts). */
+	runner: z.string().refine((label) => provider.labels.includes(label), 'no machine the provider has'),
 	/** The job's name after its group's (groups.ts), and the name of its report folder. */
 	id: z.string().regex(/^[a-z0-9.-]+$/),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */
@@ -379,6 +379,10 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 	}
 });
 export type Target = z.infer<typeof Target>;
+
+type Unlabelled<T> = T extends unknown ? Omit<T, 'runner'> & { needs: Needs } : never;
+/** A target as the lists write it (matrix.ts, ios.ts, android.ts): what it needs of a machine, not a label. */
+export type Listed = Unlabelled<z.input<typeof Target>>;
 
 /**
  * Whether the target is Chrome 138 on Android 9, the last Chrome there, whose address bar stays at
