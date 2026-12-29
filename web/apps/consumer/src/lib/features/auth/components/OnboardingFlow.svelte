@@ -1,7 +1,6 @@
 <script lang="ts">
 	import '#lib/features/calendar/swatch.css';
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
-	import { MediaQuery } from 'svelte/reactivity';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCaretDown from '~icons/ph/caret-down';
@@ -39,11 +38,13 @@
 	import QrScanner from '#lib/qr/QrScanner.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Dialog from '#lib/ui/Dialog.svelte';
+	import { waitForTaken } from '../moodleHandoffStore.ts';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { reducedMotion } from '#lib/ui/media.ts';
+	import { reducedMotion, UprightQuery } from '#lib/ui/media.ts';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
@@ -62,11 +63,22 @@
 		type OnboardingMode,
 		type OnboardingStep
 	} from '../onboarding.svelte.ts';
-	import { syncStepUrl } from '../stepUrl.svelte.ts';
+	import { onReturnToTab } from '../moodleSignInChannel.ts';
+	import {
+		MOODLE_ERROR_QUERY,
+		MOODLE_RESUME_QUERY,
+		elearningErrorCode
+	} from '../moodleSignInProtocol.ts';
+	import { onForwardToSignIn, takeReturn } from '../signInDocument.ts';
+	import { startAtTop, stepScreen } from '../startAtTop.svelte.ts';
+	import { stepHref } from '../stepHref.ts';
+	import { waitAtMost } from '../waitAtMost.svelte.ts';
+	import { markedState, syncStepUrl } from '../stepUrl.svelte.ts';
 	import CareerList from './CareerList.svelte';
 	import OnboardingChrome from './OnboardingChrome.svelte';
 	import OnboardingModals from './OnboardingModals.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
+	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		mode: OnboardingMode;
@@ -81,21 +93,61 @@
 	 * Each year of the courses and of the e-learning courses is a page of its step with its own
 	 * address, so the browser's back and forward move between them.
 	 */
-	const stepNav = syncStepUrl(flow, {
-		shown: () => {
-			const year =
-				flow.step === 'courses'
-					? flow.shownCourseYear()
-					: flow.step === 'elearning_courses'
-						? flow.shownElearningYear()
-						: undefined;
-			return year === undefined ? undefined : String(year);
+	const returned = takeReturn();
+	const stepNav = syncStepUrl(
+		flow,
+		{
+			shown: () => {
+				const year =
+					flow.step === 'courses'
+						? flow.shownCourseYear()
+						: flow.step === 'elearning_courses'
+							? flow.shownElearningYear()
+							: undefined;
+				return year === undefined ? undefined : String(year);
+			},
+			choose: (year) => {
+				if (flow.step === 'courses') flow.showCourseYear(Number(year));
+				else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
+			}
 		},
-		choose: (year) => {
-			if (flow.step === 'courses') flow.showCourseYear(Number(year));
-			else if (flow.step === 'elearning_courses') flow.showElearningYear(Number(year));
-		}
-	});
+		returned !== undefined
+	);
+
+	/*
+	 * Back from an E-Learning sign-in in this tab, or one that found no tab to hand its tokens to: the
+	 * onboarding goes on from where it was, with its history. The state it comes back for is on its
+	 * entry, or in the address, which drops what the sign-in brought (see `stepHref`).
+	 *
+	 * The sign-in has a document of its own (see `signInDocument.ts`), its entry one of this page's:
+	 * the browser going forward to it is heard here, and the progress sealed again before it loads.
+	 */
+	/* The progress is taken and not yet put back: leaving now would lose it. */
+	let restoring = false;
+	const address = window.location.href;
+	const arrival = new URL(address).searchParams;
+	const resumeState = arrival.get(MOODLE_RESUME_QUERY) ?? returned ?? markedState();
+	if (resumeState) {
+		stepNav.hold();
+		restoring = true;
+		void flow.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY)).then((outcome) => {
+			restoring = false;
+			if (outcome === 'elsewhere') {
+				finishedElsewhere = true;
+				void waitForOtherTab(resumeState);
+			}
+			stepNav.release(
+				outcome === 'none' || outcome === 'elsewhere' ? undefined : 'elearning',
+				flow.moodle.nextState()
+			);
+		});
+	}
+	onMount(() =>
+		onForwardToSignIn(() =>
+			restoring ? undefined : flow.moodle.leaveAgain(stepHref(address, 'elearning', undefined))
+		)
+	);
+	flow.moodle.leaveForSignIn = (to) => stepNav.leave(to);
 
 	/*
 	 * A friend's calendar comes from the QR code their app shows, as on Android; without a camera,
@@ -201,16 +253,46 @@
 		return () => observer.disconnect();
 	});
 	let handoffActive = $state(false);
+	/* The sign-in this page came back from ended in another tab, with the setup: that tab has the app. */
+	let finishedElsewhere = $state(false);
+	/*
+	 * The app opens here once that tab's setup is stored, or given up: opened before, it would start
+	 * without the account (slow storage, a tab still writing). Not waited for longer than
+	 * TAKEN_WAIT_MS, so that a tab closed before it settled never holds this one in the dialog.
+	 */
+	let elsewhereStored = $state(false);
+	async function waitForOtherTab(state: string) {
+		await waitForTaken(state);
+		elsewhereStored = true;
+	}
 	let expandedOptional = $state<'affluences' | 'mensa' | 'coffeecapp' | null>('mensa');
+
+	/*
+	 * Tokens a sign-in sealed while this tab slept are taken on coming back to it. Back from the
+	 * sign-in this page went to, restored as it left, it loads again and goes on from the address.
+	 */
+	onMount(() => {
+		const stopWatching = onReturnToTab((restored) => {
+			if (restored && flow.moodle.leaving) location.reload();
+			else void flow.claimMoodleTokens();
+		});
+		/* Closed, or another page in its place: the progress sealed for the sign-in goes too. */
+		const leave = () => flow.moodle.leavingPage();
+		window.addEventListener('pagehide', leave);
+		return () => {
+			stopWatching();
+			window.removeEventListener('pagehide', leave);
+		};
+	});
 
 	// Surface an error redirected back from `/login/moodle-remote` when a browser could not close the tab.
 	onMount(() => {
 		const url = new URL(window.location.href);
-		const redirectedError = url.searchParams.get('elearning_error');
-		if (redirectedError) {
-			url.searchParams.delete('elearning_error');
+		const redirectedError = url.searchParams.get(MOODLE_ERROR_QUERY);
+		if (redirectedError && !resumeState) {
+			url.searchParams.delete(MOODLE_ERROR_QUERY);
 			history.replaceState(history.state, '', url.pathname + url.search + url.hash);
-			flow.elearningError = redirectedError;
+			flow.elearningError = elearningErrorCode(redirectedError);
 			flow.moodleModalOpen = true;
 		}
 	});
@@ -232,8 +314,10 @@
 		}
 	});
 
-	const splitMedia = new MediaQuery(
-		'(width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px))',
+	/* As `min-` and `max-`: Chrome before 104 matches no range, and the build rewrites only CSS's. No
+	   parentheses around the second query: Chrome 91 reads `((a) and (b))` as `not all`. */
+	const splitMedia = new UprightQuery(
+		'(min-width: 1024px), (min-width: 760px) and (orientation: landscape) and (max-height: 759.98px)',
 		false
 	);
 
@@ -245,6 +329,12 @@
 	/* The steps that are a list to go through: it scrolls, and takes the preview's room on phones. */
 	const isListStep = $derived(
 		flow.step === 'career' || flow.step === 'courses' || flow.step === 'elearning_courses'
+	);
+
+	/* The page scrolls, or on some layouts the words' column or its list. */
+	startAtTop(
+		() => stepScreen(flow),
+		() => stepShell?.querySelectorAll('.copy-pane, .copy-stack') ?? []
 	);
 
 	const SCENES: Partial<Record<OnboardingStep, PreviewSceneKind>> = {
@@ -275,6 +365,14 @@
 	const shownElearningYear = $derived(flow.shownElearningYear());
 	const elearningPage = $derived(
 		flow.spaces.plannedYears.find((year) => year.courseYear === shownElearningYear)
+	);
+	/*
+	 * Continue waits here too, or the list coming in would put a button that enrols in a course under
+	 * the finger. Moodle can be slow and is not needed to go on: 5 seconds at most. A press under way
+	 * as the list comes in, on time or late, reaches none of its buttons.
+	 */
+	const elearningWait = waitAtMost(
+		() => flow.step === 'elearning_courses' && flow.spaces.yearLoading(shownElearningYear)
 	);
 
 	/* Each career's tab: its short name, then whether it is open. */
@@ -362,7 +460,7 @@
 	}
 </script>
 
-<svelte:window bind:online />
+<svelte:window bind:online onpopstate={stepNav.traversed} />
 
 {#snippet topBar(embedded: boolean)}
 	<OnboardingChrome
@@ -538,7 +636,7 @@
 			? `${academicYearLabel(elearningPage.academicYear)} · ${m.courses_elearning_body()}`
 			: m.courses_elearning_body()}
 	</p>
-	<div class="step-list">
+	<div class={['step-list', { 'is-fresh': elearningWait.fresh }]}>
 		<ElearningCourses
 			controller={flow.spaces}
 			year={shownElearningYear}
@@ -575,6 +673,7 @@
 			dock={{
 				primaryLabel: m.onboarding_continue(),
 				primaryTrailingIcon: IconArrowRight,
+				primaryLoading: elearningWait.waiting,
 				primaryDisabled: flow.spaces.busy,
 				onprimary: () =>
 					continueYears(flow.elearningYears, shownElearningYear, (year) =>
@@ -875,7 +974,7 @@
 						{/if}
 					</div>
 					<!-- A long list outgrows the screen: Continue stays in reach at its foot. -->
-					<div class="card-dock">{@render listDock()}</div>
+					<div class="card-dock" {@attach pinIfRoom()}>{@render listDock()}</div>
 				{/if}
 			</section>
 		{:else}
@@ -1263,6 +1362,26 @@
 	onclose={() => flow.closeSharedCalendar()}
 />
 
+<Dialog
+	open={finishedElsewhere}
+	title={m.onboarding_finished_elsewhere()}
+	role="alertdialog"
+	dismissible={false}
+	size="sm"
+>
+	{#snippet footer()}
+		<Button
+			variant="solid"
+			href={resolve('/(app)')}
+			data-sveltekit-reload
+			loading={!elsewhereStored}
+			disabled={!elsewhereStored}
+		>
+			{m.auth_back_to_app()}
+		</Button>
+	{/snippet}
+</Dialog>
+
 {#if handoffActive}
 	<div class="handoff-overlay" aria-hidden="true">
 		<div class="handoff-mark">
@@ -1277,11 +1396,11 @@
 		isolation: isolate;
 		display: flex;
 		flex-direction: column;
-		block-size: var(--vv-height, 100dvh);
-		min-block-size: var(--vv-height, 100dvh);
+		block-size: var(--vv-page-height, 100dvh);
+		min-block-size: var(--vv-page-height, 100dvh);
 		background: var(--doodle-surface);
 		color: var(--text);
-		padding-block-start: var(--safe-top);
+		padding: var(--safe-top) var(--safe-right) 0 var(--safe-left);
 		overflow: hidden;
 	}
 
@@ -1462,6 +1581,10 @@
 		margin-block-start: 8px;
 		padding: 0;
 		border: 0;
+	}
+
+	.step-list.is-fresh {
+		pointer-events: none;
 	}
 
 	.step-hint {
@@ -1694,6 +1817,12 @@
 		margin-block: -8px;
 		padding-block: 8px calc(8px + var(--safe-bottom));
 		background: var(--bar);
+	}
+
+	/* Too little of the list would be left in sight (pinIfRoom): it stands after it. */
+	.card-dock:global([data-unpinned]) {
+		position: relative;
+		inset: auto;
 	}
 
 	.card-dock::before {
@@ -2013,5 +2142,56 @@
 		margin: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
+	}
+
+	/* The step scrolls with the page instead of being cut at the screen's end, and the names stay whole. */
+	:global(html[data-large-text]) .onboarding:not(.is-split) {
+		block-size: auto;
+		overflow: visible;
+	}
+
+	:global(html[data-large-text]) .palette-chip {
+		flex-direction: column;
+		padding-inline: 4px;
+	}
+
+	:global(html[data-large-text]) .palette-name {
+		font-size: min(0.875rem, 4.4vw);
+	}
+
+	/*
+	 * The words and the actions come before the picture of the app: it takes the height they leave,
+	 * and shows only where that is enough for it.
+	 */
+	:global(html[data-large-text]) .onboarding:not(.is-split) .preview-pane {
+		container: preview / size;
+		min-block-size: 0;
+	}
+
+	@container preview (height < 170px) {
+		:global(html[data-large-text]) .onboarding:not(.is-split) .showcase-canvas {
+			display: none;
+		}
+	}
+
+	@supports not (container-type: size) {
+		@media (height < 900px) {
+			:global(html[data-large-text]) .onboarding:not(.is-split) .preview-pane {
+				display: none;
+			}
+		}
+	}
+
+	/* The step's actions stay on the screen while its words scroll under them. */
+	@media (height >= 480px) {
+		:global(html[data-large-text]) .onboarding:not(.is-split) .dock-wrap {
+			--dock-end: calc(16px + var(--safe-bottom) + var(--chrome-bottom));
+			position: sticky;
+			inset-block-end: 0;
+			z-index: var(--z-sticky);
+			margin-block: -8px calc(-1 * var(--dock-end));
+			padding-block: 8px var(--dock-end);
+			background: var(--doodle-surface);
+		}
 	}
 </style>

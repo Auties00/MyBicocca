@@ -12,8 +12,6 @@ export interface EnrolledCourse {
 	/** Blank idnumbers are null. */
 	idNumber: string | null;
 	code: CourseCode;
-	/** Completion percentage 0–100, when the course tracks it. */
-	progress: number | null;
 	/** Moodle's own flag; the list shows the local choice over it (see `favourites`). */
 	moodleFavourite: boolean;
 	hidden: boolean;
@@ -41,10 +39,6 @@ export function toEnrolledCourses(
 			displayName: course.displayName ? stripMlang(course.displayName, lang) : fullName,
 			idNumber,
 			code: parseCourseCode(idNumber),
-			progress:
-				course.enableCompletion === false || course.progress === null
-					? null
-					: Math.min(100, Math.max(0, course.progress)),
 			moodleFavourite: course.isFavourite === true,
 			hidden: course.hidden === true,
 			order,
@@ -165,7 +159,7 @@ export function resolveFilter(
 
 /** One teaching: its editions, latest first. */
 export interface CourseGroup {
-	/** Stable across refreshes: the shared activity code, else the latest edition's id. */
+	/** Stable across refreshes: the course it is filed under, the shared code, else the latest edition's id. */
 	key: string;
 	editions: EnrolledCourse[];
 }
@@ -178,7 +172,8 @@ export function latestEdition(group: CourseGroup): EnrolledCourse {
  * Groups editions of one teaching: two courses join when they share the parsed code, the exact
  * trimmed full name or the course `joinKey` files them under, transitively (Esse3 reissues codes
  * across years and rewords names; a shared course's empty space of its own joins its host's).
- * Courses `joinKey` files under different courses never join, however alike their names.
+ * Courses `joinKey` files under different courses never join, however alike their names, nor does one
+ * it files under none join one it files, as on Android.
  * Groups keep Moodle's order of first appearance; editions go latest academic year first (none
  * last), then the ones `first` ranks lower, the base course before its streams.
  */
@@ -199,21 +194,17 @@ export function groupEditions(
 		}
 		return root;
 	};
-	/* The course each group is filed under: two courses filed apart never join by name or code. */
+	/* The course each is filed under, or null: the same for all of a group. */
 	const keys = courses.map((course) => joinKey(course));
-	const filed = [...keys];
 	const union = (a: number, b: number) => {
-		const [from, to] = [find(a), find(b)];
-		if (from === to) return;
-		if (filed[from] !== null && filed[to] !== null && filed[from] !== filed[to]) return;
-		parent[from] = to;
-		filed[to] ??= filed[from];
+		if (keys[a] === keys[b]) parent[find(a)] = find(b);
 	};
-	const seeds = new Map<string, number>();
+	const sharing = new Map<string, number[]>();
 	const join = (key: string, index: number) => {
-		const seed = seeds.get(key);
-		if (seed === undefined) seeds.set(key, index);
-		else union(seed, index);
+		const earlier = sharing.get(key) ?? [];
+		/* Each of them: the first may be filed elsewhere, and another not. */
+		for (const other of earlier) union(other, index);
+		sharing.set(key, [...earlier, index]);
 	};
 	courses.forEach((course, index) => {
 		const code = course.code.code;
@@ -223,14 +214,9 @@ export function groupEditions(
 		const key = keys[index];
 		if (key !== null) join(`key:${key}`, index);
 	});
-	const components = new Map<number, EnrolledCourse[]>();
-	courses.forEach((course, index) => {
-		const root = find(index);
-		const members = components.get(root);
-		if (members) members.push(course);
-		else components.set(root, [course]);
-	});
-	return [...components.values()].map((members) => {
+	const components = Map.groupBy(courses.keys(), find);
+	return [...components].map(([root, indexes]) => {
+		const members = indexes.map((index) => courses[index]);
 		const editions = members.toSorted(
 			(a, b) =>
 				(b.code.academicYear ?? NO_YEAR) - (a.code.academicYear ?? NO_YEAR) ||
@@ -239,7 +225,9 @@ export function groupEditions(
 		);
 		const latest = editions[0];
 		return {
-			key: latest.code.code === null ? `id:${latest.id}` : `code:${latest.code.code}`,
+			/* Not the code alone: one course can host two of a plan, a group each. */
+			key:
+				keys[root] ?? (latest.code.code === null ? `id:${latest.id}` : `code:${latest.code.code}`),
 			editions
 		};
 	});
@@ -287,11 +275,42 @@ export function filterCourses(
 			: `ext:${owner.calendarId}:${owner.code}`;
 	};
 	/* A shared course's own space is usually empty: its host's is the face of the card. */
-	const hostFirst = (course: EnrolledCourse) => (shelves.owners.get(course.id)?.hosted ? 0 : 1);
+	const hostFirst = (course: EnrolledCourse) => {
+		const owner = shelves.owners.get(course.id);
+		return owner?.kind === 'career' && owner.hosted ? 0 : 1;
+	};
 	const groups = groupEditions(visible, joinKey, hostFirst);
 	if (filter.kind !== 'all') return { filter, options, groups };
 	const rank = new Map(options.map((option, index) => [filterToken(option), index]));
-	const order = (group: CourseGroup) =>
-		Math.min(...group.editions.map((course) => rank.get(chip(course)) ?? options.length));
+	/* By the latest edition a plan or a calendar files: they can have two under different years. */
+	const order = (group: CourseGroup) => {
+		const filed = group.editions.find((course) => shelves.owners.has(course.id));
+		return (filed && rank.get(chip(filed))) ?? options.length;
+	};
 	return { filter, options, groups: groups.toSorted((a, b) => order(a) - order(b)) };
+}
+
+/**
+ * The courses listed beside the open one, `current`: what the list shows under All, in its order
+ * and with its editions, cut down to those `search` finds. The open course is there even when
+ * hidden in Moodle.
+ */
+export function coursesBeside(
+	courses: readonly EnrolledCourse[],
+	current: number,
+	shelves: CourseShelves,
+	search: string
+): CourseGroup[] {
+	const shown = courses.map((course) =>
+		course.id === current ? { ...course, hidden: false } : course
+	);
+	const { groups } = filterCourses(shown, ALL, shelves, () => false);
+	const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+	return groups.flatMap((group) => {
+		const editions = group.editions.filter((course) => {
+			const text = `${course.fullName} ${course.idNumber ?? ''}`.toLocaleLowerCase();
+			return words.every((word) => text.includes(word));
+		});
+		return editions.length > 0 ? [{ ...group, editions }] : [];
+	});
 }

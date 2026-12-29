@@ -27,6 +27,8 @@
 <style>
 	.timer {
 		display: inline-flex;
+		/* Its icon counts for nothing in the least width (base.css): in a full bar the quiz's name gives way. */
+		flex-shrink: 0;
 		align-items: center;
 		gap: 6px;
 		min-block-size: 32px;

@@ -131,7 +131,9 @@
 					<tr>
 						{#each weekdays as weekday (weekday.getTime())}
 							<th scope="col" abbr={formatWeekday(weekday, 'long')}>
-								{formatWeekday(weekday, 'short').replace('.', '')}
+								<span class="short">{formatWeekday(weekday, 'short').replace('.', '')}</span>
+								<span class="letter" aria-hidden="true">{formatWeekday(weekday, 'narrow')}</span>
+								<span class="spoken">{formatWeekday(weekday, 'long')}</span>
 							</th>
 						{/each}
 					</tr>
@@ -225,6 +227,11 @@
 		text-transform: capitalize;
 	}
 
+	.letter,
+	.spoken {
+		display: none;
+	}
+
 	td {
 		padding: 0;
 		text-align: center;
@@ -312,6 +319,56 @@
 	@media (prefers-reduced-motion: reduce) {
 		.day {
 			transition: none;
+		}
+	}
+
+	/* Seven names to a phone's width. */
+	:global(html[data-large-text]) th {
+		font-size: min(0.75rem, max(12px, 3.6vw));
+		letter-spacing: 0;
+	}
+
+	/* Seven numbers to a phone's width. */
+	:global(html[data-large-text]) .day {
+		font-size: min(0.875rem, 5.6vw);
+	}
+
+	/* On a zoomed page the month has a line of its own over its two arrows. */
+	@media (width < 280px) {
+		.switcher {
+			display: flex;
+			flex-wrap: wrap;
+		}
+
+		.title {
+			flex: 1 1 100%;
+			min-inline-size: 0;
+		}
+
+		/* A day has its first letter there, as in the library's calendar, and is still read out in full. */
+		.short {
+			display: none;
+		}
+
+		.letter {
+			display: inline;
+		}
+
+		.spoken {
+			position: absolute;
+			display: block;
+			inline-size: 1px;
+			block-size: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%: a day has 12 px, and two digits of the usual size ran into the next day's. */
+	@media (width < 160px) {
+		.day {
+			font-size: 0.5625rem;
 		}
 	}
 </style>

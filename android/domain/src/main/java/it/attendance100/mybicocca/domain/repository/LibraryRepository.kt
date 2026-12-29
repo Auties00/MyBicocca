@@ -166,8 +166,8 @@ interface LibraryRepository {
     suspend fun clearBookingDraft()
 
     /**
-     * The active account's last booking request, while it is not known what became of it: its answer
-     * was unclear, or the app was closed before one came.
+     * The active account's last booking request with the answer it got, until [clearSentBooking] or
+     * until the seat is found in the account's reservations.
      */
     suspend fun sentBooking(): LibrarySentBooking?
 

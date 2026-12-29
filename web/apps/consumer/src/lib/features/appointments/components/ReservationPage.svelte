@@ -15,6 +15,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { openPdf, saveCalendarEvent } from '#lib/ui/files.ts';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -52,7 +53,11 @@
 	let fileError = $state<string>();
 	let viewing = $state(false);
 
-	const reservation = $derived(reservations.data?.find((item) => item.code === code));
+	/* A booking made in this visit shows even where the kept list does not hold it yet (keptData.ts). */
+	const reservation = $derived(
+		reservations.data?.find((item) => item.code === code) ??
+			(session.current && outcomes.booked(session.current, code))
+	);
 	const cancelled = $derived(
 		session.current && !reservation ? outcomes.cancelled(session.current, code) : undefined
 	);
@@ -109,7 +114,8 @@
 			await openPdf(
 				() => scope.api.planning.reservations.getReservationPdf(entryId),
 				`Appuntamento-${reservation.code}.pdf`,
-				m.appointments_pdf_waiting()
+				m.appointments_pdf_waiting(),
+				m.appointments_pdf()
 			);
 		} catch (error) {
 			const failure = toDataError(error);
@@ -156,6 +162,7 @@
 <Page width="dashboard">
 	<PageHeader
 		{title}
+		titleLang={shown ? 'it' : undefined}
 		subtitle={section ? sectionLabels[section]() : undefined}
 		back={{ href: appointmentsHref(), label: m.appointments_title() }}
 		sans
@@ -163,8 +170,14 @@
 
 	{#if cancelled && !reservation}
 		<CancelledPanel reservation={cancelled} />
-	{:else if reservations.data === undefined}
-		<div class="layout" aria-busy="true" aria-label={m.appointments_detail_label()}>
+	{:else if reservations.data === undefined && !reservation && reservations.error}
+		<ErrorState
+			message={errorMessage(reservations.error)}
+			onretry={reservations.refresh}
+			retrying={reservations.refreshing}
+		/>
+	{:else if reservations.data === undefined && !reservation}
+		<div class="layout" role="status" aria-busy="true" aria-label={m.appointments_detail_label()}>
 			<div class="column">
 				{#if gate.visible}<PassSkeleton />{/if}
 			</div>

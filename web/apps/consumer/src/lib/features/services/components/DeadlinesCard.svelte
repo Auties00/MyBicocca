@@ -57,7 +57,7 @@
 >
 	<span class="tile" aria-hidden="true"><Glyph /></span>
 	<span class="text">
-		<!-- The caveat sits beside the title, which it never outgrows, so the card keeps its height. -->
+		<!-- The caveat sits beside the title, so the card keeps its height; under it where both don't fit. -->
 		<span class="head">
 			<span class="title">{m.shell_service_deadlines()}</span>
 			{#if caveat}
@@ -83,6 +83,7 @@
 	.card {
 		position: relative;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		gap: 14px;
 		padding: 16px 16px 16px 14px;
@@ -130,11 +131,17 @@
 		color: var(--on-accent);
 	}
 
+	/* Under the tile where the room beside it holds no word: a phone's page zoomed to 300%. */
 	.text {
 		display: grid;
-		flex: 1;
+		flex: 1 1 min(6rem, 140px);
 		gap: 1px;
 		min-inline-size: 0;
+	}
+
+	/* As wide as the title at the least, whatever the text size: it is 5.3rem, and one word. */
+	.banner .text {
+		flex-basis: 6rem;
 	}
 
 	.head {
@@ -144,7 +151,13 @@
 		min-inline-size: 0;
 	}
 
+	.banner .head {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		font-size: 1.1875rem;
 		letter-spacing: -0.015em;
@@ -201,6 +214,20 @@
 	/* On the narrowest phones the arrow gives its room to the summary, which then fits one line. */
 	@container page (width < 340px) {
 		.go {
+			display: none;
+		}
+	}
+
+	/* The same where there are no container queries: at 195px it stood on a line of its own. */
+	@media (width < 340px) {
+		.go {
+			display: none;
+		}
+	}
+
+	/* So it does on any phone with enlarged text: beside it the title broke inside the word. */
+	@media (width < 600px) {
+		:global(html[data-large-text]) .go {
 			display: none;
 		}
 	}

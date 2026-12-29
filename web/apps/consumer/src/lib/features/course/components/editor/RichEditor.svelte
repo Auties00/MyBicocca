@@ -591,6 +591,31 @@
 		cursor: text;
 	}
 
+	/*
+	 * Safari brings the line being written just above the keyboard, not above a bar pinned at the page's
+	 * foot: once the text had grown that far, the line went behind the bar. On iPhones the text keeps its
+	 * first height, which stands clear of the bar, and scrolls inside.
+	 */
+	@supports (-webkit-touch-callout: none) {
+		@media (width < 600px) {
+			.editor {
+				max-block-size: 140px;
+			}
+		}
+
+		/*
+		 * A screen as short as the iPhone SE's (667 px; 693 px for others zoomed by iOS) leaves some 285 px
+		 * over the keyboard: there 140 px reached 7 px behind the bar. By the screen's height, for the
+		 * window's changes with the keyboard.
+		 */
+		@media (width < 600px) and (max-device-height: 700px) {
+			.editor {
+				min-block-size: 120px;
+				max-block-size: 120px;
+			}
+		}
+	}
+
 	@media (pointer: fine) {
 		.editor {
 			font-size: 0.9375rem;

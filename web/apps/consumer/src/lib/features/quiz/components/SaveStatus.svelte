@@ -83,6 +83,13 @@
 		font-weight: 550;
 	}
 
+	/* On a phone it is an icon alone, which base.css lets shrink to nothing: the quiz's name gives way. */
+	@media (width < 600px) {
+		.save {
+			flex-shrink: 0;
+		}
+	}
+
 	@media (width >= 600px) {
 		.save :global(svg) {
 			inline-size: 16px;

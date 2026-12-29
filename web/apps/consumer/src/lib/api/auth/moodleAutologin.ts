@@ -1,3 +1,4 @@
+import { deadline } from '#lib/api/signals.ts';
 import {
 	AUTOLOGIN_PATH,
 	type AutologinRequest,
@@ -15,7 +16,12 @@ const INVALID_TOKEN_CODES: ReadonlySet<string> = new Set([
 ]);
 
 export type MoodleSessionRenewalKind =
-	'missing_private_token' | 'rate_limited' | 'invalid_token' | 'failed';
+	/** Asked too soon after another. */
+	| 'rate_limited'
+	/** Moodle refused the key or the private token, named by `moodleCode`. */
+	| 'invalid_token'
+	/** Moodle gave no session for another reason: nothing the student can do. */
+	| 'failed';
 
 /**
  * Typed failure from Moodle's mobile autologin (`tool_mobile_get_autologin_key` → `autologin.php`),
@@ -55,7 +61,7 @@ export async function moodleAutologin(
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(request),
 			credentials: 'omit',
-			signal: AbortSignal.timeout(45_000)
+			signal: deadline(45_000)
 		});
 	} catch (error) {
 		if (error instanceof TypeError) {

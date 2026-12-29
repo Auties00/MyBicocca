@@ -1,6 +1,6 @@
 import { accountKey } from '#lib/data/keys.ts';
 import { keyString } from '#lib/data/queryCache.ts';
-import { idbPersistence } from '#lib/data/queryStore.ts';
+import { StoredRecord } from '#lib/data/storedRecord.ts';
 import type { PaletteItem } from '#lib/shell/palette.svelte.ts';
 import { UNRECORDED, isHistory, recordPick, type HistoryEntry } from './history.ts';
 
@@ -12,25 +12,22 @@ export class SearchHistory {
 	entries = $state.raw<HistoryEntry[]>([]);
 	/** What the last clear removed, until it is restored or the palette closes. */
 	cleared = $state.raw<HistoryEntry[]>();
-	readonly #key: string;
-	#ready: Promise<void> | undefined;
+	/* Read before written: storage that does not answer never has its history written over (storedRecord.ts). */
+	readonly #record: StoredRecord<HistoryEntry[]>;
+	#clearedStored: HistoryEntry[] | undefined;
 
 	constructor(accountId: string) {
-		this.#key = keyString(accountKey({ id: accountId }, 'search.history'));
+		this.#record = new StoredRecord(keyString(accountKey({ id: accountId }, 'search.history')), {
+			// What is stored with the changes made meanwhile (storedRecord.ts): picks, removals, a clear.
+			onread: (stored) => {
+				if (isHistory(stored)) this.entries = stored;
+			}
+		});
 	}
 
 	/** Reads the stored history, once; what is recorded before it arrives comes first. */
 	load(): Promise<void> {
-		this.#ready ??= idbPersistence
-			.read(this.#key, true)
-			.then((stored) => {
-				if (stored === undefined || !isHistory(stored.data)) return;
-				let entries = stored.data;
-				for (const entry of this.entries.toReversed()) entries = recordPick(entries, entry);
-				this.entries = entries;
-			})
-			.catch(() => undefined);
-		return this.#ready;
+		return this.#record.load();
 	}
 
 	record(item: PaletteItem, query: string): void {
@@ -39,35 +36,42 @@ export class SearchHistory {
 		if (item.subtitle) entry.subtitle = item.subtitle;
 		if (item.href) entry.href = item.href;
 		this.cleared = undefined;
-		this.#save(recordPick(this.entries, entry));
+		this.entries = recordPick(this.entries, entry);
+		this.#change((stored) => recordPick(stored, entry));
 	}
 
 	/** Forgets every pick of one row. */
 	async remove(id: string): Promise<void> {
 		await this.load();
-		this.#save(this.entries.filter((entry) => entry.id !== id));
+		this.entries = this.entries.filter((entry) => entry.id !== id);
+		this.#change((stored) => stored.filter((entry) => entry.id !== id));
 	}
 
 	async clear(): Promise<void> {
 		await this.load();
 		this.cleared = this.entries;
-		this.#save([]);
+		this.entries = [];
+		// What the clear removed from storage, for an undo: the stored list may hold more than the screen.
+		this.#change((stored) => {
+			this.#clearedStored = stored;
+			return [];
+		});
 	}
 
 	/** Brings back what the last clear removed. */
 	restore(): void {
 		if (this.cleared === undefined) return;
-		this.#save(this.cleared);
+		const back = this.cleared;
+		this.entries = back;
+		this.#change(() => this.#clearedStored ?? back);
 		this.cleared = undefined;
 	}
 
-	#save(entries: HistoryEntry[]): void {
-		this.entries = entries;
-		void this.load().then(() =>
-			idbPersistence
-				.write(this.#key, { data: this.entries, updatedAt: Date.now() }, true)
-				.catch(() => undefined)
-		);
+	/** A change on what is stored, merged into it once it has been read. */
+	#change(apply: (stored: HistoryEntry[]) => HistoryEntry[]): void {
+		void this.#record
+			.change((stored) => apply(isHistory(stored) ? stored : []))
+			.catch(() => undefined);
 	}
 }
 

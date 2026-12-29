@@ -24,15 +24,19 @@
 	};
 </script>
 
+<!-- The notes are written in English on GitHub, whatever the UI's language: lang says so. Only
+     the callouts' titles are the app's own. -->
 <div class="notes">
 	{#each blocks as block, index (index)}
 		{#if block.type === 'heading'}
 			<!-- Whatever their Markdown level, the notes' sections sit right under the card's h2. -->
-			<h3 class={['heading', `level-${block.level}`]}><InlineText text={block.text} /></h3>
+			<h3 class={['heading', `level-${block.level}`]} lang="en">
+				<InlineText text={block.text} />
+			</h3>
 		{:else if block.type === 'paragraph'}
-			<p class="paragraph"><InlineText text={block.text} /></p>
+			<p class="paragraph" lang="en"><InlineText text={block.text} /></p>
 		{:else if block.type === 'list'}
-			<ul class="list">
+			<ul class="list" lang="en">
 				{#each block.items as item, itemIndex (itemIndex)}
 					<li><InlineText text={item.text} /></li>
 				{/each}
@@ -44,7 +48,7 @@
 					<callout.icon aria-hidden="true" />
 					{callout.label()}
 				</p>
-				<p class="callout-body">
+				<p class="callout-body" lang="en">
 					{#each block.text.split('\n') as line, lineIndex (lineIndex)}
 						{#if lineIndex > 0}<br />{/if}<InlineText text={line} />
 					{/each}
@@ -61,7 +65,8 @@
 		font: var(--type-body);
 		font-size: 0.9375rem;
 		line-height: 1.55;
-		overflow-wrap: break-word;
+		/* A long address breaks, and asks for no more than the card has: the card cuts what runs out. */
+		overflow-wrap: anywhere;
 	}
 
 	.heading {

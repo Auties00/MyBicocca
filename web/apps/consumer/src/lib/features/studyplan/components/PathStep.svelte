@@ -21,6 +21,8 @@
 	let { editor, onretry }: Props = $props();
 
 	const name = $props.id();
+	/* Between Esse3's texts, kept apart so each carries its own language. */
+	const SEPARATOR = ' · ';
 	const chosen = $derived(editor.selectedSchemaId !== null);
 </script>
 
@@ -48,7 +50,7 @@
 			{@const approval = approvalText(option.approval)}
 			<label class={['option', { selected }]}>
 				<input
-					class="input"
+					class="input over-label"
 					type="radio"
 					{name}
 					value={option.schemaId}
@@ -67,14 +69,24 @@
 						{/if}
 					</span>
 					<span class="more" id="{name}-{option.schemaId}-more">
-						{#if details}<span class="details">{details}</span>{/if}
+						<!-- Esse3's words, each in its language: Italian unless it sent the English. -->
+						{#if details.length > 0}
+							<span class="details"
+								>{#each details as detail, at (at)}{#if at > 0}{SEPARATOR}{/if}<span
+										lang={detail.lang}>{detail.text}</span
+									>{/each}</span
+							>
+						{/if}
 						{#if approval}
 							<span class="line"><IconSeal aria-hidden="true" />{approval}</span>
 						{/if}
 						{#if option.conditionNote}
 							<span class="line condition">
 								<IconWarning aria-hidden="true" />
-								{m.studyplanedit_condition({ note: option.conditionNote })}
+								<span>
+									{m.studyplanedit_condition()}
+									<span lang="it">{option.conditionNote}</span>
+								</span>
 							</span>
 						{/if}
 					</span>
@@ -152,6 +164,7 @@
 
 	.option {
 		position: relative;
+		isolation: isolate;
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
@@ -191,10 +204,17 @@
 		outline-offset: -2px;
 	}
 
-	.input {
-		position: absolute;
-		opacity: 0;
-		pointer-events: none;
+	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
+	@supports not selector(:has(*)) {
+		.input:focus-visible {
+			border: 0;
+			border-radius: inherit;
+			appearance: none;
+			background: none;
+			opacity: 1;
+			outline: 2px solid var(--focus);
+			outline-offset: -2px;
+		}
 	}
 
 	.text {
@@ -213,6 +233,7 @@
 	}
 
 	.heading {
+		min-inline-size: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -220,6 +241,7 @@
 	}
 
 	.label {
+		min-inline-size: 0;
 		font: var(--type-body-strong);
 		font-size: 1rem;
 		line-height: 1.3;
@@ -243,6 +265,7 @@
 		display: flex;
 		align-items: flex-start;
 		gap: 6px;
+		overflow-wrap: anywhere;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}

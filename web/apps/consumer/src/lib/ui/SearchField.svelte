@@ -110,8 +110,10 @@
 		flex-shrink: 0;
 	}
 
+	/* No intrinsic width (20 characters by default), as TextField's: in a narrow page it fits the page. */
 	input {
 		flex: 1;
+		inline-size: 0;
 		min-inline-size: 0;
 		block-size: var(--h);
 		padding: 0;

@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -21,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
@@ -71,6 +73,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.isBookingResult
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.resultPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -419,31 +422,35 @@ class LibraryViewModel @Inject constructor(
     /**
      * Entry point invoked each time the Biblioteca sheet opens: refreshes preferred campus,
      * fetches libraries together with live status for every library (reused across armchairs and
-     * detail pages), syncs reservations when linked, tells of a booking whose answer never
-     * came, and restores any interrupted booking flow.
+     * detail pages), tells what became of a booking the app was closed on, syncs reservations when
+     * linked, and restores any interrupted booking flow.
      */
     fun onSheetOpened() {
         if (_backStack.value.size == 1) viewModelScope.launch { refreshPreferredCampus() }
         fetchLibraries(fetchLiveStatuses = true)
-        syncReservationsOnOpen()
-        viewModelScope.launch { if (!showSentBooking()) restorePendingBooking() }
+        viewModelScope.launch {
+            // First what became of the last booking, whether or not the list can be loaded.
+            val shown = showSentBooking()
+            syncReservationsOnOpen()
+            if (!shown) restorePendingBooking()
+        }
     }
 
     /**
-     * Opens the unclear page for a booking the app was closed on before its answer came, or whose
-     * unclear answer was not seen. Returns whether it did.
+     * Opens the final page of a booking whose answer the student has not seen, or that never got one
+     * because the app was closed. Returns whether it did.
      */
     private suspend fun showSentBooking(): Boolean {
         val booking = runCatching { getPendingState.sentBooking() }.getOrNull() ?: return false
         // A booking still under way, or one already told about, has its own page open.
         if (_backStack.value.any { it == LibraryPage.Confirm || it.isBookingResult }) return false
-        push(LibraryPage.BookingUnclear(booking))
+        push(booking.resultPage())
         return true
     }
 
-    /** The student has been told about the unclear booking and leaves its page. */
+    /** The student has been told what became of the booking and leaves its page. */
     private fun forgetSentBookingIfShown() {
-        if (_backStack.value.none { it is LibraryPage.BookingUnclear }) return
+        if (_backStack.value.none { it.isBookingResult }) return
         viewModelScope.launch { runCatching { clearSentBooking() } }
     }
 
@@ -1286,6 +1293,16 @@ class LibraryViewModel @Inject constructor(
         if (needsPhone && _phone.value.isBlank()) return
         if (requiresConsent && !_consentAccepted.value) return
 
+        val sent = LibrarySentBooking(
+            libraryName = library.name,
+            zoneName = zone.name,
+            seatName = seat.shortName,
+            date = date,
+            startTime = startTime,
+            durationMinutes = duration,
+            email = email,
+            linked = linkedEmail.value != null,
+        )
         _submitting.value = true
         viewModelScope.launch {
             try {
@@ -1306,12 +1323,17 @@ class LibraryViewModel @Inject constructor(
                         runCatching { clearBookingDraft() }
                         rememberLastUsed(library.id)
                         when (outcome) {
-                            is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
-                            is LibraryBookingOutcome.AwaitingEmailConfirmation ->
-                                push(LibraryPage.BookingEmailConfirm(outcome.email))
+                            is LibraryBookingOutcome.Confirmed ->
+                                push(sent.copy(answer = LibraryBookingAnswer.Confirmed).resultPage())
+                            is LibraryBookingOutcome.AwaitingEmailConfirmation -> push(
+                                sent.copy(
+                                    email = outcome.email,
+                                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                                ).resultPage(),
+                            )
                             is LibraryBookingOutcome.Unclear -> {
                                 outcome.cause?.let { Telemetry.handled(it) }
-                                push(LibraryPage.BookingUnclear(outcome.booking))
+                                push(outcome.booking.resultPage())
                             }
                         }
                     },

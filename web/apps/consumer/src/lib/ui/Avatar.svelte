@@ -77,7 +77,19 @@
 	/* Drawn as generated content with empty alt text: the name around the avatar already says it. */
 	.initials::before {
 		content: attr(data-initials) / '';
-		font: 600 calc(var(--size) * 0.38) / 1 var(--font-ui);
+		font: 600 max(11px, var(--size) * 0.38) / 1 var(--font-ui);
 		letter-spacing: 0.02em;
+	}
+
+	/* Safari before 17.4 drops content with alternative text, and with it the initials. */
+	@supports not (content: '' / '') {
+		.initials::before {
+			content: attr(data-initials);
+		}
+	}
+
+	/* The line the initials stand in is no taller than they are. */
+	:global(html[data-large-text]) .initials {
+		line-height: 0;
 	}
 </style>

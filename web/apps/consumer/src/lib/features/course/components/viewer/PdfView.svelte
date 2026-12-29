@@ -18,7 +18,8 @@
 		dark: boolean;
 		/** 1 fits the widest page to the reading width. */
 		zoom: number;
-		ondownload: () => void;
+		/** Left out where a download may not arrive: then it offers none. */
+		ondownload?: () => void;
 	}
 
 	let { bytes, name, dark, zoom, ondownload }: Props = $props();
@@ -281,14 +282,15 @@
 			<EmptyState
 				icon={IconFilePdf}
 				title={m.course_pdf_failed()}
-				body={failure === 'locked' ? m.course_pdf_locked_body() : m.course_pdf_failed_body()}
-			>
-				{#snippet action()}
-					<Button variant="solid" icon={IconDownloadSimple} onclick={ondownload}>
-						{m.course_download()}
-					</Button>
-				{/snippet}
-			</EmptyState>
+				body={ondownload &&
+					(failure === 'locked' ? m.course_pdf_locked_body() : m.course_pdf_failed_body())}
+				action={ondownload && downloading}
+			/>
+			{#snippet downloading()}
+				<Button variant="solid" icon={IconDownloadSimple} onclick={ondownload}>
+					{m.course_download()}
+				</Button>
+			{/snippet}
 		</div>
 	{:else if doc === undefined}
 		<div class="center" role="status">
@@ -336,13 +338,23 @@
 		background: var(--surface-sunken);
 	}
 
+	/* In the middle; in a window too low for it, it scrolls from its top. */
 	.center {
-		display: grid;
-		place-content: center;
-		justify-items: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
 		gap: 14px;
 		block-size: 100%;
 		padding: var(--sp-6);
+		overflow: auto;
+	}
+
+	.center > :global(:first-child) {
+		margin-block-start: auto;
+	}
+
+	.center > :global(:last-child) {
+		margin-block-end: auto;
 	}
 
 	.loading {
@@ -353,7 +365,7 @@
 	.scroller {
 		block-size: 100%;
 		overflow: auto;
-		overscroll-behavior: contain;
+		overscroll-behavior: contain var(--view-chain, contain);
 		scrollbar-gutter: stable;
 		outline-offset: -3px;
 	}

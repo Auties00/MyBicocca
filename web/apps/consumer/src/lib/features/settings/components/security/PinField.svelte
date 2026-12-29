@@ -11,6 +11,8 @@
 		error?: string;
 		/** Takes the focus when its dialog opens. */
 		autofocus?: boolean;
+		/** Ids of more text that describes it, such as its dialog's instruction. */
+		describedby?: string;
 		input?: HTMLInputElement;
 	}
 
@@ -20,23 +22,29 @@
 		description,
 		error,
 		autofocus = false,
+		describedby,
 		input = $bindable()
 	}: Props = $props();
 </script>
 
-<!-- Digits only, hidden as typed, and kept out of the browser's password manager. -->
+<!--
+	Digits only, hidden as typed, and kept out of the browser's password manager: Chrome ignores
+	autocomplete="off" on a password but never saves or suggests one marked one-time-code. Safari
+	leaves alone a form with this one password field (see pinSteps.ts).
+-->
 <TextField
 	{label}
 	bind:value
 	bind:input
 	{description}
 	{error}
+	aria-describedby={describedby}
 	icon={IconLockKey}
 	type="password"
 	inputmode="numeric"
 	pattern="[0-9]*"
 	maxlength={PIN_MAX}
-	autocomplete="off"
+	autocomplete="one-time-code"
 	data-1p-ignore
 	data-lpignore="true"
 	spellcheck={false}

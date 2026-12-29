@@ -60,12 +60,16 @@ export function dishDetailOptions(
 	};
 }
 
+/** What was last read stays in view while the link gives nothing newer. */
+const KEPT = { ...policies.live, maxAgeMs: 90 * 24 * 60 * 60_000 };
+
 export function accountOptions(
 	scope: SessionScope
 ): QueryOptions<Awaited<ReturnType<typeof mensaAccount>>> {
 	return {
 		key: accountKey(scope.account, 'mensa', 'account'),
-		load: () => mensaAccount(scope)
+		load: () => mensaAccount(scope),
+		policy: KEPT
 	};
 }
 
@@ -79,7 +83,8 @@ export function serviceOptions(scope: SessionScope) {
 export function reservationOptions(scope: SessionScope) {
 	return {
 		key: accountKey(scope.account, 'mensa', 'reservations'),
-		load: () => reservations(scope)
+		load: () => reservations(scope),
+		policy: KEPT
 	} satisfies QueryOptions<Awaited<ReturnType<typeof reservations>>>;
 }
 

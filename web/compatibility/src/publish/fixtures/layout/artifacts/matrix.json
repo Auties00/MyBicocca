@@ -1,0 +1,33 @@
+{
+	"include": [
+		{
+			"kind": "desktop",
+			"id": "ubuntu-24.04-firefox",
+			"runner": "ubuntu-24.04",
+			"browser": "firefox",
+			"pictures": true
+		},
+		{
+			"kind": "android",
+			"id": "android-36-chrome-phone",
+			"runner": "ubuntu-24.04",
+			"browser": "chrome",
+			"api": "36",
+			"family": "phone",
+			"image": "playstore",
+			"device": "pixel_8",
+			"screens": [
+				{
+					"text": 1,
+					"dark": false,
+					"turned": false
+				},
+				{
+					"text": 1.3,
+					"dark": true,
+					"turned": false
+				}
+			]
+		}
+	]
+}

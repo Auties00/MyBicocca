@@ -26,11 +26,12 @@
 			</p>
 			<div class="body">
 				{#if part.title}
-					<h3 class="title">{title(part.title)}</h3>
+					<!-- The syllabus is the teacher's, in whatever language they wrote it. -->
+					<h3 class="title" lang="">{title(part.title)}</h3>
 				{/if}
 				{#if part.items.length > 0}
 					<p class="count">{m.course_topics_count({ count: part.items.length })}</p>
-					<ul class="topics">
+					<ul class="topics" lang="">
 						{#each part.items as item, at (at)}
 							<li>{item}</li>
 						{/each}
@@ -73,7 +74,7 @@
 	.kicker {
 		color: var(--gold);
 		font: var(--type-overline);
-		font-size: 0.625rem;
+		font-size: 0.6875rem;
 		letter-spacing: 0.12em;
 	}
 
@@ -95,6 +96,7 @@
 	}
 
 	.title {
+		min-inline-size: 0;
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
 		text-wrap: balance;
@@ -121,5 +123,10 @@
 		font: var(--type-ui);
 		font-weight: 450;
 		overflow-wrap: anywhere;
+	}
+
+	/* The number's column grows with it. */
+	:global(html[data-large-text]) .part {
+		grid-template-columns: max-content minmax(0, 1fr);
 	}
 </style>

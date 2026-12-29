@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="it">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="color-scheme" content="light dark" />
+		<title>MyBicocca</title>
+		<!--
+			SvelteKit's last resort, when not even the app's shared code arrived to draw its own error
+			page: the browser parses it without running scripts, and the app's style sheets are gone. Its
+			own style, the theme the page had (the root element is kept) or the system's, and a link that
+			loads the address again.
+		-->
+		<style>
+			body {
+				display: grid;
+				place-content: center;
+				gap: 12px;
+				min-block-size: 100vh;
+				margin: 0;
+				padding: 24px;
+				box-sizing: border-box;
+				background: #faf7f7;
+				color: #1b1717;
+				font:
+					16px/1.5 system-ui,
+					sans-serif;
+			}
+			body > * {
+				max-inline-size: 32rem;
+				margin: 0;
+			}
+			a {
+				justify-self: start;
+				padding: 8px 16px;
+				border: 1px solid #8f8787;
+				border-radius: 999px;
+				color: inherit;
+				text-decoration: none;
+			}
+			html[data-theme='dark'] body {
+				background: #121010;
+				color: #f2eeee;
+			}
+			@media (prefers-color-scheme: dark) {
+				html:not([data-theme='light']) body {
+					background: #121010;
+					color: #f2eeee;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<main role="alert">
+			<p lang="it">
+				MyBicocca non si è avviata: parte dell'app non è arrivata. Controlla la connessione e
+				riprova.
+			</p>
+			<p lang="en">
+				MyBicocca did not start: part of the app did not arrive. Check your connection and try
+				again.
+			</p>
+		</main>
+		<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
+		<p hidden>%sveltekit.status% %sveltekit.error.message%</p>
+	</body>
+</html>

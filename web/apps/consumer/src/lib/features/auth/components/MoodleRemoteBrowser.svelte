@@ -1,25 +1,32 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
+	import IconArrowLeft from '~icons/ph/arrow-left';
 	import {
 		MOODLE_BROWSER_SESSION_PATH,
 		clampViewport,
-		type BrowserSessionPhase,
 		type ClientBrowserMessage,
 		type CreateBrowserSessionResponse,
 		type ServerBrowserMessage
 	} from '@mybicocca/relay/browser-protocol';
-	import type { MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
+	import type { ElearningErrorCode, MoodleTokens } from '#lib/api/auth/moodleAuth.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from '#lib/ui/Button.svelte';
 	import { DomMirrorController } from '../domMirrorClient.ts';
+	import { GOING_AWAY, LeaveHold } from '../leaveHold.ts';
 
 	interface Props {
 		/** Called once the remote browser intercepts and verifies the Moodle mobile token. */
 		onauthenticated: (tokens: MoodleTokens) => void | Promise<void>;
-		/** Called when starting or maintaining the remote browser session fails. */
-		onerror?: (message: string) => void;
+		/**
+		 * Called when starting or maintaining the remote browser session fails, or it ends without all of
+		 * its tokens; `code` is what the page that opened the sign-in is told.
+		 */
+		onerror?: (message: string, code: ElearningErrorCode) => void;
+		/** Called when the student goes back to the app without signing in. */
+		ongiveup: () => void;
 	}
 
-	let { onauthenticated, onerror }: Props = $props();
+	let { onauthenticated, onerror, ongiveup }: Props = $props();
 
 	let stageEl = $state<HTMLDivElement>();
 	let mirrorHostEl = $state<HTMLDivElement>();
@@ -105,8 +112,9 @@
 		});
 	}
 
-	let phase = $state<BrowserSessionPhase>('starting');
 	let hasPainted = $state(false);
+	/* Signed in, and the tokens on their way: too late to give up, and an end comes by itself. */
+	let completing = $state(false);
 
 	let remoteWidth = 420;
 	let remoteHeight = 640;
@@ -119,6 +127,9 @@
 	let activeRun = 0;
 	let destroyed = false;
 	let failed = false;
+	let authenticated = false;
+	/* A socket or session request ending as the page leaves is not a failure (leaveHold.ts). */
+	const hold = new LeaveHold();
 	let pendingChunks: Record<string, { parts: string[]; received: number }> = Object.create(null);
 
 	function measureViewport(): { width: number; height: number; dpr: number } {
@@ -162,22 +173,25 @@
 		}
 	}
 
-	function reportError(message: string): void {
-		if (failed || destroyed || phase === 'completing') return;
+	function reportError(message: string, code: ElearningErrorCode = 'signin_failed'): void {
+		// The relay may be completing, and still fail; once the tokens are here nothing does.
+		if (failed || destroyed || authenticated) return;
 		failed = true;
 		clearTurnstile();
 		closeSocket();
 		destroyMirror();
-		onerror?.(message || m.onboarding_elearning_error_invalid());
+		onerror?.(message || m.onboarding_elearning_error_invalid(), code);
 	}
 
 	async function startSession(): Promise<void> {
 		const runId = ++activeRun;
+		hold.reset();
 		closeSocket();
 		destroyMirror();
 		failed = false;
+		authenticated = false;
 		hasPainted = false;
-		phase = 'starting';
+		completing = false;
 
 		await new Promise((r) => requestAnimationFrame(() => r(undefined)));
 		if (runId !== activeRun || destroyed || !mirrorHostEl) return;
@@ -234,18 +248,21 @@
 			const created = (await res.json()) as CreateBrowserSessionResponse;
 			if (runId !== activeRun || destroyed) return;
 
-			if (created.queuePosition > 0) {
-				phase = 'queued';
-			}
-
 			connectWs(created.wsPath, runId);
 		} catch (err) {
-			if (runId === activeRun && !destroyed) {
-				reportError(
-					err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
-				);
-			}
+			failUnlessLeaving(
+				runId,
+				err instanceof Error && err.message ? err.message : m.onboarding_elearning_error_invalid()
+			);
 		}
+	}
+
+	/* The session of run `runId` ended on the page's side: a failure, unless the page is leaving. */
+	function failUnlessLeaving(runId: number, message: string, goingAway = false): void {
+		if (runId !== activeRun || destroyed) return;
+		hold.end(() => {
+			if (runId === activeRun && !destroyed) reportError(message);
+		}, goingAway);
 	}
 
 	function handleServerMessage(msg: ServerBrowserMessage): void {
@@ -272,7 +289,7 @@
 			}
 
 			case 'status':
-				phase = msg.phase;
+				completing = msg.phase === 'completing';
 				break;
 
 			case 'nav':
@@ -291,7 +308,7 @@
 				break;
 
 			case 'auth_success':
-				phase = 'completing';
+				authenticated = true;
 				closeSocket();
 				destroyMirror();
 				void onauthenticated({
@@ -301,7 +318,10 @@
 				break;
 
 			case 'error':
-				reportError(msg.message || m.onboarding_elearning_error_invalid());
+				reportError(
+					msg.message,
+					msg.code === 'no_private_token' ? 'no_private_token' : 'signin_failed'
+				);
 				break;
 		}
 	}
@@ -353,22 +373,17 @@
 			handleServerMessage(msg);
 		};
 
-		socket.onerror = () => {
-			if (runId === activeRun && !destroyed) {
-				reportError(m.onboarding_elearning_error_invalid());
-			}
-		};
+		socket.onerror = () => failUnlessLeaving(runId, m.onboarding_elearning_error_invalid());
 
 		socket.onclose = (ev) => {
 			clearInterval(pingTimer);
 			pingTimer = undefined;
 			if (runId !== activeRun || destroyed) return;
 			if (ev.code === 4001) {
-				phase = 'starting';
 				connectWs(wsPath, runId);
 				return;
 			}
-			reportError(m.onboarding_elearning_error_invalid());
+			failUnlessLeaving(runId, m.onboarding_elearning_error_invalid(), ev.code === GOING_AWAY);
 		};
 	}
 
@@ -403,8 +418,18 @@
 		};
 	});
 
+	/* Shown again from the back-forward cache: an end held or come while it was gone, or a socket
+	   that did not survive it, is the failure it would have been. A session still being asked for
+	   (no socket yet) or a socket reconnecting goes on. */
+	function pageShown(event: PageTransitionEvent): void {
+		const lost = hold.shown(event.persisted);
+		if (lost || (event.persisted && ws && ws.readyState >= WebSocket.CLOSING))
+			reportError(m.onboarding_elearning_error_invalid());
+	}
+
 	onDestroy(() => {
 		destroyed = true;
+		hold.reset();
 		clearTimeout(resizeTimer);
 		clearTurnstile();
 		closeSocket();
@@ -412,9 +437,22 @@
 	});
 </script>
 
-<svelte:window onresize={syncResize} />
+<svelte:window
+	onresize={syncResize}
+	onbeforeunload={() => hold.leaving()}
+	onpagehide={() => hold.hidden()}
+	onpageshow={pageShown}
+	onpointerdowncapture={() => hold.staying()}
+	onkeydowncapture={() => hold.staying()}
+/>
 
 <div class="remote-browser">
+	<!-- A page opened from an iPhone's Home Screen has no bar of the browser's, and nothing else closes it. -->
+	<div class="app-bar">
+		<Button variant="ghost" icon={IconArrowLeft} loading={completing} onclick={() => ongiveup()}>
+			{m.auth_back_to_app()}
+		</Button>
+	</div>
 	<div class="stage" bind:this={stageEl}>
 		<div class={['mirror-host', { visible: hasPainted }]} bind:this={mirrorHostEl}></div>
 
@@ -427,16 +465,37 @@
 </div>
 
 <style>
+	/*
+	 * Pinned to what the screen shows: with the keyboard up, iOS scrolls the page to the focused field
+	 * while this takes the visible height, and left at the page's top it was scrolled out of sight
+	 * (iOS 15.5 turned: the sign-in gone, a caret over an empty page).
+	 */
 	.remote-browser {
+		position: fixed;
+		inset-inline: 0;
+		inset-block-start: var(--vv-top, 0px);
 		display: grid;
-		grid-template-rows: minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
 		block-size: var(--vv-height, 100dvh);
 		inline-size: 100%;
-		padding-block-start: var(--safe-top);
-		padding-block-end: var(--sheet-safe-bottom);
+		padding: 0 var(--safe-right) var(--sheet-safe-bottom) var(--safe-left);
 		background: #fff;
 		color-scheme: light;
 		overflow: hidden;
+	}
+
+	/*
+	 * The app's own row, above the university's page and never over it: the stage below is what is
+	 * left, and the page is laid out for that. Its colours are a pair, whichever theme they are of.
+	 */
+	.app-bar {
+		display: flex;
+		margin-inline: calc(-1 * var(--safe-left)) calc(-1 * var(--safe-right));
+		padding: calc(4px + var(--safe-top)) calc(4px + var(--safe-right)) 4px
+			calc(4px + var(--safe-left));
+		border-block-end: 1px solid var(--border);
+		background: var(--surface);
+		color: var(--text);
 	}
 
 	.stage {

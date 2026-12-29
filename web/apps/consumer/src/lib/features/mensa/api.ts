@@ -1,15 +1,16 @@
 import {
 	CompassBearerAuthAuth,
-	CompassError,
 	type CompassMenuDish,
 	type CompassTakeawayService,
 	type CompassTakeawayReservation
 } from '@mybicocca/data-api/compass';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { accountKey } from '#lib/data/keys.ts';
-import { invalidate } from '#lib/data/query.svelte.ts';
+import { setQueryData } from '#lib/data/query.svelte.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
+import { linkChanged, withMensaAuth } from './link.ts';
 import { asMensaLoginEmail } from './model.ts';
+import { forgetOrders } from './order.ts';
 
 export interface MensaAccount {
 	email: string;
@@ -19,17 +20,11 @@ export interface MensaAccount {
 }
 
 export async function mensaAccount(scope: SessionScope): Promise<MensaAccount | null> {
-	const token = (await accountStore.secrets(scope.account.id)).compassToken;
+	const token = (await accountStore.secrets(scope.account.id))?.compassToken;
 	if (!token) return null;
-	return withMensaAuth(scope, async (auth) => {
-		const profile = await scope.api.compass.account.getUserProfile(auth);
-		return {
-			email: profile.email?.trim() || scope.account.username,
-			name: profile.name?.trim() || scope.account.displayName,
-			phoneNumber: profile.phoneNumber?.trim() || null,
-			barcode: profile.barcode?.trim() || (profile.id ? `U-${profile.id}` : null)
-		};
-	});
+	return withMensaAuth(scope, async (auth) =>
+		accountOf(scope, await scope.api.compass.account.getUserProfile(auth))
+	);
 }
 
 export async function signInMensa(
@@ -43,13 +38,40 @@ export async function signInMensa(
 	const token = login.token?.trim();
 	if (!token) throw new Error('The canteen service did not accept these credentials.');
 	const auth = new CompassBearerAuthAuth(token);
-	const profile = await scope.api.compass.account.getUserProfile(auth);
+	const account = accountOf(scope, await scope.api.compass.account.getUserProfile(auth));
+	// Only now that it worked does the new link take the place of the old one.
 	await accountStore.updateSecrets(scope.account.id, (secrets) => ({
 		...secrets,
-		compassToken: token
+		compassToken: token,
+		compassRefusal: undefined,
+		compassChecked: undefined
 	}));
+	// Another canteen account's orders and barcode aren't this one's.
+	let same = false;
+	let another = false;
+	setQueryData<MensaAccount | null>(shownKey(scope, 'account'), (shown) => {
+		same = shown?.email.toLowerCase() === account.email.toLowerCase();
+		another = !!shown && !same;
+		return account;
+	});
+	if (!same) clearLists(scope);
+	if (another) await forgetOrders(scope.account.id);
+	linkChanged(scope);
+	return account;
+}
+
+const shownKey = (scope: SessionScope, part: string) => accountKey(scope.account, 'mensa', part);
+
+function clearLists(scope: SessionScope): void {
+	setQueryData<CompassTakeawayReservation[]>(shownKey(scope, 'reservations'), () => []);
+	setQueryData<CompassTakeawayService[]>(shownKey(scope, 'services'), () => []);
+}
+
+type Profile = Awaited<ReturnType<SessionScope['api']['compass']['account']['getUserProfile']>>;
+
+function accountOf(scope: SessionScope, profile: Profile): MensaAccount {
 	return {
-		email: profile.email?.trim() || loginIdentifier,
+		email: profile.email?.trim() || scope.account.username,
 		name: profile.name?.trim() || scope.account.displayName,
 		phoneNumber: profile.phoneNumber?.trim() || null,
 		barcode: profile.barcode?.trim() || (profile.id ? `U-${profile.id}` : null)
@@ -101,29 +123,14 @@ export async function signOutMensa(scope: SessionScope): Promise<void> {
 	await accountStore.updateSecrets(scope.account.id, (secrets) => {
 		const next = { ...secrets };
 		delete next.compassToken;
+		delete next.compassRefusal;
+		delete next.compassChecked;
 		return next;
 	});
-}
-
-export async function withMensaAuth<T>(
-	scope: SessionScope,
-	call: (auth: CompassBearerAuthAuth) => Promise<T>
-): Promise<T> {
-	const token = (await accountStore.secrets(scope.account.id)).compassToken;
-	if (!token) throw new Error('Sign in to your canteen account to continue.');
-	try {
-		return await call(new CompassBearerAuthAuth(token));
-	} catch (error) {
-		if (
-			error instanceof CompassError &&
-			(error.status === 401 || error.status === 403) &&
-			!error.serverMessage?.trim()
-		) {
-			await signOutMensa(scope);
-			invalidate(accountKey(scope.account, 'mensa'));
-		}
-		throw error;
-	}
+	setQueryData<MensaAccount | null>(shownKey(scope, 'account'), () => null);
+	clearLists(scope);
+	await forgetOrders(scope.account.id);
+	linkChanged(scope);
 }
 
 export function takeawayServices(scope: SessionScope): Promise<CompassTakeawayService[]> {

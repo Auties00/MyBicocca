@@ -33,6 +33,57 @@ describe('italianTitleCase', () => {
 	it('collapses whitespace and capitalizes after punctuation', () => {
 		expect(italianTitleCase('  LINGUA   INGLESE (B2)  ')).toBe('Lingua Inglese (B2)');
 	});
+
+	it.each([
+		['Programmazione in MATLAB', 'Programmazione in MATLAB'],
+		['Test INVALSI: teoria e pratica', 'Test INVALSI: teoria e pratica'],
+		['ICT per la PA', 'ICT per la PA'],
+		['Analisi dei dati', 'Analisi dei dati'],
+		['analisi dei dati', 'Analisi dei dati']
+	])('leaves what someone typed in small letters: %s', (name, shown) => {
+		expect(italianTitleCase(name)).toBe(shown);
+	});
+
+	it.each([
+		['LABORATORIO DI PROGRAMMAZIONE Web-scritto', 'Laboratorio di Programmazione Web-scritto'],
+		['ANALISI E PROGETTO DI ALGORITMI-compitino', 'Analisi e Progetto di Algoritmi-compitino'],
+		['BASI DI DATI E SISTEMI (a scelta)', 'Basi di Dati e Sistemi (a scelta)'],
+		["L'INFORMATICA nella scuola primaria", "L'Informatica nella scuola primaria"],
+		["LA CITTA' e il territorio nella storia", 'La Città e il territorio nella storia'],
+		[
+			'STATISTICA — con applicazioni alle scienze sociali',
+			'Statistica — con applicazioni alle scienze sociali'
+		],
+		[
+			'Modulo avanzato di informatica — LABORATORIO DI RETI',
+			'Modulo avanzato di informatica — Laboratorio di Reti'
+		]
+	])('lowers the words in capitals of a name written in them: %s', (name, shown) => {
+		expect(italianTitleCase(name)).toBe(shown);
+	});
+
+	it.each([
+		['Dottorato in Informatica - XXXVIII ciclo', 'Dottorato in Informatica - XXXVIII ciclo'],
+		['STORIA CONTEMPORANEA XX SECOLO', 'Storia Contemporanea XX Secolo'],
+		['MIX DI DATI', 'Mix di Dati'],
+		['INTELLIGENZA ARTIFICIALE (AI) e medicina', 'Intelligenza Artificiale (AI) e medicina']
+	])('keeps a numeral of any length and a short word alone in brackets: %s', (name, shown) => {
+		expect(italianTitleCase(name)).toBe(shown);
+	});
+
+	it.each([
+		['TURNO E (mattina)', 'Turno E (mattina)'],
+		['GRUPPO A', 'Gruppo A'],
+		['CANALE E-O', 'Canale E-O'],
+		['FISICA I (a scelta)', 'Fisica I (a scelta)'],
+		['RETI E SISTEMI', 'Reti e Sistemi']
+	])('keeps the letter of a group, not the word "e": %s', (name, shown) => {
+		expect(italianTitleCase(name)).toBe(shown);
+	});
+
+	it('takes the end of a quote for no accent', () => {
+		expect(italianTitleCase("LABORATORIO 'ANDREA'")).toBe("Laboratorio 'Andrea'");
+	});
 });
 
 describe('personName', () => {

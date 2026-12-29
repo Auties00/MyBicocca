@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A page longer than its body</title>
+<style>
+	/* The app's calendar on a phone on its side: `html` and `body` lower than what they hold, the page
+	   scrolled, and `html` locked while a dialog is open. */
+	html.locked { overflow: hidden; }
+	body { margin: 0; height: 300px; font: 16px sans-serif; }
+	#long { height: 1500px; }
+	dialog { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; width: 400px; height: 280px; overflow: hidden; }
+	#scroller { height: 280px; overflow-y: auto; }
+	#rows { height: 500px; }
+	#low { display: block; width: 200px; height: 52px; margin: 0 auto; }
+</style>
+</head>
+<body>
+<div id="long"></div>
+<dialog id="sheet"><div id="scroller"><div id="rows"></div><button id="low">Open the course</button></div></dialog>
+<script>
+	scrollTo(0, 250);
+	document.documentElement.classList.add('locked');
+	document.getElementById('sheet').showModal();
+</script>
+</body>
+</html>

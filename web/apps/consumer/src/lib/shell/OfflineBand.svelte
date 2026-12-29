@@ -44,7 +44,7 @@
 
 <!--
 	Sits under the top bar on phones and over the content column from 600 px. A page that says it is
-	offline in its own words marks that notice `data-offline-notice`, and the band steps aside.
+	offline in its own words says so to the shell (`holdOfflineNotice`), and the band steps aside.
 -->
 <div class="anchor" role="status" aria-live="polite">
 	<div
@@ -77,7 +77,26 @@
 		pointer-events: none;
 	}
 
-	:global(.shell:has([data-offline-notice])) .anchor {
+	/*
+	 * In a window too low for the shell's bars (AppShell) it would take a third of what is left: it
+	 * stands at the top of the page, under the top bar, in room of its own, and scrolls away with them.
+	 */
+	@media screen {
+		:global(html[data-bars-unpinned] .shell:not(.immersive)) .anchor {
+			position: absolute;
+		}
+
+		:global(html[data-bars-unpinned] .shell.tabs:not(.immersive)) .anchor {
+			inset-block-start: calc(var(--topbar-h) + var(--safe-top) + 6px);
+		}
+
+		:global(html[data-bars-unpinned] .shell.offline:not(.immersive, .own-offline-notice) #main) {
+			--shell-band: 0px;
+			padding-block-start: calc(var(--band-h) + 14px);
+		}
+	}
+
+	:global(.shell.own-offline-notice) .anchor {
 		display: none;
 	}
 
@@ -109,6 +128,17 @@
 	@media (width < 480px) {
 		.detail {
 			display: none;
+		}
+	}
+
+	/* An iPhone's page zoomed to 300 % is 125 px wide: beside the icon "offline" needs the margins too. */
+	@media (width < 187px) {
+		.anchor {
+			padding-inline: 4px;
+		}
+
+		.band {
+			padding-inline: 8px;
 		}
 	}
 

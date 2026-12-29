@@ -1,17 +1,20 @@
 package it.attendance100.mybicocca.domain.model.library
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
- * A seat booking as it was sent to Affluences. It is stored before the request goes out and
- * forgotten once the answer tells what became of it, so a booking cut short by the app being closed
- * can still be told as unclear.
+ * A seat booking as it was sent to Affluences. It is stored before the request goes out, together
+ * with the [answer] as soon as that is there, and forgotten once the student has seen what became of
+ * it: if the app is closed in between, the Biblioteca can still tell.
  *
  * @property email The address a confirmation link would have gone to.
  * @property linked Whether the request was made for a linked account, whose bookings show up in
  * "My bookings" without a confirmation link.
+ * @property answer What Affluences answered; null while it has not said whether it kept the seat.
+ * @property confirmBy Until when the emailed link confirms the booking; null when there is none.
  */
 data class LibrarySentBooking(
     val libraryName: String,
@@ -22,7 +25,12 @@ data class LibrarySentBooking(
     val durationMinutes: Int,
     val email: String,
     val linked: Boolean,
+    val answer: LibraryBookingAnswer? = null,
+    val confirmBy: Instant? = null,
 ) {
     /** When the booked time is over, on the libraries' wall clock ([LibraryZoneId]). */
     val end: LocalDateTime get() = date.atTime(startTime).plusMinutes(durationMinutes.toLong())
 }
+
+/** A clear answer to a booking request that Affluences accepted. */
+enum class LibraryBookingAnswer { Confirmed, AwaitingEmailConfirmation }

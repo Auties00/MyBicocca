@@ -181,6 +181,7 @@
 	"appointments_booking_email": "Enter the email the booking should be made out to.",
 	"appointments_booking_released": "No time was left on hold: you can try again or pick another one.",
 	"appointments_booking_still_held": "The office may keep the time on hold for up to half an hour: if it still shows as taken, pick another one.",
+	"appointments_booking_unclear": "We don’t know whether the appointment was confirmed. If you don’t need it, cancel it with the office.",
 	"appointments_pass_label": "Appointment",
 	"appointments_pdf_hint": "The portal’s summary, to save or print",
 	"appointments_calendar_hint": "An event for your calendar app",

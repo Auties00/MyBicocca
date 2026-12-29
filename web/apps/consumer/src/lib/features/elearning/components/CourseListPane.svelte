@@ -9,8 +9,8 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { activeEditions } from '../choices.svelte.ts';
 	import { periodLabel } from '../courseCode.ts';
-	import { groupEditions, toEnrolledCourses, type CourseGroup } from '../courses.ts';
-	import { favouritesOf } from '../favourites.svelte.ts';
+	import { coursesBeside, toEnrolledCourses, type CourseGroup } from '../courses.ts';
+	import { getCourseFiling } from '../filing.svelte.ts';
 	import { courseHref } from '../links.ts';
 	import { enrolledCoursesQuery } from '../queries.ts';
 
@@ -22,30 +22,19 @@
 	let { current }: Props = $props();
 
 	/*
-	 * The courses' pane, as Services' is: beside an open course where the area has the room, the
-	 * favourites first, so moving to another course takes one click rather than a trip back. A
-	 * teaching's editions share one row, as they share one card on the grid: the row opens the
-	 * edition open now, else the one its card shows.
+	 * The courses' pane, as Services' is: beside an open course where the area has the room, so
+	 * moving to another course takes one click rather than a trip back. Its rows are the page's
+	 * cards under All, in the same order: a row opens the edition open now, else the one its card
+	 * shows.
 	 */
 	const courses = query(() => session.current && enrolledCoursesQuery(session.current));
-	const favourites = $derived(session.current && favouritesOf(session.current.account.id));
+	const filed = getCourseFiling().list(() => courses.data !== undefined);
 	let search = $state('');
 
 	const listed = $derived.by(() => {
-		const all = courses.data ? toEnrolledCourses(courses.data, getLocale()) : undefined;
-		if (all === undefined) return undefined;
-		const words = search.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-		const starred = (course: (typeof all)[number]) =>
-			favourites?.has(course) ?? course.moodleFavourite;
-		const matching = all
-			.filter((course) => !course.hidden || course.id === current)
-			.filter((course) => {
-				const text = `${course.fullName} ${course.idNumber ?? ''}`.toLocaleLowerCase();
-				return words.every((word) => text.includes(word));
-			})
-			.sort((a, b) => a.order - b.order);
-		const favourite = (group: CourseGroup) => group.editions.some(starred);
-		return groupEditions(matching).sort((a, b) => Number(favourite(b)) - Number(favourite(a)));
+		if (!courses.data || !filed.settled) return undefined;
+		const all = toEnrolledCourses(courses.data, getLocale());
+		return coursesBeside(all, current, filed.shelves(all), search);
 	});
 
 	function shownEdition(group: CourseGroup) {
@@ -66,7 +55,8 @@
 		/>
 	</div>
 	{#if listed === undefined}
-		<div class="items" aria-hidden="true">
+		<div class="items" role="status" aria-busy="true">
+			<span class="sr-only">{m.common_loading()}</span>
 			{#each { length: 8 }, index (index)}
 				<Skeleton height="48px" radius="var(--r-md)" />
 			{/each}

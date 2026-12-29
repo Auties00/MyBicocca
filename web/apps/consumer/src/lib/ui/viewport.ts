@@ -1,3 +1,5 @@
+import { isTypingTarget } from './platform.ts';
+
 export interface ViewportMetricsInput {
 	/** Height (in layout viewport CSS px) of a `position: fixed; inset: 0` box. */
 	fixedHeight: number;
@@ -5,8 +7,10 @@ export interface ViewportMetricsInput {
 	vvHeight: number;
 	/** Current `visualViewport.offsetTop` in CSS px. */
 	vvOffsetTop: number;
-	/** Current `visualViewport.scale` (1 when not pinch-zoomed). */
+	/** How much the page is pinch-zoomed (`pinchScale`; 1 when it is not). */
 	vvScale: number;
+	/** How much Safari zooms the page itself (`pageZoom`; 1 where it does not say). */
+	pageZoom?: number;
 }
 
 export interface ViewportMetrics {
@@ -14,7 +18,7 @@ export interface ViewportMetrics {
 	vvTop: number;
 	/** Total bottom occlusion (px) below the visible viewport (bottom browser chrome and/or keyboard). */
 	vvBottom: number;
-	/** Visible viewport height (px). */
+	/** Visible viewport height (px), as it is without the pinch zoom. */
 	vvHeight: number;
 	/** Bottom occlusion (px) from browser toolbars only (excludes tall virtual keyboards). */
 	chromeBottom: number;
@@ -22,7 +26,102 @@ export interface ViewportMetrics {
 	keyboardOpen: boolean;
 }
 
-/** Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+). */
+/** Above this scale the page is pinch-zoomed: fixed surfaces are left where the layout puts them. */
+export const PINCH_ZOOM_SCALE = 1.02;
+
+/**
+ * How much the page is zoomed with two fingers, 1 if it is not. `visualViewport.scale` alone does not
+ * tell: Safari 18.6 counts its own page zoom in it (3 at 300 %), which lays the page out anew and
+ * leaves nothing out of sight. Zoomed with fingers, the visible part is narrower than the page is laid
+ * out, by as much as it is zoomed.
+ */
+export function pinchScale(): number {
+	const vv = window.visualViewport;
+	if (!vv || vv.scale <= PINCH_ZOOM_SCALE || vv.width <= 0) return 1;
+	const zoom = document.documentElement.clientWidth / vv.width;
+	return zoom > PINCH_ZOOM_SCALE ? zoom : 1;
+}
+
+/** Firefox on Android goes no smaller, whatever scale a page asks for. */
+const LEAST_SCALE = 0.25;
+
+/**
+ * `pinchScale`, and beside it the zoom of a page fitted to a screen under 320 px (app.html). That one
+ * rests at a scale under 1, and Firefox, enlarging it for a field to type in, may stay under 1 too
+ * (0.45 to 0.69 on Android 10). For what follows the visible part by itself (Dialog): the room of the
+ * keyboard, which the rest of the app goes by, is told as if there were no zoom.
+ */
+export function zoomOverFit(): number {
+	const pinch = pinchScale();
+	const vv = window.visualViewport;
+	if (pinch > 1 || !vv || vv.width <= 0) return pinch;
+	const zoom = document.documentElement.clientWidth / vv.width;
+	if (zoom <= PINCH_ZOOM_SCALE) return 1;
+	const content = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')?.content ?? '';
+	const resting = Math.max(LEAST_SCALE, Number(/initial-scale=([\d.]+)/.exec(content)?.[1]) || 1);
+	return vv.scale > PINCH_ZOOM_SCALE * resting ? zoom : 1;
+}
+
+/**
+ * How much Safari zooms the page itself, 1 where it does not count that in `visualViewport.scale`
+ * (every other browser): a pixel of the page is then this many of the screen.
+ */
+export function pageZoom(): number {
+	return Math.max(1, (window.visualViewport?.scale ?? 1) / pinchScale());
+}
+
+const PINCHED = 'data-pinched';
+
+/**
+ * Whether two fingers have enlarged the page. One finger then moves over it, any way, and no gesture of
+ * the app's may take that: a swipe that changed the month left half of it out of reach. What listens to
+ * a finger asks here as it comes down, and the styles leave it to the browser (`--touch-swipe`,
+ * base.css). The mark is set as the visual viewport changes (`look`), a frame after the browser tells of
+ * it: a finger that comes down before is asked of the viewport itself.
+ */
+export const pinched = (): boolean =>
+	document.documentElement.hasAttribute(PINCHED) || pinchScale() > 1;
+
+/** The part of the page on screen, by the names `visualViewport` has for it. */
+export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
+
+/**
+ * The part of the page on screen, as `visualViewport` tells it, but for one case it gets wrong: in a
+ * page Safari 26.5 zooms to 300 % it says 113 px of the 215 there are while Safari's bar is out, and
+ * the tab bar, lifted by the difference, stood over the top bar. Without a keyboard it is the
+ * window's height at any page zoom (18.6 agrees), which a pinch makes smaller by itself; a field being
+ * filled in has a keyboard, which only `visualViewport` knows of. A list to choose from has none, and
+ * keeps the focus once chosen from.
+ */
+export function visiblePart(): VisiblePart {
+	const vv = window.visualViewport;
+	const { innerHeight: height, scrollY } = window;
+	if (!vv) return { height, offsetTop: 0, pageTop: scrollY };
+	const active = document.activeElement;
+	const typing = isTypingTarget(active) && active?.localName !== 'select';
+	if (typing || pageZoom() <= PINCH_ZOOM_SCALE) return vv;
+	const { offsetTop, pageTop } = pinchScale() > 1 ? vv : { offsetTop: 0, pageTop: scrollY };
+	return { height, offsetTop, pageTop };
+}
+
+/**
+ * How far Safari 26.5 has moved all that is fixed up with the page, in a page it zooms and says too
+ * little of (`visiblePart`): by the scrolling, up to the height it leaves out. It draws none of it
+ * below its own foot, so a sheet as tall as the window had its close button above the screen.
+ */
+function movedUp(): number {
+	const vv = window.visualViewport;
+	if (!vv || pinchScale() > 1 || visiblePart() === vv) return 0;
+	return Math.max(0, Math.min(vv.offsetTop, window.innerHeight - vv.height));
+}
+
+/** The height a sheet or a dialog has on screen: `--vv-height`, but for a pinch. */
+export const shownHeight = (): number => visiblePart().height - movedUp();
+
+/**
+ * Threshold separating mobile browser bottom toolbars (~44-110px) from virtual keyboards (~240px+), in
+ * pixels of the screen: in a page zoomed to 300 % a keyboard hides 83 of the page's.
+ */
 export const KEYBOARD_OCCLUSION_THRESHOLD_PX = 140;
 
 /**
@@ -31,15 +130,26 @@ export const KEYBOARD_OCCLUSION_THRESHOLD_PX = 140;
  * Firefox) and virtual keyboards without double-counting when the browser already shrinks `fixed`.
  */
 export function computeViewportMetrics(input: ViewportMetricsInput): ViewportMetrics {
-	const vvHeight = Math.max(100, Math.round(input.vvHeight));
-	// While pinch-zoomed, avoid shifting fixed surfaces unpredictably.
-	if (input.vvScale > 1.02) {
-		return { vvTop: 0, vvBottom: 0, vvHeight, chromeBottom: 0, keyboardOpen: false };
+	// The visible height as it is, however small (a phone on its side with its keyboard up leaves 83
+	// pixels): a floor would size what fills it (a tiny dialog) past the bottom of the screen. Never
+	// 0 px (0.3 would round to it), and a viewport with no height yet (not laid out) is given 100.
+	const heightOf = (height: number) => (height > 0 ? Math.max(1, Math.round(height)) : 100);
+	const vvHeight = heightOf(input.vvHeight);
+	// While pinch-zoomed, avoid shifting fixed surfaces unpredictably. The browser gives the part of the
+	// page on screen, smaller the closer the zoom: what fills the height keeps the size it had, and the
+	// rest is a pan away. A keyboard still counts: it takes its share of the screen at any zoom.
+	if (input.vvScale > PINCH_ZOOM_SCALE) {
+		const unzoomed = heightOf(input.vvHeight * input.vvScale);
+		return { vvTop: 0, vvBottom: 0, vvHeight: unzoomed, chromeBottom: 0, keyboardOpen: false };
 	}
 	const vvTop = Math.max(0, Math.round(input.vvOffsetTop));
 	const visibleBottom = input.vvOffsetTop + input.vvHeight;
 	const vvBottom = Math.max(0, Math.round(input.fixedHeight - visibleBottom));
-	const keyboardOpen = vvBottom > KEYBOARD_OCCLUSION_THRESHOLD_PX;
+	// By all the height that is missing, not only below: Safari moves the page up for a field, and what
+	// is left below may be no more than a toolbar's (59 px on iOS 26.5, where the tab bar, lifted by as
+	// much, covered the button under the field).
+	const hidden = (input.fixedHeight - input.vvHeight) * (input.pageZoom ?? 1);
+	const keyboardOpen = hidden > KEYBOARD_OCCLUSION_THRESHOLD_PX;
 	const chromeBottom = keyboardOpen ? 0 : vvBottom;
 	return { vvTop, vvBottom, vvHeight, chromeBottom, keyboardOpen };
 }
@@ -56,15 +166,36 @@ export function computeDialogBottomOcclusion(params: {
 	vvHeight: number;
 	vvScale: number;
 }): number {
-	if (params.vvScale > 1.02) return 0;
+	if (params.vvScale > PINCH_ZOOM_SCALE) return 0;
 	const rawBottom = params.rectBottom + params.appliedBottomOffset;
 	const visibleBottom = params.vvOffsetTop + params.vvHeight;
 	return Math.max(0, Math.round(rawBottom - visibleBottom));
 }
 
+/** How long after a field was left its keyboard may still be going. */
+const KEYBOARD_SETTLES_MS = 1200;
+
 let probeEl: HTMLDivElement | null = null;
 let rafId: number | undefined;
 let lastKey = '';
+const listeners = new Set<() => void>();
+
+/**
+ * Calls `listener` each time the tracking installed by `trackViewportMetrics` looks at the visual
+ * viewport again, whether or not its variables changed (a pan while zoomed changes none). For what
+ * depends on the visible area beyond those variables, without listening to the viewport again.
+ */
+export function onViewportChange(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => void listeners.delete(listener);
+}
+
+/** Syncs the variables, then tells the listeners. */
+function look(): void {
+	document.documentElement.toggleAttribute(PINCHED, pinchScale() > 1);
+	syncViewportMetrics();
+	for (const listener of listeners) listener();
+}
 
 function ensureProbe(): HTMLDivElement | null {
 	if (typeof document === 'undefined' || !document.body) return null;
@@ -78,20 +209,25 @@ function ensureProbe(): HTMLDivElement | null {
 	return probeEl;
 }
 
-/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`). */
+/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
-	const vv = window.visualViewport;
+	const visible = visiblePart();
+	const up = movedUp();
 	const probe = ensureProbe();
 	const fixedHeight = probe ? probe.getBoundingClientRect().height : window.innerHeight;
 	const metrics = computeViewportMetrics({
 		fixedHeight: fixedHeight > 0 ? fixedHeight : window.innerHeight,
-		vvHeight: vv ? vv.height : window.innerHeight,
-		vvOffsetTop: vv ? vv.offsetTop : 0,
-		vvScale: vv ? vv.scale : 1
+		vvHeight: shownHeight(),
+		vvOffsetTop: visible.offsetTop + up,
+		vvScale: pinchScale(),
+		pageZoom: pageZoom()
 	});
 
-	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}`;
+	// Of what stands in the page, and moves with it, all is drawn.
+	const pageHeight = up > 0 ? Math.round(visible.height) : metrics.vvHeight;
+
+	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
 	if (key === lastKey) return;
 	lastKey = key;
 
@@ -100,6 +236,7 @@ export function syncViewportMetrics(): void {
 	root.setProperty('--vv-bottom', `${metrics.vvBottom}px`);
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
+	root.setProperty('--vv-page-height', `${pageHeight}px`);
 	root.setProperty(
 		'--sheet-safe-bottom',
 		metrics.vvBottom > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
@@ -110,7 +247,7 @@ function scheduleSync(): void {
 	if (rafId !== undefined) return;
 	rafId = requestAnimationFrame(() => {
 		rafId = undefined;
-		syncViewportMetrics();
+		look();
 	});
 }
 
@@ -121,15 +258,72 @@ function scheduleSync(): void {
  */
 export function trackViewportMetrics(): () => void {
 	if (typeof window === 'undefined') return () => {};
-	syncViewportMetrics();
+	look();
 
 	const vv = window.visualViewport;
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
+	const webkit = navigator.vendor.startsWith('Apple');
+	/** Only Firefox names no vendor. */
+	const gecko = navigator.vendor === '';
+	let seen = '';
+	/** Whether the visible area is another than it was when this was last asked. */
+	const moved = () => {
+		if (!vv) return false;
+		const now = [vv.offsetLeft, vv.offsetTop, vv.width, vv.height].join();
+		if (now === seen) return false;
+		seen = now;
+		return true;
+	};
+	// Firefox 136 gives the height 0.2 to 1.2 s before the event that tells of it: until then the bars
+	// stand over a page thought to be 27 px high, or a dialog behind the keyboard. So the height is
+	// looked at while there is a field to type in, which a keyboard may leave and come back to at any
+	// time, and for a while after; and the event is given in the browser's place. Not in the others,
+	// which tell in time: a height only passed through there could be taken for the last.
+	const typing = () =>
+		!!document.activeElement?.matches('input, textarea, [contenteditable], iframe');
+	let settling: ReturnType<typeof setInterval> | undefined;
+	const watchKeyboard = () => {
+		clearInterval(settling);
+		if (!gecko || !vv) return;
+		moved();
+		const until = Date.now() + KEYBOARD_SETTLES_MS;
+		settling = setInterval(() => {
+			if (moved()) vv.dispatchEvent(new Event('resize'));
+			if (Date.now() >= until && !typing()) clearInterval(settling);
+		}, 100);
+	};
 	const onFocusChange = () => {
 		scheduleSync();
 		clearTimeout(settleTimer);
-		settleTimer = setTimeout(syncViewportMetrics, 180);
+		settleTimer = setTimeout(look, 180);
+		watchKeyboard();
 	};
+
+	// Safari 15 turned with the keyboard up pans the page to the field without a viewport event: on
+	// WebKit, while a field in an open dialog has the focus (the keyboard is up), a visible area that
+	// moved unheard is followed all the same.
+	let watch: ReturnType<typeof setInterval> | undefined;
+	const poll = () => {
+		if (moved()) look();
+	};
+	const isDialogField = (target: EventTarget | null) =>
+		target instanceof HTMLElement &&
+		target.matches('input, textarea, [contenteditable]') &&
+		target.closest('dialog[open]') !== null;
+	const stopWatching = () => {
+		clearInterval(watch);
+		watch = undefined;
+	};
+	const watchField = (event: FocusEvent) => {
+		if (watch === undefined && isDialogField(event.target)) watch = setInterval(poll, 250);
+	};
+	const leaveField = (event: FocusEvent) => {
+		if (!isDialogField(event.relatedTarget)) stopWatching();
+	};
+	if (webkit && vv) {
+		window.addEventListener('focusin', watchField, true);
+		window.addEventListener('focusout', leaveField, true);
+	}
 
 	vv?.addEventListener('resize', scheduleSync);
 	vv?.addEventListener('scroll', scheduleSync);
@@ -144,6 +338,10 @@ export function trackViewportMetrics(): () => void {
 			rafId = undefined;
 		}
 		clearTimeout(settleTimer);
+		clearInterval(settling);
+		stopWatching();
+		window.removeEventListener('focusin', watchField, true);
+		window.removeEventListener('focusout', leaveField, true);
 		vv?.removeEventListener('resize', scheduleSync);
 		vv?.removeEventListener('scroll', scheduleSync);
 		window.removeEventListener('resize', scheduleSync);
@@ -153,5 +351,6 @@ export function trackViewportMetrics(): () => void {
 		probeEl?.remove();
 		probeEl = null;
 		lastKey = '';
+		document.documentElement.removeAttribute(PINCHED);
 	};
 }
