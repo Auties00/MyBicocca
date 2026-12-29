@@ -463,7 +463,7 @@ export class IosDevice implements Device {
 					core.since = new Date();
 				}
 			});
-		// Safari's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
 		if (keepsConsole(core.target, core.sim.version))
 			this.ownErrors = (errors) =>
 				this.guard('ownErrors', async () => {

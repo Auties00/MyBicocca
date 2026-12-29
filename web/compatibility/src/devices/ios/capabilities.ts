@@ -61,14 +61,20 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
 export const IDLE_WAIT = 1;
 
 /**
- * Whether Safari's console is kept, for the errors it throws in the page itself (ownScripts.ts): on every
+ * Whether Safari's and Firefox's console is kept, for the errors they throw in the page itself (ownScripts.ts): on every
  * iOS the suite drives, 15.5 on. Not on iOS 27, whose simulator pays for the log session with half a core (see
  * `skipLogCapture`): "Script error." is a failure there, whoever threw it.
  */
 export function keepsConsole(target: IosTarget, version: string) {
 	const { major } = parseVersion(version);
-	return target.browser === 'safari' && major < 27;
+	return (target.browser === 'safari' || target.browser === 'firefox') && major < 27;
 }
+
+/**
+ * Appium keeps the web view's console only in a log session, which streams the system log too: of that
+ * nothing is asked. `false` is Appium's own word for kept, but not printed.
+ */
+const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': NOTHING, 'appium:showSafariConsoleLog': false };
 
 export function capabilities(
 	target: IosTarget,
@@ -129,11 +135,7 @@ export function capabilities(
 				// first life (versions.ts, firstLife), and without this no session started there ("none of them
 				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
 				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
-				// Appium keeps Safari's console only in a log session, which streams the system log too: of
-				// that nothing is asked. `false` is Appium's own word for kept, but not printed.
-				...(keepsConsole(target, inputs.version)
-					? { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': NOTHING, 'appium:showSafariConsoleLog': false }
-					: {}),
+				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
 				// only when every app's are; the device picks a page by its app's bundle id.
 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
@@ -142,6 +144,7 @@ export function capabilities(
 			return {
 				...common,
 				'appium:bundleId': FENNEC,
+				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
 				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
 				'appium:autoWebview': false
 			};
