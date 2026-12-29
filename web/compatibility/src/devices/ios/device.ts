@@ -70,6 +70,7 @@ import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, butto
 import {
 	cameraDenied,
 	cameraIsDenied,
+	clearFirefoxTabs,
 	clearSafariTabs,
 	collectCrashes,
 	collectWdaFailure,
@@ -1610,6 +1611,7 @@ return true;`,
 			core.installed = undefined;
 			core.scale = undefined;
 			await reboot(core.sim.udid, core.configured, this.token);
+			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
 			// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
 			const before = core.state;
@@ -1643,7 +1645,7 @@ return true;`,
 		return lostFirstTap(error, { system: this.info.system, keyboardUp });
 	}
 
-	/** The browser ended and started fresh at the address: Safari with no tab restored. */
+	/** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
 	async reopenNow(url: string) {
 		const { core } = this;
 		const bundle = core.bundle;
@@ -1672,6 +1674,7 @@ return true;`,
 			if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
 		} else {
 			await end();
+			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
 			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
 			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,

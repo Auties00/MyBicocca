@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { firefoxDefaults } from './provision.ts';
+import { firefoxDefaults, firefoxTabs } from './provision.ts';
 
 const plist = 'Library/Preferences/group.org.mozilla.ios.Fennec.plist';
 
@@ -20,4 +20,9 @@ test("Firefox's app group defaults: the group's container where simctl knows one
 		});
 	assert.equal(firefoxDefaults(undefined, ''), undefined);
 	assert.equal(firefoxDefaults({ GroupContainers: {} }, ''), undefined);
+});
+
+test("Firefox's tabs are in its profile, beside the Library its defaults are in", () => {
+	const profile = '/Devices/U/data/Containers/Shared/AppGroup/G/profile.profile';
+	assert.deepEqual(firefoxTabs(join('/Devices/U/data/Containers/Shared/AppGroup/G', plist)), ['window-data', 'window-data-backup', 'tab-session-data'].map((name) => join(profile, name)));
 });
