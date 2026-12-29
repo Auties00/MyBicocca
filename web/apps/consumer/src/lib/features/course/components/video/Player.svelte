@@ -123,6 +123,8 @@
 
 	let active: Recording | undefined;
 	let resumed = false;
+	/** How the lesson was playing when the stream broke off. */
+	let broken: { playing: boolean; rate: number } | undefined;
 
 	/* Entry, master playlist, then the stream; a new recording or a retry starts over. */
 	$effect(() => {
@@ -152,12 +154,17 @@
 		let attached: StreamSource | undefined;
 		active = recording;
 		resumed = false;
+		broken = undefined;
 		phase = 'loading';
 		failure = undefined;
 		loadMaster(scope, entryId)
 			.then((master) => {
 				signal.throwIfAborted();
-				return StreamSource.attach(element, master, entryId, { signal, onfail: fail });
+				return StreamSource.attach(element, master, entryId, {
+					signal,
+					onfail: fail,
+					onrestart
+				});
 			})
 			.then((created) => {
 				attached = created;
@@ -173,6 +180,12 @@
 		};
 	});
 
+	/* Starting again leaves the video paused, at normal speed. */
+	function onrestart() {
+		broken ??= { playing: !paused, rate: playbackRate };
+		phase = 'loading';
+	}
+
 	function fail(error: unknown) {
 		phase = 'failed';
 		unsupported = error instanceof UnsupportedPlayback;
@@ -187,7 +200,15 @@
 	/* Picks up where the student left off, unless the recording was watched to the end. */
 	function loaded() {
 		phase = 'ready';
-		if (resumed || video === undefined || active === undefined) return;
+		if (video === undefined || active === undefined) return;
+		const before = broken;
+		broken = undefined;
+		if (resumed) {
+			if (before === undefined) return;
+			video.playbackRate = before.rate;
+			if (before.playing) void video.play().catch(() => (paused = true));
+			return;
+		}
 		resumed = true;
 		const at = active.resumeAt;
 		if (at > 5 && (duration === 0 || at < duration - 5)) video.currentTime = at;
@@ -465,7 +486,7 @@
 		onwaiting={() => (waiting = true)}
 		onplaying={() => (waiting = false)}
 		oncanplay={() => (waiting = false)}
-		onerror={() => phase !== 'loading' && source !== undefined && fail(video?.error)}
+		onerror={() => phase !== 'failed' && source?.broke()}
 	></video>
 
 	<div class="surface" onpointerup={pointerup} aria-hidden="true"></div>
