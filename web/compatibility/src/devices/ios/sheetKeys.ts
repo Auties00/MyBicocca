@@ -6,6 +6,11 @@ import type { TypingRoom } from './scripts.ts';
  * keyboard more (293 on that iPhone 17, of the 682 the page showed).
  */
 const KEYS_TAKE = 150;
+/**
+ * How long the keys may still be up once the field is without the focus. Past it a page that shows no more of itself
+ * has no keyboard: this view can keep its height (suite/keyboardStuck.ts), the app's own field for that gone again.
+ */
+const KEYS_LEAVE = 3000;
 
 /**
  * The on-screen keyboard of Safari's in-app sheet (SFSafariViewController) by the page's own room, asked only
@@ -17,6 +22,7 @@ const KEYS_TAKE = 150;
 export class SheetKeys {
 	private rest?: TypingRoom;
 	private up = false;
+	private typed = 0;
 	private seen = false;
 
 	/** The room before a tap. With a field focused already the keys may be up: the last one without counts. */
@@ -31,15 +37,16 @@ export class SheetKeys {
 	}
 
 	/** Whether the page has the keyboard; `said` once for each time it comes up. */
-	shown(room: TypingRoom): { up: boolean; said?: string } {
+	shown(room: TypingRoom, now = Date.now()): { up: boolean; said?: string } {
 		const { rest } = this;
 		if (this.seen) return { up: (this.up = false) };
 		// Turned, or at another page zoom: heights that say nothing of each other.
 		const alike = !!rest && Math.abs(room.width - rest.width) <= 2 && Math.abs(room.ratio - rest.ratio) < 0.01;
 		const less = alike && rest.height - room.height >= KEYS_TAKE;
-		// Once up it is up until the page has its room back: the field loses the focus before the keys are gone.
+		if (room.typing) this.typed = now;
+		// Once up it is up until the page has its room back: the field loses the focus a moment before the keys are gone.
 		const was = this.up;
-		this.up = less && (was || room.typing);
+		this.up = less && (room.typing || (was && now - this.typed < KEYS_LEAVE));
 		if (!this.up || was) return { up: this.up };
 		return {
 			up: true,

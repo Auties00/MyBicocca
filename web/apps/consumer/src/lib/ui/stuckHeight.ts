@@ -1,8 +1,9 @@
 /*
  * Safari can keep the keyboard's room after the keyboard has gone: a field in use, the phone turned,
- * back while turned, the phone upright again, and `visualViewport.height` says 299 of 670 (iOS 15.5) or
- * 216 of 640 (27.2) with no keyboard there. It stays so over new pages; once the page is scrolled, the
- * top bar goes away with it and the tab bar rides up. Only a keyboard that comes and goes puts it right.
+ * back while turned, the phone upright again, and `visualViewport.height` says 299 of 670 (iOS 15.5,
+ * in the Safari other apps open a page in) or 216 of 640 (27.2) with no keyboard there. It stays so over
+ * new pages; once the page is scrolled, the top bar goes away with it and the tab bar rides up. Only a
+ * keyboard that comes and goes puts it right.
  */
 import { isTypingTarget } from './platform.ts';
 import { isPhone, isSideways, screenFacts } from './phoneTurned.ts';

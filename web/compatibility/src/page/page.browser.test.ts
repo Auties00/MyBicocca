@@ -20,6 +20,7 @@ import { createBirpc } from 'birpc';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { bundle } from '../site/bundle.ts';
 import { walkDialog } from '../suite/focusWalk.ts';
+import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
 import { MARKERS, type Rect } from './contract.ts';
 import type { PageApi } from './index.ts';
@@ -1775,6 +1776,24 @@ for (const browserName of browsers)
 			assert.equal(await seeded({ language: 'fr', seedLanguage: true }), ',', 'none of the app\u2019s locales');
 			assert.ok((await call('trace')).trace.some((t) => t.includes('fr is none of the app')));
 			await call('forget');
+		});
+
+		test('the page\u2019s log tells the app\u2019s own field, focused to raise a keyboard, from the page\u2019s fields', async () => {
+			await open('controls');
+			const focus = (own: boolean) =>
+				browser.execute((mine: boolean) => {
+					const field = document.createElement('input');
+					if (mine) field.setAttribute('aria-hidden', 'true');
+					else field.setAttribute('aria-label', 'Cerca');
+					document.body.append(field);
+					field.focus();
+					field.remove();
+				}, own);
+			const told = async () => (await call('trace')).inputs.filter((line) => RAISED.test(line)).length;
+			await focus(false);
+			assert.equal(await told(), 0);
+			await focus(true);
+			assert.equal(await told(), 1);
 		});
 
 		test('setup changes nothing in a document the server gave no options', async () => {

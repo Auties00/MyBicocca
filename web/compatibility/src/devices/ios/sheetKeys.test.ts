@@ -25,6 +25,17 @@ test('the page has the keyboard: a text field focused and clearly less room than
 	assert.ok(sheet.shown(keys).said, 'said again the next time');
 });
 
+test('a page that keeps the keyboard\u2019s height after the field was left has no keyboard', () => {
+	const sheet = new SheetKeys();
+	sheet.beforeTap(page);
+	assert.equal(sheet.shown(keys, 1000).up, true);
+	const left = { ...keys, typing: false };
+	assert.equal(sheet.shown(left, 3900).up, true, 'the keys on their way');
+	assert.equal(sheet.shown(left, 4100).up, false);
+	assert.equal(sheet.shown(left, 4200).up, false);
+	assert.equal(sheet.shown(keys, 5000).up, true, 'a field again');
+});
+
 test('no keyboard: a focused field alone, a zoomed page, a small window, the bars, a turned page, nothing to compare with', () => {
 	const shown = (before: TypingRoom, now: TypingRoom) => {
 		const sheet = new SheetKeys();

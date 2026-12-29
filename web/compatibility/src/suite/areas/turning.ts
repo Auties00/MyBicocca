@@ -544,9 +544,9 @@ area(() => {
 	// history entry of its own): what happens to the sheet, the digits and the address is noted. It fails
 	// only if Back leaves the app, or if the message goes while the phone still lies on its side. Two pages
 	// of the app come first, so that going back through the history stays in the app. Safari may keep the visible part
-	// at the keyboard's height with no keyboard up (its own fault, measured on iOS 15.5 and 27.2): the app must put
-	// that right, or it fails. Once it is judged, Safari is started afresh where the height is still so: the scenarios
-	// after it test the app again.
+	// at the keyboard's height with no keyboard up (its own fault, seen in Safari on iOS 27.2 and in its in-app view on
+	// 15.5; keyboardStuck.ts): the app must put that right, or it fails. Once it is judged, the browser is started
+	// afresh where the height is still so: the scenarios after it test the app again.
 	scenario('Back while turned', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
