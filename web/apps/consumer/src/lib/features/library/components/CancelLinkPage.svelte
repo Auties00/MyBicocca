@@ -127,12 +127,7 @@
 			</div>
 		</form>
 	{:else if cancelled}
-		<Outcome
-			icon={IconCalendarX}
-			tone="neutral"
-			title={m.library_cancelled_title()}
-			body={m.library_cancelled_body()}
-		>
+		<Outcome icon={IconCalendarX} tone="neutral" title={m.library_cancelled_title()}>
 			{#snippet actions()}
 				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
