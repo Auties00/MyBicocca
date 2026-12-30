@@ -67,6 +67,15 @@
 		clip-path: inset(-1em -100vw -1em 0);
 	}
 
+	/* Firefox prints nothing of a clipped box from the second sheet on; its dots at a line’s start show there. */
+	@media print {
+		@supports (-moz-appearance: none) {
+			.pieces {
+				clip-path: none;
+			}
+		}
+	}
+
 	.run {
 		display: flex;
 		flex-wrap: wrap;
