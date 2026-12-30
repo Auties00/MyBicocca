@@ -39,6 +39,12 @@ export function formatSpan(ms: number): string {
 	return durationLong(spanOf(ms));
 }
 
+/** How long until a date: from two days on the hours say nothing more. */
+function timeUntil(ms: number): string {
+	const { days = 0 } = spanOf(ms);
+	return days >= 2 ? durationLong({ days }) : formatSpan(ms);
+}
+
 /** "a.pdf, b.zip e c.py". */
 export function formatList(items: readonly string[]): string {
 	const tag = intlLocale();
@@ -75,7 +81,7 @@ export function editorContext(
 	}
 	if (schedule.due === null) return due;
 	if (phase === 'open') {
-		return `${due} · ${m.assignment_context_left({ span: formatSpan(schedule.due - now) })}`;
+		return `${due} · ${m.assignment_context_left({ span: timeUntil(schedule.due - now) })}`;
 	}
 	if (phase === 'late') {
 		return `${due} · ${
@@ -108,7 +114,7 @@ export function countdownOf(
 ): { text: string; late?: string } | null {
 	if (submission.stage === 'submitted' || submission.stage === 'graded') return null;
 	if (phase === 'upcoming' && schedule.opens !== null) {
-		return { text: m.assignment_opens_in({ span: formatSpan(schedule.opens - now) }) };
+		return { text: m.assignment_opens_in({ span: timeUntil(schedule.opens - now) }) };
 	}
 	if (timerEnd !== null && phase === 'open') {
 		return timerEnd > now
@@ -117,14 +123,14 @@ export function countdownOf(
 	}
 	if (schedule.due === null) return null;
 	if (phase === 'open') {
-		return { text: m.assignment_time_left({ span: formatSpan(schedule.due - now) }) };
+		return { text: m.assignment_time_left({ span: timeUntil(schedule.due - now) }) };
 	}
 	if (phase === 'late') {
 		return {
 			text: m.assignment_overdue_by({ span: formatSpan(now - schedule.due) }),
 			late:
 				schedule.cutoff !== null
-					? m.assignment_late_left({ span: formatSpan(schedule.cutoff - now) })
+					? m.assignment_late_left({ span: timeUntil(schedule.cutoff - now) })
 					: m.assignment_late_forever()
 		};
 	}

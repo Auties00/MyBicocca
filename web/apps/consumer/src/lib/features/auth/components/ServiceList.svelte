@@ -14,6 +14,7 @@
 	 */
 	let { flow }: { flow: OnboardingController } = $props();
 
+	/* A line under each name, so that a row keeps its look once linked. */
 	const services = $derived([
 		{
 			title: m.mensa_title(),
@@ -49,7 +50,8 @@
 			{#snippet done()}<span class="done"><IconCheckCircle aria-hidden="true" /></span>{/snippet}
 			<ListRow
 				title={service.title}
-				description={[m.onboarding_service_connected(), service.account ?? ''].filter(Boolean)}
+				description={service.account ?? m.onboarding_service_connected()}
+				spoken={service.account ? m.onboarding_service_connected() : undefined}
 				icon={service.icon}
 				trailing={done}
 			/>

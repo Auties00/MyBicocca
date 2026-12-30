@@ -82,10 +82,10 @@
 	);
 	const score = $derived(
 		review && question.mark !== null && question.maxMark !== null && question.maxMark > 0
-			? m.quiz_score({
+			? {
 					mark: formatNumber(question.mark, { maximumFractionDigits: 2 }),
 					max: formatNumber(question.maxMark, { maximumFractionDigits: 2 })
-				})
+				}
 			: null
 	);
 	/* A right answer says it already, but for a number that was only near enough. */
@@ -143,7 +143,10 @@
 			{#if verdict}
 				<StatusChip status={STATUS[verdict]} label={verdictLabels[verdict]()} size="sm" />
 			{/if}
-			{#if score}<span class="score">{score}</span>{/if}
+			{#if score}
+				<span class="score" aria-hidden="true">{m.quiz_score_short(score)}</span>
+				<span class="sr-only">{m.quiz_score(score)}</span>
+			{/if}
 			{#if folds}<IconCaretDown class="caret" aria-hidden="true" />{/if}
 			{#if !review && !info && onflag}
 				<Button

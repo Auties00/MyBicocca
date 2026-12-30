@@ -135,7 +135,7 @@
 	}
 
 	.selected :is(.preview, .who, .when, .facts) {
-		color: color-mix(in oklch, var(--on-container) 72%, transparent);
+		color: color-mix(in oklch, var(--on-container) 92%, transparent);
 	}
 
 	.main {

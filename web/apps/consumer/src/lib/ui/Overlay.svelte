@@ -31,7 +31,7 @@
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
-		/** Which of its pages a window with several shows: a new one starts at its top, the focus on its title. */
+		/** Which of its pages a window with several shows: a new one starts at its top, the focus on the window. */
 		page?: string;
 		dismissible?: boolean;
 		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
@@ -113,7 +113,8 @@
 		if (!open) return;
 		void tick().then(() => {
 			sheet?.querySelector<HTMLElement>(':scope > .body')?.scrollTo(0, 0);
-			sheet?.querySelector<HTMLElement>('.title')?.focus({ preventScroll: true });
+			/* As a window that opens: its title is read, and Tab begins at its first control. */
+			sheet?.focus({ preventScroll: true });
 		});
 	});
 
@@ -298,8 +299,7 @@
 			<IconButton icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />
 		{/if}
 		<div class="heading">
-			<!-- Never a stop of the Tab key: a new page of the window puts the focus here. -->
-			<h2 id="{id}-title" class="title" tabindex="-1" lang={titleLang}>{title}</h2>
+			<h2 id="{id}-title" class="title" lang={titleLang}>{title}</h2>
 			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
@@ -428,11 +428,6 @@
 		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
-	}
-
-	/* Focused by the script alone, so that a new page is read from its title. */
-	.title:focus {
-		outline: none;
 	}
 
 	.subtitle {

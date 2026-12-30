@@ -518,7 +518,6 @@
 		font: var(--type-overline);
 		letter-spacing: var(--track-overline);
 		text-transform: uppercase;
-		opacity: 0.75;
 	}
 
 	/* The code the library asks for, read from across the desk. */

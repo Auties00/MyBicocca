@@ -382,7 +382,7 @@
 	.selected .description,
 	.selected .meta,
 	.selected .chevron {
-		color: color-mix(in oklch, var(--on-container) 80%, transparent);
+		color: color-mix(in oklch, var(--on-container) 92%, transparent);
 	}
 
 	/* A chip tinted like the selected row's fill would vanish into it. */

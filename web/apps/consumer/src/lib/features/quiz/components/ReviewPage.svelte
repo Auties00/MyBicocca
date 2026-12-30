@@ -294,11 +294,9 @@
 								variant="tonal"
 								size="sm"
 								icon={IconListNumbers}
-								aria-label={m.quiz_review_go_label()}
+								label={m.quiz_review_go_label()}
 								onclick={() => (indexOpen = true)}
-							>
-								{m.quiz_review_go()}
-							</Button>
+							/>
 						</div>
 					{/if}
 					{#each shown as question (question.slot)}
