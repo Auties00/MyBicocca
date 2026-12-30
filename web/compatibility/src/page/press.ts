@@ -41,11 +41,19 @@ export interface PressSeen {
 	 * and the click may still be queued behind it.
 	 */
 	held: number;
+	/**
+	 * A mouseup reached the page before the finger's own lift (pointerup): Safari gives no click after that. Of the
+	 * iOS presses kept in our runs' evidence, 2215 had the mouseup after the lift and all of them their click; the 3
+	 * with it before had none (iPad 18.6 and 26.0, iPhone 27.2).
+	 */
+	mouseBeforeUp?: boolean;
+	/** Anything of the page changed since that mouseup: its DOM in any of its documents, its address or a scroll. */
+	changedSinceMouseUp?: boolean;
 }
 
 declare global {
 	interface Window {
-		__ciPress?: Omit<PressSeen, 'doc' | 'held'>;
+		__ciPress?: Omit<PressSeen, 'doc' | 'held' | 'changedSinceMouseUp'>;
 	}
 }
 
@@ -110,6 +118,15 @@ function listen(doc: Document) {
 		options
 	);
 	view.addEventListener(
+		'mouseup',
+		() => {
+			if (!window.__ciPress || window.__ciPress.up !== null || window.__ciPress.mouseBeforeUp) return;
+			window.__ciPress.mouseBeforeUp = true;
+			mouseUp = { at: performance.now(), changes, href: location.href };
+		},
+		options
+	);
+	view.addEventListener(
 		'pointercancel',
 		() => {
 			if (window.__ciPress) window.__ciPress.cancelled = true;
@@ -165,14 +182,23 @@ function marked(): Element | null {
 /** When the page last scrolled, and when the press was armed (performance.now()). */
 let lastMove: number | undefined;
 let armedAt = 0;
+/** Changes to the documents' DOM since the arm, counted; and where they stood at a mouseup before the lift. */
+let changes = 0;
+let mouseUp: { at: number; changes: number; href: string } | undefined;
+let watching: MutationObserver | undefined;
 
 /** Starts counting what the next press brings; this document's id, to tell it from the next one. */
 export function pressArm(): string {
 	armedAt = performance.now();
 	const v = window.visualViewport;
 	const twoPlaces = v && Math.abs(v.pageTop - scrollY) > 1 ? { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) } : null;
-	window.__ciPress = { down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false };
+	window.__ciPress = { down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false, mouseBeforeUp: false };
 	for (const doc of documents()) listen(doc);
+	changes = 0;
+	mouseUp = undefined;
+	watching?.disconnect();
+	watching = new MutationObserver((records) => void (changes += records.length));
+	for (const doc of documents()) watching.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
 	held = 0;
 	ticked = performance.now();
 	clearInterval(ticking);
@@ -191,7 +217,11 @@ export function pressSeen(): PressSeen | null {
 	const seen = window.__ciPress;
 	if (!seen) return null;
 	// What held the thread until now counts too: the ask itself may be the first task after it.
-	const answer = { ...seen, doc: documentId(), held: Math.round(Math.max(held, performance.now() - ticked - TICK)) };
+	const answer: PressSeen = { ...seen, doc: documentId(), held: Math.round(Math.max(held, performance.now() - ticked - TICK)) };
+	if (seen.mouseBeforeUp) {
+		changes += watching?.takeRecords().length ?? 0;
+		answer.changedSinceMouseUp = !mouseUp || changes > mouseUp.changes || location.href !== mouseUp.href || (lastMove ?? 0) > mouseUp.at;
+	}
 	held = 0;
 	return answer;
 }
