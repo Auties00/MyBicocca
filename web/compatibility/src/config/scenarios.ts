@@ -1061,7 +1061,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		route: 'elearning/5101/content?folder=510113',
 		steps: [
 			see('main li.row button[aria-label^="Scarica"]'),
-			press('main li.row button[aria-label^="Altre azioni"]'),
+			press('main li.row button[aria-label="Altre azioni per Slide 1: Analisi asintotica"]'),
 			see('[popover] [role=menu]'),
 			press('main li.row button[aria-expanded=true][aria-controls$="-files"]'),
 			gone('[popover] [role=menu]'),
