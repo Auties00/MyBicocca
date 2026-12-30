@@ -309,7 +309,7 @@ class TestSite implements Site {
 		this.sourceless.length = 0;
 		this.#droppedErrors = 0;
 		this.#asked.clear();
-		this.#university?.forgetTickets();
+		this.#university?.reset();
 		this.#generation++;
 		this.#lastNote = undefined;
 	}
@@ -655,7 +655,7 @@ class TestSite implements Site {
 			async (c) => (await this.#recording.answer(c.req.path)) ?? c.notFound()
 		);
 		app.all(`${RELAY}*`, async (c) => {
-			const asked = ['GET', 'HEAD'].includes(c.req.method) ? '' : await c.req.text();
+			const asked = ['GET', 'HEAD'].includes(c.req.method) ? '' : await c.req.arrayBuffer();
 			const answer = await this.#university?.answer(
 				{
 					method: c.req.method,

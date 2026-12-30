@@ -17,14 +17,10 @@
 // onboarding lets the student skip. As the real relay does, the upstream status is both the HTTP
 // status and `x-relay-status`; Esse3 answers a list with nothing in it with a 404 and its own
 // `retErrMsg`.
-import { readdirSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { appPath } from '../config/app.ts';
 import { PASSWORD, USERNAME } from '../config/scenarios.ts';
 import type { Fixture } from '../page/options.ts';
+import { fixtureModules, loadDemo } from './demoModules.ts';
 import { MOODLE_BROWSER, session, WS_TOKEN } from './moodle.ts';
-import { resolveWorkspacePackages } from './workspace.ts';
-
 
 export const RELAY = '/relay/';
 const ESSE3 = 's3w.si.unimib.it';
@@ -33,8 +29,6 @@ const MOODLE = 'elearning.unimib.it';
 const MOODLE_SERVICE = '/webservice/rest/server.php';
 const BASIC = 'Basic ' + Buffer.from(USERNAME + ':' + PASSWORD).toString('base64');
 
-/** The web app's demo, whose fixtures answer here. */
-const DEMO = pathToFileURL(appPath('src/lib/demo/'));
 /** The services whose fixtures are loaded: those the production build signs in to here. */
 const SERVICES = ['esse3', 'moodle', 'easystaff', 'planning'];
 /** Hosts answered from the fixtures; any other is down. */
@@ -63,6 +57,9 @@ interface Demo {
 	reshape(value: unknown, fixture: Fixture): unknown;
 	originalUrl(url: URL): URL;
 	originalBody(body: string): string;
+	resetDemoState(): void;
+	/** The only token the demo's Moodle gives its files for. */
+	token: string;
 	student: {
 		firstName: string;
 		lastName: string;
@@ -79,16 +76,6 @@ interface Demo {
 			statusCode: string;
 		};
 	};
-}
-
-/**
- * A module of the web app, loaded at run time. The address is built, not written, so the suite's
- * type check stays out of the web app's sources (which it checks itself).
- */
-async function load<T>(path: string): Promise<T> {
-	// The workspace's packages it imports, wherever the workspace is not installed (workspace.ts).
-	resolveWorkspacePackages();
-	return (await import(new URL(path, DEMO).href)) as T;
 }
 
 const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -137,51 +124,35 @@ export interface Relayed {
 	/** `?…` or empty. */
 	search: string;
 	headers: Headers;
-	body: string;
+	/** Text, or the bytes as sent (an upload's file is not text). */
+	body: string | ArrayBuffer;
 }
+
+const textOf = ({ body }: Relayed) => (typeof body === 'string' ? body : new TextDecoder().decode(body));
 
 export class University {
 	readonly #demo: Demo;
 	readonly #routes: DemoRoute[];
-	/** Fixture modules that would not load in Node, with why: their endpoints answer 404 here. */
-	readonly missing: string[];
 
-	private constructor(demo: Demo, routes: DemoRoute[], missing: string[]) {
+	private constructor(demo: Demo, routes: DemoRoute[]) {
 		this.#demo = demo;
 		this.#routes = routes;
-		this.missing = missing;
 	}
 
-	/** Loads the demo's fixtures from the web app's source. */
+	/** Loads the demo's fixtures from the web app's source; fails, naming it, for a module that does not load. */
 	static async load() {
-		const [router, fixtures, persona] = await Promise.all([
-			load<Pick<Demo, 'match'>>('router.ts'),
-			load<Pick<Demo, 'reshape' | 'originalUrl' | 'originalBody'>>('ciFixture.ts'),
-			load<{ DemoStudent: Demo['student'] }>('persona.ts')
-		]);
-		const routes: DemoRoute[] = [];
-		const missing: string[] = [];
-		for (const service of SERVICES) {
-			const folder = fileURLToPath(new URL(`fixtures/${service}/`, DEMO));
-			for (const file of readdirSync(folder).sort()) {
-				// The sign-in is the stand-in's own.
-				if (!file.endsWith('.ts') || file.endsWith('.test.ts') || file === 'auth.ts') continue;
-				try {
-					const module = await load<{ routes?: DemoRoute[] }>(`fixtures/${service}/${file}`);
-					routes.push(...(module.routes ?? []));
-				} catch (error) {
-					missing.push(`${service}/${file}: ${String(error).split('\n')[0]}`);
-				}
-			}
-		}
-		const demo: Demo = {
-			match: router.match,
-			reshape: fixtures.reshape,
-			originalUrl: fixtures.originalUrl,
-			originalBody: (body) => String(fixtures.originalBody(body)),
-			student: persona.DemoStudent
-		};
-		return new University(demo, routes, missing);
+		const fixtures = fixtureModules(SERVICES);
+		const loaded = await loadDemo(['router.ts', 'ciFixture.ts', 'persona.ts', 'state.ts', 'tokens.ts', ...fixtures]);
+		const module = <T>(path: string) => loaded.get(path) as T;
+		const { match } = module<Pick<Demo, 'match'>>('router.ts');
+		const { reshape, originalUrl, originalBody } = module<Pick<Demo, 'reshape' | 'originalUrl' | 'originalBody'>>('ciFixture.ts');
+		const { DemoStudent } = module<{ DemoStudent: Demo['student'] }>('persona.ts');
+		const { resetDemoState } = module<Pick<Demo, 'resetDemoState'>>('state.ts');
+		const { DEMO_WS_TOKEN } = module<{ DEMO_WS_TOKEN: string }>('tokens.ts');
+		return new University(
+			{ match, reshape, originalUrl, originalBody: (body) => String(originalBody(body)), resetDemoState, token: DEMO_WS_TOKEN, student: DemoStudent },
+			fixtures.flatMap((path) => module<{ routes?: DemoRoute[] }>(path).routes ?? [])
+		);
 	}
 
 	/** Esse3's `login`, as the demo answers it (its own module needs the demo's tokens). */
@@ -223,7 +194,7 @@ export class University {
 	/** The fixtures' answer, as the demo build gives it for this fixture. */
 	async #fixtures(request: Relayed, url: URL, fixture: Fixture) {
 		const target = fixture === 'huge' ? this.#demo.originalUrl(url) : url;
-		const body = fixture === 'huge' ? this.#demo.originalBody(request.body) : request.body;
+		const body = fixture === 'huge' ? this.#demo.originalBody(textOf(request)) : textOf(request);
 		const method = request.method === 'HEAD' ? 'GET' : request.method.toUpperCase();
 		const headers = new Headers();
 		const cookie = request.headers.get('x-relay-h-cookie');
@@ -241,7 +212,7 @@ export class University {
 				text: async () => body,
 				json: async <T>() => JSON.parse(body) as T,
 				form: async () => (method === 'GET' ? target.searchParams : new URLSearchParams(body)),
-				formData: () => new Response(body, { headers }).formData()
+				formData: () => new Response(request.body, { headers }).formData()
 			};
 			const handle = fixture === 'empty' && route.empty && !route.account ? route.empty : route.handle;
 			return this.#shaped(await handle(asked), fixture);
@@ -292,9 +263,10 @@ export class University {
 		return undefined;
 	}
 
-	/** Forgets the tickets issued: a scenario's socket cannot open on another's. */
-	forgetTickets(): void {
+	/** Forgets the tickets issued and what was written (a booking, a post): a scenario never meets another's. */
+	reset(): void {
 		this.#tickets.clear();
+		this.#demo.resetDemoState();
 	}
 
 	/** Answers what the app sends to `/relay/…`, as the fixture's student; undefined for any other path. */
@@ -331,7 +303,7 @@ export class University {
 		}
 		if (host === MOODLE && url.pathname === MOODLE_SERVICE) {
 			const token =
-				new URLSearchParams(request.body).get('wstoken') ?? url.searchParams.get('wstoken');
+				new URLSearchParams(textOf(request)).get('wstoken') ?? url.searchParams.get('wstoken');
 			// Moodle refuses a token with a 200 and its own exception.
 			if (token !== WS_TOKEN)
 				return relayed(
@@ -342,6 +314,10 @@ export class University {
 					})
 				);
 		}
+		// Moodle's files are asked with the token in the address, which their module checks against the demo's:
+		// that one goes in for the sign-in's own, and nothing for any other.
+		const asked = url.searchParams.get('token');
+		if (host === MOODLE && asked !== null) url.searchParams.set('token', asked === WS_TOKEN ? this.#demo.token : '');
 		const answer = await this.#fixtures(request, url, fixture);
 		if (answer) return relayed(answer);
 		return relayed(

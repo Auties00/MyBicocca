@@ -33,24 +33,61 @@ async function ask(
 }
 
 describe('the university stand-in', () => {
-	it('loads the demo’s fixtures, all but those Node cannot load', () => {
-		// Exam results and room bookings (the data API's generated client), and Moodle's assignments,
-		// files and forums (TypeScript Node cannot strip): their endpoints answer 404 here. A change in
-		// the list is seen.
-		assert.deepEqual(
-			university.missing.map((m) => m.split(':')[0]),
-			[
-				'esse3/examsCalendar.results.ts',
-				'moodle/assign.assignment.ts',
-				'moodle/assign.elearning.ts',
-				'moodle/draftArea.ts',
-				'moodle/files.assignment.ts',
-				'moodle/files.course.ts',
-				'moodle/forum.ts',
-				'planning/availability.ts',
-				'planning/reservations.ts'
-			]
-		);
+	// Exam results and room bookings (the data API's generated client), Moodle's assignments, files and
+	// forums (TypeScript Node cannot strip) answered 404 until the modules were bundled.
+	it('answers the rooms, the assignments and the forums too, and forgets a post with the scenario', async () => {
+		const moodle = async (wsfunction: string, body: Record<string, string>) => {
+			const answer = await university.answer(
+				{
+					method: 'POST',
+					path: '/relay/elearning.unimib.it/webservice/rest/server.php',
+					search: `?moodlewsrestformat=json&wsfunction=${wsfunction}`,
+					headers: new Headers({ 'content-type': 'application/x-www-form-urlencoded' }),
+					body: new URLSearchParams({ wstoken: WS_TOKEN, ...body }).toString()
+				},
+				'normal'
+			);
+			assert.equal(answer?.status, 200, wsfunction);
+			return (await answer.json()) as any;
+		};
+		const { courses } = await moodle('mod_assign_get_assignments', {});
+		assert.ok(courses.flatMap((course: any) => course.assignments).length, 'assignments');
+		// Students cannot write in a course's announcements.
+		const forum = (await moodle('mod_forum_get_forums_by_courses', {})).find((one: any) => one.type === 'general');
+		const discussions = async () => (await moodle('mod_forum_get_forum_discussions', { forumid: String(forum.id) })).discussions.length;
+		const before = await discussions();
+		await moodle('mod_forum_add_discussion', { forumid: String(forum.id), subject: 'Prova', message: 'Prova' });
+		assert.equal(await discussions(), before + 1);
+		university.reset();
+		assert.equal(await discussions(), before);
+	});
+
+	it('gives and takes Moodle’s files for the token its sign-in hands over', async () => {
+		const files = async (path: string, token: string, form?: FormData) => {
+			const sent = form && new Response(form);
+			const answer = await university.answer(
+				{
+					method: sent ? 'POST' : 'GET',
+					path: `/relay/elearning.unimib.it/webservice/${path}`,
+					search: `?token=${token}`,
+					headers: sent?.headers ?? new Headers(),
+					body: sent ? await sent.arrayBuffer() : ''
+				},
+				'normal'
+			);
+			return answer!;
+		};
+		const slides = 'pluginfile.php/1410110/mod_resource/content/1/slide_1.pdf';
+		const given = await files(slides, WS_TOKEN);
+		assert.equal(given.status, 200);
+		assert.match(await given.text(), /^%PDF/);
+		// The second is the demo build's own (the app's lib/demo/tokens.ts), which no sign-in here hands over.
+		for (const token of ['other', 'd3e40000d3e40000d3e40000d3e40000']) assert.equal((await files(slides, token)).status, 403);
+		const form = new FormData();
+		form.append('itemid', '0');
+		form.append('file', new File([new Uint8Array([0xff, 0xfe, 0x00, 0x80])], 'foto.jpg', { type: 'image/jpeg' }));
+		const [taken] = (await (await files('upload.php', WS_TOKEN, form)).json()) as any[];
+		assert.deepEqual([taken.filename, taken.filesize], ['foto.jpg', 4]);
 	});
 
 	it('answers only under /relay/', async () => {
