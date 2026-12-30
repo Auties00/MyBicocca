@@ -28,7 +28,15 @@ type Field = HTMLInputElement | HTMLTextAreaElement;
 let told: Element | null = null;
 let stop = () => {};
 
-const allInSight = () => (window.visualViewport?.height ?? 0) >= window.innerHeight * LEAST_SHARE;
+/**
+ * Against the lower end of what shows, where that is below the window's: on iPadOS 26.0 `innerHeight` shrank
+ * with the page scrolled (456 of a page of 776, scrolled by 320), and 386 of 386 px would be all.
+ */
+function allInSight() {
+	const view = window.visualViewport;
+	if (!view) return false;
+	return view.height >= Math.max(window.innerHeight, view.offsetTop + view.height) * LEAST_SHARE;
+}
 
 /** Remembers for which field Safari told of a keyboard. Call once, for as long as the app runs. */
 export function followKeys(): () => void {
@@ -48,8 +56,10 @@ export function followKeys(): () => void {
 /**
  * Has Safari say how much room the keyboard of `field` leaves, once, where it told of one before the phone
  * was turned and, the focus back in the field, says for a second that all is in sight. Not while something
- * is typed, nor once the focus has gone, as it does with the keys. The page hears nothing of it, or a field
- * would check what is typed; the caret stays. Should the keys not come back, all in sight is the truth.
+ * is typed, nor once the focus has gone, as it does with the keys. The field doesn't hear of it, or it would
+ * check what is typed; a `change` still comes for what was typed since the turn, and viewport.ts, listening
+ * first, hears it all. The caret and what is selected stay. Should the keys not come back, all in sight is
+ * the truth.
  */
 export function hearKeys(field: HTMLElement): void {
 	stop();
@@ -72,8 +82,9 @@ export function hearKeys(field: HTMLElement): void {
 			const free = !document.activeElement || document.activeElement === document.body;
 			if (free && typed.isConnected) {
 				typed.focus({ preventScroll: true });
+				const kept = typed.selectionStart === selectionStart && typed.selectionEnd === selectionEnd;
 				/* A field for a number or an address has no caret to tell. */
-				if (focused() && selectionStart !== null && typed.selectionStart !== selectionStart)
+				if (focused() && selectionStart !== null && !kept)
 					typed.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? undefined);
 			}
 			for (const type of FOCUS) window.removeEventListener(type, quiet, true);
@@ -86,7 +97,8 @@ export function hearKeys(field: HTMLElement): void {
 		const now = Date.now();
 		if (allInSight()) since ??= now;
 		else since = undefined;
-		const lasts = since !== undefined && now - since >= STAYS;
+		/* An app put aside for minutes looks again only then: that is no second in sight. */
+		const lasts = since !== undefined && now - since >= STAYS && now < until + LOOK_EVERY;
 		if (lasts || now >= until) stop();
 		if (lasts) again();
 	};
