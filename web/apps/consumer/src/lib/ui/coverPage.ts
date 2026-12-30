@@ -5,6 +5,7 @@
  * top layer: opening a dialog there would close an open menu, and what opens later would stand above it.
  */
 import { firstFocus } from './firstFocus.ts';
+import { hearKeys } from './unheardKeys.ts';
 
 /** What starts something: kept from the page's own listeners. What ends a gesture goes on, or a sheet
  * being dragged as the phone turned would stay held. */
@@ -140,7 +141,8 @@ export function coverPage(message: HTMLElement, text: string): () => void {
 		dialogs.disconnect();
 		atOnce(() => root.removeAttribute('data-phone-turned'));
 		said?.remove();
-		if (!before?.isConnected || !takesFocus(before)) {
+		if (before?.isConnected && takesFocus(before)) hearKeys(before);
+		else {
 			const now = document.activeElement;
 			if (now instanceof HTMLElement) now.blur();
 			if (before?.isConnected) focusAfter(newlyOpened(), before);
