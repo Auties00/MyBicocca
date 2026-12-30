@@ -26,6 +26,7 @@
 		"chrome-launcher": "1.2.3",
 		"ctrf": "0.6.0",
 		"esbuild": "0.28.2",
+		"execa": "10.2.1",
 		"ffmpeg-static": "5.3.0",
 		"hono": "5.0.3",
 		"lighthouse": "13.9.1",

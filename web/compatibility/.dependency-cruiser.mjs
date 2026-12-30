@@ -25,11 +25,15 @@ export default {
 		never('root-below-all', 'Errors, waiting, downloads and ports know nothing of the suite.', '^src/[^/]+\\.ts$', { path: '^src/[^/]+/', pathNot: '^src/setup/' }),
 		never('setup-alone', 'It sets the machine up before npm ci: nothing it imports may need a package, nor know what is set up.', '^src/setup/', {
 			path: '^src/|node_modules/',
-			pathNot: '^src/setup/'
+			pathNot: '^src/(setup/|core/errors\\.ts$)'
+		}),
+		never('core-below-all', 'Errors, waiting, programs, folders, leases and the log know nothing of the suite.', '^src/core/', {
+			path: '^src/',
+			pathNot: '^src/core/'
 		}),
 		never('config-alone', 'What is tested, and on what, imports only itself and the files at the root.', '^src/config/', {
 			path: '^src/[^/]+/',
-			pathNot: '^src/config/'
+			pathNot: '^src/(config|core)/'
 		}),
 		never('page-in-the-browser', "The page's code runs in the browser: nothing of the suite, nothing of Node.", '^src/page/', {
 			path: '^src/',
