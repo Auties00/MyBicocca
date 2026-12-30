@@ -7,6 +7,7 @@
 // Waits poll. A poll keeps going through a document that unloads or a call that fails for a moment
 // (the next reading decides), but never through a dead browser, an abandoned lease or a skip.
 import { setTimeout as delay } from 'node:timers/promises';
+import { FIREFOX_WITHOUT_LESSONS } from '../config/matrix.ts';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
@@ -612,11 +613,28 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 /** The lesson player's failure notice. */
 export const PLAYER_FAILED = '.stage > .overlay.error';
 
+/**
+ * Fails where a Firefox that cannot play the lessons, for `why`, would be skipped. It plays them on every desktop
+ * here, on Linux through the system's FFmpeg: one that cannot was set up wrong (no FFmpeg, or one it does not
+ * know), and its job would be green without a lesson seen. Not a release config/matrix.ts names on this system
+ * (`without`), whose reason it gives, nor any other browser.
+ */
+export function firefoxPlays(d: Device, why: string, without = FIREFOX_WITHOUT_LESSONS): string | undefined {
+	const { browser, browserVersion, platform, system } = d.info;
+	if (browser !== 'firefox' || platform !== 'desktop') return undefined;
+	// Ubuntu says its point release too: `Ubuntu 24.04.5 LTS`.
+	const here = (named: string) => system === named || system.startsWith(named + '.') || system.startsWith(named + ' ');
+	const known = without.find((one) => one.version === parseInt(browserVersion, 10) && here(one.system));
+	if (known) return known.why;
+	throw Error(`Firefox ${browserVersion} on ${system} must play the lessons, and config/matrix.ts names no reason why not: is its H.264 decoder there (on Linux the system's FFmpeg)? ${why}`);
+}
+
 /** Why this browser cannot play the lessons, or nothing. Opera for Linux has no H.264 decoder and says it plays it all the same. */
-export async function cannotPlay(d: Device): Promise<string | undefined> {
+export async function cannotPlay(d: Device, without = FIREFOX_WITHOUT_LESSONS): Promise<string | undefined> {
 	if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
-	if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
-	return undefined;
+	if (await d.call('playsVideo', [], { again: true })) return undefined;
+	const why = 'This browser cannot play the lessons';
+	return firefoxPlays(d, why, without) ?? why;
 }
 
 /**

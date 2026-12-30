@@ -10,13 +10,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
-import type { Layer, Step } from '../config/schema.ts';
+import type { Layer, Step, Target } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
-import { begin, type Context } from './context.ts';
+import { begin, Skip, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
-import { closeLayer } from './layers.ts';
-import { arrived, audit, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { closeLayer, layersInTurn, videoHere } from './layers.ts';
+import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -645,6 +645,58 @@ describe('eitherInReach', () => {
 	});
 	it('is the press itself for a step with nothing to take instead', async () => {
 		assert.deepEqual(await eitherInReach(device([]), { css: '#go' }), { css: '#go', text: undefined });
+	});
+});
+
+describe('a desktop Firefox that cannot play the lessons', () => {
+	const route = 'elearning/5101/video/510131';
+	/** One whose player gave up and which decodes no clip, where `plays` is what it says of itself. */
+	const device = (plays: boolean, browser = 'firefox', platform = 'desktop') => {
+		const says: Record<string, unknown> = {
+			playsVideo: plays,
+			playerFailed: { text: 'Impossibile caricare il video.', code: 3, message: '' },
+			decodesClip: { decoded: false, code: 3, message: '', events: [] },
+			audit: []
+		};
+		return {
+			info: { browser, browserVersion: '115.0.3', platform, system: 'Ubuntu 24.04.5 LTS' },
+			open: async () => {},
+			call: async (fn: string) => says[fn] ?? true
+		} as unknown as Device;
+	};
+	const site = { url: () => 'services' } as unknown as Site;
+	const failure = (error: Error) => !(error instanceof Skip) && /Firefox 115\.0\.3 on Ubuntu 24\.04\.5 LTS must play the lessons/.test(error.message);
+
+	it('fails where it says so, and on the notice of the lesson\'s page', async () => {
+		assert.equal(await cannotPlay(device(true)), undefined);
+		await assert.rejects(cannotPlay(device(false)), failure);
+		await assert.rejects(playerNotice(device(false), route), failure);
+	});
+	it('fails where it says that it plays them and decodes none', async () => {
+		await assert.rejects(videoHere(device(true), site, route, Error('the button: missing')), (error: Error) => failure(error) && /the button: missing/.test(error.message));
+	});
+	it('gives the reason of a release named in the matrix on this system, and of no other release or system', async () => {
+		const why = 'Firefox before 120 plays no video with the FFmpeg of Ubuntu 24.04';
+		assert.equal(await cannotPlay(device(false), [{ version: 115, system: 'Ubuntu 24.04', why }]), why);
+		for (const other of [{ version: 119, system: 'Ubuntu 24.04' }, { version: 115, system: 'Ubuntu 22.04' }, { version: 115, system: 'Ubuntu 2' }, { version: 115, system: 'Windows Server 2025' }])
+			await assert.rejects(cannotPlay(device(false), [{ ...other, why }]), failure);
+	});
+	it('costs "reduced motion: layers" the lesson\'s layer alone: what the others find is kept', async () => {
+		const layer = (name: string, needs?: 'video') => ({ name, route: name, open: [], needs }) as unknown as Layer;
+		const all = [layer('menu'), layer('player-menu', 'video'), layer('sheet')];
+		const unopened = { url: () => { throw Error('no page'); } } as unknown as Site;
+		const target = { kind: 'desktop', browser: 'firefox', runner: 'ubuntu-24.04' } as unknown as Target;
+		const problems = await layersInTurn({ diagnostic: () => {} }, device(false), target, unopened, all, undefined);
+		assert.equal(problems.length, 3, problems.join(' || '));
+		assert.match(problems[0]!, /^menu: .*no page/);
+		assert.match(problems[1]!, /^player-menu: Firefox 115/);
+		assert.match(problems[2]!, /^sheet: .*no page/);
+	});
+	it('is alone in it: another browser, and Firefox on a phone, is skipped as before', async () => {
+		for (const other of [device(false, 'chrome'), device(false, 'firefox', 'android')]) {
+			assert.equal(await cannotPlay(other), 'This browser cannot play the lessons');
+			await assert.rejects(videoHere(other, site, route, Error('the button: missing')), Skip);
+		}
 	});
 });
 
