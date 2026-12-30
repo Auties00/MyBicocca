@@ -77,6 +77,11 @@ export interface Site {
 	 */
 	remoteBrowserDown: boolean;
 	/**
+	 * How the demo answers the requests these match (`Flow.faults`), in every document from now on. None
+	 * unless a scenario sets it; `reset` puts it back.
+	 */
+	faults?: Readonly<Record<string, string>>;
+	/**
 	 * Requests whose path matches are left without an answer, as on a network that stalls, until it is
 	 * undefined again (`reset` does so) or the browser gives up on them. `holding` says how many wait.
 	 */

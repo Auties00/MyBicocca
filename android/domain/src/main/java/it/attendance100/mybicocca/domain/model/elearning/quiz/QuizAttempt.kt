@@ -19,6 +19,7 @@ import java.time.Instant
  * @property layout Raw Moodle slot-layout string: comma-separated question slots where ",0"
  * entries mark page breaks (e.g. "1,2,0,3,0").
  * @property previewMode Whether this is a teacher preview rather than a real student attempt.
+ * @property endsAt When the time of a running attempt is up, by the platform's own reckoning.
  */
 data class QuizAttempt(
     val id: AttemptId,
@@ -32,4 +33,5 @@ data class QuizAttempt(
     val timeModified: Instant?,
     val layout: String?,
     val previewMode: Boolean,
+    val endsAt: Instant? = null,
 )

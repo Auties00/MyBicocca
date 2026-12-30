@@ -4,7 +4,7 @@
 	after the student confirms the amount (Web Bluetooth needs that click).
 -->
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import IconBluetooth from '~icons/ph/bluetooth';
 	import IconCheckCircle from '~icons/ph/check-circle-duotone';
 	import IconDrop from '~icons/ph/drop-duotone';
@@ -56,11 +56,23 @@
 	// Leaving the page mid-session ends it too: the dialog's own close never runs.
 	$effect(() => () => session.end());
 
+	// A machine open while the page was loaded anew still is: the dialog is back with it.
+	onMount(() => {
+		void session.reopen(uid).then((reopened) => {
+			if (reopened) open = true;
+		});
+	});
+
 	/** How long the camera waits for storage to say what was never answered. */
 	const RECALL_MS = 1_000;
 
 	/** Opens on a payment still under way, else on the camera when the browser has one, else on the code field. */
 	export async function show() {
+		// It is just coming back by itself, or has, with the machine still open: that is not to be closed.
+		if (session.view.kind === 'online') {
+			open = true;
+			return;
+		}
 		if (session.resume()) {
 			open = true;
 			return;
@@ -69,7 +81,8 @@
 		code = '';
 		codeError = undefined;
 		open = true;
-		const recalled = session.recall();
+		// Closed meanwhile, it has nobody to tell: the next time does.
+		const recalled = session.recall(uid, () => open);
 		canScan = await canScanQr();
 		await atMost(recalled, RECALL_MS);
 		// Dismissed, a code typed or a payment to tell of meanwhile: nothing opens over it.

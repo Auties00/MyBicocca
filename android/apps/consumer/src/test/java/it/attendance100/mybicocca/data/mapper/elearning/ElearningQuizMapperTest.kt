@@ -36,6 +36,7 @@ class ElearningQuizMapperTest {
         courseModuleId: Int = 77,
         timeLimitSeconds: Long? = 3600,
         gracePeriodSeconds: Int? = 600,
+        overdueHandling: String? = "graceperiod",
         sumGrades: Double? = 10.0,
         maximumGrade: Double? = 30.0,
         openTimestamp: Long? = 1_000L,
@@ -50,6 +51,7 @@ class ElearningQuizMapperTest {
         timeClose = closeTimestamp,
         timeLimit = timeLimitSeconds,
         gracePeriod = gracePeriodSeconds,
+        overdueHandling = overdueHandling,
         attempts = 3,
         sumGrades = sumGrades,
         grade = maximumGrade,
@@ -68,6 +70,13 @@ class ElearningQuizMapperTest {
         assertThat(entity.timeLimitSeconds).isEqualTo(3600L)
         assertThat(entity.gracePeriodSeconds).isEqualTo(600L)
         assertThat(entity.preferredBehaviour).isEqualTo("deferredfeedback")
+    }
+
+    @Test
+    fun `the length of a grace period counts only where the quiz gives one`() {
+        for (handling in listOf("autosubmit", "autoabandon", null)) {
+            assertThat(quiz(gracePeriodSeconds = 86_400, overdueHandling = handling).toEntity(account).gracePeriodSeconds).isNull()
+        }
     }
 
     @Test

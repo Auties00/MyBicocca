@@ -1,5 +1,18 @@
+import { formatTime } from '#lib/format/dates.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { DataError } from './errors.ts';
+
+const MINUTE = 60_000;
+
+/** A service counts the tries (429) and says no more: when to try again, a full minute from now at least. */
+export function tooManyTries(): string {
+	const until = Math.ceil(Date.now() / MINUTE + 1) * MINUTE;
+	return m.settings_pin_wait({ time: formatTime(until) });
+}
+
+export function isTooManyTries(error: DataError): boolean {
+	return 'status' in error && error.status === 429;
+}
 
 /**
  * What to tell the user about `error`: the kind of failure, and the service's own explanation of

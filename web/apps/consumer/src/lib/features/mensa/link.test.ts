@@ -13,6 +13,7 @@ import { invalidate, setQueryData } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { memoryLocks, memoryStorage, resetMemoryStorage } from '#lib/testing/memoryStorage.ts';
 import { signInMensa, signOutMensa } from './api.ts';
+import { refusedOrder } from './errorText.ts';
 import { isLinkEnded, withMensaAuth } from './link.ts';
 import {
 	fatesOf,
@@ -342,6 +343,15 @@ describe('an order', () => {
 		await expect(placeOrder(scope, order, summary)).rejects.toThrow();
 		expect(submitTakeawayOrder).toHaveBeenCalledOnce();
 		expect(await orders.unanswered('a')).toEqual([]);
+	});
+
+	it('refused in an answer of its own, tells the reason', async () => {
+		submitTakeawayOrder.mockResolvedValue(
+			answer({ status: 'error', messaggio: 'Il turno è chiuso.' })
+		);
+		await expect(placeOrder(scope, order, summary)).rejects.toSatisfy(
+			(error) => refusedOrder(error).reason === 'Il turno è chiuso.'
+		);
 	});
 
 	it('is not sent offline', async () => {

@@ -72,6 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -82,6 +83,7 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.Refund
 import it.attendance100.mybicocca.ui.component.button.RetryButton
@@ -94,6 +96,7 @@ import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
 import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
@@ -101,6 +104,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDate
@@ -171,6 +175,10 @@ fun RefundsListPage(
 
     LaunchedEffect(viewModel) {
         if (viewModel.refunds.value is Loadable.Loaded) viewModel.refresh()
+    }
+    LoadAfterSignIn(AccountService.ESSE3) {
+        viewModel.refresh()
+        taxesViewModel.refresh()
     }
 
     val refunds = state.refunds
@@ -255,6 +263,7 @@ private fun RefundsListBody(
             .testTag(RefundsTestTags.ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.REFUNDS)
         if (view == null) {
             CareerRefundsList(
                 refunds = null,

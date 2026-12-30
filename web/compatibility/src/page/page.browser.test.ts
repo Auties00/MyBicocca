@@ -380,13 +380,64 @@ for (const browserName of browsers)
 			assert.equal((await call('pressSeen'))?.away, null);
 		});
 
+		test('pressSeen tells a mouseup before the finger\u2019s lift, and whether anything of the page changed since', async () => {
+			await open('controls');
+			const doc = await call('pressArm');
+			// As Safari gave it with no click after (three presses in CI): down, the mouse's down and up, then the lift.
+			await browser.execute(() => {
+				const button = document.querySelector('#save')!;
+				button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+				button.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+				button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+				button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+			});
+			let seen = await call('pressSeen');
+			assert.deepEqual([seen?.doc, seen?.mouseBeforeUp, seen?.changedSinceMouseUp, seen?.click], [doc, true, false, null]);
+			// Anything of the page that changes after: a node, an attribute, a text, a scroll.
+			for (const change of ['node', 'attribute', 'text', 'scroll'] as const) {
+				await call('pressArm');
+				await browser.execute(() => {
+					const button = document.querySelector('#save')!;
+					button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+					button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+					button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+				});
+				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, false, change + ': nothing yet');
+				await browser.execute((what: string) => {
+					const button = document.querySelector('#save')!;
+					if (what === 'node') document.body.append(document.createElement('span'));
+					if (what === 'attribute') button.setAttribute('data-busy', '');
+					if (what === 'text') {
+						const text = [...button.childNodes].find((n) => n.nodeType === Node.TEXT_NODE) as Text | undefined;
+						if (text) text.data += ' ';
+						else button.textContent += ' ';
+					}
+					if (what === 'scroll') {
+						document.body.style.minHeight = '300vh';
+						scrollBy(0, 40);
+					}
+				}, change);
+				await browser.pause(100);
+				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, true, change);
+			}
+			// The usual order, the mouse's events after the lift: no such sign.
+			await call('pressArm');
+			await browser.execute(() => {
+				const button = document.querySelector('#save')!;
+				for (const type of ['pointerdown', 'pointerup']) button.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+				for (const type of ['mousedown', 'mouseup']) button.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+			});
+			seen = await call('pressSeen');
+			assert.deepEqual([seen?.mouseBeforeUp, seen?.changedSinceMouseUp], [false, undefined]);
+		});
+
 		test('pressArm counts what a press brings, a click that comes late too, a frame\u2019s as well', async () => {
 			await open('controls');
 			const doc = await call('pressArm');
 			const armed = await call('pressSeen');
 			assert.deepEqual(
 				{ ...armed, held: 0, stillFor: 0 },
-				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, held: 0 }
+				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, mouseBeforeUp: false, held: 0 }
 			);
 			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
 			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.

@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.repository
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -10,6 +12,7 @@ import it.attendance100.mybicocca.data.local.questionnaire.ActivityQuestionnaire
 import it.attendance100.mybicocca.data.local.questionnaire.QuestionnaireActivityEntity
 import it.attendance100.mybicocca.data.local.questionnaire.QuestionnaireCacheDao
 import it.attendance100.mybicocca.data.local.questionnaire.QuestionnaireUnitEntity
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.mapper.questionnaire.toEntity
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3State
@@ -20,6 +23,7 @@ import it.attendance100.mybicocca.domain.model.questionnaire.ActivityQuestionnai
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivity
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivityStatus
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireUnit
+import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -33,6 +37,11 @@ import java.io.IOException
  * and surface the error (rethrow / null parent) when the mirror is empty.
  */
 class QuestionnaireRepositoryImplTest {
+
+    private val savedData = SavedDataRepositoryImpl(
+        MemoryDataStore(mutablePreferencesOf()),
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc"))),
+    )
 
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val cacheDao: QuestionnaireCacheDao = mockk(relaxed = true)
@@ -48,7 +57,7 @@ class QuestionnaireRepositoryImplTest {
     fun setUp() {
         every { sessionManager.activeAccount } returns MutableStateFlow(RepositoryTestFixtures.account())
         coEvery { sessionManager.esse3() } returns esse3Api
-        repository = QuestionnaireRepositoryImpl(sessionManager, cacheDao)
+        repository = QuestionnaireRepositoryImpl(sessionManager, cacheDao, savedData)
     }
 
     @Test

@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -84,6 +85,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.requiresStudentDecision
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetFilterDropdown
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
@@ -97,6 +99,7 @@ import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.exam.ExamGradeBadge
 import it.attendance100.mybicocca.ui.component.exam.shortLabel
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
@@ -108,6 +111,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultActionState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultEvent
@@ -158,6 +162,7 @@ fun ExamResultsPage(
     LaunchedEffect(viewModel) {
         if (viewModel.results.value is Loadable.Loaded) viewModel.refresh()
     }
+    LoadAfterSignIn(AccountService.ESSE3) { viewModel.refresh() }
     DisposableEffectOnPop { viewModel.clearPendingResult() }
 
     val loaded = resultsData is Loadable.Loaded
@@ -463,6 +468,7 @@ private fun SheetBody(
             .testTag(ExamResultsTestTags.ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.EXAM_RESULTS)
         if (view == null) {
             CareerResults(
                 loaded = false,

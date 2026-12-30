@@ -16,10 +16,9 @@ import org.robolectric.annotation.Config
 
 /**
  * Behaviour coverage for [LibraryReservationDao] against a real in-memory Room database
- * (Robolectric). The Affluences "my reservations" cache is device-local (not account-scoped) and
- * keyed by the server reservation id. Exercises the upsert round-trip, the
- * `ORDER BY start_epoch_seconds` listing, the keyed delete (cancel), the whole-set `clear`, and the
- * `syncWithServer` transaction that mirrors unended bookings and keeps ended ones as history.
+ * (Robolectric). The Affluences "my reservations" cache is keyed by account and server
+ * reservation id. Exercises the upsert round-trip, the `ORDER BY start_epoch_seconds` listing,
+ * `clear`, the accounts staying apart, and the `syncWithServer` transaction that mirrors unended bookings and keeps ended ones as history.
  *
  * library_reservation has no foreign keys, so rows insert directly with no parent.
  */
@@ -45,22 +44,13 @@ class LibraryReservationDaoTest {
     }
 
     @Test
-    fun `upsertAll then observeAll returns the stored reservations`() = runTest {
+    fun `upsertAll then observe returns the stored reservations`() = runTest {
         dao.upsertAll(listOf(reservation(1, start = 1_000L), reservation(2, start = 2_000L)))
 
-        val stored = dao.observeAll().first()
+        val stored = dao.observe(ACCOUNT).first()
 
         assertThat(stored.map { it.reservationId }).containsExactly(1, 2)
         assertThat(stored.first { it.reservationId == 1 }.seatName).isEqualTo("Posto 1")
-    }
-
-    @Test
-    fun `count reflects the number of stored reservations`() = runTest {
-        assertThat(dao.count()).isEqualTo(0)
-
-        dao.upsertAll(listOf(reservation(1), reservation(2)))
-
-        assertThat(dao.count()).isEqualTo(2)
     }
 
     @Test
@@ -69,13 +59,13 @@ class LibraryReservationDaoTest {
 
         dao.upsertAll(listOf(reservation(1, seatName = "Posto B")))
 
-        val stored = dao.observeAll().first()
+        val stored = dao.observe(ACCOUNT).first()
         assertThat(stored).hasSize(1)
         assertThat(stored.single().seatName).isEqualTo("Posto B")
     }
 
     @Test
-    fun `observeAll orders reservations by start time ascending`() = runTest {
+    fun `observe orders reservations by start time ascending`() = runTest {
         dao.upsertAll(
             listOf(
                 reservation(3, start = 9_000L),
@@ -84,28 +74,40 @@ class LibraryReservationDaoTest {
             ),
         )
 
-        val ids = dao.observeAll().first().map { it.reservationId }
+        val ids = dao.observe(ACCOUNT).first().map { it.reservationId }
 
         assertThat(ids).containsExactly(1, 2, 3).inOrder()
     }
 
     @Test
-    fun `delete removes only the targeted reservation`() = runTest {
-        dao.upsertAll(listOf(reservation(1), reservation(2)))
+    fun `clear removes every reservation of one account`() = runTest {
+        dao.upsertAll(listOf(reservation(1), reservation(2), reservation(1, account = "other")))
 
-        dao.delete(1)
+        dao.clear(ACCOUNT)
 
-        assertThat(dao.observeAll().first().map { it.reservationId }).containsExactly(2)
+        assertThat(dao.observe(ACCOUNT).first()).isEmpty()
+        assertThat(dao.observe("other").first().map { it.reservationId }).containsExactly(1)
     }
 
     @Test
-    fun `clear removes every reservation`() = runTest {
-        dao.upsertAll(listOf(reservation(1), reservation(2)))
+    fun `syncWithServer leaves the other accounts alone`() = runTest {
+        dao.upsertAll(listOf(reservation(1, start = 20_000L), reservation(2, start = 20_000L, account = "other")))
 
-        dao.clear()
+        dao.syncWithServer(ACCOUNT, emptyList(), cancelledIds = listOf(2), nowEpochSeconds = 10_000L)
 
-        assertThat(dao.observeAll().first()).isEmpty()
-        assertThat(dao.count()).isEqualTo(0)
+        assertThat(dao.observe(ACCOUNT).first()).isEmpty()
+        assertThat(dao.observe("other").first().map { it.reservationId }).containsExactly(2)
+    }
+
+    @Test
+    fun `rows without an account go to the one they are claimed for, once`() = runTest {
+        dao.upsertAll(listOf(reservation(1, account = ""), reservation(2, account = "")))
+
+        dao.claimUnowned(ACCOUNT)
+        dao.claimUnowned("other")
+
+        assertThat(dao.observe(ACCOUNT).first().map { it.reservationId }).containsExactly(1, 2)
+        assertThat(dao.observe("other").first()).isEmpty()
     }
 
     @Test
@@ -116,32 +118,33 @@ class LibraryReservationDaoTest {
         dao.upsertAll(listOf(ended, goneUpcoming, endedButCancelled))
 
         dao.syncWithServer(
+            accountId = ACCOUNT,
             reservations = listOf(reservation(4, start = 30_000L)),
             cancelledIds = listOf(3),
             nowEpochSeconds = 10_000L,
         )
 
-        assertThat(dao.observeAll().first().map { it.reservationId }).containsExactly(1, 4)
+        assertThat(dao.observe(ACCOUNT).first().map { it.reservationId }).containsExactly(1, 4)
     }
 
     @Test
     fun `syncWithServer with no cancelled bookings and an empty list keeps only history`() = runTest {
         dao.upsertAll(listOf(reservation(1, start = 1_000L), reservation(2, start = 20_000L)))
 
-        dao.syncWithServer(emptyList(), cancelledIds = emptyList(), nowEpochSeconds = 10_000L)
+        dao.syncWithServer(ACCOUNT, emptyList(), cancelledIds = emptyList(), nowEpochSeconds = 10_000L)
 
-        assertThat(dao.observeAll().first().map { it.reservationId }).containsExactly(1)
+        assertThat(dao.observe(ACCOUNT).first().map { it.reservationId }).containsExactly(1)
     }
 
     @Test
-    fun `observeAll re-emits on insert and on cancel`() = runTest {
-        dao.observeAll().test {
+    fun `observe re-emits on insert and on clear`() = runTest {
+        dao.observe(ACCOUNT).test {
             assertThat(awaitItem()).isEmpty()
 
             dao.upsertAll(listOf(reservation(1)))
             assertThat(awaitItem().map { it.reservationId }).containsExactly(1)
 
-            dao.delete(1)
+            dao.clear(ACCOUNT)
             assertThat(awaitItem()).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
@@ -151,7 +154,9 @@ class LibraryReservationDaoTest {
         id: Int,
         start: Long = 1_000L,
         seatName: String = "Posto $id",
+        account: String = ACCOUNT,
     ) = LibraryReservationEntity(
+        accountId = account,
         reservationId = id,
         libraryName = "Biblioteca di Ateneo",
         librarySecondaryName = "Sede Centrale",
@@ -163,4 +168,8 @@ class LibraryReservationDaoTest {
         cancellationToken = "tok-$id",
         state = "CONFIRMED",
     )
+
+    private companion object {
+        const val ACCOUNT = "acc"
+    }
 }

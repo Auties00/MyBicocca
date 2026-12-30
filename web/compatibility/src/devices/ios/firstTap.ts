@@ -73,6 +73,32 @@ export function lostFirstTap(error: unknown, { system, keyboardUp }: { system: s
 	return major(system) >= 26 && error.onControl === true && !!error.down && error.down === error.up;
 }
 
+/** A press of the page, as pressSeen gives it, read again before a lost click is made once more. */
+interface SeenAgain {
+	doc: string;
+	click: string | null;
+	cancelled: boolean;
+	mouseBeforeUp?: boolean;
+	changedSinceMouseUp?: boolean;
+}
+
+/**
+ * Whether a press whose click never came is Safari's own loss of it after the mouse's events (page/press.ts
+ * mouseBeforeUp): the finger down on the control itself and up on the same thing, a mouseup before the
+ * finger's lift, and, read again now (`again`), the same document with still no click, no cancel and nothing of
+ * the page changed since that mouseup, as far as watched: its DOM in its documents, its address and its
+ * scroll (not a field's value, a canvas, CSS, focus or requests). A click itself is always seen: the page's
+ * listener comes first. Of the iOS presses kept in our runs' evidence, 2215 had the mouseup after the lift,
+ * every one with its click; the 3 with it before had none (ios-18.6-tablet-2 in CI run 52489105110,
+ * ios-27.2-phone-2 in 52529692381, ios-26.0-tablet-1 in 52672200497).
+ */
+export function lostClick(error: unknown, armed: string | null, again: SeenAgain | null): error is NoClick {
+	if (!(error instanceof NoClick) || !error.mouseBeforeUp) return false;
+	if (error.onControl !== true || !error.down || error.down !== error.up) return false;
+	if (!again || armed === null || again.doc !== armed) return false;
+	return !again.click && !again.cancelled && again.mouseBeforeUp === true && again.changedSinceMouseUp === false;
+}
+
 function major(system: string) {
 	return Number(/iOS (\d+)/.exec(system)?.[1] ?? 0);
 }

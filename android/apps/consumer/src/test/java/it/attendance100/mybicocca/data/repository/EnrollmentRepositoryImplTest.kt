@@ -1,5 +1,7 @@
 package it.attendance100.mybicocca.data.repository
 
+import androidx.datastore.preferences.core.mutablePreferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -8,6 +10,7 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.local.enrollment.AnnualEnrollmentEntity
 import it.attendance100.mybicocca.data.local.enrollment.EnrollmentCacheDao
+import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.data.mapper.enrollment.toEntity
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.esse3.dto.Esse3AnnualEnrollment
@@ -16,6 +19,7 @@ import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentId
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentStatus
 import it.attendance100.mybicocca.domain.model.enrollment.EnrollmentType
 import it.attendance100.mybicocca.domain.model.enrollment.RenewalState
+import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -30,6 +34,11 @@ import java.time.LocalDate
  * from whichever year list it ends up with.
  */
 class EnrollmentRepositoryImplTest {
+
+    private val savedData = SavedDataRepositoryImpl(
+        MemoryDataStore(mutablePreferencesOf()),
+        ActiveAccountStore(MemoryDataStore(mutablePreferencesOf(stringPreferencesKey("active_account_id") to "acc"))),
+    )
 
     private val sessionManager: SessionManager = mockk(relaxed = true)
     private val enrollmentCacheDao: EnrollmentCacheDao = mockk(relaxed = true)
@@ -47,7 +56,7 @@ class EnrollmentRepositoryImplTest {
     fun setUp() {
         every { sessionManager.activeAccount } returns MutableStateFlow(RepositoryTestFixtures.account())
         coEvery { sessionManager.esse3() } returns esse3Api
-        repository = EnrollmentRepositoryImpl(sessionManager, enrollmentCacheDao)
+        repository = EnrollmentRepositoryImpl(sessionManager, enrollmentCacheDao, savedData)
     }
 
     @Test

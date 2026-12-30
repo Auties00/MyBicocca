@@ -50,6 +50,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.transcript.AttemptOutcome
 import it.attendance100.mybicocca.domain.model.transcript.CourseAttempt
 import it.attendance100.mybicocca.domain.model.transcript.CourseDetail
@@ -57,6 +58,7 @@ import it.attendance100.mybicocca.domain.model.transcript.PrerequisiteStatus
 import it.attendance100.mybicocca.domain.model.transcript.TranscriptRow
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryBadgeTone
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryBadgeTone
 import java.time.format.DateTimeFormatter
@@ -92,6 +94,9 @@ fun CourseDetailPage(
 
     LaunchedEffect(row.id) {
         viewModel.load(careerId = row.careerId, activityChoiceId = row.id, alreadyPassed = row.passed)
+    }
+    LoadAfterSignIn(AccountService.ESSE3) {
+        if (syncStatus is SyncStatus.Failed) viewModel.retry(row.careerId, row.id, row.passed)
     }
 
     Column(

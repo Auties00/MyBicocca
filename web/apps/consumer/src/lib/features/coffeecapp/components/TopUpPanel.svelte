@@ -4,7 +4,7 @@
 	check there, then confirms here; until then nothing is credited.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCreditCard from '~icons/ph/credit-card';
 	import IconShieldCheck from '~icons/ph/shield-check';
@@ -16,6 +16,7 @@
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
+	import { showWarning } from '#lib/ui/showWarning.ts';
 	import { paymentSystems } from '../api.ts';
 	import { invalidateAccount } from '../session.ts';
 	import { onReturn } from '../externalTab.ts';
@@ -65,6 +66,7 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache: `methods` is what renders
 	const methodsByAmount = new Map<number, CoffeecAppPaymentSystem[]>();
 	let cancelReturn: (() => void) | null = null;
+	let failureBox = $state<HTMLElement>();
 
 	const amountMilli = $derived(
 		choice === OTHER ? parseTopUpEuros(custom) : Number(choice) * MILLI_EUROS_PER_EURO
@@ -117,9 +119,18 @@
 	});
 	$effect(() => () => cancelReturn?.());
 
-	function payWithCard(cardId: string) {
-		if (walletId && amountMilli !== null)
-			void topUp.pay(scope, { uid, cardId, walletId, amount: amountMilli, locale });
+	/** That one may have been paid, first: another only once the student has closed it. */
+	async function saysUnclear(): Promise<boolean> {
+		if (!topUp.unclear) return false;
+		await tick();
+		showWarning(failureBox);
+		return true;
+	}
+
+	async function payWithCard(cardId: string) {
+		if (!walletId || amountMilli === null || (await saysUnclear())) return;
+		await topUp.pay(scope, { uid, cardId, walletId, amount: amountMilli, locale });
+		await saysUnclear();
 	}
 
 	/**
@@ -142,7 +153,12 @@
 		cancelReturn = null;
 	}
 
-	function openedMethod() {
+	function openedMethod(event: MouseEvent) {
+		if (topUp.unclear) {
+			event.preventDefault();
+			void saysUnclear();
+			return;
+		}
 		cancelReturn?.();
 		cancelReturn = onReturn(() => invalidateAccount(scope));
 	}
@@ -179,12 +195,14 @@
 		</Banner>
 	{/if}
 	{#if topUp.failure}
-		<Banner
-			tone="danger"
-			role="alert"
-			message={topUp.failure}
-			ondismiss={() => topUp.dismiss(scope)}
-		/>
+		<div bind:this={failureBox}>
+			<Banner
+				tone="danger"
+				role="alert"
+				message={topUp.failure}
+				ondismiss={() => topUp.dismiss(scope)}
+			/>
+		</div>
 	{/if}
 
 	<SegmentedControl

@@ -17,7 +17,7 @@ import java.time.Instant
  * @property timeOpen When the quiz opens for attempts; null when always open.
  * @property timeClose When the quiz stops accepting attempts; null when it never closes.
  * @property timeLimitSeconds Per-attempt time limit; null when untimed.
- * @property gracePeriodSeconds Extra time to submit after the limit expires, when configured.
+ * @property gracePeriodSeconds Extra time to submit after the end; null when the quiz gives none or it isn't known.
  * @property maxAttempts Maximum number of attempts, when limited.
  * @property passGrade Grade needed to pass, when known.
  * @property sumGrades Total of the question marks available, when reported.
@@ -47,3 +47,10 @@ data class Quiz(
     val reviewBeforeBitmask: Int?,
     val reviewAfterBitmask: Int?,
 )
+
+/** When the time for [attempt] is up, by the platform or else the quiz's own settings; null without an end. */
+fun Quiz.endOf(attempt: QuizAttempt): Instant? {
+    attempt.endsAt?.let { return it }
+    val limit = timeLimitSeconds?.takeIf { it > 0 }
+    return listOfNotNull(limit?.let { attempt.timeStart?.plusSeconds(it) }, timeClose).minOrNull()
+}

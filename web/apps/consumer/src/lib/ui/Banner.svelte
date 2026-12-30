@@ -129,18 +129,22 @@
 		margin: -6px -6px -6px 0;
 		border-radius: var(--r-pill);
 		color: inherit;
-		opacity: 0.7;
 	}
 
+	/* The icon alone: a paler button has a paler focus ring too. */
 	.close :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;
+		opacity: 0.7;
 	}
 
 	@media (hover: hover) {
 		.close:hover {
-			opacity: 1;
 			background: var(--state-hover);
+		}
+
+		.close:hover :global(svg) {
+			opacity: 1;
 		}
 	}
 

@@ -44,6 +44,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSession
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import java.time.LocalDate
@@ -63,7 +64,7 @@ internal fun CoffeecAppAccountPage(
     onManageTag: () -> Unit,
     onChangePassword: () -> Unit,
     onDeleteAccount: () -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissMessage: (CoffeecAppHomeMessage) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -88,7 +89,7 @@ internal fun CoffeecAppAccountPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+            state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
 
             ServiceAccountCard(
                 title = name ?: session?.phone.orEmpty(),

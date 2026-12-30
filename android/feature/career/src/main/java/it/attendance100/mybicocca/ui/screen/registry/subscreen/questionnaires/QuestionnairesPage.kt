@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires
 
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
@@ -70,12 +71,14 @@ import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivi
 import it.attendance100.mybicocca.domain.model.questionnaire.QuestionnaireActivityStatus
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -87,6 +90,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
@@ -157,6 +161,7 @@ fun QuestionnairesPage(
     val activity = selectedActivity
 
     var compileRequest by remember { mutableStateOf<QuestionnaireCompilationRequest?>(null) }
+    LoadAfterSignIn(AccountService.ESSE3, unsent = compileRequest != null) { viewModel.refresh() }
     var pendingConfirm by remember { mutableStateOf<ConfirmIntent?>(null) }
     var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
 
@@ -522,6 +527,7 @@ private fun ActivitiesPage(
     Column(
         modifier = Modifier.fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.QUESTIONNAIRES)
         if (view == null) {
             CareerActivities(loaded = false, activities = null, syncStatus = SyncStatus.Idle, onRetry = onRetry, onOpenActivity = onOpenActivity, view = null)
         } else {

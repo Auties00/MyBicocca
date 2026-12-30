@@ -3,12 +3,15 @@ package it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -48,15 +52,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -77,6 +85,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
@@ -84,6 +93,7 @@ import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptReviewContent
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.AttemptWizard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.component.formatGradeValue
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.hasArrived
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuizDetailOneShotEvent
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
@@ -127,11 +137,20 @@ fun QuizDetailPage(
 ) {
     val snackbar = LocalAppSnackbarController.current
     val operationFailed = stringResource(R.string.elearning_quiz_operation_failed)
+    val attemptClosed = stringResource(R.string.elearning_quiz_attempt_closed)
+    val submittedLate = stringResource(R.string.elearning_quiz_submitted_late)
+    val notSubmitted = stringResource(R.string.elearning_quiz_not_submitted)
+    val timeUpSubmitted = stringResource(R.string.elearning_quiz_time_up_submitted)
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->
             when (event) {
                 is QuizDetailOneShotEvent.AttemptStarted -> Unit
                 is QuizDetailOneShotEvent.AttemptSubmitted -> Unit
+                is QuizDetailOneShotEvent.AttemptClosed ->
+                    snackbar.showError(attemptClosed, event.cause)
+                is QuizDetailOneShotEvent.TimeUp ->
+                    if (event.late) snackbar.showError(submittedLate) else snackbar.showInfo(timeUpSubmitted)
+                is QuizDetailOneShotEvent.NotSubmitted -> snackbar.showError(notSubmitted)
                 is QuizDetailOneShotEvent.RefreshFailed ->
                     snackbar.showError(operationFailed, event.cause)
             }
@@ -142,6 +161,7 @@ fun QuizDetailPage(
     val attemptsLoadable by viewModel.attempts.collectAsStateWithLifecycle()
     val bestGradeLoadable by viewModel.bestGrade.collectAsStateWithLifecycle()
     val attemptUi by viewModel.attemptUi.collectAsStateWithLifecycle()
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = attemptUi != AttemptUiState.Idle) { viewModel.pullToRefresh() }
 
     CourseDetailTheme(courseId = remember(courseId) { CourseId(courseId) }) {
         val quiz = quizLoadable.valueOrNull()
@@ -157,12 +177,15 @@ fun QuizDetailPage(
         val lastInProgress = rememberLastNonNull(inProgress)
         val lastReview = rememberLastNonNull(reviewing?.review)
 
-        val showAttemptLoading = rememberMinDurationLoading(attemptUi == AttemptUiState.Loading)
+        val showAttemptLoading = rememberMinDurationLoading(
+            attemptUi == AttemptUiState.Loading || attemptUi == AttemptUiState.Resuming
+        )
 
         val page = when {
             confirmSubmit -> QuizSheetPage.ConfirmSubmit
             confirmClose -> QuizSheetPage.ConfirmClose
             attemptUi is AttemptUiState.Submitting -> QuizSheetPage.Submitting
+            attemptUi is AttemptUiState.Overdue -> QuizSheetPage.Overdue
             showAttemptLoading -> QuizSheetPage.AttemptLoading
             attemptUi is AttemptUiState.Reviewing -> QuizSheetPage.Review
             attemptUi is AttemptUiState.InProgress -> QuizSheetPage.Attempt
@@ -171,11 +194,14 @@ fun QuizDetailPage(
         }
 
         LaunchedEffect(attemptUi) {
-            if (attemptUi == AttemptUiState.Idle) {
+            if (attemptUi == AttemptUiState.Idle || attemptUi is AttemptUiState.Overdue) {
                 confirmSubmit = false
                 confirmClose = false
             }
         }
+
+        // Most often the last answers arrive while the student reads the question.
+        LaunchedEffect(confirmClose) { if (confirmClose) viewModel.onSaveDraft() }
 
         val currentAttempt = remember(attempts, lastInProgress) {
             attempts.firstOrNull { it.id == lastInProgress?.attemptId }
@@ -186,6 +212,8 @@ fun QuizDetailPage(
         val totalPages = remember(currentAttempt?.layout) {
             currentAttempt?.layout?.split(',')?.count { it.trim() == "0" }?.takeIf { it > 0 }
         }
+        val lastOverdue = rememberLastNonNull((attemptUi as? AttemptUiState.Overdue)?.attemptId)
+        val overdueAttempt = remember(attempts, lastOverdue) { attempts.firstOrNull { it.id == lastOverdue } }
         // Read from the retained attempt so the outgoing attempt header keeps its page count.
         val attemptSubtitle = lastInProgress?.let {
             if (totalPages != null) {
@@ -223,7 +251,7 @@ fun QuizDetailPage(
             depth = { it.depth },
             backTo = when (page) {
                 QuizSheetPage.ConfirmSubmit, QuizSheetPage.ConfirmClose -> QuizSheetPage.Attempt
-                QuizSheetPage.Review -> if (showHistory) QuizSheetPage.History else QuizSheetPage.Overview
+                QuizSheetPage.Review, QuizSheetPage.Overdue -> if (showHistory) QuizSheetPage.History else QuizSheetPage.Overview
                 QuizSheetPage.History -> QuizSheetPage.Overview
                 else -> null
             },
@@ -231,7 +259,7 @@ fun QuizDetailPage(
                 when (page) {
                     QuizSheetPage.ConfirmSubmit -> confirmSubmit = false
                     QuizSheetPage.ConfirmClose -> confirmClose = false
-                    QuizSheetPage.Review -> viewModel.closeAttempt()
+                    QuizSheetPage.Review, QuizSheetPage.Overdue -> viewModel.closeAttempt()
                     QuizSheetPage.History -> showHistory = false
                     else -> Unit
                 }
@@ -249,6 +277,7 @@ fun QuizDetailPage(
                         QuizSheetPage.Review -> quizName
 
                         QuizSheetPage.History -> stringResource(R.string.elearning_quiz_history)
+                        QuizSheetPage.Overdue -> stringResource(R.string.elearning_quiz_overdue_title)
                         QuizSheetPage.ConfirmSubmit -> stringResource(R.string.elearning_quiz_confirm_submit_title)
                         QuizSheetPage.ConfirmClose -> stringResource(R.string.elearning_quiz_confirm_close_title)
                     },
@@ -263,8 +292,9 @@ fun QuizDetailPage(
                         QuizSheetPage.Review -> reviewedAttempt
                             ?.let { stringResource(R.string.elearning_quiz_header_review_attempt, it.attemptNumber) }
                             ?: stringResource(R.string.elearning_quiz_header_review)
+                        QuizSheetPage.Overdue,
                         QuizSheetPage.ConfirmSubmit,
-                        QuizSheetPage.ConfirmClose -> currentAttempt
+                        QuizSheetPage.ConfirmClose -> (if (target == QuizSheetPage.Overdue) overdueAttempt else currentAttempt)
                             ?.let { stringResource(R.string.elearning_quiz_header_attempt_of, it.attemptNumber, quizName) }
                             ?: quizName
                     },
@@ -290,6 +320,7 @@ fun QuizDetailPage(
                             bestGrade = bestGrade,
                             onStartAttempt = viewModel::onStartAttempt,
                             onResumeAttempt = { viewModel.resumeAttempt(AttemptId(it)) },
+                            onSubmitOverdue = { viewModel.submitOverdue(AttemptId(it)) },
                             onShowHistory = { showHistory = true },
                             modifier = Modifier.testTag(QuizDetailTestTags.OVERVIEW),
                         )
@@ -318,6 +349,15 @@ fun QuizDetailPage(
                     )
                 }
 
+                QuizSheetPage.Overdue -> SheetConfirmPage(
+                    body = stringResource(R.string.elearning_quiz_overdue_body),
+                    onConfirm = viewModel::closeAttempt,
+                    onKeep = { lastOverdue?.let(viewModel::submitOverdue) },
+                    modifier = Modifier.testTag(QuizDetailTestTags.OVERDUE),
+                    confirmLabel = stringResource(R.string.common_exit),
+                    keepLabel = stringResource(R.string.elearning_quiz_submit_attempt),
+                )
+
                 QuizSheetPage.Submitting ->
                     SheetLoadingIndicator(
                         label = stringResource(R.string.elearning_quiz_submitting),
@@ -343,7 +383,10 @@ fun QuizDetailPage(
                 )
 
                 QuizSheetPage.ConfirmClose -> SheetConfirmPage(
-                    body = stringResource(R.string.elearning_quiz_confirm_close_body),
+                    body = stringResource(
+                        if (lastInProgress?.answers?.any { !it.hasArrived } == true) R.string.elearning_quiz_confirm_close_unsaved
+                        else R.string.elearning_quiz_confirm_close_body,
+                    ),
                     onConfirm = {
                         confirmClose = false
                         viewModel.onSaveDraft()
@@ -368,6 +411,7 @@ private enum class QuizSheetPage(val depth: Int, val key: String) {
     AttemptLoading(1, "attempt_loading"),
     Attempt(1, "attempt"),
     Submitting(1, "submitting"),
+    Overdue(1, "overdue"),
     Review(1, "review"),
     ConfirmSubmit(2, "confirm_submit"),
     ConfirmClose(2, "confirm_close"),
@@ -385,17 +429,18 @@ private fun QuizOverviewPage(
     bestGrade: BestGrade?,
     onStartAttempt: () -> Unit,
     onResumeAttempt: (Int) -> Unit,
+    onSubmitOverdue: (Int) -> Unit,
     onShowHistory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
     val now = remember(quiz, attempts) { Instant.now(AppClock.clock) }
 
-    val resumable = attempts.firstOrNull { it.state == AttemptState.InProgress }
+    val open = attempts.firstOrNull { it.isOpen }
     val closed = quiz.timeClose != null && now.isAfter(quiz.timeClose)
     val notYetOpen = quiz.timeOpen != null && now.isBefore(quiz.timeOpen)
     val attemptsLeft = quiz.maxAttempts.let { max -> max == null || max <= 0 || attempts.size < max }
-    val canStart = resumable != null || (!closed && !notYetOpen && attemptsLeft)
+    val canStart = open != null || (!closed && !notYetOpen && attemptsLeft)
 
     Column(
         modifier = modifier
@@ -409,6 +454,13 @@ private fun QuizOverviewPage(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            if (open?.state == AttemptState.Overdue) {
+                IconRow(
+                    icon = Icons.Outlined.Timer,
+                    label = stringResource(R.string.elearning_quiz_overdue_title).uppercase(),
+                    value = stringResource(R.string.elearning_quiz_overdue_body),
+                )
+            }
             val bestGradeValue = bestGrade?.grade
             if (bestGradeValue != null) {
                 IconRow(
@@ -449,10 +501,20 @@ private fun QuizOverviewPage(
 
         QuizActionRow(
             canStart = canStart,
-            primaryLabel = primaryActionLabel(resumable != null, notYetOpen, closed, attemptsLeft),
-            primaryIsResume = resumable != null,
+            primaryLabel = primaryActionLabel(open, notYetOpen, closed, attemptsLeft),
+            primaryIcon = when (open?.state) {
+                null -> Icons.AutoMirrored.Filled.ArrowForward
+                AttemptState.Overdue -> Icons.AutoMirrored.Filled.Send
+                else -> Icons.Filled.PlayArrow
+            },
             hasHistory = attempts.isNotEmpty(),
-            onPrimary = { if (resumable != null) onResumeAttempt(resumable.id.value) else onStartAttempt() },
+            onPrimary = {
+                when (open?.state) {
+                    null -> onStartAttempt()
+                    AttemptState.Overdue -> onSubmitOverdue(open.id.value)
+                    else -> onResumeAttempt(open.id.value)
+                }
+            },
             onShowHistory = onShowHistory,
         )
 
@@ -462,7 +524,8 @@ private fun QuizOverviewPage(
 
 /**
  * The full attempt list, newest first, as a segmented Material Expressive group. Tapping a
- * finished attempt opens its review; an in-progress one resumes it.
+ * finished attempt opens its review; an in-progress one resumes it, and one whose
+ * time is up leads to where it can be submitted.
  */
 @Composable
 private fun QuizHistoryPage(
@@ -487,7 +550,7 @@ private fun QuizHistoryPage(
                 isLast = index == ordered.lastIndex,
                 modifier = Modifier.testTag(QuizDetailTestTags.attempt(attempt.id.value)),
                 onClick = {
-                    if (attempt.state == AttemptState.InProgress) onResumeAttempt(attempt.id.value)
+                    if (attempt.isOpen) onResumeAttempt(attempt.id.value)
                     else onReviewAttempt(attempt.id.value)
                 },
             )
@@ -623,101 +686,136 @@ private fun IconRow(
     }
 }
 
+/** Narrower than a lone button's, so that an icon and a two-word label fit the smaller half. */
+private val PairContentPadding = PaddingValues(horizontal = 12.dp)
+
+/** What a button of the pair needs beside its label: padding, icon, the space after it, and one for rounding. */
+private val AroundPairLabel = 24.dp + 20.dp + 8.dp + 1.dp
+
 /**
  * Connected button group: a wide brand leading button (start / resume) and a neutral tonal
- * "Storico" trailing half when there are attempts to look back at. Collapses to a single
- * full-width button when there's no history yet.
+ * "Storico" trailing half when there are attempts to look back at. With letters too large for the
+ * two labels side by side, the buttons stand one above the other. Collapses to a single full-width
+ * button when there's no history yet.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun QuizActionRow(
     canStart: Boolean,
     primaryLabel: String,
-    primaryIsResume: Boolean,
+    primaryIcon: ImageVector,
     hasHistory: Boolean,
     onPrimary: () -> Unit,
     onShowHistory: () -> Unit,
 ) {
     val isOnline = LocalIsOnline.current
-    val scheme = MaterialTheme.colorScheme
-    val dark = LocalDarkTheme.current
-    val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val haptic = rememberHapticManager()
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        if (hasHistory) {
-            BrandButton(
-                label = primaryLabel,
-                icon = if (primaryIsResume) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.ArrowForward,
-                bg = brandBg,
-                fg = brandFg,
-                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
-                onClick = { haptic.tap(); onPrimary() },
-                enabled = canStart && isOnline,
-                modifier = Modifier
-                    .weight(1.4f)
-                    .testTag(QuizDetailTestTags.PRIMARY_ACTION),
-            )
-            FilledTonalButton(
-                onClick = { haptic.tap(); onShowHistory() },
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .testTag(QuizDetailTestTags.HISTORY_ACTION),
-                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = scheme.surfaceContainerHigh,
-                    contentColor = scheme.onSurface,
-                ),
-            ) {
-                Icon(Icons.Outlined.History, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.elearning_quiz_history), fontWeight = FontWeight.SemiBold)
+    if (!hasHistory) {
+        BrandButton(
+            label = primaryLabel,
+            icon = primaryIcon,
+            shape = RoundedCornerShape(28.dp),
+            onClick = onPrimary,
+            enabled = canStart && isOnline,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
+
+    val historyLabel = stringResource(R.string.elearning_quiz_history)
+    val primary: @Composable (Shape, Modifier) -> Unit = { shape, modifier ->
+        BrandButton(
+            label = primaryLabel,
+            icon = primaryIcon,
+            shape = shape,
+            onClick = onPrimary,
+            enabled = canStart && isOnline,
+            contentPadding = PairContentPadding,
+            modifier = modifier,
+        )
+    }
+    val history: @Composable (Shape, Modifier) -> Unit = { shape, modifier ->
+        val scheme = MaterialTheme.colorScheme
+        FilledTonalButton(
+            onClick = { haptic.tap(); onShowHistory() },
+            modifier = modifier
+                .heightIn(min = 56.dp)
+                .testTag(QuizDetailTestTags.HISTORY_ACTION),
+            shape = shape,
+            colors = ButtonDefaults.filledTonalButtonColors(
+                containerColor = scheme.surfaceContainerHigh,
+                contentColor = scheme.onSurface,
+            ),
+            contentPadding = PairContentPadding,
+        ) {
+            ActionLabel(historyLabel, Icons.Outlined.History)
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+        val density = LocalDensity.current
+        fun needed(label: String) =
+            with(density) { measurer.measure(label, style).size.width.toDp() } + AroundPairLabel
+
+        val both = maxWidth - 4.dp
+        val historyNeeds = needed(historyLabel)
+        val leftForHistory = both - needed(primaryLabel)
+        if (historyNeeds <= leftForHistory) {
+            val historyWidth = (both / (PRIMARY_WEIGHT + 1f)).coerceIn(historyNeeds, leftForHistory)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                primary(ButtonGroupDefaults.connectedLeadingButtonShape, Modifier.weight(1f))
+                history(ButtonGroupDefaults.connectedTrailingButtonShape, Modifier.width(historyWidth))
             }
         } else {
-            BrandButton(
-                label = primaryLabel,
-                icon = if (primaryIsResume) Icons.Filled.PlayArrow else Icons.AutoMirrored.Filled.ArrowForward,
-                bg = brandBg,
-                fg = brandFg,
-                shape = RoundedCornerShape(28.dp),
-                onClick = onPrimary,
-                enabled = canStart && isOnline,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag(QuizDetailTestTags.PRIMARY_ACTION),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                primary(RoundedCornerShape(28.dp), Modifier.fillMaxWidth())
+                history(RoundedCornerShape(28.dp), Modifier.fillMaxWidth())
+            }
         }
     }
 }
+
+/** How much wider the start button is than "Storico" beside it, as long as both labels have room. */
+private const val PRIMARY_WEIGHT = 1.4f
 
 @Composable
 private fun BrandButton(
     label: String,
     icon: ImageVector,
-    bg: Color,
-    fg: Color,
-    shape: androidx.compose.ui.graphics.Shape,
+    shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
-    val haptic = it.attendance100.mybicocca.core.os.rememberHapticManager()
+    val scheme = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    val haptic = rememberHapticManager()
     Button(
         onClick = { haptic.tap(); onClick() },
         enabled = enabled,
-        modifier = modifier.height(56.dp),
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .testTag(QuizDetailTestTags.PRIMARY_ACTION),
         shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = bg, contentColor = fg),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (dark) scheme.primaryContainer else scheme.primary,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
+        ),
+        contentPadding = contentPadding,
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        ActionLabel(label, icon)
     }
+}
+
+@Composable
+private fun RowScope.ActionLabel(text: String, icon: ImageVector) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(text, modifier = Modifier.weight(1f, fill = false), fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 }
 
 @Composable
@@ -737,14 +835,18 @@ private fun attemptSubtitle(attempt: QuizAttempt): String {
     return if (instant != null) "$state · ${DateFmt.format(instant)}" else state
 }
 
+/** One that E-Learning still has open, if only to be submitted: no other can be started meanwhile. */
+private val QuizAttempt.isOpen get() = state == AttemptState.InProgress || state == AttemptState.Overdue
+
 @Composable
 private fun primaryActionLabel(
-    resumable: Boolean,
+    open: QuizAttempt?,
     notYetOpen: Boolean,
     closed: Boolean,
     attemptsLeft: Boolean,
 ): String = when {
-    resumable -> stringResource(R.string.elearning_quiz_resume)
+    open?.state == AttemptState.Overdue -> stringResource(R.string.elearning_quiz_submit_attempt)
+    open != null -> stringResource(R.string.elearning_quiz_resume)
     notYetOpen -> stringResource(R.string.elearning_quiz_not_open_yet)
     closed -> stringResource(R.string.elearning_quiz_closed)
     !attemptsLeft -> stringResource(R.string.elearning_quiz_attempts_exhausted)

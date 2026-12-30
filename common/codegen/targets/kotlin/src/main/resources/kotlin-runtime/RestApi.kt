@@ -13,6 +13,7 @@ import io.ktor.client.statement.request
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.utils.io.ByteReadChannel
 import kotlinx.coroutines.delay
@@ -222,7 +223,15 @@ abstract class RestApi(
         }
         // What the request changed may show in the kept responses.
         if (method != HttpMethod.Get) client.attributes.getOrNull(ResponseCache.KEY)?.clear()
-        if (allowEmpty && response.status.value in policy.emptyStatuses) return null
+        if (allowEmpty && response.status.value in policy.emptyStatuses) {
+            // A server being updated answers with a web page, its status 404 among others: that is no
+            // empty list, which would take the place of the one kept, but the service unavailable.
+            if (response.isWebPage()) {
+                val message = "Answered ${response.status.value} with a web page: the service is unavailable"
+                throw policy.failure(Failure(HttpStatusCode.ServiceUnavailable.value, null, message, roles))
+            }
+            return null
+        }
         if (response.failed()) throw failure(response, roles)
         val inspects = policy.errors.detect.isNotEmpty() &&
             (readsJson || response.contentType()?.match(ContentType.Application.Json) == true)
@@ -240,6 +249,14 @@ abstract class RestApi(
 
     private fun HttpResponse.failed(): Boolean = status.value >= 400
 
+    /** Whether the body is a web page: said so by its type, or starting like one. */
+    private suspend fun HttpResponse.isWebPage(): Boolean {
+        val type = headers[HttpHeaders.ContentType].orEmpty()
+        if (WEB_PAGE_TYPES.any { type.contains(it, ignoreCase = true) }) return true
+        val start = bodyAsText().trimStart()
+        return WEB_PAGE_STARTS.any { start.startsWith(it, ignoreCase = true) }
+    }
+
     private suspend fun HttpResponse.jsonOrNull(): JsonElement? =
         runCatching { json.parseToJsonElement(bodyAsText()) }.getOrNull()
 
@@ -249,6 +266,9 @@ abstract class RestApi(
     private companion object {
         /** Keywords a script may declare a variable with, before its name. */
         val DECLARATION_KEYWORDS = listOf("var ", "let ", "const ")
+
+        val WEB_PAGE_TYPES = listOf("text/html", "xhtml")
+        val WEB_PAGE_STARTS = listOf("<!doctype html", "<html")
 
         // Both braces escaped: Android's ICU regex engine rejects a bare "}", which the JVM accepts.
         val PLACEHOLDER = Regex("""\{([^}]+)\}""")

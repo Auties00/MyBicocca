@@ -46,6 +46,7 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 
@@ -90,7 +91,7 @@ internal fun CoffeecAppPaymentMethodsPage(
     state: CoffeecAppUiState,
     onAddCard: () -> Unit,
     onRemoveCard: (CoffeecAppCard) -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissMessage: (CoffeecAppHomeMessage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -108,7 +109,7 @@ internal fun CoffeecAppPaymentMethodsPage(
             .testTag(CoffeecAppTestTags.PAYMENTS_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.paymentError?.let { CoffeecAppPaymentErrorBanner(it) }
 
         if (cards.isEmpty()) {

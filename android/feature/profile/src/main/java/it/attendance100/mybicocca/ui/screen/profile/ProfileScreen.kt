@@ -17,12 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetPageMaxHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
 import it.attendance100.mybicocca.ui.component.modal.SheetMotion
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.navigation.route.screenName
@@ -49,6 +51,7 @@ fun ProfileScreen(
     val animatedScope = LocalAnimatedContentScope.current
 
     TrackScreenContent(SheetRoute.Profile.screenName, viewModel.stats, viewModel.syncStatus, cached = true)
+    LoadAfterSignIn(AccountService.ESSE3) { viewModel.refresh() }
 
     val sizeModifier = if (fixedHeight) {
         Modifier.fillMaxSize()

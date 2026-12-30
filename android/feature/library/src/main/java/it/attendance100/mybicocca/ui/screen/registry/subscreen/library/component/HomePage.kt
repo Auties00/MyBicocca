@@ -62,6 +62,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.compactLibraryName
 import it.attendance100.mybicocca.domain.model.library.zoneColor
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
+import it.attendance100.mybicocca.ui.component.feedback.LinkAgainCard
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
@@ -180,6 +181,8 @@ internal fun HomePage(
     onOpenBookings: () -> Unit,
     onOpenServices: () -> Unit,
     modifier: Modifier = Modifier,
+    linkEnded: Boolean = false,
+    onLinkAgain: () -> Unit = {},
 ) {
     val loggedIn = linkedEmail != null
     val bookingsCount = reservations.valueOrNull()?.size ?: 0
@@ -195,6 +198,7 @@ internal fun HomePage(
             .testTag(LibraryTestTags.HOME_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
+        if (linkEnded) LinkAgainCard(R.string.library_link_ended, onLinkAgain)
         if (loggedIn && nextReservation != null) {
             HomeSplitBoxes(
                 libraryNames = libraryNames,

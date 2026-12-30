@@ -192,5 +192,12 @@ class AttendanceRepositoryImplTest {
         assertThat((outcome.message as UiText.StringResource).resId)
             .isEqualTo(R.string.attendance_msg_failed)
         coVerify { attendanceApi.markSession("ws-token", 10, 20, open, any(), null) }
+
+        // Without an answer the presence may well be on record.
+        coEvery {
+            attendanceApi.markSession(any(), any(), any(), any(), any(), any())
+        } throws java.net.SocketTimeoutException("no answer")
+        assertThat((repository.markSession(session, statusId = null, password = null).message as UiText.StringResource).resId)
+            .isEqualTo(R.string.attendance_msg_unconfirmed)
     }
 }

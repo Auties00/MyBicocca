@@ -8,6 +8,7 @@
 	import IconShieldWarning from '~icons/ph/shield-warning';
 	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
 	import SignUpDialog from '#lib/features/mensa/components/SignUpDialog.svelte';
+	import { resetRefusalText } from '#lib/features/mensa/errorText.ts';
 	import {
 		CompassPasswordResetUnavailableError,
 		requestMensaPasswordReset
@@ -128,24 +129,8 @@
 		resetError = null;
 		try {
 			const reply = await requestMensaPasswordReset(target);
-			switch (reply.kind) {
-				case 'sent':
-					resetSentTo = target;
-					break;
-				case 'invalid_email':
-					resetError = m.mensa_reset_error_invalid_email();
-					break;
-				case 'unknown_account':
-					resetError = m.mensa_reset_error_unknown_email();
-					break;
-				case 'captcha_invalid':
-					resetError = m.mensa_reset_error_captcha();
-					break;
-				case 'disabled':
-				case 'server_error':
-					resetError = reply.message || m.mensa_reset_error_unavailable();
-					break;
-			}
+			if (reply.kind === 'sent') resetSentTo = target;
+			else resetError = resetRefusalText(reply);
 		} catch (err) {
 			resetError =
 				err instanceof CompassPasswordResetUnavailableError

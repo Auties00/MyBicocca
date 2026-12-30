@@ -8,8 +8,9 @@ import javax.inject.Inject
 
 /**
  * Saves the student's current answers as the attempt wizard moves between pages — locally
- * first, so an interrupted attempt keeps its answers, then to the e-learning platform's
- * attempt autosave. Throws when the remote save fails.
+ * first, so an interrupted attempt keeps its answers, then on the e-learning platform. Returns the
+ * attempt's state after it: once the time is up, this is the submission. Throws when the remote
+ * save fails.
  */
 class SaveQuizDraftUseCase @Inject constructor(
     private val repository: ElearningQuizRepository,

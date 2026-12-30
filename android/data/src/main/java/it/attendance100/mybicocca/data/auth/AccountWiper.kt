@@ -15,8 +15,10 @@ import it.attendance100.mybicocca.data.local.elearning.grade.GradeDao
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDao
 import it.attendance100.mybicocca.data.local.careercourse.CareerCourseDao
+import it.attendance100.mybicocca.data.local.library.LibraryReservationDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptDao
 import it.attendance100.mybicocca.data.local.transcript.TranscriptSyncStateDao
+import it.attendance100.mybicocca.data.repository.SavedDataRepositoryImpl
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -43,14 +45,17 @@ class AccountWiper @Inject constructor(
     private val transcriptSyncStateDao: TranscriptSyncStateDao,
     private val careerCourseDao: CareerCourseDao,
     private val libraryAccountStore: LibraryAccountStore,
+    private val libraryReservationDao: LibraryReservationDao,
     private val compassAccountStore: CompassAccountStore,
     private val coffeecAppAccountStore: CoffeecAppAccountStore,
     private val courseSelectionStore: CourseSelectionStore,
+    private val savedData: SavedDataRepositoryImpl,
 ) {
     suspend fun wipe(accountId: AccountId) {
         wipeEsse3(accountId)
         wipeElearning(accountId)
         runCatching { libraryAccountStore.clearAccount(accountId) }
+        runCatching { libraryReservationDao.clear(accountId.value) }
         runCatching { compassAccountStore.clearAccount(accountId) }
         runCatching { coffeecAppAccountStore.clearAccount(accountId) }
     }
@@ -67,6 +72,7 @@ class AccountWiper @Inject constructor(
         runCatching { transcriptSyncStateDao.deleteForAccount(id) }
         runCatching { careerCourseDao.deleteForAccount(id) }
         runCatching { courseSelectionStore.clearAccount(accountId) }
+        runCatching { savedData.clearAccount(accountId) }
     }
 
     private suspend fun wipeElearning(accountId: AccountId) {

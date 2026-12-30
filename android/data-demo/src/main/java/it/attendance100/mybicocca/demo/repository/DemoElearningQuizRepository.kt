@@ -15,6 +15,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
+import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.time.Instant
 
 /**
  * One self-assessment quiz per course with a finished attempt already on record. New attempts
@@ -85,8 +87,30 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
     override suspend fun loadAttemptPage(accountId: AccountId, attemptId: AttemptId, page: Int): AttemptPage =
         page(attemptId, review = false)
 
-    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) {
+    override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> =
+        page(attemptId, review = false).questions
+
+    override fun elearningTime(): Instant = DemoClock.fixed.instant()
+
+    override suspend fun keepDraft(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        unsent: List<AttemptAnswer>,
+        leftOut: List<Int>,
+        isTold: Boolean,
+    ) = drafts.update { it + (attemptId to unsent) }
+
+    override fun observeKeptAnswers(accountId: AccountId): Flow<List<KeptAnswers>> = flowOf(emptyList())
+
+    override suspend fun leaveOut(accountId: AccountId, attemptId: AttemptId, slots: List<Int>) = Unit
+
+    override suspend fun waitingTold(accountId: AccountId, attemptId: AttemptId) = Unit
+
+    override suspend fun dropKept(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) = Unit
+
+    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
         drafts.update { it + (attemptId to answers) }
+        return AttemptState.InProgress
     }
 
     override suspend fun submitAttempt(
@@ -94,7 +118,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean,
-    ) {
+    ): AttemptState {
         attempts.update { all ->
             all.mapValues { (_, list) ->
                 list.map {
@@ -103,6 +127,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
                 }
             }
         }
+        return AttemptState.Finished
     }
 
     override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview = AttemptReview(

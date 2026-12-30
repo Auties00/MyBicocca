@@ -2,7 +2,6 @@
      password live in the CoffeecApp app, which can show the reCAPTCHA a browser can't. -->
 <script lang="ts">
 	import IconCoffee from '~icons/ph/coffee-duotone';
-	import { toDataError } from '#lib/data/errors.ts';
 	import type { SessionScope } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -11,7 +10,7 @@
 	import PasswordField from '#lib/ui/PasswordField.svelte';
 	import { signInCoffeecApp } from '../session.ts';
 	import { ITALY } from '../phone.ts';
-	import { describeError } from '../errors.ts';
+	import { signInErrorText } from '../errors.ts';
 	import { normalizePhone } from '../phone.ts';
 	import PhoneField from './PhoneField.svelte';
 
@@ -47,11 +46,7 @@
 			password = '';
 			onlinked?.();
 		} catch (error) {
-			const kind = toDataError(error).kind;
-			failure =
-				kind === 'auth' || kind === 'rejected' || kind === 'forbidden'
-					? m.coffeecapp_sign_in_failed()
-					: describeError(error);
+			failure = signInErrorText(error);
 		} finally {
 			signingIn = false;
 		}

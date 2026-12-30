@@ -25,6 +25,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
 import it.attendance100.mybicocca.domain.repository.MensaAllergenPreferencesRepository
 import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
 import it.attendance100.mybicocca.domain.repository.MensaNotLoggedInException
+import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
@@ -232,7 +233,7 @@ class MensaViewModel @Inject constructor(
                     menu.mealName != null && r.mealTypeName.equals(menu.mealName, ignoreCase = true)
             }
             when {
-                order.session == null -> MensaOrderAvailability.SignedOut
+                order.session?.linkEnded != false -> MensaOrderAvailability.SignedOut
                 order.services !is Loadable.Loaded -> MensaOrderAvailability.Checking
                 booked != null -> MensaOrderAvailability.AlreadyBooked(booked)
                 else -> orderableService(order.services.value, order.place, menu.menuId, menu.date, menu.mealId)
@@ -301,6 +302,20 @@ class MensaViewModel @Inject constructor(
     private val _events = Channel<MensaEvent>(Channel.BUFFERED)
     val events: Flow<MensaEvent> = _events.receiveAsFlow()
 
+    private val _unclearOrder = MutableStateFlow(false)
+
+    /**
+     * An order went out, but whether the canteen took it is unknown, also from the list of orders.
+     * True until the student has acknowledged it, also when the app was closed meanwhile; until then
+     * nothing else is ordered.
+     */
+    val unclearOrder: StateFlow<Boolean> = _unclearOrder.asStateFlow()
+
+    fun unclearOrderTold() {
+        _unclearOrder.value = false
+        viewModelScope.launch { repository.unclearOrderTold() }
+    }
+
     private var scheduleJob: Job? = null
     private var pricingJob: Job? = null
     private var pendingMenuIdFocus: Int? = null
@@ -318,6 +333,7 @@ class MensaViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { fetchMenus() }
+        viewModelScope.launch { repository.observeUnclearOrder().collect { _unclearOrder.value = it } }
         // Plans the daily check again at the chosen time for anyone who turned it on: after a reinstall,
         // a cleared job, or a slot left over from an older build.
         viewModelScope.launch {
@@ -635,7 +651,7 @@ class MensaViewModel @Inject constructor(
         _pager.value = null
         pendingReservationId = null
         _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
-        if (session.value == null) {
+        if (!canOrder()) {
             _backStack.value = listOf(MensaSubPage.Home)
             openLoginThen(MensaSubPage.Reservations)
             return
@@ -648,7 +664,7 @@ class MensaViewModel @Inject constructor(
     fun openReservationById(reservationId: Int) {
         _pager.value = null
         _pendingOrdersTab.value = MensaOrdersTab.ACTIVE
-        if (session.value == null) {
+        if (!canOrder()) {
             pendingReservationId = reservationId
             _backStack.value = listOf(MensaSubPage.Home)
             openLoginThen(MensaSubPage.Reservations)
@@ -843,7 +859,12 @@ class MensaViewModel @Inject constructor(
         requestDishDetail(dishId)
     }
 
+    /** Signed in, and the canteen hasn't ended the link. */
+    private fun canOrder(): Boolean = session.value?.linkEnded == false
+
     fun openLogin() {
+        // An ended link starts from the address it had.
+        session.value?.email?.let { _loginPrefillEmail.value = it }
         push(MensaSubPage.Login)
     }
 
@@ -1047,7 +1068,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun openTakeawayOrder() {
-        if (session.value == null) {
+        if (!canOrder()) {
             openLoginThen(MensaSubPage.TakeawayOrder)
             return
         }
@@ -1137,7 +1158,7 @@ class MensaViewModel @Inject constructor(
             _cartPricingError.value = null
             return
         }
-        if (session.value == null) return
+        if (!canOrder()) return
         pricingJob?.cancel()
         pricingJob = viewModelScope.launch {
             runCatching {
@@ -1162,7 +1183,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun submitTakeawayOrder() {
-        if (_submittingOrder.value) return
+        if (_submittingOrder.value || _unclearOrder.value) return
         val service = currentTakeawayService() ?: return
         val date = _selectedDate.value ?: return
         val mealTypeId = _selectedMealTypeId.value ?: return
@@ -1198,8 +1219,10 @@ class MensaViewModel @Inject constructor(
                     _events.send(MensaEvent.OrderSubmitted(code, reservationId))
                 },
                 onFailure = {
+                    // Told through [unclearOrder], and before the order page can be used again.
+                    if (it is MensaOrderUnclearException) _unclearOrder.value = repository.observeUnclearOrder().first()
                     _submittingOrder.value = false
-                    _events.send(MensaEvent.OrderFailed(it))
+                    if (it !is MensaOrderUnclearException) _events.send(MensaEvent.OrderFailed(it))
                 },
             )
         }
@@ -1219,7 +1242,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun openReservations() {
-        if (session.value == null) {
+        if (!canOrder()) {
             openLoginThen(MensaSubPage.Reservations)
             return
         }

@@ -6,6 +6,10 @@ import dagger.Lazy
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -20,6 +24,10 @@ class SessionCache @Inject constructor(
 
     private val mutex = Mutex()
     private val tokens = mutableMapOf<AccountId, SessionTokens>()
+    private val _changes = MutableStateFlow(0)
+
+    /** Moves on whenever tokens are saved; signing out needs no notice. */
+    val changes: StateFlow<Int> = _changes.asStateFlow()
 
     suspend fun read(accountId: AccountId): SessionTokens = mutex.withLock { loadLocked(accountId) }
 
@@ -35,8 +43,10 @@ class SessionCache @Inject constructor(
                 writeString(elearningPrivateTokenKey(accountId), updated.elearningPrivateToken)
                 writeString(moodleSessionCookieKey(accountId), updated.moodleSessionCookie)
                 writeString(jwtKey(accountId), updated.jwt)
+                writeString(elearningEndedKey(accountId), "1".takeIf { updated.elearningEnded })
             }
         }
+        _changes.update { it + 1 }
         updated
     }
 
@@ -48,6 +58,7 @@ class SessionCache @Inject constructor(
                 remove(elearningPrivateTokenKey(accountId))
                 remove(moodleSessionCookieKey(accountId))
                 remove(jwtKey(accountId))
+                remove(elearningEndedKey(accountId))
                 remove(legacyEsse3WebCookiesKey(accountId))
             }
         }
@@ -62,6 +73,7 @@ class SessionCache @Inject constructor(
                 elearningPrivateToken = store.getString(elearningPrivateTokenKey(accountId), null),
                 moodleSessionCookie = store.getString(moodleSessionCookieKey(accountId), null),
                 jwt = store.getString(jwtKey(accountId), null),
+                elearningEnded = store.getString(elearningEndedKey(accountId), null) != null,
             )
         }
         tokens[accountId] = loaded
@@ -76,5 +88,6 @@ class SessionCache @Inject constructor(
     private fun elearningPrivateTokenKey(id: AccountId) = "session:${id.value}:elearningPrivateToken"
     private fun moodleSessionCookieKey(id: AccountId) = "session:${id.value}:moodleSessionCookie"
     private fun jwtKey(id: AccountId) = "session:${id.value}:jwt"
+    private fun elearningEndedKey(id: AccountId) = "session:${id.value}:elearningEnded"
     private fun legacyEsse3WebCookiesKey(id: AccountId) = "session:${id.value}:esse3LegacyCookies"
 }

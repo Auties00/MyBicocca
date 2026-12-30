@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.Instant
 
 /**
  * State and behaviour coverage for the quiz detail sheet's overview entry. A real
@@ -117,8 +118,15 @@ class QuizDetailPageTest {
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = mockk(relaxed = true),
+        keepDraft = mockk(relaxed = true),
+        observeDraftAnswers = mockk { every { this@mockk.invoke(any(), any()) } returns flowOf(emptyList()) },
+        loadAttemptQuestions = mockk(),
+        elearningTime = mockk { every { this@mockk.invoke() } returns Instant.now() },
         submitAttempt = mockk(relaxed = true),
         loadReview = mockk(relaxed = true),
+        dropKept = mockk(relaxed = true),
+        leaveOut = mockk(relaxed = true),
+        turns = AttemptTurns(),
     )
 
     private fun setPage(viewModel: QuizDetailViewModel) {

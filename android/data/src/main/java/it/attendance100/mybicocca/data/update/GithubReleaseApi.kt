@@ -24,6 +24,7 @@ import kotlinx.serialization.json.Json
 class GithubReleaseApi(
     private val owner: String,
     private val repo: String,
+    private val address: String = API_BASE,
 ) {
 
     private val client by lazy { buildClient() }
@@ -53,7 +54,7 @@ class GithubReleaseApi(
      * compare against" state rather than an error).
      */
     suspend fun getLatestRelease(): GithubReleaseDto? {
-        val response: HttpResponse = client.get("$API_BASE/repos/$owner/$repo/releases/latest")
+        val response: HttpResponse = client.get("$address/repos/$owner/$repo/releases/latest")
         return when {
             response.status == HttpStatusCode.NotFound -> null
             response.status.isSuccess() -> response.body<GithubReleaseDto>()
@@ -67,7 +68,7 @@ class GithubReleaseApi(
      */
     suspend fun getReleases(): List<GithubReleaseDto> {
         val response: HttpResponse =
-            client.get("$API_BASE/repos/$owner/$repo/releases?per_page=$PAGE_SIZE")
+            client.get("$address/repos/$owner/$repo/releases?per_page=$PAGE_SIZE")
         if (!response.status.isSuccess()) {
             error("GitHub releases request failed: ${response.status}")
         }

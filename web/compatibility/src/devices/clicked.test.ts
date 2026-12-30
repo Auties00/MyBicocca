@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armClick, Cancelled, clicked, ClickedElsewhere, TapTaken } from './clicked.ts';
+import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from './clicked.ts';
 import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
@@ -115,6 +115,9 @@ test('a press the browser cancelled, or whose click never came, fails at that st
 	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), Cancelled);
 	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), /main button "Avanti": the browser cancelled the press \(finger down on BUTTON "Avanti", up on nothing\): no click/);
 	await assert.rejects(clicked(device([up]), what, 'a', { wait: 200 }), /main button "Avanti": no click reached the page in 0.2 s after the finger was up, the page idle \(finger down on BUTTON "Avanti", up on BUTTON "Avanti"\)/);
+	// The page's sign of a mouseup before the lift goes with it, for the device to judge.
+	await assert.rejects(clicked(device([{ ...up, mouseBeforeUp: true }]), what, 'a', { wait: 100 }), (error: unknown) => error instanceof NoClick && error.mouseBeforeUp === true);
+	await assert.rejects(clicked(device([up]), what, 'a', { wait: 100 }), (error: unknown) => error instanceof NoClick && error.mouseBeforeUp === false);
 	await assert.rejects(clicked(device([none]), what, 'a', { busyWait: 100 }), /main button "Avanti": the finger never reached the page in 0.1 s \(finger down on nothing, up on nothing\)/);
 });
 

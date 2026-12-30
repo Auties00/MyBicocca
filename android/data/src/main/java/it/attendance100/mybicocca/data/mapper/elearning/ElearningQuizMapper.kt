@@ -20,9 +20,11 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptQuestion
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
+import it.attendance100.mybicocca.domain.model.elearning.quiz.LeftOut
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -44,7 +46,8 @@ fun MoodleQuiz.toEntity(accountId: AccountId): QuizEntity =
         timeOpenMs = timeOpen.toMillisOrNullSec(),
         timeCloseMs = timeClose.toMillisOrNullSec(),
         timeLimitSeconds = timeLimit,
-        gracePeriodSeconds = gracePeriod?.toLong(),
+        // Moodle sends a length also when the quiz has no such period.
+        gracePeriodSeconds = gracePeriod?.toLong()?.takeIf { overdueHandling == "graceperiod" },
         maxAttempts = attempts,
         passGrade = null,
         sumGrades = sumGrades,
@@ -94,6 +97,8 @@ fun MoodleQuizAttempt.toEntity(accountId: AccountId): QuizAttemptEntity =
         timeModifiedMs = timeModified.toMillisOrNullSec(),
         layout = layout,
         previewMode = preview == 1,
+        // For an overdue attempt it is the end of the grace period.
+        endsAtMs = timeCheckState.takeIf { state == AttemptState.InProgress.raw }.toMillisOrNullSec(),
     )
 
 /** Maps a cached attempt row to the domain model, resolving the state from its raw value. */
@@ -110,6 +115,7 @@ fun QuizAttemptEntity.toDomain(): QuizAttempt =
         timeModified = timeModifiedMs?.let(Instant::ofEpochMilli),
         layout = layout,
         previewMode = previewMode,
+        endsAt = endsAtMs?.let(Instant::ofEpochMilli),
     )
 
 /**
@@ -144,6 +150,7 @@ fun MoodleAttemptDataResponse.toDomain(attemptId: AttemptId, page: Int): Attempt
         pageIndex = page,
         nextPage = nextPage?.takeIf { it >= 0 },
         questions = questions.map { it.toDomain(page) },
+        endsAt = attempt.timeCheckState?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
     )
 
 /**
@@ -186,6 +193,9 @@ fun MoodleQuizQuestion.toDomain(pageIndex: Int): AttemptQuestion =
         maxMark = maxMark,
         flagged = flagged,
         sequenceCheck = sequenceCheck?.toString(),
+        number = questionNumber?.takeIf { it.isNotBlank() },
+        lastActionAt = lastActionTime?.takeIf { it > 0 }?.let(Instant::ofEpochSecond),
+        isAutosaved = hasAutoSavedStep == true,
     )
 
 /**
@@ -198,6 +208,10 @@ fun AttemptAnswer.toEntity(accountId: AccountId, attemptId: AttemptId): QuizAtte
         attemptId = attemptId.value,
         slot = slot,
         fieldsJson = ElearningJson.encodeToString(fields),
+        knownJson = known?.let { ElearningJson.encodeToString(it) },
+        text = text,
+        number = number,
+        leftOut = leftOut.name,
     )
 
 /**
@@ -205,13 +219,17 @@ fun AttemptAnswer.toEntity(accountId: AccountId, attemptId: AttemptId): QuizAtte
  * defensively to an empty map on failure.
  */
 fun QuizAttemptAnswerEntity.toDomain(): AttemptAnswer {
-    val fields = runCatching {
-        ElearningJson.decodeFromString(
-            MapSerializer(String.serializer(), String.serializer()),
-            fieldsJson,
-        )
-    }.getOrDefault(emptyMap())
-    return AttemptAnswer(slot = slot, fields = fields)
+    val form = MapSerializer(String.serializer(), String.serializer())
+    val fields = runCatching { ElearningJson.decodeFromString(form, fieldsJson) }.getOrDefault(emptyMap())
+    val known = knownJson?.let { runCatching { ElearningJson.decodeFromString(ListSerializer(form), it) }.getOrNull() }
+    return AttemptAnswer(
+        slot = slot,
+        fields = fields,
+        known = known,
+        text = text,
+        number = number,
+        leftOut = LeftOut.entries.firstOrNull { it.name == leftOut } ?: LeftOut.No,
+    )
 }
 
 /** Converts a Moodle epoch-second timestamp to milliseconds, reading 0 as absent. */

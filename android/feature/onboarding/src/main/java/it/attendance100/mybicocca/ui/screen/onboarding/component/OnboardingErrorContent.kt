@@ -252,6 +252,7 @@ private fun SignInFailure.toServiceBody(unknownRes: Int): Int = when (this) {
     SignInFailure.BadCredentials -> R.string.onboarding_elearning_error_invalid
     SignInFailure.NoConnection -> R.string.auth_error_no_connection
     SignInFailure.AlreadySignedIn -> R.string.auth_error_already_signed_in
+    SignInFailure.IncompleteElearning -> R.string.auth_error_elearning_incomplete
     SignInFailure.Unknown -> unknownRes
 }
 
