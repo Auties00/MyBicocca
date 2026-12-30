@@ -26,6 +26,7 @@ data class QuizEntity(
     @ColumnInfo(name = "time_open_ms") val timeOpenMs: Long?,
     @ColumnInfo(name = "time_close_ms") val timeCloseMs: Long?,
     @ColumnInfo(name = "time_limit_seconds") val timeLimitSeconds: Long?,
+    @ColumnInfo(name = "overdue_handling") val overdueHandling: String?,
     @ColumnInfo(name = "grace_period_seconds") val gracePeriodSeconds: Long?,
     @ColumnInfo(name = "max_attempts") val maxAttempts: Int?,
     @ColumnInfo(name = "pass_grade") val passGrade: Double?,

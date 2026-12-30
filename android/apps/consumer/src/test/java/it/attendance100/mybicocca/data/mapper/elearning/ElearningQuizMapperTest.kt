@@ -16,6 +16,8 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
+import it.attendance100.mybicocca.domain.model.elearning.quiz.OverdueHandling
+import it.attendance100.mybicocca.domain.model.elearning.quiz.submitsByItself
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import org.junit.Test
 import java.time.Instant
@@ -80,6 +82,22 @@ class ElearningQuizMapperTest {
     }
 
     @Test
+    fun `what becomes of a late attempt is kept as the teacher set it, and unknown where nothing is said`() {
+        val known = mapOf(
+            "autosubmit" to OverdueHandling.AutoSubmit,
+            "graceperiod" to OverdueHandling.GracePeriod,
+            "autoabandon" to OverdueHandling.AutoAbandon,
+            null to null,
+            "something new" to null,
+        )
+        for ((raw, handling) in known) {
+            val quiz = quiz(overdueHandling = raw).toEntity(account).toDomain()
+            assertThat(quiz.overdueHandling).isEqualTo(handling)
+            assertThat(quiz.submitsByItself).isEqualTo(raw == "autosubmit")
+        }
+    }
+
+    @Test
     fun `quiz toEntity leaves pass grade and review bitmasks null`() {
         val entity = quiz().toEntity(account)
         assertThat(entity.passGrade).isNull()
@@ -109,6 +127,7 @@ class ElearningQuizMapperTest {
             timeOpenMs = 1_000_000L,
             timeCloseMs = null,
             timeLimitSeconds = 3600L,
+            overdueHandling = null,
             gracePeriodSeconds = null,
             maxAttempts = 3,
             passGrade = 18.0,

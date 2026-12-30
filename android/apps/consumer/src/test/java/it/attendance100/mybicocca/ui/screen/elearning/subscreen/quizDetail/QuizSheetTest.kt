@@ -86,7 +86,7 @@ class QuizSheetTest {
         val viewModel: QuizDetailViewModel = mockk(relaxed = true) {
             every { quiz } returns MutableStateFlow(
                 if (listed == null) Loadable.NotYetLoaded
-                else Loadable.Loaded(Quiz(quizId, CourseId(3), 9, "Quiz", null, null, ended.takeIf { hasClosed }, null, null, 1, null, 1.0, 1.0, null, null, null)),
+                else Loadable.Loaded(Quiz(quizId, CourseId(3), 9, "Quiz", null, null, ended.takeIf { hasClosed }, null, null, null, 1, null, 1.0, 1.0, null, null, null)),
             )
             every { attempts } returns MutableStateFlow(
                 if (listed == null) Loadable.NotYetLoaded

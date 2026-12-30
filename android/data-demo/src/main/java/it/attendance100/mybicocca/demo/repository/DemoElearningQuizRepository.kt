@@ -16,6 +16,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptReview
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.BestGrade
 import it.attendance100.mybicocca.domain.model.elearning.quiz.KeptAnswers
+import it.attendance100.mybicocca.domain.model.elearning.quiz.OverdueHandling
 import it.attendance100.mybicocca.domain.model.elearning.quiz.Quiz
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttempt
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
@@ -151,6 +152,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
         timeOpen = DemoClock.instant(DemoClock.now.minusDays(10)),
         timeClose = DemoElearning.quizClosesAt(course),
         timeLimitSeconds = 15 * 60,
+        overdueHandling = OverdueHandling.AutoSubmit,
         gracePeriodSeconds = null,
         maxAttempts = 3,
         passGrade = 18.0,

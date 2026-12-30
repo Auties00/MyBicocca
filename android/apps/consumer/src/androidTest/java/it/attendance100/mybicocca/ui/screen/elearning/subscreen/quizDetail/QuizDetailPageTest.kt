@@ -69,6 +69,7 @@ class QuizDetailPageTest {
         timeOpen = null,
         timeClose = null,
         timeLimitSeconds = null,
+        overdueHandling = null,
         gracePeriodSeconds = null,
         maxAttempts = null,
         passGrade = null,
