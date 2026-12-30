@@ -3264,6 +3264,14 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('contentTexts', true), ['PS', 'Probabilit\u00e0', '.', 'Pagata']);
 			await browser.execute(() => document.querySelector('article')!.remove());
 			assert.deepEqual(await call('contentTexts', true), [], 'none where the head alone is left');
+			// A booking in its pane over the bookings: its own words are the page's, never the list's behind it.
+			await browser.execute(() => {
+				document.querySelector('main')!.insertAdjacentHTML('beforeend', '<ul><li>Fisica</li></ul><dialog open class="wide-side"><header><h2>Analisi</h2></header><div>Aula <b>U4</b></div></dialog>');
+			});
+			assert.deepEqual(await call('contentTexts', false), ['Aula', 'U4']);
+			assert.deepEqual(await call('mainTexts'), ['Analisi', 'Aula', 'U4']);
+			await browser.execute(() => document.querySelector('main dialog')!.removeAttribute('open'));
+			assert.deepEqual(await call('contentTexts', false), ['Fisica'], 'closed, the list');
 		});
 
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {

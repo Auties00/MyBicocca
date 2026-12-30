@@ -117,6 +117,7 @@
 					</ListRow>
 				{:else}
 					{@const booking = row.booking}
+					<!-- Three lines, one per fact: WebKit counts each fact as a line, and cut the time short. -->
 					{#snippet line()}
 						<Pieces parts={[{ text: isBooked }, ...bookedFacts(booking)]} />
 					{/snippet}
@@ -125,6 +126,7 @@
 						description={line}
 						href={bookingHref(booking.slug)}
 						selected={booking.slug === selected}
+						lines={3}
 						chevron={!beside}
 					>
 						{#snippet leading()}

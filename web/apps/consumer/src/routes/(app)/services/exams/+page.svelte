@@ -1,5 +1,1 @@
-<script lang="ts">
-	import BookedPage from '#lib/features/exams/components/BookedPage.svelte';
-</script>
-
-<BookedPage />
+<!-- The list is the layout's: it stays while one of it opens and closes. -->

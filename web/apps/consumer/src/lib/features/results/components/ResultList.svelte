@@ -2,6 +2,7 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import IconChecks from '~icons/ph/checks';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
+	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -25,27 +26,29 @@
 	const years = $derived(archiveByYear(results.archive));
 </script>
 
-<Sections
-	label={m.results_title()}
-	sections={[
-		{
-			id: 'pending',
-			title: m.results_pending_heading(),
-			count: split.pending.length,
-			content: pending
-		},
-		...(split.archived.length > 0
-			? [
-					{
-						id: 'archive',
-						title: m.results_archive_heading(),
-						count: split.archived.length,
-						content: archive
-					}
-				]
-			: [])
-	]}
-/>
+<SwipeTabs>
+	<Sections
+		label={m.results_title()}
+		sections={[
+			{
+				id: 'pending',
+				title: m.results_pending_heading(),
+				count: split.pending.length,
+				content: pending
+			},
+			...(split.archived.length > 0
+				? [
+						{
+							id: 'archive',
+							title: m.results_archive_heading(),
+							count: split.archived.length,
+							content: archive
+						}
+					]
+				: [])
+		]}
+	/>
+</SwipeTabs>
 
 {#snippet pending()}
 	{#if split.pending.length > 0}
@@ -56,12 +59,7 @@
 		</ul>
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.results_nothing_to_decide()}
-			body={m.results_nothing_to_decide_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.results_nothing_to_decide()} />
 	{/if}
 {/snippet}
 
@@ -105,6 +103,13 @@
 		flex-wrap: wrap;
 		gap: var(--sp-2);
 		margin-block-start: calc(-1 * var(--sp-1));
+	}
+
+	/* With large text the narrow list holds it on two lines: the count stays in view. */
+	.filters > :global(button) {
+		max-inline-size: 100%;
+		white-space: normal;
+		text-align: start;
 	}
 
 	.only-absences {

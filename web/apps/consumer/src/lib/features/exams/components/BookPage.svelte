@@ -13,6 +13,7 @@
 	import { isOpenCareer } from '#lib/data/careers.ts';
 	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
 	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
+	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { toIsoDate } from '#lib/format/days.ts';
@@ -26,6 +27,7 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import SearchField from '#lib/ui/SearchField.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -166,6 +168,9 @@
 			: { href: shellHref('services/exams'), label: m.exams_title() }
 	);
 
+	const refreshing = $derived(calls.refreshing || bookings.refreshing);
+	const refresh = () => Promise.all([calls.refresh(), bookings.refresh()]);
+
 	const href = (item: ExamCall) => bookHref({ course, call: item.slug, view });
 
 	/* The calendar shows the day of the call last opened, once the call closes. */
@@ -189,150 +194,152 @@
 	<title>{title || m.exams_book_title()} · {m.app_name()}</title>
 </svelte:head>
 
-<Page width="dashboard" focusOnQuery>
-	<PageHeader
-		{title}
-		subtitle={headerSubtitle}
-		{back}
-		loading={pending && { eyebrow: false, title: single ? 2 : 1 }}
-		meta={!single && (switchable || course) ? controls : undefined}
-		pinMeta
-	/>
+{#snippet reload()}
+	<ReloadButton onrefresh={refresh} {refreshing} disabled={calls.data === undefined} />
+{/snippet}
 
-	{#if calls.error && calls.data}
-		<ErrorState
-			variant="stale"
-			message={errorMessage(calls.error)}
-			{updatedAt}
-			onretry={calls.refresh}
-			retrying={calls.refreshing}
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard" focusOnQuery>
+		<PageHeader
+			{title}
+			subtitle={headerSubtitle}
+			{back}
+			loading={pending && { eyebrow: false, title: single ? 2 : 1 }}
+			meta={!single && (switchable || course) ? controls : undefined}
+			pinMeta
+			actions={closed ? undefined : reload}
+			iconActions
 		/>
-	{/if}
 
-	{#if closed && scope}
-		<ClosedCareerBanner
-			career={scope.career}
-			message={m.common_career_closed_exams()}
-			base={shellHref('services/exams')}
-		/>
-	{:else if calls.status === 'error' && calls.error && !calls.data}
-		<ErrorState
-			title={m.exams_calls_failed()}
-			message={errorMessage(calls.error)}
-			onretry={calls.refresh}
-			retrying={calls.refreshing}
-		/>
-	{:else if !loading && all.length === 0 && !booked}
-		<EmptyState
-			size="page"
-			icon={IconCalendarBlank}
-			title={m.exams_no_calls_title()}
-			body={m.exams_no_calls_body()}
-		>
-			{#snippet action()}
-				<Button href={shellHref('services/exams')}>{m.exams_back_to_bookings()}</Button>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<div {@attach measure}>
-			<ListDetail
-				listWidth={320}
-				detailMin={424}
-				bind:twoPanes
-				listLabel={calendar ? m.exams_overview_title() : m.exams_calls_label()}
-				detailLabel={slug !== null ? m.exams_call_label() : m.exams_overview_title()}
-				detail={slug !== null ? detail : undefined}
-				current={slug === null ? undefined : bookHref({ course, call: slug, view })}
-				items={order.map(href)}
-				closeHref={bookHref({ course, view })}
-			>
-				{#snippet list()}
-					<!-- Beside the detail, picking a call keeps the list where it was. -->
-					<div data-sveltekit-reset={wide ? 'false' : undefined}>
+		{#if calls.error && calls.data}
+			<ErrorState
+				variant="stale"
+				message={errorMessage(calls.error)}
+				{updatedAt}
+				onretry={calls.refresh}
+				retrying={calls.refreshing}
+			/>
+		{/if}
+
+		{#if closed && scope}
+			<ClosedCareerBanner
+				career={scope.career}
+				message={m.common_career_closed_exams()}
+				base={shellHref('services/exams')}
+			/>
+		{:else if calls.status === 'error' && calls.error && !calls.data}
+			<ErrorState
+				title={m.exams_calls_failed()}
+				message={errorMessage(calls.error)}
+				onretry={calls.refresh}
+				retrying={calls.refreshing}
+			/>
+		{:else if !loading && all.length === 0 && !booked}
+			<EmptyState size="page" icon={IconCalendarBlank} title={m.exams_no_calls_title()}>
+				{#snippet action()}
+					<Button href={shellHref('services/exams')}>{m.exams_back_to_bookings()}</Button>
+				{/snippet}
+			</EmptyState>
+		{:else}
+			<div {@attach measure}>
+				<ListDetail
+					listWidth={320}
+					detailMin={424}
+					bind:twoPanes
+					listLabel={calendar ? m.exams_overview_title() : m.exams_calls_label()}
+					detailLabel={slug !== null ? m.exams_call_label() : m.exams_overview_title()}
+					detail={slug !== null ? detail : undefined}
+					current={slug === null ? undefined : bookHref({ course, call: slug, view })}
+					items={order.map(href)}
+					closeHref={bookHref({ course, view })}
+				>
+					{#snippet list()}
+						<!-- Beside the detail, picking a call keeps the list where it was. -->
+						<div data-sveltekit-reset={wide ? 'false' : undefined}>
+							{#if loading}
+								<div
+									class="loading"
+									role="status"
+									aria-busy="true"
+									aria-label={calendar ? m.exams_overview_title() : m.exams_calls_label()}
+								>
+									{#if gate.visible && calendar}
+										<div class="list" aria-hidden="true">
+											{#if searchable}<Skeleton height="44px" radius="var(--r-pill)" />{/if}
+											<CallsOverviewSkeleton />
+										</div>
+									{:else if gate.visible}
+										<CallListSkeleton search={searchable} />
+									{/if}
+								</div>
+							{:else}
+								<div class="list">
+									{#if groups.length >= SEARCH_FROM && !course}
+										<SearchField
+											label={m.exams_filter_label()}
+											placeholder={m.exams_filter_placeholder()}
+											bind:value={search}
+										/>
+									{/if}
+									{#if shown.length > 0 && calendar}
+										<CallsOverview
+											calls={order}
+											booked={shownBookings}
+											now={now.current}
+											{href}
+											bind:picked={calendarDay}
+										/>
+									{:else if shown.length > 0}
+										<CallList
+											groups={shown}
+											booked={upcoming}
+											selected={slug ?? undefined}
+											{href}
+											now={now.current}
+											beside={wide}
+										/>
+									{:else if course && !focused}
+										<EmptyState
+											size={wide ? 'section' : 'page'}
+											icon={IconCalendarX}
+											title={m.exams_no_course_calls_title({ course })}
+										>
+											{#snippet action()}
+												<Button href={bookHref({ view })}>{m.exams_show_all()}</Button>
+											{/snippet}
+										</EmptyState>
+									{:else}
+										<EmptyState title={m.exams_no_match({ query: search.trim() })} />
+									{/if}
+								</div>
+							{/if}
+						</div>
+					{/snippet}
+					{#snippet placeholder()}
 						{#if loading}
 							<div
 								class="loading"
 								role="status"
 								aria-busy="true"
-								aria-label={calendar ? m.exams_overview_title() : m.exams_calls_label()}
+								aria-label={m.exams_overview_title()}
 							>
-								{#if gate.visible && calendar}
-									<div class="list" aria-hidden="true">
-										{#if searchable}<Skeleton height="44px" radius="var(--r-pill)" />{/if}
-										<CallsOverviewSkeleton />
-									</div>
-								{:else if gate.visible}
-									<CallListSkeleton search={searchable} />
-								{/if}
+								{#if gate.visible}<CallsOverviewSkeleton />{/if}
 							</div>
 						{:else}
-							<div class="list">
-								{#if groups.length >= SEARCH_FROM && !course}
-									<SearchField
-										label={m.exams_filter_label()}
-										placeholder={m.exams_filter_placeholder()}
-										bind:value={search}
-									/>
-								{/if}
-								{#if shown.length > 0 && calendar}
-									<CallsOverview
-										calls={order}
-										booked={shownBookings}
-										now={now.current}
-										{href}
-										bind:picked={calendarDay}
-									/>
-								{:else if shown.length > 0}
-									<CallList
-										groups={shown}
-										booked={upcoming}
-										selected={slug ?? undefined}
-										{href}
-										now={now.current}
-										beside={wide}
-									/>
-								{:else if course && !focused}
-									<EmptyState
-										size={wide ? 'section' : 'page'}
-										icon={IconCalendarX}
-										title={m.exams_no_course_calls_title({ course })}
-										body={m.exams_no_calls_body()}
-									>
-										{#snippet action()}
-											<Button href={bookHref({ view })}>{m.exams_show_all()}</Button>
-										{/snippet}
-									</EmptyState>
-								{:else}
-									<EmptyState title={m.exams_no_match({ query: search.trim() })} />
-								{/if}
-							</div>
+							<CallsOverview
+								calls={order}
+								booked={shownBookings}
+								now={now.current}
+								{href}
+								bind:picked={calendarDay}
+							/>
 						{/if}
-					</div>
-				{/snippet}
-				{#snippet placeholder()}
-					{#if loading}
-						<div
-							class="loading"
-							role="status"
-							aria-busy="true"
-							aria-label={m.exams_overview_title()}
-						>
-							{#if gate.visible}<CallsOverviewSkeleton />{/if}
-						</div>
-					{:else}
-						<CallsOverview
-							calls={order}
-							booked={shownBookings}
-							now={now.current}
-							{href}
-							bind:picked={calendarDay}
-						/>
-					{/if}
-				{/snippet}
-			</ListDetail>
-		</div>
-	{/if}
-</Page>
+					{/snippet}
+				</ListDetail>
+			</div>
+		{/if}
+	</Page>
+</PullToRefresh>
 
 {#snippet controls()}
 	<div class="controls">

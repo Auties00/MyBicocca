@@ -9,6 +9,8 @@ export interface FactSection {
 	facts: Fact[];
 	/** Free text shown as a paragraph rather than as facts: Esse3's own, in Italian. */
 	note?: string;
+	/** Closed until asked for. */
+	folded?: boolean;
 }
 
 /** Facts for each present value, in the order added. */

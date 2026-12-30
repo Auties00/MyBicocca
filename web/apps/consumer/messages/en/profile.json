@@ -49,6 +49,8 @@
 	"profile_libretto_open": "Open transcript",
 	"profile_year": "Year {year}",
 	"profile_prerequisites": "Prerequisites",
+	"profile_years_expand": "Expand all",
+	"profile_years_collapse": "Collapse all",
 	"profile_years_label": "Course years",
 	"profile_year_exams": [
 		{
@@ -68,7 +70,6 @@
 	"profile_libretto_empty_title": "Your transcript is still empty.",
 	"profile_libretto_empty_body": "The courses of your study plan will show up here.",
 	"profile_libretto_empty_action": "Open your study plan",
-	"profile_libretto_pick_title": "Pick a course",
 	"profile_course_label": "Course",
 	"profile_fact_credits": "Credits",
 	"profile_fact_academic_year": "Academic year",
@@ -97,6 +98,8 @@
 	"profile_course_not_found_title": "Course not found.",
 	"profile_course_not_found_body": "This course isn’t in the transcript of your active career.",
 	"profile_simulator_title": "Average simulator",
+	"profile_simulator_tab": "Simulate",
+	"profile_graded_tab": "Averaged exams",
 	"profile_simulator_kind": "Average",
 	"profile_simulator_arithmetic": "Arithmetic",
 	"profile_simulator_weighted": "Weighted",
@@ -116,13 +119,11 @@
 	"profile_hyp_grade_label": "Grade",
 	"profile_hyp_grade_placeholder": "18–30",
 	"profile_hyp_laude": "Cum laude",
-	"profile_hyp_laude_hint": "Counts as 31, as on the chart.",
 	"profile_hyp_grade_invalid": "Invalid grade: the lowest pass is 18.",
 	"profile_hyp_grade_too_high": "Grade too high: 30 cum laude (31) at most.",
-	"profile_hyp_cfu_label": "Exam credits",
+	"profile_hyp_cfu_label": "Credits",
 	"profile_hyp_cfu_placeholder": "6",
 	"profile_hyp_cfu_invalid": "An exam is worth at least 1 credit.",
-	"profile_hyp_prompt": "Enter a grade to see your new average.",
 	"profile_hyp_prompt_credits": "Enter the exam’s credits too.",
 	"profile_hyp_no_average": "You need at least one graded exam to simulate your average.",
 	"profile_hyp_delta_up": "Up by {delta}",
@@ -140,16 +141,18 @@
 	"profile_target_unreachable": "One exam can’t get you there, not even with 30 cum laude.",
 	"profile_target_needs_credits": "Enter the exam’s credits first.",
 	"profile_pick_title": "Still to take",
+	"profile_pick_label": "Exam",
+	"profile_pick_choose": "Choose",
 	"profile_pick_clear": "Clear the picked exam",
-	"profile_graded_exams": "Exams in your average",
-	"profile_graded_exams_summary": [
+	"profile_graded_exams_count": [
 		{
-			"declarations": ["input count", "input credits", "local countPlural = count: plural"],
+			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "1 exam · {credits}",
-				"countPlural=other": "{count} exams · {credits}"
+				"countPlural=one": "1 exam",
+				"countPlural=other": "{count} exams"
 			}
 		}
-	]
+	],
+	"profile_graded_exams": "Exams in your average"
 }

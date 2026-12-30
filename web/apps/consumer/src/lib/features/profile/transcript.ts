@@ -210,6 +210,31 @@ export function groupByYear(
 	return groups;
 }
 
+/** Up to so many rows every year of the libretto stays open: folded, they would save nothing. */
+const FEW = 12;
+
+/**
+ * The years open by themselves in one column: each with something passed in it, for the grades are what
+ * the libretto is opened for, and the first one before any exam is.
+ */
+export function openYears(groups: readonly YearGroup[]): ReadonlySet<number> {
+	const count = groups.reduce((sum, { rows }) => sum + rows.length, 0);
+	const open = count <= FEW ? groups : groups.filter(({ passed }) => passed > 0);
+	return new Set((open.length > 0 ? open : groups.slice(0, 1)).map(({ year }) => year));
+}
+
+/** The course a wide libretto opens with: the one passed last, else the first of the list. */
+export function latestRow(groups: readonly YearGroup[]): LibrettoRow | undefined {
+	const rows = groups.flatMap((group) => group.rows);
+	const passed = rows.filter((row) => row.state === 'passed' && row.date !== null);
+	return (
+		passed.reduce<LibrettoRow | undefined>(
+			(last, row) => (last?.date && row.date && byDate(row, last) <= 0 ? last : row),
+			undefined
+		) ?? rows[0]
+	);
+}
+
 /** What the exam calls page groups calls by: the activity code, else its name. */
 export function courseKey(row: Pick<LibrettoRow, 'code' | 'name'>): string {
 	return row.code ?? row.name;

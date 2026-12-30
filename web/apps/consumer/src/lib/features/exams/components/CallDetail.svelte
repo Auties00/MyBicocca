@@ -8,6 +8,7 @@
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import type { CareerScope } from '#lib/data/session.svelte.ts';
+	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -117,6 +118,13 @@
 		}
 	}
 
+	pageKey(
+		() =>
+			bookable &&
+			network.online &&
+			!submitting && { key: 'p', label: m.exams_book_confirm(), run: () => (confirming = true) }
+	);
+
 	/* The field appears because the student asked for it: they type straight away. */
 	function focusField(node: HTMLElement) {
 		node.querySelector('textarea')?.focus();
@@ -158,7 +166,6 @@
 					<div class="note" {@attach focusField}>
 						<Textarea
 							label={m.exams_note_label()}
-							description={m.exams_note_hint()}
 							optional
 							rows={2}
 							maxRows={6}

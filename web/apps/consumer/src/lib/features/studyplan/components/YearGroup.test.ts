@@ -14,6 +14,7 @@ const rows = rowParts(
 				year: 2,
 				credits: 24,
 				earned: 8,
+				passed: 1,
 				courses: names.map((name, id) => ({ id, name, code: `E${id}`, credits: 8, year: 2 }))
 			},
 			known: true,
@@ -46,6 +47,7 @@ it('beside its course the plan marks the row, and no row has an arrow', () => {
 		year: 1,
 		credits: 16,
 		earned: 0,
+		passed: 0,
 		courses: names
 			.slice(0, 2)
 			.map((name, id) => ({ id, name, code: `E${id}`, credits: 8, year: 1 }))
@@ -60,4 +62,32 @@ it('beside its course the plan marks the row, and no row has an arrow', () => {
 		false,
 		true
 	]);
+});
+
+it('in one column the heading opens the year, and says what is passed in it', () => {
+	const group = {
+		year: 2,
+		credits: 24,
+		earned: 8,
+		passed: 1,
+		courses: names.map((name, id) => ({ id, name, code: `E${id}`, credits: 8, year: 2 }))
+	};
+	const drawn = (open: boolean, known = true) =>
+		render(YearGroup, {
+			props: { group, known, recordOf: () => undefined, folds: true, open }
+		}).body;
+	const text = (html: string) =>
+		html
+			.replaceAll(/<!--[^]*?-->|<[^>]*>/g, ' ')
+			.replaceAll(/\s+/g, ' ')
+			.trim();
+	expect(drawn(false)).toMatch(/<h2[^>]*><button[^>]*aria-expanded="false"/);
+	// Closed, the rows are there for the browser's own search, which opens the year.
+	expect(drawn(false)).toMatch(/hidden="until-found"/);
+	expect(rowParts(drawn(false))).toHaveLength(3);
+	expect(drawn(true)).toMatch(/aria-expanded="true"/);
+	expect(drawn(true)).not.toMatch(/until-found/);
+	expect(text(drawn(true))).toContain('2° anno 1 di 3 attività 8/24 CFU');
+	// Before the record book is there nothing is told of what is passed.
+	expect(text(drawn(true, false))).toContain('2° anno 3 attività 24 CFU');
 });
