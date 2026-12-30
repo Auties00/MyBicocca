@@ -6,7 +6,7 @@ import type { Target } from '../config/schema.ts';
 import type { DeviceExtra } from '../report/contract.ts';
 import type { Kind } from '../report/kind.ts';
 import { browserLabel, readable, targetSystem } from '../report/names.ts';
-import { holds } from './gate.ts';
+import { holds } from './verdict.ts';
 import { type Configuration, type JobResult, type Scenario, isFailure } from './load.ts';
 
 const PLATFORMS: [string, (t: Target) => boolean][] = [
