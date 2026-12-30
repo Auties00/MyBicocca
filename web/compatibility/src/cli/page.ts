@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
+import { whole } from '../config/parts.ts';
 import { Jobs, collect, readJson } from '../publish/load.ts';
 import { buildModel } from '../publish/page/model.ts';
 import { addresses, qrFile, qrSvg } from '../publish/page/qr.ts';
@@ -24,7 +25,7 @@ const root = resolve(reports);
 const folder = resolve(out ?? root);
 const jobsFile = values.jobs ?? join(root, 'jobs.json');
 const jobList = existsSync(jobsFile) ? readJson(jobsFile, Jobs, 'The run’s jobs') : undefined;
-const { targets } = await import('../config/matrix.ts');
+const { targets, BY_HAND } = await import('../config/matrix.ts');
 const all = collect(root, { jobs: jobList, matrix: [...targets] }).filter((j) => j.job || j.configurations.length);
 // The page lives in the out folder; the run's files are found from there.
 const prefix = relative(folder, root).replace(/\\/g, '/');
@@ -41,6 +42,9 @@ const { report, details } = buildModel({
 	state: values.running ? 'running' : 'done',
 	started: jobList?.map((j) => (j.started_at ? Date.parse(j.started_at) : Infinity)).reduce((a, b) => Math.min(a, b), Infinity),
 	has,
+	// The matrix's targets no job of the run was of: a small set's, left to the full set.
+	unchosen: targets.filter((t) => !all.some((j) => j.target && whole(j.target) === whole(t))),
+	byHand: [...BY_HAND],
 	today: day(new Date())
 });
 // Paths in the data are the reports folder's: point them at it from the out folder.

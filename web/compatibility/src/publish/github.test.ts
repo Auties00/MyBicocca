@@ -49,6 +49,14 @@ describe('the bot’s one comment', () => {
 			['DELETE', '/repos/o/r/issues/comments/6', undefined]
 		]);
 	});
+	test('a comment with the link’s old words is the one changed, not a second one written', async () => {
+		const old = `${MARKER}\n[Checks, previews and APKs](${PAGE})`;
+		const { gh, writes } = api([{ id: 3, body: old, user: bot }]);
+		assert.equal(LINK_TEXT, 'CI Checks & Builds', 'the & as it is: Markdown, not HTML');
+		assert.deepEqual(await keepComment(gh, 7, PAGE), { id: 3, written: true, deleted: [] });
+		assert.deepEqual(writes, [['PATCH', '/repos/o/r/issues/comments/3', `${MARKER}\n[CI Checks & Builds](${PAGE})`]]);
+	});
+
 	test('writes nothing when the link is there already', async () => {
 		const { gh, writes } = api([{ id: 3, body: linkComment(PAGE), user: bot }]);
 		assert.deepEqual(await keepComment(gh, 7, PAGE), { id: 3, written: false, deleted: [] });

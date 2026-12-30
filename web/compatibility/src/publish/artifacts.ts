@@ -48,19 +48,21 @@ const unzip = async (archive: string, into: string): Promise<void> => {
  * `startedAt` gives when the run's newest job for an artifact (`report-<target>`) started: an artifact
  * made before it is an earlier attempt's, left by a job that ran again and made none of its own (it
  * failed or was stopped first). It is left out, so that the job is judged by what it did this time:
- * no results, never a pass.
+ * no results, never a pass. `null` is a job that never got a machine this time (GitHub gives it an
+ * empty runner_name and its start as its creation, or no start): whatever artifact there is of its
+ * name, an earlier attempt made it, and it is left out too.
  */
 export async function downloadReports(
 	gh: GitHub,
 	runId: string,
 	root: string,
 	take: (name: string) => Promise<void>,
-	{ concurrency = 3, pauses = [2000, 10_000], unpack = unzip, startedAt = (_name: string): string | undefined => undefined } = {}
+	{ concurrency = 3, pauses = [2000, 10_000], unpack = unzip, startedAt = (_name: string): string | null | undefined => undefined } = {}
 ) {
 	const found = await reportArtifacts(gh, runId);
 	const older = found.filter((a) => {
 		const started = startedAt(a.name);
-		return !!started && !!a.at && Date.parse(a.at) < Date.parse(started);
+		return started === null || (!!started && !!a.at && Date.parse(a.at) < Date.parse(started));
 	});
 	const todo = found.filter((a) => !older.includes(a));
 	const total = todo.length;

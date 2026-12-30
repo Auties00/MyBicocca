@@ -710,6 +710,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMPAT: ${{ needs.changes.outputs.compat }}
+          # The pull request, whose bot comment links the checks page that lists what the small set left out.
+          PULL_REQUEST_URL: ${{ github.event.pull_request.html_url }}
         run: |
           test "${{ needs.check.result }}" = success
           if [ "$COMPAT" != true ]; then
@@ -888,6 +890,46 @@ jobs:
         with:
           name: web
           links: ${{ format('{{"live":"{0}","demo":"{1}"}}', steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url, steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url) }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+  # Hands the web app's parts to the pull request's checks page (.github/actions/pr-page): each one's
+  # state; the devices' results are the report's (report-start, report). No secret reaches the jobs
+  # that test.
+  results:
+    name: Hand in the results
+    needs: [changes, check, preview, firefox-ios, firefox-ios-again, report-start, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
+    if: always() && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+            web/apps/consumer/static
+      - name: Hand in the results
+        uses: ./.github/actions/pr-page
+        with:
+          name: results
+          results: |
+            {"part":"web-checks","state":"${{ needs.check.result }}"}
+            {"part":"web-preview","state":"${{ needs.preview.result }}"}
+            {"part":"devices-setup","state":"${{ needs.firefox-ios.result }} ${{ needs.firefox-ios-again.result }} ${{ needs.report-start.result }} ${{ needs.macos-wave-2.result }} ${{ needs.macos-wave-3.result }} ${{ needs.macos-wave-4.result }}"}
+            {"part":"prototypes","state":"${{ needs.prototypes.result }}"}
+            {"part":"report","state":"${{ needs.report.result }}"}
+            {"part":"gate","state":"${{ needs.verified.result }}"}
           pr: ${{ github.event.pull_request.number }}
           sha: ${{ github.event.pull_request.head.sha }}
           bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}

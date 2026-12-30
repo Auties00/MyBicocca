@@ -3,7 +3,7 @@
 // every device still running, and the bot's one comment links it. The report job's publish replaces
 // the run's report.json at the end (src/publish/run.ts).
 //
-// It writes nothing for a run that is not a pull request's (the full set, its waves, main), for a
+// It writes nothing for a run that is not a pull request's (the full set, started by hand, or main's), for a
 // fork's (no secrets: its run passes without publishing), or without R2.
 //
 // Environment: as publish (src/publish/run.ts): the R2 variables, GITHUB_*, GH_TOKEN with
@@ -11,7 +11,6 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { wholes } from '../config/parts.ts';
 import type { Target } from '../config/schema.ts';
 import { dayOf, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
 import { day } from './gate.ts';
@@ -46,7 +45,8 @@ export async function startReport(options: StartOptions = {}): Promise<{ written
 		if (!r2.ok) return skip(`R2 is not configured (${r2.missing.join(', ')})`);
 		store = R2Store.fromEnv(r2.env);
 	}
-	const all = options.targets ?? (await import('../config/matrix.ts')).targets;
+	const matrix = await import('../config/matrix.ts');
+	const all = options.targets ?? matrix.targets;
 	const selection = selectionOf(env);
 	const { targets, left } = select(all, selection, dayOf(env));
 	// Every target without results yet: collect over an empty folder.
@@ -64,7 +64,9 @@ export async function startReport(options: StartOptions = {}): Promise<{ written
 			started,
 			selection,
 			has: () => false,
-			notes: left.length ? [`Not in this run: ${wholes(left).join(', ')}.`] : [],
+			notes: [],
+			unchosen: left,
+			byHand: [...matrix.BY_HAND],
 			today: day(new Date(started))
 		});
 		await putRunPage(store, keys.run(run.runId, run.attempt), report, details);

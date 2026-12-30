@@ -269,6 +269,7 @@ jobs:
           sparse-checkout: |
             .github/actions/pr-page
             web/compatibility/src/publish/page
+            web/apps/consumer/static
       - name: Put the APKs on the pull request's page
         uses: ./.github/actions/pr-page
         with:
@@ -359,3 +360,46 @@ jobs:
             android/apps/consumer/build/outputs/androidTest-results/
           retention-days: 14
           if-no-files-found: ignore
+
+  # Hands this workflow's results to the pull request's checks page (.github/actions/pr-page): each
+  # part's state, and what its reports say, read here; no secret reaches the jobs that test.
+  results:
+    name: Hand in the results
+    needs: [unit-tests, preview, instrumented-ui-tests]
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+            web/apps/consumer/static
+      - name: Download the test reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: '*test-reports'
+          path: reports
+      - name: Hand in the results
+        uses: ./.github/actions/pr-page
+        with:
+          name: results
+          results: |
+            {"part":"android-tests","state":"${{ needs.unit-tests.result }}","format":"junit","files":"reports/test-reports"}
+            {"part":"android-emulator","state":"${{ needs.instrumented-ui-tests.result }}","format":"junit","files":"reports/instrumented-test-reports"}
+            {"part":"apks","state":"${{ needs.preview.result }}"}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}

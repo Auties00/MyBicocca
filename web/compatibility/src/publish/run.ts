@@ -29,10 +29,10 @@ import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
 import { jobsByTarget } from '../config/groups.ts';
-import { wholes } from '../config/parts.ts';
 import { Durations, type Target } from '../config/schema.ts';
-import { dayOf, leftOut, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
+import { dayOf, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
 import { firstLine, messageOf } from '../errors.ts';
+
 import { posix } from '../report/names.ts';
 import { downloadReports } from './artifacts.ts';
 import { summaryText } from './comment.ts';
@@ -45,6 +45,8 @@ import { putQrCodes } from './page/qr.ts';
 import { writePage } from './page/write.ts';
 import { type JobResult, Jobs, collect, findReports, readConfiguration, readJson } from './load.ts';
 import { R2Store, keys, r2Env, uploadAll } from './store.ts';
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 
 const Env = z.object({
 	GITHUB_RUN_ID: z.string().optional(),
@@ -159,7 +161,7 @@ export async function publish(options: PublishOptions) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
 	// On main (`reference`) the run is main's, whatever pull request its commit heads.
-	// Nor is a run of the full set, started by hand: the comment and its ticks are the small set's.
+	// Nor is a run of the full set, started by hand: the comment and the page are the small set's.
 	const run =
 		!pullRequestsOwn(env)
 			? { ...runContext(env), pr: undefined, pullRequest: false }
@@ -173,10 +175,9 @@ export async function publish(options: PublishOptions) {
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
 	const matrix = await import('../config/matrix.ts');
 	const all = options.targets ?? matrix.targets;
-	const { targets, left, total } = select(all, selectionOf(env), dayOf(env));
-	if (left.length) notes.push(`${leftOut(left, total)}; the full report and the gate name them.`);
-	// Said last, so that it never takes a problem's place in the comment.
-	const elsewhere = targets.some((t) => t.kind === 'desktop' && t.browser === 'safari') ? [matrix.SAFARI_ELSEWHERE] : [];
+	const { targets, left } = select(all, selectionOf(env), dayOf(env));
+	// What the small set left out, and what is checked by hand, are rows of the page's table (unchosen,
+	// byHand below), not notes: the notes are one line each, of what went wrong in publishing.
 
 	let store = options.store;
 	if (!store && !run.fork) {
@@ -216,7 +217,10 @@ export async function publish(options: PublishOptions) {
 		...(history ? { history } : {}),
 		...(previous ? { previous } : {}),
 		has: available,
-		notes: [...notes, ...(left.length ? [`Not in this run: ${wholes(left).join(', ')}.`] : []), ...elsewhere],
+		// The small set's left-out devices, named, for the page's folded row (no wall of ids in the notes).
+		notes,
+		unchosen: left,
+		byHand: [...matrix.BY_HAND],
 		today
 	});
 	writePage(root, report, details);
@@ -289,8 +293,12 @@ async function downloaded(input: { root: string; store: R2Store | undefined; pre
 	const { root, store, prefix, run, gh, notes, how, jobs } = input;
 	const uploaded = new Set<string>();
 	if (!gh || run.local) throw Error('Only a workflow run with a token can read its artifacts');
-	// When each target's newest job started: an artifact older than that is an earlier attempt's.
-	const started = new Map([...jobsByTarget(jobs ?? [])].map(([id, job]) => [`report-${id}`, job.started_at ?? undefined]));
+	// When each target's job of this attempt started: an artifact older than that is an earlier
+	// attempt's. A job that never got a machine made none this time (null): GitHub lists it with an
+	// empty runner_name (or null) and its creation as its start (run 52553481303), or a start of null.
+	// A field left out, as in a list written by hand, says nothing.
+	const machineless = (job: Job) => job.runner_name === '' || job.runner_name === null || job.started_at === null;
+	const started = new Map([...jobsByTarget(jobs ?? [])].map(([id, job]) => [`report-${id}`, machineless(job) ? null : job.started_at]));
 	const { total, failed, older } = await downloadReports(
 		gh,
 		run.runId,
@@ -303,8 +311,11 @@ async function downloaded(input: { root: string; store: R2Store | undefined; pre
 		{ ...how, startedAt: (name) => started.get(name) }
 	);
 	core.info(`Read the results of ${total - failed.length} of ${total} targets`);
-	if (failed.length) notes.push(`The results of ${failed.length} targets could not be read: ${failed.join(', ')}.`);
-	if (older.length) notes.push(`${older.length} targets left only results of an earlier attempt, made before their job ran again: they count as not run (${older.join(', ')}).`);
+	// One line each, no list of ids: the devices themselves show as not run in the table.
+	for (const f of failed) core.warning(`Not read: ${f}`);
+	for (const o of older) core.info(`Only an earlier attempt's results, left out: ${o}`);
+	if (failed.length) notes.push(`The results of ${plural(failed.length, 'device')} could not be read: they show as not run.`);
+	if (older.length) notes.push(`${plural(older.length, 'device')} left only an earlier attempt's results: they show as not run.`);
 	return uploaded;
 }
 

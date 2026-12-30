@@ -28,9 +28,19 @@ const DESKTOP = {
 	'macos-26': { system: 'macos', version: '26' }
 } as const satisfies Record<string, Needs>;
 type Desktop = keyof typeof DESKTOP;
-/** What the report says of Safari on the newer macOS, which no target here can stand for (below). */
-export const SAFARI_ELSEWHERE =
-	"Safari on macOS 26 is not in this run: on GitHub's macOS 26 it draws no text. It was checked there once, on another Mac, on 27 December 2026 (Safari 27.3.1, macOS 26.7.5), without the width sweep: no fault of the app was found.";
+/**
+ * What no target here can stand for, checked by hand elsewhere: Safari on the newer macOS (below), on
+ * another Mac on 27 December 2026 (Safari 27.3.1, macOS 26.7.5). The report shows each as a row of
+ * its platform, "Checked by hand", with why.
+ */
+export const BY_HAND: readonly { id: string; label: string; system: string; why: string }[] = [
+	{
+		id: 'macos-26-safari',
+		label: 'Safari · macOS 26',
+		system: 'macOS',
+		why: "GitHub's macOS 26 draws no text in Safari. Checked on another Mac on 27 December 2026: no fault found. Not checked: the width sweep."
+	}
+];
 /** The desktops, one of each engine, that also look whether each page is drawn at its narrowest size (suite/areas/pages.ts). */
 export const DRAWN_NARROW: readonly string[] = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
 /** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */

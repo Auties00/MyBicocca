@@ -183,7 +183,7 @@ export const REPLACED = [
 ];
 
 /** The words of the link; .github/actions/pr-page/comment.sh writes the same. */
-export const LINK_TEXT = 'Checks, previews and APKs';
+export const LINK_TEXT = 'CI Checks & Builds';
 
 /** The bot's one comment: the marker, then one line with one link to the pull request's page. */
 export function linkComment(url: string) {

@@ -11,7 +11,7 @@ set -euo pipefail
 MARKER='<!-- mybicocca-web-compatibility -->'
 URL="${PUBLIC_URL%/}/web-compatibility/pr/${PR}/index.html"
 [[ "$URL" =~ ^https:// ]] || { echo "The public address is not https"; exit 1; }
-BODY="${MARKER}"$'\n'"[Checks, previews and APKs](${URL})"
+BODY="${MARKER}"$'\n'"[CI Checks & Builds](${URL})"
 # Oldest first: the last of the bot's comments with the marker is kept. Read into a variable first, so
 # that a list GitHub fails to give stops here (set -e) instead of reading as "no comment yet".
 list=$(gh api "repos/${REPO}/issues/${PR}/comments?per_page=100" --paginate --jq '

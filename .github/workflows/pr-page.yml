@@ -35,6 +35,7 @@ jobs:
           sparse-checkout: |
             .github/actions/pr-page
             web/compatibility/src/publish/page
+            web/apps/consumer/static
       - name: Put the newest commit on the pull request's page
         uses: ./.github/actions/pr-page
         with:

@@ -56,11 +56,13 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--hairline); }
 .top-row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 600; }
-.mark { width: 26px; height: 26px; color: var(--accent); stroke-width: 2.2; }
+.mark { width: 26px; height: 26px; display: block; }
 .where { margin: 0; color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; align-items: center; gap: 12px; }
-.run-link { font-size: 13.5px; white-space: nowrap; }
-@media (max-width: 599px) { .run-link { font-size: 12.5px; } }
+.run-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; white-space: nowrap; }
+.run-link svg { width: 18px; height: 18px; display: none; }
+/* On a phone the link is its icon, so that the commit beside it is not cut. */
+@media (max-width: 599px) { .run-link span { display: none; } .run-link svg { display: block; } }
 .icon-button { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent; cursor: pointer; }
 .icon-button:hover { background: var(--hover); }
 .icon-button:focus-visible { outline-offset: -2px; border-radius: 50%; }
@@ -69,15 +71,13 @@ select { height: 36px; border-radius: 999px; border: 1px solid var(--border); ba
 .loading { color: var(--muted); padding: 48px 0; text-align: center; }
 
 /* Verdict */
-.verdict { padding: 28px 0 18px; }
-.verdict h1 { font: 450 clamp(1.9rem, 1.4rem + 1.8vw, 2.6rem)/1.08 var(--display); letter-spacing: -0.02em; margin: 0 0 6px; }
-.verdict .sub { margin: 0; color: var(--muted); min-height: 1.45em; }
-.state-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 10px; vertical-align: 0.12em; }
-.is-passed .state-dot { background: var(--good-solid); }
-.is-failed .state-dot { background: var(--bad-solid); }
-.is-running .state-dot { background: var(--warn-solid); animation: pulse 1.6s ease-in-out infinite; }
+/* The page starts with the previews; how the whole stands is in the tab's title and icon, and in a
+   line here only where nothing below shows it (a run that ended early, nothing yet). */
+main > :first-child:not(.sr), main > .sr + :not(.state-line) { margin-top: 24px; }
+.state-line { margin: 24px 0 0; padding: 10px 14px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface); font-weight: 600; }
+.state-line.failed { border-color: var(--bad-solid); color: var(--bad); }
+.state-line.running { color: var(--muted); }
 @keyframes pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .is-running .state-dot { animation: none; } }
 .button { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none; font-weight: 550; font-size: 14px; cursor: pointer; white-space: nowrap; }
 .button:hover { background: var(--hover); }
 
@@ -113,8 +113,14 @@ a.tile:hover { border-color: var(--border); background: var(--hover); }
 /* Notices */
 .note { background: var(--info-box); color: var(--on-info-box); border-radius: var(--radius-s); padding: 10px 14px; margin: 0 0 10px; font-size: 14px; }
 .note.warn { background: var(--warn-box); color: var(--on-warn-box); }
-.notice { display: grid; gap: 8px; justify-items: start; margin-bottom: 20px; }
+.notice { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; margin-bottom: 20px; padding-block: 8px; }
 .notice p { margin: 0; }
+/* One row: how many and which, the button; opened, where they go and how they are taken. */
+.notice-toggle { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; border: 0; background: none; padding: 4px 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.notice-toggle::before { content: '▸'; opacity: 0.7; transition: transform 0.15s; }
+.notice-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+.notice-names { overflow-wrap: anywhere; opacity: 0.85; }
+.notice-more { grid-column: 1 / -1; overflow-wrap: anywhere; }
 
 /* The checks as they go */
 .progress { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 14px 16px; display: grid; gap: 12px; margin-bottom: 20px; }
@@ -143,18 +149,8 @@ h2 { font: 600 1.15rem/1.3 var(--font); margin: 0; }
 .progress-bar .running { background: var(--warn-solid); }
 .progress-bar .waiting { background: var(--idle); }
 
-/* Counts */
-.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--hairline); border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; margin-bottom: 24px; }
-.count { background: var(--surface); padding: 14px 16px; }
-.count b { display: block; font: 450 1.75rem/1.1 var(--display); }
-.count span { color: var(--muted); font-size: 13px; }
-.count.bad b { color: var(--bad); }
-.count.warn b { color: var(--warn); }
-.count.good b { color: var(--good); }
-@media (max-width: 599px) { .counts { grid-template-columns: repeat(2, 1fr); } }
-
-/* Devices: search, state, and a group per platform */
-.devices { display: grid; gap: 12px; margin-bottom: 36px; }
+/* Search and state over every check; the devices, a row per platform */
+.devices { display: grid; gap: 12px; }
 .filters { display: grid; grid-template-columns: minmax(200px, 320px) 1fr; gap: 10px 16px; align-items: center; }
 .filters input { width: 100%; height: 40px; border-radius: var(--radius-s); border: 1px solid var(--border); background: var(--surface); padding: 0 12px; }
 @media (max-width: 719px) { .filters { grid-template-columns: 1fr; } }
@@ -190,12 +186,20 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .state-text.failed, .state-text.broken { color: var(--bad); }
 .state-text.passed { color: var(--good); }
 .state-text.running, .state-text.waiting { color: var(--warn); }
-.state-text.notrun, .state-text.cancelled { color: var(--muted); }
+.state-text.notrun, .state-text.cancelled, .state-text.skipped { color: var(--muted); }
+/* A device not in this run: a quiet state, its cells empty, its name a little dimmer. */
+.state-text.left { color: var(--muted); font-weight: 500; }
+.left-row .name { color: var(--muted); }
+.left-more td { padding: 0 !important; }
+.left-toggle { display: block; width: 100%; border: 0; background: none; padding: 8px 14px 8px 38px; text-align: left; color: var(--accent-text); font: inherit; font-size: 13px; cursor: pointer; }
+.left-toggle:hover { background: var(--hover); }
+.device-list .left-toggle { border-bottom: 1px solid var(--hairline); }
+.hint.older { margin: 0 14px 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12.5px; }
 .legend i { display: inline-block; width: 14px; height: 14px; min-width: 0; margin: 0 6px 0 0; border-radius: 4px; vertical-align: -2px; }
 .device-list { display: none; gap: 0; border: 1px solid var(--hairline); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 .device-list .group-toggle { background: var(--sunken); border-bottom: 1px solid var(--hairline); }
-.device-card { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left; border: 0; border-bottom: 1px solid var(--hairline); background: var(--surface); padding: 12px 14px; cursor: pointer; }
+.device-card { overflow-wrap: anywhere; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; text-align: left; border: 0; border-bottom: 1px solid var(--hairline); background: var(--surface); padding: 12px 14px; cursor: pointer; }
 .device-card:last-child { border-bottom: 0; }
 .device-card .name { font-weight: 600; }
 .device-card .what { color: var(--muted); font-size: 12.5px; grid-column: 1; }
@@ -214,7 +218,8 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .sheet { position: fixed; inset: 0 0 0 auto; width: min(760px, 100%); background: var(--bg); z-index: 31; display: flex; flex-direction: column; box-shadow: -12px 0 40px rgb(0 0 0 / 0.25); }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--hairline); background: var(--surface); }
 .sheet-head h2 { font-size: 1.05rem; }
-.sheet-body { overflow: auto; padding: 16px 20px 40px; display: grid; gap: 14px; align-content: start; }
+.sheet-body { overflow: auto; padding: 16px 20px 40px; display: grid; gap: 14px; align-content: start; overflow-wrap: anywhere; }
+#sheet-title { overflow-wrap: anywhere; min-width: 0; }
 .sheet-intro p { margin: 0 0 6px; }
 .device-problems h3, .config-head h3 { margin: 0 0 8px; font-size: 14px; }
 .device-problems h3 .n { margin-left: 6px; color: var(--muted); font-weight: 450; }
@@ -231,7 +236,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .check .name { overflow-wrap: anywhere; }
 .problem-row .name { font-weight: 600; }
 .check .time { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.check .detail { grid-column: 2 / -1; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
+.check .detail { grid-column: 2 / -1; min-width: 0; font-size: 13px; color: var(--muted); display: grid; gap: 6px; }
 .check .message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: 13px/1.5 var(--font); background: var(--sunken); padding: 8px 10px; border-radius: 8px; }
 .link-button { justify-self: start; border: 0; background: none; padding: 0; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 13px; }
 .empty-picture { margin: 0; }
@@ -246,4 +251,35 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 
 footer { color: var(--muted); font-size: 12.5px; padding: 24px 0 48px; border-top: 1px solid var(--hairline); }
 footer ul { margin: 0; padding-left: 18px; }
-@media (forced-colors: active) { .cell, .bar span, .state-dot, .check .icon, .part-dot { forced-color-adjust: none; border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .cell, .bar span, .check .icon, .part-dot { forced-color-adjust: none; border: 1px solid CanvasText; } }
+
+/* Every workflow's checks: a section each, its parts as rows */
+.checks-view { display: grid; gap: 12px; margin-bottom: 36px; }
+.ci-section { border: 1px solid var(--hairline); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.section-toggle { display: flex; gap: 12px; align-items: baseline; width: 100%; border: 0; background: none; padding: 13px 16px; text-align: left; cursor: pointer; }
+.section-toggle::before { content: '▸'; color: var(--muted); width: 12px; transition: transform 0.15s; }
+.section-toggle[aria-expanded='true']::before { transform: rotate(90deg); }
+.section-toggle:hover { background: var(--hover); }
+.section-name { font-weight: 650; font-size: 15.5px; }
+.ci-section.open .section-toggle { border-bottom: 1px solid var(--hairline); }
+.part-rows { list-style: none; margin: 0; padding: 0; }
+.part-rows li + li { border-top: 1px solid var(--hairline); }
+.part-row { display: grid; grid-template-columns: 12px 1fr auto; gap: 12px; align-items: center; width: 100%; border: 0; background: none; padding: 11px 16px; text-align: left; cursor: pointer; }
+.part-row:hover { background: var(--hover); }
+.part-row .state-text.failed { color: var(--bad); }
+.ci-section .devices { padding: 12px 12px 14px; border-top: 1px solid var(--hairline); gap: 10px; }
+.devices-title { margin: 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+/* The size on its own line in every tile that has one: the tiles alike, whatever their width. */
+.tile-size { display: block; }
+.tests { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12.5px; color: var(--text); }
+/* A test's class, a long dotted name, breaks where it must, on a phone. */
+.tests li { overflow-wrap: anywhere; }
+/* A class of failed tests: its short name, then its tests under it. */
+.test-class { display: grid; gap: 2px; }
+.test-class b { font-weight: 600; font-size: 12.5px; color: var(--text); }
+.test-class ul { list-style: none; margin: 0; padding: 0 0 0 12px; display: grid; gap: 2px; color: var(--muted); }
+.tests { gap: 8px; }
+
+.state-line + * { margin-top: 16px; }
+@media (max-width: 599px) { .notice { grid-template-columns: 1fr; justify-items: start; } }
+.mark[hidden] { display: none; }

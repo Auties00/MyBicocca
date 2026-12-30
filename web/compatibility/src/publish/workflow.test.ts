@@ -1,5 +1,5 @@
-// The workflows' side of the report page: the bot's one comment, the approvals started by hand, and
-// the report page from a run's start. Read as text, as src/config/selection.test.ts reads them.
+// The workflows' side of the checks page: the bot's one comment, the page from a run's start, and
+// no workflow left that compares pictures. Read as text, as src/config/selection.test.ts reads them.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -78,6 +78,14 @@ test('the action writes the same comment as publish, and deletes only the bot’
 	for (const marker of REPLACED) assert.match(marker, pattern, marker);
 	for (const other of ['<!-- someone-else -->', '<!-- mybicocca-other-preview -->']) assert.doesNotMatch(other, pattern, other);
 	const action = repo('.github/actions/pr-page/action.yml');
-	for (const file of PAGE_FILES) assert.ok(action.includes(`put ${file} "$PAGE/${file}"`), file);
+	// The page's files as they are, its icons made from the app's own (icons.mjs), as publish makes them.
+	for (const file of PAGE_FILES.filter((f) => !f.startsWith('icon'))) assert.ok(action.includes(`put ${file} "$PAGE/${file}"`), file);
+	assert.ok(action.includes('node "$PAGE/icons.mjs" "$GITHUB_WORKSPACE/web/apps/consumer/static/favicon.svg" "$out/icons"'));
+	assert.ok(action.includes(`for f in ${PAGE_FILES.filter((f) => f.startsWith('icon')).join(' ')}; do put "$f" "$out/icons/$f" image/svg+xml; done`));
+	// Every sparse checkout that hands the page in takes the app's icon along.
+	for (const file of readdirSync(workflows)) {
+		const text = readFileSync(join(workflows, file), 'utf8').replaceAll('\r\n', '\n');
+		for (const m of text.matchAll(/\n( +)web\/compatibility\/src\/publish\/page\n/g)) assert.ok(text.slice(m.index).startsWith(`\n${m[1]}web/compatibility/src/publish/page\n${m[1]}web/apps/consumer/static\n`), file);
+	}
 	assert.ok(action.includes('--cache-control "no-cache"'));
 });

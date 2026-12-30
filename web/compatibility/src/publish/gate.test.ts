@@ -83,8 +83,13 @@ describe('the gate’s run', () => {
 		};
 		assert.equal((await run(own, 'small')).ok, true);
 		const said = readFileSync(summary, 'utf8');
-		assert.match(said, /This run is the small set: \d+ of \d+ targets/);
-		for (const t of left) assert.ok(said.includes(whole(t)), t.id);
+		// One sentence, and the link to the checks page that lists them: no paragraph of ids.
+		assert.match(said, /This run is the small set: \d+ of \d+ targets[^\n]*\.\n/);
+		assert.ok(!left.slice(0, 3).every((t) => said.includes(whole(t))), 'the left-out targets are not listed');
+		await run(own, 'small', { PULL_REQUEST_URL: 'https://github.com/o/r/pull/7' });
+		assert.match(readFileSync(summary, 'utf8'), /: the checks page lists them, linked from \[the pull request\]\(https:\/\/github\.com\/o\/r\/pull\/7\)\./);
+		await run(own, 'small', { PULL_REQUEST_URL: 'javascript:alert(1)' });
+		assert.doesNotMatch(readFileSync(summary, 'utf8'), /\]\(javascript/, 'only a pull request on GitHub');
 		assert.equal((await run(own.slice(1), 'small')).ok, false, 'one of its own missing');
 		assert.equal((await run(own, 'all')).ok, false);
 		assert.equal((await run(matrix, 'all')).ok, true);

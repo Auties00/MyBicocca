@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { encode } from 'uqr';
 import { GROUPS, groupOf, jobName } from '../config/groups.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
-import { PAGE_FILES } from './page/write.ts';
+import { PAGE_FILES, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { NOT_CHOSEN } from '../config/selection.ts';
@@ -191,7 +191,8 @@ describe('plain words', () => {
 });
 
 describe('the report page', () => {
-	const page = (file: string) => readFileSync(fileURLToPath(new URL(`./page/${file}`, import.meta.url)), 'utf8');
+	// As git checks the file out: with CRLF on a Windows checkout, as a runner has it (LF) here.
+	const page = (file: string) => readFileSync(fileURLToPath(new URL(`./page/${file}`, import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
 
 	test('loads nothing from elsewhere, and puts what the files say on screen as text only', () => {
 		const html = page('index.html');
@@ -227,9 +228,10 @@ describe('the report page', () => {
 		assert.doesNotMatch(page('page.css'), /@import|url\(\s*['"]?https?:/);
 	});
 
+	const registry = JSON.parse(page('checks.json'));
 	/** progress.js, run as the page runs it. */
 	const progressOf = () => {
-		const context: { ReportProgress?: any } = {};
+		const context: { ReportProgress?: any; URL: typeof URL } = { URL };
 		runInNewContext(page('progress.js'), context);
 		return context.ReportProgress;
 	};
@@ -261,14 +263,273 @@ describe('the report page', () => {
 			runOf(5, 'Unit tests', 'queued'),
 			runOf(6, 'Some other workflow’s job', 'completed', 'failure')
 		];
-		const summary = p.summarize(runs, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome · Ubuntu' }, { id: 'windows-2025-msedge', label: 'Edge · Windows' }, { id: 'macos-15-safari', label: 'Safari · macOS' }], now);
+		const summary = p.summarize(runs, registry, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome · Ubuntu' }, { id: 'windows-2025-msedge', label: 'Edge · Windows' }, { id: 'macos-15-safari', label: 'Safari · macOS' }], now);
 		// Read back as plain data: the page's arrays are of another realm.
 		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
-		assert.deepEqual(plain(summary.parts.map((x: { id: string; state: string }) => [x.id, x.state])), [['web-checks', 'passed'], ['devices', 'running'], ['android-tests', 'waiting']]);
+		assert.deepEqual(plain(summary.sections.map((s: { id: string; parts: { id: string; state: string }[] }) => [s.id, s.parts.map((x) => [x.id, x.state])])), [
+			['web', [['web-checks', 'passed'], ['web-preview', 'waiting'], ['devices-setup', 'waiting'], ['devices', 'running'], ['prototypes', 'waiting'], ['report', 'waiting'], ['gate', 'waiting']]],
+			['android', [['android-tests', 'waiting'], ['android-emulator', 'waiting'], ['apks', 'waiting']]]
+		], 'by section, every part of a workflow that goes, those GitHub has not started yet waiting; another workflow’s job is no part');
+		assert.deepEqual(plain(summary.jobs), { total: 5, done: 2 }, 'every job of the parts counted once, its newest, and a device still waiting for its job; another workflow’s job not');
 		assert.deepEqual(plain(summary.devices.list.map((d: { id: string; state: string; minutes?: number }) => [d.id, d.state, d.minutes ?? null])), [['ubuntu-24.04-chrome', 'passed', 10], ['windows-2025-msedge', 'running', 30], ['macos-15-safari', 'waiting', null]]);
 		assert.deepEqual([summary.devices.done, summary.devices.total], [1, 3], 'a job run again counts once, its newest');
 		assert.equal(summary.done, false);
-		assert.equal(p.summarize(runs.map((r) => ({ ...r, status: 'completed', conclusion: 'success' }))).done, true);
+		const ended = p.summarize(runs.map((r) => ({ ...r, status: 'completed', conclusion: 'success' })), registry);
+		assert.equal(ended.done, true);
+		assert.deepEqual(plain(ended.sections.map((s: { parts: { id: string }[] }) => s.parts.map((x) => x.id))), [['web-checks', 'devices'], ['android-tests']], 'once a workflow has ended, a part none of whose jobs ran is left out');
+	});
+
+	test('a cancelled job is cancelled, not failed; once every job has ended, a device with none is not run, no longer waiting', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		const going = [runOf(1, 'Check, test & build', 'completed', 'cancelled'), runOf(2, 'Unit tests', 'in_progress')];
+		const devices = [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }];
+		const now = p.summarize(going, registry, devices);
+		assert.equal(now.sections.find((s: { id: string }) => s.id === 'web').parts.find((x: { id: string }) => x.id === 'web-checks').state, 'cancelled');
+		assert.equal(now.devices.list[0].state, 'waiting', 'while something goes, it may still get its job');
+		const over = p.summarize([going[0], runOf(2, 'Unit tests', 'completed', 'success')], registry, devices);
+		assert.deepEqual(plain([over.done, over.devices.list[0].state, over.devices.done, over.jobs.total - over.jobs.done]), [true, 'not run', 1, 0]);
+		const part = over.sections.find((s: { id: string }) => s.id === 'android').parts[0];
+		assert.deepEqual([part.started, part.ended], [Date.parse('2026-12-20T10:00:00Z'), true], 'when its newest job started: results older than that are not its');
+	});
+
+	test('a moment with every listed job done is no end while a workflow run goes: the runs say when it ends', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		// GitHub lists the previews and the gate only once the checks they need have ended.
+		const gap = [runOf(1, 'Web app touched', 'completed', 'success'), runOf(2, 'Check, test & build', 'completed', 'success')];
+		const devices = [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }];
+		const going = p.summarize(gap, registry, devices, Date.now(), { ended: false, going: new Set(['web-app.yml']) });
+		const web = going.sections.find((x: { id: string }) => x.id === 'web');
+		assert.deepEqual(plain(web.parts.map((x: { id: string; state: string }) => [x.id, x.state])).slice(0, 3), [['web-checks', 'passed'], ['web-preview', 'waiting'], ['devices-setup', 'waiting']], 'the jobs not listed yet wait');
+		assert.equal(going.devices.list[0].state, 'waiting', 'a device not started is not "not run" while its run goes');
+		assert.equal(going.done, false);
+		const over = p.summarize(gap, registry, devices, Date.now(), { ended: true, going: new Set() });
+		assert.deepEqual([over.done, over.devices.list[0].state], [true, 'not run']);
+		assert.deepEqual(plain(over.sections.find((x: { id: string }) => x.id === 'web').parts.map((x: { id: string }) => x.id)), ['web-checks', 'devices'], 'once the run has ended, a part none of whose jobs ran is left out');
+	});
+
+	test('the page follows the pull request’s head and its workflow runs, and the end is theirs, the same twice', () => {
+		const js = page('page.js');
+		assert.match(js, /repos\/\$\{repo\}\/pulls\/\$\{pr\}/, 'the head, which the screenshot bot’s push moves too');
+		assert.match(js, /repos\/\$\{repo\}\/actions\/runs\?head_sha=\$\{sha\}&per_page=100/, 'one request for the runs a round');
+		assert.match(js, /progress\.planRound\(\{ runs: body\.workflow_runs, sha, before: before\?\.flows, told, open, first: !before, perRound: JOBS_A_ROUND \}\)/, 'the round planned as progress.js does (tested below)');
+		assert.match(js, /limit\.counted = \(limit\.counted \?\? 0\) \+ 1;/, 'every answer counted');
+		assert.doesNotMatch(js, /if-none-match/i, 'no ETag: a 304 counts all the same without a sign-in');
+		assert.match(js, /const ended = flows\.length > 0 \? flows\.every\(\(f\) => f\.status === 'completed' && f\.final\) : handedIn;/, 'no run listed: what was handed in is the truth');
+		assert.match(js, /if \(ended && before\?\.ended && before\.mark === mark\) \{\n\s+live\.done = true;/, 'and once more a round later');
+		assert.doesNotMatch(js, /check-runs\?/, 'never the jobs of the commit as the end');
+	});
+
+	test('plans a round: a run just ended once, of those going all at first and then two, open sections first', () => {
+		const p = progressOf();
+		const sha = 'a'.repeat(40);
+		const run = (id: number, path: string, status: string, o = {}) => ({ id, path: `.github/workflows/${path}`, event: 'pull_request', head_sha: sha, status, conclusion: status === 'completed' ? 'success' : null, updated_at: '2026-12-30T10:00:00Z', run_attempt: 1, ...o });
+		// Read back as plain data: the page's arrays are of another realm.
+		const ids = (plan: { ask: { id: number }[] }) => JSON.parse(JSON.stringify(plan.ask.map((f) => f.id)));
+		const runs = [run(1, 'web-app.yml', 'in_progress'), run(2, 'android-ci.yml', 'in_progress'), run(3, 'codegen.yml', 'in_progress'), run(4, 'landing-page.yml', 'completed'), run(5, 'other.yml', 'completed', { event: 'push' })];
+		const first = p.planRound({ runs, sha, first: true });
+		assert.deepEqual(ids(first), [4, 1, 2, 3], 'every run at the first look; a push’s run is none of the pull request’s');
+		const before = first.flows.map((f: { id: number }, i: number) => ({ ...f, jobs: [{ id: 100 + i, name: 'x', status: 'in_progress' }], asked: 10 + i, final: f.id === 4 ? '1|2026-12-30T10:00:00Z' : undefined }));
+		const next = p.planRound({ runs, sha, before, open: new Set(['codegen.yml']), perRound: 2 });
+		assert.deepEqual(ids(next), [3, 1], 'the open section’s run first, then the one asked for longest ago; the finished one not again');
+		// A run that has ended between two looks, its parts' results all handed in: nothing asked, and its
+		// jobs as last seen (still going) dropped, so that none of them stays "Running".
+		const over = p.planRound({ runs: [run(1, 'web-app.yml', 'completed', { updated_at: '2026-12-30T11:00:00Z' })], sha, before, told: (f: { path: string }) => f.path === 'web-app.yml' });
+		assert.deepEqual([ids(over), JSON.parse(JSON.stringify(over.flows[0].jobs)), over.flows[0].final], [[], [], '1|2026-12-30T11:00:00Z']);
+		const notTold = p.planRound({ runs: [run(1, 'web-app.yml', 'completed', { updated_at: '2026-12-30T11:00:00Z' })], sha, before });
+		assert.deepEqual(ids(notTold), [1], 'without its results, its jobs once, as they ended');
+	});
+
+	test('draws every part at once, waiting, before GitHub’s first answer; the bar counts the rows the chips count', () => {
+		const p = progressOf();
+		const before = p.summarize([], registry, [], Date.now(), { ended: false, going: new Set(registry.sections.map((x: { workflow: string }) => x.workflow)) });
+		const parts = before.sections.flatMap((x: { parts: { id: string; state: string }[] }) => x.parts).filter((x: { id: string }) => x.id !== 'devices');
+		assert.ok(parts.length >= 10 && parts.every((x: { state: string }) => x.state === 'waiting'), JSON.stringify(parts));
+		const js = page('page.js');
+		assert.match(js, /: live\.sha && !live\.why\n\s+\? \{ \.\.\.progress\.summarize\(\[\], state\.registry, deviceIds\(state\.report\), Date\.now\(\), \{ ended: false, going: new Set\(state\.registry\.sections\.map\(\(x\) => x\.workflow\)\) \}\), guess: true \}/, 'before the first answer');
+		assert.match(js, /const rows = rowStates\(sections\);\n\s+const j = \{ total: rows\.length, done: rows\.filter\(\(k\) => k !== 'running' && k !== 'waiting'\)\.length \};/, 'the bar’s count');
+		assert.equal((js.match(/= rowStates\(sections\);/g) ?? []).length, 2, 'the chips and the bar from the same rows');
+	});
+
+	test('reads what is written beside the page again each round: the report once the devices start, the previews’ links', () => {
+		// Seen on #222: the report (latest.json) and the previews' links came after the page was opened, and
+		// an open tab never read them; a built preview's tile went away until then.
+		const js = page('page.js');
+		assert.match(js, /if \(!live\.done\) live\.timer = setTimeout\(poll, wait\);\n\t\trender\(\);\n(?:\t\t\/\/.*\n)+\t\tload\(\)\.then\(render, \(\) => undefined\);\n\t\}/, 'each round ends by reading R2 again');
+		assert.match(js, /part\.state === 'passed' \? 'Being published' : 'Being built'/, 'a built preview keeps its tile until its link is read');
+		assert.match(js, /\(part\.state === 'passed' && live\.sha && !live\.data\?\.ended\)/, 'while the checks go only: a link that never came shows no tile');
+		assert.match(js, /await Promise\.all\(\n\t+wanted\.map\(async \(f\) => \{/, 'the runs’ jobs asked for side by side');
+	});
+
+	test('the page’s icons are the app’s own, made from its one file: the mark, and the tab’s with a dot for each state', async () => {
+		// @ts-expect-error: plain JavaScript, run by the pull request page's action too.
+		const { FAVICON, icons } = await import('./page/icons.mjs');
+		const favicon = readFileSync(FAVICON, 'utf8');
+		const made = icons(favicon) as Record<string, string>;
+		assert.deepEqual(Object.keys(made), ['icon.svg', 'icon-passed.svg', 'icon-failed.svg', 'icon-running.svg']);
+		assert.equal(made['icon.svg'], favicon.trim(), 'the mark is the app’s icon as it is');
+		for (const state of ['passed', 'failed', 'running']) assert.ok(made[`icon-${state}.svg`].startsWith(favicon.trim().slice(0, -6)) && /<circle [^>]+r="9\.108"/.test(made[`icon-${state}.svg`]), state);
+		// No copy of it beside the page: the page's icons come only from icons.mjs.
+		assert.ok(!readdirSync(fileURLToPath(new URL('./page/', import.meta.url))).some((f) => f.endsWith('.svg')));
+		assert.match(page('index.html'), /<img class="mark" src="icon\.svg" alt="" width="26" height="26">/);
+		assert.match(page('index.html'), /<link rel="icon" id="icon" href="icon-running\.svg" type="image\/svg\+xml">/);
+	});
+
+	test('every file the page names is there where it is written: by publish’s writePage, upload’s list and the action', () => {
+		const html = page('index.html');
+		const named = [...html.matchAll(/\s(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]).filter((f) => !f.startsWith('./') && f !== '');
+		assert.ok(named.includes('icon.svg') && named.includes('icon-running.svg') && named.includes('page.css'), named.join(', '));
+		// The page's list is what upload.ts puts and the action puts (workflow.test.ts holds the action to it).
+		for (const f of named) assert.ok((PAGE_FILES as readonly string[]).includes(f), `${f} is one of the page's files`);
+		// writePage writes each of them, the icons made from the app's.
+		const dir = mkdtempSync(join(tmpdir(), 'page-files-'));
+		try {
+			writePage(dir, { devices: [] } as unknown as Parameters<typeof writePage>[1], new Map());
+			for (const f of named) assert.ok(existsSync(join(dir, f)) && readFileSync(join(dir, f)).length > 0, f);
+			assert.match(readFileSync(join(dir, 'icon.svg'), 'utf8'), /^<svg[\s\S]*<\/svg>$/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+		// Should the mark not load all the same, the bar shows no broken picture.
+		assert.match(page('page.js'), /if \(mark\?\.complete && !mark\.naturalWidth\) noMark\(\);\n\s+else mark\?\.addEventListener\('error', noMark\);/);
+		assert.match(page('page.css'), /\.mark\[hidden\] \{ display: none; \}/);
+	});
+
+	test('the page has the name of the bot’s link to it', () => {
+		const html = page('index.html');
+		assert.match(html, /<title>CI Checks &amp; Builds<\/title>/);
+		assert.match(html, /<span>CI Checks &amp; Builds<\/span>/);
+		assert.equal(LINK_TEXT, 'CI Checks & Builds');
+		assert.match(page('page.js'), /`\$\{v\.title\} · \$\{pr !== undefined \? `#\$\{pr\} · ` : ''\}CI Checks & Builds`/);
+	});
+
+	test('paces by the next round, not by the first look’s many: one tab, an hour, a round every few minutes', () => {
+		const p = progressOf();
+		const hour = 3600_000;
+		let remaining = 60;
+		const gaps: number[] = [];
+		let round = 7; // the first look: the head, the runs, five runs' jobs
+		for (let t = 0; t < hour; round = 4) {
+			assert.ok(remaining >= round, `${remaining} left for a round of ${round}`);
+			remaining -= round;
+			const wait = p.nextPoll({ remaining, reset: hour, perPoll: 4, now: t });
+			gaps.push(wait);
+			t += wait;
+		}
+		assert.ok(Math.max(...gaps) <= 8 * 60_000, `gaps ${gaps.map((g) => Math.round(g / 60000)).join(', ')} min`);
+	});
+
+	test('a full set on a pull request stays quick: 480 jobs and 280 devices summed up in a few milliseconds', () => {
+		const p = progressOf();
+		const devices = Array.from({ length: 280 }, (_, i) => ({ id: `t${i}`, label: `Device ${i}` }));
+		const runs = [...devices.map((d, i) => runOf(i + 1, `Linux / ${d.id}`, i % 3 ? 'completed' : 'in_progress', i % 3 ? 'success' : null)), ...Array.from({ length: 200 }, (_, i) => runOf(1000 + i, `Prototypes / p${i}`, 'completed', 'success'))];
+		const started = performance.now();
+		for (let i = 0; i < 10; i++) p.summarize(runs, registry, devices, Date.now(), { ended: false, going: new Set(['web-app.yml']) });
+		const each = (performance.now() - started) / 10;
+		// About 3.5 ms on a PC; the bound leaves room for a busy runner.
+		assert.ok(each < 40, `${each.toFixed(1)} ms a summary`);
+	});
+
+	test('before GitHub’s first answer, a part with results handed in shows them, not a guess; without them, it waits', () => {
+		const p = progressOf();
+		const handed = { state: 'passed', at: 5, failures: [] };
+		const guessed = { id: 'android-tests', state: 'waiting', ended: false };
+		assert.deepEqual(JSON.parse(JSON.stringify(p.partNow({ live: guessed, handed, guess: true }))), { result: handed }, 'the results stand');
+		assert.deepEqual(JSON.parse(JSON.stringify(p.partNow({ live: guessed, guess: true }))), { now: guessed }, 'nothing handed in: the guess, waiting');
+		// GitHub's word: results only once the jobs have ended, as they ended, and handed in after the newest job started.
+		assert.equal(p.partNow({ live: { state: 'running', ended: false }, handed }).result, undefined);
+		assert.equal(p.partNow({ live: { state: 'passed', ended: true, started: 1 }, handed }).result, handed);
+		assert.equal(p.partNow({ live: { state: 'passed', ended: true, started: 9 }, handed }).result, undefined, 'an earlier run’s');
+		assert.equal(p.partNow({ live: { state: 'failed', ended: true }, handed }).result, undefined, 'not as it ended');
+		// And the page guesses nothing once GitHub has refused or could not be reached.
+		assert.match(page('page.js'), /: live\.sha && !live\.why\n\s+\? \{ \.\.\.progress\.summarize\(\[\]/);
+	});
+
+	test('reads everything beside the page before using any of it: a failure half way keeps what the page has', async () => {
+		const p = progressOf();
+		const here = new URL('https://r2.example/web-compatibility/pr/9/');
+		const sha = 'a'.repeat(40);
+		const files: Record<string, unknown> = {
+			'latest.json': { folder: '../../runs/7/1/' },
+			'runs.json': { runs: [{ run: '7', attempt: '1', folder: '../../runs/7/1/' }] },
+			'../../runs/7/1/report.json': { version: 1, sha, state: 'done', devices: [] },
+			'links/head.json': { sha, pr: 9, at: 1 },
+			'links/web.json': { live: 'https://pr-9.example/', sha },
+			'checks.json': JSON.parse(page('checks.json'))
+		};
+		const get = (fail: string[] = [], cut: string[] = []) => async (url: URL, required?: boolean) => {
+			const key = Object.keys(files).find((k) => new URL(k, here).href === url.href);
+			if (fail.some((f) => url.href.endsWith(f))) throw Error('unreachable');
+			if (cut.some((f) => url.href.endsWith(f))) return undefined; // no JSON: as maybe() reads it
+			if (!key) {
+				if (required) throw Error('404');
+				return undefined;
+			}
+			return JSON.parse(JSON.stringify(files[key]));
+		};
+		const runFolder = (f: string) => /^\.\.\/\.\.\/runs\/\d+\/\d+\/$/.test(f);
+		const read = await p.readBeside({ here, get: get(), runFolder });
+		assert.deepEqual([read.report.sha, read.head.sha, Object.keys(read.links).join(), read.registryMissing, read.pr], [sha, sha, 'web', false, true]);
+		// Any failure but a 404 throws, so that the page keeps what it shows (a lost network, R2 not answering).
+		for (const failing of ['latest.json', 'links/web.json', 'checks.json', 'report.json']) await assert.rejects(p.readBeside({ here, get: get([failing]), runFolder }), /unreachable/, failing);
+		// A list of checks cut off reads as missing: the page says so, never "All passed".
+		assert.equal((await p.readBeside({ here, get: get([], ['checks.json']), runFolder })).registryMissing, true);
+		// And page.js puts the read in place only once all of it is read.
+		assert.match(page('page.js'), /const read = await progress\.readBeside\([\s\S]{0,1200}Object\.assign\(state, read\);/);
+		assert.match(page('page.js'), /if \(answer\.status === 404\) return undefined;\n\s+if \(!answer\.ok\) throw Error/);
+	});
+
+	test('asks again only the pages of a run’s jobs that held one not ended, and its last, where new ones come', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		assert.deepEqual(plain(p.pagesToAsk([2, 4], 5)), [2, 4, 5]);
+		assert.deepEqual(plain(p.pagesToAsk([], 3)), [3], 'all ended: the last page only');
+		assert.deepEqual(plain(p.pagesToAsk([5], 5)), [5]);
+		// The page keeps the jobs of the pages not asked, and takes the jobs by id (GitHub lists them so).
+		const js = page('page.js');
+		assert.match(js, /const pages = progress\.jobPages\(f\);/);
+		assert.match(js, /\[\.\.\.kept\.values\(\)\]\.map\(\(j\) => got\.get\(j\.id\) \?\? j\)/);
+		assert.match(js, /page <= 10/, 'up to a thousand jobs a run');
+	});
+
+	test('over two rounds a run going asks again only its pages with a job not ended; a new attempt asks them all', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		const sha = 'b'.repeat(40);
+		const run = (attempt: number, status = 'in_progress') => ({ id: 7, path: '.github/workflows/web-app.yml', event: 'pull_request', head_sha: sha, status, conclusion: null, updated_at: `2026-12-30T1${attempt}:00:00Z`, run_attempt: attempt });
+		// The first look: all pages; then, as page.js keeps them, its jobs, which pages held one not ended, how many.
+		const first = p.planRound({ runs: [run(1)], sha, first: true });
+		assert.equal(p.jobPages(first.ask[0]), undefined, 'all of them');
+		const seen = first.flows.map((f: object) => ({ ...f, jobs: [{ id: 1, status: 'completed', page: 1 }, { id: 300, status: 'in_progress', page: 3 }], open: [3], pages: 5 }));
+		const second = p.planRound({ runs: [run(1)], sha, before: seen });
+		assert.deepEqual(plain(p.jobPages(second.ask[0])), [3, 5], 'its open page and its last: 4 requests, not 7');
+		assert.equal(second.flows[0].jobs.length, 2, 'the jobs of the pages not asked kept');
+		// "Run failed jobs again": attempt 2 has new jobs; what attempt 1 showed is not carried.
+		const again = p.planRound({ runs: [run(2)], sha, before: seen });
+		assert.deepEqual([p.jobPages(again.ask[0]), plain(again.flows[0].jobs)], [undefined, []]);
+	});
+
+	test('the first look tries again by itself when what is beside the page cannot be read', () => {
+		assert.match(page('page.js'), /const first = \(wait\) =>\n\t\tload\(\)\.then\(render, \(\) => \{[\s\S]{0,240}setTimeout\(\(\) => first\(60_000\), wait\);\n\t\t\}\);\n\tfirst\(5_000\);/);
+	});
+
+	test('never says all passed without the list of checks', () => {
+		const js = page('page.js');
+		assert.match(page('progress.js'), /registryMissing: !whole/);
+		assert.match(js, /if \(state\.registryMissing\) return \{ cls: 'running', title: 'Checks not loaded'/);
+		assert.match(js, /if \(!parts\.some\(counted\) && !countedDevices\(sections\)\?\.devices\.length\) return \{ cls: 'running', title: 'Nothing has run yet'/);
+	});
+
+	test('a job of a called workflow is its caller’s; one skipped does not take the place of one that ran', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		const prototypes = (state: string) => p.summarize([runOf(1, 'Prototypes / opera', 'completed', state), runOf(2, 'Prototypes / chrome', 'completed', 'success')], registry).sections[0].parts.find((x: { id: string }) => x.id === 'prototypes')?.state;
+		assert.equal(prototypes('failure'), 'failed');
+		assert.equal(prototypes('success'), 'passed');
+		// After a merge, the cleanup run of the same commit lists the other jobs skipped.
+		const merged = p.summarize([runOf(1, 'Check, test & build', 'completed', 'success'), runOf(9, 'Check, test & build', 'completed', 'skipped')], registry);
+		assert.deepEqual(plain(merged.sections[0].parts.map((x: { id: string; state: string }) => [x.id, x.state])), [['web-checks', 'passed']]);
 	});
 
 	test('after the limit is used up, asks again at its reset, not later, and says so; unreachable, five minutes on', () => {
@@ -287,7 +548,8 @@ describe('the report page', () => {
 
 	test('the page says why it has no newer answer, and asks again when the network is back and the wait is over', () => {
 		const js = page('page.js');
-		assert.match(js, /window\.addEventListener\('online', again\)/);
+		assert.match(js, /window\.addEventListener\('online', \(\) => again\(live\.why === 'unreachable'\)\)/, 'at once after GitHub could not be reached');
+		assert.match(js, /\(now \|\| Date\.now\(\) >= live\.due\)\) poll\(\)/, 'else once the wait is over');
 		assert.match(js, /progress\.WHY\[live\.why\]\} \$\{clock\(live\.due\)\}/, 'the reason and the time of the next ask');
 		assert.match(js, /\(answer\.status === 403 \|\| answer\.status === 429\) && limit\.remaining === 0 \? 'limited'/);
 		assert.doesNotMatch(js, /\* \(live\.failed \? 2 : 1\)/, 'no wait doubled on top of the reset');
@@ -296,9 +558,34 @@ describe('the report page', () => {
 	test('counts only the report’s devices while the run goes, when the report names them', () => {
 		const p = progressOf();
 		const runs = [runOf(1, 'Linux / ubuntu-24.04-chrome', 'completed', 'success'), runOf(2, 'Linux / not-in-the-report', 'in_progress')];
-		const summary = p.summarize(runs, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }]);
+		const summary = p.summarize(runs, registry, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }]);
 		assert.deepEqual([summary.devices.total, summary.devices.done], [1, 1]);
-		assert.equal(p.summarize(runs).devices.total, 2, 'without a report, every job of the matrix');
+		assert.equal(p.summarize(runs, registry).devices.total, 2, 'without a report, every job of the matrix');
+	});
+
+	test('one open tab never uses up a visitor’s 60 requests an hour, every answer counted, a 304 too', () => {
+		const p = progressOf();
+		const hour = 3600_000;
+		// A round of 7 (the head, the runs, five runs' jobs) or of 8 (Web App's jobs in two pages): GitHub
+		// lowers what is left by each answer, 304s included, over a full hour.
+		for (const perPoll of [7, 8]) {
+			let remaining = 60;
+			let used = 0;
+			const gaps: number[] = [];
+			for (let t = 0; t < hour; ) {
+				assert.ok(remaining >= perPoll, `a round of ${perPoll} at ${t / 60000} min with ${remaining} left`);
+				remaining -= perPoll;
+				used += perPoll;
+				const wait = p.nextPoll({ remaining, reset: hour, perPoll, now: t });
+				gaps.push(wait);
+				t += wait;
+			}
+			assert.ok(used <= p.HOURLY - p.SPARE, `a round of ${perPoll}: ${used} requests in the hour, ${p.SPARE} spared for the others`);
+			// Spread over the hour, not spent early and then silent: no gap longer than a quarter of an hour.
+			assert.ok(Math.max(...gaps) <= hour / 4 && Math.max(...gaps) - Math.min(...gaps) <= 60_000, `a round of ${perPoll}: gaps ${gaps.map((g) => Math.round(g / 60000)).join(', ')} min`);
+		}
+		// Another tab behind the same address has used most: the wait reaches the reset.
+		assert.equal(p.nextPoll({ remaining: 18, reset: hour, perPoll: 4, now: 0 }), hour + 5000);
 	});
 
 	test('asks GitHub at most every 150 s, less often as the hour’s requests run out, and never past them', () => {
@@ -384,7 +671,7 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.equal(film.CacheControl, 'public, max-age=31536000, immutable');
 		const page = puts.filter((p) => !once.includes(p.input.Key as string)).map((p) => [p.input.Key as string, p.input.ContentType as string]);
 		const runPage = page.filter(([k]) => k.startsWith(run));
-		assert.deepEqual(runPage.slice(0, 5).map(([k]) => k), PAGE_FILES.map((f) => run + f));
+		assert.deepEqual(runPage.slice(0, PAGE_FILES.length).map(([k]) => k), PAGE_FILES.map((f) => run + f));
 		assert.deepEqual(runPage.slice(0, 2), [[`${run}index.html`, 'text/html; charset=utf-8'], [`${run}page.css`, 'text/css; charset=utf-8']]);
 		assert.ok(runPage.slice(2, 5).every(([, type]) => type === 'text/javascript; charset=utf-8'));
 		assert.equal(runPage.at(-1)![0], `${run}report.json`, 'report.json last, once the devices’ files are there');
@@ -438,11 +725,47 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		}
 	});
 
+	test('a job of this attempt that never got a machine is not run, though an earlier attempt left its artifact', async () => {
+		const own = mkdtempSync(join(tmpdir(), 'publish-own-'));
+		try {
+			// As GitHub lists a job no machine took (run 52553481303): no runner, its creation as its start, no steps.
+			const jobs = JSON.parse(readFileSync(join(fixtures, 'jobs.json'), 'utf8')).map((j: { id: number }) =>
+				j.id === 101 ? { ...j, conclusion: 'cancelled', runner_name: '', runner_id: 0, started_at: '2026-12-20T09:00:00Z', completed_at: '2026-12-20T10:31:00Z' } : j
+			);
+			writeFileSync(join(own, 'jobs.json'), JSON.stringify(jobs));
+			const names = readdirSync(fixtures).filter((n) => n.startsWith('report-'));
+			const answers = github().fetcher;
+			const fetcher = (async (input: string | URL | Request) => {
+				const path = new URL(String(input)).pathname;
+				const id = /artifacts\/(\d+)\/zip$/.exec(path)?.[1];
+				if (id) return new Response(names[Number(id)]);
+				if (path.endsWith('/artifacts')) return Response.json({ artifacts: names.map((name, i) => ({ id: i, name, created_at: '2026-12-20T08:00:00Z' })) });
+				return answers(input);
+			}) as typeof fetch;
+			const result = await publish({
+				root: own, env: env(own), store: mockedS3().store, fetcher, targets, today: TODAY, durationsFile: join(own, 'none.json'),
+				download: { unpack: async (archive, into) => cpSync(join(fixtures, readFileSync(archive, 'utf8')), into, { recursive: true }) }
+			});
+			assert.ok(!existsSync(join(own, 'report-ubuntu-24.04-chrome')), 'its artifact not read');
+			assert.ok(existsSync(join(own, 'report-android-35-chrome-phone')), 'the others read');
+			assert.match(result.notes.join('\n'), /^1 device left only an earlier attempt's results: they show as not run\.$/m);
+			const chrome = result.report.devices.find((d: { id: string }) => d.id === 'ubuntu-24.04-chrome');
+			assert.ok(chrome && chrome.state !== 'passed', JSON.stringify(chrome));
+		} finally {
+			rmSync(own, { recursive: true, force: true });
+		}
+	});
+
 	test('says that a run is only the small set, and names what it did not run', async () => {
 		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: '2027-01-01' }, store: mockedS3().store, fetcher: github().fetcher, targets: fullMatrix, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(result.notes.join('\n'), /This run is the small set: \d+ of \d+ targets/);
-		const said = /^Not in this run: (.*)\.$/.exec(result.report.notes.find((n) => n.startsWith('Not in this run: ')) ?? '')?.[1].split(', ') ?? [];
+		assert.ok(!result.report.notes.some((n) => /small set|Not in this run/.test(n)), 'what the small set left out is rows of the table, not notes');
+		const said = (result.report.unchosen ?? []).map((d) => d.id);
 		assert.ok(said.includes('chrome-141') && !said.includes('chrome-91'), said.join(', '));
+		assert.equal(new Set(said).size, said.length, 'a target of several parts once');
+		const one = result.report.unchosen!.find((d) => d.id === 'chrome-141')!;
+		assert.ok(one.label && !/part \d/.test(one.label) && one.system, JSON.stringify(one));
+		const phones = result.report.unchosen!.filter((d) => d.system === 'iPhone');
+		assert.ok(phones.length > 1 && phones.every((d) => d.what), 'an iPhone told from another by its model and screen');
 	});
 
 	test('a run of the full set, though dispatched for a pull request, leaves the small set’s page and comment alone', async () => {
@@ -629,7 +952,7 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 			const s3 = mockedS3();
 			const result = await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, fetcher: mockedGitHub({}).fetcher, targets: chromeOnly, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
 			assert.deepEqual(result.errors, []);
-			assert.ok(!result.report.notes.some((n) => /Safari on macOS 26/.test(n)), 'no Safari in this run');
+			assert.ok(!result.report.notes.some((n) => /Safari on macOS 26/.test(n)), 'no note of it: a row');
 			assert.ok(![...s3.objects.keys()].some((k) => k.includes('/baselines/')), 'no pictures are kept for later');
 			const history = JSON.parse(s3.objects.get('web-compatibility/history/checks.json')!.body.toString());
 			assert.deepEqual(history.runs.map((r: { sha: string }) => r.sha), ['main5678']);
@@ -644,24 +967,29 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 		}
 	});
 
-	test('says what was tested outside the run, whether it finished or not', async () => {
+	test('shows what was checked by hand outside the run as a row of its platform, with why, whether the run finished or not', async () => {
 		for (const jobs of [[chrome], [chrome, { id: 104, name: 'iOS and macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
 			const root = passing(jobs);
 			try {
 				const result = await publish({ root, env: mainEnv(root, 'bad0001'), store: mockedS3().store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-				assert.ok(result.report.notes.some((n) => /^Safari on macOS 26 is not in this run.*no fault of the app was found\.$/.test(n)), result.report.notes.join('\n'));
+				assert.deepEqual(
+					(result.report.byHand ?? []).map((d) => [d.id, d.label, d.system]),
+					[['macos-26-safari', 'Safari · macOS 26', 'macOS']]
+				);
+				assert.match(result.report.byHand![0].why, /^GitHub's macOS 26 draws no text in Safari\. Checked on another Mac on 27 December 2026: no fault found\. Not checked: the width sweep\.$/);
+				assert.ok(!result.report.notes.some((n) => /Safari on macOS 26/.test(n)));
 			} finally {
 				rmSync(root, { recursive: true, force: true });
 			}
 		}
 	});
 
-	test('says last what was tested outside the run, after the problems of the run itself', async () => {
+	test('every note is one line, without a list of ids', async () => {
 		const root = passing();
 		try {
 			const result = await publish({ root, env: mainEnv(root, 'main5678'), fetcher: mockedGitHub({}).fetcher, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-			const said = result.report.notes.filter((line) => /^(R2 is not configured|Safari on macOS 26)/.test(line)).map((line) => line.slice(0, 6));
-			assert.deepEqual(said, ['R2 is ', 'Safari']);
+			assert.ok(result.report.notes.length > 0);
+			for (const n of result.report.notes) assert.ok(!n.includes('\n') && n.length <= 200 && !/(\b[a-z0-9.]+-[a-z0-9.-]+, ){2}/.test(n), n);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
