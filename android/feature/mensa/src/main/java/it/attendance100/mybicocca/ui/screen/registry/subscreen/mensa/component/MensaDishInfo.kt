@@ -43,7 +43,6 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaDescriptions
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.cleanAllergenName
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import android.content.Context
@@ -95,7 +94,7 @@ internal fun MensaAllergenWarnings(allergens: MensaAllergenMatches, modifier: Mo
 private fun WarningLine(@StringRes text: Int, allergens: List<MensaAllergen>, color: Color, contentColor: Color) {
     Surface(shape = RoundedCornerShape(8.dp), color = color, contentColor = contentColor) {
         Text(
-            text = stringResource(text, allergens.joinToString(", ", transform = ::allergenTileLabel)),
+            text = stringResource(text, allergens.map { allergenName(it) }.joinToString()),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -132,14 +131,14 @@ internal fun MensaDishFlags(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (contains.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.mensa_dish_flagged_contains, contains.joinToString(", ") { cleanAllergenName(it.name) }),
+                        text = stringResource(R.string.mensa_dish_flagged_contains, contains.map { allergenName(it) }.joinToString()),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 if (traces.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.mensa_dish_flagged_traces, traces.joinToString(", ") { cleanAllergenName(it.name) }),
+                        text = stringResource(R.string.mensa_dish_flagged_traces, traces.map { allergenName(it) }.joinToString()),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -230,10 +229,10 @@ internal fun MensaDishInfoSections(
                                 if (index > 0) append(", ")
                                 if (allergen.flagged(allergenPreferences)) {
                                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = flaggedColor)) {
-                                        append(cleanAllergenName(allergen.name))
+                                        append(allergenName(allergen))
                                     }
                                 } else {
-                                    append(cleanAllergenName(allergen.name))
+                                    append(allergenName(allergen))
                                 }
                             }
                         },
@@ -416,7 +415,7 @@ private fun AllergenChip(allergen: MensaAllergen, flagged: Boolean) {
                 )
             }
             Text(
-                text = cleanAllergenName(allergen.name),
+                text = allergenName(allergen),
                 style = MaterialTheme.typography.labelMedium,
                 color = if (flagged) scheme.onErrorContainer else scheme.onSurface,
             )

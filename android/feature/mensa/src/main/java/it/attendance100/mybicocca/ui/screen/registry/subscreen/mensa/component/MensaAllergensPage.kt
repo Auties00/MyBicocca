@@ -51,7 +51,6 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenKind
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.cleanAllergenName
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator

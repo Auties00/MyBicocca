@@ -7,8 +7,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -20,6 +22,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
+import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaCourse
 import it.attendance100.mybicocca.domain.model.mensa.MensaDayMealType
 import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
@@ -54,11 +57,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** Wherever a dish is chosen or ordered, every allergen of the student it holds is named: contained and in traces. */
+/**
+ * What the canteen's pages say about dishes. Wherever one is chosen or ordered, every allergen of
+ * the student it holds is named, contained and in traces, in the app's language.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "it-w411dp-h891dp-420dpi")
-class MensaAllergenPagesTest {
+class MensaDishPagesTest {
 
     @get:Rule
     val compose = createComposeRule()
@@ -78,6 +84,13 @@ class MensaAllergenPagesTest {
         caloricLabel = "Medio", caloricColorHex = "#FF9800", dietaryBadges = emptyList(),
     )
 
+    private val chosen = MutableStateFlow(MensaAllergenPreferences(allergenIds = setOf(37, 3, 43)))
+
+    /** What the canteen answers for a meal without a price. */
+    private var pricing = MensaCartPricing("€", 0.0, 0.0, 0.0, 0.0, 0.0, cfpSum = "", cfpUnit = "", cfpEquivalentPhrase = "")
+
+    private lateinit var viewModel: MensaViewModel
+
     @Before
     fun setUp() {
         // The looping pictures of the sheets would never let the test settle.
@@ -85,14 +98,14 @@ class MensaAllergenPagesTest {
         compose.mainClock.autoAdvance = false
     }
 
-    private fun open(go: MensaViewModel.() -> Unit) {
+    private fun open(dish: MensaDish = lasagne, go: MensaViewModel.() -> Unit) {
         val menu = MensaMenuSummary(
             id = 400, name = "Menù Bicocca", shortName = "U6", description = "", cateringTypeDescription = "Mensa",
             activeDays = listOf(today), mealTypes = listOf(MensaMealType(3, "Pranzo", "Pr", 1)),
         )
         val day = MensaDaySchedule(
             menuId = 400, date = today, name = "Menu", active = true,
-            mealTypes = listOf(MensaDayMealType(3, "Pranzo", 1, listOf(MensaCourse(1, "Primi", "PR", 1, listOf(lasagne))))),
+            mealTypes = listOf(MensaDayMealType(3, "Pranzo", 1, listOf(MensaCourse(1, "Primi", "PR", 1, listOf(dish))))),
         )
         val service = MensaTakeawayService(
             id = 435, name = "Take-Away Bicocca", menuId = 400, menuName = "Menù Bicocca", ageRangeId = 5, viewPrices = true,
@@ -113,7 +126,9 @@ class MensaAllergenPagesTest {
             coEvery { isLoggedIn() } returns true
             coEvery { getMenus() } returns listOf(menu)
             coEvery { getMenuSchedule(any()) } returns mapOf(today to day)
-            coEvery { getAllUniversityDishes() } returns listOf(lasagne)
+            coEvery { getAllUniversityDishes() } returns listOf(dish)
+            coEvery { getAllergens() } returns listOf(wheat, eggs, nuts, celery)
+            coEvery { calculateCartPricing(any(), any(), any()) } answers { pricing }
             coEvery { getTakeawayServices() } returns listOf(service)
             coEvery { getTakeawayReservations() } returns emptyList()
             // Its own details name none of the student's allergens.
@@ -125,14 +140,18 @@ class MensaAllergenPagesTest {
             )
         }
         val preferences: MensaAllergenPreferencesRepository = mockk(relaxed = true) {
-            every { observe() } returns MutableStateFlow(MensaAllergenPreferences(allergenIds = setOf(37, 3, 43)))
+            every { observe() } returns chosen
+            coEvery { setAllergenSelected(any(), any()) } answers {
+                val ids = chosen.value.allergenIds
+                chosen.value = chosen.value.copy(allergenIds = if (secondArg()) ids + firstArg<Int>() else ids - firstArg<Int>())
+            }
         }
         val eligibility: MensaEligibilityProvider = mockk { coEvery { getEligibility() } returns MensaEligibility(today, emptyList()) }
         val favourites: MensaFavouritesRepository = mockk(relaxed = true) {
             every { observeFavourites() } returns MutableStateFlow(emptyList())
             every { observeSettings() } returns MutableStateFlow(MensaFavouriteSettings())
         }
-        val viewModel = MensaViewModel(repository, preferences, eligibility, favourites, mockk(relaxed = true), mockk(relaxed = true))
+        viewModel = MensaViewModel(repository, preferences, eligibility, favourites, mockk(relaxed = true), mockk(relaxed = true))
         compose.setContent {
             CompositionLocalProvider(
                 LocalHapticManager provides mockk(relaxed = true),
@@ -144,6 +163,10 @@ class MensaAllergenPagesTest {
             }
         }
         settle()
+        go(go)
+    }
+
+    private fun go(go: MensaViewModel.() -> Unit) {
         compose.runOnUiThread { viewModel.go() }
         settle()
     }
@@ -207,9 +230,66 @@ class MensaAllergenPagesTest {
     @Test
     fun `on the dish's page, also when its own details name fewer`() {
         open { openDishPager(listOf(lasagne), 0) }
-        compose.onNodeWithText(
-            context.getString(R.string.mensa_dish_flagged_contains, "Cereali contenenti glutine: Grano, Uova e prodotti a base di Uova"),
-        ).assertIsDisplayed()
-        warning(R.string.mensa_dish_flagged_traces, "Frutta a guscio: Noci").assertIsDisplayed()
+        assertBothAreNamed()
     }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-420dpi")
+    fun `in English, what is chosen by its English name is found in the dish`() {
+        chosen.value = MensaAllergenPreferences()
+        open { openAllergensFromSearch() }
+        listOf("Wheat", "Walnuts").forEach {
+            compose.onNodeWithText(it).performScrollTo().performClick()
+            settle()
+        }
+        assertThat(chosen.value.allergenIds).containsExactly(37, 43)
+
+        go { openMenuForPlace(MensaPlace.CANTEEN_U6, 400) }
+        compose.onNodeWithText("Contains: Wheat", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("May contain traces of: Walnuts", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "en-w411dp-h891dp-420dpi")
+    fun `in English, an allergen is found by its id, and an unknown one keeps its own name`() {
+        chosen.value = MensaAllergenPreferences(allergenIds = setOf(37, 900))
+        val renamed = wheat.copy(name = "Frumento", shortName = "Frumento")
+        val unknown = MensaAllergen(900, "Contiene Aglio", "Aglio", null)
+        // Named like the chosen one, but another allergen.
+        val namesake = MensaAllergen(901, wheat.name, wheat.shortName, null)
+        open(lasagne.copy(majorAllergens = listOf(renamed, unknown), traceAllergens = listOf(namesake))) {
+            openMenuForPlace(MensaPlace.CANTEEN_U6, 400)
+        }
+        compose.onNodeWithText("Contains: Wheat, Aglio", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("May contain traces", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `one dish is one dish`() {
+        open { openFoodCatalog() }
+        compose.onNodeWithText("1 piatto").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an order without a price shows none, nor an empty footprint`() {
+        open {
+            addDishToCart(lasagne)
+            openTakeawayOrder()
+        }
+        text(R.string.mensa_takeaway_price_total).assertDoesNotExist()
+        compose.onNodeWithText("·", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `an order's price and footprint show without markup or loose signs`() {
+        pricing = pricing.copy(total = 4.5, cfpSum = "0.42", cfpUnit = "KgCO<sub>2</sub>e")
+        open {
+            addDishToCart(lasagne)
+            openTakeawayOrder()
+        }
+        compose.onNodeWithText("€ 4,50").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0.42 KgCO2e").performScrollTo().assertIsDisplayed()
+    }
+
+    private fun text(@StringRes id: Int) = compose.onNodeWithText(context.getString(id))
 }

@@ -68,6 +68,7 @@ import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
@@ -319,7 +320,11 @@ internal fun MensaTakeawayPage(
                         }
                     }
 
-                    (cartPricing as? Loadable.Loaded)?.value?.takeIf { currentService?.viewPrices != false }?.let { pricing ->
+                    val pricing = (cartPricing as? Loadable.Loaded)?.value?.takeIf { currentService?.viewPrices != false }
+                    // A meal paid at the till comes with a zero, or an empty footprint: neither says anything.
+                    val price = pricing?.takeIf { it.total > 0.0 }
+                    val footprint = pricing?.footprintLabel()
+                    if (price != null || footprint != null) {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -331,7 +336,7 @@ internal fun MensaTakeawayPage(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Row(
+                                if (price != null) Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -342,13 +347,13 @@ internal fun MensaTakeawayPage(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = "${pricing.currencySymbol} ${"%.2f".format(pricing.total)}",
+                                        text = "${price.currencySymbol} ${"%.2f".format(price.total)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = scheme.primary,
                                     )
                                 }
-                                pricing.cfpSum?.let { sum ->
+                                if (footprint != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -360,8 +365,7 @@ internal fun MensaTakeawayPage(
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Text(
-                                            text = listOfNotNull("$sum ${pricing.cfpUnit.orEmpty()}".trim(), pricing.cfpEquivalentPhrase)
-                                                .joinToString(" · "),
+                                            text = footprint,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant,
                                         )
@@ -462,6 +466,14 @@ private fun SectionLabel(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 24.dp),
     )
+}
+
+/** "0.42 KgCO2e · as much as ..."; null when the canteen names no footprint. */
+private fun MensaCartPricing.footprintLabel(): String? {
+    val sum = MensaHtml.plain(cfpSum.orEmpty()).takeIf { it.isNotBlank() } ?: return null
+    return listOf("$sum ${MensaHtml.plain(cfpUnit.orEmpty())}".trim(), MensaHtml.plain(cfpEquivalentPhrase.orEmpty()))
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
 }
 
 @Composable
