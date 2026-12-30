@@ -132,6 +132,40 @@
 			#unsupported p {
 				margin: 0;
 			}
+			/* Nothing of the app is there yet: said only to a start that takes longer than a second. It turns
+			   while the page reads what it saved, however long the disk takes, and the root layout takes it
+			   away with the first screen. One grey for both themes. */
+			#starting {
+				position: fixed;
+				top: 50%;
+				left: 50%;
+				box-sizing: border-box;
+				width: 36px;
+				height: 36px;
+				margin: -18px;
+				border: 4px solid rgba(143, 135, 135, 0.3);
+				border-top-color: #8f8787;
+				border-radius: 50%;
+				animation:
+					starting-shown 0.3s 1s both,
+					starting-turn 0.8s linear infinite;
+			}
+			@keyframes starting-shown {
+				from {
+					visibility: hidden;
+					opacity: 0;
+				}
+			}
+			@keyframes starting-turn {
+				to {
+					transform: rotate(1turn);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				#starting {
+					animation: starting-shown 0.3s 1s both;
+				}
+			}
 			/* A browser too old (the script above): the notice alone. */
 			html.unsupported body > :not(#unsupported) {
 				display: none !important;
@@ -970,6 +1004,9 @@
 						sans-serif;
 					overflow-wrap: anywhere;
 				}
+				#starting {
+					display: none;
+				}
 				@media (prefers-color-scheme: dark) {
 					main {
 						--text: #f2eeee;
@@ -1123,6 +1160,8 @@
 				<a href=""><span lang="it">Ricarica</span> · <span lang="en">Reload</span></a>
 			</div>
 		</div>
+		<!-- Without a word in it: the guard above takes a page with no text for one not started. -->
+		<div id="starting" role="progressbar" aria-label="Caricamento · Loading"></div>
 		<div style="display: contents">%sveltekit.body%</div>
 	</body>
 </html>

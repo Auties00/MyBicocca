@@ -295,9 +295,17 @@ describe('OnboardingController', () => {
 			completed.mockRejectedValueOnce(new Error('The quota has been exceeded.'));
 			expect(await flow.commit()).toEqual({ ok: false });
 			expect(flow.commitError).toBe(m.onboarding_error_commit_title());
-			completed.mockRejectedValueOnce(new StorageNotAnswering());
-			expect(await flow.commit()).toEqual({ ok: false });
-			expect(flow.commitError).toBe(m.common_error_storage_not_answering());
+			for (const [mode, button] of [
+				['first_launch', m.onboarding_complete_cta()],
+				['add_account', m.onboarding_optional_finish_cta()]
+			] as const) {
+				const unsaved = new OnboardingController(mode);
+				unsaved.verifiedEsse3 = signedIn([bachelor]);
+				unsaved.verifiedElearning = flow.verifiedElearning;
+				completed.mockRejectedValueOnce(new StorageNotAnswering());
+				expect(await unsaved.commit()).toEqual({ ok: false });
+				expect(unsaved.commitError).toBe(m.onboarding_error_not_saved({ button }));
+			}
 		} finally {
 			completed.mockRestore();
 		}

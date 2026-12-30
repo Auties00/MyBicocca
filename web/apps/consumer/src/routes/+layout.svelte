@@ -36,6 +36,8 @@
 	let { children }: Props = $props();
 
 	document.documentElement.lang = getLocale();
+	/* The ring of a slow start (app.html): the first screen, or the error page, takes its place. */
+	document.getElementById('starting')?.remove();
 
 	/*
 	 * Read once the frame is painted and its styles are current: read as the app mounts, the

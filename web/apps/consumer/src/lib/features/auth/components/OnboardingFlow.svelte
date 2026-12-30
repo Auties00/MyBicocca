@@ -418,6 +418,12 @@
 			await goto(resolve('calendar'), { replace: true });
 		}
 	}
+
+	/* With large text on a small phone the message is below the window, behind the button just pressed. */
+	$effect(() => {
+		if (flow.commitError)
+			document.querySelector('#main [role="alert"]')?.scrollIntoView({ block: 'center' });
+	});
 </script>
 
 <svelte:window bind:online onpopstate={stepNav.traversed} />
