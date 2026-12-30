@@ -98,6 +98,8 @@ test('a Play release: its base APK first, then its splits, named after the app a
 	});
 	assert.equal(shaped.file, 'chrome-1.2-base.apk');
 	assert.equal(shaped.minApi, 31);
+	// The app's own lowest level holds where the APK would go lower.
+	assert.equal(playPin({ app: 'webview', versionCode: 1, versionName: '1', minSdk: 21, files: shaped.files ?? [] }).minApi, PLAY_APPS.webview.minApi);
 	assert.equal(playFile('chrome', '1', 'config.en'), 'chrome-1-config.en.apk');
 	assert.equal(playFile('chrome', '1', 'a/b'), 'chrome-1-a_b.apk');
 	assert.throws(() => playPin({ app: 'chrome', versionCode: 1, versionName: '1', minSdk: 1, files: [] }), /base APK/);

@@ -52,6 +52,8 @@ test('Chrome: a session that attaches chromedriver to the running browser on its
 	assert.equal(caps['appium:automationName'], 'UiAutomator2');
 	assert.equal(caps['appium:udid'], 'emulator-5554');
 	assert.equal(caps['appium:noReset'], true);
+	// No shorter than our own adb commands have (adb.ts `connect`).
+	assert.ok(Number(caps['appium:adbExecTimeout']) >= 90_000);
 	assert.equal(caps['appium:disableWindowAnimation'], false);
 	assert.equal(caps.browserName, undefined, 'a browserName session would start Chrome itself');
 	assert.equal(caps['appium:androidDeviceSocket'], 'chrome_devtools_remote');
@@ -266,6 +268,7 @@ test("android-emulator-runner's inputs per target", () => {
 	assert.equal(inputs.target, 'google_apis');
 	assert.equal(inputs.profile, 'pixel_fold');
 	assert.equal(inputs['disable-animations'], 'false');
+	assert.equal(inputs['ram-size'], '4096M');
 	assert.match(inputs['emulator-options'], /-no-snapshot\b/);
 	assert.equal(runnerInputs(target({})).target, 'google_apis_playstore');
 	assert.equal(systemImage(target({ api: '36' })), 'system-images;android-36;google_apis_playstore;x86_64');
