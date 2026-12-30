@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { describe, documents, frames, popped, POPOVERS, reveal, topLayer, visibleOffset, within, type Control } from './dom.ts';
+import { describe, documents, frames, popped, POPOVERS, reveal, topLayer, viewport, visibleOffset, within, type Control } from './dom.ts';
 import { THEME_KEY } from './options.ts';
 
 /**
@@ -158,8 +158,9 @@ export function lowest(): string | null {
 }
 
 /**
- * Whether the element shows whole: no edge clipped by a box that scrolls, nor covered. Looked at in the
- * middle of each edge, since a rounded button's corners are not its own.
+ * Whether the element shows whole: no edge clipped by a box that scrolls, nor covered, nor, on a page the
+ * browser zoomed, outside the part of it that shows. Looked at in the middle of each edge, since a rounded
+ * button's corners are not its own.
  */
 function whole(e: Element) {
 	const r = e.getBoundingClientRect();
@@ -171,10 +172,29 @@ function whole(e: Element) {
 		[r.left + 2, y],
 		[r.right - 2, y]
 	];
+	const part = zoomedPart();
 	return edges.every(([x, y]) => {
+		if (part && (x < part.left || x > part.left + part.width || y < part.top || y > part.top + part.height)) return false;
 		const hit = document.elementFromPoint(x, y);
 		return !!hit && e.contains(hit);
 	});
+}
+
+/**
+ * What shows of a page zoomed away from the scale its viewport asked for, in the coordinates of client
+ * rects; null at that scale, where the window shows all of it (within 0.02, as audit.ts looks). Firefox
+ * zooms to a field it gives the keys to and stays so after the keys go while the field keeps its focus:
+ * the check-in dialog's code field on a phone with large text, 221 of its 320 pixels shown at 72,131,
+ * its close button cut by the top of the screen and Cancel in plain view (android-29-phone-firefox-3,
+ * CI run 52734021486).
+ */
+function zoomedPart(): { left: number; top: number; width: number; height: number } | null {
+	if (!window.visualViewport) return null;
+	const content = document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '';
+	const asked = Number(/initial-scale=([\d.]+)/.exec(content)?.[1] ?? 1);
+	const { visual } = viewport();
+	if (Math.abs(visual.scale - asked) <= 0.02) return null;
+	return { left: visual.offsetLeft, top: visual.offsetTop, width: visual.width, height: visual.height };
 }
 
 /**
@@ -182,7 +202,7 @@ function whole(e: Element) {
  * selector to seek it by; null when there is none. Of several, the one in sight, as a person picks:
  * in a low window a dialog's title and close button scroll with its form, and the dialog opens
  * scrolled to its first field, the close button half out of sight above it and Cancel in plain view
- * (Firefox on a phone on its side, CI's landscape configurations).
+ * (Firefox on a phone on its side, CI's landscape configurations), or Firefox zoomed to that field.
  */
 export function closer(): string | null {
 	document.querySelector('[data-ci-closer]')?.removeAttribute('data-ci-closer');

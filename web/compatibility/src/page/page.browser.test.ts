@@ -3382,6 +3382,52 @@ for (const browserName of browsers)
 			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'the first half away: the other');
 		});
 
+		test('closer: on a page the browser zoomed, the one in the part that shows', async () => {
+			await open('checks');
+			// The part that shows begins at the close button's middle, as a stand-in: the window's own shows all of it.
+			const zoom = (scale: number, asked: number) =>
+				browser.execute(
+					(scale, asked) => {
+						let meta = document.querySelector('meta[name="viewport"]');
+						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
+						meta.setAttribute('content', `width=device-width, initial-scale=${asked}`);
+						const cut = document.querySelector('#cut')!.getBoundingClientRect();
+						const top = (cut.top + cut.bottom) / 2;
+						Object.defineProperty(window, 'visualViewport', {
+							configurable: true,
+							value: {
+								width: innerWidth,
+								height: innerHeight - top,
+								scale,
+								offsetLeft: 0,
+								offsetTop: top,
+								pageLeft: scrollX,
+								pageTop: scrollY + top
+							}
+						});
+					},
+					scale,
+					asked
+				);
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.innerHTML =
+					'<button id="cut" aria-label="Chiudi" style="display:block;height:40px;width:40px">x</button>' +
+					'<p style="height:80px">Codice di validazione</p><button id="plain" style="height:40px;width:120px">Annulla</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			await zoom(1, 1);
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'at the scale asked, the window shows all: the first');
+			await zoom(0.65, 0.45);
+			await call('closer');
+			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'zoomed, the first cut by the top of what shows: the other');
+			await zoom(0.46, 0.45);
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'within 0.02 of the scale asked: the first again');
+		});
+
 		test('the window: reachable, center, a keyboard over the page, go', async () => {
 			await open('controls');
 			assert.equal(await call('reachable', '#save'), true);
