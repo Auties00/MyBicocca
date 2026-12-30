@@ -16,6 +16,8 @@
 	interface Props {
 		open: boolean;
 		title: string;
+		/** The title's own language, where it isn't the app's: a course's or an exam's name. */
+		titleLang?: string;
 		subtitle?: string;
 		/** Pinned strip between the header and scrolling body (e.g. a career switcher). */
 		subheader?: Snippet;
@@ -48,6 +50,7 @@
 	let {
 		open = $bindable(),
 		title,
+		titleLang,
 		subtitle,
 		subheader,
 		children,
@@ -292,7 +295,7 @@
 		{/if}
 		<div class="heading">
 			<!-- Never a stop of the Tab key: a new page of the window puts the focus here. -->
-			<h2 id="{id}-title" class="title" tabindex="-1">{title}</h2>
+			<h2 id="{id}-title" class="title" tabindex="-1" lang={titleLang}>{title}</h2>
 			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
