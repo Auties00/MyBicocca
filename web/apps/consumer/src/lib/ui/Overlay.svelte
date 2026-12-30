@@ -113,7 +113,11 @@
 		if (!open) return;
 		void tick().then(() => {
 			sheet?.querySelector<HTMLElement>(':scope > .body')?.scrollTo(0, 0);
-			/* As a window that opens: its title is read, and Tab begins at its first control. */
+			/*
+			 * As a window that opens: its title is read, and Tab begins at its first control. Safari, which
+			 * doesn't focus a pressed button, has the focus on the window already and Tab going on from the press.
+			 */
+			if (document.activeElement === sheet) sheet?.blur();
 			sheet?.focus({ preventScroll: true });
 		});
 	});

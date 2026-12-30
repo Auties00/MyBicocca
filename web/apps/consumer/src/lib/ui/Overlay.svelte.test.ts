@@ -130,3 +130,40 @@ it('keeps what it holds when it opens again on its way out', async () => {
 it('otherwise holds it all the time', () => {
 	expect(sheet(false).lines()).toBe(2);
 });
+
+it('takes the focus anew as its page changes, though the press left it there', async () => {
+	let turned = $state('list');
+	const line = createRawSnippet(() => ({ render: () => '<p>Lezioni</p>' }));
+	shown = mount(Overlay, {
+		target: page.body,
+		props: {
+			open: true,
+			title: 'Calendari',
+			children: line,
+			get page() {
+				return turned;
+			}
+		}
+	});
+	flushSync();
+	const dialog = page.querySelector('dialog')!;
+	const moves: string[] = [];
+	let focused: Element | null = dialog;
+	Object.defineProperty(page, 'activeElement', { configurable: true, get: () => focused });
+	Object.assign(dialog, {
+		blur: () => {
+			moves.push('blur');
+			focused = page.body;
+		},
+		focus: () => {
+			moves.push('focus');
+			focused = dialog;
+		}
+	});
+	Object.assign(page.querySelector('dialog > .body')!, { scrollTo: () => {} });
+	turned = 'import';
+	flushSync();
+	await tick();
+	await tick();
+	expect(moves).toEqual(['blur', 'focus']);
+});
