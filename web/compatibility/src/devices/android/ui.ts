@@ -606,18 +606,33 @@ export function ownDialog(nodes: UiNode[], pkg: string): string[] | null {
 	return shownNames(own, 6);
 }
 
+const TAB_COUNT = /\b(?:tabs open|schede (?:non anonime )?aperte):?\s*(\d+)|\b(\d+) open tabs\b|\baperte (\d+) schede\b/i;
+
 /**
  * How many tabs the browser says are open, from its toolbar's tab counter (Firefox's content
- * description: "Non-private Tabs Open: 13. Tap to switch tabs."). Null when no counter shows.
+ * description: "Schede non anonime aperte: 13. Tocca per cambiare scheda.", in English "Non-private Tabs
+ * Open: 13. Tap to switch tabs."; on Firefox 115 to 128 "Aperte 13 schede.", "13 open tabs."). The words are
+ * the pinned APKs' own, and 144 and 152 show the first on API 34 (probe run 52792493249). Null when no
+ * counter shows.
  */
 export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
 	for (const n of nodes) {
 		if (n.inPage || (n.pkg && n.pkg !== pkg)) continue;
-		const count = /\btabs open:?\s*(\d+)/i.exec(n.desc)?.[1];
+		const count = TAB_COUNT.exec(n.desc)?.slice(1).find(Boolean);
 		if (count) return Number(count);
 	}
 	return null;
 }
+
+/**
+ * The system's home and bars: waited on when they stop answering, never closed (`notResponding`). In Italian
+ * the Pixel's launcher is "Avvio app Pixel" (fixtures/android-34-launcher-not-responding.xml), and System UI
+ * "UI sistema" on API 28 to 35, "UI di sistema" from 36 (their APKs' labels, probe run 52796137457).
+ */
+const SYSTEM_SHELL = /launcher|avvio app|system ui|ui (di )?sistema|interfaccia di sistema/i;
+
+/** The system's words for an app that does not answer, in English and in Italian (never for one that crashed). */
+const NOT_RESPONDING = /(isn.t|is not) responding|non risponde/i;
 
 /**
  * The button that closes the system's dialog about an app that stopped answering (an ANR) or
@@ -630,33 +645,39 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
  * API 34 locally, fixtures/android-34-keeps-stopping.xml); none for the browser's own crash, which
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
-/** The system's home and bars: waited on when they stop answering, never closed (`notResponding`). */
-const SYSTEM_SHELL = /launcher|avvio app|system ui|ui sistema|interfaccia di sistema/i;
-
-export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
+export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string; crashed: boolean } | null {
 	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|continua a interrompersi|si .? interrott/i.test(n.text));
 	if (!title) return null;
 	const own = names.some((name) => name && title.text.toLowerCase().includes(name.toLowerCase()));
-	if (own && !/(isn.t|is not) responding|non risponde/i.test(title.text)) return null;
+	const crashed = !NOT_RESPONDING.test(title.text);
+	if (own && crashed) return null;
 	const wait = /:id\/aerr_wait$|^(wait|attendi)$/i;
 	const close = /:id\/aerr_close$|^(close app|chiudi app)$/i;
-	const want = own || (SYSTEM_SHELL.test(title.text) && /(isn.t|is not) responding|non risponde/i.test(title.text)) ? wait : close;
+	const want = own || (SYSTEM_SHELL.test(title.text) && !crashed) ? wait : close;
 	const node = nodes.find((n) => n.pkg === 'android' && area(n.bounds) > 0 && (want.test(n.id) || want.test(n.text.trim())));
-	return node ? { node, title: title.text.trim() } : null;
+	return node ? { node, title: title.text.trim(), crashed } : null;
 }
 
+/** What the device did about something over the page; `said` is what the report says of it. */
+export type Answer =
+	| { kind: 'question' | 'own-dialog'; said: string }
+	/** The system's dialog about an app that does not answer; `title` as it stands there. */
+	| { kind: 'not-responding'; title: string; said: string };
+
 /**
- * The "isn't responding" dialog that keeps coming back among a start's answers: its text, once it has
- * been answered `limit` times, else null. A system that keeps not answering is the start's failure,
- * named, not one to wait out.
+ * The "isn't responding" dialog that keeps coming back among a start's answers, look by look: its text, once
+ * `limit` looks have answered it, else null. A system that keeps not answering is the start's failure, named,
+ * not one to wait out. One look counts it once: it answers up to five times, and a slow system still draws a
+ * dialog already answered.
  */
-export function repeatedDialog(answered: string[], limit = 3): string | null {
+export function repeatedDialog(looks: readonly (readonly Answer[])[], limit = 3): string | null {
 	const counts = new Map<string, number>();
-	for (const answer of answered) {
-		const dialog = /"([^"]*(?:(?:isn.t|is not) responding|non risponde))"/i.exec(answer)?.[1];
-		if (!dialog) continue;
-		counts.set(dialog, (counts.get(dialog) ?? 0) + 1);
-		if (counts.get(dialog)! >= limit) return dialog;
+	for (const answers of looks) {
+		for (const title of new Set(answers.flatMap((answer) => (answer.kind === 'not-responding' ? [answer.title] : [])))) {
+			const times = (counts.get(title) ?? 0) + 1;
+			if (times >= limit) return title;
+			counts.set(title, times);
+		}
 	}
 	return null;
 }

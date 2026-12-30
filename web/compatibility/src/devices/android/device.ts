@@ -79,7 +79,7 @@ import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
-import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
 import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
@@ -328,7 +328,7 @@ export class AndroidDevice implements Device {
 			fold: () => this.#foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
-		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer())], windows: () => this.#windows() };
+		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer()).map((a) => a.said)], windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
 		this.resetNotes = () => [...this.#resetNotes];
@@ -800,6 +800,8 @@ export class AndroidDevice implements Device {
 	async #firstDocument(probe: NonNullable<Site['probe']>, generation: number, url: string): Promise<void> {
 		const end = Date.now() + 90_000;
 		const done: string[] = [];
+		// What each look answered.
+		const answers: Answer[][] = [];
 		// What was in front at each round the browser ran unanswered, and how often it was brought forward.
 		const looks: (string | null)[] = [];
 		let forward = 0;
@@ -817,12 +819,14 @@ export class AndroidDevice implements Device {
 				return;
 			}
 			if (Date.now() >= end) break;
-			const answered = await this.#answer().catch((error: unknown) => {
+			const answer = await this.#answer().catch((error: unknown) => {
 				if (isDead(error)) throw error;
-				return [] as string[];
+				return [] as Answer[];
 			});
+			answers.push(answer);
+			const answered = answer.map((a) => a.said);
 			const running = await this.#running();
-			const stuck = repeatedDialog([...done, ...answered]);
+			const stuck = repeatedDialog(answers);
 			if (stuck)
 				throw new DeviceDied(`${this.info.browser} did not start: the system kept answering "${stuck}" (waited on three times)${await this.#startEvidence()}`);
 			if (!answered.length && running) {
@@ -985,10 +989,13 @@ export class AndroidDevice implements Device {
 			const step = stuck ? null : welcomeStep(nodes, pkg);
 			const answered = step
 				? [`${this.info.browser}'s welcome: "${step.label}"`]
-				: await this.#answer().catch((error: unknown) => {
-						if (isDead(error)) throw error;
-						return [] as string[];
-					});
+				: await this.#answer().then(
+						(answers) => answers.map((a) => a.said),
+						(error: unknown) => {
+							if (isDead(error)) throw error;
+							return [] as string[];
+						}
+					);
 			if (step) {
 				const at = middle(step.node.bounds);
 				await this.#e.tap(at.x, at.y);
@@ -1690,7 +1697,7 @@ export class AndroidDevice implements Device {
 			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
 			// silent.
 			if (!retried) {
-				const answered = await this.#answer();
+				const answered = (await this.#answer()).map((a) => a.said);
 				if (answered.length) {
 					console.log(`::warning title=Browser question::${this.info.browser} asked over the page before a press: ${answered.join('; ')}`);
 					return this.#prove(what, true, lifted, resized);
@@ -2110,7 +2117,7 @@ export class AndroidDevice implements Device {
 			s.desktopSite = settings.desktopSite;
 			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
 			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
-			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#actionNotes.push(answer);
+			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#actionNotes.push(answer.said);
 		}
 	};
 
@@ -2226,10 +2233,13 @@ export class AndroidDevice implements Device {
 		const stood = await drawsOrStartsAgain(when, {
 			draws: () => this.#windowDraws(),
 			answer: () =>
-				this.#answer().catch((error: unknown) => {
-					if (isDead(error)) throw error;
-					return [];
-				}),
+				this.#answer().then(
+					(answers) => answers.map((a) => a.said),
+					(error: unknown) => {
+						if (isDead(error)) throw error;
+						return [];
+					}
+				),
 			startAgain: () => this.reopen(this.#blank()),
 			keep: () => this.#keepScreen('stood-still').catch(() => '')
 		});
@@ -2669,8 +2679,8 @@ export class AndroidDevice implements Device {
 	 * The fallback for popups that prevention missed: declines any question over the page from the
 	 * browser or the system, outside the page's own view, and names it once.
 	 */
-	async #answer(): Promise<string[]> {
-		const answered: string[] = [];
+	async #answer(): Promise<Answer[]> {
+		const answered: Answer[] = [];
 		const pkgs = [this.#pkg(), 'android', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'];
 		for (let round = 0; round < 5; round++) {
 			const nodes = await this.#tree();
@@ -2679,7 +2689,7 @@ export class AndroidDevice implements Device {
 			if (translate) {
 				const at = middle(translate.bounds);
 				await this.#e.swipe(at.x, at.y, at.x, Math.max(0, at.y - 400), 250);
-				answered.push(`${this.info.browser}: offer to translate swiped away`);
+				answered.push({ kind: 'question', said: `${this.info.browser}: offer to translate swiped away` });
 				await this.#sleep(700);
 				continue;
 			}
@@ -2688,21 +2698,22 @@ export class AndroidDevice implements Device {
 			if (stuck) {
 				const at = middle(stuck.node.bounds);
 				await this.#e.tap(at.x, at.y);
-				answered.push(`android: "${(stuck.node.text || stuck.node.desc).trim()}" to "${stuck.title}"`);
+				const said = `android: "${(stuck.node.text || stuck.node.desc).trim()}" to "${stuck.title}"`;
+				answered.push(stuck.crashed ? { kind: 'question', said } : { kind: 'not-responding', title: stuck.title, said });
 				await this.#sleep(1500);
 				continue;
 			}
 			// An offer the browser made by itself, with no button that declines (Opera's night mode).
 			const offer = await this.#closeOffer(nodes);
 			if (offer) {
-				answered.push(offer);
+				answered.push({ kind: 'question', said: offer });
 				continue;
 			}
 			// A dialog of the browser's own hiding the page (a link's long-press menu): once per round of answers.
-			if (!answered.some((a) => a.includes('its own dialog'))) {
+			if (!answered.some((a) => a.kind === 'own-dialog')) {
 				const closed = await this.#closeOwnDialog(nodes);
 				if (closed) {
-					answered.push(closed);
+					answered.push({ kind: 'own-dialog', said: closed });
 					continue;
 				}
 			}
@@ -2710,7 +2721,7 @@ export class AndroidDevice implements Device {
 			if (!found) break;
 			const at = middle(found.node.bounds);
 			await this.#e.tap(at.x, at.y);
-			answered.push(`${found.node.pkg || this.info.browser}: "${found.label}"${found.context ? ` to "${found.context}"` : ''}`);
+			answered.push({ kind: 'question', said: `${found.node.pkg || this.info.browser}: "${found.label}"${found.context ? ` to "${found.context}"` : ''}` });
 			await this.#sleep(900);
 		}
 		return answered;

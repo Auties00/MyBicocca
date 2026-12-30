@@ -43,6 +43,7 @@ import {
 	bringForward,
 	repeatedDialog,
 	edgesShown,
+	type Answer,
 	type UiNode
 } from './ui.ts';
 
@@ -486,6 +487,12 @@ test("the tabs Firefox says are open, from its toolbar's tab counter", () => {
 		parseHierarchy(`<hierarchy><node class="android.view.View" resource-id="TabCounterTestTags.tabCounter" content-desc="${desc}" package="${pkg}" bounds="[2674,156][2755,250]"/></hierarchy>`);
 	assert.equal(tabsOpen(counter('Non-private Tabs Open: 13. Tap to switch tabs.'), 'org.mozilla.firefox'), 13);
 	assert.equal(tabsOpen(counter('Non-private Tabs Open: 1. Tap to switch tabs.'), 'org.mozilla.firefox'), 1);
+	// In Italian, the emulators' language: Firefox 152 with two tabs, as dumped on API 34.
+	assert.equal(tabsOpen(parseHierarchy(captured('firefox-152-two-tabs.xml')), 'org.mozilla.firefox'), 2);
+	assert.equal(tabsOpen(counter('Schede aperte: 13. Tocca per cambiare scheda.'), 'org.mozilla.firefox'), 13);
+	// As Firefox 115 to 128 word it.
+	assert.equal(tabsOpen(counter('Aperte 7 schede. Tocca per cambiare scheda.'), 'org.mozilla.firefox'), 7);
+	assert.equal(tabsOpen(counter('7 open tabs. Tap to switch tabs.'), 'org.mozilla.firefox'), 7);
 	assert.equal(tabsOpen(counter('Tabs Open: 3', 'com.android.chrome'), 'org.mozilla.firefox'), null);
 	assert.equal(tabsOpen(parseHierarchy(LEGACY_MENU), 'org.mozilla.firefox'), null);
 });
@@ -546,10 +553,18 @@ test('the system\'s "isn\'t responding" dialog: another app closed; the browser,
 	// In Italian, with API 28's framework and System UI words: System UI is "UI sistema".
 	const italian = (app: string) =>
 		ANR(app).replace(`${app} isn't responding`, `L'app ${app} non risponde`).replace('"Close app"', '"Chiudi app"').replace('"Wait"', '"Attendi"');
-	assert.equal(notResponding(parseHierarchy(italian('UI sistema')), ['firefox'])?.node.text, 'Attendi');
+	// As API 28 to 35 name System UI, and as 36 and 37 do.
+	for (const bars of ['UI sistema', 'UI di sistema']) assert.equal(notResponding(parseHierarchy(italian(bars)), ['firefox'])?.node.text, 'Attendi', bars);
 	// The Pixel Launcher's name on Android 15 (CI run 53030168855).
 	assert.equal(notResponding(parseHierarchy(italian('Avvio app Pixel')), ['firefox'])?.node.text, 'Attendi');
 	assert.equal(notResponding(parseHierarchy(italian('Gmail')), ['firefox'])?.node.text, 'Chiudi app');
+});
+
+test("the system's own dialogs in Italian, as dumped on API 34: its launcher waited on, a stopped app closed", () => {
+	const launcher = notResponding(parseHierarchy(captured('android-34-launcher-not-responding.xml')), ['firefox']);
+	assert.deepEqual([launcher?.title, launcher?.node.text, launcher?.crashed], ["L'app Avvio app Pixel non risponde", 'Attendi', false]);
+	const settings = notResponding(parseHierarchy(captured('android-34-settings-stopped.xml')), ['firefox']);
+	assert.deepEqual([settings?.title, settings?.node.text, settings?.crashed], ["L'app Impostazioni si è interrotta", 'Chiudi app', true]);
 });
 
 // Firefox 136's menu on a turned 1080×2340 phone, bar at the bottom, text 1.15 (android-34-phone-firefox-2),
@@ -782,15 +797,16 @@ test('a browser behind another app is brought forward after two looks agree, at 
 });
 
 test('a system dialog that keeps coming back ends the start, named', () => {
-	const wait = 'android: "Wait" to "Pixel Launcher isn\'t responding"';
-	// Answered twice, as #answer writes it: still waited on.
-	assert.equal(repeatedDialog([wait, 'firefox\'s welcome: "Next"', wait]), null);
-	// The third time: the start's failure, with the dialog's words.
-	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
-	const attendi = 'android: "Attendi" to "L\'app Avvio app Pixel non risponde"';
-	assert.equal(repeatedDialog([attendi, attendi, attendi]), "L'app Avvio app Pixel non risponde");
-	// Different dialogs are counted apart.
-	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
+	const stuck = (title: string): Answer => ({ kind: 'not-responding', title, said: `android: "Attendi" to "${title}"` });
+	const [launcher, bars] = [stuck("L'app Avvio app Pixel non risponde"), stuck("L'app UI sistema non risponde")];
+	const next: Answer = { kind: 'question', said: 'firefox\'s welcome: "Avanti"' };
+	// Answered in two looks: still waited on, however often in each.
+	assert.equal(repeatedDialog([[launcher, launcher, launcher], [next], [launcher, launcher]]), null);
+	// In a third: the start's failure, with the dialog's words.
+	assert.equal(repeatedDialog([[launcher], [next, launcher], [], [launcher]]), "L'app Avvio app Pixel non risponde");
+	// Different dialogs are counted apart, and a question answered three times is no such dialog.
+	assert.equal(repeatedDialog([[launcher], [bars], [launcher]]), null);
+	assert.equal(repeatedDialog([[next], [next], [next]]), null);
 });
 
 test("a text's edges count only strictly inside the page's view, where a clipped box ends", () => {
