@@ -202,14 +202,15 @@ test('a line drawn over a photo or a gradient counts as drawn: only a box of one
 	assert.equal(judge(flat, boxes, { left: 0, top: 0, scale: 1, shownTop: 0, shownBottom: 200 }, v).ok, false);
 });
 
-test('the thresholds to the pixel: 2% of a line, and a channel more than 40 away', () => {
+test('the thresholds to the pixel: 2% of a line, a channel more than 40 away, a quarter of its rows', () => {
 	const v = view(400, 100);
 	const box: TextBox = { text: 'line', left: 10, top: 10, width: 300, height: 24 }; // 7200 pixels: 2% is 144
-	const inked = (count: number, step: number) => {
+	// Ink down the line's rows first, as letters stand: `rows` of them, column by column.
+	const inked = (count: number, step: number, rows = 24) => {
 		const p = new PNG({ width: 400, height: 100 });
 		for (let i = 0; i < 400 * 100; i++) p.data.set([...LIGHT, 255], i * 4);
 		for (let k = 0; k < count; k++) {
-			const [x, y] = [10 + (k % 300), 10 + Math.floor(k / 300)];
+			const [x, y] = [10 + Math.floor(k / rows), 10 + (k % rows)];
 			p.data.set([LIGHT[0] - step, LIGHT[1], LIGHT[2], 255], (y * 400 + x) * 4);
 		}
 		return judge(decode(PNG.sync.write(p)), [box], { left: 0, top: 0, scale: 1, shownTop: 0, shownBottom: 100 }, v);
@@ -218,6 +219,9 @@ test('the thresholds to the pixel: 2% of a line, and a channel more than 40 away
 	assert.deepEqual([inked(144, 120).looked[0].ink, inked(144, 120).ok], [144, true], '2% exactly');
 	assert.deepEqual([inked(2000, 40).looked[0].ink, inked(2000, 40).ok], [0, false], 'a channel 40 away is the ground');
 	assert.deepEqual([inked(2000, 41).looked[0].ink, inked(2000, 41).ok], [2000, true], '41 away is drawn');
+	// Rows: 6 of 24 are a quarter, 5 are fewer (an underline, a strike through).
+	assert.deepEqual([inked(300, 120, 6).looked[0].rows, inked(300, 120, 6).ok], [6, true], 'a quarter of the rows');
+	assert.deepEqual([inked(300, 120, 5).looked[0].rows, inked(300, 120, 5).ok], [5, false], 'fewer rows than a quarter');
 });
 
 test("a line of the page's own part must be drawn: bars drawn over a blank page are no page", async () => {
@@ -230,10 +234,13 @@ test("a line of the page's own part must be drawn: bars drawn over a blank page 
 		const take = async (): Promise<Look> => ({ png, boxes: [...own, ...bar], viewport: v, place: () => viewportPlacement(png, v, false) });
 		await assert.rejects(drawnPicture('services', take), /none of the page's own lines \(in main\) is drawn, \d looked at/, `${n} blank lines of main`);
 	}
-	// One of them drawn is enough, with the share of all lines; the blank ones are named in a note.
+	// One of them drawn is not enough where four more stay blank: at most two lines of eight may be.
 	const own = lines(5, 60, 80);
 	const png = picture(390, 844, LIGHT, { colour: [30, 30, 30], in: [...bar, ...own.slice(0, 1)] });
-	assert.match((await drawnPicture('services', async () => ({ png, boxes: [...own, ...bar], viewport: v, place: () => viewportPlacement(png, v, false) }))).note!, /^services: only 4 of 8 lines drawn; blank: "line 2"/);
+	await assert.rejects(drawnPicture('services', async () => ({ png, boxes: [...own, ...bar], viewport: v, place: () => viewportPlacement(png, v, false) })), /4 of 8 lines drawn, 6 needed/);
+	// Three of them drawn, two blank: green, and the blank ones named in a note.
+	const most = picture(390, 844, LIGHT, { colour: [30, 30, 30], in: [...bar, ...own.slice(0, 3)] });
+	assert.match((await drawnPicture('services', async () => ({ png: most, boxes: [...own, ...bar], viewport: v, place: () => viewportPlacement(most, v, false) }))).note!, /^services: only 6 of 8 lines drawn; blank: "line 4"/);
 });
 
 test("in a low window the page's own text may lie below the view; in a high one it may not", async () => {
@@ -288,21 +295,24 @@ test('no line drawn at all, the bars included, is said outright with the fonts, 
 		/^Error: services\/attendance: the browser drew no text at all on the page, bars included: 0 of 8 lines drawn, at 3 looks 0\.7 s apart; fonts: document\.fonts\.status "loaded", 0 faces failed; all one colour: "line 1"/
 	);
 	await assert.rejects(drawnPicture('x', take({ status: 'loading', failed: 1 })), /fonts: document\.fonts\.status "loading", 1 face failed;/);
-	// One line drawn anywhere is not "no text at all": the share's own words.
+	// One line drawn anywhere is not "no text at all": the words of the page's own lines, none of them drawn.
 	const one = picture(390, 844, LIGHT, { colour: [30, 30, 30], in: bar.slice(0, 1) });
 	await assert.rejects(
 		drawnPicture('x', async () => ({ png: one, boxes: [...own, ...bar], viewport: v, place: () => viewportPlacement(one, v, false) })),
-		/the picture shows nothing drawn where the page has its text: 1 of 8 lines drawn, 3 needed/
+		/the picture shows nothing drawn where the page has its text: none of the page's own lines \(in main\) is drawn, \d+ looked at; 1 of 8 lines drawn in all/
 	);
 });
 
-test('a picture that passes with lines still blank says which in a note, and stays green', async () => {
-	// services/results in the trial: 3 of 8 lines drawn, the rest of the page not yet.
+test('a picture that passes with lines still blank says which in a note, and stays green; more than two blank fail', async () => {
+	// services/results in the trial: 3 of 8 lines drawn, the rest of the page not yet. Red now: a page whose five
+	// lines of eight are blank is not drawn (MOST_BLANK).
 	const v = view(1280, 800);
 	const boxes = lines(8);
 	const png = picture(1280, 800, LIGHT, { colour: [30, 30, 30], in: boxes.slice(0, 3) });
-	const got = await drawnPicture('services/results', async () => ({ png, boxes, viewport: v, place: () => viewportPlacement(png, v, true) }));
-	assert.equal(got.note, 'services/results: only 3 of 8 lines drawn; blank: "line 4" at 40,220 300x24; "line 5" at 40,280 300x24; "line 6" at 40,340 300x24; "line 7" at 40,400 300x24');
+	await assert.rejects(drawnPicture('services/results', async () => ({ png, boxes, viewport: v, place: () => viewportPlacement(png, v, true) })), /3 of 8 lines drawn, 6 needed/);
+	const six = picture(1280, 800, LIGHT, { colour: [30, 30, 30], in: boxes.slice(0, 6) });
+	const got = await drawnPicture('services/results', async () => ({ png: six, boxes, viewport: v, place: () => viewportPlacement(six, v, true) }));
+	assert.equal(got.note, 'services/results: only 6 of 8 lines drawn; blank: "line 7" at 40,400 300x24; "line 8" at 40,460 300x24');
 	// All drawn: no note.
 	const whole = picture(1280, 800, LIGHT, { colour: [30, 30, 30], in: boxes });
 	assert.equal((await drawnPicture('x', async () => ({ png: whole, boxes, viewport: v, place: () => viewportPlacement(whole, v, true) }))).note, undefined);
@@ -331,9 +341,9 @@ test("the looks hand the page's answer on: what covers its text and its fonts re
 test('in a low window the half-drawn note stands beside the note of the way taken', async () => {
 	const v = view(360, 300);
 	const bar = lines(8, 20, 30, 70, 20).map((b, i) => ({ ...b, text: `bar ${i + 1}`, main: false }));
-	const png = picture(360, 300, LIGHT, { colour: [30, 30, 30], in: bar.slice(0, 3) });
+	const png = picture(360, 300, LIGHT, { colour: [30, 30, 30], in: bar.slice(0, 6) });
 	const got = await drawnPicture('services/library/libraries', async () => ({ png, boxes: bar, viewport: v, below: 3, place: () => viewportPlacement(png, v, false) }));
-	assert.match(got.note!, /below the view \(3 lines, the window 300 px high\), judged by the 8 lines in view \| services\/library\/libraries: only 3 of 8 lines drawn; blank: "bar 4"/);
+	assert.match(got.note!, /below the view \(3 lines, the window 300 px high\), judged by the 8 lines in view \| services\/library\/libraries: only 6 of 8 lines drawn; blank: "bar 7"/);
 });
 
 test('a screen placed by its marks (iOS): lines judged where they are drawn, bars folded or not, zoomed; blank still fails', async () => {

@@ -39,9 +39,30 @@ test('letters missing stay red, whatever is drawn round them; the same page draw
 	await red(drawnPicture('p', look(picture(1280, 800, b.map((x) => ({ b: x, kind: 'box' }))), b)), /0 of 8 lines drawn/);
 	await red(drawnPicture('p', look(picture(1280, 800, b.map((x) => ({ b: x, kind: 'fill', c: [200, 0, 60] }))), b)), /0 of 8 lines drawn/);
 	await red(drawnPicture('p', look(picture(1280, 800, b.map((x) => ({ b: x, c: [250, 250, 250] }))), b)), /0 of 8 lines drawn/);
-	await red(drawnPicture('p', look(picture(1280, 800, b.slice(0, 2).map((x) => ({ b: x }))), b)), /2 of 8 lines drawn, 3 needed/);
-	assert.match((await drawnPicture('p', look(picture(1280, 800, b.slice(0, 3).map((x) => ({ b: x }))), b))).note ?? '', /only 3 of 8 lines drawn/);
+	// At most two lines of eight blank: three or more blank is a page not drawn.
+	await red(drawnPicture('p', look(picture(1280, 800, b.slice(0, 2).map((x) => ({ b: x }))), b)), /2 of 8 lines drawn, 6 needed/);
+	await red(drawnPicture('p', look(picture(1280, 800, b.slice(0, 5).map((x) => ({ b: x }))), b)), /5 of 8 lines drawn, 6 needed/);
+	assert.match((await drawnPicture('p', look(picture(1280, 800, b.slice(0, 6).map((x) => ({ b: x }))), b))).note ?? '', /only 6 of 8 lines drawn/);
 	assert.deepEqual(await drawnPicture('p', look(picture(1280, 800, b.map((x) => ({ b: x }))), b)), { png: picture(1280, 800, b.map((x) => ({ b: x }))) });
+});
+
+test('letters fill their line: an underline, a border or a strike alone is no line drawn', async () => {
+	const b = lines(8);
+	const p = (kind: 'underline' | 'strike' | 'letters') => {
+		const png = new PNG({ width: 1280, height: 800 });
+		png.data.fill(255);
+		for (const x of b)
+			for (let col = x.left; col < x.left + x.width; col += kind === 'letters' ? 4 : 1) {
+				const rows = kind === 'underline' ? [x.top + x.height - 4, x.top + x.height - 3] : kind === 'strike' ? [x.top + 9, x.top + 10] : Array.from({ length: 8 }, (_, i) => x.top + 6 + i);
+				for (const row of rows) png.data.set([30, 30, 30, 255], (row * 1280 + col) * 4);
+			}
+		return PNG.sync.write(png);
+	};
+	// Six underlined links without their letters, or lines struck through and nothing else: red.
+	await red(drawnPicture('p', look(p('underline'), b)), /the browser drew no text at all on the page: 0 of 8 lines drawn.*pixels otherwise, on 2 of 20 rows/);
+	await red(drawnPicture('p', look(p('strike'), b)), /0 of 8 lines drawn/);
+	// Letters, which fill eight rows of twenty: drawn.
+	assert.equal((await drawnPicture('p', look(p('letters'), b))).note, undefined);
 });
 
 test("lines that changed under the picture are judged by the next look; blank ones that settle stay red", async () => {

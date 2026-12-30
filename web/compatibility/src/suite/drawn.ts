@@ -37,6 +37,8 @@ export interface Looked {
 	colour: string;
 	/** Pixels of the box that differ clearly from that colour. */
 	ink: number;
+	/** Rows of the box with such a pixel: letters fill a good part of their line, an underline two rows of it. */
+	rows: number;
 	drawn: boolean;
 	/** In the page's own part (`main`). */
 	main?: boolean;
@@ -109,25 +111,45 @@ export function inkIn(picture: Picture, box: { left: number; top: number; width:
 	let most = { n: 0, r: 0, g: 0, b: 0 };
 	for (const bucket of counts.values()) if (bucket.n > most.n) most = bucket;
 	const area = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
-	if (!most.n) return { colour: '#000000', ink: 0, area };
+	if (!most.n) return { colour: '#000000', ink: 0, rows: 0, area };
 	const [r, g, b] = [most.r / most.n, most.g / most.n, most.b / most.n];
 	let ink = 0;
-	for (let y = y0; y < y1; y++)
+	let rows = 0;
+	for (let y = y0; y < y1; y++) {
+		const before = ink;
 		for (let x = x0; x < x1; x++) {
 			const i = (y * picture.width + x) * 4;
 			if (Math.abs(picture.data[i] - r) > INK_STEP || Math.abs(picture.data[i + 1] - g) > INK_STEP || Math.abs(picture.data[i + 2] - b) > INK_STEP) ink++;
 		}
-	return { colour: hex(r, g, b), ink, area };
+		if (ink > before) rows++;
+	}
+	return { colour: hex(r, g, b), ink, rows, area };
 }
+
+/**
+ * The least share of a line's rows its letters fill: an underline, a border or a strike through it alone fills
+ * two or three rows of twenty, which no letters do. Of 3758 lines drawn on the paint pages of Chrome, Firefox,
+ * Edge, Safari and an iPhone the lowest share was 0.48 (CI run 52737090976), of 164 in iOS's kept pictures 0.37
+ * (CI run 52685429484).
+ */
+const LETTER_ROWS = 0.25;
+/**
+ * The most lines of a picture of the page that may be blank, of the eight looked at. Of the paint pages pictured
+ * with only the lines a picture must show (CI runs 52727235709 and 52737090976: 736 pages, on two iPhones, an iPad
+ * and four desktops), one had 2 blank and none more; a page with more blank than that is not drawn.
+ */
+export const MOST_BLANK = 2;
 
 /**
  * Judges a picture by the page's lines of text (page/drawn.ts `textBoxes`, the largest first): the
  * first LINES that lie wholly in the rows the picture shows of the page are looked at, and a line is
- * drawn when at least 2% of its box, and 4 pixels, differ from the box's own colour. Half of them must
- * be drawn, and never more than 3: a line under something the page does not know of (a bar, the
- * browser's own window) is allowed for. No line in view: nothing to judge by, `need` 0.
+ * drawn when at least 2% of its box, and 4 pixels, differ from the box's own colour, on at least
+ * LETTER_ROWS of its rows. Of a screen's picture (`page` false) half must be drawn, and never more
+ * than 3: a line under something the page does not know of (a bar, the browser's own window) is
+ * allowed for. Of a picture of the page (`page`) at most MOST_BLANK may be blank, and never fewer
+ * than that half drawn. No line in view: nothing to judge by, `need` 0.
  */
-export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: Viewport) {
+export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: Viewport, page = false) {
 	const margin = 2;
 	const looked: Looked[] = [];
 	for (const b of boxes) {
@@ -140,11 +162,15 @@ export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: V
 		};
 		if (box.left < 0 || box.left + box.width > picture.width + margin) continue;
 		if (box.top < at.shownTop + margin || box.top + box.height > at.shownBottom - margin) continue;
-		const { colour, ink, area } = inkIn(picture, box);
-		looked.push({ text: b.text, box, colour, ink, drawn: ink >= Math.max(4, 0.02 * area), main: b.main });
+		const { colour, ink, rows, area } = inkIn(picture, box);
+		const high = Math.max(0, Math.min(picture.height, Math.ceil(box.top + box.height)) - Math.max(0, Math.floor(box.top)));
+		looked.push({ text: b.text, box, colour, ink, rows, drawn: ink >= Math.max(4, 0.02 * area) && rows >= Math.max(2, Math.ceil(LETTER_ROWS * high)), main: b.main });
 	}
 	const drawn = looked.filter((l) => l.drawn).length;
-	const need = Math.min(3, Math.ceil(looked.length / 2));
+	// A picture of the page (`page`) may have MOST_BLANK lines blank; a screen's, of the bars, its old share, as a bar
+	// the page knows nothing of may lie over its lines.
+	const share = Math.min(3, Math.ceil(looked.length / 2));
+	const need = page ? Math.max(share, looked.length - MOST_BLANK) : share;
 	return { looked, drawn, need, ok: drawn >= need };
 }
 
@@ -167,7 +193,7 @@ export function blankMessage(what: string, verdict: ReturnType<typeof judge>, lo
 			`at ${looks} look${looks === 1 ? '' : 's'} ${LOOK_MS / 1000} s apart${font}; all one colour: ` +
 			blank
 				.slice(0, 4)
-				.map((l) => `${where(l)} (${l.colour}, ${l.ink} pixels otherwise)`)
+				.map(seen)
 				.join('; ')
 		);
 	}
@@ -179,10 +205,13 @@ export function blankMessage(what: string, verdict: ReturnType<typeof judge>, lo
 		`at ${looks} look${looks === 1 ? '' : 's'} ${LOOK_MS / 1000} s apart; all one colour: ` +
 		blank
 			.slice(0, 4)
-			.map((l) => `${where(l)} (${l.colour}, ${l.ink} pixels otherwise)`)
+			.map(seen)
 			.join('; ')
 	);
 }
+
+/** A blank line as the picture had it: its ground, the pixels that differ, and on how few rows where any. */
+const seen = (l: Looked) => `${where(l)} (${l.colour}, ${l.ink} pixels otherwise${l.ink && l.rows !== undefined ? `, on ${l.rows} of ${Math.round(l.box.height)} rows` : ''})`;
 
 /** One look: the page's lines, its viewport and a picture, with where the viewport lies in it. */
 export interface Look {
@@ -264,7 +293,7 @@ export async function drawnPicture(
 		const changed = measured.length - boxes.length;
 		const unsettled = measured.length > 0 && boxes.length < Math.ceil(measured.length / 2);
 		const picture = decode(png);
-		const verdict = judge(picture, boxes, place(picture), viewport);
+		const verdict = judge(picture, boxes, place(picture), viewport, whole);
 		const verdictOf = (): { note?: string } | string => {
 			if (unsettled)
 				return `${what}: the page changed while it was pictured: of ${measured.length} lines measured before the picture, ${boxes.length} stood where they were after it, at ${look} looks ${LOOK_MS / 1000} s apart`;
@@ -276,6 +305,9 @@ export async function drawnPicture(
 				return verdict.ok ? {} : blankMessage(what, verdict, look, false, fonts);
 			}
 			if (measured.some((b) => b.main)) {
+				// None of its own lines drawn says so first: bars drawn over a blank page are no page, whatever their share.
+				const own = verdict.looked.some((l) => l.main);
+				if (own && !verdict.looked.some((l) => l.main && l.drawn) && verdict.drawn) return blankMessage(what, verdict, look, true);
 				if (!verdict.ok) return blankMessage(what, verdict, look, false, fonts);
 				return verdict.looked.some((l) => l.main && l.drawn) ? {} : blankMessage(what, verdict, look, true);
 			}
