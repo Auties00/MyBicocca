@@ -10,6 +10,8 @@ import { targets } from '../../config/matrix.ts';
 import { whole } from '../../config/parts.ts';
 import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
 import { noAnswer } from '../../devices/ios/touchBound.ts';
+import type { ScenarioEvent } from '../../contracts/outcome.ts';
+import { lease as androidLease } from '../../devices/android/lease.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
@@ -61,7 +63,12 @@ class Fake {
 		return Buffer.alloc(0);
 	};
 	reset = async () => log('reset');
-	lease = () => lease(this as unknown as Device);
+	/** What it did of its own and nobody has asked for yet, as the Android device keeps it: one buffer for all its leases. */
+	acted: string[] = [];
+	actionNotes = () => this.acted.splice(0);
+	happened: ScenarioEvent[] = [];
+	events = () => this.happened.splice(0);
+	lease = () => (which === 'events' ? androidLease : lease)(this as unknown as Device);
 	alive = async () => !this.dead;
 	restart = async () => {
 		log('restart begins');
@@ -158,6 +165,7 @@ hooks.failed =
 			}
 		: async (name, error) => log(`hook failed ${name}: ${messageOf(error)}`);
 begin(context);
+process.on('exit', () => log(`told ${JSON.stringify([...(context.tells ?? [])])}`));
 
 start();
 
@@ -386,7 +394,7 @@ if (which === 'in-turn' || which === 'in-turn-hangs')
 		'flows in turn',
 		async (t, c) => {
 			const flows = ['fails', 'not here', 'passes', which === 'in-turn' ? 'hides' : 'hangs', 'last'].map((name) => ({ name }));
-			const problems = await inTurn(t, flows, async ({ name }) => {
+			await inTurn(t, flows, async ({ name }) => {
 				await c.device.open(name);
 				if (name === 'fails') throw Error('no button "Continua"');
 				if (name === 'not here') skip('no camera');
@@ -394,7 +402,6 @@ if (which === 'in-turn' || which === 'in-turn-hangs')
 				// As a step that waits: over once the browser no longer answers it.
 				while (name === 'hangs') await delay(50, await c.device.call('url', []));
 			});
-			if (problems.length) throw Error(problems.join(' || '));
 		},
 		{ timeout: which === 'in-turn' ? 5000 : 700 }
 	);
@@ -616,6 +623,26 @@ if (which === 'lost' || which === 'lost-found') {
 	});
 	scenario('after', async () => {});
 	process.on('exit', () => log(`left: ${[...(context.left ?? [])].join(', ')}`));
+}
+
+// What the device did again is the scenario's it did it in, also of one given up, and never the next one's.
+if (which === 'events') {
+	process.on('unhandledRejection', (error) => log(`nobody took: ${messageOf(error)}`));
+	const again = (why: 'moved' | 'menu') => {
+		fake.acted.push(`${why}: pressed once more`);
+		fake.happened.push({ event: 'pressed-again', why });
+	};
+	scenario('presses again', async () => again('moved'));
+	scenario(
+		'presses again and hangs',
+		async () => {
+			again('menu');
+			undo(async () => again('moved'));
+			await delay(1500);
+		},
+		{ timeout: 300 }
+	);
+	scenario('presses once', async () => delay(1500));
 }
 
 if (which === 'found-still') {

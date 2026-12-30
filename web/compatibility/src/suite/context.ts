@@ -55,9 +55,9 @@ import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
 import { countsKnown, covers, type Known, KNOWN_RED, knownFor, knownLine } from '../config/known.ts';
 import type { Screen, Target } from '../config/schema.ts';
+import { type Finding, NeverRan, type NotRun, type Told } from '../contracts/outcome.ts';
 import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device, type DeviceInfo } from '../devices/device.ts';
 import { firstLine, messageOf } from '../errors.ts';
-import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { SetupStopped, markStopped } from '../setup/steadily.ts';
 import { within } from '../time.ts';
@@ -85,7 +85,7 @@ export interface Context {
 	/** The device evidence is taken from: `device`, or an installed app while a scenario uses one. */
 	active?: Device;
 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
-	stopped?: string;
+	stopped?: Extract<NotRun, { says: string }>;
 	/** Once the device was lost for good, or the job's time was up: the scenarios left to the next wave's (report/told.ts). */
 	left?: Set<string>;
 	/** The scenarios an earlier wave gave a verdict on: not run again. */
@@ -103,6 +103,16 @@ export interface Context {
 	unprevented: Set<string>;
 	/** The same failure of the browser's side in a row (`cascade`); once it ended the rest, what did. */
 	cascade?: Cascade;
+	/** By scenario: what the report has of it as data, beside its words. */
+	tells?: Map<string, Told>;
+}
+
+/** What is told of a scenario so far. */
+function telling(c: Context, name: string): Told {
+	c.tells ??= new Map();
+	const told = c.tells.get(name) ?? { events: [], findings: [] };
+	c.tells.set(name, told);
+	return told;
 }
 
 /**
@@ -172,7 +182,9 @@ export function noteCascade(c: Pick<Context, 'cascade'>, name: string, error: un
 	return true;
 }
 
-
+/** Why the scenarios after a cascade are not run, once one ended the rest. */
+export const cascadeEnd = ({ ended, count, first, said }: Cascade): Extract<NotRun, { why: 'cascade' }> | undefined =>
+	ended === undefined ? undefined : { why: 'cascade', count, first, ended, said };
 
 /** The context as a scenario sees it: `device` is the scenario's own lease. */
 export type Running = Context & { device: Device };
@@ -221,13 +233,16 @@ export interface Kept {
 	/** What stands between two of them. */
 	readonly between: string;
 	/** What nobody has told yet; told now. */
-	untold(): string[];
+	untold(): Finding[];
 }
 
 /** Whatever ends the scenario running now, what is kept there is told with it (`withFound`). */
 export function keepFound(kept: Kept): void {
 	scenarioScope.getStore()?.found.push(kept);
 }
+
+/** What the scenario's checks had found, by the error that tells it. */
+export const foundIn = new WeakMap<object, readonly Finding[]>();
 
 /** The failures that say more than what ended the scenario (`withFound`). */
 const foundToo = new WeakSet<object>();
@@ -237,12 +252,13 @@ const foundToo = new WeakSet<object>();
  * A dead browser stays one, and a scenario given up too.
  */
 function withFound(error: unknown, found: readonly Kept[]): Error {
-	const said = found.flatMap((kept) => kept.untold());
-	if (!said.length) return error instanceof Error ? error : Error(messageOf(error), { cause: error });
-	const text = [...said, messageOf(error)].join(found[0].between);
+	const left = found.flatMap((kept) => kept.untold());
+	if (!left.length) return error instanceof Error ? error : Error(messageOf(error), { cause: error });
+	const text = [...left.map((one) => one.says), messageOf(error)].join(found[0].between);
 	const Same = isDeath(error) ? DeviceDied : error instanceof GivenUp ? GivenUp : Error;
 	const both = new Same(text, { cause: error });
 	foundToo.add(both);
+	foundIn.set(both, [...left, ...(error instanceof Error ? (foundIn.get(error) ?? []) : [])]);
 	return both;
 }
 
@@ -403,7 +419,7 @@ export function restart(c: Context, name: string, reason: string, then: Restore[
 	if (!device) return Promise.resolve();
 	if (c.restartsLeft <= 0) {
 		c.left ??= new Set();
-		c.stopped ??= `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})`;
+		c.stopped ??= { why: 'restarts-spent', says: `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})` };
 		return Promise.resolve();
 	}
 	const end = Date.now() + limit;
@@ -424,7 +440,7 @@ export function restart(c: Context, name: string, reason: string, then: Restore[
 		})
 		.catch((error: unknown) => {
 			c.left ??= new Set(found ? [] : [name]);
-			c.stopped ??= `The browser could not be restarted after ${why}: ${firstLine(error)}`;
+			c.stopped ??= { why: 'restart-failed', says: `The browser could not be restarted after ${why}: ${firstLine(error)}` };
 		})
 		.finally(() => {
 			if (c.restarting === restarting) c.restarting = undefined;
@@ -527,7 +543,7 @@ export function start(name = 'the browser starts') {
 				markStopped(error);
 				c.left = new Set([name]);
 			}
-			c.stopped = `The browser did not start: ${firstLine(error)}`;
+			c.stopped = { why: 'no-browser', says: `The browser did not start: ${firstLine(error)}` };
 			await quietly(() => hooks.start(name, c), 'start');
 			await quietly(() => hooks.failed(name, error, c), 'failed');
 			await quietly(() => hooks.finished(name, c), 'finished');
@@ -584,9 +600,11 @@ export function scenario(
 			const thrown = entry && error instanceof Error ? appThrew.get(error) : undefined;
 			if (entry && thrown?.length) {
 				t.diagnostic(`Not taken as known (${knownLine(entry)}): the page also threw`);
+				telling(c, name).findings.push(...thrown.map((says) => ({ rule: 'exception', says })));
 				throw Error(`${messageOf(error)} | Exceptions: ${thrown.join(' | ')}`, { cause: error });
 			}
 			if (entry) {
+				telling(c, name).known = entry;
 				t.todo(knownLine(entry));
 				console.log(`::notice title=${KNOWN_RED}::${c.target.id}: ${name}: ${knownLine(entry)}`);
 			}
@@ -613,6 +631,7 @@ export function scenario(
 				c.ranAgain = (c.ranAgain ?? 0) + 1;
 				const line = `ran again: the simulator stood still for ${again.stillFor} s (${firstLine(error)}); the first attempt's evidence is kept beside the second's`;
 				t.diagnostic(line);
+				telling(c, name).events.push({ event: 'ran-again', stillFor: again.stillFor });
 				console.log(`${name}: ${line}`);
 			}
 		}
@@ -631,19 +650,28 @@ export function scenario(
 		const deadline = jobDeadline();
 		if (deadline !== undefined && Date.now() >= deadline) {
 			(c.left ??= new Set()).add(name);
-			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
+			throw new NeverRan({ why: 'deadline', at: new Date(deadline).toISOString() });
 		}
 		// A run that stopped (no browser, no restart left, a restart that failed) is not a skip: each
 		// scenario after it fails as not run, so the report and the gate count it (ios-26.5-tablet-1 on the
 		// rented Mac, 24 Dec 2026: 585 scenarios skipped after a restart that failed).
 		if (c.stopped) {
 			c.left?.add(name);
-			throw Error(`Not run: ${c.stopped}`);
+			throw new NeverRan(c.stopped);
 		}
-		if (!c.device) throw Error('Not run: the browser did not start');
-		if (c.cascade?.ended) throw Error(cascadeEnded(c.cascade));
+		if (!c.device) throw new NeverRan({ why: 'no-browser', says: 'the browser did not start' });
+		const spent = c.cascade && cascadeEnd(c.cascade);
+		if (spent) throw new NeverRan(spent);
 		const real = c.device;
+		// What the device did between two scenarios, putting something back, is neither's: told here, and not counted.
+		for (const note of real.actionNotes?.() ?? []) t.diagnostic(`before this scenario: ${note}`);
+		real.events?.();
 		const lease = real.lease();
+		/** Says what the device did of its own so far; an abandoned lease is not asked. */
+		const tellActions = () => {
+			for (const note of lease.actionNotes?.() ?? []) t.diagnostic(note);
+			telling(c, name).events.push(...(lease.events?.() ?? []));
+		};
 		let started = false;
 		const begun = async () => {
 			if (started) return;
@@ -668,7 +696,11 @@ export function scenario(
 				await run(t, view(c, lease, () => live));
 				// Told by the scenario itself (`Problems.judge`); one that forgot to does not pass.
 				const left = record.found.flatMap((kept) => kept.untold());
-				if (left.length) throw Error(left.join(record.found[0].between));
+				if (left.length) {
+					const forgotten = Error(left.map((one) => one.says).join(record.found[0].between));
+					foundIn.set(forgotten, left);
+					throw forgotten;
+				}
 			} catch (ended) {
 				// What was found before a skip fails: the skip would hide it.
 				const error = withFound(ended, ended instanceof Skip || ended instanceof Unsupported ? record.found : []);
@@ -686,7 +718,7 @@ export function scenario(
 				// A restart before or during the scenario that the screen never showed.
 				hidden = live ? lease.notShown?.() : undefined;
 				if (hidden) t.diagnostic(hidden);
-				for (const note of lease.actionNotes?.() ?? []) t.diagnostic(note);
+				if (live) tellActions();
 				if (site !== undefined && live) t.diagnostic(siteNote(site, await askedSite(lease)));
 			}
 			if (hidden) throw Error(hidden);
@@ -706,7 +738,11 @@ export function scenario(
 				if (now && now !== wanted) t.diagnostic(`The scenario left the screen ${now}; its configuration is ${wanted}: the next reset turns it back`);
 			}
 			const errors = await pageErrors(c.site, lease, (line) => t.diagnostic(line));
-			if (errors.length) throw Error('Exceptions: ' + errors.join(' | '));
+			if (errors.length) {
+				const threw = Error('Exceptions: ' + errors.join(' | '));
+				foundIn.set(threw, errors.map((says) => ({ rule: 'exception', says })));
+				throw threw;
+			}
 			if (record.skipped !== undefined) throw new Skip(record.skipped);
 		});
 		// Rejections of a body given up on land nowhere.
@@ -739,8 +775,10 @@ export function scenario(
 			// scenario; what is reported says too what its checks had found before.
 			const said = withFound(error, record.found);
 			foundSomething = foundToo.has(said);
+			telling(c, name).findings = [...(foundIn.get(said) ?? [])];
 			if (error instanceof GivenUp) {
 				noteCascade(c, name, error);
+				tellActions();
 				// Its code may still run: nothing it does reaches the browser or the site from now on.
 				live = false;
 				lease.abandon();

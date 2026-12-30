@@ -6,13 +6,14 @@
 // still was never run again (context.ts `ranAgainFor`).
 //
 // Nor is anything found lost when something else ends the scenario: context.ts tells what is kept here with it.
+import type { Finding } from '../contracts/outcome.ts';
 import { messageOf } from '../errors.ts';
-import { keepFound, type Kept } from './context.ts';
+import { foundIn, keepFound, type Kept } from './context.ts';
 import { fatal } from './steps.ts';
 
 export class Problems implements Kept {
 	readonly between: string;
-	#found: { said: string; error?: Error }[] = [];
+	#found: { finding: Finding; error?: Error }[] = [];
 
 	/** `between` stands between two of them in the scenario's error. */
 	constructor(between = ' || ') {
@@ -27,7 +28,7 @@ export class Problems implements Kept {
 			return true;
 		} catch (error) {
 			if (fatal(error)) throw error;
-			this.#found.push({ said: named(messageOf(error)), error: error instanceof Error ? error : undefined });
+			this.#found.push({ finding: { says: named(messageOf(error)) }, error: error instanceof Error ? error : undefined });
 			return false;
 		}
 	}
@@ -37,23 +38,25 @@ export class Problems implements Kept {
 		return !this.#found.length;
 	}
 
-	add(...said: string[]) {
-		this.#found.push(...said.map((one) => ({ said: one })));
+	add(...found: (string | Finding)[]) {
+		this.#found.push(...found.map((one) => ({ finding: typeof one === 'string' ? { says: one } : one })));
 	}
 
 	/** Fails if anything was found. With `alone`, a single check's failure as it was thrown, its cause with it. */
 	judge({ alone = false } = {}) {
 		if (!this.#found.length) return;
 		const [first] = this.#found;
-		const thrown = alone && this.#found.length === 1 && first.error ? first.error : Error(this.untold().join(this.between));
-		this.#found = [];
+		const single = alone && this.#found.length === 1 ? first.error : undefined;
+		const found = this.untold();
+		const thrown = single ?? Error(found.map((one) => one.says).join(this.between));
+		foundIn.set(thrown, found);
 		throw thrown;
 	}
 
 	/** What nobody has told yet; told now. */
-	untold(): string[] {
-		const said = this.#found.map((one) => one.said);
+	untold(): Finding[] {
+		const found = this.#found.map((one) => one.finding);
 		this.#found = [];
-		return said;
+		return found;
 	}
 }

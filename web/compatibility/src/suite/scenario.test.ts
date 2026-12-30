@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { run, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import type { Told } from '../contracts/outcome.ts';
 import { deletionUnanswered, restart, type Context } from './context.ts';
 import { KNOWN_LIMIT } from './safariShift.ts';
 
@@ -56,7 +57,9 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 			return undefined;
 		}
 	})();
-	return { results, lines, left, notes, by: (name: string) => results.find((r) => r.name === name) };
+	const all = new Map(JSON.parse(lines.find((l) => l.startsWith('told '))?.slice('told '.length) ?? '[]') as [string, Told][]);
+	const told = Object.assign((name: string) => all.get(name), { all });
+	return { results, lines, left, notes, told, by: (name: string) => results.find((r) => r.name === name) };
 }
 
 test('Safari left at the keyboard\u2019s height is started afresh after the scenario was judged: its picture and its findings stay', async () => {
@@ -145,7 +148,7 @@ test('a restart that fails after its time is over is not tried again: the rest i
 	await delay(400);
 	assert.equal(tries, 1);
 	assert.equal(readFileSync(join(c.results, 'restarts-left'), 'utf8'), '2');
-	assert.match(c.stopped!, /^The browser could not be restarted after dies: dead: The restart took longer than/);
+	assert.match(c.stopped!.says, /^The browser could not be restarted after dies: dead: The restart took longer than/);
 	assert.deepEqual([...c.left!], ['dies']);
 });
 
@@ -306,8 +309,24 @@ test('a scenario given up can change neither the site nor the context of the nex
 const said = (notes: string[]) => notes.filter((n) => /^(fails|not here|passes|hides|hangs|last)\b/.test(n)).map((n) => n.replace(/\d+ s/, 'N s'));
 const opened = (lines: string[]) => lines.filter((l) => /^open (fails|not here|passes|hides|hangs|last)$/.test(l)).map((l) => l.slice('open '.length));
 
+test('what the device did again is told with the scenario it did it in, also of one given up', async () => {
+	const { told, lines, notes, by } = await runCase('events');
+	const events = (name: string) => told(name)?.events;
+	assert.deepEqual(events('presses again'), [{ event: 'pressed-again', why: 'moved' }]);
+	assert.match(by('presses again and hangs')!.error!, /given up/);
+	assert.deepEqual(events('presses again and hangs'), [{ event: 'pressed-again', why: 'menu' }]);
+	assert.deepEqual(events('presses once'), [], 'not what was put back after the one before it');
+	assert.deepEqual(notes.filter((n) => /pressed once more/.test(n)), [
+		'moved: pressed once more',
+		'menu: pressed once more',
+		'before this scenario: moved: pressed once more'
+	]);
+	assert.deepEqual(lines.filter((l) => l.startsWith('nobody took')), []);
+});
+
 test('flows in turn: each once, whatever the one before gave, until one stands in the way of the rest', async () => {
-	const { by, lines, notes } = await runCase('in-turn');
+	const { by, lines, notes, told } = await runCase('in-turn');
+	assert.equal(told('flows in turn')?.findings.length, 2);
 	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hides']);
 	assert.equal(by('flows in turn')?.error, 'fails: no button "Continua" || a tab in front; not judged: hides, last');
 	assert.deepEqual(said(notes), [
@@ -339,7 +358,8 @@ const ios = { MYBICOCCA_FIXTURE_KIND: 'ios' };
 const begun = (lines: string[], name: string) => lines.filter((l) => l.startsWith(`${name}: attempt`));
 
 test('a scenario whose simulator stood still runs once more after the restart, and says so', async () => {
-	const { by, lines, notes } = await runCase('still', ios);
+	const { by, lines, notes, told } = await runCase('still', ios);
+	assert.ok([...told.all.values()].some((one) => one.events.some((e) => e.event === 'ran-again' && e.stillFor === 80)), 'and told as an event');
 	assert.equal(by('stands still once')?.status, 'pass');
 	assert.deepEqual(begun(lines, 'stands still once'), ['stands still once: attempt 1 after 0 restarts', 'stands still once: attempt 2 after 1 restarts']);
 	assert.ok(lines.some((l) => l.startsWith('hook failed stands still once: mobile: dragFromToWithVelocity: XCTest gave no answer in 60 s')), "the first attempt's evidence is taken");
@@ -385,7 +405,11 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 });
 
 test('what the checks of a scenario found is told with whatever ends it, and no check takes a dead browser or a skip for a finding', async () => {
-	const { by, lines } = await runCase('found', { MYBICOCCA_FIXTURE_RESTARTS: '5' });
+	const { by, lines, told } = await runCase('found', { MYBICOCCA_FIXTURE_RESTARTS: '5' });
+	// Each finding once, and never what ended the scenario among them.
+	const [first, third] = ['the first page overflows', 'the third page overflows'].map((says) => ({ says }));
+	assert.deepEqual(told('told at its end')?.findings, [first, third]);
+	for (const name of ['forgets to tell', 'dies in a check', 'fails between its checks', 'skips after a finding', 'hangs after a finding']) assert.deepEqual(told(name)?.findings, [first], name);
 	assert.equal(by('told at its end')?.error, 'the first page overflows || the third page overflows');
 	assert.ok(lines.includes('open the second page'), 'each check runs whatever the one before gave');
 	assert.equal(by('forgets to tell')?.error, 'the first page overflows');
@@ -421,7 +445,10 @@ test('a simulator that stood still in a check runs its scenario once more, but n
 });
 
 test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
-	const { by, notes } = await runCase('known');
+	const { by, notes, told } = await runCase('known');
+	assert.equal(told('known fails')?.known?.until, '9999-12-31');
+	assert.equal(told('known fails otherwise')?.known, undefined);
+	assert.deepEqual([told('known, and the page threw')?.known, told('known, and the page threw')?.findings], [undefined, [{ rule: 'exception', says: 'TypeError: the app threw meanwhile' }]]);
 	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
 	assert.match(String(by('known fails')?.todo), /^Known red until 9999-12-31: a reason /);
 	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);

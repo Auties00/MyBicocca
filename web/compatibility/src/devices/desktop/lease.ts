@@ -105,6 +105,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		resetNotes: d.resetNotes && (() => d.resetNotes!()),
 		notShown: d.notShown && (() => d.notShown!()),
 		actionNotes: d.actionNotes && (() => d.actionNotes!()),
+		events: d.events && (() => d.events!()),
 		systemState: optional(d.systemState),
 		windowing: wrap(d.windowing),
 		cpu: optional(d.cpu),

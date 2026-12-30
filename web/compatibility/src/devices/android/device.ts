@@ -20,6 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
+import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
@@ -170,6 +171,7 @@ export class AndroidDevice implements Device {
 	readonly startNotes: Device['startNotes'];
 	readonly resetNotes: Device['resetNotes'];
 	readonly actionNotes: Device['actionNotes'];
+	readonly events: Device['events'];
 	readonly systemState: Device['systemState'];
 	/** What the last start needed besides opening the address, for the report (`startNotes`). */
 	#startNotes: string[] = [];
@@ -213,6 +215,8 @@ export class AndroidDevice implements Device {
 	#resetNotes: string[] = [];
 	/** What the device did of its own during the scenario (Device.actionNotes). */
 	#actionNotes: string[] = [];
+	/** Of these, what the report counts (Device.events). */
+	#happened: ScenarioEvent[] = [];
 	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
 	#barOverLayer: string | undefined;
 	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
@@ -332,6 +336,7 @@ export class AndroidDevice implements Device {
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
 		this.resetNotes = () => [...this.#resetNotes];
 		this.actionNotes = () => this.#actionNotes.splice(0);
+		this.events = () => this.#happened.splice(0);
 		// Whether the browser was still in front when a scenario failed, and what moved it if not
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
 		this.systemState = async () => {
@@ -1932,6 +1937,7 @@ export class AndroidDevice implements Device {
 			const line = `${error.message}: pressed once more when the page held still`;
 			console.log(line);
 			this.#actionNotes.push(line);
+			this.#happened.push({ event: 'pressed-again', why: 'moved' });
 			await pressedAgain(error.message, () => this.press(what, true));
 			return undefined;
 		});

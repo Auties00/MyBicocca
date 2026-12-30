@@ -196,6 +196,7 @@ test("a job past its deadline runs nothing more: every scenario left fails, name
 		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
 		assert.match(entry.message, /Not run: the job's time ran out/);
 		assert.equal(entry.extra.left, true, name);
+		assert.deepEqual([entry.extra.outcome.state, entry.extra.outcome.cause.why], ['not-run', 'deadline']);
 	}
 	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=(\d+) of \d+ checks are left\. Not run: the job's time ran out/);
 	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');

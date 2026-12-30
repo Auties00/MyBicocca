@@ -61,6 +61,7 @@ function failure(error: unknown) {
 	return {
 		message: message.slice(0, 8000),
 		trace: source instanceof Error && source.stack ? source.stack.slice(0, 16000) : undefined,
+		error: source,
 		errorName: source instanceof Error ? source.name : undefined,
 		failureType: failed?.failureType,
 		machinery: fromMachinery(source)
@@ -129,7 +130,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 			}
 		};
 		/** A scenario without a result yet, as the report has it meanwhile: failed if it already had, else interrupted. */
-		const unfinished = ({ name, started, error, machinery }: Entry, signal: NodeJS.Signals): Raw => {
+		const unfinished = ({ name, started, error, thrown, machinery }: Entry, signal: NodeJS.Signals): Raw => {
 			const raw: Raw = {
 				name,
 				suite: stack.slice(0, Math.max(0, stack.lastIndexOf(name))),
@@ -138,6 +139,8 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 				duration: now() - started,
 				reported: now(),
 				...(error === undefined ? {} : { message: error }),
+				error: thrown,
+				errorName: thrown instanceof Error ? thrown.name : undefined,
 				machinery,
 				notes: []
 			};
@@ -230,8 +233,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 								break;
 							}
 							if (data.todo !== undefined) {
-								raw.status = 'pending';
-								raw.rawStatus = 'todo';
+								Object.assign(raw, { status: 'pending', rawStatus: 'todo', said: f.message, error: f.error, errorName: f.errorName, machinery: f.machinery });
 								raw.message = typeof data.todo === 'string' ? `${data.todo} (failed: ${f.message.split('\n')[0]})` : f.message;
 								record(raw, data.nesting, place);
 								yield line(raw);
@@ -247,6 +249,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 										? `A hook failed: ${f.message}`
 										: f.message,
 								trace: f.trace,
+								error: f.error,
 								errorName: f.errorName,
 								failureType: f.failureType,
 								machinery: f.machinery

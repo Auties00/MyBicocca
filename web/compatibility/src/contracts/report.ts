@@ -5,6 +5,7 @@
 // test's `extra`. Both extras are validated with zod when written and when read.
 import { z } from 'zod';
 import { DeviceInfo } from '../config/schema.ts';
+import { ScenarioEvent, ScenarioOutcome } from './outcome.ts';
 
 /** `results.environment.extra` of a configuration's CTRF report: the device, and how its run went. */
 export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
@@ -44,6 +45,9 @@ export const ScenarioExtra = z.object({
 	notes: z.array(z.string()).default([]),
 	/** What kind of failure: the product, the infrastructure (lost runner, GPU, adb), or unknown. */
 	kind: z.enum(['product', 'infrastructure', 'unknown']).optional(),
+	/** How it ended. Absent in the reports of runs before it was kept: there the test's status and words say it. */
+	outcome: ScenarioOutcome.optional(),
+	events: z.array(ScenarioEvent).optional(),
 	/** The device was lost, or the job's time was up, before it gave a verdict: the next wave runs it (told.ts). */
 	left: z.literal(true).optional()
 });

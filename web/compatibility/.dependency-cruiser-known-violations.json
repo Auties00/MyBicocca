@@ -824,20 +824,6 @@
 	{
 		"type": "dependency",
 		"from": "src/suite/context.ts",
-		"to": "src/report/cascade.ts",
-		"unresolvedTo": "../report/cascade.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "suite-any-device"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/suite/context.ts",
 		"to": "src/report/kind.ts",
 		"unresolvedTo": "../report/kind.ts",
 		"dependencyTypes": [

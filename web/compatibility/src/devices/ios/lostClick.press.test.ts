@@ -16,7 +16,7 @@ function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
 	Object.defineProperty(d, 'losesTabs', { value: false });
 	let n = 0, marks = 0, asks = 0;
 	Object.assign(d, {
-		acted: [], info: { system: opts.system ?? 'iOS 26.0' }, through: false,
+		acted: [], happened: [], info: { system: opts.system ?? 'iOS 26.0' }, through: false,
 		core: { firstTap: { take: () => !!opts.firstTap }, lostClicks: opts.used ?? 0, lostFingers: 0, sim: { version: '26.0' } },
 		guard: (_: string, w: any) => w(), snapshot: async () => {}, viewport: async () => ({ visual: { height: opts.height?.(n) ?? 700 } }),
 		mark: async () => { marks++; opts.onMark?.(page, marks); return { at: { x: 1, y: 1 }, scale: 1 }; },
@@ -36,6 +36,7 @@ const lost = (p: any) => p.lost();
 test('the sign, then a click: two taps, handled once', async () => {
 	const m = make([lost, click]);
 	assert.equal(await m.run(), 'ok'); assert.deepEqual([m.taps(), m.page.handled, m.d.core.lostClicks, m.d.acted.length], [2, 1, 1, 1]);
+	assert.deepEqual(m.d.events(), [{ event: 'pressed-again', why: 'lost-click' }]);
 });
 test('lost twice: red after two taps', async () => {
 	const m = make([lost, lost]);
@@ -71,7 +72,7 @@ test('the first click comes while the control is marked again: no second tap, ha
 	const r = await m.run();
 	assert.deepEqual([r, m.page.handled, m.taps(), m.d.core.lostClicks], ['ok', 1, 1, 0], `handled ${m.page.handled} times, ${m.taps()} taps, ended ${r}`);
 	assert.match(m.d.acted.join('\n'), /its click came as the control was marked again: no second press made/);
-	assert.doesNotMatch(m.d.acted.join('\n'), /pressed once more \(/);
+	assert.deepEqual(m.d.events(), []);
 });
 test('the first-tap rule leaves a press with the sign to the lost-click rule: the page changed, so one tap and red', async () => {
 	const m = make([(p) => { p.lost(); p.changed = true; }, click], { firstTap: true });
@@ -92,6 +93,7 @@ test("the first tap after Safari's bar first went to compact, its click lost: ta
 	assert.equal(await m.run(), 'ok');
 	assert.deepEqual([m.taps(), m.page.handled, m.d.core.lostClicks, m.d.acted.length], [2, 1, 0, 1]);
 	assert.match(m.d.acted[0], /Safari on iOS 26\.0 gave no click to the first tap after its bar first went to compact .*: tapped once more/);
+	assert.deepEqual(m.d.events(), [{ event: 'pressed-again', why: 'lost-click' }]);
 });
 test('no such tap is made again: none armed, lost twice, the keyboard up, or a finger down on a layer over the control', async () => {
 	for (const [what, taps, opts, times] of [
@@ -114,6 +116,7 @@ test('a tap Safari took to bring its bars back, the page lower after it: pressed
 	assert.equal(await m.run(), 'ok');
 	assert.deepEqual([m.taps(), m.page.handled, m.d.acted.length], [2, 1, 1]);
 	assert.match(m.d.acted[0], /the finger never reached the page: the page's visible height changed \(700 px, then 620\): .*: pressed once more where the control now stands/);
+	assert.deepEqual(m.d.events(), [{ event: 'pressed-again', why: 'moved' }]);
 });
 test('a tap that never reached the page is not made again where its height stayed, nor a third time', async () => {
 	const still = make([nothing, click]);

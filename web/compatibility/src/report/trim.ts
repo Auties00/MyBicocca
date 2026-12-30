@@ -169,7 +169,7 @@ export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTIN
 				if (!t.attachments?.length) delete t.attachments;
 			};
 			// An interrupted scenario (`other`) keeps its film too: what the stop cut into. Of a scenario that was not run, or was over at once, there is nothing to see.
-			const failed = (t.status === 'failed' || t.status === 'other') && !/^Not run\b/.test(t.message ?? '');
+			const failed = (t.status === 'failed' || t.status === 'other') && extra.outcome?.state !== 'not-run';
 			let film = join(dir, name);
 			if (failed && bytes >= limit) {
 				left++;

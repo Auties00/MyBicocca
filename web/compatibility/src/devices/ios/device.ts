@@ -21,6 +21,7 @@ import { timed, wait as delay, writeTiming } from './timing.ts';
 import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
+import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import { messageOf } from '../../errors.ts';
 import { PLACE_MARK, TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
@@ -409,6 +410,8 @@ export class IosDevice implements Device {
 	readonly openUnmarked: Device['openUnmarked'];
 	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
 	private readonly acted: string[] = [];
+	/** Of these, what the report counts (Device.events). */
+	private readonly happened: ScenarioEvent[] = [];
 	private calls = 0;
 	readonly core: Core;
 	/** The web view this device drives, where it is a tab the page opened (windows.ts): a tab may close itself. */
@@ -1256,6 +1259,10 @@ return true;`,
 		return this.acted.splice(0);
 	}
 
+	events() {
+		return this.happened.splice(0);
+	}
+
 	press(what: { css: string; text?: string }) {
 		return this.guard('press', async () => {
 			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
@@ -1292,6 +1299,7 @@ return true;`,
 					const line = `${lost.error.message}: Safari gave the mouse's events before the finger's lift, then no click, and nothing of the page changed since: pressed once more (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
 					console.log(line);
 					this.acted.push(line);
+					this.happened.push({ event: 'pressed-again', why: 'lost-click' });
 					lost = undefined;
 				}
 				const armed = await armClick(this);
@@ -1325,6 +1333,7 @@ return true;`,
 						const line = `${error.message}: pressed once more where the control now stands`;
 						console.log(line);
 						this.acted.push(line);
+						this.happened.push({ event: 'pressed-again', why: 'moved' });
 						await delay(500);
 						continue;
 					}
@@ -1334,11 +1343,13 @@ return true;`,
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
 						console.log(line);
 						this.acted.push(line);
+						this.happened.push({ event: 'pressed-again', why: 'lost-click' });
 						continue;
 					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
 						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST + this.core.afresh} in this job)`;
 						console.log(line);
 						this.acted.push(line);
+						this.happened.push({ event: 'pressed-again', why: 'lost-finger' });
 						continue;
 					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
 						lost = { error: error as NoClick, armed };
@@ -1355,6 +1366,7 @@ return true;`,
 					const line = `${note.message}: pressed once more, marked anew`;
 					console.log(line);
 					this.acted.push(line);
+					this.happened.push({ event: 'pressed-again', why: 'moved' });
 					await delay(1000);
 					continue;
 				}
@@ -1400,7 +1412,11 @@ return true;`,
 				// Until its next letter comes, a space at the end of a rich text is one that does not break.
 			} while (value !== text && value !== null && text.startsWith(value.replace(/\u00a0$/, ' ')) && Date.now() - typed < 10_000);
 			if (value !== text) throw Error(`${what.css} holds ${JSON.stringify(value)} after typing ${JSON.stringify(text)}`);
-			if (first !== text) this.acted.push(`late word: ${what.css} held ${JSON.stringify(first)} at first, all of ${JSON.stringify(text)} ${Date.now() - typed} ms after it was typed`);
+			if (first !== text) {
+				const ms = Date.now() - typed;
+				this.acted.push(`late word: ${what.css} held ${JSON.stringify(first)} at first, all of ${JSON.stringify(text)} ${ms} ms after it was typed`);
+				this.happened.push({ event: 'late-word', ms });
+			}
 		});
 	}
 
@@ -1639,6 +1655,7 @@ return true;`,
 				const line = `${this.info.device}: ${bar.label} of the minimized keyboard's bar opened no menu, pressed once more`;
 				console.log(line);
 				this.acted.push(line);
+				this.happened.push({ event: 'pressed-again', why: 'menu' });
 			}
 			await this.driver.elementClick(bar.id);
 			steps.push(bar.label);
@@ -1656,6 +1673,7 @@ return true;`,
 				const line = `${this.info.device}: "Show Keyboard" of the minimized keyboard's menu did nothing in ${BAR_MENU / 1000} s, the menu still there: pressed once more`;
 				console.log(line);
 				this.acted.push(line);
+				this.happened.push({ event: 'pressed-again', why: 'menu' });
 			}
 			await this.driver.elementClick(show!);
 			steps.push('"Show Keyboard"');

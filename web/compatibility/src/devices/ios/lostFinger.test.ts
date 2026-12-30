@@ -84,6 +84,7 @@ test('its press is made once more, and said; a second loss fails', async () => {
 	await one.press();
 	assert.equal(one.taps(), 2);
 	assert.match(one.device.actionNotes!().join('\n'), /the simulator lost the finger's lift by its own log, pressed once more \(1 of at most 3 in this job\)/);
+	assert.deepEqual([one.device.events!(), one.device.events!()], [[{ event: 'pressed-again', why: 'lost-finger' }], []], 'taken once');
 	const two = pressed({ log: both });
 	await assert.rejects(two.press(), CANCELLED);
 	assert.equal(two.taps(), 2);

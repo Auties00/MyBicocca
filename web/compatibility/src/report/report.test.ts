@@ -115,6 +115,18 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.equal(byName('the network check').scenario.kind, 'product', 'a check’s own words are not the machine’s');
 	});
 
+	test('says as data how each ended, beside its words', () => {
+		const ended = Object.fromEntries(report.results.tests.map((t) => [t.name, byName(t.name).scenario.outcome]));
+		assert.deepEqual(ended['the home page loads'], { state: 'passed' });
+		assert.deepEqual(ended['the camera opens'], { state: 'skipped', lacks: 'This device has no camera' });
+		assert.deepEqual(ended['the dialog fits'], { state: 'failed', failure: { side: 'product', code: 'Error', says: 'The dialog overflows the viewport by 12 px', died: false, findings: [] } });
+		const map = ended['the browser survives the map'];
+		assert.ok(map?.state === 'failed' && map.failure.died && map.failure.code === 'DeviceDied', JSON.stringify(map));
+		// What the test's own status says, no outcome says otherwise; a todo no known red explains has none.
+		const states = { passed: 'passed', failed: 'failed', skipped: 'skipped', pending: undefined, other: 'interrupted' };
+		for (const t of report.results.tests) assert.equal(ended[t.name]?.state, states[t.status], t.name);
+	});
+
 	test('gives each scenario its own place, not suite/context.ts', () => {
 		assert.equal(byName('the dialog fits').filePath, 'src/report/fixtures/sample.ts');
 		assert.equal(byName('the dialog fits').line, 48);

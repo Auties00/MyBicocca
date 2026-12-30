@@ -46,7 +46,7 @@ describe('what a target keeps of its results', () => {
 			report([
 				{ name: 'fits', status: 'passed', duration: 5, extra: own(1), attachments: [{ name: 'film', contentType: 'video/mp4', path: 'films/001-a.mp4' }] },
 				{ name: 'draws', status: 'failed', duration: 5, message: 'no map', extra: own(2), attachments: [{ name: 'film', contentType: 'video/mp4', path: 'films/002-a.mp4' }] },
-				{ name: 'prints', status: 'failed', duration: 0, message: 'Not run: the job had no time left', extra: own(3) }
+				{ name: 'prints', status: 'failed', duration: 0, message: 'Not run: the job had no time left', extra: { ...own(3), outcome: { state: 'not-run', cause: { why: 'deadline', at: '2026-12-30T10:00:00.000Z' } } } }
 			])
 		);
 		for (const n of [1, 2, 3]) put(join(dir, `screen-1/films/00${n}-a.mp4`), Buffer.alloc(5000));

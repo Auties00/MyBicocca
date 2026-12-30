@@ -10,12 +10,12 @@ import { fatal } from './steps.ts';
 /** What stands in the way of one and of all after it: they are not run, and it names them. */
 export class NoneAfter extends Error {}
 
-/** Runs `run` on each, in order; what failed, each named. */
+/** Runs `run` on each, in order, and fails with what failed, each named. */
 export async function inTurn<T extends { name: string }>(
 	t: Pick<TestContext, 'diagnostic'>,
 	all: readonly T[],
 	run: (one: T, index: number) => Promise<void>
-): Promise<string[]> {
+): Promise<void> {
 	const problems = new Problems();
 	for (const [index, one] of all.entries()) {
 		const from = Date.now();
@@ -36,5 +36,5 @@ export async function inTurn<T extends { name: string }>(
 			if (none) break;
 		}
 	}
-	return problems.untold();
+	problems.judge();
 }

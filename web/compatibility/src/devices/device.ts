@@ -17,6 +17,7 @@
 // - Popups are prevented while provisioning; `popups.answer` is only the fallback.
 import type { z } from 'zod';
 import type { Browser as BrowserSchema, DeviceInfo as DeviceInfoSchema } from '../config/schema.ts';
+import type { ScenarioEvent } from '../contracts/outcome.ts';
 import type { PageApi } from '../page/index.ts';
 
 export type Browser = z.infer<typeof BrowserSchema>;
@@ -218,6 +219,8 @@ export interface Device {
 	resetNotes?: () => string[];
 	/** What the device did of its own during the scenario, worth saying with it (Android: a first swipe made again); taken once. */
 	actionNotes?: () => string[];
+	/** Of these, what the report counts, as data; taken once. */
+	events?: () => ScenarioEvent[];
 	/**
 	 * The texts on the screen as its accessibility tree has them (Android; a node's description where it
 	 * has no text): each with whether it lies in the page's view, whether its top edge and its bottom

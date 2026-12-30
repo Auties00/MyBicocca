@@ -199,7 +199,7 @@ export async function leftOut(
  * Opens each layer, audits its page and closes it, whatever the others gave; what failed, each named. One not for
  * this device or window is said (`leftOut`); where even that fails, it is the one layer's problem.
  */
-export function layersInTurn(t: Parameters<typeof inTurn>[0], d: Device, target: Target, site: Site, all: readonly Layer[], box: Box | undefined): Promise<string[]> {
+export function layersInTurn(t: Parameters<typeof inTurn>[0], d: Device, target: Target, site: Site, all: readonly Layer[], box: Box | undefined): Promise<void> {
 	return inTurn(t, all, async (layer) => {
 		const why = await leftOut(d, target, layer, box);
 		if (why) skip(why);

@@ -28,8 +28,7 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		// A layer of the other layout is another size's to check, said; so is one the browser cannot
 		// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
-		const problems = await layersInTurn(t, d, c.target, c.site, its, box);
-		if (problems.length) throw Error(problems.join(' || '));
+		await layersInTurn(t, d, c.target, c.site, its, box);
 	}, { timeout: 30 * 60_000 });
 
 	for (const [part, its] of flowParts.entries()) scenario(`reduced motion: flows ${part + 1} of ${flowParts.length}`, async (t, c) => {
@@ -41,7 +40,7 @@ area((c) => {
 		const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 		let phoneSized = false;
 		let ended = true;
-		const problems = await inTurn(t, its, async (flow, i) => {
+		await inTurn(t, its, async (flow, i) => {
 			const box = desktop && flow.phone && fits(d, PHONE) ? PHONE : undefined;
 			if (box && !phoneSized) await resize(d, box);
 			else if (!box && phoneSized && fits(d, DESKTOP)) await resize(d, DESKTOP);
@@ -70,7 +69,6 @@ area((c) => {
 			await runSteps(d, flow.steps);
 			ended = true;
 		});
-		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 
 	scenario('a touch screen: coarse pointer, no hover', async (_t, c) => {

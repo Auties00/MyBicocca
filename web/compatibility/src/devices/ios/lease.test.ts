@@ -193,6 +193,8 @@ test('a word typed is waited for until the page has it all; one with letters los
 	await device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova');
 	held = ['Relazione\u00a0di prova'];
 	await assert.rejects(device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova'), /holds "Relazione.di prova" after typing/, 'one that stays inside the text');
+	const [late] = device.events!();
+	assert.ok(late.event === 'late-word' && late.ms >= 500, JSON.stringify(late));
 	const slow = Date.now();
 	Object.assign(core.browser, { execute: async () => (Date.now() - slow < 6000 ? 'O' : 'Orario') });
 	await device.fill({ css: 'input' }, 'Orario');
@@ -540,14 +542,15 @@ async function minimized({ opens, late = 0, keysCome = true, shows = 1, menuGoes
 		}
 	});
 	const window = { width: 820, height: 1180 };
-	const field = device as unknown as { keysUp(css: string): Promise<void>; native: { window(): Promise<object> }; keyboardEvidence(): Promise<string>; acted: string[] };
+	const field = device as unknown as { keysUp(css: string): Promise<void>; native: { window(): Promise<object> }; keyboardEvidence(): Promise<string>; acted: string[]; events(): unknown[] };
 	field.native.window = async () => window;
 	field.keyboardEvidence = async () => {
 		time.end();
 		return 'kept';
 	};
 	const done = field.keysUp('input').finally(time.end);
-	return { clicks, acted: field.acted, failed: await done.then(() => undefined, (error: Error) => error.message) };
+	const failed = await done.then(() => undefined, (error: Error) => error.message);
+	return { clicks, acted: field.acted, events: field.events(), failed };
 }
 
 test("a minimized keyboard's bar: its menu is waited for, and a press that opened none is made once more", async () => {
@@ -558,6 +561,7 @@ test("a minimized keyboard's bar: its menu is waited for, and a press that opene
 	const lost = await minimized({ opens: 2 });
 	assert.deepEqual([lost.clicks, lost.failed], [['bar', 'bar', 'show'], undefined]);
 	assert.match(lost.acted.join(), /"Keyboard" of the minimized keyboard's bar opened no menu, pressed once more/);
+	assert.deepEqual(lost.events, [{ event: 'pressed-again', why: 'menu' }]);
 });
 
 test("a minimized keyboard's menu whose press did nothing is pressed once more, and only while it still stands", { timeout: 60_000 }, async () => {
@@ -565,6 +569,7 @@ test("a minimized keyboard's menu whose press did nothing is pressed once more, 
 	const lost = await minimized({ opens: 1, shows: 2 });
 	assert.deepEqual([lost.clicks, lost.failed], [['bar', 'show', 'show'], undefined]);
 	assert.match(lost.acted.join(), /"Show Keyboard" of the minimized keyboard's menu did nothing in 5 s, the menu still there: pressed once more/);
+	assert.deepEqual(lost.events, [{ event: 'pressed-again', why: 'menu' }]);
 	const gone = await minimized({ opens: 1, keysCome: false, menuGoes: true });
 	assert.deepEqual(gone.clicks, ['bar', 'show'], 'a menu that closed took the press');
 	assert.match(gone.failed!, /\(for the minimized keyboard: "Keyboard", then "Show Keyboard"\); kept/);
