@@ -31,21 +31,23 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
 });
 
-test("Safari's console is kept up to iOS 26, with nothing of the system log", () => {
-	for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5']) {
-		const caps = capabilities(target('safari'), { ...inputs, version });
-		assert.equal(caps['appium:skipLogCapture'], false, version);
-		assert.equal(caps['appium:iosSimulatorLogsPredicate'], 'process == "none"', version);
-		assert.equal(caps['appium:showSafariConsoleLog'], false, version);
+test("Safari's and Firefox's console is kept up to iOS 26, with nothing of the system log", () => {
+	for (const browser of ['safari', 'firefox'] as const) {
+		for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5']) {
+			const caps = capabilities(target(browser), { ...inputs, version });
+			assert.equal(caps['appium:skipLogCapture'], false, `${browser} ${version}`);
+			assert.equal(caps['appium:iosSimulatorLogsPredicate'], 'process == "none"', `${browser} ${version}`);
+			assert.equal(caps['appium:showSafariConsoleLog'], false, `${browser} ${version}`);
+		}
+		const caps = capabilities(target(browser), { ...inputs, version: '27.2' });
+		assert.equal(caps['appium:skipLogCapture'], true, browser);
+		assert.equal(caps['appium:showSafariConsoleLog'], undefined, browser);
 	}
-	const caps = capabilities(target('safari'), { ...inputs, version: '27.2' });
-	assert.equal(caps['appium:skipLogCapture'], true);
-	assert.equal(caps['appium:showSafariConsoleLog'], undefined);
 	assert.equal(capabilities(target('wkwebview'), { ...inputs, version: '26.5' })['appium:skipLogCapture'], true);
 });
 
 test('no other iOS session streams the simulator\'s system log', () => {
-	for (const browser of ['firefox', 'wkwebview', 'sfsafariviewcontroller'] as const)
+	for (const browser of ['wkwebview', 'sfsafariviewcontroller'] as const)
 		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
 });
 

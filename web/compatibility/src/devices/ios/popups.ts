@@ -13,6 +13,8 @@ export interface Popup {
 	decline: string[];
 	/** Only when the keyboard is down: over the keys it is one more suggestion and covers nothing. */
 	keyboardDown?: boolean;
+	/** Its declining button may stand below the end of its sheet, and is then scrolled into sight. */
+	below?: boolean;
 }
 
 /** An NSPredicate string literal. */
@@ -53,7 +55,8 @@ export const POPUPS: Popup[] = [
 		// 25 Dec 2026): no keys until it is declined. "Use Passwords" would open the Passwords app.
 		name: 'Declining the Passwords app',
 		find: 'label ==[c] "Never Forget a Password Again"',
-		decline: ['Not Now']
+		decline: ['Not Now'],
+		below: true
 	},
 	{
 		name: 'Dismissing the strong password suggestion',

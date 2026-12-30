@@ -736,6 +736,12 @@
 		min-block-size: 0;
 		overflow-y: auto;
 		overscroll-behavior-y: contain;
+		/*
+		 * Its place is the script's to keep. The all-day events come a moment after the hours have opened
+		 * and make the days' head taller: the browser, holding the hours still, scrolled on by as much and
+		 * put them behind that head, the line of the time now with them (seen in Chromium).
+		 */
+		overflow-anchor: none;
 		scrollbar-gutter: stable;
 		scrollbar-width: thin;
 	}

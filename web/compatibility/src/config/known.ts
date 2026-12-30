@@ -38,20 +38,6 @@ const FIREFOX_12L_MARKS =
 const NOT_REDRAWN =
 	'Firefox 122 on the Android 12L phone leaves the screen as it was while the marks are up (the same picture for 10 s), ' +
 	'though the page holds them; the erase\u2019s cure, marks-repainted-3, is not in yet (not shown on a device).';
-/**
- * Safari on the iPhone of iOS 27.2 left at the keyboard's height after "Back while turned": what the audit finds
- * then, every part of it saying that the visible part stayed so (402x216 of 402x651; at zoom 200% 201x108 of
- * 201x326). The same failure with the visible part at the window's height is not this, and counts.
- */
-const KEYBOARD_HEIGHT =
-	'Safari\u2019s own fault (measured on 29 December): after a page is left with its keyboard up and the phone turned ' +
-	'("Back while turned"), the visible part stays at the keyboard\u2019s height (216 of 651) on the pages after it, on a ' +
-	'plain page of the suite\u2019s too (iOS 15.5 always, 27.2 when the field is hidden in the turn). The way round comes ' +
-	'with the second round of fixes.';
-const AUDIT_KINDS = '(?:Covered|Cannot be scrolled into view|The end of the page stays under the tab bar|Fixed to the page, not to the window): [^|]*';
-const stuckAudit = (at: string, visible: string, window: string) =>
-	`[^|:]+ ${at}: ${AUDIT_KINDS}(?: \\| ${AUDIT_KINDS})* \\[the visible part ${visible} of the window ${window}\\]`;
-const everyPart = (part: string) => `^(?:${part})(?: \\|\\| (?:${part}))*$`;
 const RUN = '52456123524';
 const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';
@@ -105,52 +91,7 @@ export const KNOWN: readonly Known[] = [
 		run: '52476297066',
 		added: ADDED,
 		until: UNTIL
-	})),
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'flow coffeecapp-password',
-		says: '^Step "fill dialog\\[open\\] input\\[autocomplete=current-password\\] [^"]*": Timed out after 20 s waiting for the software keyboard',
-		reason:
-			'In the iOS 27.2 simulator the software keyboard does not come for the CoffeecApp password field (the suite\u2019s reading: ' +
-			'the driver does not see it); its cure is being written.',
-		run: RUN,
-		added: ADDED,
-		until: UNTIL
-	},
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'reduced motion: flows 1 of 2',
-		// Only that flow: another failing in the same part still counts.
-		flows: ['coffeecapp-password'],
-		says: '^Step "fill dialog\\[open\\] input\\[autocomplete=current-password\\] [^"]*": Timed out after 20 s waiting for the software keyboard',
-		reason:
-			'In the iOS 27.2 simulator the software keyboard does not come for the CoffeecApp password field (the suite\u2019s reading: ' +
-			'the driver does not see it); its cure is being written.',
-		run: '52476297066',
-		added: ADDED,
-		until: UNTIL
-	},
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'page zoom 200%',
-		says: everyPart(
-			`${stuckAudit('at zoom 200%', '201x108', '201x326')}|Step "press [^|]*": the page says a press where it is marked meets nothing: ` +
-				'the point is off the screen \\([^|]*; the window 201x326; the visible part 201x108 at [^|]*\\), not the control'
-		),
-		reason: KEYBOARD_HEIGHT,
-		run: '52489105110',
-		added: ADDED,
-		until: UNTIL
-	},
-	{
-		target: 'ios-27.2-phone-2',
-		scenario: 'text spacing (WCAG 1.4.12)',
-		says: everyPart(stuckAudit('with text spacing at its screen', '402x216', '402x651')),
-		reason: KEYBOARD_HEIGHT,
-		run: '52489105110',
-		added: ADDED,
-		until: UNTIL
-	}
+	}))
 ];
 
 /** How the report, the log and the comment name a known red. */

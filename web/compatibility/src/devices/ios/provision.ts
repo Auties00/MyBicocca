@@ -617,6 +617,18 @@ export async function clearSafariTabs(udid: string, token?: Token) {
 			await host(token, 'rm', () => rm(file, { force: true }));
 }
 
+/** Where Firefox keeps its open tabs (its TabFileManager.swift), from where its defaults are. */
+export const firefoxTabs = (plist: string) => ['window-data', 'window-data-backup', 'tab-session-data'].map((name) => join(plist, '../../../profile.profile', name));
+
+/**
+ * Firefox restores its tabs at launch as well: a sign-in window's tab that a failed scenario left came back
+ * beside the page at every start, two of them could be the browser's, and 272 scenarios were not run
+ * (ios-26.5-phone-firefox, another Mac, 29 Dec 2026).
+ */
+export async function clearFirefoxTabs(udid: string, token?: Token) {
+	for (const folder of firefoxTabs(await firefoxPlist(udid, token))) await host(token, 'rm', () => rm(folder, { recursive: true, force: true }));
+}
+
 /** Home Screen web apps added by earlier installs (their web clips), removed; true if any was. */
 export async function removeWebClips(udid: string, token?: Token): Promise<boolean> {
 	const clips = join(dataFolder(udid), 'Library/WebClips');

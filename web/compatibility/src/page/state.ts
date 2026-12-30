@@ -11,7 +11,7 @@ export function pending(player = true): true | string {
 	const heading = document.querySelector('main h1, h1');
 	if (heading?.textContent?.trim() === '500')
 		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
-	if (!heading) return 'no heading yet';
+	if (!heading) return 'no heading yet: ' + soFar();
 	if (document.querySelector('.sk')) return 'still loading';
 	// A lesson player (Player.svelte) has settled once its bar or its failure notice is there: before
 	// that, axe and the layout checks would pass the page without the bar. `player` false: the caller
@@ -22,6 +22,32 @@ export function pending(player = true): true | string {
 	// Where the map can't be drawn (no WebGL 2) it never is ready, and a note says so.
 	const waits = document.querySelector('.canvas:not(.ready)') && !document.querySelector('.failed[role="status"]');
 	return waits ? 'the map is not ready' : true;
+}
+
+/**
+ * How far a page without a heading has come: how it came on the screen, which files of the app's start
+ * are here, and whether the app started (app.html's mark). For a page left at once that was blank when
+ * Back came to it, and said no more than that (Firefox 162, CI run 51976516744). Short, as a wait keeps
+ * only the start of an answer (steps.ts, `until`): the last comings, and five files at most. A file the
+ * server refused has ended too, so its status is named; a browser that tells none says "ended" of all.
+ */
+function soFar(): string {
+	const [navigation] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+	const files = [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')].map((l) => l.href);
+	const ended = new Map(
+		(performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((e) => e.responseEnd > 0).map((e) => [e.name, e.responseStatus])
+	);
+	const refused = (file: string) => (ended.get(file) ?? 0) >= 400;
+	const missing = files.filter((file) => !ended.has(file) || refused(file));
+	const named = missing.slice(0, 5).map((file) => file.split('/').pop() + (refused(file) ? ` (${ended.get(file)})` : ''));
+	const here = files.some((file) => ended.get(file)) ? 'here' : 'ended';
+	return [
+		(window.__ciShown ?? []).slice(-4).join(', ') || 'not shown yet',
+		`navigation ${navigation?.type ?? 'unknown'}`,
+		document.readyState,
+		`${files.length - missing.length} of ${files.length} start files ${here}` + (named.length ? `, not ${named.join(' ')}` : ''),
+		(window as { __mybicoccaStarted?: boolean }).__mybicoccaStarted ? 'started' : 'not started'
+	].join('; ');
 }
 
 /** How many layers are open, one above the other. */

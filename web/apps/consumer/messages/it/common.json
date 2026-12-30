@@ -71,6 +71,7 @@
 	"common_signout_leftovers": "Sei uscito. Alcuni dati salvati non sono ancora stati eliminati da questo dispositivo: MyBicocca li eliminerà alla prossima apertura.",
 	"common_save_failed": "Salvataggio non riuscito",
 	"common_error_storage_not_answering": "MyBicocca non riesce a leggere i dati salvati in questo browser. Chiudi le altre schede di MyBicocca e riprova. Se non basta, chiudi e riapri il browser.",
+	"common_error_storage_sign_in": "Accedi comunque",
 	"common_error_unavailable": "Il servizio non è disponibile al momento. Riprova più tardi.",
 	"common_link_unclear": "Non riusciamo ad aggiornare i dati. Riprova più tardi o collega di nuovo l’account.",
 	"common_link_again": "Collega di nuovo",

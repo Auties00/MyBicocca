@@ -6,8 +6,8 @@
 // - one warning counting the words a page had whole only some time after they were typed (iOS, `fill`);
 // - one warning naming every popup still answered over the page although setup should have prevented
 //   it;
-// - one warning counting the presses made once more because their click reached something else while the
-//   page was still moving (devices/clicked.ts), naming their scenarios;
+// - one warning counting the presses made once more, naming their scenarios (whose notes say why), and
+//   which of them the simulator had lost;
 // - one warning naming the scenarios run once more because the iOS simulator stood still (suite/context.ts
 //   `ranAgainFor`);
 // - first of all, the failure of the browser's side that ended the rest of the run, if one did.
@@ -45,7 +45,7 @@ export function github(report: CTRFReport) {
 		});
 	const again = pressedAgain(report);
 	if (again.length)
-		core.warning(shorten(`${again.length} press${again.length === 1 ? '' : 'es'} made once more, their click having reached something else while the page still moved: ${again.join('; ')}`, 1000), {
+		core.warning(shorten(`${again.length} press${again.length === 1 ? '' : 'es'} made once more, for the reason in each scenario's notes: ${again.join('; ')}`, 1000), {
 			title: `${where}: presses made once more`
 		});
 	const still = ranAgain(report);
@@ -71,11 +71,14 @@ export function lateWords(report: CTRFReport): string[] {
 	});
 }
 
-/** The scenarios whose notes say a press was made once more (devices/clicked.ts `ClickedElsewhere`), one per such note. */
+/**
+ * The scenarios whose notes say a press was made once more, one per such note: its click reached something else
+ * or its place was taken (devices/clicked.ts), or the simulator lost the finger's lift (devices/ios/device.ts), which is said.
+ */
 export function pressedAgain(report: CTRFReport): string[] {
 	return report.results.tests.flatMap((t) => {
 		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
-		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map(() => t.name) : [];
+		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map((n) => (/lost the finger's lift/.test(n) ? `${t.name} (the simulator lost the finger)` : t.name)) : [];
 	});
 }
 

@@ -8,8 +8,8 @@ import { json, route } from '../../router.ts';
  */
 const releases = [
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/413247494',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.6',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/413247494',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.6',
 		id: 413247494,
 		author: { login: 'LordLux' },
 		tag_name: '0.0.6',
@@ -20,7 +20,7 @@ const releases = [
 		created_at: '2026-10-14T23:05:48Z',
 		published_at: '2026-10-14T23:05:48Z',
 		body: [
-			"Check out the [past release notes](https://github.com/Auties00/MyBicocca/releases) if you're upgrading from an earlier version.",
+			"Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.",
 			'',
 			'### ✨ New Features',
 			'- **Beta updates**: opt in from **Settings › About › Update Settings** to get Nightly builds with the latest changes, and switch back to the stable channel at any time.',
@@ -71,8 +71,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/413234499',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.6-nightly.44',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/413234499',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.6-nightly.44',
 		id: 413234499,
 		author: { login: 'github-actions[bot]' },
 		tag_name: '0.0.6-nightly.44',
@@ -131,8 +131,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/368915517',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.5',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/368915517',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.5',
 		id: 368915517,
 		author: { login: 'LordLux' },
 		tag_name: '0.0.5',
@@ -143,7 +143,7 @@ const releases = [
 		created_at: '2026-08-11T23:57:38Z',
 		published_at: '2026-08-11T23:57:38Z',
 		body: [
-			"Check out the [past release notes](https://github.com/Auties00/MyBicocca/releases) if you're upgrading from an earlier version.",
+			"Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.",
 			'',
 			'### ✨ New Features',
 			'- **Total exam bookings:** You can now see total exam bookings, with edge-cases in the registry fixed.',
@@ -170,8 +170,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/348797008',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.4',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/348797008',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.4',
 		id: 348797008,
 		author: { login: 'LordLux' },
 		tag_name: '0.0.4',
@@ -182,7 +182,7 @@ const releases = [
 		created_at: '2026-07-03T21:42:58Z',
 		published_at: '2026-07-03T21:42:58Z',
 		body: [
-			"Check out the [past release notes](https://github.com/Auties00/MyBicocca/releases) if you're upgrading from an earlier version.",
+			"Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.",
 			'',
 			'### ✨ New Features',
 			"- **In-app updates**: when a new version is available you can now download and install it directly from **Settings › About**, with a live progress bar. Each download is verified against a SHA-256 checksum before it's installed.",
@@ -199,8 +199,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/346015986',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.3',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/346015986',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.3',
 		id: 346015986,
 		author: { login: 'LordLux' },
 		tag_name: '0.0.3',
@@ -211,7 +211,7 @@ const releases = [
 		created_at: '2026-06-29T00:10:19Z',
 		published_at: '2026-06-29T00:10:19Z',
 		body: [
-			"Check out the [past release notes](https://github.com/Auties00/MyBicocca/releases) if you're upgrading from an earlier version.",
+			"Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.",
 			'',
 			'### ✨ New Features',
 			'- **App-wide Haptic Feedback**: tactile feedback has been added to all interactable elements throughout the app.',
@@ -225,8 +225,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/341973311',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.2',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/341973311',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.2',
 		id: 341973311,
 		author: { login: 'LordLux' },
 		tag_name: '0.0.2',
@@ -237,7 +237,7 @@ const releases = [
 		created_at: '2026-06-19T14:05:12Z',
 		published_at: '2026-06-19T14:05:12Z',
 		body: [
-			"Check out the [past release notes](https://github.com/Auties00/MyBicocca/releases) if you're upgrading from an earlier version.",
+			"Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.",
 			'',
 			'### ✨ New Features',
 			'- **Automatic update checks**: MyBicocca now looks for a new version once a day and on demand from **Settings › About › Check for Updates**, and tells you as soon as one is available.',
@@ -255,8 +255,8 @@ const releases = [
 		].join('\n')
 	},
 	{
-		url: 'https://api.github.com/repos/Auties00/MyBicocca/releases/341138343',
-		html_url: 'https://github.com/Auties00/MyBicocca/releases/tag/0.0.1',
+		url: 'https://api.github.com/repos/MyBicocca/MyBicocca/releases/341138343',
+		html_url: 'https://github.com/MyBicocca/MyBicocca/releases/tag/0.0.1',
 		id: 341138343,
 		author: { login: 'Auties00' },
 		tag_name: '0.0.1',
@@ -271,7 +271,7 @@ const releases = [
 ];
 
 export const routes = [
-	route('GET https://api.github.com/repos/Auties00/MyBicocca/releases', () => json(releases), {
+	route('GET https://api.github.com/repos/MyBicocca/MyBicocca/releases', () => json(releases), {
 		empty: () => json([])
 	})
 ];

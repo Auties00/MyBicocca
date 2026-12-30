@@ -5,6 +5,7 @@ import type { Account } from './account.ts';
 import { idbGet, idbKeys, idbPut, visit } from './idb.ts';
 import { HOLD_WAIT_MS, holdAccount, releaseAccount } from './accountWrites.ts';
 import { forgetSent } from './sendOnce.ts';
+import { silent } from './silent.ts';
 import { vault } from './vault.ts';
 
 /** What an account needs to call the services, kept encrypted in the vault. */
@@ -58,6 +59,8 @@ export interface StoredAccounts {
 	/** The sign-ins that ended, by account, Esse3's first; none for one whose sign-ins work. */
 	needs: Record<string, readonly SignInNeed[]>;
 	incomplete: string[];
+	/** Those kept whose own records can't be read, where the list can't be either. */
+	unread: string[];
 }
 
 function signInNeeds({ esse3Refusal, keyRefusal, pagesRefusal }: Partial<Secrets>): SignInNeed[] {
@@ -71,6 +74,29 @@ const prefix = (accountId: string) => `acct/${accountId}/`;
 const ACCOUNT = 'account';
 const updates = new Map<string, Promise<unknown>>();
 
+/**
+ * The accounts' records and secrets read one at a time, where the list can't be read: a damaged record
+ * then costs its own account only. Fails as the list did where not even the keys can be read.
+ */
+async function readSingly(): Promise<{ entries: Array<[string, unknown]>; unread: string[] }> {
+	const entries: Array<[string, unknown]> = [];
+	const unread = new Set<string>();
+	for (const key of await idbKeys('vault', 'acct/')) {
+		const [, id, name] = key.split('/');
+		if (name !== ACCOUNT && name !== 'secrets') continue;
+		try {
+			entries.push([key, await vault.get(key)]);
+		} catch (error) {
+			if (silent(error)) throw error;
+			unread.add(id);
+		}
+	}
+	return {
+		entries: entries.filter(([key]) => !unread.has(key.split('/')[1])),
+		unread: [...unread]
+	};
+}
+
 /** Accounts, their secrets and cookie jars, all under `acct/{id}/` so one prefix wipes an account. */
 export const accountStore = {
 	/**
@@ -78,11 +104,17 @@ export const accountStore = {
 	 * E-Learning tokens (of a version that let it) is no account: it is left out, and named `incomplete`.
 	 */
 	async accounts(): Promise<StoredAccounts> {
-		const entries = await vault.entries<unknown>('acct/');
+		const { entries, unread } = await vault.entries<unknown>('acct/').then(
+			(list) => ({ entries: list, unread: [] as string[] }),
+			(error: unknown) => {
+				if (silent(error)) throw error;
+				return readSingly();
+			}
+		);
 		const records = new Map(entries);
 		// Secrets that are there but no longer open: such an account is left out, not taken for incomplete.
 		const kept = new Set(await idbKeys('vault', 'acct/'));
-		const found: StoredAccounts = { accounts: [], needs: {}, incomplete: [] };
+		const found: StoredAccounts = { accounts: [], needs: {}, incomplete: [], unread };
 		for (const [key, record] of entries) {
 			if (!key.endsWith(`/${ACCOUNT}`)) continue;
 			const account = record as Account;
@@ -140,8 +172,15 @@ export const accountStore = {
 		return run;
 	},
 
+	/** None where its record can't be read: the pages are signed in to again, and it is written anew. */
 	async jar(accountId: string, name: JarName): Promise<Cookie[]> {
-		return (await vault.get<Cookie[]>(`${prefix(accountId)}jar/${name}`)) ?? [];
+		const kept = await vault
+			.get<Cookie[]>(`${prefix(accountId)}jar/${name}`)
+			.catch((error: unknown) => {
+				if (silent(error)) throw error;
+				return undefined;
+			});
+		return kept ?? [];
 	},
 
 	saveJar(accountId: string, name: JarName, cookies: readonly Cookie[]): Promise<void> {

@@ -97,11 +97,26 @@ describe('in a browser without :has()', () => {
 		const calendar = 'features/calendar/components/CalendarView.svelte';
 		expect(says(calendar, '.calendar', 'block-size')).toBe('calc(100dvh - var(--fill-top, 0px))');
 		expect(says(calendar, '.calendar', 'flex')).toBe('none');
-		expect(says(calendar, '.compact', 'min-block-size')).toBe('420px');
+		expect(says(calendar, '.compact', 'min-block-size')).toBe('var(--calendar-least)');
 		// Neither the page nor the shell's column is lower than it: the side rail sticks to its end.
 		expect(says('ui/Page.svelte', '.fill', 'flex')).toBe('none');
 		expect(says('shell/AppShell.svelte', '.column', 'block-size')).toBeUndefined();
 		expect(says('shell/AppShell.svelte', '.shell.fill .main', 'padding-block-end')).toBe('0');
+	});
+
+	it('lets the phone’s calendar fit under the top bar in a small phone’s window', () => {
+		const calendar = 'features/calendar/components/CalendarView.svelte';
+		const tokens = new URL('../../../../../packages/styles/src/tokens.css', import.meta.url);
+		const bar = /--topbar-h: (\d+)px/.exec(readFileSync(fileURLToPath(tokens), 'utf8'))?.[1];
+		const least = says(calendar, '.compact', '--calendar-least');
+		expect(least).toMatch(/^\d+px$/);
+		// A screen of 360 by 640, Firefox 162 on Android 11 with its toolbar out.
+		expect(Number(bar) + parseInt(least!)).toBeLessThanOrEqual(433);
+	});
+
+	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
+		const timeline = 'features/calendar/components/Timeline.svelte';
+		expect(says(timeline, '.scroller', 'overflow-anchor')).toBe('none');
 	});
 
 	it('keeps the calendar shown before signing in within its frame', () => {

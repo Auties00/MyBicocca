@@ -5,7 +5,8 @@
  */
 import type { StoreName } from '#lib/data/idb.ts';
 
-type Operation = 'get' | 'put' | 'delete' | 'deletePrefix' | 'entries';
+/** `getAll`: the reading of a list alone, `entries` that of its keys too. */
+type Operation = 'get' | 'put' | 'delete' | 'deletePrefix' | 'entries' | 'getAll';
 type Step = `${Operation}:${StoreName}`;
 
 export interface MemoryStorage {
@@ -65,10 +66,12 @@ export function memoryIdb() {
 			const records = await step('deletePrefix', store);
 			for (const key of [...records.keys()]) if (key.startsWith(prefix)) records.delete(key);
 		},
-		idbEntries: async <T>(store: StoreName, prefix: string) =>
-			[...(await step('entries', store))].filter(([key]) => key.startsWith(prefix)) as Array<
+		idbEntries: async <T>(store: StoreName, prefix: string) => {
+			await step('getAll', store);
+			return [...(await step('entries', store))].filter(([key]) => key.startsWith(prefix)) as Array<
 				[string, T]
-			>,
+			>;
+		},
 		idbKeys: async (store: StoreName, prefix: string) =>
 			[...(await step('entries', store)).keys()].filter((key) => key.startsWith(prefix)),
 		idbVolatile: async () => memoryStorage().volatile

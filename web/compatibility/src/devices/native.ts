@@ -191,6 +191,13 @@ export async function untilDrawn<Look extends { why: string }>(
  * blob's edge blends with what is around it at a fractional pixel ratio; the core stays within this.
  */
 const TOLERANCE = 20;
+/**
+ * How bright a marker must still be. Firefox for iOS with its toolbar at the top throws its shadow over the
+ * page's first points: white shows as 223 of 255 at the toolbar, 234 ten points under it, 250 at 26 (iOS
+ * 26.5, another Mac, 29 Dec 2026). The upper mark of the search button there was half lost, and the button
+ * taken for partly covered. Darker than this, something lies over it.
+ */
+const LEAST_BRIGHT = 217;
 /** The top and bottom blobs must each have at least this share of the largest blob's pixels. */
 const WHOLE = 0.6;
 
@@ -269,15 +276,19 @@ function clamp(value: number, low: number, high: number) {
 	return Math.min(high, Math.max(low, value));
 }
 
-/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none. */
+/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none, a little shade counts for nothing. */
 function colourAt(data: Buffer, i: number): number {
 	if (data[i + 3] < 128) return -1;
+	// Each marker has a channel at 255: what the brightest is short of it is shade, over all three alike.
+	const bright = Math.max(data[i], data[i + 1], data[i + 2]);
+	if (bright < LEAST_BRIGHT) return -1;
+	const lit = 255 / bright;
 	for (let c = 0; c < COLOURS.length; c++) {
 		const [r, g, b] = COLOURS[c];
 		if (
-			Math.abs(data[i] - r) <= TOLERANCE &&
-			Math.abs(data[i + 1] - g) <= TOLERANCE &&
-			Math.abs(data[i + 2] - b) <= TOLERANCE
+			Math.abs(data[i] * lit - r) <= TOLERANCE &&
+			Math.abs(data[i + 1] * lit - g) <= TOLERANCE &&
+			Math.abs(data[i + 2] * lit - b) <= TOLERANCE
 		)
 			return c;
 	}

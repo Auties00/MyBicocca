@@ -20,6 +20,7 @@ import { createBirpc } from 'birpc';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { bundle } from '../site/bundle.ts';
 import { walkDialog } from '../suite/focusWalk.ts';
+import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
 import { MARKERS, type Rect } from './contract.ts';
 import type { PageApi } from './index.ts';
@@ -1777,6 +1778,24 @@ for (const browserName of browsers)
 			await call('forget');
 		});
 
+		test('the page\u2019s log tells the app\u2019s own field, focused to raise a keyboard, from the page\u2019s fields', async () => {
+			await open('controls');
+			const focus = (own: boolean) =>
+				browser.execute((mine: boolean) => {
+					const field = document.createElement('input');
+					if (mine) field.setAttribute('aria-hidden', 'true');
+					else field.setAttribute('aria-label', 'Cerca');
+					document.body.append(field);
+					field.focus();
+					field.remove();
+				}, own);
+			const told = async () => (await call('trace')).inputs.filter((line) => RAISED.test(line)).length;
+			await focus(false);
+			assert.equal(await told(), 0);
+			await focus(true);
+			assert.equal(await told(), 1);
+		});
+
 		test('setup changes nothing in a document the server gave no options', async () => {
 			await open('errors', {}, '?nosetup');
 			await delay(1500);
@@ -1986,8 +2005,12 @@ for (const browserName of browsers)
 				// A dialog Tab leaves takes the focus into the browser's own interface, where WebDriver's
 				// keys, clicks and new documents never fetch it: switching to the window again does (the
 				// desktop reset does the same between scenarios). Left there, every later test's page had
-				// no focus (Firefox: from this test to the end of the run).
-				if (!walked.inside) await browser.switchToWindow(await browser.getWindowHandle());
+				// no focus (Firefox: from this test to the end of the run). Chrome 160 and later take it
+				// back only by DevTools' bringToFront, as the desktop reset asks them too.
+				if (!walked.inside) {
+					await browser.switchToWindow(await browser.getWindowHandle());
+					if (browserName !== 'firefox') await browser.sendCommandAndGetResult('Page.bringToFront', {});
+				}
 				return walked;
 			};
 			const good = await walk('good');
@@ -3411,6 +3434,40 @@ for (const browserName of browsers)
 			assert.equal(await call('pending'), true);
 			assert.equal((await call('states')).errors.length, 1, 'the notice is an error of the page');
 			assert.deepEqual((await call('states', '.stage > .overlay.error')).errors, [], 'but the one let through');
+		});
+
+		test('a page that stays blank says how it came and how far its start got', async () => {
+			await open('clean');
+			assert.equal(await call('pending'), true);
+			await browser.execute(() => {
+				const told = ((window as unknown as { told: { status: boolean } }).told = { status: true });
+				for (const heading of document.querySelectorAll('h1')) heading.remove();
+				for (const file of ['here.js', 'refused.js', 'away.js']) {
+					const link = document.createElement('link');
+					link.rel = 'modulepreload';
+					link.href = '/start/' + file;
+					document.head.append(link);
+				}
+				// Only what the page is told counts, not what this browser does with the links.
+				const navigation = performance.getEntriesByType('navigation');
+				const file = (name: string, responseStatus?: number) => ({ name: new URL('/start/' + name, location.href).href, responseEnd: 5, responseStatus });
+				performance.getEntriesByType = ((type: string) =>
+					type !== 'resource' ? navigation : [file('here.js', told.status ? 200 : undefined), file('refused.js', told.status ? 404 : undefined)]) as never;
+			});
+			const first = String(await call('pending'));
+			assert.match(first, /^no heading yet: \d+ ms loaded; navigation navigate; complete; 1 of 3 start files here, not refused\.js \(404\) away\.js; not started$/);
+			await browser.execute(() => void ((window as unknown as { told: { status: boolean } }).told.status = false));
+			assert.match(String(await call('pending')), /; 2 of 3 start files ended, not away\.js; not started$/, 'a browser that tells no status');
+			await browser.execute(() => {
+				for (let i = 0; i < 10; i++) {
+					dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+					dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+				}
+				(window as { __mybicoccaStarted?: boolean }).__mybicoccaStarted = true;
+			});
+			const second = String(await call('pending'));
+			assert.match(second, /^no heading yet: (\d+ ms left, \d+ ms given back as it was left(, |; )){2}navigation .*; started$/);
+			assert.ok(second.length < 400, `a wait keeps 400 characters: ${second.length}`);
 		});
 
 		test('inspect, layout shift and the rest answer JSON', async () => {

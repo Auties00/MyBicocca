@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
-	import type { Map as MapLibreMap } from 'maplibre-gl';
+	import type { JumpToOptions, Map as MapLibreMap } from 'maplibre-gl';
 	import { m } from '#lib/paraglide/messages.js';
 	import { theme } from '#lib/ui/theme.svelte.ts';
 	import type { Basemap } from '../basemap.ts';
@@ -57,7 +57,19 @@
 	const TILE_GRACE_MS = 1500;
 	const TILE_TIMEOUT_MS = 12_000;
 
-	onMount(() => {
+	/** Where the camera stood on the map a kept page gave up, for the one made as it comes back. */
+	let stood: JumpToOptions | undefined;
+	/** That map's size, and whether it was given up on its way to what it was to frame. */
+	let stoodSize = '';
+	let cutOff = false;
+	/** That new map, until it is framed: it stands where the old one stood. */
+	let returned: MapLibreMap | undefined;
+
+	const sizeOf = (map: MapLibreMap) =>
+		`${map.getCanvas().clientWidth}x${map.getCanvas().clientHeight}`;
+
+	/** Makes the map; what it returns takes it down. */
+	function open(): () => void {
 		let disposed = false;
 		let created: Basemap | undefined;
 		let giveUp: ReturnType<typeof setTimeout> | undefined;
@@ -71,6 +83,12 @@
 					return;
 				}
 				const { map } = created;
+				if (stood) {
+					map.jumpTo(stood);
+					returned = map;
+					/* The window changed meanwhile: a new map tells no `resize` of it. */
+					if (sizeOf(map) !== stoodSize) size = sizeOf(map);
+				}
 				map.once('load', () => (ready = true));
 				/*
 				 * A tile that fails (offline) leaves a gap. Only when no tile comes at all
@@ -101,10 +119,7 @@
 					clearTimeout(giveUp);
 					onfail(undefined);
 				});
-				map.on('resize', () => {
-					const canvas = map.getCanvas();
-					size = `${canvas.clientWidth}x${canvas.clientHeight}`;
-				});
+				map.on('resize', () => (size = sizeOf(map)));
 				map.on('movestart', (event) => {
 					if (event.originalEvent) framing.userMoved = true;
 				});
@@ -130,6 +145,42 @@
 			clearTimeout(giveUp);
 			created?.map.remove();
 		};
+	}
+
+	/*
+	 * A page left for another site in its tab can be kept whole for Back, the map's WebGL context with
+	 * it. Chrome 159 drew the pages after it without a letter once it dropped such a page
+	 * (Android, five pages long). So the map is taken down as its page is kept, which gives the context
+	 * back, and made anew as the page returns. Not lost and restored in place: Firefox 162 tells a kept
+	 * page of the loss only once it is back, and then never restored it.
+	 */
+	onMount(() => {
+		let close: (() => void) | undefined = open();
+		const leave = (event: PageTransitionEvent) => {
+			if (!event.persisted || !close) return;
+			const map = basemap?.map;
+			if (map) {
+				stood = { center: map.getCenter(), zoom: map.getZoom(), padding: map.getPadding() };
+				stoodSize = sizeOf(map);
+				/* The app's own flight; one the user makes or stops is over where they left it. */
+				cutOff = map.isMoving() && !framing.userMoved;
+			}
+			basemap = undefined;
+			ready = false;
+			blank = false;
+			close();
+			close = undefined;
+		};
+		const come = () => {
+			close ??= open();
+		};
+		window.addEventListener('pagehide', leave);
+		window.addEventListener('pageshow', come);
+		return () => {
+			window.removeEventListener('pagehide', leave);
+			window.removeEventListener('pageshow', come);
+			close?.();
+		};
 	});
 
 	/* Pins live in MapLibre's canvas container, so a drag or a wheel that starts on one moves the map. */
@@ -152,6 +203,8 @@
 		codes: undefined as string | undefined,
 		/** The covered edges when it was last placed. */
 		space: '',
+		/** All it was asked to frame when last placed: chosen while there was no map, it is still to be. */
+		asked: '',
 		/** The city currently framed by the camera: same city flies, a different city jumps. */
 		city: undefined as string | undefined,
 		/** The camera shows the framed buildings, as last placed: a change of space re-frames them. */
@@ -204,7 +257,8 @@
 			const duration = flyDuration(map, { lng: building.longitude, lat: building.latitude }, zoom);
 			map.flyTo({ ...target, duration, essential: true });
 		} else {
-			map.jumpTo(target);
+			/* Not `jumpTo`, which leaves out the offset: the pin would stand 20 px off where a flight ends. */
+			map.easeTo({ ...target, duration: 0, essential: true });
 		}
 	}
 
@@ -259,12 +313,18 @@
 		const list = framed;
 		const codes = list.map((entry) => entry.code).join(',');
 		const space = [padding.top, padding.right, padding.bottom, padding.left, size].join(',');
+		const asked = [building?.code, codes, space].join(' ');
 		if (!map) return;
 		untrack(() => {
+			const remade = map === returned;
+			returned = undefined;
+			const unfinished = remade && cutOff;
+			if (remade && !unfinished && asked === framing.asked) return;
+			framing.asked = asked;
 			const currentCity = framing.userMoved
 				? nearestCity(map.getCenter(), buildings)
 				: framing.city;
-			const canAnimate = placed && !reducedMotion.current;
+			const canAnimate = placed && !remade && !reducedMotion.current;
 			if (!placed && building) framing.codes = codes;
 			placed = true;
 			const moved = space !== framing.space;
@@ -274,7 +334,10 @@
 				frameSelected(map, building, padding, canAnimate && sameCity);
 				framing.city = building.city;
 				framing.onFramed = false;
-			} else if (codes !== framing.codes || (moved && framing.onFramed && !framing.userMoved)) {
+			} else if (
+				codes !== framing.codes ||
+				((moved || unfinished) && framing.onFramed && !framing.userMoved)
+			) {
 				const targetCity = list[0]?.city;
 				const sameCity = !currentCity || !targetCity || currentCity === targetCity;
 				framing.codes = codes;

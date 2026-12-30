@@ -4,9 +4,9 @@ export const site = {
 	webApp: 'https://web.mybicocca.it',
 	playStore: 'https://play.google.com/store/apps/details?id=it.attendance100.mybicocca',
 	appStore: null as string | null,
-	releases: 'https://github.com/Auties00/MyBicocca/releases/latest',
-	repository: 'https://github.com/Auties00/MyBicocca',
-	license: 'https://github.com/Auties00/MyBicocca/blob/main/LICENSE',
+	releases: 'https://github.com/MyBicocca/MyBicocca/releases/latest',
+	repository: 'https://github.com/MyBicocca/MyBicocca',
+	license: 'https://github.com/MyBicocca/MyBicocca/blob/main/LICENSE',
 	authors: [
 		'Alessandro Autiero',
 		'Lorenzo Angelo Lupi',

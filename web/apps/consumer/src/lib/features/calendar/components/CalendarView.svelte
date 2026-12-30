@@ -128,10 +128,17 @@
 		}
 	}
 
+	/*
+	 * Its least height fits, under the top bar, in the window of a small phone with the browser's
+	 * toolbar out (433 px high in Firefox on a screen of 640), and only the hours scroll. Where the page
+	 * is higher than its window by less than that toolbar, Firefox on Android folds the toolbar instead
+	 * of scrolling the page, and takes a scroll by script back.
+	 */
 	.compact {
+		--calendar-least: 360px;
 		--calendar-inline-start: var(--sp-4);
 		--calendar-inline-end: var(--sp-4);
-		min-block-size: 420px;
+		min-block-size: var(--calendar-least);
 	}
 
 	/*
@@ -142,7 +149,7 @@
 	@media screen {
 		:global(html:not([data-bars-unpinned])) .compact.month {
 			block-size: auto;
-			min-block-size: max(420px, calc(100dvh - var(--fill-top, 0px)));
+			min-block-size: max(var(--calendar-least), calc(100dvh - var(--fill-top, 0px)));
 		}
 	}
 

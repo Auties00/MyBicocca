@@ -5,7 +5,7 @@ const dto = (tag: string, published: string, extra: object = {}) => ({
 	tag_name: tag,
 	name: `MyBicocca v${tag}`,
 	body: '',
-	html_url: `https://github.com/Auties00/MyBicocca/releases/tag/${tag}`,
+	html_url: `https://github.com/MyBicocca/MyBicocca/releases/tag/${tag}`,
 	published_at: published,
 	draft: false,
 	prerelease: false,

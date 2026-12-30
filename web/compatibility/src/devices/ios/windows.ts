@@ -11,7 +11,7 @@ import { OPENED_URL } from './scripts.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
 import { SAFARI, parseVersion, windowFits, windowModes } from './versions.ts';
-import { sizeWindow, type Limits } from './windowSize.ts';
+import { FIREFOX_BARS, sizeWindow, type Limits } from './windowSize.ts';
 
 /** What windows and tabs need of the device. */
 type View = Pick<
@@ -176,6 +176,7 @@ export async function resize(d: View, width: number, height: number, ratio?: num
 			closeSide: () => closeSide(d),
 			screen,
 			pointsPerCss: webView ? webView.width / viewport.visual.width : 1,
+			bars: core.target.browser === 'firefox' ? FIREFOX_BARS : undefined,
 			limits: found[core.state.orientation]
 		},
 		{ width, height }
