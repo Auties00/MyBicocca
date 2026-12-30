@@ -74,9 +74,11 @@ test('the event loop keeps running while a screenshot is searched', async () => 
 		gap = Math.max(gap, now - last);
 		last = now;
 	}, 5);
-	const start = performance.now();
+	const start = (last = performance.now());
 	await findMarkersOff(png);
 	const took = performance.now() - start;
+	// Up to the answer itself: a loop held for the whole search runs no timer at all before it.
+	gap = Math.max(gap, performance.now() - last);
 	clearInterval(timer);
 	// On the main thread the search would hold the loop for all of it; here timers still fire.
 	assert.ok(
