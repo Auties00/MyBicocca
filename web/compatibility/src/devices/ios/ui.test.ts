@@ -5,7 +5,7 @@ import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { appWindow, atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { appWindow, atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, resizeWindow, settings, ZOOM_LARGER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -164,19 +164,6 @@ test("Settings is waited for as long as XCTest does by itself, the browser for a
 		{ defaultActiveApplication: 'com.apple.Preferences', waitForIdleTimeout: 10 },
 		{ defaultActiveApplication: 'auto', waitForIdleTimeout: IDLE_WAIT }
 	]);
-});
-
-test('an option by any of its names, whole or before the comma of a longer label', () => {
-	assert.equal(named(['Full-Screen Apps', 'Full Screen Apps']), '(label == "Full-Screen Apps" OR label BEGINSWITH "Full-Screen Apps," OR label == "Full Screen Apps" OR label BEGINSWITH "Full Screen Apps,")');
-});
-
-test("iOS 26.5's page menu is known by its own words: its first item and its text size buttons", () => {
-	assert.match(SITE_ITEM, /"Hide Distracting Items"/);
-	assert.match(ZOOM_SMALLER, /"Decrease text size"/);
-	assert.match(ZOOM_LARGER, /"Increase text size"/);
-	// The older names stay.
-	assert.match(ZOOM_SMALLER, /textformat\.size\.smaller/);
-	assert.match(ZOOM_LARGER, /textformat\.size\.larger/);
 });
 
 test("iOS 26.5's text size bar, which has no menu button, is closed by a touch on the page beside it", async () => {

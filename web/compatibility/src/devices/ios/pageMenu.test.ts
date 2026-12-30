@@ -132,6 +132,8 @@ function safari18(state: { open: boolean; percent: number }) {
 		if (predicate.includes('"Hide Distracting Items"')) return state.open ? ['hide'] : [];
 		if (predicate.includes('textformat.size.smaller')) return state.open ? ['smaller'] : [];
 		if (predicate.includes('textformat.size.larger')) return state.open ? ['larger'] : [];
+		// Only by the names iOS 26.5 gave them: this Safari has none of these.
+		if (/(?:De|In)crease text size/.test(predicate)) return [];
 		if (predicate.includes('XCUIElementTypeButton') || predicate.includes('XCUIElementTypeStaticText')) return shown();
 		return [];
 	};

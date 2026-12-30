@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { pickContext } from './popups.ts';
-import { ASKS, firefoxOwn, openFirstPage, WAIT_MS, type Opening } from './firefoxOpen.ts';
+import { firefoxOwn, openFirstPage, type Opening } from './firefoxOpen.ts';
 
 /** A device whose page comes at `pageAt` ms (never when undefined); a look refuses after `refuseMs`, or waits its whole time. */
 function fake(pageAt: number | undefined, look: 'refuses' | 'waits', refuseMs = 300, keepMs = 180_000) {
@@ -51,7 +51,7 @@ test('quick refusals with the page there after 20 s: it starts, by the first sen
 test('quick refusals and no page: asked again twice, about 30 s apart, and given up after 90 s of waiting', async () => {
 	const f = fake(undefined, 'refuses');
 	await assert.rejects(openFirstPage(f.o), /opened no page asked for in 9\d s, asked 3 times/);
-	assert.equal(f.asks.length, ASKS - 1);
+	assert.equal(f.asks.length, 2);
 	assert.ok(f.asks[1] - f.asks[0] >= 30_000, String(f.asks));
 	assert.deepEqual(f.kept, ['first', 'end']);
 });
@@ -68,11 +68,6 @@ test('the page after the second ask: opened by that way, and said so', async () 
 	const f = fake(45_000, 'waits');
 	assert.equal(await openFirstPage(f.o), 'way 1');
 	assert.match(f.log.at(-1)!, /opened the page asked for by way 1, .* after 2 asks/);
-});
-
-test('it gives up only after 3 asks and 90 s waited', () => {
-	assert.equal(ASKS, 3);
-	assert.equal(WAIT_MS, 90_000);
 });
 
 test("Firefox's own pages, as iOS 27.2 listed them, are never the test's; ours still is, and a missing one still fails", () => {

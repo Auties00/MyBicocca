@@ -211,7 +211,7 @@ const SIDEBAR = 160;
 const row = (label: string) => `label == ${quote(label)} AND type IN {"XCUIElementTypeCell", "XCUIElementTypeButton"}`;
 
 /** An element by any of its names, whole or before the comma of a label that says more. */
-export const named = (names: readonly string[]) =>
+const named = (names: readonly string[]) =>
 	'(' + names.flatMap((name) => [`label == ${quote(name)}`, `label BEGINSWITH ${quote(name + ',')}`]).join(' OR ') + ')';
 
 /** Settings' page by its search field. */
@@ -385,7 +385,7 @@ async function openPageMenu(ui: Native) {
  * What only the open page menu shows: its desktop or mobile site item, or on iOS 26 and later, whose
  * menu begins with Translate, the bookmarks and Find on Page (CI run 51411820906, iOS 27.2), those.
  */
-export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks", "Hide Distracting Items"}';
+const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile Website", "Find on Page", "Add to Bookmarks", "Hide Distracting Items"}';
 
 /**
  * Safari 18 and later's Page Zoom: two buttons named for the text, smaller and larger, with no
@@ -395,7 +395,7 @@ export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile W
  * Items": taken for a menu that did not open, five scenarios in a row ended ios-26.5-phone-1 (rented
  * Mac, 24 Dec 2026).
  */
-export const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
+const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
 export const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label IN {"textformat.size.larger", "Increase text size"})';
 
 /** iPadOS 27: the steps in the menu of its own behind the page menu's "Page Zoom, 100%". */
