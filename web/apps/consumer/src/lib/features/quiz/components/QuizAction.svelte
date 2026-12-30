@@ -248,8 +248,11 @@
 		gap: 10px;
 	}
 
-	/* Across a tablet's page: what starting means, then the button at its end, as wide as its words. */
-	@container action (width >= 560px) {
+	/*
+	 * Across a tablet's page: what starting means, or why it can't be now, then the button at its end, as
+	 * wide as its words. In rem: large text needs the row to itself.
+	 */
+	@container action (width >= 35rem) {
 		.action {
 			grid-template-columns: minmax(0, 1fr) auto;
 			align-items: center;
@@ -270,10 +273,6 @@
 		.hint {
 			grid-column: 1;
 			grid-row: 1;
-		}
-
-		.action > :global(.banner) {
-			grid-column: 1 / -1;
 		}
 	}
 
