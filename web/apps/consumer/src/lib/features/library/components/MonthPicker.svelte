@@ -82,22 +82,24 @@
 <div class="picker">
 	<header class="switcher">
 		<h3 class="title" id="{id}-title" aria-live="polite">{title}</h3>
-		<IconButton
-			icon={IconCaretLeft}
-			label={m.library_previous_month()}
-			variant="tonal"
-			size="sm"
-			disabled={month <= first}
-			onclick={() => (shownMonth = addMonths(month, -1))}
-		/>
-		<IconButton
-			icon={IconCaretRight}
-			label={m.library_next_month()}
-			variant="tonal"
-			size="sm"
-			disabled={month >= last}
-			onclick={() => (shownMonth = addMonths(month, 1))}
-		/>
+		<div class="turns">
+			<IconButton
+				icon={IconCaretLeft}
+				label={m.library_previous_month()}
+				variant="tonal"
+				size="sm"
+				disabled={month <= first}
+				onclick={() => (shownMonth = addMonths(month, -1))}
+			/>
+			<IconButton
+				icon={IconCaretRight}
+				label={m.library_next_month()}
+				variant="tonal"
+				size="sm"
+				disabled={month >= last}
+				onclick={() => (shownMonth = addMonths(month, 1))}
+			/>
+		</div>
 	</header>
 
 	<table class="grid" aria-labelledby="{id}-title" bind:this={grid}>
@@ -151,8 +153,14 @@
 
 	.switcher {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
+		gap: var(--sp-2);
+	}
+
+	/* Together, also where they stand under the month. */
+	.turns {
+		display: flex;
 		gap: var(--sp-2);
 	}
 

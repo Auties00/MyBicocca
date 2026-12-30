@@ -103,20 +103,22 @@
 <section class="card" aria-labelledby="{id}-title">
 	<header class="switcher">
 		<h2 class="title" id="{id}-title" aria-live="polite">{title}</h2>
-		<IconButton
-			icon={IconCaretLeft}
-			label={m.appointments_previous_month()}
-			variant="tonal"
-			disabled={!canGoBack}
-			onclick={() => onmonth(addMonths(month, -1))}
-		/>
-		<IconButton
-			icon={IconCaretRight}
-			label={m.appointments_next_month()}
-			variant="tonal"
-			disabled={!canGoForward}
-			onclick={() => onmonth(addMonths(month, 1))}
-		/>
+		<div class="turns">
+			<IconButton
+				icon={IconCaretLeft}
+				label={m.appointments_previous_month()}
+				variant="tonal"
+				disabled={!canGoBack}
+				onclick={() => onmonth(addMonths(month, -1))}
+			/>
+			<IconButton
+				icon={IconCaretRight}
+				label={m.appointments_next_month()}
+				variant="tonal"
+				disabled={!canGoForward}
+				onclick={() => onmonth(addMonths(month, 1))}
+			/>
+		</div>
 	</header>
 
 	{#if error}
@@ -194,10 +196,16 @@
 
 	.switcher {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
 		gap: var(--sp-2);
 		padding-inline-start: var(--sp-2);
+	}
+
+	/* Together, also where they stand under the month. */
+	.turns {
+		display: flex;
+		gap: var(--sp-2);
 	}
 
 	.title {
