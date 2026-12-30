@@ -73,7 +73,7 @@ class QuizOutageTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    /** A wrong comparison can make the attempt ask without end, in a time that never passes. */
+    /** The last resort: a test that runs into it goes on beside the next ones. */
     @get:Rule
     val timeout: Timeout = Timeout.seconds(300)
 
@@ -175,7 +175,8 @@ class QuizOutageTest {
         var tried = 0
 
         private fun ask(what: String) {
-            tried++
+            // A wrong comparison can ask without end, in a time that never passes.
+            if (++tried > ENOUGH) throw AssertionError("asked $tried times about one attempt")
             if (isDown || what == losesNext) {
                 losesNext = null
                 throw IOException("no answer")
@@ -343,6 +344,23 @@ class QuizOutageTest {
         return page(isDrawn)
     }
 
+    private val pages = mutableListOf<QuizDetailViewModel>()
+
+    /**
+     * Closes the pages when a check fails: one left open keeps trying to save, and as nothing else
+     * waits by then the test's time runs ahead without end, so that it would hang instead of failing.
+     */
+    private fun quizTest(body: suspend TestScope.() -> Unit) = runTest(mainDispatcherRule.dispatcher) {
+        try {
+            body()
+        } catch (e: Throwable) {
+            pages.forEach { it.viewModelScope.cancel() }
+            throw e
+        } finally {
+            pages.clear()
+        }
+    }
+
     private fun Moodle.page(isDrawn: Boolean = true) = QuizDetailViewModel(
         key = SheetRoute.QuizDetail(quizId = quizId.value, courseId = 3),
         savedState = SavedStateHandle(),
@@ -366,7 +384,10 @@ class QuizOutageTest {
         dropKept = DropKeptAnswersUseCase(this),
         leaveOut = LeaveOutAnswersUseCase(this),
         turns = turns,
-    ).apply { if (isDrawn) onScreen(true) }
+    ).apply {
+        pages += this
+        if (isDrawn) onScreen(true)
+    }
 
     private val QuizDetailViewModel.attempt get() = attemptUi.value as AttemptUiState.InProgress
 
@@ -391,7 +412,7 @@ class QuizOutageTest {
         oneShotEvents.first { it !is QuizDetailOneShotEvent.AttemptStarted && it !is QuizDetailOneShotEvent.RefreshFailed }
 
     private fun during(moodle: Moodle, block: suspend TestScope.(QuizDetailViewModel) -> Unit) =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val vm = moodle.open()
             vm.onStartAttempt()
             block(vm)
@@ -522,7 +543,7 @@ class QuizOutageTest {
     @Test
     fun `it counts also when the app is opened again after the end`() {
         // Without a grace period the attempt ends with it; within a short one it waits to be submitted.
-        for (graceS in listOf(null, 100L)) runTest(mainDispatcherRule.dispatcher) {
+        for (graceS in listOf(null, 100L)) quizTest {
             val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
             val before = moodle.open()
             before.onStartAttempt()
@@ -673,7 +694,7 @@ class QuizOutageTest {
 
     @Test
     fun `what was typed last is kept when the app ends while an earlier save hangs`() =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val moodle = Moodle()
             val vm = betterWhileSaving(moodle)
             vm.leave()
@@ -693,7 +714,7 @@ class QuizOutageTest {
 
     @Test
     fun `what was typed last still goes after leaving, behind the save that hung`() =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val moodle = Moodle()
             betterWhileSaving(moodle).leave()
             wait(moodle, 300)
@@ -703,7 +724,7 @@ class QuizOutageTest {
 
     @Test
     fun `leaving on a slow line doesn't turn the student's own answer into another one`() =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val moodle = Moodle()
             val vm = moodle.open()
             vm.onStartAttempt()
@@ -725,7 +746,7 @@ class QuizOutageTest {
 
     @Test
     fun `coming back while the last save is still on its way waits for it`() =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val moodle = Moodle()
             val vm = betterWhileSaving(moodle)
             vm.leave()
@@ -740,7 +761,7 @@ class QuizOutageTest {
 
     @Test
     fun `asking twice to go on with an attempt doesn't take away what was typed since`() =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             val moodle = Moodle().apply { takesMs = 1_000 }
             val vm = moodle.open()
             vm.resumeAttempt(id)
@@ -757,7 +778,7 @@ class QuizOutageTest {
     fun `leaving, ending the app and coming back at any moment loses nothing`() = repeat(500) { seed ->
         val random = Random(seed)
         val moodle = Moodle().apply { writesMs = 1 }
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             var vm = moodle.open()
             vm.onStartAttempt()
             wait(moodle, 1)
@@ -1055,7 +1076,7 @@ class QuizOutageTest {
         graceS: Long? = 600,
         closes: Boolean = false,
         block: suspend TestScope.(Moodle, QuizDetailViewModel) -> Unit,
-    ) = runTest(mainDispatcherRule.dispatcher) {
+    ) = quizTest {
         val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS, closes = closes)
         if (answer != null) {
             leftUnsent(moodle, before = "")
@@ -1376,7 +1397,7 @@ class QuizOutageTest {
     }
 
     private fun resuming(moodle: Moodle, before: String = "before", meanwhile: Moodle.() -> Unit = {}, check: suspend (QuizDetailViewModel) -> Unit) =
-        runTest(mainDispatcherRule.dispatcher) {
+        quizTest {
             leftUnsent(moodle, before)
             moodle.meanwhile()
             val vm = moodle.open()
@@ -1575,7 +1596,7 @@ class QuizOutageTest {
     }
 
     @Test
-    fun `an attempt that opens behind the student's back tells nothing yet`() = runTest(mainDispatcherRule.dispatcher) {
+    fun `an attempt that opens behind the student's back tells nothing yet`() = quizTest {
         val moodle = Moodle()
         leftUnsent(moodle, "before")
         moodle.answeredElsewhere(1, "web")
@@ -1609,7 +1630,7 @@ class QuizOutageTest {
     fun `an answer that gave way before isn't sent where E-Learning can't be asked`() {
         for (graceS in listOf(null, 60L)) for (seconds in listOf(90L, 120L)) for (submits in listOf(false, true)) {
             val moodle = Moodle(end = start.plusSeconds(100), graceS = graceS)
-            runTest(mainDispatcherRule.dispatcher) {
+            quizTest {
                 leftUnsent(moodle, "before")
                 moodle.autosavedElsewhere(1, "newer")
                 moodle.kept.value = moodle.kept.value.map { it.copy(leftOut = LeftOut.Untold) }
@@ -1686,7 +1707,7 @@ class QuizOutageTest {
         moodle: Moodle = Moodle(),
         meanwhile: Moodle.() -> Unit = {},
         block: suspend TestScope.(WaitingAnswers) -> Unit,
-    ) = runTest(mainDispatcherRule.dispatcher) {
+    ) = quizTest {
         leftUnsent(moodle, "before")
         moodle.turns = AttemptTurns()
         moodle.meanwhile()
@@ -2063,5 +2084,10 @@ class QuizOutageTest {
                 !arrived -> assertWithMessage("$seed").that(told).isNotNull()
             }
         }
+    }
+
+    private companion object {
+        /** Far more questions than any course of an attempt here needs. */
+        const val ENOUGH = 5_000
     }
 }
