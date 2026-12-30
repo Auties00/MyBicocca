@@ -536,7 +536,9 @@ class QuizOutageTest {
 
             val vm = moodle.open()
             if (graceS == null) vm.resumeAttempt(id) else vm.submitOverdue(id)
-            assertThat(moodle.asked.filterNot { it.startsWith("submit") || it.startsWith("process") }).isEmpty()
+            // Only within a grace period a question doesn't end the attempt.
+            val looks = if (graceS == null) emptyList() else listOf("summary")
+            assertThat(moodle.asked.filterNot { it.startsWith("submit") || it.startsWith("process") }).isEqualTo(looks)
             assertThat(moodle.answers).containsEntry(1, "one, changed")
             assertThat(moodle.state).isEqualTo(AttemptState.Finished)
             assertThat(moodle.kept.value).isEmpty()
@@ -1002,8 +1004,22 @@ class QuizOutageTest {
             val before = moodle.asked.size
             moodle.losesNextReply = false
             vm.onTimeUp()
-            assertThat(moodle.asked.drop(before)).containsExactly("process 1", "submit 0").inOrder()
+            assertThat(moodle.asked.drop(before)).containsExactly("summary", "process 1", "submit 0").inOrder()
             assertThat(moodle.state).isEqualTo(AttemptState.Finished)
+            assertThat(moodle.answers).containsEntry(1, "one")
+        }
+    }
+
+    @Test
+    fun `with a grace period, a slow look doesn't use up E-Learning's minute`() {
+        val moodle = Moodle(end = start.plusSeconds(200), graceS = 600)
+        during(moodle) { vm ->
+            wait(moodle, 195)
+            vm.type("one")
+            wait(moodle, 5)
+            moodle.takesMs = 20_000
+            vm.onTimeUp()
+            wait(moodle, 60)
             assertThat(moodle.answers).containsEntry(1, "one")
         }
     }

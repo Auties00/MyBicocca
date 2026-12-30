@@ -80,6 +80,7 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import java.io.IOException
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -457,8 +458,8 @@ class QuizDetailViewModel @AssistedInject constructor(
     }
 
     /** What E-Learning has, if it says so at once: the answers here can't wait for it. */
-    private suspend fun quickLook(accountId: AccountId, id: AttemptId): List<AttemptQuestion>? = try {
-        withTimeoutOrNull(QUICK_LOOK_MS) { loadAttemptQuestions(accountId, id) }
+    private suspend fun quickLook(accountId: AccountId, id: AttemptId, withinMs: Long = QUICK_LOOK_MS): List<AttemptQuestion>? = try {
+        withTimeoutOrNull(withinMs) { loadAttemptQuestions(accountId, id) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: QuizAttemptClosedException) {
@@ -582,9 +583,15 @@ class QuizDetailViewModel @AssistedInject constructor(
         val state = answersOf(id) ?: return false
         if (hasHeard(id, LOOK_AGAIN_S) || state.overdue || state.answers.all { it.hasArrived }) return true
         val ask = askNow(accountId, state)
-        if (ask == Ask.Freely && !hasHeard(id, RECENT_S)) return catchUp(accountId, id)
-        if (ask != Ask.No) catchUp(accountId, id, isQuick = true)
-        return true
+        if (ask == Ask.No) return true
+        val untilEnd = state.page.endsAt?.let { Duration.between(elearningNow(), it).seconds }
+        // Past the end answers count for a minute only, also within a grace period.
+        if (ask == Ask.Quickly || hasHeard(id, RECENT_S) || (untilEnd != null && untilEnd <= 0)) {
+            catchUp(accountId, id, withinMs = QUICK_LOOK_MS)
+            return true
+        }
+        // There is time to try again, but not to wait for one look until the end.
+        return catchUp(accountId, id, withinMs = LOOK_MS.takeIf { untilEnd != null && untilEnd <= END_MARGIN_S })
     }
 
     private fun hasHeard(id: AttemptId, withinS: Long) = heardAt[id]?.plusSeconds(withinS)?.isAfter(elearningNow()) == true
@@ -684,7 +691,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         }
         when (askNow(accountId, before)) {
             Ask.Freely -> return false
-            Ask.Quickly -> if (catchUp(accountId, id, isQuick = true)) return true
+            Ask.Quickly -> if (catchUp(accountId, id, withinMs = QUICK_LOOK_MS)) return true
             Ask.No -> Unit
         }
         val fitting = answersOf(id)?.answers?.filter { it.slot in sent }?.afterOwnSave() ?: return false
@@ -698,9 +705,9 @@ class QuizDetailViewModel @AssistedInject constructor(
      * The attempt has moved on: elsewhere, or by a save of this device whose answer got lost. Takes
      * over what E-Learning has, and keeps the answers it has nothing newer for.
      */
-    private suspend fun catchUp(accountId: AccountId, id: AttemptId, isQuick: Boolean = false): Boolean {
+    private suspend fun catchUp(accountId: AccountId, id: AttemptId, withinMs: Long? = null): Boolean {
         val questions = try {
-            if (isQuick) quickLook(accountId, id) ?: return false else loadAttemptQuestions(accountId, id)
+            if (withinMs != null) quickLook(accountId, id, withinMs) ?: return false else loadAttemptQuestions(accountId, id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: QuizAttemptClosedException) {
@@ -920,6 +927,7 @@ class QuizDetailViewModel @AssistedInject constructor(
         /** A quick look must have arrived before the end, also by a clock that is a few seconds off. */
         const val QUICK_BEFORE_END_S = 8L
         const val QUICK_LOOK_MS = 3_000L
+        const val LOOK_MS = 10_000L
         const val LOOK_AGAIN_S = 20L
         const val RECENT_S = 120L
 
