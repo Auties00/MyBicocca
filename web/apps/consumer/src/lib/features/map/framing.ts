@@ -33,6 +33,21 @@ export function framingRoom(
 	return fits ? room : undefined;
 }
 
+/** Below the middle of the uncovered map: the chosen pin's head is centred, not its tip. */
+const HEAD = 20;
+/** What the covered edges count beside what stands there: as far as a tip may go into them. */
+const GAP = 12;
+
+/**
+ * How far under the middle of the uncovered map the chosen building's point goes. Where that part is
+ * hardly higher than the pin, a long note over the map and a raised sheet, the pin moves down out of
+ * the note, as far as the sheet lets it.
+ */
+export function pinDrop(height: number, covered: Insets, pinHeight: number): number {
+	const half = (height - covered.top - covered.bottom) / 2;
+	return Math.max(HEAD, Math.min(pinHeight - half, half + GAP));
+}
+
 type Bounds = [[west: number, south: number], [east: number, north: number]];
 
 /**
