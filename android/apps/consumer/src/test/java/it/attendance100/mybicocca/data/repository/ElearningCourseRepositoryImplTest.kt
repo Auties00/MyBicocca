@@ -24,6 +24,7 @@ import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleStatusResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleCalendarEventsResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleWarning
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseFilter
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
@@ -174,6 +175,28 @@ class ElearningCourseRepositoryImplTest {
             calendar.getActionEventsByTimesort(any(), any(), any(), any(), any(), any(), any(), auth)
         }
         coVerify { deadlineDao.replaceForAccount(accountId.value, any()) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `refreshEnrolledCourses repeats only the request that Moodle refused`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        val course = elearningApi.moodle.course
+        val calendar = elearningApi.moodle.calendar
+        coEvery { course.getUsersCourses(lmsUserId, auth = auth) } throws
+            MoodleException(200, MoodleException.ACCESS_EXCEPTION, "Access control exception") andThen emptyList()
+        coEvery {
+            calendar.getActionEventsByTimesort(any(), any(), any(), any(), any(), any(), any(), auth)
+        } returns MoodleCalendarEventsResponse(events = emptyList(), firstId = 0, lastId = 0)
+
+        repository.refreshEnrolledCourses(accountId, force = true)
+
+        coVerify(exactly = 2) { course.getUsersCourses(lmsUserId, auth = auth) }
+        coVerify(exactly = 1) {
+            calendar.getActionEventsByTimesort(any(), any(), any(), any(), any(), any(), any(), auth)
+        }
+        coVerify { courseDao.replaceEnrolled(accountId.value, emptyList()) }
         scope.coroutineContext[Job]?.cancel()
     }
 

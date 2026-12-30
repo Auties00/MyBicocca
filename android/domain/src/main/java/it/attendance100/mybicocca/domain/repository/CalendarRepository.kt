@@ -2,6 +2,7 @@ package it.attendance100.mybicocca.domain.repository
 
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarElearningException
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
@@ -46,7 +47,8 @@ interface CalendarRepository {
      * Syncs the sources of [scopes] covering [yearMonth]: a month of lessons, and the sources read
      * whole (bookings, exam dates, appointments, library seats). Per-source TTLs make the call cheap
      * when data is fresh unless [force] bypasses them. Throws when a source fails, appointments and
-     * library seats aside, which are best-effort.
+     * library seats aside, which are best-effort; when only e-learning failed, it throws a
+     * [CalendarElearningException] after everything else synced.
      */
     suspend fun refreshMonth(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>, force: Boolean = false)
 

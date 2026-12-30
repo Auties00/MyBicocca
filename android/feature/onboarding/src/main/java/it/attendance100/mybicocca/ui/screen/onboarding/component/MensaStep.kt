@@ -66,6 +66,7 @@ import it.attendance100.mybicocca.core.os.LocalDeviceType
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.asMensaLoginEmail
 import it.attendance100.mybicocca.ui.component.credentials.SavePasswordPromptEffect
+import it.attendance100.mybicocca.ui.component.modal.holdSheetBelowTitle
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.component.modal.PredictiveModalBottomSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
@@ -532,7 +533,8 @@ private fun MensaLoginSheetBody(
                 targetState = mode,
                 modifier = Modifier
                     .sheetBodyWeight(this)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .holdSheetBelowTitle(),
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(160)) },
                 label = "mensa_modal_mode",
             ) { currentMode ->

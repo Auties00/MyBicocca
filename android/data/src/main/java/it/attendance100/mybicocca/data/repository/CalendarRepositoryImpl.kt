@@ -7,7 +7,9 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.core.time.StalePolicy
+import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
 import it.attendance100.mybicocca.data.courseselection.CourseLessonSource
 import it.attendance100.mybicocca.data.esse3public.PublicExamSource
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
@@ -27,6 +29,7 @@ import it.attendance100.mybicocca.data.notification.isReminderWindowOpen
 import it.attendance100.mybicocca.data.notification.reminderOffsetToken
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.calendar.CalendarElearningException
 import it.attendance100.mybicocca.domain.model.calendar.CalendarEvent
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.DeadlineOwners
@@ -181,7 +184,8 @@ class CalendarRepositoryImpl @Inject constructor(
     /**
      * Fans out one job per calendar group and source and awaits them all before reporting: lessons,
      * bookings, exam dates and deadlines propagate their first failure once every job has settled,
-     * while appointment and library jobs are best-effort and never fail the refresh.
+     * while appointment and library jobs are best-effort and never fail the refresh. A failure of
+     * e-learning alone is reported apart, as a [CalendarElearningException].
      */
     override suspend fun refreshMonth(accountId: AccountId, yearMonth: YearMonth, scopes: Collection<CalendarScope>, force: Boolean) {
         val account = sessionManager.activeAccount.value?.takeIf { it.id == accountId } ?: return
@@ -212,12 +216,19 @@ class CalendarRepositoryImpl @Inject constructor(
                     }
                 }
             }
-            if (scopes.any { it !is CalendarScope.External }) {
-                required += async { elearningCourseRepository.refreshEnrolledCourses(accountId, force) }
+            val elearning = if (scopes.any { it !is CalendarScope.External }) {
+                async { runCatching { elearningCourseRepository.refreshEnrolledCourses(accountId, force) } }
+            } else {
+                null
             }
             val outcomes = required.map { runCatching { it.await() } }
             auxiliary.awaitAll()
+            val elearningFailure = elearning?.await()?.exceptionOrNull()
             outcomes.firstOrNull { it.isFailure }?.exceptionOrNull()?.let { throw it }
+            if (elearningFailure is CancellationException) throw elearningFailure
+            if (elearningFailure != null) {
+                throw CalendarElearningException(elearningFailure.isEndedElearningLogin(), elearningFailure)
+            }
         }
     }
 
@@ -583,3 +594,7 @@ class CalendarRepositoryImpl @Inject constructor(
         const val GLOBAL_SCOPE = "*"
     }
 }
+
+private fun Throwable.isEndedElearningLogin(): Boolean =
+    this is ElearningSessionRenewalException.InvalidToken ||
+        (this as? MoodleException)?.errorCode == MoodleException.INVALID_TOKEN

@@ -9,6 +9,7 @@ on:
       # Nothing builds the navigation engine yet; drop this once the apps load it.
       - '!common/navigation-engine/**'
       - '.github/workflows/android-ci.yml'
+      - '.github/actions/robolectric-android/**'
   # Every PR, whatever its base: stacked PRs (based on another feature branch) need CI too.
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'common/**'
       - '!common/navigation-engine/**'
       - '.github/workflows/android-ci.yml'
+      - '.github/actions/robolectric-android/**'
   workflow_dispatch:
 
 permissions:
@@ -68,13 +70,8 @@ jobs:
           mkdir -p "$HOME/.gradle"
           echo "org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" >> "$HOME/.gradle/gradle.properties"
 
-      - name: Cache Robolectric runtime jars
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2/repository
-          key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/apps/consumer/build.gradle.kts') }}
-          restore-keys: |
-            robolectric-${{ runner.os }}-
+      - name: Fetch Robolectric's Android
+        uses: ./.github/actions/robolectric-android
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew

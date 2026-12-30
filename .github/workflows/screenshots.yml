@@ -210,6 +210,9 @@ jobs:
             sleep "$wait"
           done
 
+      - name: Fetch Robolectric's Android
+        uses: ./.github/actions/robolectric-android
+
       # Checked and built before the emulator boots so a compile or catalogue error fails fast and
       # the emulator's time is spent on screenshots only. The script then runs with --skip-build.
       - name: Check and build the demo APK

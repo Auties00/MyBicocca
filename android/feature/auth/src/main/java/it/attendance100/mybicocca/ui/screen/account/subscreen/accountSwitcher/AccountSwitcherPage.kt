@@ -50,6 +50,7 @@ import it.attendance100.mybicocca.domain.model.account.LearningIdentity
 import it.attendance100.mybicocca.domain.model.career.Career
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerStatus
+import it.attendance100.mybicocca.ui.component.modal.holdSheetBelowTitle
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.SheetContainerStyle
 import it.attendance100.mybicocca.ui.component.modal.SheetHeight
@@ -200,7 +201,7 @@ fun AccountsScene(
         }
 
         LazyColumn(
-            modifier = Modifier.heightIn(max = maxListHeight),
+            modifier = (if (showHeader) Modifier.holdSheetBelowTitle() else Modifier).heightIn(max = maxListHeight),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(ordered, key = { it.id.value }) { account ->

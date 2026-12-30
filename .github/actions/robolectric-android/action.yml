@@ -1,0 +1,24 @@
+name: Fetch Robolectric's Android
+description: Puts the Android jars the unit tests run in on the machine, from the cache or from Maven Central.
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the jars
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: robolectric-android-${{ hashFiles('.github/actions/robolectric-android/fetch.sh') }}
+
+    - name: Fetch the missing jars, retrying refused downloads
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/fetch.sh"
+
+    # Saved here rather than when the job ends, so a failing test doesn't cost the next run the download.
+    - name: Save the jars
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/repository/org/robolectric
+        key: ${{ steps.cache.outputs.cache-primary-key }}

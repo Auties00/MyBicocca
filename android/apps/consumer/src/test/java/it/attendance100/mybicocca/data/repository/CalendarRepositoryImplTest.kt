@@ -28,6 +28,9 @@ import it.attendance100.mybicocca.domain.model.account.AcademicIdentity
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.LearningIdentity
+import it.attendance100.mybicocca.data.auth.ElearningSessionRenewalException
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
+import it.attendance100.mybicocca.domain.model.calendar.CalendarElearningException
 import it.attendance100.mybicocca.domain.model.calendar.CalendarScope
 import it.attendance100.mybicocca.domain.model.calendar.EventSource
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
@@ -312,6 +315,48 @@ class CalendarRepositoryImplTest {
         coEvery { examRepository.getBookings(any()) } throws IOException("offline")
         val failure = runCatching { repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId))) }
         assertThat(failure.exceptionOrNull()).isInstanceOf(IOException::class.java)
+    }
+
+    @Test
+    fun `e-learning failing alone is reported apart, after the rest synced`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        val refused = IOException("refused")
+        coEvery { elearningCourseRepository.refreshEnrolledCourses(any(), any()) } throws refused
+
+        val failure = runCatching { repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId))) }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(CalendarElearningException::class.java)
+        assertThat((failure as CalendarElearningException).signInNeeded).isFalse()
+        assertThat(failure.cause).hasMessageThat().isEqualTo("refused")
+        coVerify { lessonSource.lessons(accountId, career, month, any()) }
+        coVerify { examRepository.getBookings(careerId) }
+    }
+
+    @Test
+    fun `an ended e-learning login is told from other refusals`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        mapOf(
+            MoodleException(200, MoodleException.INVALID_TOKEN, "Invalid token") to true,
+            ElearningSessionRenewalException.InvalidToken("No Moodle token in use") to true,
+            MoodleException(200, MoodleException.ACCESS_EXCEPTION, "Access control exception") to false,
+        ).forEach { (cause, ended) ->
+            coEvery { elearningCourseRepository.refreshEnrolledCourses(any(), any()) } throws cause
+
+            val failure = runCatching { repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId))) }.exceptionOrNull()
+
+            assertThat((failure as CalendarElearningException).signInNeeded).isEqualTo(ended)
+        }
+    }
+
+    @Test
+    fun `a calendar source failing with e-learning is still a calendar failure`() = runTest {
+        val repository = newRepository(CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler)))
+        coEvery { elearningCourseRepository.refreshEnrolledCourses(any(), any()) } throws IllegalStateException("refused")
+        coEvery { examRepository.getBookings(any()) } throws IOException("offline")
+
+        val failure = runCatching { repository.refreshMonth(accountId, month, listOf(CalendarScope.Career(careerId))) }.exceptionOrNull()
+
+        assertThat(failure).isInstanceOf(IOException::class.java)
     }
 
     @Test

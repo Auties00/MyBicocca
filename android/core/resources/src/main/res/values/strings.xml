@@ -107,6 +107,7 @@
 
     <!-- Calendar -->
     <string name="calendar_sync_failed">Sincronizzazione del calendario non riuscita</string>
+    <string name="calendar_elearning_sync_failed">Corsi e scadenze e-learning non aggiornati</string>
     <string name="calendar_no_events">Nessun impegno</string>
     <string name="calendar_view_day">Giorno</string>
     <string name="calendar_view_week">Settimana</string>
