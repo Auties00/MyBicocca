@@ -67,8 +67,11 @@ vi.mock('../order.ts', () => ({
 vi.mock('./SignUpDialog.svelte', () => ({ default: () => ({}) }));
 vi.mock('./AccountManageDialog.svelte', () => ({ default: () => ({}) }));
 vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({ default: () => ({}) }));
-/** An open dialog's text and buttons stand in the page. */
+/** An open window's text and buttons stand in the page. */
 vi.mock('#lib/ui/Dialog.svelte', async () => ({
+	default: (await import('#lib/testing/OpenDialog.svelte')).default
+}));
+vi.mock('#lib/ui/Overlay.svelte', async () => ({
 	default: (await import('#lib/testing/OpenDialog.svelte')).default
 }));
 
@@ -153,9 +156,14 @@ async function open(
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T09:00:00Z`) });
 	const dom = stubPage();
-	const query = { matches: false, addEventListener() {}, removeEventListener() {} };
+	/* A wide window: the open dish and the order stand beside the menu. */
+	const matchMedia = (asked: string) => ({
+		matches: 1280 >= Number(/min-width: (\d+)px/.exec(asked)?.[1]) !== asked.startsWith('not'),
+		addEventListener() {},
+		removeEventListener() {}
+	});
 	const screen = { width: 1280, height: 800, addEventListener() {} };
-	Object.assign(dom, { screen, innerWidth: 1280, innerHeight: 800, matchMedia: () => query });
+	Object.assign(dom, { screen, innerWidth: 1280, innerHeight: 800, matchMedia });
 	page = dom.document as unknown as Document;
 	getDishDetails.mockReset().mockResolvedValue(detailsOf(MORE));
 	placeOrder.mockReset();
@@ -272,9 +280,7 @@ it('hides a dish whose details name what the menu’s entry doesn’t, unless it
 	await press(m.mensa_remove_order());
 	expect(names()).toEqual(['Orzo']);
 	await press(m.mensa_catalog_tab());
-	expect(
-		[...page.querySelectorAll('.catalog-meta > strong')].map((one) => one.textContent)
-	).toEqual(['Orzo']);
+	expect(names()).toEqual(['Orzo']);
 });
 
 const openDish = async () => {
