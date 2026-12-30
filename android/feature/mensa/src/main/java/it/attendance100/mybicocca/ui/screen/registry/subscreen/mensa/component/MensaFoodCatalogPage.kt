@@ -43,14 +43,13 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.state.valueOrNull
-import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatch
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaEligibility
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRule
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRuleId
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.isHiddenBy
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -336,8 +335,7 @@ private fun CatalogGrid(
                 val searched = remember(dishes, normalizedQuery, allergenPreferences) {
                     dishes.filter { dish ->
                         (normalizedQuery.isEmpty() || dish.name.normalizedForSearch().contains(normalizedQuery)) &&
-                            !(allergenPreferences.hideMatchingDishes &&
-                                dish.allergenMatch(allergenPreferences) != MensaAllergenMatch.NONE)
+                            !dish.isHiddenBy(allergenPreferences)
                     }.sortedWith(compareBy({ courseRank(it.courseId) }, { it.name }))
                 }
                 val visible = remember(searched, courseFilter) {

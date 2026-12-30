@@ -54,6 +54,17 @@ class MensaMenuLayoutTest {
     }
 
     @Test
+    fun `a dish with traces only stays, as the setting says`() {
+        val traces = dish(8, 1).copy(traceAllergens = listOf(gluten))
+        val layout = buildMenuLayout(
+            listOf(MensaCourse(1, "Primi", "", 1, listOf(traces, dish(2, 1, listOf(gluten)).copy(traceAllergens = listOf(gluten))))),
+            MensaAllergenPreferences(allergenIds = setOf(1), hideMatchingDishes = true),
+        )
+
+        assertThat(layout.dishes.map { it.id }).containsExactly(8)
+    }
+
+    @Test
     fun `a course with nothing left has no heading`() {
         val layout = buildMenuLayout(
             listOf(MensaCourse(9, "Solo glutine", "", 1, listOf(dish(7, 9, listOf(gluten))))),

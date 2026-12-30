@@ -2,7 +2,8 @@ package it.attendance100.mybicocca.domain.model.mensa
 
 /**
  * The user's allergen selection, kept on the device only. A dish whose declared allergens
- * overlap [allergenIds] is flagged in the menus, and hidden when [hideMatchingDishes] is on.
+ * overlap [allergenIds] is flagged in the menus. With [hideMatchingDishes] on, one that contains
+ * any of them is hidden, and one with traces only stays, flagged.
  */
 data class MensaAllergenPreferences(
     val allergenIds: Set<Int> = emptySet(),
@@ -24,6 +25,10 @@ data class MensaAllergenPreferences(
         val KNOWN_GLUTEN_IDS = setOf(37, 46, 47, 48, 49, 50)
     }
 }
+
+/** Whether the user asked not to see this dish. */
+fun MensaDish.isHiddenBy(preferences: MensaAllergenPreferences): Boolean =
+    preferences.hideMatchingDishes && allergenMatch(preferences) == MensaAllergenMatch.CONTAINS
 
 /** How a dish relates to the allergens the user selected. */
 enum class MensaAllergenMatch { NONE, TRACE, CONTAINS }
