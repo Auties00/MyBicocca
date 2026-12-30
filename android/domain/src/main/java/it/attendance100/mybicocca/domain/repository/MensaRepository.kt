@@ -25,6 +25,13 @@ class MensaServerMessageException(
     cause: Throwable? = null,
 ) : IllegalStateException(serverMessage, cause)
 
+/**
+ * Raised when an order went out but nothing tells whether RistoCloud took it: not its answer, and
+ * not the list of orders read afterwards. Neither an order nor a failure to try again.
+ */
+class MensaOrderUnclearException(cause: Throwable) :
+    IllegalStateException("RistoCloud did not say whether it took the order", cause)
+
 /** Raised when RistoCloud rejects the user's email/password credentials. */
 class MensaInvalidCredentialsException(
     message: String? = null,
@@ -115,7 +122,10 @@ interface MensaRepository {
         dishesQty: Map<Int, Int>,
     ): MensaCartPricing
 
-    /** Submits a take-away order and returns `(reservationId, reservationCode)`. */
+    /**
+     * Submits a take-away order and returns `(reservationId, reservationCode)`. When the answer is
+     * lost the order is looked up in the list first; [MensaOrderUnclearException] if it isn't there.
+     */
     suspend fun submitTakeawayOrder(
         serviceId: Int,
         menuId: Int,
@@ -126,6 +136,15 @@ interface MensaRepository {
         dishesQty: Map<Int, Int>,
         userNote: String?,
     ): Pair<Int?, String?>
+
+    /**
+     * Whether an order of the linked account ended in [MensaOrderUnclearException], or the app was
+     * closed on it, and [unclearOrderTold] hasn't been called since.
+     */
+    fun observeUnclearOrder(): Flow<Boolean> = flowOf(false)
+
+    /** The student has been told about the unclear order. */
+    suspend fun unclearOrderTold() = Unit
 
     /** Lists active and historical take-away orders. */
     suspend fun getTakeawayReservations(): List<MensaReservation>

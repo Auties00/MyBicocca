@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.time.Instant
 
 /**
  * One self-assessment quiz per course with a finished attempt already on record. New attempts
@@ -85,8 +86,17 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
     override suspend fun loadAttemptPage(accountId: AccountId, attemptId: AttemptId, page: Int): AttemptPage =
         page(attemptId, review = false)
 
-    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>) {
+    override suspend fun loadAttemptQuestions(accountId: AccountId, attemptId: AttemptId): List<AttemptQuestion> =
+        page(attemptId, review = false).questions
+
+    override fun elearningTime(): Instant = DemoClock.fixed.instant()
+
+    override suspend fun keepDraft(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) =
+        drafts.update { it + (attemptId to unsent) }
+
+    override suspend fun saveDraft(accountId: AccountId, attemptId: AttemptId, answers: List<AttemptAnswer>): AttemptState {
         drafts.update { it + (attemptId to answers) }
+        return AttemptState.InProgress
     }
 
     override suspend fun submitAttempt(
@@ -94,7 +104,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
         attemptId: AttemptId,
         answers: List<AttemptAnswer>,
         timeUp: Boolean,
-    ) {
+    ): AttemptState {
         attempts.update { all ->
             all.mapValues { (_, list) ->
                 list.map {
@@ -103,6 +113,7 @@ class DemoElearningQuizRepository @Inject constructor() : ElearningQuizRepositor
                 }
             }
         }
+        return AttemptState.Finished
     }
 
     override suspend fun loadReview(accountId: AccountId, attemptId: AttemptId): AttemptReview = AttemptReview(

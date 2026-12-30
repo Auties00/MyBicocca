@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -56,6 +57,7 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.exam.BookedExam
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.button.SheetHeaderActions
 import it.attendance100.mybicocca.ui.component.button.SheetIconAction
@@ -64,6 +66,7 @@ import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
 import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -75,6 +78,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LockSheetWhile
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.component.BookedExamCard
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.displayTitle
@@ -199,6 +203,11 @@ fun AppelliPage(
 
     LaunchedEffect(pendingFocus, closed) { if (pendingFocus != null && !closed) booking = true }
     LaunchedEffect(booking) { if (booking) bookableViewModel.refresh() }
+    // An exam picked to book, maybe with a note.
+    LoadAfterSignIn(AccountService.ESSE3, unsent = target != null) {
+        viewModel.refresh()
+        bookableViewModel.refresh()
+    }
 
     LaunchedEffect(pendingBookingKey, bookingsData, bookingsByCareer, statusByCareer, view) {
         val targetKey = pendingBookingKey ?: return@LaunchedEffect
@@ -551,6 +560,7 @@ private fun ActiveBody(
             .testTag(AppelliTestTags.ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.EXAM_BOOKINGS)
         if (view == null) {
             ActiveList(
                 loaded = false,

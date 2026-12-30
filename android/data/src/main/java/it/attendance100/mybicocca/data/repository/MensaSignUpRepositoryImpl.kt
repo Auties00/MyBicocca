@@ -3,6 +3,7 @@ package it.attendance100.mybicocca.data.repository
 import it.attendance100.mybicocca.core.observability.Journey
 import it.attendance100.mybicocca.core.observability.Outcome
 import it.attendance100.mybicocca.core.observability.Telemetry
+import it.attendance100.mybicocca.data.network.changesOnceEngine
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassActivationReply
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassEmailCheck
 import it.attendance100.mybicocca.data.remote.compass.signup.CompassSignUpClient
@@ -26,7 +27,7 @@ class MensaSignUpRepositoryImpl @Inject constructor() : MensaSignUpRepository {
 
     override suspend fun start() = call {
         client?.close()
-        client = CompassSignUpClient().also { it.start() }
+        client = CompassSignUpClient(changesOnceEngine()).also { it.start() }
     }
 
     override suspend fun captcha(): ByteArray = call { requireClient().captcha() }
@@ -69,7 +70,7 @@ class MensaSignUpRepositoryImpl @Inject constructor() : MensaSignUpRepository {
 
     override suspend fun activate(email: String, code: String): MensaActivationResult = call {
         // The code is not tied to the session, so a sign-up resumed later needs no new one.
-        val activator = client ?: CompassSignUpClient().also { client = it }
+        val activator = client ?: CompassSignUpClient(changesOnceEngine()).also { client = it }
         when (val reply = activator.activate(email.trim(), code.trim())) {
             CompassActivationReply.Activated -> MensaActivationResult.Activated
             is CompassActivationReply.Failed -> MensaActivationResult.Failed(reply.message)

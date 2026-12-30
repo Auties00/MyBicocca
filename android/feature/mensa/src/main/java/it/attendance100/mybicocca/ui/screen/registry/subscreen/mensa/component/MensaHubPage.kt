@@ -51,6 +51,7 @@ import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 import it.attendance100.mybicocca.domain.model.mensa.MensaSession
+import it.attendance100.mybicocca.ui.component.feedback.LinkAgainCard
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHubTray
@@ -70,6 +71,7 @@ internal fun MensaHubPage(
     onOpenAllergens: () -> Unit,
     onOpenCatalog: () -> Unit,
     modifier: Modifier = Modifier,
+    onLinkAgain: () -> Unit = {},
     tray: MensaHubTray = MensaHubTray(),
     today: LocalDate = LocalDate.now(AppClock.clock),
     pickupPoints: Map<Int, String> = emptyMap(),
@@ -86,6 +88,7 @@ internal fun MensaHubPage(
             .testTag(MensaTestTags.HOME_PAGE),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (session?.linkEnded == true) LinkAgainCard(R.string.mensa_link_ended, onLinkAgain)
         val booking = upcomingBooking?.takeIf { session != null }
         if (booking != null) {
             // A booking to pick up matters as much as the menu, so it shares the menu's row.

@@ -47,3 +47,9 @@ data class Quiz(
     val reviewBeforeBitmask: Int?,
     val reviewAfterBitmask: Int?,
 )
+
+/** When the time for [attempt] is up, as far as the quiz's own settings tell; null without an end. */
+fun Quiz.endOf(attempt: QuizAttempt): Instant? {
+    val limit = timeLimitSeconds?.takeIf { it > 0 }
+    return listOfNotNull(limit?.let { attempt.timeStart?.plusSeconds(it) }, timeClose).minOrNull()
+}

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -75,6 +76,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
 import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
@@ -142,6 +144,11 @@ fun ForumSheetPage(
     var pendingDeletePostId by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     var collapsedIds by remember(openDiscussionId) { mutableStateOf<Set<Int>>(emptySet()) }
+
+    LoadAfterSignIn(AccountService.ELEARNING, unsent = composerTarget != null) {
+        viewModel.pullToRefresh()
+        viewModel.refreshOpenThread()
+    }
 
     LaunchedEffect(viewModel) {
         viewModel.eventFlow.collectLatest { event ->

@@ -57,6 +57,7 @@ import it.attendance100.mybicocca.domain.usecase.library.GetLibraryZonesUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetPreferredLibraryCampusUseCase
 import it.attendance100.mybicocca.domain.usecase.library.LogoutLibraryUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryCrowdingHistoryUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkEndedUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryReservationsUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObservePendingLibraryActionUseCase
@@ -129,6 +130,7 @@ class LibraryViewModel @Inject constructor(
     private val cancelReservation: CancelLibraryReservationUseCase,
     private val verifyPresenceUseCase: VerifyLibraryPresenceUseCase,
     observeLinkedEmail: ObserveLibraryLinkedEmailUseCase,
+    observeLinkEnded: ObserveLibraryLinkEndedUseCase,
     private val requestEmailValidation: RequestLibraryEmailValidationUseCase,
     private val confirmEmailValidation: ConfirmLibraryEmailValidationUseCase,
     private val logout: LogoutLibraryUseCase,
@@ -150,6 +152,10 @@ class LibraryViewModel @Inject constructor(
 
     val linkedEmail: StateFlow<String?> =
         observeLinkedEmail().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Affluences has ended the link of [linkedEmail]: the bookings saved stay, new ones need it verified again. */
+    val linkEnded: StateFlow<Boolean> =
+        observeLinkEnded().stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val _preferredCampus = MutableStateFlow<LibraryCampus?>(null)
     val preferredCampus: StateFlow<LibraryCampus?> = _preferredCampus.asStateFlow()
@@ -561,6 +567,8 @@ class LibraryViewModel @Inject constructor(
         }
     }
 
+    private fun isLinked(): Boolean = linkedEmail.value != null && !linkEnded.value
+
     fun openServices() = push(LibraryPage.Services)
 
     fun selectBookingsTab(tab: LibraryBookingsTab) {
@@ -882,13 +890,13 @@ class LibraryViewModel @Inject constructor(
     fun restorePendingBooking() {
         if (restoring) return
         if (_backStack.value != listOf(LibraryPage.Home)) return
-        if (linkedEmail.value != null) return
+        if (isLinked()) return
         restoring = true
         viewModelScope.launch {
             try {
                 val draft = runCatching { getPendingState.bookingDraft() }.getOrNull() ?: return@launch
                 val pending = runCatching { getPendingState.pendingValidation() }.getOrNull() ?: return@launch
-                if (_backStack.value != listOf(LibraryPage.Home) || linkedEmail.value != null) return@launch
+                if (_backStack.value != listOf(LibraryPage.Home) || isLinked()) return@launch
 
                 val libraries = getLibraries()
                 _rawLibraries.value = Loadable.Loaded(mergeCachedState(libraries))
@@ -916,7 +924,7 @@ class LibraryViewModel @Inject constructor(
                 val seat = seats.firstOrNull { it.resourceId == draft.seatResourceId }
                     ?: return@launch failRestore()
 
-                if (_backStack.value != listOf(LibraryPage.Home) || linkedEmail.value != null) return@launch
+                if (_backStack.value != listOf(LibraryPage.Home) || isLinked()) return@launch
 
                 _detailLibraryId.value = library.id
                 _bookingLibrary.value = library

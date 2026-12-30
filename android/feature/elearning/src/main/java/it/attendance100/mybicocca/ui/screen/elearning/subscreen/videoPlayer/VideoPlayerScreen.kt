@@ -49,6 +49,7 @@ import it.attendance100.mybicocca.core.os.restingOrientation
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.os.LocalHapticManager
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.repository.VideoUnavailableException
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.os.PipState
@@ -57,6 +58,7 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.component.CenterPlaybackControls
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.component.CustomPlayerControls
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.videoPlayer.component.PlayerChrome
@@ -129,6 +131,8 @@ private fun VideoPlayerScreenContent(
 
     val currentPlayer = player
     val isPlaying = rememberPlayerIsPlaying(currentPlayer)
+
+    LoadAfterSignIn(AccountService.ELEARNING) { if (syncStatus is SyncStatus.Failed) viewModel.retry() }
 
     LaunchedEffect(chromeVisible, isPlaying, playlistOpen, qualityOpen) {
         if (chromeVisible && isPlaying && !playlistOpen && !qualityOpen) {

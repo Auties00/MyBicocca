@@ -40,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,12 +56,15 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.coffeecapp.COFFEECAPP_PRESET_TOPUP_MILLI_EUROS
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppPaymentSystem
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import java.math.BigDecimal
+import kotlinx.coroutines.launch
 
 /**
  * Wallet top-up screen: recharge directly with a saved credit card (preset chips + custom amount,
@@ -76,7 +80,7 @@ internal fun CoffeecAppTopUpPage(
     onManageCards: () -> Unit,
     onRechargeWithCard: (CoffeecAppCard, Long) -> Unit,
     onOpenPaymentSystem: (CoffeecAppPaymentSystem) -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissMessage: (CoffeecAppHomeMessage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -98,17 +102,23 @@ internal fun CoffeecAppTopUpPage(
 
     LaunchedEffect(Unit) { onLoadPaymentSystems() }
 
+    // The page is left at its button, far below the note that the money may have gone out already.
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val untold = state.isUntold(CoffeecAppUnclear.Kind.TopUp)
+    LaunchedEffect(untold) { if (untold) scroll.animateScrollTo(0) }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
             .sheetScrollClip()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(bottom = 24.dp)
             .testTag(CoffeecAppTestTags.TOPUP_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.paymentError?.let { CoffeecAppPaymentErrorBanner(it) }
 
         // Current balance hero card
@@ -313,7 +323,7 @@ internal fun CoffeecAppTopUpPage(
                                 onRechargeWithCard(selectedCard, amountToCharge)
                             }
                         },
-                        enabled = !state.paymentBusy && amountToCharge != null && amountToCharge >= 1_000L,
+                        enabled = !state.paymentBusy && !untold && amountToCharge != null && amountToCharge >= 1_000L,
                         shapes = ButtonDefaults.shapes(),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -377,7 +387,10 @@ internal fun CoffeecAppTopUpPage(
                             isLast = index == state.paymentSystems.lastIndex,
                             title = system.displayName,
                             subtitle = stringResource(R.string.coffeecapp_topup_external_subtitle),
-                            onClick = { haptic.tap(); onOpenPaymentSystem(system) },
+                            onClick = {
+                                haptic.tap()
+                                if (untold) scope.launch { scroll.animateScrollTo(0) } else onOpenPaymentSystem(system)
+                            },
                             leading = {
                                 SegmentedIconChip(
                                     icon = Icons.Outlined.Payments,

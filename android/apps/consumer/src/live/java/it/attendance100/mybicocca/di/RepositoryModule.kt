@@ -92,6 +92,7 @@ import it.attendance100.mybicocca.domain.repository.MensaEligibilityProvider
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaSignUpRepository
 import it.attendance100.mybicocca.data.repository.MensaSignUpRepositoryImpl
+import it.attendance100.mybicocca.data.repository.SavedDataRepositoryImpl
 import it.attendance100.mybicocca.domain.repository.NotificationSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PdfViewerSettingsRepository
 import it.attendance100.mybicocca.domain.repository.PrivacySettingsRepository
@@ -103,6 +104,7 @@ import it.attendance100.mybicocca.domain.repository.TaxRepository
 import it.attendance100.mybicocca.domain.repository.TranscriptRepository
 import it.attendance100.mybicocca.domain.repository.UpdateRepository
 import it.attendance100.mybicocca.domain.repository.ProgrammeOfferRepository
+import it.attendance100.mybicocca.domain.repository.SavedDataRepository
 import it.attendance100.mybicocca.domain.repository.VideoPlaybackRepository
 import javax.inject.Singleton
 
@@ -236,6 +238,10 @@ abstract class RepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindSavedDataRepository(impl: SavedDataRepositoryImpl): SavedDataRepository
 
     @Binds
     @Singleton

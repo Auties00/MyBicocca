@@ -74,6 +74,7 @@ import it.attendance100.mybicocca.ui.component.input.DialRegionButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
 import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import java.time.Instant
@@ -98,7 +99,7 @@ internal fun CoffeecAppEditProfilePage(
     onChangePhone: (String) -> Unit,
     onResendPhoneVerification: () -> Unit,
     onVerifyPhoneCode: (String) -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissMessage: (CoffeecAppHomeMessage) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -124,7 +125,7 @@ internal fun CoffeecAppEditProfilePage(
             .testTag(CoffeecAppTestTags.EDIT_PROFILE_PAGE),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        state.homeMessage?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
+        state.message?.let { CoffeecAppMessageBanner(message = it, onDismiss = onDismissMessage) }
         state.accountActionError?.let { error ->
             Surface(
                 shape = RoundedCornerShape(18.dp),

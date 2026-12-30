@@ -9,38 +9,38 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface LibraryReservationDao {
 
-    @Query("SELECT * FROM library_reservation ORDER BY start_epoch_seconds")
-    fun observeAll(): Flow<List<LibraryReservationEntity>>
+    @Query("SELECT * FROM library_reservation WHERE account_id = :accountId ORDER BY start_epoch_seconds")
+    fun observe(accountId: String): Flow<List<LibraryReservationEntity>>
 
-    @Query("SELECT COUNT(*) FROM library_reservation")
-    suspend fun count(): Int
+    /** Gives the rows saved before they carried their account to [accountId], the one they were shown for. */
+    @Query("UPDATE OR REPLACE library_reservation SET account_id = :accountId WHERE account_id = ''")
+    suspend fun claimUnowned(accountId: String)
 
     @Upsert
     suspend fun upsertAll(reservations: List<LibraryReservationEntity>)
 
-    @Query("DELETE FROM library_reservation")
-    suspend fun clear()
-
-    @Query("DELETE FROM library_reservation WHERE reservation_id = :id")
-    suspend fun delete(id: Int)
+    @Query("DELETE FROM library_reservation WHERE account_id = :accountId")
+    suspend fun clear(accountId: String)
 
     @Query(
         "DELETE FROM library_reservation " +
-            "WHERE end_epoch_seconds > :nowEpochSeconds OR reservation_id IN (:cancelledIds)",
+            "WHERE account_id = :accountId " +
+            "AND (end_epoch_seconds > :nowEpochSeconds OR reservation_id IN (:cancelledIds))",
     )
-    suspend fun deleteUnendedOrCancelled(nowEpochSeconds: Long, cancelledIds: List<Int>)
+    suspend fun deleteUnendedOrCancelled(accountId: String, nowEpochSeconds: Long, cancelledIds: List<Int>)
 
     /**
-     * Applies the server list in one transaction. The server is the source of truth for bookings
+     * Applies the server list of [accountId] in one transaction. The server is the source of truth for bookings
      * that have not ended; ended ones stay as history even once it stops listing them.
      */
     @Transaction
     suspend fun syncWithServer(
+        accountId: String,
         reservations: List<LibraryReservationEntity>,
         cancelledIds: List<Int>,
         nowEpochSeconds: Long,
     ) {
-        deleteUnendedOrCancelled(nowEpochSeconds, cancelledIds)
+        deleteUnendedOrCancelled(accountId, nowEpochSeconds, cancelledIds)
         upsertAll(reservations)
     }
 }

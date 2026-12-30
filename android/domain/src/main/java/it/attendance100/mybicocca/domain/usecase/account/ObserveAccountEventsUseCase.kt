@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 
 /**
- * Streams one-shot session events — career changes detected by a refresh and re-auth requests —
- * which the account UI surfaces as banners and dialogs.
+ * Streams one-shot session events — career changes detected by a refresh — which the account UI
+ * surfaces as banners.
  */
 class ObserveAccountEventsUseCase @Inject constructor(
     private val accountRepository: AccountRepository,

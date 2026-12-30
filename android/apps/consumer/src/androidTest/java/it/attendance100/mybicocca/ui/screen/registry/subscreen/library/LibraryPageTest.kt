@@ -221,6 +221,7 @@ class LibraryPageTest {
             getLibraries, getLibrary, getLibraryServices, getLiveStatus, getWeekHours, getZones,
             getAgreements, getConstraints, getAvailableSeats, bookSeat, observeReservations,
             refreshReservations, cancelReservation, verifyPresenceUseCase, observeLinkedEmail,
+            mockk { every { this@mockk.invoke() } returns flowOf(false) },
             requestEmailValidation, confirmEmailValidation, logout, cancelBookingByToken,
             observeActiveAccount, observePendingLibraryAction, consumeLibraryAction,
             getPendingState, saveBookingDraft, clearBookingDraft, getPreferredCampus,

@@ -11,6 +11,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.time.StalePolicy
 import it.attendance100.mybicocca.data.auth.ElearningSession
 import it.attendance100.mybicocca.data.auth.SessionManager
+import it.attendance100.mybicocca.data.elearning.ElearningClock
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptAnswerEntity
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizEntity
@@ -19,13 +20,19 @@ import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateDa
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncStateEntity
 import it.attendance100.mybicocca.data.elearning.ElearningApi
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleKeyValue
+import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleProcessAttemptResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuizzesResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuiz
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
+import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
+import it.attendance100.mybicocca.data.mapper.elearning.toEntity
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptAnswer
 import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +76,7 @@ class ElearningQuizRepositoryImplTest {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
         coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, token)
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
-        return ElearningQuizRepositoryImpl(sessionManager, quizDao, syncStateDao, stalePolicy, scope)
+        return ElearningQuizRepositoryImpl(sessionManager, quizDao, syncStateDao, stalePolicy, scope, ElearningClock())
     }
 
     @Test
@@ -165,22 +172,47 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
-    fun `saveDraft persists answers to Room before the remote autosave`() = runTest {
+    fun `saveDraft keeps the answers on the device until E-Learning has them`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
         val answers = listOf(
             AttemptAnswer(slot = 1, fields = mapOf("q1:answer" to "Paris", "q1:sequencecheck" to "2")),
         )
 
-        repository.saveDraft(accountId, attemptId, answers)
+        coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } throws
+            MoodleException(statusCode = 200, errorCode = "submissionoutofsequencefriendlymessage", errorMessage = "")
+        val refused = runCatching { repository.saveDraft(accountId, attemptId, answers) }
+        assertThat(refused.exceptionOrNull()).isInstanceOf(QuizAttemptOutOfStepException::class.java)
+        coVerify(exactly = 0) { quizDao.deleteSent(any()) }
 
-        val rows = slot<List<QuizAttemptAnswerEntity>>()
+        coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
+            MoodleProcessAttemptResponse(state = "overdue")
+        assertThat(repository.saveDraft(accountId, attemptId, answers)).isEqualTo(AttemptState.Overdue)
+        // Only what was sent: a newer answer may be there by now.
+        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) }) }
+        coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
+        // Past the end this call would close the attempt without the answers.
+        val quiz = elearningApi.moodle.quiz
+        coVerify(exactly = 0) { quiz.saveAttempt(any(), any(), any(), any()) }
+
+        val rows = mutableListOf<List<QuizAttemptAnswerEntity>>()
         coVerify { quizDao.upsertAnswers(capture(rows)) }
-        assertThat(rows.captured.first().attemptId).isEqualTo(attemptId.value)
-        assertThat(rows.captured.first().slot).isEqualTo(1)
-        val items = slot<List<MoodleKeyValue>>()
-        coVerify { elearningApi.moodle.quiz.saveAttempt(attemptId.value, capture(items), emptyList(), auth) }
-        assertThat(items.captured.map { it.name }).containsExactly("q1:answer", "q1:sequencecheck")
+        assertThat(rows.last().first().attemptId).isEqualTo(attemptId.value)
+        assertThat(rows.last().first().slot).isEqualTo(1)
+        val items = mutableListOf<List<MoodleKeyValue>>()
+        coVerify { elearningApi.moodle.quiz.processAttempt(attemptId.value, capture(items), false, false, emptyList(), auth) }
+        assertThat(items.last().map { it.name }).containsExactly("q1:answer", "q1:sequencecheck")
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `an attempt that only waits to be submitted is told apart from one that can't be loaded`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        coEvery { elearningApi.moodle.quiz.getAttemptData(any(), any(), any(), any()) } throws
+            MoodleException(statusCode = 200, errorCode = "stateoverdue", errorMessage = "")
+        val refused = runCatching { repository.loadAttemptPage(accountId, attemptId, 0) }
+        assertThat(refused.exceptionOrNull()).isInstanceOf(QuizAttemptOverdueException::class.java)
         scope.coroutineContext[Job]?.cancel()
     }
 
@@ -193,7 +225,9 @@ class ElearningQuizRepositoryImplTest {
             AttemptAnswer(slot = 2, fields = mapOf("q2:answer" to "B")),
         )
 
-        repository.submitAttempt(accountId, attemptId, answers, timeUp = false)
+        coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
+            MoodleProcessAttemptResponse(state = "abandoned")
+        assertThat(repository.submitAttempt(accountId, attemptId, answers, timeUp = false)).isEqualTo(AttemptState.Abandoned)
 
         val items = slot<List<MoodleKeyValue>>()
         coVerify {

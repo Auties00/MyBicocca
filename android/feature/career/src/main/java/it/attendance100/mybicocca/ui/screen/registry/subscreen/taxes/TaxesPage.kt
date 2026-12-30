@@ -47,6 +47,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.career.CareerInView
 import it.attendance100.mybicocca.domain.model.tax.InvoiceId
@@ -67,6 +68,7 @@ import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.DisposableEffectOnPop
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.component.AccountWideLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.CareerInvoices
@@ -79,6 +81,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalContext
+import it.attendance100.mybicocca.domain.model.sync.SavedData
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.modal.SheetOutcome
 import it.attendance100.mybicocca.ui.component.modal.SheetPageSlide
 import it.attendance100.mybicocca.ui.component.modal.SheetPager
@@ -124,6 +128,7 @@ fun TaxesPage(
     LaunchedEffect(viewModel) {
         if (viewModel.invoices.value is Loadable.Loaded) viewModel.refresh()
     }
+    LoadAfterSignIn(AccountService.ESSE3) { viewModel.refresh() }
     DisposableEffectOnPop { viewModel.clearPendingInvoice() }
 
     val invoices = invoicesState.valueOrNull()
@@ -295,6 +300,7 @@ private fun TaxesBody(
             .testTag(TaxesTestTags.ROOT)
             .fillMaxSize(),
     ) {
+        SavedDataNotice(SavedData.INVOICES)
         if (view == null) {
             CareerTaxes(
                 invoices = null,

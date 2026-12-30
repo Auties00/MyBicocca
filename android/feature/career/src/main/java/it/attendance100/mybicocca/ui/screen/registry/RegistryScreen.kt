@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry
 
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.bar.TopBarAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.registry.component.RegistryServiceSection
@@ -361,6 +363,13 @@ fun rememberRegistryDeadlines(
             onOpenBookedExams = onOpenBookedExams,
         )
         (perCareer + personal).sortedWith(DEADLINE_ORDER)
+    }
+
+    LoadAfterSignIn(AccountService.ESSE3) {
+        bookedExamsViewModel.refresh()
+        bookableExamsViewModel.refresh()
+        taxesViewModel.refresh()
+        examResultsViewModel.refresh()
     }
 
     return RegistryDeadlines(

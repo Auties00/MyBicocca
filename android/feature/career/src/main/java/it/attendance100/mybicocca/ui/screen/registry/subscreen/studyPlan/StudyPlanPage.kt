@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -87,6 +88,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetResultPage
 import it.attendance100.mybicocca.ui.component.modal.LocalSheetDismissControl
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
+import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.StudyPlanEditViewModel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.studyPlanEdit.editWizardHeader
@@ -159,6 +161,7 @@ fun StudyPlanPage(
     val coursesByYear = remember(plan) { plan.coursesByYear() }
     var selectedYear by remember { mutableStateOf<StudyYear?>(null) }
     var editRequest by remember { mutableStateOf<StudyPlanEditRequest?>(null) }
+    LoadAfterSignIn(AccountService.ESSE3, unsent = editRequest != null) { viewModel.refresh() }
     var pendingExit by remember { mutableStateOf<ExitIntent?>(null) }
     var outcome by remember { mutableStateOf<SheetOutcome?>(null) }
     var outcomeTerminal by remember { mutableStateOf(false) }

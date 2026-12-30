@@ -41,6 +41,7 @@ import it.attendance100.mybicocca.domain.usecase.library.GetLibraryPendingStateU
 import it.attendance100.mybicocca.domain.usecase.library.GetLibraryZonesUseCase
 import it.attendance100.mybicocca.domain.usecase.library.GetPreferredLibraryCampusUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryCrowdingHistoryUseCase
+import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkEndedUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryReservationsUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObservePendingLibraryActionUseCase
@@ -115,7 +116,7 @@ class LibraryBookingProcessDeathTest {
         }
 
         fun start(): LibraryViewModel {
-            val dao: LibraryReservationDao = mockk(relaxed = true) { every { observeAll() } returns flowOf(emptyList()) }
+            val dao: LibraryReservationDao = mockk(relaxed = true) { every { observe(any()) } returns flowOf(emptyList()) }
             val repository = LibraryRepositoryImpl(api, dao, store, mockk(relaxed = true), appScope)
             val getZones: GetLibraryZonesUseCase = mockk { coEvery { this@mockk(any()) } returns listOf(zone) }
             val getAgreements: GetLibraryAgreementsUseCase = mockk { coEvery { this@mockk(any()) } returns emptyList() }
@@ -136,6 +137,7 @@ class LibraryBookingProcessDeathTest {
                 getZones, getAgreements, getConstraints, getSeats, BookLibrarySeatUseCase(repository),
                 ObserveLibraryReservationsUseCase(repository), RefreshLibraryReservationsUseCase(repository),
                 mockk(relaxed = true), mockk(relaxed = true), ObserveLibraryLinkedEmailUseCase(repository),
+                ObserveLibraryLinkEndedUseCase(repository),
                 mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
                 observeAccount, observeAction, mockk(relaxed = true),
                 GetLibraryPendingStateUseCase(repository), mockk(relaxed = true),

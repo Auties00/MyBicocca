@@ -9,8 +9,12 @@ package it.attendance100.mybicocca.domain.model.elearning.quiz
  *
  * @property slot 1-based question position the fields belong to.
  * @property fields Map of input field name to submitted value.
+ * @property known What the platform may have for the question from this device: the answer it had
+ *   when this one was given, and those sent since without an answer. Anything else it has comes
+ *   from elsewhere. Null when that isn't known.
  */
 data class AttemptAnswer(
     val slot: Int,
     val fields: Map<String, String>,
+    val known: List<Map<String, String>>? = null,
 )

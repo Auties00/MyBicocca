@@ -61,7 +61,9 @@ import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.exam.ExamCall
 import it.attendance100.mybicocca.domain.model.exam.ExamType
+import it.attendance100.mybicocca.domain.model.sync.SavedData
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.component.feedback.SavedDataNotice
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
@@ -106,6 +108,7 @@ fun ExamCalendarPage(
             .testTag(BookingTestTags.CALENDAR_ROOT)
             .fillSheetPage(),
     ) {
+        SavedDataNotice(SavedData.EXAM_CALLS)
         when {
             failure != null && groups == null -> SheetError(
                 cause = failure.cause,

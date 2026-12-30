@@ -11,10 +11,12 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppSignUpReques
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTag
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransaction
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispensePhase
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenseResult
 import it.attendance100.mybicocca.domain.model.coffeecapp.OfflineDispenserQr
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * CoffeecApp account, tag, payment and dispenser state for the active MyBicocca account.
@@ -93,10 +95,12 @@ interface CoffeecAppRepository {
     /**
      * Recharges the primary wallet with a saved card (`POST /payments/ccards/users/{uid}/wallets/recharge`).
      * Returns [CoffeecAppRechargeResult.RequiresVerification] when 3DS verification is needed.
+     * When the answer is lost the balance is read first; [CoffeecAppPaymentUnclearException] if it
+     * hasn't grown by the amount.
      */
     suspend fun rechargeWithCard(cardId: String, amountMilliEuros: Long): CoffeecAppRechargeResult
 
-    /** Confirms a card recharge after the 3DS WebView completes. */
+    /** Confirms a card recharge after the 3DS WebView completes; a lost answer as for [rechargeWithCard]. */
     suspend fun confirmCardRecharge(transactionId: String)
 
     /** Lists external wallet top-up providers (PayPal, Satispay, Google Pay, etc.). */
@@ -120,11 +124,23 @@ interface CoffeecAppRepository {
 
     suspend fun closeDispenser(transactionId: String)
 
-    /** Records an offline transaction on the server and authorises the machine over BLE. */
+    /**
+     * Records an offline transaction on the server and authorises the machine over BLE.
+     * [CoffeecAppPaymentUnclearException] when it failed after the payment may have been recorded.
+     */
     suspend fun offlineDispense(
         qr: OfflineDispenserQr,
         onPhase: (OfflineDispensePhase) -> Unit = {},
     ): OfflineDispenseResult
+
+    /**
+     * The top-ups and machine payments that ended in [CoffeecAppPaymentUnclearException], or on which
+     * the app was closed, until [unclearTold]; the oldest first.
+     */
+    fun observeUnclear(): Flow<List<CoffeecAppUnclear>> = flowOf(emptyList())
+
+    /** The student has been told about [unclear]. */
+    suspend fun unclearTold(unclear: CoffeecAppUnclear) = Unit
 }
 
 class CoffeecAppNotLoggedInException : Exception("Not signed in to CoffeecApp")
@@ -152,6 +168,13 @@ class CoffeecAppPaymentException(
         const val CARD_REGISTRATION_UNAVAILABLE = "CardRegistrationUnavailable"
     }
 }
+
+/**
+ * A top-up or a payment at a machine went out, but nothing tells whether it was recorded: not the
+ * answer, and not the balance read afterwards. Neither a payment nor a failure to try again.
+ */
+class CoffeecAppPaymentUnclearException(cause: Throwable) :
+    Exception("CoffeecApp did not say whether the payment was recorded", cause)
 
 /** The machine is not a sticker, is disabled, or another machine-level rejection. */
 class CoffeecAppDispenserException(

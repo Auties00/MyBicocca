@@ -32,6 +32,7 @@ import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.QuizDetailOneShotEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -84,6 +85,10 @@ class QuizDetailViewModelTest {
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = saveDraft,
+        keepDraft = mockk(relaxed = true),
+        observeDraftAnswers = mockk { every { this@mockk.invoke(any(), any()) } returns flowOf(emptyList()) },
+        loadAttemptQuestions = mockk(),
+        elearningTime = mockk(relaxed = true),
         submitAttempt = submitAttempt,
         loadReview = loadReview,
     )
@@ -139,6 +144,27 @@ class QuizDetailViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(vm.attemptUi.value).isEqualTo(AttemptUiState.Idle)
+    }
+
+    @Test
+    fun `a second tap on start or on a review does nothing`() = runTest {
+        val start = mockk<StartQuizAttemptUseCase>()
+        val started = CompletableDeferred<AttemptId>()
+        coEvery { start.invoke(accountId, quizId, any()) } coAnswers { started.await() } andThenThrows IOException("too late")
+        val loadPage = mockk<LoadAttemptPageUseCase>()
+        coEvery { loadPage.invoke(accountId, AttemptId(7), 0) } returns mockk<AttemptPage>(relaxed = true)
+        val loadReview = mockk<LoadAttemptReviewUseCase>()
+        val vm = build(startAttempt = start, loadPage = loadPage, loadReview = loadReview)
+
+        repeat(2) { vm.onStartAttempt() }
+        vm.viewReview(AttemptId(3))
+        started.complete(AttemptId(7))
+        vm.onStartAttempt()
+        vm.viewReview(AttemptId(3))
+
+        assertThat((vm.attemptUi.value as AttemptUiState.InProgress).attemptId).isEqualTo(AttemptId(7))
+        coVerify(exactly = 1) { start.invoke(any(), any(), any()) }
+        coVerify(exactly = 0) { loadReview.invoke(any(), any()) }
     }
 
     @Test

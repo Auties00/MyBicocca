@@ -17,6 +17,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +88,7 @@ import it.attendance100.mybicocca.ui.component.feedback.AppSnackbarHost
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.feedback.rememberAppSnackbarController
 import it.attendance100.mybicocca.ui.component.file.FileKind
+import it.attendance100.mybicocca.ui.component.screen.LocalSignIns
 import it.attendance100.mybicocca.ui.navigation.route.AppRoute
 import it.attendance100.mybicocca.ui.navigation.route.AppTitle
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
@@ -102,6 +104,9 @@ import it.attendance100.mybicocca.ui.navigation.transitions.defaultEnterTransiti
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultExitTransition
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopEnterTransition
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopExitTransition
+import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainViewModel
+import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainWindow
+import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainBar
 import it.attendance100.mybicocca.ui.screen.account.AccountViewModel
 import it.attendance100.mybicocca.ui.screen.account.accountSheetEntries
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
@@ -223,8 +228,6 @@ fun MainShell(
         checkNotNull(LocalViewModelStoreOwner.current) { "No ViewModelStoreOwner" }
     )
 ) {
-    val strShellSessionExpired = stringResource(R.string.shell_session_expired)
-    val strShellCredentialsLost = stringResource(R.string.shell_credentials_lost)
     val strShellUpdateAvailable = stringResource(R.string.shell_update_available)
     val strShellAccountRemoved = stringResource(R.string.shell_account_removed)
     val strCoursesSaved = stringResource(R.string.manage_courses_saved)
@@ -769,17 +772,6 @@ fun MainShell(
     LaunchedEffect(accountViewModel, snackbarController) {
         accountViewModel.events.collect { event ->
             when (event) {
-                is AccountEvent.RequireReauth -> snackbarController.showError(
-                    strShellSessionExpired,
-                    event.cause
-                )
-
-                // Only signing in again can fix it, so the sign-in opens by itself.
-                is AccountEvent.CredentialsLost -> {
-                    onAddAccount()
-                    snackbarController.showInfo(strShellCredentialsLost)
-                }
-
                 is AccountEvent.SignedOut -> snackbarController.showInfo(strShellAccountRemoved)
                 is AccountEvent.NewCareerAvailable -> snackbarController.showInfo(
                     strShellNewCareerAvailable.format(event.career.description)
@@ -795,7 +787,10 @@ fun MainShell(
         }
     }
 
+    val signIns by hiltViewModel<SignInAgainViewModel>().signIns.collectAsStateWithLifecycle()
+
     CompositionLocalProvider(
+        LocalSignIns provides signIns,
         LocalAppSnackbarController provides snackbarController,
         LocalAppNavigator provides navigator,
         LocalSearchFocusCoordinator provides searchFocusCoordinator,
@@ -807,6 +802,7 @@ fun MainShell(
             }
         },
     ) {
+        SignInAgainWindow()
         Box(
             modifier = modifier.fillMaxSize(),
         ) {
@@ -831,15 +827,18 @@ fun MainShell(
                     )
                 },
                 bottomBar = {
-                    MyBicoccaBottomBar(
-                        items = bottomBarItems,
-                        selected = tab,
-                        onSelect = { selected ->
-                            navigator.popToRoot()
-                            scope.launch { pagerState.scrollToPage(selected.ordinal) }
-                        },
-                        hideProgress = maxOf(navProgress.floatValue, searchProgress.value),
-                    )
+                    Column {
+                        SignInAgainBar(visible = !isOnSubPage && searchProgress.value == 0f)
+                        MyBicoccaBottomBar(
+                            items = bottomBarItems,
+                            selected = tab,
+                            onSelect = { selected ->
+                                navigator.popToRoot()
+                                scope.launch { pagerState.scrollToPage(selected.ordinal) }
+                            },
+                            hideProgress = maxOf(navProgress.floatValue, searchProgress.value),
+                        )
+                    }
                 },
                 snackbarHost = { AppSnackbarHost(controller = snackbarController) },
             ) { innerPadding ->

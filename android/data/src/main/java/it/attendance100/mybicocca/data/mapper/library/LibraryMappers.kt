@@ -14,6 +14,7 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSite
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteCard
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesSiteService
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesWeekTimetable
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
@@ -242,7 +243,8 @@ fun AffluencesAgreement.toAgreement(): LibraryAgreement = LibraryAgreement(
  * user, distinct from the cancellation token; unparseable start/end instants degrade to epoch
  * zero rather than dropping the row.
  */
-fun AffluencesMyReservation.toEntity(): LibraryReservationEntity = LibraryReservationEntity(
+fun AffluencesMyReservation.toEntity(accountId: AccountId): LibraryReservationEntity = LibraryReservationEntity(
+    accountId = accountId.value,
     reservationId = reservationId,
     libraryName = siteName?.trim().orEmpty(),
     librarySecondaryName = siteSecondaryName?.trim()?.takeIf { it.isNotBlank() },

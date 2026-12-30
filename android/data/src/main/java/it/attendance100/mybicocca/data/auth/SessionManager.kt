@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.data.auth
 
-import java.util.concurrent.ConcurrentHashMap
 import io.ktor.http.HttpStatusCode
 import io.ktor.utils.io.ByteReadChannel
 import it.attendance100.mybicocca.core.observability.Attr
@@ -27,27 +26,32 @@ import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.account.Account
 import it.attendance100.mybicocca.domain.model.account.AccountEvent
 import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.account.AccountService
 import it.attendance100.mybicocca.domain.model.account.ElearningVerificationResult
+import it.attendance100.mybicocca.domain.model.account.EndedAccess
 import it.attendance100.mybicocca.domain.model.account.Esse3VerificationResult
+import it.attendance100.mybicocca.domain.model.account.SignInAgainResult
 import it.attendance100.mybicocca.domain.model.account.SignInFailure
 import it.attendance100.mybicocca.domain.model.account.SignInResult
 import it.attendance100.mybicocca.domain.model.account.VerifiedElearningSession
 import it.attendance100.mybicocca.domain.model.account.VerifiedEsse3Session
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -58,6 +62,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -74,6 +79,7 @@ class SessionManager @Inject constructor(
     private val authMutexes: AccountKeyedMutexes,
     private val careerReconciler: CareerReconciler,
     private val accountWiper: AccountWiper,
+    private val serviceHealth: ServiceHealth,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
@@ -87,8 +93,6 @@ class SessionManager @Inject constructor(
     var clock: Clock = Clock.systemUTC()
 
     private val esse3Apis = mutableMapOf<AccountId, Esse3Api>()
-    // Accounts already asked to sign in again for missing credentials, so the prompt shows once.
-    private val reauthRequested: MutableSet<AccountId> = ConcurrentHashMap.newKeySet()
     private val esse3Mutex = Mutex()
 
     private val _events = Channel<AccountEvent>(Channel.BUFFERED)
@@ -104,6 +108,27 @@ class SessionManager @Inject constructor(
     val accounts: StateFlow<List<Account>> = accountDao.observeAll()
         .map { rows -> rows.map(AccountWithCareers::toDomain) }
         .stateIn(scope, SharingStarted.WhileSubscribed(STATE_KEEP_ALIVE_MS), emptyList())
+
+    /** The accounts that have to sign in to a service again, read from what is saved of them. */
+    val endedAccess: Flow<Map<AccountId, EndedAccess>> = combine(
+        accountDao.observeAll().map { rows -> rows.map { AccountId(it.account.id) } }.distinctUntilChanged(),
+        credentialsStore.changes,
+        sessionCache.changes,
+    ) { ids, _, _ -> ids }
+        .mapLatest { ids -> ids.mapNotNull { id -> endedAccess(id)?.let { id to it } }.toMap() }
+        .distinctUntilChanged()
+
+    /** What [accountId] has to sign in to again, null when nothing or when its secrets can't be read now. */
+    suspend fun endedAccess(accountId: AccountId): EndedAccess? = runCatching {
+        val passwordSaved = credentialsStore.read(accountId) != null
+        val services = buildSet {
+            if (!passwordSaved || credentialsStore.refusals(accountId) >= CredentialsStore.FINAL_REFUSALS) {
+                add(AccountService.ESSE3)
+            }
+            if (!sessionCache.read(accountId).hasElearning) add(AccountService.ELEARNING)
+        }
+        EndedAccess(services, passwordSaved).takeIf { services.isNotEmpty() }
+    }.also { currentCoroutineContext().ensureActive() }.getOrNull()
 
     init {
         scope.launch {
@@ -121,12 +146,12 @@ class SessionManager @Inject constructor(
 
         val normalizedUsername = normalizeUsername(username)
         val tempCredentials = AccountCredentials(normalizedUsername, password)
-        val esse3 = buildEsse3Api(CompletableDeferred(), tempCredentials)
+        val esse3 = esse3Factory.create(tempCredentials)
         val esse3Result = try {
             runCatching {
                 val session = esse3.auth.login()
                 val careersDto = esse3.careers.getCareers()
-                Triple(session, careersDto, courseTypeCodes(esse3))
+                Triple(session, careersDto, courseTypeCodes(esse3).orEmpty())
             }
         } finally {
             esse3.close()
@@ -162,6 +187,9 @@ class SessionManager @Inject constructor(
         if (wsToken.isBlank()) {
             return ElearningVerificationResult.Failure(SignInFailure.BadCredentials)
         }
+        if (privateToken.isNullOrBlank()) {
+            return ElearningVerificationResult.Failure(SignInFailure.IncompleteElearning)
+        }
 
         val api = elearningApiFactory.create()
         val siteInfoResult = try {
@@ -173,7 +201,7 @@ class SessionManager @Inject constructor(
         if (siteInfoResult.isFailure) {
             val cause = siteInfoResult.exceptionOrNull()
             if (cause is CancellationException) throw cause
-            return ElearningVerificationResult.Failure(classifyElearningFailure(cause))
+            return ElearningVerificationResult.Failure(elearningFailure(cause))
         }
 
         val siteInfo = siteInfoResult.getOrThrow()
@@ -187,11 +215,30 @@ class SessionManager @Inject constructor(
     }
 
     /**
+     * Why E-Learning turned a sign-in down. Only [MoodleException.INVALID_TOKEN] speaks of the token
+     * itself; a service in trouble says the other two as well, so they count only while it is up.
+     */
+    private suspend fun elearningFailure(cause: Throwable?): SignInFailure {
+        val refusal = generateSequence(cause) { it.cause }.filterIsInstance<MoodleException>().firstOrNull()
+        val refused = when {
+            refusal == null -> false
+            refusal.errorCode == MoodleException.INVALID_TOKEN -> true
+            refusal.errorCode == MoodleException.ACCESS_EXCEPTION || refusal.statusCode == 401 -> serviceHealth.elearningAnswers()
+            else -> false
+        }
+        return when {
+            refused -> SignInFailure.BadCredentials
+            looksLikeNetworkFailure(cause) -> SignInFailure.NoConnection
+            else -> SignInFailure.Unknown
+        }
+    }
+
+    /**
      * A client for an Esse3 sign-in that is verified and not saved yet, for what onboarding reads
-     * before the account exists. It never raises a re-authentication event; the caller closes it.
+     * before the account exists; the caller closes it.
      */
     fun stagedEsse3(session: VerifiedEsse3Session): Esse3Api =
-        buildEsse3Api(CompletableDeferred(), AccountCredentials(session.username, session.password))
+        esse3Factory.create(AccountCredentials(session.username, session.password))
 
     /** A Moodle client for a sign-in that is not saved yet; the caller closes it. */
     fun stagedElearning(): ElearningApi = elearningApiFactory.create()
@@ -218,25 +265,24 @@ class SessionManager @Inject constructor(
             lastSyncedAt = now,
         )
 
-        accountDao.upsertAccount(account.toEntity())
-        accountDao.replaceCareers(
-            accountId.value,
-            esse3.academic.careers.map { it.toEntity(accountId) },
-        )
+        // Before the account itself: one listed without its password would be asked to sign in again.
         credentialsStore.save(accountId, AccountCredentials(esse3.username, esse3.password))
-        reauthRequested.remove(accountId)
         sessionCache.update(accountId) {
             copy(
                 jwt = esse3.jwt,
                 wsToken = elearning.wsToken,
                 elearningPrivateToken = elearning.privateToken,
                 moodleSessionCookie = null,
+                elearningEnded = false,
             )
         }
+        accountDao.upsertAccount(account.toEntity())
+        accountDao.replaceCareers(
+            accountId.value,
+            esse3.academic.careers.map { it.toEntity(accountId) },
+        )
 
-        esse3Mutex.withLock {
-            esse3Apis.remove(accountId)?.close()
-        }
+        closeEsse3(accountId)
         elearningApiMutex.withLock {
             elearningApi?.close()
             elearningApi = null
@@ -250,20 +296,71 @@ class SessionManager @Inject constructor(
         return SignInResult.Success(account)
     }
 
+    /**
+     * Sends the typed [password] once and, when Esse3 accepts it for the same student, saves it in
+     * place of the old one. Links, calendars and settings of the account stay as they are.
+     */
+    suspend fun signInAgainToEsse3(accountId: AccountId, password: String): SignInAgainResult {
+        val account = accountDao.getById(accountId.value)?.toDomain() ?: error("Account ${accountId.value} not found")
+        if (password.isBlank()) return SignInAgainResult.Failed(SignInFailure.BadCredentials)
+
+        val credentials = AccountCredentials(account.username, password)
+        val esse3 = esse3Factory.create(credentials)
+        val attempt = try {
+            runCatching { esse3.auth.login() }
+        } finally {
+            esse3.close()
+        }
+        val session = attempt.getOrElse { cause ->
+            currentCoroutineContext().ensureActive()
+            return SignInAgainResult.Failed(classifySignInFailure(cause))
+        }
+        if (session.user.userId != account.academic.recordUserId) {
+            return SignInAgainResult.OtherAccount(account.username, session.user.userId)
+        }
+        credentialsStore.save(accountId, credentials)
+        sessionCache.update(accountId) { copy(jwt = session.jwt) }
+        closeEsse3(accountId)
+        return SignInAgainResult.Done
+    }
+
+    /** As [signInAgainToEsse3], for the tokens the browser brought back from E-Learning. */
+    suspend fun signInAgainToElearning(accountId: AccountId, wsToken: String, privateToken: String?): SignInAgainResult {
+        val account = accountDao.getById(accountId.value)?.toDomain() ?: error("Account ${accountId.value} not found")
+        val learning = when (val result = verifyElearning(wsToken, privateToken)) {
+            is ElearningVerificationResult.Failure -> return SignInAgainResult.Failed(result.reason)
+            is ElearningVerificationResult.Success -> result.session.learning
+        }
+        if (learning.lmsUserId != account.learning.lmsUserId) {
+            return SignInAgainResult.OtherAccount(account.learning.lmsUsername, learning.lmsUsername)
+        }
+        authMutexes.withLock(accountId) {
+            sessionCache.update(accountId) {
+                copy(wsToken = wsToken, elearningPrivateToken = privateToken, moodleSessionCookie = null, elearningEnded = false)
+            }
+            closeElearning(accountId)
+        }
+        return SignInAgainResult.Done
+    }
+
+    private suspend fun closeEsse3(accountId: AccountId) = esse3Mutex.withLock {
+        esse3Apis.remove(accountId)?.close()
+    }
+
+    private suspend fun closeElearning(accountId: AccountId) = elearningApiMutex.withLock {
+        if (elearningApiAccountId == accountId) {
+            elearningApi?.close()
+            elearningApi = null
+            elearningApiAccountId = null
+        }
+        elearningWebVersions.remove(accountId)
+        elearningAutologinCooldownUntil.remove(accountId)
+    }
+
     suspend fun signOut(accountId: AccountId) {
         authMutexes.withLock(accountId) {
-            esse3Mutex.withLock {
-                esse3Apis.remove(accountId)?.close()
-            }
-            elearningApiMutex.withLock {
-                if (elearningApiAccountId == accountId) {
-                    elearningApi?.close()
-                    elearningApi = null
-                    elearningApiAccountId = null
-                }
-                elearningWebVersions.remove(accountId)
-                elearningAutologinCooldownUntil.remove(accountId)
-            }
+            closeEsse3(accountId)
+            closeElearning(accountId)
             credentialsStore.delete(accountId)
             sessionCache.delete(accountId)
             accountWiper.wipe(accountId)
@@ -301,14 +398,20 @@ class SessionManager @Inject constructor(
             val esse3 = esse3ForAccount(accountId)
             val careersDto = esse3.careers.getCareers()
             val session = esse3.auth.login()
-            val refreshed = buildAcademicIdentity(session, careersDto, courseTypeCodes(esse3))
             val previous = current.toDomain().academic.careers
+            val courseTypes = courseTypeCodes(esse3)
+            val refreshed = buildAcademicIdentity(
+                session,
+                careersDto,
+                courseTypes ?: previous.mapNotNull { career -> career.courseTypeCode?.let { career.id.value to it } }.toMap(),
+            )
             val now = System.currentTimeMillis()
             accountDao.replaceCareers(
                 accountId.value,
                 refreshed.careers.map { it.toEntity(accountId) },
             )
-            accountDao.updateLastSynced(accountId.value, now)
+            // Without them the refresh isn't complete, and the next one shouldn't wait for a day.
+            if (courseTypes != null) accountDao.updateLastSynced(accountId.value, now)
             careerReconciler.reconcile(
                 accountId = accountId,
                 previous = previous,
@@ -317,15 +420,17 @@ class SessionManager @Inject constructor(
         }
     }
 
-    private suspend fun courseTypeCodes(esse3: Esse3Api): Map<Long, String> =
+    /** The course type of each career, or null when Esse3 didn't tell. */
+    private suspend fun courseTypeCodes(esse3: Esse3Api): Map<Long, String>? =
         runCatching { esse3.transcript.getCareerSegments(optionalFields = COURSE_TYPE_FIELD) }
-            .getOrDefault(emptyList())
-            .mapNotNull { segment ->
+            .also { currentCoroutineContext().ensureActive() }
+            .getOrNull()
+            ?.mapNotNull { segment ->
                 val id = segment.studentId ?: return@mapNotNull null
                 val code = segment.courseTypeCode ?: return@mapNotNull null
                 id to code
             }
-            .toMap()
+            ?.toMap()
 
     suspend fun esse3(): Esse3Api {
         val active = activeAccount.value ?: error("No active account.")
@@ -341,7 +446,7 @@ class SessionManager @Inject constructor(
     suspend fun elearning(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         val cached = sessionCache.read(active.id)
-        val wsToken = cached.wsToken ?: requireElearningReauth(active.id)
+        val wsToken = cached.tokenOrEnded(active.id)
         val (api, version) = ensureElearningApiForAccount(active.id, cached.moodleSessionCookie)
         return ElearningSession(api, wsToken, version)
     }
@@ -349,18 +454,18 @@ class SessionManager @Inject constructor(
     suspend fun elearningWebSession(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         val cached = sessionCache.read(active.id)
-        if (cached.wsToken != null && cached.moodleSessionCookie != null) {
+        if (cached.wsToken != null && !cached.elearningEnded && cached.moodleSessionCookie != null) {
             val (api, version) = ensureElearningApiForAccount(active.id, cached.moodleSessionCookie)
             return ElearningSession(api, cached.wsToken, version)
         }
         return authMutexes.withLock(active.id) {
             accountDao.getById(active.id.value) ?: error("Account ${active.id.value} not found.")
             val latest = sessionCache.read(active.id)
-            if (latest.wsToken != null && latest.moodleSessionCookie != null) {
+            if (latest.wsToken != null && !latest.elearningEnded && latest.moodleSessionCookie != null) {
                 val (api, version) = ensureElearningApiForAccount(active.id, latest.moodleSessionCookie)
                 return@withLock ElearningSession(api, latest.wsToken, version)
             }
-            val wsToken = latest.wsToken ?: requireElearningReauth(active.id)
+            val wsToken = latest.tokenOrEnded(active.id)
             mintMoodleSessionLocked(active, wsToken, latest.elearningPrivateToken)
         }
     }
@@ -380,18 +485,15 @@ class SessionManager @Inject constructor(
                 return@withLock ElearningSession(api, cached.wsToken, version)
             }
 
-            val wsToken = cached.wsToken ?: requireElearningReauth(active.id)
+            val wsToken = cached.tokenOrEnded(active.id)
             mintMoodleSessionLocked(active, wsToken, cached.elearningPrivateToken)
         }
     }
 
-    private fun requireElearningReauth(accountId: AccountId): Nothing {
-        val error = ElearningSessionRenewalException.InvalidToken(
-            "No Moodle token cached for ${accountId.value}.",
-        )
-        _events.trySend(AccountEvent.RequireReauth(accountId, error))
-        throw error
-    }
+    /** The web service token; without one, or with one E-Learning has ended, nothing is sent at all. */
+    private fun SessionTokens.tokenOrEnded(accountId: AccountId): String =
+        wsToken?.takeUnless { elearningEnded }
+            ?: throw ElearningSessionRenewalException.InvalidToken("No Moodle token in use for ${accountId.value}.")
 
     /**
      * Builds and caches the REST client on first use; Esse3 server-side caching is enabled in
@@ -399,8 +501,12 @@ class SessionManager @Inject constructor(
      */
     private suspend fun esse3ForAccount(accountId: AccountId): Esse3Api = esse3Mutex.withLock {
         esse3Apis[accountId]?.let { return@withLock it }
-        val creds = credentialsStore.read(accountId) ?: missingEsse3Credentials(accountId)
-        val api = buildEsse3Api(CompletableDeferred(accountId), creds)
+        val creds = credentialsStore.read(accountId) ?: throw Esse3Exception(
+            statusCode = HttpStatusCode.Unauthorized.value,
+            errorCode = null,
+            errorMessage = "No stored credentials for ${accountId.value}.",
+        )
+        val api = esse3Factory.create(creds, SavedPassword(accountId, creds, credentialsStore, serviceHealth, now = { clock.millis() }))
         esse3Apis[accountId] = api
         scope.launch {
             runCatching {
@@ -411,51 +517,6 @@ class SessionManager @Inject constructor(
         }
         api
     }
-
-    private fun buildEsse3Api(
-        accountIdDeferred: Deferred<AccountId>,
-        credentials: AccountCredentials,
-    ): Esse3Api {
-        lateinit var api: Esse3Api
-        api = esse3Factory.create(
-            credentials = credentials,
-            refresh = {
-                accountIdDeferred.takeIfCompleted()?.let { accountId ->
-                    renewal(Service.ESSE3) {
-                        val session = api.auth.login()
-                        sessionCache.update(accountId) { copy(jwt = session.jwt) }
-                    }
-                }
-            },
-            onReauthRequired = { cause ->
-                accountIdDeferred.takeIfCompleted()?.let { accountId ->
-                    Telemetry.breadcrumb("require_reauth ${Service.ESSE3.id}")
-                    _events.trySend(AccountEvent.RequireReauth(accountId, cause))
-                }
-            },
-        )
-        return api
-    }
-
-    /**
-     * An account whose Esse3 credentials are gone (never saved by its sign-in, or wiped) fails like
-     * an expired session: callers get the 401 they already handle, and the user is sent once to sign
-     * in again instead of the app crashing on every start.
-     */
-    private fun missingEsse3Credentials(accountId: AccountId): Nothing {
-        val error = Esse3Exception(
-            statusCode = HttpStatusCode.Unauthorized.value,
-            errorCode = null,
-            errorMessage = "No stored credentials for ${accountId.value}.",
-        )
-        if (reauthRequested.add(accountId)) {
-            Telemetry.breadcrumb("require_reauth ${Service.ESSE3.id} missing_credentials")
-            _events.trySend(AccountEvent.CredentialsLost(accountId))
-        }
-        throw error
-    }
-
-    private fun <T> Deferred<T>.takeIfCompleted(): T? = if (isCompleted) getCompleted() else null
 
     /**
      * Times [block] as a session renewal of [service]: ok when it returns, the outcome of its
@@ -475,12 +536,9 @@ class SessionManager @Inject constructor(
         privateToken: String?,
     ): ElearningSession {
         if (privateToken.isNullOrBlank()) {
-            val error = ElearningSessionRenewalException.MissingPrivateToken(
+            throw ElearningSessionRenewalException.MissingPrivateToken(
                 "No Moodle private token cached for ${account.id.value}.",
             )
-            Telemetry.breadcrumb("require_reauth ${Service.MOODLE_WEB.id}")
-            _events.trySend(AccountEvent.RequireReauth(account.id, error))
-            throw error
         }
 
         val now = Instant.now(clock)
@@ -512,9 +570,7 @@ class SessionManager @Inject constructor(
             elearningApiMutex.withLock { elearningAutologinCooldownUntil[account.id] = lockoutUntil }
             throw e
         } catch (e: ElearningSessionRenewalException.InvalidToken) {
-            Telemetry.breadcrumb("require_reauth ${Service.MOODLE_WEB.id}")
-            _events.trySend(AccountEvent.RequireReauth(account.id, e))
-            throw e
+            throw settleElearningRefusal(account.id, wsToken, e)
         }
 
         sessionCache.update(account.id) { copy(moodleSessionCookie = cookie) }
@@ -534,7 +590,7 @@ class SessionManager @Inject constructor(
                 existing
             } else {
                 existing?.close()
-                elearningApiFactory.create(cookie).also {
+                elearningApiFactory.create(cookie) { onElearningTokenRefused(account.id) }.also {
                     elearningApi = it
                     elearningApiAccountId = account.id
                 }
@@ -542,6 +598,66 @@ class SessionManager @Inject constructor(
             targetApi to nextVersion
         }
         return ElearningSession(api, wsToken, version)
+    }
+
+    /**
+     * What an autologin turned down over its token comes to. The access has ended only when
+     * E-Learning is up and refuses the token once more; only then does the student sign in again.
+     */
+    private suspend fun settleElearningRefusal(
+        accountId: AccountId,
+        wsToken: String,
+        refusal: ElearningSessionRenewalException.InvalidToken,
+    ): ElearningSessionRenewalException {
+        if (!serviceHealth.elearningAnswers(since = clock.millis())) {
+            return ElearningSessionRenewalException.Failed("E-Learning is unavailable.", refusal)
+        }
+        val privateTokenRefused =
+            (refusal.cause as? MoodleException)?.errorCode == ElearningAuthenticator.INVALID_PRIVATE_TOKEN
+        if (!privateTokenRefused && !elearningRefuses(wsToken)) {
+            return ElearningSessionRenewalException.Failed("E-Learning still accepts the token.", refusal)
+        }
+        Telemetry.breadcrumb("access_ended ${Service.MOODLE.id}")
+        sessionCache.update(accountId) { if (this.wsToken == wsToken) copy(elearningEnded = true) else this }
+        return refusal
+    }
+
+    /** Asks E-Learning once whether it still knows [wsToken]; throws when it doesn't tell. */
+    private suspend fun elearningRefuses(wsToken: String): Boolean {
+        val api = elearningApiFactory.create()
+        return try {
+            api.moodle.site.getSiteInfo(auth = MoodleTokenAuth(wsToken))
+            false
+        } catch (e: MoodleException) {
+            e.errorCode == MoodleException.INVALID_TOKEN ||
+                throw ElearningSessionRenewalException.Failed("E-Learning doesn't tell whether it accepts the token.", e)
+        } finally {
+            api.close()
+        }
+    }
+
+    /** When a token was last asked about, so that a page full of refused requests asks once. */
+    private val tokenChecks = ConcurrentHashMap<String, Instant>()
+
+    /** Moodle has turned down the token of [accountId] in some request: settles whether it has ended. */
+    private fun onElearningTokenRefused(accountId: AccountId) {
+        scope.launch {
+            val token = sessionCache.read(accountId).takeUnless { it.elearningEnded }?.wsToken ?: return@launch
+            val now = Instant.now(clock)
+            var isDue = false
+            tokenChecks.compute(token) { _, last ->
+                isDue = last == null || !now.isBefore(last.plus(TOKEN_CHECK_INTERVAL))
+                if (isDue) now else last
+            }
+            if (!isDue) return@launch
+            try {
+                settleElearningRefusal(accountId, token, ElearningSessionRenewalException.InvalidToken("Moodle turned the token down."))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                // E-Learning didn't tell; the next refusal asks again.
+            }
+        }
     }
 
     private suspend fun warmupElearningSilently(accountId: AccountId) {
@@ -570,7 +686,7 @@ class SessionManager @Inject constructor(
             return@withLock existing to version
         }
         existing?.close()
-        val newApi = elearningApiFactory.create(cookie)
+        val newApi = elearningApiFactory.create(cookie) { onElearningTokenRefused(accountId) }
         elearningApi = newApi
         elearningApiAccountId = accountId
         newApi to version
@@ -578,6 +694,7 @@ class SessionManager @Inject constructor(
 
     private companion object {
         const val STATE_KEEP_ALIVE_MS = 5_000L
+        val TOKEN_CHECK_INTERVAL: Duration = Duration.ofMinutes(1)
         const val DEFAULT_USERNAME_DOMAIN = "campus.unimib.it"
         const val COURSE_TYPE_FIELD = "tipoCorsoCod"
 
@@ -592,34 +709,10 @@ class SessionManager @Inject constructor(
             return SignInFailure.Unknown
         }
 
-        fun classifyElearningFailure(elearning: Throwable?): SignInFailure {
-            if (looksLikeBadElearningToken(elearning)) return SignInFailure.BadCredentials
-            if (looksLikeNetworkFailure(elearning)) return SignInFailure.NoConnection
-            return SignInFailure.Unknown
-        }
-
         private fun looksLikeBadCredentials(t: Throwable?): Boolean {
             var cur: Throwable? = t
             while (cur != null) {
-                if (cur is Esse3Exception && (cur.statusCode == 401 || "credenziali" in cur.errorMessage.lowercase())) {
-                    return true
-                }
-                cur = cur.cause
-            }
-            return false
-        }
-
-        private fun looksLikeBadElearningToken(t: Throwable?): Boolean {
-            var cur: Throwable? = t
-            while (cur != null) {
-                if (cur is MoodleException && (
-                        cur.errorCode == MoodleException.INVALID_TOKEN ||
-                            cur.errorCode == MoodleException.ACCESS_EXCEPTION ||
-                            cur.statusCode == 401
-                        )
-                ) {
-                    return true
-                }
+                if (cur is Esse3Exception && cur.refusesPassword()) return true
                 cur = cur.cause
             }
             return false
