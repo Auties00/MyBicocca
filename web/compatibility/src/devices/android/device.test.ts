@@ -1,6 +1,6 @@
 // The device whole, from `launch` to `close`, over an emulator and an Appium server of the tests' own
 // (fixtures/fakeEmulator.ts): what a start does and leaves, and what a failure at any of its steps leaves.
-import './fixtures/standInAppium.ts';
+import { PROGRAM } from './fixtures/standInAppium.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -117,7 +117,29 @@ test('a session that starts after its scenario ran out of time is ended, not lef
 	await device.close();
 });
 
-// The pinned geckodriver is a Linux program, as the runners are; its stand-in here is a script.
+/** Whether the script a start ran has gone. One that has not is ended here: the test process would wait for it. */
+function gone(): boolean {
+	try {
+		return !process.kill(Number(readFileSync(join(results, 'pid'), 'utf8')), 'SIGKILL');
+	} catch (error) {
+		return (error as NodeJS.ErrnoException).code === 'ESRCH';
+	}
+}
+
+test('an Appium the start began itself ends with it, also where no device came of it', async () => {
+	await appium.close();
+	await writeFile(
+		PROGRAM,
+		`require('node:fs').writeFileSync(${JSON.stringify(join(results, 'pid'))}, String(process.pid));
+require('node:http').createServer((request, response) => response.end('{}')).listen(Number(process.argv[process.argv.indexOf('--port') + 1]), '127.0.0.1');
+`
+	);
+	android.failing.push(/^wm size$/);
+	await assert.rejects(start(), /wm size/);
+	assert.ok(gone(), 'its process has gone');
+});
+
+// Stood in for by a script, which Linux runs by its first line, as the runners do.
 test('geckodriver that cannot start Firefox is ended with the start', { skip: process.platform === 'win32' }, async (t) => {
 	const folder = join(results, 'geckodriver-0.37.1');
 	await mkdir(folder);
@@ -136,6 +158,5 @@ require('node:http').createServer((request, response) => {
 	process.env.MYBICOCCA_DRIVERS = 'firefox';
 	t.after(() => delete process.env.MYBICOCCA_DRIVERS);
 	await assert.rejects(start(FIREFOX), /geckodriver could not start Firefox: .*no Firefox here/s);
-	const pid = Number(readFileSync(join(results, 'pid'), 'utf8'));
-	assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'its process has gone');
+	assert.ok(gone(), 'its process has gone');
 });
