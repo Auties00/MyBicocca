@@ -82,7 +82,16 @@ main > :first-child:not(.sr), main > .sr + :not(.state-line) { margin-top: 24px;
 .button:hover { background: var(--hover); }
 
 /* Previews: a tile each */
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; margin-bottom: 20px; }
+.tiles { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 20px; }
+/* One row of 1 to 5 tiles, all alike, when wide; never one left alone in a row below. */
+.tiles.n2 { grid-template-columns: repeat(2, 1fr); }
+.tiles.n3 { grid-template-columns: repeat(3, 1fr); }
+.tiles.n4 { grid-template-columns: repeat(4, 1fr); }
+.tiles.n5 { grid-template-columns: repeat(5, 1fr); }
+@media (max-width: 1279px) {
+	.tiles.n5 .tile { grid-template-columns: 1fr 68px; }
+	.tiles.n5 .tile-icon { display: none; }
+}
 .tile { display: grid; grid-template-columns: 40px 1fr 68px; gap: 12px; align-items: center; min-height: 92px; padding: 12px 14px; border-radius: var(--radius); border: 1px solid var(--hairline); background: var(--surface); color: var(--text); text-decoration: none; }
 a.tile:hover { border-color: var(--border); background: var(--hover); }
 .tile-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--container); color: var(--on-container); }
@@ -98,11 +107,20 @@ a.tile:hover { border-color: var(--border); background: var(--hover); }
 .qr.none { background: transparent; }
 @media (max-width: 899px) {
 	.qr { display: none; }
-	.tile { grid-template-columns: 40px 1fr; }
+	.tile, .tiles.n5 .tile { grid-template-columns: 40px 1fr; }
+	.tiles.n5 .tile-icon { display: grid; }
+	/* Four as two by two; five as three and two, each row filled. */
+	.tiles.n4 { grid-template-columns: repeat(2, 1fr); }
+	.tiles.n5 { grid-template-columns: repeat(6, 1fr); }
+	.tiles.n5 .tile { grid-column: span 2; }
+	.tiles.n5 .tile:nth-child(n + 4) { grid-column: span 3; }
 }
 /* On a phone two by two, small, so that the devices come into view sooner. */
 @media (max-width: 599px) {
-	.tiles { grid-template-columns: 1fr 1fr; gap: 8px; }
+	.tiles, .tiles.n2, .tiles.n3, .tiles.n4, .tiles.n5 { grid-template-columns: 1fr 1fr; gap: 8px; }
+	/* Two by two; an odd last one over the full width, so that no tile stands alone beside a gap. */
+	.tiles .tile, .tiles.n5 .tile, .tiles.n5 .tile:nth-child(n + 4) { grid-column: auto; }
+	.tiles .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
 	.tile { grid-template-columns: 1fr; gap: 6px; min-height: 0; padding: 10px; align-content: start; }
 	.tile-icon { width: 30px; height: 30px; border-radius: 9px; }
 	.tile-icon svg { width: 18px; height: 18px; }
@@ -187,13 +205,9 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .state-text.passed { color: var(--good); }
 .state-text.running, .state-text.waiting { color: var(--warn); }
 .state-text.notrun, .state-text.cancelled, .state-text.skipped { color: var(--muted); }
-/* A device not in this run: a quiet state, its cells empty, its name a little dimmer. */
-.state-text.left { color: var(--muted); font-weight: 500; }
-.left-row .name { color: var(--muted); }
-.left-more td { padding: 0 !important; }
-.left-toggle { display: block; width: 100%; border: 0; background: none; padding: 8px 14px 8px 38px; text-align: left; color: var(--accent-text); font: inherit; font-size: 13px; cursor: pointer; }
-.left-toggle:hover { background: var(--hover); }
-.device-list .left-toggle { border-bottom: 1px solid var(--hairline); }
+/* A device checked by hand, in no run: a quiet state, its cells empty, its name a little dimmer. */
+.state-text.by-hand { color: var(--muted); font-weight: 500; }
+.by-hand-row .name { color: var(--muted); }
 .hint.older { margin: 0 14px 8px; }
 .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: 12.5px; }
 .legend i { display: inline-block; width: 14px; height: 14px; min-width: 0; margin: 0 6px 0 0; border-radius: 4px; vertical-align: -2px; }
@@ -231,7 +245,7 @@ table.matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-s
 .check .icon.passed { background: var(--good-solid); }
 .check .icon.failed { background: var(--bad-solid); }
 .check .icon.known { background: #3a7bd5; }
-.check .icon.skipped, .check .icon.unchosen { background: var(--idle); }
+.check .icon.skipped { background: var(--idle); }
 .check .icon.notrun { background: transparent; border: 2px solid var(--muted); }
 .check .name { overflow-wrap: anywhere; }
 .problem-row .name { font-weight: 600; }
