@@ -48,7 +48,9 @@ import { readLoadOff } from './loadOff.ts';
 import { fingerLost, MOST_LOST, touchLog } from './lostFinger.ts';
 import {
 	crop,
+	aboveFormBar,
 	estimate,
+	formBar,
 	learn,
 	mappingKey,
 	nativeBars,
@@ -111,6 +113,11 @@ export interface LaunchOptions {
 
 /** Which web view a device drives: the browser's page, or an installed web app's. */
 type Chooser = (context: WebContext) => boolean;
+
+/** The least of a control that must show above Safari's form bar to be pressed there (px): WCAG 2.2's target size. */
+const PRESSABLE = 24;
+/** How long a newly listed page may take to be chosen, on the way back to our own (Appium gives its target 30 s). */
+const FOLLOW_MS = 60_000;
 
 const NATIVE = 'NATIVE_APP';
 /** A host command or gesture slower than this is logged, with its time. */
@@ -649,6 +656,12 @@ export class IosDevice implements Device {
 	 * reading back what was typed there in the page's own context found nothing). A web view listed since
 	 * the suite chose its context puts that context back, and the log says so. The new page itself
 	 * stays listed: `opened`, and the checks that no window opened, still find it.
+	 *
+	 * The new page is chosen first, which waits until Appium is done following it. Put back before that, the page
+	 * was lost: Appium keeps one page it waits for (`_pendingTargetNotification`, appium-remote-debugger 19.1.47),
+	 * took the new page's target for this one's, and dropped this page's own when that did not answer; every
+	 * question after ended in "No targets could be matched", for eleven flows (CI run 52694629231, iOS 27.2; the
+	 * page itself lived on). Out of any web view first: Appium takes the one it follows for chosen already.
 	 */
 	private async keepPage(context: string, timeout: number): Promise<void> {
 		const { core } = this;
@@ -665,6 +678,16 @@ export class IosDevice implements Device {
 		}
 		if (!added.length || !ids.includes(context)) return;
 		console.log(`The web inspector lists ${added.join(', ')} since ${context} was chosen: Appium may have followed it, ${context} is chosen again`);
+		// It follows the last one of the same app.
+		const followed = added.filter((id) => process(id) === process(context)).at(-1);
+		if (followed) {
+			await this.driver.switchAppiumContext(NATIVE);
+			// Closed again meanwhile, it has nothing to wait for; and one that never answers must not hold the page.
+			await within(() => this.driver.switchAppiumContext(followed), FOLLOW_MS, `choosing ${followed}`).catch((error: unknown) => {
+				if (died(error)) throw error;
+				console.log(`${followed} could not be chosen (${messageOf(error)})`);
+			});
+		}
 		await this.driver.switchAppiumContext(context);
 	}
 
@@ -985,10 +1008,31 @@ return true;`,
 					({ result, scale } = await this.look(before, map, band));
 				} else console.log(`${name}: no mark of it showed with the keys up: the part of the window that shows is not known`);
 			}
+			// Safari 27 now and then leaves its form bar in the part of the page it says is visible, and the bar
+			// lies over the foot of a control: a person presses what shows above it. Marked there, all three
+			// marks must still show on the screen: under anything else, or with less of it free than a target must
+			// have (WCAG 2.2, 24 px), it is covered as before.
+			let barOver = false;
+			if ('covered' in result) {
+				const band = await this.bandAboveFormBar();
+				const free = band ? Math.min(band[1], before.rect.y + before.rect.height) - Math.max(band[0], before.rect.y) : 0;
+				if (band && free >= PRESSABLE) {
+					const above = await this.look(before, map, band);
+					if ('found' in above.result) {
+						({ result, scale } = above);
+						barOver = true;
+						const { rect } = before;
+						const line = `form bar over the page: Safari on ${this.info.system} left its bar over the keys in the page's visible part (window ${viewText(before.viewport)}), and it lies over the control from ${Math.round(band[1] - rect.y)} of its ${Math.round(rect.height)} px down: ${name} pressed above it`;
+						console.log(line);
+						this.acted.push(line);
+					}
+				}
+			}
 			const after = await this.call('target', []);
 			if (!after || !same(before.rect, after.rect)) continue;
 			if ('found' in result) {
-				if (map) this.core.mappings.set(this.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
+				// Marked above the bar, the middle mark is not the control's middle, which `learn` takes it for.
+				if (map && !barOver) this.core.mappings.set(this.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
 				// The marks prove what is drawn, not who takes the tap: the page's own word on the point to
 				// be pressed, next to them (page `aimed`, as on Android).
 				const elsewhere = await this.call('aimed', []);
@@ -1086,6 +1130,33 @@ return true;`,
 
 	locate(what: { css: string; text?: string }) {
 		return this.guard('locate', async () => (await this.mark(what)).at);
+	}
+
+	/**
+	 * The part of the page above Safari's form bar, where Safari 27 on an iPhone left that bar in the part it says
+	 * is visible (geometry `aboveFormBar`): only that state, told by the browser's own tree and the marks on the
+	 * screen; undefined in any other, and where no keys or no such bar show.
+	 */
+	private async bandAboveFormBar(): Promise<Band | undefined> {
+		const { target, sim } = this.core;
+		if (target.browser !== 'safari' || isTablet(target) || parseVersion(sim.version).major < 27) return undefined;
+		const keys = await ui.keysTop(this.native);
+		if (keys === undefined) return undefined;
+		const xml = await this.driver.getPageSource();
+		const bar = formBar(xml);
+		if (!bar) return undefined;
+		const downs = await this.call('paint', [true]);
+		let frame: Awaited<ReturnType<typeof this.frame>>;
+		try {
+			frame = await this.frame();
+		} finally {
+			if (!this.token.abandoned) await this.call('erase', []);
+		}
+		const marks = await timed('markers', () => markerBlobs(frame.png));
+		const { visual } = await this.viewport();
+		// Upright or turned, Safari's page on an iPhone is as wide as its web view, the largest one listed.
+		const wide = Math.max(0, ...nativeElements(xml).webViews.map((view) => view.width)) || frame.size.width / frame.scale;
+		return aboveFormBar(marks, downs, { bar, keys }, visual, frame.scale, (wide * frame.scale) / visual.width);
 	}
 
 	/** Said with the start: on iOS 27, that it is not filmed and what was taken off the machine (loadOff.ts). */

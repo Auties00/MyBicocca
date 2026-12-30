@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import type { Viewport } from '../../page/contract.ts';
 import {
+	aboveFormBar,
 	crop,
 	decode,
 	encode,
 	estimate,
+	formBar,
 	learn,
 	mappingKey,
 	nativeBars,
@@ -217,4 +219,42 @@ test('screenBand: nothing when no mark showed, or the marks disagree on where th
 		undefined
 	);
 	assert.equal(screenBand([{ colour: 0, y: 330 }], [100, 120, 140], { top: 350, bottom: 130 }, 2), undefined);
+});
+
+// Safari's form bar on an iPhone 17 with iOS 27.2, as XCUITest's tree gave it (CI run 52672200497).
+const button = (name: string, x: number, width: number) => `<XCUIElementTypeButton type="XCUIElementTypeButton" name="${name}" label="${name}" enabled="true" visible="true" x="${x}" y="520" width="${width}" height="39"/>`;
+const barTree = (buttons = button('Previous', 21, 46) + button('Next', 80, 47) + button('Done', 335, 46)) =>
+	`<XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Safari" label="Safari" visible="true" x="0" y="0" width="402" height="874">` +
+	`<XCUIElementTypeWebView type="XCUIElementTypeWebView" name="WebView" visible="true" x="0" y="0" width="402" height="874"></XCUIElementTypeWebView>` +
+	`<XCUIElementTypeToolbar type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true" x="0" y="515" width="402" height="49">${buttons}</XCUIElementTypeToolbar>` +
+	`<XCUIElementTypeKeyboard type="XCUIElementTypeKeyboard" visible="true" x="0" y="590" width="402" height="227"></XCUIElementTypeKeyboard></XCUIElementTypeApplication>`;
+const bar = { x: 0, y: 515, width: 402, height: 49 };
+
+test("formBar: Safari's bar over the keys by its three buttons, and no other toolbar", () => {
+	assert.deepEqual(formBar(barTree()), bar);
+	assert.equal(formBar(barTree(button('Done', 335, 46))), undefined, 'a toolbar with Done alone');
+	assert.equal(formBar(barTree().replace('type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true"', 'type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="false"')), undefined, 'not shown');
+	const page = barTree().replace('height="874"></XCUIElementTypeWebView>', 'height="874">') .replace('</XCUIElementTypeToolbar>', '</XCUIElementTypeToolbar></XCUIElementTypeWebView>');
+	assert.equal(formBar(page), undefined, "the page's own toolbar");
+});
+
+test('aboveFormBar: only where the visible part Safari tells of ends between the bar and the keys', () => {
+	// "Salva bozza" 420 px down the page, 44 high; the page's top 62 points down; 3 pixels a point. The bar's top
+	// is 453 px down the page, so the lowest of the marks (at 4, 22 and 40 px) is under it.
+	const downs = [424, 442, 460];
+	const at = (down: number) => (62 + down) * 3;
+	const marks = [
+		{ colour: 0, y: at(424), count: 1296 },
+		{ colour: 1, y: at(442), count: 1296 }
+	];
+	const above = (height: number, offsetTop = 0, seen = marks, keys = 590) => aboveFormBar(seen, downs, { bar, keys }, { offsetTop, height }, 3, 3);
+	assert.deepEqual(above(511), [-62, 453]);
+	assert.deepEqual(above(510), [-62, 453], 'run 52694629231, part 2');
+	assert.equal(above(386.65625), undefined, 'as it nearly always is: the visible part ends above the bar');
+	assert.equal(above(453), undefined, "the bar's top");
+	assert.equal(above(649), undefined, 'the whole window: another fault');
+	assert.equal(above(511, 0, []), undefined, 'no mark on the screen');
+	assert.equal(above(511, 0, [marks[0], { ...marks[1], y: at(500) }]), undefined, 'marks that disagree');
+	// The bar cuts the middle mark: half as many pixels, its middle 3 px higher. The whole one says where the page is.
+	assert.deepEqual(above(511, 0, [marks[0], { colour: 1, y: at(439), count: 600 }]), [-62, 453]);
 });

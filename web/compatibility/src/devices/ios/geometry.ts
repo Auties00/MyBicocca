@@ -97,6 +97,48 @@ export function screenBand(
 }
 
 /**
+ * The bar Safari shows over the iPhone's keys for a form (Previous, Next, Done), from XCUITest's page source
+ * (points): its toolbar's frame, known by the three buttons in it. Undefined where it does not show.
+ */
+export function formBar(xml: string): Box | undefined {
+	const { elements } = nativeElements(xml);
+	const inside = (e: Box, bar: Box) => e.x >= bar.x && e.x + e.width <= bar.x + bar.width && e.y >= bar.y && e.y + e.height <= bar.y + bar.height;
+	const bars = elements.filter(
+		(bar) => bar.type === 'XCUIElementTypeToolbar' && ['Previous', 'Next', 'Done'].every((label) => elements.some((e) => e.type === 'XCUIElementTypeButton' && e.label === label && inside(e, bar)))
+	);
+	if (bars.length !== 1) return undefined;
+	const { x, y, width, height } = bars[0];
+	return { x, y, width, height };
+}
+
+/**
+ * Where Safari on iOS 27 left its form bar in the part of the page it says is visible, the part above the bar,
+ * in the page's CSS pixels. As a rule the visible part ends above the bar (386 px of 651 on an iPhone 17, 126
+ * points above the keys); now and then it ends at the keys (511 of 649), and the bar lies over the page's last
+ * 57 px, which no page can tell (CI runs 52642250216, 52676678460 and 52694629231, 27.2-phone-2). Undefined in
+ * every other state: the visible part ends above the bar's foot, or below the keys (`keys`, points), or the
+ * marks do not say where the page is. `marks` and `downs` as for `screenBand`; a mark the bar cuts has its
+ * middle elsewhere, and is left out.
+ */
+export function aboveFormBar(
+	marks: { colour: number; y: number; count: number }[],
+	downs: number[],
+	native: { bar: Box; keys: number },
+	visual: { offsetTop: number; height: number },
+	scale: number,
+	pixelsPerCss: number
+): Band | undefined {
+	const { bar, keys } = native;
+	const most = Math.max(0, ...marks.map((m) => m.count));
+	const whole = marks.filter((m) => m.count >= 0.9 * most);
+	const band = screenBand(whole, downs, { top: 0, bottom: bar.y * scale }, pixelsPerCss);
+	if (!band) return undefined;
+	const down = (points: number) => band[1] + ((points - bar.y) * scale) / pixelsPerCss;
+	const end = visual.offsetTop + visual.height;
+	return end >= down(bar.y + bar.height) - 1 && end <= down(keys) + 1 ? band : undefined;
+}
+
+/**
  * A first mapping from the native web view's frame (points) and the bars over it, before any
  * calibration: the page's width fills the web view, and the page starts below the top bars.
  */

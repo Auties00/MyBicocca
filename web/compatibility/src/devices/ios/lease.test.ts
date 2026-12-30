@@ -203,11 +203,101 @@ test('a page the inspector newly lists does not take the context the suite chose
 	// A window the page opened: Appium may now answer from it under WEBVIEW_1.1's name.
 	listed = [...listed, { id: 'WEBVIEW_1.2', url: 'http://127.0.0.1:4000/login/moodle-remote' }];
 	await device.toWeb();
-	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+	// Appium is let finish with the window it follows, out of any web view first, before the page is chosen again.
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'NATIVE_APP', 'WEBVIEW_1.2', 'WEBVIEW_1.1']);
 	// Seen once: no switch on every call after.
 	await device.toWeb();
-	assert.deepEqual(switched, ['WEBVIEW_1.1', 'WEBVIEW_1.1']);
+	assert.deepEqual(switched, ['WEBVIEW_1.1', 'NATIVE_APP', 'WEBVIEW_1.2', 'WEBVIEW_1.1']);
+	// Another app's page: Appium does not follow that one.
+	switched.length = 0;
+	listed = [...listed, { id: 'WEBVIEW_2.1', url: 'http://127.0.0.1:4000/login' }];
+	await device.toWeb();
+	assert.deepEqual(switched.filter((id) => id === 'WEBVIEW_2.1'), []);
+	assert.equal(switched.at(-1), 'WEBVIEW_1.1');
 });
+
+test('a newly listed page that never answers is given up, and the page is chosen again', async (t) => {
+	const { core, device } = setup();
+	const switched: string[] = [];
+	let listed = [{ id: 'NATIVE_APP' }, { id: 'WEBVIEW_1.1', url: 'http://127.0.0.1:4000/login' }];
+	Object.assign(core.browser, {
+		getAppiumContexts: async () => listed,
+		switchAppiumContext: async (id: string) => {
+			switched.push(id);
+			if (id === 'WEBVIEW_1.2') await new Promise(() => {});
+		}
+	});
+	await device.toWeb();
+	listed = [...listed, { id: 'WEBVIEW_1.2', url: 'http://127.0.0.1:4000/login/moodle-remote' }];
+	t.mock.timers.enable({ apis: ['setTimeout'] });
+	let done = false;
+	const back = device.toWeb().then(() => (done = true));
+	const pass = async (ms: number) => {
+		for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+		t.mock.timers.tick(ms);
+		for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+	};
+	await pass(59_000);
+	assert.equal(done, false);
+	assert.equal(switched.at(-1), 'WEBVIEW_1.2');
+	await pass(1_000);
+	await back;
+	assert.equal(switched.at(-1), 'WEBVIEW_1.1');
+});
+
+/**
+ * Appium's choosing as its source has it (appium-xcuitest-driver 13.11.1, context.ts; appium-remote-debugger
+ * 19.1.47, rpc-client.ts), with the time a page's target takes to come: a target goes to the page asked for last,
+ * and that page loses its own when the new one does not answer for it.
+ */
+function follower(targetAfter: number) {
+	const targets = new Map([['WEBVIEW_1.1', 'its own']]);
+	const waits = new Map<string, Promise<void>>();
+	let current = 'WEBVIEW_1.1', pending = current;
+	const select = async (id: string) => {
+		await waits.get(id);
+		pending = id;
+		if (targets.has(id)) return;
+		const come = new Promise<void>((resolve) =>
+			setTimeout(() => {
+				if (pending === id) targets.set(id, 'its own');
+				else targets.delete(pending);
+				resolve();
+			}, targetAfter)
+		);
+		waits.set(id, come);
+		await come;
+	};
+	return {
+		opens: (id: string) => {
+			current = id;
+			void select(id);
+		},
+		switchAppiumContext: async (id: string) => {
+			if (id === current) return;
+			current = id;
+			if (id !== 'NATIVE_APP') await select(id);
+		},
+		execute: async () => {
+			if (!targets.has(current)) throw Error(`No targets could be matched for the app 'PID:1' and page '${current.split('.')[1]}' after 30000ms`);
+			return current;
+		}
+	};
+}
+
+for (const after of [0, 50, 400])
+	test(`a tab the page opened, its target ${after} ms late, does not cost the page its own`, async () => {
+		const { core, device } = setup();
+		const appium = follower(after);
+		let listed = [{ id: 'NATIVE_APP' }, { id: 'WEBVIEW_1.1', url: 'http://127.0.0.1:4000/login' }];
+		Object.assign(core.browser, { getAppiumContexts: async () => listed, switchAppiumContext: appium.switchAppiumContext, execute: appium.execute });
+		await device.toWeb();
+		listed = [...listed, { id: 'WEBVIEW_1.2', url: 'http://127.0.0.1:4000/login/moodle-remote' }];
+		appium.opens('WEBVIEW_1.2');
+		assert.equal(await device.script('return 1', true), 'WEBVIEW_1.1');
+		await new Promise((resolve) => setTimeout(resolve, after + 50));
+		assert.equal(await device.script('return 1', true), 'WEBVIEW_1.1', 'and once the tab is there');
+	});
 
 test("a Home Screen web app is asked itself while Safari's page is still listed behind it", async () => {
 	const { core } = setup();

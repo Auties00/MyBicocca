@@ -100,6 +100,14 @@ export class PageError extends Error {
 const APP_GONE = [/The application under test with bundle id .* is not running/i];
 
 /**
+ * Appium's words, after half a minute of waiting, for a page the web inspector has no target of any more: its
+ * process ended, or Appium mixed it up with another page (device.ts `keepPage`). Every later question ends the
+ * same way (nine minutes of them, eleven flows, CI run 52694629231): the scenario fails and the browser starts
+ * again, its crash reports kept, as after any death.
+ */
+const TARGET_GONE = [/No targets could be matched for the app/i];
+
+/**
  * Whether an error says the browser or its driver stopped answering, rather than that one command
  * failed: the session or the Appium server is gone, or the app under test is not running. Only
  * driver and transport errors count: what the page threw (PageError, WebDriver's "javascript error")
@@ -109,7 +117,7 @@ const APP_GONE = [/The application under test with bundle id .* is not running/i
 export function died(error: unknown): boolean {
 	if (!(error instanceof Error) || error instanceof PageError) return false;
 	if (/javascript ?error/i.test(error.name) || /^javascript error/i.test(error.message)) return false;
-	return driverGone(error, APP_GONE);
+	return driverGone(error, [...APP_GONE, ...TARGET_GONE]);
 }
 
 /** Whether a web-context command failed because its page went away (a new web process, a closed tab). */
