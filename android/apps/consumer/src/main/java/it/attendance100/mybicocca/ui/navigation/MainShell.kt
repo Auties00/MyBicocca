@@ -106,6 +106,7 @@ import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopEnterTrans
 import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopExitTransition
 import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainViewModel
 import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainWindow
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.EndedAnswersWindow
 import it.attendance100.mybicocca.ui.screen.account.signin.SignInAgainBar
 import it.attendance100.mybicocca.ui.screen.account.AccountViewModel
 import it.attendance100.mybicocca.ui.screen.account.accountSheetEntries
@@ -803,6 +804,7 @@ fun MainShell(
         },
     ) {
         SignInAgainWindow()
+        EndedAnswersWindow()
         Box(
             modifier = modifier.fillMaxSize(),
         ) {

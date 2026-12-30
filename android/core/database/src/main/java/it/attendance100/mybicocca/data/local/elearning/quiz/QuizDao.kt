@@ -44,6 +44,45 @@ interface QuizDao {
     )
     fun observeAnswers(accountId: String, attemptId: Int): Flow<List<QuizAttemptAnswerEntity>>
 
+    @Query("SELECT * FROM elearning_quiz_attempt_answers WHERE account_id = :accountId ORDER BY attempt_id, slot")
+    fun observeAllAnswers(accountId: String): Flow<List<QuizAttemptAnswerEntity>>
+
+    /** The quiz of an attempt, also after its row has gone, as long as answers for it are here. */
+    @Query(
+        "SELECT quiz_id FROM elearning_quiz_attempts WHERE account_id = :accountId AND attempt_id = :attemptId " +
+            "UNION ALL SELECT quiz_id FROM elearning_quiz_attempt_answers " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND quiz_id IS NOT NULL LIMIT 1"
+    )
+    suspend fun quizOf(accountId: String, attemptId: Int): Int?
+
+    /** Fills in the quiz of answers that were kept before it was on this device. */
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET quiz_id = :quizId, quiz_name = " +
+            "COALESCE((SELECT name FROM elearning_quizzes WHERE account_id = :accountId AND quiz_id = :quizId), quiz_name) " +
+            "WHERE account_id = :accountId AND (quiz_id = :quizId OR attempt_id IN " +
+            "(SELECT attempt_id FROM elearning_quiz_attempts WHERE account_id = :accountId AND quiz_id = :quizId))"
+    )
+    suspend fun nameAnswers(accountId: String, quizId: Int)
+
+    /** Keeps the end of an attempt beside its answers; an unknown grace period leaves the one before. */
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET ends_at_ms = :endsAtMs, grace_s = COALESCE(:graceS, grace_s) " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId"
+    )
+    suspend fun noteEnd(accountId: String, attemptId: Int, endsAtMs: Long?, graceS: Long?)
+
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET waiting_told = 1 " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId"
+    )
+    suspend fun markWaitingTold(accountId: String, attemptId: Int)
+
+    @Query(
+        "UPDATE elearning_quiz_attempt_answers SET left_out = :leftOut " +
+            "WHERE account_id = :accountId AND attempt_id = :attemptId AND slot IN (:slots) AND left_out != 'Told'"
+    )
+    suspend fun markLeftOut(accountId: String, attemptId: Int, slots: List<Int>, leftOut: String)
+
     @Upsert
     suspend fun upsertQuizzes(rows: List<QuizEntity>)
 
@@ -82,10 +121,17 @@ interface QuizDao {
     suspend fun deleteSent(sent: List<QuizAttemptAnswerEntity>) =
         sent.forEach { deleteAnswer(it.accountId, it.attemptId, it.slot, it.fieldsJson) }
 
-    /** Makes [rows] the answers of an attempt, beside those of [alsoKept]. */
+    /** Makes [rows] the answers of an attempt, beside those of [alsoKept], which are left out. */
     @Transaction
-    suspend fun replaceAnswers(accountId: String, attemptId: Int, rows: List<QuizAttemptAnswerEntity>, alsoKept: List<Int>) {
+    suspend fun replaceAnswers(
+        accountId: String,
+        attemptId: Int,
+        rows: List<QuizAttemptAnswerEntity>,
+        alsoKept: List<Int>,
+        leftOut: String,
+    ) {
         deleteAnswersExcept(accountId, attemptId, rows.map { it.slot } + alsoKept)
+        if (alsoKept.isNotEmpty()) markLeftOut(accountId, attemptId, alsoKept, leftOut)
         if (rows.isNotEmpty()) upsertAnswers(rows)
     }
 

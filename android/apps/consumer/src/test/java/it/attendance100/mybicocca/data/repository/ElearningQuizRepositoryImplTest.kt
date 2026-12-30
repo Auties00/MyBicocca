@@ -13,6 +13,7 @@ import it.attendance100.mybicocca.data.auth.ElearningSession
 import it.attendance100.mybicocca.data.auth.SessionManager
 import it.attendance100.mybicocca.data.elearning.ElearningClock
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptAnswerEntity
+import it.attendance100.mybicocca.data.local.elearning.quiz.QuizAttemptEntity
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizDao
 import it.attendance100.mybicocca.data.local.elearning.quiz.QuizEntity
 import it.attendance100.mybicocca.data.local.elearning.sync.ElearningSyncScope
@@ -22,6 +23,7 @@ import it.attendance100.mybicocca.data.elearning.ElearningApi
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleKeyValue
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleProcessAttemptResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuizzesResponse
+import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleUserAttemptsResponse
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleQuiz
 import it.attendance100.mybicocca.data.remote.elearning.dto.MoodleTokenAuth
 import it.attendance100.mybicocca.data.remote.elearning.exception.MoodleException
@@ -34,6 +36,7 @@ import it.attendance100.mybicocca.domain.model.elearning.quiz.AttemptState
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOutOfStepException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizAttemptOverdueException
 import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizId
+import it.attendance100.mybicocca.domain.model.elearning.quiz.QuizNotAccessibleException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,7 +77,7 @@ class ElearningQuizRepositoryImplTest {
 
     private fun newRepository(scope: CoroutineScope): ElearningQuizRepositoryImpl {
         every { sessionManager.activeAccount } returns MutableStateFlow(account)
-        coEvery { sessionManager.elearning() } returns ElearningSession(elearningApi, token)
+        coEvery { sessionManager.elearning(any()) } returns ElearningSession(elearningApi, token)
         coEvery { syncStateDao.getState(any(), any(), any()) } returns null
         return ElearningQuizRepositoryImpl(sessionManager, quizDao, syncStateDao, stalePolicy, scope, ElearningClock())
     }
@@ -187,9 +190,12 @@ class ElearningQuizRepositoryImplTest {
 
         coEvery { elearningApi.moodle.quiz.processAttempt(any(), any(), any(), any(), any(), any()) } returns
             MoodleProcessAttemptResponse(state = "overdue")
+        coEvery { quizDao.quizOf(any(), any()) } returns 50
+        every { quizDao.observe(any(), 50) } returns flowOf(quizRow(50).copy(timeCloseMs = 9_000))
+        every { quizDao.observeAttempts(any(), 50) } returns flowOf(listOf(attemptRow))
         assertThat(repository.saveDraft(accountId, attemptId, answers)).isEqualTo(AttemptState.Overdue)
         // Only what was sent: a newer answer may be there by now.
-        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId) }) }
+        coVerify { quizDao.deleteSent(answers.map { it.toEntity(accountId, attemptId).copy(quizId = 50, quizName = "Quiz 50", endsAtMs = 9_000, graceS = 0) }) }
         coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
         // Past the end this call would close the attempt without the answers.
         val quiz = elearningApi.moodle.quiz
@@ -206,6 +212,56 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
+    fun `the end of an attempt is noted with its answers whenever the quiz or its attempts are loaded`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        every { quizDao.observeAttempts(any(), quizId.value) } returns flowOf(listOf(attemptRow, attemptRow.copy(attemptId = 7001, endsAtMs = 5_000)))
+        every { quizDao.observe(any(), quizId.value) } returns flowOf(null)
+        coEvery { elearningApi.moodle.quiz.getUserAttempts(any(), any(), any(), any(), any()) } returns MoodleUserAttemptsResponse(attempts = emptyList())
+        repository.refreshAttempts(accountId, quizId)
+        // Without the quiz only what E-Learning says of the attempt itself is known.
+        coVerify(exactly = 0) { quizDao.noteEnd(any(), 7000, any(), any()) }
+        coVerify { quizDao.noteEnd(accountId.value, 7001, 5_000, null) }
+
+        every { quizDao.observe(any(), quizId.value) } returns flowOf(quizRow(quizId.value).copy(timeCloseMs = 9_000, gracePeriodSeconds = 60))
+        coEvery { elearningApi.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = auth) } returns
+            MoodleQuizzesResponse(quizzes = listOf(MoodleQuiz(id = quizId.value, course = courseId.value, courseModule = 9, name = "Quiz 1")))
+        repository.refreshForCourse(accountId, courseId, force = true)
+        coVerify { quizDao.noteEnd(accountId.value, 7000, 9_000, 60) }
+        coVerify { quizDao.noteEnd(accountId.value, 7001, 5_000, 60) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `an answer kept after its quiz was hidden still has the quiz's name, end and grace period`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        val quiz = quizRow(50).copy(timeCloseMs = 9_000, gracePeriodSeconds = 60)
+        val answers = listOf(AttemptAnswer(slot = 1, fields = mapOf("q1:answer" to "Paris")))
+        coEvery { quizDao.quizOf(any(), any()) } returns 50
+        every { quizDao.observeAttempts(any(), 50) } returns flowOf(listOf(attemptRow))
+        every { quizDao.observeForCourse(any(), any()) } returns flowOf(listOf(quiz))
+        every { quizDao.observeAnswers(any(), any()) } returns flowOf(emptyList())
+        coEvery { elearningApi.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = auth) } returns
+            MoodleQuizzesResponse(quizzes = emptyList())
+        // All that was typed before had arrived, so nothing kept here speaks of the quiz.
+        repository.refreshForCourse(accountId, courseId, force = true)
+        every { quizDao.observe(any(), 50) } returns flowOf(null)
+        val kept = answers.first().toEntity(accountId, attemptId)
+            .copy(quizId = 50, quizName = "Quiz 50", endsAtMs = 9_000, graceS = 60)
+
+        repository.keepDraft(accountId, attemptId, answers, leftOut = emptyList(), isTold = false)
+        coVerify(exactly = 1) { quizDao.replaceAnswers(accountId.value, attemptId.value, listOf(kept), any(), any()) }
+
+        // Opened again since: only the answers kept before still say it.
+        val later = newRepository(scope)
+        every { quizDao.observeAnswers(any(), any()) } returns flowOf(listOf(kept.copy(slot = 2)))
+        later.keepDraft(accountId, attemptId, answers, leftOut = emptyList(), isTold = false)
+        coVerify(exactly = 2) { quizDao.replaceAnswers(accountId.value, attemptId.value, listOf(kept), any(), any()) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
     fun `an attempt that only waits to be submitted is told apart from one that can't be loaded`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
@@ -217,7 +273,26 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
-    fun `submitAttempt processes the flattened items and clears the draft answers`() = runTest {
+    fun `a quiz that is hidden, gone or left is told apart from an ended sign-in or maintenance`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        suspend fun refusedWith(code: String): Throwable? {
+            coEvery { elearningApi.moodle.quiz.getUserAttempts(any(), any(), any(), any(), any()) } throws
+                MoodleException(statusCode = 200, errorCode = code, errorMessage = "")
+            return runCatching { repository.refreshAttempts(accountId, quizId) }.exceptionOrNull()
+        }
+        for (code in listOf("requireloginerror", "invalidrecord", "activityisscheduledfordeletion", "invalidmoduleid")) {
+            assertThat(refusedWith(code)).isInstanceOf(QuizNotAccessibleException::class.java)
+        }
+        for (code in listOf("invalidtoken", "accessexception", "sitemaintenance", "forcepasswordchangenotice")) {
+            assertThat(refusedWith(code)).isInstanceOf(MoodleException::class.java)
+        }
+        coVerify(exactly = 0) { quizDao.replaceAttempts(any(), any(), any()) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
+    fun `submitAttempt processes the flattened items and leaves the draft answers to its caller`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)
         val answers = listOf(
@@ -234,7 +309,8 @@ class ElearningQuizRepositoryImplTest {
             elearningApi.moodle.quiz.processAttempt(attemptId.value, capture(items), true, false, emptyList(), auth)
         }
         assertThat(items.captured).hasSize(2)
-        coVerify { quizDao.deleteAnswers(accountId.value, attemptId.value) }
+        coVerify(exactly = 0) { quizDao.deleteAnswers(any(), any()) }
+        coVerify(exactly = 0) { quizDao.deleteSent(any()) }
         scope.coroutineContext[Job]?.cancel()
     }
 
@@ -273,6 +349,8 @@ class ElearningQuizRepositoryImplTest {
         coVerify { quizDao.clearAllForAccount(accountId.value) }
         scope.coroutineContext[Job]?.cancel()
     }
+
+    private val attemptRow = QuizAttemptEntity("acc-1", 7000, 50, 7, 1, "inprogress", null, null, null, null, null, false)
 
     private fun quizRow(id: Int) = QuizEntity(
         accountId = accountId.value,

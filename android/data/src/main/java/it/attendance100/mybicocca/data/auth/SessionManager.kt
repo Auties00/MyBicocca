@@ -451,6 +451,17 @@ class SessionManager @Inject constructor(
         return ElearningSession(api, wsToken, version)
     }
 
+    /**
+     * The session of [accountId] and no other: whoever is active by then, nothing goes out with
+     * another account's token. Only the active account has a client.
+     */
+    suspend fun elearning(accountId: AccountId): ElearningSession {
+        val cached = sessionCache.read(accountId)
+        val wsToken = cached.tokenOrEnded(accountId)
+        val (api, version) = ensureElearningApiForAccount(accountId, cached.moodleSessionCookie, onlyIfActive = true)
+        return ElearningSession(api, wsToken, version)
+    }
+
     suspend fun elearningWebSession(): ElearningSession {
         val active = activeAccount.value ?: error("No active account.")
         val cached = sessionCache.read(active.id)
@@ -676,7 +687,9 @@ class SessionManager @Inject constructor(
     private suspend fun ensureElearningApiForAccount(
         accountId: AccountId,
         cookie: String?,
+        onlyIfActive: Boolean = false,
     ): Pair<ElearningApi, Long> = elearningApiMutex.withLock {
+        if (onlyIfActive) check(activeAccount.value?.id == accountId) { "The account isn't the active one any more." }
         val version = elearningWebVersions[accountId] ?: 0L
         val existing = elearningApi
         if (existing != null && elearningApiAccountId == accountId) {

@@ -10,6 +10,11 @@ import javax.inject.Inject
 class KeepQuizDraftUseCase @Inject constructor(
     private val repository: ElearningQuizRepository,
 ) {
-    suspend operator fun invoke(accountId: AccountId, attemptId: AttemptId, unsent: List<AttemptAnswer>, leftOut: List<Int>) =
-        repository.keepDraft(accountId, attemptId, unsent, leftOut)
+    suspend operator fun invoke(
+        accountId: AccountId,
+        attemptId: AttemptId,
+        unsent: List<AttemptAnswer>,
+        leftOut: List<Int> = emptyList(),
+        isTold: Boolean = false,
+    ) = repository.keepDraft(accountId, attemptId, unsent, leftOut, isTold)
 }

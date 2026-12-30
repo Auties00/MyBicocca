@@ -223,11 +223,11 @@ class QuizDaoTest {
         dao.upsertAnswers(listOf(1, 2, 3).map { answer(slot = it, fieldsJson = "old") })
         dao.upsertAnswers(listOf(answer(slot = 1, fieldsJson = "elsewhere").copy(attemptId = 8)))
 
-        dao.replaceAnswers("acc-1", 7, listOf(answer(slot = 1, fieldsJson = "new")), alsoKept = listOf(3))
+        dao.replaceAnswers("acc-1", 7, listOf(answer(slot = 1, fieldsJson = "new")), alsoKept = listOf(3), leftOut = "Told")
         assertThat(dao.observeAnswers("acc-1", attemptId = 7).first().map { it.slot to it.fieldsJson })
             .containsExactly(1 to "new", 3 to "old")
 
-        dao.replaceAnswers("acc-1", 7, emptyList(), alsoKept = emptyList())
+        dao.replaceAnswers("acc-1", 7, emptyList(), alsoKept = emptyList(), leftOut = "Told")
         assertThat(dao.observeAnswers("acc-1", attemptId = 7).first()).isEmpty()
         assertThat(dao.observeAnswers("acc-1", attemptId = 8).first()).hasSize(1)
     }

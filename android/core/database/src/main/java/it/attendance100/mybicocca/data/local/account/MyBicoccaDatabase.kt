@@ -6,6 +6,7 @@ import androidx.room.DeleteTable
 import androidx.room.RoomDatabase
 import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationDao
 import it.attendance100.mybicocca.data.local.appointment.AppointmentReservationEntity
 import it.attendance100.mybicocca.data.local.calendar.CalendarDao
@@ -171,7 +172,7 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateE
         BadgeImageEntity::class,
         NotificationHistoryEntity::class,
     ],
-    version = 12,
+    version = 14,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
@@ -183,6 +184,8 @@ import it.attendance100.mybicocca.data.local.careercourse.CareerCourseSyncStateE
         AutoMigration(from = 9, to = 10),
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12),
+        AutoMigration(from = 12, to = 13, spec = ForgetGracePeriods::class),
+        AutoMigration(from = 13, to = 14),
     ],
 )
 abstract class MyBicoccaDatabase : RoomDatabase() {
@@ -228,3 +231,9 @@ abstract class MyBicoccaDatabase : RoomDatabase() {
 
 @DeleteTable(tableName = "cached_certificate")
 internal class DeleteCertificateCacheTable : AutoMigrationSpec
+
+/** Until version 12 the column also had a length for quizzes that give no grace period. */
+internal class ForgetGracePeriods : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) =
+        db.execSQL("UPDATE elearning_quizzes SET grace_period_seconds = NULL")
+}

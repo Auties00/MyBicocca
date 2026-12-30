@@ -28,6 +28,8 @@ import androidx.core.animation.doOnEnd
 import androidx.core.content.IntentCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.splashscreen.SplashScreenViewProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,6 +49,7 @@ import it.attendance100.mybicocca.data.auth.ElearningAuthenticator
 import it.attendance100.mybicocca.data.auth.MoodleAuthCallback
 import it.attendance100.mybicocca.data.notification.NotificationRouter
 import it.attendance100.mybicocca.data.update.UpdateChecker
+import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
 import it.attendance100.mybicocca.domain.model.library.LibraryDeepLinkAction
@@ -63,12 +66,15 @@ import it.attendance100.mybicocca.domain.usecase.settings.ObserveAppThemeUseCase
 import it.attendance100.mybicocca.domain.usecase.settings.ObserveHapticEnabledUseCase
 import it.attendance100.mybicocca.domain.usecase.settings.ObserveThemeModeUseCase
 import it.attendance100.mybicocca.ui.navigation.AppRoot
+import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.WaitingAnswers
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalAppTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.ThemeRevealHost
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -128,6 +134,14 @@ class MyBicoccaActivity : AppCompatActivity() {
     @Inject
     lateinit var careerCourseSync: CareerCourseSync
 
+    // Sends quiz answers that stayed on this device; started in onCreate.
+    @Inject
+    lateinit var waitingAnswers: WaitingAnswers
+
+    @Inject
+    @ApplicationScope
+    lateinit var applicationScope: CoroutineScope
+
     @Inject
     lateinit var startLibraryCrowdingSync: StartLibraryCrowdingSyncUseCase
 
@@ -185,6 +199,10 @@ class MyBicoccaActivity : AppCompatActivity() {
         updateChecker.start()
         careerRefresher.start()
         careerCourseSync.start()
+        waitingAnswers.start(
+            applicationScope,
+            ProcessLifecycleOwner.get().lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) },
+        )
         lifecycleScope.launch { runCatching { startLibraryCrowdingSync() } }
 
         splashScreen.setOnExitAnimationListener { provider -> provider.animateExitAndRemove() }

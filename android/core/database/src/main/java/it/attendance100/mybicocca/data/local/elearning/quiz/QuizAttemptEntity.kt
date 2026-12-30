@@ -29,4 +29,5 @@ data class QuizAttemptEntity(
     @ColumnInfo(name = "time_modified_ms") val timeModifiedMs: Long?,
     val layout: String?,
     @ColumnInfo(name = "preview_mode") val previewMode: Boolean,
+    @ColumnInfo(name = "ends_at_ms") val endsAtMs: Long? = null,
 )
