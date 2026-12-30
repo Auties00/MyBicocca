@@ -57,11 +57,18 @@ export interface Transport {
 	health(service: CheckedService): Promise<HealthReport>;
 }
 
-export const liveTransport: Transport = {
-	fetch: (options) => createFetch(options),
-	autologin: (request) => moodleAutologin(request),
-	health: askHealth
+/** In the demo a request meant for a service fails here, unsent: `demoTransport` answers instead. */
+const unsent = async (): Promise<never> => {
+	throw new Error('The demo asks no service for anything');
 };
+
+export const liveTransport: Transport = __DEMO__
+	? { fetch: () => unsent, autologin: unsent, health: unsent }
+	: {
+			fetch: (options) => createFetch(options),
+			autologin: (request) => moodleAutologin(request),
+			health: askHealth
+		};
 
 const MAX_REDIRECTS = 10;
 

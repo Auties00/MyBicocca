@@ -403,6 +403,9 @@ export const routes = [
 		return text('OK');
 	}),
 	route(`POST ${host}/api/auth/v1/common/updatePassword`, () => text('OK')),
+	route(`POST ${host}/api/auth/v1/common/resetPassword`, () =>
+		json({ status: 'success', messaggio: 'Ti abbiamo inviato una nuova password.' })
+	),
 	route(`POST ${host}/api/auth/v1/account/canDelete`, () =>
 		json({
 			deletable: state().reservations.every(

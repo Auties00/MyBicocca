@@ -21,6 +21,7 @@ import {
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
+import { errorMessage } from '#lib/data/errorMessage.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { silent } from '#lib/data/silent.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
@@ -43,6 +44,8 @@ import {
 } from '#lib/features/coffeecapp/session.ts';
 import { ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
+import { linkErrorText } from '#lib/features/library/errorText.ts';
+import { mensaErrorText } from '#lib/features/mensa/errorText.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { appLock, type LockTimeout } from '#lib/features/settings/lock/appLock.svelte.ts';
@@ -995,12 +998,11 @@ export class OnboardingController {
 					AFFLUENCES_CHECK_TIMEOUT_MS
 				);
 			});
-			const clients = deviceClients(liveTransport);
+			const clients = deviceClients(await deviceTransport());
 			const res = await Promise.race([
-				(async () => {
-					const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
-					return await clients.affluences.account.requestEmailValidation({ email }, deviceAuth);
-				})(),
+				libraryLinks.asDevice(clients.affluences, (auth) =>
+					clients.affluences.account.requestEmailValidation({ email }, auth)
+				),
 				timeoutPromise
 			]);
 			this.affluencesUuid = res.requestUuid;
@@ -1028,9 +1030,10 @@ export class OnboardingController {
 		this.affluencesNoBookingsEmail = null;
 		this.affluencesNotOpened = false;
 		try {
-			const clients = deviceClients(liveTransport);
-			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
-			const res = await clients.affluences.account.requestEmailValidation({ email }, deviceAuth);
+			const clients = deviceClients(await deviceTransport());
+			const res = await libraryLinks.asDevice(clients.affluences, (auth) =>
+				clients.affluences.account.requestEmailValidation({ email }, auth)
+			);
 			this.affluencesUuid = res.requestUuid;
 			this.affluencesCheckedEmail = email;
 			this.affluencesBookings = 'link_sent';
@@ -1047,7 +1050,7 @@ export class OnboardingController {
 				return false;
 			}
 			this.affluencesStatus = this.affluencesUuid ? 'awaiting_action' : 'idle';
-			this.affluencesError = err instanceof Error ? err.message : 'Unable to send link.';
+			this.affluencesError = linkErrorText(err);
 			return false;
 		}
 	}
@@ -1062,7 +1065,7 @@ export class OnboardingController {
 			this.affluencesNotOpened = false;
 		}
 		try {
-			const clients = deviceClients(liveTransport);
+			const clients = deviceClients(await deviceTransport());
 			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
 			const poll = await clients.affluences.account.pollEmailValidation(uuid, deviceAuth);
 			if (poll.authToken) {
@@ -1087,7 +1090,7 @@ export class OnboardingController {
 			}
 			if (!silent) {
 				this.affluencesStatus = 'awaiting_action';
-				this.affluencesError = err instanceof Error ? err.message : 'Verification failed.';
+				this.affluencesError = linkErrorText(err);
 			}
 			return false;
 		}
@@ -1108,7 +1111,7 @@ export class OnboardingController {
 		this.mensaError = null;
 		this.mensaBadCredentials = false;
 		try {
-			const clients = deviceClients(liveTransport);
+			const clients = deviceClients(await deviceTransport());
 			const identifier = asMensaLoginEmail(rawEmail);
 			const login = await clients.compass.account.loginBasic(identifier, password);
 			const token = login.token?.trim();
@@ -1140,7 +1143,7 @@ export class OnboardingController {
 			if (err instanceof CompassError && (err.status === 401 || err.status === 403)) {
 				this.mensaBadCredentials = true;
 			} else {
-				this.mensaError = err instanceof Error ? err.message : 'Sign-in failed.';
+				this.mensaError = mensaErrorText(err, m.mensa_sign_in_failed(), { signIn: true });
 			}
 			return false;
 		}
@@ -1160,7 +1163,7 @@ export class OnboardingController {
 		this.mensaPasswordChanging = true;
 		this.mensaPasswordChangeFailed = false;
 		try {
-			const clients = deviceClients(liveTransport);
+			const clients = deviceClients(await deviceTransport());
 			await clients.compass.account.updatePassword(
 				temporary,
 				newPassword,
@@ -1222,7 +1225,7 @@ export class OnboardingController {
 			if (kind === 'auth' || kind === 'rejected' || kind === 'forbidden') {
 				this.coffeecAppBadCredentials = true;
 			} else {
-				this.coffeecAppError = err instanceof Error ? err.message : 'Sign-in failed.';
+				this.coffeecAppError = errorMessage(toDataError(err));
 			}
 			return false;
 		}
@@ -1347,9 +1350,7 @@ export class OnboardingController {
 		} catch (err) {
 			this.commitError = silent(err)
 				? m.common_error_storage_not_answering()
-				: err instanceof Error
-					? err.message
-					: 'Unable to complete setup.';
+				: m.onboarding_error_commit_title();
 			return { ok: false };
 		} finally {
 			this.committing = false;

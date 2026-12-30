@@ -14,6 +14,7 @@
 		passwordRuleViolations,
 		type MensaPasswordRule
 	} from '../model.ts';
+	import { mensaErrorText } from '../errorText.ts';
 	import { CompassSignUpSession, CompassSignUpUnavailableError } from '../signUp.ts';
 
 	interface Props {
@@ -84,7 +85,7 @@
 			if (email.includes('@')) scheduleEmailCheck(email);
 		} catch (err) {
 			if (token !== flowToken) return;
-			errors = [err instanceof Error ? err.message : m.mensa_order_failed()];
+			errors = [mensaErrorText(err, m.common_error_unexpected())];
 			step = 'unavailable';
 		}
 	}
@@ -193,7 +194,7 @@
 				activationEmail = reply.email || email.trim();
 				step = 'code';
 			} else {
-				errors = reply.reasons.length ? reply.reasons : [m.mensa_order_failed()];
+				errors = reply.reasons.length ? reply.reasons : [m.common_error_unexpected()];
 				captcha = '';
 				await refreshCaptcha();
 			}
@@ -203,7 +204,7 @@
 			if (err instanceof CompassSignUpUnavailableError) {
 				step = 'unavailable';
 			} else {
-				errors = [err instanceof Error ? err.message : m.mensa_order_failed()];
+				errors = [mensaErrorText(err, m.common_error_unexpected())];
 			}
 		} finally {
 			busy = false;
@@ -227,7 +228,7 @@
 			if (err instanceof CompassSignUpUnavailableError) {
 				step = 'unavailable';
 			} else {
-				errors = [err instanceof Error ? err.message : m.mensa_order_failed()];
+				errors = [mensaErrorText(err, m.common_error_unexpected())];
 			}
 		} finally {
 			busy = false;
