@@ -153,8 +153,8 @@ function once(words: readonly string[], { quiet, longest, log, cwd }: Required<O
 			child.unref();
 			finish('ended');
 		};
-		const still = setTimeout(stop, quiet, `brought nothing for ${minutes(quiet)}`);
-		const whole = setTimeout(stop, longest, `was not through after ${minutes(longest)}`);
+		const still = setTimeout((why: string) => void stop(why), quiet, `brought nothing for ${minutes(quiet)}`);
+		const whole = setTimeout((why: string) => void stop(why), longest, `was not through after ${minutes(longest)}`);
 		for (const stream of [child.stdout, child.stderr]) {
 			let rest = '';
 			const line = (text: string) => {

@@ -178,6 +178,8 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		};
 		try {
 			for await (const event of source) {
+				// Of node:test's many events, the ones a report is made of.
+				// eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check
 				switch (event.type) {
 					case 'test:start':
 						stack[event.data.nesting] = event.data.name;

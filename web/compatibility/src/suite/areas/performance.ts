@@ -162,7 +162,7 @@ area((c) => {
 						const low = (Object.keys(FLOOR) as (keyof typeof FLOOR)[]).filter((id) => (scores[id] ?? 0) < FLOOR[id]);
 						if (low.length) throw Error(`Lighthouse ${route}: ${low.map((id) => `${id} ${Math.round((scores[id] ?? 0) * 100)} < ${FLOOR[id] * 100}`).join(', ')} (lighthouse/${name}.html)`);
 					} finally {
-						await chrome.kill();
+						chrome.kill();
 						try {
 							rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 						} catch (error) {

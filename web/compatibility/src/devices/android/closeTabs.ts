@@ -60,7 +60,11 @@ const listed = (list: string[] | string) => (typeof list === 'string' ? list : `
  */
 export async function closeTabs(driver: TabDriver, extra: string[], dead: (error: unknown) => boolean): Promise<string[]> {
 	const notes: string[] = [];
-	const read = () => driver.handles().catch((error: unknown) => (dead(error) ? Promise.reject(error) : `unread (${firstLine(error)})`));
+	const read = () =>
+		driver.handles().catch((error: unknown) => {
+			if (dead(error)) throw error;
+			return `unread (${firstLine(error)})`;
+		});
 	for (const handle of extra) {
 		const failed = await driver.close(handle).then(
 			() => undefined,

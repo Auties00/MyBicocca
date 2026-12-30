@@ -301,6 +301,8 @@ area(() => {
 					const limit = c.target.kind === 'ios' ? 20 : 70;
 					const failed: unknown = await Promise.race([turned.then(() => undefined, (e: unknown) => e), delay(limit * 1000, Error(`nothing within ${limit} s`), { ref: false })]);
 					if (failed !== undefined) {
+						// The device's own error as it came: the suite goes by its class.
+						// eslint-disable-next-line @typescript-eslint/only-throw-error
 						if (fatal(failed)) throw failed;
 						const why = `${route}: the page did not answer after ${what} was turned ${to === 'landscape' ? 'to the side' : 'upright'} (${messageOf(failed)})`;
 						throw Error([...problems, why].join(' || '), { cause: failed });

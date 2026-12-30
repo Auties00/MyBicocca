@@ -70,6 +70,8 @@ export async function setViewport(
 		await Promise.race([asked, delay(wait, undefined, { signal: waited.signal }).catch(() => {})]);
 		waited.abort();
 		if (answer) {
+			// The driver's own error as it came: its name and words are what errors.ts goes by.
+			// eslint-disable-next-line @typescript-eslint/only-throw-error
 			if (answer.error !== undefined) throw answer.error;
 			return;
 		}

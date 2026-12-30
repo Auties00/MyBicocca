@@ -202,7 +202,8 @@ export function barsPlan(target: Pick<IosTarget, 'browser' | 'family' | 'device'
 			if (where === 'compact') return { unsupported: 'Firefox for iOS has no compact bar' };
 			if (tablet && where === 'bottom') return { unsupported: 'Firefox on iPad keeps its address bar at the top' };
 			return { plist: 'firefox', values: { [`${FIREFOX_PREFS}SearchBarPositionUsersPrefsKey`]: where } };
-		default:
+		case 'sfsafariviewcontroller':
+		case 'wkwebview':
 			return { unsupported: `${target.browser} has no bar of its own to move` };
 	}
 }
@@ -360,7 +361,10 @@ export function windowFits(
 			return sideBySide && share > 0.2 && share < 0.42;
 		case 'slide-over':
 			return !sideBySide && share > 0.15 && share < 0.5;
-		default:
+		case 'stage-manager':
+		case 'ipados-windows':
+		case 'freeform':
+		case 'desktop-windowing':
 			return !whole && window.width > 0 && window.height > 0;
 	}
 }

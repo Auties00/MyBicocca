@@ -541,7 +541,7 @@ export function scenario(
 	const known = countsKnown(process.env) ? knownFor(c.target, name, c.known) : [];
 	/** What the page threw during a failure a known red may cover (`once`), by that failure. */
 	const appThrew = new WeakMap<object, string[]>();
-	const register = () => test(name, testOptions, async (t) => {
+	const register = () => void test(name, testOptions, async (t) => {
 		try {
 			await attempts(t);
 		} catch (error) {

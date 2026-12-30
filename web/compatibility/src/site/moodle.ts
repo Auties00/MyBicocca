@@ -168,7 +168,7 @@ export function signIn(student: Student, options: { down?: boolean } = {}): WSEv
 			show(socket, 'form');
 		},
 		onMessage: (event, socket) => {
-			let message: { type?: string; docSeq?: number; nodeId?: string; value?: string; key?: string };
+			let message: { type: string; docSeq?: number; nodeId?: string; value?: string; key?: string };
 			try {
 				message = JSON.parse(String(event.data)) as typeof message;
 			} catch {
