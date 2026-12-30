@@ -476,6 +476,7 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.Confirmed(
+                booking = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = "900",
                 reservationToken = "CODE90",
                 cancellationToken = null,
@@ -600,8 +601,11 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = sentBooking(linked = false).copy(
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+                ),
                 reservationId = "777",
-                email = "student@campus.unimib.it",
                 cancellationToken = null,
             ),
         )
@@ -638,6 +642,7 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.Confirmed(
+                booking = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = "888",
                 reservationToken = "CODE88",
                 cancellationToken = "cancel-888",
@@ -670,7 +675,12 @@ class LibraryRepositoryImplTest {
 
         assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
         assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
-        assertThat(book()).isEqualTo(LibraryBookingOutcome.Confirmed(reservationId = "6"))
+        assertThat(book()).isEqualTo(
+            LibraryBookingOutcome.Confirmed(
+                sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
+                reservationId = "6",
+            ),
+        )
     }
 
     @Test
@@ -1034,17 +1044,17 @@ class LibraryRepositoryImplTest {
         repeat(3) { runCatching { book() } }
 
         coVerifyOrder {
-            accountStore.setSentBooking(account, sentBooking(linked = false))
+            accountStore.setSentBooking(account, sentBooking(linked = false, account))
             api.reservations.createReservation(10, any(), null)
             accountStore.setSentBooking(
                 account,
-                sentBooking(linked = false).copy(
+                sentBooking(linked = false, account).copy(
                     answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
                     confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
                 ),
             )
             repeat(2) {
-                accountStore.setSentBooking(account, sentBooking(linked = false))
+                accountStore.setSentBooking(account, sentBooking(linked = false, account))
                 api.reservations.createReservation(10, any(), null)
                 accountStore.clearSentBooking(account)
             }
@@ -1066,7 +1076,7 @@ class LibraryRepositoryImplTest {
 
         coVerify(exactly = 1) { api.account.getMyReservations(any()) }
         coVerify(exactly = 1) {
-            accountStore.setSentBooking(account, sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed))
+            accountStore.setSentBooking(account, sentBooking(linked = true, account).copy(answer = LibraryBookingAnswer.Confirmed))
         }
         coVerify(exactly = 0) { reservationDao.syncWithServer(any(), any(), any()) }
         list.complete(AffluencesMyReservations(results = emptyList()))
@@ -1119,7 +1129,7 @@ class LibraryRepositoryImplTest {
         job.cancel()
         job.join()
 
-        coVerify(exactly = 3) { accountStore.setSentBooking(account, sentBooking(linked = false)) }
+        coVerify(exactly = 3) { accountStore.setSentBooking(account, sentBooking(linked = false, account)) }
         coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
     }
 
@@ -1129,7 +1139,7 @@ class LibraryRepositoryImplTest {
         every { accountStore.activeAccountId } returns flowOf(account)
         coEvery { accountStore.apiKey() } returns "key"
         coEvery { accountStore.authToken() } returns "auth"
-        coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true)
+        coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true, account)
         // Ten o'clock in Milan.
         val seat = myReservation(1, AffluencesReservationState.Upcoming).copy(
             resourceName = "10 - Posto con presa elettrica",
@@ -1163,7 +1173,26 @@ class LibraryRepositoryImplTest {
         assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
     }
 
-    private fun sentBooking(linked: Boolean) = LibrarySentBooking(
+    @Test
+    fun `only the booking told is forgotten, for the account that made it`() = runTest {
+        val account = AccountId("acc-1")
+        val told = sentBooking(linked = true, account)
+        // Another account is active by then.
+        every { accountStore.activeAccountId } returns flowOf(AccountId("acc-2"))
+
+        // The account has booked the same seat again since.
+        coEvery { accountStore.sentBooking(account) } returns told.copy(sentAt = Instant.parse("2026-06-15T10:05:00Z"))
+        repository.clearSentBooking(told)
+        coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
+
+        // The answer came after the student was told that none had.
+        coEvery { accountStore.sentBooking(account) } returns told.copy(answer = LibraryBookingAnswer.Confirmed)
+        repository.clearSentBooking(told)
+        coVerify(exactly = 1) { accountStore.clearSentBooking(any()) }
+        coVerify(exactly = 1) { accountStore.clearSentBooking(account) }
+    }
+
+    private fun sentBooking(linked: Boolean, accountId: AccountId? = null) = LibrarySentBooking(
         libraryName = "Biblioteca",
         zoneName = "Sala lettura",
         seatName = "10",
@@ -1172,6 +1201,8 @@ class LibraryRepositoryImplTest {
         durationMinutes = 60,
         email = "student@campus.unimib.it",
         linked = linked,
+        accountId = accountId,
+        sentAt = Instant.parse("2026-06-15T10:00:00Z"),
     )
 
     private suspend fun book(): LibraryBookingOutcome = repository.bookSeat(

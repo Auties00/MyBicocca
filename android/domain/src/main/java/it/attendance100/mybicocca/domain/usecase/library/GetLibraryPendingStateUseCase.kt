@@ -47,7 +47,7 @@ class GetLibraryPendingStateUseCase @Inject constructor(
     suspend fun sentBooking(): LibrarySentBooking? {
         val booking = repository.sentBooking() ?: return null
         if (!booking.end.isAfter(libraryNow())) {
-            repository.clearSentBooking()
+            repository.clearSentBooking(booking)
             return null
         }
         val confirmBy = booking.confirmBy

@@ -115,11 +115,11 @@ class GetLibraryPendingStateUseCaseTest {
 
         // Noon in Milan: one minute is left.
         assertThat(useCase.sentBooking()).isEqualTo(sent)
-        coVerify(exactly = 0) { repository.clearSentBooking() }
+        coVerify(exactly = 0) { repository.clearSentBooking(any()) }
 
         coEvery { repository.sentBooking() } returns sent.copy(durationMinutes = 120)
         assertThat(useCase.sentBooking()).isNull()
-        coVerify(exactly = 1) { repository.clearSentBooking() }
+        coVerify(exactly = 1) { repository.clearSentBooking(sent.copy(durationMinutes = 120)) }
     }
 
     @Test
@@ -141,7 +141,7 @@ class GetLibraryPendingStateUseCaseTest {
 
         coEvery { repository.sentBooking() } returns sent.copy(confirmBy = now)
         assertThat(useCase.sentBooking()).isEqualTo(sent.copy(answer = null, confirmBy = null))
-        coVerify(exactly = 0) { repository.clearSentBooking() }
+        coVerify(exactly = 0) { repository.clearSentBooking(any()) }
     }
 
     private fun draft(date: LocalDate, startTime: LocalTime, savedAt: Instant) = LibraryBookingDraft(

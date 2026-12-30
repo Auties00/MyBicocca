@@ -222,6 +222,8 @@ class LibraryRepositoryImpl @Inject constructor(
             durationMinutes = durationMinutes,
             email = email,
             linked = auth != null,
+            accountId = accountId,
+            sentAt = Instant.now(AppClock.clock),
         )
         var sent = false
         val result = try {
@@ -271,7 +273,7 @@ class LibraryRepositoryImpl @Inject constructor(
             }
         }
         val outcome = result.toOutcome(booking)
-        rememberAnswer(accountId, booking, outcome)
+        rememberAnswer(outcome)
         runCatching { preferencesStore.setLastUsedLibraryId(library.id) }
 
         // TODO(live-test): Report Live Test #3 — verify whether an unauthenticated POST /reserve/{id}
@@ -311,11 +313,16 @@ class LibraryRepositoryImpl @Inject constructor(
             (success == null && booking.linked && reservationId != null)
         return when {
             awaitsConfirmation -> LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = booking.copy(
+                    email = writtenTo,
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.now(AppClock.clock).plus(CONFIRMATION_WINDOW),
+                ),
                 reservationId = reservationId?.toString(),
-                email = writtenTo,
                 cancellationToken = cancellationToken,
             )
             confirmed -> LibraryBookingOutcome.Confirmed(
+                booking = booking.copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = reservationId?.toString(),
                 reservationToken = reservationToken,
                 cancellationToken = cancellationToken,
@@ -325,18 +332,10 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     /** Kept with the booking until the student has seen it, also if they have left meanwhile. */
-    private suspend fun rememberAnswer(accountId: AccountId?, booking: LibrarySentBooking, outcome: LibraryBookingOutcome) {
-        val answered = when (outcome) {
-            is LibraryBookingOutcome.Confirmed -> booking.copy(answer = LibraryBookingAnswer.Confirmed)
-            is LibraryBookingOutcome.AwaitingEmailConfirmation -> booking.copy(
-                email = outcome.email,
-                answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
-                confirmBy = Instant.now(AppClock.clock).plus(CONFIRMATION_WINDOW),
-            )
-            is LibraryBookingOutcome.Unclear -> return
-        }
-        if (accountId == null) return
-        withContext(NonCancellable) { runCatching { accountStore.setSentBooking(accountId, answered) } }
+    private suspend fun rememberAnswer(outcome: LibraryBookingOutcome) {
+        val accountId = outcome.booking.accountId ?: return
+        if (outcome is LibraryBookingOutcome.Unclear) return
+        withContext(NonCancellable) { runCatching { accountStore.setSentBooking(accountId, outcome.booking) } }
     }
 
     /** Also when the student has left meanwhile: nothing was booked, or the seat is in the list. */
@@ -348,8 +347,10 @@ class LibraryRepositoryImpl @Inject constructor(
     override suspend fun sentBooking(): LibrarySentBooking? =
         accountStore.activeAccountId.first()?.let { accountStore.sentBooking(it) }
 
-    override suspend fun clearSentBooking() {
-        accountStore.activeAccountId.first()?.let { accountStore.clearSentBooking(it) }
+    override suspend fun clearSentBooking(booking: LibrarySentBooking) {
+        val accountId = booking.accountId ?: return
+        val remembered = accountStore.sentBooking(accountId) ?: return
+        if (remembered.isSameRequestAs(booking)) accountStore.clearSentBooking(accountId)
     }
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()

@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -255,11 +256,21 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
     ): LibraryBookingOutcome {
         if (seat.phoneRequired && phone.isNullOrBlank()) throw LibraryPhoneRequiredException()
         lastUsedId = library.id
+        val booking = LibrarySentBooking(
+            libraryName = library.name,
+            zoneName = zone.name,
+            seatName = seat.shortName,
+            date = date,
+            startTime = startTime,
+            durationMinutes = durationMinutes,
+            email = email,
+            linked = linkedEmail.value != null,
+        )
         val id = 9100 + reservations.value.size
         if (linkedEmail.value == null) {
             return LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = booking.copy(answer = LibraryBookingAnswer.AwaitingEmailConfirmation),
                 reservationId = id.toString(),
-                email = email,
                 cancellationToken = null,
             )
         }
@@ -278,6 +289,7 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
             )
         }
         return LibraryBookingOutcome.Confirmed(
+            booking = booking.copy(answer = LibraryBookingAnswer.Confirmed),
             reservationId = id.toString(),
             reservationToken = "D$id",
             cancellationToken = "demo-token-$id",
@@ -341,7 +353,7 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
     /** Demo bookings are always answered. */
     override suspend fun sentBooking(): LibrarySentBooking? = null
 
-    override suspend fun clearSentBooking() = Unit
+    override suspend fun clearSentBooking(booking: LibrarySentBooking) = Unit
 
     override fun observeReservations(): Flow<List<LibraryReservation>> = reservations
 

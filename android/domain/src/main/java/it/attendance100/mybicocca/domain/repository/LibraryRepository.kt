@@ -168,8 +168,11 @@ interface LibraryRepository {
      */
     suspend fun sentBooking(): LibrarySentBooking?
 
-    /** Forgets the active account's [sentBooking]. */
-    suspend fun clearSentBooking()
+    /**
+     * Forgets [booking], a [sentBooking] the student has been told about, for the account it was made
+     * with. One that account has made since stays.
+     */
+    suspend fun clearSentBooking(booking: LibrarySentBooking)
 
     /** Streams the cached reservation list — the last server sync, kept in Room. */
     fun observeReservations(): Flow<List<LibraryReservation>>
