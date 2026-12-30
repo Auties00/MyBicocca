@@ -2017,6 +2017,21 @@ for (const browserName of browsers)
 			assert.ok(label && label.width <= 120.5, 'the label as far as its box shows it: ' + JSON.stringify(label));
 			// Safari gives a closed details' words rects, and they are counted as left out; Chrome lays out none.
 			assert.ok(cut.leftOut.closed <= 1 && cut.leftOut.clipped >= 2, JSON.stringify(cut.leftOut));
+			// Parts closed until found: the browser skips their words, or gives them no box where it does not know the word
+			// (Firefox before 139, Safari before 26.2). Left out and counted, and the chosen part's words judged.
+			await open('drawn', {}, '?case=parts');
+			const knows = await browser.execute(() => getComputedStyle(document.querySelector('li')!).display !== 'none');
+			const parts = await call('textBoxes', 24);
+			assert.deepEqual(parts.boxes.map((b) => b.text).sort(), ['Closed', 'Words of the chosen part'], JSON.stringify(parts.leftOut));
+			assert.equal(parts.leftOut.untilFound, knows ? 5 : 0);
+			// Nor do they reach a screen reader's or a keyboard's user: no part of theirs takes the focus.
+			assert.equal(await browser.execute(() => (document.querySelector<HTMLElement>('#folded button')!.focus(), document.activeElement === document.body)), true);
+			// What ought to show and does not is still a line the picture must show, and is found blank there: a part whose
+			// button says it is open, a list whose open part is missing or empty, words skipped by a style and no word of the app.
+			await open('drawn', {}, '?case=parts-broken');
+			const broken = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			const skipped = ['Under a button saying open', 'First of a list, none open', 'Second of a list, none open', 'Beside an open part, empty'];
+			for (const words of [...(knows ? skipped : []), 'Skipped by a style alone', 'A row that shows']) assert.ok(broken.includes(words), words + ' in ' + broken.join(' | '));
 			// A box round a line clips only what it holds: a box fallen to nothing one way is a fault and its words count
 			// (judged, and blank), a fixed line beyond the box and a modal dialog opened from inside it count whole.
 			await open('drawn', {}, '?case=escaped');

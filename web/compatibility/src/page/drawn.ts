@@ -117,9 +117,10 @@ function ownParts(): Element[] {
  * `covered`: the lines of `main` in view that something covers (the tab bar over a row, a sheet);
  * `fonts`: document.fonts' status and its failed faces, for a picture with no text at all.
  */
-/** Lines left out as the browser shows none of them: in a closed details, or wholly outside what clips them. */
+/** Lines left out as the browser shows none of them: in a closed details, in a part closed until found, or wholly outside what clips them. */
 export interface LeftOut {
 	closed: number;
+	untilFound: number;
 	clipped: number;
 }
 
@@ -132,6 +133,30 @@ function inClosedDetails(e: Element): boolean {
 	for (let at: Element | null = e; at; at = at.parentElement) {
 		const details = at.parentElement;
 		if (details?.tagName === 'DETAILS' && !(details as HTMLDetailsElement).open && at.tagName !== 'SUMMARY') return true;
+	}
+	return false;
+}
+
+/**
+ * Whether `e` is in a part the app keeps closed and findable (hidden="until-found"): the browser lays its words out,
+ * all from one place under what is open, and paints none of them (content-visibility: hidden). Three headings of a
+ * course's sections that were not chosen stood so among the eight lines looked at (Chrome, Edge and Firefox, CI run
+ * 52815158968). Only a part closed on purpose: its button does not say it is open (aria-expanded), and it has such a
+ * button or something beside it that shows. One that ought to be open and is not, a list whose open part is
+ * missing or empty, or words the browser skips for any other reason are lines a picture must show, and are found blank.
+ */
+function inClosedPart(e: Element): boolean {
+	const until = (at: Element) => at.getAttribute('hidden')?.toLowerCase() === 'until-found';
+	// An item with nothing in it has a rect all the same, of no height.
+	const shows = (at: Element) => !until(at) && [...at.getClientRects()].some((r) => r.width > 1 && r.height > 1);
+	for (let at: Element | null = e; at; at = at.parentElement) {
+		if (!until(at)) continue;
+		const style = styleOf(at);
+		// Without a box of its own nothing of it is skipped.
+		if (style.getPropertyValue('content-visibility') !== 'hidden' || /^(inline|contents)$/.test(style.display)) continue;
+		const buttons = at.id ? [...document.querySelectorAll(`[aria-expanded][aria-controls~="${CSS.escape(at.id)}"]`)] : [];
+		if (buttons.some((b) => b.getAttribute('aria-expanded') === 'true')) continue;
+		if (buttons.length || [...(at.parentElement?.children ?? [])].some(shows)) return true;
 	}
 	return false;
 }
@@ -175,8 +200,8 @@ export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; b
 	const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
 	const range = document.createRange();
 	const judged = new Map<Element, boolean>();
-	const closed = new Map<Element, boolean>();
-	const leftOut: LeftOut = { closed: 0, clipped: 0 };
+	const closed = new Map<Element, 'closed' | 'untilFound' | undefined>();
+	const leftOut: LeftOut = { closed: 0, untilFound: 0, clipped: 0 };
 	const own = ownParts();
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 		const text = (node.nodeValue ?? '').replace(/\s+/g, ' ').trim();
@@ -188,13 +213,14 @@ export function textBoxes(limit = 24): { boxes: TextBox[]; viewport: Viewport; b
 		if (!judged.get(owner)) continue;
 		const main = own.some((part) => part.contains(owner));
 		range.selectNodeContents(node);
-		if (!closed.has(owner)) closed.set(owner, inClosedDetails(owner));
+		if (!closed.has(owner)) closed.set(owner, inClosedDetails(owner) ? 'closed' : inClosedPart(owner) ? 'untilFound' : undefined);
+		const why = closed.get(owner);
 		for (const line of range.getClientRects()) {
 			if (line.width < 6 || line.height < 6) continue;
 			// Counted where the line lies in view: a page's closed details below it are no news.
 			const inView = line.right > offsetLeft && line.left < offsetLeft + width && line.bottom > offsetTop && line.top < offsetTop + height;
-			if (closed.get(owner)) {
-				if (inView) leftOut.closed++;
+			if (why) {
+				if (inView) leftOut[why]++;
 				continue;
 			}
 			// What of the line its boxes show; at least 6 px each way, as for a whole line.

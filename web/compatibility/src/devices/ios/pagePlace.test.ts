@@ -56,7 +56,7 @@ function device(lag: number, drawn: (pictures: number, marked: boolean) => boole
 		call: async (name: string) => {
 			if (name === 'placeMarks') return placed.push(shown.length), (marks = marked = true), at;
 			if (name === 'erase') return void (marks = false);
-			return { boxes, viewport, below: 0, covered: [], fonts: { status: 'loaded', failed: 0 }, leftOut: { closed: 0, clipped: 0 } };
+			return { boxes, viewport, below: 0, covered: [], fonts: { status: 'loaded', failed: 0 }, leftOut: { closed: 0, untilFound: 0, clipped: 0 } };
 		}
 	});
 	return d as unknown as Device;

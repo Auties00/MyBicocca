@@ -83,8 +83,8 @@ test("lines that changed under the picture are judged by the next look; blank on
 });
 
 test('a page with nothing left to judge is no page drawn, a bars picture neither', async () => {
-	await red(drawnPicture('p', look(picture(1280, 800, []), [], { leftOut: { closed: 0, clipped: 24 } })), /no line of the page's own text \(in main\) can be seen/);
-	await red(drawnPicture('p', look(picture(1280, 800, []), [], { leftOut: { closed: 0, clipped: 24 } }), undefined, false), /none of the page's lines in view could be judged \(0 changed while they were pictured, 24 not shown\)/);
+	await red(drawnPicture('p', look(picture(1280, 800, []), [], { leftOut: { closed: 0, untilFound: 0, clipped: 24 } })), /no line of the page's own text \(in main\) can be seen/);
+	await red(drawnPicture('p', look(picture(1280, 800, []), [], { leftOut: { closed: 0, untilFound: 0, clipped: 24 } }), undefined, false), /none of the page's lines in view could be judged \(0 changed while they were pictured, 24 not shown\)/);
 	// Its lines in view blank and changed, the rest under a bar.
 	const under = lines(4, 700, 22, 200, 14);
 	const inView = lines(4, 40);
@@ -94,7 +94,7 @@ test('a page with nothing left to judge is no page drawn, a bars picture neither
 	);
 	// One line drawn and the rest cut off by their box: green, and said.
 	const b = lines(1);
-	assert.equal((await drawnPicture('p', look(picture(1280, 800, [{ b: b[0] }]), b, { leftOut: { closed: 0, clipped: 23 } }))).note, 'p: 1 lines judged; left out: 23 cut off by their box');
+	assert.equal((await drawnPicture('p', look(picture(1280, 800, [{ b: b[0] }]), b, { leftOut: { closed: 0, untilFound: 0, clipped: 23 } }))).note, 'p: 1 lines judged; left out: 23 cut off by their box');
 });
 
 test("a low window: main's lines in view, blank and changed, are no lines below the view", async () => {
@@ -118,7 +118,7 @@ test('iOS: a page blank until its marks were drawn over it is red, slow or not; 
 			return picture(390, 700, painted ? own.map((x) => ({ b: x })) : []);
 		};
 		return {
-			call: async () => ({ boxes: own, viewport: ph, below: 0, covered: [], fonts: { status: 'loaded', failed: 0 }, leftOut: { closed: 0, clipped: 0 } }),
+			call: async () => ({ boxes: own, viewport: ph, below: 0, covered: [], fonts: { status: 'loaded', failed: 0 }, leftOut: { closed: 0, untilFound: 0, clipped: 0 } }),
 			pagePlace: async () => {
 				const png = shot();
 				if (paints === 'by the marks') painted = true;

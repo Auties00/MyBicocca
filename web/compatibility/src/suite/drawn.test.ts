@@ -136,9 +136,9 @@ test('only the lines that stood still across the picture are judged; a page that
 	const moved = boxes.map((b, i) => (i === 7 ? { ...b, text: 'something else' } : b));
 	assert.deepEqual(await drawnPicture('services', take(drawn, moved)), { png: drawn, note: 'services: 7 lines judged; left out: 1 changed while it was pictured' });
 	// Lines the page left out as not shown are said too, so that "0 blank" never stands for "nothing judged".
-	assert.deepEqual(await drawnPicture('services', take(drawn, boxes, { leftOut: { closed: 2, clipped: 3 } })), {
+	assert.deepEqual(await drawnPicture('services', take(drawn, boxes, { leftOut: { closed: 2, untilFound: 4, clipped: 3 } })), {
 		png: drawn,
-		note: 'services: 8 lines judged; left out: 2 in a closed details, 3 cut off by their box'
+		note: 'services: 8 lines judged; left out: 2 in a closed details, 4 in a part closed until found, 3 cut off by their box'
 	});
 	// Most of them gone or moved by the second measure: the page changed as a whole, at every look: red, not green.
 	let looked = 0;

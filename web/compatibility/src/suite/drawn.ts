@@ -300,7 +300,7 @@ export async function drawnPicture(
 			if (unsettled)
 				return `${what}: the page changed while it was pictured: of ${measured.length} lines measured before the picture, ${boxes.length} stood where they were after it, at ${look} looks ${LOOK_MS / 1000} s apart`;
 			// Something was there to judge and nothing of it was: no picture of the page, whatever stands in it.
-			const left = changed + (leftOut?.clipped ?? 0) + (leftOut?.closed ?? 0);
+			const left = changed + (leftOut?.clipped ?? 0) + (leftOut?.closed ?? 0) + (leftOut?.untilFound ?? 0);
 			if (!whole) {
 				if (!verdict.looked.length && left) return `${what}: none of the page's lines in view could be judged (${changed} changed while they were pictured, ${left - changed} not shown), at ${look} looks`;
 				if (!verdict.looked.length) return { note: `${what}: no text in view to judge the picture by` };
@@ -342,6 +342,7 @@ export async function drawnPicture(
 		// What was not judged, said with the count of what was: "0 blank" must never stand for "nothing judged".
 		const out = [
 			leftOut?.closed && `${leftOut.closed} in a closed details`,
+			leftOut?.untilFound && `${leftOut.untilFound} in a part closed until found`,
 			leftOut?.clipped && `${leftOut.clipped} cut off by their box`,
 			changed && `${changed} changed while it was pictured`
 		].filter(Boolean);

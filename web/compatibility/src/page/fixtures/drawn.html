@@ -45,6 +45,18 @@
 		escaped: '<div class="row"><div style="height:0;overflow:hidden"><p>Words of a box fallen to nothing</p></div>' +
 			'<div style="height:40px;overflow:hidden"><p style="position:fixed;top:300px;left:20px;margin:0">Words of a fixed line beyond its box</p>' +
 			'<dialog id="inside"><p>Words of a dialog opened from a small box</p></dialog></div></div>',
+		// Parts closed until found, as a course's sections are (CI run 52815158968): of a list with the second chosen, and
+		// under a button that says closed, a closed one within it among them.
+		parts: '<div class="row"><ol><li hidden="until-found"><h2>Words of the first part, not chosen</h2></li><li><h2>Words of the chosen part</h2></li>' +
+			'<li hidden="until-found"><h2>Words of the third part, not chosen</h2></li></ol>' +
+			'<button aria-expanded="false" aria-controls="folded">Closed</button><div id="folded" hidden="until-found"><p>Words under a button that says closed</p>' +
+			'<button aria-expanded="true" aria-controls="within">Open</button><div id="within" hidden="until-found"><p>Words within a closed part</p></div></div></div>',
+		// The same gone wrong: words that ought to show and are skipped by the browser all the same (each with room
+		// under it: skipped words lie under what follows them).
+		'parts-broken': '<div class="row" style="padding-bottom:100px"><button aria-expanded="true" aria-controls="open">Open</button><div id="open" hidden="until-found"><p>Under a button saying open</p></div></div>' +
+			'<ol class="row" style="padding-bottom:100px"><li hidden="until-found"><h2>First of a list, none open</h2></li><li hidden="until-found"><h2>Second of a list, none open</h2></li></ol>' +
+			'<ol class="row" style="padding-bottom:100px"><li style="list-style:none"></li><li hidden="until-found"><h2>Beside an open part, empty</h2></li></ol>' +
+			'<div class="row"><p>A row that shows</p><div style="content-visibility:hidden"><p>Skipped by a style alone</p></div></div>',
 		pane: '<div class="row"><p>Calendar under the pane</p></div>',
 		error: '<div class="row"><p>A page under an error</p></div>',
 		'open-dialog': '<div class="row"><p>Row beside a dialog</p></div>'
