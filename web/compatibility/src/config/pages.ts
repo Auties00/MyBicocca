@@ -160,7 +160,11 @@ export const OWN_WORDS: readonly string[] = [
 	'login?tour',
 	'login?tour&step=language',
 	'login?tour&step=theme',
+	// A course without assignments: it says so.
+	'elearning/5101/assignments',
 	'elearning/5101/forum/7501/new',
+	// The exams it counts are in its other tab.
+	'profile/simulator?kind=weighted',
 	'services',
 	'services/attendance/E3101Q106',
 	'services/attendance/check-in',

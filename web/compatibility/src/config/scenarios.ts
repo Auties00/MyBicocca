@@ -1036,7 +1036,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		name: 'grade-accept',
 		route: 'services/results/1001031',
-		steps: [press('main button', 'Accetta'), confirm, gone(DIALOG), gone('main .actions button')],
+		steps: [press('main button', 'Accetta'), confirm, gone(DIALOG), gone('main .decision')],
 		draft: true
 	},
 	{
@@ -1131,8 +1131,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		steps: [
 			press('main .back, [data-shell-topbar] .back-control a'),
 			at('^/services/library$'),
-			press('main a[href$="/library/account"]'),
-			press('main button', 'Esci'),
+			// A page of its own on phones, a menu beside the title in a wider window.
+			press('main a[href$="/library/account"], main button[aria-haspopup=menu]'),
+			press('main button, [role=menuitem]', 'Esci'),
 			press(`${DIALOG} button`, 'Esci'),
 			at('^/services/library$'),
 			// Back to the home the account was opened from: the home stands in the history once.
@@ -1144,7 +1145,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main a.time'),
 			press('main a.seat'),
 			see('main', 'per confermare il posto entro 2 ore'),
-			press('main .consent .switch'),
+			press('main .consent input[type=checkbox]'),
 			press('main button', 'Prenota…'),
 			press(`${DIALOG} button`, 'Prenota'),
 			see('main', 'Controlla la tua email'),
