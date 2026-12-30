@@ -2184,6 +2184,22 @@ for (const browserName of browsers)
 			assert.ok(why.length <= 300, why);
 		});
 
+		test('axe judges a target right below a sticky bar again scrolled clear of it, but not one beside another of the page, nor one in a bar of its own', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				const link = (id: string) => `<a id="${id}" href="#${id}" style="display:block;width:200px;height:20px;line-height:20px">${id}</a>`;
+				const rows = document.createElement('div');
+				rows.innerHTML = `<p id="lone-row" style="margin:400px 0">${link('lone')}</p><p id="pair-row" style="margin:400px 0">${link('first')}${link('second')}</p><nav id="second-bar" style="position:sticky;top:80px;z-index:1;margin-top:400px">${link('stuck')}</nav>`;
+				document.body.append(...rows.children, Object.assign(document.createElement('div'), { className: 'gap' }));
+			});
+			for (const [id, row, small] of [['lone', '#lone-row', false], ['first', '#pair-row', true], ['stuck', '#second-bar', true]] as const) {
+				const { visible } = await under('#' + id, 80);
+				assert.ok(Math.abs(visible - 20) < 1, `the whole link is below the bar (${visible}px)`);
+				const sized = (await call('axe', row)).violations.find((v) => v.rule === 'target-size');
+				assert.equal(sized?.nodes.some((n) => n.target === '#' + id) ?? false, small, id + ': ' + JSON.stringify(sized));
+			}
+		});
+
 		test('axe takes nothing outside a modal sheet for covering its button, and a finding of the sheet\'s own stays', async () => {
 			await open('bars');
 			await browser.execute(() => {

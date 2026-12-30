@@ -283,7 +283,7 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 			resultTypes: ['violations'],
 			elementRef: true
 		});
-		// A target partly under a fixed or sticky bar is small only where the page happens to be
+		// A target partly under a fixed or sticky bar, or right beside one, is small only where the page happens to be
 		// scrolled: a person scrolls. It is judged again scrolled clear of every bar; still too small
 		// there, or never clear of one, it fails as it did.
 		const sized = results.violations.find((r) => r.id === 'target-size');
@@ -342,6 +342,22 @@ export function barsOver(e: Element): (Element | null)[] {
 /** Whether a bar covers an element somewhere in its box (`barsOver`). */
 export function underBar(e: Element): boolean {
 	return barsOver(e).some(Boolean);
+}
+
+/**
+ * Whether a target is too close only to what a bar holds: right below a course's tabs a row's name, 20 px high
+ * and with nothing else near it, was 21 px from the tab over it ("axe elearning/5101/content?folder=510113", Edge on
+ * Windows, CI run 52738710207). As under the bar, a person scrolls. A neighbour in the page itself keeps the finding,
+ * and so does a target that is itself in a bar: bars that stop one right below the other stay so however far a person scrolls.
+ */
+function besideBar(node: NodeResult): boolean {
+	const near = node.any.find((check) => check.id === 'target-offset')?.relatedNodes ?? [];
+	const inBar = (e: Element, other: Element) => {
+		for (let n: Element | null = e; n && !n.contains(other); n = n.parentElement)
+			if (/fixed|sticky/.test(styleOf(n).position)) return true;
+		return false;
+	};
+	return near.length > 0 && near.every(({ element }) => !!element && inBar(element, node.element!) && !inBar(node.element!, element));
 }
 
 /**
@@ -439,7 +455,7 @@ function revealPart(e: Element): boolean {
 }
 
 /**
- * The target-size findings that stand: each one under a bar is scrolled clear of every bar (centred,
+ * The target-size findings that stand: each one under a bar, or beside one, is scrolled clear of every bar (centred,
  * then at the top, the bottom, the nearest edge, or as much of it as a target needs: that first for one
  * longer than the window, of which `underBar` looks at too few points) and target-size runs again on it
  * alone. Clear and then of good size, it passes; still too small, or under a bar wherever it is
@@ -449,7 +465,7 @@ async function judgedClear(engine: Axe, nodes: NodeResult[]): Promise<NodeResult
 	const standing: NodeResult[] = [];
 	for (const node of nodes) {
 		const e = node.element;
-		if (!e || !underBar(e)) {
+		if (!e || !(underBar(e) || besideBar(node))) {
 			standing.push(node);
 			continue;
 		}
