@@ -233,6 +233,35 @@ class ElearningQuizRepositoryImplTest {
     }
 
     @Test
+    fun `an answer kept after its quiz was hidden still has the quiz's name, end and grace period`() = runTest {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val repository = newRepository(scope)
+        val quiz = quizRow(50).copy(timeCloseMs = 9_000, gracePeriodSeconds = 60)
+        val answers = listOf(AttemptAnswer(slot = 1, fields = mapOf("q1:answer" to "Paris")))
+        coEvery { quizDao.quizOf(any(), any()) } returns 50
+        every { quizDao.observeAttempts(any(), 50) } returns flowOf(listOf(attemptRow))
+        every { quizDao.observeForCourse(any(), any()) } returns flowOf(listOf(quiz))
+        every { quizDao.observeAnswers(any(), any()) } returns flowOf(emptyList())
+        coEvery { elearningApi.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = auth) } returns
+            MoodleQuizzesResponse(quizzes = emptyList())
+        // All that was typed before had arrived, so nothing kept here speaks of the quiz.
+        repository.refreshForCourse(accountId, courseId, force = true)
+        every { quizDao.observe(any(), 50) } returns flowOf(null)
+        val kept = answers.first().toEntity(accountId, attemptId)
+            .copy(quizId = 50, quizName = "Quiz 50", endsAtMs = 9_000, graceS = 60)
+
+        repository.keepDraft(accountId, attemptId, answers, leftOut = emptyList(), isTold = false)
+        coVerify(exactly = 1) { quizDao.replaceAnswers(accountId.value, attemptId.value, listOf(kept), any(), any()) }
+
+        // Opened again since: only the answers kept before still say it.
+        val later = newRepository(scope)
+        every { quizDao.observeAnswers(any(), any()) } returns flowOf(listOf(kept.copy(slot = 2)))
+        later.keepDraft(accountId, attemptId, answers, leftOut = emptyList(), isTold = false)
+        coVerify(exactly = 2) { quizDao.replaceAnswers(accountId.value, attemptId.value, listOf(kept), any(), any()) }
+        scope.coroutineContext[Job]?.cancel()
+    }
+
+    @Test
     fun `an attempt that only waits to be submitted is told apart from one that can't be loaded`() = runTest {
         val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
         val repository = newRepository(scope)

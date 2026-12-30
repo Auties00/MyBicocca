@@ -76,6 +76,9 @@ class ElearningQuizRepositoryImpl @Inject constructor(
 
     private val courseRefreshInFlight = ConcurrentHashMap<RefreshKey, Deferred<Unit>>()
 
+    /** Quizzes that went from the list while the app runs: an attempt at one can still be open. */
+    private val hiddenSince = ConcurrentHashMap<Pair<AccountId, Int>, Quiz>()
+
     override fun observeForCourse(accountId: AccountId, courseId: CourseId): Flow<Loadable<List<Quiz>>> =
         quizDao.observeForCourse(accountId.value, courseId.value)
             .map { rows -> Loadable.Loaded(rows.map { it.toDomain() }) as Loadable<List<Quiz>> }
@@ -138,6 +141,9 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         val (api, token) = sessionManager.elearning(accountId)
         val response = api.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = MoodleTokenAuth(token))
         val rows = response.quizzes.map { it.toEntity(accountId) }
+        quizDao.observeForCourse(accountId.value, courseId.value).firstOrNull().orEmpty()
+            .filter { old -> rows.none { it.quizId == old.quizId } }
+            .forEach { hiddenSince[accountId to it.quizId] = it.toDomain() }
         quizDao.replaceForCourse(accountId.value, courseId.value, rows)
         rows.forEach { noteQuiz(accountId, it.quizId) }
         stamp(accountId, ElearningSyncScope.COURSE_QUIZZES, courseId.value.toLong())
@@ -241,12 +247,19 @@ class ElearningQuizRepositoryImpl @Inject constructor(
     ): List<QuizAttemptAnswerEntity> {
         if (answers.isEmpty()) return emptyList()
         val quizId = quizDao.quizOf(accountId.value, attemptId.value)
-        val quiz = quizId?.let { quizDao.observe(accountId.value, it).firstOrNull() }?.toDomain()
+        val quiz = quizId?.let { quizDao.observe(accountId.value, it).firstOrNull()?.toDomain() ?: hiddenSince[accountId to it] }
+        // The rows written here take the place of these, and with them of what they say of a hidden quiz.
+        val before = quizDao.observeAnswers(accountId.value, attemptId.value).firstOrNull().orEmpty()
         val attempt = quizId?.let { quizDao.observeAttempts(accountId.value, it).firstOrNull() }
             ?.firstOrNull { it.attemptId == attemptId.value }?.toDomain()
         return answers.map {
             it.toEntity(accountId, attemptId)
-                .copy(quizId = quizId, quizName = quiz?.name, endsAtMs = endOf(quiz, attempt), graceS = quiz?.graceS)
+                .copy(
+                    quizId = quizId,
+                    quizName = quiz?.name ?: before.firstNotNullOfOrNull { row -> row.quizName },
+                    endsAtMs = endOf(quiz, attempt) ?: before.firstNotNullOfOrNull { row -> row.endsAtMs },
+                    graceS = quiz?.graceS ?: before.firstNotNullOfOrNull { row -> row.graceS },
+                )
         }
     }
 
@@ -317,6 +330,7 @@ class ElearningQuizRepositoryImpl @Inject constructor(
 
     override suspend fun clearForAccount(accountId: AccountId) {
         quizDao.clearAllForAccount(accountId.value)
+        hiddenSince.keys.removeAll { it.first == accountId }
     }
 
     private inline fun <T> attemptCall(call: () -> T): T = try {
