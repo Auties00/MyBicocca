@@ -81,4 +81,23 @@ describe('the run’s results, read target by target', () => {
 		assert.deepEqual(taken, ['report-android-35-chrome-phone']);
 		assert.equal(total, 1);
 	});
+
+	test('leaves out the artifact of a job that never got a machine this time, whatever its times', async () => {
+		const names = ['report-macos-15-safari', 'report-ubuntu-24.04-chrome'];
+		const taken: string[] = [];
+		// As GitHub lists such a job (run 52553481303, macOS / macos-15-safari): runner_name '', runner_id 0,
+		// started_at its creation, no steps. publish (run.ts) gives it as null.
+		const started: Record<string, string | null> = { 'report-macos-15-safari': null, 'report-ubuntu-24.04-chrome': '2026-12-26T09:00:00Z' };
+		const { older } = await downloadReports(
+			github(names.map((name, i) => ({ id: i + 1, name, created_at: '2026-12-26T10:00:00Z' }))),
+			'9',
+			root,
+			async (name) => {
+				taken.push(name);
+			},
+			{ unpack, pauses: [0], startedAt: (name) => started[name] }
+		);
+		assert.deepEqual(older, ['report-macos-15-safari']);
+		assert.deepEqual(taken, ['report-ubuntu-24.04-chrome']);
+	});
 });

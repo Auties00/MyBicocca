@@ -402,3 +402,37 @@ jobs:
           fi
           # Missing images are a notice on the pull request's page (android-ci.yml, web-app.yml),
           # shown only for the commit it was written for: this commit leaves it behind.
+
+  # Hands this workflow's results to the pull request's checks page (.github/actions/pr-page): each
+  # part's state, and what its reports say, read here; no secret reaches the jobs that test.
+  results:
+    name: Hand in the results
+    needs: [plan, android, web, publish]
+    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+      - name: Hand in the results
+        uses: ./.github/actions/pr-page
+        with:
+          name: results
+          results: |
+            {"part":"screenshots","state":"${{ (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) && 'failure' || needs.plan.result }}"}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}

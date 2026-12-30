@@ -1,5 +1,5 @@
-// The workflows' side of the report page: the bot's one comment, the approvals started by hand, and
-// the report page from a run's start. Read as text, as src/config/selection.test.ts reads them.
+// The workflows' side of the checks page: the bot's one comment, the page from a run's start, and
+// no workflow left that compares pictures. Read as text, as src/config/selection.test.ts reads them.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

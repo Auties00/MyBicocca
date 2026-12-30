@@ -62,13 +62,20 @@ small set started meanwhile takes longer.
 
 ## The pull request's page
 
-Each pull request of this repository has one page of its checks, linked from the bot's one comment
-(`web-compatibility/pr/<n>/` on R2; `src/publish/page`). `.github/workflows/pr-page.yml` writes the
-link within a minute of the pull request being opened, reopened, taken out of draft or pushed to; the
-page then follows the newest commit's check runs from GitHub's public API while they go, and shows
-the small set's devices, with their problems, pictures and films, once the report job has written
-them. The previews and APKs are on it as tiles, and missing screenshots as a notice
-(`.github/actions/pr-page`). Nothing on it approves anything: the gate stands on the jobs alone.
+Each pull request of this repository has one page of its checks, every workflow's, linked from the
+bot's one comment (`web-compatibility/pr/<n>/` on R2; `src/publish/page`). `.github/workflows/pr-page.yml`
+writes the link within a minute of the pull request being opened, reopened, taken out of draft or
+pushed to; the page then follows the pull request's head and that commit's workflow runs and their
+jobs from GitHub's public API while they go, at a pace that leaves a visitor's 60 requests an hour to
+spare (every answer counts without a sign-in). It shows a section for each part of the pull request (`src/publish/page/checks.json`: the web
+app, the Android app, the shared code, the landing page, the screenshots), the small set's devices
+within the web app's, with their problems, pictures and films, once the report job has written them.
+Each workflow ends with a job that hands its results to the page (`.github/actions/pr-page`, name
+`results`): each part's state, and the failed tests of its JUnit reports, grouped by cause. A new
+part is an entry in checks.json and a line in its workflow's hand-in job; a test holds every job of
+those workflows to a part, or to the list of those that never run on a pull request. The previews and
+APKs are on the page as tiles, with their QR codes as soon as their links are handed in, and missing
+screenshots as a notice. Nothing on it approves anything: the gate stands on the jobs alone.
 
 ## Releasing
 

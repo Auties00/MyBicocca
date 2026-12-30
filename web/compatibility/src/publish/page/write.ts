@@ -7,7 +7,7 @@ import type { DeviceDetail, Report } from './model.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** The page's own files, beside this one. */
-export const PAGE_FILES = ['index.html', 'page.css', 'guard.js', 'progress.js', 'page.js'] as const;
+export const PAGE_FILES = ['index.html', 'page.css', 'guard.js', 'progress.js', 'page.js', 'checks.json', 'icon-passed.svg', 'icon-failed.svg', 'icon-running.svg'] as const;
 
 export function writePage(folder: string, report: Report, details: Map<string, DeviceDetail>) {
 	mkdirSync(join(folder, 'devices'), { recursive: true });

@@ -7,6 +7,7 @@
 // text (textContent), never as markup, and links only to the run's own files or to GitHub.
 import { createHash } from 'node:crypto';
 import { whole } from '../../config/parts.ts';
+import type { Target } from '../../config/schema.ts';
 import { KNOWN_RED } from '../../config/known.ts';
 import { androidSystem, browserLabel, readable, shorten, targetSystem } from '../../report/names.ts';
 import { placeOf, plainTitle } from './words.ts';
@@ -151,6 +152,10 @@ export interface Report {
 	totals: { devices: Record<DeviceState, number>; checks: Counts };
 	/** The previous run of the same pull request, which "new" is measured against. */
 	previous?: { run: string; sha: string };
+	/** The devices a small set left to the full set, once each (a target's parts as one), named as the table names its own. */
+	unchosen?: { id: string; label: string; what?: string; system: string }[];
+	/** The devices checked by hand elsewhere, not in any run (config/matrix.ts, BY_HAND), with why. */
+	byHand?: { id: string; label: string; system: string; why: string }[];
 	notes: string[];
 }
 
@@ -194,6 +199,9 @@ export interface ModelInput {
 	/** Whether a file of the run's folder is there to be linked (uploaded, or on disk). */
 	has: (path: string) => boolean;
 	notes?: string[];
+	/** The targets a small set left out (config/selection.ts). */
+	unchosen?: readonly Target[];
+	byHand?: Report['byHand'];
 	today: string;
 	/** How many problems are listed whole. */
 	maxProblems?: number;
@@ -227,6 +235,34 @@ export function deviceWords(job: JobResult) {
 
 /** `Firefox 162 · Android 10 phone`; the job's id is said in the device's own view only. */
 export const deviceLabelOf = (job: JobResult) => [browserWords(job), deviceWords(job)].filter(Boolean).join(' · ');
+
+/** The targets a small set left out, each once, its parts as one, named and grouped as the table's devices. */
+function unchosenOf(targets: readonly Target[]) {
+	const seen = new Map<string, { id: string; label: string; what?: string; system: string }>();
+	for (const t of targets) {
+		const id = whole(t);
+		if (seen.has(id)) continue;
+		const job: JobResult = { id, target: { ...t, id, part: undefined }, configurations: [], status: 'not run' };
+		const what = targetWhat(t);
+		seen.set(id, { id, label: deviceLabelOf(job), ...(what ? { what } : {}), system: systemOf(job) });
+	}
+	return [...seen.values()];
+}
+
+/**
+ * What tells a target that has not run from another of the same name, from the matrix alone: a phone's
+ * or tablet's model, text size and dark screen; a desktop's channel and zoom.
+ */
+function targetWhat(t: Target) {
+	const words: string[] = [];
+	if ('device' in t && typeof t.device === 'string') words.push(t.device);
+	const screen = 'screen' in t && t.screen && typeof t.screen === 'object' ? (t.screen as { text?: number; dark?: boolean }) : undefined;
+	if (screen?.text && screen.text !== 1) words.push(`text ${Math.round(screen.text * 100)}%`);
+	if (screen?.dark) words.push('dark');
+	if ('channel' in t && typeof t.channel === 'string' && t.channel !== 'stable') words.push(t.channel);
+	if ('scale' in t && typeof t.scale === 'number' && t.scale !== 1) words.push(`zoom ${Math.round(t.scale * 100)}%`);
+	return words.join(', ');
+}
 
 /** A phone's or tablet's model and screen without sizes (`Pixel 5, gestures, text 130%, dark`); nothing for a desktop. */
 function whatOf(job: JobResult) {
@@ -438,6 +474,8 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 		areas: [...AREAS.map(({ id, label }) => ({ id, label })), { id: OTHER_AREA, label: 'Other' }].filter((a) => devices.some((d) => d.areas[a.id])),
 		totals,
 		...(input.previous ? { previous: { run: input.previous.run, sha: input.previous.sha } } : {}),
+		...(input.unchosen?.length ? { unchosen: unchosenOf(input.unchosen) } : {}),
+		...(input.byHand?.length ? { byHand: input.byHand.map((d) => ({ ...d })) } : {}),
 		notes: (input.notes ?? []).slice(0, 20)
 	};
 	return { report, details };

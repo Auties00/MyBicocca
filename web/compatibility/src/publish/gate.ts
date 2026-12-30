@@ -82,6 +82,12 @@ export interface GateOptions {
 	verdict?: string;
 }
 
+/** The pull request on GitHub (PULL_REQUEST_URL), whose bot comment links its checks page; or none. */
+const pullRequest = (env: NodeJS.ProcessEnv) => {
+	const url = env.PULL_REQUEST_URL ?? '';
+	return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url) ? url : undefined;
+};
+
 export async function gate(options: GateOptions = {}) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
@@ -118,7 +124,8 @@ export async function gate(options: GateOptions = {}) {
 			` · ${some('quarantined')} quarantined` +
 			` · ${some('report-only')} report only`,
 		'',
-		...(left.length ? [`${leftOut(left, total)}: ${wholes(left).join(', ')}`, ''] : []),
+		// What the small set left out is the checks page's to list (its table); here one sentence, and the link.
+		...(left.length ? [`${leftOut(left, total)}${pullRequest(env) ? `: the checks page lists them, linked from [the pull request](${pullRequest(env)})` : ''}.`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];
