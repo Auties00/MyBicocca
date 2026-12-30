@@ -42,9 +42,9 @@ const installed = (name: string) => (existsSync(join(APPIUM_HOME, 'node_modules'
 const command = (args: readonly string[]) => [join(APPIUM_HOME, 'node_modules', 'appium', 'index.js'), ...args];
 const env = () => ({ ...process.env, APPIUM_HOME });
 
-/** Starts it, its words to be read from the process. */
-export function startAppium(args: readonly string[]): ChildProcess {
-	return spawn(process.execPath, command(args), { stdio: ['ignore', 'pipe', 'pipe'], env: env() });
+/** Starts it, its words written to the open file `out`, or without one to be read from the process. */
+export function startAppium(args: readonly string[], out: number | 'pipe' = 'pipe'): ChildProcess {
+	return spawn(process.execPath, command(args), { stdio: ['ignore', out, out], env: env() });
 }
 
 /** Installs both at their pins, unless they are there, and asks Appium whether it has the driver. */

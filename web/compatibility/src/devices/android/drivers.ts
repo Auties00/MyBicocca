@@ -2,12 +2,13 @@
 // geckodriver for Firefox, and chromedriver for a Chromium browser on a DevTools socket Appium does
 // not list (Opera): both pinned by hash, one process per session.
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, existsSync } from 'node:fs';
+import { closeSync, existsSync, openSync } from 'node:fs';
 import { chmod, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { installAppium, startAppium } from '../../setup/appium.ts';
 import { installArtifact, readLock, resolveChromedriver } from '../desktop/releases.ts';
@@ -25,6 +26,31 @@ async function answers(url: string): Promise<boolean> {
 	}
 }
 
+/**
+ * Starts a program, what it prints appended to `log`, and waits until `url` answers, looked for `looks`
+ * times, `pause` ms apart. One that is not there or may not run is told by the child's `error` event:
+ * with nobody listening it ended the whole process, every configuration with it, instead of this start.
+ */
+async function answering(what: string, log: string, url: string, start: (out: number) => ChildProcess, looks: number, pause: number): Promise<ChildProcess> {
+	const out = openSync(log, 'a');
+	let child: ChildProcess;
+	try {
+		child = start(out);
+	} finally {
+		// The child has a copy of its own.
+		closeSync(out);
+	}
+	let refused: Error | undefined;
+	child.on('error', (error) => (refused ??= error));
+	for (let i = 0; i < looks && !refused; i++) {
+		if (await answers(url)) return child;
+		if (child.exitCode !== null) break;
+		await delay(pause);
+	}
+	child.kill();
+	throw Error(`${what} did not start${refused ? `: ${messageOf(refused)}` : ` (see ${log})`}`, { cause: refused });
+}
+
 /** Where the Appium server `ensureAppium` starts writes its log (appended, across starts). */
 export const APPIUM_LOG = join(tmpdir(), 'appium.log');
 
@@ -37,17 +63,14 @@ export async function ensureAppium(log = APPIUM_LOG): Promise<ChildProcess | und
 	const status = `http://${APPIUM.host}:${APPIUM.port}/status`;
 	await installAppium('android');
 	if (await answers(status)) return undefined;
-	const server = startAppium(['--address', APPIUM.host, '--port', String(APPIUM.port), '--allow-insecure', 'uiautomator2:chromedriver_autodownload']);
-	const file = createWriteStream(log, { flags: 'a' });
-	server.stdout?.pipe(file);
-	server.stderr?.pipe(file);
-	for (let i = 0; i < 120; i++) {
-		if (await answers(status)) return server;
-		if (server.exitCode !== null) break;
-		await delay(1000);
-	}
-	server.kill();
-	throw Error(`Appium did not start (see ${log})`);
+	return answering(
+		'Appium',
+		log,
+		status,
+		(out) => startAppium(['--address', APPIUM.host, '--port', String(APPIUM.port), '--allow-insecure', 'uiautomator2:chromedriver_autodownload'], out),
+		120,
+		1000
+	);
 }
 
 /**
@@ -142,18 +165,7 @@ export async function startChromedriver(executable: string, disableBuildCheck: b
 }
 
 /** Starts a WebDriver server, its output in the log file, and waits until it answers on its port. */
-async function serve(binary: string, args: string[], port: number, what: string, log: string) {
-	const child = spawn(binary, args, {
-		stdio: ['ignore', 'pipe', 'pipe']
-	});
-	const file = createWriteStream(log, { flags: 'a' });
-	child.stdout?.pipe(file);
-	child.stderr?.pipe(file);
-	for (let i = 0; i < 60; i++) {
-		if (await answers(`http://127.0.0.1:${port}/status`)) return { process: child, port };
-		if (child.exitCode !== null) break;
-		await delay(500);
-	}
-	child.kill();
-	throw Error(`${what} did not start (see ${log})`);
+export async function serve(binary: string, args: string[], port: number, what: string, log: string) {
+	const child = await answering(what, log, `http://127.0.0.1:${port}/status`, (out) => spawn(binary, args, { stdio: ['ignore', out, out] }), 60, 500);
+	return { process: child, port };
 }
