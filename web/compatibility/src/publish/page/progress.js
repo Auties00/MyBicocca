@@ -205,7 +205,9 @@
 			if (!found) continue;
 			// A notice is of its own commit only; the previews and APKs of an earlier one are still the
 			// newest there are (a commit of the screenshot bot builds none), so they stay, with their commit.
-			const same = !found.sha || !report?.sha || found.sha === report.sha;
+			// Older than the commit the page shows (the newest pushed, else the report's): only then is its commit said.
+			const shown = head?.sha ?? report?.sha;
+			const same = !found.sha || !shown || found.sha === shown;
 			if (same || !name.endsWith('-screenshots')) links[name] = { ...found, older: !same };
 		}
 		// The QR codes of the previews' addresses, made when the page was written (src/publish/page/qr.ts);

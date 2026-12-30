@@ -512,6 +512,49 @@ describe('the report page', () => {
 		assert.match(page('page.js'), /const first = \(wait\) =>\n\t\tload\(\)\.then\(render, \(\) => \{[\s\S]{0,240}setTimeout\(\(\) => first\(60_000\), wait\);\n\t\t\}\);\n\tfirst\(5_000\);/);
 	});
 
+	test('one full set on every pull request: no word of a small set; a device not run again is not waited for', () => {
+		const js = page('page.js');
+		for (const gone of [/not-in-run/, /Not in this run/, /small set/i, /in the full set/, /\bunchosen\b/, /selection === 'all'/]) assert.doesNotMatch(js, gone, String(gone));
+		assert.doesNotMatch(page('page.css'), /\.left-|unchosen/);
+		// A device whose results are an earlier run's (reused) has no job in this run: GitHub is not asked of it.
+		assert.match(js, /const deviceIds = \(r\) => \(r && r\.sha === live\.sha \? r\.devices\.filter\(\(d\) => !d\.reused\)/);
+		assert.match(js, /'Not run again: its files were the same as in an earlier run, whose results stand\. '/);
+		const p = progressOf();
+		// The progress counts only the devices GitHub has a job of: a reused one is not "waiting".
+		const devices = [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }];
+		const summary = p.summarize([runOf(1, 'Linux / ubuntu-24.04-chrome', 'in_progress')], registry, devices, Date.now(), { ended: false, going: new Set(['web-app.yml']) });
+		assert.deepEqual([summary.devices.total, summary.devices.waiting], [1, 0]);
+		// The hand-checked device stays a row of its platform, in no chip.
+		assert.match(js, /const byHand = view\.state \? \[\] : byHandOf\(r\)\.filter\(finds\);/);
+	});
+
+	test('a preview’s commit is said only when older than the commit the page shows; tiles come out even; headings count the rows', async () => {
+		const p = progressOf();
+		const here = new URL('https://r2.example/web-compatibility/pr/9/');
+		const newer = 'c'.repeat(40);
+		const older = 'd'.repeat(40);
+		const files: Record<string, unknown> = {
+			'links/head.json': { sha: newer, pr: 9, at: 2 },
+			'links/landing.json': { url: 'https://pr-9-landing.example/', sha: newer },
+			'links/android.json': { demo: { url: 'https://r2.example/a.apk' }, sha: older },
+			'checks.json': JSON.parse(page('checks.json'))
+		};
+		const get = async (url: URL) => {
+			const key = Object.keys(files).find((k) => new URL(k, here).href === url.href);
+			return key ? JSON.parse(JSON.stringify(files[key])) : undefined;
+		};
+		// The report in hand is the commit before's (a push since): the landing page built for the newest is not "older".
+		files['latest.json'] = { folder: '../../runs/7/1/' };
+		files['../../runs/7/1/report.json'] = { version: 1, sha: older, state: 'done', devices: [] };
+		const read = await p.readBeside({ here, get, runFolder: (f: string) => /^\.\.\/\.\.\/runs\/\d+\/\d+\/$/.test(f) });
+		assert.deepEqual([read.links.landing.older, read.links.android.older], [false, true]);
+		const css = page('page.css');
+		for (const n of [2, 3, 4, 5]) assert.match(css, new RegExp(`\\.tiles\\.n${n} \\{ grid-template-columns: repeat\\(${n}, 1fr\\); \\}`));
+		assert.match(css, /\.tiles \.tile:last-child:nth-child\(odd\) \{ grid-column: 1 \/ -1; \}/, 'on a phone an odd last tile over the full width');
+		assert.match(page('page.js'), /class: `tiles n\$\{Math\.min\(shown\.length, 5\)\}`/);
+		assert.match(page('page.js'), /const all = \[\.\.\.section\.parts\.map\(\(p\) => p\.state\)/, 'a section’s heading counts every row it shows');
+	});
+
 	test('never says all passed without the list of checks', () => {
 		const js = page('page.js');
 		assert.match(page('progress.js'), /registryMissing: !whole/);
