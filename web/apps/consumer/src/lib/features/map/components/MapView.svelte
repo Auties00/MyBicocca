@@ -563,6 +563,12 @@
 		font: var(--type-ui);
 	}
 
+	/* Doubled text on a small phone: as high as it was, it went under the sheet with its last line. */
+	:global(html[data-large-text]) .compact .failed {
+		padding: var(--sp-3);
+		font: var(--type-meta);
+	}
+
 	/* Where the folded panel was, beside the button that brings it back. */
 	.view:not(.compact) .failed {
 		inset: var(--top) auto auto calc(28px + var(--sp-4));

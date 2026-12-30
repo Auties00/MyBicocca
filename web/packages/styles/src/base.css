@@ -151,13 +151,6 @@
 		*:not([hidden]) {
 			content-visibility: visible !important;
 		}
-
-		/* Firefox prints nothing of a clipped box from the third sheet on, and an icon clips what stands out of it. */
-		@supports (-moz-appearance: none) {
-			svg {
-				overflow: visible;
-			}
-		}
 	}
 
 	body {
