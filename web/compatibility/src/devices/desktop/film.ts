@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
-import { ffmpegPath } from '../../ffmpeg.ts';
+import { ffmpegPath, recordingStays, smallFilm } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
 import { onExit } from './processes.ts';
 
@@ -126,33 +126,6 @@ function filmArgs(input: string[], raw: string): string[] {
 	];
 }
 
-/** The arguments that make the raw film small: at most 1280 pixels wide, starting at once on the web. */
-function shrinkArgs(raw: string, file: string): string[] {
-	return [
-		'-y',
-		'-loglevel',
-		'error',
-		'-i',
-		raw,
-		'-an',
-		'-r',
-		'8',
-		'-vf',
-		"scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2",
-		'-c:v',
-		'libx264',
-		'-preset',
-		'veryfast',
-		'-crf',
-		'33',
-		'-pix_fmt',
-		'yuv420p',
-		'-movflags',
-		'+faststart',
-		file
-	];
-}
-
 /** A film of the screen, until stopped. A film that fails says why and fails nothing. */
 export class Film {
 	#child?: Recorder;
@@ -211,7 +184,8 @@ export class Film {
 			console.warn('No film:', this.#log.trim().split('\n').slice(-4).join(' '));
 			return;
 		}
-		const done = spawnSync(ffmpegPath(), shrinkArgs(this.#raw, this.#file), {
+		if (!this.input && recordingStays()) return;
+		const done = spawnSync(ffmpegPath(), ['-y', '-loglevel', 'error', '-i', this.#raw, ...smallFilm(), this.#file], {
 			encoding: 'utf8',
 			timeout: 900000
 		});

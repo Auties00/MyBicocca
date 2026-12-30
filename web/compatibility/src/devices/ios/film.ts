@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
 import { messageOf } from '../../errors.ts';
-import { ffmpegPath } from '../../ffmpeg.ts';
+import { ffmpegPath, recordingStays, smallFilm } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
 import type { IosDevice } from './device.ts';
 
@@ -21,30 +21,7 @@ export function needsTurn(size: { width: number; height: number } | undefined, l
 }
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
-	const scale = "scale='if(gt(iw,ih),min(1280,iw),-2)':'if(gt(iw,ih),-2,min(1280,ih))',pad=ceil(iw/2)*2:ceil(ih/2)*2";
-	return [
-		'-y',
-		'-loglevel',
-		'error',
-		'-i',
-		raw,
-		'-an',
-		'-r',
-		'8',
-		'-vf',
-		turn ? `transpose=2,${scale}` : scale,
-		'-c:v',
-		'libx264',
-		'-preset',
-		'veryfast',
-		'-crf',
-		'33',
-		'-pix_fmt',
-		'yuv420p',
-		'-movflags',
-		'+faststart',
-		out
-	];
+	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
 }
 
 /** Runs ffmpeg; resolves with what it said on stderr, or rejects with it. */
@@ -80,10 +57,12 @@ type View = Pick<IosDevice, 'core' | 'token'>;
 export async function filmStart(d: View, file: string) {
 	const { core } = d;
 	await filmStop(d);
-	const raw = `${file}.raw.mp4`;
+	const landscape = core.state.orientation === 'landscape';
+	// The name tells whoever makes it small later (report/trim.ts) that it may have to be turned.
+	const raw = `${file}${landscape ? '.landscape' : ''}.raw.mp4`;
 	d.token.check('film');
 	const child = spawn('xcrun', ['simctl', 'io', core.sim.udid, 'recordVideo', '--codec=h264', '--force', raw], { stdio: ['ignore', 'pipe', 'pipe'] });
-	const film: Film = { child, raw, out: file, landscape: core.state.orientation === 'landscape' };
+	const film: Film = { child, raw, out: file, landscape };
 	core.film = film;
 	const kill = () => child.kill('SIGKILL');
 	process.once('exit', kill);
@@ -114,7 +93,7 @@ export async function filmStart(d: View, file: string) {
 	});
 }
 
-/** Ends the recording and makes the film small and upright; a raw film is kept if that fails. */
+/** Ends the recording and makes the film small and upright, unless the recording stays (`recordingStays`); a raw film is kept if that fails. */
 export async function filmStop(d: View) {
 	d.token.check('film');
 	const film = d.core.film;
@@ -126,6 +105,7 @@ export async function filmStop(d: View) {
 		child.kill('SIGINT');
 		await exited(child, 20000);
 	}
+	if (recordingStays()) return;
 	// Made beside the film's name, and given it only whole: an encoder stopped half way leaves no film
 	// that will not play, and the raw recording takes its place.
 	const making = `${film.out}.making.mp4`;
