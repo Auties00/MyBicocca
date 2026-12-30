@@ -53,6 +53,8 @@ import {
 	formBar,
 	learn,
 	mappingKey,
+	allOneColour,
+	decode,
 	marksPlace,
 	nativeBars,
 	nativeControls,
@@ -123,6 +125,8 @@ const FOLLOW_MS = 60_000;
 const NATIVE = 'NATIVE_APP';
 /** A host command or gesture slower than this is logged, with its time. */
 const SLOW_MS = 5000;
+/** Pictures taken anew, at most, of a screen all one colour before the placing marks are drawn over it. */
+const BLANK_LOOKS = 5;
 /** How long several pages without an address are taken for a browser that is only starting (popups.ts). */
 const NAMELESS_MS = 10000;
 /** How often a command looks for a crash of the GPU stand-in while it waits. */
@@ -359,6 +363,8 @@ async function describe(core: Core): Promise<DeviceInfo> {
 }
 
 export class IosDevice implements Device {
+	/** The document whose screen stayed one colour through a whole wait before the placing marks (pagePlace). */
+	private stayedBlank?: string;
 	readonly info: DeviceInfo;
 	readonly orientation: NonNullable<Device['orientation']>;
 	readonly keyboard: NonNullable<Device['keyboard']>;
@@ -1340,7 +1346,26 @@ return true;`,
 	pagePlace() {
 		return this.guard('screenshot', async () => {
 			const viewport = await this.viewport();
-			const { frame, bars } = await this.screenPoints();
+			let { frame, bars } = await this.screenPoints();
+			// A page still to be drawn is waited for before the marks: once they are drawn, nobody can say whether it
+			// would have drawn itself (the first page after Safari starts, iPadOS 18.6, CI run 52745074293). Pictures
+			// alone while waiting, the bars read again after; and once only for a document that stayed one colour
+			// through a whole wait (one so by design, or one only the marks bring out): its later looks go on at once.
+			// The document by its token and its address: a page reloaded is another, and so is one the app moved to.
+			const blank = (png: Buffer) => decode(png).then((p) => allOneColour(p, bars.top * frame.scale, frame.size.height - bars.bottom * frame.scale));
+			const { url, token } = await this.doc();
+			const shown = `${token} ${url}`;
+			let waited = 0;
+			if (this.stayedBlank !== shown) {
+				let shot = frame;
+				while (waited < BLANK_LOOKS && (await blank(shot.png))) {
+					waited++;
+					await delay(300);
+					shot = await this.frame();
+				}
+				if (waited) ({ frame, bars } = await this.screenPoints());
+				this.stayedBlank = waited === BLANK_LOOKS && (await blank(frame.png)) ? shown : undefined;
+			}
 			const at = await this.call('placeMarks', []);
 			let found: ReturnType<typeof marksPlace>;
 			try {
@@ -1355,7 +1380,7 @@ return true;`,
 			}
 			// The marks of a look before, still on a screen that lags the page: they would count as text drawn.
 			const stale = marksPlace(markerBlobs(frame.png), at);
-			if (!found || stale) return { png: frame.png };
+			if (!found || stale) return { png: frame.png, waited };
 			const { left, top, scale } = found;
 			const place = {
 				left,
@@ -1369,7 +1394,7 @@ return true;`,
 			for (let look = 0; look < 5; look++) {
 				if (look) await delay(300);
 				const { png } = await this.frame();
-				if (marks.every((near) => markersGone(png, near))) return { png: frame.png, place };
+				if (marks.every((near) => markersGone(png, near))) return { png: frame.png, waited, place };
 			}
 			throw Error('the placing marks stayed on the screen after they were erased');
 		});

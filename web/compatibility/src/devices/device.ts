@@ -228,9 +228,10 @@ export interface Device {
 	 * `placeMarks`): its visual viewport's top left corner in the picture's pixels, the pixels to a CSS
 	 * pixel, and the rows the page shows between the browser's bars. The picture is taken before the
 	 * marks are drawn, and none of them is left on the screen after. iOS, where Safari 26 runs the page under its bars.
-	 * No `place` where the marks did not show: the picture all the same, to keep.
+	 * No `place` where the marks did not show: the picture all the same, to keep. `waited`: the pictures of a screen all
+	 * one colour before this one, with nothing drawn over the page yet: it drew itself late.
 	 */
-	pagePlace?(): Promise<{ png: Buffer; place?: { left: number; top: number; scale: number; shownTop: number; shownBottom: number } }>;
+	pagePlace?(): Promise<{ png: Buffer; waited?: number; place?: { left: number; top: number; scale: number; shownTop: number; shownBottom: number } }>;
 
 	/** Applies settings; a browser that reads one only at launch is relaunched on the same page. */
 	apply?: (settings: Partial<Settings>) => Promise<void>;

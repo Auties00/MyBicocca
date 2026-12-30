@@ -229,6 +229,8 @@ export interface Look {
 	after?: TextBox[];
 	/** The page's placing marks were drawn once this picture was taken (Device.pagePlace). */
 	marked?: boolean;
+	/** Pictures of a screen all one colour before this one, the page not touched (Device.pagePlace). */
+	waited?: number;
 }
 
 /** How far a line may have moved between the two measures and still be the one pictured (CSS px). */
@@ -336,7 +338,7 @@ export async function drawnPicture(
 		const blank = verdict.looked.filter((l) => !l.drawn);
 		const half = blank.length ? `${what}: only ${verdict.drawn} of ${verdict.looked.length} lines drawn; blank: ${blank.slice(0, 4).map(where).join('; ')}` : '';
 		// Blank at first and drawn later: slow. Said, not hidden; a look again only for lines that changed is not that.
-		const late = failedBefore ? `${what}: drawn only at look ${look} of ${LOOKS}` : '';
+		const late = failedBefore ? `${what}: drawn only at look ${look} of ${LOOKS}` : taken.waited ? `${what}: drawn late, by itself: the screen was all one colour in ${taken.waited} picture${taken.waited === 1 ? '' : 's'} before` : '';
 		// What was not judged, said with the count of what was: "0 blank" must never stand for "nothing judged".
 		const out = [
 			leftOut?.closed && `${leftOut.closed} in a closed details`,
@@ -384,10 +386,11 @@ const withFonts =
  * pixels) taken off the rows it shows where given.
  */
 async function placedLook(pagePlace: NonNullable<Device['pagePlace']>, bars?: { top: number; bottom: number }) {
-	const { png, place: at } = await pagePlace();
+	const { png, place: at, waited } = await pagePlace();
 	if (!at) throw new Unplaced(png);
 	return {
 		png,
+		waited,
 		place: (picture: Picture): Placement =>
 			bars ? { ...at, shownTop: Math.max(at.shownTop, bars.top), shownBottom: Math.min(at.shownBottom, picture.height - bars.bottom) } : at
 	};
