@@ -41,9 +41,9 @@ function screen(marks: boolean, text = false): Buffer {
 
 /**
  * The real pagePlace, its device's calls stood in for: its screen `lag` pictures behind the page. `drawn`: whether the
- * page's text is, after that many pictures and whether marks were ever drawn.
+ * page's text is, after that many pictures and whether marks were ever drawn. `erases`: whether taking the marks away does.
  */
-function device(lag: number, drawn: (pictures: number, marked: boolean) => boolean = () => false, placed: number[] = []): Device {
+function device(lag: number, drawn: (pictures: number, marked: boolean) => boolean = () => false, placed: number[] = [], erases = true): Device {
 	let marks = false;
 	let marked = false;
 	const shown: boolean[] = [];
@@ -63,7 +63,7 @@ function device(lag: number, drawn: (pictures: number, marked: boolean) => boole
 		screenPoints: async () => ({ frame: await frame(), bars: { top: 0, bottom: 0 } }),
 		call: async (name: string) => {
 			if (name === 'placeMarks') return placed.push(shown.length), (marks = marked = true), at;
-			if (name === 'erase') return void (marks = false);
+			if (name === 'erase') return void (marks &&= !erases);
 			return { boxes, viewport, below: 0, covered: [], fonts: { status: 'loaded', failed: 0 }, leftOut: { closed: 0, untilFound: 0, clipped: 0 } };
 		}
 	});
@@ -109,4 +109,10 @@ test('a screen one colour through a whole wait is waited for once: its later loo
 	assert.equal(before[0], 1 + 5 + 1, 'the first look: its picture, five more, and the bars read again');
 	assert.ok(before.slice(1).every((n) => n <= 6), `the later looks wait no more: ${before.join(', ')}`);
 	assert.equal(before.length, 3);
+});
+
+test('marks that stay on the screen after they were erased fail the look: the next picture would count them as text', async () => {
+	await assert.rejects(device(0, () => true, [], false).pagePlace!(), /the placing marks stayed on the screen after they were erased/);
+	// A screen that only lags is waited for.
+	assert.ok((await device(2, () => true).pagePlace!()).place);
 });
