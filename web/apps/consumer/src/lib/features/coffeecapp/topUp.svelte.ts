@@ -25,8 +25,8 @@ interface PendingTopUp {
 	amount: number;
 	/** The bank's page. */
 	url: string;
-	/** A confirmation got no clear answer: it may have gone through. */
-	unclear?: true;
+	/** A confirmation got no clear answer: it may have gone through. Whether the student has read so. */
+	unclear?: 'unread' | 'read';
 	/** What is kept of it until it is confirmed or given up; storage may take a while to say. */
 	sent: Promise<readonly Sent<TopUpSent>[]>;
 }
@@ -37,6 +37,7 @@ const NONE: Promise<readonly Sent<TopUpSent>[]> = Promise.resolve([]);
  * An account's top-up by card, kept outside the page: one that is out when the student leaves is
  * still under way when they return, and no other starts before its end, in no tab (sendOnce.ts). An end
  * nobody sees in the panel is told in a toast; one nobody ever saw, as after a reload, by the next panel.
+ * That one may have been paid is said until the student closes it, and none is sent before that.
  */
 export class TopUp {
 	/** The card being charged. */
@@ -45,8 +46,12 @@ export class TopUp {
 	pending = $state.raw<PendingTopUp | null>(null);
 	confirming = $state(false);
 	failure = $state('');
+	/** `failure` says that one may have been paid. */
+	unclear = $state(false);
 	#shown = 0;
-	/** Those never answered that `failure` tells of, or told of; storage may say late which they are. */
+	/** Those never answered that `failure` tells of; storage may say late which they are. */
+	#warned: Promise<readonly Sent<TopUpSent>[]> = NONE;
+	/** Those the student closed that message of. */
 	#told: Promise<readonly Sent<TopUpSent>[]> = NONE;
 
 	/** Something was sent, and has no answer yet. */
@@ -62,9 +67,10 @@ export class TopUp {
 			this.pending = null;
 		}
 		this.#shown++;
+		if (this.pending?.unclear === 'unread') this.#warn(this.pending.sent);
 		void this.#recall(scope);
 		return () => {
-			if (--this.#shown === 0 && !this.out) this.failure = '';
+			if (--this.#shown === 0 && !this.out) this.#clear();
 		};
 	}
 
@@ -72,10 +78,9 @@ export class TopUp {
 		scope: SessionScope,
 		{ uid, cardId, walletId, amount, locale }: CardTopUp
 	): Promise<void> {
-		if (this.out || this.pending) return;
+		if (this.out || this.pending || this.unclear) return;
 		this.cardId = cardId;
-		// The student was told of those, and goes on.
-		this.dismiss(scope);
+		this.#clear();
 		try {
 			const told = await toldOf(this.#told);
 			const result = await topUps.send(
@@ -106,16 +111,17 @@ export class TopUp {
 		if (!this.pending || this.confirming) return;
 		const { uid, transactionId, amount, sent } = this.pending;
 		this.confirming = true;
-		this.failure = '';
+		if (!this.unclear) this.#clear();
 		try {
 			await confirmCardRecharge(scope, uid, transactionId);
 			this.pending = null;
+			this.#clear();
 			void this.#settle(scope, sent);
 			this.#paid(scope, amount, locale);
 		} catch (error) {
 			// Refused after one without a clear answer: that one may be why.
 			const unclear = error instanceof PaymentUnclearError || !!this.pending?.unclear;
-			if (unclear && this.pending) this.pending = { ...this.pending, unclear };
+			if (unclear && this.pending) this.pending = { ...this.pending, unclear: 'unread' };
 			this.#failed(
 				scope,
 				unclear ? new PaymentUnclearError() : error,
@@ -129,15 +135,36 @@ export class TopUp {
 	/** Gives up the one the bank checks. */
 	abandon(scope: SessionScope): void {
 		if (this.confirming) return;
-		if (this.pending) void this.#settle(scope, this.pending.sent);
+		const sent = this.pending?.sent;
 		this.pending = null;
-		this.failure = '';
+		// It may have been paid: said until that is closed, and forgotten then.
+		if (this.unclear) return;
+		if (sent) void this.#settle(scope, sent);
+		this.#clear();
 	}
 
 	/** The student has read what the panel says. */
 	dismiss(scope: SessionScope): void {
-		void this.#settle(scope, this.#told);
+		if (this.unclear) {
+			// One the bank checks is still that: kept until it is confirmed or given up.
+			if (this.pending) this.pending = { ...this.pending, unclear: 'read' };
+			else {
+				this.#told = this.#warned;
+				void this.#settle(scope, this.#warned);
+			}
+		}
+		this.#clear();
+	}
+
+	#warn(sent: Promise<readonly Sent<TopUpSent>[]>): void {
+		this.#warned = sent;
+		this.failure = m.coffeecapp_top_up_unclear();
+		this.unclear = true;
+	}
+
+	#clear(): void {
 		this.failure = '';
+		this.unclear = false;
 	}
 
 	/** Says that one sent before this page, or in another tab, was never answered. */
@@ -145,8 +172,7 @@ export class TopUp {
 		if (this.out || this.pending) return;
 		const open = await unansweredNow(topUps, scope);
 		if (open.length === 0 || this.#shown === 0 || this.out || this.pending) return;
-		this.#told = Promise.resolve(open);
-		this.failure = m.coffeecapp_top_up_unclear();
+		this.#warn(Promise.resolve(open));
 	}
 
 	async #settle(scope: SessionScope, told: Promise<readonly Sent<TopUpSent>[]>): Promise<void> {
@@ -161,14 +187,23 @@ export class TopUp {
 	#failed(scope: SessionScope, error: unknown, refused: string): void {
 		// Another tab's is under way, or was never answered: this one wasn't sent.
 		const unclear = error instanceof PaymentUnclearError || error instanceof SentAlreadyError;
-		if (unclear) {
-			// The balance the student is sent to is read again.
-			invalidateAccount(scope);
-			if (!this.pending) this.#told = toldBy(error, () => unansweredNow(topUps, scope));
+		if (!unclear) {
+			const message = describeError(error, refused);
+			if (this.#shown > 0) this.failure = message;
+			else toast.error(message, { duration: 0, afterLock: 'same-account' });
+			return;
 		}
-		const message = unclear ? m.coffeecapp_top_up_unclear() : describeError(error, refused);
-		if (this.#shown > 0) this.failure = message;
-		else toast.error(message, { duration: 0, afterLock: 'same-account' });
+		// The balance the student is sent to is read again.
+		invalidateAccount(scope);
+		const sent = this.pending?.sent ?? toldBy(error, () => unansweredNow(topUps, scope));
+		if (this.#shown > 0) this.#warn(sent);
+		else {
+			toast.error(m.coffeecapp_top_up_unclear(), {
+				duration: 0,
+				afterLock: 'same-account',
+				first: true
+			});
+		}
 	}
 }
 

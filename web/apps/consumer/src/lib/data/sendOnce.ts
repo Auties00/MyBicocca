@@ -173,6 +173,32 @@ export class SendOnce<D> {
 	}
 
 	/**
+	 * Keeps `what` as one never answered: it went through, and what came of it since isn't known. Those who
+	 * wait for it tell the student at once; storage may take a while.
+	 */
+	keep(accountId: string, { what, until }: { what: D; until: number }): Sent<D> {
+		const key = this.#key(accountId);
+		const here = this.#here(key);
+		let at = this.#now();
+		while (here.sent.has(at) || here.over.has(at)) at++;
+		const mark: Sent<D> = { what, at, until };
+		here.sent.add(at);
+		here.open.push(mark);
+		const write = async () => {
+			const kept = await vault.get<Kept<D>>(key);
+			// Settled meanwhile.
+			if (!this.#isOpen(mark, here)) return;
+			await vault.set(key, { ...kept, open: [...(kept?.open ?? []), mark] });
+			here.open = here.open.filter((one) => one !== mark);
+		};
+		void this.#locked(accountId, () => atMost(write(), STORAGE_MS), {
+			waitMs: ANSWER_MS,
+			without: true
+		}).catch(() => undefined);
+		return mark;
+	}
+
+	/**
 	 * What was sent and never answered; one still under way is waited for. So is storage that is slow to
 	 * say, unless this tab knows of one itself: a page busy drawing hears of it late, and must not take
 	 * that for none.

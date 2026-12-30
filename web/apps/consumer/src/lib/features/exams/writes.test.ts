@@ -155,6 +155,18 @@ describe('a write whose answer is lost', () => {
 		}
 	});
 
+	it('nobody knows, and the student was not told: no other booking goes out, of this call or another', async () => {
+		const write = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+		const scope = scopeOf('once', write, async () => []);
+		await expect(bookCall(scope, call, '')).rejects.toBeInstanceOf(UnclearWrite);
+		const other = { ...call, key: { ...key, callId: 9 } };
+		for (const next of [call, other]) {
+			const failure = await bookCall(scope, next, '').catch((thrown: unknown) => thrown);
+			expect(writeFailure(failure)).toBe(m.exams_unclear());
+		}
+		expect(write).toHaveBeenCalledOnce();
+	});
+
 	it('a refusal stays one, and the bookings are not asked', async () => {
 		const bookings = vi.fn();
 		const refused = () => Promise.reject(esse3(422, 'Appello chiuso.'));

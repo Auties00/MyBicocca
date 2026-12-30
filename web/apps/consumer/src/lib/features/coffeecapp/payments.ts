@@ -12,6 +12,8 @@ export interface TopUpSent {
 export interface VendSent {
 	/** In milli-euros; null for one opened. */
 	amount: number | null;
+	/** It was recorded, and the machine never got the go-ahead. */
+	unconfirmed?: true;
 }
 
 /** What is kept of each until what became of it is known, for every tab and after a reload. */

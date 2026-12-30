@@ -383,6 +383,31 @@ describe('where storage does not work', () => {
 		20_000
 	);
 
+	it('keeps one that went through as never answered, for the other tabs too, until it is settled', async () => {
+		const { once, press } = await tab();
+		const one = press('soup');
+		await one.out();
+		await one.answer();
+		const mark = once.keep('a', { what: 'soup', until: START + HOUR });
+		expect(await notSent(press('bread'))).toEqual({ underway: false, sent: ['soup'] });
+		const next = await tab();
+		expect(await next.open()).toEqual(['soup']);
+		await once.settle('a', mark);
+		expect(await (await tab()).open()).toEqual([]);
+	});
+
+	it('forgets one settled while storage was still to keep it', async () => {
+		const { once } = await tab();
+		let done!: () => void;
+		storage.gate = { 'get:vault': new Promise((resolve) => (done = resolve)) };
+		const mark = once.keep('a', { what: 'soup', until: START + HOUR });
+		const settled = once.settle('a', mark);
+		storage.gate = {};
+		done();
+		await settled;
+		expect(await (await tab()).open()).toEqual([]);
+	});
+
 	it('knows that one was answered though its mark could not be taken out', async () => {
 		const { press } = await tab();
 		const one = press('soup');

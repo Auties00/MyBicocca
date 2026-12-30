@@ -59,6 +59,7 @@ beforeEach(() => {
 		describe: vi.fn(() => 'described'),
 		tell: vi.fn(),
 		unanswered: vi.fn(async () => []),
+		keep: vi.fn((what) => ({ what, at: 1, until: 2 })),
 		settle: vi.fn()
 	};
 });
@@ -101,6 +102,12 @@ describe('an online machine', () => {
 		expect(dispenser.view).toEqual({ kind: 'error', error: 'lost' });
 		await polls(3);
 		expect(api.status).toHaveBeenCalledTimes(3);
+		// Told of after a reload too, until the student goes on.
+		expect(api.keep.mock.calls).toEqual([[{ amount: null }]]);
+		expect(api.settle).not.toHaveBeenCalled();
+		dispenser.goOn();
+		await polls(1);
+		expect(api.settle.mock.calls).toEqual([[{ what: { amount: null }, at: 1, until: 2 }]]);
 	});
 
 	it('stops following a session that outlives the limit', async () => {
@@ -315,7 +322,8 @@ describe('an offline machine whose payment gets no clear answer', () => {
 				message: m.coffeecapp_dispenser_unclear_title(),
 				description: m.coffeecapp_dispenser_unclear(),
 				duration: 0,
-				afterLock: 'same-account'
+				afterLock: 'same-account',
+				first: true
 			}
 		]);
 		expect(dispenser.view).toEqual({ kind: 'entry' });
@@ -402,6 +410,58 @@ describe('an offline machine whose payment gets no clear answer', () => {
 		expect(next.view).toEqual({ kind: 'entry' });
 		await vi.runAllTimersAsync();
 		expect(await next.recall()).toBe(false);
+	});
+
+	it('never answered, and the dialog closed before it could say so: the next one does', async () => {
+		record.mockRejectedValue(new NetworkError('gone'));
+		await pay();
+		const next = await reloaded();
+		expect(await next.recall(() => false)).toBe(false);
+		next.goOn();
+		await vi.runAllTimersAsync();
+		expect(await next.recall()).toBe(true);
+	});
+
+	it('recorded, and the machine not told: said after a reload too, and nothing paid before', async () => {
+		let pours = false;
+		const { bluetooth } = navigator as unknown as {
+			bluetooth: { requestDevice: () => Promise<unknown> };
+		};
+		const writeValueWithoutResponse = async () => {
+			if (!pours) throw new Error('out of reach');
+		};
+		const server = {
+			connected: true,
+			disconnect,
+			getPrimaryService: async () => ({
+				getCharacteristic: async () => ({ writeValueWithoutResponse })
+			})
+		};
+		vi.spyOn(bluetooth, 'requestDevice').mockResolvedValue({
+			gatt: { connect: async () => server }
+		});
+		record.mockResolvedValue(undefined);
+		await pay();
+		expect(dispenser.view).toEqual({ kind: 'error', error: 'unconfirmed' });
+
+		const unaware = await reloaded();
+		await unaware.submit(OFFLINE_QR, false, 'u1');
+		const paid = unaware.authorizeOffline('u1');
+		await vi.runAllTimersAsync();
+		await paid;
+		expect(record).toHaveBeenCalledOnce();
+
+		const next = await reloaded();
+		expect(await next.recall()).toBe(true);
+		expect(next.view).toEqual({ kind: 'error', error: 'unconfirmed' });
+		next.goOn();
+		await vi.runAllTimersAsync();
+		pours = true;
+		await next.submit(OFFLINE_QR, false, 'u1');
+		const again = next.authorizeOffline('u1');
+		await vi.runAllTimersAsync();
+		await again;
+		expect(record).toHaveBeenCalledTimes(2);
 	});
 
 	it('never answered, and paid from a page that was not told: not sent', async () => {

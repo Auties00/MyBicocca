@@ -69,7 +69,8 @@
 		code = '';
 		codeError = undefined;
 		open = true;
-		const recalled = session.recall();
+		// Closed meanwhile, it has nobody to tell: the next time does.
+		const recalled = session.recall(() => open);
 		canScan = await canScanQr();
 		await atMost(recalled, RECALL_MS);
 		// Dismissed, a code typed or a payment to tell of meanwhile: nothing opens over it.

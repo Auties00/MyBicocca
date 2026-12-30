@@ -108,6 +108,7 @@ describe('a top-up by card', () => {
 		await paid;
 		expect(messages()).toEqual([message()]);
 		expect(toast.items[0]).toMatchObject({ duration: 0, afterLock: 'same-account' });
+		expect(!!toast.items[0].first).toBe(message() === m.coffeecapp_top_up_unclear());
 		expect(topUp.failure).toBe('');
 	});
 
@@ -208,8 +209,83 @@ describe('a top-up by card', () => {
 		const topUp = await reloaded();
 		topUp.show(scope, 'u1');
 		await vi.waitFor(() => expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear()));
+		topUp.dismiss(scope);
 		void topUp.pay(scope, CARD);
 		await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+	});
+
+	it('never answered, and not put away: no other goes out, and it is still said', async () => {
+		const topUp = topUpOf(scope);
+		topUp.show(scope, 'u1');
+		const first = topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+		fail(new NetworkError('gone'));
+		await first;
+		void topUp.pay(scope, CARD);
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect(pay).toHaveBeenCalledOnce();
+		expect([topUp.failure, topUp.unclear]).toEqual([m.coffeecapp_top_up_unclear(), true]);
+		expect(await topUps.unanswered(scope.account.id)).toHaveLength(1);
+	});
+
+	it('never answered, the page left, and paid on return before storage said so: not sent', async () => {
+		const topUp = topUpOf(scope);
+		const leave = topUp.show(scope, 'u1');
+		const first = topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+		fail(new NetworkError('gone'));
+		await first;
+		leave();
+		topUp.show(scope, 'u1');
+		void topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear()));
+		expect(pay).toHaveBeenCalledOnce();
+	});
+
+	/** One the bank checks, whose confirmation got no answer. */
+	async function confirmationLost() {
+		const topUp = topUpOf(scope);
+		const leave = topUp.show(scope, 'u1');
+		const paid = topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+		answer(VERIFY);
+		await paid;
+		const confirmed = topUp.confirm(scope, 'it');
+		await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+		fail(new NetworkError('gone'));
+		await confirmed;
+		return { topUp, leave };
+	}
+
+	it('a confirmation never answered, then given up: said until put away, over a reload too', async () => {
+		const { topUp } = await confirmationLost();
+		topUp.abandon(scope);
+		expect(topUp.pending).toBeNull();
+		expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear());
+		void topUp.pay(scope, CARD);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(pay).toHaveBeenCalledOnce();
+
+		const next = await reloaded();
+		next.show(scope, 'u1');
+		await vi.waitFor(() => expect(next.failure).toBe(m.coffeecapp_top_up_unclear()));
+
+		topUp.dismiss(scope);
+		await vi.waitFor(async () => expect(await topUps.unanswered(scope.account.id)).toEqual([]));
+		void topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+	});
+
+	it('a confirmation never answered, and the page left: still said on return, until put away', async () => {
+		const { topUp, leave } = await confirmationLost();
+		leave();
+		const again = topUp.show(scope, 'u1');
+		expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear());
+		topUp.dismiss(scope);
+		again();
+		topUp.show(scope, 'u1');
+		expect(topUp.failure).toBe('');
+		expect(topUp.pending).not.toBeNull();
 	});
 
 	it('never answered, and the clock set back since: told once, then it goes out', async () => {
@@ -226,6 +302,7 @@ describe('a top-up by card', () => {
 			await topUp.pay(scope, CARD);
 			expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear());
 			expect(pay).toHaveBeenCalledOnce();
+			topUp.dismiss(scope);
 			void topUp.pay(scope, CARD);
 			await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
 		} finally {
