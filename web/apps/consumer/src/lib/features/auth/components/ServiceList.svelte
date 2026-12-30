@@ -19,6 +19,7 @@
 			title: m.mensa_title(),
 			body: m.onboarding_mensa_body(),
 			connected: flow.mensaStatus === 'connected' && m.onboarding_mensa_connected(),
+			account: flow.mensaAccount,
 			icon: IconForkKnife,
 			open: () => flow.openMensaModal()
 		},
@@ -26,6 +27,7 @@
 			title: m.library_title(),
 			body: m.onboarding_affluences_body(),
 			connected: flow.affluencesStatus === 'connected' && m.onboarding_affluences_connected(),
+			account: flow.affluencesAccount,
 			icon: IconBookOpen,
 			open: () => flow.openAffluencesModal()
 		},
@@ -33,6 +35,7 @@
 			title: m.coffeecapp_title(),
 			body: m.onboarding_coffeecapp_body(),
 			connected: flow.coffeecAppStatus === 'connected' && m.onboarding_coffeecapp_connected(),
+			account: flow.coffeecAppAccount,
 			icon: IconCoffee,
 			open: () => flow.openCoffeecAppModal()
 		}
@@ -45,7 +48,7 @@
 			{#snippet done()}<span class="done"><IconCheckCircle aria-hidden="true" /></span>{/snippet}
 			<ListRow
 				title={service.title}
-				description={service.connected}
+				description={[service.connected, service.account ?? ''].filter(Boolean)}
 				icon={service.icon}
 				trailing={done}
 			/>
