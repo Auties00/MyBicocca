@@ -10,6 +10,7 @@
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import IconPlay from '~icons/ph/play-fill';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
+	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { DataFailure, toDataError } from '#lib/data/errors.ts';
 	import { mutation } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
@@ -19,7 +20,8 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
-	import { formatInstant, quizErrorMessage } from '../format.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { formatInstant, formatTimeToAnswer, quizErrorMessage } from '../format.ts';
 	import { attemptPath, moodleAttemptUrl } from '../links.ts';
 	import {
 		attemptDeadline,
@@ -29,6 +31,7 @@
 		ranOut,
 		submitBy,
 		submitsByItself,
+		timeToAnswer,
 		type AttemptAccess
 	} from '../model.ts';
 	import { attemptChanges } from '../queries.ts';
@@ -46,13 +49,16 @@
 
 	let { quiz, attempts, access, attemptAccess, courseId, online, now }: Props = $props();
 
-	const action = $derived(quizAction(quiz, attempts, now, access, attemptAccess));
+	let confirming = $state(false);
+	/* `now` turns with the minute; while the window says how long the attempt lasts, seconds count. */
+	const clock = new Clock(() => (confirming ? 1000 : 60_000));
+	const moment = $derived(confirming ? new Date(Math.max(clock.now, now.getTime())) : now);
+
+	const action = $derived(quizAction(quiz, attempts, moment, access, attemptAccess));
 	/* Time ran out with a grace period: the attempt only needs submitting. */
 	const overdue = $derived(action.kind === 'resume' && isOverdue(action.attempt));
-	const minutes = $derived(Math.floor((quiz.timeLimit ?? 0) / 60));
+	const time = $derived(timeToAnswer(quiz, moment.getTime()));
 	const max = $derived(maxAttempts(quiz));
-
-	let confirming = $state(false);
 
 	const start = mutation(
 		async () => {
@@ -70,8 +76,20 @@
 		}
 	);
 
+	/* A start on its way, or gone through: Moodle's answer counts, whatever the time. */
+	let starting = $state(false);
+	const closed = $derived(action.kind === 'blocked' && action.reason === 'closed');
+	/* The quiz closed while the window was open: nothing can be begun any more. */
+	$effect(() => {
+		if (!confirming || starting || !closed) return;
+		confirming = false;
+		toast.show({ message: m.quiz_blocked_closed(), tone: 'warning' });
+	});
+
 	async function begin() {
+		starting = true;
 		const result = await start.run();
+		starting = result.ok;
 		if (!result.ok) throw new DataFailure(result.error);
 		const { id, currentPage } = result.value;
 		if (id !== null) void goto(attemptPath(courseId, quiz.id, id, currentPage ?? 0));
@@ -131,7 +149,10 @@
 				max === null
 					? m.quiz_attempt_n({ number: action.number })
 					: m.quiz_attempt_n_of({ number: action.number, max });
-			return minutes > 0 ? m.quiz_start_hint_timed({ attempt: number, minutes }) : number;
+			const minutes = Math.floor((time ?? 0) / 60_000);
+			return quiz.timeLimit && minutes > 0
+				? m.quiz_start_hint_timed({ attempt: number, minutes })
+				: number;
 		}
 		return undefined;
 	});
@@ -149,11 +170,11 @@
 			max === null || action.kind !== 'start'
 				? null
 				: m.quiz_start_message_limited({ number: action.number, max }),
-			minutes === 0
+			time === null
 				? m.quiz_start_message()
 				: submitsByItself(quiz)
-					? m.quiz_start_message_timed({ minutes })
-					: m.quiz_start_message_timed_unsubmitted({ minutes })
+					? m.quiz_start_message_timed({ time: formatTimeToAnswer(time) })
+					: m.quiz_start_message_timed_unsubmitted({ time: formatTimeToAnswer(time) })
 		]
 			.filter(Boolean)
 			.join(' ')
@@ -191,7 +212,11 @@
 			full
 			trailingIcon={action.kind === 'start' ? IconArrowRight : undefined}
 			disabled={action.kind !== 'start' || !online}
-			onclick={() => (confirming = true)}
+			onclick={() => {
+				clock.now = Date.now();
+				starting = false;
+				confirming = true;
+			}}
 		>
 			{label}
 		</Button>

@@ -28,6 +28,7 @@ import {
 	submitBy,
 	submitsByItself,
 	timerPhase,
+	timeToAnswer,
 	verdictCounts
 } from './model.ts';
 
@@ -502,5 +503,32 @@ describe('verdictCounts', () => {
 		expect(
 			verdictCounts(['gradedright', 'mangrright', 'gradedpartial', 'gaveup', 'needsgrading', null])
 		).toEqual({ correct: 2, partial: 1, wrong: 0, unanswered: 1, pending: 1 });
+	});
+});
+
+describe('timeToAnswer', () => {
+	const MINUTE = 60_000;
+	const lasts = (overrides: Partial<MoodleQuiz>, now = NOW.getTime()) =>
+		timeToAnswer(quiz(overrides), now);
+	const closes = (minutes: number) => at(NOW) + minutes * 60;
+
+	it.each([
+		['closes sooner than its time', { timeLimit: 1800, timeClose: closes(10) }, 10 * MINUTE],
+		['closes later', { timeLimit: 1800, timeClose: closes(40) }, 30 * MINUTE],
+		['closes as its time ends', { timeLimit: 1800, timeClose: closes(30) }, 30 * MINUTE],
+		['never closes', { timeLimit: 1800, timeClose: 0 }, 30 * MINUTE],
+		['whose closing is not known', { timeLimit: 1800, timeClose: null }, 30 * MINUTE],
+		['has no time, and closes within the hour', { timeClose: closes(20) }, 20 * MINUTE],
+		['has no time, and closes another day', { timeClose: closes(2000) }, null],
+		['has no time and never closes', {}, null],
+		['has closed', { timeLimit: 1800, timeClose: closes(-1) }, 0]
+	])('of a quiz that %s', (_, overrides, expected) => {
+		expect(lasts(overrides)).toBe(expected);
+	});
+
+	it('goes by the student’s own extension, which the list gives in place of the quiz’s', () => {
+		const forAll = { timeLimit: 1800, timeClose: closes(10) };
+		expect(lasts({ ...forAll, timeClose: closes(70) })).toBe(30 * MINUTE);
+		expect(lasts({ timeLimit: 2700, timeClose: closes(70) })).toBe(45 * MINUTE);
 	});
 });

@@ -541,6 +541,25 @@ export function showsCountdown(
 	return (quiz.timeLimit ?? 0) > 0 || deadline - now <= CLOSE_COUNTDOWN_MS;
 }
 
+/**
+ * How long an attempt begun at `now` lasts, in milliseconds: the quiz's time, or what is left until it
+ * closes, if that is less (Moodle's `quizaccess_timelimit` and `quizaccess_openclosedate`). The quiz's
+ * list gives both with the student's own extension. Null for one without a time that doesn't close within
+ * the hour: as in the attempt, nothing is counted down.
+ */
+export function timeToAnswer(
+	quiz: Pick<MoodleQuiz, 'timeLimit' | 'timeClose'>,
+	now: number
+): number | null {
+	const ends = [
+		quiz.timeLimit ? now + quiz.timeLimit * SECOND : 0,
+		(quiz.timeClose ?? 0) * SECOND
+	].filter((end) => end > 0);
+	const end = ends.length > 0 ? Math.min(...ends) : null;
+	if (end === null || !showsCountdown(quiz, end, now)) return null;
+	return Math.max(0, end - now);
+}
+
 export type TimerPhase = 'calm' | 'warning' | 'danger' | 'expired';
 
 /** Calm, then a warning from 5 minutes left, danger in the last minute. */

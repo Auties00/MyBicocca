@@ -2,6 +2,7 @@ import type { MoodleQuiz } from '@mybicocca/data-api/elearning';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { formatDate, formatTime } from '#lib/format/dates.ts';
+import { durationLong } from '#lib/format/duration.ts';
 import { formatNumber } from '#lib/format/numbers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -20,6 +21,12 @@ import {
 export function formatScore(value: number, quiz?: Pick<MoodleQuiz, 'decimalPoints'>): string {
 	const decimals = Math.min(2, Math.max(0, quiz?.decimalPoints ?? 2));
 	return formatNumber(value, { maximumFractionDigits: decimals });
+}
+
+/** How long an attempt will last, never more than it does: whole minutes, and seconds under one. */
+export function formatTimeToAnswer(ms: number): string {
+	const seconds = Math.max(1, Math.floor(ms / 1000));
+	return durationLong(seconds < 60 ? { seconds } : { minutes: Math.floor(seconds / 60) });
 }
 
 /** A part of a quiz's status line; `tone` marks the part that needs attention. */
