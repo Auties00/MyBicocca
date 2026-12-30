@@ -1758,6 +1758,7 @@
     <string name="elearning_quiz_overdue_title">Time\'s up</string>
     <string name="elearning_quiz_overdue_body">The answers you saved are kept: submit the attempt to have it graded.</string>
     <string name="elearning_quiz_not_submitted">The time to submit is over: the attempt wasn\'t submitted.</string>
+    <string name="elearning_quiz_submit_unclear">We don\'t know whether the attempt was submitted. Open the quiz again to check.</string>
     <string name="elearning_quiz_time_up_submitted">Time\'s up: attempt submitted.</string>
     <string name="elearning_quiz_submitted_late">Your submission arrived after time was up: check that your last answers are there.</string>
     <string name="elearning_quiz_answer_given_here">Your answer on this device: %1$s</string>

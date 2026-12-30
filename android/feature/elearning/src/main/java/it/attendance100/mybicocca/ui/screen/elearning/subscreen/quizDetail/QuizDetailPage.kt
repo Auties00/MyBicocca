@@ -140,6 +140,7 @@ fun QuizDetailPage(
     val attemptClosed = stringResource(R.string.elearning_quiz_attempt_closed)
     val submittedLate = stringResource(R.string.elearning_quiz_submitted_late)
     val notSubmitted = stringResource(R.string.elearning_quiz_not_submitted)
+    val submitUnclear = stringResource(R.string.elearning_quiz_submit_unclear)
     val timeUpSubmitted = stringResource(R.string.elearning_quiz_time_up_submitted)
     LaunchedEffect(viewModel) {
         viewModel.oneShotEvents.collectLatest { event ->
@@ -151,6 +152,7 @@ fun QuizDetailPage(
                 is QuizDetailOneShotEvent.TimeUp ->
                     if (event.late) snackbar.showError(submittedLate) else snackbar.showInfo(timeUpSubmitted)
                 is QuizDetailOneShotEvent.NotSubmitted -> snackbar.showError(notSubmitted)
+                is QuizDetailOneShotEvent.Unclear -> snackbar.showError(submitUnclear, event.cause)
                 is QuizDetailOneShotEvent.RefreshFailed ->
                     snackbar.showError(operationFailed, event.cause)
             }

@@ -116,6 +116,7 @@ class QuizDetailPageTest {
             every { this@mockk.invoke(any(), any()) } returns flowOf(Loadable.Loaded(bestGrade))
         },
         refreshAttempts = mockk<RefreshQuizAttemptsUseCase>(relaxed = true),
+        refreshQuizzes = mockk(relaxed = true),
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = mockk(relaxed = true),
