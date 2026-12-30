@@ -56,7 +56,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--hairline); }
 .top-row { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; font-weight: 600; }
-.mark { width: 26px; height: 26px; color: var(--accent); stroke-width: 2.2; }
+.mark { width: 26px; height: 26px; display: block; }
 .where { margin: 0; color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tools { display: flex; align-items: center; gap: 12px; }
 .run-link { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; white-space: nowrap; }
@@ -282,3 +282,4 @@ footer ul { margin: 0; padding-left: 18px; }
 
 .state-line + * { margin-top: 16px; }
 @media (max-width: 599px) { .notice { grid-template-columns: 1fr; justify-items: start; } }
+.mark[hidden] { display: none; }

@@ -269,6 +269,7 @@ jobs:
           sparse-checkout: |
             .github/actions/pr-page
             web/compatibility/src/publish/page
+            web/apps/consumer/static
       - name: Put the APKs on the pull request's page
         uses: ./.github/actions/pr-page
         with:
@@ -380,6 +381,7 @@ jobs:
           sparse-checkout: |
             .github/actions/pr-page
             web/compatibility/src/publish/page
+            web/apps/consumer/static
       - name: Download the test reports
         continue-on-error: true
         uses: actions/download-artifact@v4

@@ -10,6 +10,14 @@
 (() => {
 	const doc = document;
 	const main = doc.getElementById('main');
+	// The mark of the top bar is the app's icon, written beside the page (icons.mjs): if it cannot be had,
+	// the bar shows no broken picture, only the name.
+	const mark = doc.querySelector('.mark');
+	const noMark = () => {
+		if (mark) mark.hidden = true;
+	};
+	if (mark?.complete && !mark.naturalWidth) noMark();
+	else mark?.addEventListener('error', noMark);
 
 	/** An element with its attributes and children; text is always text. */
 	function h(tag, attrs, ...children) {
@@ -75,70 +83,41 @@
 		return answer.json();
 	}
 	const quietly = (url) => json(url).catch(() => undefined);
+	/**
+	 * A file beside the page that may not be there: a 404 is "not there", and so is one that is no JSON
+	 * (cut off); any other failure (no network, R2 not answering) throws, so that what the page has is
+	 * kept rather than taken for missing.
+	 */
+	async function maybe(url) {
+		const answer = await fetch(url, { cache: 'no-store' });
+		if (answer.status === 404) return undefined;
+		if (!answer.ok) throw Error(`${answer.status}`);
+		return answer.json().catch(() => undefined);
+	}
 
+	/**
+	 * Reads everything the page shows from R2, and only then puts it in place: a read that fails half way
+	 * (no network, a file R2 does not give) leaves the page as it was.
+	 */
 	async function load() {
-		// The pull request's page holds latest.json, naming the newest run's folder; a run's own page does not.
-		const here = new URL('./', location.href);
-		const latest = await quietly(new URL('latest.json', here));
-		const runs = await quietly(new URL('runs.json', here));
-		state.runs = Array.isArray(runs?.runs) ? runs.runs.filter((r) => guard.runFolder(r.folder)) : [];
-		const wanted = new URLSearchParams(location.search).get('run');
-		const chosen = state.runs.find((r) => `${r.run}/${r.attempt}` === wanted);
-		const folder = chosen?.folder ?? latest?.folder;
-		state.here = here;
-		// A pull request's page follows its newest commit; a run's own page, or an older run chosen, is that run alone.
-		state.pr = !!latest;
-		state.chosen = !!chosen;
-		// Only a run of this bucket: never another host, nor another pull request's folder.
-		if (folder !== undefined && !guard.runFolder(folder)) throw Error('not a run folder');
-		state.base = folder ? new URL(folder, here) : here;
-		const report = folder || !latest ? await (folder ? json : quietly)(new URL('report.json', state.base)) : undefined;
-		if (report !== undefined && report?.version !== 1) throw Error('unknown version');
-		state.report = report;
-		// The pull request's newest commit, written as soon as it is pushed (pr-page.yml).
-		const head = state.chosen ? undefined : await quietly(new URL('links/head.json', here));
-		state.head = head && /^[0-9a-f]{40}$/.test(head.sha ?? '') ? head : undefined;
-		// A pull request's page has its newest commit written beside it, even before a run names a folder.
-		if (state.head) state.pr = true;
-		// A report begun after the head written beside the page is of a newer commit (the screenshot bot's push,
-		// which writes no head): that commit is the newest, until GitHub names the pull request's head.
-		if (state.head && report && report.sha !== state.head.sha && typeof report.started === 'number' && typeof state.head.at === 'number' && report.started > state.head.at) state.head = { ...state.head, sha: report.sha };
-		// The pull request's head as GitHub last said it is newer than what was written beside the page.
-		if (live.followed && state.head) state.head = { ...state.head, sha: live.followed };
-		const links = {};
-		for (const name of ['web', 'android', 'landing', 'android-screenshots', 'web-screenshots']) {
-			const found = await quietly(new URL(`links/${name}.json`, here));
-			if (!found) continue;
-			// A notice is of its own commit only; the previews and APKs of an earlier one are still the
-			// newest there are (a commit of the screenshot bot builds none), so they stay, with their commit.
-			const same = !found.sha || !report?.sha || found.sha === report.sha;
-			if (same || !name.endsWith('-screenshots')) links[name] = { ...found, older: !same };
-		}
-		state.links = links;
-		// The QR codes of the previews' addresses, made when the page was written (src/publish/page/qr.ts),
-		// and, for an address handed in since, made with its links (.github/actions/pr-page/qr.mjs): its
-		// file named as there, by the address's SHA-256. One that is not there yet is not shown.
-		const qr = await quietly(new URL('qr.json', here));
-		state.qr = qr && typeof qr === 'object' ? { ...qr } : {};
+		// Read first, put in place only once all is read (progress.readBeside).
+		const read = await progress.readBeside({ here: new URL('./', location.href), get: (url, required) => (required ? json(url) : maybe(url)), wanted: new URLSearchParams(location.search).get('run'), followed: live.followed, runFolder: guard.runFolder });
+		const { here, report, head, links, qr } = read;
 		const { web, android, landing } = links;
 		for (const url of [web?.live, web?.demo, android?.demo?.url, android?.dev?.url, landing?.url])
-			if (typeof url === 'string' && url.startsWith('https://') && !state.qr[url] && globalThis.crypto?.subtle)
+			if (typeof url === 'string' && url.startsWith('https://') && !qr[url] && globalThis.crypto?.subtle)
 				try {
 					const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(url)));
-					state.qr[url] = `qr/${[...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')}.svg`;
+					qr[url] = `qr/${[...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('')}.svg`;
 				} catch {
 					// no code then: the tile keeps its place for it
 				}
-		// The parts of a pull request's checks (checks.json), and what each workflow handed in for its commit.
-		const registry = await quietly(new URL('checks.json', here));
-		const whole = registry?.version === 1 && Array.isArray(registry.sections) && registry.sections.length > 0;
-		state.registry = whole ? registry : { sections: [] };
-		// Without the list of checks nothing can be counted: the page says so, and asks for it again soon.
-		state.registryMissing = !whole;
+		if (!report && !Object.keys(links).length && !head) throw Error('nothing yet');
+		// All read: put in place at once.
+		Object.assign(state, read);
 		await loadResults(here, state.head?.sha ?? report?.sha);
 		const icon = doc.getElementById('icon');
 		if (icon) icon.dataset.base = here.href;
-		if (!report && !Object.keys(links).length && !state.head) throw Error('nothing yet');
 		clearTimeout(state.timer);
 		if (state.registryMissing) state.timer = setTimeout(() => load().then(render, () => undefined), 60_000);
 		else if (report?.state === 'running' && !ended(report)) state.timer = setTimeout(() => load().then(render, () => undefined), 120_000);
@@ -328,17 +307,35 @@
 			};
 			const open = new Set(state.registry.sections.filter((x) => state.open.get(`section:${x.id}`) === true).map((x) => x.workflow));
 			const { flows, ask: wanted } = progress.planRound({ runs: body.workflow_runs, sha, before: before?.flows, told, open, first: !before, perRound: JOBS_A_ROUND });
-			for (const f of wanted) {
-				f.jobs = [];
-				for (let page = 1; page <= 5; page++) {
-					const list = (await ask(`repos/${repo}/actions/runs/${f.id}/jobs?per_page=100&page=${page}`, limit))?.jobs;
-					const jobs = Array.isArray(list) ? list : [];
-					f.jobs.push(...jobs.map(({ id, name, status, conclusion, html_url, started_at, completed_at }) => ({ id, name, status, conclusion, html_url, started_at, completed_at })));
-					if (jobs.length < 100) break;
-				}
-				f.asked = Date.now();
-				if (f.status === 'completed') f.final = `${f.run_attempt}|${f.updated_at}`;
-			}
+			// The runs' jobs asked for side by side (each run's pages one after the other): the first look
+			// asks for several runs, and should not take their sum of waits.
+			// Of a run still going and seen before, only its pages that held a job not ended, and its last
+			// page (new jobs come last: GitHub lists a run's jobs by id), a hundred jobs a page; a run just ended,
+			// or seen for the first time, all its pages.
+			await Promise.all(
+				wanted.map(async (f) => {
+					const kept = new Map((f.jobs ?? []).map((j) => [j.id, j]));
+					const whole = f.status === 'completed' || !f.open;
+					const pages = whole ? undefined : progress.pagesToAsk(f.open, f.pages);
+					const got = new Map();
+					let page = whole ? 1 : pages[0];
+					let count = 0;
+					for (let i = 0; page && page <= 10; i++) {
+						const list = (await ask(`repos/${repo}/actions/runs/${f.id}/jobs?per_page=100&page=${page}`, limit))?.jobs;
+						const jobs = Array.isArray(list) ? list : [];
+						for (const { id, name, status, conclusion, html_url, started_at, completed_at } of jobs) got.set(id, { id, name, status, conclusion, html_url, started_at, completed_at, page });
+						count = Math.max(count, jobs.length === 100 ? page + 1 : page);
+						// All pages one after the other; or the next of those to ask, and past the last one as long as it is full.
+						page = whole ? (jobs.length === 100 ? page + 1 : 0) : (pages[i + 1] ?? (jobs.length === 100 && page >= f.pages ? page + 1 : 0));
+					}
+					const jobs = whole ? [...got.values()] : [...kept.values()].map((j) => got.get(j.id) ?? j).concat([...got.values()].filter((j) => !kept.has(j.id)));
+					f.jobs = jobs.sort((x, y) => x.id - y.id);
+					f.pages = whole ? count : Math.max(f.pages ?? 1, count);
+					f.open = [...new Set(f.jobs.filter((j) => j.status !== 'completed').map((j) => j.page ?? 1))];
+					f.asked = Date.now();
+					if (f.status === 'completed') f.final = `${f.run_attempt}|${f.updated_at}`;
+				})
+			);
 			// What the workflows handed in since: each part whose jobs have ended.
 			await loadResults(state.here, sha);
 			const r = state.report;
@@ -359,15 +356,22 @@
 		} catch (error) {
 			outcome = error?.outcome ?? 'refused';
 		}
-		const next = progress.afterAsk({ outcome, ...limit, perPoll: Math.max(limit.counted ?? 0, 1), now: Date.now() });
+		// Paced by what the next round will ask (the head, the runs, the jobs of at most JOBS_A_ROUND runs
+		// going), not by a first look's many: GitHub's remaining count still holds every answer, this tab's
+		// first look and other tabs' too.
+		// A run's jobs come a hundred a page: a full set's web run, about 480 jobs, asks five.
+		const pages = (live.data?.flows ?? []).filter((f) => f.status !== 'completed').map((f) => (f.open ? progress.pagesToAsk(f.open, f.pages).length : Math.max(1, Math.ceil((f.jobs?.length ?? 0) / 100))));
+		const nextRound = 2 + (pages.length ? pages.sort((x, y) => y - x).slice(0, JOBS_A_ROUND).reduce((n, k) => n + k, 0) : JOBS_A_ROUND);
+		const next = progress.afterAsk({ outcome, ...limit, perPoll: nextRound, now: Date.now() });
 		live.why = next.why;
 		const wait = next.wait;
 		live.due = Date.now() + wait;
 		if (!live.done) live.timer = setTimeout(poll, wait);
 		render();
-		// The head has moved past the report in hand: the new commit's report is R2's to give (latest.json),
-		// not GitHub's, so it is looked for each round until it is there.
-		if (state.report && live.sha && state.report.sha !== live.sha) load().then(render, () => undefined);
+		// What the workflows write beside the page comes in while the checks go: the run's report (latest.json,
+		// once the devices start), the previews' links and codes, the newest commit. It is R2's to give, not
+		// GitHub's, so it is read again each round.
+		load().then(render, () => undefined);
 	}
 	/** The pull request's head has moved (a push, the screenshot bot's commit): follow the new commit. */
 	function follow(sha) {
@@ -391,7 +395,17 @@
 	/** The run's devices for the commit whose checks go, as progress.js takes them. */
 	const deviceIds = (r) => (r && r.sha === live.sha ? r.devices.map((d) => ({ id: d.id, label: d.short || d.label })) : []);
 	/** What GitHub last said of the commit's checks. */
-	const liveSummary = () => (live.data ? progress.summarize(live.data.runs, state.registry, deviceIds(state.report), Date.now(), { ended: live.data.ended === true, going: new Set(live.data.going ?? []) }) : undefined);
+	// Before GitHub's first answer, every part of checks.json waits (its preview's tile "Being built"), so
+	// that the page has its rows at once; the answers fill them in, and leave out what this pull request
+	// does not run.
+	// Not once GitHub has refused or could not be reached: then nothing is guessed, and what was handed in
+	// stands alone. The guess is marked (`guess`): a part with results handed in is taken from them.
+	const liveSummary = () =>
+		live.data
+			? progress.summarize(live.data.runs, state.registry, deviceIds(state.report), Date.now(), { ended: live.data.ended === true, going: new Set(live.data.going ?? []) })
+			: live.sha && !live.why
+				? { ...progress.summarize([], state.registry, deviceIds(state.report), Date.now(), { ended: false, going: new Set(state.registry.sections.map((x) => x.workflow)) }), guess: true }
+				: undefined;
 	/** The devices' states as GitHub last said them, for the report of the commit whose checks go. */
 	function liveDevices(r) {
 		if (!live.data || !r || r.sha !== live.sha) return undefined;
@@ -418,11 +432,7 @@
 					}
 					continue;
 				}
-				const now = known.get(part.id);
-				// Results are this run's only once its jobs have ended, as they ended, and handed in after its newest
-				// job started: else they are an earlier run's (a job run again), and left out.
-				const handed = state.results[part.id];
-				const result = handed && (!now || (now.ended && now.state === handed.state && !(now.started !== undefined && handed.at < now.started))) ? handed : undefined;
+				const { now, result } = progress.partNow({ live: known.get(part.id), handed: state.results[part.id], guess: summary?.guess === true });
 				// A part none of whose jobs ran, nor handed anything in, is not needed by the pull request.
 				if (!now && !result) continue;
 				parts.push({ id: part.id, section: section.label, label: part.label, summary: part.summary === true, state: now?.state ?? result.state, minutes: now?.minutes, url: now?.url ?? result?.run, runs: now?.runs ?? [], result });
@@ -444,21 +454,25 @@
 	const counted = (p) => !p.summary || p.unexplained;
 
 	/** The checks of the newest commit as GitHub last said them: how many jobs are done, and when it was asked. */
-	function progressView() {
+	function progressView(sections) {
 		const sha = live.sha;
 		if (!sha || live.done) return undefined;
 		const data = live.data;
 		const summary = liveSummary();
 		// Only while something goes, or GitHub has not answered yet: once every workflow run has ended, nothing to follow.
 		if (data?.ended) return undefined;
-		const j = summary?.jobs;
-		const d = summary?.devices;
-		const bar = j?.total
+		// The rows the chips count, so that the bar and the chips always agree: done is every row not
+		// running or waiting.
+		const rows = rowStates(sections);
+		const j = { total: rows.length, done: rows.filter((k) => k !== 'running' && k !== 'waiting').length };
+		// The devices' count only from GitHub's word, not from the guess before it.
+		const d = summary?.guess ? undefined : summary?.devices;
+		const bar = j.total
 			? [
-					h('div', { class: 'progress-head' }, h('b', { text: `${j.done} of ${plural(j.total, 'job')} done` }), d?.total ? h('span', { class: 'hint', text: `devices: ${d.done} of ${d.total}` }) : undefined),
+					h('div', { class: 'progress-head' }, h('b', { text: `${j.done} of ${j.total} done` }), d?.total ? h('span', { class: 'hint', text: `devices: ${d.done} of ${d.total}` }) : undefined),
 					h(
 						'div',
-						{ class: 'progress-bar', role: 'img', 'aria-label': `${j.done} of ${j.total} jobs done` },
+						{ class: 'progress-bar', role: 'img', 'aria-label': `${j.done} of ${j.total} done` },
 						// Widths through the style object, which the page's CSP allows (a style attribute it would not).
 						[
 							['passed', j.done],
@@ -479,7 +493,7 @@
 			{ class: 'progress', 'aria-labelledby': 'progress-title' },
 			h('h2', { id: 'progress-title', class: 'sr', text: 'The checks as they go' }),
 			h('p', { class: 'hint updated', role: 'status', text: said }),
-			!data ? undefined : !j?.total ? h('p', { class: 'hint', text: 'No check has started yet.' }) : bar,
+			!j.total ? h('p', { class: 'hint', text: 'No check has started yet.' }) : bar,
 			web && !d?.total ? h('p', { class: 'hint', text: 'Devices start once the web checks pass.' }) : undefined,
 			web ? h('p', { class: 'hint', text: 'Problems, pictures and films of the devices come with the report, at the end.' }) : undefined
 		);
@@ -515,6 +529,13 @@
 		return { cls: 'passed', title: 'All passed' };
 	}
 
+	/** Each row the chips count, by its chip: the parts, a summing-up one only where it is the one that failed, and the devices that ran. */
+	function rowStates(sections) {
+		const dev = countedDevices(sections);
+		const stateOf = dev ? deviceState(dev) : () => 'passed';
+		return [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => FILTER[stateOf(d)]) : [])];
+	}
+
 	/** How many parts and devices failed, as the chip "Failed" counts them. */
 	function failedRows(r, sections) {
 		const dev = countedDevices(sections);
@@ -531,7 +552,8 @@
 		const sections = checkSections();
 		const v = overall(r, sections);
 		const pr = r?.pr ?? state.head?.pr;
-		doc.title = `${v.title} · ${pr !== undefined ? `#${pr}` : 'MyBicocca checks'}`;
+		// One name for the page and the bot's link to it (LINK_TEXT, src/publish/github.ts).
+		doc.title = `${v.title} · ${pr !== undefined ? `#${pr} · ` : ''}CI Checks & Builds`;
 		const icon = doc.getElementById('icon');
 		if (icon) icon.href = new URL(`icon-${v.cls}.svg`, icon.dataset.base || location.href).href;
 		const sha = live.sha ?? r?.sha ?? state.head?.sha;
@@ -547,7 +569,7 @@
 
 		const heading = h('h1', { class: 'sr', id: 'verdict-title', text: `${v.title}${pr !== undefined ? ` · pull request #${pr}` : ''}` });
 		const line = v.line ? h('p', { class: `state-line ${v.cls}`, role: 'status', text: v.line }) : undefined;
-		const blocks = [heading, line, previews(), ...notices(), progressView()];
+		const blocks = [heading, line, previews(sections), ...notices(), progressView(sections)];
 		if (sections.length) blocks.push(checksView(sections, view));
 		if (r?.notes?.length) blocks.push(h('footer', {}, h('ul', {}, r.notes.map((n) => h('li', { text: n })))));
 		main.replaceChildren(...blocks.filter(Boolean));
@@ -594,8 +616,9 @@
 	}
 
 	/** The previews of the pull request: a tile each, ready, being built, failed, or not shown when not built at all. */
-	function previews() {
-		const parts = new Map((liveSummary()?.sections ?? []).flatMap((s) => s.parts.map((p) => [p.id, p])));
+	function previews(sections) {
+		// The parts as the rows show them: GitHub's word, else what was handed in, else the guess before the first answer.
+		const parts = new Map(sections.flatMap((s) => s.parts.map((p) => [p.id, p])));
 		const { web, android, landing } = state.links;
 		const commit = (link) => (link?.older && typeof link.sha === 'string' ? ` · ${link.sha.slice(0, 7)}` : '');
 		const tiles = [
@@ -632,7 +655,10 @@
 					const job = part.url && outside(part.url, true);
 					return h('div', { class: 'tile failed' }, h('span', { class: 'tile-icon' }, svg(t.icon)), h('span', { class: 'tile-words' }, h('b', { text: t.name }), job ? h('a', { href: job, rel: 'noopener', text: 'Failed: see the job' }) : h('span', { text: 'Failed' })));
 				}
-				if (part.state === 'running' || part.state === 'waiting') return h('div', { class: 'tile building', 'aria-disabled': 'true' }, h('span', { class: 'tile-icon' }, svg(t.icon)), h('span', { class: 'tile-words' }, h('b', { text: t.name }), h('span', { text: 'Being built' })));
+				// Built, its link not read yet (it is read again each round, while the checks go): the tile stays, so
+				// that tiles do not come and go. Once everything has ended, a link that never came shows no tile.
+				if (part.state === 'running' || part.state === 'waiting' || (part.state === 'passed' && live.sha && !live.data?.ended))
+					return h('div', { class: 'tile building', 'aria-disabled': 'true' }, h('span', { class: 'tile-icon' }, svg(t.icon)), h('span', { class: 'tile-words' }, h('b', { text: t.name }), h('span', { text: part.state === 'passed' ? 'Being published' : 'Being built' })));
 				return undefined;
 			})
 			.filter(Boolean);
@@ -692,7 +718,7 @@
 		const stateOf = dev ? deviceState(dev) : () => 'passed';
 		// What the chips count: each part and each device that ran once; a part that sums up the others only
 		// where it is the one that failed; the devices not in this run and the known reds apart, never in "All".
-		const rows = [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => FILTER[stateOf(d)]) : [])];
+		const rows = rowStates(sections);
 		const left = dev ? leftOutOf(dev) : [];
 		const known = dev ? dev.devices.filter((d) => (d.counts?.known ?? 0) > 0).length : 0;
 		const count = (key) => (key === 'not-in-run' ? left.length : key === 'known' ? known : rows.filter((k) => k === key).length);

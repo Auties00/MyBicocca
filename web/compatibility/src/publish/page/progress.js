@@ -145,6 +145,86 @@
 		return { flows, ask: [...ended, ...going.slice(0, first ? going.length : perRound)] };
 	}
 
+	/**
+	 * A part's row from what is known of it: GitHub's word (`live`, from summarize) and its results handed in
+	 * (`handed`). Before GitHub's first answer the rows are a guess (`guess`): what a part handed in stands
+	 * instead. Results are the run's only once its jobs have ended, as they ended, and handed in after its
+	 * newest job started: else they are an earlier run's (a job run again), and left out.
+	 */
+	function partNow({ live, handed, guess = false }) {
+		const now = guess && handed ? undefined : live;
+		const result = handed && (!now || (now.ended && now.state === handed.state && !(now.started !== undefined && handed.at < now.started))) ? handed : undefined;
+		return { now, result };
+	}
+
+	/**
+	 * Everything the page reads beside it, all read before any of it is used: `get(url, required)` gives a
+	 * file's JSON, undefined for one not there (404, or no JSON), and throws for any other failure (no
+	 * network, R2 not answering), so that a read that fails half way leaves the page as it was. `wanted` is
+	 * the run chosen (?run=), `followed` the pull request's head as GitHub last said it, `runFolder` the
+	 * guard of a run's folder (guard.js).
+	 */
+	async function readBeside({ here, get, wanted, followed, runFolder }) {
+		// The pull request's page holds latest.json, naming the newest run's folder; a run's own page does not.
+		const latest = await get(new URL('latest.json', here));
+		const runsFile = await get(new URL('runs.json', here));
+		const runs = Array.isArray(runsFile?.runs) ? runsFile.runs.filter((r) => runFolder(r.folder)) : [];
+		const chosen = runs.find((r) => `${r.run}/${r.attempt}` === wanted);
+		const folder = chosen?.folder ?? latest?.folder;
+		// Only a run of this bucket: never another host, nor another pull request's folder.
+		if (folder !== undefined && !runFolder(folder)) throw Error('not a run folder');
+		const base = folder ? new URL(folder, here) : here;
+		const report = folder || !latest ? await get(new URL('report.json', base), !!folder) : undefined;
+		if (report !== undefined && report?.version !== 1) throw Error('unknown version');
+		// The pull request's newest commit, written as soon as it is pushed (pr-page.yml).
+		const headFile = chosen ? undefined : await get(new URL('links/head.json', here));
+		let head = headFile && /^[0-9a-f]{40}$/.test(headFile.sha ?? '') ? headFile : undefined;
+		// A report begun after the head written beside the page is of a newer commit (the screenshot bot's push,
+		// which writes no head): that commit is the newest, until GitHub names the pull request's head.
+		if (head && report && report.sha !== head.sha && typeof report.started === 'number' && typeof head.at === 'number' && report.started > head.at) head = { ...head, sha: report.sha };
+		// The pull request's head as GitHub last said it is newer than what was written beside the page.
+		if (followed && head) head = { ...head, sha: followed };
+		const links = {};
+		for (const name of ['web', 'android', 'landing', 'android-screenshots', 'web-screenshots']) {
+			const found = await get(new URL(`links/${name}.json`, here));
+			if (!found) continue;
+			// A notice is of its own commit only; the previews and APKs of an earlier one are still the
+			// newest there are (a commit of the screenshot bot builds none), so they stay, with their commit.
+			const same = !found.sha || !report?.sha || found.sha === report.sha;
+			if (same || !name.endsWith('-screenshots')) links[name] = { ...found, older: !same };
+		}
+		// The QR codes of the previews' addresses, made when the page was written (src/publish/page/qr.ts);
+		// page.js names those handed in since by their address's hash.
+		const qrFile = await get(new URL('qr.json', here));
+		// The parts of a pull request's checks (checks.json); without it nothing can be counted.
+		const registry = await get(new URL('checks.json', here));
+		const whole = registry?.version === 1 && Array.isArray(registry.sections) && registry.sections.length > 0;
+		return {
+			here,
+			runs,
+			base,
+			report,
+			head,
+			links,
+			qr: qrFile && typeof qrFile === 'object' ? { ...qrFile } : {},
+			// A pull request's page follows its newest commit (latest.json, or the newest commit written beside
+			// it, even before a run names a folder); a run's own page, or an older run chosen, is that run alone.
+			pr: !!latest || !!head,
+			chosen: !!chosen,
+			registry: whole ? registry : { sections: [] },
+			registryMissing: !whole
+		};
+	}
+
+	/**
+	 * Of a run seen before and still going, the pages of its jobs to ask for again: those that held a job not
+	 * ended (`open`), and its last one (`pages`), where new jobs come (GitHub lists a run's jobs by id, a
+	 * hundred a page). A page all of whose jobs had ended is not asked again until the run ends.
+	 */
+	function pagesToAsk(open = [], pages = 1) {
+		return [...new Set([...open, Math.max(1, pages)])].sort((x, y) => x - y);
+	}
+
 	/** At most this often, and only while a tab is in sight (page.js). */
 	const EVERY = 150_000;
 	/** Requests left for the others behind the same address. */
@@ -188,5 +268,5 @@
 		refused: 'GitHub did not answer: asked again at'
 	};
 
-	globalThis.ReportProgress = Object.freeze({ GROUPS, targetOf, jobState, joined, summarize, nextPoll, afterAsk, planRound, WHY, EVERY, SPARE, HOURLY });
+	globalThis.ReportProgress = Object.freeze({ GROUPS, targetOf, jobState, joined, summarize, nextPoll, afterAsk, planRound, pagesToAsk, partNow, readBeside, WHY, EVERY, SPARE, HOURLY });
 })();

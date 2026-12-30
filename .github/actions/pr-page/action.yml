@@ -95,9 +95,9 @@ runs:
         put progress.js "$PAGE/progress.js" "text/javascript; charset=utf-8"
         put page.js "$PAGE/page.js" "text/javascript; charset=utf-8"
         put checks.json "$PAGE/checks.json" application/json
-        put icon-passed.svg "$PAGE/icon-passed.svg" image/svg+xml
-        put icon-failed.svg "$PAGE/icon-failed.svg" image/svg+xml
-        put icon-running.svg "$PAGE/icon-running.svg" image/svg+xml
+        # The page's icons, made from the app's own one (icons.mjs), never a copy of it.
+        node "$PAGE/icons.mjs" "$GITHUB_WORKSPACE/web/apps/consumer/static/favicon.svg" "$out/icons"
+        for f in icon.svg icon-passed.svg icon-failed.svg icon-running.svg; do put "$f" "$out/icons/$f" image/svg+xml; done
         # The previews' QR codes at once (qr.mjs), after the page and links are up: a decoration, so a
         # failure here only warns. uqr as package-lock.json pins it, its tarball checked against the
         # lock's integrity before it is unpacked, run without the step's environment (no token).

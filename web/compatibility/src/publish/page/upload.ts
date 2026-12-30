@@ -7,15 +7,11 @@
 // listing its runs (the page offers the older ones), and `links/<name>.json`, written by the preview
 // jobs (.github/actions/pr-page). The run that comes last by its id and attempt is the newest: an older
 // run that ends later never takes the page back.
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { type R2Store, UNCACHED, keys, parseJson, update } from '../store.ts';
 import type { DeviceDetail, Report } from './model.ts';
-import { PAGE_FILES } from './write.ts';
+import { PAGE_FILES, pageFile } from './write.ts';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
 /** Runs listed on the pull request's page, the newest first. */
 const MAX_RUNS = 30;
 
@@ -42,7 +38,7 @@ export const newer = (a: Pick<RunEntry, 'run' | 'attempt'>, b: Pick<RunEntry, 'r
 	Number(a.run) > Number(b.run) || (a.run === b.run && Number(a.attempt) > Number(b.attempt));
 
 async function putFiles(store: Pick<R2Store, 'put'>, prefix: string) {
-	for (const file of PAGE_FILES) await store.put(`${prefix}/${file}`, readFileSync(join(HERE, file)), { cacheControl: UNCACHED });
+	for (const file of PAGE_FILES) await store.put(`${prefix}/${file}`, pageFile(file), { cacheControl: UNCACHED });
 }
 
 /** Writes a run's page into its folder: the page's files, each device's checks, then report.json. */

@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { encode } from 'uqr';
 import { GROUPS, groupOf, jobName } from '../config/groups.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
-import { PAGE_FILES } from './page/write.ts';
+import { PAGE_FILES, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { NOT_CHOSEN } from '../config/selection.ts';
@@ -231,7 +231,7 @@ describe('the report page', () => {
 	const registry = JSON.parse(page('checks.json'));
 	/** progress.js, run as the page runs it. */
 	const progressOf = () => {
-		const context: { ReportProgress?: any } = {};
+		const context: { ReportProgress?: any; URL: typeof URL } = { URL };
 		runInNewContext(page('progress.js'), context);
 		return context.ReportProgress;
 	};
@@ -341,9 +341,161 @@ describe('the report page', () => {
 		assert.deepEqual(ids(notTold), [1], 'without its results, its jobs once, as they ended');
 	});
 
+	test('draws every part at once, waiting, before GitHub’s first answer; the bar counts the rows the chips count', () => {
+		const p = progressOf();
+		const before = p.summarize([], registry, [], Date.now(), { ended: false, going: new Set(registry.sections.map((x: { workflow: string }) => x.workflow)) });
+		const parts = before.sections.flatMap((x: { parts: { id: string; state: string }[] }) => x.parts).filter((x: { id: string }) => x.id !== 'devices');
+		assert.ok(parts.length >= 10 && parts.every((x: { state: string }) => x.state === 'waiting'), JSON.stringify(parts));
+		const js = page('page.js');
+		assert.match(js, /: live\.sha && !live\.why\n\s+\? \{ \.\.\.progress\.summarize\(\[\], state\.registry, deviceIds\(state\.report\), Date\.now\(\), \{ ended: false, going: new Set\(state\.registry\.sections\.map\(\(x\) => x\.workflow\)\) \}\), guess: true \}/, 'before the first answer');
+		assert.match(js, /const rows = rowStates\(sections\);\n\s+const j = \{ total: rows\.length, done: rows\.filter\(\(k\) => k !== 'running' && k !== 'waiting'\)\.length \};/, 'the bar’s count');
+		assert.equal((js.match(/= rowStates\(sections\);/g) ?? []).length, 2, 'the chips and the bar from the same rows');
+	});
+
+	test('reads what is written beside the page again each round: the report once the devices start, the previews’ links', () => {
+		// Seen on #222: the report (latest.json) and the previews' links came after the page was opened, and
+		// an open tab never read them; a built preview's tile went away until then.
+		const js = page('page.js');
+		assert.match(js, /if \(!live\.done\) live\.timer = setTimeout\(poll, wait\);\n\t\trender\(\);\n(?:\t\t\/\/.*\n)+\t\tload\(\)\.then\(render, \(\) => undefined\);\n\t\}/, 'each round ends by reading R2 again');
+		assert.match(js, /part\.state === 'passed' \? 'Being published' : 'Being built'/, 'a built preview keeps its tile until its link is read');
+		assert.match(js, /\(part\.state === 'passed' && live\.sha && !live\.data\?\.ended\)/, 'while the checks go only: a link that never came shows no tile');
+		assert.match(js, /await Promise\.all\(\n\t+wanted\.map\(async \(f\) => \{/, 'the runs’ jobs asked for side by side');
+	});
+
+	test('the page’s icons are the app’s own, made from its one file: the mark, and the tab’s with a dot for each state', async () => {
+		// @ts-expect-error: plain JavaScript, run by the pull request page's action too.
+		const { FAVICON, icons } = await import('./page/icons.mjs');
+		const favicon = readFileSync(FAVICON, 'utf8');
+		const made = icons(favicon) as Record<string, string>;
+		assert.deepEqual(Object.keys(made), ['icon.svg', 'icon-passed.svg', 'icon-failed.svg', 'icon-running.svg']);
+		assert.equal(made['icon.svg'], favicon.trim(), 'the mark is the app’s icon as it is');
+		for (const state of ['passed', 'failed', 'running']) assert.ok(made[`icon-${state}.svg`].startsWith(favicon.trim().slice(0, -6)) && /<circle [^>]+r="9\.108"/.test(made[`icon-${state}.svg`]), state);
+		// No copy of it beside the page: the page's icons come only from icons.mjs.
+		assert.ok(!readdirSync(fileURLToPath(new URL('./page/', import.meta.url))).some((f) => f.endsWith('.svg')));
+		assert.match(page('index.html'), /<img class="mark" src="icon\.svg" alt="" width="26" height="26">/);
+		assert.match(page('index.html'), /<link rel="icon" id="icon" href="icon-running\.svg" type="image\/svg\+xml">/);
+	});
+
+	test('every file the page names is there where it is written: by publish’s writePage, upload’s list and the action', () => {
+		const html = page('index.html');
+		const named = [...html.matchAll(/\s(?:src|href)="([^"#:]+)"/g)].map((m) => m[1]).filter((f) => !f.startsWith('./') && f !== '');
+		assert.ok(named.includes('icon.svg') && named.includes('icon-running.svg') && named.includes('page.css'), named.join(', '));
+		// The page's list is what upload.ts puts and the action puts (workflow.test.ts holds the action to it).
+		for (const f of named) assert.ok((PAGE_FILES as readonly string[]).includes(f), `${f} is one of the page's files`);
+		// writePage writes each of them, the icons made from the app's.
+		const dir = mkdtempSync(join(tmpdir(), 'page-files-'));
+		try {
+			writePage(dir, { devices: [] } as unknown as Parameters<typeof writePage>[1], new Map());
+			for (const f of named) assert.ok(existsSync(join(dir, f)) && readFileSync(join(dir, f)).length > 0, f);
+			assert.match(readFileSync(join(dir, 'icon.svg'), 'utf8'), /^<svg[\s\S]*<\/svg>$/);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+		// Should the mark not load all the same, the bar shows no broken picture.
+		assert.match(page('page.js'), /if \(mark\?\.complete && !mark\.naturalWidth\) noMark\(\);\n\s+else mark\?\.addEventListener\('error', noMark\);/);
+		assert.match(page('page.css'), /\.mark\[hidden\] \{ display: none; \}/);
+	});
+
+	test('the page has the name of the bot’s link to it', () => {
+		const html = page('index.html');
+		assert.match(html, /<title>CI Checks &amp; Builds<\/title>/);
+		assert.match(html, /<span>CI Checks &amp; Builds<\/span>/);
+		assert.equal(LINK_TEXT, 'CI Checks & Builds');
+		assert.match(page('page.js'), /`\$\{v\.title\} · \$\{pr !== undefined \? `#\$\{pr\} · ` : ''\}CI Checks & Builds`/);
+	});
+
+	test('paces by the next round, not by the first look’s many: one tab, an hour, a round every few minutes', () => {
+		const p = progressOf();
+		const hour = 3600_000;
+		let remaining = 60;
+		const gaps: number[] = [];
+		let round = 7; // the first look: the head, the runs, five runs' jobs
+		for (let t = 0; t < hour; round = 4) {
+			assert.ok(remaining >= round, `${remaining} left for a round of ${round}`);
+			remaining -= round;
+			const wait = p.nextPoll({ remaining, reset: hour, perPoll: 4, now: t });
+			gaps.push(wait);
+			t += wait;
+		}
+		assert.ok(Math.max(...gaps) <= 8 * 60_000, `gaps ${gaps.map((g) => Math.round(g / 60000)).join(', ')} min`);
+	});
+
+	test('a full set on a pull request stays quick: 480 jobs and 280 devices summed up in a few milliseconds', () => {
+		const p = progressOf();
+		const devices = Array.from({ length: 280 }, (_, i) => ({ id: `t${i}`, label: `Device ${i}` }));
+		const runs = [...devices.map((d, i) => runOf(i + 1, `Linux / ${d.id}`, i % 3 ? 'completed' : 'in_progress', i % 3 ? 'success' : null)), ...Array.from({ length: 200 }, (_, i) => runOf(1000 + i, `Prototypes / p${i}`, 'completed', 'success'))];
+		const started = performance.now();
+		for (let i = 0; i < 10; i++) p.summarize(runs, registry, devices, Date.now(), { ended: false, going: new Set(['web-app.yml']) });
+		const each = (performance.now() - started) / 10;
+		// About 3.5 ms on a PC; the bound leaves room for a busy runner.
+		assert.ok(each < 40, `${each.toFixed(1)} ms a summary`);
+	});
+
+	test('before GitHub’s first answer, a part with results handed in shows them, not a guess; without them, it waits', () => {
+		const p = progressOf();
+		const handed = { state: 'passed', at: 5, failures: [] };
+		const guessed = { id: 'android-tests', state: 'waiting', ended: false };
+		assert.deepEqual(JSON.parse(JSON.stringify(p.partNow({ live: guessed, handed, guess: true }))), { result: handed }, 'the results stand');
+		assert.deepEqual(JSON.parse(JSON.stringify(p.partNow({ live: guessed, guess: true }))), { now: guessed }, 'nothing handed in: the guess, waiting');
+		// GitHub's word: results only once the jobs have ended, as they ended, and handed in after the newest job started.
+		assert.equal(p.partNow({ live: { state: 'running', ended: false }, handed }).result, undefined);
+		assert.equal(p.partNow({ live: { state: 'passed', ended: true, started: 1 }, handed }).result, handed);
+		assert.equal(p.partNow({ live: { state: 'passed', ended: true, started: 9 }, handed }).result, undefined, 'an earlier run’s');
+		assert.equal(p.partNow({ live: { state: 'failed', ended: true }, handed }).result, undefined, 'not as it ended');
+		// And the page guesses nothing once GitHub has refused or could not be reached.
+		assert.match(page('page.js'), /: live\.sha && !live\.why\n\s+\? \{ \.\.\.progress\.summarize\(\[\]/);
+	});
+
+	test('reads everything beside the page before using any of it: a failure half way keeps what the page has', async () => {
+		const p = progressOf();
+		const here = new URL('https://r2.example/web-compatibility/pr/9/');
+		const sha = 'a'.repeat(40);
+		const files: Record<string, unknown> = {
+			'latest.json': { folder: '../../runs/7/1/' },
+			'runs.json': { runs: [{ run: '7', attempt: '1', folder: '../../runs/7/1/' }] },
+			'../../runs/7/1/report.json': { version: 1, sha, state: 'done', devices: [] },
+			'links/head.json': { sha, pr: 9, at: 1 },
+			'links/web.json': { live: 'https://pr-9.example/', sha },
+			'checks.json': JSON.parse(page('checks.json'))
+		};
+		const get = (fail: string[] = [], cut: string[] = []) => async (url: URL, required?: boolean) => {
+			const key = Object.keys(files).find((k) => new URL(k, here).href === url.href);
+			if (fail.some((f) => url.href.endsWith(f))) throw Error('unreachable');
+			if (cut.some((f) => url.href.endsWith(f))) return undefined; // no JSON: as maybe() reads it
+			if (!key) {
+				if (required) throw Error('404');
+				return undefined;
+			}
+			return JSON.parse(JSON.stringify(files[key]));
+		};
+		const runFolder = (f: string) => /^\.\.\/\.\.\/runs\/\d+\/\d+\/$/.test(f);
+		const read = await p.readBeside({ here, get: get(), runFolder });
+		assert.deepEqual([read.report.sha, read.head.sha, Object.keys(read.links).join(), read.registryMissing, read.pr], [sha, sha, 'web', false, true]);
+		// Any failure but a 404 throws, so that the page keeps what it shows (a lost network, R2 not answering).
+		for (const failing of ['latest.json', 'links/web.json', 'checks.json', 'report.json']) await assert.rejects(p.readBeside({ here, get: get([failing]), runFolder }), /unreachable/, failing);
+		// A list of checks cut off reads as missing: the page says so, never "All passed".
+		assert.equal((await p.readBeside({ here, get: get([], ['checks.json']), runFolder })).registryMissing, true);
+		// And page.js puts the read in place only once all of it is read.
+		assert.match(page('page.js'), /const read = await progress\.readBeside\([\s\S]{0,1200}Object\.assign\(state, read\);/);
+		assert.match(page('page.js'), /if \(answer\.status === 404\) return undefined;\n\s+if \(!answer\.ok\) throw Error/);
+	});
+
+	test('asks again only the pages of a run’s jobs that held one not ended, and its last, where new ones come', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		assert.deepEqual(plain(p.pagesToAsk([2, 4], 5)), [2, 4, 5]);
+		assert.deepEqual(plain(p.pagesToAsk([], 3)), [3], 'all ended: the last page only');
+		assert.deepEqual(plain(p.pagesToAsk([5], 5)), [5]);
+		// The page keeps the jobs of the pages not asked, and takes the jobs by id (GitHub lists them so).
+		const js = page('page.js');
+		assert.match(js, /const pages = whole \? undefined : progress\.pagesToAsk\(f\.open, f\.pages\);/);
+		assert.match(js, /\[\.\.\.kept\.values\(\)\]\.map\(\(j\) => got\.get\(j\.id\) \?\? j\)/);
+		assert.match(js, /page <= 10/, 'up to a thousand jobs a run');
+	});
+
 	test('never says all passed without the list of checks', () => {
 		const js = page('page.js');
-		assert.match(js, /state\.registryMissing = !whole;/);
+		assert.match(page('progress.js'), /registryMissing: !whole/);
 		assert.match(js, /if \(state\.registryMissing\) return \{ cls: 'running', title: 'Checks not loaded'/);
 		assert.match(js, /if \(!parts\.some\(counted\) && !countedDevices\(sections\)\?\.devices\.length\) return \{ cls: 'running', title: 'Nothing has run yet'/);
 	});

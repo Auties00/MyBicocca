@@ -200,6 +200,7 @@ jobs:
           sparse-checkout: |
             .github/actions/pr-page
             web/compatibility/src/publish/page
+            web/apps/consumer/static
       - name: Hand in the results
         uses: ./.github/actions/pr-page
         with:
