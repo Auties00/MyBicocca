@@ -16,16 +16,17 @@ export const pause = (ms: number) => new Promise<void>((done) => setTimeout(done
 
 /**
  * Resolves after `count` animation frames: what was changed has been laid out and drawn. A page that
- * draws no frames (hidden, or a browser whose GPU stalled) gets `limit` ms instead of hanging the call.
+ * draws no frames (hidden, or a browser whose GPU stalled) gets `limit` ms instead of hanging the call:
+ * false then, true once the frames have run.
  */
 export const frames = (count = 2, limit = 1000) =>
-	new Promise<void>((done) => {
-		const timer = setTimeout(done, limit);
+	new Promise<boolean>((done) => {
+		const timer = setTimeout(() => done(false), limit);
 		const step = (left: number) => {
 			if (left) requestAnimationFrame(() => step(left - 1));
 			else {
 				clearTimeout(timer);
-				done();
+				done(true);
 			}
 		};
 		step(count);
@@ -34,12 +35,9 @@ export const frames = (count = 2, limit = 1000) =>
 /**
  * Whether the page drew within `limit` ms: its next two animation frames have run, and with them what the page
  * itself put off to its next one (the focus given back once a dialog has closed: the app's lib/ui/modal.svelte.ts).
+ * Told by the frames, not by the clock: Firefox may end a timer before `performance.now()` has come that far.
  */
-export async function drawn(limit = 10_000): Promise<boolean> {
-	const end = performance.now() + limit;
-	await frames(2, limit);
-	return performance.now() < end;
-}
+export const drawn = (limit = 10_000): Promise<boolean> => frames(2, limit);
 
 /**
  * Resolves once no animation or transition that ends is running (a page fading in after a resize, a

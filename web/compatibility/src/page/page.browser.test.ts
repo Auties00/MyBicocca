@@ -3121,8 +3121,14 @@ for (const browserName of browsers)
 			assert.equal(at, false);
 			assert.equal(await call('drawn'), true);
 			assert.equal(await browser.execute(() => (window as unknown as { late: boolean }).late), true, 'what the page put off to its next frame has run');
-			await browser.execute(() => (window.requestAnimationFrame = () => 0));
+			// The clock stands still too: a timer that ends before the clock has come so far is no frame.
+			await browser.execute(() => {
+				const now = performance.now();
+				window.requestAnimationFrame = () => 0;
+				Object.assign(performance, { now: () => now });
+			});
 			assert.equal(await call('drawn', 300), false);
+			await browser.execute(() => delete (performance as Partial<Performance>).now);
 			await browser.execute(() => (window.requestAnimationFrame = (window as unknown as { ownFrames: typeof requestAnimationFrame }).ownFrames));
 		});
 
