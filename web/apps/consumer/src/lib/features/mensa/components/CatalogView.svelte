@@ -32,6 +32,8 @@
 		onretry: () => void;
 		allergenIds: readonly number[];
 		hideMatchingDishes: boolean;
+		/** The dish that is open: not hidden under the student's hand once its details name an allergen. */
+		openDishId?: number;
 		favoriteDishIds: readonly number[];
 		canFavorite: boolean;
 		ontoggleFavorite: (dish: CompassMenuDish) => void;
@@ -48,6 +50,7 @@
 		onretry,
 		allergenIds,
 		hideMatchingDishes,
+		openDishId,
 		favoriteDishIds,
 		canFavorite,
 		ontoggleFavorite,
@@ -92,7 +95,8 @@
 
 	const visibleDishes = $derived(
 		searchMatchedDishes.filter(
-			(dish) => !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
+			(dish) =>
+				dish.id === openDishId || !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
 		)
 	);
 
@@ -228,7 +232,7 @@
 										{/if}
 									</span>
 									<AllergenWarnings {dish} {allergenIds} />
-									{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}
+									{#if dish.majorAllergens?.some((item) => !isFrozenNotice(item))}
 										<AllergenIcons
 											items={dish.majorAllergens.filter((item) => !isFrozenNotice(item))}
 											compact
@@ -386,6 +390,7 @@
 		min-width: 0;
 	}
 	.catalog-meta strong {
+		overflow-wrap: anywhere;
 		font: var(--type-label);
 	}
 	.catalog-meta small {

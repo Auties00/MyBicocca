@@ -128,7 +128,7 @@ describe('a dish names every allergen of the person it holds', () => {
 	it('in the menu, the dish’s window and the order as well', () => {
 		const page = readFileSync(new URL('./MensaPage.svelte', import.meta.url), 'utf8');
 		const order = page.slice(page.indexOf('{#snippet cartRows()}'));
-		expect(order.slice(0, order.indexOf('{/snippet}'))).toContain('<AllergenWarnings {dish}');
+		expect(order.slice(0, order.indexOf('{/snippet}'))).toMatch(/<AllergenWarnings\s+\{dish\}/);
 		const menu = page.slice(page.indexOf('class="dish-name"'));
 		expect(menu.slice(0, menu.indexOf('</button>'))).toContain('<AllergenWarnings {dish}');
 		expect(page).toContain('<AllergenWarnings dish={currentDishAllergens}');

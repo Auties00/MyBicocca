@@ -6,6 +6,8 @@ import Foundation
 public struct DemoCalendar: Codable, Hashable, Sendable {
     public var days: WireMap<LocalDate, [DemoSlot]>
     public var seats: WireMap<LocalDate, WireMap<DemoSlot, Int>>
+    /// When it is closed, or null when that isn't known.
+    public var closures: [DemoSlot]?
     public var labels: WireMap<String, String>
     public var level: DemoLevel?
     public var note: String?
@@ -15,6 +17,7 @@ public struct DemoCalendar: Codable, Hashable, Sendable {
     public init(
         days: WireMap<LocalDate, [DemoSlot]> = [:],
         seats: WireMap<LocalDate, WireMap<DemoSlot, Int>> = [:],
+        closures: [DemoSlot]? = nil,
         labels: WireMap<String, String> = [:],
         level: DemoLevel? = nil,
         note: String? = nil,
@@ -23,6 +26,7 @@ public struct DemoCalendar: Codable, Hashable, Sendable {
     ) {
         self.days = days
         self.seats = seats
+        self.closures = closures
         self.labels = labels
         self.level = level
         self.note = note
@@ -33,6 +37,7 @@ public struct DemoCalendar: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case days = "giorni"
         case seats = "posti"
+        case closures = "chiusure"
         case labels = "etichette"
         case level = "livello"
         case note = "nota"
@@ -44,6 +49,7 @@ public struct DemoCalendar: Codable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.days = container.decodeLenient(WireMap<LocalDate, [DemoSlot]>.self, forKey: .days) ?? [:]
         self.seats = container.decodeLenient(WireMap<LocalDate, WireMap<DemoSlot, Int>>.self, forKey: .seats) ?? [:]
+        self.closures = container.decodeLenient([DemoSlot].self, forKey: .closures)
         self.labels = container.decodeLenient(WireMap<String, String>.self, forKey: .labels) ?? [:]
         self.level = container.decodeLenient(DemoLevel.self, forKey: .level)
         self.note = container.decodeBlankAsNull(forKey: .note, alsoNull: ["0"])
@@ -58,6 +64,9 @@ public struct DemoCalendar: Codable, Hashable, Sendable {
         }
         if !seats.entries.isEmpty {
             try container.encode(seats, forKey: .seats)
+        }
+        if closures != nil {
+            try container.encode(closures, forKey: .closures)
         }
         if !labels.entries.isEmpty {
             try container.encode(labels, forKey: .labels)

@@ -8,6 +8,7 @@ import { SendOnce, SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
 import { withMensaAuth } from './link.ts';
+import type { DishAllergens } from './model.ts';
 
 export interface MensaOrder {
 	slotId: number;
@@ -22,6 +23,8 @@ export interface MensaOrder {
 	note?: string;
 }
 
+export type HeldDish = DishAllergens & { id: number };
+
 /** What the page says of an order whose answer isn't known. */
 export interface OrderSummary {
 	day: string;
@@ -29,6 +32,8 @@ export interface OrderSummary {
 	when: string;
 	place: string;
 	dishes: string[];
+	/** Those same dishes with the allergens they hold, as known when sent; none in one kept by an older version. */
+	held?: HeldDish[];
 	/** The orders there were before it; null where the list hadn't come. */
 	known: number[] | null;
 }

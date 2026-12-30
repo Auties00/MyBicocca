@@ -1,18 +1,28 @@
 <script lang="ts">
-	import type { CompassAllergen, CompassMenuDish } from '@mybicocca/data-api/compass';
+	import type { CompassAllergen } from '@mybicocca/data-api/compass';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
-	import { dishAllergenMatches, localizeAllergenLabel } from '../model.ts';
+	import {
+		dishAllergenMatches,
+		dishAllergens,
+		localizeAllergenLabel,
+		type DetailState,
+		type DishAllergens
+	} from '../model.ts';
 
 	interface Props {
-		dish: Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'>;
+		/** By its entry in the menu and its own details (dishDetails.svelte.ts). */
+		dish: DishAllergens;
 		/** The person's own allergens: all the dish holds are named, contained and in traces. */
 		allergenIds: readonly number[];
+		/** Where the details are asked for: while they are missing, that is said too. */
+		details?: DetailState;
 	}
 
-	let { dish, allergenIds }: Props = $props();
+	let { dish, allergenIds, details }: Props = $props();
 
 	const matches = $derived(dishAllergenMatches(dish, allergenIds));
+	const { allergensMissing } = $derived(dishAllergens(dish));
 	const names = (items: readonly CompassAllergen[]) =>
 		items.map((item) => localizeAllergenLabel(item, getLocale())).join(', ');
 </script>
@@ -27,8 +37,20 @@
 		>{m.mensa_allergen_traces({ list: names(matches.traces) })}</small
 	>
 {/if}
+{#if allergenIds.length && details === 'loading'}
+	<small class="details">{m.mensa_allergens_checking()}</small>
+{:else if allergenIds.length && allergensMissing}
+	<small class="details">{m.mensa_allergens_missing()}</small>
+{:else if allergenIds.length && details === 'failed'}
+	<small class="details">{m.mensa_allergens_menu_only()}</small>
+{/if}
 
 <style>
+	.details {
+		display: block;
+		color: var(--text-muted);
+		font: var(--type-meta);
+	}
 	.warning-badge {
 		display: block;
 		inline-size: fit-content;
