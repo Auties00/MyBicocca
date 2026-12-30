@@ -1536,9 +1536,10 @@ class QuizOutageTest {
             during(moodle) { vm ->
                 wait(moodle, 85)
                 vm.type("changed")
-                if (isSlow) moodle.takesMs = 2_000 else moodle.losesNext = "summary"
+                if (isSlow) moodle.takesMs = 3_000 else moodle.losesNext = "summary"
                 vm.onSaveDraft()
-                wait(moodle, 6)
+                // Three seconds for the look and as many for the save to arrive; the look's answer takes six.
+                wait(moodle, 7)
                 assertThat(moodle.answers).containsEntry(1, "changed")
                 assertThat(moodle.state).isEqualTo(AttemptState.InProgress)
             }
