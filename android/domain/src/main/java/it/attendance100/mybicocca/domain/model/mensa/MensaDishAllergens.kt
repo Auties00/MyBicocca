@@ -81,3 +81,12 @@ fun MensaDish.allergens(details: MensaDishDetailState? = null): MensaDishAllerge
         declaresNone = !named && details is MensaDishDetailState.Loaded && gap == null,
     )
 }
+
+/**
+ * This dish as part of an order already placed, where the canteen may not send its lists. Once the
+ * dish's own [details] are there they tell, so a list the order lacks no longer counts as missing;
+ * otherwise the page would say so for good.
+ */
+fun MensaDish.placed(details: MensaDishDetailState?): MensaDish =
+    if (details !is MensaDishDetailState.Loaded) this
+    else copy(majorAllergens = majorAllergens.orEmpty(), traceAllergens = traceAllergens.orEmpty())

@@ -344,17 +344,35 @@ class MensaDishPagesTest {
         text(R.string.mensa_allergens_all_hidden).assertIsDisplayed()
     }
 
-    @Test
-    fun `an order already placed`() {
+    private fun openPlaced(dish: MensaDish) {
         val placed = MensaReservation(
             id = 5, code = "A1", date = today, rawDate = "", createdAt = null, deliveryAddress = null, menuName = "Menù Bicocca",
             mealTypeName = "Pranzo", canteenName = null, shiftName = null, confirmed = true, deletable = true, active = true,
-            provided = false, statusDescription = "Confermato", statusColorHex = null, dishes = listOf(lasagne),
+            provided = false, statusDescription = "Confermato", statusColorHex = null, dishes = listOf(dish),
             barcodeValue = "P-5", cfpFinalValue = null, cfpUnit = null,
         )
         reservations = listOf(placed)
         open { openReservations() }
         go { openReservationDetail(placed) }
+    }
+
+    @Test
+    fun `a placed order without lists says nothing once the details are read and name none of the student's`() {
+        openPlaced(plain.copy(majorAllergens = null, traceAllergens = null))
+        compose.onNodeWithText("• Lasagne alle verdure", useUnmergedTree = true).assertExists()
+        assertThat(count(R.string.mensa_allergens_missing)).isEqualTo(0)
+    }
+
+    @Test
+    fun `a placed order without lists says that they are missing when the details can't be read`() {
+        details = { throw IOException() }
+        openPlaced(plain.copy(majorAllergens = null, traceAllergens = null))
+        assertThat(count(R.string.mensa_allergens_missing)).isEqualTo(1)
+    }
+
+    @Test
+    fun `an order already placed`() {
+        openPlaced(lasagne)
         // Not performScrollTo: it waits for the scroll to move, which the held clock never lets it do.
         compose.onAllNodes(hasScrollAction() and hasAnyDescendant(hasText("P-5")), useUnmergedTree = true).onLast()
             .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 2_000f) }

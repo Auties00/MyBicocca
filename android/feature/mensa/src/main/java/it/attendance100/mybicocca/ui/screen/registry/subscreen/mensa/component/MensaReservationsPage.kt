@@ -93,6 +93,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.placed
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -544,7 +545,8 @@ internal fun MensaReservationDetailPage(
                                     text = "• ${dish.name.toDishDisplayName()}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
-                                MensaAllergenWarnings(dish.allergenMatches(allergenPreferences, dishDetails[dish.id]))
+                                val details = dishDetails[dish.id]
+                                MensaAllergenWarnings(dish.placed(details).allergenMatches(allergenPreferences, details))
                             }
                         }
                     }

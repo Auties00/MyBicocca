@@ -119,6 +119,20 @@ class MensaDishAllergensTest {
     }
 
     @Test
+    fun `an order that came without lists goes by the dish's details once they are read`() {
+        fun gap(details: MensaDishDetailState?) = dish(contains = null, traces = null).placed(details).allergens(details).gap
+
+        assertThat(gap(null)).isEqualTo(MISSING)
+        assertThat(gap(MensaDishDetailState.Failed(detail()))).isEqualTo(MISSING)
+        assertThat(gap(loaded())).isNull()
+        assertThat(gap(loaded(traces = null))).isEqualTo(MISSING)
+
+        val named = loaded(listOf(eggs))
+        assertThat(dish(contains = null, traces = listOf(milk)).placed(named).allergens(named).contains).containsExactly(eggs)
+        assertThat(dish(contains = null, traces = listOf(milk)).placed(named).allergens(named).traces).containsExactly(milk)
+    }
+
+    @Test
     fun `the filter hides by both sources, but never a dish that is open or in the order`() {
         val hide = MensaAllergenPreferences(allergenIds = setOf(1), hideMatchingDishes = true)
         val dishes = listOf(dish(listOf(gluten), id = 1), dish(id = 2), dish(contains = null, id = 3), dish(traces = listOf(gluten), id = 4), dish(id = 5))
