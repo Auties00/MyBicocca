@@ -26,7 +26,8 @@
 		{
 			title: m.library_title(),
 			body: m.onboarding_affluences_body(),
-			connected: flow.affluencesStatus === 'connected',
+			// Linked before, on this device: said on a page opened at this step too.
+			connected: flow.affluencesStatus === 'connected' || flow.hasExistingAffluencesLink(),
 			account: flow.affluencesAccount,
 			icon: IconBookOpen,
 			open: () => flow.openAffluencesModal()
