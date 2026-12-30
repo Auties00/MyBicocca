@@ -306,7 +306,8 @@ class MensaViewModel @Inject constructor(
 
     /**
      * An order went out, but whether the canteen took it is unknown, also from the list of orders.
-     * True until the student has acknowledged it, also when the app was closed meanwhile.
+     * True until the student has acknowledged it, also when the app was closed meanwhile; until then
+     * nothing else is ordered.
      */
     val unclearOrder: StateFlow<Boolean> = _unclearOrder.asStateFlow()
 
@@ -1182,7 +1183,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun submitTakeawayOrder() {
-        if (_submittingOrder.value) return
+        if (_submittingOrder.value || _unclearOrder.value) return
         val service = currentTakeawayService() ?: return
         val date = _selectedDate.value ?: return
         val mealTypeId = _selectedMealTypeId.value ?: return
@@ -1218,8 +1219,9 @@ class MensaViewModel @Inject constructor(
                     _events.send(MensaEvent.OrderSubmitted(code, reservationId))
                 },
                 onFailure = {
+                    // Told through [unclearOrder], and before the order page can be used again.
+                    if (it is MensaOrderUnclearException) _unclearOrder.value = repository.observeUnclearOrder().first()
                     _submittingOrder.value = false
-                    // An unclear one is told through [unclearOrder].
                     if (it !is MensaOrderUnclearException) _events.send(MensaEvent.OrderFailed(it))
                 },
             )

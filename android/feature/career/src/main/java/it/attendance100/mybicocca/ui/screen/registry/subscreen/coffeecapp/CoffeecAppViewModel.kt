@@ -53,6 +53,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
@@ -258,16 +259,32 @@ data class CoffeecAppUiState(
     /** The newest one the account shown doesn't know about yet. */
     val untold: CoffeecAppUnclear? get() = unclear.lastOrNull { it.uid == session?.uid }
 
-    val message: CoffeecAppHomeMessage?
-        get() = homeMessage ?: when (untold?.kind) {
-            CoffeecAppUnclear.Kind.TopUp -> CoffeecAppHomeMessage.TopUpUnclear
-            CoffeecAppUnclear.Kind.MachinePayment -> CoffeecAppHomeMessage.PaymentUnclear
-            null -> null
+    /** Until the student has seen that one [kind] may have gone through, no other one goes out. */
+    fun isUntold(kind: CoffeecAppUnclear.Kind): Boolean = unclear.any { it.uid == session?.uid && it.kind == kind }
+
+    /** What may have gone through goes before every other message. */
+    val message: CoffeecAppHomeMessage? get() = untold?.message ?: homeMessage
+
+    /** The machine's page: an unclear payment covers a finished scan and its errors until it is seen. */
+    val dispenserShown: CoffeecAppDispenserState
+        get() = if (
+            isUntold(CoffeecAppUnclear.Kind.MachinePayment) &&
+            (dispenser == CoffeecAppDispenserState.Idle || dispenser is CoffeecAppDispenserState.Error)
+        ) {
+            CoffeecAppDispenserState.Error(CoffeecAppDispenserError.PaymentUnclear)
+        } else {
+            dispenser
         }
 
     val lowBalance: Boolean
         get() = session?.wallet?.isBelowDispenserMinimum == true
 }
+
+internal val CoffeecAppUnclear.message: CoffeecAppHomeMessage
+    get() = when (kind) {
+        CoffeecAppUnclear.Kind.TopUp -> CoffeecAppHomeMessage.TopUpUnclear
+        CoffeecAppUnclear.Kind.MachinePayment -> CoffeecAppHomeMessage.PaymentUnclear
+    }
 
 @HiltViewModel
 class CoffeecAppViewModel @Inject constructor(
@@ -1117,7 +1134,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun rechargeWithCard(card: CoffeecAppCard, amountMilliEuros: Long) {
-        if (_state.value.paymentBusy) return
+        if (_state.value.paymentBusy || _state.value.isUntold(CoffeecAppUnclear.Kind.TopUp)) return
         viewModelScope.launch {
             _state.update { it.copy(paymentBusy = true, paymentError = null) }
             try {
@@ -1148,7 +1165,8 @@ class CoffeecAppViewModel @Inject constructor(
                 }
             } catch (_: CoffeecAppPaymentUnclearException) {
                 // Told as [CoffeecAppUiState.unclear], for as long as it takes.
-                _state.update { it.copy(paymentBusy = false) }
+                val unclear = repository.observeUnclear().first()
+                _state.update { it.copy(paymentBusy = false, unclear = unclear) }
             } catch (_: Throwable) {
                 _state.update {
                     it.copy(
@@ -1161,6 +1179,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun openPaymentSystem(system: CoffeecAppPaymentSystem) {
+        if (_state.value.isUntold(CoffeecAppUnclear.Kind.TopUp)) return
         _state.update { it.copy(paymentError = null) }
         pendingBrowserFlow = PendingBrowserFlow.ExternalPaymentSystem
         eventChannel.trySend(CoffeecAppEvent.OpenCustomTab(system.uri))
@@ -1200,7 +1219,8 @@ class CoffeecAppViewModel @Inject constructor(
                             )
                         }
                     } catch (_: CoffeecAppPaymentUnclearException) {
-                        _state.update { it.copy(paymentBusy = false) }
+                        val unclear = repository.observeUnclear().first()
+                        _state.update { it.copy(paymentBusy = false, unclear = unclear) }
                     } catch (_: Throwable) {
                         _state.update {
                             it.copy(
@@ -1362,22 +1382,24 @@ class CoffeecAppViewModel @Inject constructor(
         }
     }
 
-    fun dismissHomeMessage() {
-        val told = _state.value.takeIf { it.homeMessage == null }?.untold
-        _state.update {
-            if (it.homeMessage == null) it.copy(unclear = it.unclear - listOfNotNull(told).toSet()) else it.copy(homeMessage = null)
+    /** @param shown The message that was closed: another one can have taken its place since. */
+    fun dismissHomeMessage(shown: CoffeecAppHomeMessage) {
+        _state.update { if (it.homeMessage == shown) it.copy(homeMessage = null) else it }
+        CoffeecAppUnclear.Kind.entries.forEach { kind ->
+            _state.value.session?.uid?.let { CoffeecAppUnclear(it, kind) }?.takeIf { it.message == shown }?.let(::told)
         }
-        if (told != null) viewModelScope.launch { repository.unclearTold(told) }
     }
 
     /** From the note about an unclear payment on the machine's page to the balance. */
     fun checkBalance() {
-        val told = _state.value.untold?.takeIf { it.kind == CoffeecAppUnclear.Kind.MachinePayment }
-        if (told != null) {
-            _state.update { it.copy(unclear = it.unclear - told) }
-            viewModelScope.launch { repository.unclearTold(told) }
-        }
+        _state.value.session?.uid?.let { told(CoffeecAppUnclear(it, CoffeecAppUnclear.Kind.MachinePayment)) }
         back()
+    }
+
+    private fun told(unclear: CoffeecAppUnclear) {
+        if (unclear !in _state.value.unclear) return
+        _state.update { it.copy(unclear = it.unclear.filterNot { one -> one == unclear }) }
+        viewModelScope.launch { repository.unclearTold(unclear) }
     }
 
     // Fallbacks for a tag linked by typing its UID, or before ATQA/SAK were captured: a 7- or
@@ -1461,7 +1483,7 @@ class CoffeecAppViewModel @Inject constructor(
     }
 
     fun openDispenserCode(raw: String) {
-        if (paying) return
+        if (paying || _state.value.isUntold(CoffeecAppUnclear.Kind.MachinePayment)) return
         val trimmed = raw.trim()
         if (trimmed.startsWith("PAGOPA|", ignoreCase = true)) {
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.BillQr)) }
@@ -1577,7 +1599,6 @@ class CoffeecAppViewModel @Inject constructor(
             _state.update { it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.LowBalance)) }
             return
         }
-        val payer = _state.value.session?.uid
         // Not the view model's scope: a payment on its way outlives the app's window as well.
         dispatchJob = appScope.launch {
             val scan = coroutineContext.job
@@ -1618,18 +1639,9 @@ class CoffeecAppViewModel @Inject constructor(
                     it.copy(dispenser = CoffeecAppDispenserState.Error(kind, error.message))
                 }
             } catch (_: CoffeecAppPaymentUnclearException) {
-                _state.update {
-                    if (it.page == CoffeecAppPage.Dispenser && it.session?.uid == payer) {
-                        it.copy(
-                            dispenser = CoffeecAppDispenserState.Error(
-                                CoffeecAppDispenserError.PaymentUnclear,
-                                context.getString(R.string.coffeecapp_dispenser_payment_unclear_body),
-                            ),
-                        )
-                    } else {
-                        it.copy(dispenser = CoffeecAppDispenserState.Idle)
-                    }
-                }
+                // Told to the account that paid, on this page or the home.
+                val unclear = repository.observeUnclear().first()
+                _state.update { it.copy(dispenser = CoffeecAppDispenserState.Idle, unclear = unclear) }
             } catch (error: CoffeecAppDispenserException) {
                 show {
                     it.copy(dispenser = CoffeecAppDispenserState.Error(CoffeecAppDispenserError.OfflineFailed, error.message))
