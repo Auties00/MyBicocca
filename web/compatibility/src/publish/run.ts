@@ -30,12 +30,12 @@ import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
 import { jobsByTarget } from '../config/groups.ts';
 import { Durations, type Target } from '../config/schema.ts';
-import { dayOf, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
 import { firstLine, messageOf } from '../errors.ts';
 
 import { posix } from '../report/names.ts';
-import { downloadReports } from './artifacts.ts';
+import { downloadReports, startOf } from './artifacts.ts';
 import { summaryText } from './comment.ts';
+import { type Earlier, earlierOf, markReused, withEarlier } from './earlier.ts';
 import { day } from './gate.ts';
 import { type GitHub, type Job, cancelled, forPullRequest, gitHub, headOf, keepComment, prNumber, readEvent, resolvePullRequest, runJobs } from './github.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
@@ -161,23 +161,17 @@ export async function publish(options: PublishOptions) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
 	// On main (`reference`) the run is main's, whatever pull request its commit heads.
-	// Nor is a run of the full set, started by hand: the comment and the page are the small set's.
-	const run =
-		!pullRequestsOwn(env)
-			? { ...runContext(env), pr: undefined, pullRequest: false }
-			: options.reference
-				? runContext(env)
-				: await withPullRequest(runContext(env), gh);
+	const run = options.reference ? runContext(env) : await withPullRequest(runContext(env), gh);
 	const today = options.today ?? day(new Date());
 	const notes: string[] = [];
 	/** What must fail the step once everything else is written. */
 	const errors: string[] = [];
 	const jobList = await readJobs(options.jobs, root, run, gh, notes);
 	const matrix = await import('../config/matrix.ts');
-	const all = options.targets ?? matrix.targets;
-	const { targets, left } = select(all, selectionOf(env), dayOf(env));
-	// What the small set left out, and what is checked by hand, are rows of the page's table (unchosen,
-	// byHand below), not notes: the notes are one line each, of what went wrong in publishing.
+	const targets = options.targets ?? matrix.targets;
+	// What an earlier run passed with the same files did not run again: its results are read from there.
+	const earlier = earlierOf(env);
+	const everyJob = jobList && withEarlier(jobList, earlier, targets, env.GITHUB_SERVER_URL, run.repository);
 
 	let store = options.store;
 	if (!store && !run.fork) {
@@ -187,8 +181,8 @@ export async function publish(options: PublishOptions) {
 	}
 
 	const prefix = keys.run(run.runId, run.attempt);
-	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download, jobs: jobList }) : new Set<string>();
-	const jobs = collect(root, { jobs: jobList, matrix: [...targets] });
+	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download, jobs: jobList, earlier }) : new Set<string>();
+	const jobs = collect(root, { jobs: everyJob, matrix: [...targets] });
 
 	let history: History | undefined;
 	if (store)
@@ -213,16 +207,14 @@ export async function publish(options: PublishOptions) {
 		...(run.pr !== undefined && !options.reference ? { pr: run.pr } : {}),
 		state: 'done',
 		started: firstStart(jobList),
-		selection: selectionOf(env),
 		...(history ? { history } : {}),
 		...(previous ? { previous } : {}),
 		has: available,
-		// The small set's left-out devices, named, for the page's folded row (no wall of ids in the notes).
 		notes,
-		unchosen: left,
 		byHand: [...matrix.BY_HAND],
 		today
 	});
+	markReused(report, earlier, jobList);
 	writePage(root, report, details);
 	let page: string | undefined;
 	if (store)
@@ -257,9 +249,7 @@ export async function publish(options: PublishOptions) {
 		errors.push(...recorded.errors);
 	}
 
-	// Of every target of the matrix, so that the minutes of those a small set leaves out are not forgotten; its own
-	// targets (a width sweep in one job) are not the matrix's, and its chosen scenarios are not a target's time.
-	writeDurations(root, jobs, { history, targets: all, run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
+	writeDurations(root, jobs, { history, targets, run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
 
 	if (run.summary) await core.summary.addRaw(summary, true).write();
 	return { jobs, report, summary, page, uploaded, notes, errors, history, posted: posting === true };
@@ -289,28 +279,26 @@ async function readJobs(file: string | undefined, root: string, run: RunContext,
  * Reads the run's artifacts and uploads what each one's reports refer to at once: only the reports and
  * the pictures stay on disk. Returns the paths uploaded.
  */
-async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4]; jobs: Job[] | undefined }) {
-	const { root, store, prefix, run, gh, notes, how, jobs } = input;
+async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4]; jobs: Job[] | undefined; earlier: readonly Earlier[] }) {
+	const { root, store, prefix, run, gh, notes, how, jobs, earlier } = input;
 	const uploaded = new Set<string>();
 	if (!gh || run.local) throw Error('Only a workflow run with a token can read its artifacts');
-	// When each target's job of this attempt started: an artifact older than that is an earlier
-	// attempt's. A job that never got a machine made none this time (null): GitHub lists it with an
-	// empty runner_name (or null) and its creation as its start (run 52553481303), or a start of null.
-	// A field left out, as in a list written by hand, says nothing.
-	const machineless = (job: Job) => job.runner_name === '' || job.runner_name === null || job.started_at === null;
-	const started = new Map([...jobsByTarget(jobs ?? [])].map(([id, job]) => [`report-${id}`, machineless(job) ? null : job.started_at]));
-	const { total, failed, older } = await downloadReports(
-		gh,
-		run.runId,
-		root,
-		async (name) => {
-			if (!store) return;
-			const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
-			for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
-		},
-		{ ...how, startedAt: (name) => started.get(name) }
-	);
-	core.info(`Read the results of ${total - failed.length} of ${total} targets`);
+	const began = Date.now();
+	const ran = jobsByTarget(jobs ?? []);
+	const started = new Map([...ran].map(([id, job]) => [`report-${id}`, startOf(job)]));
+	const take = async (name: string) => {
+		if (!store) return;
+		const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
+		for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
+	};
+	const { total, failed, older } = await downloadReports(gh, run.runId, root, take, { ...how, startedAt: (name) => started.get(name) });
+	for (const e of earlier) {
+		const own = new Set(Object.keys(e.targets).filter((id) => !ran.has(id)).map((id) => `report-${id}`));
+		const before = await downloadReports(gh, e.run, root, take, { ...how, only: (name) => own.has(name) });
+		core.info(`Read the results of ${before.total - before.failed.length} of ${own.size} targets run ${e.run} passed with the same files`);
+		failed.push(...before.failed);
+	}
+	core.info(`Read the results of ${total - failed.length} of ${total} targets, ${uploaded.size} files kept, in ${Math.round((Date.now() - began) / 1000)} s`);
 	// One line each, no list of ids: the devices themselves show as not run in the table.
 	for (const f of failed) core.warning(`Not read: ${f}`);
 	for (const o of older) core.info(`Only an earlier attempt's results, left out: ${o}`);

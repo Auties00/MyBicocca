@@ -327,7 +327,7 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
 	const { by, notes } = await runCase('known');
 	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
-	assert.match(String(by('known fails')?.todo), /^Known red until 2027-01-12: a reason /);
+	assert.match(String(by('known fails')?.todo), /^Known red until 9999-12-31: a reason /);
 	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);
 	assert.deepEqual([by('in no entry')?.status, by('in no entry')?.todo], ['fail', undefined]);
 	assert.equal(by('known passes')?.status, 'pass');
@@ -335,4 +335,9 @@ test('a known red is marked so, and only its own failure: another one in its sce
 	assert.deepEqual([by('known, and the page threw')?.status, by('known, and the page threw')?.todo], ['fail', undefined]);
 	assert.match(by('known, and the page threw')!.error!, /^the marks are not drawn: 1 of 3 \| Exceptions: TypeError: the app threw meanwhile$/);
 	assert.equal(notes.filter((n) => /^Known red passed: .*remove the entry$/.test(n)).length, 1);
+});
+
+test('no red is known in a run that is not a pull request’s: main tests for a release', async () => {
+	const { by } = await runCase('known', { MYBICOCCA_KNOWN: '0' });
+	assert.deepEqual([by('known fails')?.status, by('known fails')?.todo], ['fail', undefined]);
 });

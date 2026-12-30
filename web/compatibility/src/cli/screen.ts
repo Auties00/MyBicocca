@@ -18,7 +18,7 @@
 // imported, and nothing could close the device after the reporter's last write.
 //
 // The exit code is 1 when the configuration's report counts a failure (or none was written), else 0.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { run } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -28,6 +28,7 @@ import type { Screen, Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
 import { install, finish } from '../report/evidence.ts';
 import { REPORT_FILE } from '../report/names.ts';
+import { passed } from '../report/passed.ts';
 import { reporter } from '../report/reporter.ts';
 import type { Site, SiteOptions } from '../site/contract.ts';
 import { serve } from '../site/server.ts';
@@ -102,18 +103,6 @@ function bounded(work: Promise<unknown>, ms: number, what: string) {
 	]).finally(() => clearTimeout(timer));
 }
 
-/** Whether the configuration's report counts a failure; a missing or unreadable report counts as one. */
-function failed(results: string): boolean {
-	const file = resolve(results, REPORT_FILE);
-	if (!existsSync(file)) return true;
-	try {
-		const report = JSON.parse(readFileSync(file, 'utf8')) as { results?: { summary?: { failed?: number } } };
-		return (report.results?.summary?.failed ?? 1) > 0;
-	} catch {
-		return true;
-	}
-}
-
 async function main() {
 	const { positionals, values } = parseArgs({
 		allowPositionals: true,
@@ -152,7 +141,7 @@ async function main() {
 	// The browser is closed only once a restart still running is over, and never waited for forever.
 	if (context.restarting) await bounded(context.restarting, 20 * 60_000, 'The last restart');
 	await close(context);
-	return failed(results) ? 1 : 0;
+	return passed(resolve(results, REPORT_FILE)) ? 0 : 1;
 }
 
 /** The film finished, the browser and the site closed, the restarts left written: each bounded. */

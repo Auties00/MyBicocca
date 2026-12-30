@@ -10,7 +10,7 @@ import { gitHub } from './github.ts';
 const fixtures = fileURLToPath(new URL('./fixtures/run', import.meta.url));
 
 /** GitHub with these artifacts, whose "archive" is their name; `broken` ones answer 500. */
-const github = (artifacts: { id: number; name: string; created_at?: string; expired?: boolean }[], broken: number[] = []) => {
+const github = (artifacts: { id: number; name: string; created_at?: string; expired?: boolean; size_in_bytes?: number }[], broken: number[] = []) => {
 	const fetcher = (async (input: string | URL | Request) => {
 		const url = new URL(String(input));
 		const id = /artifacts\/(\d+)\/zip$/.exec(url.pathname)?.[1];
@@ -99,5 +99,20 @@ describe('the run’s results, read target by target', () => {
 		);
 		assert.deepEqual(older, ['report-macos-15-safari']);
 		assert.deepEqual(taken, ['report-ubuntu-24.04-chrome']);
+	});
+
+	test('reads the largest first, and only those asked for', async () => {
+		const order: string[] = [];
+		const all = [
+			{ id: 1, name: 'report-ubuntu-24.04-chrome', size_in_bytes: 5 },
+			{ id: 2, name: 'report-android-35-chrome-phone', size_in_bytes: 900 },
+			{ id: 3, name: 'report-macos-26-safari', size_in_bytes: 70 }
+		];
+		const read = (only?: (name: string) => boolean) =>
+			downloadReports(github(all), '9', root, async (name) => void order.push(name), { unpack: async () => {}, pauses: [], concurrency: 1, ...(only ? { only } : {}) });
+		await read();
+		assert.deepEqual(order.splice(0), ['report-android-35-chrome-phone', 'report-macos-26-safari', 'report-ubuntu-24.04-chrome']);
+		assert.equal((await read((name) => name.includes('safari'))).total, 1);
+		assert.deepEqual(order, ['report-macos-26-safari']);
 	});
 });

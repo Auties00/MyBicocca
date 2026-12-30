@@ -1,5 +1,5 @@
 // The workflows' side of the checks page: the bot's one comment, the page from a run's start, and
-// no workflow left that compares pictures. Read as text, as src/config/selection.test.ts reads them.
+// no workflow left that compares pictures. Read as text, as webApp.test.ts reads them.
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -25,7 +25,7 @@ test('a run’s start shows it on the report page; no workflow approves pictures
 		/^    if: (.*)$/m.exec(start)?.[1],
 		"${{ ((github.event_name == 'pull_request' && github.event.action != 'closed') || inputs.pr) && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}"
 	);
-	assert.ok(start.includes('\n    needs: [changes, check]\n') && start.includes('\n      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}\n'));
+	assert.ok(start.includes('\n    needs: [changes, check]\n') && start.includes('\n      MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}\n'));
 	assert.ok(start.includes('\n      pull-requests: write\n') && start.includes('\n        run: node src/cli/report-start.ts\n'));
 });
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { KNOWN, type Known, covers, knownFor, knownLine } from './known.ts';
+import { KNOWN, type Known, countsKnown, covers, hasKnown, knownFor, knownHolds, knownLine } from './known.ts';
 import { targets } from './matrix.ts';
-import { JOINED, SMALL, select } from './selection.ts';
+import { wholes } from './parts.ts';
 
 const entry = (more: Partial<Known> = {}): Known => ({
 	target: 'ios-27.2-phone-2',
@@ -16,10 +16,10 @@ const entry = (more: Partial<Known> = {}): Known => ({
 	...more
 });
 
-test('each known red names a target of the small set and one scenario, why, and holds two weeks at most', () => {
-	const small = new Set([...Object.keys(SMALL), ...JOINED.map((j) => j.id)]);
+test('each known red names a target of the matrix and one scenario, why, and holds two weeks at most', () => {
+	const known = new Set(wholes(targets));
 	for (const k of KNOWN) {
-		assert.ok(small.has(k.target), `${k.target}: no target of the small set`);
+		assert.ok(known.has(k.target), `${k.target}: no target of the matrix`);
 		assert.ok(k.scenario.trim() && !/[*^$]/.test(k.scenario), `${k.target}: one scenario by its name`);
 		assert.doesNotThrow(() => new RegExp(k.says), k.target);
 		assert.ok(k.says.length >= 10, `${k.target} ${k.scenario}: says too little to tell its failure from another`);
@@ -75,16 +75,17 @@ test("the sign-in's click on the Password row is known only with Firefox's bar o
 
 test('an entry is for its target in any of its parts, through its last day', () => {
 	const list = [entry()];
-	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2-part1', small: '2027-01-12' }, 'reduced motion: flows 1 of 2', list), list);
-	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2', small: '2027-01-13' }, 'reduced motion: flows 1 of 2', list), []);
-	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2', small: '2027-01-01' }, 'flow sign-in', list), []);
-	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-3', small: '2027-01-01' }, 'reduced motion: flows 1 of 2', list), []);
+	const flows = 'reduced motion: flows 1 of 2';
+	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2-part1' }, flows, list, '2027-01-12'), list);
+	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2' }, flows, list, '2027-01-13'), []);
+	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2' }, 'flow sign-in', list, '2027-01-01'), []);
+	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-3' }, flows, list, '2027-01-01'), []);
+	assert.ok(hasKnown({ id: 'ios-27.2-phone-2-part3' }, list) && !hasKnown({ id: 'ios-27.2-phone-3' }, list), 'past its date too: main tests the target itself');
+	assert.deepEqual(['2027-01-12', '2027-01-13'].map((day) => knownHolds({ id: 'ios-27.2-phone-2-part3' }, day, list)), [true, false], 'a pass in spite of it stands until its end date');
 	assert.match(knownLine(entry()), /^Known red until 2027-01-12: the keyboard never comes in the simulator \(run 52456123524; config\/known\.ts\)$/);
 });
 
-test('a full set knows no red: its failures count, and are the owner’s to accept', () => {
-	const holding = (selection: 'small' | 'all') =>
-		select([...targets], selection, '2026-12-30').targets.flatMap((t) => KNOWN.flatMap((k) => knownFor(t, k.scenario)));
-	assert.deepEqual(holding('all'), []);
-	assert.ok(KNOWN.every((k) => holding('small').includes(k)), 'each holds in the small set');
+test('known reds count only where the run says so: a pull request’s', () => {
+	assert.equal(countsKnown({ MYBICOCCA_KNOWN: '1' }), true);
+	for (const env of [{}, { MYBICOCCA_KNOWN: '0' }, { MYBICOCCA_KNOWN: '' }, { MYBICOCCA_KNOWN: 'true' }]) assert.equal(countsKnown(env), false, JSON.stringify(env));
 });

@@ -63,6 +63,13 @@ export function r2Env(env: NodeJS.ProcessEnv): { ok: true; env: R2Env } | { ok: 
 	return { ok: false, missing: [...new Set(parsed.error.issues.map((i) => String(i.path[0])))] };
 }
 
+/**
+ * How many files of one target's results go to R2 at once, 8 targets' together (artifacts.ts). Of the 457 s that 171
+ * targets took with 3 times 6 (run 52150353281) reading them from GitHub was 42 (measured alone); the rest was this.
+ * The AWS client opens at most 50 connections unless told.
+ */
+const UPLOADS = 16;
+
 export function client(env: R2Env) {
 	return new S3Client({
 		region: 'auto',
@@ -71,7 +78,8 @@ export function client(env: R2Env) {
 		// R2 takes checksums only where S3 requires them.
 		requestChecksumCalculation: 'WHEN_REQUIRED',
 		responseChecksumValidation: 'WHEN_REQUIRED',
-		maxAttempts: 5
+		maxAttempts: 5,
+		requestHandler: { httpsAgent: { maxSockets: UPLOADS * 8 } }
 	});
 }
 
@@ -227,7 +235,7 @@ export interface Transfer {
 }
 
 /** Uploads files a few at a time; one that fails is reported, and the rest go on. */
-export async function uploadAll(store: Pick<R2Store, 'upload'>, files: Transfer[], concurrency = 6) {
+export async function uploadAll(store: Pick<R2Store, 'upload'>, files: Transfer[], concurrency = UPLOADS) {
 	const todo = [...files];
 	const done = new Set<string>();
 	const failed: { key: string; error: string }[] = [];

@@ -32,8 +32,8 @@ export interface Provider {
 	system(label: string): System;
 	systemName(label: string): string;
 	readonly labels: readonly string[];
-	/** Jobs at once: in all, on Macs, and how many of all are left free. */
-	readonly slots: { readonly total: number; readonly macos: number; readonly reserved: number };
+	/** Jobs at once: in all, and on Macs. */
+	readonly slots: { readonly total: number; readonly macos: number };
 	/** A matrix must have fewer jobs. */
 	readonly maxJobs: number;
 	/** Whether a job ended before any machine took it. */
