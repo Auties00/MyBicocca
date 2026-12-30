@@ -207,6 +207,7 @@
 	<BookingPane
 		open={pane.open}
 		title={title || m.exams_booking_label()}
+		titleLang={title ? 'it' : undefined}
 		{subtitle}
 		current={bookingHref(slug)}
 		items={pane.items}
@@ -218,6 +219,7 @@
 	<Page width="dashboard">
 		<PageHeader
 			{title}
+			titleLang={title ? 'it' : undefined}
 			{subtitle}
 			back={{ href: shellHref('services/exams'), label: m.exams_title() }}
 			loading={pending && { eyebrow: false }}

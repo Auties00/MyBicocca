@@ -169,6 +169,7 @@
 	<BookingPane
 		open={pane.open}
 		{title}
+		titleLang={shown ? 'it' : undefined}
 		subtitle={section ? sectionLabels[section]() : undefined}
 		current={reservationHref(code)}
 		items={pane.items}

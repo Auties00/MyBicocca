@@ -14,6 +14,7 @@
 	interface Props {
 		open: boolean;
 		title: string;
+		titleLang?: string;
 		subtitle?: string;
 		/** The open booking's link, as the list's cards link it. */
 		current: ResolvedPathname;
@@ -24,7 +25,7 @@
 		children: Snippet;
 	}
 
-	let { open, title, subtitle, current, items, closeHref, children }: Props = $props();
+	let { open, title, titleLang, subtitle, current, items, closeHref, children }: Props = $props();
 
 	const index = $derived(items.indexOf(current));
 	const previous = $derived(index > 0 ? items[index - 1] : undefined);
@@ -77,7 +78,16 @@
 
 <svelte:window onkeydown={keydown} />
 
-<Overlay {open} {title} {subtitle} wide="side" onlyWhileShown ownEntry onclose={list.close}>
+<Overlay
+	{open}
+	{title}
+	{titleLang}
+	{subtitle}
+	wide="side"
+	onlyWhileShown
+	ownEntry
+	onclose={list.close}
+>
 	{#snippet actions()}
 		{#if items.length > 1 && index >= 0}
 			<IconButton
