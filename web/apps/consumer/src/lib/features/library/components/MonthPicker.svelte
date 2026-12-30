@@ -159,6 +159,8 @@
 	.title {
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
+		-webkit-hyphens: manual;
+		hyphens: manual;
 	}
 
 	.grid {
@@ -236,6 +238,17 @@
 		.day {
 			transition: none;
 		}
+	}
+
+	/* The month's name goes over its two arrows before it breaks. */
+	:global(html[data-large-text]) .switcher {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .title {
+		flex: 1 1 auto;
+		min-inline-size: 0;
 	}
 
 	/* On a zoomed page the month has a line of its own over its two arrows. */

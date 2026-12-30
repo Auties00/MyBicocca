@@ -21,6 +21,7 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
+	import { textScale } from '#lib/ui/textScale.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Prose from '#lib/ui/Prose.svelte';
 	import Select from '#lib/ui/Select.svelte';
@@ -60,7 +61,8 @@
 	/*
 	 * Widths of the page's pane. Below the first, the day and the form are two steps; from it, the
 	 * day and time sit beside the form (a 1280 px laptop beside the Services list has about 640);
-	 * from the second, the calendar, the times and the form are three columns.
+	 * from the second, the calendar, the times and the form are three columns. Larger text needs a
+	 * wider pane for the same: seven days broke their names in a column of 280 px.
 	 */
 	const TWO_COLUMNS = 600;
 	const THREE_COLUMNS = 1100;
@@ -80,7 +82,8 @@
 	let unclear = $state(false);
 	let unclearNotice = $state<HTMLElement>();
 
-	const columns = $derived(width >= THREE_COLUMNS ? 3 : width >= TWO_COLUMNS ? 2 : 1);
+	const room = $derived(width / Math.max(1, textScale()));
+	const columns = $derived(room >= THREE_COLUMNS ? 3 : room >= TWO_COLUMNS ? 2 : 1);
 	const offering = $derived(flow.offering);
 	/* The directory, usually cached by the page that led here, names the desk while it loads. */
 	const services = useServices();

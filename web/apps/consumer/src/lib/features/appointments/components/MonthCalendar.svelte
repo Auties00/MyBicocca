@@ -203,6 +203,8 @@
 	.title {
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
+		-webkit-hyphens: manual;
+		hyphens: manual;
 	}
 
 	.title::first-letter {
