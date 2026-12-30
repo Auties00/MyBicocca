@@ -73,6 +73,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import javax.net.ssl.SSLHandshakeException
@@ -113,6 +114,9 @@ class LibraryRepositoryImpl @Inject constructor(
     private val linkedEmail = MutableStateFlow<String?>(null)
     private val checkInMutex = Mutex()
     private val sentBookingLock = Mutex()
+
+    /** The booking each account asked for last since the app was started. */
+    private val latestBooking = ConcurrentHashMap<AccountId, LibrarySentBooking>()
     @Volatile
     private var activeAppVersion: String = defaultAppVersion
     @Volatile
@@ -226,9 +230,13 @@ class LibraryRepositoryImpl @Inject constructor(
             accountId = accountId,
             sentAt = Instant.now(AppClock.clock),
         )
+        accountId?.let { latestBooking[it] = booking }
         var sent = false
+        var rejected: AffluencesException? = null
         val result = try {
             withAppVersionRetry {
+                // The account has booked anew while the app version was renewed: this one isn't sent again.
+                rejected?.let { if (accountId != null && latestBooking[accountId] !== booking) throw it }
                 accountId?.let { runCatching { accountStore.setSentBooking(it, booking) } }
                 currentCoroutineContext().ensureActive()
                 sent = true
@@ -247,6 +255,7 @@ class LibraryRepositoryImpl @Inject constructor(
                         auth = auth,
                     )
                 } catch (cause: AffluencesException) {
+                    rejected = cause
                     // Nothing was booked, also if the app is closed before the version is renewed.
                     if (cause.isRefusal()) {
                         sent = false

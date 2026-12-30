@@ -58,6 +58,7 @@ import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -1236,6 +1237,34 @@ class LibraryRepositoryImplTest {
 
             assertThat(accountStore.sentBooking(account)).isEqualTo(later)
         }
+    }
+
+    @Test
+    fun `a booking refused for the app version is not sent again once the account has booked anew`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken() } returns null
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        val refusal = AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
+        val renewed = CompletableDeferred<AffluencesCheckin>()
+        coEvery { api.account.checkIn(any()) } coAnswers { renewed.await() }
+        coEvery { api.reservations.createReservation(10, any(), null) } throws refusal andThenThrows
+            SocketTimeoutException("timeout") andThen
+            AffluencesReservationResult(success = "reservation_confirm_request_send")
+
+        val first = async { runCatching { book() } }
+        testScheduler.advanceUntilIdle()
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:01:00Z"), ZoneOffset.UTC)
+        book()
+        renewed.complete(AffluencesCheckin(apiKey = "key", latestBuild = "20260601"))
+
+        assertThat(first.await().exceptionOrNull()).isSameInstanceAs(refusal)
+        // Taken aside: counting through api.reservations also counts every getter call.
+        val reservationsApi = api.reservations
+        coVerify(exactly = 2) { reservationsApi.createReservation(10, any(), null) }
+        assertThat(accountStore.sentBooking(account))
+            .isEqualTo(sentBooking(linked = false, account).copy(sentAt = Instant.parse("2026-06-15T10:01:00Z")))
     }
 
     @Test
