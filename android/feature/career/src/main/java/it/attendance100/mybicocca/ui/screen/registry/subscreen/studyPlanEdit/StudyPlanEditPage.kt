@@ -794,7 +794,7 @@ private fun CourseTile(
         label = "chipColor",
     )
     val chipContent by animateColorAsState(
-        targetValue = if (chipChecked) Color.White else scheme.onPrimaryContainer,
+        targetValue = if (chipChecked) scheme.onPrimary else scheme.onPrimaryContainer,
         animationSpec = motion.defaultEffectsSpec(),
         label = "chipContent",
     )

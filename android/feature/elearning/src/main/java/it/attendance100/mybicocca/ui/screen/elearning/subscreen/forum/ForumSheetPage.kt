@@ -46,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -565,7 +564,7 @@ private fun ThreadFooter(canReply: Boolean, onReply: () -> Unit, onSubscribe: ()
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     val isOnline = LocalIsOnline.current
     Row(
         modifier = Modifier
@@ -629,7 +628,7 @@ private fun NewDiscussionButton(onClick: () -> Unit, modifier: Modifier = Modifi
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
     Button(
         onClick = onClick,
         enabled = LocalIsOnline.current,

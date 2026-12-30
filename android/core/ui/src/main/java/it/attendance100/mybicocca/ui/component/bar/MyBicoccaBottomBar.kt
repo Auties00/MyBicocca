@@ -14,8 +14,7 @@ import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 
 /**
  * The app's main tab bar. In light theme the selection indicator is the brand primary with
- * onPrimary (white) iconography; in dark theme it switches to the primary-container role pair,
- * sidestepping the black-on-red pairing dark schemes give onPrimary.
+ * onPrimary (white) iconography; in dark theme it switches to the softer primary-container role pair.
  *
  * [hideProgress] (0 shown, 1 hidden) slides the bar down by its own measured height in the
  * graphics layer, so it clears the screen at any density without relayout of the content around it.

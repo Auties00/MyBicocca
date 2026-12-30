@@ -38,7 +38,7 @@ internal val InverseOnSurfaceLight = Color(0xFFFBEEEF)
 internal val InversePrimaryLight = Color(0xFFFFB2BE)
 
 internal val PrimaryDark = Color(0xFFD81648)
-internal val OnPrimaryDark = Color(0xff3d121a)
+internal val OnPrimaryDark = Color(0xFFFFFFFF)
 internal val PrimaryContainerDark = Color(0xFF7A1530)
 internal val OnPrimaryContainerDark = Color(0xFFFFD9DF)
 internal val SecondaryDark = Color(0xFFE5BCC2)

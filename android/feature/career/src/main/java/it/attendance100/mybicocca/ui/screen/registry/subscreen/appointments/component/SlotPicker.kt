@@ -310,7 +310,7 @@ private fun DayCell(
         label = "day_cell_color",
     )
     val content = when {
-        selected -> Color.White
+        selected -> scheme.onPrimary
         !available -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
         isToday -> scheme.primary
         else -> scheme.onSurface

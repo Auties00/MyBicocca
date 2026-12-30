@@ -202,19 +202,22 @@ private fun busyBackground(level: BusyLevel): Color {
     return when (level) {
         BusyLevel.NONE -> scheme.surfaceContainerLow
         BusyLevel.LIGHT -> lerp(scheme.surfaceContainerHighest, accent, 0.25f)
-        BusyLevel.MODERATE -> lerp(scheme.surfaceContainerHighest, accent, 0.5f)
-        BusyLevel.HEAVY -> lerp(scheme.surfaceContainerHighest, accent, 0.75f)
+        BusyLevel.MODERATE -> lerp(scheme.surfaceContainerHighest, accent, 0.45f)
+        BusyLevel.HEAVY -> lerp(scheme.surfaceContainerHighest, accent, 0.65f)
         BusyLevel.FULL -> accent
     }
 }
 
-/** Day-number color: flips to the on-accent color at the two strongest tints, where onSurface would lose contrast. */
+/**
+ * Day-number color: the on-accent color on the full accent, onSurface on the tints. Between 0.7 and
+ * 0.85 of the accent neither of them reaches a contrast of 4.5:1, so no tint lies there.
+ */
 @Composable
 private fun busyForeground(level: BusyLevel): Color {
     val scheme = MaterialTheme.colorScheme
     val onAccent = if (LocalDarkTheme.current) scheme.onPrimaryContainer else scheme.onPrimary
     return when (level) {
-        BusyLevel.HEAVY, BusyLevel.FULL -> onAccent
+        BusyLevel.FULL -> onAccent
         else -> scheme.onSurface
     }
 }

@@ -363,7 +363,7 @@ private fun AppelliButton(
             shape = RoundedCornerShape(100),
             colors = ButtonDefaults.buttonColors(
                 containerColor = scheme.primary,
-                contentColor = Color.White,
+                contentColor = scheme.onPrimary,
             ),
         ) {
             Icon(
