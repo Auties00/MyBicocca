@@ -66,7 +66,6 @@
 	"library_verify_email_body": "Verifica la tua email istituzionale per vedere e gestire le tue prenotazioni in biblioteca.",
 	"library_verify": "Verifica",
 	"library_session_expired": "Il collegamento con la biblioteca è scaduto: verifica di nuovo la tua email.",
-	"library_account_menu": "Altre azioni",
 	"library_linked_as": "Collegato come {email}",
 	"library_service_down": "Il servizio di prenotazione non risponde.",
 	"library_libraries_loading_failed": "Impossibile caricare le biblioteche",
