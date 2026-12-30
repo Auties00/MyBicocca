@@ -1,6 +1,7 @@
 // Safari 27's form bar left in the page's visible part (iPhone 17, iOS 27.2, CI run 52694629231): the control is
 // marked above the bar and pressed there, and the report says so. Anything else over it, or too little of it free,
 // is covered as before. The screen is drawn here from the page's marks and what lies over them.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';

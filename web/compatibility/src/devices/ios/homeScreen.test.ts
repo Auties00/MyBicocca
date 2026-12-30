@@ -1,4 +1,5 @@
 // The web app added to the Home Screen, against a stand-in Safari.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';

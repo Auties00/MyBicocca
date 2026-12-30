@@ -1,5 +1,6 @@
 // Pages with letters missing that a looser judge would pass (a review's attacks, kept as tests): each must stay
 // red, and the same pages drawn must stay green.
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';

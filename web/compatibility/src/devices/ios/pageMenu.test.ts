@@ -3,6 +3,7 @@
 // No simulator. A menu left open is used as it is, and one that does not close is an error (CI run
 // 51320866412, iOS 15.5: a menu left open after "page zoom 50%" was pressed shut by every later
 // restore, and 537 scenarios failed on "no Page Zoom").
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

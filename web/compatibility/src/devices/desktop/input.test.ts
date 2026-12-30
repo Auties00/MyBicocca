@@ -1,3 +1,4 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
@@ -37,7 +38,9 @@ function window(bars = { left: 31, top: 88 }) {
 				? 'found'
 				: name === 'target'
 					? { rect: { x: 100, y: 300, width: 40, height: 40 }, viewport: { devicePixelRatio: 1 } }
-					: undefined,
+					: name === 'sinceScroll'
+						? null
+						: undefined,
 		snapshotWindows: async () => {},
 		screenshot: async () => still(57 + 120, 119 + 320)
 	};

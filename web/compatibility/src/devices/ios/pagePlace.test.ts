@@ -1,5 +1,6 @@
 // The page found on an iOS screen by its marks (IosDevice.pagePlace, the real one): the page and the simulator
 // stood in for, with a screen that lags what the page has drawn by a number of pictures.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';

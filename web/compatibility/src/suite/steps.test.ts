@@ -7,6 +7,7 @@
 // it until it goes (one that stays fails the step), a message is held while its own button is pressed,
 // and `gone` looks in the page;
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';

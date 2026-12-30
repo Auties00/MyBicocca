@@ -1,5 +1,6 @@
 // An iPad's turn is over when the page has turned too, whatever covers the page: read from the page itself,
 // around a stand-in driver; no simulator.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';

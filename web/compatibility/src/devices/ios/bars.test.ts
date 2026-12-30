@@ -1,5 +1,6 @@
 // Folding Safari's bars before an audit: swiped, not measured, the screen's size as last measured in
 // the device's orientation. No simulator: a stand-in device that records what reaches it.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fold } from './bars.ts';

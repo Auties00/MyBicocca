@@ -1,4 +1,5 @@
 // The layout shift checks, against a stand-in browser that reports none, or some.
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { lease as onAndroid } from '../devices/android/lease.ts';

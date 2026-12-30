@@ -1,6 +1,7 @@
 // Leases end at the device's edge: an abandoned scenario's close, film, liveness check, installed app
 // and host commands on the simulator's files all stop before doing anything. Built around a stand-in
 // driver and a film process that only records what reaches it; no simulator.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';

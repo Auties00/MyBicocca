@@ -1,6 +1,7 @@
 // The iOS helpers that read the accessibility tree, against a stand-in session: an element found and
 // gone before it is read is not shown (CI run 51478606835, iPadOS 15.5: the outside region of a menu
 // that closed by itself, "PopoverDismissRegion", stale as Safari started, failed the whole target).
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';

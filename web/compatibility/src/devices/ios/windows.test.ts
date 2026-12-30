@@ -1,5 +1,6 @@
 // The window modes of iPads before iPadOS 26, against an iPad that can fail at any step: what the suite
 // then believes must be what stands there, or the next scenarios run in a window nobody asked for.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { WindowMode } from '../device.ts';

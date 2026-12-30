@@ -1,3 +1,4 @@
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { alike, closedByEscape, escapeReaches, focusBack, heard, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';

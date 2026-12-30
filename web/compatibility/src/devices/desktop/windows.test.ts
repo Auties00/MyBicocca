@@ -1,3 +1,4 @@
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BrowserWindows, tabAtStart, TabStrips, untilOpened } from './windows.ts';

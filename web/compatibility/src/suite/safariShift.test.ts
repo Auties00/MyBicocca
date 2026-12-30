@@ -1,6 +1,7 @@
 // When the audit's line about fixed parts is Safari 26.0's own fault and the scenario may end as skipped
 // (src/suite/safariShift.ts): exactly 24 points short with no keyboard, and a plain page just as wrong in the
 // same browser. Anything else stays a failure.
+import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { targets } from '../config/matrix.ts';

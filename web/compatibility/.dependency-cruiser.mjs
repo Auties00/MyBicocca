@@ -2,7 +2,7 @@
 // .dependency-cruiser-known-violations.json: that list only gets shorter. After a change that mends some of them:
 // npx depcruise-baseline src
 const platforms = '^src/devices/(android|desktop|ios)/';
-const tests = '(\\.test\\.ts$|/fixtures/|^src/site/sampleBuilds\\.ts$)';
+const tests = '(\\.test\\.ts$|/fixtures/|^src/(site/sampleBuilds|jumpingClock)\\.ts$)';
 
 /** One folder's code (its tests aside) that may not import what matches. */
 const never = (name, comment, from, to) => ({
