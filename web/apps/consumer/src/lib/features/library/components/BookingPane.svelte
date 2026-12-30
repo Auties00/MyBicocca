@@ -9,6 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import { lastOpen } from '#lib/ui/lastOpen.svelte.ts';
+	import { focusBack } from '#lib/ui/opener.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import { hasMod, isTypingTarget } from '#lib/ui/platform.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
@@ -45,10 +46,19 @@
 	/* Whether the entry before this one in the history is the lists, for closing to go back to it. */
 	let fromLists = false;
 	let stepping = false;
+	let before: number | undefined;
 	afterNavigate(({ type, from }) => {
 		if (!stepping)
 			fromLists = type !== 'popstate' && id !== undefined && from?.url.pathname === bookingsHref();
 		stepping = false;
+		/* Closed, it gives the focus to its own card: Safari has none on a pressed link to give it back to. */
+		if (before !== undefined && id === undefined) {
+			const card = document.querySelector<HTMLElement>(
+				`main .bookings a[href="${CSS.escape(reservationHref(before))}"]`
+			);
+			if (card) focusBack(card);
+		}
+		before = id;
 	});
 
 	function step(to: number | undefined) {

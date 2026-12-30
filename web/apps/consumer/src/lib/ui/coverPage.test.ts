@@ -18,7 +18,11 @@ class FakeElement {
 }
 class FakeDialog extends FakeElement {
 	children: FakeSaid[] = [];
-	querySelector: () => FakeElement | null = () => null;
+	/** Its control marked for the focus. */
+	marked?: FakeElement;
+	querySelectorAll() {
+		return this.marked ? [Object.assign(this.marked, { closest: () => this })] : [];
+	}
 	open = false;
 	closed?: () => void;
 	addEventListener(_: string, listener: () => void) {
@@ -153,7 +157,7 @@ describe('the page under the message to turn the phone', () => {
 		const other = new FakeElement();
 		const lock = new FakeDialog();
 		lock.open = true;
-		lock.querySelector = () => pin;
+		lock.marked = pin;
 		field.focus = () => {
 			if (!open.includes(lock)) FakeElement.prototype.focus.call(field);
 		};
@@ -200,7 +204,7 @@ describe('the page under the message to turn the phone', () => {
 		uncover();
 		const sheet = new FakeDialog();
 		const field = new FakeElement();
-		sheet.querySelector = () => field;
+		sheet.marked = field;
 		open = [sheet];
 		(document as { activeElement: unknown }).activeElement = null;
 		coverPage(message as unknown as HTMLElement, 'Turn your phone.')();

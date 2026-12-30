@@ -4,6 +4,7 @@
  * and running work, and leaves the finger, Tab and the screen reader alone. The message is not in the
  * top layer: opening a dialog there would close an open menu, and what opens later would stand above it.
  */
+import { firstFocus } from './firstFocus.ts';
 
 /** What starts something: kept from the page's own listeners. What ends a gesture goes on, or a sheet
  * being dragged as the phone turned would stay held. */
@@ -146,8 +147,7 @@ export function coverPage(message: HTMLElement, text: string): () => void {
 			/* A dialog that opened meanwhile found nothing to give the focus to. One that was open without
 			   it stays so: in its field, the focus would bring the keyboard up. */
 			for (const dialog of before ? opened() : newlyOpened()) {
-				const first = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
-				if (takesFocus(first)) break;
+				if (takesFocus(firstFocus(dialog))) break;
 			}
 		}
 		for (const type of FOCUS) window.removeEventListener(type, quiet, capture);

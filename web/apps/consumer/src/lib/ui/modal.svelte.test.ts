@@ -102,3 +102,19 @@ it('a field of the sheet that opened in its place keeps the focus', () => {
 	expect(focused).toBe(get('code'));
 	gone();
 });
+
+it('a sheet takes the focus itself, not for a field marked in a closed window inside it', () => {
+	get('pin').removeAttribute('data-autofocus');
+	const inner = page.createElement('dialog');
+	inner.innerHTML = '<input id="inner" data-autofocus>';
+	sheet.append(inner);
+	const gone = $effect.root(() => {
+		$effect(
+			() =>
+				modal({ open: () => true, dismissible: () => true, close: () => {} })(sheet) ?? undefined
+		);
+	});
+	flushSync();
+	expect(focused).toBe(sheet);
+	gone();
+});

@@ -3,6 +3,7 @@ import type { Attachment } from 'svelte/attachments';
 import { windowOpened } from './backClosesWindow.ts';
 import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
+import { firstFocus } from './firstFocus.ts';
 import { markModal } from './modalMark.ts';
 import { hideMenusUnder } from './menusUnderModal.ts';
 import { containOverscroll } from './overscroll.ts';
@@ -147,7 +148,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 					ownEntry: options.ownEntry,
 					dismiss
 				});
-				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
+				const target = firstFocus(dialog);
 				target.focus();
 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
 				   took the focus under them. */
