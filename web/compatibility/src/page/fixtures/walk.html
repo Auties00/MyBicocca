@@ -89,7 +89,7 @@
 			for (const dialog of document.querySelectorAll('dialog[data-round]'))
 				dialog.addEventListener('keydown', (event) => {
 					if (event.key !== 'Tab') return;
-					const stops = [...dialog.querySelectorAll('input, button')].filter((e) => !e.matches(':disabled'));
+					const stops = [...dialog.querySelectorAll('input, button')].filter((e) => !e.matches(':disabled, dialog dialog:not([open]) *'));
 					const at = stops.indexOf(document.activeElement);
 					const to = event.shiftKey ? (at === 0 ? stops.at(-1) : null) : at === stops.length - 1 ? stops[0] : null;
 					if (!to) return;
