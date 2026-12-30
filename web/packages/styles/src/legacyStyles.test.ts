@@ -83,6 +83,19 @@ describe('legacyStyles', () => {
 		);
 	});
 
+	it('keeps the height of what is not drawn yet where it cannot be remembered', () => {
+		expect(build('.a { contain-intrinsic-block-size: auto 60px }')).toBe(
+			tidy(
+				'.a { contain-intrinsic-block-size: auto 60px; @supports not (contain-intrinsic-block-size: auto 1px) { contain-intrinsic-size: 0 60px } }'
+			)
+		);
+		expect(build('.a { contain-intrinsic-block-size: auto calc(var(--rows) * 1.6em) }')).toContain(
+			'{ contain-intrinsic-size: 0 calc(var(--rows) * 1.6em) }'
+		);
+		const plain = '.a { contain-intrinsic-block-size: 60px }';
+		expect(build(plain)).toBe(tidy(plain));
+	});
+
 	it('turns the separate transforms into one, reading values with spaces in them', () => {
 		expect(build('.a { translate: var(--tx, 0) -100%; rotate: 12deg }')).toContain(
 			tidy(

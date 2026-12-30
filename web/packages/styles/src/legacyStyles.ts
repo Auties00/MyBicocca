@@ -29,6 +29,10 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  *   known to hold: left as it is;
  * - `dvh` and its kin: hundredths of the window as the app's `polyfills.ts` measures it. A plain
  *   `vh` counts the space under the address bar, putting the end of a full-height page out of reach;
+ * - `contain-intrinsic-block-size: auto …` (Chrome before 98): the same height without `auto`. Rows that
+ *   `content-visibility: auto` has not drawn yet were empty there: the catalogue's results came up a few
+ *   pixels high each and jumped to their place a moment later, under a press on the first of them (CI,
+ *   Chrome 91), and a list was only as long as what had been drawn of it;
  * - `translate`, `rotate` and `scale`: one `transform`;
  * - `color-mix()` (Chrome before 111, Safari before 16.2): the nearest colour Chrome 91 can draw
  *   (`unmixed`). With a var() in it the declaration is valid when read and void when used, the
@@ -168,6 +172,16 @@ export function legacyStyles(): Plugin {
 				if (value !== declaration.value) {
 					declaration.after(
 						unless('color: oklch(from red l c h / 0)', declaration.clone({ value }))
+					);
+				}
+				const height =
+					prop === 'contain-intrinsic-block-size' ? /^auto\s+(.+)$/s.exec(value)?.[1] : undefined;
+				if (height) {
+					declaration.after(
+						unless(
+							'contain-intrinsic-block-size: auto 1px',
+							declaration.clone({ prop: 'contain-intrinsic-size', value: `0 ${height}` })
+						)
 					);
 				}
 				if (!/^(translate|rotate|scale)$/.test(prop) || !parent || moved.has(parent)) continue;
