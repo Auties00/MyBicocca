@@ -630,4 +630,18 @@
 			padding-inline: 8px;
 		}
 	}
+
+	/* On paper blocks: from the second sheet of a grid on Firefox prints no icon (ListDetail). */
+	@media print {
+		@supports (-moz-appearance: none) {
+			.review,
+			.layout {
+				display: block;
+			}
+
+			.review > :global(* + *) {
+				margin-block-start: var(--page-gap);
+			}
+		}
+	}
 </style>
