@@ -17,6 +17,8 @@ export interface LaunchOptions {
 	results: string;
 	/** Where pinned drivers are kept between runs (MYBICOCCA_CACHE). */
 	cache: string;
+	/** The emulator; the attached one when none is given. */
+	emulator?: Emulator;
 }
 
 /** The window modes this emulator offers, found on the device rather than assumed per API level. */
@@ -38,8 +40,8 @@ async function windowModes(emulator: Emulator, target: AndroidTarget): Promise<W
  * site must serve the probe (`probe: true`) for browsers that use it: Firefox until MYBICOCCA_DRIVERS
  * names it.
  */
-export async function launch(target: AndroidTarget, screen: Screen, { site, results, cache }: LaunchOptions): Promise<Device> {
-	const emulator = await Emulator.connect();
+export async function launch(target: AndroidTarget, screen: Screen, { site, results, cache, emulator: given }: LaunchOptions): Promise<Device> {
+	const emulator = given ?? (await Emulator.connect());
 	const appium = await ensureAppium();
 	try {
 		const physical = physicalSize(await emulator.sh(['wm', 'size']));

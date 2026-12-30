@@ -21,8 +21,8 @@ import { SetupStopped, markStopped, steadily } from './steadily.ts';
 
 export type AppiumSystem = 'android' | 'ios';
 
-/** The project, and Appium's home. */
-export const APPIUM_HOME = fileURLToPath(new URL('../../appium', import.meta.url));
+/** The project, and Appium's home. A unit test names a stand-in's, so that it installs nothing. */
+export const APPIUM_HOME = process.env.MYBICOCCA_TEST_APPIUM_HOME ?? fileURLToPath(new URL('../../appium', import.meta.url));
 
 /** Each system's driver: its package, and the name Appium gives it. */
 export const DRIVERS = {

@@ -416,8 +416,11 @@ async function installed(emulator: Pick<Emulator, 'sh'>, pkg: string): Promise<b
 	return (await emulator.sh(['pm', 'path', pkg]).catch(() => '')).includes('package:');
 }
 
-/** `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE). */
-export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator): Promise<void> {
+/**
+ * `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE).
+ * `from`: what puts the pinned APKs and the test app on the device.
+ */
+export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator, from = { installPin, testApp }): Promise<void> {
 	emulator ??= await Emulator.connect();
 	const log = (line: string) => console.log(`[provision ${target.id}] ${line}`);
 	await emulator.ready();
@@ -432,13 +435,13 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 
 	for (const pin of pinsFor(target)) {
 		log(`Installing ${pin.what}`);
-		await installPin(emulator, pin, cache);
+		await from.installPin(emulator, pin, cache);
 		const version = await installedVersion(emulator, pin.package);
 		if (!version?.startsWith(pin.version)) throw Error(`${pin.what} was installed, but ${pin.package} reports ${version}`);
 	}
 	if (target.browser === 'webview' || target.browser === 'customtabs') {
 		log('Installing the test app');
-		await emulator.install([await testApp()]);
+		await emulator.install([await from.testApp()]);
 	}
 	if (target.browser === 'webview') {
 		await emulator.sh(['cmd', 'webviewupdate', 'set-webview-implementation', WEBVIEW_PACKAGE]);

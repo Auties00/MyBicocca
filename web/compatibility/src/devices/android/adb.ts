@@ -67,7 +67,8 @@ export class Emulator {
 	/** Set once `screencap` said it found several displays (a foldable's inner and outer ones). */
 	#severalDisplays = false;
 
-	private constructor(adb: ADB, serial: string) {
+	/** `connect` finds the emulator; the tests give an adb of their own. */
+	constructor(adb: ADB, serial: string) {
 		this.adb = adb;
 		this.serial = serial;
 	}
