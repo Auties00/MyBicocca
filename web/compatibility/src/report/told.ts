@@ -8,7 +8,8 @@ import { REPORT_FILE } from './names.ts';
 import { passed } from './passed.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as CTRFReport;
-const waves = (results: string) => globSync(`wave-*/${REPORT_FILE}`, { cwd: results }).map((file) => join(results, file));
+/** The reports earlier waves left of this configuration. */
+export const waves = (results: string) => globSync(`wave-*/${REPORT_FILE}`, { cwd: results }).map((file) => join(results, file));
 
 /** Takes the results an earlier wave left in `from` into this one's, without the checks it left to run. */
 export function takeTold(from: string, results: string) {

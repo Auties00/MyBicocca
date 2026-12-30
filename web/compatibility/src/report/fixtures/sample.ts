@@ -101,3 +101,5 @@ test('a parent', async (t) => {
 test('a parent that passes', async (t) => {
 	await t.test('its only child', () => {});
 });
+// Registered, and no test of it ever ran.
+remember('lost on the way', { file: import.meta.filename, line: 1 });

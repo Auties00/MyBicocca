@@ -82,6 +82,7 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.ok(device.ended! >= device.started);
 		assert.deepEqual(device.died, ['the browser survives the map: The browser stopped answering']);
 		assert.deepEqual(device.unprevented, ['Translate this page?']);
+		assert.deepEqual(device.lost, ['lost on the way'], 'registered, and without a result');
 	});
 
 	test('films anew after the restart, and places each scenario in its part', () => {

@@ -70,16 +70,26 @@ export function match<T extends { name: string }, U>(raws: T[], items: Map<strin
 	return raws.map((raw) => queues.get(raw.name)?.shift());
 }
 
+/** Each scenario registered, by name, as often as it has no test of its own. */
+function* withoutResult(registered: ReadonlyMap<string, readonly unknown[]>, tests: readonly { name: string }[]) {
+	const had = Map.groupBy(tests, (one) => one.name);
+	for (const [name, places] of registered) for (let i = had.get(name)?.length ?? 0; i < places.length; i++) yield name;
+}
+
 export function buildReport(
 	c: Context,
 	recorder: Recorder,
 	raws: Raw[],
 	options: { ended?: number; locations?: Map<string, Location[]>; errors?: string[] } = {}
 ): CTRFReport {
-	const device = deviceExtra(c, recorder, options.ended);
+	const registered = options.locations ?? new Map<string, Location[]>();
+	const device: DeviceExtra = {
+		...deviceExtra(c, recorder, options.ended),
+		...(options.ended !== undefined ? { lost: [...withoutResult(registered, raws)] } : {})
+	};
 	const browser = browserLabel(device.browser, device.browserVersion);
 	const entries = match<Raw, Entry>(raws, recorder.entries, (e) => e.name);
-	const places = match<Raw, Location>(raws, options.locations ?? new Map());
+	const places = match<Raw, Location>(raws, registered);
 	const tests: Test[] = raws.map((raw, i) => {
 		const entry = entries[i];
 		const place = places[i] ?? (raw.file && !internal(raw.file) ? { file: raw.file, line: raw.line } : undefined);

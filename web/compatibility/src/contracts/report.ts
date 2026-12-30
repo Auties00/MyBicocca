@@ -14,6 +14,8 @@ export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
 	builds: z.object({ prod: z.string().optional(), demo: z.string().optional() }).optional(),
 	started: z.number(),
 	ended: z.number().optional(),
+	/** The scenarios registered that have no result, once it ended: none, unless one was lost on the way. */
+	lost: z.array(z.string()).optional(),
 	/** Why the browser died, each time it did (each death failed a scenario; the run carried on). */
 	died: z.array(z.string()).default([]),
 	/** Popups answered over the page although setup should have prevented them. */

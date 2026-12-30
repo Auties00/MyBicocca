@@ -1,7 +1,7 @@
 name: Compatibility results
 description: >-
   Summarises a compatibility target in the job summary and keeps its results as the `report-<id>`
-  artifact the report job reads. Call it with `if: always()`.
+  artifact the report job reads, and how the job ended as `outcome-<id>`. Call it with `if: always()`.
 inputs:
   id:
     description: The target's id (matrix.id).
@@ -16,6 +16,23 @@ runs:
       shell: bash
       working-directory: web/compatibility
       run: node src/cli/ended.ts results
+    # In an artifact of its own, a few hundred bytes: a run's jobs can be read without their films.
+    - name: Say how the job ended
+      if: always()
+      continue-on-error: true
+      shell: bash
+      working-directory: web/compatibility
+      run: node src/cli/outcome.ts ${{ inputs.id }} results
+    - name: Save how the job ended
+      if: always()
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: outcome-${{ inputs.id }}
+        path: web/compatibility/results/outcome.json
+        retention-days: 14
+        if-no-files-found: ignore
+        overwrite: true
     # Each step repeats always(): a failed target must still be summarised and kept.
     - name: Summarise the target
       if: always()
