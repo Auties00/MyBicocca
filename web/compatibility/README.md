@@ -126,7 +126,11 @@ The builds come from `web/apps/consumer` (`npm run build`, and for the demo
 npm run typecheck      # every module, linted; the page's code against its oldest browsers
 npm test               # unit tests, no browser
 npm run test:browsers  # the page, site and desktop modules against local Edge and Firefox
+npm run scenarios      # what every target registers, against src/suite/scenarios.json
 ```
+
+The unit tests fail when a target loses a scenario of that list, or runs them in another order. After a scenario is
+taken out or renamed on purpose, or one is added, `npm run scenarios -- --write` writes the list anew.
 
 ## Updating Android browsers
 
