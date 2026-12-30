@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedByEscape, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
+import { closedByEscape, focusBack, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
 
 // A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
 // stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
@@ -229,4 +229,32 @@ test('a dialog that takes two Escapes fails without that reason, one that takes 
 	const three = escapes(3);
 	await assert.rejects(three.run('a password field'), /Escape, pressed twice, to close it/);
 	assert.deepEqual(three.did, [`${OFFER_WAIT} ms`, 'Escape', 'Escape']);
+});
+
+test('the focus after a closing is read once the page has drawn, so that a late frame is not taken for a lost focus', async () => {
+	/** A page whose next frame comes after `frame` readings' time, and gives the focus back or not (CI run 52752408751). */
+	const closed = (frame: number, returns: boolean) => {
+		let time = 0;
+		const read = (): Focus => ({ active: time >= frame && returns ? 'button "Vedi calendari"' : null }) as unknown as Focus;
+		// Two readings that agree, as the scenarios settle it.
+		const settled = async () => {
+			for (let last: string | null | undefined; ; time++) {
+				const { active } = read();
+				if (active === last) return read();
+				last = active;
+			}
+		};
+		const drawn = async () => ((time = Math.max(time, Math.min(frame, 50))), frame <= 50);
+		return { drawn, settled };
+	};
+	const notes: string[] = [];
+	const late = closed(4, true);
+	assert.equal((await closed(4, true).settled()).active, null, 'read at once, two readings agree on nothing');
+	assert.equal((await focusBack(late.drawn, late.settled, (text) => notes.push(text))).active, 'button "Vedi calendari"');
+	const lost = closed(4, false);
+	assert.equal((await focusBack(lost.drawn, lost.settled, (text) => notes.push(text))).active, null, 'a focus that never comes back is still lost');
+	assert.equal(notes.length, 0);
+	const still = closed(99, true);
+	assert.equal((await focusBack(still.drawn, still.settled, (text) => notes.push(text))).active, null);
+	assert.deepEqual(notes, ['The page drew no frame after the layer closed']);
 });

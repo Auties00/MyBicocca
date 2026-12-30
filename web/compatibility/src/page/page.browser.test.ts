@@ -3068,6 +3068,64 @@ for (const browserName of browsers)
 			assert.equal(await call('toastOver'), null, 'no toast');
 		});
 
+		test('keepToast keeps a message up from the moment it comes, also where the focus is taken from it, until letToastGo', async () => {
+			await open('checks');
+			// As the app's: gone 600 ms after nothing in it has the focus any more.
+			const shows = (text: string) =>
+				browser.execute((text) => {
+					const toaster = Object.assign(document.createElement('section'), { className: 'toaster' });
+					toaster.innerHTML = '<ol><li class="toast"><p class="message"></p><button aria-label="Ignora">x</button></li></ol>';
+					toaster.querySelector('p')!.textContent = text;
+					let timer = setTimeout(() => toaster.remove(), 600);
+					toaster.addEventListener('focusin', () => clearTimeout(timer));
+					toaster.addEventListener('focusout', () => (timer = setTimeout(() => toaster.remove(), 600)));
+					document.body.append(toaster);
+				}, text);
+			const there = () => browser.execute(() => !!document.querySelector('.toaster'));
+			const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+			assert.equal(await call('letToastGo'), null, 'nothing was kept');
+			await call('keepToast', 'Giulia aggiunto');
+			await shows('Tag scollegato');
+			await wait(1500);
+			assert.equal(await there(), false, 'another message goes by itself');
+			await shows('Calendario di Giulia aggiunto');
+			await wait(500);
+			await browser.execute(() => (document.activeElement as HTMLElement).blur());
+			await wait(1500);
+			assert.equal(await there(), true, 'kept, and given back the focus it lost');
+			const kept = await call('letToastGo');
+			assert.equal(kept?.said, 'Calendario di Giulia aggiuntox');
+			assert.ok(kept.ms >= 1500, String(kept.ms));
+			await wait(1500);
+			assert.equal(await there(), false, 'its time runs on once it is let go');
+			await call('keepToast', 'Giulia aggiunto');
+			await shows('Calendario di Giulia aggiunto');
+			await wait(500);
+			await call('letToastGo', true);
+			await wait(1500);
+			assert.equal(await browser.execute(() => document.activeElement?.getAttribute('aria-label')), 'Ignora', 'kept for its own button');
+			await browser.execute(() => document.querySelector('.toaster')!.remove());
+		});
+
+		test('drawn waits for the page\u2019s next frames, and says where none came', async () => {
+			await open('checks');
+			assert.equal(await call('drawn'), true);
+			// The frames of a busy machine, 700 ms late; then none at all.
+			const at = await browser.execute(() => {
+				const own = window.requestAnimationFrame.bind(window);
+				Object.assign(window, { ownFrames: own, late: false });
+				window.requestAnimationFrame = (then) => window.setTimeout(() => own(then), 700);
+				window.requestAnimationFrame(() => Object.assign(window, { late: true }));
+				return (window as unknown as { late: boolean }).late;
+			});
+			assert.equal(at, false);
+			assert.equal(await call('drawn'), true);
+			assert.equal(await browser.execute(() => (window as unknown as { late: boolean }).late), true, 'what the page put off to its next frame has run');
+			await browser.execute(() => (window.requestAnimationFrame = () => 0));
+			assert.equal(await call('drawn', 300), false);
+			await browser.execute(() => (window.requestAnimationFrame = (window as unknown as { ownFrames: typeof requestAnimationFrame }).ownFrames));
+		});
+
 		test('holdToast gives a message\u2019s own button the focus, and nothing else', async () => {
 			await open('checks');
 			await browser.execute(() => {

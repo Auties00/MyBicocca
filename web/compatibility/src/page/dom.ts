@@ -32,6 +32,16 @@ export const frames = (count = 2, limit = 1000) =>
 	});
 
 /**
+ * Whether the page drew within `limit` ms: its next two animation frames have run, and with them what the page
+ * itself put off to its next one (the focus given back once a dialog has closed: the app's lib/ui/modal.svelte.ts).
+ */
+export async function drawn(limit = 10_000): Promise<boolean> {
+	const end = performance.now() + limit;
+	await frames(2, limit);
+	return performance.now() < end;
+}
+
+/**
  * Resolves once no animation or transition that ends is running (a page fading in after a resize, a
  * button easing to its colour): true then, or after `limit` ms what still runs, named, for the caller
  * to report. What is measured after it is what a person sees at rest. Two frames go by first, so that a

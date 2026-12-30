@@ -275,6 +275,50 @@ export function holdToast(css: string): string | null {
 	return (control.closest('.toast')!.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
+/** The message `keepToast` waits for, or keeps up: what it says, and since when. */
+let kept: { timer: number; said?: string; since: number; button?: HTMLElement } | undefined;
+
+/**
+ * From before the press that brings one of the app's messages until `letToastGo`: the message with `text` is kept
+ * up as `holdToast` does, from the moment it stands there, since a slow machine may look at the page again only
+ * after the message's 5 s. Only its time stops: one the app never shows is never there, and one it takes away goes.
+ * Given back where something else took the focus, as a closing dialog does.
+ */
+export function keepToast(text: string): void {
+	letToastGo();
+	const now: NonNullable<typeof kept> = { timer: 0, since: 0 };
+	const look = () => {
+		if (now.button?.isConnected && document.activeElement === now.button) return;
+		for (const toast of document.querySelectorAll<HTMLElement>('.toaster .toast')) {
+			const said = (toast.textContent ?? '').replace(/\s+/g, ' ').trim();
+			if (!said.includes(text) || !toast.getClientRects().length) continue;
+			for (const button of toast.querySelectorAll<HTMLElement>('button')) {
+				button.focus({ preventScroll: true });
+				if (document.activeElement !== button) continue;
+				now.button = button;
+				now.said ??= said.slice(0, 80);
+				now.since ||= performance.now();
+				return;
+			}
+		}
+	};
+	now.timer = window.setInterval(look, 100);
+	kept = now;
+}
+
+/**
+ * Ends `keepToast`: what the message says and for how long it was kept up, in ms; null where none was. Its time
+ * runs on from there, but for `stay`: then it keeps the focus, for a press of its own button that comes next.
+ */
+export function letToastGo(stay = false): { said: string; ms: number } | null {
+	if (!kept) return null;
+	const { timer, said, since, button } = kept;
+	clearInterval(timer);
+	kept = undefined;
+	if (!stay && button && document.activeElement === button) button.blur();
+	return said === undefined ? null : { said, ms: Math.round(performance.now() - since) };
+}
+
 /** The control `seek` marked, if it is still in the document or one of its frames. */
 export function marked() {
 	for (const doc of documents()) {

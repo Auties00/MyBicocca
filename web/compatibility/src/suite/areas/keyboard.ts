@@ -13,7 +13,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-import { closedByEscape, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
+import { closedByEscape, focusBack, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -149,7 +149,7 @@ area((c) => {
 				);
 			}
 			if (closed && opener) {
-				const back = await focusSettled(d);
+				const back = await focusBack(() => d.call('drawn', [], { again: true }), () => focusSettled(d), (text) => t.diagnostic(text));
 				if (back.trigger) t.diagnostic(`The opener closed with its menu: the focus returned to the menu's own control (${back.active})`);
 				else if (!back.opener) problems.push(`Escape did not return the focus to the control that opened the layer, or to the control of the closed menu it was in (it is on ${back.active ?? 'nothing'})`);
 			} else if (!opener) t.diagnostic(`No control opens it (${steps.map(describeStep).join(', ') || 'its address does'}): where the focus returns is not checked`);

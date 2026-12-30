@@ -1508,8 +1508,10 @@ return true;`,
 	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
 	 * "Show Keyboard" brings the keys. The button's press may do nothing: on iPadOS 26.0 the driver tapped
 	 * its middle, and the film and the tree 12 s later show no menu (CI run 52676678460). It is then
-	 * pressed once more, as a person would, and said in the report. Returns what was done, step by step,
-	 * or nothing where there is no such bar; `steps` holds it also where a step failed.
+	 * pressed once more, as a person would, and said in the report. So may the menu's press: there the driver
+	 * tapped "Show Keyboard" with the menu 2 s old, and the menu stood on for 40 s, without keys (film of CI run
+	 * 52752408751); once more, only while the menu still shows it and no keys do. Returns what was done, step by
+	 * step, or nothing where there is no such bar; `steps` holds it also where a step failed.
 	 */
 	private async raiseKeys(steps: string[] = []): Promise<string | undefined> {
 		const shown = async () => (await ui.displayed(this.native, ui.labelled(['Show Keyboard'])))[0];
@@ -1533,9 +1535,22 @@ return true;`,
 			if (show) break;
 			steps.push(`no menu in ${BAR_MENU / 1000} s`);
 		}
-		if (show) {
-			await this.driver.elementClick(show);
+		for (const again of show ? [false, true] : []) {
+			if (again) {
+				const line = `${this.info.device}: "Show Keyboard" of the minimized keyboard's menu did nothing in ${BAR_MENU / 1000} s, the menu still there: pressed once more`;
+				console.log(line);
+				this.acted.push(line);
+			}
+			await this.driver.elementClick(show!);
 			steps.push('"Show Keyboard"');
+			if (again) break;
+			for (const end = Date.now() + BAR_MENU; show && Date.now() < end; ) {
+				await delay(300);
+				if (await this.driverSeesKeys()) return steps.join(', then ');
+				show = await shown();
+			}
+			// Gone with its press: the keys are on their way, and are waited for.
+			if (!show) break;
 		}
 		return steps.length ? steps.join(', then ') : undefined;
 	}

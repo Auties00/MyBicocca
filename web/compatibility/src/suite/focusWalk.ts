@@ -22,6 +22,17 @@ export interface Walker {
 	focus(): Promise<Focus>;
 }
 
+/**
+ * The focus after a layer has closed, read once the page has drawn since: the app gives the focus back in its next
+ * frame, and Chrome 91 on a busy machine drew none for a quarter of a second, long enough for two readings to
+ * agree on nothing (CI run 52752408751; the film shows the closed dialog still standing). A page that
+ * draws and gives nothing back is read as it is; one that draws nothing at all is said.
+ */
+export async function focusBack(drawn: () => Promise<boolean>, settled: () => Promise<Focus>, note: (text: string) => void): Promise<Focus> {
+	if (!(await drawn())) note('The page drew no frame after the layer closed');
+	return settled();
+}
+
 /** Whether a browser's Tab passes over links by its own default. */
 export const passesLinks = (browser: string) => browser === 'vivaldi';
 

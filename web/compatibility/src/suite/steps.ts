@@ -246,6 +246,29 @@ async function toastHeld(d: Device, what: { css: string; text?: string }) {
 }
 
 /**
+ * The message a press is to bring, by the steps after it: the next one that is no wait for something to go, where
+ * it sees one of the app's messages by its text.
+ */
+function messageAfter(steps: readonly Step[], press: number): { at: number; text: string } | undefined {
+	const at = steps.findIndex((step, i) => i > press && step.do !== 'gone');
+	const step = steps[at];
+	return step?.do === 'see' && step.css.startsWith('.toaster ') && step.text !== undefined ? { at, text: step.text } : undefined;
+}
+
+/**
+ * Lets the message go that was kept up from before its press (page/seek's `keepToast`), and says so in the report.
+ * A slow Mac took 6 s after the press for the screenshot that ends it, and the message had gone by itself after its
+ * 5 s, in full view on the film (iPadOS 18.6, CI run 52752408751).
+ */
+async function letGo(d: Device, stay: boolean) {
+	const kept = await d.call('letToastGo', [stay], { again: true });
+	if (!kept) return;
+	const note = `The app's message "${kept.said}" was kept up by the focus from when it came until it was seen (${kept.ms} ms): whether 5 s are enough to read it is not checked`;
+	console.log(note);
+	noteInReport(note);
+}
+
+/**
  * Does what needs a control in reach (a press, its place, a text for it) once the control is free: one the
  * page calls busy, a keyboard on its way out over it among them (page/seek.ts), is waited for as a person
  * waits, within the step's time. Whatever else is said of the control (disabled, missing, covered) fails at
@@ -365,6 +388,8 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 	let pressedAt: string | undefined;
 	/** Where the page went itself in place of opening a tab, until it comes back (`tab page`). */
 	let away: { from: string; to: RegExp } | undefined;
+	/** The step that sees a message kept up since the press before it. */
+	let seesKept: number | undefined;
 	for (const [i, step] of steps.entries()) {
 		const what = describeStep(step);
 		try {
@@ -373,6 +398,11 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					const next = steps[i + 1];
 					pressedAt = next?.do === 'tab' && next.to === 'opened' ? await path(d) : undefined;
 					if (next?.do === 'at' && next.passing) await d.call('addresses', ['keep']);
+					const message = messageAfter(steps, i);
+					if (message) {
+						await d.call('keepToast', [message.text]);
+						seesKept = message.at;
+					}
 					await pressSteadily(d, step.instead ? await eitherInReach(d, step) : { css: step.css, text: step.text }, step.timeout);
 					break;
 				}
@@ -390,6 +420,10 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 				}
 				case 'see':
 					await sought(d, { css: step.css, text: step.text }, step.timeout);
+					if (seesKept === i) {
+						const next = steps[i + 1];
+						await letGo(d, next?.do === 'press' && next.css.startsWith('.toaster '));
+					}
 					break;
 				case 'gone':
 					// In the page's own document, or in the frame the step names: a frame's match is not the page's.

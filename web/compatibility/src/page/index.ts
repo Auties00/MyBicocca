@@ -4,7 +4,7 @@
 import type { PageCore } from './contract.ts';
 import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
-import { still, viewport, windowShown } from './dom.ts';
+import { drawn, still, viewport, windowShown } from './dom.ts';
 import { axe } from './axe.ts';
 import { decodesClip, playerFailed } from './video.ts';
 import { englishUi } from './english.ts';
@@ -29,7 +29,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, holdToast, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -110,6 +110,7 @@ export const api = {
 	mainHeading,
 	plainTexts,
 	still,
+	drawn,
 	inspect,
 	turnMessage,
 	pressMeets,
@@ -120,6 +121,8 @@ export const api = {
 	fullScreen,
 	toastOver,
 	holdToast,
+	keepToast,
+	letToastGo,
 	written,
 	focused,
 	focusObscured,

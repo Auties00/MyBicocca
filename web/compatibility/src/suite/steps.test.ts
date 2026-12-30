@@ -330,6 +330,74 @@ describe('presses', () => {
 		assert.match(said.join('\n'), /#go was under a toast of the app's \("Tag scollegato\."\) at \/: pressed once it had gone/);
 	});
 
+	describe('a message a press brings', () => {
+		const see = (css: string, text: string): Step => ({ do: 'see', css, text });
+		/** A page whose message comes with the press of #go and is gone before the suite looks again, unless it is kept. */
+		const passing = (says = 'Password cambiata') => {
+			const page = fake('page', 'http://127.0.0.1/');
+			const { call } = page.device as unknown as { call(fn: string, args: unknown[]): Promise<unknown> };
+			const asked: string[] = [];
+			let keeps: string | undefined;
+			let there = false;
+			page.device.press = async (what) => {
+				page.log.push(`page press ${what.css}`);
+				there = what.css === '#go' && keeps !== undefined && says.includes(keeps);
+			};
+			page.device.call = (async (fn: string, args: unknown[]) => {
+				if (fn === 'keepToast') return void (asked.push(`keep ${args[0]}`), (keeps = args[0] as string));
+				if (fn === 'letToastGo') return asked.push(`let go${args[0] ? ', its button next' : ''}`), there ? { said: says, ms: 6100 } : null;
+				if (fn === 'holdToast') return says;
+				if (fn === 'unseen') return '';
+				if (fn === 'seek' && (args[0] as { css: string }).css === '.toaster .message') return there ? 'found' : 'missing';
+				if (fn === 'seek' && (args[0] as { css: string }).css === 'dialog') return 'missing';
+				return call(fn, args);
+			}) as Device['call'];
+			return { page, asked };
+		};
+		const quick = (step: Step): Step => ({ ...step, timeout: 500 }) as Step;
+
+		it('is kept up from before the press until it is seen, past what must go first, and the report says so', async () => {
+			const said: string[] = [];
+			const log = console.log;
+			console.log = (line: string) => void said.push(line);
+			try {
+				const { page, asked } = passing();
+				await runSteps(page.device, [press('#go'), { do: 'gone', css: 'dialog' }, see('.toaster .message', 'Password cambiata'), see('main', 'x')]);
+				assert.deepEqual(asked, ['keep Password cambiata', 'let go']);
+				assert.match(said.join(), /"Password cambiata" was kept up by the focus from when it came until it was seen \(6100 ms\)/);
+			} finally {
+				console.log = log;
+			}
+		});
+
+		it('stays for a press of its own button that comes next', async () => {
+			const { page, asked } = passing();
+			await runSteps(page.device, [press('#go'), see('.toaster .message', 'Password'), press('.toaster button')]);
+			assert.deepEqual(asked, ['keep Password', 'let go, its button next']);
+		});
+
+		it('that never comes, or says something else, fails the step', async () => {
+			const { page } = passing('Password non cambiata');
+			await assert.rejects(runSteps(page.device, [press('#go'), quick(see('.toaster .message', 'Password cambiata'))]), /Step "see .toaster .message "Password cambiata"": Timed out/);
+		});
+
+		it('is asked for by no other press', async () => {
+			const { page, asked } = passing();
+			await runSteps(page.device, [press('#go'), see('main', 'x'), press('#next'), { do: 'gone', css: 'dialog' }]);
+			assert.deepEqual(asked, []);
+		});
+
+		it('is what each flow that sees one looks for right after its press', () => {
+			const all = flows.filter((flow) => flow.steps.some((step) => step.do === 'see' && step.css.startsWith('.toaster ')));
+			assert.equal(all.length, 4);
+			for (const { name, steps } of all) {
+				const at = steps.findIndex((step) => step.do === 'see' && step.css.startsWith('.toaster '));
+				const before = steps.slice(0, at).findLast((step) => step.do !== 'gone');
+				assert.equal(before?.do, 'press', name);
+			}
+		});
+	});
+
 	it("hold one of the app's messages while its own button is found and pressed, and say so", async () => {
 		const css = '.toaster button[aria-label=Ignora]';
 		/** A slow machine: each answer takes 200 ms, and the message goes after 300 ms unless it is held. */
