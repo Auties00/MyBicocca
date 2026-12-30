@@ -21,8 +21,6 @@ import {
 	type VerifiedElearningSession,
 	type VerifiedEsse3Session
 } from '#lib/data/session.svelte.ts';
-import { errorMessage } from '#lib/data/errorMessage.ts';
-import { toDataError } from '#lib/data/errors.ts';
 import { silent } from '#lib/data/silent.ts';
 import type { SignInFailure } from '#lib/data/signIn.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -39,9 +37,11 @@ import type { SharedCalendar } from '#lib/features/calendars/link.ts';
 import { careerCalendarId, entryId } from '#lib/features/calendars/model.ts';
 import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
 import {
+	SignInRefusedError,
 	requestCoffeecAppTokens,
 	type CoffeecAppTokens
 } from '#lib/features/coffeecapp/session.ts';
+import { signInErrorText } from '#lib/features/coffeecapp/errors.ts';
 import { ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { linkErrorText } from '#lib/features/library/errorText.ts';
@@ -1140,7 +1140,7 @@ export class OnboardingController {
 			return true;
 		} catch (err) {
 			this.mensaStatus = 'idle';
-			if (err instanceof CompassError && (err.status === 401 || err.status === 403)) {
+			if (err instanceof CompassError && err.status === 401) {
 				this.mensaBadCredentials = true;
 			} else {
 				this.mensaError = mensaErrorText(err, m.mensa_sign_in_failed(), { signIn: true });
@@ -1221,12 +1221,8 @@ export class OnboardingController {
 			return true;
 		} catch (err) {
 			this.coffeecAppStatus = 'idle';
-			const kind = toDataError(err).kind;
-			if (kind === 'auth' || kind === 'rejected' || kind === 'forbidden') {
-				this.coffeecAppBadCredentials = true;
-			} else {
-				this.coffeecAppError = errorMessage(toDataError(err));
-			}
+			if (err instanceof SignInRefusedError) this.coffeecAppBadCredentials = true;
+			else this.coffeecAppError = signInErrorText(err);
 			return false;
 		}
 	}

@@ -1,6 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { DataFailure } from '#lib/data/errors.ts';
 import { stubPage } from '#lib/testing/page.ts';
 
 const DAY = '2027-01-11';
@@ -130,6 +131,24 @@ function press(words: string) {
 }
 const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
 const told = () => page.body.textContent.split(m.mensa_order_unclear_title()).length - 1;
+
+it('says why the canteen refused an order in its own words, under the app’s', async () => {
+	const reason = 'Il turno delle 12:30 è chiuso.';
+	placeOrder.mockRejectedValueOnce(
+		new DataFailure({ kind: 'rejected', service: 'compass', status: 400, message: reason })
+	);
+	press(m.mensa_add_order());
+	press(m.mensa_review_order());
+	await settled();
+	flushSync();
+	press(m.mensa_place_order());
+	await settled();
+	flushSync();
+	const { textContent } = page.body;
+	expect(textContent).toContain(`«${reason}»`);
+	expect(textContent.indexOf(m.mensa_order_failed())).toBeLessThan(textContent.indexOf(reason));
+	expect(textContent).toContain(m.mensa_order_failed());
+});
 
 it('still says that an order got no answer once the canteen no longer offers what was ordered', async () => {
 	placeOrder.mockImplementation(async () => {

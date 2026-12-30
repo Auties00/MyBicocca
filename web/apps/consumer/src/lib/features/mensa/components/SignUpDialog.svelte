@@ -14,7 +14,12 @@
 		passwordRuleViolations,
 		type MensaPasswordRule
 	} from '../model.ts';
-	import { mensaErrorText } from '../errorText.ts';
+	import {
+		activationRefusalText,
+		emailRefusalText,
+		mensaErrorText,
+		signUpRefusalTexts
+	} from '../errorText.ts';
 	import { CompassSignUpSession, CompassSignUpUnavailableError } from '../signUp.ts';
 
 	interface Props {
@@ -124,7 +129,7 @@
 					emailMessage = m.mensa_signup_email_ok();
 				} else {
 					emailStatus = 'taken';
-					emailMessage = reply.message || m.mensa_signup_email_taken();
+					emailMessage = emailRefusalText(reply.message);
 				}
 			});
 		}, 300);
@@ -194,7 +199,7 @@
 				activationEmail = reply.email || email.trim();
 				step = 'code';
 			} else {
-				errors = reply.reasons.length ? reply.reasons : [m.common_error_unexpected()];
+				errors = signUpRefusalTexts(reply.reasons);
 				captcha = '';
 				await refreshCaptcha();
 			}
@@ -222,7 +227,7 @@
 				await onactivated(activationEmail, password);
 				open = false;
 			} else {
-				errors = [reply.message];
+				errors = [activationRefusalText(reply.message)];
 			}
 		} catch (err) {
 			if (err instanceof CompassSignUpUnavailableError) {

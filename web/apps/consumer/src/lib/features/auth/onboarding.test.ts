@@ -1147,6 +1147,51 @@ describe('linking a service', () => {
 		expect(flow.coffeecAppError).toBe(m.common_error_site_changed());
 	});
 
+	it.each([
+		[401, true, null],
+		[400, false, m.auth_error_unknown],
+		[403, false, m.auth_error_unknown],
+		[503, false, m.common_error_unavailable]
+	])(
+		'CoffeecApp answers %i: a wrong password only where it is one',
+		async (status, wrong, said) => {
+			vi.stubGlobal('fetch', async () => Response.json({}, { status }));
+			const flow = new OnboardingController('first_launch');
+			flow.coffeecAppPhone = '333 000 0000';
+			flow.coffeecAppPassword = 'made up';
+			expect(await flow.submitCoffeecApp()).toBe(false);
+			expect([flow.coffeecAppBadCredentials, flow.coffeecAppError]).toEqual([
+				wrong,
+				said?.() ?? null
+			]);
+		}
+	);
+
+	it.each([
+		[401, undefined, true, null],
+		[403, undefined, false, m.auth_error_unknown],
+		[400, 'Parole della mensa', false, m.mensa_sign_in_failed],
+		[503, 'Parole della mensa', false, m.common_error_unavailable]
+	])('the canteen answers %i (%s): in the app’s words', async (status, messaggio, wrong, said) => {
+		vi.stubGlobal('fetch', async () => Response.json({ status: 'error', messaggio }, { status }));
+		const flow = new OnboardingController('first_launch');
+		expect(await flow.submitMensa('m.rossi@campus.unimib.it', 'made up')).toBe(false);
+		expect([flow.mensaBadCredentials, flow.mensaError]).toEqual([wrong, said?.() ?? null]);
+	});
+
+	it('says when to try again after too many tries', async () => {
+		vi.stubGlobal('fetch', async () => Response.json({}, { status: 429 }));
+		const flow = new OnboardingController('first_launch');
+		flow.coffeecAppPhone = '333 000 0000';
+		flow.coffeecAppPassword = 'made up';
+		await flow.submitCoffeecApp();
+		await flow.submitMensa('m.rossi@campus.unimib.it', 'made up');
+		const wait = m.settings_pin_wait({ time: '' }).replace(/[\s.]+$/, '');
+		expect(flow.coffeecAppBadCredentials || flow.mensaBadCredentials).toBe(false);
+		expect(flow.coffeecAppError).toContain(wait);
+		expect(flow.mensaError).toContain(wait);
+	});
+
 	describe('the library', () => {
 		const refusal = (status: number) => new AffluencesError(new ApiFailure(status, undefined, 'x'));
 		const affluences = () => {
