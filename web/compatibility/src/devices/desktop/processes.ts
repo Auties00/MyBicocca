@@ -175,7 +175,11 @@ function killPid(pid: number) {
 		}
 }
 
-/** What is still running when the process ends, ended with it, also on SIGINT and SIGTERM. */
+/**
+ * What is still running when the process ends, ended with it. A signal ends the process here only where
+ * nobody else listens for it: a stopped job's command (cli/screen.ts) finishes its film and report first,
+ * and cli/run.ts waits for that command; both then end by themselves, and this runs.
+ */
 const cleanups = new Set<() => void>();
 let hooked = false;
 export function onExit(cleanup: () => void): () => void {
@@ -195,6 +199,7 @@ export function onExit(cleanup: () => void): () => void {
 		process.once('exit', run);
 		for (const signal of ['SIGINT', 'SIGTERM'] as const)
 			process.once(signal, () => {
+				if (process.listenerCount(signal) > 0) return;
 				run();
 				process.exit(signal === 'SIGINT' ? 130 : 143);
 			});
@@ -408,25 +413,30 @@ export async function killSafari() {
 
 /**
  * One safaridriver per session, on its own port: the `safaridriver` package keeps one for the whole
- * process and refuses a second while it believes the first is alive.
+ * process and refuses a second while it believes the first is alive. One that does not get ready is ended:
+ * a start is tried again, and each would leave another behind. `program`, `ms`: tests start another.
  */
-export async function startSafaridriver(): Promise<Driver> {
+export async function startSafaridriver(
+	program = (port: number) => spawn(SAFARIDRIVER, [`--port=${port}`], { stdio: 'ignore' }),
+	ms = 30000
+): Promise<Driver> {
 	const port = await freePort();
-	const child = spawn(SAFARIDRIVER, [`--port=${port}`], {
-		stdio: 'ignore'
-	});
+	const child = program(port);
 	const error = new Promise<never>((_, reject) => child.once('error', reject));
 	const forget = onExit(() => child.kill('SIGKILL'));
-	await Promise.race([waitReady(`http://127.0.0.1:${port}`, 30000, child), error]);
-	return {
-		port,
-		async stop() {
-			forget();
-			if (child.exitCode !== null) return;
-			child.kill();
-			await exited(child, 5000);
-		}
+	const stop = async () => {
+		forget();
+		if (child.pid === undefined || child.exitCode !== null) return;
+		child.kill();
+		await exited(child, 5000);
 	};
+	try {
+		await Promise.race([waitReady(`http://127.0.0.1:${port}`, ms, child), error]);
+	} catch (failure) {
+		await stop();
+		throw failure;
+	}
+	return { port, stop };
 }
 
 /** Where a Selenium image's browser finds the host's profile folder. */

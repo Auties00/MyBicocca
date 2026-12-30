@@ -9,9 +9,10 @@ import type { Site } from '../site/contract.ts';
 import { DESKTOP, PHONE, sameBox, type Box } from './boxes.ts';
 import { noteInReport, skip } from './context.ts';
 import { closedByEscape, secondEscape } from './focusWalk.ts';
+import { inTurn } from './inTurn.ts';
 import { messageOf } from '../errors.ts';
 import { videoVerdict } from './videoHere.ts';
-import { audit, cannotPlay, fatal, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
+import { audit, cannotPlay, fatal, firefoxPlays, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 import { messageShows, noMessage, turn } from './upright.ts';
 
 export const PIN = {
@@ -71,7 +72,8 @@ export async function besideItsAnchor(d: Device, layer: Layer): Promise<string |
  * (suite/videoHere.ts). The bare clip is played beside the player, then, once the page as it stands (its
  * controls, its layout) has passed its audit, on a page without a player opened afresh: a player the app keeps
  * could hold the few decoders a phone has, and make the clip fail beside it. Skips only where the clip fails to
- * decode there too; otherwise throws, the step's failure with the player's.
+ * decode there too, and never a desktop Firefox (steps.ts `firefoxPlays`); otherwise throws, the step's failure
+ * with the player's.
  */
 export async function videoHere(d: Device, site: Site, route: string, error: unknown): Promise<never> {
 	const failed = await d.call('playerFailed', [], { again: true }).catch(() => null);
@@ -92,7 +94,27 @@ export async function videoHere(d: Device, site: Site, route: string, error: unk
 	const verdict = videoVerdict(failed, beside, away);
 	if (!verdict) throw error;
 	if ('ours' in verdict) throw Error(`${messageOf(error)}; ${verdict.ours}`, { cause: error });
+	firefoxPlays(d, `${messageOf(error)}; ${verdict.skip}`);
 	skip(`${verdict.skip} (${d.info.browser} ${d.info.browserVersion} on ${d.info.system}, ${d.info.device})`);
+}
+
+/** How long the player may take to say that it gives up: it starts a stream that breaks off again after 0, 1 and 3 s first. */
+const GIVES_UP = 15_000;
+
+/**
+ * Steps that need a lesson playing. Where they fail, the player is given the time to say that it gives up, for its
+ * controls come and go while it starts the stream again; then `videoHere` tells whether the device or the app is the cause.
+ */
+export async function onLesson(d: Device, site: Site, route: string, steps: () => Promise<void>, wait = GIVES_UP): Promise<void> {
+	try {
+		await steps();
+	} catch (error) {
+		if (fatal(error)) throw error;
+		await until(() => d.call('playerFailed', [], { again: true }), (failed) => failed !== null, 'the player to give up', wait).catch((also: unknown) => {
+			if (fatal(also)) throw also;
+		});
+		await videoHere(d, site, route, error);
+	}
 }
 
 /** The bare clip on a page without a player, loaded afresh. */
@@ -183,6 +205,20 @@ export async function leftOut(
 	if (why) return why;
 	if (flow && item.phone && (await d.call('inspect', [], { again: true })).layoutWidth >= 600) return 'This screen is too wide for the phone layout';
 	return undefined;
+}
+
+/**
+ * Opens each layer, audits its page and closes it, whatever the others gave; what failed, each named. One not for
+ * this device or window is said (`leftOut`); where even that fails, it is the one layer's problem.
+ */
+export function layersInTurn(t: Parameters<typeof inTurn>[0], d: Device, target: Target, site: Site, all: readonly Layer[], box: Box | undefined): Promise<string[]> {
+	return inTurn(t, all, async (layer) => {
+		const why = await leftOut(d, target, layer, box);
+		if (why) skip(why);
+		await openLayer(d, site, layer);
+		await audit(d, `${layer.name} open`);
+		await closeLayer(d, layer);
+	});
 }
 
 /**

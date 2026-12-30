@@ -72,6 +72,10 @@ let stopChild: ((signal: NodeJS.Signals) => void) | undefined;
  * signal sent to a process ends it at once), an IPC message `{ stop: 'SIGTERM' }`. The configuration
  * running now is asked to stop the same way (its signal where signals reach handlers, and the message
  * always); it writes its report, finishes its film and closes the browser and the site itself.
+ *
+ * GitHub sends a cancelled step's own process SIGINT (Ctrl-C on Windows), after 7.5 s SIGTERM (Ctrl-Break) and kills it 2.5 s later:
+ * so the workflow starts this command with `exec`, as a shell would keep the signals to itself, and Ctrl-Break, which ends
+ * a Node process that doesn't listen for it, asks for the stop too.
  */
 function onStop(signal: NodeJS.Signals) {
 	if (!stopped) process.stderr.write(`Stopping on ${signal}: no further configuration starts\n`);
@@ -80,6 +84,7 @@ function onStop(signal: NodeJS.Signals) {
 }
 process.on('SIGINT', onStop);
 process.on('SIGTERM', onStop);
+if (process.platform === 'win32') process.on('SIGBREAK', () => onStop('SIGTERM'));
 process.on('message', (message) => {
 	const signal = (message as { stop?: unknown } | null)?.stop;
 	if (signal === 'SIGINT' || signal === 'SIGTERM') onStop(signal);

@@ -150,7 +150,8 @@ jobs:
 
       - name: Run the target
         if: matrix.kind != 'android'
-        run: node src/cli/run.ts ${{ matrix.id }}
+        # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
+        run: exec node src/cli/run.ts ${{ matrix.id }}
       - if: always()
         uses: ./.github/actions/compatibility-results
         with:

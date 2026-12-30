@@ -44,21 +44,23 @@ async function phone({ vendor = 'Apple Computer, Inc.', kind = 'input' } = {}) {
 	const { followKeys, hearKeys } = await import('./unheardKeys.ts');
 	const body = { matches: () => false };
 	const doc = { activeElement: body as unknown, body };
-	const vv = { height: 640 };
+	const vv = { height: 640, offsetTop: 0 };
 	const listening = new Set<string>();
 	vi.stubGlobal('document', doc);
 	vi.stubGlobal('navigator', { vendor });
-	vi.stubGlobal('window', {
+	const win = {
 		innerHeight: 640,
 		visualViewport: vv,
 		addEventListener: (type: string) => listening.add(type),
 		removeEventListener: (type: string) => listening.delete(type)
-	});
+	};
+	vi.stubGlobal('window', win);
 	looked = () => {};
 	const unfollow = followKeys();
 	const field = new Field(doc, kind);
-	const tell = (height: number) => {
-		vv.height = height;
+	const tell = (height: number, { offsetTop = 0, innerHeight = 640 } = {}) => {
+		Object.assign(vv, { height, offsetTop });
+		win.innerHeight = innerHeight;
 		looked();
 	};
 	/** The field in use with its keys told of, then the phone turned and turned back: Safari says 640. */
@@ -108,6 +110,15 @@ describe('a field whose keyboard Safari did not tell of, once the phone is uprig
 		vi.advanceTimersByTime(1500);
 		expect(number.field.did).toEqual(['blur', 'focus']);
 		expect(number.field.selectionStart).toBeNull();
+	});
+
+	it('keeps what is selected, also where Safari puts the caret at its start', async () => {
+		const { field, turnedBack } = await phone();
+		field.selectionStart = 4;
+		field.selectionEnd = 7;
+		turnedBack();
+		vi.advanceTimersByTime(1500);
+		expect([field.selectionStart, field.selectionEnd]).toEqual([4, 7]);
 	});
 
 	it('is left once a turn, though the height stays as it is, as with the keys gone', async () => {
@@ -169,6 +180,23 @@ describe('a field whose keyboard Safari did not tell of, once the phone is uprig
 		const { field, tell, turnedBack } = await phone();
 		turnedBack();
 		tell(386);
+		vi.advanceTimersByTime(60_000);
+		expect(field.did).toEqual([]);
+	});
+
+	it('is left alone where the window shrank with the page scrolled: the keys are told of', async () => {
+		const { field, tell, turnedBack } = await phone();
+		turnedBack();
+		tell(386, { offsetTop: 189, innerHeight: 386 });
+		vi.advanceTimersByTime(60_000);
+		expect(field.did).toEqual([]);
+	});
+
+	it('is left alone where the app was put aside within the second and opened again much later', async () => {
+		const { field, turnedBack } = await phone();
+		turnedBack();
+		vi.advanceTimersByTime(500);
+		vi.setSystemTime(Date.now() + 600_000);
 		vi.advanceTimersByTime(60_000);
 		expect(field.did).toEqual([]);
 	});

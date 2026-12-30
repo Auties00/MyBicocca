@@ -39,16 +39,23 @@ const target: IosTarget = {
 };
 const info: DeviceInfo = { platform: 'ios', browser: 'safari', browserVersion: '26.0', system: 'iOS 26.0', device: 'iPad', screen: '', touch: true };
 
-/** A device whose taps the browser cancels, until the tap `clicks` (none: never); `log` is what the simulator says of them; `mute`: the page gives no answer after it. */
+/** A device whose taps the browser cancels, until the tap `clicks` (none: never); `log` is what the simulator says of the last, at its time; `mute`: the page gives no answer after it. */
 function pressed({ log, clicks, after = {}, mute = false }: { log: (now: string) => string; clicks?: number; after?: object; mute?: boolean }) {
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '26.0', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
 	let taps = 0;
+	let tapped = '';
 	let logged = false;
-	core.browser = { sessionId: 'S', execute: async () => void taps++ } as unknown as WebdriverIO.Browser;
+	core.browser = {
+		sessionId: 'S',
+		execute: async () => {
+			taps++;
+			tapped = new Date().toISOString().replace('T', ' ').replace('Z', '000+0000');
+		}
+	} as unknown as WebdriverIO.Browser;
 	Object.assign(core, {
 		touchLog: async () => {
 			logged = true;
-			return log(new Date().toISOString().replace('T', ' ').replace('Z', '000+0000'));
+			return log(tapped);
 		}
 	});
 	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');

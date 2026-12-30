@@ -1291,9 +1291,16 @@ export class OnboardingController {
 			this.protectionPin = '';
 			return { ok: true };
 		} catch (err) {
-			this.commitError = silent(err)
-				? m.common_error_storage_not_answering()
-				: m.onboarding_error_commit_title();
+			this.commitError = !silent(err)
+				? m.onboarding_error_commit_title()
+				: this.#committed
+					? m.common_error_storage_not_answering()
+					: m.onboarding_error_not_saved({
+							button:
+								this.mode === 'first_launch'
+									? m.onboarding_complete_cta()
+									: m.onboarding_optional_finish_cta()
+						});
 			return { ok: false };
 		} finally {
 			this.committing = false;

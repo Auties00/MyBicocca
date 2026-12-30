@@ -4,7 +4,9 @@
 // Device.call does.
 //
 // PAGE_BROWSERS picks the browsers (comma-separated WebDriver names); the default is the installed
-// Edge, whose driver WebdriverIO fetches to match. `msedge,firefox,chrome` runs all three.
+// Edge and Firefox, whose drivers WebdriverIO fetches to match. `msedge,firefox,chrome` runs all three.
+// The fixtures are drawn in the machine's own fonts, and two browsers of one machine may take different
+// ones: a test that needs a box narrower or wider than a word measures the word first.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
@@ -149,7 +151,7 @@ function markersIn(png: Buffer) {
 	return found.map((f) => (f.count ? { x: f.x / f.count, y: f.y / f.count, count: f.count } : null));
 }
 
-const browsers = (process.env.PAGE_BROWSERS ?? 'msedge').split(',').map((b) => b.trim()).filter(Boolean);
+const browsers = (process.env.PAGE_BROWSERS ?? 'msedge,firefox').split(',').map((b) => b.trim()).filter(Boolean);
 
 for (const browserName of browsers)
 	describe('in ' + browserName, () => {
@@ -1019,27 +1021,39 @@ for (const browserName of browsers)
 
 		test('the audit finds a word whose last letters stand on another line', async () => {
 			await open('clean');
-			/** The word in a box as wide as `share` of it, between two others. */
+			/**
+			 * The word in a box as wide as `share` of it, between two others, which stay whole: the box is never
+			 * narrower than they are ("Linguaggi" is wider than half a blank in Linux's DejaVu Sans, and was the
+			 * word found split). `lines`: over how many lines the word lies, as the browser drew it.
+			 */
+			let lines = 0;
 			const problems = async (share: number, word = 'Programmazione') => {
-				await browser.execute((share: number, word: string) => {
+				lines = await browser.execute((share: number, word: string) => {
 					document.querySelector('.told')?.remove();
 					const p = document.createElement('p');
 					p.className = 'told';
 					p.style.cssText = 'overflow-wrap:break-word;font:20px sans-serif;width:max-content';
-					p.textContent = word;
 					document.querySelector('main')!.append(p);
-					p.style.width = p.getBoundingClientRect().width * share + 'px';
+					const wide = (text: string) => ((p.textContent = text), p.getBoundingClientRect().width);
+					p.style.width = Math.max(wide(word) * share, wide('Linguaggi') + 1) + 'px';
 					p.textContent = `Linguaggi di ${word} 2`;
+					const range = document.createRange();
+					range.setStart(p.firstChild!, 'Linguaggi di '.length);
+					range.setEnd(p.firstChild!, 'Linguaggi di '.length + word.length);
+					return new Set([...range.getClientRects()].filter((r) => r.width > 2).map((r) => Math.round(r.top))).size;
 				}, share, word);
 				return (await call('audit')).filter((p) => p.startsWith('A word split'));
 			};
 			assert.deepEqual(await problems(1.02), [], 'whole');
+			assert.equal(lines, 1);
 			for (const share of [0.9, 0.5]) {
 				const found = await problems(share);
 				assert.equal(found.length, 1, `${share}: ${found.join(' | ')}`);
 				assert.match(found[0]!, /^A word split over lines: p\.told/);
+				assert.ok(lines > 1, 'the browser drew it so');
 			}
 			assert.deepEqual(await problems(0.5, '________________'), [], 'a blank to fill in');
+			assert.ok(lines > 1, 'the blank goes on in the next line');
 			// Safari 15 (no `overflow: clip`) gives some whole words a box on the next line too.
 			await browser.execute(() => {
 				const w = window as unknown as Record<string, unknown>;
@@ -1130,11 +1144,16 @@ for (const browserName of browsers)
 			}
 		});
 
-		test('the bare clip of the lessons\' encoding decodes where the browser decodes H.264 and AAC, and no player is said to have given up', async () => {
+		test('the bare clip of the lessons\' encoding decodes where the browser says it plays the lessons, and no player is said to have given up', async () => {
 			await open('bars');
 			assert.equal(await call('playerFailed'), null);
 			const clip = await call('decodesClip');
-			assert.ok(clip.decoded && clip.code === null, JSON.stringify(clip));
+			// Firefox on Linux plays H.264 through the system's FFmpeg: the target jobs install it (devices/desktop/
+			// provision.ts), the machine these tests run on may have none. Then both must say so, and not with a
+			// decode error, which alone counts as the device's (suite/videoHere.ts). Edge brings its own decoder.
+			const plays = await call('playsVideo');
+			if (browserName !== 'firefox') assert.ok(plays);
+			assert.deepEqual([clip.decoded, clip.code], plays ? [true, null] : [false, 4], JSON.stringify(clip));
 			// The player's error view, as Player.svelte draws it, with a media error of its own element.
 			const failed = await browser.execute(() => {
 				const box = document.createElement('div');
@@ -1392,11 +1411,24 @@ for (const browserName of browsers)
 				);
 				return (await call('audit')).filter((p) => /tab/i.test(p));
 			};
+			// Tabs with room for the shorter name alone, in the font this browser draws them in.
+			const [longer, shorter] = await browser.execute(() =>
+				['Calendario', 'Mappa'].map((text) => {
+					const name = Object.assign(document.createElement('span'), { textContent: text });
+					name.style.cssText = 'position:absolute;white-space:nowrap;font:16px sans-serif';
+					document.body.append(name);
+					const { width } = name.getBoundingClientRect();
+					name.remove();
+					return width;
+				})
+			) as [number, number];
+			assert.ok(longer < 120 && shorter + 4 < longer, `${longer}, ${shorter}`);
+			const narrow = Math.ceil(shorter) + 1;
 			assert.deepEqual(await problems(120), [], 'whole');
-			const cut = await problems(50);
+			const cut = await problems(narrow);
 			assert.equal(cut.length, 1, cut.join(' | '));
 			assert.match(cut[0]!, /^A tab\u2019s name cut short: a "Calendario"/);
-			assert.deepEqual(await problems(50, 'all opacity:0'), [], 'none drawn, all read out');
+			assert.deepEqual(await problems(narrow, 'all opacity:0'), [], 'none drawn, all read out');
 			const out = await problems(120, 'bar width:200px');
 			assert.equal(out.length, 1, out.join(' | '));
 			assert.match(out[0]!, /^A tab out of its bar: a "Mappa"/);
@@ -1405,7 +1437,7 @@ for (const browserName of browsers)
 				/^Tabs with a name beside tabs without: a "Mappa"$/
 			);
 			assert.match(
-				(await problems(50, 'all visibility:hidden')).join(),
+				(await problems(narrow, 'all visibility:hidden')).join(),
 				/^A tab without a name: a "Calendario",A tab without a name: a "Mappa"$/
 			);
 		});
@@ -1962,6 +1994,52 @@ for (const browserName of browsers)
 				const got = await call('textBoxes', 24);
 				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below, covered: got.covered };
 			};
+			// A line hidden on purpose, for screen readers only, is none the picture must show; one a box cuts short still is.
+			const heading = await lines('hidden-heading');
+			assert.ok(!heading.texts.includes('A heading only read aloud'), heading.texts.join(' | '));
+			// A screen reader's words beside a line (an sr-only span, clipped to a pixel), which Chrome's hit test does not miss.
+			assert.ok(!heading.texts.includes(', words only read aloud'), heading.texts.join(' | '));
+			assert.ok(heading.main.includes('A line shown') && heading.main.includes('A line its box cuts short'), heading.texts.join(' | '));
+			// What the browser does not show is left out and counted: a closed details' words, the clamped lines of a
+			// preview; a label cut to an ellipsis counts as far as its box shows it. An open details' words count.
+			await open('drawn', {}, '?case=cut');
+			const cut = await call('textBoxes', 24);
+			const texts = cut.boxes.map((b) => b.text);
+			assert.ok(!texts.includes('Words of a closed details'), texts.join(' | '));
+			assert.ok(texts.includes('About the forum') && texts.includes('Words of an open details'), texts.join(' | '));
+			// The preview's lines as far as its two lines show them: none below them (Chrome lays the clamped ones out over the second).
+			const preview = cut.boxes.filter((b) => b.text.startsWith('First line of a preview'));
+			const twoLines = preview.length ? Math.min(...preview.map((b) => b.top)) + 48 + 1 : 0;
+			assert.ok(preview.length >= 2 && preview.every((b) => b.top + b.height <= twoLines), 'the preview as its two lines show it: ' + JSON.stringify(preview));
+			// A box one line high: its other lines lie wholly outside it, left out and counted.
+			assert.ok(texts.includes('A box one line high') && !texts.includes('Its second line hidden') && !texts.includes('Its third line hidden'), texts.join(' | '));
+			const label = cut.boxes.find((b) => b.text.startsWith('A label far longer'));
+			assert.ok(label && label.width <= 120.5, 'the label as far as its box shows it: ' + JSON.stringify(label));
+			// Safari gives a closed details' words rects, and they are counted as left out; Chrome lays out none.
+			assert.ok(cut.leftOut.closed <= 1 && cut.leftOut.clipped >= 2, JSON.stringify(cut.leftOut));
+			// Parts closed until found: the browser skips their words, or gives them no box where it does not know the word
+			// (Firefox before 139, Safari before 26.2). Left out and counted, and the chosen part's words judged.
+			await open('drawn', {}, '?case=parts');
+			const knows = await browser.execute(() => getComputedStyle(document.querySelector('li')!).display !== 'none');
+			const parts = await call('textBoxes', 24);
+			assert.deepEqual(parts.boxes.map((b) => b.text).sort(), ['Closed', 'Words of the chosen part'], JSON.stringify(parts.leftOut));
+			assert.equal(parts.leftOut.untilFound, knows ? 5 : 0);
+			// Nor do they reach a screen reader's or a keyboard's user: no part of theirs takes the focus.
+			assert.equal(await browser.execute(() => (document.querySelector<HTMLElement>('#folded button')!.focus(), document.activeElement === document.body)), true);
+			// What ought to show and does not is still a line the picture must show, and is found blank there: a part whose
+			// button says it is open, a list whose open part is missing or empty, words skipped by a style and no word of the app.
+			await open('drawn', {}, '?case=parts-broken');
+			const broken = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			const skipped = ['Under a button saying open', 'First of a list, none open', 'Second of a list, none open', 'Beside an open part, empty'];
+			for (const words of [...(knows ? skipped : []), 'Skipped by a style alone', 'A row that shows']) assert.ok(broken.includes(words), words + ' in ' + broken.join(' | '));
+			// A box round a line clips only what it holds: a box fallen to nothing one way is a fault and its words count
+			// (judged, and blank), a fixed line beyond the box and a modal dialog opened from inside it count whole.
+			await open('drawn', {}, '?case=escaped');
+			const escaped = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			for (const words of ['Words of a box fallen to nothing', 'Words of a fixed line beyond its box']) assert.ok(escaped.includes(words.slice(0, 30)), words + ' in ' + escaped.join(' | '));
+			await browser.execute(() => (document.getElementById('inside') as HTMLDialogElement).showModal());
+			const opened = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			assert.ok(opened.includes('Words of a dialog opened from a small box'.slice(0, 30)), opened.join(' | '));
 			// A see-through label or link stretched over a row or a card lets its text count.
 			assert.ok((await lines('label')).main.includes('Row under a label'));
 			const link = await lines('link');
@@ -1994,6 +2072,54 @@ for (const browserName of browsers)
 			const shown = await lines('open-dialog');
 			assert.ok(shown.texts.includes('The pane over the page') && !shown.main.includes('The pane over the page'), shown.texts.join(' | '));
 			assert.ok(shown.main.includes('Row beside a dialog'), shown.texts.join(' | '));
+		});
+
+		test('the placing marks show where the page is, over a modal dialog too, and go with erase', async () => {
+			await open('drawn', {}, '?case=sheet');
+			const ratio = await browser.execute(() => devicePixelRatio);
+			const check = async (what: string) => {
+				const at = await call('placeMarks');
+				const seen = markersIn(await screenshot());
+				assert.equal(at.length, 3);
+				at.forEach((p, i) => {
+					const mark = seen[i];
+					assert.ok(mark, `${what}: marker ${MARKERS[i]} drawn`);
+					assert.ok(Math.abs(mark.x / ratio - p.x) <= 1 && Math.abs(mark.y / ratio - p.y) <= 1, `${what}: marker ${i} at ${mark.x / ratio},${mark.y / ratio}, not ${p.x},${p.y}`);
+				});
+				await call('erase');
+				assert.ok(markersIn(await screenshot()).every((m) => m === null), `${what}: no mark left on screen`);
+				// Nothing of them left in the page for what comes next: no element, no popover open.
+				const left = await browser.execute(() => [document.querySelectorAll('[data-ci-marker]').length, document.querySelectorAll('[popover]').length]);
+				assert.deepEqual(left, [0, 0], `${what}: marks left in the page`);
+			};
+			await check('the page');
+			// A modal dialog over the whole window, opened after the page: the marks still show over it.
+			await browser.execute(() => {
+				const d = document.createElement('dialog');
+				d.style.cssText = 'width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff';
+				d.textContent = 'A sheet over everything';
+				document.body.appendChild(d);
+				d.showModal();
+			});
+			await check('a modal dialog');
+			// Without popovers of the browser's own (Safari before 17, where the app's polyfill gives a showPopover
+			// whose popovers stand under a modal dialog) the marks go in the modal dialog: a sheet over the lower
+			// part of the window, moved into place by a transform (so it holds what is fixed in it) and clipping
+			// what lies outside it, as the app's sheets on iOS 15.5 (paint trial, elearning/5101/content?folder=510113).
+			await browser.execute(() => {
+				document.querySelector('dialog')?.remove();
+				(HTMLElement.prototype as { showPopover?: unknown }).showPopover = function (this: HTMLElement) {
+					this.style.zIndex = '2147483647';
+				};
+				const supports = CSS.supports.bind(CSS);
+				CSS.supports = ((...args: [string, string?]) => (args[0] === 'selector(:popover-open)' ? false : supports(...(args as [string])))) as typeof CSS.supports;
+				const d = document.createElement('dialog');
+				d.style.cssText = 'position:fixed;inset:auto 0 0 0;width:100vw;height:60vh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;transform:translateY(0);background:#222;color:#fff';
+				d.textContent = 'A sheet over the lower part';
+				document.body.appendChild(d);
+				d.showModal();
+			});
+			await check('a sheet without popovers');
 		});
 
 		test('axe loads on demand and runs WCAG 2.2', async () => {
@@ -2476,9 +2602,19 @@ for (const browserName of browsers)
 			assert.deepEqual(sound, { bad: [], widths: 81 });
 			const rows = await call('sweep', { route: '/fixtures/rows.html', from: 320, to: 400 });
 			assert.ok('bad' in rows, JSON.stringify(rows));
-			// A row's name beside a word of state: every fourth width, until there is room for it.
-			assert.deepEqual(rows.bad[0], [320, 'a word of "Programming" split over lines']);
-			assert.ok(rows.bad.every(([width]) => width < 372), JSON.stringify(rows.bad));
+			// A row's name beside a word of state, 270 px: every fourth width, until there is room for it in the
+			// font this browser draws it in.
+			const word = await browser.execute(() => {
+				const name = Object.assign(document.createElement('span'), { textContent: 'Programming' });
+				name.style.cssText = 'position:absolute;font:16px sans-serif';
+				document.body.append(name);
+				const { width } = name.getBoundingClientRect();
+				name.remove();
+				return width;
+			});
+			const split = Array.from({ length: 21 }, (_, i) => 320 + 4 * i).filter((width) => width - 270 < word - 0.05);
+			assert.ok(split.length > 0 && split.length < 21, `some widths and not all: the word is ${word} px`);
+			assert.deepEqual(rows.bad, split.map((width) => [width, 'a word of "Programming" split over lines']));
 		});
 
 		test('the width sweep sees a column nothing stands in, and no hole in a bar or a set of cards', async () => {
@@ -2947,6 +3083,70 @@ for (const browserName of browsers)
 			assert.equal(await call('toastOver'), null, 'no toast');
 		});
 
+		test('keepToast keeps a message up from the moment it comes, also where the focus is taken from it, until letToastGo', async () => {
+			await open('checks');
+			// As the app's: gone 600 ms after nothing in it has the focus any more.
+			const shows = (text: string) =>
+				browser.execute((text) => {
+					const toaster = Object.assign(document.createElement('section'), { className: 'toaster' });
+					toaster.innerHTML = '<ol><li class="toast"><p class="message"></p><button aria-label="Ignora">x</button></li></ol>';
+					toaster.querySelector('p')!.textContent = text;
+					let timer = setTimeout(() => toaster.remove(), 600);
+					toaster.addEventListener('focusin', () => clearTimeout(timer));
+					toaster.addEventListener('focusout', () => (timer = setTimeout(() => toaster.remove(), 600)));
+					document.body.append(toaster);
+				}, text);
+			const there = () => browser.execute(() => !!document.querySelector('.toaster'));
+			const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+			assert.equal(await call('letToastGo'), null, 'nothing was kept');
+			await call('keepToast', 'Giulia aggiunto');
+			await shows('Tag scollegato');
+			await wait(1500);
+			assert.equal(await there(), false, 'another message goes by itself');
+			await shows('Calendario di Giulia aggiunto');
+			await wait(500);
+			await browser.execute(() => (document.activeElement as HTMLElement).blur());
+			await wait(1500);
+			assert.equal(await there(), true, 'kept, and given back the focus it lost');
+			const kept = await call('letToastGo');
+			assert.equal(kept?.said, 'Calendario di Giulia aggiuntox');
+			assert.ok(kept.ms >= 1500, String(kept.ms));
+			await wait(1500);
+			assert.equal(await there(), false, 'its time runs on once it is let go');
+			await call('keepToast', 'Giulia aggiunto');
+			await shows('Calendario di Giulia aggiunto');
+			await wait(500);
+			await call('letToastGo', true);
+			await wait(1500);
+			assert.equal(await browser.execute(() => document.activeElement?.getAttribute('aria-label')), 'Ignora', 'kept for its own button');
+			await browser.execute(() => document.querySelector('.toaster')!.remove());
+		});
+
+		test('drawn waits for the page\u2019s next frames, and says where none came', async () => {
+			await open('checks');
+			assert.equal(await call('drawn'), true);
+			// The frames of a busy machine, 700 ms late; then none at all.
+			const at = await browser.execute(() => {
+				const own = window.requestAnimationFrame.bind(window);
+				Object.assign(window, { ownFrames: own, late: false });
+				window.requestAnimationFrame = (then) => window.setTimeout(() => own(then), 700);
+				window.requestAnimationFrame(() => Object.assign(window, { late: true }));
+				return (window as unknown as { late: boolean }).late;
+			});
+			assert.equal(at, false);
+			assert.equal(await call('drawn'), true);
+			assert.equal(await browser.execute(() => (window as unknown as { late: boolean }).late), true, 'what the page put off to its next frame has run');
+			// The clock stands still too: a timer that ends before the clock has come so far is no frame.
+			await browser.execute(() => {
+				const now = performance.now();
+				window.requestAnimationFrame = () => 0;
+				Object.assign(performance, { now: () => now });
+			});
+			assert.equal(await call('drawn', 300), false);
+			await browser.execute(() => delete (performance as Partial<Performance>).now);
+			await browser.execute(() => (window.requestAnimationFrame = (window as unknown as { ownFrames: typeof requestAnimationFrame }).ownFrames));
+		});
+
 		test('holdToast gives a message\u2019s own button the focus, and nothing else', async () => {
 			await open('checks');
 			await browser.execute(() => {
@@ -3380,6 +3580,52 @@ for (const browserName of browsers)
 			await browser.execute(() => (document.querySelector('#cut')!.parentElement!.scrollTop = 20));
 			await call('closer');
 			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'the first half away: the other');
+		});
+
+		test('closer: on a page the browser zoomed, the one in the part that shows', async () => {
+			await open('checks');
+			// The part that shows begins at the close button's middle, as a stand-in: the window's own shows all of it.
+			const zoom = (scale: number, asked: number) =>
+				browser.execute(
+					(scale, asked) => {
+						let meta = document.querySelector('meta[name="viewport"]');
+						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
+						meta.setAttribute('content', `width=device-width, initial-scale=${asked}`);
+						const cut = document.querySelector('#cut')!.getBoundingClientRect();
+						const top = (cut.top + cut.bottom) / 2;
+						Object.defineProperty(window, 'visualViewport', {
+							configurable: true,
+							value: {
+								width: innerWidth,
+								height: innerHeight - top,
+								scale,
+								offsetLeft: 0,
+								offsetTop: top,
+								pageLeft: scrollX,
+								pageTop: scrollY + top
+							}
+						});
+					},
+					scale,
+					asked
+				);
+			await browser.execute(() => {
+				const dialog = document.createElement('dialog');
+				dialog.innerHTML =
+					'<button id="cut" aria-label="Chiudi" style="display:block;height:40px;width:40px">x</button>' +
+					'<p style="height:80px">Codice di validazione</p><button id="plain" style="height:40px;width:120px">Annulla</button>';
+				document.body.append(dialog);
+				dialog.showModal();
+			});
+			await zoom(1, 1);
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'at the scale asked, the window shows all: the first');
+			await zoom(0.65, 0.45);
+			await call('closer');
+			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'zoomed, the first cut by the top of what shows: the other');
+			await zoom(0.46, 0.45);
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'within 0.02 of the scale asked: the first again');
 		});
 
 		test('the window: reachable, center, a keyboard over the page, go', async () => {

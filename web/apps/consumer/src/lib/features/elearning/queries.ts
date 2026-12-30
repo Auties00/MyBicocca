@@ -1,12 +1,12 @@
 import type {
 	MoodleAssignmentsResponse,
 	MoodleCalendarEvent,
-	MoodleEnrolledCourse,
-	MoodleQuizzesResponse
+	MoodleEnrolledCourse
 } from '@mybicocca/data-api/elearning';
 import { accountKey } from '#lib/data/keys.ts';
 import { cache, invalidate, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { quizzesQuery } from '#lib/features/quiz/queries.ts';
 import {
 	ACTION_EVENTS_PAGE,
 	collectActionEvents,
@@ -71,18 +71,6 @@ function assignmentsQuery(
 	};
 }
 
-function quizzesQuery(
-	scope: SessionScope,
-	courseIds: number[]
-): QueryOptions<MoodleQuizzesResponse> {
-	return {
-		key: accountKey(scope.account, 'moodle.quiz.getQuizzesByCourses', ...courseIds),
-		load: () =>
-			scope.api.moodle((moodle, auth) => moodle.quiz.getQuizzesByCourses(auth, { courseIds })),
-		policy: FIFTEEN_MINUTES
-	};
-}
-
 function fetchQuery<T>(options: QueryOptions<T>): Promise<T> {
 	return cache.fetch(options.key, options.load, options.policy ?? policies.live);
 }
@@ -101,7 +89,9 @@ export function courseDeadlinesQuery(scope: SessionScope): QueryOptions<CourseDe
 			const quizCourses = coursesToResolve(events, 'quiz');
 			const [assignments, quizzes] = await Promise.all([
 				assignCourses.length === 0 ? undefined : fetchQuery(assignmentsQuery(scope, assignCourses)),
-				quizCourses.length === 0 ? undefined : fetchQuery(quizzesQuery(scope, quizCourses))
+				quizCourses.length === 0
+					? undefined
+					: fetchQuery(quizzesQuery(scope, quizCourses, FIFTEEN_MINUTES))
 			]);
 			return resolveDeadlines(
 				events,

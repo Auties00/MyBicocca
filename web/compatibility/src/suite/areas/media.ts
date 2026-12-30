@@ -2,13 +2,12 @@
 // hover and pointer (a touch screen's coarse pointer without hover on desktops), forced colours, and the
 // half-open posture of a foldable. Each first proves the page sees the setting.
 import { flowParts, layers } from '../../config/scenarios.ts';
-import { Unsupported } from '../../devices/device.ts';
 import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
-import { area, scenario, Skip, skip } from '../context.ts';
+import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
-import { closeLayer, leftOut, openLayer, openPin } from '../layers.ts';
+import { layersInTurn, leftOut, openPin } from '../layers.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
-import { audit, fatal, runSteps, visit } from '../steps.ts';
+import { audit, runSteps, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 
 const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'settings/appearance'];
@@ -24,29 +23,9 @@ area((c) => {
 		await visit(d, c.site, 'services');
 		const seen = await d.call('appearance', []);
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
-		const problems: string[] = [];
-		for (const layer of layers) {
-			// A layer of the other layout is another size's to check, said; so is one the browser cannot
-			// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
-			const why = await leftOut(d, c.target, layer, box);
-			if (why) {
-				t.diagnostic(`${layer.name} not opened: ${why}`);
-				continue;
-			}
-			try {
-				await openLayer(d, c.site, layer);
-				await audit(d, `${layer.name} open`);
-				await closeLayer(d, layer);
-			} catch (error) {
-				// A flow this device cannot carry out (a tab it cannot follow) is the flows area's skip.
-				if (error instanceof Skip || error instanceof Unsupported) {
-					t.diagnostic(`${layer.name} not checked: ${messageOf(error)}`);
-					continue;
-				}
-				if (fatal(error)) throw error;
-				problems.push(`${layer.name}: ${messageOf(error)}`);
-			}
-		}
+		// A layer of the other layout is another size's to check, said; so is one the browser cannot
+		// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
+		const problems = await layersInTurn(t, d, c.target, c.site, layers, box);
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 

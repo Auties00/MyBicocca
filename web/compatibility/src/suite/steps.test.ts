@@ -10,13 +10,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
-import type { Layer, Step } from '../config/schema.ts';
+import type { Layer, Step, Target } from '../config/schema.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
-import { begin, type Context } from './context.ts';
+import { begin, Skip, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
-import { closeLayer } from './layers.ts';
-import { arrived, audit, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { closeLayer, layersInTurn, videoHere } from './layers.ts';
+import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -328,6 +328,74 @@ describe('presses', () => {
 		assert.deepEqual(page.log, ['page press #go']);
 		assert.equal(page.toast.length, 0, 'the press waited until no toast was over the control');
 		assert.match(said.join('\n'), /#go was under a toast of the app's \("Tag scollegato\."\) at \/: pressed once it had gone/);
+	});
+
+	describe('a message a press brings', () => {
+		const see = (css: string, text: string): Step => ({ do: 'see', css, text });
+		/** A page whose message comes with the press of #go and is gone before the suite looks again, unless it is kept. */
+		const passing = (says = 'Password cambiata') => {
+			const page = fake('page', 'http://127.0.0.1/');
+			const { call } = page.device as unknown as { call(fn: string, args: unknown[]): Promise<unknown> };
+			const asked: string[] = [];
+			let keeps: string | undefined;
+			let there = false;
+			page.device.press = async (what) => {
+				page.log.push(`page press ${what.css}`);
+				there = what.css === '#go' && keeps !== undefined && says.includes(keeps);
+			};
+			page.device.call = (async (fn: string, args: unknown[]) => {
+				if (fn === 'keepToast') return void (asked.push(`keep ${args[0]}`), (keeps = args[0] as string));
+				if (fn === 'letToastGo') return asked.push(`let go${args[0] ? ', its button next' : ''}`), there ? { said: says, ms: 6100 } : null;
+				if (fn === 'holdToast') return says;
+				if (fn === 'unseen') return '';
+				if (fn === 'seek' && (args[0] as { css: string }).css === '.toaster .message') return there ? 'found' : 'missing';
+				if (fn === 'seek' && (args[0] as { css: string }).css === 'dialog') return 'missing';
+				return call(fn, args);
+			}) as Device['call'];
+			return { page, asked };
+		};
+		const quick = (step: Step): Step => ({ ...step, timeout: 500 }) as Step;
+
+		it('is kept up from before the press until it is seen, past what must go first, and the report says so', async () => {
+			const said: string[] = [];
+			const log = console.log;
+			console.log = (line: string) => void said.push(line);
+			try {
+				const { page, asked } = passing();
+				await runSteps(page.device, [press('#go'), { do: 'gone', css: 'dialog' }, see('.toaster .message', 'Password cambiata'), see('main', 'x')]);
+				assert.deepEqual(asked, ['keep Password cambiata', 'let go']);
+				assert.match(said.join(), /"Password cambiata" was kept up by the focus from when it came until it was seen \(6100 ms\)/);
+			} finally {
+				console.log = log;
+			}
+		});
+
+		it('stays for a press of its own button that comes next', async () => {
+			const { page, asked } = passing();
+			await runSteps(page.device, [press('#go'), see('.toaster .message', 'Password'), press('.toaster button')]);
+			assert.deepEqual(asked, ['keep Password', 'let go, its button next']);
+		});
+
+		it('that never comes, or says something else, fails the step', async () => {
+			const { page } = passing('Password non cambiata');
+			await assert.rejects(runSteps(page.device, [press('#go'), quick(see('.toaster .message', 'Password cambiata'))]), /Step "see .toaster .message "Password cambiata"": Timed out/);
+		});
+
+		it('is asked for by no other press', async () => {
+			const { page, asked } = passing();
+			await runSteps(page.device, [press('#go'), see('main', 'x'), press('#next'), { do: 'gone', css: 'dialog' }]);
+			assert.deepEqual(asked, []);
+		});
+
+		it('is what each flow that sees one looks for right after its press', () => {
+			const all = flows.filter((flow) => flow.steps.some((step) => step.do === 'see' && step.css.startsWith('.toaster ')));
+			assert.equal(all.length, 4);
+			for (const { name, steps } of all) {
+				const at = steps.findIndex((step) => step.do === 'see' && step.css.startsWith('.toaster '));
+				const before = steps.slice(0, at).findLast((step) => step.do !== 'gone');
+				assert.equal(before?.do, 'press', name);
+			}
+		});
 	});
 
 	it("hold one of the app's messages while its own button is found and pressed, and say so", async () => {
@@ -645,6 +713,58 @@ describe('eitherInReach', () => {
 	});
 	it('is the press itself for a step with nothing to take instead', async () => {
 		assert.deepEqual(await eitherInReach(device([]), { css: '#go' }), { css: '#go', text: undefined });
+	});
+});
+
+describe('a desktop Firefox that cannot play the lessons', () => {
+	const route = 'elearning/5101/video/510131';
+	/** One whose player gave up and which decodes no clip, where `plays` is what it says of itself. */
+	const device = (plays: boolean, browser = 'firefox', platform = 'desktop') => {
+		const says: Record<string, unknown> = {
+			playsVideo: plays,
+			playerFailed: { text: 'Impossibile caricare il video.', code: 3, message: '' },
+			decodesClip: { decoded: false, code: 3, message: '', events: [] },
+			audit: []
+		};
+		return {
+			info: { browser, browserVersion: '115.0.3', platform, system: 'Ubuntu 24.04.5 LTS' },
+			open: async () => {},
+			call: async (fn: string) => says[fn] ?? true
+		} as unknown as Device;
+	};
+	const site = { url: () => 'services' } as unknown as Site;
+	const failure = (error: Error) => !(error instanceof Skip) && /Firefox 115\.0\.3 on Ubuntu 24\.04\.5 LTS must play the lessons/.test(error.message);
+
+	it('fails where it says so, and on the notice of the lesson\'s page', async () => {
+		assert.equal(await cannotPlay(device(true)), undefined);
+		await assert.rejects(cannotPlay(device(false)), failure);
+		await assert.rejects(playerNotice(device(false), route), failure);
+	});
+	it('fails where it says that it plays them and decodes none', async () => {
+		await assert.rejects(videoHere(device(true), site, route, Error('the button: missing')), (error: Error) => failure(error) && /the button: missing/.test(error.message));
+	});
+	it('gives the reason of a release named in the matrix on this system, and of no other release or system', async () => {
+		const why = 'Firefox before 120 plays no video with the FFmpeg of Ubuntu 24.04';
+		assert.equal(await cannotPlay(device(false), [{ version: 115, system: 'Ubuntu 24.04', why }]), why);
+		for (const other of [{ version: 119, system: 'Ubuntu 24.04' }, { version: 115, system: 'Ubuntu 22.04' }, { version: 115, system: 'Ubuntu 2' }, { version: 115, system: 'Windows Server 2025' }])
+			await assert.rejects(cannotPlay(device(false), [{ ...other, why }]), failure);
+	});
+	it('costs "reduced motion: layers" the lesson\'s layer alone: what the others find is kept', async () => {
+		const layer = (name: string, needs?: 'video') => ({ name, route: name, open: [], needs }) as unknown as Layer;
+		const all = [layer('menu'), layer('player-menu', 'video'), layer('sheet')];
+		const unopened = { url: () => { throw Error('no page'); } } as unknown as Site;
+		const target = { kind: 'desktop', browser: 'firefox', runner: 'ubuntu-24.04' } as unknown as Target;
+		const problems = await layersInTurn({ diagnostic: () => {} }, device(false), target, unopened, all, undefined);
+		assert.equal(problems.length, 3, problems.join(' || '));
+		assert.match(problems[0]!, /^menu: .*no page/);
+		assert.match(problems[1]!, /^player-menu: Firefox 115/);
+		assert.match(problems[2]!, /^sheet: .*no page/);
+	});
+	it('is alone in it: another browser, and Firefox on a phone, is skipped as before', async () => {
+		for (const other of [device(false, 'chrome'), device(false, 'firefox', 'android')]) {
+			assert.equal(await cannotPlay(other), 'This browser cannot play the lessons');
+			await assert.rejects(videoHere(other, site, route, Error('the button: missing')), Skip);
+		}
 	});
 });
 

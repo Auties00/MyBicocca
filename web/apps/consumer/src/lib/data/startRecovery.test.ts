@@ -1418,6 +1418,13 @@ describe("app.html's guard asks the server before it reloads", () => {
 		);
 	});
 
+	it('has a named ring for a slow start, which this guard still takes for an empty page', () => {
+		const ring = /<div id="starting" role="progressbar" aria-label="[^"]+"><\/div>/.exec(APP_HTML);
+		expect(ring).not.toBeNull();
+		expect(ring!.index).toBeLessThan(APP_HTML.indexOf('%sveltekit.body%'));
+		expect(ROOT_LAYOUT).toContain("document.getElementById('starting')?.remove();");
+	});
+
 	it('says so on an empty page without a word whose network is gone, and mends it once back', async () => {
 		const page = open();
 		page.links = ['http://h/start.js'];

@@ -58,8 +58,11 @@
 </div>
 
 <style>
+	/* A container has no width of its own: in a column that sets its items at the start, not stretched,
+	   it would be as narrow as the banner's padding. */
 	.wrap {
 		container-type: inline-size;
+		inline-size: 100%;
 	}
 
 	.banner {

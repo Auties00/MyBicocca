@@ -340,6 +340,66 @@ describe('the sweep at a start', () => {
 	}, 60_000);
 });
 
+describe('a sign-in whose save the storage does not answer', () => {
+	const typed = {
+		esse3: {
+			username: 'n@campus.unimib.it',
+			password: 'pw',
+			user: { userId: 'n', firstName: 'n', lastName: 'n', personId: 1, fiscalCode: '' },
+			careers: [],
+			esse3Jwt: 'jwt'
+		} as never,
+		elearning: { learning: { userId: 1 } as never, wsToken: 'ws', privateToken: 'pt' },
+		accountId: 'n-id',
+		affluences: { email: 'n@campus.unimib.it', authToken: 'library' },
+		compassToken: 'compass',
+		coffeecApp: { accessToken: 'coffee' } as never
+	};
+	/** One account, with what was linked before the first press, here and at the next start. */
+	async function keptWhole() {
+		for (const session of [(await import('./session.svelte.ts')).session, await start()]) {
+			expect(ids(session.accounts)).toEqual(['n-id']);
+			expect(session.activeId).toBe('n-id');
+		}
+		expect(keys('vault', 'acct/').filter((key) => key.endsWith('/account'))).toHaveLength(1);
+		const { vault } = await import('./vault.ts');
+		expect(await vault.get<Secrets>('acct/n-id/secrets')).toMatchObject({
+			password: 'pw',
+			privateToken: 'pt',
+			compassToken: 'compass',
+			coffeecApp: { accessToken: 'coffee' }
+		});
+		expect(await vault.get('acct/n-id/library')).toMatchObject({
+			email: 'n@campus.unimib.it',
+			authToken: 'library'
+		});
+	}
+
+	it('is made by the press that is answered, however many were not', async () => {
+		const session = await start();
+		const error = await notAnswering();
+		storage.fail['put:vault'] = () => error;
+		for (let press = 0; press < 2; press++) {
+			await expect(session.completeOnboarding(typed)).rejects.toBe(error);
+			expect(session.accounts).toEqual([]);
+		}
+		storage.fail = {};
+		await session.completeOnboarding(typed);
+		await keptWhole();
+	}, 60_000);
+
+	it('stays one account when the writes given up on land after all, before the next press', async () => {
+		const session = await start();
+		const error = await notAnswering();
+		// All but the last write were made: the account is there, the page was told nothing of it.
+		storage.fail['put:meta'] = () => error;
+		await session.completeOnboarding(typed).catch(() => undefined);
+		storage.fail = {};
+		await session.completeOnboarding(typed);
+		await keptWhole();
+	}, 60_000);
+});
+
 describe('a mark written late', () => {
 	it('never sets the account in use back over a sign-in made since', async () => {
 		await seed('a');

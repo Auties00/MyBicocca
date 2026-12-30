@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { targetIdOf } from './cdp.ts';
@@ -15,6 +15,7 @@ import {
 	listProcessesLater,
 	psProcesses,
 	seleniumArgs,
+	startSafaridriver,
 	treeOf,
 	windowsProcesses,
 	type ProcessEntry
@@ -40,6 +41,25 @@ describe('the Selenium image', () => {
 		assert.ok(args.includes('START_XVFB=false') && args.includes('SE_START_XVFB=false'));
 		assert.ok(args.includes(`/tmp/.X11-unix/X${FIRST_DISPLAY}:/tmp/.X11-unix/X${FIRST_DISPLAY}`));
 		assert.notEqual(FIRST_DISPLAY, 99, 'not the display the images give their own Xvfb');
+	});
+});
+
+describe('Safari’s driver', () => {
+	it('is ended when it does not get ready', async () => {
+		let driver: ChildProcess | undefined;
+		const never = () => (driver = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }));
+		try {
+			await assert.rejects(startSafaridriver(never, 500), /was not ready in 500 ms/);
+			assert.ok(driver!.exitCode !== null || driver!.signalCode !== null, 'the driver still runs');
+		} finally {
+			driver?.kill('SIGKILL');
+		}
+	});
+
+	it('fails at once, with the reason, where it cannot be started', async () => {
+		const began = Date.now();
+		await assert.rejects(startSafaridriver(() => spawn('no-such-driver'), 5000), /ENOENT/);
+		assert.ok(Date.now() - began < 4000, 'nothing is waited for: no process was made');
 	});
 });
 

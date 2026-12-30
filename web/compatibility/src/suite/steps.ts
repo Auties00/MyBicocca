@@ -7,6 +7,7 @@
 // Waits poll. A poll keeps going through a document that unloads or a call that fails for a moment
 // (the next reading decides), but never through a dead browser, an abandoned lease or a skip.
 import { setTimeout as delay } from 'node:timers/promises';
+import { FIREFOX_WITHOUT_LESSONS } from '../config/matrix.ts';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
@@ -245,6 +246,29 @@ async function toastHeld(d: Device, what: { css: string; text?: string }) {
 }
 
 /**
+ * The message a press is to bring, by the steps after it: the next one that is no wait for something to go, where
+ * it sees one of the app's messages by its text.
+ */
+function messageAfter(steps: readonly Step[], press: number): { at: number; text: string } | undefined {
+	const at = steps.findIndex((step, i) => i > press && step.do !== 'gone');
+	const step = steps[at];
+	return step?.do === 'see' && step.css.startsWith('.toaster ') && step.text !== undefined ? { at, text: step.text } : undefined;
+}
+
+/**
+ * Lets the message go that was kept up from before its press (page/seek's `keepToast`), and says so in the report.
+ * A slow Mac took 6 s after the press for the screenshot that ends it, and the message had gone by itself after its
+ * 5 s, in full view on the film (iPadOS 18.6, CI run 52752408751).
+ */
+async function letGo(d: Device, stay: boolean) {
+	const kept = await d.call('letToastGo', [stay], { again: true });
+	if (!kept) return;
+	const note = `The app's message "${kept.said}" was kept up by the focus from when it came until it was seen (${kept.ms} ms): whether 5 s are enough to read it is not checked`;
+	console.log(note);
+	noteInReport(note);
+}
+
+/**
  * Does what needs a control in reach (a press, its place, a text for it) once the control is free: one the
  * page calls busy, a keyboard on its way out over it among them (page/seek.ts), is waited for as a person
  * waits, within the step's time. Whatever else is said of the control (disabled, missing, covered) fails at
@@ -364,6 +388,8 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 	let pressedAt: string | undefined;
 	/** Where the page went itself in place of opening a tab, until it comes back (`tab page`). */
 	let away: { from: string; to: RegExp } | undefined;
+	/** The step that sees a message kept up since the press before it. */
+	let seesKept: number | undefined;
 	for (const [i, step] of steps.entries()) {
 		const what = describeStep(step);
 		try {
@@ -372,6 +398,11 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 					const next = steps[i + 1];
 					pressedAt = next?.do === 'tab' && next.to === 'opened' ? await path(d) : undefined;
 					if (next?.do === 'at' && next.passing) await d.call('addresses', ['keep']);
+					const message = messageAfter(steps, i);
+					if (message) {
+						await d.call('keepToast', [message.text]);
+						seesKept = message.at;
+					}
 					await pressSteadily(d, step.instead ? await eitherInReach(d, step) : { css: step.css, text: step.text }, step.timeout);
 					break;
 				}
@@ -389,6 +420,10 @@ export async function runSteps(page: Device, steps: readonly Step[]) {
 				}
 				case 'see':
 					await sought(d, { css: step.css, text: step.text }, step.timeout);
+					if (seesKept === i) {
+						const next = steps[i + 1];
+						await letGo(d, next?.do === 'press' && next.css.startsWith('.toaster '));
+					}
 					break;
 				case 'gone':
 					// In the page's own document, or in the frame the step names: a frame's match is not the page's.
@@ -612,11 +647,28 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 /** The lesson player's failure notice. */
 export const PLAYER_FAILED = '.stage > .overlay.error';
 
+/**
+ * Fails where a Firefox that cannot play the lessons, for `why`, would be skipped. It plays them on every desktop
+ * here, on Linux through the system's FFmpeg: one that cannot was set up wrong (no FFmpeg, or one it does not
+ * know), and its job would be green without a lesson seen. Not a release config/matrix.ts names on this system
+ * (`without`), whose reason it gives, nor any other browser.
+ */
+export function firefoxPlays(d: Device, why: string, without = FIREFOX_WITHOUT_LESSONS): string | undefined {
+	const { browser, browserVersion, platform, system } = d.info;
+	if (browser !== 'firefox' || platform !== 'desktop') return undefined;
+	// Ubuntu says its point release too: `Ubuntu 24.04.5 LTS`.
+	const here = (named: string) => system === named || system.startsWith(named + '.') || system.startsWith(named + ' ');
+	const known = without.find((one) => one.version === parseInt(browserVersion, 10) && here(one.system));
+	if (known) return known.why;
+	throw Error(`Firefox ${browserVersion} on ${system} must play the lessons, and config/matrix.ts names no reason why not: is its H.264 decoder there (on Linux the system's FFmpeg)? ${why}`);
+}
+
 /** Why this browser cannot play the lessons, or nothing. Opera for Linux has no H.264 decoder and says it plays it all the same. */
-export async function cannotPlay(d: Device): Promise<string | undefined> {
+export async function cannotPlay(d: Device, without = FIREFOX_WITHOUT_LESSONS): Promise<string | undefined> {
 	if (d.info.browser === 'opera' && d.info.platform === 'desktop') return 'Opera for Linux has no H.264 decoder (declared out of scope)';
-	if (!(await d.call('playsVideo', [], { again: true }))) return 'This browser cannot play the lessons';
-	return undefined;
+	if (await d.call('playsVideo', [], { again: true })) return undefined;
+	const why = 'This browser cannot play the lessons';
+	return firefoxPlays(d, why, without) ?? why;
 }
 
 /**

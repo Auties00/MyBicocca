@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DeviceDied, type Device } from '../devices/device.ts';
+import type { Site } from '../site/contract.ts';
+import { onLesson } from './layers.ts';
 import { videoVerdict } from './videoHere.ts';
 
 const gaveUp = { text: 'Impossibile caricare il video. Riprova', code: 3, message: 'OnError' };
@@ -37,4 +40,39 @@ test('the clip alone lets the device off, never a player that gave up for the ne
 	assert.ok('ours' in videoVerdict(gaveUp)!);
 	// Where the player has not given up, the step's own failure stands.
 	assert.equal(videoVerdict(null), undefined);
+});
+
+/** A device whose player says `saying`, one after the other, the last one again and again; what it was asked. */
+function player(...saying: ({ text: string; code: number | null; message: string } | null)[]) {
+	const asked: string[] = [];
+	const d = {
+		call: async (name: string) => {
+			asked.push(name);
+			return saying.length > 1 ? saying.shift() : saying[0];
+		}
+	} as unknown as Device;
+	return { asked, lesson: (steps: () => Promise<void>, wait?: number) => onLesson(d, {} as Site, 'elearning/5101/video/510131', steps, wait) };
+}
+const missing = async () => {
+	throw Error('the full-screen button: missing');
+};
+
+test('steps on a lesson that fail while the player starts its stream again wait for it to give up', async () => {
+	// The network's error, which no clip is asked for: the app's, said with the step's own failure.
+	const { asked, lesson } = player(null, null, null, { ...gaveUp, code: 2, message: '' });
+	await assert.rejects(lesson(missing), /^Error: the full-screen button: missing; the player gave up .*media error 2.*not a decode error/);
+	assert.equal(asked.length, 5);
+});
+
+test('a browser that dies while the player is asked is said as that', async () => {
+	const died = new DeviceDied('the browser died');
+	const d = { call: async () => Promise.reject(died) } as unknown as Device;
+	await assert.rejects(onLesson(d, {} as Site, 'services', missing), (error) => error === died);
+});
+
+test('a player that does not give up leaves the failure as it is, and steps that pass ask nothing', async () => {
+	await assert.rejects(player(null).lesson(missing, 300), /^Error: the full-screen button: missing$/);
+	const { asked, lesson } = player(gaveUp);
+	await lesson(async () => {});
+	assert.deepEqual(asked, []);
 });

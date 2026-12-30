@@ -3,12 +3,15 @@ import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import type { Viewport } from '../../page/contract.ts';
 import {
+	aboveFormBar,
 	crop,
 	decode,
 	encode,
 	estimate,
+	formBar,
 	learn,
 	mappingKey,
+	marksPlace,
 	nativeBars,
 	nativeControls,
 	screenBand,
@@ -217,4 +220,79 @@ test('screenBand: nothing when no mark showed, or the marks disagree on where th
 		undefined
 	);
 	assert.equal(screenBand([{ colour: 0, y: 330 }], [100, 120, 140], { top: 350, bottom: 130 }, 2), undefined);
+});
+
+// Safari's form bar on an iPhone 17 with iOS 27.2, as XCUITest's tree gave it (CI run 52672200497).
+const button = (name: string, x: number, width: number) => `<XCUIElementTypeButton type="XCUIElementTypeButton" name="${name}" label="${name}" enabled="true" visible="true" x="${x}" y="520" width="${width}" height="39"/>`;
+const barTree = (buttons = button('Previous', 21, 46) + button('Next', 80, 47) + button('Done', 335, 46)) =>
+	`<XCUIElementTypeApplication type="XCUIElementTypeApplication" name="Safari" label="Safari" visible="true" x="0" y="0" width="402" height="874">` +
+	`<XCUIElementTypeWebView type="XCUIElementTypeWebView" name="WebView" visible="true" x="0" y="0" width="402" height="874"></XCUIElementTypeWebView>` +
+	`<XCUIElementTypeToolbar type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true" x="0" y="515" width="402" height="49">${buttons}</XCUIElementTypeToolbar>` +
+	`<XCUIElementTypeKeyboard type="XCUIElementTypeKeyboard" visible="true" x="0" y="590" width="402" height="227"></XCUIElementTypeKeyboard></XCUIElementTypeApplication>`;
+const bar = { x: 0, y: 515, width: 402, height: 49 };
+
+test("formBar: Safari's bar over the keys by its three buttons, and no other toolbar", () => {
+	assert.deepEqual(formBar(barTree()), bar);
+	assert.equal(formBar(barTree(button('Done', 335, 46))), undefined, 'a toolbar with Done alone');
+	assert.equal(formBar(barTree().replace('type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="true"', 'type="XCUIElementTypeToolbar" name="Toolbar" label="Toolbar" enabled="true" visible="false"')), undefined, 'not shown');
+	const page = barTree().replace('height="874"></XCUIElementTypeWebView>', 'height="874">') .replace('</XCUIElementTypeToolbar>', '</XCUIElementTypeToolbar></XCUIElementTypeWebView>');
+	assert.equal(formBar(page), undefined, "the page's own toolbar");
+});
+
+test('aboveFormBar: only where the visible part Safari tells of ends between the bar and the keys', () => {
+	// "Salva bozza" 420 px down the page, 44 high; the page's top 62 points down; 3 pixels a point. The bar's top
+	// is 453 px down the page, so the lowest of the marks (at 4, 22 and 40 px) is under it.
+	const downs = [424, 442, 460];
+	const at = (down: number) => (62 + down) * 3;
+	const marks = [
+		{ colour: 0, y: at(424), count: 1296 },
+		{ colour: 1, y: at(442), count: 1296 }
+	];
+	const above = (height: number, offsetTop = 0, seen = marks, keys = 590) => aboveFormBar(seen, downs, { bar, keys }, { offsetTop, height }, 3, 3);
+	assert.deepEqual(above(511), [-62, 453]);
+	assert.deepEqual(above(510), [-62, 453], 'run 52694629231, part 2');
+	assert.equal(above(386.65625), undefined, 'as it nearly always is: the visible part ends above the bar');
+	assert.equal(above(453), undefined, "the bar's top");
+	assert.equal(above(649), undefined, 'the whole window: another fault');
+	assert.equal(above(511, 0, []), undefined, 'no mark on the screen');
+	assert.equal(above(511, 0, [marks[0], { ...marks[1], y: at(500) }]), undefined, 'marks that disagree');
+	// The bar cuts the middle mark: half as many pixels, its middle 3 px higher. The whole one says where the page is.
+	assert.deepEqual(above(511, 0, [marks[0], { colour: 1, y: at(439), count: 600 }]), [-62, 453]);
+});
+
+// The iPhone 17 Pro Max at 3 pixels a point: the placing marks 18 CSS px in, a quarter, half and three
+// quarters down a visual viewport 742 high (page/drawn.ts `placeMarks`).
+const placing = [
+	{ x: 18, y: 185.5 },
+	{ x: 18, y: 371 },
+	{ x: 18, y: 556.5 }
+];
+const shownAt = (left: number, top: number, scale: number) => placing.map((p, colour) => ({ colour, x: left + p.x * scale, y: top + p.y * scale }));
+
+test('marksPlace: the page found by its marks, under bars unfolded or folded, and pinch zoomed', () => {
+	// Safari 26.5's bars unfolded: the page from 131 pt down.
+	assert.deepEqual(marksPlace(shownAt(0, 393, 3), placing), { left: 0, top: 393, scale: 3 });
+	// Folded: the page higher on the screen, where the bars' measure and the web view did not put it (wave 4).
+	assert.deepEqual(marksPlace(shownAt(0, 315, 3), placing), { left: 0, top: 315, scale: 3 });
+	// Pinch zoomed to 2: 6 pixels a CSS pixel; the visual viewport's corner where the marks put it.
+	assert.deepEqual(marksPlace(shownAt(-12, 393, 6), placing), { left: -12, top: 393, scale: 6 });
+	// A blob's middle a pixel off, as its edges blend: still placed, between them.
+	const blurred = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, y: m.y + 1 } : m));
+	const place = marksPlace(blurred, placing);
+	assert.ok(place && Math.abs(place.top - 393) < 1 && Math.abs(place.scale - 3) < 0.01);
+	// A smaller blob of a mark's colour elsewhere (the largest of each colour counts): the marks decide.
+	assert.deepEqual(marksPlace([...shownAt(0, 393, 3), { colour: 0, x: 900, y: 40 }], placing), { left: 0, top: 393, scale: 3 });
+});
+
+test('marksPlace: nowhere unless all three marks show where one place puts them', () => {
+	// One covered (a sheet of the browser's over it).
+	assert.equal(marksPlace(shownAt(0, 393, 3).slice(0, 2), placing), undefined);
+	// One a sheet's colour elsewhere, larger than the mark: they disagree.
+	const stray = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, x: m.x + 30 } : m));
+	assert.equal(marksPlace(stray, placing), undefined);
+	const lower = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, y: m.y + 10 } : m));
+	assert.equal(marksPlace(lower, placing), undefined);
+	// Upside down: no page.
+	assert.equal(marksPlace(shownAt(0, 393, -3), placing), undefined);
+	assert.equal(marksPlace([], []), undefined);
 });

@@ -168,12 +168,22 @@
 		prepare: () => attempt.check(),
 		submit: () => ending.submit()
 	});
-	/** Whether the attempt's rules or questions could have Moodle abandon it, by the lists or `rules`. */
+	/**
+	 * Whether the attempt's rules or questions could have Moodle close it before its answers are in, or
+	 * abandon it, by the lists or `rules`.
+	 */
 	const lost = (rules: Pick<AttemptAccess, 'endtime'> | undefined) =>
 		!goesOn &&
-		listed !== undefined &&
-		quiz !== undefined &&
-		lostByAsking(listed, quiz, rules, attempt.sure ? attempt.now() : Date.now(), attempt.sure);
+		(attempt.closing ||
+			(listed !== undefined &&
+				quiz !== undefined &&
+				lostByAsking(
+					listed,
+					quiz,
+					rules,
+					attempt.sure ? attempt.now() : Date.now(),
+					attempt.sure
+				)));
 
 	/*
 	 * The lists come first: only they can be asked for with no harm once time is up. An attempt they
@@ -264,7 +274,7 @@
 	const guard = new LeaveGuard({
 		active: () => !ending.finished && !over,
 		dirty: () => attempt.dirty,
-		flush: () => attempt.flush(),
+		flush: (turning) => (turning ? attempt.flushTurning() : attempt.flush()),
 		inside: (url) => url.pathname === page.url.pathname
 	});
 
@@ -374,6 +384,7 @@
 			if (!opened) admitted = false;
 			return handleLoadError();
 		}
+		if (over()) return;
 		void attempt.summarize().catch(() => undefined);
 		await tick();
 		const slot = pendingSlot;
@@ -398,7 +409,7 @@
 	function goToPage(target: number, slot?: number) {
 		pendingSlot = slot;
 		navigated = true;
-		void attempt.flush().catch(() => undefined);
+		void attempt.flushTurning();
 		void pushAttemptPage(ids, target, depth);
 	}
 

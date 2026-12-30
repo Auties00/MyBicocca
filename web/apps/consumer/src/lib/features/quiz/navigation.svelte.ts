@@ -79,8 +79,8 @@ interface Options {
 	active: () => boolean;
 	/** Answers not saved yet: closing the tab with them asks the browser's own question. */
 	dirty: () => boolean;
-	/** Saves what's pending; rejects when that fails. */
-	flush: () => Promise<void>;
+	/** Saves what's pending, `turning` a page or leaving; rejects when that fails. */
+	flush: (turning?: boolean) => Promise<void>;
 	/** The attempt's own pages, which come and go freely. */
 	inside: (url: URL) => boolean;
 }
@@ -113,7 +113,7 @@ export class LeaveGuard {
 			}
 			const to = navigation.to;
 			if (to && this.#options.inside(to.url)) {
-				void this.#options.flush().catch(() => undefined);
+				void this.#options.flush(true).catch(() => undefined);
 				return;
 			}
 			navigation.cancel();

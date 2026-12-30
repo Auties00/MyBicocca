@@ -201,6 +201,7 @@ test('which errors mean the browser died: driver and transport errors only', () 
 	assert.equal(died(Error('invalid session id')), true);
 	assert.equal(died(Error('connect ECONNREFUSED 127.0.0.1:4723')), true);
 	assert.equal(died(Error('A session is either terminated or not started')), true);
+	assert.equal(died(Error("No targets could be matched for the app 'PID:73225' and page '1' after 30000ms")), true);
 	assert.equal(died(Error('no such element')), false);
 	// What the page threw never is, whatever it says.
 	assert.equal(died(new PageError('seek threw in the page: invalid session id')), false);
