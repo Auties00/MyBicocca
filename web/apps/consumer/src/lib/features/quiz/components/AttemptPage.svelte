@@ -487,7 +487,8 @@
 <svelte:window
 	onoffline={() => (restored = false)}
 	ononline={() => {
-		restored = true;
+		// Elsewhere the shell says it, and it would be said again as the questions come.
+		restored = showQuestions;
 		if (handInAgain()) return;
 		if (attempt.dirty) void attempt.flush().catch(() => undefined);
 		else askClock();

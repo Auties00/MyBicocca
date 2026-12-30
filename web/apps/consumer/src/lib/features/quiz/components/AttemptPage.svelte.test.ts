@@ -43,6 +43,8 @@ vi.mock('#lib/ui/Button.svelte', () => part('Button'));
 vi.mock('#lib/ui/ConfirmDialog.svelte', () => part('ConfirmDialog'));
 vi.mock('#lib/ui/EmptyState.svelte', () => part('EmptyState'));
 vi.mock('#lib/ui/ErrorState.svelte', () => part('ErrorState'));
+vi.mock('#lib/ui/media.ts', () => ({ expanded: { current: false } }));
+vi.mock('#lib/ui/PullToRefresh.svelte', () => part('PullToRefresh'));
 vi.mock('#lib/ui/Immersive.svelte', () => part('Immersive'));
 vi.mock('#lib/ui/Overlay.svelte', () => part('Overlay'));
 vi.mock('#lib/ui/Page.svelte', () => part('Page'));
@@ -857,6 +859,27 @@ describe('offline', () => {
 		await overdue();
 		expect(drawn.notices).toBe(0);
 		expect(drawn.parts.AttemptBar.saveState).toBe('idle');
+	});
+
+	it.each([
+		['with its questions on the page: said once more', false],
+		['before they came: the shell’s to say, not again as they come', true]
+	] as const)('back online %s', async (_, before) => {
+		const moodle = new Moodle();
+		moodle.questions = [question];
+		if (before) moodle.failing.add('questions');
+		await open(moodle, -500, true);
+		dom.window.dispatchEvent(new dom.Event('offline'));
+		back.online();
+		await pass(1);
+		if (before) {
+			moodle.failing.delete('questions');
+			drawn.parts.ErrorState.onretry();
+			await pass(1);
+		}
+		expect(drawn.parts.QuestionCard).toBeDefined();
+		const said = dom.document.querySelector('p.sr-only[role=status]')?.textContent;
+		expect(said).toBe(before ? '' : m.shell_online());
 	});
 
 	it.each(['idle', 'pending', 'saving', 'saved', 'error', 'offline'] as const)(
