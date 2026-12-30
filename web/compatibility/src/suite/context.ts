@@ -221,15 +221,6 @@ export function noteInReport(line: string): void {
 	scenarioScope.getStore()?.note(line);
 }
 
-/** The launched device (inside a scenario, its lease); throws when the browser never started. */
-export function device(): Device {
-	const lease = scenarioScope.getStore()?.lease;
-	if (lease) return lease;
-	const c = context();
-	if (!c.device) throw Error('The browser did not start');
-	return c.device;
-}
-
 export interface ScenarioOptions {
 	/** A reason to skip, decided before the run; runtime reasons use `t.skip`. */
 	skip?: string | false;

@@ -123,14 +123,16 @@ The builds come from `web/apps/consumer` (`npm run build`, and for the demo
 ## Checks
 
 ```bash
-npm run typecheck      # every module, linted; the page's code against its oldest browsers
+npm run typecheck      # every module, linted; the page's code against its oldest browsers; the structure
+npm run structure      # the structure alone: what may import what, dead exports, unused dependencies
 npm test               # unit tests, no browser
 npm run test:browsers  # the page, site and desktop modules against local Edge and Firefox
 npm run scenarios      # what every target registers, against src/suite/scenarios.json
 ```
 
 The unit tests fail when a target loses a scenario of that list, or runs them in another order. After a scenario is
-taken out or renamed on purpose, or one is added, `npm run scenarios -- --write` writes the list anew.
+taken out or renamed on purpose, or one is added, `npm run scenarios -- --write` writes the list anew. What broke the
+import rules when they were written is in `.dependency-cruiser-known-violations.json`, which only gets shorter.
 
 ## Updating Android browsers
 

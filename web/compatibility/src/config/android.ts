@@ -151,7 +151,7 @@ export const noSystemDark = (t: { api: string; browser: string }) => t.api === '
  *   search it empties the field and closes the dialog (film of device run 53006538147);
  * - it cannot show chrome://policy (ERR_FAILED), only chrome://prefs-internals.
  */
-export const chrome138 = noSystemDark;
+export const chrome138 = (t: { api: string; browser: string }) => noSystemDark(t);
 
 /** A smallest width under 320 dp, from a larger display size. */
 const SMALL_DISPLAY = 300;
