@@ -1737,6 +1737,11 @@
 	{/if}
 {/snippet}
 
+{#snippet failed({ text, reason }: OrderFailure)}
+	{text}
+	{#if reason}<p>«{reason}»</p>{/if}
+{/snippet}
+
 {#snippet cartRows()}
 	{#each selectedItems as dish (dish.id)}
 		{@const dishTitle = formatDishName(dish.name)}
@@ -2881,11 +2886,6 @@
 		display: grid;
 		gap: var(--sp-2);
 		min-inline-size: 0;
-{#snippet failed({ text, reason }: OrderFailure)}
-	{text}
-	{#if reason}<p>«{reason}»</p>{/if}
-{/snippet}
-
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
