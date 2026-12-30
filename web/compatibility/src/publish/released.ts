@@ -1,22 +1,23 @@
 // Whether main may be released, two ways.
 //
-// - `released`: on a push to main, whether a run of the full set (FULL_RUN, config/selection.ts), started by
-//   hand, passed its gate (FULL_GATE) for this very commit, or for one with the same tree (a pull request's
+// - `released`: on a push to main, whether a run of the full set started for a release (FULL_RELEASE_RUN,
+//   config/selection.ts, "release" ticked) passed its gate (FULL_GATE) for this very commit, or for one with the same tree (a pull request's
 //   head squashed or merged onto main unchanged). A pull request's run is only the small set, and so is a
 //   push's own: neither stands for the full one. None found is no failure: nothing is released, and the run
 //   says so. Run by src/cli/released.ts in web-app.yml's `full-set` job; the release job needs it.
 // - `acceptance`: a release of a full set whose gate failed, started by hand on main (RELEASE_RUN, web-app.yml's
-//   `release` and `accepted`). The run it names must be a finished full set for this commit or its tree, its
+//   `release` and `accepted`). The run it names must be a finished full set, "release" ticked or not (an administrator
+//   decides here), for this commit or its tree, its
 //   build, report and gate must have run, the gate's only problem must be its failing targets (its verdict,
 //   src/publish/gate.ts, from the run's `gate` artifact), and every one of them must be named.
 //
-// A run of the full set started by hand on main releases by itself after its own gate, and needs neither.
+// A run of the full set started on main for a release releases by itself after its own gate, and needs neither.
+// The same commit or tree is also the same workflows: no branch's changed copy of them stands for main's.
 //
-// Environment: GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN (`actions: read`, `contents: read`); WORKFLOW_FILE
-// (default `web-app.yml`). The newest RUNS_LOOKED_AT finished runs started by hand are looked at.
+// Environment: GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN (`actions: read`, `contents: read`). The newest RUNS_LOOKED_AT finished runs started by hand are looked at.
 import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { FULL_GATE, FULL_RUN } from '../config/selection.ts';
+import { FULL_GATE, FULL_RELEASE_RUN, FULL_RUN, FULL_WORKFLOW } from '../config/selection.ts';
 import { messageOf } from '../errors.ts';
 import { type GitHub, gitHub, runJobs } from './github.ts';
 
@@ -31,7 +32,7 @@ export const REPORT_JOB = 'Publish the compatibility report';
 export const Verdict = z.object({ ok: z.boolean(), selection: z.string(), failing: z.array(z.string()), problems: z.array(z.string()) });
 
 const Commit = z.object({ commit: z.object({ tree: z.object({ sha: z.string() }) }) });
-const Run = z.object({ id: z.number(), head_sha: z.string(), created_at: z.string(), display_title: z.string().optional(), status: z.string().optional() });
+const Run = z.object({ id: z.number(), head_sha: z.string(), created_at: z.string(), display_title: z.string().optional(), status: z.string().optional(), path: z.string().optional() });
 const Runs = z.object({ workflow_runs: z.array(Run) });
 
 export interface ReleasedOptions {
@@ -54,19 +55,18 @@ function context(options: ReleasedOptions) {
 	const sha = env.GITHUB_SHA;
 	const gh = gitHub(env, options.fetcher);
 	if (!sha || !gh) throw Error('GITHUB_SHA, GITHUB_REPOSITORY and GH_TOKEN are needed to look for the full set’s run');
-	return { env, sha, gh, treeOf: trees(gh) };
+	return { sha, gh, treeOf: trees(gh) };
 }
 
 /** Whether a full set passed for the commit or its tree, and the sentence that says which run, or why not. */
 export async function released(options: ReleasedOptions = {}): Promise<{ ok: boolean; why: string }> {
-	const { env, sha, gh, treeOf } = context(options);
-	const workflow = env.WORKFLOW_FILE || 'web-app.yml';
+	const { sha, gh, treeOf } = context(options);
 	const tree = await treeOf(sha);
 	const runs = await gh.get(
-		`/repos/${gh.repository}/actions/workflows/${encodeURIComponent(workflow)}/runs?event=workflow_dispatch&status=completed&per_page=${RUNS_LOOKED_AT}`,
+		`/repos/${gh.repository}/actions/workflows/${FULL_WORKFLOW}/runs?event=workflow_dispatch&status=completed&per_page=${RUNS_LOOKED_AT}`,
 		Runs
 	);
-	const full = runs.workflow_runs.filter((r) => r.display_title === FULL_RUN).sort((a, b) => b.created_at.localeCompare(a.created_at));
+	const full = runs.workflow_runs.filter((r) => r.display_title === FULL_RELEASE_RUN).sort((a, b) => b.created_at.localeCompare(a.created_at));
 	const seen: string[] = [];
 	for (const run of full) {
 		if (run.head_sha !== sha) {
@@ -85,9 +85,9 @@ export async function released(options: ReleasedOptions = {}): Promise<{ ok: boo
 	return {
 		ok: false,
 		why:
-			`No run of the full set passed its gate for ${sha.slice(0, 7)} or its tree ${tree.slice(0, 7)}` +
+			`No run of the full set for a release passed its gate for ${sha.slice(0, 7)} or its tree ${tree.slice(0, 7)}` +
 			(seen.length ? ` (${seen.join('; ')})` : '') +
-			': start the full set by hand on this commit (selection all), which releases once its gate passes; or, its gate failed for known faults only, release it with them named (release, accepted)'
+			': start “Full compatibility test” by hand on this commit with “release” ticked, which releases once its gate passes; or, its gate failed for known faults only, release it with them named (release, accepted)'
 	};
 }
 
@@ -107,9 +107,12 @@ export interface AcceptanceOptions extends ReleasedOptions {
  */
 export async function acceptance(options: AcceptanceOptions): Promise<{ ok: boolean; why: string }> {
 	const { sha, gh, treeOf } = context(options);
+	const titles: readonly string[] = [FULL_RUN, FULL_RELEASE_RUN];
 	if (!/^\d+$/.test(options.run)) return { ok: false, why: `The run to release is “${options.run}”, not a run id` };
 	const run = await gh.get(`/repos/${gh.repository}/actions/runs/${options.run}`, Run);
-	if (run.display_title !== FULL_RUN) return { ok: false, why: `Run ${run.id} is “${run.display_title ?? 'untitled'}”, not a run of the full set (${FULL_RUN})` };
+	// A title can be given to any workflow's run; its file cannot.
+	if (!titles.includes(run.display_title ?? '') || run.path?.split('@')[0] !== `.github/workflows/${FULL_WORKFLOW}`)
+		return { ok: false, why: `Run ${run.id} is “${run.display_title ?? 'untitled'}” of ${run.path ?? 'no workflow'}, not a run of the full set (${FULL_RUN})` };
 	if (run.status !== 'completed') return { ok: false, why: `Run ${run.id} is still ${run.status ?? 'running'}: release it once it has finished` };
 	if (run.head_sha !== sha && (await treeOf(run.head_sha)) !== (await treeOf(sha)))
 		return { ok: false, why: `Run ${run.id} tested ${run.head_sha.slice(0, 7)}, which is neither this commit (${sha.slice(0, 7)}) nor of its tree` };
@@ -131,7 +134,7 @@ export async function acceptance(options: AcceptanceOptions): Promise<{ ok: bool
 }
 
 /**
- * Whether a full set whose gate failed may be released with its failures named by the owner (comma-separated
+ * Whether a full set whose gate failed may be released with its failures named by an administrator (comma-separated
  * ids, `failing` as the gate gave them): every failing target must be named. A gate that failed for anything
  * but its targets names none, and so is never accepted.
  */

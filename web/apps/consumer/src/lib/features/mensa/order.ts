@@ -8,6 +8,7 @@ import { SendOnce, SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
 import { withMensaAuth } from './link.ts';
+import type { DishAllergens } from './model.ts';
 
 export interface MensaOrder {
 	slotId: number;
@@ -22,6 +23,8 @@ export interface MensaOrder {
 	note?: string;
 }
 
+export type HeldDish = DishAllergens & { id: number };
+
 /** What the page says of an order whose answer isn't known. */
 export interface OrderSummary {
 	day: string;
@@ -29,6 +32,8 @@ export interface OrderSummary {
 	when: string;
 	place: string;
 	dishes: string[];
+	/** Those same dishes with the allergens they hold, as known when sent; none in one kept by an older version. */
+	held?: HeldDish[];
 	/** The orders there were before it; null where the list hadn't come. */
 	known: number[] | null;
 }
@@ -40,9 +45,6 @@ export type OrderOutcome =
 	| { state: 'unclear'; error?: unknown; said?: string };
 
 export const orders = new SendOnce<OrderSummary>('mensa-order');
-
-/** It says no, and why. */
-class OrderRefusedError extends Error {}
 
 /**
  * Sends an order, one at a time (sendOnce.ts), though those in `told` were never answered.
@@ -113,13 +115,14 @@ function outcomeOf(result: CompassTakeawaySendData): OrderOutcome {
 	if (status === 'success' || (!status && id !== null)) return { state: 'placed', id };
 	const said = result.messaggio?.trim() || undefined;
 	// The API names no words: only one that can't be a yes refuses it. Any other tells nothing.
-	if (id === null && said && status && NO.has(status)) throw new OrderRefusedError(said);
+	if (id === null && said && status && NO.has(status)) {
+		throw new DataFailure({ kind: 'rejected', service: 'compass', status: 200, message: said });
+	}
 	return { state: 'unclear', said };
 }
 
 /** Whether the canteen said no: an answer of its own, in the range of refusals. */
 function saysNo(error: unknown): boolean {
-	if (error instanceof OrderRefusedError) return true;
 	const failure = toDataError(error);
 	if (failure.kind === 'unavailable') {
 		// A token refused on the way in: the order was not looked at.

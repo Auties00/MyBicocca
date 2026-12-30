@@ -295,7 +295,7 @@ export function dispenserStatus(
 	);
 }
 
-/** Ends a pay session; best effort, as the machine closes it on its own too. */
+/** Ends a pay session; the machine closes one on its own too. */
 export async function closeDispenser(scope: SessionScope, transactionId: string): Promise<void> {
 	await withCoffeecAppAuth(scope, (uid, auth) =>
 		scope.api.coffeecApp.dispensers.closeTransaction(
@@ -304,7 +304,7 @@ export async function closeDispenser(scope: SessionScope, transactionId: string)
 			withSpecDefaults(decodeCoffeecAppCloseTransactionRequest, {}),
 			auth
 		)
-	).catch(() => {});
+	);
 }
 
 /** Records an offline machine's vend server-side, which charges it; the machine is then told OK over Bluetooth. */

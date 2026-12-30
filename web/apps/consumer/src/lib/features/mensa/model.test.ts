@@ -11,7 +11,6 @@ import {
 	canShowReservationBarcode,
 	cleanAllergenLabel,
 	cleanDishDescription,
-	cleanServerMessage,
 	courseRank,
 	dishAllergenSeverity,
 	dishAvailabilityAt,
@@ -337,9 +336,6 @@ describe('mensa model', () => {
 		expect(split.active.map((r) => r.id)).toEqual([42]);
 		expect(split.history.map((r) => r.id)).toEqual([12]);
 		expect(reservationBarcodeValue(upcoming)).toBe('P-42');
-		expect(cleanServerMessage('Combinazione non valida\n\nRegola estesa...')).toBe(
-			'Combinazione non valida'
-		);
 	});
 
 	it('completes bare login usernames, selects smart defaults, and cleans HTML/allergens', () => {

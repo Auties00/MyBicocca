@@ -65,6 +65,13 @@
 		padding-block-start: calc((44px - 1lh) / 2);
 	}
 
+	/* The line of `--type-overline`, which it takes from the rule below. */
+	@supports not (height: 1lh) {
+		.group:first-child .heading {
+			padding-block-start: calc((44px - 1.33em) / 2);
+		}
+	}
+
 	.heading {
 		padding-inline: 10px;
 		color: var(--text-muted);

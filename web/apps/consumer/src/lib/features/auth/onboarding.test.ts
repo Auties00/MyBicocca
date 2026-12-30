@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AffluencesAccountApi, AffluencesError } from '@mybicocca/data-api/affluences';
+import { ApiFailure } from '@mybicocca/data-api/runtime';
 import type { Account, Career } from '#lib/data/account.ts';
 import { session, type VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import { v4 as randomUUID } from 'uuid';
@@ -8,6 +10,7 @@ import { withLock } from '#lib/data/locks.ts';
 import { ACCOUNTS_LOCK } from '#lib/data/orphans.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { memoryLocks } from '#lib/testing/memoryStorage.ts';
 import {
 	handoffOpen,
@@ -284,6 +287,23 @@ describe('OnboardingController', () => {
 		} finally {
 			enabled.mockRestore();
 			enable.mockRestore();
+			completed.mockRestore();
+		}
+	});
+
+	it('says in the app’s words that the setup was not saved, not in the code’s', async () => {
+		const completed = vi.spyOn(session, 'completeOnboarding');
+		try {
+			const flow = new OnboardingController('first_launch');
+			flow.verifiedEsse3 = signedIn([bachelor]);
+			flow.verifiedElearning = { wsToken: 'w', privateToken: 'p', learning: null } as never;
+			completed.mockRejectedValueOnce(new Error('The quota has been exceeded.'));
+			expect(await flow.commit()).toEqual({ ok: false });
+			expect(flow.commitError).toBe(m.onboarding_error_commit_title());
+			completed.mockRejectedValueOnce(new StorageNotAnswering());
+			expect(await flow.commit()).toEqual({ ok: false });
+			expect(flow.commitError).toBe(m.common_error_storage_not_answering());
+		} finally {
 			completed.mockRestore();
 		}
 	});
@@ -1107,6 +1127,128 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
 		popup.flow.moodle.leavingPage();
 		await vi.waitFor(async () => expect(await keptStates()).not.toContain(popup.state));
+	});
+});
+
+describe('linking a service', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('says in the app’s words that a service answered with a page, not in the code’s', async () => {
+		vi.stubGlobal('fetch', async () => new Response('<!doctype html><p>Accedi</p>'));
+		const flow = new OnboardingController('first_launch');
+		expect(await flow.submitMensa('m.rossi@campus.unimib.it', 'demo')).toBe(false);
+		expect(flow.mensaStatus).toBe('idle');
+		expect(flow.mensaError).toBe(m.common_error_site_changed());
+		expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+		expect(flow.affluencesError).toBe(m.common_error_site_changed());
+		flow.coffeecAppPhone = '333 000 0000';
+		flow.coffeecAppPassword = 'demo';
+		expect(await flow.submitCoffeecApp()).toBe(false);
+		expect(flow.coffeecAppError).toBe(m.common_error_site_changed());
+	});
+
+	it.each([
+		[401, true, null],
+		[400, false, m.auth_error_unknown],
+		[403, false, m.auth_error_unknown],
+		[503, false, m.common_error_unavailable]
+	])(
+		'CoffeecApp answers %i: a wrong password only where it is one',
+		async (status, wrong, said) => {
+			vi.stubGlobal('fetch', async () => Response.json({}, { status }));
+			const flow = new OnboardingController('first_launch');
+			flow.coffeecAppPhone = '333 000 0000';
+			flow.coffeecAppPassword = 'made up';
+			expect(await flow.submitCoffeecApp()).toBe(false);
+			expect([flow.coffeecAppBadCredentials, flow.coffeecAppError]).toEqual([
+				wrong,
+				said?.() ?? null
+			]);
+		}
+	);
+
+	it.each([
+		[401, undefined, true, null],
+		[403, undefined, false, m.auth_error_unknown],
+		[400, 'Parole della mensa', false, m.mensa_sign_in_failed],
+		[503, 'Parole della mensa', false, m.common_error_unavailable]
+	])('the canteen answers %i (%s): in the app’s words', async (status, messaggio, wrong, said) => {
+		vi.stubGlobal('fetch', async () => Response.json({ status: 'error', messaggio }, { status }));
+		const flow = new OnboardingController('first_launch');
+		expect(await flow.submitMensa('m.rossi@campus.unimib.it', 'made up')).toBe(false);
+		expect([flow.mensaBadCredentials, flow.mensaError]).toEqual([wrong, said?.() ?? null]);
+	});
+
+	it('says when to try again after too many tries', async () => {
+		vi.stubGlobal('fetch', async () => Response.json({}, { status: 429 }));
+		const flow = new OnboardingController('first_launch');
+		flow.coffeecAppPhone = '333 000 0000';
+		flow.coffeecAppPassword = 'made up';
+		await flow.submitCoffeecApp();
+		await flow.submitMensa('m.rossi@campus.unimib.it', 'made up');
+		const wait = m.settings_pin_wait({ time: '' }).replace(/[\s.]+$/, '');
+		expect(flow.coffeecAppBadCredentials || flow.mensaBadCredentials).toBe(false);
+		expect(flow.coffeecAppError).toContain(wait);
+		expect(flow.mensaError).toContain(wait);
+	});
+
+	describe('the library', () => {
+		const refusal = (status: number) => new AffluencesError(new ApiFailure(status, undefined, 'x'));
+		const affluences = () => {
+			let keys = 0;
+			return {
+				checkIn: vi
+					.spyOn(AffluencesAccountApi.prototype, 'checkIn')
+					.mockImplementation(async () => ({ apiKey: `made-up-key-${++keys}` }) as never),
+				ask: vi.spyOn(AffluencesAccountApi.prototype, 'requestEmailValidation'),
+				poll: vi.spyOn(AffluencesAccountApi.prototype, 'pollEmailValidation')
+			};
+		};
+		const sent = { requestUuid: 'u' } as never;
+
+		afterEach(() => vi.restoreAllMocks());
+
+		it('gets the link with a new key where this browser’s is refused, once', async () => {
+			const { ask, checkIn } = affluences();
+			ask.mockRejectedValueOnce(refusal(401)).mockResolvedValueOnce(sent);
+			const flow = new OnboardingController('first_launch');
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(true);
+			expect(flow.affluencesError).toBeNull();
+			const [first, second] = ask.mock.calls.map(([, auth]) => auth.apiKey);
+			expect(second).not.toBe(first);
+
+			checkIn.mockClear();
+			ask.mockReset().mockRejectedValue(refusal(401));
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(checkIn).toHaveBeenCalledOnce();
+			// No session ended: there was none.
+			expect(flow.affluencesError).toBe(m.common_error_rejected());
+		});
+
+		it('renews the key on the first ask of the step too', async () => {
+			const { ask } = affluences();
+			ask.mockRejectedValueOnce(refusal(401)).mockResolvedValueOnce(sent);
+			const flow = new OnboardingController('first_launch');
+			flow.affluencesEmail = 'm.rossi@campus.unimib.it';
+			flow.jumpTo('affluences');
+			await flow.checkAffluencesBookings();
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(flow.affluencesBookings).toBe('link_sent');
+		});
+
+		it('says to wait a minute after too many tries', async () => {
+			const { ask, poll } = affluences();
+			ask.mockRejectedValueOnce(refusal(429)).mockResolvedValueOnce(sent);
+			poll.mockRejectedValueOnce(refusal(429));
+			const flow = new OnboardingController('first_launch');
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+			expect(ask).toHaveBeenCalledOnce();
+			expect(flow.affluencesError).toBe(m.library_error_rate_limited_body());
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(true);
+			expect(await flow.verifyAffluencesLink()).toBe(false);
+			expect(flow.affluencesError).toBe(m.library_error_rate_limited_body());
+		});
 	});
 });
 

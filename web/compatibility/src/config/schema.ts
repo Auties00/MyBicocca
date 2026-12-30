@@ -2,7 +2,7 @@
 // app's pages, and the jobs of the matrix. Parsed with zod where they are read from outside (the
 // matrix from GITHUB_OUTPUT, a target from the command line), and used as plain types elsewhere.
 import { z } from 'zod';
-import { RUNNERS, type Runner } from './runners.ts';
+import { type Needs, provider } from './runners.ts';
 
 /**
  * One thing a student does or expects. Steps find controls as a person does, by what they say, so
@@ -115,6 +115,12 @@ export const Flow = z.object({
 	/** The relay's remote browser for Moodle's sign-in cannot start (`Site.remoteBrowserDown`). */
 	remoteBrowserDown: z.boolean().optional(),
 	/**
+	 * What the demo answers some requests with instead, by the matchers of the app's demo scenarios
+	 * (lib/demo/scenarios.ts, `Site.faults`): `offline`, they never arrive; `lost`, they are done, and
+	 * their answer is lost.
+	 */
+	faults: z.record(z.string(), z.enum(['offline', 'lost'])).optional(),
+	/**
 	 * What the browser must offer, or lack, for the steps to be the ones the page takes: `camera`, a
 	 * scanner opens first; `no-camera`, the code's field opens at once. A flow that needs either has
 	 * its twin with the other, so one of them runs on every device.
@@ -174,8 +180,8 @@ export const Screen = z.object({
 export type Screen = z.infer<typeof Screen>;
 
 const common = {
-	/** The GitHub-hosted runner the job runs on. */
-	runner: z.enum(Object.keys(RUNNERS) as [Runner, ...Runner[]]),
+	/** The label of the machine the job runs on, which the provider gives for what the target needs (runners.ts). */
+	runner: z.string().refine((label) => provider.labels.includes(label), 'no machine the provider has'),
 	/** The job's name after its group's (groups.ts), and the name of its report folder. */
 	id: z.string().regex(/^[a-z0-9.-]+$/),
 	/** Runs in full and is reported, but never fails the gate (Beta channels). */
@@ -249,8 +255,7 @@ export const Target = z.discriminatedUnion('kind', [
 		browser: DesktopBrowser,
 		channel: z.enum(['stable', 'beta']).default('stable'),
 		/** The system's display scaling (Windows 125%, 150%). */
-		scale: z.number().default(1),
-		pictures: z.boolean()
+		scale: z.number().default(1)
 	}),
 	/** An older release of a desktop browser, by major version, picked by rule. */
 	z.object({
@@ -379,6 +384,10 @@ export const CheckedTarget = Target.superRefine((t, ctx) => {
 	}
 });
 export type Target = z.infer<typeof Target>;
+
+type Unlabelled<T> = T extends unknown ? Omit<T, 'runner'> & { needs: Needs } : never;
+/** A target as the lists write it (matrix.ts, ios.ts, android.ts): what it needs of a machine, not a label. */
+export type Listed = Unlabelled<z.input<typeof Target>>;
 
 /**
  * Whether the target is Chrome 138 on Android 9, the last Chrome there, whose address bar stays at

@@ -403,6 +403,9 @@ export const routes = [
 		return text('OK');
 	}),
 	route(`POST ${host}/api/auth/v1/common/updatePassword`, () => text('OK')),
+	route(`POST ${host}/api/auth/v1/common/resetPassword`, () =>
+		json({ status: 'success', messaggio: 'Ti abbiamo inviato una nuova password.' })
+	),
 	route(`POST ${host}/api/auth/v1/account/canDelete`, () =>
 		json({
 			deletable: state().reservations.every(
@@ -413,8 +416,10 @@ export const routes = [
 	route(`POST ${host}/api/auth/v1/account/delete`, () =>
 		json({ status: 'success', message: 'Richiesta ricevuta.' })
 	),
-	route(`GET ${host}/api/public/v1/reservations/takeaway`, () =>
-		json({ data: { Services: services } })
+	route(
+		`GET ${host}/api/public/v1/reservations/takeaway`,
+		() => json({ data: { Services: services } }),
+		{ empty: () => json({ data: { Services: [] } }) }
 	),
 	route(`POST ${host}/api/public/v1/refectories/favorites/edit`, async (request) => {
 		const fields = await request.form();

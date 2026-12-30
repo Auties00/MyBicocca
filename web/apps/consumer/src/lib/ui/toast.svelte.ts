@@ -19,6 +19,8 @@ export interface ToastOptions {
 	 * this browser and names nobody, to `anyone`.
 	 */
 	afterLock?: 'same-account' | 'anyone';
+	/** Something may have been paid: no other toast stands over it or pushes it out before it is closed. */
+	first?: boolean;
 }
 
 export interface Toast extends ToastOptions {
@@ -31,6 +33,14 @@ export interface Toast extends ToastOptions {
 const defaultDuration = 5000;
 const undoDuration = 8000;
 const maxQueued = 5;
+
+/** `items`, newest first, with `toast`: those that come first at the front, none of them given up. */
+function withToast(toast: Toast, items: readonly Toast[]): Toast[] {
+	const all = [toast, ...items];
+	const first = all.filter((item) => item.first);
+	const others = all.filter((item) => !item.first);
+	return [...first, ...others.slice(0, Math.max(0, maxQueued - first.length))];
+}
 /** The longest a browser's question keeps the toasts: some leave one unanswered for good. */
 const longestQuestion = 30_000;
 
@@ -75,10 +85,10 @@ class Toaster {
 			createdAt: Date.now()
 		};
 		if (this.#waiting) {
-			if (toast.afterLock) this.#waiting = [toast, ...this.#waiting].slice(0, maxQueued);
+			if (toast.afterLock) this.#waiting = withToast(toast, this.#waiting);
 			return toast.id;
 		}
-		this.items = [toast, ...this.items].slice(0, maxQueued);
+		this.items = withToast(toast, this.items);
 		this.#announce(toast);
 		return toast.id;
 	}

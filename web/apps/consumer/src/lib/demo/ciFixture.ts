@@ -13,6 +13,9 @@
  *   id's remainder must be below `ID_LIMIT`, which a microsecond timestamp's never is.
  * - `long-names`: names, titles and descriptions get a long tail with a word too long for any line.
  *
+ * `faults` beside it holds the rules of the scenarios (scenarios.ts) for this document's requests, such as a
+ * booking whose answer is lost.
+ *
  * The answers of the demo's transport, and the data the demo seeds the app with directly on first use
  * (the viewing history, `demoProgress`; the appointments, `demoReservations`; through `ciSeed`), follow
  * the fixture. What does not: the Affluences account link (credentials, not data the app shows).
@@ -25,6 +28,14 @@ export type CiFixture = (typeof CI_FIXTURES)[number];
 export function ciFixture(): CiFixture {
 	const fixture = (globalThis as { __ciSetup?: { fixture?: unknown } }).__ciSetup?.fixture;
 	return CI_FIXTURES.find((known) => known === fixture) ?? 'normal';
+}
+
+/** The scenario rules the suite asked for in this document, if any. */
+export function ciFaults(): Readonly<Record<string, unknown>> | undefined {
+	const faults = (globalThis as { __ciSetup?: { faults?: unknown } }).__ciSetup?.faults;
+	return typeof faults === 'object' && faults !== null
+		? (faults as Record<string, unknown>)
+		: undefined;
 }
 
 /** How many times each list's items appear in the huge account. */

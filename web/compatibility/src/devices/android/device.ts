@@ -68,6 +68,7 @@ import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from
 import { seekMarkers } from './samePicture.ts';
 import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
+import { Covered, fingerScroll, Moved, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
@@ -137,9 +138,6 @@ interface AndroidSetup {
 	/** Where pinned drivers are kept between runs (MYBICOCCA_CACHE). */
 	cache: string;
 }
-
-/** The page, not the control in it, moved between the seek and the press, at a second look too. */
-class Moved extends Error {}
 
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
@@ -1497,7 +1495,8 @@ export class AndroidDevice implements Device {
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
 			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#around()}`;
-			throw now && wentWithPage(before, now) ? new Moved(how) : Error(how);
+			if (now && wentWithPage(before, now)) throw new Moved(how);
+			throw 'covered' in markers ? new Covered(how) : Error(how);
 		}
 		const found = markers.found;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
@@ -1545,56 +1544,29 @@ export class AndroidDevice implements Device {
 		);
 	}
 
-	/**
-	 * Where to press. Firefox draws a page that a script scrolled near its end elsewhere than it says,
-	 * while its toolbar takes room from it: 115, a phone on its side, said 72 px and drew 22, off by the
-	 * toolbar's height, for as long as it was left (emulator, API 34, 25 Dec 2026). The suite brings a
-	 * control into view by a script, and the page was thrown back at every look. A person's finger folds
-	 * the toolbar away as it scrolls, and there the two agree: where the page moved under the control
-	 * (`Moved`), the suite scrolls with a finger, says so, and proves the control from the start. A
-	 * control that moves in a page that stands still fails, and so does one that still moves after it.
-	 * Not with the keyboard up: the finger would land on its keys.
-	 */
+	/** Where to press; in Firefox at a page's end, once more after a finger's scroll (fingerScroll.ts). */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#redrawn = false;
 		await this.#barOffPage(describeControl(what));
-		try {
-			return await this.#prove(what);
-		} catch (error) {
-			if (!(error instanceof Moved) || this.#app?.engine !== 'gecko' || (await this.#e.keyboardShown())) throw error;
-			console.log(`::warning title=Finger's scroll::${this.info.browser}: ${error.message}; scrolled with a finger, then looked for again`);
-			let swiped = 'before any swipe ended';
-			try {
-				swiped = await this.#fingerScroll();
-				console.log(`Finger's scroll: ${swiped}`);
-				return await this.#prove(what);
-			} catch (second) {
-				if (second instanceof Error && !isDead(second)) second.message += `; after a finger's scroll (${swiped}), before it: ${error.message}`;
-				throw second;
-			}
-		}
+		return provenAfterScroll({
+			prove: () => this.#prove(what),
+			engine: this.#app?.engine,
+			keyboardShown: () => this.#e.keyboardShown(),
+			layer: () => this.call('layer', [], { again: true }),
+			scroll: () => this.#fingerScroll(),
+			warn: (line) => console.log(`::warning title=Finger's scroll::${this.info.browser}: ${line}`),
+			note: (line) => console.log(line)
+		});
 	}
 
-	/**
-	 * Scrolls with a finger until the page has the toolbar's room, three times at most. On a page at its
-	 * end one swipe may slide the toolbar only half away, and Firefox then slides it back (the emulator
-	 * above, in the career step). The page says it: the bars measured on the screen stayed the same there.
-	 * Returns the swipes and what they changed, for the log.
-	 */
-	async #fingerScroll(): Promise<string> {
-		const height = async () => {
-			const { innerHeight, visual } = await this.call('viewport', [], { again: true });
-			return Math.max(innerHeight, visual.height);
-		};
-		const before = await height();
-		let after = before;
-		let swipes = 0;
-		while (swipes < 3 && after <= before + 4) {
-			await this.#foldBars();
-			swipes++;
-			after = await height();
-		}
-		return `${swipes} swipe${swipes === 1 ? '' : 's'}, the page ${Math.round(before)} px high, then ${Math.round(after)}`;
+	#fingerScroll(): Promise<Scrolled> {
+		return fingerScroll({
+			height: async () => {
+				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
+				return Math.max(innerHeight, visual.height);
+			},
+			swipe: () => this.#foldBars()
+		});
 	}
 
 	/**

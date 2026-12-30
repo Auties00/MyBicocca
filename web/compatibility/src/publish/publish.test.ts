@@ -4,48 +4,37 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { PNG } from 'pngjs';
+import { runInNewContext } from 'node:vm';
+import { createRequire } from 'node:module';
+import { encode } from 'uqr';
+import { GROUPS, groupOf, jobName } from '../config/groups.ts';
+import { addresses, qrFile, qrSvg } from './page/qr.ts';
+import { PAGE_FILES } from './page/write.ts';
+import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
 import { NOT_CHOSEN } from '../config/selection.ts';
-import type { Appearance } from './appearance.ts';
-import { pageMarker, readApprovals, runMarker } from './approvals.ts';
-import { COMMENT_LIMIT, type Links, noLinks, renderComment } from './comment.ts';
-import { MARKER } from './github.ts';
-import { renderHtml } from './html.ts';
+import { summaryText } from './comment.ts';
+import { LINK_TEXT, MARKER } from './github.ts';
+import { buildModel, problemId } from './page/model.ts';
+import { pageWords, plainTitle } from './page/words.ts';
 import { type JobResult, Jobs, Matrix, collect, readJson } from './load.ts';
 import { publish, referenced, runContext } from './run.ts';
-import { r2Env, keys as r2keys } from './store.ts';
+import { r2Env } from './store.ts';
 import { mockedGitHub, mockedS3 } from './fixtures/mocks.ts';
+
+/** jsQR, another library than the one that makes the codes: a webpack bundle, its function under `default`. */
+const jsQR = (createRequire(import.meta.url)('jsqr') as { default: typeof import('jsqr').default }).default;
 
 const fixtures = fileURLToPath(new URL('./fixtures/run', import.meta.url));
 const targets = readJson(join(fixtures, 'matrix.json'), Matrix, 'matrix');
 const load = (root = fixtures) => collect(root, { jobs: readJson(join(root, 'jobs.json'), Jobs, 'jobs'), matrix: targets });
 const TODAY = '2026-12-20';
 const byId = (jobs: JobResult[], id: string) => jobs.find((j) => j.id === id)!;
-const links: Links = {
-	file: (path) => `https://r2.example/run/${path}`,
-	summary: (job) => (job.job?.id ? `https://github.com/o/r/actions/runs/9#summary-${job.job.id}` : undefined),
-	baseline: (key) => `https://r2.example/base/${key}`,
-	run: 'https://github.com/o/r/actions/runs/9',
-	report: 'https://r2.example/run/index.html'
-};
 const copy = (prefix: string) => {
 	const root = mkdtempSync(join(tmpdir(), prefix));
 	cpSync(fixtures, root, { recursive: true });
 	return root;
 };
-const blank = (width = 20, height = 20) => {
-	const p = new PNG({ width, height });
-	p.data.fill(255);
-	return PNG.sync.write(p);
-};
-const changedPage = (page: string, pictures = 1): Appearance['pages'][number] => ({
-	page,
-	worst: 0.04,
-	targets: pictures,
-	pictures: Array.from({ length: pictures }, (_, i) => ({ key: `t${i}/run/${page}-1280x800.png`, hash: 'h', path: `p/${page}-${i}.png`, share: 0.04, otherSize: false }))
-});
-
 describe('reading a run', () => {
 	test('gives every job a status, with or without a report', () => {
 		const jobs = load();
@@ -92,161 +81,258 @@ describe('reading a run', () => {
 	});
 });
 
-describe('the comment', () => {
-	const jobs = load();
-	const comment = renderComment({ jobs, sha: '0123456789abcdef', links, today: TODAY });
+describe('the report page’s data', () => {
+	const model = (jobs = load(), more: Partial<Parameters<typeof buildModel>[0]> = {}) =>
+		buildModel({ jobs, sha: '0123456789abcdef', run: { id: '9', attempt: '2' }, pr: 7, state: 'done', has: (p) => !p.includes('003-map'), today: TODAY, ...more });
 
-	test('stays small and starts with the verdict', () => {
-		assert.ok(Buffer.byteLength(comment) <= COMMENT_LIMIT, `${Buffer.byteLength(comment)} bytes`);
-		assert.ok(comment.startsWith(MARKER + '\n## ❌ 2 problems on 5 of 5 finished targets\n'));
-		assert.match(comment, /Commit `0123456` · 10 checks on 4 configurations · \[job summaries\]\(https:\/\/github.com\/o\/r\/actions\/runs\/9\) · \[full report\]\(https:\/\/r2.example\/run\/index.html\) · 2 targets did not finish/);
+	test('has every job as a device, those that did not run never as passed', () => {
+		const { report, details } = model();
+		assert.deepEqual(
+			report.devices.map((d) => [d.id, d.state]),
+			[
+				['ubuntu-24.04-chrome', 'failed'],
+				['ubuntu-24.04-chrome-beta', 'broken'],
+				['windows-2025-msedge', 'broken'],
+				['macos-15-safari', 'cancelled'],
+				['ios-18.5-iphone-16', 'broken'],
+				['android-35-chrome-phone', 'failed'],
+				['android-30-opera-tablet', 'not run']
+			]
+		);
+		assert.deepEqual(report.totals.devices, { passed: 0, failed: 2, running: 0, 'not run': 1, cancelled: 1, broken: 3 });
+		for (const d of report.devices) assert.equal(d.file, `devices/${d.id}.json`);
+		assert.equal(details.get('android-35-chrome-phone')!.configurations.length, 2);
+		assert.equal(model(load(), { state: 'running' }).report.devices.find((d) => d.id === 'android-30-opera-tablet')!.state, 'running', 'while the run goes');
 	});
 
-	test('groups the same failure across devices, with films at the moment it failed', () => {
-		assert.match(comment, /\*\*the exam dialog fits\*\* · 2 configurations · product/);
-		assert.match(comment, /\[film at 2:05\]\(https:\/\/r2.example\/run\/report-ubuntu-24.04-chrome\/run\/film.mp4#t=123\)/);
-		assert.match(comment, /\[film\]\(https:\/\/r2.example\/run\/report-android-35-chrome-phone\/0\/films\/002-dialog.mp4\)/);
-		assert.match(comment, /\[screen\]\(https:\/\/r2.example\/run\/report-ubuntu-24.04-chrome\/run\/evidence\/003-dialog.png\)/);
-		assert.match(comment, /\[job\]\(https:\/\/github.com\/o\/r\/actions\/runs\/9#summary-101\)/);
-		assert.ok(comment.indexOf('the exam dialog fits') < comment.indexOf('the map draws'), 'the product’s problems first');
+	test('groups failures by cause, the product’s first, with a picture and a film at the moment', () => {
+		const { report } = model();
+		const titles = report.problems.map((p) => p.check);
+		const at = (check: string) => titles.findIndex((t) => t.startsWith(check));
+		assert.ok(at('the exam dialog fits') >= 0 && at('the exam dialog fits') < at('the map draws'), titles.join(', '));
+		const dialog = report.problems[at('the exam dialog fits')];
+		assert.equal(dialog.kind, 'product');
+		assert.equal(dialog.state, 'new');
+		assert.equal(dialog.devices, 2);
+		const film = dialog.places.find((p) => p.device === 'ubuntu-24.04-chrome')!;
+		assert.equal(film.film, 'report-ubuntu-24.04-chrome/run/film.mp4');
+		assert.equal(film.at, 123);
+		assert.equal(film.picture, 'report-ubuntu-24.04-chrome/run/evidence/003-dialog.png');
+		const again = model(load(), { previous: { run: '8/1', sha: 'old', problems: [dialog.id] } }).report.problems.find((p) => p.id === dialog.id)!;
+		assert.equal(again.state, 'again', 'seen in the previous run');
+		for (const p of report.problems) for (const at of p.places) assert.ok(!at.film?.includes('003-map'), 'a file not there is not linked');
 	});
 
 	test('shows failures without the measurements phones attach', () => {
 		const phone = load().filter((j) => j.id === 'android-35-chrome-phone');
 		phone[0].configurations[0].scenarios[1].test.message = 'Covered: {"url":"/x","rect":{"x":3},"violation":"button under the bar"}';
-		assert.match(renderComment({ jobs: phone, sha: 'abc', links, today: TODAY }), /> Covered: button under the bar\n/);
+		const row = model(phone).report.problems.find((p) => p.detail === 'Covered: button under the bar')!;
+		assert.match(row.title, /: button under the bar is covered$/);
 	});
 
-	test('has a table per platform, including jobs that left no report', () => {
-		for (const platform of ['Linux', 'Windows', 'macOS', 'iPhone', 'Android phones', 'Android tablets']) assert.match(comment, new RegExp(`<b>${platform}</b>`), platform);
-		assert.match(comment, /\| \[Windows Server 2025\]\(.*#summary-105\) \| Edge \| 💥 stopped before any check \(failure\) · quarantined until 2027-01-31 \| \| \|/);
-		assert.match(comment, /⏹️ cancelled before any check/);
-		assert.match(comment, /⏳ did not run/);
-		assert.match(comment, /Pixel 5 · Android 15 \(API 35\) · 1080x2400, 420 dpi, gestures, text 100%, light\]\(.*\) \| Chrome 143 \| ❌ 2 failed, 1 passed · restarted ×1/);
-		assert.match(comment, /Popups answered although setup should have prevented them: Translate this page\? \(1\)/);
+	test('keeps the known reds apart, with their reason and end date, and counts the small set’s unchosen as not passed', () => {
+		const jobs = load();
+		const c = jobs.flatMap((j) => j.configurations).find((c) => c.scenarios.filter((s) => s.test.status === 'passed').length >= 3)!;
+		const [known, ...unchosen] = c.scenarios.filter((s) => s.test.status === 'passed').slice(0, 3);
+		const passedBefore = model(jobs).report.totals.checks.passed;
+		Object.assign(known.test, { status: 'pending', message: 'Known red until 2027-01-12: the driver loses the keyboard (run 5; config/known.ts) (failed: Timed out after 20 s)' });
+		for (const s of unchosen) Object.assign(s.test, { status: 'pending', message: NOT_CHOSEN, duration: 0 });
+		const { report } = model(jobs);
+		const row = report.problems.find((p) => p.state === 'known')!;
+		assert.deepEqual(row.known, { reason: 'the driver loses the keyboard', until: '2027-01-12' });
+		assert.match(row.title, /: Timed out after 20 s$/);
+		assert.equal(report.totals.checks.passed, passedBefore - 3);
+		assert.equal(report.totals.checks.known, 1);
 	});
 
-	test('falls back to a row per job with its films, then to one table, as the limit shrinks', () => {
-		const compact = renderComment({ jobs, sha: 'abc', links, today: TODAY, limit: 3400 });
-		assert.ok(Buffer.byteLength(compact) <= 3400);
-		assert.match(compact, /\| Job \| Browser \| Configurations \| Result \| Films \|/);
-		assert.match(compact, /\| \[ubuntu-24.04-chrome\]\(.*\) \| Chrome 143 \| 1 of 1 \| ❌ 1 failed, 2 passed \| \[1\]\(https:\/\/r2.example\/run\/report-ubuntu-24.04-chrome\/run\/film.mp4\) \|/);
-		const tiny = renderComment({ jobs, sha: 'abc', links, today: TODAY, limit: 1500 });
-		assert.ok(Buffer.byteLength(tiny) <= 1500);
-		assert.match(tiny, /\| Platform \| Passed \| Not passing \| Did not finish \|/);
+	test('counts every device that did not run, or not to the end, as a problem of its own kind', () => {
+		const rows = model().report.problems.filter((p) => p.state === 'not run');
+		assert.deepEqual(rows.map((p) => [p.title, p.places.map((at) => at.device)]).sort(), [
+			['Cancelled before any check', ['macos-15-safari']],
+			['Did not run', ['android-30-opera-tablet']],
+			['Stopped before any check (failure)', ['ubuntu-24.04-chrome-beta', 'windows-2025-msedge']],
+			['Stopped early', ['ios-18.5-iphone-16']]
+		]);
 	});
 
-	test('when cut, closes every <details> and keeps every page to approve', () => {
-		const pages = Array.from({ length: 12 }, (_, i) => changedPage(`page-${i}`));
-		const cut = renderComment({ jobs, sha: 'abc', links, today: TODAY, limit: 400, appearance: { run: '9/1', base: 'm', compared: 12, unmatched: 0, pages } });
-		assert.match(cut, /cut to fit/);
-		assert.equal((cut.match(/<details[\s>]/g) ?? []).length, (cut.match(/<\/details>/g) ?? []).length);
-		for (const p of pages) assert.ok(cut.includes(pageMarker(p.page)), p.page);
-	});
-
-	test('lists each changed page once, with its counts, worst difference and a link to its pictures', () => {
-		const text = renderComment({
-			jobs,
-			sha: 'head123',
-			links,
-			today: TODAY,
-			appearance: { run: '9/2', head: 'head1234567', base: 'fedcba987', compared: 6, unmatched: 0, pages: [changedPage('home', 3), changedPage('grades')] },
-			approved: new Set(['home'])
-		});
-		assert.match(text, /### Appearance\n\n2 pages look different from main \(`fedcba9`\) or are new, in 4 pictures\. Tick a page to approve its new look, then re-run the gate job: it passes once every page is ticked \(1 of 2 so far\)/);
-		assert.ok(text.includes(`- [x] **home** · 3 pictures on 3 targets · up to 4% · [see them](https://r2.example/run/index.html#v-home) ${pageMarker('home')}`));
-		assert.ok(text.includes(`- [ ] **grades** · 1 picture on 1 target`));
-		assert.ok(text.includes(runMarker('9/2', 'head1234567', 2)));
-	});
-
-	test('stays under GitHub’s limit even when every page changed', () => {
-		// Every route of the app changed, each in hundreds of pictures: one line per page, details dropped.
-		const pages = Array.from({ length: 400 }, (_, i) => changedPage(`services/a-long-route-name-for-page-${i}`, 300));
-		const text = renderComment({ jobs, sha: 'abc', links, today: TODAY, appearance: { run: '9/1', compared: 120000, unmatched: 0, pages } });
-		assert.ok(text.length < 65_536, `${text.length} characters`);
-		for (const p of pages) assert.ok(text.includes(pageMarker(p.page)));
-		assert.doesNotMatch(text, /see them/, 'the per-page details are dropped');
-		const few = renderComment({ jobs, sha: 'abc', links, today: TODAY, appearance: { run: '9/1', compared: 24000, unmatched: 0, pages: pages.slice(0, 80) } });
-		assert.match(few, /300 pictures on 300 targets · up to 4% · \[see them\]/, 'with fewer pages, each keeps its line');
-	});
-
-	test('fits GitHub’s limit with 900 changed pages: the first listed, one checkbox for the rest', () => {
-		const pages = Array.from({ length: 900 }, (_, i) => changedPage(`services/a-rather-long-route-name-for-the-page-number-${i}`, 40));
-		const text = renderComment({ jobs, sha: 'abc', links, today: TODAY, appearance: { run: '9/1', compared: 36000, unmatched: 0, pages } });
-		assert.ok(text.length < 65_536, `${text.length} characters`);
-		assert.ok(text.startsWith(MARKER));
-		assert.ok(text.includes(runMarker('9/1', 'abc', 900)));
-		const read = readApprovals(text);
-		assert.ok(read.rest, 'one checkbox stands for the pages not listed');
-		assert.equal(read.listed.length + read.rest.count, 900);
-		assert.match(text, new RegExp(`Approve the ${read.rest.count} further pages listed`));
-	});
-
-	test('never lets notes push the marker or the pages to approve out', () => {
-		const pages = Array.from({ length: 30 }, (_, i) => changedPage(`page-${i}`));
-		const notes = Array.from({ length: 200 }, (_, i) => `note ${i}: ${'x'.repeat(400)}`);
-		const text = renderComment({ jobs, sha: 'abc', links, today: TODAY, notes, appearance: { run: '9/1', compared: 30, unmatched: 0, pages } });
-		assert.ok(text.length < 65_536);
-		assert.ok(text.startsWith(MARKER));
-		for (const p of pages) assert.ok(text.includes(pageMarker(p.page)));
-		assert.ok(text.includes(runMarker('9/1', 'abc', 30)));
-		assert.match(text, /193 more notes in the job summary/);
-	});
-
-	test('says the comparison failed, and that the gate fails', () => {
-		const text = renderComment({ jobs, sha: 'abc', links, today: TODAY, appearance: { compared: 0, unmatched: 0, pages: [], error: 'R2 answered 500' } });
-		assert.match(text, /\*\*Appearance:\*\* the gate fails: R2 answered 500/);
-	});
-
-	test('says all is well when it is, and leaves out links it does not have', () => {
-		const passing = load().filter((j) => j.id === 'android-35-chrome-phone');
-		for (const c of passing[0].configurations) for (const s of c.scenarios) s.test.status = 'passed';
-		passing[0].status = 'passed';
-		const text = renderComment({ jobs: passing, sha: 'abc', links: noLinks, today: TODAY });
-		assert.match(text, /^.*\n## ✅ All 1 target pass\n/);
-		assert.doesNotMatch(text, /\]\(/);
-	});
-
-	test('names the known reds by target: those that failed and did not count, and those that passed', () => {
-		const marked = load();
-		const passes = (j: JobResult) => j.configurations.flatMap((c) => c.scenarios).filter((s) => s.test.status === 'passed');
-		const job = marked.find((j) => passes(j).length >= 2);
-		assert.ok(job, 'the fixture has passed scenarios to mark');
-		const [failed, passed] = passes(job);
-		const words = () => renderComment({ jobs: marked, sha: 'abc', links: noLinks, today: TODAY });
-		assert.doesNotMatch(words(), /known red/);
-		Object.assign(failed.test, { status: 'pending', message: 'Known red until 2027-01-12: a reason (failed: the marks)' });
-		passed.extra.notes.push('Known red passed: it passed: remove the entry');
-		const lines = words().split('\n');
-		assert.ok(lines.includes(`- ${job.id}: 1 known red failed and did not count (config/known.ts): ${failed.test.name}`), lines.join('\n'));
-		assert.ok(lines.includes(`- ${job.id}: 1 known red passed, remove from config/known.ts: ${passed.test.name}`), lines.join('\n'));
+	test('the summary is a few plain lines and the link', () => {
+		const jobs = load();
+		jobs[0].configurations[0].scenarios.find((s) => s.test.status === 'failed')!.test.message = 'a [link](https://x) and <b>bold</b> | pipe';
+		const text = summaryText(model(jobs).report, 'https://r2.example/web-compatibility/pr/7/index.html');
+		assert.match(text, /^### Compatibility: 5 of 7 devices failed\n/);
+		assert.doesNotMatch(text, /<b>|\]\(https:\/\/x|\|/);
+		assert.ok(text.endsWith('[The report page](https://r2.example/web-compatibility/pr/7/index.html)'));
 	});
 });
 
-describe('the HTML report', () => {
-	test('lists every job and links only the files it has, relative to the reports folder', () => {
-		const html = renderHtml({ jobs: load(), sha: '0123456789', today: TODAY, generated: new Date(0), has: (p) => !p.includes('003-map') });
-		assert.match(html, /^<!DOCTYPE html>/);
-		for (const id of ['ubuntu-24-04-chrome', 'macos-15-safari', 'android-30-opera-tablet']) assert.match(html, new RegExp(`id="j-${id}"`));
-		assert.match(html, /<h2 id="p-Android-phones">Android phones<\/h2>/);
-		assert.match(html, /href="report-ubuntu-24.04-chrome\/run\/film.mp4#t=123">film at 2:05</);
-		assert.match(html, /src="report-ubuntu-24.04-chrome\/run\/evidence\/003-dialog.png"/);
-		assert.doesNotMatch(html, /003-map\.mp4/);
-		assert.doesNotMatch(html, /<script/);
+describe('plain words', () => {
+	test('a failure in one short sentence, without hosts, ports, sizes and selectors', () => {
+		const cases: [string, string, string][] = [
+			['page zoom 200%', 'services at zoom 200%: Covered: a.tab "Calendario" by nothing (at -29 of 108, scrolled 3786 of 3691); Covered: a.tab "E-learning" by nothing', 'Services at zoom 200%: the tab “Calendario” is covered'],
+			['a page left while it creates its storage', 'Exceptions: #9 asked another host, stopped: http://127.0.0.1:32961/favicon-32.png (http://127.0.0.1:37745/__ci/blank, img-src)', 'A page left while it creates its storage: an error: asked another host, stopped: /favicon-32.png'],
+			['text spacing (WCAG 1.4.12)', 'services with text spacing at its screen: Cannot be scrolled into view: a.inner.interactive "Tasse Pagamenti e fatture" (at 16,242 370x130; shown 0,0 402x216)', 'Services with text spacing at its screen: the link “Tasse Pagamenti e fatture” cannot be scrolled into view'],
+			['reduced motion: flows 1 of 2', 'sign-in-given-up: Step "press main button "Continua"": main button "Continua": no marker on the 1440×3200 screen: something hides the control (the keyboard, a bar, another window)', 'Sign in given up: the button “Continua”: something hides the control'],
+			['flow coffeecapp-password', 'coffeecapp-password: main input[type=password]: no click reached the page in 5 s', 'CoffeecApp password: the password field: no click reached the page in 5 s'],
+			['layer player-menu', 'player-menu: button[aria-label="Impostazioni"]: the browser cancelled the press', 'Player menu: the button “Impostazioni”: the browser cancelled the press']
+		];
+		for (const [check, message, title] of cases) assert.equal(plainTitle(check, message), title);
+		assert.equal(plainTitle(undefined, 'Not run: The browser did not start: Provisioning failed'), 'Not run: The browser did not start: Provisioning failed', 'one cause of several checks');
+		// Ports and pixels do not split a cause.
+		assert.equal(problemId('paint home', 'home: covered at 3 of 9 (http://127.0.0.1:1/x)'), problemId('paint home', 'home: covered at 4 of 7 (http://127.0.0.1:2/x)'));
+		assert.equal(problemId('paint profile', 'profile: no line can be seen'), problemId('paint profile/exams', 'profile/exams: no line can be seen'), 'one cause on many pages');
 	});
 
-	test('counts and names the small set’s scenarios not chosen, and gives none of them a row of its own', () => {
-		const jobs = load();
-		const c = jobs.flatMap((j) => j.configurations).find((c) => c.scenarios.filter((s) => s.test.status === 'passed').length >= 2)!;
-		const unchosen = c.scenarios.filter((s) => s.test.status === 'passed').slice(0, 2);
-		assert.equal(unchosen.length, 2, 'the fixture has passed scenarios to mark');
-		for (const s of unchosen) Object.assign(s.test, { status: 'pending', message: NOT_CHOSEN, duration: 0 });
-		const html = renderHtml({ jobs, sha: '0123456789', today: TODAY, generated: new Date(0), has: () => true });
-		assert.match(html, /, 2 not chosen · /);
-		assert.ok(html.includes(`<details><summary>2 not chosen</summary><p class="muted">${NOT_CHOSEN.slice(0, 40)}`));
-		const rows = [...html.matchAll(/<tr><td class="([^"]+)">[\s\S]*?<\/tr>/g)];
-		for (const s of unchosen) assert.ok(!rows.some((r) => r[0].includes(s.test.name)), `${s.test.name}: a row of the problems`);
-		assert.ok(!rows.some((r) => r[1] === 'pending'));
+	test('a page’s name as the app says it', () => {
+		assert.equal(pageWords('elearning_5101_content_folder_510113'), 'Course: folder');
+		assert.equal(pageWords('elearning'), 'Courses');
+		assert.equal(pageWords('calendar_view_day'), 'Calendar: day');
+		assert.equal(pageWords('elearning_5101_assignments'), 'Course: assignments');
+	});
+});
+
+describe('the report page', () => {
+	const page = (file: string) => readFileSync(fileURLToPath(new URL(`./page/${file}`, import.meta.url)), 'utf8');
+
+	test('loads nothing from elsewhere, and puts what the files say on screen as text only', () => {
+		const html = page('index.html');
+		// Its own files, and GitHub's public API for the checks as they go: nothing else.
+		assert.match(html, /Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self' https:\/\/api\.github\.com; base-uri 'none'; form-action 'none'">/);
+		assert.doesNotMatch(html.replace(' https://api.github.com;', ';'), /<script>|<style>|https?:\/\//);
+		for (const file of ['page.js', 'guard.js', 'progress.js']) {
+			const js = page(file);
+			for (const unsafe of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function']) assert.ok(!js.includes(unsafe), `${file}: ${unsafe}`);
+		}
+		assert.ok(html.indexOf('src="guard.js"') < html.indexOf('src="progress.js"') && html.indexOf('src="progress.js"') < html.indexOf('src="page.js"'), 'the guards first, then the progress');
+		assert.deepEqual([...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]), PAGE_FILES.filter((f) => f.endsWith('.js')));
+	});
+
+	test('takes no address from its files that leads elsewhere', () => {
+		const context: { URL: typeof URL; ReportGuard?: Record<string, (...args: unknown[]) => URL | boolean | undefined> } = { URL };
+		runInNewContext(page('guard.js'), context);
+		const g = context.ReportGuard!;
+		const base = 'https://r2.example/web-compatibility/runs/9/2/';
+		// The run folder of latest.json and runs.json: a run of this bucket only.
+		assert.equal(g.runFolder('../../runs/9/2/'), true);
+		for (const folder of ['//evil.example/x/', '\\\\evil.example\\x/', 'https://evil.example/', '../6/runs/2/1/', '../../runs/9/2/../../../pr/6/', '../../runs/x/1/', undefined, 7])
+			assert.equal(g.runFolder(folder), false, String(folder));
+		// A file of the run: inside its folder, or nothing.
+		assert.equal(String(g.runFile('report-a/run/film.mp4', base)), `${base}report-a/run/film.mp4`);
+		for (const path of ['../other/x.png', 'a/../../x.png', '/web-compatibility/x', '//evil.example/x', '\\evil.example\\x', 'https://evil.example/x', 'javascript:alert(1)', ''])
+			assert.equal(g.runFile(path, base), undefined, path);
+		// Links to elsewhere: https only, and GitHub's only on github.com.
+		assert.equal(String(g.outside('https://pr-7.example.workers.dev/')), 'https://pr-7.example.workers.dev/');
+		for (const url of ['http://pr-7.example/', 'javascript:alert(1)', 'data:text/html,x', 'not an address']) assert.equal(g.outside(url), undefined, url);
+		assert.equal(String(g.outside('https://github.com/o/r/actions/runs/9', true)), 'https://github.com/o/r/actions/runs/9');
+		for (const url of ['https://github.com.evil.example/o', 'https://evil.example/github.com', 'http://github.com/o']) assert.equal(g.outside(url, true), undefined, url);
+		assert.doesNotMatch(page('page.css'), /@import|url\(\s*['"]?https?:/);
+	});
+
+	/** progress.js, run as the page runs it. */
+	const progressOf = () => {
+		const context: { ReportProgress?: any } = {};
+		runInNewContext(page('progress.js'), context);
+		return context.ReportProgress;
+	};
+	const runOf = (id: number, name: string, status: string, conclusion: string | null = null, minutes = 10) => ({
+		id,
+		name,
+		status,
+		conclusion,
+		html_url: `https://github.com/o/r/actions/runs/1/job/${id}`,
+		started_at: '2026-12-20T10:00:00Z',
+		completed_at: status === 'completed' ? new Date(Date.parse('2026-12-20T10:00:00Z') + minutes * 60000).toISOString() : null
+	});
+
+	test('names the jobs of the matrix by their groups, as the matrix does', () => {
+		const p = progressOf();
+		assert.deepEqual([...p.GROUPS], [...GROUPS]);
+		for (const t of fullMatrix.slice(0, 20)) assert.equal(p.targetOf(jobName(groupOf(t), t.id)), t.id);
+		assert.equal(p.targetOf('Prototypes / opera'), undefined, 'not a target of the matrix');
+	});
+
+	test('tells the parts and the devices from the commit’s check runs, the newest of each name', () => {
+		const p = progressOf();
+		const now = Date.parse('2026-12-20T10:30:00Z');
+		const runs = [
+			runOf(1, 'Check, test & build', 'completed', 'success'),
+			runOf(2, 'Linux / ubuntu-24.04-chrome', 'completed', 'failure'),
+			runOf(3, 'Linux / ubuntu-24.04-chrome', 'completed', 'success'),
+			runOf(4, 'Windows / windows-2025-msedge', 'in_progress'),
+			runOf(5, 'Unit tests', 'queued'),
+			runOf(6, 'Some other workflow’s job', 'completed', 'failure')
+		];
+		const summary = p.summarize(runs, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome · Ubuntu' }, { id: 'windows-2025-msedge', label: 'Edge · Windows' }, { id: 'macos-15-safari', label: 'Safari · macOS' }], now);
+		// Read back as plain data: the page's arrays are of another realm.
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		assert.deepEqual(plain(summary.parts.map((x: { id: string; state: string }) => [x.id, x.state])), [['web-checks', 'passed'], ['devices', 'running'], ['android-tests', 'waiting']]);
+		assert.deepEqual(plain(summary.devices.list.map((d: { id: string; state: string; minutes?: number }) => [d.id, d.state, d.minutes ?? null])), [['ubuntu-24.04-chrome', 'passed', 10], ['windows-2025-msedge', 'running', 30], ['macos-15-safari', 'waiting', null]]);
+		assert.deepEqual([summary.devices.done, summary.devices.total], [1, 3], 'a job run again counts once, its newest');
+		assert.equal(summary.done, false);
+		assert.equal(p.summarize(runs.map((r) => ({ ...r, status: 'completed', conclusion: 'success' }))).done, true);
+	});
+
+	test('after the limit is used up, asks again at its reset, not later, and says so; unreachable, five minutes on', () => {
+		const p = progressOf();
+		const now = 0;
+		const reset = 50 * 60_000;
+		const limited = p.afterAsk({ outcome: 'limited', remaining: 0, reset, perPoll: 1, now });
+		assert.deepEqual(JSON.parse(JSON.stringify(limited)), { wait: reset + 5000, why: 'limited' }, 'the reset’s wait, never doubled');
+		assert.match(p.WHY.limited, /^GitHub's hourly limit for this address is used up: the checks are asked for again at$/);
+		const offline = p.afterAsk({ outcome: 'unreachable', perPoll: 1, now });
+		assert.deepEqual(JSON.parse(JSON.stringify(offline)), { wait: 2 * p.EVERY, why: 'unreachable' });
+		assert.match(p.WHY.unreachable, /^GitHub could not be reached: asked again at$/);
+		assert.equal(p.afterAsk({ outcome: 'refused', perPoll: 1, now }).why, 'refused');
+		assert.deepEqual(JSON.parse(JSON.stringify(p.afterAsk({ outcome: 'answered', remaining: 60, reset, perPoll: 1, now }))), { wait: p.EVERY });
+	});
+
+	test('the page says why it has no newer answer, and asks again when the network is back and the wait is over', () => {
+		const js = page('page.js');
+		assert.match(js, /window\.addEventListener\('online', again\)/);
+		assert.match(js, /progress\.WHY\[live\.why\]\} \$\{clock\(live\.due\)\}/, 'the reason and the time of the next ask');
+		assert.match(js, /\(answer\.status === 403 \|\| answer\.status === 429\) && limit\.remaining === 0 \? 'limited'/);
+		assert.doesNotMatch(js, /\* \(live\.failed \? 2 : 1\)/, 'no wait doubled on top of the reset');
+	});
+
+	test('counts only the report’s devices while the run goes, when the report names them', () => {
+		const p = progressOf();
+		const runs = [runOf(1, 'Linux / ubuntu-24.04-chrome', 'completed', 'success'), runOf(2, 'Linux / not-in-the-report', 'in_progress')];
+		const summary = p.summarize(runs, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }]);
+		assert.deepEqual([summary.devices.total, summary.devices.done], [1, 1]);
+		assert.equal(p.summarize(runs).devices.total, 2, 'without a report, every job of the matrix');
+	});
+
+	test('asks GitHub at most every 150 s, less often as the hour’s requests run out, and never past them', () => {
+		const p = progressOf();
+		const now = 0;
+		const hour = 3600_000;
+		assert.equal(p.nextPoll({ remaining: 60, reset: hour, perPoll: 1, now }), 150_000, 'plenty left');
+		assert.equal(p.nextPoll({ remaining: NaN, reset: NaN, perPoll: 1, now }), 150_000, 'no answer about the limit');
+		// 20 left, 15 spared for the others behind the same address: 5 polls in the hour.
+		assert.equal(p.nextPoll({ remaining: 20, reset: hour, perPoll: 1, now }), hour / 5);
+		assert.equal(p.nextPoll({ remaining: 20, reset: hour, perPoll: 2, now }), hour / 2);
+		assert.equal(p.nextPoll({ remaining: 15, reset: hour, perPoll: 1, now }), hour + 5000, 'nothing to spare: after the reset');
+	});
+
+	test('a QR code of a preview reads back as its address', () => {
+		const url = 'https://pr-214-live.example.workers.dev/';
+		const { size, data } = encode(url, { ecc: 'M', border: 2 });
+		// The code's modules as a picture, 4 pixels each, read by another library.
+		const scale = 4;
+		const width = size * scale;
+		const pixels = new Uint8ClampedArray(width * width * 4);
+		for (let y = 0; y < width; y++)
+			for (let x = 0; x < width; x++) {
+				const dark = data[Math.floor(y / scale)][Math.floor(x / scale)];
+				pixels.set(dark ? [0, 0, 0, 255] : [255, 255, 255, 255], (y * width + x) * 4);
+			}
+		assert.equal(jsQR(pixels, width, width)?.data, url);
+		const svg = qrSvg(url);
+		assert.match(svg, /^<svg[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+		assert.doesNotMatch(svg, /<script|on\w+=|href=/, 'a picture only');
+		assert.equal(qrFile(url), qrFile(url));
+		assert.match(qrFile(url), /^qr\/[0-9a-f]{16}\.svg$/);
+		assert.deepEqual(addresses({ live: url, demo: 'http://plain.example/', sha: 'x' }), [url], 'https only');
+		assert.deepEqual(addresses({ demo: { url }, dev: { url: `${url}dev.apk` } }), [url, `${url}dev.apk`]);
 	});
 });
 
@@ -263,32 +349,24 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 			'/repos/o/r/pulls/7': { head: { sha: head } },
 			'/repos/o/r/actions/runs/9': run,
 			'/repos/o/r/actions/runs/8': run,
+			'/repos/o/r/actions/runs/10': run,
+			'/repos/o/r/actions/runs/11': run,
 			'/repos/o/r/issues/7/comments': comment ? [{ id: 1, body: comment, user: { login: 'github-actions[bot]', type: 'Bot' } }] : []
 		});
-	/** Main's baselines: the home page drawn differently, the grades page the same. */
-	const withBaselines = () => {
-		const s3 = mockedS3();
-		s3.put('web-compatibility/baselines/latest.json', JSON.stringify({ sha: 'main1' }));
-		s3.put('web-compatibility/baselines/main1/manifest.json', JSON.stringify({ sha: 'main1', pictures: { 'ubuntu-24.04-chrome/run/home-1280x800.png': 'main1', 'ubuntu-24.04-chrome/run/grades-1280x800.png': 'main1' } }));
-		s3.put('web-compatibility/baselines/main1/ubuntu-24.04-chrome/run/home-1280x800.png', blank());
-		s3.put('web-compatibility/baselines/main1/ubuntu-24.04-chrome/run/grades-1280x800.png', blank());
-		return s3;
-	};
 	beforeEach(() => {
 		root = copy('publish-');
 	});
 	afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-	test('uploads what the reports refer to, once each, under the run’s keys, then the report', async () => {
-		const s3 = withBaselines();
+	test('uploads what the reports refer to, once each, under the run’s keys, then the page; the pull request’s page shows it', async () => {
+		const s3 = mockedS3();
 		const gh = github();
 		const result = await publish({ root, env: env(root), store: s3.store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		const puts = s3.sent.filter((s) => s.command === 'PutObjectCommand');
 		const run = 'web-compatibility/runs/9/2/';
-		const keys = puts.map((p) => p.input.Key as string);
-		assert.equal(keys.at(-1), `${run}index.html`, 'the report goes last, once its files are there');
+		const once = puts.filter((p) => p.input.IfNoneMatch === '*' && String(p.input.Key).startsWith(run)).map((p) => p.input.Key as string);
 		assert.deepEqual(
-			keys.slice(0, -1).sort(),
+			once.sort(),
 			[
 				'report-android-35-chrome-phone/0/ctrf.json',
 				'report-android-35-chrome-phone/0/films/002-dialog.mp4',
@@ -297,36 +375,43 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 				'report-ubuntu-24.04-chrome/run/ctrf.json',
 				'report-ubuntu-24.04-chrome/run/evidence/003-dialog.json',
 				'report-ubuntu-24.04-chrome/run/evidence/003-dialog.png',
-				'report-ubuntu-24.04-chrome/run/film.mp4',
-				'report-ubuntu-24.04-chrome/run/pictures/home-1280x800.png',
-				'visual.json',
-				'visual/ubuntu-24.04-chrome/run/home-1280x800.diff.png'
-			].map((p) => run + p)
+				'report-ubuntu-24.04-chrome/run/film.mp4'
+			].map((p) => run + p),
+			'run files are written once'
 		);
-		assert.ok(puts.every((p) => p.input.IfNoneMatch === '*'), 'run files are written once');
 		const film = puts.find((p) => String(p.input.Key).endsWith('/film.mp4'))!.input;
 		assert.equal(film.ContentType, 'video/mp4');
 		assert.equal(film.CacheControl, 'public, max-age=31536000, immutable');
+		const page = puts.filter((p) => !once.includes(p.input.Key as string)).map((p) => [p.input.Key as string, p.input.ContentType as string]);
+		const runPage = page.filter(([k]) => k.startsWith(run));
+		assert.deepEqual(runPage.slice(0, 5).map(([k]) => k), PAGE_FILES.map((f) => run + f));
+		assert.deepEqual(runPage.slice(0, 2), [[`${run}index.html`, 'text/html; charset=utf-8'], [`${run}page.css`, 'text/css; charset=utf-8']]);
+		assert.ok(runPage.slice(2, 5).every(([, type]) => type === 'text/javascript; charset=utf-8'));
+		assert.equal(runPage.at(-1)![0], `${run}report.json`, 'report.json last, once the devices’ files are there');
+		assert.equal(runPage.filter(([k]) => k.startsWith(`${run}devices/`)).length, 7);
+		assert.deepEqual(
+			page.filter(([k]) => k.startsWith('web-compatibility/pr/7/')).map(([k]) => k),
+			[...PAGE_FILES, 'runs.json', 'latest.json', 'qr.json'].map((f) => `web-compatibility/pr/7/${f}`)
+		);
 		assert.equal(result.posted, true);
-		const comment = readFileSync(join(root, 'comment.md'), 'utf8');
-		assert.match(comment, /Commit `head123`/, 'the PR’s head, not the merge commit');
-		assert.match(comment, /\[full report\]\(https:\/\/r2.example\/web-compatibility\/runs\/9\/2\/index.html\)/);
-		assert.match(comment, /\(https:\/\/r2.example\/web-compatibility\/runs\/9\/2\/report-ubuntu-24.04-chrome\/run\/film.mp4#t=123\)/);
-		assert.doesNotMatch(comment, /003-map/, 'an empty film is not linked');
-		assert.doesNotMatch(readFileSync(join(root, 'index.html'), 'utf8'), /003-map/);
-		const visual = JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8'));
-		assert.deepEqual(visual.pages.map((p: { page: string }) => p.page), ['home']);
-		assert.equal(visual.head, 'head1234567');
-		assert.equal(visual.run, '9/2');
-		assert.ok(comment.includes(`- [ ] **home** · 1 picture on 1 target`));
-		assert.ok(comment.includes(runMarker('9/2', 'head1234567', 1)));
+		assert.equal(result.page, 'https://r2.example/web-compatibility/pr/7/index.html');
+		const latest = JSON.parse(s3.objects.get('web-compatibility/pr/7/latest.json')!.body.toString());
+		assert.deepEqual([latest.run, latest.attempt, latest.sha, latest.folder, latest.state], ['9', '2', 'head1234567', '../../runs/9/2/', 'done']);
+		const report = JSON.parse(readFileSync(join(root, 'report.json'), 'utf8'));
+		assert.equal(report.sha, 'head1234567', 'the PR’s head, not the merge commit');
+		assert.deepEqual(JSON.parse(s3.objects.get(`${run}report.json`)!.body.toString()), report);
+		const places = report.problems.flatMap((p: { places: { film?: string; at?: number }[] }) => p.places);
+		assert.ok(places.some((at: { film?: string; at?: number }) => at.film === 'report-ubuntu-24.04-chrome/run/film.mp4' && at.at === 123));
+		assert.doesNotMatch(JSON.stringify(report), /003-map/, 'an empty film is not linked');
+		assert.ok(!existsSync(join(root, 'comment.md')));
 		assert.ok(Durations.safeParse(JSON.parse(readFileSync(join(root, 'durations.json'), 'utf8'))).success);
 	});
 
 	test('reading the artifacts itself, uploads and links the same files as with all of them unpacked', async () => {
-		const whole = withBaselines();
+		const whole = mockedS3();
 		await publish({ root, env: env(root), store: whole.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		const comment = readFileSync(join(root, 'comment.md'), 'utf8');
+		const data = (dir: string) => ({ ...JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')), published: 0 });
+		const report = data(root);
 		const own = mkdtempSync(join(tmpdir(), 'publish-own-'));
 		try {
 			cpSync(join(fixtures, 'jobs.json'), join(own, 'jobs.json'));
@@ -339,71 +424,52 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 				if (path.endsWith('/artifacts')) return Response.json({ artifacts: names.map((name, i) => ({ id: i, name })) });
 				return answers(input);
 			}) as typeof fetch;
-			const s3 = withBaselines();
+			const s3 = mockedS3();
 			await publish({
 				root: own, env: env(own), store: s3.store, fetcher, targets, today: TODAY, durationsFile: join(own, 'none.json'),
 				download: { unpack: async (archive, into) => cpSync(join(fixtures, readFileSync(archive, 'utf8')), into, { recursive: true }) }
 			});
 			const keys = (s: typeof s3) => s.sent.filter((c) => c.command === 'PutObjectCommand').map((c) => c.input.Key as string);
 			assert.deepEqual(keys(s3).sort(), keys(whole).sort());
-			assert.equal(keys(s3).at(-1), 'web-compatibility/runs/9/2/index.html');
-			assert.equal(readFileSync(join(own, 'comment.md'), 'utf8'), comment);
+			assert.deepEqual(data(own), report);
 			assert.ok(!existsSync(join(own, 'report-ubuntu-24.04-chrome/run/film.mp4')), 'films do not stay on disk');
 		} finally {
 			rmSync(own, { recursive: true, force: true });
 		}
 	});
 
-	test('says that a run is only one wave, and names what it did not run', async () => {
-		const matrix = [...targets, ...targets.filter((t) => t.id === 'ubuntu-24.04-chrome').map((t) => ({ ...t, id: 'chrome-150' }))].filter((t) => ['ubuntu-24.04-chrome', 'chrome-150'].includes(t.id));
-		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'first' }, store: withBaselines().store, fetcher: github().fetcher, targets: matrix, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(result.comment, /This run is the first of two waves: 1 of 2 targets/);
-		assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Not in this run: chrome-150\./);
+	test('says that a run is only the small set, and names what it did not run', async () => {
+		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: '2027-01-01' }, store: mockedS3().store, fetcher: github().fetcher, targets: fullMatrix, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.match(result.notes.join('\n'), /This run is the small set: \d+ of \d+ targets/);
+		const said = /^Not in this run: (.*)\.$/.exec(result.report.notes.find((n) => n.startsWith('Not in this run: ')) ?? '')?.[1].split(', ') ?? [];
+		assert.ok(said.includes('chrome-141') && !said.includes('chrome-91'), said.join(', '));
 	});
 
-	for (const selection of ['second', 'first', 'all'])
-		test(`a run of ${selection === 'all' ? 'the full set' : `the ${selection} wave`}, though dispatched for a pull request, leaves the small set’s comment and its ticks alone`, async () => {
-			rmSync(join(root, 'comment.md'), { force: true });
-			const gh = github();
-			const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
-			const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: selection }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-			assert.equal(result.posted, false);
-			assert.ok(!existsSync(join(root, 'comment.md')));
-			assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
-			assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
-		});
-
-	test('carries over a tick from the bot’s comment while the page looks as approved', async () => {
-		const s3 = withBaselines();
-		// Run 8 showed the same home picture, and its comment was ticked.
-		await publish({ root, env: { ...env(root), GITHUB_RUN_ID: '8', GITHUB_RUN_ATTEMPT: '1' }, store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		const ticked = readFileSync(join(root, 'comment.md'), 'utf8').replace('- [ ] **home**', '- [x] **home**');
-		await publish({ root, env: env(root), store: s3.store, fetcher: github(undefined, undefined, ticked).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		const comment = readFileSync(join(root, 'comment.md'), 'utf8');
-		assert.match(comment, /- \[x\] \*\*home\*\*/);
-		assert.match(comment, /\(1 of 1 so far\)/);
-		assert.ok(s3.objects.has(r2keys.approvals(7)));
-		// A tick in anyone else's comment is not carried over.
-		const other = mockedGitHub({
-			'/repos/o/r/pulls/7': { head: { sha: 'head1234567' } },
-			'/repos/o/r/actions/runs/9': { status: 'in_progress', conclusion: null },
-			'/repos/o/r/issues/7/comments': [{ id: 2, body: ticked, user: { login: 'someone', type: 'User' } }]
-		});
-		await publish({ root, env: env(root), store: withBaselines().store, fetcher: other.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(readFileSync(join(root, 'comment.md'), 'utf8'), /- \[ \] \*\*home\*\*/);
+	test('a run of the full set, though dispatched for a pull request, leaves the small set’s page and comment alone', async () => {
+		const gh = github();
+		const s3 = mockedS3();
+		const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
+		const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: 'all' }, store: s3.store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, false);
+		assert.ok(![...s3.objects.keys()].some((k) => k.startsWith('web-compatibility/pr/')));
+		assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
 	});
 
-	test('fails closed when the pictures cannot be compared', async () => {
-		const s3 = withBaselines();
-		s3.objects.delete('web-compatibility/baselines/main1/ubuntu-24.04-chrome/run/home-1280x800.png');
+	test('the page of an older run that ends after a newer one stays in the list only', async () => {
+		const s3 = mockedS3();
+		await publish({ root, env: { ...env(root), GITHUB_RUN_ID: '10', GITHUB_RUN_ATTEMPT: '1' }, store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		const result = await publish({ root, env: env(root), store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		const visual = JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8'));
-		assert.match(visual.error, /^the comparison failed: .*listed but missing/);
-		assert.equal(visual.skipped, undefined);
-		assert.match(result.comment, /the gate fails: the comparison failed/);
+		assert.equal(result.posted, true);
+		assert.equal(JSON.parse(s3.objects.get('web-compatibility/pr/7/latest.json')!.body.toString()).run, '10');
+		assert.deepEqual(JSON.parse(s3.objects.get('web-compatibility/pr/7/runs.json')!.body.toString()).runs.map((r: { run: string }) => r.run), ['10', '9']);
+		// The newer run measures “new” against the previous one.
+		const again = await publish({ root, env: { ...env(root), GITHUB_RUN_ID: '11', GITHUB_RUN_ATTEMPT: '1' }, store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.ok(again.report.problems.length > 0);
+		assert.ok(again.report.problems.every((p) => p.state !== 'new'), 'every problem was there in run 10');
+		assert.equal(again.report.previous?.run, '10/1');
 	});
 
-	test('does not write the comment when the PR moved on, the run was cancelled, or GitHub cannot be asked', async () => {
+	test('leaves the pull request’s page and comment when the PR moved on, the run was cancelled, or GitHub cannot be asked', async () => {
 		for (const [gh, noToken] of [
 			[github('newer99'), false],
 			[github(undefined, { status: 'completed', conclusion: 'cancelled' }), false],
@@ -413,9 +479,12 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 			try {
 				const e: Record<string, string> = env(dir);
 				if (noToken) delete e.GH_TOKEN;
-				const result = await publish({ root: dir, env: e, store: mockedS3().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(dir, 'none.json') });
+				const s3 = mockedS3();
+				const result = await publish({ root: dir, env: e, store: s3.store, fetcher: gh.fetcher, post: true, targets, today: TODAY, durationsFile: join(dir, 'none.json') });
 				assert.equal(result.posted, false);
-				assert.ok(!existsSync(join(dir, 'comment.md')));
+				assert.ok(![...s3.objects.keys()].some((k) => k.startsWith('web-compatibility/pr/')));
+				assert.ok(s3.objects.has('web-compatibility/runs/9/2/report.json'), 'the run’s own page is written all the same');
+				assert.ok(!gh.asked.some((p) => p.includes('/comments')));
 			} finally {
 				rmSync(dir, { recursive: true, force: true });
 			}
@@ -431,68 +500,38 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 			env: { GITHUB_EVENT_PATH: file, GITHUB_REPOSITORY: 'o/r', R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'b', R2_SECRET_ACCESS_KEY: 'c', R2_BUCKET: 'd', R2_PUBLIC_URL: 'https://r2.example' }
 		});
 		assert.equal(result.uploaded.size, 0);
-		assert.ok(!existsSync(join(root, 'comment.md')));
-		const visual = JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8'));
-		assert.equal(visual.error, 'pictures were not compared: a fork’s pull request has no access to R2; a maintainer must run the comparison');
-		assert.equal(visual.skipped, undefined);
+		assert.equal(result.page, undefined);
+		assert.ok(existsSync(join(root, 'index.html')) && existsSync(join(root, 'report.json')), 'the page is in the reports folder');
 	});
 
-	test('fails the visual check when a target that takes pictures left none', async () => {
-		rmSync(join(root, 'report-ubuntu-24.04-chrome/run/pictures'), { recursive: true });
-		const result = await publish({ root, env: env(root), store: withBaselines().store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(result.appearance?.error, 'ubuntu-24.04-chrome takes pictures but left none');
-	});
-
-	test('lists a page with no baseline as new, to be ticked like a changed one', async () => {
-		const s3 = withBaselines();
-		s3.objects.set('web-compatibility/baselines/main1/manifest.json', { body: Buffer.from(JSON.stringify({ sha: 'main1', pictures: { 'ubuntu-24.04-chrome/run/grades-1280x800.png': 'main1' } })), etag: '"m"' });
-		const result = await publish({ root, env: env(root), store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(result.comment, /- \[ \] \*\*home\*\* · 1 picture on 1 target · new: no baseline/);
-		assert.equal(result.appearance?.unmatched, 1);
-	});
-
-	test('takes in ticks made just before writing the comment', async () => {
-		const s3 = withBaselines();
-		await publish({ root, env: { ...env(root), GITHUB_RUN_ID: '8', GITHUB_RUN_ATTEMPT: '1' }, store: s3.store, fetcher: github().fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		const unticked = readFileSync(join(root, 'comment.md'), 'utf8');
-		const ticked = unticked.replace('- [ ] **home**', '- [x] **home**');
-		let reads = 0;
-		const bot = { login: 'github-actions[bot]', type: 'Bot' };
-		const fetcher = (async (input: string | URL | Request) => {
-			const path = String(input).replace('https://api.github.com', '');
-			const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
-			if (path === '/repos/o/r/pulls/7') return json({ head: { sha: 'head1234567' } });
-			if (path === '/repos/o/r/actions/runs/9') return json({ status: 'in_progress', conclusion: null });
-			if (path.startsWith('/repos/o/r/issues/7/comments')) return json([{ id: 1, body: reads++ === 0 ? unticked : ticked, user: bot }]);
-			return new Response('{}', { status: 404 });
-		}) as typeof fetch;
-		await publish({ root, env: env(root), store: s3.store, fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.ok(reads >= 2, 'the ticks are read again before writing');
-		assert.match(readFileSync(join(root, 'comment.md'), 'utf8'), /- \[x\] \*\*home\*\*/);
-	});
-
-	test('posts by updating only the bot’s own newest comment', async () => {
+	test('keeps the bot’s one comment, the link to the pull request’s page, and deletes the bot’s comments it replaces', async () => {
 		const sent: { method: string; path: string; body?: string }[] = [];
 		const comments = [
 			{ id: 1, body: `${MARKER} old`, user: { login: 'github-actions[bot]', type: 'Bot' } },
 			{ id: 2, body: `${MARKER} forged`, user: { login: 'someone', type: 'User' } },
-			{ id: 3, body: `${MARKER} newer`, user: { login: 'github-actions[bot]', type: 'Bot' } }
+			{ id: 3, body: `${MARKER} newer`, user: { login: 'github-actions[bot]', type: 'Bot' } },
+			{ id: 4, body: '<!-- mybicocca-web-preview -->\n### Web App Previews Ready', user: { login: 'github-actions[bot]', type: 'Bot' } }
 		];
 		const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
 			const path = String(input).replace('https://api.github.com', '');
 			sent.push({ method: init?.method ?? 'GET', path, body: init?.body as string | undefined });
 			const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+			if (init?.method === 'DELETE') return new Response(null, { status: 204 });
 			if (init?.method === 'PATCH' || init?.method === 'POST') return json({ id: 3 }, init.method === 'POST' ? 201 : 200);
 			if (path === '/repos/o/r/pulls/7') return json({ head: { sha: 'head1234567' } });
 			if (path === '/repos/o/r/actions/runs/9') return json({ status: 'in_progress', conclusion: null });
 			if (path.startsWith('/repos/o/r/issues/7/comments')) return json(comments);
 			return json({}, 404);
 		}) as typeof fetch;
-		const result = await publish({ root, env: env(root), store: withBaselines().store, fetcher, post: true, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		const result = await publish({ root, env: env(root), store: mockedS3().store, fetcher, post: true, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		assert.deepEqual(result.errors, []);
 		const writes = sent.filter((s) => s.method !== 'GET');
-		assert.deepEqual(writes.map((w) => [w.method, w.path]), [['PATCH', '/repos/o/r/issues/comments/3']]);
-		assert.equal(JSON.parse(writes[0].body!).body, readFileSync(join(root, 'comment.md'), 'utf8'));
+		assert.deepEqual(writes.map((w) => [w.method, w.path]), [
+			['PATCH', '/repos/o/r/issues/comments/3'],
+			['DELETE', '/repos/o/r/issues/comments/1'],
+			['DELETE', '/repos/o/r/issues/comments/4']
+		]);
+		assert.equal(JSON.parse(writes[0].body!).body, `${MARKER}\n[${LINK_TEXT}](https://r2.example/web-compatibility/pr/7/index.html)`);
 	});
 
 	test('treats a run dispatched for a pull request as that pull request’s run', async () => {
@@ -507,20 +546,15 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 			return { env: { GITHUB_RUN_ID: '9', GITHUB_RUN_ATTEMPT: '1', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: sha, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: file, GH_TOKEN: 't' }, api };
 		};
 		const at = dispatch('head1234567');
-		const result = await publish({ root, env: at.env, store: withBaselines().store, fetcher: at.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(result.posted, true, 'its comment goes to the pull request');
-		assert.equal(result.appearance?.head, 'head1234567');
-		assert.deepEqual(result.appearance?.pages.map((p) => p.page), ['home'], 'compared with the PR’s base, as a pull_request run');
-		rmSync(join(root, 'comment.md'));
+		const result = await publish({ root, env: at.env, store: mockedS3().store, fetcher: at.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(result.posted, true, 'its page is the pull request’s');
+		assert.equal(result.report.sha, 'head1234567');
 		const moved = dispatch('older000');
-		const stale = await publish({ root, env: moved.env, store: withBaselines().store, fetcher: moved.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(stale.posted, false);
-		assert.match(stale.appearance!.error!, /pull request #7 could not be used \(the run tested older00, not the head of #7/);
-		assert.ok(!existsSync(join(root, 'comment.md')));
+		const stale = await publish({ root, env: moved.env, store: mockedS3().store, fetcher: moved.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(stale.posted, false, 'the run tested an older commit than the pull request’s head');
 		const fork = dispatch('head1234567', 'someone/r');
-		const forked = await publish({ root, env: fork.env, store: withBaselines().store, fetcher: fork.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(forked.appearance!.error!, /fork’s pull request/, 'the fork rules hold for a dispatched run too');
-		assert.equal(forked.posted, false);
+		const forked = await publish({ root, env: fork.env, store: mockedS3().store, fetcher: fork.api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(forked.posted, false, 'the fork rules hold for a dispatched run too');
 	});
 
 	test('treats a run whose commit heads an open pull request as that pull request’s run', async () => {
@@ -536,34 +570,32 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 				'/repos/o/r/issues/9/comments': []
 			});
 		const found = api([pr(7), pr(9), pr(11, 'closed'), pr(12, 'open', 'other000')]);
-		const result = await publish({ root, env: manual, store: withBaselines().store, fetcher: found.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		const result = await publish({ root, env: manual, store: mockedS3().store, fetcher: found.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		assert.equal(result.posted, true);
 		assert.ok(found.asked.includes('/repos/o/r/pulls/9'), 'the newest open pull request at the commit');
-		assert.deepEqual(result.appearance?.pages.map((p) => p.page), ['home']);
-		rmSync(join(root, 'comment.md'));
-		const none = await publish({ root, env: manual, store: withBaselines().store, fetcher: api([pr(11, 'closed')]).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(none.appearance?.skipped, 'not a pull request', 'a commit that heads no open pull request');
-		assert.equal(none.posted, false);
-		const unknown = await publish({ root, env: manual, store: withBaselines().store, fetcher: mockedGitHub({}).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.match(unknown.appearance!.error!, /^pictures were not compared: the pull request could not be told/);
+		assert.equal(result.report.pr, 9);
+		const none = await publish({ root, env: manual, store: mockedS3().store, fetcher: api([pr(11, 'closed')]).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(none.posted, false, 'a commit that heads no open pull request');
+		assert.equal(none.report.pr, undefined);
+		const unknown = await publish({ root, env: manual, store: mockedS3().store, fetcher: mockedGitHub({}).fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		assert.equal(unknown.posted, false, 'the pull request could not be told');
 	});
 
 	test('asks GitHub for the run’s jobs when no jobs file is there', async () => {
 		const listed = JSON.parse(readFileSync(join(root, 'jobs.json'), 'utf8'));
 		rmSync(join(root, 'jobs.json'));
 		const api = mockedGitHub({ '/repos/o/r/actions/runs/9/jobs': { total_count: listed.length, jobs: listed } });
-		const result = await publish({ root, env: env(root), store: withBaselines().store, fetcher: api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+		const result = await publish({ root, env: env(root), store: mockedS3().store, fetcher: api.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
 		assert.equal(byId(result.jobs, 'ubuntu-24.04-chrome').job?.id, 101);
 		assert.ok(!result.notes.some((n) => /jobs/.test(n)), result.notes.join('\n'));
 	});
 
-	test('without R2, uploads nothing, says so, and fails the visual check of a pull request', async () => {
+	test('without R2, uploads nothing and says so', async () => {
 		const result = await publish({ root, targets, env: { R2_BUCKET: 'only-this', GITHUB_EVENT_PATH: event(root), GITHUB_REPOSITORY: 'o/r' } });
 		assert.equal(result.uploaded.size, 0);
-		assert.match(result.comment, /R2 is not configured \(R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL\)/);
-		assert.match(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).error, /^pictures were not compared: R2 is not configured.*a maintainer must run the comparison$/);
+		assert.ok(result.notes.some((n) => /R2 is not configured \(R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_PUBLIC_URL\)/.test(n)));
 		const local = await publish({ root, targets, env: {} });
-		assert.equal(local.appearance?.skipped, 'not a pull request');
+		assert.equal(local.posted, false);
 		const a = runContext({}).runId;
 		const b = runContext({}).runId;
 		assert.match(a, /^local-\d+-\w+$/);
@@ -591,54 +623,33 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 		return { GITHUB_RUN_ID: '10', GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: sha, GITHUB_EVENT_PATH: file, GH_TOKEN: 't' };
 	};
 
-	test('stores the baselines of a run that passed the gate, and records the run in the history', async () => {
+	test('records main’s run in the history', async () => {
 		const root = passing();
 		try {
 			const s3 = mockedS3();
 			const result = await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, fetcher: mockedGitHub({}).fetcher, targets: chromeOnly, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
 			assert.deepEqual(result.errors, []);
-			assert.doesNotMatch(result.comment, /Safari on macOS 26/, 'no Safari in this run');
-			assert.ok(s3.objects.has('web-compatibility/baselines/main5678/ubuntu-24.04-chrome/run/home-1280x800.png'));
-			const manifest = JSON.parse(s3.objects.get('web-compatibility/baselines/main5678/manifest.json')!.body.toString());
-			assert.deepEqual(manifest.pictures, { 'ubuntu-24.04-chrome/run/grades-1280x800.png': 'main5678', 'ubuntu-24.04-chrome/run/home-1280x800.png': 'main5678' });
-			assert.equal(JSON.parse(s3.objects.get('web-compatibility/baselines/latest.json')!.body.toString()).sha, 'main5678');
+			assert.ok(!result.report.notes.some((n) => /Safari on macOS 26/.test(n)), 'no Safari in this run');
+			assert.ok(![...s3.objects.keys()].some((k) => k.includes('/baselines/')), 'no pictures are kept for later');
 			const history = JSON.parse(s3.objects.get('web-compatibility/history/checks.json')!.body.toString());
 			assert.deepEqual(history.runs.map((r: { sha: string }) => r.sha), ['main5678']);
 			const historyPut = s3.sent.find((s) => s.command === 'PutObjectCommand' && s.input.Key === 'web-compatibility/history/checks.json')!.input;
 			assert.equal(historyPut.IfNoneMatch, '*', 'written only if nobody else wrote it first');
 			assert.equal(historyPut.CacheControl, 'no-cache');
-			assert.ok(!existsSync(join(root, 'comment.md')));
+			assert.equal(result.posted, false);
+			assert.equal(result.report.pr, undefined, 'main’s run is no pull request’s');
 			assert.deepEqual(JSON.parse(readFileSync(join(root, 'durations.json'), 'utf8')).minutes, { 'ubuntu-24.04-chrome': 31 });
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
 
-	test('stores the passing jobs’ pictures when only other targets failed, keeping the rest of the baselines', async () => {
-		const root = passing([chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'failure' }]);
-		try {
-			const s3 = mockedS3();
-			s3.put(r2keys.latestBaselines, JSON.stringify({ sha: 'main1', at: 0 }));
-			s3.put(`${r2keys.baselines('main1')}/manifest.json`, JSON.stringify({ sha: 'main1', pictures: { 'macos-15-safari/run/home-1280x800.png': 'main1' } }));
-			await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-			const manifest = JSON.parse(s3.objects.get(`${r2keys.baselines('main5678')}/manifest.json`)!.body.toString());
-			assert.equal(manifest.pictures['ubuntu-24.04-chrome/run/home-1280x800.png'], 'main5678');
-			assert.equal(manifest.pictures['macos-15-safari/run/home-1280x800.png'], 'main1', 'the failed target keeps its last baseline');
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
-	});
-
-	test('stores no baselines from a run that did not finish', async () => {
-		for (const jobs of [[chrome], [chrome, { id: 104, name: 'macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
+	test('says what was tested outside the run, whether it finished or not', async () => {
+		for (const jobs of [[chrome], [chrome, { id: 104, name: 'iOS and macOS / macos-15-safari', status: 'completed', conclusion: 'cancelled' }]]) {
 			const root = passing(jobs);
 			try {
-				const s3 = mockedS3();
-				const result = await publish({ root, env: mainEnv(root, 'bad0001'), store: s3.store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-				assert.ok(![...s3.objects.keys()].some((k) => k.includes('/baselines/')));
-				assert.ok(result.notes.some((n) => /No baselines stored: 1 targets did not finish \(macos-15-safari\)/.test(n)));
-				assert.match(result.comment, /\n- Safari on macOS 26 is not in this run[^\n]*no fault of the app was found\.\n/);
-				assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Safari on macOS 26 is not in this run/);
+				const result = await publish({ root, env: mainEnv(root, 'bad0001'), store: mockedS3().store, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
+				assert.ok(result.report.notes.some((n) => /^Safari on macOS 26 is not in this run.*no fault of the app was found\.$/.test(n)), result.report.notes.join('\n'));
 			} finally {
 				rmSync(root, { recursive: true, force: true });
 			}
@@ -649,44 +660,10 @@ describe('publishing main (mocked S3 and GitHub)', () => {
 		const root = passing();
 		try {
 			const result = await publish({ root, env: mainEnv(root, 'main5678'), fetcher: mockedGitHub({}).fetcher, targets: chromeAndSafari, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-			const said = result.comment.split('\n').filter((line) => /^- (R2 is not configured|Safari on macOS 26)/.test(line)).map((line) => line.slice(2, 8));
+			const said = result.report.notes.filter((line) => /^(R2 is not configured|Safari on macOS 26)/.test(line)).map((line) => line.slice(0, 6));
 			assert.deepEqual(said, ['R2 is ', 'Safari']);
 		} finally {
 			rmSync(root, { recursive: true, force: true });
-		}
-	});
-
-	test('keeps going when the commits’ order cannot be asked (no contents: read)', async () => {
-		const root = passing();
-		try {
-			const s3 = mockedS3();
-			s3.put(r2keys.latestBaselines, JSON.stringify({ sha: 'newer000' }));
-			const result = await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, fetcher: mockedGitHub({}).fetcher, targets: chromeOnly, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-			assert.deepEqual(result.errors, []);
-			assert.ok(result.notes.some((n) => /latest.json was not moved: the commits’ order could not be told/.test(n)));
-			assert.equal(JSON.parse(s3.objects.get(r2keys.latestBaselines)!.body.toString()).sha, 'newer000');
-			assert.ok(existsSync(join(root, 'durations.json')));
-		} finally {
-			rmSync(root, { recursive: true, force: true });
-		}
-	});
-
-	test('moves latest.json only forward', async () => {
-		for (const [status, expected] of [
-			['behind', 'newer000'],
-			['ahead', 'main5678']
-		] as const) {
-			const root = passing();
-			try {
-				const s3 = mockedS3();
-				s3.put('web-compatibility/baselines/latest.json', JSON.stringify({ sha: 'newer000' }));
-				const gh = mockedGitHub({ '/repos/o/r/compare/newer000...main5678': { status } });
-				await publish({ root, env: mainEnv(root, 'main5678'), store: s3.store, fetcher: gh.fetcher, targets: chromeOnly, reference: true, today: TODAY, durationsFile: join(root, 'none.json') });
-				assert.equal(JSON.parse(s3.objects.get('web-compatibility/baselines/latest.json')!.body.toString()).sha, expected, status);
-				assert.ok(s3.objects.has('web-compatibility/baselines/main5678/manifest.json'), 'the commit’s own baselines are stored either way');
-			} finally {
-				rmSync(root, { recursive: true, force: true });
-			}
 		}
 	});
 

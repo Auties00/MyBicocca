@@ -6,6 +6,10 @@
 // therefore still runs with the scenario's settings of now, not those of when it was cached. The two
 // bundles are inline: they hold no settings, and they arrive with the document whatever the network
 // does.
+//
+// Every document asks for the settings at an address of its own (`?<number>`): on Back, Safari took the
+// script it still held for the page just left, no-store or not, and the page come back to left again by
+// that one's timer (Safari on macOS 15, 126 of 126 times, CI run 52685262212).
 import type { SetupOptions } from '../page/options.ts';
 
 /** Where each document reads `window.__ciSetup` from. */
@@ -39,9 +43,9 @@ function scriptCode(code: string) {
 }
 
 /** The three scripts, in the order they must run. Separate elements: one that throws spares the others. */
-export function scripts(bundles: Bundles) {
+export function scripts(bundles: Bundles, document: number) {
 	return (
-		`<script src="${SETUP_PATH}"></script>` +
+		`<script src="${SETUP_PATH}?${document}"></script>` +
 		`<script>${scriptCode(bundles.setup)}</script>` +
 		`<script>${scriptCode(bundles.page)}</script>`
 	);
@@ -49,10 +53,11 @@ export function scripts(bundles: Bundles) {
 
 /**
  * The document with the scripts first in its head, ahead of anything of the app's. A document without
- * a head gets them after its `<html>` tag, or its doctype, or at the very start.
+ * a head gets them after its `<html>` tag, or its doctype, or at the very start. `document` is a number
+ * no other document of the site has.
  */
-export function inject(html: string, bundles: Bundles) {
-	const tags = scripts(bundles);
+export function inject(html: string, bundles: Bundles, document: number) {
+	const tags = scripts(bundles, document);
 	for (const opening of [/<head(?:\s[^>]*)?>/i, /<html(?:\s[^>]*)?>/i, /<!doctype[^>]*>/i]) {
 		const found = opening.exec(html);
 		if (found) {

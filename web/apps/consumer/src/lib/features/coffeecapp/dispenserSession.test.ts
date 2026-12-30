@@ -59,7 +59,10 @@ beforeEach(() => {
 		describe: vi.fn(() => 'described'),
 		tell: vi.fn(),
 		unanswered: vi.fn(async () => []),
-		settle: vi.fn()
+		keep: vi.fn((what) => ({ what, at: 1, until: 2 })),
+		settle: vi.fn(),
+		opened: vi.fn(async () => undefined),
+		over: vi.fn()
 	};
 });
 
@@ -101,6 +104,12 @@ describe('an online machine', () => {
 		expect(dispenser.view).toEqual({ kind: 'error', error: 'lost' });
 		await polls(3);
 		expect(api.status).toHaveBeenCalledTimes(3);
+		// Told of after a reload too, until the student goes on.
+		expect(api.keep.mock.calls).toEqual([[{ amount: null }]]);
+		expect(api.settle).not.toHaveBeenCalled();
+		dispenser.goOn();
+		await polls(1);
+		expect(api.settle.mock.calls).toEqual([[{ what: { amount: null }, at: 1, until: 2 }]]);
 	});
 
 	it('stops following a session that outlives the limit', async () => {
@@ -315,7 +324,8 @@ describe('an offline machine whose payment gets no clear answer', () => {
 				message: m.coffeecapp_dispenser_unclear_title(),
 				description: m.coffeecapp_dispenser_unclear(),
 				duration: 0,
-				afterLock: 'same-account'
+				afterLock: 'same-account',
+				first: true
 			}
 		]);
 		expect(dispenser.view).toEqual({ kind: 'entry' });
@@ -396,12 +406,64 @@ describe('an offline machine whose payment gets no clear answer', () => {
 		record.mockRejectedValue(new NetworkError('gone'));
 		await pay();
 		const next = await reloaded();
-		expect(await next.recall()).toBe(true);
+		expect(await next.recall('u1')).toBe(true);
 		expect(next.view).toEqual({ kind: 'error', error: 'unclear' });
 		next.goOn();
 		expect(next.view).toEqual({ kind: 'entry' });
 		await vi.runAllTimersAsync();
-		expect(await next.recall()).toBe(false);
+		expect(await next.recall('u1')).toBe(false);
+	});
+
+	it('never answered, and the dialog closed before it could say so: the next one does', async () => {
+		record.mockRejectedValue(new NetworkError('gone'));
+		await pay();
+		const next = await reloaded();
+		expect(await next.recall('u1', () => false)).toBe(false);
+		next.goOn();
+		await vi.runAllTimersAsync();
+		expect(await next.recall('u1')).toBe(true);
+	});
+
+	it('recorded, and the machine not told: said after a reload too, and nothing paid before', async () => {
+		let pours = false;
+		const { bluetooth } = navigator as unknown as {
+			bluetooth: { requestDevice: () => Promise<unknown> };
+		};
+		const writeValueWithoutResponse = async () => {
+			if (!pours) throw new Error('out of reach');
+		};
+		const server = {
+			connected: true,
+			disconnect,
+			getPrimaryService: async () => ({
+				getCharacteristic: async () => ({ writeValueWithoutResponse })
+			})
+		};
+		vi.spyOn(bluetooth, 'requestDevice').mockResolvedValue({
+			gatt: { connect: async () => server }
+		});
+		record.mockResolvedValue(undefined);
+		await pay();
+		expect(dispenser.view).toEqual({ kind: 'error', error: 'unconfirmed' });
+
+		const unaware = await reloaded();
+		await unaware.submit(OFFLINE_QR, false, 'u1');
+		const paid = unaware.authorizeOffline('u1');
+		await vi.runAllTimersAsync();
+		await paid;
+		expect(record).toHaveBeenCalledOnce();
+
+		const next = await reloaded();
+		expect(await next.recall('u1')).toBe(true);
+		expect(next.view).toEqual({ kind: 'error', error: 'unconfirmed' });
+		next.goOn();
+		await vi.runAllTimersAsync();
+		pours = true;
+		await next.submit(OFFLINE_QR, false, 'u1');
+		const again = next.authorizeOffline('u1');
+		await vi.runAllTimersAsync();
+		await again;
+		expect(record).toHaveBeenCalledTimes(2);
 	});
 
 	it('never answered, and paid from a page that was not told: not sent', async () => {
@@ -460,18 +522,24 @@ describe('an offline machine whose payment gets no clear answer', () => {
 		expect(record).not.toHaveBeenCalled();
 		expect(written).toEqual(['KO']);
 		expect(dispenser.view).toMatchObject({ kind: 'error', error: 'offline_failed' });
-		expect(await (await reloaded()).recall()).toBe(false);
+		expect(await (await reloaded()).recall('u1')).toBe(false);
 	});
 
 	describe('an online machine whose opening had no answer', () => {
 		let openTransaction: ReturnType<typeof vi.fn>;
+		let getTransactionStatus: ReturnType<typeof vi.fn>;
+		let closeTransaction: ReturnType<typeof vi.fn>;
 
 		beforeEach(async () => {
+			getTransactionStatus = vi.fn().mockResolvedValue({ status: 'open' });
+			closeTransaction = vi.fn().mockResolvedValue(undefined);
 			openTransaction = vi.fn().mockRejectedValueOnce(new NetworkError('gone'));
 			openTransaction.mockResolvedValue({ transactionId: 'tx-2' });
 			Object.assign(scope.api.coffeecApp.dispensers, {
 				getStickerInfo: async () => ({ exists: true, disabled: false }),
-				openTransaction
+				openTransaction,
+				getTransactionStatus,
+				closeTransaction
 			});
 			dispenser.end();
 			await open(dispenser);
@@ -487,11 +555,11 @@ describe('an offline machine whose payment gets no clear answer', () => {
 		it('told after a reload, and once', async () => {
 			expect(dispenser.view).toEqual({ kind: 'error', error: 'lost' });
 			const next = await reloaded();
-			expect(await next.recall()).toBe(true);
+			expect(await next.recall('u1')).toBe(true);
 			expect(next.view).toEqual({ kind: 'error', error: 'lost' });
 			next.goOn();
 			await vi.advanceTimersByTimeAsync(100);
-			expect(await (await reloaded()).recall()).toBe(false);
+			expect(await (await reloaded()).recall('u1')).toBe(false);
 		});
 
 		it('a page that was not told opens no other, nor pays an offline one', async () => {
@@ -510,12 +578,89 @@ describe('an offline machine whose payment gets no clear answer', () => {
 			expect(last.view).toEqual({ kind: 'error', error: 'lost' });
 		});
 
-		it('a student who was told opens another, and its answer leaves nothing to tell', async () => {
+		it('a student who was told opens another, and only that one is left to tell of', async () => {
 			dispenser.goOn();
 			await open(dispenser);
 			expect(dispenser.view).toMatchObject({ kind: 'online', transactionId: 'tx-2' });
-			dispenser.view = { kind: 'entry' };
-			expect(await (await reloaded()).recall()).toBe(false);
+			getTransactionStatus.mockResolvedValue({ status: 'completed' });
+			const next = await reloaded();
+			expect(await next.recall('u1')).toBe(true);
+			await vi.advanceTimersByTimeAsync(100);
+			expect(next.view).toMatchObject({ transactionId: 'tx-2', status: 'completed' });
+			expect(await (await reloaded()).recall('u1')).toBe(false);
+		});
+
+		describe('and one that is open as the page is loaded anew', () => {
+			beforeEach(async () => {
+				dispenser.goOn();
+				await open(dispenser);
+			});
+
+			it('is back at once, asked how it stands, and followed to its end', async () => {
+				const next = await reloaded();
+				expect(await next.reopen('u1')).toBe(true);
+				await vi.advanceTimersByTimeAsync(100);
+				expect(next.view).toEqual({ kind: 'online', transactionId: 'tx-2', status: 'open' });
+				expect(getTransactionStatus).toHaveBeenCalledOnce();
+				getTransactionStatus.mockResolvedValue({ status: 'completed' });
+				await vi.advanceTimersByTimeAsync(3_000);
+				expect(next.view).toMatchObject({ status: 'completed' });
+				expect(await (await reloaded()).reopen('u1')).toBe(false);
+			});
+
+			it('is back before storage says what was never answered', async () => {
+				const next = await reloaded();
+				const { vends } = await import('./payments.ts');
+				vi.spyOn(vends, 'unansweredSoFar').mockReturnValue(new Promise(() => undefined));
+				let back: boolean | undefined;
+				void next.reopen('u1').then((reopened) => (back = reopened));
+				await vi.advanceTimersByTimeAsync(100);
+				expect(back).toBe(true);
+			});
+
+			it('is not another CoffeecApp account’s', async () => {
+				expect(await (await reloaded()).reopen('u2')).toBe(false);
+				expect(await (await reloaded()).recall('u2')).toBe(false);
+			});
+
+			it('comes back by itself only as long as a machine stays open, and is told of later all the same', async () => {
+				await vi.advanceTimersByTimeAsync(11 * 60_000);
+				// Followed on this page, it was given up; one whose page was gone was not.
+				const at = Date.now() - 11 * 60_000;
+				kept.set(`acct/${scope.account.id}/coffeecapp-open`, {
+					uid: 'u1',
+					transactionId: 'tx-2',
+					at
+				});
+				const next = await reloaded();
+				expect(await next.reopen('u1')).toBe(false);
+				expect(await next.recall('u1')).toBe(true);
+				await vi.advanceTimersByTimeAsync(3_100);
+				expect(next.view).toMatchObject({ kind: 'online', status: 'unknown' });
+				expect(await (await reloaded()).recall('u1')).toBe(false);
+			});
+
+			it('stays to be told of when it could not be closed', async () => {
+				closeTransaction.mockRejectedValueOnce(new NetworkError('gone'));
+				dispenser.end();
+				await vi.advanceTimersByTimeAsync(100);
+				expect(await dispenser.recall('u1')).toBe(true);
+				dispenser.end();
+				await vi.advanceTimersByTimeAsync(100);
+				expect(await dispenser.recall('u1')).toBe(false);
+			});
+
+			it('says nothing more of its opening, whose answer had only just come', async () => {
+				kept.set(`acct/${scope.account.id}/sent/coffeecapp-machine`, {
+					open: [{ what: { amount: null }, at: Date.now() - 200, until: Date.now() + 60_000 }]
+				});
+				const next = await reloaded();
+				expect(await next.reopen('u1')).toBe(true);
+				getTransactionStatus.mockResolvedValue({ status: 'completed' });
+				await vi.advanceTimersByTimeAsync(3_100);
+				next.goOn();
+				expect(await next.recall('u1')).toBe(false);
+			});
 		});
 
 		it('with a payment never answered too: the payment is told of', async () => {
@@ -573,7 +718,7 @@ describe('an offline machine whose payment gets no clear answer', () => {
 		expect(openTransaction).not.toHaveBeenCalled();
 		expect(toast.items).toEqual([]);
 		expect(dispenser.view).toEqual({ kind: 'entry' });
-		expect(await (await reloaded()).recall()).toBe(false);
+		expect(await (await reloaded()).recall('u1')).toBe(false);
 	});
 
 	it('a clear refusal stays one', async () => {

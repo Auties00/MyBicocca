@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NetworkError, ServiceDownError } from '#lib/api/errors.ts';
+import { beforeSent, NetworkError, ServiceDownError } from '#lib/api/errors.ts';
 import { DataFailure } from './errors.ts';
 import { sendAndCheck, UnclearWrite } from './unclear.ts';
 
@@ -19,7 +19,14 @@ describe('sendAndCheck', () => {
 
 	it.each([
 		['refused', new DataFailure({ kind: 'rejected', service: 'esse3', status: 422, message: '' })],
-		['never signed in', new ServiceDownError('esse3', 'maintenance')]
+		['never signed in', new ServiceDownError('esse3', 'maintenance')],
+		[
+			'no token for it in time',
+			new DataFailure(
+				{ kind: 'timeout' },
+				{ cause: beforeSent(new DOMException('timed out', 'TimeoutError')) }
+			)
+		]
 	])('%s: it was not done', async (_, error) => {
 		const done = vi.fn();
 		await expect(sendAndCheck(fails(error), done)).rejects.toBe(error);

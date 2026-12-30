@@ -32,10 +32,11 @@ const GRACE_SECONDS = 60;
 const CRON_SECONDS = 600;
 /**
  * How long an overdue attempt (a quiz with a grace period whose time ran out) waits to be
- * submitted before Moodle abandons it, as the quiz list gives Sistemi operativi. The demo submits
- * every attempt on time, so one is overdue only when a test stores one so.
+ * submitted before Moodle abandons it, as the quiz list gives Sistemi operativi. The other
+ * quizzes submit an attempt whose time ran out.
  */
 const OVERDUE_SECONDS = 3600;
+const hasGracePeriod = (course: DemoCourse) => course === DemoCourses.operatingSystems;
 
 type AttemptState = 'inprogress' | 'overdue' | 'finished' | 'abandoned';
 
@@ -248,12 +249,11 @@ function attempts(): DemoAttempt[] {
 		for (const item of list) if (item.state === 'finished') complete(item);
 		return list;
 	});
-	// Moodle's cron closes attempts whose time ran out: the quiz submits them as they are, and
-	// abandons overdue ones never submitted.
+	// Moodle's cron closes attempts whose time ran out: the quiz submits them as they are, or holds
+	// them overdue, and abandons overdue ones never submitted.
 	for (const item of all) {
-		if (item.state === 'inprogress' && now() > deadlineOf(item) + CRON_SECONDS) {
-			finish(item, deadlineOf(item));
-		} else if (item.state === 'overdue' && now() > graceEndOf(item) + CRON_SECONDS) {
+		if (item.state === 'inprogress' && now() > deadlineOf(item) + CRON_SECONDS) timeOut(item);
+		if (item.state === 'overdue' && now() > graceEndOf(item) + CRON_SECONDS) {
 			item.state = 'abandoned';
 		}
 	}
@@ -266,14 +266,21 @@ function abandon(item: DemoAttempt): void {
 	persist();
 }
 
+/** Time is up: Moodle submits the attempt as it stands, or waits for the student to. */
+function timeOut(item: DemoAttempt): void {
+	if (!hasGracePeriod(item.course)) return finish(item, Math.min(now(), deadlineOf(item)));
+	item.state = 'overdue';
+	item.timeModified = now();
+}
+
 /**
- * What Moodle does first when asked for or to save an attempt: time up, it submits it as it stands, and
- * abandons an overdue one whose grace period is over.
+ * What Moodle does first when asked for or to save an attempt: time up, it submits it as it stands or
+ * holds it overdue, and abandons an overdue one whose grace period is over.
  */
 function checkTime(item: DemoAttempt): void {
 	if (item.state === 'overdue' && now() >= graceEndOf(item)) return abandon(item);
 	if (item.state !== 'inprogress' || now() < deadlineOf(item)) return;
-	finish(item, deadlineOf(item));
+	timeOut(item);
 	persist();
 }
 
@@ -626,7 +633,7 @@ export const routes = [
 		const asked = requested > 0 ? own.find((item) => item.id === requested) : undefined;
 		if (requested > 0 && asked === undefined) return notFound();
 		const unfinished = own.find((item) => item.state === 'inprogress' || item.state === 'overdue');
-		// Asking runs Moodle's time check: an attempt whose time ran out is submitted as it stands.
+		// Asking runs Moodle's time check: an attempt whose time ran out is submitted, or overdue.
 		if (unfinished !== undefined) checkTime(unfinished);
 		const checked = asked ?? unfinished ?? own.at(-1);
 		return json({
@@ -720,7 +727,7 @@ export const routes = [
 		if (item === undefined) return notFound();
 		if (item.state !== 'inprogress' && item.state !== 'overdue') return closed();
 		// It takes a submission for a while after the grace period; a later one abandons the attempt.
-		if (item.state === 'overdue' && now() > graceEndOf(item) + GRACE_SECONDS) {
+		if (hasGracePeriod(item.course) && now() > graceEndOf(item) + GRACE_SECONDS) {
 			abandon(item);
 			return json({ state: item.state, warnings: [] });
 		}
@@ -732,7 +739,8 @@ export const routes = [
 		if (refused) return refused;
 		item.timeModified = now();
 		// Its own clock says whether time is up, not the app's: from two seconds before the end.
-		if (form.get('finishattempt') === '1' || now() > end - 2) finish(item, Math.min(now(), end));
+		if (form.get('finishattempt') === '1') finish(item, Math.min(now(), end));
+		else if (now() > end - 2) timeOut(item);
 		persist();
 		return json({ state: item.state, warnings: [] });
 	}),

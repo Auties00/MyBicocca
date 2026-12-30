@@ -1,7 +1,7 @@
 import { Esse3Error } from '@mybicocca/data-api/esse3';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import type { Health } from '../health.ts';
-import { ReauthRequiredError, ServiceDownError } from '../errors.ts';
+import { beforeSent, ReauthRequiredError, ServiceDownError } from '../errors.ts';
 import { apart, mayTryAgain, type Refusal } from './refusal.ts';
 
 const JWT_URL = 'https://s3w.si.unimib.it/e3rest/api/login/jwt/new';
@@ -310,6 +310,10 @@ async function requestJwt(
 	]);
 }
 
+function notSent(error: unknown): never {
+	throw beforeSent(error);
+}
+
 /** How many addresses that refuse a fresh token are remembered (`withEsse3Auth`). */
 const REFUSING_KEPT = 50;
 
@@ -318,6 +322,8 @@ const REFUSING_KEPT = 50;
  * second 401 reaches the SDK, which throws it as an `Esse3Error`. An address that refused the token
  * minted for it as well refuses the student, not the token (something they may not see): asked again,
  * its 401 reaches the SDK at once, rather than send the password each time. Until it answers otherwise.
+ *
+ * Where no token could be had, the error says that the request was never done (`wasUnsent`).
  */
 export function withEsse3Auth(send: typeof fetch, token: Esse3Token): typeof fetch {
 	const refusing = new Set<string>();
@@ -330,7 +336,7 @@ export function withEsse3Auth(send: typeof fetch, token: Esse3Token): typeof fet
 		// By method too: what refuses a reading of an address need not refuse a booking sent to it.
 		const method = init.method ?? (input instanceof Request ? input.method : 'GET');
 		const address = `${method} ${input instanceof Request ? input.url : String(input)}`;
-		const authorization = await token.authorization();
+		const authorization = await token.authorization().catch(notSent);
 		const response = await attempt(authorization);
 		if (response.status !== 401) {
 			refusing.delete(address);
@@ -338,7 +344,7 @@ export function withEsse3Auth(send: typeof fetch, token: Esse3Token): typeof fet
 		}
 		if (refusing.has(address)) return response;
 		await response.body?.cancel();
-		const again = await attempt(await token.renew(authorization));
+		const again = await attempt(await token.renew(authorization).catch(notSent));
 		if (again.status !== 401) refusing.delete(address);
 		else {
 			refusing.add(address);

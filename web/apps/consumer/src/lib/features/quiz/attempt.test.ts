@@ -721,6 +721,12 @@ describe("AttemptSession by Moodle's clock", () => {
 		server.silent = true;
 		expect(await attempt.handIn()).toMatchObject({ ok: true, running: true });
 		expect(end - attempt.now()).toBe(15_000);
+		// That is a guess, until Moodle is asked again once it is over.
+		expect(attempt.sure).toBe(false);
+		server.silent = false;
+		vi.setSystemTime(end + 16_000);
+		await attempt.handIn();
+		expect(attempt.sure).toBe(true);
 	});
 
 	it('brings the answers with a save on a slow device that does not know time is up', async () => {

@@ -30,8 +30,8 @@ import { slug } from './names.ts';
 export const EVIDENCE_TIMEOUT = 30_000;
 
 /**
- * How long stopping a film may take: a minute, and a second for every ten it ran, as it is made small
- * then (a 2-hour film was given up after 60 s, its encoder killed and the film left broken beside its
+ * How long stopping a film may take: a minute, and a second for every ten it ran, as off GitHub's runners it is
+ * made small then (ffmpeg.ts `recordingStays`; a 2-hour film was given up after 60 s, its encoder killed and the film left broken beside its
  * 2.1 GB raw recording: CI run 51478606835, ios-15.5-tablet-2).
  */
 export function filmStopLimit(ranMs: number) {

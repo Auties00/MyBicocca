@@ -16,6 +16,8 @@ on:
       - 'common/**'
       - '!common/navigation-engine/**'
       - '.github/workflows/android-ci.yml'
+      # The action that puts its links on the pull request's page.
+      - '.github/actions/pr-page/**'
   workflow_dispatch:
 
 permissions:
@@ -109,41 +111,19 @@ jobs:
           ./gradlew :apps:consumer:assembleDemoRelease --stacktrace
           ./gradlew :apps:consumer:assembleDevRelease --stacktrace
 
-      # Warns when a shot in screenshots.json has no PNGs on disk yet, and leaves (or refreshes) one
-      # reminder comment on the pull request so the author knows the Update Screenshots workflow has
-      # yet to bring them.
+      # Warns when a shot in screenshots.json has no PNGs on disk yet, and says so on the pull
+      # request's page (a notice at its top), so the author knows the Update Screenshots workflow has
+      # yet to bring them; none missing clears the notice.
       - name: Check for missing screenshots
+        id: shots
         if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR: ${{ github.event.pull_request.number }}
         run: |
-          MARKER="<!-- missing-screenshots-reminder -->"
           if MISSING=$(python3 android/tools/screenshots/capture-screenshots.py --check-missing); then
-            if [ "$HEAD_REPO" = "$REPO" ]; then
-              COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
-              if [ -n "$COMMENT_ID" ]; then
-                gh api -X DELETE "repos/$REPO/issues/comments/$COMMENT_ID" || true
-              fi
-            fi
-            exit 0
+            MISSING=""
+          else
+            echo "::warning::Missing screenshots in android/tools/screenshots/: $(echo "$MISSING" | tr '\n' ' ')"
           fi
-
-          LIST=$(printf '%s\n' "$MISSING" | sed 's/^/- `/;s/$/`/')
-          echo "::warning::Missing screenshots in android/tools/screenshots/: $(echo "$MISSING" | tr '\n' ' ')"
-
-          if [ "$HEAD_REPO" = "$REPO" ]; then
-            BODY=$(printf '%s\nSome shots in `screenshots.json` do not have committed images under `android/tools/screenshots/` yet:\n\n%s\n\nThe **Update Screenshots** workflow captures them and commits them to this branch once the pull request is out of draft. To retake every shot, run that workflow by hand on this branch.' "$MARKER" "$LIST")
-            COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
-            if [ -n "$COMMENT_ID" ]; then
-              gh api -X PATCH "repos/$REPO/issues/comments/$COMMENT_ID" -f body="$BODY"
-            else
-              gh pr comment "$PR" --body "$BODY"
-            fi
-          fi
-
+          { echo 'missing<<END_OF_MISSING'; printf '%s\n' "$MISSING"; echo 'END_OF_MISSING'; } >> "$GITHUB_OUTPUT"
       - name: Upload universal demo release APK
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
@@ -161,6 +141,22 @@ jobs:
           path: android/apps/consumer/build/outputs/apk/devRelease/mybicocca-universal-*.apk
           retention-days: 1
           if-no-files-found: error
+
+      - name: Put the missing screenshots on the pull request's page
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        # A notice only: Cloudflare failing for a moment must not turn the unit tests red.
+        continue-on-error: true
+        uses: ./.github/actions/pr-page
+        with:
+          name: android-screenshots
+          missing: ${{ steps.shots.outputs.missing }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload test reports
         if: ${{ always() }}
@@ -266,46 +262,25 @@ jobs:
           curl -fsSI --retry 3 --retry-delay 2 "$DEMO_URL"
           curl -fsSI --retry 3 --retry-delay 2 "$DEV_URL"
 
-      - name: Post or update PR preview comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          DEMO_URL: ${{ steps.upload.outputs.demo_url }}
-          DEMO_FILENAME: ${{ steps.upload.outputs.demo_filename }}
-          DEMO_SIZE: ${{ steps.upload.outputs.demo_size }}
-          DEMO_SHA256: ${{ steps.upload.outputs.demo_sha256 }}
-          DEV_URL: ${{ steps.upload.outputs.dev_url }}
-          DEV_FILENAME: ${{ steps.upload.outputs.dev_filename }}
-          DEV_SIZE: ${{ steps.upload.outputs.dev_size }}
-          DEV_SHA256: ${{ steps.upload.outputs.dev_sha256 }}
-        run: |
-          set -euo pipefail
-          MARKER="<!-- mybicocca-android-preview -->"
-          SHORT_SHA="${HEAD_SHA::7}"
-          BODY=$(cat <<EOF
-          ${MARKER}
-          ### Android PR APKs Ready
-
-          | Variant | Download | Size | SHA-256 |
-          | --- | --- | --- | --- |
-          | **Demo** (release, universal) | [${DEMO_FILENAME}](${DEMO_URL}) | ${DEMO_SIZE} | \`${DEMO_SHA256}\` |
-          | **Dev** (release, universal) | [${DEV_FILENAME}](${DEV_URL}) | ${DEV_SIZE} | \`${DEV_SHA256}\` |
-
-          **Commit:** \`${SHORT_SHA}\`
-
-          - **Demo** uses \`src/demo\` fixtures (no university credentials needed).
-          - **Dev** connects to the real university backends (telemetry disabled).
-          - Both APKs are R8-minified release builds, universal, and signed with the debug key.
-          EOF
-          )
-          COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
-          if [ -n "$COMMENT_ID" ]; then
-            gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
-          else
-            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
-          fi
+      - name: Check out the pull request page's action
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+      - name: Put the APKs on the pull request's page
+        uses: ./.github/actions/pr-page
+        with:
+          name: android
+          links: ${{ format('{{"demo":{{"url":"{0}","size":"{1}","sha256":"{2}"}},"dev":{{"url":"{3}","size":"{4}","sha256":"{5}"}}}}', steps.upload.outputs.demo_url, steps.upload.outputs.demo_size, steps.upload.outputs.demo_sha256, steps.upload.outputs.dev_url, steps.upload.outputs.dev_size, steps.upload.outputs.dev_sha256) }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
   instrumented-ui-tests:
     if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}

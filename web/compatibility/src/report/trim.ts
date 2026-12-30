@@ -2,8 +2,8 @@
 // their films alone were over 100 GB: what passed needs none.
 //
 // - Films: only the failed scenarios'. A film of its own (Android) stays or goes whole; from a
-//   configuration's one film (desktops, iOS) each failed scenario is cut out, without encoding it
-//   again, into `films/`, as Android has them. Together about FILMS_LIMIT a target, in the order
+//   configuration's one film (desktops, iOS) each failed scenario is cut out into `films/`, as Android
+//   has them: made small from the recording, or copied from a film already small. Together about FILMS_LIMIT a target, in the order
 //   the scenarios ran: a target on which hundreds fail shows the first ones, and a note says so.
 // - Where the run did not end (a job stopped, a process gone), the scenario that held it up is in no
 //   report: the film's last minutes stay as the configuration's film.
@@ -15,17 +15,20 @@ import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { CTRFReport } from 'ctrf';
 import { firstLine } from '../errors.ts';
-import { ffmpegPath } from '../ffmpeg.ts';
+import { ffmpegPath, smallFilm } from '../ffmpeg.ts';
+import { needsTurn, videoSize } from '../devices/ios/film.ts';
 import { type DeviceExtra, ScenarioExtra } from './contract.ts';
 import { REPORT_FILE, posix, slug } from './names.ts';
 
 /** Once a target's films take this many bytes, no further one is kept. */
 export const FILMS_LIMIT = 300_000_000;
-/** How long cutting films may take in all: a cancelled job has five minutes left for everything. */
+/** How long cutting films may take in all, half of it with making them small: a cancelled job has five minutes left for everything. */
 const CUTTING = 180_000;
 /** Kept of a film before and after its scenario, in milliseconds. */
 const BEFORE = 2000;
 const AFTER = 5000;
+/** The most made small of one scenario's recording, its end: a scenario of half an hour would take all the time there is. */
+const LONGEST = 300_000;
 /** Kept of the end of a film whose run did not end. */
 const LAST = 180_000;
 
@@ -64,12 +67,21 @@ function lengthOf(film: string) {
 	return h === undefined ? Infinity : (Number(h) * 3600 + Number(m) * 60 + Number(s)) * 1000;
 }
 
-/** Copies a stretch of a film into a file of its own; it starts at the frame its encoder can start at. */
-async function cut(film: string, out: string, from: number, ms: number, timeout: number) {
+/** A film as it was recorded, not yet made small. */
+const RECORDING = /\.raw\.\w+$/i;
+
+/** Whether a recording is an iPad's that was filmed while turned: simctl keeps the portrait sensor's pixels (devices/ios/film.ts). */
+function lying(film: string) {
+	if (!/\.landscape\.raw\.\w+$/.test(film)) return false;
+	return needsTurn(videoSize(spawnSync(ffmpegPath(), ['-hide_banner', '-i', film], { encoding: 'utf8', timeout: 30_000 }).stderr), true);
+}
+
+/** Cuts a stretch of a film into a file of its own: with `small` (ffmpeg.ts `smallFilm`, filled) made so, else copied, from the frame its encoder can start at. */
+async function cut(film: string, out: string, from: number, ms: number, timeout: number, small?: string[]) {
 	const s = (n: number) => (n / 1000).toFixed(3);
 	const done = promisify(execFile)(
 		ffmpegPath(),
-		['-y', '-loglevel', 'error', '-ss', s(from), '-i', film, '-t', s(ms), '-map', '0:v:0', '-map_chapters', '-1', '-c', 'copy', '-movflags', '+faststart', out],
+		['-y', '-loglevel', 'error', ...(small ? ['-noaccurate_seek'] : []), '-ss', s(from), '-i', film, '-t', s(ms), '-map', '0:v:0', '-map_chapters', '-1', ...(small ?? ['-c', 'copy', '-movflags', '+faststart']), out],
 		{ timeout, killSignal: 'SIGKILL' }
 	);
 	await done.catch((error: { killed?: boolean; stderr?: string }) => {
@@ -86,7 +98,7 @@ async function cut(film: string, out: string, from: number, ms: number, timeout:
  */
 async function keepEnd(dir: string, films: string[], timeout: number) {
 	// A recording still there comes before its small film, which it outlives only half made.
-	const recording = (f: string) => Number(/\.raw\.\w+$/.test(f));
+	const recording = (f: string) => Number(RECORDING.test(f));
 	const newest = films
 		.filter((f) => size(f) > 1000 && !/\.making\.mp4$/.test(f))
 		.sort((a, b) => recording(b) - recording(a) || statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
@@ -120,7 +132,7 @@ const size = (path: string) => {
 };
 
 /** Trims a target's results folder in place; returns what is left of its films, and of all. */
-export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTING }: { limit?: number; cutting?: number } = {}) {
+export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTING, small = cutting / 2 }: { limit?: number; cutting?: number; small?: number } = {}) {
 	const { files, profiles } = sweep(root);
 	const until = Date.now() + cutting;
 	const lengths = new Map<string, number>();
@@ -166,22 +178,27 @@ export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTIN
 			} else if (failed) {
 				try {
 					if (!own) {
-						// The recording goes once its small film is whole: still there, the job was stopped before,
-						// and the small one, if any, is broken off.
-						const raw = [film.replace(FILM, '.raw.mkv'), film.replace(FILM, '.raw.mov'), `${film}.raw.mp4`, film].find((f) => size(f) > 1000);
+						// Where there is a recording, it is the film: a small one beside it is broken off.
+						const raw = [film.replace(FILM, '.raw.mkv'), film.replace(FILM, '.raw.mov'), `${film}.raw.mp4`, `${film}.landscape.raw.mp4`, film].find((f) => size(f) > 1000);
 						if (!raw) throw Error('it is not there');
 						const wait = until - Date.now();
 						if (wait <= 0) throw Error('no time was left to cut it');
-						const from = Math.max(0, (extra.filmAt ?? 0) - BEFORE);
+						// Making it small takes time: once that is used up, the stretches are copied, larger but there.
+						const makeSmall = RECORDING.test(raw) && wait > cutting - small;
+						const begin = Math.max(0, (extra.filmAt ?? 0) - BEFORE);
 						// Past its end ffmpeg would copy the film's last seconds, another scenario's.
 						if (!lengths.has(raw)) lengths.set(raw, lengthOf(raw));
-						if (from >= lengths.get(raw)!) throw Error('it had ended before');
+						const length = lengths.get(raw)!;
+						if (begin >= length) throw Error('it had ended before');
+						const end = Math.min((extra.filmAt ?? 0) + t.duration + AFTER, length);
+						const from = makeSmall ? Math.max(begin, end - LONGEST) : begin;
+						if (from > begin) extra.notes.push(`Its film is its last ${LONGEST / 60_000} minutes`);
 						const piece = `films/${String(i + 1).padStart(3, '0')}-${slug(t.name)}.mp4`;
 						await mkdir(join(dir, 'films'), { recursive: true });
-						await cut(raw, join(dir, piece), from, (extra.filmAt ?? 0) - from + t.duration + AFTER, wait);
+						await cut(raw, join(dir, piece), from, end - from, wait, makeSmall ? smallFilm(lying(raw), true) : undefined);
 						film = join(dir, piece);
 						extra.film = piece;
-						extra.filmAt = (extra.filmAt ?? 0) - from;
+						extra.filmAt = Math.max(0, (extra.filmAt ?? 0) - from);
 						t.attachments = [...(t.attachments ?? []).filter((a) => a.name !== 'film'), { name: 'film', contentType: 'video/mp4', path: piece }];
 					}
 					kept.add(film);
@@ -215,7 +232,7 @@ export async function trim(root: string, { limit = FILMS_LIMIT, cutting = CUTTIN
 		writeFileSync(join(dir, REPORT_FILE), JSON.stringify(report, null, '\t'));
 	}
 	for (const file of files) {
-		const chapters = file.endsWith('.vtt') && files.includes(file.replace(/\.vtt$/, '.mp4'));
+		const chapters = file.endsWith('.vtt') && files.some((f) => FILM.test(f) && f.startsWith(file.replace(/vtt$/, '')));
 		if ((FILM.test(file) || chapters) && !kept.has(file)) rmSync(file, { force: true });
 	}
 	for (const dir of new Set(files.filter((f) => FILM.test(f)).map((f) => dirname(f)))) if (!readdirSync(dir).length) rmSync(dir, { recursive: true });

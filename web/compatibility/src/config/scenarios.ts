@@ -740,6 +740,27 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
+		// A top-up that got no answer may have been paid: its warning is there after a reload too, and until
+		// it is closed the card's button only leads to it.
+		name: 'coffeecapp-top-up-no-answer',
+		route: 'services/coffeecapp',
+		faults: { 'POST *recharge': 'offline' },
+		steps: [
+			...coffeecApp,
+			press('main #top-up label', '20 €'),
+			see('main #top-up input[value="20"]:checked'),
+			press('main #top-up button', 'Paga 20,00 €'),
+			see('main #top-up [role=alert]', 'Non sappiamo se la ricarica'),
+			{ do: 'reload' },
+			at('^/services/coffeecapp$'),
+			see('main #top-up [role=alert]', 'Non sappiamo se la ricarica'),
+			press('main #top-up button', 'Paga 10,00 €'),
+			press('main #top-up [role=alert] button'),
+			gone('main #top-up [role=alert]'),
+			balance('2,85 €')
+		]
+	},
+	{
 		// An online machine by the code under its QR, typed: with no camera (the targets config/camera.ts
 		// gives none) the dialog opens on the code's field. The session opens, the
 		// machine vends and ends it (the demo's after three polls), and the vend is taken from the
@@ -935,6 +956,27 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main button', 'Annulla prenotazione'),
 			confirm,
 			gone(DIALOG)
+		]
+	},
+	{
+		// A booking that got no answer: the page says so, after a reload too, and asks for no other before
+		// that is closed (a dialog open over the warning would keep the press from its button).
+		name: 'exam-booking-no-answer',
+		route: 'services/exams/book?call=10001-25103-1&course=E3101Q108',
+		faults: { 'POST *iscritti': 'offline' },
+		steps: [
+			press('main button', 'Prenota questo appello'),
+			confirm,
+			gone(DIALOG),
+			see('main [role=alert]', 'Non sappiamo se Esse3'),
+			{ do: 'reload' },
+			at('^/services/exams/book$'),
+			see('main [role=alert]', 'Non sappiamo se Esse3'),
+			press('main button', 'Prenota questo appello'),
+			press('main [role=alert] button'),
+			gone('main [role=alert]'),
+			press('main button', 'Prenota questo appello'),
+			see(DIALOG)
 		]
 	},
 	{

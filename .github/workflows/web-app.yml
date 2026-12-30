@@ -1,7 +1,7 @@
 name: Web App
-# The runs started by hand by name (BY_HAND in web/compatibility/src/config/selection.ts): a release looks
-# for the full set's, and none of them is a pull request's. Else GitHub's own.
-run-name: "${{ inputs.release && 'Web App: release of a full set' || inputs.selection == 'second' && 'Web App: second wave' || inputs.selection == 'all' && 'Web App: full set' || inputs.selection == 'first' && 'Web App: first wave' || '' }}"
+# A release of a full set by name (BY_HAND in web/compatibility/src/config/selection.ts): it is no pull
+# request's run. Else GitHub's own.
+run-name: "${{ inputs.release && 'Web App: release of a full set' || '' }}"
 
 on:
   push:
@@ -19,6 +19,7 @@ on:
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
+      - '.github/workflows/web-compatibility-full.yml'
       - '.github/workflows/web-compatibility-group.yml'
       - '.github/workflows/web-compatibility-prototypes.yml'
       - '.github/actions/**'
@@ -36,36 +37,43 @@ on:
         description: Pull request this run is for (empty for none)
         required: false
         default: ''
-      selection:
-        description: Which compatibility targets run (web/compatibility/src/config/selection.ts). all, the full set, before a release
-        type: choice
-        options: [small, all, first, second]
-        default: small
       # A short run: nothing is built or tested, the job `accepted` checks the run named and the release deploys its build.
       release:
-        description: On main, by the owner only - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs
+        description: On main - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs. Only an administrator of the repository may, while everyone with write access may start a full set
         required: false
         default: ''
       accepted:
         description: With release - the full set's failing targets whose failure is accepted (their ids, comma-separated); every one must be named
         required: false
         default: ''
+  # The full set: "Full compatibility test" (web-compatibility-full.yml), which a person starts by hand; the
+  # first step of `changes` refuses any other caller. The workflow above has no input for it, so what a bot
+  # starts is the small set.
+  workflow_call:
+    inputs:
+      selection:
+        description: Which compatibility targets run (web/compatibility/src/config/selection.ts).
+        type: string
+        required: true
+      release-when-passed:
+        description: On main, whether the release follows once the gate passes.
+        type: boolean
+        required: true
 
 env:
-  # Pull requests and pushes to main run the small set, about two hours; the full set (all), or one of
-  # its two waves, only when started by hand.
+  # Pull requests and pushes to main run the small set, about two hours; only "Full compatibility test" gives another.
   MYBICOCCA_SELECTION: ${{ inputs.selection || 'small' }}
 
 permissions:
   contents: read
 
 # A run takes hours: one that started finishes, and the newest commit gets the next run. A closed pull
-# request's run stops, so its previews are deleted at once and stay deleted. The full set and its
-# waves, started by hand, have queues of their own: the next commit doesn't wait for their end, and they
-# go on when the pull request is closed. They take up to 18 of the 20 machines GitHub gives at once, so a
-# small set started meanwhile takes longer. A release of a full set waits for no run of main's.
+# request's run stops, so its previews are deleted at once and stay deleted. The full set waits in the queue
+# of its own workflow, and here for nothing: the next commit doesn't wait for its end. It takes all but two of
+# the machines the plan gives at once (SLOTS in web/compatibility/src/config/githubRunners.ts), so a small set
+# started meanwhile takes longer. A release of a full set waits for no run of main's.
 concurrency:
-  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || (inputs.selection == 'second' || inputs.selection == 'all' || inputs.selection == 'first') && format('{0}-{1}', inputs.selection, github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
+  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || inputs.selection == 'all' && format('full-{0}', github.run_id) || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ github.event.action == 'closed' }}
 
 jobs:
@@ -86,7 +94,22 @@ jobs:
       xcuitest: ${{ steps.versions.outputs.xcuitest }}
       firefox-tag: ${{ steps.versions.outputs.firefox-tag }}
       firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
+      firefox-runner: ${{ steps.versions.outputs.firefox-runner }}
     steps:
+      # The full set only for "Full compatibility test", started by a person: GitHub gives a called workflow its
+      # caller's file, event and people. A workflow's own token can start another workflow and run one again: its
+      # actor is a bot, and nobody can have a name with brackets. Every other job needs this one.
+      - name: The full set is started by a person, by hand
+        if: inputs.selection == 'all'
+        env:
+          CALLER: ${{ github.workflow_ref }}
+          ACTOR: ${{ github.actor }}
+          AGAIN: ${{ github.triggering_actor }}
+        run: |
+          if [[ "$CALLER" != "$GITHUB_REPOSITORY/.github/workflows/web-compatibility-full.yml@"* ]] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ -z "$ACTOR" ] || [ -z "$AGAIN" ] || [[ "$ACTOR$AGAIN" == *'['* ]]; then
+            echo "::error title=Not started::The full set is started by a person, by hand, with Full compatibility test (this is $CALLER, $GITHUB_EVENT_NAME, by $ACTOR, run by $AGAIN)"
+            exit 1
+          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -100,7 +123,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
-          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(full|group|prototypes))\.yml$|\.github/actions/)'
           if grep -qE "$paths" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
@@ -280,7 +303,7 @@ jobs:
     name: Build Firefox for iOS
     needs: changes
     if: needs.changes.outputs.compat == 'true'
-    runs-on: xcode-27
+    runs-on: ${{ needs.changes.outputs.firefox-runner }}
     timeout-minutes: 180
     outputs:
       # Whether a Mac took the job: `firefox-ios-again` runs when none did.
@@ -324,7 +347,7 @@ jobs:
     name: Build Firefox for iOS (again)
     needs: [changes, firefox-ios]
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.taken != 'true' }}
-    runs-on: xcode-27
+    runs-on: ${{ needs.changes.outputs.firefox-runner }}
     timeout-minutes: 180
     defaults:
       run:
@@ -544,8 +567,46 @@ jobs:
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
 
-  # Reads every target's results (no browser runs here): the PR comment, the full report and films
-  # on R2, the comparison of pictures with main's, and visual.json for the gate.
+  # The pull request's report page shows the new run at once, every device still running, and the
+  # bot's one comment links it (src/publish/start.ts). A fork's run has no secrets: it writes nothing
+  # and passes.
+  report-start:
+    name: Show the run on the report page
+    needs: [changes, check]
+    if: ${{ ((github.event_name == 'pull_request' && github.event.action != 'closed') || inputs.pr) && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Show the run on the report page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+        run: node src/cli/report-start.ts
+
+  # Reads every target's results (no browser runs here): the report page, films and pictures of
+  # failures on R2, and the bot's one comment. It judges nothing: the gate stands on the targets' jobs.
   report:
     name: Publish the compatibility report
     needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
@@ -574,6 +635,7 @@ jobs:
           cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
       # Publish reads the targets' results itself, a few at a time: all of them fill the runner's disk.
+      # On a pull request it moves the report page to this run and keeps the bot's one comment.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -588,15 +650,6 @@ jobs:
           else
             node src/cli/publish.ts reports --download --post
           fi
-      - name: Keep visual.json for the gate
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual
-          path: web/compatibility/reports/visual.json
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
       - name: Keep the measured durations
         if: always()
         uses: actions/upload-artifact@v4
@@ -607,20 +660,18 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # The required check. Only the release needs it, which a pull request's run never has, so approving
-  # pictures (ticking them in the bot's comment, then re-running this job) re-runs nothing else.
+  # The required check: the build and every target's job. The report does not hold it up.
   verified:
-    # A name of its own for each run started by hand, so that none passes for a pull request's check;
-    # a release looks for the full set's (FULL_GATE in web/compatibility/src/config/selection.ts).
-    name: Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || inputs.selection == 'all' && ' (full set)' || inputs.selection == 'first' && ' (first wave)' || '' }}
+    # The full set's has a name of its own, so that it never passes for a pull request's check; a release
+    # looks for it (FULL_GATE in web/compatibility/src/config/selection.ts).
+    name: Web compatibility gate${{ inputs.selection == 'all' && ' (full set)' || '' }}
     if: always() && github.event.action != 'closed' && !inputs.release
-    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
       contents: read
-      pull-requests: read
     env:
       MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
     defaults:
@@ -628,6 +679,11 @@ jobs:
         shell: bash
         working-directory: web/compatibility
     steps:
+      # Running only the failed jobs again leaves out the first one, which asks who it was.
+      - name: Not run again by a bot
+        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
+        working-directory: .
+        run: exit 1
       # Without this, a failed first job would leave no step to run and the gate would pass.
       - name: Require the change check
         working-directory: .
@@ -648,14 +704,7 @@ jobs:
           cache-dependency-path: web/compatibility/package-lock.json
       - if: needs.changes.outputs.web == 'true'
         run: npm ci --ignore-scripts
-      - name: The comparison of pictures
-        if: needs.changes.outputs.web == 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: visual
-          path: web/compatibility
-      - name: Require the build, every target and every changed page approved
+      - name: Require the build and every target
         id: gate
         if: needs.changes.outputs.web == 'true'
         env:
@@ -667,10 +716,8 @@ jobs:
             echo "Only the admin app changed, or the pull request is labelled nav: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # The gate reads the run's jobs, decides whether this run is a pull request's (its event,
-          # the dispatch's pr input, or an open pull request whose head is this commit) and then
-          # requires visual.json. Its verdict is kept for a release of the full set with failures named.
-          node src/cli/gate.ts --visual visual.json --verdict gate.json
+          # The gate reads the run's jobs. Its verdict is kept for a release of the full set with failures named.
+          node src/cli/gate.ts --verdict gate.json
       - name: Keep the gate's verdict
         if: always() && needs.changes.outputs.web == 'true'
         uses: actions/upload-artifact@v4
@@ -811,36 +858,43 @@ jobs:
           node scripts/smoke.ts "$LIVE_URL"
           node scripts/smoke.ts "$DEMO_URL"
 
-      - name: Post or update PR preview comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
-          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
+      # The author's notice on the page: shots of the web app's catalogue with no picture yet.
+      - name: Look for missing web screenshots
+        id: webshots
+        continue-on-error: true
         run: |
-          MARKER="<!-- mybicocca-web-preview -->"
-          SHORT_SHA="${HEAD_SHA::7}"
-          BODY=$(cat <<EOF
-          ${MARKER}
-          ### Web App Previews Ready
-
-          | | |
-          | --- | --- |
-          | **Live Preview** | ${LIVE_URL} |
-          | **Demo Preview** | ${DEMO_URL} |
-          | **Commit** | \`${SHORT_SHA}\` |
-
-          Smoke checks passed against both isolated Cloudflare Worker Previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
-          EOF
-          )
-          COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
-          if [ -n "$COMMENT_ID" ]; then
-            gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
-          else
-            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
+          if MISSING=$(node web/apps/consumer/tools/screenshots/capture-screenshots.ts --check-missing); then
+            MISSING=""
           fi
+          { echo 'missing<<END_OF_MISSING'; printf '%s\n' "$MISSING"; echo 'END_OF_MISSING'; } >> "$GITHUB_OUTPUT"
+
+      - name: Put the missing web screenshots on the pull request's page
+        # A notice only: the previews' links come after it, whatever it does.
+        continue-on-error: true
+        uses: ./.github/actions/pr-page
+        with:
+          name: web-screenshots
+          missing: ${{ steps.webshots.outputs.missing }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Put the previews on the pull request's page
+        uses: ./.github/actions/pr-page
+        with:
+          name: web
+          links: ${{ format('{{"live":"{0}","demo":"{1}"}}', steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url, steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url) }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
   cleanup-preview:
     name: Delete PR previews
@@ -875,16 +929,13 @@ jobs:
   # How a release goes. 1) A change is merged into main after its pull request's small set passed. 2) A
   # push to main runs the small set again, and full-set looks for a run of the full set that passed for
   # this commit or its tree: none, and the run ends with a notice, not released (not red). 3) Before a
-  # release the owner starts the full set by hand on main (selection all), about two days: its own gate
-  # passing releases that commit. 4) Failures that are known and not the app's do not hold a release
-  # forever: once the full set has finished, the owner starts a short run by hand on main naming it
-  # (release, its run id) and the failures accepted (accepted). Its job accepted checks that the run is a
-  # full set for this commit or its tree, that its build, report and gate ran, that the gate failed for its
-  # targets only, and that every failing target is named; the release then deploys that run's build. 5)
-  # Later, Macs of our own: a self-hosted runner, labelled for this repo, takes the iOS and macOS groups of
-  # a run started by hand only (runs-on from the group's input when the event is workflow_dispatch,
-  # GitHub's macos-* otherwise). Never for pull_request events: the repo is public, and a stranger's pull
-  # request must not run code on a machine of ours. No runner is registered yet.
+  # release someone starts "Full compatibility test" (web-compatibility-full.yml) by hand on main with
+  # "release" ticked, two to three days: its own gate passing releases that commit. 4) Failures that are known
+  # and not the app's do not hold a release forever: once the full set has finished, an administrator of the
+  # repository starts a short run by hand on main naming it (release, its run id) and the failures accepted
+  # (accepted). Its job accepted checks that the run is a full set for this commit or its tree, that its build,
+  # report and gate ran, that the gate failed for its targets only, and that every failing target is named; the
+  # release then deploys that run's build.
   full-set:
     name: Full set passed for this commit
     needs: verified
@@ -918,7 +969,7 @@ jobs:
 
   accepted:
     name: Full set accepted for release
-    # A run started by hand naming a finished full set (release) and the failures accepted: by the owner, on main.
+    # A run started by hand naming a finished full set (release) and the failures accepted: by an administrator, on main.
     if: github.event_name == 'workflow_dispatch' && inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -929,16 +980,26 @@ jobs:
       run:
         working-directory: web/compatibility
     steps:
-      - name: By the owner, on main
+      # GitHub is asked who that is: the repository's owner is an organisation, no person. Who starts it, and who
+      # runs it again; an answer that does not come stops the release.
+      - name: By an administrator, on main
         working-directory: .
         env:
+          GH_TOKEN: ${{ github.token }}
           ACTOR: ${{ github.actor }}
-          OWNER: ${{ github.repository_owner }}
+          AGAIN: ${{ github.triggering_actor }}
         run: |
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$ACTOR" != "$OWNER" ]; then
-            echo "::error title=Not released::A full set is released only from main, by $OWNER (this is $GITHUB_REF, by $ACTOR)"
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error title=Not released::A full set is released only from main (this is $GITHUB_REF)"
             exit 1
           fi
+          for who in "$ACTOR" "$AGAIN"; do
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$who/permission" --jq .permission)
+            if [ "$role" != admin ]; then
+              echo "::error title=Not released::A full set is released with its failures accepted only by an administrator of the repository ($who has the role ${role:-none})"
+              exit 1
+            fi
+          done
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -968,11 +1029,11 @@ jobs:
     name: Deploy & verify web.mybicocca.it
     needs: [verified, full-set, accepted]
     # Only main. A push, after its own small set's gate, when the full set passed for its commit or tree
-    # (full-set). The full set started by hand, after its own gate. A release of a full set started by hand
-    # (release), after accepted. No other run releases.
+    # (full-set). The full set started by hand to release (release-when-passed), after its own gate. A release of
+    # a full set named by hand (release), after accepted. No other run releases.
     # Without a status function here GitHub would skip it: a job skipped anywhere before the gate (the
     # second build of Firefox for iOS, the later rounds of Macs) counts, though the gate itself passed.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.release && inputs.selection == 'all' && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.selection == 'all' && inputs.release-when-passed && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
     # The rollback's too: neither runs into the other, and a rollback waits for no compatibility run.
     # Only one waits: a second rollback cancels a release still waiting for the first.
     concurrency:
@@ -991,6 +1052,11 @@ jobs:
     env:
       HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
+      # As in the gate: a full set's release run again alone asks who it was here only.
+      - name: Not run again by a bot
+        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
+        run: exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 

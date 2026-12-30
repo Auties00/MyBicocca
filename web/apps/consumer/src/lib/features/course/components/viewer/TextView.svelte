@@ -131,12 +131,14 @@
 
 	.chunk {
 		display: block;
+		/* A line's height, 1.6 as above; Chrome before 109 and Firefox before 120 know no `lh`. */
+		--line: 1.6em;
 		content-visibility: auto;
-		contain-intrinsic-block-size: auto calc(var(--rows) * 1lh);
+		contain-intrinsic-block-size: auto calc(var(--rows) * var(--line));
 	}
 
 	.chunk.pending {
-		block-size: calc(var(--rows) * 1lh);
+		block-size: calc(var(--rows) * var(--line));
 	}
 
 	/* A chunk's containment hides counters from outside: each starts its own count within. */

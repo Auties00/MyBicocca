@@ -1,14 +1,14 @@
 // The run's `report-*` artifacts, three at a time: together they are larger than a hosted
 // runner's disk. Each is downloaded and unpacked, handed over (publish uploads its films and
-// evidence), and cut down to what publish still reads: the CTRF reports and the pictures it compares.
+// evidence), and cut down to what publish still reads: the CTRF reports.
 import { execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { firstLine } from '../errors.ts';
-import { REPORT_FILE, posix } from '../report/names.ts';
+import { REPORT_FILE } from '../report/names.ts';
 import type { GitHub } from './github.ts';
 
 const Artifacts = z.object({
@@ -29,11 +29,11 @@ export async function reportArtifacts(gh: GitHub, runId: string) {
 	return [...newest.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Deletes everything in an unpacked artifact but its reports and the pictures compared with main's. */
+/** Deletes everything in an unpacked artifact but its reports. */
 function slim(folder: string) {
 	for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
 		const path = join(entry.parentPath, entry.name);
-		if (entry.isFile() && entry.name !== REPORT_FILE && !`/${posix(relative(folder, path))}`.includes('/pictures/')) rmSync(path, { force: true });
+		if (entry.isFile() && entry.name !== REPORT_FILE) rmSync(path, { force: true });
 	}
 }
 
@@ -43,10 +43,26 @@ const unzip = async (archive: string, into: string): Promise<void> => {
 
 /**
  * Downloads every report into `<root>/<name>/`, a few at a time, and calls `take` with each before
- * it is cut down. Returns those that could not be read.
+ * it is cut down. Returns those that could not be read, and those left out as older than their job.
+ *
+ * `startedAt` gives when the run's newest job for an artifact (`report-<target>`) started: an artifact
+ * made before it is an earlier attempt's, left by a job that ran again and made none of its own (it
+ * failed or was stopped first). It is left out, so that the job is judged by what it did this time:
+ * no results, never a pass.
  */
-export async function downloadReports(gh: GitHub, runId: string, root: string, take: (name: string) => Promise<void>, { concurrency = 3, pauses = [2000, 10_000], unpack = unzip } = {}) {
-	const todo = await reportArtifacts(gh, runId);
+export async function downloadReports(
+	gh: GitHub,
+	runId: string,
+	root: string,
+	take: (name: string) => Promise<void>,
+	{ concurrency = 3, pauses = [2000, 10_000], unpack = unzip, startedAt = (_name: string): string | undefined => undefined } = {}
+) {
+	const found = await reportArtifacts(gh, runId);
+	const older = found.filter((a) => {
+		const started = startedAt(a.name);
+		return !!started && !!a.at && Date.parse(a.at) < Date.parse(started);
+	});
+	const todo = found.filter((a) => !older.includes(a));
 	const total = todo.length;
 	const failed: string[] = [];
 	await Promise.all(
@@ -76,5 +92,5 @@ export async function downloadReports(gh: GitHub, runId: string, root: string, t
 			}
 		})
 	);
-	return { total, failed };
+	return { total, failed, older: older.map((a) => a.name) };
 }

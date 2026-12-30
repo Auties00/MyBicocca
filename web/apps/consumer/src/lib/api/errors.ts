@@ -3,6 +3,20 @@ import type { RelayErrorBody, RelayErrorCode } from '@mybicocca/relay/protocol';
 /** The services a session signs into. */
 export type AuthService = 'esse3' | 'moodle' | 'moodleWeb';
 
+const unsent = new WeakSet<object>();
+
+/** Notes that `error` ended a request before it was sent, and gives it back: nothing of it was done. */
+export function beforeSent(error: unknown): unknown {
+	if (typeof error === 'object' && error !== null) unsent.add(error);
+	return error;
+}
+
+/** Whether `error`, or what caused it, came before the request itself was sent ({@link beforeSent}). */
+export function wasUnsent(error: unknown): boolean {
+	if (typeof error !== 'object' || error === null) return false;
+	return unsent.has(error) || wasUnsent((error as { cause?: unknown }).cause);
+}
+
 /** The relay refused or failed a request itself; the upstream server never answered it. */
 export class RelayError extends Error {
 	override readonly name = 'RelayError';

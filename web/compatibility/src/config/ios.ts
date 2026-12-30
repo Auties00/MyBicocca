@@ -1,13 +1,11 @@
 // The iOS targets: each release's iPhones and iPads in one screen configuration each, Firefox for iOS
 // and the in-app views, and the release below the oldest supported Safari.
-import type { z } from 'zod';
-import { ipadWithoutLayouts, type Screen, type Target } from './schema.ts';
+import { ipadWithoutLayouts, type Listed, type Screen } from './schema.ts';
 import { inParts } from './parts.ts';
-import { type Runner, seed } from './runners.ts';
+import { type Needs, seed } from './runners.ts';
 import { lowest } from './support.ts';
 
-type Input = z.input<typeof Target>;
-const raw: Input[] = [];
+const raw: Listed[] = [];
 
 /** Content size categories as factors of the default: Large, Extra Extra Extra Large, Accessibility Medium. */
 export const IOS_TEXT = [1, 23 / 17, 28 / 17] as const;
@@ -19,11 +17,10 @@ export const below = (a: string, b: string) => {
 		if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0);
 	return false;
 };
-// iOS 27 runtimes come with Xcode 27, on GitHub's hosted `xcode-27` image (runner names "GitHub
-// Actions <n>", as the other hosted images): the macos-26 image has no iOS 27 simulator runtime.
-// Every older iOS runs on macos-26 too: Apple's old runtime packages install up to Xcode 26.99.
+// iOS 27 runtimes come with Xcode 27, whatever macOS is under it. Every older iOS runs with Xcode 26, on
+// macOS 26: Apple's old runtime packages install up to Xcode 26.99.
 // 18.6 and 26.5 are the newest simulator runtimes Apple publishes for iOS 18 and 26.
-const iosRunner = (version: string): Runner => (major(version) >= 27 ? 'xcode-27' : 'macos-26');
+const iosNeeds = (version: string): Needs => (major(version) >= 27 ? { system: 'macos', xcode: 27 } : { system: 'macos', version: '26', xcode: 26 });
 
 /**
  * Whether the map draws its graphics (WebGL) on the iOS simulators: never, on every target (the
@@ -77,12 +74,12 @@ function iosScreen(id: string, family: 'phone' | 'tablet', bars?: Screen['bars']
 }
 
 function ios(
-	target: Omit<Extract<Input, { kind: 'ios' }>, 'runner' | 'id' | 'screen'>,
+	target: Omit<Extract<Listed, { kind: 'ios' }>, 'needs' | 'id' | 'screen'>,
 	name: string,
 	bars?: Screen['bars']
 ) {
 	const id = `ios-${target.version}-${target.family}-${name}`;
-	raw.push(...inParts({ ...target, runner: iosRunner(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
+	raw.push(...inParts({ ...target, needs: iosNeeds(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
 }
 
 /**
@@ -231,4 +228,4 @@ for (const browser of ['sfsafariviewcontroller', 'wkwebview'] as const)
 
 
 /** The iOS targets, in the order written. */
-export const iosTargets: readonly Input[] = raw;
+export const iosTargets: readonly Listed[] = raw;

@@ -1,41 +1,58 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { z } from 'zod';
-import { MARKER, gitHub, postComment, runJobs } from './github.ts';
+import { LINK_TEXT, MARKER, gitHub, keepComment, linkComment, runJobs } from './github.ts';
 
 function api(comments: { id: number; body: string; user: { login: string; type: string } }[]) {
-	const writes: [string, string][] = [];
+	const writes: [string, string, string?][] = [];
 	const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
 		const path = String(input).replace('https://api.github.com', '');
-		if (init?.method === 'PATCH' || init?.method === 'POST') {
-			writes.push([init.method, path]);
-			return new Response('{}', { status: init.method === 'POST' ? 201 : 200 });
+		if (init?.method === 'PATCH' || init?.method === 'POST' || init?.method === 'DELETE') {
+			writes.push([init.method, path, init.body ? JSON.parse(String(init.body)).body : undefined]);
+			if (init.method === 'DELETE') return new Response(null, { status: 204 });
+			return new Response(JSON.stringify({ id: 100 }), { status: init.method === 'POST' ? 201 : 200 });
 		}
 		return new Response(JSON.stringify(comments), { status: 200 });
 	}) as typeof fetch;
 	return { gh: gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, fetcher)!, writes };
 }
 const bot = { login: 'github-actions[bot]', type: 'Bot' };
+const PAGE = 'https://r2.example/web-compatibility/pr/7/index.html';
 
-describe('posting the comment', () => {
-	test('creates it when the bot has none, even if someone else copied the marker', async () => {
+describe('the bot’s one comment', () => {
+	test('is one line with one link, after the marker', () => {
+		assert.equal(linkComment(PAGE), `${MARKER}\n[${LINK_TEXT}](${PAGE})`);
+		assert.throws(() => linkComment('http://r2.example/x'), /Not an address/);
+		assert.throws(() => linkComment('https://r2.example/x)\n- [x] tick'), /Not an address/);
+	});
+	test('is written when the bot has none, even if someone else copied the marker', async () => {
 		const { gh, writes } = api([{ id: 5, body: MARKER, user: { login: 'someone', type: 'User' } }]);
-		assert.deepEqual(await postComment(gh, 7, `${MARKER}\nbody`), { updated: false, id: undefined });
-		assert.deepEqual(writes, [['POST', '/repos/o/r/issues/7/comments']]);
+		assert.deepEqual(await keepComment(gh, 7, PAGE), { id: 100, written: true, deleted: [] });
+		assert.deepEqual(writes, [['POST', '/repos/o/r/issues/7/comments', linkComment(PAGE)]]);
 	});
-	test('updates the bot’s newest marker comment', async () => {
+	test('updates the bot’s newest marker comment, and deletes the bot’s comments it replaces', async () => {
 		const { gh, writes } = api([
-			{ id: 1, body: MARKER, user: bot },
-			{ id: 2, body: 'no marker', user: bot },
-			{ id: 3, body: MARKER, user: bot }
+			{ id: 1, body: `${MARKER}\n| old | table |`, user: bot },
+			{ id: 2, body: '<!-- mybicocca-web-preview -->\n### Web App Previews Ready', user: bot },
+			{ id: 3, body: `${MARKER}\n- [ ] home`, user: bot },
+			{ id: 4, body: '<!-- mybicocca-android-preview -->', user: bot },
+			{ id: 5, body: '<!-- mybicocca-landing-preview -->', user: { login: 'someone', type: 'User' } },
+			{ id: 6, body: '<!-- missing-screenshots-reminder -->', user: bot }
 		]);
-		await postComment(gh, 7, `${MARKER}\nbody`);
-		assert.deepEqual(writes, [['PATCH', '/repos/o/r/issues/comments/3']]);
+		const kept = await keepComment(gh, 7, PAGE);
+		assert.deepEqual(kept, { id: 3, written: true, deleted: [1, 2, 4, 6] }, 'the screenshot reminder is a notice on the page now');
+		assert.deepEqual(writes, [
+			['PATCH', '/repos/o/r/issues/comments/3', linkComment(PAGE)],
+			['DELETE', '/repos/o/r/issues/comments/1', undefined],
+			['DELETE', '/repos/o/r/issues/comments/2', undefined],
+			['DELETE', '/repos/o/r/issues/comments/4', undefined],
+			['DELETE', '/repos/o/r/issues/comments/6', undefined]
+		]);
 	});
-	test('refuses a comment without the marker, or past GitHub’s limit', async () => {
-		const { gh } = api([]);
-		await assert.rejects(postComment(gh, 7, 'body'), /no marker/);
-		await assert.rejects(postComment(gh, 7, MARKER + 'x'.repeat(70_000)), /GitHub takes 65536/);
+	test('writes nothing when the link is there already', async () => {
+		const { gh, writes } = api([{ id: 3, body: linkComment(PAGE), user: bot }]);
+		assert.deepEqual(await keepComment(gh, 7, PAGE), { id: 3, written: false, deleted: [] });
+		assert.deepEqual(writes, []);
 	});
 });
 

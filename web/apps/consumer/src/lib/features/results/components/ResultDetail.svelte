@@ -1,6 +1,8 @@
 <script lang="ts">
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconSealQuestion from '~icons/ph/seal-question-duotone';
+	import { readAnew, readSince } from '#lib/data/doubts.svelte.ts';
+	import { UnclearWrite } from '#lib/data/unclear.ts';
 	import { bookingHref } from '#lib/features/exams/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -12,10 +14,11 @@
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import { showWarning } from '#lib/ui/showWarning.ts';
 	import { decide, decisionFailure } from '../decide.ts';
 	import { detailSubtitle, gradeInWords, resultTitle } from '../format.ts';
 	import { attempts, visibleChoice, type Choice, type ExamResult } from '../model.ts';
-	import { useResultsView } from '../results.svelte.ts';
+	import { doubts, useResultsView } from '../results.svelte.ts';
 	import { studyPlanExamHref } from '../studyPlan.svelte.ts';
 	import ArchiveRow from './ArchiveRow.svelte';
 	import DecisionCard from './DecisionCard.svelte';
@@ -52,6 +55,19 @@
 	const confirmed = $derived(
 		decided !== undefined && result !== undefined && (result.choice === decided || !result.pending)
 	);
+	const scope = $derived(view.results.scope);
+	const doubtId = $derived(scope && `${scope.account.id}/${scope.career.id}/${id}`);
+	/** The last decision got no answer; what Esse3 holds, `reread` since, tells what became of it. */
+	const doubt = $derived(doubtId === undefined ? undefined : doubts.of(doubtId));
+	const reread = $derived(doubt !== undefined && readSince(query, doubt));
+	let doubtBox = $state<HTMLElement>();
+
+	$effect(() => {
+		if (!doubt || !reread || !result || doubtId === undefined || result.pending) return;
+		if (result.choice === doubt.what) outcome = { id, choice: doubt.what };
+		doubts.clear(doubtId);
+	});
+
 	const others = $derived(
 		result ? attempts(result, [...view.results.split.pending, ...view.results.split.archived]) : []
 	);
@@ -65,21 +81,32 @@
 	const uid = $props.id();
 
 	function choose(choice: Choice) {
+		if (doubtId !== undefined) doubts.clear(doubtId);
 		asked = result;
 		confirming = choice;
 	}
 
 	async function confirm(choice: Choice) {
-		const scope = view.results.scope;
-		if (!scope || view.results.closed || !asked) return;
+		if (!scope || doubtId === undefined || view.results.closed || !asked) return;
+		const at = doubtId;
 		deciding = true;
 		try {
 			await decide(scope, asked, choice);
+		} catch (error) {
+			if (!(error instanceof UnclearWrite)) throw error;
+			// Said on the page: here the button would send it again.
+			doubts.raise(at, choice);
+			confirming = undefined;
+			return;
 		} finally {
 			deciding = false;
 		}
 		outcome = { id: asked.id, choice };
 		confirming = undefined;
+	}
+
+	function showDoubt() {
+		if (doubt) showWarning(doubtBox);
 	}
 
 	const dialogMessage = (choice: Choice) => {
@@ -135,31 +162,36 @@
 				bind:heading={outcomeHeading}
 			/>
 		{:else if result.pending}
-			{#if decided}
-				<Banner
-					tone="warning"
-					title={m.results_unconfirmed_title()}
-					message={m.results_unconfirmed_body()}
-					role="status"
-				>
-					{#snippet actions()}
-						<Button
-							variant="outline"
-							size="sm"
-							loading={query.refreshing}
-							onclick={() => query.refresh()}
-						>
-							{m.results_check_again()}
-						</Button>
-					{/snippet}
-				</Banner>
+			{#if decided || doubt}
+				<div bind:this={doubtBox}>
+					<Banner
+						tone="warning"
+						title={m.results_unconfirmed_title()}
+						message={doubt && !reread ? m.results_unclear() : m.results_unconfirmed_body()}
+						role={doubt ? 'alert' : 'status'}
+					>
+						{#snippet actions()}
+							<Button
+								variant="outline"
+								size="sm"
+								loading={query.refreshing}
+								onclick={() => readAnew(query, doubt)}
+							>
+								{m.results_check_again()}
+							</Button>
+						{/snippet}
+					</Banner>
+				</div>
 			{/if}
-			<DecisionCard
-				{result}
-				level={headingLevel}
-				onchoose={choose}
-				unavailable={view.results.closed ? m.common_career_closed_action() : undefined}
-			/>
+			<!-- Accepting or refusing can't be undone: not offered again on what was read before the last one. -->
+			{#if !doubt || reread}
+				<DecisionCard
+					{result}
+					level={headingLevel}
+					onchoose={choose}
+					unavailable={view.results.closed ? m.common_career_closed_action() : undefined}
+				/>
+			{/if}
 		{/if}
 
 		{#if result.note}
@@ -217,6 +249,7 @@
 	onconfirm={() => confirm('accepted')}
 	errorMessage={decisionFailure}
 	oncancel={() => (confirming = undefined)}
+	onclosed={showDoubt}
 	returnFocus={() => outcomeHeading}
 />
 <ConfirmDialog
@@ -228,6 +261,7 @@
 	onconfirm={() => confirm('rejected')}
 	errorMessage={decisionFailure}
 	oncancel={() => (confirming = undefined)}
+	onclosed={showDoubt}
 	returnFocus={() => outcomeHeading}
 />
 

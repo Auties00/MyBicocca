@@ -91,13 +91,19 @@ export async function retry<T>(times: number, pause: number, work: () => Promise
 	}
 }
 
-/** Waits until the check holds, or throws with what it waited for. */
-export async function until(what: string, timeout: number, check: () => Promise<boolean>, every = 500) {
-	const end = Date.now() + timeout;
+/**
+ * Waits until the check holds, or throws with what it waited for. A check that did something of its own to
+ * bring it about (a press) answers 'pressed': the time counts from there, for what the press itself took is no
+ * wait for its result. A check may answer so only a fixed number of times.
+ */
+export async function until(what: string, timeout: number, check: () => Promise<boolean | 'pressed'>, every = 500) {
+	let end = Date.now() + timeout;
 	let last: unknown;
 	for (;;) {
 		try {
-			if (await check()) return;
+			const seen = await check();
+			if (seen === 'pressed') end = Date.now() + timeout;
+			else if (seen) return;
 			last = undefined;
 		} catch (error) {
 			if (final(error)) throw error;

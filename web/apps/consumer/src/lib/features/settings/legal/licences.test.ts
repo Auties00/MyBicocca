@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
+import { BUNDLED, shippedPackages } from '../../../../../scripts/shipped.ts';
 import list from './licences.json';
 
 interface Locked {
@@ -15,7 +16,7 @@ const { packages } = JSON.parse(readFileSync(lockFile, 'utf8')) as {
 };
 const locked = (name: string) => packages[`node_modules/${name}`];
 
-/** `name` and all it depends on: MapLibre ships as one bundle with its dependencies inside. */
+/** `name` and all it depends on. */
 function tree(name: string, found = new Set<string>()): Set<string> {
 	if (found.has(name) || name.startsWith('@types/')) return found;
 	found.add(name);
@@ -23,12 +24,12 @@ function tree(name: string, found = new Set<string>()): Set<string> {
 	return found;
 }
 
-// Red after a change of dependencies: `npm run licences` writes the list again.
-it('lists the packages as the lock file has them', () => {
-	const names = new Set([...list.packages.map(({ name }) => name), ...tree('maplibre-gl')]);
-	const inLock = [...names].map((name) => [name, locked(name)?.version, locked(name)?.license]);
+// Red after a change of what the app imports or of the lock file: `npm run licences` writes the list again.
+it('lists the packages that reach the browser, as the lock file has them', () => {
+	const names = [...new Set([...shippedPackages(), ...tree(BUNDLED)])].sort();
+	const inLock = names.map((name) => [name, locked(name)?.version, locked(name)?.license]);
 	const listed = list.packages.map(({ name, version, licence }) => [name, version, licence]);
-	expect(listed).toEqual(inLock);
+	expect(listed.sort(([a], [b]) => (a < b ? -1 : 1))).toEqual(inLock);
 });
 
 // The script leaves the text out where it finds no LICENSE.
@@ -36,4 +37,9 @@ it("has the app's own licence in full", () => {
 	expect(list.app.text).toMatch(
 		/^GNU AFFERO GENERAL PUBLIC LICENSE\s[^]*END OF TERMS AND CONDITIONS/
 	);
+});
+
+it('has a licence text for every package', () => {
+	const without = list.packages.filter(({ text }) => !text?.trim()).map(({ name }) => name);
+	expect(without).toEqual([]);
 });

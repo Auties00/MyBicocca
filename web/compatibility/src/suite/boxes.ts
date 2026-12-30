@@ -93,5 +93,3 @@ export class SizesGot {
 	}
 }
 
-/** The route's picture name: `grades-1280x800.png` (publish compares them by this name). */
-export const pictureName = (route: string, size: Box) => route.replace(/[^\w.-]+/g, '_') + '-' + size.join('x') + '.png';

@@ -400,21 +400,5 @@ jobs:
             git push origin "HEAD:$BRANCH"
             gh workflow run web-app.yml --repo "$REPO" --ref "$BRANCH" -f pr="$PR"
           fi
-          # The reminders about missing images live on the pull request, if there is one.
-          if [ -z "$PR" ]; then
-            exit 0
-          fi
-          if python3 android/tools/screenshots/capture-screenshots.py --check-missing >/dev/null 2>&1; then
-            MARKER="<!-- missing-screenshots-reminder -->"
-            COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
-            if [ -n "$COMMENT_ID" ]; then
-              gh api -X DELETE "repos/$REPO/issues/comments/$COMMENT_ID" || true
-            fi
-          fi
-          if node web/apps/consumer/tools/screenshots/capture-screenshots.ts --check-missing >/dev/null 2>&1; then
-            MARKER="<!-- missing-web-screenshots-reminder -->"
-            COMMENT_ID=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq ".[] | select(.body | contains(\"$MARKER\")) | .id" | head -n 1 || true)
-            if [ -n "$COMMENT_ID" ]; then
-              gh api -X DELETE "repos/$REPO/issues/comments/$COMMENT_ID" || true
-            fi
-          fi
+          # Missing images are a notice on the pull request's page (android-ci.yml, web-app.yml),
+          # shown only for the commit it was written for: this commit leaves it behind.

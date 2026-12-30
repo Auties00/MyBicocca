@@ -25,9 +25,11 @@
 	import { countdown, kindLabel, weekdayTime } from '../format.ts';
 	import { splitBookings, toBooking, type Booking } from '../model.ts';
 	import { bookHref, bookingHref } from '../links.ts';
+	import { unclearBookings } from '../live.svelte.ts';
 	import { bookingsQuery } from '../queries.ts';
 	import Sections from '#lib/ui/Sections.svelte';
 	import PastBookings from './PastBookings.svelte';
+	import UnclearBookings from './UnclearBookings.svelte';
 
 	const scope = $derived(pageScope());
 	let allPast = $state(false);
@@ -36,6 +38,7 @@
 	const several = $derived((scope?.account.careers.length ?? 0) > 1);
 	const closing = closingCallCounts();
 	const bookings = query(() => scope && bookingsQuery(scope));
+	const unclear = unclearBookings(() => scope, bookings);
 
 	const all = $derived(
 		(bookings.data ?? []).map(toBooking).filter((b): b is Booking => b !== undefined)
@@ -96,6 +99,8 @@
 			{/if}
 		{/snippet}
 	</PageHeader>
+
+	<UnclearBookings {unclear} />
 
 	{#if closed && scope}
 		<ClosedCareerBanner

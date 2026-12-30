@@ -4,15 +4,16 @@ import { inject, scripts, setupScript, type CiSetup } from './inject.ts';
 
 const bundles = { setup: 'SETUP()', page: 'PAGE()' };
 const tags =
-	'<script src="/__ci/setup.js"></script><script>SETUP()</script><script>PAGE()</script>';
+	'<script src="/__ci/setup.js?7"></script><script>SETUP()</script><script>PAGE()</script>';
 
 describe('inject', () => {
 	it('puts the settings, then the setup bundle, then the page bundle, first in the head', () => {
-		assert.equal(scripts(bundles), tags);
+		assert.equal(scripts(bundles, 7), tags);
 		assert.equal(
 			inject(
 				'<!doctype html><html><head lang="x"><script src="/app.js"></script></head></html>',
-				bundles
+				bundles,
+				7
 			),
 			`<!doctype html><html><head lang="x">${tags}<script src="/app.js"></script></head></html>`
 		);
@@ -20,19 +21,22 @@ describe('inject', () => {
 
 	it('takes no <header> for the head, and falls back to <html>, the doctype, then the start', () => {
 		assert.equal(
-			inject('<html><body><header></header>', bundles),
+			inject('<html><body><header></header>', bundles, 7),
 			`<html>${tags}<body><header></header>`
 		);
-		assert.equal(inject('<!DOCTYPE html><p>', bundles), `<!DOCTYPE html>${tags}<p>`);
-		assert.equal(inject('<p>', bundles), `${tags}<p>`);
-		assert.equal(inject('<HEAD>', bundles), `<HEAD>${tags}`);
+		assert.equal(inject('<!DOCTYPE html><p>', bundles, 7), `<!DOCTYPE html>${tags}<p>`);
+		assert.equal(inject('<p>', bundles, 7), `${tags}<p>`);
+		assert.equal(inject('<HEAD>', bundles, 7), `<HEAD>${tags}`);
 	});
 
 	it('never lets the code close the script element or open a comment in it', () => {
-		const html = scripts({
-			setup: 'const a = "</script><!--";',
-			page: 'const b = /<\\/SCRIPT>|<!--/u;'
-		});
+		const html = scripts(
+			{
+				setup: 'const a = "</script><!--";',
+				page: 'const b = /<\\/SCRIPT>|<!--/u;'
+			},
+			7
+		);
 		assert.equal(html.match(/<\/script>/gi)?.length, 3);
 		assert.ok(!html.includes('<!--'));
 		const [, setup, page] = [...html.matchAll(/<script(?: src="[^"]*")?>(.*?)<\/script>/g)].map(

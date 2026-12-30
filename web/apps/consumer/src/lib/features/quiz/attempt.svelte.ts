@@ -119,6 +119,8 @@ export class AttemptSession {
 
 	/** The last submission's answers may have come too late for Moodle to take them. */
 	late = false;
+	/** Moodle has answered a submission, or a step, that it came too late and the attempt is lost. */
+	abandoned = false;
 
 	#saving = $state.raw<Promise<void> | null>(null);
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -139,6 +141,18 @@ export class AttemptSession {
 
 	get attemptId(): number {
 		return this.#options.attemptId;
+	}
+
+	/** Moodle took the submission and left the attempt in `state`, such as abandoned. */
+	#notFinished(state: string): DataError {
+		this.abandoned = state === 'abandoned';
+		return {
+			kind: 'rejected',
+			service: 'moodle',
+			status: 200,
+			code: 'notfinished',
+			message: state
+		};
 	}
 
 	/** The attempt as the last loaded page described it. */
@@ -163,6 +177,11 @@ export class AttemptSession {
 	/** Moodle's time, in epoch milliseconds, as far as it is known. */
 	now(): number {
 		return Date.now() + (this.ahead ?? 0);
+	}
+
+	/** Moodle's clock is known, not guessed. */
+	get sure(): boolean {
+		return this.#sure;
 	}
 
 	#past(ms: number): boolean {
@@ -199,6 +218,32 @@ export class AttemptSession {
 			if (token === this.#loadToken) this.loadError = toDataError(error);
 		} finally {
 			if (token === this.#loadToken) this.loading = false;
+		}
+	}
+
+	/**
+	 * An attempt opened about when its time ends, before anything else is asked of it: an empty step
+	 * has Moodle say how it stands. Its questions or its rules can have Moodle abandon an attempt that
+	 * it still takes, and a step can't. With time left the attempt goes on (`running`).
+	 */
+	async arrive(): Promise<SubmitResult> {
+		this.loading = true;
+		this.loadError = undefined;
+		try {
+			const { state } = await this.#step([], false);
+			if (state === 'inprogress') return { ok: true, overdue: false, running: true };
+			this.#ended();
+			if (state === 'finished' || state === 'overdue') {
+				return { ok: true, overdue: state === 'overdue' };
+			}
+			throw new DataFailure(this.#notFinished(state));
+		} catch (error) {
+			const failure = toDataError(error);
+			if (errorCode(failure) === 'attemptalreadyclosed') this.#ended();
+			this.loadError = failure;
+			return { ok: false, error: failure };
+		} finally {
+			this.loading = false;
 		}
 	}
 
@@ -390,7 +435,8 @@ export class AttemptSession {
 	 */
 	async handIn(): Promise<SubmitResult> {
 		const result = this.#handIn(this.#saving);
-		void this.#queue(result.then(() => undefined));
+		// Settled before anyone goes on: until then it counts as on its way.
+		await this.#queue(result.then(() => undefined));
 		return result;
 	}
 
@@ -452,13 +498,7 @@ export class AttemptSession {
 			this.#ended();
 			if (step.state === 'finished') return { ok: true, overdue: false };
 			if (step.state === 'overdue') return { ok: true, overdue: true };
-			throw new DataFailure({
-				kind: 'rejected',
-				service: 'moodle',
-				status: 200,
-				code: 'notfinished',
-				message: step.state
-			});
+			throw new DataFailure(this.#notFinished(step.state));
 		} catch (error) {
 			keep();
 			const failure = toDataError(error);
@@ -566,14 +606,7 @@ export class AttemptSession {
 			}
 			if (result.state === 'finished') return { ok: true, overdue: false };
 			if (result.state === 'overdue') return { ok: true, overdue: true };
-			const error: DataError = {
-				kind: 'rejected',
-				service: 'moodle',
-				status: 200,
-				code: 'notfinished',
-				message: result.state
-			};
-			return { ok: false, error };
+			return { ok: false, error: this.#notFinished(result.state) };
 		} catch (error) {
 			return { ok: false, error: toDataError(error) };
 		} finally {

@@ -37,7 +37,7 @@ import {
 	type WindowMode
 } from '../device.ts';
 import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
-import { FirstTapArm, lostFirstTap } from './firstTap.ts';
+import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -121,6 +121,8 @@ const NAMELESS_MS = 10000;
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
 const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
+/** How long the menu of the minimized keyboard's bar may take to open: 2 s on a slow Mac (CI run 52676678460). */
+const BAR_MENU = 5000;
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
 
@@ -222,6 +224,8 @@ export class Core {
 	readonly firstTap: FirstTapArm;
 	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
 	lostFingers = 0;
+	/** How many presses were made again because Safari gave no click after the mouse's events (`lostClick`), for the whole job. */
+	lostClicks = 0;
 	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
 	/** The keyboard by the page's word, in Safari's in-app sheet alone (`pageHasKeys`): every lease's, as the page is. */
 	readonly sheetKeys?: SheetKeys;
@@ -1101,6 +1105,8 @@ return true;`,
 		return this.guard('press', async () => {
 			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
 			const firstTap = this.core.firstTap.take();
+			// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
+			let lost: { error: NoClick; armed: string } | undefined;
 			for (let attempt = 0; ; attempt++) {
 				const { at, scale } = await this.mark(what);
 				await this.snapshot();
@@ -1110,6 +1116,24 @@ return true;`,
 				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
+				// Marking again takes seconds: the first press's click may have come meanwhile, and the arm would
+				// forget it. Asked once more right before it; only then is the second press made, counted and said.
+				if (lost) {
+					// Unreadable: red. No record (null) is a new document, which only the first press's click can have opened.
+					const late = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => undefined);
+					if (late === undefined || (late && (late.away || late.cancelled))) throw lost.error;
+					if (late === null || late.click || late.doc !== lost.armed) {
+						const line = `${lost.error.message}: its click came as the control was marked again: no second press made`;
+						console.log(line);
+						this.acted.push(line);
+						break;
+					}
+					this.core.lostClicks++;
+					const line = `${lost.error.message}: Safari gave the mouse's events before the finger's lift, then no click, and nothing of the page changed since: pressed once more (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
+					console.log(line);
+					this.acted.push(line);
+					lost = undefined;
+				}
 				const armed = await armClick(this);
 				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
@@ -1139,7 +1163,8 @@ return true;`,
 						await delay(500);
 						continue;
 					}
-					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
+					// A press with the sign of a lost click is that rule's alone, with its checks and its count.
+					else if (attempt === 0 && firstTap && !(error instanceof NoClick && error.mouseBeforeUp) && (await this.firstTapLost(error))) {
 						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
 						console.log(line);
@@ -1149,6 +1174,9 @@ return true;`,
 						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
 						console.log(line);
 						this.acted.push(line);
+						continue;
+					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
+						lost = { error: error as NoClick, armed };
 						continue;
 					} else throw error;
 				}
@@ -1291,11 +1319,16 @@ return true;`,
 	 * keyboard button. A sheet of the system in the keyboard's place (iOS 26.5's "Never Forget a
 	 * Password Again") is declined and the field pressed again, as a person would. Without the keys, what is on the screen
 	 * and the simulator's keyboard settings are kept in the results, and the fill fails: nothing is
-	 * typed around the on-screen keyboard.
+	 * typed around the on-screen keyboard. The time counts from the last press that should bring the keys:
+	 * the field's, its second one after a sheet was declined, the bar's. On iOS 27.2 declining and pressing
+	 * again took all of the first press's 20 s, and the keys, there 3 s later, were never looked for (CI run
+	 * 52672200497).
 	 */
 	private async keysUp(css: string) {
 		const tablet = isTablet(this.core.target);
-		const pressed = Date.now();
+		let pressed = Date.now();
+		// What was pressed for the minimized keyboard, step by step, also where a step failed.
+		const steps: string[] = [];
 		let raised: string | undefined;
 		let answered: string[] | undefined;
 		try {
@@ -1308,17 +1341,22 @@ return true;`,
 						// none in 18 s): a person presses the field again.
 						console.log(`${this.info.device} showed no keys: ${answered.join(', ')} stood in their place; ${css} pressed again`);
 						await this.press({ css });
-						return false;
+						pressed = Date.now();
+						return 'pressed';
 					}
 				}
-				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
+				if (tablet && !raised && Date.now() - pressed > 3000) {
+					raised = await this.raiseKeys(steps);
+					if (raised) return 'pressed';
+				}
 				// Last, once nothing of the system's own stands in the keys' place: that may leave the page less room too.
 				return !!answered && this.pageHasKeys();
 			});
 		} catch (error) {
 			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
 			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
-			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} for the minimized keyboard)` : ''}; ${kept}`, { cause: error });
+			const after = answered?.length ? `, after ${answered.join(', ')} was declined and the field pressed again` : '';
+			throw Error(`${messageOf(error)}${after}${steps.length ? ` (for the minimized keyboard: ${steps.join(', then ')})` : ''}; ${kept}`, { cause: error });
 		}
 		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
 	}
@@ -1326,31 +1364,50 @@ return true;`,
 	/**
 	 * The minimized keyboard brought back as a person does: the shortcut bar's "Keyboard" button opens
 	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
-	 * "Show Keyboard" brings the keys. Returns what was pressed, or nothing.
+	 * "Show Keyboard" brings the keys. The button's press may do nothing: on iPadOS 26.0 the driver tapped
+	 * its middle, and the film and the tree 12 s later show no menu (CI run 52676678460). It is then
+	 * pressed once more, as a person would, and said in the report. Returns what was done, step by step,
+	 * or nothing where there is no such bar; `steps` holds it also where a step failed.
 	 */
-	private async raiseKeys(): Promise<string | undefined> {
-		const pressed: string[] = [];
-		for (const step of [0, 1]) {
-			const [show] = await ui.displayed(this.native, ui.labelled(['Show Keyboard']));
-			if (show) {
-				await this.driver.elementClick(show);
-				return [...pressed, '"Show Keyboard"'].join(', then ');
+	private async raiseKeys(steps: string[] = []): Promise<string | undefined> {
+		const shown = async () => (await ui.displayed(this.native, ui.labelled(['Show Keyboard'])))[0];
+		let show = await shown();
+		for (const again of show ? [] : [false, true]) {
+			const bar = await this.barsKeyboard();
+			if (!bar) break;
+			if (again) {
+				const line = `${this.info.device}: ${bar.label} of the minimized keyboard's bar opened no menu, pressed once more`;
+				console.log(line);
+				this.acted.push(line);
 			}
-			if (step) break;
-			const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-			const { height } = await this.native.window();
-			for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
-				if (page.has(id)) continue;
-				const r = (await this.driver.getElementRect(id)) as { y: number };
-				if (r.y < height / 2) continue;
-				pressed.push(`"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"`);
-				await this.driver.elementClick(id);
-				await delay(700);
-				break;
+			await this.driver.elementClick(bar.id);
+			steps.push(bar.label);
+			for (const end = Date.now() + BAR_MENU; !show && Date.now() < end; ) {
+				await delay(300);
+				// A bar whose button brings the keys itself.
+				if (await this.driverSeesKeys()) return steps.join(', then ');
+				show = await shown();
 			}
-			if (!pressed.length) return undefined;
+			if (show) break;
+			steps.push(`no menu in ${BAR_MENU / 1000} s`);
 		}
-		return pressed.join(', then ');
+		if (show) {
+			await this.driver.elementClick(show);
+			steps.push('"Show Keyboard"');
+		}
+		return steps.length ? steps.join(', then ') : undefined;
+	}
+
+	/** The minimized keyboard's own button, in the bar at the bottom of the screen; none of the page's. */
+	private async barsKeyboard(): Promise<{ id: string; label: string } | undefined> {
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		const { height } = await this.native.window();
+		for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
+			if (page.has(id)) continue;
+			const { y } = (await this.driver.getElementRect(id)) as { y: number };
+			if (y >= height / 2) return { id, label: `"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"` };
+		}
+		return undefined;
 	}
 
 	/**
@@ -1667,6 +1724,17 @@ return true;`,
 		if (!seen || seen.doc !== armed || !seen.cancelled || seen.up || seen.click) return false;
 		this.core.lostFingers++;
 		return true;
+	}
+
+	/**
+	 * Whether a press with no click is Safari's loss of it after the mouse's events (`lostClick`), and it may be made
+	 * again: not past the job's count, and only by the page's record read now; one that cannot be read gives none.
+	 * Counted only once the second press is made (`press`), after a last look for a late click.
+	 */
+	private async clickLost(error: unknown, armed: string | null): Promise<boolean> {
+		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
+		const again = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
+		return lostClick(error, armed, again);
 	}
 
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
