@@ -1,12 +1,11 @@
 // The setup bundle (site/bundle.ts): runs in every document before the app's own scripts, with the options
 // the server put in `window.__ciSetup`; without them it changes nothing. It fixes the clock and the
-// language (and seeds the app's stored preference where asked), loses or blocks storage, takes WebGL
+// language, loses or blocks storage, takes WebGL
 // away, keeps window.open from opening anything, counts WebGL draws, keeps the page's trace and input
 // log, sends the production build's direct requests to Moodle to the university stand-in and the
 // pictures of other hosts to the site, and reports every uncaught exception, unhandled rejection,
 // console.error and anything asked of another host to the server (options.ts: ERROR_PATH).
 // Each part is guarded: one that fails is reported and the others still run.
-import locales from 'ci:locales';
 import {
 	ERROR_PATH,
 	NO_SOURCE,
@@ -272,75 +271,6 @@ function indexedDb(loseAt: number | undefined) {
 			throw error;
 		}
 	};
-}
-
-/** Where setup remembers what it last seeded, key by key, to tell its own value from a student's. */
-const SEEDED = '__ci:seeded-language';
-/** The app's stored language preference. */
-const PREFERENCE = ['mybicocca:language', 'PARAGLIDE_LOCALE'];
-
-function seededKeys(): Record<string, string> {
-	try {
-		return JSON.parse(localStorage.getItem(SEEDED) ?? '{}') as Record<string, string>;
-	} catch {
-		return {};
-	}
-}
-
-/**
- * Forgets the seed of a preference key the page itself writes or removes (the student picked a
- * language), so that no later seed overwrites it, even with the same value. Runs in every document
- * the server serves, seeding or not.
- */
-function watchPreference() {
-	const proto = Storage.prototype;
-	const { setItem, removeItem } = proto;
-	const forget = (storage: Storage, key: string) => {
-		if (storage !== localStorage || !PREFERENCE.includes(key)) return;
-		const seeded = seededKeys();
-		if (!(key in seeded)) return;
-		delete seeded[key];
-		setItem.call(localStorage, SEEDED, JSON.stringify(seeded));
-	};
-	proto.setItem = function (this: Storage, key: string, value: string) {
-		setItem.call(this, key, value);
-		forget(this, String(key));
-	};
-	proto.removeItem = function (this: Storage, key: string) {
-		removeItem.call(this, key);
-		forget(this, String(key));
-	};
-	return setItem;
-}
-
-/** The app's locale for a language tag: itself, else its base (`en-GB` is `en`), else none. */
-function appLocale(tag: string, available: readonly string[]): string | undefined {
-	const lower = tag.toLowerCase();
-	return (
-		available.find((locale) => locale.toLowerCase() === lower) ??
-		available.find((locale) => locale.toLowerCase() === lower.split('-')[0])
-	);
-}
-
-/**
- * The app's stored language preference, written before it runs as a student who chose it would have
- * it. A value setup wrote earlier is replaced (a scenario that changes the language and reloads gets
- * the new one); a value the app wrote, the student's own choice, is never touched.
- */
-function seed(tag: string, write: Storage['setItem']) {
-	const locale = appLocale(tag, locales);
-	if (!locale) {
-		note('seedLanguage', `${tag} is none of the app's locales (${locales.join(', ')})`);
-		return;
-	}
-	const seeded = seededKeys();
-	for (const key of PREFERENCE) {
-		const stored = localStorage.getItem(key);
-		if (stored !== null && stored !== seeded[key]) continue;
-		write.call(localStorage, key, locale);
-		seeded[key] = locale;
-	}
-	write.call(localStorage, SEEDED, JSON.stringify(seeded));
 }
 
 /** WebGL counted as it draws, and taken away where asked. */
@@ -675,12 +605,6 @@ function setup(options: Partial<SetupOptions>) {
 		const tag = options.language;
 		guarded('language', () => language(tag));
 	}
-	if (!options.blockStorage)
-		guarded('seedLanguage', () => {
-			// Setup's own writes go through the original setItem, so they are not taken for the student's.
-			const write = watchPreference();
-			if (options.seedLanguage && options.language) seed(options.language, write);
-		});
 	if (options.build === 'prod') guarded('university', university);
 	guarded('pictures', pictures);
 	guarded('outside', outside);

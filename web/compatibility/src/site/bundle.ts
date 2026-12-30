@@ -8,7 +8,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { build, type Plugin } from 'esbuild';
-import { appLocales } from './strings.ts';
 
 /** As Vite's build: Chrome 91, Firefox 115, Safari 15.5. */
 export const TARGETS = ['chrome91', 'firefox115', 'safari15.5'];
@@ -114,18 +113,6 @@ const packages: Plugin = {
 	}
 };
 
-/** `ci:locales`: the app's locales (strings.ts), made at bundle time for language seeding (setup.ts). */
-const locales: Plugin = {
-	name: 'app-locales',
-	setup(context) {
-		context.onResolve({ filter: /^ci:locales$/ }, () => ({ path: 'locales', namespace: 'ci' }));
-		context.onLoad({ filter: /.*/, namespace: 'ci' }, async () => ({
-			contents: JSON.stringify(await appLocales()),
-			loader: 'json'
-		}));
-	}
-};
-
 async function make(which: 'page' | 'setup') {
 	const result = await build({
 		entryPoints: [ENTRIES[which]],
@@ -139,7 +126,7 @@ async function make(which: 'page' | 'setup') {
 		legalComments: 'none',
 		charset: 'utf8',
 		logLevel: 'silent',
-		plugins: [packages, locales]
+		plugins: [packages]
 	});
 	const code = result.outputFiles[0].text;
 	check(code, which);

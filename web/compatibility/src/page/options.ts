@@ -63,8 +63,6 @@ export interface SetupOptions {
 	 * can drop late reports from a previous scenario's page.
 	 */
 	generation?: number;
-	/** Also stores `language` as the app's own preference (`mybicocca:language`, `PARAGLIDE_LOCALE`) where none is stored yet. */
-	seedLanguage?: boolean;
 }
 
 /** The probe's WebSocket, on the document's own host: `ws://<location.host>/__ci/probe`. */

@@ -85,7 +85,6 @@ describe('documents', () => {
 				build: 'demo',
 				now: NOW,
 				language: 'it',
-				seedLanguage: false,
 				blockStorage: false,
 				noWebGL: false,
 				noWindows: false,
@@ -103,7 +102,6 @@ describe('documents', () => {
 			const settings = await setup('demo', other);
 			assert.equal(settings.now, false);
 			assert.equal(settings.language, '');
-			assert.equal(settings.seedLanguage, false);
 			assert.equal(settings.noWebGL, true);
 		} finally {
 			await other.close();
@@ -114,7 +112,6 @@ describe('documents', () => {
 		const generation = (await setup('demo')).generation;
 		site.now = 5;
 		site.language = 'en';
-		site.seedLanguage = true;
 		site.loseStorage = 300;
 		site.silentStorage = true;
 		site.leave = { after: 40, to: '/x' };
@@ -129,7 +126,6 @@ describe('documents', () => {
 			build: 'demo',
 			now: 5,
 			language: 'en',
-			seedLanguage: true,
 			loseStorage: 300,
 			silentStorage: true,
 			leave: { after: 40, to: '/x' },
@@ -148,7 +144,6 @@ describe('documents', () => {
 		assert.equal(site.fixture, 'normal');
 		assert.equal(site.now, NOW);
 		assert.equal(site.language, 'it');
-		assert.equal(site.seedLanguage, false);
 		assert.equal(site.loseStorage, undefined);
 		assert.equal(site.blockStorage, false);
 		assert.equal(site.noWebGL, false);
@@ -160,7 +155,6 @@ describe('documents', () => {
 		assert.equal(after.silentStorage, undefined);
 		assert.equal(after.leave, undefined);
 		assert.equal(after.faults, undefined);
-		assert.equal(after.seedLanguage, false);
 		assert.equal(after.generation, generation + 1);
 	});
 

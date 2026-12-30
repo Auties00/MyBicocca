@@ -96,7 +96,6 @@ const site = {
 	fixture: 'normal',
 	now: false,
 	language: 'it',
-	seedLanguage: false,
 	blockStorage: false,
 	noWebGL: false,
 	noWindows: false,

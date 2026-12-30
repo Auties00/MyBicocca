@@ -2158,11 +2158,10 @@ for (const browserName of browsers)
 		});
 
 		test('setup fixes the clock and the language, and takes WebGL away', async () => {
-			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true, seedLanguage: true });
+			await open('setup', { now: FIXED, language: 'en-GB', noWebGL: true });
 			const seen = await out();
 			assert.match(String(seen.dateSource), /^function Date\(\) \{\s*\[native code\]\s*\}$/);
 			assert.equal(seen.formatStable, true, 'format is the same function each time it is read');
-			assert.equal(seen.seeded, 'en,en', 'the app\u2019s stored preference seeded, as the app\u2019s locale');
 			assert.equal(seen.dateCall, 'string', 'Date() without new gives text');
 			assert.match(String(seen.dateText), /2026/);
 			assert.ok(Math.abs(Number(seen.now) - FIXED) < 60000, 'Date.now from the fixed time');
@@ -2177,28 +2176,6 @@ for (const browserName of browsers)
 			assert.equal(seen.canvas2d, true);
 			assert.equal(seen.localStorage, 'v', 'storage works when not blocked');
 			assert.deepEqual(site.errors, []);
-		});
-
-		test('setup seeds the preference only when asked, and never over the student\u2019s own', async () => {
-			const seeded = async (options: Partial<SetupOptions>) => {
-				await open('setup', options);
-				return (await out()).seeded;
-			};
-			// What an earlier test seeded is forgotten first, as before each scenario.
-			await open('clean');
-			await call('forget');
-			assert.equal(await seeded({ language: 'en' }), ',', 'not asked');
-			assert.equal(await seeded({ language: 'it-IT', seedLanguage: true }), 'it,it', 'a region tag as the app\u2019s locale');
-			assert.equal(await seeded({ language: 'en-GB', seedLanguage: true }), 'en,en', 'its own earlier seed replaced');
-			assert.equal(await seeded({ language: 'it' }), 'en,en', 'left as it is when not asked');
-			// The student picks English in Settings: the app writes its key.
-			assert.equal(await call('store', 'mybicocca:language', 'en'), true);
-			await call('store', 'PARAGLIDE_LOCALE', 'en');
-			assert.equal(await seeded({ language: 'it', seedLanguage: true }), 'en,en', 'the student\u2019s choice is kept');
-			await call('forget');
-			assert.equal(await seeded({ language: 'fr', seedLanguage: true }), ',', 'none of the app\u2019s locales');
-			assert.ok((await call('trace')).trace.some((t) => t.includes('fr is none of the app')));
-			await call('forget');
 		});
 
 		test('the page\u2019s log tells the app\u2019s own field, focused to raise a keyboard, from the page\u2019s fields', async () => {
