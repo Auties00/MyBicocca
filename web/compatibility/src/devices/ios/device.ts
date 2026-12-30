@@ -958,10 +958,12 @@ return true;`,
 		try {
 			// A busy simulator refuses a picture now and then.
 			const asked = Date.now();
-			const taken = await retry(3, 1500, () => {
-				this.token.check('screenshot');
-				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
-			}).then(
+			const taken = await timed('simctl', () =>
+				retry(3, 1500, () => {
+					this.token.check('screenshot');
+					return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
+				})
+			).then(
 				() => undefined,
 				async (error: unknown) => {
 					// simctl alone stood still for 3 minutes on iPads with iPadOS 26.5, in three jobs of CI run 53017330283:
@@ -973,7 +975,8 @@ return true;`,
 			);
 			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
 			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
-			const png = await orient(taken ?? (await readFile(file)), core.state.orientation === 'landscape');
+			const raw = taken ?? (await readFile(file));
+			const png = await timed('orient', () => orient(raw, core.state.orientation === 'landscape'));
 			return { png, size: pngSize(png), scale: await this.pixelScale() };
 		} finally {
 			await rm(file, { force: true });

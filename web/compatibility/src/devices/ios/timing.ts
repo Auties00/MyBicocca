@@ -2,15 +2,16 @@
 // markers in them, the films, and the suite's own fixed waits. Written to the results at every
 // scenario's start (`timing.ndjson`), with the time of writing, so that each line belongs to the
 // scenario that ended before it (the report's start and stop times). Appium's own requests are in
-// appium.log with their times.
+// appium.log with their times. `simctl` and `orient` are parts of `screenshots`: the simulator's own
+// picture, its refusals and the pauses after them with it, and our turning of it upright.
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-export type Kind = 'screenshots' | 'markers' | 'film' | 'waits';
+export type Kind = 'screenshots' | 'simctl' | 'orient' | 'markers' | 'film' | 'waits';
 
-const spent: Record<Kind, number> = { screenshots: 0, markers: 0, film: 0, waits: 0 };
-const counts: Record<Kind, number> = { screenshots: 0, markers: 0, film: 0, waits: 0 };
+const spent: Record<Kind, number> = { screenshots: 0, simctl: 0, orient: 0, markers: 0, film: 0, waits: 0 };
+const counts: Record<Kind, number> = { screenshots: 0, simctl: 0, orient: 0, markers: 0, film: 0, waits: 0 };
 
 /** Runs `work`, its time counted as `kind`. */
 export async function timed<T>(kind: Kind, work: () => Promise<T> | T): Promise<T> {
