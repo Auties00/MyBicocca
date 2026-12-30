@@ -434,7 +434,7 @@ class UnclearAnswerPagesTest {
     }
 
     @Test
-    @Config(qualifiers = "it-w411dp-h480dp-420dpi")
+    @Config(qualifiers = "it-w320dp-h330dp-port-xhdpi")
     fun an_unclear_top_up_is_seen_before_another_one_goes_out() {
         lateinit var repository: CoffeecAppRepository
         val vm = coffeecApp {
