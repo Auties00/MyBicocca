@@ -5,6 +5,7 @@ import it.attendance100.mybicocca.demo.DemoClock
 import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -18,12 +19,14 @@ import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibrarySlot
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.LibraryZoneColor
+import it.attendance100.mybicocca.domain.model.library.libraryNow
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
 import it.attendance100.mybicocca.domain.repository.LibraryPhoneRequiredException
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
@@ -253,11 +256,21 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
     ): LibraryBookingOutcome {
         if (seat.phoneRequired && phone.isNullOrBlank()) throw LibraryPhoneRequiredException()
         lastUsedId = library.id
+        val booking = LibrarySentBooking(
+            libraryName = library.name,
+            zoneName = zone.name,
+            seatName = seat.shortName,
+            date = date,
+            startTime = startTime,
+            durationMinutes = durationMinutes,
+            email = email,
+            linked = linkedEmail.value != null,
+        )
         val id = 9100 + reservations.value.size
         if (linkedEmail.value == null) {
             return LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = booking.copy(answer = LibraryBookingAnswer.AwaitingEmailConfirmation),
                 reservationId = id.toString(),
-                email = email,
                 cancellationToken = null,
             )
         }
@@ -276,6 +289,7 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
             )
         }
         return LibraryBookingOutcome.Confirmed(
+            booking = booking.copy(answer = LibraryBookingAnswer.Confirmed),
             reservationId = id.toString(),
             reservationToken = "D$id",
             cancellationToken = "demo-token-$id",
@@ -336,6 +350,11 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
         storedBookingDraft = null
     }
 
+    /** Demo bookings are always answered. */
+    override suspend fun sentBooking(): LibrarySentBooking? = null
+
+    override suspend fun clearSentBooking(booking: LibrarySentBooking) = Unit
+
     override fun observeReservations(): Flow<List<LibraryReservation>> = reservations
 
     override suspend fun refreshReservations() {
@@ -393,6 +412,8 @@ class DemoLibraryRepository @Inject constructor() : LibraryRepository {
                 )
             },
             forecastDate = today,
+            answeredAt = libraryNow(),
+            closesAt = today.atTime(22, 0),
         )
     }
 

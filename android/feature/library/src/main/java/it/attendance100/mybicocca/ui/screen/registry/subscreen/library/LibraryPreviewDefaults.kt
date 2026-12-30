@@ -50,6 +50,7 @@ object LibraryPreviewDefaults {
 
     val Today: LocalDate = LocalDate.of(2026, 6, 18)
     val NowTime: LocalTime = LocalTime.of(10, 30)
+    val Now: LocalDateTime = LocalDateTime.of(Today, NowTime)
 
     val LiveStatusOpen = LibraryLiveStatus(
         isOpen = true,
@@ -70,6 +71,8 @@ object LibraryPreviewDefaults {
             LibraryForecastPoint(LocalTime.of(20, 0), 26, rising = false, endTime = LocalTime.of(21, 30)),
         ),
         forecastDate = Today,
+        answeredAt = Now,
+        closesAt = Today.atTime(22, 0),
     )
 
     val LiveStatusClosed = LibraryLiveStatus(
@@ -79,6 +82,8 @@ object LibraryPreviewDefaults {
         crowdLevel = null,
         todayForecast = LiveStatusOpen.todayForecast,
         forecastDate = Today,
+        answeredAt = Now,
+        opensAt = Today.atTime(8, 30),
     )
 
     val LiveStatusUnknownOccupancy = LibraryLiveStatus(
@@ -88,6 +93,8 @@ object LibraryPreviewDefaults {
         crowdLevel = null,
         todayForecast = LiveStatusOpen.todayForecast,
         forecastDate = Today,
+        answeredAt = Now,
+        closesAt = Today.atTime(22, 0),
     )
 
     val Libraries = listOf(

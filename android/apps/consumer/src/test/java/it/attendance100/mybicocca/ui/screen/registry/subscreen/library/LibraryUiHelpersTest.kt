@@ -10,7 +10,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowdingPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.cachedForecastDate
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.formatCrowdingSlotRange
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.selectWholeHourTickIndices
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.selectWholeHourTicks
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.toggleCrowdingSelection
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.formatLibraryFloor
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.formatSeatDisplayName
@@ -77,6 +77,29 @@ class LibraryUiHelpersTest {
     }
 
     @Test
+    fun resolveHoursDetailText_names_the_closing_time_of_an_evening_that_runs_past_midnight() {
+        val thursday = LocalDate.of(2026, 6, 18)
+        val weekHours = LibraryWeekHours(
+            days = listOf(
+                LibraryDayHours(thursday, isToday = false, ranges = listOf(LibraryOpeningRange(LocalTime.of(9, 0), LocalTime.of(2, 0)))),
+                LibraryDayHours(thursday.plusDays(1), isToday = true, ranges = listOf(LibraryOpeningRange(LocalTime.of(9, 0), LocalTime.of(22, 0)))),
+            ),
+        )
+
+        val detail = resolveHoursDetailText(
+            isOpen = true,
+            statusText = null,
+            weekHours = weekHours,
+            nowTime = LocalTime.of(0, 30),
+            closesAtFormatter = { "Chiude alle $it" },
+            opensAtFormatter = { "Apre alle $it" },
+            today = thursday.plusDays(1),
+        )
+
+        assertThat(detail).isEqualTo("Chiude alle 02:00")
+    }
+
+    @Test
     fun resolveHoursDetailText_words_a_closed_library_from_the_timetable_for_today_and_tomorrow() {
         val thursday = LocalDate.of(2026, 6, 18)
         val hours = listOf(LibraryOpeningRange(LocalTime.of(8, 30), LocalTime.of(22, 0)))
@@ -133,12 +156,12 @@ class LibraryUiHelpersTest {
     }
 
     @Test
-    fun selectWholeHourTickIndices_picks_spaced_whole_hours_for_weekday_and_saturday_spans() {
+    fun selectWholeHourTicks_picks_spaced_whole_hours_for_weekday_and_saturday_spans() {
         val weekdayBuckets = generateSequence(LocalTime.of(8, 30)) { it.plusMinutes(30) }
             .takeWhile { it.isBefore(LocalTime.of(22, 0)) }
             .map { LibraryCrowdingBucket(it, it.plusMinutes(30), 40) }
             .toList()
-        val weekdayTickTimes = selectWholeHourTickIndices(weekdayBuckets).map { weekdayBuckets[it].start }
+        val weekdayTickTimes = selectWholeHourTicks(weekdayBuckets).map { it.time }
         assertThat(weekdayTickTimes).containsExactly(
             LocalTime.of(9, 0),
             LocalTime.of(12, 0),
@@ -151,12 +174,41 @@ class LibraryUiHelpersTest {
             .takeWhile { it.isBefore(LocalTime.of(13, 45)) }
             .map { LibraryCrowdingBucket(it, it.plusMinutes(30), 35) }
             .toList()
-        val saturdayTickTimes = selectWholeHourTickIndices(saturdayBuckets).map { saturdayBuckets[it].start }
+        val saturdayTickTimes = selectWholeHourTicks(saturdayBuckets).map { it.time }
         assertThat(saturdayTickTimes).containsExactly(
             LocalTime.of(9, 0),
             LocalTime.of(11, 0),
             LocalTime.of(13, 0),
         ).inOrder()
+    }
+
+    @Test
+    fun selectWholeHourTicks_labels_the_hours_of_a_library_opening_at_a_quarter_to_or_past() {
+        fun halfHours(open: LocalTime, count: Int) = generateSequence(open) { it.plusMinutes(30) }
+            .take(count)
+            .map { LibraryCrowdingBucket(it, it.plusMinutes(30), 40) }
+            .toList()
+
+        // 08:45–09:15 holds 09:00 and 11:45–12:15 holds 12:00.
+        val quarterTo = selectWholeHourTicks(halfHours(LocalTime.of(8, 45), count = 20))
+        assertThat(quarterTo.map { it.time }).containsExactly(
+            LocalTime.of(9, 0),
+            LocalTime.of(12, 0),
+            LocalTime.of(15, 0),
+            LocalTime.of(18, 0),
+        ).inOrder()
+        assertThat(quarterTo.map { it.bucketIndex }).containsExactly(0, 6, 12, 18).inOrder()
+
+        val quarterPast = selectWholeHourTicks(halfHours(LocalTime.of(9, 15), count = 7))
+        assertThat(quarterPast.map { it.time }).containsExactly(
+            LocalTime.of(10, 0),
+            LocalTime.of(11, 0),
+            LocalTime.of(12, 0),
+        ).inOrder()
+        assertThat(quarterPast.map { it.bucketIndex }).containsExactly(1, 3, 5).inOrder()
+
+        val untilMidnight = selectWholeHourTicks(halfHours(LocalTime.of(22, 30), count = 3))
+        assertThat(untilMidnight.map { it.time }).containsExactly(LocalTime.of(23, 0))
     }
 
     @Test

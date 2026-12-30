@@ -57,12 +57,13 @@ import androidx.core.net.toUri
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.os.rememberHapticManager
-import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryDayHours
 import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
+import it.attendance100.mybicocca.domain.model.library.holdsAt
+import it.attendance100.mybicocca.domain.model.library.libraryOpenAt
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
@@ -73,10 +74,12 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.forma
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.openCustomTabSafely
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.openDialerSafely
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.openEmailSafely
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.rememberLibraryNow
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.resolveHoursDetailText
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -100,7 +103,7 @@ private sealed interface InfoRowEntry {
  * Connected practical-info rows on the Library page: expandable opening hours (7 days starting
  * today), cleaned address opening the address sheet, non-clickable floor label, website Custom
  * Tab, phone dialer, and email. Rows without data are omitted and outer/inner radii follow the
- * connected-row rule.
+ * connected-row rule. The hours row says open or closed only when that is proven at [now].
  */
 @Composable
 internal fun LibraryInfoCard(
@@ -110,7 +113,7 @@ internal fun LibraryInfoCard(
     onOpenAddress: () -> Unit,
     modifier: Modifier = Modifier,
     initialHoursExpanded: Boolean = false,
-    nowTime: LocalTime = LocalTime.now(AppClock.clock),
+    now: LocalDateTime = rememberLibraryNow(),
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
@@ -172,25 +175,32 @@ internal fun LibraryInfoCard(
 
             when (entry) {
                 InfoRowEntry.Hours -> {
-                    val isOpen = liveStatus?.isOpen == true
-                    val statusWord = if (isOpen) {
-                        stringResource(R.string.library_open)
-                    } else {
-                        stringResource(R.string.library_closed)
-                    }
-                    val statusColor = if (isOpen) {
-                        registryAccent(RegistryAccent.Success)
-                    } else {
-                        scheme.error
-                    }
-                    val detail = resolveHoursDetailText(
-                        isOpen = isOpen,
-                        statusText = liveStatus?.statusText,
-                        weekHours = weekHours,
-                        nowTime = nowTime,
-                        closesAtFormatter = { String.format(closesAtTemplate, it) },
-                        opensAtFormatter = { String.format(opensAtTemplate, it) },
+                    val isOpen = libraryOpenAt(liveStatus, weekHours, now)
+                    val statusWord = stringResource(
+                        when (isOpen) {
+                            true -> R.string.library_open
+                            false -> R.string.library_closed
+                            null -> R.string.library_opening_hours
+                        },
                     )
+                    val statusColor = when (isOpen) {
+                        true -> registryAccent(RegistryAccent.Success)
+                        false -> scheme.error
+                        null -> scheme.onSurface
+                    }
+                    val detail = if (isOpen == null) {
+                        null
+                    } else {
+                        resolveHoursDetailText(
+                            isOpen = isOpen,
+                            statusText = liveStatus?.takeIf { it.holdsAt(now) }?.statusText,
+                            weekHours = weekHours,
+                            nowTime = now.toLocalTime(),
+                            today = now.toLocalDate(),
+                            closesAtFormatter = { String.format(closesAtTemplate, it) },
+                            opensAtFormatter = { String.format(opensAtTemplate, it) },
+                        )
+                    }
                     val headline = buildAnnotatedString {
                         withStyle(SpanStyle(color = statusColor, fontWeight = FontWeight.SemiBold)) {
                             append(statusWord)
@@ -452,7 +462,7 @@ private fun InfoCardCollapsedLightPreview() {
             liveStatus = LibraryPreviewDefaults.LiveStatusOpen,
             weekHours = LibraryPreviewDefaults.WeekHours,
             onOpenAddress = {},
-            nowTime = LibraryPreviewDefaults.NowTime,
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -472,7 +482,7 @@ private fun InfoCardCollapsedDarkPreview() {
             liveStatus = LibraryPreviewDefaults.LiveStatusClosed,
             weekHours = LibraryPreviewDefaults.WeekHours,
             onOpenAddress = {},
-            nowTime = LocalTime.of(7, 30),
+            now = LibraryPreviewDefaults.Now.with(LocalTime.of(7, 30)),
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -488,7 +498,7 @@ private fun InfoCardHoursExpandedLightPreview() {
             weekHours = LibraryPreviewDefaults.WeekHours,
             onOpenAddress = {},
             initialHoursExpanded = true,
-            nowTime = LibraryPreviewDefaults.NowTime,
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -509,7 +519,7 @@ private fun InfoCardHoursExpandedDarkPreview() {
             weekHours = LibraryPreviewDefaults.WeekHours,
             onOpenAddress = {},
             initialHoursExpanded = true,
-            nowTime = LocalTime.of(7, 30),
+            now = LibraryPreviewDefaults.Now.with(LocalTime.of(7, 30)),
             modifier = Modifier.padding(16.dp),
         )
     }

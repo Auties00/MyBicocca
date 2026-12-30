@@ -22,24 +22,29 @@ import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesCheckinRe
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesDeviceAuth
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesEmailTokenRequest
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationRequest
+import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationResult
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesReservationState
 import it.attendance100.mybicocca.data.remote.affluences.dto.AffluencesValidateReservationRequest
 import it.attendance100.mybicocca.data.remote.affluences.exception.AffluencesException
 import it.attendance100.mybicocca.di.ApplicationScope
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
+import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryServiceType
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
 import it.attendance100.mybicocca.domain.model.library.isBookableAt
+import it.attendance100.mybicocca.domain.model.library.shortSeatName
 import it.attendance100.mybicocca.domain.repository.LibraryEmailNotAllowedException
 import it.attendance100.mybicocca.domain.repository.LibraryNoReservationsException
 import it.attendance100.mybicocca.domain.repository.LibraryNotLoggedInException
@@ -48,20 +53,31 @@ import it.attendance100.mybicocca.domain.repository.LibraryRepository
 import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.net.ConnectException
+import java.net.NoRouteToHostException
+import java.net.UnknownHostException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import kotlinx.coroutines.flow.first
@@ -70,6 +86,9 @@ private const val RESERVATION_CONFIRMED_SUCCESS = "reservation_confirmed_send"
 private const val RESERVATION_PENDING_SUCCESS = "reservation_confirm_request_send"
 private const val DEFAULT_APP_VERSION = "202605190"
 private val CHECKIN_INTERVAL: Duration = Duration.ofDays(1)
+
+/** How long the link in the confirmation email can be opened. */
+private val CONFIRMATION_WINDOW: Duration = Duration.ofHours(2)
 
 /**
  * Affluences-backed implementation of the library repository.
@@ -94,6 +113,10 @@ class LibraryRepositoryImpl @Inject constructor(
     private val defaultAppVersion: String = api.appVersion.takeIf { it.isNotBlank() } ?: DEFAULT_APP_VERSION
     private val linkedEmail = MutableStateFlow<String?>(null)
     private val checkInMutex = Mutex()
+    private val sentBookingLock = Mutex()
+
+    /** The booking each account asked for last since the app was started. */
+    private val latestBooking = ConcurrentHashMap<AccountId, LibrarySentBooking>()
     @Volatile
     private var activeAppVersion: String = defaultAppVersion
     @Volatile
@@ -175,6 +198,10 @@ class LibraryRepositoryImpl @Inject constructor(
      * Creates a reservation authenticated when a session exists, or anonymously otherwise so
      * first-time students can book before linking "My bookings". Authenticated bookings confirm
      * immediately; anonymous bookings await the 2-hour email confirmation link.
+     *
+     * The request is remembered as [sentBooking] before it goes out, and the answer with it as soon as
+     * it is there. From then on that answer decides: what the account store does afterwards never
+     * turns a booking into a failure, and the reservations are loaded without anyone waiting for them.
      */
     override suspend fun bookSeat(
         library: Library,
@@ -190,72 +217,167 @@ class LibraryRepositoryImpl @Inject constructor(
         val auth = accountAuth()
         val endTime = LocalDateTime.of(date, startTime).plusMinutes(durationMinutes.toLong()).toLocalTime()
         val trimmedPhone = phone?.trim()?.takeIf { it.isNotEmpty() }
+        val accountId = runCatching { accountStore.activeAccountId.firstOrNull() }.getOrNull()
+        val booking = LibrarySentBooking(
+            libraryName = library.name,
+            zoneName = zone.name,
+            seatName = seat.shortName,
+            date = date,
+            startTime = startTime,
+            durationMinutes = durationMinutes,
+            email = email,
+            linked = auth != null,
+            accountId = accountId,
+            sentAt = Instant.now(AppClock.clock),
+        )
+        accountId?.let { latestBooking[it] = booking }
+        var sent = false
+        var rejected: AffluencesException? = null
         val result = try {
             withAppVersionRetry {
-                api.reservations.createReservation(
-                    resourceId = seat.resourceId,
-                    body = AffluencesReservationRequest(
-                        email = email,
-                        date = date,
-                        startTime = startTime,
-                        endTime = endTime,
-                        personCount = 1,
-                        note = note,
-                        userPhone = trimmedPhone,
-                    ),
-                    auth = auth,
-                )
+                // The account has booked anew while the app version was renewed: this one isn't sent again.
+                rejected?.let { if (accountId != null && latestBooking[accountId] !== booking) throw it }
+                accountId?.let { runCatching { accountStore.setSentBooking(it, booking) } }
+                currentCoroutineContext().ensureActive()
+                sent = true
+                try {
+                    api.reservations.createReservation(
+                        resourceId = seat.resourceId,
+                        body = AffluencesReservationRequest(
+                            email = email,
+                            date = date,
+                            startTime = startTime,
+                            endTime = endTime,
+                            personCount = 1,
+                            note = note,
+                            userPhone = trimmedPhone,
+                        ),
+                        auth = auth,
+                    )
+                } catch (cause: AffluencesException) {
+                    rejected = cause
+                    // Nothing was booked, also if the app is closed before the version is renewed.
+                    if (cause.isRefusal()) {
+                        sent = false
+                        forgetSentBooking(booking)
+                    }
+                    throw cause
+                }
             }
-        } catch (cause: AffluencesException) {
+        } catch (cause: Exception) {
+            val refusal = (cause as? AffluencesException)?.takeIf { it.isRefusal() }
+            val notBooked = !sent || refusal != null || cause.neverReachedServer()
+            if (notBooked) forgetSentBooking(booking)
+            currentCoroutineContext().ensureActive()
             when {
-                cause.errorCode == AffluencesException.PHONE_REQUIRED -> throw LibraryPhoneRequiredException()
-                cause.errorCode == AffluencesException.EMAIL_REQUIREMENTS_DO_NOT_MATCH ->
-                    throw LibraryEmailNotAllowedException(email, cause.serverMessage)
-                auth != null && cause.isSessionExpired() -> {
-                    logout()
+                // Affluences may have kept the seat before the answer was lost.
+                !notBooked -> return LibraryBookingOutcome.Unclear(booking, cause)
+                refusal?.errorCode == AffluencesException.PHONE_REQUIRED -> throw LibraryPhoneRequiredException()
+                refusal?.errorCode == AffluencesException.EMAIL_REQUIREMENTS_DO_NOT_MATCH ->
+                    throw LibraryEmailNotAllowedException(email, refusal.serverMessage)
+                auth != null && refusal != null && refusal.isSessionExpired() -> {
+                    if (isActive(accountId)) runCatching { logout() }
                     throw LibraryNotLoggedInException()
                 }
                 else -> throw cause
             }
         }
+        val outcome = result.toOutcome(booking)
+        rememberAnswer(outcome)
         runCatching { preferencesStore.setLastUsedLibraryId(library.id) }
 
         // TODO(live-test): Report Live Test #3 — verify whether an unauthenticated POST /reserve/{id}
         // can ever return auth_token; persist the session defensively if present alongside an apiKey.
         val returnedAuthToken = result.authToken?.trim()?.takeIf { it.isNotEmpty() }
-        if (auth == null && returnedAuthToken != null && accountStore.apiKey() != null) {
-            accountStore.setSession(email, returnedAuthToken)
-            linkedEmail.value = email
+        if (auth == null && returnedAuthToken != null) {
+            runCatching {
+                if (isActive(accountId) && accountStore.apiKey() != null) {
+                    accountStore.setSession(email, returnedAuthToken)
+                    linkedEmail.value = email
+                }
+            }
         }
-
-        // TODO(live-test): Report Live Test #1 — verify exact user_validation / success / token fields
-        // returned by an anonymous POST /reserve/{id}; handle both explicit flags and fallback shapes.
-        val awaitingEmailConfirmation = when {
-            result.userValidation == true -> true
-            result.userValidation == false -> false
-            result.success == RESERVATION_CONFIRMED_SUCCESS -> false
-            result.success == RESERVATION_PENDING_SUCCESS -> true
-            else -> auth == null && result.reservationToken.isNullOrBlank()
+        appScope.launch {
+            runCatching {
+                if (outcome !is LibraryBookingOutcome.AwaitingEmailConfirmation || isLoggedIn()) refreshReservations()
+            }
         }
+        return outcome
+    }
 
-        if (!awaitingEmailConfirmation || isLoggedIn()) {
-            runCatching { refreshReservations() }
+    /**
+     * What Affluences answered to [booking]. Only the words it is known to use count, and without
+     * one the flag that asks for a confirmation or, for a linked account, the booking's id: any other
+     * word is unclear.
+     */
+    // TODO(live-test): Report Live Test #1 — verify exact user_validation / success / token fields
+    // returned by an anonymous POST /reserve/{id}.
+    private fun AffluencesReservationResult.toOutcome(booking: LibrarySentBooking): LibraryBookingOutcome {
+        val writtenTo = email?.trim()?.takeIf { it.isNotEmpty() } ?: booking.email
+        val awaitsConfirmation = when (success) {
+            RESERVATION_PENDING_SUCCESS -> true
+            RESERVATION_CONFIRMED_SUCCESS, null -> userValidation == true
+            else -> false
         }
-
-        val reservationId = result.reservationId?.toString()
-        return if (awaitingEmailConfirmation) {
-            LibraryBookingOutcome.AwaitingEmailConfirmation(
-                reservationId = reservationId,
-                email = result.email?.takeIf { it.isNotBlank() } ?: email,
-                cancellationToken = result.cancellationToken,
+        val confirmed = success == RESERVATION_CONFIRMED_SUCCESS ||
+            (success == null && booking.linked && reservationId != null)
+        return when {
+            awaitsConfirmation -> LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = booking.copy(
+                    email = writtenTo,
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.now(AppClock.clock).plus(CONFIRMATION_WINDOW),
+                ),
+                reservationId = reservationId?.toString(),
+                cancellationToken = cancellationToken,
             )
-        } else {
-            LibraryBookingOutcome.Confirmed(
-                reservationId = reservationId,
-                reservationToken = result.reservationToken,
-                cancellationToken = result.cancellationToken,
+            confirmed -> LibraryBookingOutcome.Confirmed(
+                booking = booking.copy(answer = LibraryBookingAnswer.Confirmed),
+                reservationId = reservationId?.toString(),
+                reservationToken = reservationToken,
+                cancellationToken = cancellationToken,
             )
+            else -> LibraryBookingOutcome.Unclear(booking.copy(email = writtenTo))
         }
+    }
+
+    /** Kept with the booking until the student has seen it, also if they have left meanwhile. */
+    private suspend fun rememberAnswer(outcome: LibraryBookingOutcome) {
+        val accountId = outcome.booking.accountId ?: return
+        if (outcome is LibraryBookingOutcome.Unclear) return
+        withContext(NonCancellable) {
+            runCatching {
+                sentBookingLock.withLock {
+                    val remembered = accountStore.sentBooking(accountId)
+                    // One the account has made since is told rather than this one.
+                    if (remembered == null || remembered.isSameRequestAs(outcome.booking)) {
+                        accountStore.setSentBooking(accountId, outcome.booking)
+                    }
+                }
+            }
+        }
+    }
+
+    /** Also when the student has left meanwhile: nothing was booked, or the seat is in the list. */
+    private suspend fun forgetSentBooking(booking: LibrarySentBooking) =
+        withContext(NonCancellable) { runCatching { forgetSentBookingIf(booking) { it.isSameRequestAs(booking) } } }
+
+    private suspend fun forgetSentBookingIf(booking: LibrarySentBooking, over: (LibrarySentBooking) -> Boolean) {
+        val accountId = booking.accountId ?: return
+        sentBookingLock.withLock {
+            if (accountStore.sentBooking(accountId)?.let(over) == true) accountStore.clearSentBooking(accountId)
+        }
+    }
+
+    /** Whether the student is still with the account a booking was made with, once its answer is there. */
+    private suspend fun isActive(accountId: AccountId?): Boolean =
+        runCatching { accountStore.activeAccountId.firstOrNull() }.getOrNull() == accountId
+
+    override suspend fun sentBooking(): LibrarySentBooking? =
+        accountStore.activeAccountId.first()?.let { accountStore.sentBooking(it) }
+
+    override suspend fun clearSentBooking(booking: LibrarySentBooking) {
+        forgetSentBookingIf(booking) { booking.tellsAllOf(it) }
     }
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()
@@ -347,11 +469,13 @@ class LibraryRepositoryImpl @Inject constructor(
 
     /**
      * Mirrors the server's "my reservations" list into the Room cache, leaving cancelled
-     * bookings out so they are neither cached nor shown. An expired or rejected token drops the
+     * bookings out so they are neither cached nor shown. A [sentBooking] found in it is
+     * forgotten. An expired or rejected token drops the
      * whole session — so the UI prompts a fresh login — and surfaces as
      * [LibraryNotLoggedInException].
      */
     override suspend fun refreshReservations() {
+        val accountId = runCatching { accountStore.activeAccountId.firstOrNull() }.getOrNull()
         val auth = accountAuth() ?: throw LibraryNotLoggedInException()
         val list = try {
             withAppVersionRetry { api.account.getMyReservations(auth) }
@@ -364,11 +488,27 @@ class LibraryRepositoryImpl @Inject constructor(
         }
         val (cancelled, kept) = list.results
             .partition { it.state == AffluencesReservationState.Cancelled }
+        val reservations = kept.map { it.toEntity() }
         reservationDao.syncWithServer(
-            reservations = kept.map { it.toEntity() },
+            reservations = reservations,
             cancelledIds = cancelled.map { it.reservationId },
             nowEpochSeconds = Instant.now(AppClock.clock).epochSecond,
         )
+        if (accountId != null) forgetSentBookingIfListed(accountId, reservations.map { it.toDomain() })
+    }
+
+    /**
+     * A seat found in the list is where the student looks for it: nothing is left to tell. Not so one
+     * that still waits for its confirmation by email, as the list does not say that.
+     */
+    private suspend fun forgetSentBookingIfListed(accountId: AccountId, reservations: List<LibraryReservation>) {
+        val booking = runCatching { accountStore.sentBooking(accountId) }.getOrNull() ?: return
+        val start = booking.date.atTime(booking.startTime)
+        val listed = reservations.any {
+            it.start == start && it.shortSeatName() == booking.seatName &&
+                it.state != LibraryReservationState.AwaitingConfirmation
+        }
+        if (listed) forgetSentBooking(booking)
     }
 
     /**
@@ -453,11 +593,11 @@ class LibraryRepositoryImpl @Inject constructor(
                 api.appVersion = activeAppVersion
                 return@withLock true
             }
-            val fallback = versionCodeFromLatestBuild(accountStore.lastSeenLatestBuild())
-                ?.takeIf { it != rejectedVersion }
-                ?: defaultAppVersion.takeIf { it != rejectedVersion }
-                ?: return@withLock false
             try {
+                val fallback = versionCodeFromLatestBuild(accountStore.lastSeenLatestBuild())
+                    ?.takeIf { it != rejectedVersion }
+                    ?: defaultAppVersion.takeIf { it != rejectedVersion }
+                    ?: return@withLock false
                 performCheckIn(
                     deviceId = accountStore.deviceId(),
                     initialVersionOverride = fallback,
@@ -591,6 +731,17 @@ class LibraryRepositoryImpl @Inject constructor(
                 errorCode == AffluencesException.MISSING_AUTH_TOKEN ||
                 errorCode == AffluencesException.INVALID_TOKEN
             )
+
+    /** Affluences read the request and turned it down; a 408 or a 5xx leaves open what it did. */
+    private fun AffluencesException.isRefusal(): Boolean = statusCode in 400..499 && statusCode != 408
+
+    /** No connection was ever made, so the request cannot have been acted on. */
+    private fun Throwable.neverReachedServer(): Boolean =
+        this is UnknownHostException ||
+            this is ConnectException ||
+            this is NoRouteToHostException ||
+            this is SSLHandshakeException ||
+            this is SSLPeerUnverifiedException
 
     /** A reservation that no longer exists server-side. */
     private fun Throwable.isReservationGone(): Boolean =
