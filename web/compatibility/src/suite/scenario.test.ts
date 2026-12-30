@@ -409,6 +409,8 @@ test('what the checks of a scenario found is told with whatever ends it, and no 
 	// Each finding once, and never what ended the scenario among them.
 	const [first, third] = ['the first page overflows', 'the third page overflows'].map((says) => ({ says }));
 	assert.deepEqual(told('told at its end')?.findings, [first, third]);
+	assert.equal(told('fails between its checks')?.endedBy !== undefined, true, 'what ended it is kept apart');
+	for (const name of ['told at its end', 'skips after a finding']) assert.equal(told(name)?.endedBy, undefined, name);
 	for (const name of ['forgets to tell', 'dies in a check', 'fails between its checks', 'skips after a finding', 'hangs after a finding']) assert.deepEqual(told(name)?.findings, [first], name);
 	assert.equal(by('told at its end')?.error, 'the first page overflows || the third page overflows');
 	assert.ok(lines.includes('open the second page'), 'each check runs whatever the one before gave');

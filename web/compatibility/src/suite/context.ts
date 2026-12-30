@@ -55,6 +55,7 @@ import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
 import { countsKnown, covers, type Known, KNOWN_RED, knownFor, knownLine } from '../config/known.ts';
 import type { Screen, Target } from '../config/schema.ts';
+import { find, machineWork, SuiteError } from '../core/errors.ts';
 import { type Finding, NeverRan, type NotRun, type Told } from '../contracts/outcome.ts';
 import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device, type DeviceInfo } from '../devices/device.ts';
 import { firstLine, messageOf } from '../errors.ts';
@@ -241,8 +242,8 @@ export function keepFound(kept: Kept): void {
 	scenarioScope.getStore()?.found.push(kept);
 }
 
-/** What the scenario's checks had found, by the error that tells it. */
-export const foundIn = new WeakMap<object, readonly Finding[]>();
+/** What an error tells: what the scenario's checks had found, and what ended it besides, if anything did. */
+export const foundIn = new WeakMap<object, Pick<Told, 'findings' | 'endedBy'>>();
 
 /** The failures that say more than what ended the scenario (`withFound`). */
 const foundToo = new WeakSet<object>();
@@ -258,7 +259,10 @@ function withFound(error: unknown, found: readonly Kept[]): Error {
 	const Same = isDeath(error) ? DeviceDied : error instanceof GivenUp ? GivenUp : Error;
 	const both = new Same(text, { cause: error });
 	foundToo.add(both);
-	foundIn.set(both, [...left, ...(error instanceof Error ? (foundIn.get(error) ?? []) : [])]);
+	const own = error instanceof Error ? foundIn.get(error) : undefined;
+	// A skip after them ended it as well, and is nobody's failure.
+	const endedBy = error instanceof Skip || error instanceof Unsupported ? undefined : error;
+	foundIn.set(both, { findings: [...left, ...(own?.findings ?? [])], endedBy: own ? own.endedBy : endedBy });
 	return both;
 }
 
@@ -307,8 +311,8 @@ const HOOK_TIMEOUT = 3 * 60_000;
 const ALIVE_TIMEOUT = 60_000;
 
 /** Thrown by `skip`: the scenario ends as skipped with this reason. */
-export class Skip extends Error {
-	override name = 'Skip';
+export class Skip extends SuiteError {
+	readonly code = 'skip';
 }
 
 /**
@@ -338,16 +342,12 @@ export function undo(restore: Restore) {
 }
 
 /** A scenario given up: its own limit ran out, or node:test cancelled it. */
-export class GivenUp extends Error {
-	override name = 'GivenUp';
+export class GivenUp extends SuiteError {
+	readonly code = 'given-up';
 }
 
 /** Whether the error, or one of its causes, says the browser or its driver stopped answering. */
-export function isDeath(error: unknown): boolean {
-	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++)
-		if (e.name === 'DeviceDied') return true;
-	return false;
-}
+export const isDeath = (error: unknown): boolean => find(error, DeviceDied) !== undefined;
 
 /**
  * Whether Firefox on a desktop never answered the suite's own deletion of the app's database (page/state.ts
@@ -360,12 +360,6 @@ export const deletionUnanswered = (error: unknown, { platform, browser }: Pick<D
 /** The most scenarios of one job that run once more because the simulator stood still. */
 export const RAN_AGAIN_MAX = 3;
 
-/** The SimulatorStill an error was caused by, if any: by its class alone, never by its words. */
-function stillOf(error: unknown): SimulatorStill | undefined {
-	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof SimulatorStill) return e;
-	return undefined;
-}
-
 /**
  * Whether a failed attempt at a scenario runs once more: a check that gave a verdict never runs twice,
  * and one whose iOS simulator stood still (devices/ios/touchBound.ts: a touch XCTest gave no answer to,
@@ -377,7 +371,8 @@ function stillOf(error: unknown): SimulatorStill | undefined {
  */
 export function ranAgainFor(error: unknown, kind: Target['kind'], attempt: number, ranAgain: number, found = false): { stillFor: number } | { refused: string } | undefined {
 	if (kind !== 'ios') return undefined;
-	const still = stillOf(error);
+	// By its class alone, never by its words.
+	const still = find(error, SimulatorStill);
 	if (!still) return undefined;
 	if (found) return { refused: 'The simulator stood still after the scenario had found something: not run again' };
 	if (attempt > 1) return { refused: 'The simulator stood still again in the scenario run once more for it: not run again' };
@@ -517,7 +512,7 @@ export function start(name = 'the browser starts') {
 		if (c.device) return t.skip('The browser is already started');
 		const once = async () => {
 			let late = false;
-			const launching = c.launch();
+			const launching = machineWork(() => c.launch());
 			// A start that comes in after the limit is not left running.
 			launching.then((d) => (late ? d.close().catch(() => {}) : undefined)).catch(() => {});
 			try {
@@ -600,7 +595,9 @@ export function scenario(
 			const thrown = entry && error instanceof Error ? appThrew.get(error) : undefined;
 			if (entry && thrown?.length) {
 				t.diagnostic(`Not taken as known (${knownLine(entry)}): the page also threw`);
-				telling(c, name).findings.push(...thrown.map((says) => ({ rule: 'exception', says })));
+				const told = telling(c, name);
+				if (!told.findings.length) told.endedBy = error;
+				told.findings.push(...thrown.map((says) => ({ rule: 'exception', says })));
 				throw Error(`${messageOf(error)} | Exceptions: ${thrown.join(' | ')}`, { cause: error });
 			}
 			if (entry) {
@@ -698,7 +695,7 @@ export function scenario(
 				const left = record.found.flatMap((kept) => kept.untold());
 				if (left.length) {
 					const forgotten = Error(left.map((one) => one.says).join(record.found[0].between));
-					foundIn.set(forgotten, left);
+					foundIn.set(forgotten, { findings: left });
 					throw forgotten;
 				}
 			} catch (ended) {
@@ -740,7 +737,7 @@ export function scenario(
 			const errors = await pageErrors(c.site, lease, (line) => t.diagnostic(line));
 			if (errors.length) {
 				const threw = Error('Exceptions: ' + errors.join(' | '));
-				foundIn.set(threw, errors.map((says) => ({ rule: 'exception', says })));
+				foundIn.set(threw, { findings: errors.map((says) => ({ rule: 'exception', says })) });
 				throw threw;
 			}
 			if (record.skipped !== undefined) throw new Skip(record.skipped);
@@ -775,7 +772,8 @@ export function scenario(
 			// scenario; what is reported says too what its checks had found before.
 			const said = withFound(error, record.found);
 			foundSomething = foundToo.has(said);
-			telling(c, name).findings = [...(foundIn.get(said) ?? [])];
+			const { findings = [], endedBy } = foundIn.get(said) ?? {};
+			Object.assign(telling(c, name), { findings: [...findings], endedBy });
 			if (error instanceof GivenUp) {
 				noteCascade(c, name, error);
 				tellActions();

@@ -28,6 +28,7 @@
 import { join } from 'node:path';
 import type { TestEvent } from 'node:test/reporters';
 import { validate } from 'ctrf';
+import { DeviceDied } from '../devices/device.ts';
 import { type Context, context as currentContext } from '../suite/context.ts';
 import { type Raw, buildReport, save, saveSync } from './build.ts';
 import { remembered } from '../suite/locations.ts';
@@ -62,7 +63,6 @@ function failure(error: unknown) {
 		message: message.slice(0, 8000),
 		trace: source instanceof Error && source.stack ? source.stack.slice(0, 16000) : undefined,
 		error: source,
-		errorName: source instanceof Error ? source.name : undefined,
 		failureType: failed?.failureType,
 		machinery: fromMachinery(source)
 	};
@@ -140,7 +140,6 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 				reported: now(),
 				...(error === undefined ? {} : { message: error }),
 				error: thrown,
-				errorName: thrown instanceof Error ? thrown.name : undefined,
 				machinery,
 				notes: []
 			};
@@ -233,7 +232,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 								break;
 							}
 							if (data.todo !== undefined) {
-								Object.assign(raw, { status: 'pending', rawStatus: 'todo', said: f.message, error: f.error, errorName: f.errorName, machinery: f.machinery });
+								Object.assign(raw, { status: 'pending', rawStatus: 'todo', said: f.message, error: f.error, machinery: f.machinery });
 								raw.message = typeof data.todo === 'string' ? `${data.todo} (failed: ${f.message.split('\n')[0]})` : f.message;
 								record(raw, data.nesting, place);
 								yield line(raw);
@@ -250,12 +249,11 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 										: f.message,
 								trace: f.trace,
 								error: f.error,
-								errorName: f.errorName,
 								failureType: f.failureType,
 								machinery: f.machinery
 							});
 							if (rec.stopped && rec.cutShort(raw.name)) raw = interruptedBy(rec.stopped, raw);
-							else if (f.errorName === 'DeviceDied') rec.declareDeath(raw.name, f.message);
+							else if (f.error instanceof DeviceDied) rec.declareDeath(raw.name, f.message);
 						}
 						record(raw, data.nesting, place);
 						yield line(raw);

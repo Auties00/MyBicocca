@@ -4,6 +4,7 @@
 // scenario's code stops at its next step instead of reaching the browser the next scenario uses.
 // An app window opened through a lease is leased with it.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { machineWork } from '../../core/errors.ts';
 import { Abandoned, type CallOptions, type Device, type Point } from '../device.ts';
 
 interface Scope {
@@ -31,10 +32,12 @@ export function checkpoint() {
 export function lease(device: Device, parent?: Scope): Device & { abandon(): void } {
 	const scope: Scope = { abandoned: false, parent };
 	const enter = <R>(work: () => Promise<R>): Promise<R> =>
-		scopes.run(scope, async () => {
-			checkpoint();
-			return work();
-		});
+		machineWork(() =>
+			scopes.run(scope, async () => {
+				checkpoint();
+				return work();
+			})
+		);
 	const guard =
 		<A extends unknown[], R>(f: (...args: A) => Promise<R>) =>
 		(...args: A): Promise<R> =>

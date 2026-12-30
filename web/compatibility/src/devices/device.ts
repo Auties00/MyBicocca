@@ -17,6 +17,7 @@
 // - Popups are prevented while provisioning; `popups.answer` is only the fallback.
 import type { z } from 'zod';
 import type { Browser as BrowserSchema, DeviceInfo as DeviceInfoSchema } from '../config/schema.ts';
+import { find, MachineError, SuiteError } from '../core/errors.ts';
 import type { ScenarioEvent } from '../contracts/outcome.ts';
 import type { PageApi } from '../page/index.ts';
 
@@ -26,8 +27,8 @@ export type Browser = z.infer<typeof BrowserSchema>;
 export type DeviceInfo = z.infer<typeof DeviceInfoSchema>;
 
 /** Thrown when the browser or its driver stopped answering. */
-export class DeviceDied extends Error {
-	override name = 'DeviceDied';
+export class DeviceDied extends MachineError {
+	override readonly code = 'device-died';
 }
 
 /**
@@ -35,8 +36,8 @@ export class DeviceDied extends Error {
  * browser, system or device. The suite turns it into a skip with the message as the reason; any other
  * error is a failure.
  */
-export class Unsupported extends Error {
-	override name = 'Unsupported';
+export class Unsupported extends SuiteError {
+	readonly code = 'unsupported';
 }
 
 /**
@@ -47,8 +48,8 @@ export class Unsupported extends Error {
  * does not answer). When in doubt, a failure is left unmarked: unmarked costs run time, marked wrongly
  * hides findings.
  */
-export class DeviceFault extends Error {
-	override name = 'DeviceFault';
+export class DeviceFault extends MachineError {
+	override readonly code: string = 'device-fault';
 }
 
 /**
@@ -58,7 +59,7 @@ export class DeviceFault extends Error {
  * (suite/context.ts `ranAgainFor`). A browser or page that hangs answers that screenshot and is no such fault.
  */
 export class SimulatorStill extends DeviceFault {
-	override name = 'SimulatorStill';
+	override readonly code = 'simulator-still';
 	/** Seconds without an answer: the touch's bound and the screenshot's wait. */
 	readonly stillFor: number;
 	constructor(message: string, stillFor: number) {
@@ -68,17 +69,14 @@ export class SimulatorStill extends DeviceFault {
 }
 
 /** Whether the error, or one of its causes, is a DeviceFault. */
-export function isDeviceFault(error: unknown): boolean {
-	for (let e: unknown = error, depth = 0; e instanceof Error && depth < 6; e = e.cause, depth++) if (e instanceof DeviceFault) return true;
-	return false;
-}
+export const isDeviceFault = (error: unknown): boolean => find(error, DeviceFault) !== undefined;
 
 /**
  * Thrown by every method of a lease once it has been abandoned (a scenario given up on its time): the
  * calls it left running end, and none reaches the next scenario's browser.
  */
-export class Abandoned extends Error {
-	override name = 'Abandoned';
+export class Abandoned extends SuiteError {
+	readonly code = 'abandoned';
 }
 
 /** A control as messages name it: its selector, and the text `seek` looks for in it. */

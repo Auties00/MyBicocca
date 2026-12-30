@@ -348,7 +348,7 @@ const TRANSLATION_ALERT = 'type == "XCUIElementTypeAlert" AND label CONTAINS[c] 
  * still what it was, and the device records no change to put back.
  */
 export class Untouched extends DeviceFault {
-	override name = 'Untouched';
+	override readonly code = 'untouched';
 }
 
 async function openPageMenu(ui: Native) {

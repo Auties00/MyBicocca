@@ -3,6 +3,7 @@
 // (each adb command, session command, page call and wait checks the lease it runs under), so code
 // still running from that scenario cannot reach the browser the next scenario uses.
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { machineWork } from '../../core/errors.ts';
 import { Abandoned, type Device } from '../device.ts';
 
 interface Token {
@@ -32,7 +33,7 @@ function wrap<T extends object>(target: T, token: Token | undefined, enter: <R>(
 					if (token?.abandoned)
 						return Promise.reject(new Abandoned(`${path}${String(key)}: this scenario was abandoned after its time ran out`));
 					const call = () => enter(() => (value as (...a: unknown[]) => unknown).apply(object, args));
-					return token ? running.run(token, call) : call();
+					return machineWork(() => (token ? running.run(token, call) : call()));
 				};
 			if (value && typeof value === 'object' && !Buffer.isBuffer(value)) return wrap(value, token, enter, `${path}${String(key)}.`);
 			return value;

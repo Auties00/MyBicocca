@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { TestEvent } from 'node:test/reporters';
 import { setTimeout as delay } from 'node:timers/promises';
+import { DeviceDied } from '../../devices/device.ts';
 import { recorderFor } from '../evidence.ts';
 import { reporter } from '../reporter.ts';
 import { fakeContext, fakeDevice } from './fake.ts';
@@ -43,7 +44,7 @@ async function* events() {
 	}
 	await signal('SIGINT');
 	if (failed === 'between') {
-		const gone = Object.assign(Error('The browser is not running'), { name: 'DeviceDied' });
+		const gone = new DeviceDied('The browser is not running');
 		await recorder.failed('second', gone, c);
 		await recorder.finished('second', c);
 		yield fail('second', gone);

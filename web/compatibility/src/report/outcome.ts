@@ -2,7 +2,7 @@
 // scenario told besides.
 import type { Test } from 'ctrf';
 import { NeverRan, type ScenarioOutcome, type Told } from '../contracts/outcome.ts';
-import { find, type Side, SuiteError } from '../core/errors.ts';
+import { find, messageOf, type Side, sideOf, SuiteError } from '../core/errors.ts';
 
 /** What of a test its outcome is made from. */
 export interface Ended {
@@ -12,17 +12,37 @@ export interface Ended {
 	said?: string;
 	/** What was thrown. */
 	error?: unknown;
-	errorName?: string;
+}
+
+/** What is known of the test besides. */
+interface Facts {
+	/** The browser died or was started again after it. */
+	died: boolean;
+	timedOut?: boolean;
+	cancelled?: boolean;
+	told?: Told;
+}
+
+/**
+ * Whose failure it is. What a check found wrong in the app stays the app's, whatever ended the scenario after it. Checks
+ * the machine failed say nothing of what else ended it: that is judged by itself, and they alone are the machine's.
+ */
+function side(error: unknown, facts: Facts): Side {
+	const found = facts.told?.findings ?? [];
+	if (found.some((one) => !one.machine)) return 'product';
+	if (found.length && facts.told?.endedBy === undefined) return 'infrastructure';
+	return sideOf(facts.told?.endedBy ?? error, facts);
 }
 
 /** Undefined for a `todo` that no known red explains: the suite has none. */
-export function outcomeOf(raw: Ended, facts: { side: Side; died: boolean; told?: Told }): ScenarioOutcome | undefined {
+export function outcomeOf(raw: Ended, facts: Facts): ScenarioOutcome | undefined {
 	const failure = () => ({
-		side: facts.side,
-		code: raw.error instanceof SuiteError ? raw.error.code : (raw.errorName ?? 'Error'),
+		side: side(raw.error, facts),
+		code: raw.error instanceof SuiteError ? raw.error.code : raw.error instanceof Error ? raw.error.name : 'Error',
 		says: raw.said ?? raw.message ?? '',
 		died: facts.died,
-		findings: facts.told?.findings ?? []
+		findings: facts.told?.findings ?? [],
+		...(facts.told?.endedBy !== undefined ? { endedBy: messageOf(facts.told.endedBy) } : {})
 	});
 	switch (raw.status) {
 		case 'passed':

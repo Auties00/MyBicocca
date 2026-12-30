@@ -6,6 +6,7 @@ import { release } from 'node:os';
 import { join, relative } from 'node:path';
 import { type Attachment, type CTRFReport, type Test, calculateSummary, generateReportId, generateTestId } from 'ctrf';
 import { notRunLine } from '../contracts/outcome.ts';
+import { DeviceDied } from '../devices/device.ts';
 import type { Context } from '../suite/context.ts';
 import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { internal, type Location } from '../suite/locations.ts';
@@ -82,22 +83,17 @@ export function buildReport(
 	const tests: Test[] = raws.map((raw, i) => {
 		const entry = entries[i];
 		const place = places[i] ?? (raw.file && !internal(raw.file) ? { file: raw.file, line: raw.line } : undefined);
-		const died = !!entry?.died || raw.errorName === 'DeviceDied';
+		const died = !!entry?.died || raw.error instanceof DeviceDied;
 		const told = c.tells?.get(raw.name);
-		const kind = classify(raw.said ?? raw.message ?? '', {
-			machinery: raw.machinery,
-			died,
-			timedOut: raw.failureType === 'testTimeoutFailure',
-			cancelled: raw.rawStatus === 'cancelled'
-		});
+		const facts = { died, timedOut: raw.failureType === 'testTimeoutFailure', cancelled: raw.rawStatus === 'cancelled' };
 		const extra = ScenarioExtra.parse({
 			...(entry?.filmAt !== undefined ? { filmAt: entry.filmAt } : {}),
 			...(entry?.film ? { film: entry.film } : {}),
 			...(entry?.screenshot ? { screenshot: entry.screenshot } : {}),
 			notes: [...raw.notes, ...(entry?.notes ?? [])],
 			...(c.left?.has(raw.name) ? { left: true } : {}),
-			...(raw.status === 'failed' ? { kind } : {}),
-			outcome: outcomeOf(raw, { side: kind, died, told }),
+			...(raw.status === 'failed' ? { kind: classify(raw.message ?? '', { ...facts, machinery: raw.machinery }) } : {}),
+			outcome: outcomeOf(raw, { ...facts, told }),
 			events: told?.events ?? []
 		});
 		const attachments: Attachment[] = [];

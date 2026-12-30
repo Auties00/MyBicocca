@@ -11,7 +11,9 @@ export const Finding = z.object({
 	rule: z.string().optional(),
 	/** Where in the app, and on which control. */
 	route: z.string().optional(),
-	css: z.string().optional()
+	css: z.string().optional(),
+	/** The machine under the check failed it, not the app (core/errors.ts `machineFailed`). */
+	machine: z.literal(true).optional()
 });
 export type Finding = z.infer<typeof Finding>;
 
@@ -25,7 +27,9 @@ export const Failure = z.object({
 	/** The browser died or was started again after it. */
 	died: z.boolean(),
 	/** What its checks had found, each apart. Empty where it failed on one thing, which `says` tells. */
-	findings: z.array(Finding)
+	findings: z.array(Finding),
+	/** What ended it besides them, where something did: a step that failed, the browser gone, its time run out. */
+	endedBy: z.string().optional()
 });
 export type Failure = z.infer<typeof Failure>;
 
@@ -98,6 +102,8 @@ export type ScenarioEvent = z.infer<typeof ScenarioEvent>;
 export interface Told {
 	events: ScenarioEvent[];
 	findings: Finding[];
+	/** What ended it besides them (`Failure.endedBy`), as it was thrown. */
+	endedBy?: unknown;
 	/** The known red (config/known.ts) that covers its failure. */
 	known?: { until: string; reason: string; run: string };
 }

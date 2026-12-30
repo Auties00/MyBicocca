@@ -26,10 +26,11 @@ describe('an error and its causes', () => {
 	test('are none for what is no error', () => assert.deepEqual([...causes('text')], []));
 });
 
-test('an error is named by its code in its stack too', () => {
+test('an error is named by its class, in its stack too, and has a code for programs', () => {
 	const error: SuiteError = new TimedOut('Starting the browser', 12_340);
-	assert.equal(error.name, 'timed-out');
-	assert.equal(String(error), 'timed-out: Starting the browser took longer than 12.3 s');
+	assert.deepEqual([error.name, error.code], ['TimedOut', 'timed-out']);
+	assert.match(error.stack!, /^TimedOut: Starting/);
+	assert.equal(String(error), 'TimedOut: Starting the browser took longer than 12.3 s');
 });
 
 test('anything thrown has words', () => {
@@ -58,10 +59,14 @@ describe('whose a failure is', () => {
 		assert.equal(sideOf(lost), 'product');
 		await assert.rejects(machineWork(() => Promise.reject(lost)), (error) => error === lost);
 		assert.equal(sideOf(Error('The step failed', { cause: lost })), 'infrastructure');
+		const atOnce = Error('invalid session id');
+		assert.throws(() => machineWork(() => { throw atOnce; }), (error) => error === atOnce);
+		assert.equal(sideOf(atOnce), 'infrastructure');
+		assert.deepEqual(machineWork(() => ['a note']), ['a note'], 'what gives its answer at once still does');
 	});
 	test('the same whatever file throws it', () => {
 		const error = new MachineError('adb: device offline');
-		error.stack = 'machine: adb: device offline\n    at anywhere (/elsewhere/file.ts:1:1)';
+		error.stack = 'MachineError: adb: device offline\n    at anywhere (/elsewhere/file.ts:1:1)';
 		assert.equal(sideOf(error), 'infrastructure');
 	});
 });

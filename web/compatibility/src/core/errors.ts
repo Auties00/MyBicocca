@@ -8,8 +8,9 @@ export type Side = (typeof SIDES)[number];
 export abstract class SuiteError extends Error {
 	/** The same whatever file throws it and whatever it says. */
 	abstract readonly code: string;
+	/** The class's name, as in a stack. */
 	override get name(): string {
-		return this.code;
+		return this.constructor.name;
 	}
 }
 
@@ -20,18 +21,27 @@ export abstract class SuiteError extends Error {
  */
 export class MachineError extends SuiteError {
 	readonly code: string = 'machine';
+	/** Whether its being thrown says by itself that the machine failed, with no known sign in its words. */
+	readonly certain: boolean = false;
 }
 
 /** Errors of other classes that came out of a call into a device: a library's own, passed on as they are. */
 const outOfMachines = new WeakSet<Error>();
 
-/** Runs a call into a device, a driver or a tool: whatever it throws is known for the machinery's from then on. */
-export async function machineWork<T>(work: () => T | Promise<T>): Promise<T> {
-	try {
-		return await work();
-	} catch (error) {
+/**
+ * Runs a call into a device, a driver or a tool: whatever it throws is known for the machinery's from then on. A call that
+ * runs a check of the caller's own inside it is not for this: the check's failure would be marked too.
+ */
+export function machineWork<R>(work: () => R): R {
+	const marked = (error: unknown): never => {
 		if (error instanceof Error) outOfMachines.add(error);
 		throw error;
+	};
+	try {
+		const answer = work();
+		return answer instanceof Promise ? (answer.catch(marked) as R) : answer;
+	} catch (error) {
+		return marked(error);
 	}
 }
 
@@ -92,9 +102,13 @@ export const MACHINE_SIGNS: readonly RegExp[] = [
 	/(chromedriver|geckodriver|safaridriver|appium)[^\n]*(exited|crashed|not running|failed to start|unexpectedly)/i
 ];
 
-/** Whether the machinery failed in a way the machine is known for: both must hold, where it came from and what it said. */
+/**
+ * Whether the machinery failed in a way the machine is known for: both must hold, where it came from and what it said,
+ * but for an error that is certain of it.
+ */
 export function machineFailed(error: unknown): boolean {
 	const chain = [...causes(error)];
+	if (chain.some((one) => one instanceof MachineError && one.certain)) return true;
 	const said = chain.map((one) => one.message).join('\n');
 	return chain.some((one) => one instanceof MachineError || outOfMachines.has(one)) && MACHINE_SIGNS.some((sign) => sign.test(said));
 }

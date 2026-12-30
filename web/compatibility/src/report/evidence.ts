@@ -19,7 +19,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as core from '@actions/core';
 import { type Context, hooks } from '../suite/context.ts';
-import type { Device } from '../devices/device.ts';
+import { type Device, DeviceDied } from '../devices/device.ts';
 import { saveInitial } from './build.ts';
 import { firstLine } from '../errors.ts';
 import { type Chapter, embed, webvtt } from './chapters.ts';
@@ -243,7 +243,7 @@ export class Recorder {
 		const entry = this.entry(name);
 		const text = errorText(error) || 'failed';
 		if (entry) Object.assign(entry, { error: text, thrown: error, machinery: fromMachinery(error) });
-		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
+		if (error instanceof DeviceDied) this.declareDeath(name, text);
 		const device = c.active ?? c.device;
 		if (device && entry) {
 			// Through a lease of its own: what a step given up on still waits for would go on asking for the page

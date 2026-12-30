@@ -67,7 +67,7 @@ describe('poll', () => {
 	});
 	test('gives up at its limit, also on a question that is never answered, and asks no more', async () => {
 		let asked = 0;
-		await assert.rejects(poll(() => void asked++, { what: 'The bar', limit: 60, every: 5 }), /^timed-out: The bar took longer than 0\.1 s$/);
+		await assert.rejects(poll(() => void asked++, { what: 'The bar', limit: 60, every: 5 }), /^TimedOut: The bar took longer than 0\.1 s$/);
 		const then = asked;
 		await delay(40);
 		assert.equal(asked, then);

@@ -6,6 +6,7 @@
 // still was never run again (context.ts `ranAgainFor`).
 //
 // Nor is anything found lost when something else ends the scenario: context.ts tells what is kept here with it.
+import { machineFailed } from '../core/errors.ts';
 import type { Finding } from '../contracts/outcome.ts';
 import { messageOf } from '../errors.ts';
 import { foundIn, keepFound, type Kept } from './context.ts';
@@ -28,7 +29,7 @@ export class Problems implements Kept {
 			return true;
 		} catch (error) {
 			if (fatal(error)) throw error;
-			this.#found.push({ finding: { says: named(messageOf(error)) }, error: error instanceof Error ? error : undefined });
+			this.failed(error, named);
 			return false;
 		}
 	}
@@ -36,6 +37,11 @@ export class Problems implements Kept {
 	/** Whether nothing was found so far. */
 	get none(): boolean {
 		return !this.#found.length;
+	}
+
+	/** Keeps a check's failure that was caught elsewhere. */
+	failed(error: unknown, named = (said: string) => said) {
+		this.#found.push({ finding: { says: named(messageOf(error)), ...(machineFailed(error) ? { machine: true } : {}) }, error: error instanceof Error ? error : undefined });
 	}
 
 	add(...found: (string | Finding)[]) {
@@ -49,7 +55,7 @@ export class Problems implements Kept {
 		const single = alone && this.#found.length === 1 ? first.error : undefined;
 		const found = this.untold();
 		const thrown = single ?? Error(found.map((one) => one.says).join(this.between));
-		foundIn.set(thrown, found);
+		foundIn.set(thrown, { findings: found });
 		throw thrown;
 	}
 

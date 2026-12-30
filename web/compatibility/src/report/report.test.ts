@@ -121,7 +121,12 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.deepEqual(ended['the camera opens'], { state: 'skipped', lacks: 'This device has no camera' });
 		assert.deepEqual(ended['the dialog fits'], { state: 'failed', failure: { side: 'product', code: 'Error', says: 'The dialog overflows the viewport by 12 px', died: false, findings: [] } });
 		const map = ended['the browser survives the map'];
-		assert.ok(map?.state === 'failed' && map.failure.died && map.failure.code === 'DeviceDied', JSON.stringify(map));
+		assert.ok(map?.state === 'failed' && map.failure.died && map.failure.code === 'device-died', JSON.stringify(map));
+		// Whose each failure is: here the same by the errors as by the words and the stack.
+		for (const t of report.results.tests) {
+			const one = ended[t.name];
+			if (one?.state === 'failed') assert.equal(one.failure.side, byName(t.name).scenario.kind, t.name);
+		}
 		// What the test's own status says, no outcome says otherwise; a todo no known red explains has none.
 		const states = { passed: 'passed', failed: 'failed', skipped: 'skipped', pending: undefined, other: 'interrupted' };
 		for (const t of report.results.tests) assert.equal(ended[t.name]?.state, states[t.status], t.name);
@@ -129,8 +134,8 @@ describe('the reporter on a run of tiny tests', () => {
 
 	test('gives each scenario its own place, not suite/context.ts', () => {
 		assert.equal(byName('the dialog fits').filePath, 'src/report/fixtures/sample.ts');
-		assert.equal(byName('the dialog fits').line, 48);
-		assert.equal(byName('decided before the run').line, 65);
+		assert.equal(byName('the dialog fits').line, 49);
+		assert.equal(byName('decided before the run').line, 69);
 	});
 
 	test('gives each check an id of its own, the same in every run, by its name, suites and file', () => {

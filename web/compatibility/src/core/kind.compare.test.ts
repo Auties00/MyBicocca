@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DeviceDied } from '../devices/device.ts';
 import { classify, type Facts, fromMachinery, INFRASTRUCTURE } from '../report/kind.ts';
+import { SetupStopped } from '../setup/steadily.ts';
 import { MACHINE_SIGNS, machineWork, sideOf } from './errors.ts';
 
 test('the signs are the same', () => assert.deepEqual(MACHINE_SIGNS.map(String), INFRASTRUCTURE.map(String)));
@@ -16,6 +17,7 @@ test('a failure is laid at the same door', async () => {
 		[thrownIn('/w/node_modules/webdriverio/build/index.js', 'connect ECONNREFUSED 127.0.0.1:4723'), true],
 		[thrownIn('/w/src/devices/android/device.ts', 'button "Accedi" cannot be scrolled into view'), true],
 		[thrownIn('/w/src/suite/areas/network.ts', 'the page said ECONNREFUSED'), false],
+		[new SetupStopped('`apt-get update` brought nothing for 3 minutes, twice'), false],
 		[died, true]
 	];
 	for (const [error, device] of failures) {

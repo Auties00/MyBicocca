@@ -22,6 +22,7 @@ import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
+import { machineWork } from '../../core/errors.ts';
 import { messageOf } from '../../errors.ts';
 import { PLACE_MARK, TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
@@ -578,7 +579,7 @@ export class IosDevice implements Device {
 		this.token.check(what);
 		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
 		try {
-			return await (watch ? Promise.race([work(), watch.crashed]) : work());
+			return await machineWork(() => (watch ? Promise.race([work(), watch.crashed]) : work()));
 		} catch (error) {
 			if (error instanceof DeviceDied || error instanceof Abandoned || !died(error)) throw error;
 			throw new DeviceDied(`${what}: ${messageOf(error)}`, { cause: error });

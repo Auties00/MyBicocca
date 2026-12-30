@@ -31,7 +31,7 @@ export async function inTurn<T extends { name: string }>(
 			}
 			if (fatal(error)) throw error;
 			const none = error instanceof NoneAfter;
-			problems.add(none ? messageOf(error) : `${one.name}: ${messageOf(error)}`);
+			problems.failed(error, (said) => (none ? said : `${one.name}: ${said}`));
 			t.diagnostic(`${one.name}: failed after ${took()}: ${messageOf(error)}`);
 			if (none) break;
 		}

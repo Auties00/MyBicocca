@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { before, describe, test, type TestContext } from 'node:test';
+import { machineWork } from '../../core/errors.ts';
 import { DeviceDied, type Device } from '../../devices/device.ts';
 import { context, hooks } from '../../suite/context.ts';
 import { callerLocation, remember } from '../../suite/locations.ts';
@@ -57,7 +58,10 @@ scenario('the browser survives the map', () => {
 scenario('the driver is gone', () => {
 	const error = Error('chrome not reachable');
 	error.stack = 'Error: chrome not reachable\n    at Browser.url (/runner/node_modules/webdriverio/build/commands/url.js:10:5)';
-	throw error;
+	// As it comes out of a device's lease.
+	machineWork(() => {
+		throw error;
+	});
 });
 scenario('the network check', () => {
 	throw Error('The page shows a raw error: connect ECONNREFUSED 127.0.0.1:9');
