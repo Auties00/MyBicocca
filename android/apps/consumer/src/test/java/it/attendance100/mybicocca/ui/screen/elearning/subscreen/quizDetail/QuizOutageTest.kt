@@ -2032,7 +2032,7 @@ class QuizOutageTest {
         val moodle = Moodle(end = start.plusSeconds(400), graceS = graceS, closes = random.nextBoolean())
         waiting(moodle, meanwhile = { takesMs = random.nextLong(3_000); onOnePage = random.nextBoolean() }) { waiting ->
             var web: String? = null
-            var arrived = false
+            var arrived = moodle.answers[1] == "changed"
             repeat(60) {
                 val isRunning = moodle.now < moodle.end!!.minusSeconds(1)
                 when (random.nextInt(8)) {
