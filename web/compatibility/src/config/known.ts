@@ -40,7 +40,7 @@ const NOT_REDRAWN =
 	'though the page holds them; the erase\u2019s cure, marks-repainted-3, is not in yet (not shown on a device).';
 /** The same phone in the reduced-motion flows: Firefox's bar over the page, the sign-in window open (barOverPage.ts). */
 const BAR_OVER_SHEET =
-	'Firefox up to 132 with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back, and in the sign-in window at the screen\u2019s foot a tap\u2019s click then lands a bar\u2019s height below the finger, on the Password row, for a student as for the suite; the page can neither see nor move the bar.';
+	'Firefox 122 (and, by its source, up to 132) with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back, and in the sign-in window at the screen\u2019s foot a tap\u2019s click then lands a bar\u2019s height below the finger, on the Password row, for a student as for the suite; the page can neither see nor move the bar.';
 const RUN = '52456123524';
 const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';

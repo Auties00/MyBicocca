@@ -3,8 +3,8 @@
 // top bar: Back, search, account), and a tap's click on what stands fixed lands a bar's height away from the
 // finger: above it on a toast's Ignora and the sheet's Apri corso (device run 52489492203, Firefox 122 on
 // Android 12L), below it in a sheet at the screen's foot, the sign-in window's email field giving its click to
-// the Password row under it (device run 52738710207). The page's own content takes the tap where the finger is. The cause, read from Firefox's and Android's
-// sources and not proven by a run: with animations off Android's layout drops the one message that the bar moved;
+// the Password row under it (device run 52738710207). The page's own content takes the tap where the finger is.
+// The cause, read from Firefox's and Android's sources and not proven by a run: with animations off Android's layout drops the one message that the bar moved;
 // from Firefox 133 the page is moved by a second way. The page cannot tell, and cannot move Firefox's bar.
 // A student ends it with a scroll that moves the bar; so does the suite, before a press (device.ts), and says so.
 

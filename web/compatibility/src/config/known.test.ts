@@ -66,6 +66,8 @@ test("the sign-in's click on the Password row is known only with Firefox's bar o
 	// The bar over the page with the click anywhere else, or with a layer that could not be read.
 	assert.ok(!covers(first!, Error(missed('sign-in-given-up', 'div.top "Email di Ateneo"'))));
 	assert.ok(!covers(first!, Error(missed('sign-in-given-up', undefined, "; Firefox's address bar lay 112 px over the page, a layer that could not be read being open"))));
+	// Anything said after the sign, as the page's own exception, counts.
+	assert.ok(!covers(first!, Error(`${missed('sign-in-given-up')} | Exceptions: TypeError: x is undefined`)));
 	// Another flow, or the old window's marks, counts.
 	assert.ok(!covers(first!, Error(missed('coffeecapp-password'))));
 	assert.ok(!covers(first!, Error(`sign-in-given-up: ${step}partly covered: 1 of the 3 marker colours seen`)));
