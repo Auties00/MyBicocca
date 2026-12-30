@@ -120,9 +120,17 @@ fun LibraryPage.depth(): Int = when (this) {
     is LibraryPage.BookingUnclear -> 8
 }
 
+/** The booking whose end this page tells, or null when it is another page. */
+val LibraryPage.toldBooking: LibrarySentBooking?
+    get() = when (this) {
+        is LibraryPage.Done -> booking
+        is LibraryPage.BookingEmailConfirm -> booking
+        is LibraryPage.BookingUnclear -> booking
+        else -> null
+    }
+
 /** Whether this page tells how a booking ended: there is no way back into the wizard from it. */
-val LibraryPage.isBookingResult: Boolean
-    get() = this is LibraryPage.Done || this is LibraryPage.BookingEmailConfirm || this is LibraryPage.BookingUnclear
+val LibraryPage.isBookingResult: Boolean get() = toldBooking != null
 
 /** The final page that tells what became of this booking. */
 fun LibrarySentBooking.resultPage(): LibraryPage = when (answer) {

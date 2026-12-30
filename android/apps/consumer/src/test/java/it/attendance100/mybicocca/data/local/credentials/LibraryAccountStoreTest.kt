@@ -42,6 +42,8 @@ class LibraryAccountStoreTest {
         durationMinutes = 120,
         email = "student@campus.unimib.it",
         linked = true,
+        accountId = AccountId("acc-1"),
+        sentAt = Instant.parse("2026-06-15T10:00:00Z"),
     )
 
     @Test
@@ -148,7 +150,7 @@ class LibraryAccountStoreTest {
 
         store.setSentBooking(first, sent)
         assertThat(fakePrefs.commits).isEqualTo(1)
-        store.setSentBooking(second, sent.copy(seatName = "11"))
+        store.setSentBooking(second, sent.copy(seatName = "11", accountId = second))
         assertThat(store.sentBooking(first)).isEqualTo(sent)
 
         store.clearSentBooking(second)
