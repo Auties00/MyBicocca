@@ -245,7 +245,7 @@
 							/>
 						</div>
 						<div hidden={ended || alone !== undefined}>
-							<TopUpPanel {scope} {uid} {info} {locale} {ended} />
+							<TopUpPanel {scope} {uid} {info} {locale} ended={ended || alone !== undefined} />
 						</div>
 						<div hidden={!wide && alone !== 'tag'}>
 							<TagPanel bind:this={tagPanel} {scope} {tagUid} {ended} alone={alone === 'tag'} />
