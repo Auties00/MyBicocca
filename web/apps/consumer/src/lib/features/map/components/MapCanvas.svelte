@@ -6,10 +6,10 @@
 	import { theme } from '#lib/ui/theme.svelte.ts';
 	import type { Basemap } from '../basemap.ts';
 	import { campus, type Building } from '../catalog.ts';
-	import { framingRoom, reach } from '../framing.ts';
+	import { framingRoom, pinDrop, reach } from '../framing.ts';
 	import { resolveColors } from '../palette.ts';
 	import type { Insets } from '../view.svelte.ts';
-	import { PIN_HEIGHT } from './BuildingPin.svelte';
+	import { CHOSEN_HEIGHT, PIN_HEIGHT } from './BuildingPin.svelte';
 	import Pins from './Pins.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import { startFailure, startWithNetwork, type MapFailure } from '../failure.ts';
@@ -271,8 +271,7 @@
 			center: [building.longitude, building.latitude] as [number, number],
 			zoom,
 			padding,
-			/* Centres the pin's head, not its tip. */
-			offset: [0, 20] as [number, number]
+			offset: [0, pinDrop(map.getCanvas().clientHeight, padding, CHOSEN_HEIGHT)] as [number, number]
 		};
 		letReach(map, padding, zoom);
 		if (animate) {

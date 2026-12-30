@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Building } from '../catalog.ts';
 
 vi.mock('./Pins.svelte', () => ({ default: () => ({}) }));
-vi.mock('./BuildingPin.svelte', () => ({ PIN_HEIGHT: 48 }));
+vi.mock('./BuildingPin.svelte', () => ({ PIN_HEIGHT: 48, CHOSEN_HEIGHT: 64 }));
 vi.mock('../palette.ts', () => ({ resolveColors: () => ({}) }));
 vi.mock('#lib/ui/theme.svelte.ts', () => ({ theme: { resolved: 'light', palette: 'crimson' } }));
 vi.mock('#lib/ui/media.ts', () => ({ reducedMotion: motion }));

@@ -10,6 +10,8 @@
 
 	/** How far an idle pin rises above its building's point, in px. */
 	export const PIN_HEIGHT = upright.idle.height;
+	/** The same for the chosen one. */
+	export const CHOSEN_HEIGHT = upright.selected.height;
 
 	/** The head of the pin standing on (`x`, `y`), border included, as crowded pins are spread. */
 	export function pinHead(x: number, y: number, selected: boolean): Head {

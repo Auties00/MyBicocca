@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { campus } from './catalog.ts';
-import { framingRoom, reach } from './framing.ts';
+import { framingRoom, pinDrop, reach } from './framing.ts';
 
 /* What MapView counts as covered beside its panel: 368 px wide, on the smallest windows down to 300. */
 const besidePanel = { top: 24, right: 72, bottom: 24, left: 408 };
@@ -34,6 +34,19 @@ it('beside the panel of a small window gives the map to the pins, not to the air
 it('frames nothing while the edges cover the whole map', () => {
 	expect(framingRoom({ width: 400, height: 900 }, besidePanel, 44)).toBeUndefined();
 	expect(framingRoom({ width: 900, height: 60 }, besidePanel, 44)).toBeUndefined();
+});
+
+it('centres the chosen pin by its head, and keeps it out of a note where little of the map is left', () => {
+	const drop = (free: number) =>
+		pinDrop(100 + free + 60, { top: 100, right: 0, bottom: 60, left: 0 }, 64);
+	const head = (free: number) => free / 2 + drop(free) - 64;
+	expect(drop(400)).toBe(20);
+	expect(drop(88)).toBe(20);
+	// 320 px wide at doubled text, the tiles missing: 10 px of the head were under the note.
+	expect(head(62)).toBe(0);
+	// Never further down than the sheet's edge, 12 px under what counts as covered.
+	expect(drop(30)).toBe(15 + 12);
+	expect(drop(0)).toBe(20);
 });
 
 it('the map moves past its drawn area by what covers it there, and no further', () => {
