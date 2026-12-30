@@ -35,6 +35,7 @@
 	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
@@ -456,7 +457,7 @@
 		<IconCalendarBlank class="when-icon" aria-hidden="true" />
 	{/if}
 	{#if schedule && phase}
-		<p class="due">{editorContext(schedule, phase, clock.now, timerEnd)}</p>
+		<p class="due"><Pieces parts={editorContext(schedule, phase, clock.now, timerEnd)} /></p>
 	{/if}
 {/snippet}
 

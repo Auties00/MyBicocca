@@ -447,7 +447,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
-		gap: 6px 12px;
+		gap: 6px 8px;
 		min-block-size: 32px;
 	}
 
@@ -485,7 +485,7 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 8px 12px;
+		gap: 8px;
 	}
 
 	/* The flag's sign or its word stands on the card's edge, whichever side it falls on. Pressed or
