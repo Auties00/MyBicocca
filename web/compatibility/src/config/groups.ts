@@ -1,7 +1,6 @@
 // The groups the run's jobs are listed in: GitHub folds the jobs a called workflow runs under the
 // name of the job calling it (web-compatibility-group.yml, called once per group). Each group is a
-// matrix with slots of its own (plan.ts), and slots do not move between groups when one ends early:
-// every group added lengthens the run (four Android groups instead of two: about 41 h, not 37).
+// matrix of its own, below the 256 jobs GitHub takes in one: a run may have more in all (322 in run 51320866412).
 import { type Ended, provider } from './runners.ts';
 import type { Target } from './schema.ts';
 
@@ -15,10 +14,7 @@ export const GROUPS = [
 ] as const;
 export type Group = (typeof GROUPS)[number];
 
-/**
- * What runs on Macs, which have a limit of their own; the others share the rest. One group, so that a Mac
- * goes to whatever is left: iOS with 4 and macOS with 1 left one of the 5 unused once macOS was through.
- */
+/** What runs on Macs, which have a limit of their own. One group, so that a Mac goes to whatever is left. */
 export const MAC_GROUPS: readonly Group[] = ['iOS and macOS'];
 
 /** The first Android API level of the second group (Android 14). */
@@ -39,11 +35,8 @@ export function groupOf(target: Target): Group {
 	}
 }
 
-/** The job of web-compatibility-full.yml that calls web-app.yml: the full set's jobs are named after it too. */
-export const CALLER = 'Full set';
-
-/** A job's name in web-app.yml, whichever workflow called it: `Full set / Linux / opera` is `Linux / opera`. */
-export const ownName = (name: string) => (name.startsWith(`${CALLER} / `) ? name.slice(CALLER.length + 3) : name);
+/** How the names of the steps that run the suite begin (web-compatibility-group.yml): once one ended, its verdict stands (cli/waves.ts). */
+export const SUITE_STEP = 'Run the target';
 
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;

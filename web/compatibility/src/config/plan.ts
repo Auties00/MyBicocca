@@ -1,8 +1,9 @@
-// The order jobs start in and the slots each group's matrix takes, from the durations the publish step
-// last measured (durations.json), and the lines the workflow reads them from.
+// The order jobs start in, from the durations the publish step last measured (durations.json), how many of a group
+// may run at once, and the lines the workflow reads them from.
 import { existsSync, readFileSync } from 'node:fs';
 import { imageChromeBelow } from './android.ts';
 import { DURATIONS_FILE } from './files.ts';
+import { isFirst } from './first.ts';
 import { GROUPS, type Group, groupOf, MAC_GROUPS } from './groups.ts';
 import { IOS_UNSUPPORTED } from './ios.ts';
 import { targets } from './matrix.ts';
@@ -21,19 +22,8 @@ const IOS_MINUTES: Readonly<Record<string, number>> = { '15': 210, '17': 300, '1
 /** The in-app views run fewer scenarios than Safari: their share of its minutes. */
 const IN_APP: Readonly<Record<string, number>> = { sfsafariviewcontroller: 0.55, wkwebview: 0.75 };
 
-/**
- * The share of its minutes a target takes with only its chosen scenarios (`only`, the small set's phones and
- * tablets): 26 to 47 % on the targets of wave 52150353281.
- */
-export const CHOSEN_SHARE = 0.35;
-
 /** Minutes a job is expected to take before it has been measured. */
 export function estimate(target: Target): number {
-	return target.only ? all(target) * CHOSEN_SHARE : all(target);
-}
-
-/** Minutes of a job with all its scenarios. */
-function all(target: Target): number {
 	switch (target.kind) {
 		case 'ios':
 			// Below app.html's gate only the notice is checked.
@@ -94,69 +84,42 @@ export interface Plan {
 }
 
 /**
- * Splits slots between groups so that the last to finish ends as early as possible: one each, then
- * each slot left to the group with the most time per slot. A group never gets more than its jobs.
- */
-export function share(groups: readonly { minutes: number; jobs: number }[], slots: number): number[] {
-	if (slots < groups.length) throw Error(`${slots} slots cannot serve ${groups.length} groups`);
-	const given = groups.map(() => 1);
-	for (let left = slots - groups.length; left > 0; left--) {
-		let next = -1;
-		for (const [i, g] of groups.entries())
-			if (given[i] < g.jobs && (next < 0 || g.minutes / given[i] > groups[next].minutes / given[next]))
-				next = i;
-		if (next < 0) break;
-		given[next]++;
-	}
-	return given;
-}
-
-/**
- * One matrix per group with targets in the list, each with its slots: the macOS groups share the Macs, the
- * others the rest (provider.slots, runners.ts). A group the list has nothing of (the small set's) gets none: GitHub refuses an empty matrix.
+ * One matrix per group with targets in the list (GitHub refuses an empty one). No limit of the suite's own holds a
+ * group back: as many jobs at once as the provider's plan runs (provider.slots, runners.ts), those on Macs
+ * apart. What GitHub has no machine for waits in its queue.
  */
 export function plan(list: readonly Target[] = targets, durations = readDurations(), slots = provider.slots): Plan[] {
-	const plans = GROUPS.map((group) => ({
-		group,
-		targets: ordered(
+	return GROUPS.flatMap((group) => {
+		const own = ordered(
 			list.filter((t) => groupOf(t) === group),
 			durations
-		),
-		maxParallel: 0
-	})).filter((p) => p.targets.length > 0);
-	const mac = plans.filter((p) => MAC_GROUPS.includes(p.group));
-	const rest = plans.filter((p) => !MAC_GROUPS.includes(p.group));
-	for (const [own, free] of [
-		[mac, slots.macos],
-		[rest, slots.total - slots.reserved - slots.macos]
-	] as const) {
-		const given = share(
-			own.map((p) => ({
-				minutes: p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0),
-				jobs: p.targets.length
-			})),
-			free
 		);
-		for (const [i, p] of own.entries()) p.maxParallel = given[i];
-	}
-	return plans;
+		return own.length ? [{ group, targets: own, maxParallel: Math.min(own.length, MAC_GROUPS.includes(group) ? slots.macos : slots.total) }] : [];
+	});
 }
 
+/** Groups as the matrix of the workflow's calls, each with its own of targets, as text; '' for none, which GitHub refuses. */
+export const matrixOf = (plans: readonly Plan[]) =>
+	plans.length ? JSON.stringify({ include: plans.map((p) => ({ group: p.group, 'max-parallel': p.maxParallel, targets: JSON.stringify({ include: p.targets }) })) }) : '';
+
 /**
- * The lines for $GITHUB_OUTPUT: the matrix of the groups the workflow calls, those on macOS apart
- * (they wait for Firefox for iOS). Each group carries its own matrix of targets, as text.
+ * The lines for $GITHUB_OUTPUT: the matrices of the groups the workflow calls, of the devices that start first
+ * (first.ts) and of the others, those on macOS apart (they have waves of their own). A line is empty where nothing is left to run.
  */
-export function outputs(plans: readonly Plan[]): string {
-	const matrix = (own: readonly Plan[]) =>
-		JSON.stringify({
-			include: own.map((p) => ({
-				group: p.group,
-				'max-parallel': p.maxParallel,
-				targets: JSON.stringify({ include: p.targets })
-			}))
-		});
+export function outputs(list: readonly Target[], durations = readDurations(), slots = provider.slots): string {
+	const lines = (name: string, own: readonly Target[]) => {
+		const plans = plan(own, durations, slots);
+		const matrix = (mac: boolean) => matrixOf(plans.filter((p) => MAC_GROUPS.includes(p.group) === mac));
+		return `${name}=${matrix(false)}\n${name}-macos=${matrix(true)}\n`;
+	};
 	return (
-		`groups=${matrix(plans.filter((p) => !MAC_GROUPS.includes(p.group)))}\n` +
-		`groups-macos=${matrix(plans.filter((p) => MAC_GROUPS.includes(p.group)))}\n`
+		lines(
+			'first',
+			list.filter((t) => isFirst(t))
+		) +
+		lines(
+			'groups',
+			list.filter((t) => !isFirst(t))
+		)
 	);
 }

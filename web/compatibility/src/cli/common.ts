@@ -18,13 +18,6 @@ function testTargets(): Target[] {
 /** A target by its id: one of its jobs where it runs in parts (`<id>-part1`), or all of it by its own name. */
 export function findTarget(id: string | undefined): Target {
 	if (!id) throw Error('Name a target: node src/cli/run.ts <target-id> (the ids are in src/config/matrix.ts, ios.ts and android.ts)');
-	// The job's own target as its run's matrix gave it (web-compatibility-group.yml): the small set splits and
-	// filters some (config/selection.ts) as the full matrix does not.
-	const given = process.env.MYBICOCCA_JOB_TARGET;
-	if (given) {
-		const job = CheckedTarget.parse(JSON.parse(given));
-		if (job.id === id) return job;
-	}
 	const all = [...targets, ...testTargets()];
 	const target = all.find((t) => t.id === id);
 	const part = target ? undefined : all.find((t) => whole(t) === id);

@@ -1,5 +1,5 @@
 {
-	"source": "GitHub: GET /repos/MyBicocca/MyBicocca/actions/runs/{run}/jobs, names only, read 2026-12-30",
+	"source": "GitHub: GET /repos/MyBicocca/MyBicocca/actions/runs/{run}/jobs, names only, read 2026-12-30; \"Failures accepted for release\" and \"Targets left for wave 2\" are of web-app.yml since",
 	"workflows": {
 		"web-app.yml": {
 			"run": 52672200497,
@@ -16,8 +16,7 @@
 				"Delete PR previews",
 				"Deploy & verify PR previews",
 				"Deploy & verify web.mybicocca.it",
-				"Full set accepted for release",
-				"Full set passed for this commit",
+				"Failures accepted for release",
 				"Linux / ubuntu-24.04-chrome",
 				"Linux / ubuntu-24.04-firefox",
 				"Linux / widths-chrome",
@@ -32,6 +31,7 @@
 				"Prototypes / webview",
 				"Publish the compatibility report",
 				"Show the run on the report page",
+				"Targets left for wave 2",
 				"Web app touched",
 				"Web compatibility gate",
 				"Windows / windows-2025-msedge",

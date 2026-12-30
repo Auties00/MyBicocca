@@ -1,4 +1,4 @@
-// Known reds of the small set (config/selection.ts): a scenario on a target that fails for a reason that is
+// Known reds of pull requests: a scenario on a target that fails for a reason that is
 // known and not the app's, while its cure is written. Never a whole target: each entry names the target and
 // the scenario, and what the failure says (`says`); "reduced motion: flows" (each of its parts) also by its flows (`flows`), so
 // that another flow failing in the same scenario still counts. An entry holds until its `until`, at most two
@@ -7,11 +7,15 @@
 // A failure an entry covers is reported as known (a todo of node:test, with its error kept), and does not
 // fail the job; any other failure of the same scenario does. A known red that passes is said in the log and
 // the report ("Known red passed"), so that its entry is removed.
+//
+// They count on pull requests only (MYBICOCCA_KNOWN, which web-app.yml sets there), never for a release: main tests
+// a target named here itself, though a pull request's run passed it with the same files (publish/earlier.ts), and
+// its failure must be named by an administrator (publish/released.ts).
 import { messageOf } from '../errors.ts';
 import { whole } from './parts.ts';
 
 export interface Known {
-	/** The target, as the small set names it (`android-32-phone-firefox-1`; no part). */
+	/** The target (`android-32-phone-firefox-1`; no part). */
 	target: string;
 	/** The scenario's name, whole. */
 	scenario: string;
@@ -104,13 +108,18 @@ export const KNOWN: readonly Known[] = [
 /** How the report, the log and the comment name a known red. */
 export const KNOWN_RED = 'Known red';
 
-/**
- * The entries for a target's scenario that hold on the day its small set was chosen on, though the job itself runs
- * past midnight. None in any other run: a full set releases by itself once its gate passes, and its failures
- * must be named by the owner (publish/released.ts), known or not.
- */
-export const knownFor = (target: { id: string; small?: string }, scenario: string, list: readonly Known[] = KNOWN): Known[] =>
-	list.filter((k) => target.small !== undefined && k.target === whole(target) && k.scenario === scenario && target.small <= k.until);
+/** Whether a run is one the known reds count in: a pull request's. Nowhere else, a run on a laptop included. */
+export const countsKnown = (env: NodeJS.ProcessEnv) => env.MYBICOCCA_KNOWN === '1';
+
+/** The entries for a target's scenario that hold on a day (YYYY-MM-DD, UTC). */
+export const knownFor = (target: { id: string }, scenario: string, list: readonly Known[] = KNOWN, day = new Date().toISOString().slice(0, 10)): Known[] =>
+	list.filter((k) => k.target === whole(target) && k.scenario === scenario && day <= k.until);
+
+/** Whether a target has a known red, past its date or not: its pass on a pull request then says less than a release asks. */
+export const hasKnown = (target: { id: string }, list: readonly Known[] = KNOWN) => list.some((k) => k.target === whole(target));
+
+/** Whether all of them still hold on a day: past the end date of one, a pass in spite of it says nothing any more. */
+export const knownHolds = (target: { id: string }, day: string, list: readonly Known[] = KNOWN) => list.every((k) => k.target !== whole(target) || day <= k.until);
 
 /**
  * Whether an entry covers a scenario's failure: everything it says matches `says`, and with `flows` every

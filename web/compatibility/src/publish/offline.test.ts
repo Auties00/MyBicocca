@@ -115,6 +115,21 @@ describe('a pull request’s report, start to end, without the network', () => {
 		assert.equal(json(s3, `${keys.run('21', '1')}/report.json`).state, 'done');
 	});
 
+	test('a device an earlier run passed with the same files is shown at the start as it ended there, with its checks', async () => {
+		const folderOf21 = `${keys.run('21', '1')}/report.json`;
+		const page = json(s3, folderOf21);
+		const before = Object.assign(page.devices.find((d: { counts: { passed: number } }) => d.counts.passed > 0), { state: 'passed' });
+		s3.put(folderOf21, JSON.stringify(page));
+		const earlier = [{ run: '21', attempt: '1', sha: HEAD, targets: { [before.id]: 'success' } }];
+		const started = await startReport({ env: { ...runEnv(folder(), 22), MYBICOCCA_EARLIER: JSON.stringify(earlier) }, fetcher: gh.fetcher, store, targets, now: 3 });
+		assert.equal(started.written, true, started.why);
+		const report = json(s3, `${keys.run('22', '1')}/report.json`);
+		const row = report.devices.find((d: { id: string }) => d.id === before.id);
+		assert.deepEqual([row.state, row.counts, row.reused], ['passed', before.counts, { run: '21', attempt: '1', sha: HEAD }]);
+		assert.deepEqual([report.totals.devices.passed, report.totals.devices.running], [1, report.devices.length - 1]);
+		assert.equal(report.totals.checks.passed, before.counts.passed);
+	});
+
 	test('a fork’s pull request writes nothing: no page, no comment', async () => {
 		const fork = github();
 		const s = mockedS3();

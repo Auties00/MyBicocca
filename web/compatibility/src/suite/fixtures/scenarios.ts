@@ -122,8 +122,9 @@ const known: Known[] = ['known fails', 'known fails otherwise', 'known passes', 
 	reason: 'a reason',
 	run: '52456123524',
 	added: '2026-12-29',
-	until: '2027-01-12'
+	until: '9999-12-31'
 }));
+if (which === 'known') process.env.MYBICOCCA_KNOWN ??= '1';
 
 const results = mkdtempSync(join(tmpdir(), 'suite-fixture-'));
 let launches = 0;
@@ -131,8 +132,7 @@ log(`results ${results}`);
 const context: Context = {
 	// A target of the kind the case asks for, in one part: every scenario is the job's.
 	target: {
-		...targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!,
-		...(which === 'known' ? { small: '2026-12-30' } : {})
+		...targets.find((t) => t.kind === (process.env.MYBICOCCA_FIXTURE_KIND ?? 'desktop') && !t.part)!
 	},
 	...(which === 'known' ? { known } : {}),
 	site,

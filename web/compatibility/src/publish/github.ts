@@ -10,7 +10,6 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { z } from 'zod';
-import { ownName } from '../config/groups.ts';
 import { messageOf } from '../errors.ts';
 
 /** In the body of the PR comment publish writes, and how the gate finds it. */
@@ -149,13 +148,13 @@ export type Job = z.infer<typeof Job>;
 /** A page of the run's jobs: with 100 of them GitHub answered 502 for a run of 300 jobs, again and again. */
 const JOBS_PAGE = 30;
 
-/** The run's jobs (its latest attempt's), each by its name in web-app.yml (`ownName`). */
+/** The run's jobs (its latest attempt's). */
 export async function runJobs(gh: GitHub, runId: string) {
 	const Page = z.object({ jobs: z.array(Job) });
 	const jobs: Job[] = [];
 	for (let page = 1; page < 100; page++) {
 		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}/jobs?per_page=${JOBS_PAGE}&page=${page}`, Page);
-		jobs.push(...answer.jobs.map((job) => ({ ...job, name: ownName(job.name) })));
+		jobs.push(...answer.jobs);
 		if (answer.jobs.length < JOBS_PAGE) break;
 	}
 	return jobs;

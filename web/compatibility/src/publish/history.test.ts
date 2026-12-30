@@ -89,18 +89,6 @@ describe('the check history', () => {
 		assert.deepEqual(Object.keys(durations(jobs, { previous }).minutes), ['android-35-chrome-phone', 'gone', 'ubuntu-24.04-chrome', 'windows-2025-msedge']);
 	});
 
-	test('a job that ran a target’s chosen scenarios only (the small set) is no measure of the target', () => {
-		const chosen = jobs.map((j) => (j.id === 'ubuntu-24.04-chrome' ? { ...j, target: { ...j.target!, only: '^layer ' } } : j));
-		assert.ok(chosen.find((j) => j.id === 'ubuntu-24.04-chrome')!.target, 'the fixture’s job has its target');
-		const previous = { measured: '2026-12-01T00:00:00.000Z', minutes: { 'ubuntu-24.04-chrome': 99 } };
-		const minutes = durations(chosen, { previous, ids: ['ubuntu-24.04-chrome', 'android-35-chrome-phone'] }).minutes;
-		assert.equal(minutes['ubuntu-24.04-chrome'], 99, 'the previous file’s, not the small set’s 31');
-		assert.equal(minutes['android-35-chrome-phone'], 57);
-		const h = record(empty(), chosen, { run: '1', sha: 'a', at: 0 });
-		assert.equal(h.targets['ubuntu-24.04-chrome'], undefined);
-		assert.ok(Object.keys(h.checks).some((k) => k.startsWith('ubuntu-24.04-chrome › ')), 'its checks are still recorded');
-	});
-
 	test('reads again and retries when another run wrote meanwhile (412)', async () => {
 		const s3 = mockedS3();
 		s3.raceOn.add(keys.history);

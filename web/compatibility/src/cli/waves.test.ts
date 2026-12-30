@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { jobsByTarget } from '../config/groups.ts';
+import { type Group, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
+import type { Plan } from '../config/plan.ts';
 import { provider } from '../config/runners.ts';
+import { Target } from '../config/schema.ts';
 import { judge } from '../publish/gate.ts';
-import { nextWave, withLost } from './waves.ts';
+import { LEAST, atOnce, nextWave, withLost } from './waves.ts';
 import { targets } from '../config/matrix.ts';
 
-const groups = JSON.stringify({
-	include: [
-		{ group: 'iOS and macOS', 'max-parallel': 5, targets: JSON.stringify({ include: [{ id: 'ios-a', runner: 'macos-26' }, { id: 'ios-b' }, { id: 'ios-c' }, { id: 'mac-a' }] }) }
-	]
-});
+const MACS: Group = 'iOS and macOS';
+const target = (id: string) => Target.parse({ kind: 'desktop', id, runner: 'macos-26', browser: 'safari' });
+const groups: Plan[] = [{ group: MACS, maxParallel: 50, targets: ['ios-a', 'ios-b', 'ios-c', 'mac-a'].map(target) }];
+const idsOf = (wave: Plan[]) => wave.map((p) => [p.group, p.targets.map((t) => t.id), p.maxParallel]);
 const ran = (name: string, conclusion = 'failure') => ({ name, status: 'completed', conclusion, runner_name: 'GitHub Actions 1' });
 const unacquired = (name: string) => ({ name, status: 'completed', conclusion: 'cancelled', runner_name: '' });
 
@@ -21,16 +23,10 @@ test('a job no runner took never ran; one cancelled on a runner did', () => {
 });
 
 test('the next wave holds only the targets no runner took, with no more slots than targets', () => {
-	const wave = JSON.parse(nextWave(groups, [ran('iOS and macOS / ios-a'), unacquired('iOS and macOS / ios-b'), unacquired('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a', 'success')]));
-	assert.equal(wave.include.length, 1);
-	assert.equal(wave.include[0].group, 'iOS and macOS');
-	assert.equal(wave.include[0]['max-parallel'], 2);
-	assert.deepEqual(JSON.parse(wave.include[0].targets).include.map((t: { id: string }) => t.id), ['ios-b', 'ios-c']);
-	// The fields the group workflow reads come along.
-	const kept = JSON.parse(JSON.parse(nextWave(groups, [unacquired('iOS and macOS / ios-a')])).include[0].targets).include[0];
-	assert.deepEqual(kept, { id: 'ios-a', runner: 'macos-26' });
-	assert.equal(nextWave(groups, [ran('iOS and macOS / ios-a'), ran('iOS and macOS / ios-b'), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]), '');
-	assert.equal(nextWave('', []), '');
+	const wave = nextWave(groups, [ran('iOS and macOS / ios-a'), unacquired('iOS and macOS / ios-b'), unacquired('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a', 'success')]);
+	assert.deepEqual(idsOf(wave), [[MACS, ['ios-b', 'ios-c'], 2]]);
+	assert.deepEqual(nextWave(groups, ['ios-a', 'ios-b', 'ios-c', 'mac-a'].map((id) => ran(`iOS and macOS / ${id}`))), []);
+	assert.deepEqual(idsOf(nextWave(groups, [])), [[MACS, ['ios-a', 'ios-b', 'ios-c', 'mac-a'], 4]], 'targets no job was made for');
 });
 
 test("a target's attempt that a runner took stands for it, in whatever order the waves are listed", () => {
@@ -40,8 +36,8 @@ test("a target's attempt that a runner took stands for it, in whatever order the
 });
 
 test('a target no wave ran is not run, and fails the gate rather than passing', () => {
-	const target = targets.find((t) => !t.quarantine && !t.reportOnly && t.kind === 'ios')!;
-	const { verdicts, passed } = judge([target], [unacquired(`iOS and macOS / ${target.id}`), unacquired(`iOS and macOS / ${target.id}`)]);
+	const one = targets.find((t) => !t.quarantine && !t.reportOnly && t.kind === 'ios')!;
+	const { verdicts, passed } = judge([one], [unacquired(`iOS and macOS / ${one.id}`), unacquired(`iOS and macOS / ${one.id}`)]);
 	assert.equal(verdicts[0].outcome, 'failed');
 	assert.match(verdicts[0].conclusion, /not run/);
 	assert.equal(passed, false);
@@ -49,9 +45,8 @@ test('a target no wave ran is not run, and fails the gate rather than passing', 
 
 test('a target whose runner GitHub lost runs again in the next wave; one that ran and failed does not', () => {
 	const lost = { ...ran('iOS and macOS / ios-a'), lost: true };
-	const wave = JSON.parse(nextWave(groups, [lost, ran('iOS and macOS / ios-b'), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]));
-	assert.deepEqual(JSON.parse(wave.include[0].targets).include.map((t: { id: string }) => t.id), ['ios-a']);
-	assert.equal(nextWave(groups, [ran('iOS and macOS / ios-a'), ran('iOS and macOS / ios-b'), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]), '');
+	assert.deepEqual(idsOf(nextWave(groups, [lost, ran('iOS and macOS / ios-b'), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')])), [[MACS, ['ios-a'], 1]]);
+	assert.deepEqual(nextWave(groups, [ran('iOS and macOS / ios-a'), ran('iOS and macOS / ios-b'), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]), []);
 });
 
 test("a target's later attempt stands for it over one whose runner was lost, in whatever order listed", () => {
@@ -93,13 +88,32 @@ test('a job whose suite ended before its runner was lost keeps its verdict: neve
 	const lost = { message: 'The hosted runner lost communication with the server. Anything in your workflow that terminates the runner process, starves it for CPU/Memory, or blocks its network access can cause this error.' };
 	const gh = { repository: 'o/r', get: (async (path: string) => (asked.push(path), [lost])) as never };
 	// As GitHub lists them: an iOS job's Android step is skipped, which is no verdict.
-	const android = { name: 'Run the target on its emulator', conclusion: 'skipped' };
-	const ended = { ...ran('iOS and macOS / ios-a'), id: 1, steps: [android, { name: 'Run the target', conclusion: 'failure' }, { name: 'Run ./.github/actions/compatibility-results', conclusion: null }] };
-	const cut = { ...ran('iOS and macOS / ios-b'), id: 2, steps: [android, { name: 'Run the target', conclusion: null }] };
+	const android = { name: `${SUITE_STEP} on its emulator`, conclusion: 'skipped' };
+	const ended = { ...ran('iOS and macOS / ios-a'), id: 1, steps: [android, { name: SUITE_STEP, conclusion: 'failure' }, { name: 'Run ./.github/actions/compatibility-results', conclusion: null }] };
+	const cut = { ...ran('iOS and macOS / ios-b'), id: 2, steps: [android, { name: SUITE_STEP, conclusion: null }] };
 	const early = { ...ran('iOS and macOS / ios-c'), id: 3, steps: [android, { name: 'Cache Appium', conclusion: null }] };
 	const jobs = await withLost(gh, [ended, cut, early]);
 	assert.deepEqual(jobs.map((j) => j.lost), [undefined, true, true]);
 	assert.deepEqual(asked, ['/repos/o/r/check-runs/2/annotations', '/repos/o/r/check-runs/3/annotations'], 'the ended one is not even asked about');
-	const wave = JSON.parse(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')]));
-	assert.deepEqual(JSON.parse(wave.include[0].targets).include.map((t: { id: string }) => t.id), ['ios-b', 'ios-c']);
+	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-b', 'ios-c'], 2]]);
+});
+
+test('after Macs GitHub had none of, a wave asks for no more at once than ran together; after a lost one alone, for as many as the plan has', () => {
+	const at = (minutes: number) => new Date(Date.UTC(2026, 11, 30) + minutes * 60_000).toISOString();
+	const many = Array.from({ length: 40 }, (_, i) => `ios-${i}`);
+	const plans: Plan[] = [{ group: MACS, maxParallel: 50, targets: many.map(target) }];
+	// Eight at a time for an hour each, the second eight right after the first.
+	const done = many.slice(0, 16).map((id, i) => ({ ...ran(`iOS and macOS / ${id}`), started_at: at(i < 8 ? 0 : 60), completed_at: at(i < 8 ? 60 : 120) }));
+	const refused = many.slice(16).map((id) => ({ ...unacquired(`iOS and macOS / ${id}`), started_at: at(0), completed_at: at(30) }));
+	assert.equal(atOnce(MACS, [...done, ...refused]), 8);
+	assert.deepEqual(idsOf(nextWave(plans, [...done, ...refused])), [[MACS, many.slice(16), 8]]);
+	assert.equal(nextWave(plans, many.map((id) => unacquired(`iOS and macOS / ${id}`)))[0]!.maxParallel, LEAST);
+	assert.equal(nextWave(plans, many.map((id) => ({ ...ran(`iOS and macOS / ${id}`), lost: true })))[0]!.maxParallel, 40);
+});
+
+test('the workflow names the steps that run the suite as the verdict of a lost machine is told by', () => {
+	const group = readFileSync(new URL('../../../../.github/workflows/web-compatibility-group.yml', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
+	const steps = group.split(/\n      - /).slice(1).filter((step) => step.includes('node src/cli/run.ts '));
+	assert.equal(steps.length, 2, 'the emulator’s and the others’');
+	for (const step of steps) assert.ok(step.startsWith(`name: ${SUITE_STEP}`), step.split('\n')[0]);
 });
