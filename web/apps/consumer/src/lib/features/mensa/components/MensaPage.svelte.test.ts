@@ -9,7 +9,11 @@ const lists = vi.hoisted(() => ({ read: (name: string): unknown => name }));
 const placeOrder = vi.hoisted(() => vi.fn());
 const unanswered = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
-vi.mock('$app/navigation', () => ({ goto: async () => {} }));
+vi.mock('$app/navigation', () => ({
+	goto: async () => {},
+	afterNavigate: () => {},
+	replaceState: () => {}
+}));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('https://app.test/') } }));
 vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('#lib/data/session.svelte.ts', () => ({

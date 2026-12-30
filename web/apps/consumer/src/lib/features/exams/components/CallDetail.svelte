@@ -138,7 +138,7 @@
 		() =>
 			bookable &&
 			network.online &&
-			!submitting && { key: 'p', label: m.exams_book_confirm(), run: () => (confirming = true) }
+			!submitting && { key: 'p', label: m.exams_book_confirm(), run: ask }
 	);
 
 	/* The field appears because the student asked for it: they type straight away. */

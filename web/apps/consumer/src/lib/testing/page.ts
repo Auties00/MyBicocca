@@ -18,6 +18,7 @@ export function stubPage() {
 	}
 	class Observer {
 		observe() {}
+		unobserve() {}
 		disconnect() {}
 	}
 	const globals = {

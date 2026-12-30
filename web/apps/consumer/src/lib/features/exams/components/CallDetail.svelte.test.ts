@@ -37,6 +37,7 @@ beforeEach(async () => {
 	const { default: CallDetail } = await import('./CallDetail.svelte');
 	const call = {
 		title: 'Reti',
+		kind: 'written',
 		activityChoiceId: 4,
 		date: new Date(2027, 0, 20),
 		opensAt: new Date(2027, 0, 1),
@@ -71,6 +72,21 @@ it('leads to a booking that got no answer, and asks for no other before it is cl
 	press();
 	expect(dialog.props.open).toBe(true);
 	expect(onunclear).toHaveBeenCalledOnce();
+});
+
+it('its letter leads there too, as the button does', () => {
+	const letter = () => {
+		const event = new window.Event('keydown', { cancelable: true });
+		window.dispatchEvent(Object.assign(event, { key: 'p' }));
+		flushSync();
+	};
+	unclear.sent = [one];
+	letter();
+	expect(onunclear).toHaveBeenCalledOnce();
+	expect(dialog.props.open).toBe(false);
+	unclear.sent = [];
+	letter();
+	expect(dialog.props.open).toBe(true);
 });
 
 it('leaves the dialog, whose button would send it again, for the page to say that it got no answer', async () => {
