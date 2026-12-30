@@ -55,7 +55,7 @@ describe('documents', () => {
 			assert.match(headers.get('content-type') ?? '', /^text\/html/);
 			assert.equal(headers.get('cache-control'), 'no-store');
 			const tags = [...body.matchAll(/<script( src="[^"]*")?>([\s\S]*?)<\/script>/g)];
-			assert.equal(tags[0][1], ' src="/__ci/setup.js"', route);
+			assert.match(tags[0][1], /^ src="\/__ci\/setup\.js\?\d+"$/, route);
 			// The code as the bundles made it, once the two escapes are undone.
 			const unescaped = (s: string) =>
 				s.replace(/<\\\/(script)/gi, '</$1').replaceAll('<\\x21--', '<!--');
@@ -63,6 +63,18 @@ describe('documents', () => {
 			assert.equal(unescaped(tags[2][2]), code.page, route);
 			if (!route.startsWith('__ci')) assert.match(tags[3][0], /globalThis\.__sveltekit_test/);
 		}
+	});
+
+	// Safari's Back ran the script it held for the page just left in the page come back to.
+	it('ask for their settings at an address of their own each time, and get those of now', async () => {
+		const address = async () => /<script src="\/([^"]+)"/.exec((await text('demo', 'services', { headers: html })).body)![1];
+		site.leave = { after: 40, to: '/x' };
+		const left = await address();
+		assert.deepEqual(setupOf((await text('demo', left)).body).leave, { after: 40, to: '/x' });
+		site.leave = undefined;
+		const back = await address();
+		assert.notEqual(back, left);
+		assert.equal(setupOf((await text('demo', back)).body).leave, undefined);
 	});
 
 	it('get settings that fix the demo clock only, as the options give them', async () => {
