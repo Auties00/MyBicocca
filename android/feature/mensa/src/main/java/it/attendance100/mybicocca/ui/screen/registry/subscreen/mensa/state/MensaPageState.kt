@@ -95,13 +95,6 @@ data class MensaDishPagerRequest(
     val menuRows: List<Int>? = null,
 )
 
-/** Loading state of one dish's full detail, fetched as the carousel reaches it. */
-sealed interface MensaDishDetailState {
-    data object Loading : MensaDishDetailState
-    data class Loaded(val detail: it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail) : MensaDishDetailState
-    data object Failed : MensaDishDetailState
-}
-
 /** Outcome of asking the operator whether the signed-in account can be deleted. */
 sealed interface MensaDeletionCheck {
     data object Checking : MensaDeletionCheck

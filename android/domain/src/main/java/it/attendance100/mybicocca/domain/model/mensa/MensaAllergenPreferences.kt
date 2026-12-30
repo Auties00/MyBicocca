@@ -26,9 +26,19 @@ data class MensaAllergenPreferences(
     }
 }
 
-/** Whether the user asked not to see this dish. */
-fun MensaDish.isHiddenBy(preferences: MensaAllergenPreferences): Boolean =
-    preferences.hideMatchingDishes && allergenMatch(preferences) == MensaAllergenMatch.CONTAINS
+/**
+ * The ids of the dishes the user asked not to see: those that contain one of their allergens. A
+ * dish in [keep], being open or in the order, is never hidden.
+ */
+fun List<MensaDish>.hiddenBy(
+    preferences: MensaAllergenPreferences,
+    details: Map<Int, MensaDishDetailState> = emptyMap(),
+    keep: Set<Int> = emptySet(),
+): Set<Int> {
+    if (!preferences.hideMatchingDishes) return emptySet()
+    return filter { it.id !in keep && it.allergenMatches(preferences, details[it.id]).worst == MensaAllergenMatch.CONTAINS }
+        .mapTo(mutableSetOf()) { it.id }
+}
 
 /** How a dish relates to the allergens the user selected. */
 enum class MensaAllergenMatch { NONE, TRACE, CONTAINS }
@@ -37,6 +47,7 @@ enum class MensaAllergenMatch { NONE, TRACE, CONTAINS }
 data class MensaAllergenMatches(
     val contains: List<MensaAllergen> = emptyList(),
     val traces: List<MensaAllergen> = emptyList(),
+    val gap: MensaAllergenGap? = null,
 ) {
     /** The worse of the two, for what has room for one only, like a colour. */
     val worst: MensaAllergenMatch
@@ -47,22 +58,11 @@ data class MensaAllergenMatches(
         }
 }
 
-/**
- * Compares the dish's allergens with the user's selection. The menu's entry and the dish's own
- * [detail] can differ: what either of them names counts, and an allergen contained by one of them
- * isn't named among the traces as well.
- */
+/** Compares the dish's allergens, as [allergens] joins them, with the user's selection. */
 fun MensaDish.allergenMatches(
     preferences: MensaAllergenPreferences,
-    detail: MensaDishDetail? = null,
-): MensaAllergenMatches {
-    fun own(vararg sources: List<MensaAllergen>?) = sources.flatMap { it.orEmpty() }
-        .filter { it.id in preferences.allergenIds && !it.isFrozenNotice }
-        .distinctBy { it.id }
-    val contains = own(majorAllergens, detail?.majorAllergens)
-    val traces = own(traceAllergens, detail?.traceAllergens).filterNot { trace -> contains.any { it.id == trace.id } }
-    return MensaAllergenMatches(contains, traces)
-}
+    details: MensaDishDetailState? = null,
+): MensaAllergenMatches = allergens(details).matches(preferences)
 
 /** The worst the dish holds for the user: [MensaAllergenMatch.CONTAINS] also when there are traces of another one. */
 fun MensaDish.allergenMatch(preferences: MensaAllergenPreferences): MensaAllergenMatch =

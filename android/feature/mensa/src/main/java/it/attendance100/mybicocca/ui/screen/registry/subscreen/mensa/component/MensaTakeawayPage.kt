@@ -57,6 +57,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaPlace
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.timeLabel
 import it.attendance100.mybicocca.ui.component.button.RetryButton
@@ -104,7 +105,10 @@ internal fun MensaTakeawayPage(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     singlePick: Boolean = false,
+    dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    onRequestDetail: (Int) -> Unit = {},
 ) {
+    MensaAllergenDetails(cartDishes.keys, allergenPreferences, onRequestDetail)
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
@@ -283,7 +287,7 @@ internal fun MensaTakeawayPage(
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences))
+                                            MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences, dishDetails[entry.dish.id]))
                                         }
                                         if (singlePick) {
                                             FilledTonalIconButton(

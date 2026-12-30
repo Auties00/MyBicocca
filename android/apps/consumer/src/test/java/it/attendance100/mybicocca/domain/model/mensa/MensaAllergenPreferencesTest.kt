@@ -41,11 +41,11 @@ class MensaAllergenPreferencesTest {
     @Test
     fun `what the menu or the dish's details name counts, and contained beats traces`() {
         val preferences = MensaAllergenPreferences(allergenIds = setOf(1, 7))
-        fun detail(contains: List<MensaAllergen>, traces: List<MensaAllergen>) = MensaDishDetail(
+        fun detail(contains: List<MensaAllergen>, traces: List<MensaAllergen>) = MensaDishDetailState.Loaded(MensaDishDetail(
             id = 1, name = "Riso", description = null, imageUrl = null, netQuantityGrams = null, ingredients = emptyList(),
             majorAllergens = contains, traceAllergens = traces, displayNutrition = false, nutritionSource = null,
             nutritionRows = emptyList(), gdaItems = emptyList(), dietaryBadges = emptyList(),
-        )
+        ))
         val dish = plain.copy(majorAllergens = listOf(gluten), traceAllergens = listOf(milk))
 
         assertThat(dish.allergenMatches(preferences, detail(emptyList(), emptyList())))

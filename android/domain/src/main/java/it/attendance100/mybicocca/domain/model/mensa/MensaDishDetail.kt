@@ -7,9 +7,11 @@ data class MensaDishDetail(
     val description: String?,
     val imageUrl: String?,
     val netQuantityGrams: Double?,
-    val ingredients: List<MensaIngredient>,
-    val majorAllergens: List<MensaAllergen>,
-    val traceAllergens: List<MensaAllergen>,
+    /** Null when missing or unreadable. */
+    val ingredients: List<MensaIngredient>?,
+    /** Null when the canteen sent no list, or one that can't be read: not the same as an empty one. */
+    val majorAllergens: List<MensaAllergen>?,
+    val traceAllergens: List<MensaAllergen>?,
     val displayNutrition: Boolean,
     val nutritionSource: String?,
     val nutritionRows: List<MensaNutritionRow>,
@@ -22,6 +24,8 @@ data class MensaIngredient(
     val id: Int,
     val name: String,
     val quantity: String?,
+    /** Null when missing or unreadable. */
+    val allergenIds: List<Int>? = emptyList(),
 )
 
 /** Nutrient measurement per portion and per 100 g. */

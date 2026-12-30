@@ -2665,7 +2665,10 @@
         <item quantity="one">%1$d dish</item>
         <item quantity="other">%1$d dishes</item>
     </plurals>
-    <string name="mensa_dish_no_allergens">No major allergens declared</string>
+    <string name="mensa_dish_no_allergens">No allergens declared</string>
+    <string name="mensa_allergens_checking">Checking allergens…</string>
+    <string name="mensa_allergens_menu_only">Details not loaded: allergens from the menu only</string>
+    <string name="mensa_allergens_missing">Allergen information missing</string>
     <string name="mensa_dish_nutrition">Nutrition facts</string>
     <string name="mensa_dish_nutrition_portion">Portion</string>
     <string name="mensa_dish_nutrition_100g">100 g</string>

@@ -2670,7 +2670,10 @@
         <item quantity="one">%1$d piatto</item>
         <item quantity="other">%1$d piatti</item>
     </plurals>
-    <string name="mensa_dish_no_allergens">Nessun allergene principale dichiarato</string>
+    <string name="mensa_dish_no_allergens">Nessun allergene dichiarato</string>
+    <string name="mensa_allergens_checking">Controllo gli allergeni…</string>
+    <string name="mensa_allergens_menu_only">Dettagli non caricati: allergeni solo dal menù</string>
+    <string name="mensa_allergens_missing">Informazioni sugli allergeni mancanti</string>
     <string name="mensa_dish_nutrition">Valori nutrizionali</string>
     <string name="mensa_dish_nutrition_portion">Porzione</string>
     <string name="mensa_dish_nutrition_100g">100 g</string>

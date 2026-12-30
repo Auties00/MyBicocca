@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenGap
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.mensaDishNameWithoutPlaceNote
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishAvailability
@@ -223,7 +224,9 @@ internal fun MensaDishPlateCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                MensaAllergenWarnings(allergens)
+                // The details are only asked for once a dish is opened or ordered, so not having them
+                // says nothing here.
+                MensaAllergenWarnings(allergens.copy(gap = allergens.gap.takeIf { it == MensaAllergenGap.MISSING }))
                 // Calories and the dietary label share a line; a row's shorter cards are stretched to
                 // its tallest, so this stays right under what is above it whatever its length.
                 Row(

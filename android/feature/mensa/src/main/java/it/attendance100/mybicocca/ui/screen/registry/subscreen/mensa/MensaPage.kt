@@ -707,6 +707,8 @@ fun MensaPage(
                     onBrowseDishes = viewModel::browseDishes,
                     onContinue = viewModel::openTakeawayOrder,
                     singlePick = onePerCourse,
+                    dishDetails = dishDetails,
+                    onRequestDetail = viewModel::requestDishDetail,
                 )
 
                 MensaSubPage.DishPager -> run {
@@ -738,6 +740,7 @@ fun MensaPage(
                     pager = pager,
                     scrollState = catalogScroll,
                     dishDetails = dishDetails,
+                    orderedIds = cartDishes.keys,
                     favouriteIds = favouriteIds,
                     onToggleFavourite = viewModel::toggleFavourite,
                     onCloseCarousel = viewModel::back,
@@ -854,6 +857,8 @@ fun MensaPage(
                     onNoteChange = viewModel::setOrderNote,
                     onBrowseDishes = viewModel::browseDishes,
                     onSubmitOrder = viewModel::submitTakeawayOrder,
+                    dishDetails = dishDetails,
+                    onRequestDetail = viewModel::requestDishDetail,
                     onBack = viewModel::back,
                     onRetry = viewModel::refreshTakeawayServices,
                     singlePick = onePerCourse,
@@ -884,6 +889,9 @@ fun MensaPage(
                                 isCancelling = cancellingId == reservation.id,
                                 onCancel = { pendingCancel = it },
                                 onShowOnMap = building?.let { { onShowPickupBuilding(it) } },
+                                allergenPreferences = allergenPreferences,
+                                dishDetails = dishDetails,
+                                onRequestDetail = viewModel::requestDishDetail,
                             )
                         }
                         reservations !is Loadable.Loaded -> SheetLoadingIndicator(

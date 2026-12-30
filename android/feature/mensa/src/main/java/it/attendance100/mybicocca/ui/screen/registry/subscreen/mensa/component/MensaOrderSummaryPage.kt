@@ -43,6 +43,7 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
@@ -73,7 +74,10 @@ internal fun MensaOrderSummaryPage(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
     singlePick: Boolean = false,
+    dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    onRequestDetail: (Int) -> Unit = {},
 ) {
+    MensaAllergenDetails(cartDishes.keys, allergenPreferences, onRequestDetail)
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
@@ -142,7 +146,7 @@ internal fun MensaOrderSummaryPage(
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences))
+                                MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences, dishDetails[entry.dish.id]))
                             }
                             if (singlePick) {
                                 FilledTonalIconButton(

@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +41,10 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenGap
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.allergens
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaDescriptions
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
 import androidx.compose.ui.tooling.preview.Preview
@@ -74,11 +78,12 @@ internal fun MensaDishDescription(info: MensaDishDetail, modifier: Modifier = Mo
 
 /**
  * The user's own allergens in a dish, for its card and its row in an order: what it contains and
- * what it may have traces of, each on a line of its own and never cut short.
+ * what it may have traces of, each on a line of its own and never cut short. What isn't known of
+ * them is said below.
  */
 @Composable
 internal fun MensaAllergenWarnings(allergens: MensaAllergenMatches, modifier: Modifier = Modifier) {
-    if (allergens.worst == MensaAllergenMatch.NONE) return
+    if (allergens.worst == MensaAllergenMatch.NONE && allergens.gap == null) return
     val scheme = MaterialTheme.colorScheme
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (allergens.contains.isNotEmpty()) {
@@ -87,6 +92,31 @@ internal fun MensaAllergenWarnings(allergens: MensaAllergenMatches, modifier: Mo
         if (allergens.traces.isNotEmpty()) {
             WarningLine(R.string.mensa_dish_flagged_traces, allergens.traces, scheme.tertiaryContainer, scheme.onTertiaryContainer)
         }
+        MensaAllergenGapNote(allergens.gap)
+    }
+}
+
+/** Why the allergens shown may not be all of them. */
+@Composable
+internal fun MensaAllergenGapNote(gap: MensaAllergenGap?) {
+    val text = when (gap) {
+        MensaAllergenGap.LOADING -> R.string.mensa_allergens_checking
+        MensaAllergenGap.NOT_LOADED -> R.string.mensa_allergens_menu_only
+        MensaAllergenGap.MISSING -> R.string.mensa_allergens_missing
+        null -> return
+    }
+    Text(
+        text = stringResource(text),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+/** Asks for the details of the dishes of an order, whose allergens count in it, for a user who chose any. */
+@Composable
+internal fun MensaAllergenDetails(dishIds: Set<Int>, preferences: MensaAllergenPreferences, onRequestDetail: (Int) -> Unit) {
+    LaunchedEffect(dishIds, preferences.isActive) {
+        if (preferences.isActive) dishIds.forEach(onRequestDetail)
     }
 }
 
@@ -110,11 +140,11 @@ private fun WarningLine(@StringRes text: Int, allergens: List<MensaAllergen>, co
 @Composable
 internal fun MensaDishFlags(
     dish: MensaDish,
-    info: MensaDishDetail?,
+    details: MensaDishDetailState?,
     allergenPreferences: MensaAllergenPreferences,
     modifier: Modifier = Modifier,
 ) {
-    val (contains, traces) = dish.allergenMatches(allergenPreferences, info)
+    val (contains, traces) = dish.allergenMatches(allergenPreferences, details)
     if (contains.isEmpty() && traces.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -150,8 +180,8 @@ internal fun MensaDishFlags(
 /** The full details of a dish in a sheet of their own, so the carousel page keeps to the essentials. */
 @Composable
 internal fun MensaDishDetailsSheet(
-    dishName: String,
-    info: MensaDishDetail,
+    dish: MensaDish,
+    details: MensaDishDetailState?,
     allergenPreferences: MensaAllergenPreferences,
     onDismiss: () -> Unit,
 ) {
@@ -165,25 +195,28 @@ internal fun MensaDishDetailsSheet(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(
-                text = dishName,
+                text = dish.name.toDishDisplayName(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
-            MensaDishInfoSections(info = info, allergenPreferences = allergenPreferences)
+            MensaDishInfoSections(dish = dish, details = details, allergenPreferences = allergenPreferences)
         }
     }
 }
 
-/** Allergens, ingredients, nutrition and reference intake of a dish. */
+/** Allergens, ingredients, nutrition and reference intake of a dish; the menu's allergens alone without its [details]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MensaDishInfoSections(
-    info: MensaDishDetail,
+    dish: MensaDish,
+    details: MensaDishDetailState?,
     allergenPreferences: MensaAllergenPreferences,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
+    val info = details?.detail
+    val allergens = dish.allergens(details)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -202,30 +235,32 @@ internal fun MensaDishInfoSections(
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
-                if (info.majorAllergens.isEmpty()) {
+                if (allergens.declaresNone) {
                     Text(
                         text = stringResource(R.string.mensa_dish_no_allergens),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
-                } else {
+                }
+                val contained = allergens.contains + listOfNotNull(allergens.frozenNotice)
+                if (contained.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         // What matters to the user comes first.
-                        info.majorAllergens
+                        contained
                             .sortedByDescending { it.flagged(allergenPreferences) }
                             .forEach { allergen -> AllergenChip(allergen, allergen.flagged(allergenPreferences)) }
                     }
                 }
-                if (info.traceAllergens.isNotEmpty()) {
+                if (allergens.traces.isNotEmpty()) {
                     val flaggedColor = scheme.error
                     Text(
                         text = buildAnnotatedString {
                             append(stringResource(R.string.mensa_dish_allergens_trace))
                             append(": ")
-                            info.traceAllergens.forEachIndexed { index, allergen ->
+                            allergens.traces.forEachIndexed { index, allergen ->
                                 if (index > 0) append(", ")
                                 if (allergen.flagged(allergenPreferences)) {
                                     withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = flaggedColor)) {
@@ -240,6 +275,7 @@ internal fun MensaDishInfoSections(
                         color = scheme.onSurfaceVariant,
                     )
                 }
+                MensaAllergenGapNote(allergens.gap)
                 Text(
                     text = stringResource(R.string.mensa_dish_allergen_disclaimer),
                     style = MaterialTheme.typography.labelSmall,
@@ -248,9 +284,11 @@ internal fun MensaDishInfoSections(
             }
         }
 
-        if (info.ingredients.isNotEmpty()) {
+        if (info == null) return@Column
+        val ingredients = info.ingredients.orEmpty()
+        if (ingredients.isNotEmpty()) {
             InfoCard(title = stringResource(R.string.mensa_dish_ingredients)) {
-                info.ingredients.forEach { ing ->
+                ingredients.forEach { ing ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -435,7 +473,7 @@ private fun DishFlagsPreview(@PreviewParameter(MensaPreviewThemeProvider::class)
     MensaPreviewHost(theme) {
         MensaDishFlags(
             dish = MensaPreviewData.bothDish,
-            info = null,
+            details = null,
             allergenPreferences = MensaPreviewData.ownAllergens,
             modifier = Modifier.padding(20.dp),
         )
