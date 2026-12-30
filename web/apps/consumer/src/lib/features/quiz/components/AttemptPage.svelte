@@ -6,8 +6,9 @@
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconLockKey from '~icons/ph/lock-key-duotone';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
+	import type { DataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
-	import { cache, query, type QueryOptions } from '#lib/data/query.svelte.ts';
+	import { query, type QueryOptions } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { displayName } from '#lib/features/course/content.ts';
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
@@ -32,8 +33,12 @@
 		asksCheck,
 		attemptDeadline,
 		isOpenAttempt,
-		lostIfAsked,
+		lostByAsking,
+		mayBeOver,
 		pageCount,
+		submitBy,
+		submitsByItself,
+		type AttemptAccess,
 		type TimerPhase
 	} from '../model.ts';
 	import {
@@ -43,7 +48,7 @@
 		pushAttemptPage,
 		replaceAttemptPage
 	} from '../navigation.svelte.ts';
-	import { attemptAccessQuery, attemptsQuery, courseQuizzesQuery } from '../queries.ts';
+	import { attemptAccessQuery, attemptsQuery, courseQuizzesQuery, heldWhile } from '../queries.ts';
 	import { questionKey } from '../questions.ts';
 	import { SubmitCheck } from '../submit.svelte.ts';
 	import AttemptBar from './AttemptBar.svelte';
@@ -65,6 +70,8 @@
 
 	/** Time warnings stay long enough to be read mid-question. */
 	const WARNING_MS = 10_000;
+	/** How long the questions wait for the lists, which say whether the attempt's time is up. */
+	const LISTS_MS = 3000;
 
 	const course = getCourse();
 	/** The quiz as last listed: hidden by the teacher meanwhile, its name and its time still count. */
@@ -84,10 +91,19 @@
 		scope: () => session.current,
 		autoSavePeriod: () => quiz?.autoSavePeriod ?? null,
 		deadline: () => deadline,
-		renewDeadline: () => access.refresh(),
+		renewDeadline: async () => {
+			// Moodle has just said that the attempt goes on: asking can't close it.
+			goesOn = true;
+			await access.refresh().finally(() => (goesOn = false));
+		},
 		onover: (result) => ending.settle(result)
 	});
-	$effect(() => () => attempt.dispose());
+	let goesOn = false;
+	let gone = false;
+	$effect(() => () => {
+		gone = true;
+		attempt.dispose();
+	});
 
 	const requested = $derived.by(() => {
 		const raw = page.url.searchParams.get('page');
@@ -101,6 +117,11 @@
 	const current = $derived(attempt.page ?? requested ?? 0);
 	const last = $derived(attempt.data?.nextPage === -1);
 	const busy = $derived(attempt.loading);
+	/*
+	 * Moodle gave its questions, so there was time left: the end hands it in by itself. An attempt
+	 * opened only later, within the grace period, waits for the student.
+	 */
+	const opened = $derived(attempt.data !== undefined);
 
 	let navigatorOpen = $state(false);
 
@@ -110,14 +131,9 @@
 	 */
 	function held<T>(
 		options: QueryOptions<T>,
-		lost: (data: T) => boolean = () => false
+		lost: (data: T | undefined) => boolean = () => false
 	): QueryOptions<T> {
-		const load = () => {
-			const { data } = cache.peek<T>(options.key);
-			const hold = data !== undefined && untrack(() => attempt.onlySubmits || lost(data));
-			return hold ? Promise.resolve(data) : options.load();
-		};
-		return { ...options, load };
+		return heldWhile(options, (data) => (data !== undefined && attempt.onlySubmits) || lost(data));
 	}
 
 	const ending: AttemptEnding = new AttemptEnding({
@@ -136,8 +152,12 @@
 			 * of the same ones on its way.
 			 */
 			const closed = attempt.dirty && attempt.saveState !== 'saved';
-			if (to === 'review' && (attempt.late || closed)) {
-				const message = attempt.late ? m.quiz_late_check() : m.quiz_closed_check();
+			if (to === 'review' && (attempt.abandoned || attempt.late || closed)) {
+				const message = attempt.abandoned
+					? m.quiz_not_submitted()
+					: attempt.late
+						? m.quiz_late_check()
+						: m.quiz_closed_check();
 				toast.show({ message, tone: 'warning', duration: WARNING_MS });
 			}
 			void leaveAttempt(ids, to, depth);
@@ -147,18 +167,65 @@
 		prepare: () => attempt.check(),
 		submit: () => ending.submit()
 	});
+	/** Whether the attempt's rules or questions could have Moodle abandon it, by the lists or `rules`. */
+	const lost = (rules: Pick<AttemptAccess, 'endtime'> | undefined) =>
+		!goesOn &&
+		listed !== undefined &&
+		quiz !== undefined &&
+		lostByAsking(listed, quiz, rules, attempt.sure ? attempt.now() : Date.now(), attempt.sure);
+
+	/*
+	 * The lists come first: only they can be asked for with no harm once time is up. An attempt they
+	 * know can be opened at once; if they fail, or take long, it is opened as it is.
+	 */
+	const since = Date.now();
+	const answered = $derived(
+		(listed !== undefined && quiz !== undefined) ||
+			(quizzes.status !== 'pending' &&
+				(attempts.error !== undefined || (attempts.updatedAt ?? 0) >= since))
+	);
+	let ready = $state(false);
+	$effect(() => {
+		if (ready) return;
+		if (answered) ready = true;
+		const timer = setTimeout(() => (ready = true), LISTS_MS);
+		return () => clearTimeout(timer);
+	});
+	/** Its questions may be asked for. */
+	let admitted = $state(false);
+
+	/** Has Moodle say whether time is up, where asking for the questions could lose the attempt. */
+	async function admit(): Promise<void> {
+		if (listed !== undefined && quiz !== undefined && mayBeOver(listed, quiz, attempt.now())) {
+			const result = await attempt.arrive();
+			if (gone) return;
+			if (ending.settle(result) !== 'running' && (result.ok || !refusedStep(result.error))) return;
+		}
+		admitted = true;
+	}
+	let admission: Promise<void> | undefined;
+
+	/** Not about the attempt's time, such as a quiz with a password: its questions say what it is. */
+	function refusedStep(error: DataError): boolean {
+		const code = errorCode(error);
+		return code !== undefined && code !== 'notfinished' && code !== 'attemptalreadyclosed';
+	}
+
+	/* Once asked for, the rules stay: from then on `lost` holds only their reloads back. */
+	let asksRules = $state(false);
+	$effect(() => {
+		if (asksRules || !ready) return;
+		void clock.now;
+		if (opened || ((admitted || overdue) && !lost(undefined))) asksRules = true;
+	});
+
 	/* The page being left asks no more: a submission changes what Moodle answers. */
 	const access = query(
 		() =>
 			session.current &&
 			!ending.finished &&
-			held(
-				attemptAccessQuery(session.current, quizId, attemptId),
-				// Here an attempt can still be in progress that ran out while this tab was asleep.
-				(rules) =>
-					(overdue || quiz?.overdueHandling === 'graceperiod') &&
-					lostIfAsked(rules, quiz?.gracePeriod, attempt.now(), attempt.ahead !== undefined)
-			)
+			asksRules &&
+			held(attemptAccessQuery(session.current, quizId, attemptId), lost)
 	);
 
 	const loadCode = $derived(errorCode(attempt.loadError));
@@ -181,6 +248,11 @@
 				loadCode === 'stateoverdue' ||
 				saveCode === 'stateoverdue')
 	);
+	/* Not named once it is past: for a minute Moodle still takes the submission. */
+	const submitUntil = $derived.by(() => {
+		const until = submitBy(listed ?? record, access.data, quiz);
+		return until !== null && until > clock.now ? until : null;
+	});
 	/* Moodle asks a check the app can't give, such as a password: only its site goes on. */
 	const onSite = $derived(
 		!closed && !overdue && !ending.finished && asksCheck(record, access.data)
@@ -205,11 +277,32 @@
 		onphase
 	});
 
-	/* The countdown goes by Moodle's clock: asked for as the page opens, and again until it is known. */
-	$effect(() => {
+	/*
+	 * The countdown goes by Moodle's clock: asked for as the page opens, and on coming back to it until
+	 * it is known.
+	 */
+	function askClock() {
 		if (deadline === null || attempt.data === undefined || attempt.ahead !== undefined) return;
 		if (!over && !ending.finished) untrack(() => void ending.check());
+	}
+	$effect(askClock);
+
+	/* Moodle can hold it overdue before the clock here says that time is up. */
+	$effect(() => {
+		if (opened && overdue && !ending.overdue) untrack(() => void ending.expire());
 	});
+
+	/** Back on the page, or online: hands in what time-up couldn't, before the grace period is over. */
+	function handInAgain(): boolean {
+		const waits = ending.timeUp || (opened && overdue);
+		if (waits) {
+			// Nothing else is asked while it is on its way; without it, how long Moodle still waits.
+			void ending.expire().then(() => {
+				if (!ending.finished) void access.refresh().catch(() => undefined);
+			});
+		}
+		return waits;
+	}
 
 	function onphase(phase: TimerPhase) {
 		// While Moodle is asked whether time is up, the time left is a guess.
@@ -219,7 +312,12 @@
 		} else if (phase === 'danger') {
 			toast.show({ message: m.quiz_time_last_minute(), tone: 'warning', duration: WARNING_MS });
 		} else if (phase === 'expired') {
-			void ending.expire();
+			/*
+			 * Until its questions come, nothing says whether it was opened in time: asked again on the
+			 * next tick. `admit` sees to one opened later.
+			 */
+			if (!opened) clock.again();
+			else void ending.expire();
 		}
 	}
 
@@ -235,7 +333,8 @@
 	 */
 	$effect(() => {
 		if (requested !== undefined || (listed !== undefined && !isOpenAttempt(listed))) return;
-		if (listed === undefined && attempts.status !== 'error' && attempts.data === undefined) return;
+		const waits = attempts.status !== 'error' && attempts.data === undefined;
+		if (listed === undefined && waits && !ready) return;
 		const resume = listed?.currentPage ?? 0;
 		untrack(() => void replaceAttemptPage(ids, resume, depth));
 	});
@@ -253,20 +352,33 @@
 
 	$effect(() => {
 		const target = requested;
-		if (target === undefined) return;
-		untrack(async () => {
-			if (ending.finished || overdue || onSite || attempt.onlySubmits) return;
-			await attempt.load(target);
-			if (attempt.loadError) return handleLoadError();
-			void attempt.summarize().catch(() => undefined);
-			await tick();
-			const slot = pendingSlot;
-			pendingSlot = undefined;
-			if (slot !== undefined) focusQuestion(slot);
-			else if (navigated) heading?.focus({ preventScroll: true });
-			navigated = false;
-		});
+		// Listed as overdue before the teacher reopened it, it still has to come once the list says so.
+		if (target === undefined || !ready || overdue) return;
+		untrack(() => void open(target));
 	});
+
+	async function open(target: number) {
+		const over = () => gone || ending.finished || overdue || onSite || attempt.onlySubmits;
+		if (over()) return;
+		if (!admitted) {
+			await (admission ??= admit().finally(() => (admission = undefined)));
+			if (!admitted || over() || target !== requested) return;
+		}
+		await attempt.load(target);
+		if (gone) return;
+		if (attempt.loadError) {
+			// Asked for again later, its time may be up.
+			if (!opened) admitted = false;
+			return handleLoadError();
+		}
+		void attempt.summarize().catch(() => undefined);
+		await tick();
+		const slot = pendingSlot;
+		pendingSlot = undefined;
+		if (slot !== undefined) focusQuestion(slot);
+		else if (navigated) heading?.focus({ preventScroll: true });
+		navigated = false;
+	}
 
 	/** Moodle refuses pages a sequential quiz has left behind, or that don't exist. */
 	async function handleLoadError() {
@@ -314,7 +426,10 @@
 	const leaveMessage = $derived.by(() => {
 		if (unsaved) return m.quiz_leave_unsaved();
 		if (clock.left !== null && (quiz?.timeLimit ?? 0) > 0) {
-			return m.quiz_leave_timed({ left: formatClockLong(Math.ceil(clock.left / 1000)) });
+			const left = formatClockLong(Math.ceil(clock.left / 1000));
+			return submitsByItself(quiz)
+				? m.quiz_leave_timed({ left })
+				: m.quiz_leave_timed_unsubmitted({ left });
 		}
 		return m.quiz_leave_body();
 	});
@@ -333,7 +448,7 @@
 		}
 	}
 
-	const gate = new LoadingGate(() => attempt.loading && attempt.questions.length === 0);
+	const gate = new LoadingGate(() => (attempt.loading || !ready) && attempt.questions.length === 0);
 	const pageLabel = $derived(
 		total === null
 			? m.quiz_page({ page: current + 1 })
@@ -354,15 +469,16 @@
 
 <svelte:window
 	ononline={() => {
-		if (ending.timeUp) void ending.expire();
-		else if (attempt.dirty) void attempt.flush().catch(() => undefined);
+		if (handInAgain()) return;
+		if (attempt.dirty) void attempt.flush().catch(() => undefined);
+		else askClock();
 	}}
 />
 <svelte:document
 	onvisibilitychange={() => {
-		if (document.visibilityState === 'hidden' && attempt.dirty) {
-			void attempt.flush().catch(() => undefined);
-		}
+		if (document.visibilityState !== 'hidden') {
+			if (!handInAgain()) askClock();
+		} else if (attempt.dirty) void attempt.flush().catch(() => undefined);
 	}}
 />
 
@@ -433,7 +549,7 @@
 				</EmptyState>
 			{:else if overdue}
 				<OverdueNotice
-					deadline={record?.timeCheckState ? record.timeCheckState * 1000 : null}
+					deadline={submitUntil}
 					number={record?.attempt ?? null}
 					online={network.online}
 					onsubmit={() => ending.submitOverdue()}
@@ -443,7 +559,7 @@
 					<ErrorState
 						title={m.quiz_load_attempt_failed()}
 						message={quizErrorMessage(attempt.loadError)}
-						onretry={() => void attempt.load(current)}
+						onretry={() => void open(current)}
 						retrying={attempt.loading}
 					/>
 					<Button variant="ghost" onclick={() => ending.finish('quiz')}>

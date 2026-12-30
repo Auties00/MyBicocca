@@ -32,18 +32,21 @@
 	import { quizzesPath } from '../links.ts';
 	import {
 		isOpenAttempt,
+		lostByAsking,
 		maxAttempts,
 		overallFeedbackShown,
 		ownAttempts,
 		ranOut,
-		scheduleOf
+		scheduleOf,
+		type AttemptAccess
 	} from '../model.ts';
 	import {
 		accessQuery,
 		attemptAccessQuery,
 		attemptsQuery,
 		bestGradeQuery,
-		courseQuizzesQuery
+		courseQuizzesQuery,
+		heldWhile
 	} from '../queries.ts';
 	import { CombinedFeedback } from '../review.svelte.ts';
 	import AttemptList from './AttemptList.svelte';
@@ -56,12 +59,14 @@
 
 	let { quizId }: Props = $props();
 
+	/** How long the open attempt's rules wait for the lists. */
+	const LISTS_MS = 3000;
+
 	const course = getCourse();
 	const quizzes = query(() => session.current && courseQuizzesQuery(session.current, course.id));
 	const attempts = query(() => session.current && attemptsQuery(session.current, quizId));
 	const best = query(() => session.current && bestGradeQuery(session.current, quizId));
 	const access = query(() => session.current && accessQuery(session.current, quizId));
-	const attemptAccess = query(() => session.current && attemptAccessQuery(session.current, quizId));
 
 	const now = $derived(minute.current);
 
@@ -76,6 +81,46 @@
 	});
 	const name = $derived(quiz ? displayName(quiz.name, course.language) || quiz.name : undefined);
 	const own = $derived(ownAttempts(attempts.data?.attempts ?? []));
+
+	/** Whether asking for the open attempt's rules could have Moodle abandon it. */
+	function lost(rules: Pick<AttemptAccess, 'endtime'> | undefined): boolean {
+		const open = own.find(isOpenAttempt);
+		return (
+			open !== undefined && quiz !== undefined && lostByAsking(open, quiz, rules, Date.now(), false)
+		);
+	}
+	/*
+	 * The lists come first: they say whether an attempt's time is up, and asking for them can't close
+	 * it. If they fail, or take long, its rules are asked for all the same.
+	 */
+	const since = $derived.by(() => {
+		void quizId;
+		return Date.now();
+	});
+	const listsAnswered = $derived(
+		quizzes.status !== 'pending' &&
+			(attempts.error !== undefined || (attempts.updatedAt ?? 0) >= since)
+	);
+	/** The quiz whose rules are asked for; from then on only their reloads are held back. */
+	let asksFor = $state<number>();
+	let waitedFor = $state<number>();
+	$effect(() => {
+		const id = quizId;
+		if (asksFor === id) return;
+		void minute.current;
+		if ((listsAnswered || waitedFor === id) && !lost(undefined)) asksFor = id;
+	});
+	$effect(() => {
+		const id = quizId;
+		const timer = setTimeout(() => (waitedFor = id), LISTS_MS);
+		return () => clearTimeout(timer);
+	});
+	const attemptAccess = query(
+		() =>
+			session.current &&
+			asksFor === quizId &&
+			heldWhile(attemptAccessQuery(session.current, quizId), lost)
+	);
 
 	const bestGrade = $derived(
 		best.data?.hasGrade && best.data.grade !== null ? best.data.grade : undefined
