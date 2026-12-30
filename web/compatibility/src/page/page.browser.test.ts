@@ -4,7 +4,9 @@
 // Device.call does.
 //
 // PAGE_BROWSERS picks the browsers (comma-separated WebDriver names); the default is the installed
-// Edge, whose driver WebdriverIO fetches to match. `msedge,firefox,chrome` runs all three.
+// Edge and Firefox, whose drivers WebdriverIO fetches to match. `msedge,firefox,chrome` runs all three.
+// The fixtures are drawn in the machine's own fonts, and two browsers of one machine may take different
+// ones: a test that needs a box narrower or wider than a word measures the word first.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
@@ -149,7 +151,7 @@ function markersIn(png: Buffer) {
 	return found.map((f) => (f.count ? { x: f.x / f.count, y: f.y / f.count, count: f.count } : null));
 }
 
-const browsers = (process.env.PAGE_BROWSERS ?? 'msedge').split(',').map((b) => b.trim()).filter(Boolean);
+const browsers = (process.env.PAGE_BROWSERS ?? 'msedge,firefox').split(',').map((b) => b.trim()).filter(Boolean);
 
 for (const browserName of browsers)
 	describe('in ' + browserName, () => {
@@ -1019,27 +1021,39 @@ for (const browserName of browsers)
 
 		test('the audit finds a word whose last letters stand on another line', async () => {
 			await open('clean');
-			/** The word in a box as wide as `share` of it, between two others. */
+			/**
+			 * The word in a box as wide as `share` of it, between two others, which stay whole: the box is never
+			 * narrower than they are ("Linguaggi" is wider than half a blank in Linux's DejaVu Sans, and was the
+			 * word found split). `lines`: over how many lines the word lies, as the browser drew it.
+			 */
+			let lines = 0;
 			const problems = async (share: number, word = 'Programmazione') => {
-				await browser.execute((share: number, word: string) => {
+				lines = await browser.execute((share: number, word: string) => {
 					document.querySelector('.told')?.remove();
 					const p = document.createElement('p');
 					p.className = 'told';
 					p.style.cssText = 'overflow-wrap:break-word;font:20px sans-serif;width:max-content';
-					p.textContent = word;
 					document.querySelector('main')!.append(p);
-					p.style.width = p.getBoundingClientRect().width * share + 'px';
+					const wide = (text: string) => ((p.textContent = text), p.getBoundingClientRect().width);
+					p.style.width = Math.max(wide(word) * share, wide('Linguaggi') + 1) + 'px';
 					p.textContent = `Linguaggi di ${word} 2`;
+					const range = document.createRange();
+					range.setStart(p.firstChild!, 'Linguaggi di '.length);
+					range.setEnd(p.firstChild!, 'Linguaggi di '.length + word.length);
+					return new Set([...range.getClientRects()].filter((r) => r.width > 2).map((r) => Math.round(r.top))).size;
 				}, share, word);
 				return (await call('audit')).filter((p) => p.startsWith('A word split'));
 			};
 			assert.deepEqual(await problems(1.02), [], 'whole');
+			assert.equal(lines, 1);
 			for (const share of [0.9, 0.5]) {
 				const found = await problems(share);
 				assert.equal(found.length, 1, `${share}: ${found.join(' | ')}`);
 				assert.match(found[0]!, /^A word split over lines: p\.told/);
+				assert.ok(lines > 1, 'the browser drew it so');
 			}
 			assert.deepEqual(await problems(0.5, '________________'), [], 'a blank to fill in');
+			assert.ok(lines > 1, 'the blank goes on in the next line');
 			// Safari 15 (no `overflow: clip`) gives some whole words a box on the next line too.
 			await browser.execute(() => {
 				const w = window as unknown as Record<string, unknown>;
@@ -1130,11 +1144,16 @@ for (const browserName of browsers)
 			}
 		});
 
-		test('the bare clip of the lessons\' encoding decodes where the browser decodes H.264 and AAC, and no player is said to have given up', async () => {
+		test('the bare clip of the lessons\' encoding decodes where the browser says it plays the lessons, and no player is said to have given up', async () => {
 			await open('bars');
 			assert.equal(await call('playerFailed'), null);
 			const clip = await call('decodesClip');
-			assert.ok(clip.decoded && clip.code === null, JSON.stringify(clip));
+			// Firefox on Linux plays H.264 through the system's FFmpeg: the target jobs install it (devices/desktop/
+			// provision.ts), the machine these tests run on may have none. Then both must say so, and not with a
+			// decode error, which alone counts as the device's (suite/videoHere.ts). Edge brings its own decoder.
+			const plays = await call('playsVideo');
+			if (browserName !== 'firefox') assert.ok(plays);
+			assert.deepEqual([clip.decoded, clip.code], plays ? [true, null] : [false, 4], JSON.stringify(clip));
 			// The player's error view, as Player.svelte draws it, with a media error of its own element.
 			const failed = await browser.execute(() => {
 				const box = document.createElement('div');
@@ -1392,11 +1411,24 @@ for (const browserName of browsers)
 				);
 				return (await call('audit')).filter((p) => /tab/i.test(p));
 			};
+			// Tabs with room for the shorter name alone, in the font this browser draws them in.
+			const [longer, shorter] = await browser.execute(() =>
+				['Calendario', 'Mappa'].map((text) => {
+					const name = Object.assign(document.createElement('span'), { textContent: text });
+					name.style.cssText = 'position:absolute;white-space:nowrap;font:16px sans-serif';
+					document.body.append(name);
+					const { width } = name.getBoundingClientRect();
+					name.remove();
+					return width;
+				})
+			) as [number, number];
+			assert.ok(longer < 120 && shorter + 4 < longer, `${longer}, ${shorter}`);
+			const narrow = Math.ceil(shorter) + 1;
 			assert.deepEqual(await problems(120), [], 'whole');
-			const cut = await problems(50);
+			const cut = await problems(narrow);
 			assert.equal(cut.length, 1, cut.join(' | '));
 			assert.match(cut[0]!, /^A tab\u2019s name cut short: a "Calendario"/);
-			assert.deepEqual(await problems(50, 'all opacity:0'), [], 'none drawn, all read out');
+			assert.deepEqual(await problems(narrow, 'all opacity:0'), [], 'none drawn, all read out');
 			const out = await problems(120, 'bar width:200px');
 			assert.equal(out.length, 1, out.join(' | '));
 			assert.match(out[0]!, /^A tab out of its bar: a "Mappa"/);
@@ -1405,7 +1437,7 @@ for (const browserName of browsers)
 				/^Tabs with a name beside tabs without: a "Mappa"$/
 			);
 			assert.match(
-				(await problems(50, 'all visibility:hidden')).join(),
+				(await problems(narrow, 'all visibility:hidden')).join(),
 				/^A tab without a name: a "Calendario",A tab without a name: a "Mappa"$/
 			);
 		});
@@ -2476,9 +2508,19 @@ for (const browserName of browsers)
 			assert.deepEqual(sound, { bad: [], widths: 81 });
 			const rows = await call('sweep', { route: '/fixtures/rows.html', from: 320, to: 400 });
 			assert.ok('bad' in rows, JSON.stringify(rows));
-			// A row's name beside a word of state: every fourth width, until there is room for it.
-			assert.deepEqual(rows.bad[0], [320, 'a word of "Programming" split over lines']);
-			assert.ok(rows.bad.every(([width]) => width < 372), JSON.stringify(rows.bad));
+			// A row's name beside a word of state, 270 px: every fourth width, until there is room for it in the
+			// font this browser draws it in.
+			const word = await browser.execute(() => {
+				const name = Object.assign(document.createElement('span'), { textContent: 'Programming' });
+				name.style.cssText = 'position:absolute;font:16px sans-serif';
+				document.body.append(name);
+				const { width } = name.getBoundingClientRect();
+				name.remove();
+				return width;
+			});
+			const split = Array.from({ length: 21 }, (_, i) => 320 + 4 * i).filter((width) => width - 270 < word - 0.05);
+			assert.ok(split.length > 0 && split.length < 21, `some widths and not all: the word is ${word} px`);
+			assert.deepEqual(rows.bad, split.map((width) => [width, 'a word of "Programming" split over lines']));
 		});
 
 		test('the width sweep sees a column nothing stands in, and no hole in a bar or a set of cards', async () => {
