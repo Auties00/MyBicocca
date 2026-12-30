@@ -36,6 +36,18 @@ describe('closeOnBack', () => {
 		expect(dismiss).not.toHaveBeenCalled();
 	});
 
+	it('leaves the entry that opened the window, but closes a question over it first', () => {
+		const pane = vi.fn();
+		closing.push(windowOpened({ dismissible: () => true, ownEntry: () => true, dismiss: pane }));
+		const away = step('popstate', -1);
+		closeOnBack(away);
+		expect(away.cancel).not.toHaveBeenCalled();
+		const question = open();
+		closeOnBack(step('popstate', -1));
+		expect(question.dismiss).toHaveBeenCalledOnce();
+		expect(pane).not.toHaveBeenCalled();
+	});
+
 	it('leaves the page with no window open, or one that cannot be dismissed', () => {
 		expect(backClosesWindow(step('popstate', -1))).toBe(false);
 		const { gone } = open();

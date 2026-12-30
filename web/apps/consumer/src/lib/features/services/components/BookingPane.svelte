@@ -77,7 +77,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<Overlay {open} {title} {subtitle} wide="side" onlyWhileShown onclose={list.close}>
+<Overlay {open} {title} {subtitle} wide="side" onlyWhileShown ownEntry onclose={list.close}>
 	{#snippet actions()}
 		{#if items.length > 1 && index >= 0}
 			<IconButton

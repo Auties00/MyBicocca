@@ -41,6 +41,8 @@
 		onlyWhileShown?: boolean;
 		/** Show the sheet and backdrop immediately when opened. */
 		instantEntrance?: boolean;
+		/** Its address opens it, not a control: Back goes to the entry before, and that closes it. */
+		ownEntry?: boolean;
 		/** The user dismissed it (close button, Escape, outside click, drag down). */
 		onclose?: () => void;
 	}
@@ -61,6 +63,7 @@
 		onbeforeclose,
 		onlyWhileShown = false,
 		instantEntrance = false,
+		ownEntry = false,
 		onclose
 	}: Props = $props();
 
@@ -282,7 +285,8 @@
 		dismissible: () => dismissible,
 		requestClose: requestDismiss,
 		close: dismiss,
-		bottomAnchored: () => compact.current
+		bottomAnchored: () => compact.current,
+		ownEntry: () => ownEntry
 	})}
 >
 	<header class={['head', { 'has-back': !!onback }]} {@attach draggable}>

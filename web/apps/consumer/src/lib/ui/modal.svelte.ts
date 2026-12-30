@@ -28,6 +28,8 @@ interface ModalOptions {
 	closed?: () => void;
 	/** When true, calibrates top-layer bottom occlusion against `visualViewport` (bottom sheets). */
 	bottomAnchored?: () => boolean;
+	/** When true, an entry of the history opened it, and Back closes it by leaving that entry. */
+	ownEntry?: () => boolean;
 }
 
 /**
@@ -140,7 +142,11 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				dialog.showModal();
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
-				releaseBack ??= windowOpened({ dismissible: options.dismissible, dismiss });
+				releaseBack ??= windowOpened({
+					dismissible: options.dismissible,
+					ownEntry: options.ownEntry,
+					dismiss
+				});
 				const target = dialog.querySelector<HTMLElement>('[autofocus], [data-autofocus]') ?? dialog;
 				target.focus();
 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that

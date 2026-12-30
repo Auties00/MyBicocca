@@ -3,6 +3,8 @@ import type { BeforeNavigate } from '$app/navigation';
 /** An open window (Dialog, Overlay): whether Back may close it now, and how. */
 export interface OpenWindow {
 	dismissible: () => boolean;
+	/** Whether the entry Back leaves is the one that opened it: it goes with that entry. */
+	ownEntry?: () => boolean;
 	dismiss: () => void;
 }
 
@@ -26,14 +28,17 @@ type Step = Pick<BeforeNavigate, 'type' | 'shallow'> & { delta?: number };
  *
  * Chrome on Android closes a modal dialog on Back by itself, and then no step back comes here: Back is
  * never needed twice. A window whose opening is an entry of its own (the Profile's pane, a PDF over the
- * page) goes with that entry, a shallow step, which is left alone.
+ * page) goes with that entry: a shallow step is left alone, and so is one from a window with `ownEntry`,
+ * whose address is a page's own (a booking over its lists).
  */
 export function backClosesWindow(navigation: Step): boolean {
+	const top = windows.at(-1);
 	return (
 		navigation.type === 'popstate' &&
 		!navigation.shallow &&
 		(navigation.delta ?? 0) < 0 &&
-		windows.at(-1)?.dismissible() === true
+		top?.dismissible() === true &&
+		!top.ownEntry?.()
 	);
 }
 
