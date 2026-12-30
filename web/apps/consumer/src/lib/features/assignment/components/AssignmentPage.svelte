@@ -253,7 +253,7 @@
 						</div>
 						<div class="main">
 							<Skeleton width="20%" height="0.8em" />
-							<Skeleton lines={4} />
+							<Skeleton variant="text" lines={4} />
 							<Skeleton width="100%" height="64px" radius="20px" />
 						</div>
 					{/if}

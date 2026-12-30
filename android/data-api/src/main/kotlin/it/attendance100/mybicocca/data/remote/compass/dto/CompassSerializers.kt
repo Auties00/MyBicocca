@@ -3,9 +3,12 @@ package it.attendance100.mybicocca.data.remote.compass.dto
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.descriptors.PrimitiveKind
 import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.nullable
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
@@ -37,6 +40,25 @@ object CompassBooleanSerializer : KSerializer<Boolean> {
 class CompassMapSerializer<K, V>(keySerializer: KSerializer<K>, valueSerializer: KSerializer<V>) :
     JsonTransformingSerializer<Map<K, V>>(MapSerializer(keySerializer, valueSerializer)) {
     override fun transformDeserialize(element: JsonElement): JsonElement = foldObjects(element)
+}
+
+/** Lists told apart from empty ones: a value that isn't a list, or a list with an element that can't be read, means no value. */
+class CompassListOrNullSerializer<T>(elementSerializer: KSerializer<T>) : KSerializer<List<T>?> {
+    private val list = ListSerializer(elementSerializer)
+
+    override val descriptor = list.descriptor.nullable
+
+    override fun serialize(encoder: Encoder, value: List<T>?) = encoder.encodeSerializableValue(list.nullable, value)
+
+    override fun deserialize(decoder: Decoder): List<T>? {
+        val json = decoder as? JsonDecoder ?: return decoder.decodeSerializableValue(list.nullable)
+        val element = json.decodeJsonElement() as? JsonArray ?: return null
+        return try {
+            json.json.decodeFromJsonElement(list, element)
+        } catch (error: IllegalArgumentException) {
+            null
+        }
+    }
 }
 
 /** Merges an array of objects into one object, as some servers send objects and maps. */

@@ -31,6 +31,7 @@ export class AttemptEnding {
 	timeUpError = $state<string>();
 
 	readonly #options: Options;
+	#submitting: Promise<void> | undefined;
 
 	constructor(options: Options) {
 		this.#options = options;
@@ -69,8 +70,13 @@ export class AttemptEnding {
 		if (outcome === 'failed' && !result.ok) this.timeUpError = quizErrorMessage(result.error);
 	}
 
-	/** Submits an overdue attempt; throws the failure, for the confirmation to show. */
-	async submitOverdue(): Promise<void> {
+	/** Submits an overdue attempt, once at a time; throws the failure, for the confirmation to show. */
+	submitOverdue(): Promise<void> {
+		this.#submitting ??= this.#submitOverdue().finally(() => (this.#submitting = undefined));
+		return this.#submitting;
+	}
+
+	async #submitOverdue(): Promise<void> {
 		const result = await this.#options.submit();
 		if (this.settle(result) === 'failed' && !result.ok) throw new DataFailure(result.error);
 	}

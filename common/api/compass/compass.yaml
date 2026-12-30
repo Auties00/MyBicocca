@@ -370,8 +370,8 @@ components:
         ShortName: { type: string, x-mb-name: shortName }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
         UserAllergens: { type: boolean, x-mb-name: userAllergens }
-        MajorAllergens: { type: array, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
-        TraceAllergens: { type: array, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        MajorAllergens: { type: array, nullable: true, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        TraceAllergens: { type: array, nullable: true, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
         FixedAlternative: { type: boolean, x-mb-name: fixedAlternative }
         Color: { type: string, x-mb-name: color }
         qty: { type: integer }
@@ -431,7 +431,7 @@ components:
         Quantity: { type: string, x-mb-name: quantity }
         CleanQuantity: { type: string, x-mb-name: cleanQuantity }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
-        allergensIds: { type: array, items: { type: integer } }
+        allergensIds: { type: array, nullable: true, items: { type: integer } }
 
     CompassNutritionalValueRow:
       type: object
@@ -475,10 +475,10 @@ components:
         RestaurateurId: { type: integer, x-mb-name: restaurateurId }
         Description: { type: string, x-mb-name: description }
         Image: { $ref: "#/components/schemas/CompassImage", x-mb-name: image }
-        Ingredients: { type: array, x-mb-name: ingredients, items: { $ref: "#/components/schemas/CompassIngredient" } }
+        Ingredients: { type: array, nullable: true, x-mb-name: ingredients, items: { $ref: "#/components/schemas/CompassIngredient" } }
         NetQuantityRaw: { type: number, x-mb-name: netQuantityRaw }
-        MajorAllergens: { type: array, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
-        TraceAllergens: { type: array, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        MajorAllergens: { type: array, nullable: true, x-mb-name: majorAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
+        TraceAllergens: { type: array, nullable: true, x-mb-name: traceAllergens, items: { $ref: "#/components/schemas/CompassAllergen" } }
         DisplayNutritionalValues: { type: boolean, x-mb-name: displayNutritionalValues }
         NutritionalValues: { $ref: "#/components/schemas/CompassNutritionalValues", x-mb-name: nutritionalValues }
         NutritionalDeclaration: { $ref: "#/components/schemas/CompassNutritionalDeclaration", x-mb-name: nutritionalDeclaration }

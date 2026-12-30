@@ -6,6 +6,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import {
 	cleanName,
+	completionSummary,
 	contentBlocks,
 	courseOutline,
 	goOnWith,
@@ -297,5 +298,17 @@ describe('the section a course opens at', () => {
 			first
 		);
 		expect(goOnWith([], undefined, none)).toBeUndefined();
+	});
+});
+
+describe('completionSummary', () => {
+	it('counts done and passed, not failed, of all that Moodle tracks', () => {
+		const tracked = (state: number) =>
+			module({
+				completion: 2,
+				completionData: { state, hasCompletion: true, isAutomatic: true }
+			} as Partial<MoodleCourseModule>);
+		const outline = courseOutline([section([...[0, 1, 2, 3].map(tracked), module({})])], 'it');
+		expect(completionSummary(outline, () => false)).toEqual({ done: 2, tracked: 4 });
 	});
 });

@@ -130,6 +130,19 @@ export function decodeList<T>(json: unknown, decodeItem: (json: unknown) => T | 
 }
 
 /**
+ * {@link decodeList} for a list whose absence is told apart from an empty one: an item lacking a value it
+ * must have makes the list `undefined` too, and not the whole object that holds it unreadable.
+ */
+export function decodeWholeList<T>(json: unknown, decodeItem: (json: unknown) => T | undefined): T[] | undefined {
+  try {
+    return decodeList(json, decodeItem);
+  } catch (error) {
+    if (error instanceof DecodeError) return undefined;
+    throw error;
+  }
+}
+
+/**
  * A map with string keys, whose every value decodes; `undefined` otherwise. Also reads PHP's
  * `[]` for an empty map and an array of single-key objects, merged.
  */

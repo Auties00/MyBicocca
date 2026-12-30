@@ -127,7 +127,10 @@ describe('a dish names every allergen of the person it holds', () => {
 	it('in the dish’s window and the order as well', () => {
 		const page = readFileSync(new URL('./MensaPage.svelte', import.meta.url), 'utf8');
 		const order = page.slice(page.indexOf('{#snippet cartRows()}'));
-		expect(order.slice(0, order.indexOf('{/snippet}'))).toContain('<AllergenWarnings {dish}');
+		expect(order.slice(0, order.indexOf('{/snippet}'))).toMatch(/<AllergenWarnings\s+\{dish\}/);
+		const row = readFileSync(new URL('./DishRow.svelte', import.meta.url), 'utf8');
+		const menu = row.slice(row.indexOf('class="dish-name"'));
+		expect(menu.slice(0, menu.indexOf('</button>'))).toContain('<AllergenWarnings {dish}');
 		expect(page).toContain('<AllergenWarnings dish={currentDishAllergens}');
 		expect(page).toMatch(
 			/currentDishAllergens = \$derived\(\s*dishAllergens\(currentDish, selectedDetail\)/

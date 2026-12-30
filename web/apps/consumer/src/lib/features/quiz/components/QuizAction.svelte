@@ -27,6 +27,8 @@
 		maxAttempts,
 		quizAction,
 		ranOut,
+		submitBy,
+		submitsByItself,
 		type AttemptAccess
 	} from '../model.ts';
 	import { attemptChanges } from '../queries.ts';
@@ -100,17 +102,17 @@
 			const { attempt } = action;
 			const number = attempt.attempt ?? 0;
 			if (overdue) {
-				/* Overdue, Moodle's check time is when it stops waiting for the submission. */
-				const until = attempt.timeCheckState ? attempt.timeCheckState * 1000 : null;
-				return until === null
+				const until = submitBy(attempt, attemptAccess, quiz);
+				// Past it Moodle still takes the submission for a minute.
+				return until === null || until <= now.getTime()
 					? m.quiz_overdue_hint_open({ number })
 					: m.quiz_overdue_hint({ number, date: formatInstant(new Date(until)) });
 			}
 			if (ranOut(attempt, attemptAccess, now.getTime())) {
-				/* Only a grace period keeps it for the student to submit; else Moodle closes it. */
-				return quiz.overdueHandling === 'graceperiod'
-					? m.quiz_resume_hint_expired({ number })
-					: m.quiz_resume_hint_time_up({ number });
+				/* Moodle submits it, or it still has to be. */
+				return submitsByItself(quiz)
+					? m.quiz_resume_hint_time_up({ number })
+					: m.quiz_resume_hint_expired({ number });
 			}
 			const deadline = attemptDeadline(attempt, attemptAccess);
 			if (deadline !== null && (quiz.timeLimit ?? 0) > 0) {
@@ -147,7 +149,11 @@
 			max === null || action.kind !== 'start'
 				? null
 				: m.quiz_start_message_limited({ number: action.number, max }),
-			minutes > 0 ? m.quiz_start_message_timed({ minutes }) : m.quiz_start_message()
+			minutes === 0
+				? m.quiz_start_message()
+				: submitsByItself(quiz)
+					? m.quiz_start_message_timed({ minutes })
+					: m.quiz_start_message_timed_unsubmitted({ minutes })
 		]
 			.filter(Boolean)
 			.join(' ')

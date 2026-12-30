@@ -121,6 +121,8 @@ const NAMELESS_MS = 10000;
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
 const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
+/** How long the menu of the minimized keyboard's bar may take to open: 2 s on a slow Mac (CI run 52676678460). */
+const BAR_MENU = 5000;
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
 
@@ -1317,11 +1319,16 @@ return true;`,
 	 * keyboard button. A sheet of the system in the keyboard's place (iOS 26.5's "Never Forget a
 	 * Password Again") is declined and the field pressed again, as a person would. Without the keys, what is on the screen
 	 * and the simulator's keyboard settings are kept in the results, and the fill fails: nothing is
-	 * typed around the on-screen keyboard.
+	 * typed around the on-screen keyboard. The time counts from the last press that should bring the keys:
+	 * the field's, its second one after a sheet was declined, the bar's. On iOS 27.2 declining and pressing
+	 * again took all of the first press's 20 s, and the keys, there 3 s later, were never looked for (CI run
+	 * 52672200497).
 	 */
 	private async keysUp(css: string) {
 		const tablet = isTablet(this.core.target);
-		const pressed = Date.now();
+		let pressed = Date.now();
+		// What was pressed for the minimized keyboard, step by step, also where a step failed.
+		const steps: string[] = [];
 		let raised: string | undefined;
 		let answered: string[] | undefined;
 		try {
@@ -1334,17 +1341,22 @@ return true;`,
 						// none in 18 s): a person presses the field again.
 						console.log(`${this.info.device} showed no keys: ${answered.join(', ')} stood in their place; ${css} pressed again`);
 						await this.press({ css });
-						return false;
+						pressed = Date.now();
+						return 'pressed';
 					}
 				}
-				if (tablet && !raised && Date.now() - pressed > 3000) raised = await this.raiseKeys();
+				if (tablet && !raised && Date.now() - pressed > 3000) {
+					raised = await this.raiseKeys(steps);
+					if (raised) return 'pressed';
+				}
 				// Last, once nothing of the system's own stands in the keys' place: that may leave the page less room too.
 				return !!answered && this.pageHasKeys();
 			});
 		} catch (error) {
 			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
 			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
-			throw Error(`${messageOf(error)}${raised ? ` (pressed ${raised} for the minimized keyboard)` : ''}; ${kept}`, { cause: error });
+			const after = answered?.length ? `, after ${answered.join(', ')} was declined and the field pressed again` : '';
+			throw Error(`${messageOf(error)}${after}${steps.length ? ` (for the minimized keyboard: ${steps.join(', then ')})` : ''}; ${kept}`, { cause: error });
 		}
 		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
 	}
@@ -1352,31 +1364,50 @@ return true;`,
 	/**
 	 * The minimized keyboard brought back as a person does: the shortcut bar's "Keyboard" button opens
 	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
-	 * "Show Keyboard" brings the keys. Returns what was pressed, or nothing.
+	 * "Show Keyboard" brings the keys. The button's press may do nothing: on iPadOS 26.0 the driver tapped
+	 * its middle, and the film and the tree 12 s later show no menu (CI run 52676678460). It is then
+	 * pressed once more, as a person would, and said in the report. Returns what was done, step by step,
+	 * or nothing where there is no such bar; `steps` holds it also where a step failed.
 	 */
-	private async raiseKeys(): Promise<string | undefined> {
-		const pressed: string[] = [];
-		for (const step of [0, 1]) {
-			const [show] = await ui.displayed(this.native, ui.labelled(['Show Keyboard']));
-			if (show) {
-				await this.driver.elementClick(show);
-				return [...pressed, '"Show Keyboard"'].join(', then ');
+	private async raiseKeys(steps: string[] = []): Promise<string | undefined> {
+		const shown = async () => (await ui.displayed(this.native, ui.labelled(['Show Keyboard'])))[0];
+		let show = await shown();
+		for (const again of show ? [] : [false, true]) {
+			const bar = await this.barsKeyboard();
+			if (!bar) break;
+			if (again) {
+				const line = `${this.info.device}: ${bar.label} of the minimized keyboard's bar opened no menu, pressed once more`;
+				console.log(line);
+				this.acted.push(line);
 			}
-			if (step) break;
-			const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-			const { height } = await this.native.window();
-			for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
-				if (page.has(id)) continue;
-				const r = (await this.driver.getElementRect(id)) as { y: number };
-				if (r.y < height / 2) continue;
-				pressed.push(`"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"`);
-				await this.driver.elementClick(id);
-				await delay(700);
-				break;
+			await this.driver.elementClick(bar.id);
+			steps.push(bar.label);
+			for (const end = Date.now() + BAR_MENU; !show && Date.now() < end; ) {
+				await delay(300);
+				// A bar whose button brings the keys itself.
+				if (await this.driverSeesKeys()) return steps.join(', then ');
+				show = await shown();
 			}
-			if (!pressed.length) return undefined;
+			if (show) break;
+			steps.push(`no menu in ${BAR_MENU / 1000} s`);
 		}
-		return pressed.join(', then ');
+		if (show) {
+			await this.driver.elementClick(show);
+			steps.push('"Show Keyboard"');
+		}
+		return steps.length ? steps.join(', then ') : undefined;
+	}
+
+	/** The minimized keyboard's own button, in the bar at the bottom of the screen; none of the page's. */
+	private async barsKeyboard(): Promise<{ id: string; label: string } | undefined> {
+		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
+		const { height } = await this.native.window();
+		for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
+			if (page.has(id)) continue;
+			const { y } = (await this.driver.getElementRect(id)) as { y: number };
+			if (y >= height / 2) return { id, label: `"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"` };
+		}
+		return undefined;
 	}
 
 	/**

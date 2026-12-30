@@ -45,7 +45,7 @@
 
 	const names = (items: readonly CompassAllergen[]) =>
 		items.map((item) => localizeAllergenLabel(item, getLocale())).join(', ');
-	const listed = $derived(dish.majorAllergens.filter((item) => !isFrozenNotice(item)));
+	const listed = $derived((dish.majorAllergens ?? []).filter((item) => !isFrozenNotice(item)));
 	const severity = $derived(dishAllergenSeverity(dish, allergenIds));
 	const cal = $derived(visibleCaloricInfo(dish.caloricIcon, dish.color));
 	const photo = $derived(realDishImageUrl(dish.image, true));
@@ -153,6 +153,7 @@
 	}
 	/* Whole, however long: who cannot eat something looks for it in the name. */
 	.dish-name strong {
+		overflow-wrap: anywhere;
 		font-weight: 620;
 	}
 	.dish-photo {
