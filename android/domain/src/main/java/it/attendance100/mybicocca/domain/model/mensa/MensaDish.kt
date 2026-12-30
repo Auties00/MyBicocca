@@ -11,8 +11,9 @@ data class MensaDish(
     val mealTypeName: String?,
     val imageUrl: String?,
     val thumbUrl: String?,
-    val majorAllergens: List<MensaAllergen>,
-    val traceAllergens: List<MensaAllergen>,
+    /** Null when the canteen sent no list, or one that can't be read: not the same as an empty one. */
+    val majorAllergens: List<MensaAllergen>?,
+    val traceAllergens: List<MensaAllergen>?,
     val caloricLabel: String?,
     val caloricColorHex: String?,
     val dietaryBadges: List<MensaDietaryBadge>,

@@ -37,7 +37,7 @@ import it.attendance100.mybicocca.domain.repository.MensaOrderUnclearException
 import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaOrderAvailability
@@ -50,6 +50,8 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.time.Clock
+import java.time.Duration
 import java.time.LocalDate
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavourite
 import it.attendance100.mybicocca.domain.model.mensa.MensaFavouriteSettings
@@ -275,11 +277,56 @@ class MensaViewModelTest {
 
         vm.requestDishDetail(101015)
         advanceUntilIdle()
-        assertThat(vm.dishDetails.value[101015]).isEqualTo(MensaDishDetailState.Failed)
+        assertThat(vm.dishDetails.value[101015]).isEqualTo(MensaDishDetailState.Failed())
 
         vm.retryDishDetail(101015)
         advanceUntilIdle()
         coVerify(exactly = 2) { repository.getDishDetail(101015) }
+    }
+
+    @Test
+    fun `an order asks for its dishes' details only for a user who chose allergens`() = runTest {
+        val vm = createViewModel()
+        advanceUntilIdle()
+        vm.addDishToCart(sampleDish)
+        advanceUntilIdle()
+        coVerify(exactly = 0) { repository.getDishDetail(any()) }
+
+        preferencesFlow.value = MensaAllergenPreferences(allergenIds = setOf(1))
+        advanceUntilIdle()
+        vm.addDishToCart(sampleDish)
+        vm.setCartQuantity(sampleDish.copy(id = 7), 1)
+        vm.setCartQuantity(sampleDish.copy(id = 8), 0)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { repository.getDishDetail(101015) }
+        coVerify(exactly = 1) { repository.getDishDetail(7) }
+        coVerify(exactly = 0) { repository.getDishDetail(8) }
+    }
+
+    @Test
+    fun `a dish's details are asked for again after a day, and the old ones stay until then`() = runTest {
+        val clock = AppClock.clock
+        val detail = mockk<MensaDishDetail>()
+        coEvery { repository.getDishDetail(101015) } returns detail
+        val vm = createViewModel()
+        try {
+            vm.requestDishDetail(101015)
+            advanceUntilIdle()
+            AppClock.clock = Clock.offset(clock, Duration.ofHours(23))
+            vm.requestDishDetail(101015)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { repository.getDishDetail(101015) }
+
+            coEvery { repository.getDishDetail(101015) } throws IllegalStateException("offline")
+            AppClock.clock = Clock.offset(clock, Duration.ofHours(25))
+            vm.requestDishDetail(101015)
+            assertThat(vm.dishDetails.value[101015]?.detail).isEqualTo(detail)
+            advanceUntilIdle()
+            assertThat(vm.dishDetails.value[101015]).isEqualTo(MensaDishDetailState.Failed(detail))
+            coVerify(exactly = 2) { repository.getDishDetail(101015) }
+        } finally {
+            AppClock.clock = clock
+        }
     }
 
     @Test

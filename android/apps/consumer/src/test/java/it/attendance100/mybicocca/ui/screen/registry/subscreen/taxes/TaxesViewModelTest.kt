@@ -21,6 +21,7 @@ import it.attendance100.mybicocca.domain.model.tax.InvoiceId
 import it.attendance100.mybicocca.domain.model.tax.IseeDeclaration
 import it.attendance100.mybicocca.domain.model.tax.PaymentOutcome
 import it.attendance100.mybicocca.domain.model.tax.PaymentStatus
+import it.attendance100.mybicocca.domain.model.tax.TaxChargeItem
 import it.attendance100.mybicocca.domain.model.tax.TaxInvoice
 import it.attendance100.mybicocca.domain.model.tax.TaxStatus
 import it.attendance100.mybicocca.data.repository.CareerInViewRepositoryImpl
@@ -34,6 +35,8 @@ import it.attendance100.mybicocca.domain.usecase.tax.GetTaxInvoicesUseCase
 import it.attendance100.mybicocca.domain.usecase.tax.StartPagoPaPaymentUseCase
 import it.attendance100.mybicocca.testing.MainDispatcherRule
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxEvent
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.TaxFilter
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.state.groupByFilter
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -71,8 +74,8 @@ class TaxesViewModelTest {
     private val getPaymentStatus: GetPaymentStatusUseCase = mockk()
     private val observeActiveAccount: ObserveActiveAccountUseCase = mockk()
 
-    private fun viewModel(): TaxesViewModel {
-        every { observeActiveAccount() } returns flowOf(account(careerId))
+    private fun viewModel(account: Account = account(careerId)): TaxesViewModel {
+        every { observeActiveAccount() } returns flowOf(account)
         return TaxesViewModel(
             getTaxInvoices,
             getIseeDeclarations,
@@ -95,6 +98,33 @@ class TaxesViewModelTest {
         assertThat((vm.invoices.value as Loadable.Loaded).value).isEqualTo(invoices)
         assertThat((vm.isee.value as Loadable.Loaded).value).isEqualTo(isee)
         assertThat(vm.syncStatus.value).isEqualTo(SyncStatus.Idle)
+    }
+
+    @Test
+    fun `the career switch counts what each career's page lists as to pay, closed ones and the account's included`() = runTest {
+        val closedId = CareerId(102L)
+        val item = TaxChargeItem("Contributo", 156.5, installmentDescription = null, expiration = null)
+        val own = invoice().copy(items = listOf(item))
+        val overdue = own.copy(id = InvoiceId(43L), status = TaxStatus.EXPIRED)
+        val paid = own.copy(id = InvoiceId(44L), status = TaxStatus.PAID)
+        val accountWide = invoice().copy(id = InvoiceId(45L))
+        coEvery { getTaxInvoices(careerId) } returns
+            listOf(own, overdue, paid).map { it.copy(items = emptyList()) } + accountWide
+        coEvery { getTaxInvoices(closedId) } returns listOf(own, overdue, paid, accountWide)
+        coEvery { getIseeDeclarations(any()) } returns emptyList()
+        val account = account(careerId)
+        val open = account.academic.careers.single()
+        val vm = viewModel(
+            account.copy(
+                academic = account.academic.copy(careers = listOf(open, open.copy(id = closedId, status = CareerStatus.GRADUATED))),
+            ),
+        )
+
+        assertThat(vm.todo.value).containsExactly(careerId, 1, closedId, 3)
+        val split = (vm.invoiceSplit.value as Loadable.Loaded).value
+        listOf(careerId, closedId).forEach { id ->
+            assertThat(split.of(id).all.groupByFilter().getValue(TaxFilter.ToPay)).hasSize(vm.todo.value.getValue(id))
+        }
     }
 
     @Test

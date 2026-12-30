@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -110,6 +111,45 @@ private fun allergenIconByName(raw: String): Int {
         else -> R.drawable.ic_allergen_generic
     }
 }
+
+/** The allergens Compass publishes, by id: it names them in Italian only. */
+private val AllergenNames = mapOf(
+    2 to R.string.mensa_allergen_crustaceans,
+    3 to R.string.mensa_allergen_eggs,
+    4 to R.string.mensa_allergen_fish,
+    5 to R.string.mensa_allergen_peanuts,
+    6 to R.string.mensa_allergen_soy,
+    7 to R.string.mensa_allergen_milk,
+    9 to R.string.mensa_allergen_celery,
+    10 to R.string.mensa_allergen_mustard,
+    11 to R.string.mensa_allergen_sesame,
+    13 to R.string.mensa_allergen_lupin,
+    14 to R.string.mensa_allergen_molluscs,
+    18 to R.string.mensa_allergen_pork,
+    24 to R.string.mensa_allergen_sulphites,
+    37 to R.string.mensa_allergen_wheat,
+    38 to R.string.mensa_allergen_pistachio,
+    39 to R.string.mensa_allergen_macadamia_nuts,
+    40 to R.string.mensa_allergen_pecans,
+    41 to R.string.mensa_allergen_brazil_nuts,
+    42 to R.string.mensa_allergen_cashews,
+    43 to R.string.mensa_allergen_walnuts,
+    44 to R.string.mensa_allergen_hazelnuts,
+    45 to R.string.mensa_allergen_almonds,
+    46 to R.string.mensa_allergen_spelt,
+    47 to R.string.mensa_allergen_khorasan_wheat,
+    48 to R.string.mensa_allergen_rye,
+    49 to R.string.mensa_allergen_barley,
+    50 to R.string.mensa_allergen_oats,
+)
+
+/**
+ * The allergen's name in the app's language; one that isn't in the list keeps Compass's own name.
+ * It is only ever shown: a dish is compared with the user's choice by id.
+ */
+@Composable
+internal fun allergenName(allergen: MensaAllergen): String =
+    AllergenNames[allergen.id]?.let { stringResource(it) } ?: allergenTileLabel(allergen)
 
 /**
  * "Frutta a guscio: Noci di Macadamia" is shown as "Noci di Macadamia": the family is what the
@@ -207,7 +247,7 @@ internal fun AllergenBento(
     BentoGrid(cells = cells, columns = columns, gap = gap, minRowHeight = minRow, modifier = modifier) {
         allergens.forEachIndexed { index, allergen ->
             AllergenTile(
-                label = allergenTileLabel(allergen),
+                label = allergenName(allergen),
                 icon = allergenIcon(allergen),
                 cell = cells[index],
                 selected = allergen.id in selectedIds,
@@ -339,7 +379,7 @@ private fun AllergenIconsPreview(@PreviewParameter(MensaPreviewThemeProvider::cl
                     row.forEach { allergen ->
                         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.size(width = 52.dp, height = 64.dp)) {
                             Image(painterResource(allergenIcon(allergen)), contentDescription = null, modifier = Modifier.size(36.dp))
-                            Text(allergenTileLabel(allergen), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
+                            Text(allergenName(allergen), style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center)
                         }
                     }
                 }

@@ -1,10 +1,7 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
-import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatch
-import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCourse
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
 
 /** One line of the menu list: a course heading, or up to two dish cards. */
 sealed interface MensaMenuItem {
@@ -36,16 +33,15 @@ class MensaMenuLayout(
 
 fun buildMenuLayout(
     courses: List<MensaCourse>,
-    preferences: MensaAllergenPreferences,
+    /** The ids of the dishes to leave out. */
+    hidden: Set<Int> = emptySet(),
 ): MensaMenuLayout {
     val items = mutableListOf<MensaMenuItem>()
     val dishes = mutableListOf<MensaDish>()
     val rowOfDish = mutableListOf<Int>()
     val headers = mutableMapOf<Int, Int>()
     courses.forEach { course ->
-        val visible = course.dishes.filterNot {
-            preferences.hideMatchingDishes && it.allergenMatch(preferences) != MensaAllergenMatch.NONE
-        }
+        val visible = course.dishes.filterNot { it.id in hidden }
         if (visible.isEmpty()) return@forEach
         headers[course.id] = items.size
         items += MensaMenuItem.Header(course)

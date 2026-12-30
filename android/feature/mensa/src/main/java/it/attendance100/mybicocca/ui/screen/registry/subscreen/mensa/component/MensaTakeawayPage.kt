@@ -53,9 +53,12 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaPlace
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.timeLabel
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -66,6 +69,7 @@ import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
@@ -86,6 +90,7 @@ internal fun MensaTakeawayPage(
     selectedTimeSlotId: Int?,
     cartDishes: Map<Int, MensaCartEntry>,
     cartPricing: Loadable<MensaCartPricing>,
+    allergenPreferences: MensaAllergenPreferences,
     orderNote: String,
     submitting: Boolean,
     pricingError: String?,
@@ -100,7 +105,10 @@ internal fun MensaTakeawayPage(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     singlePick: Boolean = false,
+    dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    onRequestDetail: (Int) -> Unit = {},
 ) {
+    MensaAllergenDetails(cartDishes.keys, allergenPreferences, onRequestDetail)
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
@@ -271,14 +279,16 @@ internal fun MensaTakeawayPage(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text(
-                                            text = entry.dish.name.toDishDisplayName(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = entry.dish.name.toDishDisplayName(),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences, dishDetails[entry.dish.id]))
+                                        }
                                         if (singlePick) {
                                             FilledTonalIconButton(
                                                 onClick = { haptic.tap(); onDecrementDish(entry.dish.id) },
@@ -314,7 +324,11 @@ internal fun MensaTakeawayPage(
                         }
                     }
 
-                    (cartPricing as? Loadable.Loaded)?.value?.takeIf { currentService?.viewPrices != false }?.let { pricing ->
+                    val pricing = (cartPricing as? Loadable.Loaded)?.value?.takeIf { currentService?.viewPrices != false }
+                    // A meal paid at the till comes with a zero, or an empty footprint: neither says anything.
+                    val price = pricing?.takeIf { it.total > 0.0 }
+                    val footprint = pricing?.footprintLabel()
+                    if (price != null || footprint != null) {
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -326,7 +340,7 @@ internal fun MensaTakeawayPage(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Row(
+                                if (price != null) Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
@@ -337,13 +351,13 @@ internal fun MensaTakeawayPage(
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = "${pricing.currencySymbol} ${"%.2f".format(pricing.total)}",
+                                        text = "${price.currencySymbol} ${"%.2f".format(price.total)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = scheme.primary,
                                     )
                                 }
-                                pricing.cfpSum?.let { sum ->
+                                if (footprint != null) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -355,8 +369,7 @@ internal fun MensaTakeawayPage(
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Text(
-                                            text = listOfNotNull("$sum ${pricing.cfpUnit.orEmpty()}".trim(), pricing.cfpEquivalentPhrase)
-                                                .joinToString(" · "),
+                                            text = footprint,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = scheme.onSurfaceVariant,
                                         )
@@ -459,6 +472,14 @@ private fun SectionLabel(text: String) {
     )
 }
 
+/** "0.42 KgCO2e · as much as ..."; null when the canteen names no footprint. */
+private fun MensaCartPricing.footprintLabel(): String? {
+    val sum = MensaHtml.plain(cfpSum.orEmpty()).takeIf { it.isNotBlank() } ?: return null
+    return listOf("$sum ${MensaHtml.plain(cfpUnit.orEmpty())}".trim(), MensaHtml.plain(cfpEquivalentPhrase.orEmpty()))
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+}
+
 @Composable
 private fun TakeawayPreviewPage(service: MensaTakeawayService, place: MensaPlace, walletBalance: Double?, pricingError: String? = null) {
     MensaTakeawayPage(
@@ -472,6 +493,7 @@ private fun TakeawayPreviewPage(service: MensaTakeawayService, place: MensaPlace
         selectedTimeSlotId = service.scheduleByDate.values.first().first().timeSlots.first().id,
         cartDishes = MensaPreviewOrders.cart,
         cartPricing = Loadable.Loaded(MensaPreviewOrders.pricing),
+        allergenPreferences = MensaPreviewData.ownAllergens,
         orderNote = "",
         submitting = false,
         pricingError = pricingError,

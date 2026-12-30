@@ -41,7 +41,10 @@ import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
@@ -62,6 +65,7 @@ import androidx.compose.material.icons.outlined.Delete
 internal fun MensaOrderSummaryPage(
     cartDishes: Map<Int, MensaCartEntry>,
     cartPricing: Loadable<MensaCartPricing>,
+    allergenPreferences: MensaAllergenPreferences,
     signedIn: Boolean,
     pricingError: String?,
     onIncrement: (Int) -> Unit,
@@ -70,7 +74,10 @@ internal fun MensaOrderSummaryPage(
     onContinue: () -> Unit,
     modifier: Modifier = Modifier,
     singlePick: Boolean = false,
+    dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    onRequestDetail: (Int) -> Unit = {},
 ) {
+    MensaAllergenDetails(cartDishes.keys, allergenPreferences, onRequestDetail)
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val haptic = rememberHapticManager()
@@ -131,14 +138,16 @@ internal fun MensaOrderSummaryPage(
                                 size = 52.dp,
                                 drawable = mensaDishDrawable(entry.dish.id, MensaDishArtwork.forDish(entry.dish).drawable),
                             )
-                            Text(
-                                text = entry.dish.name.toDishDisplayName(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = entry.dish.name.toDishDisplayName(),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences, dishDetails[entry.dish.id]))
+                            }
                             if (singlePick) {
                                 FilledTonalIconButton(
                                     onClick = { haptic.tap(); onDecrement(entry.dish.id) },
@@ -294,9 +303,10 @@ private fun OrderSummaryPreview(@PreviewParameter(MensaPreviewThemeProvider::cla
             cartDishes = mapOf(
                 MensaPreviewData.plainDish.id to MensaCartEntry(MensaPreviewData.plainDish, 1),
                 MensaPreviewData.containsDish.id to MensaCartEntry(MensaPreviewData.containsDish, 2),
-                MensaPreviewData.dishes[3].id to MensaCartEntry(MensaPreviewData.dishes[3], 1),
+                MensaPreviewData.bothDish.id to MensaCartEntry(MensaPreviewData.bothDish, 1),
             ),
             cartPricing = Loadable.NotYetLoaded,
+            allergenPreferences = MensaPreviewData.ownAllergens,
             signedIn = false,
             pricingError = null,
             onIncrement = {},

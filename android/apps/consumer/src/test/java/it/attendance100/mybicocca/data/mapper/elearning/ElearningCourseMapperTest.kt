@@ -361,17 +361,17 @@ class ElearningCourseMapperTest {
     }
 
     @Test
-    fun `completion status toEntity treats states 2 and 3 as completed`() {
-        assertThat(completion(state = 2).toEntity(account, 5).isCompleted).isTrue()
-        assertThat(completion(state = 3).toEntity(account, 5).isCompleted).isTrue()
-        assertThat(completion(state = 1).toEntity(account, 5).isCompleted).isFalse()
+    fun `completion status toEntity counts complete and passed as done, not incomplete and failed`() {
+        assertThat((0..3).filter { completion(state = it).toEntity(account, 5).isCompleted }).containsExactly(1, 2)
     }
 
     @Test
-    fun `completion status toEntity reads state 0 as untracked`() {
-        val entity = completion(state = 0).toEntity(account, 5)
-        assertThat(entity.isTracked).isFalse()
-        assertThat(entity.isCompleted).isFalse()
+    fun `completion status toEntity reads an activity as tracked whatever its state`() {
+        (0..3).forEach { state ->
+            assertThat(completion(state = state, tracking = 1).toEntity(account, 5).isTracked).isTrue()
+            assertThat(completion(state = state, tracking = 2).toEntity(account, 5).isTracked).isTrue()
+        }
+        assertThat(completion(state = 0, tracking = 0).toEntity(account, 5).isTracked).isFalse()
     }
 
     @Test
