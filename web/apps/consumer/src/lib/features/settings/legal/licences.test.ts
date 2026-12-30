@@ -39,7 +39,7 @@ it("has the app's own licence in full", () => {
 	);
 });
 
-it("has the text of Apache's licence with each package under it", () => {
-	const apache = list.packages.filter(({ licence }) => licence === 'Apache-2.0');
-	expect(apache.filter(({ text }) => !text)).toEqual([]);
+it('has a licence text for every package', () => {
+	const without = list.packages.filter(({ text }) => !text?.trim()).map(({ name }) => name);
+	expect(without).toEqual([]);
 });

@@ -54,6 +54,35 @@ function licenceText(dir: string): string | undefined {
 	return file === undefined ? undefined : readFileSync(path.join(dir, file), 'utf8').trim();
 }
 
+/**
+ * The texts of packages that bring no licence file: where each comes from, and for which version it was
+ * looked up. Another version stops the script, for the text to be looked at again.
+ */
+const LOOKED_UP: Record<string, { version: string; text: (dir: string) => string | undefined }> = {
+	// The end of its own readme.
+	'murmurhash-js': {
+		version: '1.0.0',
+		text: (dir) =>
+			/^## License \(MIT\)\n+(Copyright [^]+)$/m
+				.exec(readFileSync(path.join(dir, 'README.md'), 'utf8').replaceAll('\r', ''))?.[1]
+				.trim()
+	},
+	// https://github.com/phosphor-icons/core/blob/main/LICENSE, the same as in @phosphor-icons/core 2.1.1 on
+	// npm. The version is Phosphor's, not that of Iconify's package.
+	'@iconify-json/ph': {
+		version: '2.1.1',
+		text: () => readFileSync(path.join(import.meta.dirname, 'phosphor-licence.txt'), 'utf8').trim()
+	}
+};
+
+function lookedUp(name: string, version: string, dir: string): string | undefined {
+	const known = LOOKED_UP[name];
+	if (!known) return undefined;
+	if (known.version !== version)
+		throw new Error(`${name} is now ${version}: look its licence up again (LOOKED_UP)`);
+	return known.text(dir);
+}
+
 const found = new Map<string, Licence>();
 
 function collect(name: string, deep: boolean, from = root): void {
@@ -66,15 +95,18 @@ function collect(name: string, deep: boolean, from = root): void {
 	// Iconify's icon sets describe the icons' own licence in info.json.
 	const info = path.join(dir, 'info.json');
 	const icons = existsSync(info)
-		? (JSON.parse(readFileSync(info, 'utf8')) as { license?: { spdx?: string; url?: string } })
-				.license
+		? (JSON.parse(readFileSync(info, 'utf8')) as {
+				version?: string;
+				license?: { spdx?: string; url?: string };
+			})
 		: undefined;
 	found.set(name, {
 		name,
 		version: String(manifest.version),
-		licence: icons?.spdx ?? (typeof manifest.license === 'string' ? manifest.license : 'UNKNOWN'),
-		url: icons?.url ?? repositoryUrl(manifest),
-		text: licenceText(dir)
+		licence:
+			icons?.license?.spdx ?? (typeof manifest.license === 'string' ? manifest.license : 'UNKNOWN'),
+		url: icons?.license?.url ?? repositoryUrl(manifest),
+		text: licenceText(dir) ?? lookedUp(name, icons?.version ?? String(manifest.version), dir)
 	});
 	if (!deep) return;
 	const dependencies = manifest.dependencies as Record<string, string> | undefined;
