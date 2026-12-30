@@ -5,6 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { BUNDLED, shippedPackages } from './shipped.ts';
 
 interface Licence {
 	name: string;
@@ -16,26 +17,6 @@ interface Licence {
 
 const root = path.resolve(import.meta.dirname, '..');
 const workspaceRoot = path.resolve(root, '../..');
-
-/**
- * Packages the browser runs. A trailing `*` takes the package's whole dependency tree too, for
- * libraries shipped as one bundle (MapLibre); the framework's compiler-only dependencies
- * stay out by naming the runtime ones.
- */
-const SHIPPED = [
-	'svelte',
-	'clsx',
-	'esm-env',
-	'devalue',
-	'@sveltejs/kit',
-	'@inlang/paraglide-js',
-	'@fontsource-variable/instrument-sans',
-	'@fontsource-variable/newsreader',
-	'@iconify-json/ph',
-	'maplibre-gl*',
-	'hls.js',
-	'pdfjs-dist'
-];
 
 /** Where `name` is installed for a package in `from`: nested first, then hoisted to the root. */
 function packageDir(name: string, from: string): string {
@@ -100,7 +81,11 @@ function collect(name: string, deep: boolean, from = root): void {
 	for (const dependency of Object.keys(dependencies ?? {})) collect(dependency, true, dir);
 }
 
-for (const entry of SHIPPED) collect(entry.replace(/\*$/, ''), entry.endsWith('*'));
+for (const name of shippedPackages()) collect(name, name === BUNDLED);
+
+/* Apache's licence asks for a copy of itself, which some packages under it leave out. PDF.js brings it whole. */
+const apache = found.get('pdfjs-dist')?.text;
+for (const one of found.values()) if (one.licence === 'Apache-2.0') one.text ??= apache;
 
 const own = path.resolve(root, '../../../LICENSE');
 const app: Licence = {
