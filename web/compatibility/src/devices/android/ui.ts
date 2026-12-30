@@ -33,9 +33,16 @@ export interface UiNode {
 	order?: number;
 }
 
-const ATTRIBUTE = /([\w-]+)="([^"]*)"/g;
+/** An attribute, in either of XML's quotes: a writer may take single ones for a text with a `"` in it. */
+const ATTRIBUTE = /([\w-]+)=(?:"([^"]*)"|'([^']*)')/g;
+const ENTITIES: Readonly<Record<string, string>> = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
+/** An attribute's text: XML's five names, and characters by number (a line break in a label is written `&#10;`). */
 const unescape = (s: string) =>
-	s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+	s.replace(/&(?:#x([\da-f]+)|#(\d+)|(quot|apos|lt|gt|amp));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
+		if (name) return ENTITIES[name] ?? whole;
+		const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
+		return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+	});
 
 /** Whether a node is the view the page draws in: a WebView, or GeckoView's engine view. */
 function isPageView(cls: string, id: string): boolean {
@@ -52,7 +59,8 @@ export function parseHierarchy(xml: string): UiNode[] {
 	// the nearest node with bounds it is or is inside (-1 for none).
 	const stack: { page: boolean; node: number }[] = [];
 	let window = -1;
-	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)([^>]*?)(\/?)>/g)) {
+	// An attribute's text may hold `>` as it is (only `<` and `&` must be escaped there): a tag ends past its quotes.
+	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g)) {
 		const [, closing, name, rest, selfClosing] = tag;
 		if (name === 'hierarchy' || name === '?xml') continue;
 		if (closing) {
@@ -60,7 +68,7 @@ export function parseHierarchy(xml: string): UiNode[] {
 			continue;
 		}
 		const attrs: Record<string, string> = {};
-		for (const [, key, value] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(value);
+		for (const [, key, double, single] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(double ?? single);
 		if (stack.length === 0) window++;
 		const enclosing = stack.length > 0 ? stack[stack.length - 1] : { page: false, node: -1 };
 		const parentInPage = enclosing.page;

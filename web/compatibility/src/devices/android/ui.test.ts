@@ -78,6 +78,24 @@ test('page view and page controls, in both dump formats', () => {
 	assert.equal(firefox.find((n) => n.id.endsWith('/toolbar'))?.inPage, false);
 });
 
+test("a label's text as it stands on the screen: characters by number, and a > inside the quotes", () => {
+	// Firefox 162's first screen, as dumped on API 34: its line break is written `&#10;`.
+	assert.ok(parseHierarchy(captured('firefox-162-terms.xml')).some((n) => n.text === 'Veloce, sicuro e non ti tradirà.\nNavigare ora è ancora più piacevole.'));
+	const nodes = parseHierarchy(`<hierarchy rotation="0"><node class="android.widget.LinearLayout" package="android" bounds="[0,0][720,1280]">
+<node class="android.widget.TextView" package="android" text="L&#8217;app &#x1F512; &quot;Uno&quot;&#10;Impostazioni > Schermo &amp;#10; &apos;due&apos;" bounds="[0,0][720,60]"/>
+<node class="android.widget.Button" package="android" text="Attendi" bounds="[0,60][720,120]" />
+</node><node class="android.view.View" package="android" bounds="[0,1200][720,1280]"/></hierarchy>`);
+	assert.deepEqual(
+		nodes.map((n) => [n.text, n.parent, n.window]),
+		[['', -1, 0], ['L\u2019app \u{1F512} "Uno"\nImpostazioni > Schermo &#10; \'due\'', 0, 0], ['Attendi', 0, 0], ['', -1, 1]]
+	);
+	// A text with a quote in it, written in the other quotes: one alone, a pair, and beside a `>`.
+	for (const text of ['schermo da 5" nuovo', 'dice "ciao" oggi', '5" > 4"']) {
+		const quoted = parseHierarchy(`<hierarchy><node class="android.widget.TextView" text='${text}' bounds="[0,0][720,60]" /><node text="L'app" bounds="[0,60][720,120]" /></hierarchy>`);
+		assert.deepEqual(quoted.map((n) => [n.text, n.bounds.top]), [[text, 0], ["L'app", 60]], text);
+	}
+});
+
 // Chrome 159 on API 32 (CI run 50965071702, cut down): no android.webkit.WebView, only Chromium's
 // content view, `Web View`, spanning the toolbar drawn over it; `bar` places the control container.
 const contentView = (bar: string) => `<?xml version="1.0" encoding="UTF-8"?><hierarchy rotation="1">
