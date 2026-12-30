@@ -49,7 +49,7 @@
 		whenLong
 	} from '../format.ts';
 	import { bookingsHref, loginHref, reservationHref } from '../links.ts';
-	import { letterKey } from '../letterKey.svelte.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
 	import { linkedReservations } from '../live.svelte.ts';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import {

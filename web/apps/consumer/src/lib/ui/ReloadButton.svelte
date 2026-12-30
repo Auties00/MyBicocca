@@ -1,8 +1,8 @@
 <script lang="ts">
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import { m } from '#lib/paraglide/messages.js';
-	import IconButton from '#lib/ui/IconButton.svelte';
-	import { expanded } from '#lib/ui/media.ts';
+	import IconButton from './IconButton.svelte';
+	import { expanded } from './media.ts';
 
 	interface Props {
 		onrefresh: () => unknown;

@@ -19,7 +19,7 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session, type SessionScope } from '#lib/data/session.svelte.ts';
-	import { letterKey } from '#lib/features/library/letterKey.svelte.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';

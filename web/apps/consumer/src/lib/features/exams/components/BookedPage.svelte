@@ -10,9 +10,8 @@
 	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
 	import { closingCallCounts } from '#lib/features/careers/counts.svelte.ts';
 	import { pageScope } from '#lib/features/careers/scope.svelte.ts';
-	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import BookingCard from '#lib/ui/BookingCard.svelte';
@@ -167,30 +166,28 @@
 				</div>
 			</section>
 		{:else}
-			<SwipeTabs>
-				<Sections
-					label={m.exams_title()}
-					beside
-					sections={[
-						{
-							id: 'upcoming',
-							title: m.exams_upcoming_heading(),
-							count: split.upcoming.length,
-							content: upcoming
-						},
-						...(split.past.length > 0
-							? [
-									{
-										id: 'past',
-										title: m.exams_past_heading(),
-										count: split.past.length,
-										content: past
-									}
-								]
-							: [])
-					]}
-				/>
-			</SwipeTabs>
+			<Sections
+				label={m.exams_title()}
+				beside
+				sections={[
+					{
+						id: 'upcoming',
+						title: m.exams_upcoming_heading(),
+						count: split.upcoming.length,
+						content: upcoming
+					},
+					...(split.past.length > 0
+						? [
+								{
+									id: 'past',
+									title: m.exams_past_heading(),
+									count: split.past.length,
+									content: past
+								}
+							]
+						: [])
+				]}
+			/>
 		{/if}
 		{#if (closed || !empty) && bookings.status !== 'error'}
 			<Fab

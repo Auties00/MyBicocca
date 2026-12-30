@@ -7,7 +7,7 @@
 	import { pendingResultCounts } from '#lib/features/careers/counts.svelte.ts';
 	import { bookHref } from '#lib/features/exams/links.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';

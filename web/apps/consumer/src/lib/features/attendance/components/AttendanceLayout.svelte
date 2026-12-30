@@ -16,7 +16,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import Fab from '#lib/ui/Fab.svelte';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Page from '#lib/ui/Page.svelte';

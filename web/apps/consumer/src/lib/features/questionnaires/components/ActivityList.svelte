@@ -1,6 +1,5 @@
 <script lang="ts">
 	import IconChecks from '~icons/ph/checks';
-	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -51,31 +50,29 @@
 	</ListGroup>
 {/snippet}
 
-<SwipeTabs>
-	<Sections
-		label={m.questionnaires_title()}
-		sections={[
-			{
-				id: 'todo',
-				title: m.questionnaires_todo_heading(),
-				caption:
-					questionnaires.outstanding.length > 0 ? m.questionnaires_todo_description() : undefined,
-				count: questionnaires.outstanding.length,
-				content: todo
-			},
-			...(questionnaires.done.length > 0
-				? [
-						{
-							id: 'done',
-							title: m.questionnaires_done_heading(),
-							count: questionnaires.done.length,
-							content: done
-						}
-					]
-				: [])
-		]}
-	/>
-</SwipeTabs>
+<Sections
+	label={m.questionnaires_title()}
+	sections={[
+		{
+			id: 'todo',
+			title: m.questionnaires_todo_heading(),
+			caption:
+				questionnaires.outstanding.length > 0 ? m.questionnaires_todo_description() : undefined,
+			count: questionnaires.outstanding.length,
+			content: todo
+		},
+		...(questionnaires.done.length > 0
+			? [
+					{
+						id: 'done',
+						title: m.questionnaires_done_heading(),
+						count: questionnaires.done.length,
+						content: done
+					}
+				]
+			: [])
+	]}
+/>
 
 {#snippet todo()}
 	{#if questionnaires.outstanding.length > 0}

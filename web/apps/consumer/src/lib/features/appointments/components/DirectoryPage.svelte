@@ -5,7 +5,7 @@
 	import IconMagnifyingGlass from '~icons/ph/magnifying-glass-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { intlLocale } from '#lib/format/locale.ts';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';

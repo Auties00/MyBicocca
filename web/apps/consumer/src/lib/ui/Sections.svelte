@@ -20,6 +20,7 @@
 	import { page } from '$app/state';
 	import { compact, printed } from './media.ts';
 	import SectionHeader from './SectionHeader.svelte';
+	import SwipeTabs from './SwipeTabs.svelte';
 	import Tabs from './Tabs.svelte';
 
 	interface Props {
@@ -35,7 +36,7 @@
 	/*
 	 * Every service splits what needs the student now from what is done the same way. A phone
 	 * shows one at a time, under tabs that count each (the course page's tabs), rather than a scroll that runs from
-	 * one into the other; wider screens show them all, each under its heading, one under the
+	 * one into the other, and a finger drawn sideways turns to the next; wider screens show them all, each under its heading, one under the
 	 * other or, on a wide page, side by side. The section open on a phone lives in the address,
 	 * so Back from an item opened in it comes back to it.
 	 */
@@ -66,7 +67,7 @@
 
 <!-- A sheet of paper has no tabs to press: it gets every section. -->
 {#if compact.current && !printed.current && sections.length > 1}
-	<div class="tabbed">
+	<SwipeTabs>
 		<Tabs {items} value={open} {label} fill onchange={pick}>
 			{#snippet panel(id)}
 				{#each sections as section (section.id)}
@@ -79,7 +80,7 @@
 				{/each}
 			{/snippet}
 		</Tabs>
-	</div>
+	</SwipeTabs>
 {:else}
 	<div class={['sections', { beside: beside && sections.length === 2 }]}>
 		{#each sections as section (section.id)}
@@ -100,11 +101,6 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-6);
-		min-inline-size: 0;
-	}
-
-	/* The tabs keep their own distance from what they show. */
-	.tabbed {
 		min-inline-size: 0;
 	}
 

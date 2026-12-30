@@ -1,19 +1,17 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { ResolvedPathname } from '$app/types';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import DetailHeader from '#lib/ui/DetailHeader.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
-	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { providePaymentsView, type ItemHeading } from '../context.ts';
 	import type { Loadable } from '../stores.svelte.ts';
 
@@ -140,14 +138,8 @@
 			iconActions
 		>
 			{#snippet actions()}
-				{#if expanded.current && !failed}
-					<IconButton
-						icon={IconArrowClockwise}
-						label={m.common_refresh()}
-						variant="outline"
-						loading={refreshing}
-						onclick={refresh}
-					/>
+				{#if !failed}
+					<ReloadButton onrefresh={refresh} {refreshing} />
 				{/if}
 			{/snippet}
 		</PageHeader>
