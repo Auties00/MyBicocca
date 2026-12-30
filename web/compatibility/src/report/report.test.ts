@@ -6,13 +6,13 @@ import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { type CTRFReport, validate } from 'ctrf';
+import { type CTRFReport, generateTestId, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
 import { save, saveSync } from './build.ts';
 import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
 import { EVIDENCE_TIMEOUT, Recorder, filmStopLimit, install } from './evidence.ts';
-import { classify, fromMachinery } from './kind.ts';
+import { INFRASTRUCTURE, classify, fromMachinery } from './kind.ts';
 import { REPORT_FILE, clock, readable, slug } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
 import { github } from './summary.ts';
@@ -119,6 +119,13 @@ describe('the reporter on a run of tiny tests', () => {
 		assert.equal(byName('the dialog fits').filePath, 'src/report/fixtures/sample.ts');
 		assert.equal(byName('the dialog fits').line, 48);
 		assert.equal(byName('decided before the run').line, 65);
+	});
+
+	test('gives each check an id of its own, the same in every run, by its name, suites and file', () => {
+		const { tests } = report.results;
+		assert.equal(new Set(tests.map((t) => t.testId)).size, tests.length);
+		for (const t of tests) assert.equal(t.testId, generateTestId({ name: t.name, suite: t.suite ?? [], filePath: t.filePath }), t.name);
+		assert.ok(tests.some((t) => t.suite?.length) && tests.some((t) => t.filePath), 'there are suites and files to tell apart');
 	});
 });
 
@@ -371,19 +378,33 @@ describe('failure kinds', () => {
 		return e;
 	};
 	test('infrastructure when the machinery fails in a known runner way', () => {
-		for (const message of [
+		const messages = [
 			'The runner has received a shutdown signal.',
+			'The runner has lost communication with the server',
+			'The hosted runner was lost',
+			'ENOSPC: no space left on device, write',
 			'SimMetalHost crashed (EXC_BAD_ACCESS)',
+			'simctl boot timed out after 120 s',
+			'Unable to boot the Simulator',
+			'CoreSimulatorService connection became invalid',
+			'xcodebuild failed with code 65',
+			'The emulator did not boot in 300 s',
+			'The instrumentation process cannot be initialized',
+			'Could not proxy command to the remote server',
+			'chromedriver exited unexpectedly with code 1',
 			'adb: device offline',
+			'adb: protocol fault (couldn\'t read status)',
 			"error: device 'emulator-5554' not found",
 			'chrome not reachable',
 			'invalid session id',
 			'connect ECONNREFUSED 127.0.0.1:4723',
 			'Remote debugger is not connected'
-		]) {
+		];
+		for (const message of messages) {
 			assert.ok(fromMachinery(machine(message)));
 			assert.equal(classify(message, { machinery: true }), 'infrastructure', message);
 		}
+		for (const sign of INFRASTRUCTURE) assert.ok(messages.some((m) => sign.test(m)), `no failure here shows what ${sign} is for`);
 		const died = Object.assign(Error('wrapped', { cause: Object.assign(Error('adb: device offline'), { name: 'DeviceDied' }) }));
 		assert.ok(fromMachinery(died));
 	});
