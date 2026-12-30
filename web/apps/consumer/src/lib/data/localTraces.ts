@@ -1,8 +1,8 @@
 /**
- * The two small things kept of an account in `localStorage`, for the library page to load in the shape
- * it will have: gone as the account signs out.
+ * The small things kept of an account in `localStorage`, for the library's and the canteen's page to
+ * load as they will be: gone as the account signs out.
  */
-const TRACES = ['library-bookings', 'library-last'] as const;
+const TRACES = ['library-bookings', 'library-last', 'mensa-place'] as const;
 
 export type LocalTrace = (typeof TRACES)[number];
 
