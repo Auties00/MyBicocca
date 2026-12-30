@@ -165,8 +165,10 @@ jobs:
         timeout-minutes: 25
         run: npm run test:browsers
 
+      # Without it no wave below has a target: each goes by the groups left, not by what was touched.
       - name: Write the compatibility matrix
         id: coverage
+        if: needs.changes.outputs.compat == 'true'
         working-directory: web/compatibility
         env:
           GH_TOKEN: ${{ github.token }}

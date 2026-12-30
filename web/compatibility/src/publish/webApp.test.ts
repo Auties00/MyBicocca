@@ -77,6 +77,47 @@ test('the gate runs however the others ended, and it and the report wait for eve
 	assert.deepEqual(judged.sort(), ['macos-wave-2', 'macos-wave-3', 'macos-wave-4', 'report', 'report-start', 'verified', 'wave-2']);
 });
 
+/** The jobs of devices and for them that start for a pull request with these files changed: the first job's own script, then each job's `if`. */
+function started(changed: string[], nav = false) {
+	const script = blockOf('changes').split('\n      - id: diff\n')[1]!.split('        run: |\n')[1]!.split(/\n      - /)[0]!.replace(/^          /gm, '');
+	const { stdout, stderr, status } = spawnSync('bash', ['-e', '-c', `GITHUB_OUTPUT=$(mktemp)\ntrap 'cat "$GITHUB_OUTPUT"; rm "$GITHUB_OUTPUT"' EXIT\ngit() { printf '%s\\n' "$FILES"; }\n${script}`], {
+		env: { ...process.env, FILES: changed.join('\n'), EVENT: 'pull_request', BASE: 'base', NAV: String(nav) },
+		encoding: 'utf8'
+	});
+	assert.equal(status, 0, stderr);
+	const known: Record<string, string> = Object.fromEntries(stdout.trim().split('\n').map((line) => [`changes.outputs.${line.split('=')[0]}`, line.split('=')[1]!]));
+	/** An `if` as GitHub reads it: what no job said is empty. */
+	const holds = (condition = '') =>
+		Function('value', 'cancelled', `return !!(${condition.replace(/^\$\{\{|\}\}$/g, '').replace(/needs\.([\w-]+\.(?:result|outputs\.[\w-]+))/g, "value('$1')") || true})`)((key: string) => known[key] ?? '', () => false) as boolean;
+	if (holds(ofJob('check', 'if'))) {
+		known['check.result'] = 'success';
+		const matrix = /\n        id: coverage\n(?:        if: (.*)\n)?/.exec(blockOf('check'))!;
+		if (holds(matrix[1])) for (const output of ['first', 'first-macos', 'groups', 'groups-macos']) known[`check.outputs.${output}`] = '{}';
+	}
+	return jobs.filter((job) => {
+		if (!calls.includes(job) && !/wave|^firefox-ios$|^prototypes$/.test(job)) return false;
+		if (!holds(ofJob(job, 'if'))) return false;
+		// Every wave finds a target that was left over.
+		if (job.includes('wave')) known[`${job}.outputs.groups`] = known[`${job}.outputs.groups-macos`] = '{}';
+		return true;
+	});
+}
+
+test('devices start for a change of the student app or of the suite, all of them, and for nothing else', bash, () => {
+	const all = jobs.filter((job) => calls.includes(job) || /wave|^firefox-ios$|^prototypes$/.test(job));
+	assert.ok(all.length > calls.length + 4, all.join(', '));
+	const app = 'web/apps/consumer/src/routes/+layout.svelte';
+	for (const files of [[app], ['web/packages/ui/src/index.ts'], ['web/compatibility/src/cli/run.ts'], ['web/package-lock.json'], ['web/apps/admin/src/app.html', app]]) assert.deepEqual(started(files), all, files.join(', '));
+	for (const [what, files] of Object.entries({
+		'the admin app': ['web/apps/admin/src/app.html', 'web/apps/admin/package.json'],
+		'the landing page': ['web/landing-page/src/pages/index.astro'],
+		'the Android app': ['android/apps/consumer/src/main/AndroidManifest.xml'],
+		documents: ['README.md', 'web/README.md', 'docs/architecture.md']
+	}))
+		assert.deepEqual(started(files), [], `only ${what}`);
+	assert.deepEqual(started([app], true), [], 'labelled nav');
+});
+
 test('the gate’s step passes only when gate.ts does', () => {
 	const steps = blockOf('verified').split(/\n      - /);
 	const step = steps.find((s) => s.includes('id: gate\n'))!.trimEnd();
