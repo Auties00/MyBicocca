@@ -82,6 +82,7 @@ class QuizDetailViewModelTest {
                 flowOf<Loadable<BestGrade?>>(Loadable.Loaded(null))
         },
         refreshAttempts = refreshAttempts,
+        refreshQuizzes = mockk(relaxed = true),
         startAttempt = startAttempt,
         loadAttemptPage = loadPage,
         saveDraft = saveDraft,

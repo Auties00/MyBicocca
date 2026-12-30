@@ -215,6 +215,25 @@ class MyBicoccaDatabaseMigrationTest {
     }
 
     @Test
+    fun `version 14 doesn't know yet what becomes of a late attempt`() = runBlocking {
+        create(14) { db ->
+            db.execSQL(ACCOUNT)
+            db.execSQL(
+                "INSERT INTO elearning_quizzes (account_id, quiz_id, course_id, name, grace_period_seconds) " +
+                    "VALUES ('acc', 51, 3, 'Quiz', 600)",
+            )
+        }
+        open { db ->
+            val dao = db.elearningQuizDao()
+            val quiz = dao.observe("acc", 51).first()!!
+            assertThat(quiz.gracePeriodSeconds).isEqualTo(600)
+            assertThat(quiz.overdueHandling).isNull()
+            dao.replaceForCourse("acc", 3, listOf(quiz.copy(overdueHandling = "graceperiod")))
+            assertThat(dao.observe("acc", 51).first()?.overdueHandling).isEqualTo("graceperiod")
+        }
+    }
+
+    @Test
     fun `an answer the student was told about isn't untold again`() = runBlocking {
         create(12) { it.execSQL(ACCOUNT) }
         open { db ->

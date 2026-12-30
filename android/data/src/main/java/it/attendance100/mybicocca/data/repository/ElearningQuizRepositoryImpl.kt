@@ -140,8 +140,13 @@ class ElearningQuizRepositoryImpl @Inject constructor(
         if (!force && !isStale(accountId, ElearningSyncScope.COURSE_QUIZZES, courseId.value.toLong())) return
         val (api, token) = sessionManager.elearning(accountId)
         val response = api.moodle.quiz.getQuizzesByCourses(courseIds = listOf(courseId.value), auth = MoodleTokenAuth(token))
-        val rows = response.quizzes.map { it.toEntity(accountId) }
-        quizDao.observeForCourse(accountId.value, courseId.value).firstOrNull().orEmpty()
+        val before = quizDao.observeForCourse(accountId.value, courseId.value).firstOrNull().orEmpty()
+        val rows = response.quizzes.map { it.toEntity(accountId) }.map { row ->
+            // Not said of a quiz that has closed, just when an attempt still open at it needs it.
+            val known = before.firstOrNull { it.quizId == row.quizId }.takeIf { row.overdueHandling == null } ?: return@map row
+            row.copy(overdueHandling = known.overdueHandling, gracePeriodSeconds = known.gracePeriodSeconds)
+        }
+        before
             .filter { old -> rows.none { it.quizId == old.quizId } }
             .forEach { hiddenSince[accountId to it.quizId] = it.toDomain() }
         quizDao.replaceForCourse(accountId.value, courseId.value, rows)

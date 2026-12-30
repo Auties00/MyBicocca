@@ -10,7 +10,7 @@ import org.junit.Test
 class QuizProgressTest {
 
     private fun quizzes(count: Int) = (1..count).map {
-        Quiz(QuizId(it), CourseId(3), it, "Quiz $it", null, null, null, null, null, 1, null, 1.0, 1.0, null, null, null)
+        Quiz(QuizId(it), CourseId(3), it, "Quiz $it", null, null, null, null, null, null, 1, null, 1.0, 1.0, null, null, null)
     }
 
     private fun completion(vararg done: Boolean) = done.withIndex().associate { (index, isDone) ->

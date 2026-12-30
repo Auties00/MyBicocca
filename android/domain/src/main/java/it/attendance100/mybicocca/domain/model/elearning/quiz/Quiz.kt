@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.domain.model.elearning.quiz
 
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -17,6 +18,7 @@ import java.time.Instant
  * @property timeOpen When the quiz opens for attempts; null when always open.
  * @property timeClose When the quiz stops accepting attempts; null when it never closes.
  * @property timeLimitSeconds Per-attempt time limit; null when untimed.
+ * @property overdueHandling What becomes of an attempt still open at its end; null when it isn't known.
  * @property gracePeriodSeconds Extra time to submit after the end; null when the quiz gives none or it isn't known.
  * @property maxAttempts Maximum number of attempts, when limited.
  * @property passGrade Grade needed to pass, when known.
@@ -38,6 +40,7 @@ data class Quiz(
     val timeOpen: Instant?,
     val timeClose: Instant?,
     val timeLimitSeconds: Long?,
+    val overdueHandling: OverdueHandling?,
     val gracePeriodSeconds: Long?,
     val maxAttempts: Int?,
     val passGrade: Double?,
@@ -53,4 +56,19 @@ fun Quiz.endOf(attempt: QuizAttempt): Instant? {
     attempt.endsAt?.let { return it }
     val limit = timeLimitSeconds?.takeIf { it > 0 }
     return listOfNotNull(limit?.let { attempt.timeStart?.plusSeconds(it) }, timeClose).minOrNull()
+}
+
+/** Until when [attempt], whose time is up, can be submitted; null when that isn't known. */
+fun Quiz.submitBy(attempt: QuizAttempt): Instant? = gracePeriodSeconds?.let { endOf(attempt)?.plusSeconds(it) }
+
+/** Whether the platform submits an attempt by itself at its end; false also when that isn't known. */
+val Quiz.submitsByItself: Boolean get() = overdueHandling == OverdueHandling.AutoSubmit
+
+/** Whether [left] is counted down: like on the site, until a mere closing date only in its last hour. */
+fun Quiz?.countsDown(left: Duration): Boolean = (this?.timeLimitSeconds ?: 0) > 0 || left.toHours() < 1
+
+/** How long an attempt begun at [now] lasts: the quiz closes also on one that has time left. Null when nothing is counted down. */
+fun Quiz.timeToAnswer(now: Instant): Duration? {
+    val end = listOfNotNull(timeLimitSeconds?.takeIf { it > 0 }?.let(now::plusSeconds), timeClose).minOrNull() ?: return null
+    return Duration.between(now, end).coerceAtLeast(Duration.ZERO).takeIf(::countsDown)
 }
