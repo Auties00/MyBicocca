@@ -763,7 +763,8 @@
 					'editorial-step',
 					{
 						'is-theme': flow.step === 'theme',
-						'is-list': isListStep
+						'is-list': isListStep,
+						'is-services': flow.step === 'optional_services'
 					}
 				]}
 				bind:this={stepShell}
@@ -773,7 +774,7 @@
 						<OnboardingPreviewScenes
 							scene={activeScene}
 							timeoutLabel={activeTimeoutLabel}
-							orbit={!isListStep}
+							orbit={!isListStep || flow.step === 'optional_services'}
 						/>
 					</div>
 				</div>
@@ -1265,6 +1266,15 @@
 		inline-size: 100%;
 	}
 
+	/* The step's drawings run on behind its lists: each is one solid card over them. */
+	.step-list,
+	.friends {
+		--group-seam: linear-gradient(var(--hairline), var(--hairline)), var(--surface);
+		--group-line: 1px;
+		--group-corner: 0px;
+		--group-lift: var(--elev-2);
+	}
+
 	/* --- List steps (careers, courses, e-learning courses): the list scrolls --- */
 	.step-list {
 		display: grid;
@@ -1343,6 +1353,34 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		scrollbar-width: thin;
+	}
+
+	/*
+	 * The services are three rows, on a phone half a screen: they stand under the picture of the app as the
+	 * other steps' words do, or in the middle where a low window or large text leaves it no room.
+	 */
+	.editorial-step.is-services .copy-stack {
+		display: flex;
+		flex-direction: column;
+	}
+
+	.editorial-step.is-services .copy-stack::before,
+	.editorial-step.is-services .copy-stack::after {
+		content: '';
+		margin-block-start: auto;
+	}
+
+	@media (height >= 760px) {
+		:global(html:not([data-large-text])) .onboarding:not(.is-split) .editorial-step.is-services {
+			grid-template-rows: minmax(0, 1fr) minmax(0, auto);
+		}
+
+		:global(html:not([data-large-text]))
+			.onboarding:not(.is-split)
+			.editorial-step.is-services
+			.preview-pane {
+			display: flex;
+		}
 	}
 
 	/* --- Theme Step Controls: Palette Swatch Cards, then Light/Dark Cards --- */
@@ -1549,6 +1587,7 @@
 		/* The lists of a step sit on the card: their rows are tinted apart from it. */
 		.card-shell .step-list {
 			--row-fill: var(--row-tint);
+			--group-lift: none;
 		}
 
 		.editorial-step {

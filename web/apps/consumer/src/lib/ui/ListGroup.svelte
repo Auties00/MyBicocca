@@ -48,22 +48,24 @@
 	aria-labelledby={title ? headingId : undefined}
 	aria-label={title ? undefined : label}
 >
-	{#if title}
-		<div class="head">
-			<div class="heading">
-				<svelte:element this={`h${level}`} id={headingId} class="title">{title}</svelte:element>
-				{#if description?.length}
-					<p class="description">
-						<Pieces parts={description} />
-					</p>
-				{/if}
+	<div class="body">
+		{#if title}
+			<div class="head">
+				<div class="heading">
+					<svelte:element this={`h${level}`} id={headingId} class="title">{title}</svelte:element>
+					{#if description?.length}
+						<p class="description">
+							<Pieces parts={description} />
+						</p>
+					{/if}
+				</div>
+				{#if actions}<div class="actions">{@render actions()}</div>{/if}
 			</div>
-			{#if actions}<div class="actions">{@render actions()}</div>{/if}
-		</div>
-	{/if}
-	<ul class="rows" role="list">
-		{@render children()}
-	</ul>
+		{/if}
+		<ul class="rows" role="list">
+			{@render children()}
+		</ul>
+	</div>
 	{#if note}
 		<div class="note">
 			{#if typeof note === 'string'}<p>{note}</p>{:else}{@render note()}{/if}
@@ -74,11 +76,22 @@
 <style>
 	.group {
 		--outer: var(--r-lg);
-		--inner: var(--r-2xs);
+		--inner: var(--group-corner, var(--r-2xs));
+		container-type: inline-size;
+	}
+
+	/*
+	 * The page shows between the rows. On a page with a picture of its own (the first start's) the group
+	 * is one solid card instead: --group-seam fills between the rows, --group-line is how wide, and
+	 * --group-lift is the card's shadow.
+	 */
+	.body {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 2px;
-		container-type: inline-size;
+		gap: var(--group-line, 2px);
+		border-radius: var(--outer);
+		background: var(--group-seam, none);
+		box-shadow: var(--group-lift, none);
 	}
 
 	/* The actions go under the heading once it would hold few words beside them. */
@@ -129,15 +142,14 @@
 	.rows {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 2px;
+		gap: var(--group-line, 2px);
 		margin: 0;
 		padding: 0;
 		list-style: none;
 	}
 
-	/* 12 px under the rows, with the group's own gap. */
 	.note {
-		margin-block-start: 10px;
+		margin-block-start: 12px;
 		padding-inline: 16px;
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -160,6 +172,11 @@
 	}
 
 	@container (width >= 620px) {
+		.columns .body {
+			background: none;
+			box-shadow: none;
+		}
+
 		.columns .rows {
 			grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 			gap: var(--sp-3);

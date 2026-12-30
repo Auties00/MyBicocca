@@ -41,7 +41,7 @@ import {
 	requestCoffeecAppTokens,
 	type CoffeecAppTokens
 } from '#lib/features/coffeecapp/session.ts';
-import { ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
+import { formatPhone, ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -941,6 +941,23 @@ export class OnboardingController {
 			const link = libraryLinks.of(acc);
 			return Boolean(link?.auth && !link.expired);
 		});
+	}
+
+	/** Whose account each linked service has, as its row says. */
+	readonly mensaAccount: string = $derived(asMensaLoginEmail(this.effectiveMensaEmail));
+
+	get affluencesAccount(): string | undefined {
+		if (this.affluencesLinked) return this.affluencesLinked.email;
+		for (const account of session.accounts) {
+			const link = libraryLinks.of(account);
+			if (link?.auth && !link.expired) return link.email ?? undefined;
+		}
+		return undefined;
+	}
+
+	get coffeecAppAccount(): string | undefined {
+		const phone = normalizePhone(this.coffeecAppPhone, this.coffeecAppRegion);
+		return phone ? formatPhone(phone) : undefined;
 	}
 
 	/** Opens the library's sign-in: its link is sent only from there, on the student's word. */
