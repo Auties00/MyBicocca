@@ -359,9 +359,12 @@ class SavedPasswordTest {
     @Test
     fun `a sign-in that never got a connection is tried again right away`() {
         var isSlow = false
+        // A connection that is just giving its last answer isn't dropped before the sign-in, which would
+        // go out on it, so none is kept.
+        val refusedAndOver = Answer(refused.status, refused.body, headers = mapOf("Connection" to "close"))
         val answer: (Asked) -> Answer = {
             // The sign-in that settles the refusal comes next, on a connection of its own.
-            if (it.isHealthCheck) Answer(200, "[]").also { isSlow = true } else if (it.isSignIn) session else refused
+            if (it.isHealthCheck) Answer(200, "[]").also { isSlow = true } else if (it.isSignIn) session else refusedAndOver
         }
         FakeService(answer).use { service ->
             val slow: HttpClientConfig<*>.() -> Unit = {
