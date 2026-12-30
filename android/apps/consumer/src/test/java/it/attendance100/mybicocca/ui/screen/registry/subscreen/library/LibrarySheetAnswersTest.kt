@@ -21,6 +21,7 @@ import it.attendance100.mybicocca.core.os.LocalIsTestEnvironment
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.domain.model.library.Library
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
@@ -46,6 +47,7 @@ import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkEnded
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryLinkedEmailUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObserveLibraryReservationsUseCase
 import it.attendance100.mybicocca.domain.usecase.library.ObservePendingLibraryActionUseCase
+import it.attendance100.mybicocca.domain.usecase.library.RefreshLibraryReservationsUseCase
 import it.attendance100.mybicocca.ui.component.feedback.LocalAppSnackbarController
 import it.attendance100.mybicocca.ui.component.feedback.rememberAppSnackbarController
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
@@ -85,6 +87,7 @@ class LibrarySheetAnswersTest {
     private val getConstraints: GetLibraryBookingConstraintsUseCase = mockk()
     private val getAvailableSeats: GetAvailableSeatsUseCase = mockk()
     private val bookSeat: BookLibrarySeatUseCase = mockk()
+    private val refreshReservations: RefreshLibraryReservationsUseCase = mockk(relaxed = true)
 
     private val seat = LibrarySeat(
         resourceId = 10,
@@ -183,7 +186,7 @@ class LibrarySheetAnswersTest {
         return LibraryViewModel(
             getLibraries, mockk(relaxed = true), mockk(relaxed = true), getLiveStatus, mockk(relaxed = true), getZones,
             getAgreements, getConstraints, getAvailableSeats, bookSeat, observeReservations,
-            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), observeLinkedEmail, observeLinkEnded,
+            refreshReservations, mockk(relaxed = true), mockk(relaxed = true), observeLinkedEmail, observeLinkEnded,
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true),
             observeAccount, observeAction, mockk(relaxed = true),
             pendingState, mockk(relaxed = true), mockk(relaxed = true), preferredCampus,
@@ -260,6 +263,15 @@ class LibrarySheetAnswersTest {
         show(viewModel(linkedEmail = email, stored = sentBooking(linked = true)))
 
         compose.onNodeWithText("Il posto potrebbe non essere prenotato").assertIsDisplayed()
+        compose.onNodeWithText("Biblioteca Centrale · Sala lettura · 10").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_booking_answered_just_before_the_app_was_closed_is_shown_although_the_list_cannot_be_loaded() {
+        coEvery { refreshReservations() } throws IOException("offline")
+        show(viewModel(linkedEmail = email, stored = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed)))
+
+        compose.onNodeWithText("Posto prenotato").assertIsDisplayed()
         compose.onNodeWithText("Biblioteca Centrale · Sala lettura · 10").assertIsDisplayed()
     }
 

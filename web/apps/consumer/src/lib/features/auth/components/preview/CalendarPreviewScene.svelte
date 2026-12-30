@@ -77,7 +77,6 @@
 							date={selectedDate}
 							today={PREVIEW_TODAY}
 							byDay={PREVIEW_CALENDAR_BY_DAY}
-							drag={0}
 							onpick={() => {}}
 						/>
 					</div>

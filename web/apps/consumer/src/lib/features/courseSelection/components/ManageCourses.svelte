@@ -59,15 +59,14 @@
 	title={m.courses_manage()}
 	subtitle={manageSubtitle(career, manage.count)}
 	size="lg"
+	onlyWhileShown
 	dismissible={!manage.saving}
 	onbeforeclose={mayClose}
 >
-	{#if open}
-		<div class="content">
-			<p class="intro">{m.courses_manage_intro()}</p>
-			<CourseSelection controller={manage.courses} level={3} onretry={() => void manage.retry()} />
-		</div>
-	{/if}
+	<div class="content">
+		<p class="intro">{m.courses_manage_intro()}</p>
+		<CourseSelection controller={manage.courses} level={3} onretry={() => void manage.retry()} />
+	</div>
 	<!-- The header's count, said again as it changes. -->
 	<span class="sr-only" aria-live="polite">
 		{#if manage.count !== undefined}{m.courses_selected_count({ count: manage.count })}{/if}

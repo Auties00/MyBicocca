@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { Career } from '#lib/data/account.ts';
+import { cache } from '#lib/data/query.svelte.ts';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
-import { calendarIndex, careerIndexQuery } from './courseIndex.ts';
+import type { ExternalCalendar } from '#lib/features/calendars/model.ts';
+import { careerIndexQuery, courseIndexQuery } from './courseIndex.ts';
 import type { WireUnitDetail } from './editions.ts';
 import type { OwnPartition, PlanCourse, SavedCourse } from './model.ts';
 
@@ -81,36 +84,35 @@ describe('careerIndexQuery', () => {
 			{
 				code: 'E3101Q142',
 				courseYear: 2,
-				hosts: [{ year: 2025, code: 'ESM02Q005' }],
-				added: false
+				offerYear: 2025,
+				hosts: [{ year: 2025, code: 'ESM02Q005' }]
 			},
-			{ code: 'E3101Q101', courseYear: 1, hosts: [], added: false },
-			{ code: 'E3101Q199', courseYear: 3, hosts: [], added: false },
-			{ code: 'E4104B012', courseYear: 1, hosts: [], added: true }
+			{ code: 'E3101Q101', courseYear: 1, offerYear: 2025, hosts: [] },
+			{ code: 'E3101Q199', courseYear: 3, offerYear: 2025, hosts: [] },
+			{ code: 'E4104B012', courseYear: 1, offerYear: 2025, hosts: [] }
 		]);
 	});
 });
 
-describe('calendarIndex', () => {
-	it("reaches a shared course's host through the sharer's units", async () => {
-		units.set(601, sharedUnit('E3101Q142', 'ESM01Q005', 2024));
-		const index = await calendarIndex({} as CareerScope, {
-			courses: [
-				{
-					adCod: 'E3101Q142',
-					name: 'Matematica II',
-					offerYear: 2024,
-					courseYear: 2,
-					programCode: null,
-					stream: null,
-					exerciseGroup: null,
-					labGroup: null,
-					unitIds: [601]
-				}
-			]
+describe('courseIndexQuery', () => {
+	it('keeps what was last read of a career that fails, and files the calendars by code', async () => {
+		const careers = [{ id: 7 }, { id: 8 }] as Career[];
+		const calendars = [
+			{ id: 'f0', updatedAt: 't', courses: [{ adCod: 'F9101Q004' }] }
+		] as unknown as ExternalCalendar[];
+		const last = [{ code: 'E3101Q101', courseYear: 1, offerYear: 2025, hosts: [] }];
+		cache.set(careerIndexQuery({ ...scope, career: careers[0] }).key, () => last);
+		plan.splice(0, plan.length, course('E3101Q142', 2, 11));
+		units.get = () => {
+			throw new Error('offline');
+		};
+		expect(await courseIndexQuery(scope, careers, calendars).load()).toEqual({
+			careers: [
+				{ careerId: 7, courses: last },
+				{ careerId: 8, courses: [] }
+			],
+			calendars: [{ calendarId: 'f0', courses: [{ code: 'F9101Q004' }] }],
+			partial: true
 		});
-		expect(index).toEqual([
-			{ code: 'E3101Q142', courseYear: 2, hosts: [{ year: 2024, code: 'ESM01Q005' }], added: false }
-		]);
 	});
 });

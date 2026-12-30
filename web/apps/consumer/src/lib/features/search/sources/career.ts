@@ -2,9 +2,9 @@ import type { Esse3TranscriptRow } from '@mybicocca/data-api/esse3';
 import { courseHref, rowStatus } from '#lib/features/profile/components/labels.ts';
 import { toLibrettoRow } from '#lib/features/profile/transcript.ts';
 import type { DeadlineCareer } from '#lib/features/services/deadlines.ts';
-import { displayName } from '#lib/features/services/labels.ts';
 import { inCareer } from '#lib/features/services/links.ts';
 import { formatGradeValue } from '#lib/format/grades.ts';
+import { italianTitleCase } from '#lib/format/names.ts';
 import { formatCredits } from '#lib/format/numbers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { category } from '../categories.ts';
@@ -29,7 +29,7 @@ export function careerDocs(
 		return searchDoc(
 			{
 				id: `transcript:${row.id}`,
-				title: displayName(row.name),
+				title: italianTitleCase(row.name),
 				subtitle: [outcome, row.credits > 0 ? formatCredits(row.credits) : null, career?.tag]
 					.filter((part) => part !== null && part !== undefined)
 					.join(' · '),

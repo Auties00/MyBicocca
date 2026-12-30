@@ -66,7 +66,7 @@ class BookLibrarySeatUseCaseTest {
     @Test
     fun `an unclear booking is not timed as a success`() = runTest {
         coEvery { repository.bookSeat(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returnsMany listOf(
-            LibraryBookingOutcome.Confirmed("1"),
+            LibraryBookingOutcome.Confirmed(booking, "1"),
             LibraryBookingOutcome.Unclear(booking, cause = IOException("timeout")),
             LibraryBookingOutcome.Unclear(booking),
         )

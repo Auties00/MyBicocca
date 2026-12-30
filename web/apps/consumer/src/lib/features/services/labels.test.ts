@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
 import type { Deadline } from './deadlines.ts';
-import { deadlineDetail, deadlineWhen, staleLine, summaryLine } from './labels.ts';
+import { deadlineDetail, deadlineTitle, deadlineWhen, staleLine, summaryLine } from './labels.ts';
 
 type Locale = 'it' | 'en';
 let locale: Locale = 'it';
@@ -76,6 +76,28 @@ describe('deadlineWhen', () => {
 		expect(deadlineWhen(item)).toBe(italian);
 		locale = 'en';
 		expect(deadlineWhen(item)).toBe(english);
+	});
+});
+
+describe('deadlineTitle', () => {
+	const titled = (title: string) => deadlineTitle({ ...result(1), title });
+
+	it('writes a course in title case, or a phone would split a long word in capitals', () => {
+		expect(titled('LABORATORIO DI PROGRAMMAZIONE')).toBe('Laboratorio di Programmazione');
+		// One small letter left the whole name in capitals.
+		expect(titled('LABORATORIO DI PROGRAMMAZIONE Web-scritto')).toBe(
+			'Laboratorio di Programmazione Web-scritto'
+		);
+	});
+
+	it.each([
+		['LABORATORIO DI PROGRAMMAZIONE Web-scritto', 'Laboratorio di Programmazione Web-scritto'],
+		['Dottorato in Informatica - XXXVIII ciclo', 'Dottorato in Informatica - XXXVIII ciclo'],
+		['Programmazione in MATLAB', 'Programmazione in MATLAB'],
+		['INTELLIGENZA ARTIFICIALE (AI) e medicina', 'Intelligenza Artificiale (AI) e medicina'],
+		['TURNO E (mattina)', 'Turno E (mattina)']
+	])('keeps the capitals that say something: %s', (name, shown) => {
+		expect(titled(name)).toBe(shown);
 	});
 });
 

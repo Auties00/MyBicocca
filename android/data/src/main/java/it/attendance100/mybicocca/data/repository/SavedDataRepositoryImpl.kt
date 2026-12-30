@@ -6,8 +6,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
-import it.attendance100.mybicocca.data.network.isOutage
 import it.attendance100.mybicocca.data.network.leavesSavedData
+import it.attendance100.mybicocca.data.network.refusesSignIn
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.sync.SavedData
@@ -38,7 +38,8 @@ class SavedDataRepositoryImpl @Inject constructor(
 
     override fun observeShown(): Flow<Map<SavedData, SavedDataShown>> =
         combine(shown, activeAccountStore.activeAccountId) { shown, active ->
-            shown.entries.filter { it.key.account == active }.groupBy({ it.key.kind }, { it.value }).mapValues { it.value.minBy { one -> one.readAt } }
+            shown.entries.filter { it.key.account == active }.groupBy({ it.key.kind }, { it.value })
+                .mapValues { it.value.minWith(compareBy(nullsFirst()) { one -> one.readAt }) }
         }
 
     /** Esse3 has just answered. */
@@ -48,12 +49,17 @@ class SavedDataRepositoryImpl @Inject constructor(
         shown.update { it - Shown(account, kind, careerId) }
     }
 
-    /** Lets the caller go on with what was saved, or rethrows [cause] when it is an answer of its own. */
-    suspend fun showInstead(kind: SavedData, careerId: CareerId, cause: Exception) {
+    /** What was [saved], or rethrows [cause] when it is an answer of its own or nothing was. */
+    suspend fun <T> showInstead(kind: SavedData, careerId: CareerId, cause: Exception, saved: suspend () -> List<T>): List<T> {
         if (!cause.leavesSavedData()) throw cause
-        val account = activeAccountStore.activeAccountId.first() ?: return
-        val readAt = dataStore.data.first()[key(account, kind, careerId)] ?: return
-        shown.update { it + (Shown(account, kind, careerId) to SavedDataShown(Instant.ofEpochMilli(readAt), cause.isOutage())) }
+        val rows = saved()
+        val account = activeAccountStore.activeAccountId.first()
+        val readAt = account?.let { dataStore.data.first()[key(it, kind, careerId)] }?.let(Instant::ofEpochMilli)
+        // Without a time they were saved by a version of the app that didn't note it.
+        if (account != null && (readAt != null || rows.isNotEmpty())) {
+            shown.update { it + (Shown(account, kind, careerId) to SavedDataShown(readAt, noAnswer = !cause.refusesSignIn())) }
+        }
+        return rows.ifEmpty { throw cause }
     }
 
     suspend fun clearAccount(accountId: AccountId) {

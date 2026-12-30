@@ -167,7 +167,7 @@
 		overflow: clip;
 		border-radius: var(--r-2xs);
 		content-visibility: auto;
-		contain-intrinsic-size: auto 104px;
+		contain-intrinsic-block-size: auto 104px;
 	}
 
 	.rows > li:first-child {

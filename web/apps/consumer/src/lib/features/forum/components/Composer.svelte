@@ -28,6 +28,7 @@
 	import { sanitizeHtml } from '#lib/format/html.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
@@ -50,6 +51,7 @@
 
 	let { mode, onsubmitted, oncancel }: Props = $props();
 
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
 	const forum = getForum();
 	const course = getCourse();
 	const id = $props.id();
@@ -355,7 +357,7 @@
 	{/if}
 
 	{#if offline}
-		<div data-offline-notice>
+		<div {@attach () => chrome?.holdOfflineNotice()}>
 			<Banner tone="warning" message={m.forum_composer_offline()} />
 		</div>
 	{/if}
@@ -392,6 +394,10 @@
 	</div>
 </form>
 
+<!--
+	Safari focuses no button or link that is clicked: kept after such a click, the draft has no opener
+	to give the focus back to, and the focus would be left on the page; it goes to the message.
+-->
 <ConfirmDialog
 	bind:open={confirming}
 	title={m.forum_discard_title()}
@@ -401,9 +407,12 @@
 	tone="danger"
 	onconfirm={discard}
 	oncancel={() => {
+		/* Kept from Annulla or a link, the focus goes back to it; from the browser's Back, to the message. */
+		const back = leaving !== null && 'delta' in leaving;
 		leaving = null;
-		editor?.focus();
+		if (back) editor?.focus();
 	}}
+	returnFocus={() => (settled ? null : editor)}
 />
 
 <style>
@@ -450,7 +459,6 @@
 
 	.shortcut {
 		margin-inline-end: 4px;
-		opacity: 0.8;
 	}
 
 	@media (pointer: coarse) {

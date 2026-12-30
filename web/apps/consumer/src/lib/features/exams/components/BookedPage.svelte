@@ -30,6 +30,7 @@
 	import PastBookings from './PastBookings.svelte';
 
 	const scope = $derived(pageScope());
+	let allPast = $state(false);
 	/* A closed career keeps its bookings, but Esse3's bookable calls of it are never offered. */
 	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
 	const several = $derived((scope?.account.careers.length ?? 0) > 1);
@@ -167,7 +168,7 @@
 </Page>
 
 {#snippet past()}
-	<PastBookings bookings={split.past} />
+	<PastBookings bookings={split.past} bind:expanded={allPast} />
 {/snippet}
 
 {#snippet upcoming()}

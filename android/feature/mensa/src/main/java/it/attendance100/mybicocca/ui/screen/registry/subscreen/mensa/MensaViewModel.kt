@@ -302,6 +302,20 @@ class MensaViewModel @Inject constructor(
     private val _events = Channel<MensaEvent>(Channel.BUFFERED)
     val events: Flow<MensaEvent> = _events.receiveAsFlow()
 
+    private val _unclearOrder = MutableStateFlow(false)
+
+    /**
+     * An order went out, but whether the canteen took it is unknown, also from the list of orders.
+     * True until the student has acknowledged it, also when the app was closed meanwhile; until then
+     * nothing else is ordered.
+     */
+    val unclearOrder: StateFlow<Boolean> = _unclearOrder.asStateFlow()
+
+    fun unclearOrderTold() {
+        _unclearOrder.value = false
+        viewModelScope.launch { repository.unclearOrderTold() }
+    }
+
     private var scheduleJob: Job? = null
     private var pricingJob: Job? = null
     private var pendingMenuIdFocus: Int? = null
@@ -319,6 +333,7 @@ class MensaViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { fetchMenus() }
+        viewModelScope.launch { repository.observeUnclearOrder().collect { _unclearOrder.value = it } }
         // Plans the daily check again at the chosen time for anyone who turned it on: after a reinstall,
         // a cleared job, or a slot left over from an older build.
         viewModelScope.launch {
@@ -1168,7 +1183,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun submitTakeawayOrder() {
-        if (_submittingOrder.value) return
+        if (_submittingOrder.value || _unclearOrder.value) return
         val service = currentTakeawayService() ?: return
         val date = _selectedDate.value ?: return
         val mealTypeId = _selectedMealTypeId.value ?: return
@@ -1204,8 +1219,10 @@ class MensaViewModel @Inject constructor(
                     _events.send(MensaEvent.OrderSubmitted(code, reservationId))
                 },
                 onFailure = {
+                    // Told through [unclearOrder], and before the order page can be used again.
+                    if (it is MensaOrderUnclearException) _unclearOrder.value = repository.observeUnclearOrder().first()
                     _submittingOrder.value = false
-                    _events.send(if (it is MensaOrderUnclearException) MensaEvent.OrderUnclear else MensaEvent.OrderFailed(it))
+                    if (it !is MensaOrderUnclearException) _events.send(MensaEvent.OrderFailed(it))
                 },
             )
         }

@@ -37,6 +37,7 @@ import it.attendance100.mybicocca.domain.model.exam.ExamGrade
 import it.attendance100.mybicocca.domain.model.exam.ExamResult
 import it.attendance100.mybicocca.domain.model.exam.ExamType
 import it.attendance100.mybicocca.domain.model.sync.SavedData
+import it.attendance100.mybicocca.domain.model.sync.SavedDataShown
 import it.attendance100.mybicocca.testing.MemoryDataStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -142,10 +143,18 @@ class ExamRepositoryImplTest {
             answersWith(cause)
             assertThat(repository.getExamCalls(careerId)).hasSize(1)
             // Nothing was ever read by this version, so its age is unknown.
-            assertThat(savedData.observeShown().first()).isEmpty()
+            assertThat(savedData.observeShown().first()).containsExactly(SavedData.EXAM_CALLS, SavedDataShown(readAt = null, noAnswer = true))
         }
+        savedData.clearAccount(AccountId("acc"))
         answersWith(Esse3Exception(403, null, "not allowed"))
         assertThat(runCatching { repository.getExamCalls(careerId) }.exceptionOrNull()).isInstanceOf(Esse3Exception::class.java)
+        assertThat(savedData.observeShown().first()).isEmpty()
+
+        // With nothing saved there is nothing to say about it.
+        coEvery { examCacheDao.getCalls(careerId.value) } returns emptyList()
+        answersWith(Esse3Exception(503, null, "down"))
+        assertThat(runCatching { repository.getExamCalls(careerId) }.exceptionOrNull()).isInstanceOf(Esse3Exception::class.java)
+        assertThat(savedData.observeShown().first()).isEmpty()
         coVerify(exactly = 0) { examCacheDao.replaceCalls(any(), any()) }
     }
 

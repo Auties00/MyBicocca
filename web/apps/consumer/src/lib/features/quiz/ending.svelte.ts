@@ -3,8 +3,12 @@ import type { SubmitResult } from './attempt.svelte.ts';
 import { errorCode, quizErrorMessage } from './format.ts';
 
 interface Options {
-	/** Submits the attempt; `timeUp` when the timer ran out. */
-	submit: (timeUp: boolean) => Promise<SubmitResult>;
+	/** Submits the attempt for good. */
+	submit: () => Promise<SubmitResult>;
+	/** Time wasn't up after all: it can run out again. */
+	goesOn: () => void;
+	/** Sends the answers, for Moodle's clock to decide whether the attempt is over. */
+	handIn: () => Promise<SubmitResult>;
 	/** Closes whatever is open over the questions: time's up takes over the page. */
 	interrupt: () => void;
 	/** Leaves the attempt for good, for its review or its quiz. */
@@ -40,9 +44,15 @@ export class AttemptEnding {
 
 	/** The student's own submission, after the check. */
 	async submit(): Promise<SubmitResult> {
-		const result = await this.#options.submit(false);
-		this.#settle(result);
+		const result = await this.#options.submit();
+		this.settle(result);
 		return result;
+	}
+
+	/** Has Moodle say whether time is up, so that its clock counts from then on, not the device's. */
+	async check(): Promise<void> {
+		const result = await this.#options.handIn();
+		if (result.ok) this.settle(result);
 	}
 
 	/** Time ran out: submits what's there, whatever the student was doing. */
@@ -51,21 +61,24 @@ export class AttemptEnding {
 		this.#options.interrupt();
 		this.timeUp = true;
 		this.timeUpError = undefined;
-		const result = await this.#options.submit(true);
-		const outcome = this.#settle(result);
+		const result = await this.#options.handIn();
+		const outcome = this.settle(result);
 		// The dialog stays up while the review opens; an overdue attempt shows its own panel.
-		if (outcome === 'overdue') this.timeUp = false;
-		else if (outcome === 'failed' && !result.ok) this.timeUpError = quizErrorMessage(result.error);
+		if (outcome === 'overdue' || outcome === 'running') this.timeUp = false;
+		if (outcome === 'running') this.#options.goesOn();
+		if (outcome === 'failed' && !result.ok) this.timeUpError = quizErrorMessage(result.error);
 	}
 
 	/** Submits an overdue attempt; throws the failure, for the confirmation to show. */
 	async submitOverdue(): Promise<void> {
-		const result = await this.#options.submit(false);
-		if (this.#settle(result) === 'failed' && !result.ok) throw new DataFailure(result.error);
+		const result = await this.#options.submit();
+		if (this.settle(result) === 'failed' && !result.ok) throw new DataFailure(result.error);
 	}
 
 	/** Leads on from a submission; `failed` leaves the attempt where it was. */
-	#settle(result: SubmitResult): 'overdue' | 'finished' | 'failed' {
+	settle(result: SubmitResult): 'overdue' | 'finished' | 'running' | 'failed' {
+		// Time ran out by the device's clock only.
+		if (result.ok && result.running) return 'running';
 		if (result.ok && result.overdue) {
 			this.overdue = true;
 			return 'overdue';

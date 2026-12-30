@@ -5,6 +5,8 @@ import androidx.work.ListenableWorker
 import androidx.work.WorkerParameters
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import io.ktor.client.HttpClientConfig
+import io.ktor.client.engine.okhttp.OkHttpConfig
 import io.mockk.coEvery
 import io.mockk.mockk
 import it.attendance100.mybicocca.data.local.credentials.CredentialsStore
@@ -37,7 +39,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
+import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketAddress
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.SocketFactory
 
 /** How often a saved Esse3 password leaves the phone, against a made-up Esse3 on this machine. */
 class SavedPasswordTest {
@@ -61,6 +67,9 @@ class SavedPasswordTest {
             else -> careers
         }
     }
+
+    /** Not the client's own first call, which goes to /login/cache. */
+    private fun FakeService.signIns() = synchronized(asked) { asked.count { it.isSignIn } }
 
     private fun FakeService.sent(password: String) = synchronized(asked) { asked.count { it.password == password } }
 
@@ -334,6 +343,48 @@ class SavedPasswordTest {
         clockMs += 5 * 60_000 + 1
         repeat(6) { sessions.readCareers() }
         assertThat(service.sent(ADA_PASSWORD)).isEqualTo(3)
+    }
+
+    /** A network where a new connection takes [ms] while [isSlow]. */
+    private class SlowToConnect(private val ms: Long, private val isSlow: () -> Boolean) : SocketFactory() {
+        override fun createSocket() = object : Socket() {
+            override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                if (isSlow()) Thread.sleep(ms)
+                super.connect(endpoint, timeout)
+            }
+        }
+        override fun createSocket(host: String?, port: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: String?, port: Int, local: InetAddress?, localPort: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress?, port: Int) = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress?, port: Int, local: InetAddress?, localPort: Int) = throw UnsupportedOperationException()
+    }
+
+    @Test
+    fun `a sign-in that never got a connection is tried again right away`() {
+        var isSlow = false
+        val answer: (Asked) -> Answer = {
+            // The sign-in that settles the refusal comes next, on a connection of its own.
+            if (it.isHealthCheck) Answer(200, "[]").also { isSlow = true } else if (it.isSignIn) session else refused
+        }
+        FakeService(answer).use { service ->
+            val slow: HttpClientConfig<*>.() -> Unit = {
+                @Suppress("UNCHECKED_CAST")
+                (this as HttpClientConfig<OkHttpConfig>).engine { config { socketFactory(SlowToConnect(2_000) { isSlow }) } }
+            }
+            SessionRig(service, timeoutMs = 700, configure = slow).use { rig ->
+                runBlocking {
+                    val sessions = rig.seed().start()
+                    assertThat(sessions.readCareers().isFailure).isTrue()
+                    assertThat(service.signIns()).isEqualTo(0)
+
+                    isSlow = false
+                    service.answer = { if (it.isHealthCheck) Answer(200, "[]") else answer(it) }
+                    sessions.readCareers()
+                    // The first call of the client itself may settle it as well.
+                    assertThat(service.signIns()).isAtLeast(1)
+                }
+            }
+        }
     }
 
     @Test

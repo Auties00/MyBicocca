@@ -134,6 +134,43 @@ describe('CourseSelectionController', () => {
 		expect(controller.courses.map((item) => item.code)).toEqual(['TODO']);
 	});
 
+	it('takes back a selection kept over a reload, in the years it was read in', async () => {
+		const single = { options: [option('N0')], unfiltered: false };
+		offers.catalog = [
+			course('KEPT_OFF', single),
+			course('PICKED', { selectedByDefault: false, unfiltered: false }),
+			course('UNREAD', { courseYear: 2, ...single })
+		];
+		const added = { name: 'Other', offerYear: 2026, programCode: 'P', programName: 'Other' };
+		const controller = new CourseSelectionController();
+		controller.restore(
+			[
+				{ adCod: 'PICKED', stream: 'T2' },
+				{ adCod: 'OTHER', added }
+			],
+			[1]
+		);
+		// Before anything is read, the kept selection stands for it.
+		expect(controller.selection.map((saved) => saved.adCod)).toEqual(['PICKED', 'OTHER']);
+
+		await controller.loadYears(scope, () => undefined);
+		expect(controller.isChecked('KEPT_OFF')).toBe(false);
+		expect(controller.isChecked('PICKED')).toBe(true);
+		expect(controller.selection.find((saved) => saved.adCod === 'PICKED')).toEqual({
+			adCod: 'PICKED',
+			stream: 'T2'
+		});
+		// A year not read before the reload starts from the defaults.
+		expect(controller.isChecked('UNREAD')).toBe(true);
+		// The course of another programme is listed again, checked.
+		expect(controller.courses.some((item) => item.code === 'OTHER')).toBe(true);
+		expect(controller.selection.map((saved) => saved.adCod).sort()).toEqual([
+			'OTHER',
+			'PICKED',
+			'UNREAD'
+		]);
+	});
+
 	it('retries a year that failed by itself, the others kept', async () => {
 		const single = { options: [option('N0')], unfiltered: false };
 		offers.catalog = [course('FIRST', single), course('SECOND', { courseYear: 2, ...single })];

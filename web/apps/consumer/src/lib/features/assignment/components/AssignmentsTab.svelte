@@ -141,7 +141,7 @@
 		retrying={list.refreshing}
 	/>
 {:else if assignments === undefined}
-	<div class="layout" aria-busy="true" aria-label={m.course_loading()}>
+	<div class="layout" role="status" aria-busy="true" aria-label={m.course_loading()}>
 		{#if gate.visible}
 			<div class="aside skeleton-aside">
 				<Skeleton width="40%" height="0.9em" />
@@ -306,7 +306,7 @@
 		max-inline-size: 420px;
 	}
 
-	@container page (width >= 1000px) {
+	@container panel (width >= 1000px) {
 		.layout {
 			grid-template-columns: 260px minmax(0, 1fr);
 			align-items: start;
@@ -426,14 +426,14 @@
 	@container assignments (width >= 640px) {
 		.head {
 			display: grid;
-			grid-template-columns: minmax(0, 1fr) 168px 18px;
+			grid-template-columns: minmax(0, 1fr) 168px calc(18px * var(--icon-scale));
 			gap: 18px;
 			align-items: baseline;
 			padding-inline-end: 14px;
 		}
 
 		.head.grades {
-			grid-template-columns: minmax(0, 1fr) 168px 72px 18px;
+			grid-template-columns: minmax(0, 1fr) 168px 72px calc(18px * var(--icon-scale));
 		}
 
 		.column {

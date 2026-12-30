@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { isGivenBack, usedPointerLast } from './opener.ts';
 import { ariaShortcut } from './platform.ts';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
@@ -16,6 +17,13 @@ interface Shown {
 	anchor: HTMLElement;
 }
 
+/** Whether `anchor` can still be seen: in the window, and not gone under a bar that stays put. */
+function inSight(anchor: HTMLElement): boolean {
+	const { left, top, width, height } = anchor.getBoundingClientRect();
+	const there = document.elementFromPoint(left + width / 2, top + height / 2);
+	return !!there && anchor.contains(there);
+}
+
 /** Id of the single tooltip element rendered by `TooltipHost`. */
 export const tooltipId = 'ui-tooltip';
 
@@ -27,8 +35,11 @@ class TooltipState {
 	current = $state<Shown | null>(null);
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#hiddenAt = 0;
+	/* Whether the keyboard asked for the current one, not a pointer that rests. */
+	#byKeyboard = false;
 
 	request(next: Shown, immediate: boolean) {
+		this.#byKeyboard = immediate;
 		clearTimeout(this.#timer);
 		const warm = performance.now() - this.#hiddenAt < warmWindow || this.current !== null;
 		if (immediate || warm) this.current = next;
@@ -41,6 +52,17 @@ class TooltipState {
 			this.current = null;
 			this.#hiddenAt = performance.now();
 		}
+	}
+
+	/**
+	 * The page scrolled. True where the tooltip is to follow its control: Tab scrolls to a control it
+	 * finds out of sight, and what that button does is to be read there as well. Any other goes.
+	 */
+	scrolled(): boolean {
+		if (!this.current) return false;
+		if (this.#byKeyboard && !usedPointerLast() && inSight(this.current.anchor)) return true;
+		this.release(this.current.anchor);
+		return false;
 	}
 }
 
@@ -74,10 +96,22 @@ export function tooltip(
 		const enter = (e: PointerEvent) => {
 			if (e.pointerType !== 'touch') tooltipState.request(shown, false);
 		};
+		/* Whether the page lost the focus, this element still the one to have it. */
+		let away = false;
 		const focus = () => {
-			if (node.matches(':focus-visible')) tooltipState.request(shown, true);
+			/* As Safari's own question closes (a download's), the page has its focus back; iOS 15.5 and
+			   17.5 then take the button last pressed by finger for one reached by keyboard. So does iOS
+			   15.5 with the button that opened a menu, as an entry is chosen. */
+			const back = (away || isGivenBack()) && usedPointerLast();
+			away = false;
+			if (!back && node.matches(':focus-visible')) tooltipState.request(shown, true);
 		};
 		const leave = () => tooltipState.release(node);
+		/* A focused trigger taken off the page blurs inside the update that takes it: write after it. */
+		const blur = () => {
+			away = document.activeElement === node;
+			queueMicrotask(leave);
+		};
 		const key = (e: KeyboardEvent) => {
 			if (e.key === 'Escape') leave();
 		};
@@ -86,7 +120,7 @@ export function tooltip(
 		node.addEventListener('pointerleave', leave);
 		node.addEventListener('pointerdown', leave);
 		node.addEventListener('focus', focus);
-		node.addEventListener('blur', leave);
+		node.addEventListener('blur', blur);
 		node.addEventListener('keydown', key);
 		return () => {
 			/* Teardown can run inside an update that reads the tooltip state: write it after that. */
@@ -96,7 +130,7 @@ export function tooltip(
 			node.removeEventListener('pointerleave', leave);
 			node.removeEventListener('pointerdown', leave);
 			node.removeEventListener('focus', focus);
-			node.removeEventListener('blur', leave);
+			node.removeEventListener('blur', blur);
 			node.removeEventListener('keydown', key);
 		};
 	};

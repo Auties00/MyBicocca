@@ -8,6 +8,7 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
@@ -21,6 +22,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservationState
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekdayCrowding
@@ -71,6 +73,8 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryLoginPhase
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.isBookingResult
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.resultPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.toldBooking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -85,6 +89,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -356,9 +361,17 @@ class LibraryViewModel @Inject constructor(
     private val _consentAccepted = MutableStateFlow(false)
     val consentAccepted: StateFlow<Boolean> = _consentAccepted.asStateFlow()
 
-    /** Whether a booking request is out. Only [submit] changes it, whatever becomes of the sheet. */
+    /**
+     * Whether a booking request is out. Whatever becomes of the sheet, it stays so until the answer
+     * is there or another account takes over.
+     */
     private val _submitting = MutableStateFlow(false)
     val submitting: StateFlow<Boolean> = _submitting.asStateFlow()
+
+    /** The booking request whose end this screen tells; one of an account left behind is not. */
+    private var bookingRequest: Any? = null
+
+    private var activeAccountId: AccountId? = null
 
     private val _showScanner = MutableStateFlow(false)
     val showScanner: StateFlow<Boolean> = _showScanner.asStateFlow()
@@ -385,6 +398,13 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { refreshPreferredCampus() }
         fetchLibraries(fetchLiveStatuses = false)
         viewModelScope.launch { syncIfLoggedIn() }
+        viewModelScope.launch {
+            observeActiveAccount().map { it?.id }.distinctUntilChanged().collect { accountId ->
+                val switched = activeAccountId != null
+                activeAccountId = accountId
+                if (switched) leaveBookingOfOtherAccount()
+            }
+        }
         viewModelScope.launch {
             observePendingLibraryAction().filterNotNull().collect { action ->
                 consumeLibraryAction()
@@ -419,32 +439,56 @@ class LibraryViewModel @Inject constructor(
     /**
      * Entry point invoked each time the Biblioteca sheet opens: refreshes preferred campus,
      * fetches libraries together with live status for every library (reused across armchairs and
-     * detail pages), syncs reservations when linked, tells of a booking whose answer never
-     * came, and restores any interrupted booking flow.
+     * detail pages), tells what became of a booking the app was closed on, syncs reservations when
+     * linked, and restores any interrupted booking flow.
      */
     fun onSheetOpened() {
         if (_backStack.value.size == 1) viewModelScope.launch { refreshPreferredCampus() }
         fetchLibraries(fetchLiveStatuses = true)
-        syncReservationsOnOpen()
-        viewModelScope.launch { if (!showSentBooking()) restorePendingBooking() }
+        viewModelScope.launch {
+            // First what became of the last booking, whether or not the list can be loaded.
+            val shown = showSentBooking()
+            syncReservationsOnOpen()
+            if (!shown) restorePendingBooking()
+        }
     }
 
     /**
-     * Opens the unclear page for a booking the app was closed on before its answer came, or whose
-     * unclear answer was not seen. Returns whether it did.
+     * Opens the final page of a booking whose answer the student has not seen, or that never got one
+     * because the app was closed. Returns whether it did.
      */
     private suspend fun showSentBooking(): Boolean {
-        val booking = runCatching { getPendingState.sentBooking() }.getOrNull() ?: return false
+        var accountId: AccountId?
+        var booking: LibrarySentBooking?
+        do {
+            accountId = activeAccountId
+            booking = runCatching { getPendingState.sentBooking() }.getOrNull()
+            // Read again if another account took over meanwhile: the booking may be the other one's.
+        } while (accountId != activeAccountId)
+        if (booking == null) return false
         // A booking still under way, or one already told about, has its own page open.
         if (_backStack.value.any { it == LibraryPage.Confirm || it.isBookingResult }) return false
-        push(LibraryPage.BookingUnclear(booking))
+        push(booking.resultPage())
         return true
     }
 
-    /** The student has been told about the unclear booking and leaves its page. */
+    /** The student has been told what became of the booking and leaves its page. */
     private fun forgetSentBookingIfShown() {
-        if (_backStack.value.none { it is LibraryPage.BookingUnclear }) return
-        viewModelScope.launch { runCatching { clearSentBooking() } }
+        val booking = _backStack.value.firstNotNullOfOrNull { it.toldBooking } ?: return
+        viewModelScope.launch { runCatching { clearSentBooking(booking) } }
+    }
+
+    /**
+     * Another account is active now. The end of a booking made with the one before is not for this
+     * student: its page goes, and what is remembered of it is told once that account is active again.
+     */
+    private fun leaveBookingOfOtherAccount() {
+        val told = _backStack.value.firstNotNullOfOrNull { it.toldBooking }
+        if (!_submitting.value && (told == null || told.accountId == activeAccountId)) return
+        bookingRequest = null
+        _submitting.value = false
+        _backStack.value = listOf(LibraryPage.Home)
+        clearBookingSession()
     }
 
     /** Called when the sheet opens: syncs reservations when linked without erroring if signed out. */
@@ -1286,10 +1330,12 @@ class LibraryViewModel @Inject constructor(
         if (needsPhone && _phone.value.isBlank()) return
         if (requiresConsent && !_consentAccepted.value) return
 
+        val request = Any()
+        bookingRequest = request
         _submitting.value = true
         viewModelScope.launch {
             try {
-                runCatching {
+                val result = runCatching {
                     bookSeat(
                         library = library,
                         zone = zone,
@@ -1301,19 +1347,16 @@ class LibraryViewModel @Inject constructor(
                         note = _note.value.trim().takeIf { it.isNotBlank() },
                         phone = _phone.value.trim().takeIf { it.isNotBlank() },
                     )
-                }.fold(
+                }
+                // Not the active account's any more: see leaveBookingOfOtherAccount.
+                if (bookingRequest !== request) return@launch
+                result.fold(
                     onSuccess = { outcome ->
                         runCatching { clearBookingDraft() }
+                        if (bookingRequest !== request) return@launch
                         rememberLastUsed(library.id)
-                        when (outcome) {
-                            is LibraryBookingOutcome.Confirmed -> push(LibraryPage.Done)
-                            is LibraryBookingOutcome.AwaitingEmailConfirmation ->
-                                push(LibraryPage.BookingEmailConfirm(outcome.email))
-                            is LibraryBookingOutcome.Unclear -> {
-                                outcome.cause?.let { Telemetry.handled(it) }
-                                push(LibraryPage.BookingUnclear(outcome.booking))
-                            }
-                        }
+                        if (outcome is LibraryBookingOutcome.Unclear) outcome.cause?.let { Telemetry.handled(it) }
+                        push(outcome.booking.resultPage())
                     },
                     onFailure = { cause ->
                         if (cause is CancellationException) throw cause
@@ -1333,7 +1376,7 @@ class LibraryViewModel @Inject constructor(
                     },
                 )
             } finally {
-                _submitting.value = false
+                if (bookingRequest === request) _submitting.value = false
             }
         }
     }

@@ -31,13 +31,19 @@ class CompassAccountStore @Inject constructor(
         activeAccountStore = activeAccountStore,
     )
 
+    /** Orders without an answer. */
+    internal val unanswered = UnansweredChanges("compass:unanswered", prefs)
+
     val activeAccountId: Flow<AccountId?> get() = keys.activeAccountId
 
     suspend fun adoptStaged(accountId: AccountId) = keys.adoptStaged(accountId)
 
     suspend fun clearStaged() = keys.clearStaged()
 
-    suspend fun clearAccount(accountId: AccountId) = keys.clearAccount(accountId)
+    suspend fun clearAccount(accountId: AccountId) {
+        keys.clearAccount(accountId)
+        unanswered.forgetAccount(accountId)
+    }
 
     suspend fun pinned(slot: ServiceSlot): ServiceSlot? = keys.pinned(slot)
 

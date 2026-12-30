@@ -52,6 +52,9 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # A commit pushed with the default token starts no workflow, except one started by hand: the web
+  # app's checks are started that way on the screenshots' commit, whose gate main requires.
+  actions: write
 
 # One run per branch at a time, and the newest wins: an older run would only push stale images.
 concurrency:
@@ -63,10 +66,12 @@ jobs:
     name: Resolve screenshot targets
     # A pull request runs only once it is out of draft, and only when its branch lives in this
     # repository: a fork's token cannot push, and its code should not run with write access.
+    # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
     if: >-
-      github.event_name != 'pull_request' ||
-      (!github.event.pull_request.draft &&
-       github.event.pull_request.head.repo.full_name == github.repository)
+      !contains(github.event.pull_request.labels.*.name, 'nav') &&
+      (github.event_name != 'pull_request' ||
+       (!github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -154,7 +159,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
@@ -163,10 +168,7 @@ jobs:
       # here (and left as JAVA_HOME) so Gradle finds it instead of downloading it: the download links
       # pinned in that file no longer resolve.
       - name: Set up the Gradle daemon JDK (JetBrains 21)
-        uses: actions/setup-java@v4
-        env:
-          # JetBrains builds are looked up on the GitHub API, which soon refuses anonymous calls.
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        uses: actions/setup-java@v6
         with:
           distribution: jetbrains
           java-version: '21'
@@ -352,6 +354,7 @@ jobs:
       # reruns refresh that PR instead of piling up new ones. No diff, no PR. Only the screenshot
       # folders are added, so nothing else the build touched can end up in the commit.
       - name: Open or update the screenshots PR
+        id: screenshots-pr
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true')
         uses: peter-evans/create-pull-request@v7
         with:
@@ -370,6 +373,13 @@ jobs:
             Check the changed images before merging. Where nothing on screen should have changed, a
             diff is a regression or rendering noise.
           delete-branch: true
+
+      - name: Check the screenshots PR's commit
+        if: steps.screenshots-pr.outputs.pull-request-operation == 'created' || steps.screenshots-pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ steps.screenshots-pr.outputs.pull-request-number }}
+        run: gh workflow run web-app.yml --repo "$GITHUB_REPOSITORY" --ref automation/update-screenshots -f pr="$PR"
 
       # A pull request, or a manual run on a branch other than main, gets the images on that branch.
       # The push is made with the default token, which does not start other workflows, so this
@@ -391,6 +401,7 @@ jobs:
             git commit -m "chore(screenshots): retake demo screenshots"
             git pull --rebase origin "$BRANCH"
             git push origin "HEAD:$BRANCH"
+            gh workflow run web-app.yml --repo "$REPO" --ref "$BRANCH" -f pr="$PR"
           fi
           # The reminders about missing images live on the pull request, if there is one.
           if [ -z "$PR" ]; then

@@ -77,7 +77,8 @@ export function kalturaEntryQuery(scope: SessionScope, cmId: number): QueryOptio
 				return player.entryId;
 			});
 			if (entry === null) {
-				throw new DataFailure({ kind: 'auth', service: 'moodleWeb', reason: 'session_expired' });
+				// Not even with a session just opened: Moodle gives none that works.
+				throw new DataFailure({ kind: 'unavailable', service: 'moodleWeb', status: 0 });
 			}
 			return entry;
 		},

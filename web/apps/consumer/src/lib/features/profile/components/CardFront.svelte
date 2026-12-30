@@ -52,6 +52,7 @@
 		inset-block-start: calc(112 * var(--u));
 		inline-size: calc(186 * var(--u));
 		aspect-ratio: 1;
+		color: var(--mark);
 		opacity: 0.2;
 		transform: translate(
 				calc((0.5 - var(--tx)) * 60 * var(--u)),
@@ -70,6 +71,7 @@
 
 	.heading {
 		position: absolute;
+		z-index: 1;
 		inset-inline-end: calc(86 * var(--u));
 		inset-block-start: calc(36 * var(--u));
 		display: grid;
@@ -108,6 +110,7 @@
 
 	.holder {
 		position: absolute;
+		z-index: 1;
 		inset-inline: calc(40 * var(--u)) calc(24 * var(--u));
 		inset-block-start: calc(160 * var(--u));
 		display: grid;
@@ -123,7 +126,6 @@
 	}
 
 	.number {
-		opacity: 0.8;
 		font: 500 calc(16 * var(--u)) / 1.3 var(--font-ui);
 		letter-spacing: calc(1.5 * var(--u));
 		font-variant-numeric: tabular-nums;

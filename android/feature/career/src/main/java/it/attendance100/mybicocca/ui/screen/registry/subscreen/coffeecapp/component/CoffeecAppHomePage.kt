@@ -79,7 +79,7 @@ internal fun CoffeecAppHomePage(
     onEmulate: () -> Unit,
     onDispenser: () -> Unit,
     onTopUp: () -> Unit,
-    onDismissMessage: () -> Unit,
+    onDismissMessage: (CoffeecAppHomeMessage) -> Unit,
     modifier: Modifier = Modifier,
     onLinkAgain: () -> Unit = {},
 ) {
@@ -298,13 +298,13 @@ private fun LowBalanceBanner() {
 
 /** How a change went, for a few seconds; an unclear payment stays until it is dismissed. */
 @Composable
-internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: () -> Unit) {
+internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: (CoffeecAppHomeMessage) -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val unclear = message == CoffeecAppHomeMessage.TopUpUnclear || message == CoffeecAppHomeMessage.PaymentUnclear
     LaunchedEffect(message) {
         if (unclear) return@LaunchedEffect
         delay(2_800)
-        onDismiss()
+        onDismiss(message)
     }
     val failed = unclear || message == CoffeecAppHomeMessage.TagRemoveFailed ||
         message == CoffeecAppHomeMessage.DeleteAccountFailed
@@ -351,7 +351,7 @@ internal fun CoffeecAppMessageBanner(message: CoffeecAppHomeMessage, onDismiss: 
                 modifier = Modifier.weight(1f, fill = unclear),
             )
             if (unclear) {
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = { onDismiss(message) }) {
                     Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_close), modifier = Modifier.size(20.dp))
                 }
             }

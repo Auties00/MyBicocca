@@ -267,10 +267,6 @@ fun MensaPage(
                     outcomeTitle = strOrderFailed
                     outcome = SheetOutcome.Error(strOrderFailed, event.cause, (event.cause as? MensaServerMessageException)?.serverMessage)
                 }
-                MensaEvent.OrderUnclear -> {
-                    outcomeTitle = strTakeawayTitle
-                    outcome = SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody)
-                }
                 MensaEvent.OrderCancelled -> {
                     outcomeTitle = strOrderCancelledTitle
                     outcome = SheetOutcome.Success(strOrderCancelledTitle, strOrderCancelledBody)
@@ -284,6 +280,18 @@ fun MensaPage(
                     outcome = SheetOutcome.Error(strServicesFailed, event.cause)
                 }
             }
+        }
+    }
+
+    // Also from before the app was closed. It goes before every other outcome, which waits under it
+    // until this one is acknowledged: whoever misses it orders twice.
+    val unclearOrder by viewModel.unclearOrder.collectAsStateWithLifecycle()
+    val shownOutcome = if (unclearOrder) SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody) else outcome
+    val closeOutcome: () -> Unit = {
+        if (unclearOrder) {
+            viewModel.unclearOrderTold()
+        } else {
+            outcome = null
         }
     }
 
@@ -383,7 +391,7 @@ fun MensaPage(
     val currentDisplay = MensaDisplay.Page(current, depth, carouselHost)
 
     val display: MensaDisplay = when {
-        outcome != null -> MensaDisplay.Outcome
+        shownOutcome != null -> MensaDisplay.Outcome
         pendingCancel != null -> MensaDisplay.ConfirmCancel
         leaveSignUp != null -> MensaDisplay.ConfirmLeaveSignUp
         confirmSignOut -> MensaDisplay.ConfirmSignOut
@@ -413,7 +421,7 @@ fun MensaPage(
         backTo = backTo,
         onBack = {
             when (display) {
-                MensaDisplay.Outcome -> outcome = null
+                MensaDisplay.Outcome -> closeOutcome()
                 MensaDisplay.ConfirmCancel -> pendingCancel = null
                 MensaDisplay.ConfirmLeaveSignUp -> leaveSignUp = null
                 MensaDisplay.ConfirmSignOut -> confirmSignOut = false
@@ -432,7 +440,7 @@ fun MensaPage(
             val isMenuPage = (target as? MensaDisplay.Page)?.let { it.page == MensaSubPage.Menu && !it.inMenu } == true
             SheetHeaderSpec(
                 title = when (target) {
-                    MensaDisplay.Outcome -> outcomeTitle.ifBlank { stringResource(R.string.mensa_title) }
+                    MensaDisplay.Outcome -> (if (unclearOrder) strTakeawayTitle else outcomeTitle).ifBlank { stringResource(R.string.mensa_title) }
                     MensaDisplay.ConfirmCancel -> stringResource(R.string.mensa_order_cancel_confirmation)
                     MensaDisplay.ConfirmLeaveSignUp -> stringResource(R.string.mensa_signup_leave_title)
                     MensaDisplay.ConfirmSignOut -> stringResource(R.string.mensa_signout_title)
@@ -554,13 +562,13 @@ fun MensaPage(
         ) {
         Box(modifier = Modifier.fillSheetPage()) {
         when (shown) {
-            MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
+            MensaDisplay.Outcome -> shownOutcome?.let { currentOutcome ->
                 SheetResultPage(
                     outcome = currentOutcome,
-                    onDismiss = { outcome = null },
+                    onDismiss = closeOutcome,
                     // Only an order that may have been sent offers a second button: where to check it.
                     onRetry = {
-                        outcome = null
+                        closeOutcome()
                         viewModel.openReservations()
                     }.takeIf { currentOutcome is SheetOutcome.Unclear },
                     retryText = stringResource(R.string.mensa_orders_title),

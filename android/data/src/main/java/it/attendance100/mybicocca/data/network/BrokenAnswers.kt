@@ -21,8 +21,10 @@ fun Throwable.leavesSavedData(): Boolean = this !is CancellationException && (
     isOutage() ||
         this is SerializationException ||
         this is HtmlParsingException ||
-        (this as? ApiException)?.statusCode == 401
+        refusesSignIn()
     )
+
+fun Throwable.refusesSignIn(): Boolean = (this as? ApiException)?.statusCode == 401
 
 /**
  * Lets only pages that Moodle itself has made through to those who read them. Another page in their

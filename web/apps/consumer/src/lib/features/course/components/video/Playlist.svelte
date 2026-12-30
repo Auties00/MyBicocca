@@ -23,10 +23,15 @@
 		items.filter((item) => item.completed || progress[item.cmId]?.completed).length
 	);
 
-	/* The playing item stays in view as the list scrolls within its column. */
+	/* The playing item stays in view as the list scrolls within its column. Only the list: under the video
+	   it doesn't scroll, and scrollIntoView would move the page away from the video instead. */
 	function reveal(list: HTMLElement) {
 		void current;
-		list.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+		const row = list.querySelector('[aria-current="true"]')?.getBoundingClientRect();
+		if (!row) return;
+		const box = list.getBoundingClientRect();
+		if (row.top < box.top) list.scrollTop += row.top - box.top;
+		else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 	}
 </script>
 
@@ -46,6 +51,7 @@
 					class={{ playing, watched }}
 					aria-current={playing ? 'true' : undefined}
 					data-sveltekit-replacestate
+					data-sveltekit-reset="false"
 				>
 					<span class="glyph" aria-hidden="true">
 						{#if playing}
@@ -58,10 +64,12 @@
 					</span>
 					<span class="text">
 						<span class="title">
-							<span class="sr-only">{index + 1}. </span>{item.title}
+							<span class="sr-only">{index + 1}. </span><span lang="">{item.title}</span>
 						</span>
 						<span class="section">
-							{item.sectionTitle ?? m.course_section_fallback({ number: item.sectionOrdinal })}
+							<!-- Named by the teacher, in their language; the fallback is the UI's. -->
+							{#if item.sectionTitle !== null}<span lang="">{item.sectionTitle}</span
+								>{:else}{m.course_section_fallback({ number: item.sectionOrdinal })}{/if}
 							{#if watched}<span class="sr-only">, {m.course_module_watched()}</span>{/if}
 						</span>
 						{#if isInProgress(saved) && !watched}
@@ -92,9 +100,10 @@
 
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 12px;
+		gap: 0 12px;
 		padding-inline: 8px;
 	}
 
@@ -109,7 +118,9 @@
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* Positioned, so that the hidden words scroll with their rows and don't lengthen the page. */
 	.items {
+		position: relative;
 		display: grid;
 		align-content: start;
 		gap: 2px;
@@ -123,7 +134,7 @@
 
 	a {
 		display: grid;
-		grid-template-columns: 24px minmax(0, 1fr);
+		grid-template-columns: calc(24px * var(--icon-scale)) minmax(0, 1fr);
 		gap: 12px;
 		padding: 10px 12px;
 		border-radius: var(--r-md);
@@ -177,7 +188,9 @@
 		overflow-wrap: anywhere;
 	}
 
+	/* Positioned, so that it also clips the hidden word after a long name; else that widens the page. */
 	.section {
+		position: relative;
 		overflow: hidden;
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -189,5 +202,16 @@
 		display: block;
 		max-inline-size: 220px;
 		margin-block-start: 6px;
+	}
+
+	/* Nor is a section cut in enlarged text or on a phone less than 390 px wide. */
+	:global(html[data-large-text]) .section {
+		white-space: normal;
+	}
+
+	@media (width < 390px) {
+		.section {
+			white-space: normal;
+		}
 	}
 </style>

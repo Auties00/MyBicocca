@@ -34,7 +34,8 @@
 				{date ? m.appointments_recap_time() : m.appointments_recap_none()}
 			{/if}
 		</p>
-		<p class="where">
+		<!-- The portal's place names are Italian. -->
+		<p class="where" lang={offering.virtual ? undefined : 'it'}>
 			{offering.virtual ? m.appointments_video_call() : offering.areaName}
 		</p>
 	</div>

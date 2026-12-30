@@ -1,3 +1,4 @@
+import { durationLong } from '#lib/format/duration.ts';
 import { cached, intlLocale } from '#lib/format/locale.ts';
 
 function parts(seconds: number) {
@@ -17,13 +18,14 @@ function durationFormat(style: 'digital' | 'long') {
 
 /** A position in a recording as a player shows it: 38:00, 1:35:00. */
 export function formatClock(seconds: number): string {
-	return durationFormat('digital').format(parts(seconds));
+	const value = parts(seconds);
+	if (typeof Intl.DurationFormat === 'function') return durationFormat('digital').format(value);
+	const two = (n: number) => String(n).padStart(2, '0');
+	return (value.hours ? value.hours + ':' : '') + two(value.minutes) + ':' + two(value.seconds);
 }
 
 /** The same position in words, for screen readers: "38 minuti", "1 ora e 35 minuti". */
 export function formatClockLong(seconds: number): string {
 	const { hours, minutes, seconds: rest } = parts(seconds);
-	return durationFormat('long').format(
-		hours === 0 && minutes === 0 ? { seconds: rest } : { hours, minutes }
-	);
+	return durationLong(hours === 0 && minutes === 0 ? { seconds: rest } : { hours, minutes });
 }

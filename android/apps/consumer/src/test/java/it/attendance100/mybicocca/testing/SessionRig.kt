@@ -113,6 +113,7 @@ class SessionRig(
     private val service: FakeService,
     private val timeoutMs: Long = 10_000,
     withPrivateToken: Boolean = true,
+    private val configure: HttpClientConfig<*>.() -> Unit = {},
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val lazyPrefs = MemoryPrefs().let { prefs -> Lazy<SharedPreferences> { prefs } }
@@ -142,6 +143,7 @@ class SessionRig(
             socketTimeoutMillis = timeoutMs
             requestTimeoutMillis = timeoutMs
         }
+        configure()
     }
 
     suspend fun seed() = apply {

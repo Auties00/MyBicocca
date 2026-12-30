@@ -18,12 +18,15 @@ private const val MIN_BLOCK_MINUTES = 24
  * Arranges one day's timed events into lanes for a timeline column; all-day events are left
  * out, the all-day strip above the timeline shows them.
  *
- * Events are sorted by start and assigned greedily to the first lane free at their start
- * minute (each lane tracks the highest end minute placed on it). Overlapping events are
+ * Events are sorted in layout order ([LayoutOrder]: padded start, padded end, then title and id
+ * so equal slots land the same way whatever order the data arrived in, as on the web) and
+ * assigned greedily to the first lane free at their start minute (each lane tracks the highest
+ * end minute placed on it). Overlapping events are
  * then grouped into clusters with a union-find pass — the start-sorted order lets overlap
  * detection stop at the first event starting after the current one ends — and every
  * member of a cluster receives an equal fraction of the column width, so a pair shares
- * halves while an isolated event spans the full column.
+ * halves while an isolated event spans the full column. The week view stacks a cluster whose
+ * lanes would be too narrow instead, from these same placements ([stackBoxes]).
  *
  * The vertical window starts from [window] — exact minutes, `first` the top and `last` the
  * bottom of the grid; the 08:00–22:00 default covers lessons — and grows, snapped to whole
@@ -42,7 +45,7 @@ fun layoutDay(
 
     val sorted = events
         .map { it to it.minuteRange() }
-        .sortedWith(compareBy({ it.second.first }, { it.second.second }))
+        .sortedWith(LayoutOrder)
 
     val windowStart = minOf(window.first, sorted.minOf { it.second.first } / 60 * 60)
     val windowEnd = maxOf(window.last, ((sorted.maxOf { it.second.second } + 59) / 60 * 60).coerceAtMost(24 * 60))
@@ -146,6 +149,16 @@ fun timelineWindowFor(eventsByDay: Collection<List<CalendarEvent>>): IntRange {
     }
     return start..end
 }
+
+/**
+ * Layout order of a day's timed events, shared with the web's `layoutDay`: padded start, then
+ * padded end, then title and finally id, both by UTF-16 code units ([String.compareTo], never the
+ * locale's collation), so both apps stack and list equal slots identically.
+ */
+private val LayoutOrder: Comparator<Pair<CalendarEvent, Pair<Int, Int>>> =
+    compareBy<Pair<CalendarEvent, Pair<Int, Int>>>({ it.second.first }, { it.second.second })
+        .thenBy { it.first.title }
+        .thenBy { it.first.id.value }
 
 private data class LaneInfo(
     val event: CalendarEvent,

@@ -29,9 +29,11 @@
 		scope: SessionScope;
 		info: CoffeecAppUserInfo;
 		locale: string;
+		/** The link has ended: only signing out of it is left to do. */
+		ended: boolean;
 	}
 
-	let { scope, info, locale }: Props = $props();
+	let { scope, info, locale, ended }: Props = $props();
 
 	let profileDialog = $state<EditProfileDialog>();
 	let passwordDialog = $state<ChangePasswordDialog>();
@@ -78,11 +80,13 @@
 
 <Panel id="account" title={m.coffeecapp_account()} eyebrow>
 	{#snippet actions()}
-		<IconButton
-			icon={IconPencil}
-			label={m.coffeecapp_edit_profile()}
-			onclick={() => profileDialog?.show()}
-		/>
+		{#if !ended}
+			<IconButton
+				icon={IconPencil}
+				label={m.coffeecapp_edit_profile()}
+				onclick={() => profileDialog?.show()}
+			/>
+		{/if}
 	{/snippet}
 	<p class="name">{name}</p>
 
@@ -99,7 +103,7 @@
 					/>
 				{/if}
 			</dd>
-			{#if info.phone && !info.phoneVerified}
+			{#if info.phone && !info.phoneVerified && !ended}
 				<dd class="links">
 					<Button variant="ghost" size="sm" onclick={() => phoneDialog?.show()}
 						>{m.coffeecapp_verify_phone()}</Button
@@ -119,7 +123,7 @@
 					/>
 				{/if}
 			</dd>
-			{#if info.email && !info.emailVerified}
+			{#if info.email && !info.emailVerified && !ended}
 				<dd class="links">
 					<Button variant="ghost" size="sm" loading={resendingEmail} onclick={resendEmail}
 						>{m.coffeecapp_resend_verification()}</Button
@@ -142,18 +146,22 @@
 	</dl>
 
 	<div class="actions">
-		<Button variant="outline" size="sm" icon={IconKey} onclick={() => passwordDialog?.show()}
-			>{m.coffeecapp_change_password()}</Button
-		>
+		{#if !ended}
+			<Button variant="outline" size="sm" icon={IconKey} onclick={() => passwordDialog?.show()}
+				>{m.coffeecapp_change_password()}</Button
+			>
+		{/if}
 		<Button variant="outline" size="sm" icon={IconSignOut} onclick={() => (signOutOpen = true)}
 			>{m.coffeecapp_sign_out()}</Button
 		>
 	</div>
-	<div class="danger">
-		<Button variant="ghost" size="sm" icon={IconTrash} onclick={() => (deleteOpen = true)}
-			>{m.coffeecapp_delete_account()}</Button
-		>
-	</div>
+	{#if !ended}
+		<div class="danger">
+			<Button variant="ghost" size="sm" icon={IconTrash} onclick={() => (deleteOpen = true)}
+				>{m.coffeecapp_delete_account()}</Button
+			>
+		</div>
+	{/if}
 </Panel>
 
 <EditProfileDialog bind:this={profileDialog} {scope} {info} />

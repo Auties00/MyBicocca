@@ -121,6 +121,7 @@
 	}
 
 	.meta {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -187,6 +188,47 @@
 	@media (prefers-reduced-motion: reduce) {
 		.ticket:active {
 			transform: none;
+		}
+	}
+
+	/* The amount and the status go under what they stand beside. */
+	:global(html[data-large-text]) .top,
+	:global(html[data-large-text]) .bottom {
+		flex-wrap: wrap;
+	}
+
+	/* On a zoomed page too, where "Scadenza" stood a letter to a line beside the amount. */
+	@media (width < 320px) {
+		.top,
+		.bottom {
+			flex-wrap: wrap;
+		}
+	}
+
+	:global(html[data-large-text]) .amount {
+		font-size: min(2rem, 45px);
+	}
+
+	/* A name is never cut: in enlarged text and on a phone less than 390 px wide its row grows. */
+	:global(html[data-large-text]) .title {
+		display: block;
+		-webkit-line-clamp: none;
+		line-clamp: none;
+	}
+
+	@media (width < 390px) {
+		.title {
+			display: block;
+			-webkit-line-clamp: none;
+			line-clamp: none;
+		}
+	}
+
+	/* 130 px, a page zoomed to 300%. */
+	@media (width < 160px) {
+		.amount,
+		:global(html[data-large-text]) .amount {
+			font-size: min(1.25rem, 16vw);
 		}
 	}
 </style>

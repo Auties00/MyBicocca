@@ -40,7 +40,7 @@
 	</span>
 	<span class="arrow" aria-hidden="true"><IconArrowRight /></span>
 	<span class="label">
-		<span class="name">{area.name}</span>
+		<span class="name" lang="it">{area.name}</span>
 		<span class="count"
 			>{m.elearning_category_courses({
 				count: area.courses,
@@ -173,6 +173,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: 650 0.9375rem / 1.18 var(--font-ui);
 		letter-spacing: -0.01em;
 		text-wrap: balance;
@@ -183,6 +184,13 @@
 		font: var(--type-label);
 		opacity: 0.86;
 		font-variant-numeric: tabular-nums;
+	}
+
+	/* "Specializzazione" is 115 px wide: with 14 px on each side it lost its last letter to a new line. */
+	@media (width < 340px) {
+		.tile {
+			padding-inline: 10px;
+		}
 	}
 
 	/* Each tile answers to its own width: the grid has two columns on phones, four from tablets. */
@@ -236,5 +244,15 @@
 		.tile:hover .disc img {
 			transform: none;
 		}
+	}
+
+	/* A tile as wide as the page stays low. */
+	:global(html[data-large-text]) .tile {
+		min-block-size: min(100cqi / var(--ratio), 180px);
+	}
+
+	:global(html[data-large-text]) .name,
+	:global(html[data-large-text]) .count {
+		overflow-wrap: anywhere;
 	}
 </style>

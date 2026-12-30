@@ -1,3 +1,5 @@
+import { toJsDate } from '#lib/format/days.ts';
+import { romeDate, romeInstant } from '#lib/format/rome.ts';
 import { DemoStudent } from '../../persona.ts';
 import { days, isoDate } from '../../dates.ts';
 import { empty, json, route } from '../../router.ts';
@@ -170,10 +172,7 @@ function overlapsOwn(id: number, start: Date, end: Date): boolean {
 	);
 }
 
-const atMinutes = (date: string, minutes: number) => {
-	const [year, month, day] = date.split('-').map(Number);
-	return new Date(year, month - 1, day, Math.floor(minutes / 60), minutes % 60);
-};
+const atMinutes = (date: string, minutes: number) => new Date(romeInstant({ date, minutes }));
 
 /** Whether the seat is free for the whole stay, now that the student may have booked some. */
 function bookable(zone: DemoZone, number: number, date: string, start: number, duration: number) {
@@ -187,7 +186,7 @@ function bookable(zone: DemoZone, number: number, date: string, start: number, d
 
 /** The starts a stay of `duration` fits in, every hour from opening, as Affluences offers them. */
 function starts(library: LibraryKey, date: string, duration: number): number[] {
-	const hours = demoHours(library, atMinutes(date, 0));
+	const hours = demoHours(library, toJsDate(date));
 	if (hours === null) return [];
 	const list: number[] = [];
 	for (let start = hours.open; start + duration <= hours.close; start += 60) list.push(start);
@@ -213,9 +212,9 @@ function availableResources(zone: DemoZone, date: string, duration: number) {
 			capacity: 0,
 			site_timezone: 'Europe/Rome',
 			user_name_required: false,
-			user_phone_required: false,
+			user_phone_required: zone.prefix === 'C',
 			user_name_available: false,
-			user_phone_available: false,
+			user_phone_available: zone.prefix === 'C',
 			image_url: null,
 			slots_state: 'available',
 			hours: hours.map((start) => {
@@ -236,7 +235,7 @@ function availableResources(zone: DemoZone, date: string, duration: number) {
 
 /** The days a zone takes bookings: three weeks ahead, the days its library opens. */
 function openDays(library: LibraryKey): string[] {
-	const now = new Date();
+	const now = romeDate(Date.now());
 	return Array.from({ length: 21 }, (_, offset) => days(offset)).flatMap((day, offset) => {
 		const hours = demoHours(library, day);
 		const minutes = now.getHours() * 60 + now.getMinutes();
@@ -248,10 +247,10 @@ function openDays(library: LibraryKey): string[] {
 const twoDigits = (minutes: number) => `${pad(Math.floor(minutes / 60))}h${pad(minutes % 60)}`;
 
 function cancelPreview(reservation: DemoReservation) {
-	const start = new Date(reservation.reservation_start_datetime);
-	const end = new Date(reservation.reservation_end_datetime);
+	const start = romeDate(Date.parse(reservation.reservation_start_datetime));
+	const end = romeDate(Date.parse(reservation.reservation_end_datetime));
 	const minutesOf = (date: Date) => date.getHours() * 60 + date.getMinutes();
-	const live = reservation.state !== 'CANCELLED' && end.getTime() > Date.now();
+	const live = reservation.state !== 'CANCELLED' && romeInstant(end) > Date.now();
 	return {
 		reservation_day: `${pad(start.getDate())}/${pad(start.getMonth() + 1)}/${start.getFullYear()}`,
 		start_time: twoDigits(minutesOf(start)),
@@ -349,9 +348,8 @@ export const routes = [
 		{ empty: () => json([]) }
 	),
 	route(`POST ${API}/reserve/:resource`, async (request) => {
-		if (!accountToken(request)) {
-			return affluencesError(401, 'missing_auth_token', 'The authentication token is missing.');
-		}
+		// Without a token Affluences keeps the seat and emails a link that confirms it.
+		const linked = accountToken(request);
 		const id = Number(request.params.resource);
 		const seat = seatOf(id);
 		const body = await request.json<{
@@ -360,12 +358,15 @@ export const routes = [
 			start_time?: string;
 			end_time?: string;
 			note?: string | null;
+			user_phone?: string | null;
 		}>();
 		if (seat === undefined || !body.date || !body.start_time || !body.end_time) {
 			return affluencesError(400, 'invalid_parameters', 'Invalid parameters');
 		}
 		if (!body.note?.trim())
 			return affluencesError(400, 'note_required', 'Il campo nota è obbligatorio');
+		if (seat.zone.prefix === 'C' && !body.user_phone?.trim())
+			return affluencesError(400, 'phone_required', 'Il numero di telefono è obbligatorio');
 		const start = toMinutes(body.start_time);
 		const duration = (toMinutes(body.end_time) - start + 24 * 60) % (24 * 60);
 		if (!bookable(seat.zone, seat.number, body.date, start, duration)) {
@@ -392,20 +393,20 @@ export const routes = [
 			reservation_start_datetime: atMinutes(body.date, start).toISOString(),
 			reservation_end_datetime: atMinutes(body.date, start + duration).toISOString(),
 			request_datetime: new Date().toISOString(),
-			state: 'UPCOMING',
+			state: linked ? 'UPCOMING' : 'AWAITING_CONFIRMATION',
 			validated: false,
-			confirmation_mandatory: false,
+			confirmation_mandatory: !linked,
 			user_validation: false
 		};
 		reservations.push(reservation);
 		return json({
 			reservation_id: reservationId,
 			auth_token: null,
-			user_validation: false,
+			user_validation: !linked,
 			person_count: 1,
 			email: body.email ?? DemoStudent.email,
-			success: 'reservation_confirmed',
-			successMessage: 'Prenotazione confermata',
+			success: linked ? 'reservation_confirmed_send' : 'reservation_confirm_request_send',
+			successMessage: linked ? 'Prenotazione confermata' : 'Conferma la prenotazione',
 			cancellation_token: reservation.cancellation_token
 		});
 	}),

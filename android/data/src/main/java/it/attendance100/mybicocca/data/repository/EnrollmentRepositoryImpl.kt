@@ -60,9 +60,9 @@ class EnrollmentRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.ENROLLMENTS, careerId)
             EnrollmentHistory(years = years, renewal = deriveRenewalState(years))
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.ENROLLMENTS, careerId, e)
-            val cached = enrollmentCacheDao.getYears(careerId.value).map { it.toDomain() }
-            if (cached.isEmpty()) throw e
+            val cached = savedData.showInstead(SavedData.ENROLLMENTS, careerId, e) {
+                enrollmentCacheDao.getYears(careerId.value).map { it.toDomain() }
+            }
             EnrollmentHistory(years = cached, renewal = deriveRenewalState(cached))
         }
     }

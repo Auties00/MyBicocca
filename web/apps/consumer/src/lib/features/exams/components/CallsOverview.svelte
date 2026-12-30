@@ -11,7 +11,6 @@
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import type { Status } from '#lib/ui/types.ts';
 	import { callKindLabel, callState } from '../format.ts';
 	import { bookingHref } from '../links.ts';
@@ -337,10 +336,10 @@
 					{#each shownEntries as entry (entry.id)}
 						<ListRow
 							title={entry.course}
-							description={entry.line}
+							description={line}
 							href={entry.href}
 							lines={3}
-							trailing={entry.mark ? mark : undefined}
+							trailing={entry.mark === 'booked' ? mark : undefined}
 							chevron
 						>
 							{#snippet leading()}
@@ -352,14 +351,14 @@
 								</span>
 							{/snippet}
 						</ListRow>
-						{#snippet mark()}
+						{#snippet line()}
 							{#if entry.mark === 'closing'}
-								<span class="flag">
-									<StatusChip status="warning" label={m.exams_status_closing()} size="sm" />
-								</span>
-							{:else}
-								<span class="booked-mark"><IconCheckCircle aria-hidden="true" /></span>
+								<span class="closing">{m.exams_status_closing()}</span> ·
 							{/if}
+							{entry.line}
+						{/snippet}
+						{#snippet mark()}
+							<span class="booked-mark"><IconCheckCircle aria-hidden="true" /></span>
 						{/snippet}
 					{/each}
 				</ListGroup>
@@ -650,11 +649,9 @@
 		block-size: 20px;
 	}
 
-	/* The line already says by when: the chip is a highlight a narrow row can spare. */
-	@container (width < 300px) {
-		.flag {
-			display: none;
-		}
+	.closing {
+		color: var(--warning);
+		font-weight: 600;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

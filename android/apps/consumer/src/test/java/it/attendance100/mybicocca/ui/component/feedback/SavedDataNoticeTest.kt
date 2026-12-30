@@ -63,6 +63,14 @@ class SavedDataNoticeTest {
     }
 
     @Test
+    fun `an outage is named also when nobody knows how old the data is`() {
+        show(mapOf(SavedData.INVOICES to SavedDataShown(readAt = null, noAnswer = true)))
+
+        compose.onNodeWithText(unavailable).assertIsDisplayed()
+        compose.onNodeWithText("Aggiornato", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `another kind's trouble shows nothing here`() {
         show(mapOf(SavedData.EXAM_CALLS to twoHoursOld(noAnswer = true)))
 

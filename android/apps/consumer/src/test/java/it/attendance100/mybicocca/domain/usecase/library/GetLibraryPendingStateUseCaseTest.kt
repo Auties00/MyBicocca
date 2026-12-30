@@ -5,6 +5,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
@@ -114,11 +115,33 @@ class GetLibraryPendingStateUseCaseTest {
 
         // Noon in Milan: one minute is left.
         assertThat(useCase.sentBooking()).isEqualTo(sent)
-        coVerify(exactly = 0) { repository.clearSentBooking() }
+        coVerify(exactly = 0) { repository.clearSentBooking(any()) }
 
         coEvery { repository.sentBooking() } returns sent.copy(durationMinutes = 120)
         assertThat(useCase.sentBooking()).isNull()
-        coVerify(exactly = 1) { repository.clearSentBooking() }
+        coVerify(exactly = 1) { repository.clearSentBooking(sent.copy(durationMinutes = 120)) }
+    }
+
+    @Test
+    fun `a booking to confirm by email is unclear once its link has expired`() = runTest {
+        val sent = LibrarySentBooking(
+            libraryName = "Biblioteca Centrale",
+            zoneName = "Sala lettura",
+            seatName = "10",
+            date = LocalDate.of(2026, 6, 16),
+            startTime = LocalTime.of(10, 0),
+            durationMinutes = 120,
+            email = "student@campus.unimib.it",
+            linked = false,
+            answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+            confirmBy = now.plusSeconds(1),
+        )
+        coEvery { repository.sentBooking() } returns sent
+        assertThat(useCase.sentBooking()).isEqualTo(sent)
+
+        coEvery { repository.sentBooking() } returns sent.copy(confirmBy = now)
+        assertThat(useCase.sentBooking()).isEqualTo(sent.copy(answer = null, confirmBy = now))
+        coVerify(exactly = 0) { repository.clearSentBooking(any()) }
     }
 
     private fun draft(date: LocalDate, startTime: LocalTime, savedAt: Instant) = LibraryBookingDraft(

@@ -8,7 +8,7 @@ enum class SavedData { EXAM_CALLS, EXAM_BOOKINGS, EXAM_RESULTS, INVOICES, ISEE, 
 /**
  * Data shown from the phone because the last read failed.
  *
- * @property readAt When Esse3 last sent it.
- * @property noAnswer No answer came, rather than one that turned the sign-in down.
+ * @property readAt When Esse3 last sent it; null when that isn't known.
+ * @property noAnswer No answer came, or none that could be read, rather than one that turned the sign-in down.
  */
-data class SavedDataShown(val readAt: Instant, val noAnswer: Boolean)
+data class SavedDataShown(val readAt: Instant?, val noAnswer: Boolean)

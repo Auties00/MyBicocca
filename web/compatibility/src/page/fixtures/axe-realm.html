@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Axe and the page's builtins</title>
+<style>
+	body { background: #111; color: #eee; font: 16px sans-serif; }
+	li.dish-unavailable strong, li.dish-unavailable .price { color: #333; }
+	button.dish-name { background: #111; border: 0; }
+	.other { color: #222; }
+</style>
+<script>
+	// As in Chrome 91: no Object.hasOwn. axe polyfills it as it loads; afterwards the page must still
+	// see none.
+	delete Object.hasOwn;
+	if (location.search.includes('light')) document.documentElement.dataset.theme = 'light';
+	window.builtins = () => ({ hasOwn: 'hasOwn' in Object, structuredClone: 'structuredClone' in window });
+</script>
+</head>
+<body>
+	<h1>Axe</h1>
+	<ul><li class="dish-unavailable"><button class="dish-name"><strong>Pasta al pomodoro</strong></button><span class="price">Prezzo 4,50</span></li></ul>
+	<p class="other">Low contrast not on the list</p>
+</body>
+</html>

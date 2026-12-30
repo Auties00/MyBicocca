@@ -51,6 +51,13 @@
 		rollup: libretto.rollup ?? null
 	});
 
+	/** Stands in while the average loads: with one, the panel has all the lines it will have. */
+	const coming = (kind: AverageKind): SimulationBase => ({
+		kind,
+		current: 27,
+		rollup: { gradedExams: 10, gradeSum: 270, weightedGradeSum: 2700, gradedCredits: 100 }
+	});
+
 	/** What is left to take, by degree year: the exams the next grade can come from. */
 	const pendingYears = $derived(
 		libretto.plan && groupByYear(libretto.plan.filter((row) => row.state !== 'passed'))
@@ -114,12 +121,18 @@
 			<div class="layout">
 				<div class="dock" bind:this={panel}>
 					{#if libretto.summary === undefined || libretto.rollup === undefined}
-						<div class="panel-skeleton" aria-busy="true">
-							<Skeleton height="44px" radius="var(--r-pill)" />
-							<Skeleton variant="text" width="40%" />
-							<Skeleton height="56px" width="60%" />
-							<Skeleton height="72px" radius="var(--r-sm)" />
-							<Skeleton height="120px" radius="var(--r-sm)" />
+						<!-- The panel itself holds the room, unseen: as tall at any text size, so the lists stay put. -->
+						<div class="panel-coming" aria-busy="true">
+							<div class="room" inert>
+								<SimulatorPanel base={coming(kind)} credits="" onkind={() => {}} />
+							</div>
+							<div class="panel-skeleton">
+								<Skeleton height="44px" radius="var(--r-pill)" />
+								<Skeleton variant="text" width="40%" />
+								<Skeleton height="56px" width="60%" />
+								<Skeleton height="100%" radius="var(--r-sm)" />
+								<Skeleton height="100%" radius="var(--r-sm)" />
+							</div>
 						</div>
 					{:else}
 						<SimulatorPanel
@@ -238,7 +251,19 @@
 		gap: 2px;
 	}
 
+	.panel-coming {
+		position: relative;
+	}
+
+	.room {
+		visibility: hidden;
+	}
+
+	/* The bars over it: the last two take what the panel leaves them. */
 	.panel-skeleton {
+		position: absolute;
+		inset: 0;
+		grid-template-rows: auto auto auto minmax(0, 1fr) minmax(0, 1.6fr);
 		gap: var(--sp-4);
 		padding: var(--sp-5);
 		border-radius: var(--r-lg);

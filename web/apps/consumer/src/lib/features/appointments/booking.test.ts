@@ -34,7 +34,10 @@ const FIELDS = [
 interface FakeOptions {
 	captcha?: boolean;
 	result?: Record<string, unknown>;
-	confirmFails?: boolean;
+	confirmFails?: boolean | Error;
+	/** What the portal says of the confirmation, or of the release. */
+	confirmed?: boolean;
+	deleted?: boolean;
 	deleteError?: Error;
 }
 
@@ -79,13 +82,14 @@ function portal(options: FakeOptions = {}) {
 			},
 			confirmReservation: async (entryId: number) => {
 				calls.push(`confirm ${entryId}`);
+				if (options.confirmFails instanceof Error) throw options.confirmFails;
 				if (options.confirmFails) throw new TypeError('Failed to fetch');
-				return { success: true };
+				return { success: options.confirmed ?? true };
 			},
 			deleteReservation: async (code: string, body: { force: boolean | null }, email: string) => {
 				calls.push(`delete ${code} ${String(body.force)} ${email}`);
 				if (options.deleteError) throw options.deleteError;
-				return { success: true };
+				return { success: options.deleted ?? true };
 			}
 		}
 	};
@@ -197,6 +201,44 @@ describe('bookAppointment', () => {
 		]);
 	});
 
+	const answered = (status: number, key: string) =>
+		new EasyStaffPlanningError(new ApiFailure(status, key, key));
+
+	it('counts a booking the portal does not know as released once it refused to confirm it', async () => {
+		const fake = portal({
+			confirmFails: answered(409, 'expired'),
+			deleteError: answered(404, 'not_found')
+		});
+		const failure = await confirmationFailure(bookAppointment(fake.api, request));
+		expect(failure.released).toBe(true);
+	});
+
+	it.each([
+		['does not find it', { deleteError: answered(404, 'not_found') }],
+		['says it did not succeed', { deleted: false }],
+		['is lost too', { deleteError: new TypeError('Failed to fetch') }]
+	])('never says released when the confirmation is lost and the release %s', async (_, release) => {
+		const fake = portal({ confirmFails: true, ...release });
+		const failure = await confirmationFailure(bookAppointment(fake.api, request));
+		expect(failure.released).toBe(false);
+		expect(failureOutcome(failure, true)).toMatchObject({ note: 'unclear', retry: false });
+	});
+
+	it.each([
+		['released', {}, true, 'released'],
+		['not found', { deleteError: answered(404, 'not_found') }, false, 'unclear'],
+		['not released', { deleted: false }, false, 'unclear']
+	] as const)(
+		'never shows a confirmation answered without success as booked (then %s)',
+		async (_, release, released, note) => {
+			const fake = portal({ confirmed: false, ...release });
+			const failure = await confirmationFailure(bookAppointment(fake.api, request));
+			expect(fake.calls.at(-1)).toMatch(/^delete /);
+			expect(failure.released).toBe(released);
+			expect(failureOutcome(failure, true)).toMatchObject({ note, retry: released });
+		}
+	);
+
 	it('says the slot may stay held when the release fails too', async () => {
 		const fake = portal({ confirmFails: true, deleteError: new Error('gone') });
 		const failure = await confirmationFailure(bookAppointment(fake.api, request));
@@ -263,8 +305,24 @@ describe('failureOutcome', () => {
 			note: 'released',
 			retry: true
 		});
-		expect(failureOutcome(new ConfirmationFailed(offline, false), true).note).toBe('held');
+		expect(failureOutcome(new ConfirmationFailed(taken, false), true).note).toBe('held');
 	});
+
+	it.each([true, false])(
+		'offers no other booking when neither the confirmation nor the release was answered (free: %s)',
+		(stillFree) => {
+			const timeout = new DOMException('timed out', 'TimeoutError');
+			const gaveUp = new EasyStaffPlanningError(new ApiFailure(408, undefined, 'HTTP 408'));
+			for (const lost of [offline, timeout, gaveUp]) {
+				expect(failureOutcome(new ConfirmationFailed(lost, false), stillFree)).toEqual({
+					cause: lost,
+					taken: false,
+					note: 'unclear',
+					retry: false
+				});
+			}
+		}
+	);
 
 	it('sends the student to another time once the day shows it gone', () => {
 		expect(failureOutcome(taken, false)).toEqual({

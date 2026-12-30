@@ -135,6 +135,7 @@
 	}
 
 	.name {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 		text-wrap: balance;

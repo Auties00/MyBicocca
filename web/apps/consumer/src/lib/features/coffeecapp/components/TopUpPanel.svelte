@@ -4,6 +4,7 @@
 	check there, then confirms here; until then nothing is credited.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCreditCard from '~icons/ph/credit-card';
 	import IconShieldCheck from '~icons/ph/shield-check';
@@ -15,10 +16,8 @@
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { toast } from '#lib/ui/toast.svelte.ts';
-	import { confirmCardRecharge, paymentSystems, rechargeWithCard } from '../api.ts';
+	import { paymentSystems } from '../api.ts';
 	import { invalidateAccount } from '../session.ts';
-	import { describeError } from '../errors.ts';
 	import { onReturn } from '../externalTab.ts';
 	import {
 		MILLI_EUROS_PER_EURO,
@@ -32,34 +31,39 @@
 		parseTopUpEuros,
 		topUpWalletId
 	} from '../model.ts';
+	import { topUpOf } from '../topUp.svelte.ts';
 	import Panel from './Panel.svelte';
 
 	interface Props {
 		scope: SessionScope;
+		/** The CoffeecApp account's id. */
+		uid: string;
 		info: CoffeecAppUserInfo;
 		locale: string;
+		/** The link has ended: the panel waits out of sight, with a top-up the bank still checks. */
+		ended: boolean;
 	}
 
-	let { scope, info, locale }: Props = $props();
+	let { scope, uid, info, locale, ended }: Props = $props();
 
 	/** A preset amount, in whole euros, or one typed in. */
 	type Choice = `${(typeof TOP_UP_AMOUNTS)[number]}` | 'other';
 	const OTHER = 'other' satisfies Choice;
 	const CHOICES = TOP_UP_AMOUNTS.map((euros) => `${euros}` as const);
 
+	// The page re-creates this panel per account, so the top-up's account never changes.
+	// svelte-ignore state_referenced_locally
+	const topUp = topUpOf(scope);
+	const pending = $derived(topUp.pending);
+
 	const confirmId = $props.id();
 	let choice = $state<Choice>(CHOICES[1]);
 	let custom = $state('');
-	let payingCardId = $state<string | null>(null);
-	let failure = $state('');
 	/** The external methods, with the amount they were asked for: their checkouts charge it. */
 	let methods = $state.raw<{ amount: number; list: CoffeecAppPaymentSystem[] } | null>(null);
 	/** Lists already fetched, by amount: going back to an amount shows its methods at once. */
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity -- a cache: `methods` is what renders
 	const methodsByAmount = new Map<number, CoffeecAppPaymentSystem[]>();
-	/** A card top-up waiting on the bank's check, at `url`. */
-	let pending = $state.raw<{ transactionId: string; amount: number; url: string } | null>(null);
-	let confirming = $state(false);
 	let cancelReturn: (() => void) | null = null;
 
 	const amountMilli = $derived(
@@ -76,7 +80,7 @@
 	// The external methods depend on the amount, so they are asked again once a typed one settles.
 	$effect(() => {
 		const milli = amountMilli;
-		if (milli === null) return;
+		if (milli === null || ended) return;
 		const known = methodsByAmount.get(milli);
 		if (known) {
 			methods = { amount: milli, list: known };
@@ -104,26 +108,18 @@
 		};
 	});
 
+	// Out of sight, it shows nothing: what becomes of a payment is told in a toast then.
+	// Of the id alone: the account read again, as after an unclear payment, must not take its message away.
+	const account = $derived(uid);
+	$effect(() => {
+		const shown = account;
+		return ended ? undefined : untrack(() => topUp.show(scope, shown));
+	});
 	$effect(() => () => cancelReturn?.());
 
-	async function payWithCard(cardId: string) {
-		if (!walletId || amountMilli === null || payingCardId) return;
-		const amount = amountMilli;
-		payingCardId = cardId;
-		failure = '';
-		try {
-			const result = await rechargeWithCard(scope, cardId, walletId, amount);
-			if (result.kind === 'completed') {
-				toast.success(m.coffeecapp_top_up_done({ amount: euros(amount) }));
-				invalidateAccount(scope);
-				return;
-			}
-			pending = { transactionId: result.transactionId, amount, url: result.url };
-		} catch (error) {
-			failure = describeError(error, m.coffeecapp_top_up_failed());
-		} finally {
-			payingCardId = null;
-		}
+	function payWithCard(cardId: string) {
+		if (walletId && amountMilli !== null)
+			void topUp.pay(scope, { uid, cardId, walletId, amount: amountMilli, locale });
 	}
 
 	/**
@@ -136,26 +132,12 @@
 	}
 
 	async function confirmPending() {
-		if (!pending || confirming) return;
-		const { transactionId, amount } = pending;
-		confirming = true;
-		failure = '';
-		try {
-			await confirmCardRecharge(scope, transactionId);
-			toast.success(m.coffeecapp_top_up_done({ amount: euros(amount) }));
-			pending = null;
-			cancelReturn?.();
-			invalidateAccount(scope);
-		} catch (error) {
-			failure = describeError(error, m.coffeecapp_top_up_3ds_failed());
-		} finally {
-			confirming = false;
-		}
+		await topUp.confirm(scope, locale);
+		if (!topUp.pending) cancelReturn?.();
 	}
 
 	function abandonPending() {
-		pending = null;
-		failure = '';
+		topUp.abandon(scope);
 		cancelReturn?.();
 		cancelReturn = null;
 	}
@@ -176,7 +158,7 @@
 		>
 			{m.coffeecapp_top_up_3ds_body({ amount: euros(pending.amount) })}
 			{#snippet actions()}
-				<Button variant="ghost" size="sm" disabled={confirming} onclick={abandonPending}
+				<Button variant="ghost" size="sm" disabled={topUp.confirming} onclick={abandonPending}
 					>{m.coffeecapp_cancel()}</Button
 				>
 				<Button
@@ -190,14 +172,19 @@
 					id={confirmId}
 					variant="solid"
 					size="sm"
-					loading={confirming}
+					loading={topUp.confirming}
 					onclick={confirmPending}>{m.coffeecapp_top_up_3ds_done()}</Button
 				>
 			{/snippet}
 		</Banner>
 	{/if}
-	{#if failure}
-		<Banner tone="danger" role="alert" message={failure} ondismiss={() => (failure = '')} />
+	{#if topUp.failure}
+		<Banner
+			tone="danger"
+			role="alert"
+			message={topUp.failure}
+			ondismiss={() => topUp.dismiss(scope)}
+		/>
 	{/if}
 
 	<SegmentedControl
@@ -238,8 +225,8 @@
 						variant={index === 0 ? 'solid' : 'tonal'}
 						icon={IconCreditCard}
 						full
-						loading={payingCardId === id}
-						disabled={payingCardId !== null || !!pending || !walletId || amountMilli === null}
+						loading={topUp.cardId === id}
+						disabled={topUp.out || !!pending || !walletId || amountMilli === null}
 						onclick={() => payWithCard(id)}
 						>{amountMilli === null
 							? m.coffeecapp_pay_with_card({ card: cardShortLabel(card) })
@@ -259,9 +246,10 @@
 		{#if amountMilli === null}
 			<p>{m.coffeecapp_amount_pick()}</p>
 		{:else if currentMethods === null}
+			<!-- As tall as the buttons that take their place: 44 px on touch, 36 with a mouse. -->
 			<div class="method-grid" aria-busy="true">
-				<Skeleton height="2.75rem" />
-				<Skeleton height="2.75rem" />
+				<Skeleton height="var(--control-h)" />
+				<Skeleton height="var(--control-h)" />
 			</div>
 		{:else if currentMethods.length > 0}
 			<div class="method-grid">
@@ -301,7 +289,7 @@
 	}
 
 	.method-grid {
-		grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
 	}
 
 	.methods {

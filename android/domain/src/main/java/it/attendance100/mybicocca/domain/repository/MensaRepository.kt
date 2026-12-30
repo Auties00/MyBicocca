@@ -137,6 +137,15 @@ interface MensaRepository {
         userNote: String?,
     ): Pair<Int?, String?>
 
+    /**
+     * Whether an order of the linked account ended in [MensaOrderUnclearException], or the app was
+     * closed on it, and [unclearOrderTold] hasn't been called since.
+     */
+    fun observeUnclearOrder(): Flow<Boolean> = flowOf(false)
+
+    /** The student has been told about the unclear order. */
+    suspend fun unclearOrderTold() = Unit
+
     /** Lists active and historical take-away orders. */
     suspend fun getTakeawayReservations(): List<MensaReservation>
 

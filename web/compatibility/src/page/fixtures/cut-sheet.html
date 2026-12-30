@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>A button cut off by its sheet's lower edge</title>
+<style>
+	body { margin: 0; font: 16px sans-serif; }
+	dialog { position: fixed; inset: 0; margin: auto; padding: 0; border: 0; width: 400px; height: 280px; overflow: hidden; }
+	#scroller { height: 280px; overflow-y: auto; }
+	/* One pixel of the button shows; the gap above it is the box's that holds both. */
+	#rows { height: 255px; background: #eee; }
+	#low { display: block; width: 200px; height: 52px; margin: 24px auto 0; }
+</style>
+</head>
+<body>
+<dialog id="sheet"><div id="scroller"><div id="detail"><div id="rows"></div><button id="low">Open the course</button></div></div></dialog>
+<script>
+	document.getElementById('sheet').showModal();
+</script>
+</body>
+</html>

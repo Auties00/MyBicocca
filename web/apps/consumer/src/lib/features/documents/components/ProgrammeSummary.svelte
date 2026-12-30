@@ -104,6 +104,7 @@
 	}
 
 	.lead {
+		min-inline-size: 0;
 		display: grid;
 		gap: var(--sp-1);
 	}
@@ -117,12 +118,14 @@
 
 	/* In the UI face: the page's title is the view's serif line. */
 	.course {
+		min-inline-size: 0;
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
 		text-wrap: balance;
 	}
 
 	.programme {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		text-wrap: pretty;
 	}
@@ -218,5 +221,11 @@
 		.compact .stats {
 			border-radius: 0;
 		}
+	}
+
+	/* Values wrap. */
+	:global(html[data-large-text]) .value {
+		white-space: normal;
+		overflow-wrap: anywhere;
 	}
 </style>

@@ -40,6 +40,7 @@ import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
@@ -58,12 +59,15 @@ import it.attendance100.mybicocca.domain.repository.LibraryServiceException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.SerializationException
 import org.junit.After
 import org.junit.Assert.assertThrows
@@ -106,6 +110,11 @@ class LibraryRepositoryImplTest {
         coEvery { accountStore.pinned(ServiceSlot.Active) } returns owner
         coEvery { accountStore.isShown(any()) } returns true
         coEvery { accountStore.hasEnded(any()) } returns false
+        // The note of the last booking, kept as the real store keeps it.
+        var kept: LibrarySentBooking? = null
+        coEvery { accountStore.setSentBooking(any(), any()) } coAnswers { kept = secondArg() }
+        coEvery { accountStore.sentBooking(any()) } coAnswers { kept }
+        coEvery { accountStore.clearSentBooking(any()) } coAnswers { kept = null }
         coEvery { accountStore.email() } returns null
         // No key yet and a check-in just now, so the daily check-in stays out of tests that don't
         // stub these themselves (the relaxed store would answer "" and run it before their stubs).
@@ -479,6 +488,7 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.Confirmed(
+                booking = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = "900",
                 reservationToken = "CODE90",
                 cancellationToken = null,
@@ -603,8 +613,11 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = sentBooking(linked = false).copy(
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+                ),
                 reservationId = "777",
-                email = "student@campus.unimib.it",
                 cancellationToken = null,
             ),
         )
@@ -641,6 +654,7 @@ class LibraryRepositoryImplTest {
 
         assertThat(outcome).isEqualTo(
             LibraryBookingOutcome.Confirmed(
+                booking = sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = "888",
                 reservationToken = "CODE88",
                 cancellationToken = "cancel-888",
@@ -673,7 +687,12 @@ class LibraryRepositoryImplTest {
 
         assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
         assertThat(book()).isEqualTo(LibraryBookingOutcome.Unclear(sentBooking(linked = true)))
-        assertThat(book()).isEqualTo(LibraryBookingOutcome.Confirmed(reservationId = "6"))
+        assertThat(book()).isEqualTo(
+            LibraryBookingOutcome.Confirmed(
+                sentBooking(linked = true).copy(answer = LibraryBookingAnswer.Confirmed),
+                reservationId = "6",
+            ),
+        )
     }
 
     @Test
@@ -1026,7 +1045,7 @@ class LibraryRepositoryImplTest {
     }
 
     @Test
-    fun `a booking is remembered before it goes out and forgotten once answered`() = runTest {
+    fun `a booking is remembered before it goes out, then with its answer or forgotten if refused`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
         coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
@@ -1040,12 +1059,74 @@ class LibraryRepositoryImplTest {
         repeat(3) { runCatching { book() } }
 
         coVerifyOrder {
-            repeat(3) {
-                accountStore.setSentBooking(account, sentBooking(linked = false))
+            accountStore.setSentBooking(account, sentBooking(linked = false, account))
+            api.reservations.createReservation(10, any(), null)
+            accountStore.setSentBooking(
+                account,
+                sentBooking(linked = false, account).copy(
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+                ),
+            )
+            repeat(2) {
+                accountStore.setSentBooking(account, sentBooking(linked = false, account))
                 api.reservations.createReservation(10, any(), null)
                 accountStore.clearSentBooking(account)
             }
         }
+    }
+
+    @Test
+    fun `a booking is answered without waiting for the list of bookings`() = runTest {
+        val account = AccountId("acc-1")
+        // The student switches to another account before the list is there.
+        var active = account
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } answers { ServiceSlot.Of(active) }
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken(any()) } answers { "auth of ${(firstArg<ServiceSlot>() as? ServiceSlot.Of)?.accountId?.value}" }
+        val list = CompletableDeferred<AffluencesMyReservations>()
+        coEvery { api.account.getMyReservations(any()) } coAnswers { list.await() }
+        coEvery { api.reservations.createReservation(10, any(), any()) } answers {
+            active = AccountId("acc-2")
+            AffluencesReservationResult(success = "reservation_confirmed_send")
+        }
+
+        assertThat(withTimeout(1_000) { book() }).isInstanceOf(LibraryBookingOutcome.Confirmed::class.java)
+
+        coVerify(exactly = 1) { api.account.getMyReservations(any()) }
+        coVerify(exactly = 1) { api.account.getMyReservations(AffluencesAccountAuth("key", "auth of acc-1")) }
+        coVerify(exactly = 1) {
+            accountStore.setSentBooking(account, sentBooking(linked = true, account).copy(answer = LibraryBookingAnswer.Confirmed))
+        }
+        coVerify(exactly = 0) { reservationDao.syncWithServer(any(), any(), any(), any()) }
+        list.complete(AffluencesMyReservations(results = emptyList()))
+        coVerify(exactly = 1) { reservationDao.syncWithServer("acc-1", any(), any(), any()) }
+    }
+
+    @Test
+    fun `a booking refused for the app version is not unclear when the student leaves before the second try`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken(any()) } returns null
+        coEvery { api.reservations.createReservation(10, any(), null) } throws
+            AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
+        val renewing = CompletableDeferred<Unit>()
+        coEvery { api.account.checkIn(any()) } coAnswers {
+            renewing.complete(Unit)
+            awaitCancellation()
+        }
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+
+        val job = launch { book() }
+        renewing.await()
+        coVerify(exactly = 1) { accountStore.clearSentBooking(account) }
+        job.cancel()
+        job.join()
+
+        coVerify(exactly = 1) { accountStore.setSentBooking(any(), any()) }
     }
 
     @Test
@@ -1071,18 +1152,18 @@ class LibraryRepositoryImplTest {
         job.cancel()
         job.join()
 
-        coVerify(exactly = 3) { accountStore.setSentBooking(account, sentBooking(linked = false)) }
+        coVerify(exactly = 3) { accountStore.setSentBooking(account, sentBooking(linked = false, account)) }
         coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
     }
 
     @Test
-    fun `a remembered booking is forgotten once its seat is in the list of bookings`() = runTest {
+    fun `a remembered booking is forgotten once its seat is in the list of bookings and confirmed`() = runTest {
         val account = AccountId("acc-1")
         every { accountStore.activeAccountId } returns flowOf(account)
         coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
         coEvery { accountStore.apiKey() } returns "key"
         coEvery { accountStore.authToken(any()) } returns "auth"
-        coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true)
+        coEvery { accountStore.sentBooking(account) } returns sentBooking(linked = true, account)
         // Ten o'clock in Milan.
         val seat = myReservation(1, AffluencesReservationState.Upcoming).copy(
             resourceName = "10 - Posto con presa elettrica",
@@ -1092,10 +1173,11 @@ class LibraryRepositoryImplTest {
         coEvery { api.account.getMyReservations(any()) } returnsMany listOf(
             emptyList(),
             listOf(seat.copy(state = AffluencesReservationState.Cancelled)),
+            listOf(seat.copy(state = AffluencesReservationState.AwaitingConfirmation)),
             listOf(seat.copy(resourceName = "11"), seat.copy(startDateTime = "2026-06-16T09:00:00Z")),
         ).map { AffluencesMyReservations(results = it) }
 
-        repeat(3) { repository.refreshReservations() }
+        repeat(4) { repository.refreshReservations() }
         coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
 
         coEvery { api.account.getMyReservations(any()) } returns AffluencesMyReservations(results = listOf(seat))
@@ -1115,7 +1197,130 @@ class LibraryRepositoryImplTest {
         assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
     }
 
-    private fun sentBooking(linked: Boolean) = LibrarySentBooking(
+    @Test
+    fun `only the booking told is forgotten, for the account that made it`() = runTest {
+        val account = AccountId("acc-1")
+        val told = sentBooking(linked = true, account)
+        // Another account is active by then.
+        every { accountStore.activeAccountId } returns flowOf(AccountId("acc-2"))
+
+        // The account has booked the same seat again since.
+        coEvery { accountStore.sentBooking(account) } returns told.copy(sentAt = Instant.parse("2026-06-15T10:05:00Z"))
+        repository.clearSentBooking(told)
+        coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
+
+        // The answer came after the student was told that none had: that is still to be told.
+        val answered = told.copy(
+            answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+            confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+        )
+        coEvery { accountStore.sentBooking(account) } returns answered
+        repository.clearSentBooking(told)
+        coVerify(exactly = 0) { accountStore.clearSentBooking(any()) }
+
+        repository.clearSentBooking(answered)
+        // Told as unclear because its link had expired.
+        repository.clearSentBooking(answered.copy(answer = null))
+        coVerify(exactly = 2) { accountStore.clearSentBooking(any()) }
+        coVerify(exactly = 2) { accountStore.clearSentBooking(account) }
+    }
+
+    @Test
+    fun `a late answer leaves the note of a later booking alone`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken(any()) } returns null
+        val later = sentBooking(linked = false, account).copy(sentAt = Instant.parse("2026-06-15T10:01:00Z"))
+        val answers = listOf(
+            Result.failure(AffluencesException(400, "resource_already_booked", "Already booked")),
+            Result.success(AffluencesReservationResult(success = "reservation_confirm_request_send")),
+        )
+        answers.forEach { late ->
+            AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:00:00Z"), ZoneOffset.UTC)
+            val answer = CompletableDeferred<Unit>()
+            coEvery { api.reservations.createReservation(10, any(), null) } coAnswers {
+                answer.await()
+                late.getOrThrow()
+            }
+            val first = launch { runCatching { book() } }
+            testScheduler.advanceUntilIdle()
+
+            AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:01:00Z"), ZoneOffset.UTC)
+            coEvery { api.reservations.createReservation(10, any(), null) } throws SocketTimeoutException("timeout")
+            book()
+            answer.complete(Unit)
+            first.join()
+
+            assertThat(accountStore.sentBooking(account)).isEqualTo(later)
+        }
+    }
+
+    @Test
+    fun `a booking refused for the app version is not sent again once the account has booked anew`() = runTest {
+        val account = AccountId("acc-1")
+        every { accountStore.activeAccountId } returns flowOf(account)
+        coEvery { accountStore.pinned(ServiceSlot.Active) } returns ServiceSlot.Of(account)
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken(any()) } returns null
+        coEvery { accountStore.lastSeenLatestBuild() } returns "20251217"
+        val refusal = AffluencesException(400, AffluencesException.INVALID_VERSION, "Invalid version")
+        val renewed = CompletableDeferred<AffluencesCheckin>()
+        coEvery { api.account.checkIn(any()) } coAnswers { renewed.await() }
+        coEvery { api.reservations.createReservation(10, any(), null) } throws refusal andThenThrows
+            SocketTimeoutException("timeout") andThen
+            AffluencesReservationResult(success = "reservation_confirm_request_send")
+
+        val first = async { runCatching { book() } }
+        testScheduler.advanceUntilIdle()
+        AppClock.clock = Clock.fixed(Instant.parse("2026-06-15T10:01:00Z"), ZoneOffset.UTC)
+        book()
+        renewed.complete(AffluencesCheckin(apiKey = "key", latestBuild = "20260601"))
+
+        assertThat(first.await().exceptionOrNull()).isSameInstanceAs(refusal)
+        // Taken aside: counting through api.reservations also counts every getter call.
+        val reservationsApi = api.reservations
+        coVerify(exactly = 2) { reservationsApi.createReservation(10, any(), null) }
+        assertThat(accountStore.sentBooking(account))
+            .isEqualTo(sentBooking(linked = false, account).copy(sentAt = Instant.parse("2026-06-15T10:01:00Z")))
+    }
+
+    @Test
+    fun `an answer for an account left behind signs no other one out of the library or in`() = runTest {
+        val account = ServiceSlot.Of(AccountId("acc-1"))
+        val active = MutableStateFlow(account.accountId)
+        every { accountStore.activeAccountId } returns active
+        coEvery { accountStore.pinned(ServiceSlot.Active) } coAnswers { ServiceSlot.Of(active.value) }
+        coEvery { accountStore.apiKey() } returns "key"
+        coEvery { accountStore.authToken(any()) } returns "auth"
+        val expired = AffluencesException(401, AffluencesException.INVALID_TOKEN, "Expired")
+        coEvery { api.sites.getChildren(any()) } returns emptyList()
+        coEvery { api.account.getMyReservations(any()) } throws expired
+        coEvery { api.reservations.createReservation(10, any(), any()) } coAnswers {
+            active.value = AccountId("acc-2")
+            throw expired
+        }
+
+        // Its own link ends, and nothing else.
+        assertThat(runCatching { book() }.exceptionOrNull()).isInstanceOf(LibraryNotLoggedInException::class.java)
+        coVerify(exactly = 0) { accountStore.clearSession(any()) }
+        coVerify(exactly = 1) { accountStore.endLink(any(), any()) }
+        coVerify(exactly = 1) { accountStore.endLink("auth", account) }
+
+        active.value = account.accountId
+        coEvery { accountStore.authToken(any()) } returns null
+        coEvery { api.reservations.createReservation(10, any(), null) } coAnswers {
+            active.value = AccountId("acc-2")
+            AffluencesReservationResult(success = "reservation_confirm_request_send", authToken = "new")
+        }
+
+        assertThat(book()).isInstanceOf(LibraryBookingOutcome.AwaitingEmailConfirmation::class.java)
+        coVerify(exactly = 1) { accountStore.setSession(any(), any(), any()) }
+        coVerify(exactly = 1) { accountStore.setSession(any(), "new", account) }
+    }
+
+    private fun sentBooking(linked: Boolean, accountId: AccountId? = owner.accountId) = LibrarySentBooking(
         libraryName = "Biblioteca",
         zoneName = "Sala lettura",
         seatName = "10",
@@ -1124,6 +1329,8 @@ class LibraryRepositoryImplTest {
         durationMinutes = 60,
         email = "student@campus.unimib.it",
         linked = linked,
+        accountId = accountId,
+        sentAt = Instant.parse("2026-06-15T10:00:00Z"),
     )
 
     private suspend fun book(): LibraryBookingOutcome = repository.bookSeat(

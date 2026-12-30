@@ -1,19 +1,12 @@
 <script lang="ts">
 	import type { MoodleEnrolledCourse } from '@mybicocca/data-api/elearning';
-	import IconCaretDown from '~icons/ph/caret-down';
-	import IconCaretRight from '~icons/ph/caret-right';
 	import type { IsoDate } from '#lib/format/days.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import { clockTime, dayMonth, displayTitle, shortDate, timeRange } from '../format.ts';
-	import {
-		isAllDay,
-		isInProgress,
-		isPointInTime,
-		locationLine,
-		type CalendarEvent
-	} from '../model.ts';
-	import { eventSwatch, type CalendarColors } from '../palette.ts';
+	import { dayMonth } from '../format.ts';
+	import type { CalendarEvent } from '../model.ts';
+	import type { CalendarColors } from '../palette.ts';
+	import AgendaRow from './AgendaRow.svelte';
 	import EventDetail from './EventDetail.svelte';
 
 	interface Props {
@@ -63,15 +56,6 @@
 	});
 	let detailPage = $state<'event' | 'courses'>('event');
 
-	function when(event: CalendarEvent, withDate: boolean): string {
-		const time = isAllDay(event)
-			? m.calendar_all_day()
-			: isPointInTime(event)
-				? m.calendar_detail_by_time({ time: clockTime(event.start) })
-				: timeRange(event);
-		return [withDate ? shortDate(event.date) : '', time].filter(Boolean).join(' · ');
-	}
-
 	function activate(event: CalendarEvent, row: HTMLElement) {
 		if (!expandable) {
 			onopen(event, row);
@@ -83,53 +67,30 @@
 </script>
 
 {#snippet row(event: CalendarEvent, withDate: boolean)}
-	{@const swatch = eventSwatch(event, isInProgress(event, today, minute), colors)}
-	{@const open = expandable && !withDate && expandedId === event.id}
-	{@const place = locationLine(event)}
-	<li
-		class={['row', 'calendar-swatch', { open, selected: event.id === selectedId }]}
-		style:--sw-h={swatch.hue}
-		style:--sw-c={swatch.chroma}
+	<AgendaRow
+		{event}
+		{today}
+		{minute}
+		{withDate}
+		{colors}
+		selected={event.id === selectedId}
+		expandable={expandable && !withDate}
+		open={expandable && !withDate && expandedId === event.id}
+		anchor={!withDate}
+		onactivate={activate}
 	>
-		<button
-			type="button"
-			class="summary"
-			aria-expanded={expandable && !withDate ? open : undefined}
-			aria-current={event.id === selectedId ? 'true' : undefined}
-			data-event={withDate ? undefined : event.id}
-			onclick={(click) => activate(event, click.currentTarget)}
-		>
-			<span class="text">
-				<span class={['title', { struck: event.cancelled }]} lang="it">{displayTitle(event)}</span>
-				<span class="sub">
-					{#if event.cancelled}<span class="cancelled">{m.calendar_detail_cancelled()}</span>
-						·
-					{/if}{when(event, withDate)}
-				</span>
-				{#if place}<span class="sub">{place}</span>{/if}
-			</span>
-			{#if expandable && !withDate}
-				<IconCaretDown class="chevron" aria-hidden="true" />
-			{:else}
-				<IconCaretRight class="chevron" aria-hidden="true" />
-			{/if}
-		</button>
-		{#if open}
-			<div class="inline">
-				<EventDetail {event} {courses} bind:page={detailPage} dense inset />
-			</div>
-		{/if}
-	</li>
+		<EventDetail {event} {courses} bind:page={detailPage} dense inset />
+	</AgendaRow>
 {/snippet}
 
 <div class="agenda">
 	<section class="day" aria-labelledby={headingId}>
-		<header class="head">
+		<header class="head" data-sheet-heading>
 			<p class="overline">
 				{date === today ? m.calendar_agenda_today() : m.calendar_agenda_selected()}
 			</p>
 			<h2 id={headingId} class={['date', heading]}>{dayMonth(date)}</h2>
-			<p class="count">
+			<p class="count" data-sheet-line>
 				{#if loading}
 					<Skeleton variant="text" width="5em" />
 				{:else}
@@ -140,11 +101,11 @@
 		{#if loading}
 			<div class="rows" aria-hidden="true">
 				{#each [0, 1, 2] as index (index)}
-					<div class="row skeleton"><Skeleton variant="text" lines={2} /></div>
+					<div class="skeleton"><Skeleton variant="text" lines={2} /></div>
 				{/each}
 			</div>
 		{:else if events.length === 0}
-			<p class="none">{m.calendar_no_events()}</p>
+			<p class="none" data-sheet-line>{m.calendar_no_events()}</p>
 		{:else}
 			<ul class="rows">
 				{#each events as event (event.id)}
@@ -183,8 +144,10 @@
 		color: var(--text-muted);
 	}
 
+	/* As wide as its text: a floating button keeps clear of it (AgendaSheet). */
 	.head {
 		display: grid;
+		inline-size: fit-content;
 		gap: 2px;
 	}
 
@@ -225,126 +188,20 @@
 		list-style: none;
 	}
 
-	/* A step above the sheet or pane they sit on, in both themes. */
-	.row {
-		position: relative;
-		overflow: hidden;
+	/* Placeholders the shape of `AgendaRow`'s rows. */
+	.skeleton {
 		border-radius: var(--r-2xs);
 		background: light-dark(var(--g3), var(--g4));
-		transition:
-			border-radius var(--dur-spring) var(--spring-standard),
-			background-color var(--dur-base) var(--ease-out);
+		padding: 14px 16px 14px 18px;
 	}
 
-	.row:first-child {
+	.skeleton:first-child {
 		border-start-start-radius: var(--tile-radius, var(--r-lg));
 		border-start-end-radius: var(--tile-radius, var(--r-lg));
 	}
 
-	.row:last-child {
+	.skeleton:last-child {
 		border-end-start-radius: var(--tile-radius, var(--r-lg));
 		border-end-end-radius: var(--tile-radius, var(--r-lg));
-	}
-
-	.row.open {
-		margin-block: 4px;
-		border-radius: var(--tile-radius, var(--r-lg));
-		background: light-dark(var(--g4), var(--g5));
-	}
-
-	.row.selected {
-		background: var(--sw-container);
-	}
-
-	.row::before {
-		content: '';
-		position: absolute;
-		inset-block: 12px;
-		inset-inline-start: 0;
-		inline-size: 3px;
-		border-radius: 0 3px 3px 0;
-		background: var(--sw-accent);
-	}
-
-	.skeleton {
-		padding: 14px 16px 14px 18px;
-	}
-
-	.skeleton::before {
-		display: none;
-	}
-
-	.summary {
-		display: flex;
-		align-items: center;
-		gap: 12px;
-		inline-size: 100%;
-		min-block-size: 64px;
-		padding: 12px 14px 12px 18px;
-		color: var(--text);
-		text-align: start;
-		cursor: pointer;
-	}
-
-	@media (hover: hover) {
-		.summary:hover {
-			background: var(--state-hover);
-		}
-	}
-
-	.summary:focus-visible {
-		outline: 2px solid var(--focus);
-		outline-offset: -2px;
-		border-radius: inherit;
-	}
-
-	.text {
-		flex: 1;
-		display: grid;
-		gap: 2px;
-		min-inline-size: 0;
-	}
-
-	.title {
-		overflow: hidden;
-		font: var(--type-title-s);
-		font-size: 0.9375rem;
-		letter-spacing: var(--track-title-s);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.struck {
-		text-decoration: line-through;
-	}
-
-	.sub {
-		overflow: hidden;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		font-variant-numeric: tabular-nums;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	.cancelled {
-		color: var(--danger);
-		font-weight: 600;
-	}
-
-	.summary :global(.chevron) {
-		flex: none;
-		inline-size: 18px;
-		block-size: 18px;
-		color: var(--text-muted);
-		transition: transform var(--dur-spring) var(--spring-standard);
-	}
-
-	.open .summary :global(.chevron) {
-		transform: rotate(180deg);
-	}
-
-	.inline {
-		padding: 0 14px 16px 18px;
 	}
 </style>

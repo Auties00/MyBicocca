@@ -75,10 +75,9 @@ class QuestionnaireRepositoryImpl @Inject constructor(
             savedData.noteRead(SavedData.QUESTIONNAIRES, careerId)
             activities
         } catch (e: Exception) {
-            savedData.showInstead(SavedData.QUESTIONNAIRES, careerId, e)
-            questionnaireCacheDao.getActivities(careerId.value)
-                .map { it.toDomain() }
-                .ifEmpty { throw e }
+            savedData.showInstead(SavedData.QUESTIONNAIRES, careerId, e) {
+                questionnaireCacheDao.getActivities(careerId.value).map { it.toDomain() }
+            }
         }
     }
 

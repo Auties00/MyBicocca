@@ -33,6 +33,8 @@ import it.attendance100.mybicocca.testing.MemoryPrefs
 import it.attendance100.mybicocca.testing.NoNetwork
 import it.attendance100.mybicocca.testing.page
 import it.attendance100.mybicocca.testing.toFake
+import it.attendance100.mybicocca.domain.model.account.AccountId
+import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +44,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -269,6 +274,73 @@ class LostAnswerTest {
         }
     }
 
+    /** The app's canteen as it is after a start, with what is saved. */
+    private fun canteen(service: FakeService) =
+        MensaRepositoryImpl(CompassApi { toService(service) }, CompassAccountStore(lazyPrefs, activeAccount), scope) { mockk(relaxed = true) }
+
+    private suspend fun MensaRepositoryImpl.order() = submitTakeawayOrder(1, 1, 1, 1, day, null, mapOf(1 to 1), null)
+
+    @Test
+    fun `an order the app was closed on is told at the next start, until the student knows`() {
+        FakeService { if ("/history" in it.path) orders() else Answer(hangUp = true, waitMs = 1_200) }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val closed = canteen(service)
+                scope.launch { runCatching { closed.order() } }
+                while (service.count("POST", "/invio_prenotazione") == 0) delay(20)
+                // It is still on its way, so there is nothing to tell yet.
+                assertThat(closed.observeUnclearOrder().first()).isFalse()
+
+                val next = canteen(service)
+                withTimeout(5_000) { next.observeUnclearOrder().first { it } }
+                compass.setSession("bob@example.invalid", "token-b", "Bob", "U-B")
+                assertThat(canteen(service).run { withTimeoutOrNull(500) { observeUnclearOrder().first { it } } }).isNull()
+
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                next.unclearOrderTold()
+                assertThat(next.observeUnclearOrder().first()).isFalse()
+                assertThat(canteen(service).run { withTimeoutOrNull(500) { observeUnclearOrder().first { it } } }).isNull()
+            }
+        }
+    }
+
+    @Test
+    fun `an order from before a restart that arrives late doesn't pass for the next one`() {
+        var sent = 0
+        FakeService {
+            when {
+                "/history" in it.path -> if (sent < 2) orders() else orders(8 to day)
+                "/invio_prenotazione" in it.path -> Answer(hangUp = true).also { sent++ }
+                else -> Answer()
+            }
+        }.use { service ->
+            runBlocking {
+                compass.setSession("ada@example.invalid", "token-a", "Ada", "U-A")
+                val before = canteen(service)
+                assertThat(runCatching { before.order() }.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+                before.unclearOrderTold()
+                assertThat(runCatching { canteen(service).order() }.exceptionOrNull()).isInstanceOf(MensaOrderUnclearException::class.java)
+            }
+        }
+    }
+
+    @Test
+    fun `an order that is known to have arrived, or to have been refused, leaves nothing behind`() {
+        val before = prefs.keys()
+        order(Answer(200, """{"status":"success","reservation_id":8,"code":"C-8"}"""), before = orders(), after = orders(8 to day))
+        order(Answer(hangUp = true), before = orders(), after = orders(8 to day))
+        order(Answer(422, """{"message":"Turno al completo"}"""), before = orders(), after = orders())
+        order(Answer(200, """{"status":"error"}"""), before = orders(), after = orders())
+        assertThat((prefs.keys() - before).filter { "unanswered" in it }).isEmpty()
+
+        order(Answer(hangUp = true), before = orders(), after = orders())
+        assertThat(prefs.keys()).contains("compass:unanswered")
+        runBlocking { compass.clearAccount(AccountId("acc-b")) }
+        assertThat(prefs.keys()).contains("compass:unanswered")
+        runBlocking { compass.clearAccount(AccountId("acc-a")) }
+        assertThat(prefs.keys()).doesNotContain("compass:unanswered")
+    }
+
     @Test
     fun `a refused order stays a refusal`() {
         val refused = Answer(422, """{"message":"Turno al completo"}""")
@@ -375,6 +447,66 @@ class LostAnswerTest {
         // The second brings the balance the first would have brought; the first arrives during the third.
         assertThat(topUps(1_000L to 1_000L, 1_000L to 6_000L, 6_000L to 11_000L, answered = 1))
             .containsExactly(false, true, false).inOrder()
+    }
+
+    /** The app's CoffeecApp as it is after a start, with what is saved. */
+    private fun coffeecApp(service: FakeService) =
+        CoffeecAppRepositoryImpl(CoffeecAppApi { toService(service) }, CoffeecAppAccountStore(lazyPrefs, activeAccount), ble, scope)
+
+    private suspend fun signInToCoffeecApp() = coffee.saveAuth(
+        CoffeecAppAuth("access", "refresh", "uid-a", "Bearer", System.currentTimeMillis() + 3_600_000),
+        "+390000000000",
+    )
+
+    @Test
+    fun `a top-up and a payment the app was closed on are told at the next start, until the student knows`() {
+        val topUp = CoffeecAppUnclear("uid-a", CoffeecAppUnclear.Kind.TopUp)
+        val payment = CoffeecAppUnclear("uid-a", CoffeecAppUnclear.Kind.MachinePayment)
+        coEvery { ble.authorize(any(), any()) } coAnswers { secondArg<suspend () -> Unit>()() }
+        FakeService { if (it.method == "POST") Answer(hangUp = true, waitMs = 1_200) else balance(1_000) }.use { service ->
+            runBlocking {
+                signInToCoffeecApp()
+                val closed = coffeecApp(service)
+                scope.launch { runCatching { closed.rechargeWithCard("card", 5_000) } }
+                while (service.count("POST", "/wallets/recharge") == 0) delay(20)
+                scope.launch { runCatching { closed.offlineDispense(qr) {} } }
+                while (service.count("POST", "/offline") == 0) delay(20)
+                assertThat(closed.observeUnclear().first()).isEmpty()
+
+                val next = coffeecApp(service)
+                assertThat(next.observeUnclear().first()).containsExactly(topUp, payment).inOrder()
+                next.unclearTold(topUp)
+                assertThat(next.observeUnclear().first()).containsExactly(payment)
+                assertThat(coffeecApp(service).observeUnclear().first()).containsExactly(payment)
+            }
+        }
+    }
+
+    @Test
+    fun `a top-up from before a restart that arrives late doesn't pass for the next one`() {
+        var sent = 0
+        FakeService {
+            if (it.method == "POST") Answer(hangUp = true).also { sent++ } else balance(if (sent < 2) 1_000 else 6_000)
+        }.use { service ->
+            runBlocking {
+                signInToCoffeecApp()
+                repeat(2) {
+                    val result = runCatching { coffeecApp(service).rechargeWithCard("card", 5_000) }
+                    assertWithMessage("$it").that(result.exceptionOrNull()).isInstanceOf(CoffeecAppPaymentUnclearException::class.java)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a payment that is known to be done, or refused, leaves nothing behind`() {
+        payAtMachine(Answer(200, """{"transactionId":"tx"}"""))
+        payAtMachine(Answer(402, """{"code":"LowBalance"}"""))
+        withCoffeecApp({ Answer(hangUp = true) }, balance(1_000), balance(6_000)) { rechargeWithCard("card", 5_000) }
+        assertThat(prefs.keys()).doesNotContain("coffeecapp:unanswered")
+
+        payAtMachine(Answer(200, """{"transactionId":"tx"}"""), machineFails = true)
+        assertThat(prefs.keys()).contains("coffeecapp:unanswered")
     }
 
     @Test

@@ -103,6 +103,11 @@ export class CourseSelectionController {
 	/** The checks and splits it was seeded with: what `selection` is measured against. */
 	#initialChecked = $state.raw<readonly string[]>([]);
 	#initialSplits = $state.raw<Readonly<Record<string, SplitSelection>>>({});
+	/**
+	 * A selection kept over a reload ({@link restore}) and the years it was read in: those years
+	 * take their checks and splits from it when read again, and it stands in for what isn't read yet.
+	 */
+	#restored = $state.raw<{ courses: readonly SavedCourse[]; years: ReadonlySet<number> }>();
 	/** The scope the state belongs to: another career starts over. */
 	#key: string | undefined;
 	#scope: CareerScope | undefined;
@@ -135,12 +140,19 @@ export class CourseSelectionController {
 	/** The years of the plan alone, by name, for the list shown while the catalog loads. */
 	readonly planGroups: CourseYearGroup[] = $derived(groupByCourseYear(this.plan ?? [], () => 0));
 
-	/** The selection as it would be saved: the checked courses with their splits. */
-	readonly selection: SavedCourse[] = $derived(
-		this.courses
+	/**
+	 * The selection as it would be saved: the checked courses with their splits, and those of a
+	 * restored selection not listed again yet.
+	 */
+	readonly selection: SavedCourse[] = $derived.by(() => {
+		const listed = this.courses
 			.filter((course) => this.#checked.has(course.code))
-			.map((course) => savedCourse(course.code, this.splitOf(course), course.added))
-	);
+			.map((course) => savedCourse(course.code, this.splitOf(course), course.added));
+		const restored = this.#restored;
+		if (restored === undefined) return listed;
+		const known = new Set(this.courses.map((course) => course.code));
+		return [...listed, ...restored.courses.filter((course) => !known.has(course.adCod))];
+	});
 
 	/**
 	 * The selection it started from, as it would be saved now: equal to `selection` until the
@@ -269,6 +281,7 @@ export class CourseSelectionController {
 			/* The plan says which courses are passed, so a year with none left never gets a page. */
 			this.plan = withoutPassed ? outline.courses.filter(isToTake) : outline.courses;
 			this.catalog ??= { currentYear: outline.currentYear, courses: [] };
+			this.#placeRestored();
 			this.loading = false;
 			const attempted = new Set<number>();
 			while (run === this.#run) {
@@ -313,9 +326,14 @@ export class CourseSelectionController {
 				courses: [...this.catalog.courses.filter((course) => !codes.has(course.code)), ...courses]
 			};
 			const splits = { ...this.#splits };
+			const restored = this.#restored?.years.has(courseYear)
+				? new Map(this.#restored.courses.map((course) => [course.adCod, course]))
+				: undefined;
 			for (const course of courses) {
-				splits[course.code] = course.known;
-				if (course.selectedByDefault) this.#checked.add(course.code);
+				const kept = restored?.get(course.code);
+				splits[course.code] = kept ? splitOfSaved(kept) : course.known;
+				if (restored ? kept !== undefined : course.selectedByDefault)
+					this.#checked.add(course.code);
 				else this.#checked.delete(course.code);
 			}
 			this.#splits = splits;
@@ -377,11 +395,50 @@ export class CourseSelectionController {
 	}
 
 	/**
+	 * Keeps a selection over a reload: the courses checked and their splits, read in `years`. The
+	 * list loaded after ({@link loadYears}) checks them in those years, and the courses added from
+	 * other programmes are added again; the years not read before start from the defaults.
+	 */
+	restore(courses: readonly SavedCourse[], years: readonly number[]): void {
+		this.#restored = { courses, years: new Set(years) };
+	}
+
+	/** Lists the restored courses of other programmes again, under the year they joined, checked. */
+	#placeRestored(): void {
+		const restored = this.#restored;
+		const plan = this.plan;
+		if (restored === undefined || plan === undefined) return;
+		const years = groupByCourseYear(plan, () => 0);
+		for (const saved of savedAdded(restored.courses, plan)) {
+			const { adCod, added } = saved;
+			if (this.#added.some((course) => course.code === adCod)) continue;
+			const courseYear = courseYearOffered(years, added.offerYear);
+			this.#checked.add(adCod);
+			this.#place({
+				...addedPlanCourse(adCod, added),
+				courseYear,
+				hasLessons: true,
+				semester: semesterRank([]),
+				splitYear: added.offerYear,
+				options: [],
+				known: {},
+				selectedByDefault: false,
+				unfiltered: false
+			});
+			const key = this.#key;
+			void this.#resolve(adCod, added, courseYear).then(() => {
+				if (key === this.#key) this.#splits = { ...this.#splits, [adCod]: splitOfSaved(saved) };
+			});
+		}
+	}
+
+	/**
 	 * Starts over from `saved` (or the defaults), as when "Manage courses" opens again. At once
 	 * when every course of `saved` is already listed; else on the next `load`, which reads the
 	 * missing ones.
 	 */
 	reset(saved?: readonly SavedCourse[]): void {
+		this.#restored = undefined;
 		const catalog = this.catalog;
 		if (catalog === undefined) {
 			this.#seeded = false;
@@ -773,6 +830,12 @@ export class ElearningCoursesController {
 		return this.yearErrors.get(courseYear);
 	}
 
+	/** Whether Moodle has yet to answer for a year, or for the first list before the years are known. */
+	yearLoading(courseYear: number | undefined): boolean {
+		if (courseYear === undefined) return this.courses === undefined && this.error === undefined;
+		return !this.yearReady(courseYear) && this.yearError(courseYear) === undefined;
+	}
+
 	/**
 	 * Looks up the spaces of the courses picked in each career a year at a time, as Android's
 	 * onboarding does: the years are known from the picks at once, then Moodle is asked for one
@@ -947,4 +1010,9 @@ export class ElearningCoursesController {
 		}
 		this.progress = undefined;
 	}
+}
+
+/** The split a saved course names. */
+function splitOfSaved({ stream, exerciseGroup, labGroup }: SavedCourse): SplitSelection {
+	return { stream, exerciseGroup, labGroup };
 }

@@ -119,6 +119,7 @@ const name = (value: string | null) => (value === null ? null : sentenceCase(val
  */
 export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] {
 	const e = enrollment;
+	const esse3Type = e.type === 'unknown' && e.typeDescription !== null;
 	const sections: FactSection[] = [];
 	const push = (id: string, title: string, icon: Icon, facts: Fact[]) => {
 		if (facts.length > 0) sections.push({ id, title, icon, facts });
@@ -129,8 +130,10 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 		m.documents_enrollment_group_enrollment(),
 		IconIdentificationBadge,
 		new FactList()
-			.add(m.documents_enrollment_field_type(), typeLabel(e))
-			.add(m.documents_enrollment_field_student_type(), e.studentTypeDescription)
+			// An unknown type is named as Esse3 names it, in Italian; a known one in the UI's language.
+			.add(m.documents_enrollment_field_type(), esse3Type ? null : typeLabel(e))
+			.italian(m.documents_enrollment_field_type(), esse3Type ? typeLabel(e) : null)
+			.italian(m.documents_enrollment_field_student_type(), e.studentTypeDescription)
 			.add(
 				m.documents_enrollment_field_out_of_course_years(),
 				e.outOfCourseYears > 0 ? formatNumber(e.outOfCourseYears) : null
@@ -197,11 +200,11 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 		m.documents_enrollment_group_benefits(),
 		IconPiggyBank,
 		new FactList()
-			.add(m.documents_enrollment_field_exemption(), e.exemptionDescription)
+			.italian(m.documents_enrollment_field_exemption(), e.exemptionDescription)
 			.add(m.documents_enrollment_field_income_band(), id(e.incomeBandId), true)
 			.add(m.documents_enrollment_field_canteen_band(), id(e.canteenBandId), true)
 			.add(m.documents_enrollment_field_merit_band(), id(e.meritBandId), true)
-			.add(m.documents_enrollment_field_merit_note(), e.meritNote).items
+			.italian(m.documents_enrollment_field_merit_note(), e.meritNote).items
 	);
 
 	push(
@@ -209,7 +212,7 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 		m.documents_enrollment_group_disability(),
 		IconWheelchair,
 		new FactList()
-			.add(m.documents_enrollment_field_disability_type(), e.disabilityTypeDescription)
+			.italian(m.documents_enrollment_field_disability_type(), e.disabilityTypeDescription)
 			.add(
 				m.documents_enrollment_field_disability_percentage(),
 				e.disabilityPercentage === null ? null : formatPercent(e.disabilityPercentage / 100)
@@ -221,13 +224,13 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 		m.documents_enrollment_group_programme(),
 		IconBookOpenText,
 		new FactList()
-			.add(m.documents_enrollment_field_course(), name(e.courseDescription))
-			.add(m.documents_enrollment_field_course_type(), name(e.courseTypeDescription))
-			.add(m.documents_enrollment_field_class(), name(e.degreeClassDescription))
+			.italian(m.documents_enrollment_field_course(), name(e.courseDescription))
+			.italian(m.documents_enrollment_field_course_type(), name(e.courseTypeDescription))
+			.italian(m.documents_enrollment_field_class(), name(e.degreeClassDescription))
 			.add(m.documents_enrollment_field_class_code(), e.degreeClassCode, true)
-			.add(m.documents_enrollment_field_path(), name(e.path))
-			.add(m.documents_enrollment_field_orientation(), name(e.orientation))
-			.add(m.documents_enrollment_field_study_order(), e.studyOrder)
+			.italian(m.documents_enrollment_field_path(), name(e.path))
+			.italian(m.documents_enrollment_field_orientation(), name(e.orientation))
+			.italian(m.documents_enrollment_field_study_order(), e.studyOrder)
 			.add(
 				m.documents_enrollment_field_credits_for_degree(),
 				e.minimumCredits === null ? null : formatCredits(e.minimumCredits)
@@ -236,7 +239,7 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 				m.documents_enrollment_field_duration(),
 				e.courseDuration === null ? null : m.documents_years({ count: e.courseDuration })
 			)
-			.add(m.documents_enrollment_field_language(), e.teachingLanguage)
+			.italian(m.documents_enrollment_field_language(), e.teachingLanguage)
 			.add(m.documents_enrollment_field_regulation(), e.regulationCode, true).items
 	);
 
@@ -245,8 +248,8 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 		m.documents_enrollment_group_location(),
 		IconMapPin,
 		new FactList()
-			.add(m.documents_enrollment_field_university(), e.universityDescription)
-			.add(m.documents_enrollment_field_site(), e.siteDescription).items
+			.italian(m.documents_enrollment_field_university(), e.universityDescription)
+			.italian(m.documents_enrollment_field_site(), e.siteDescription).items
 	);
 
 	push(

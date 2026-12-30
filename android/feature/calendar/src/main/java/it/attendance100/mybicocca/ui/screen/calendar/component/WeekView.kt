@@ -45,6 +45,9 @@ private val StripBottomSpacing = 12.dp
  * timeline around the gesture's focal point, compensating the scroll offset so the
  * content under the fingers stays anchored.
  *
+ * Overlaps too narrow for lanes stack, and a stack out of room ends in a "+N" whose list can
+ * open its day ([onOpenDay]); see [WeekEventsLayer].
+ *
  * Settling on a new page moves the selection (today when the page is the current week,
  * its Monday otherwise), while external week changes animate the pager into place.
  *
@@ -62,6 +65,7 @@ fun WeekView(
     modifier: Modifier = Modifier,
     zoom: Float = TIMELINE_ZOOM_DEFAULT,
     onZoomChange: (Float) -> Unit = {},
+    onOpenDay: (LocalDate) -> Unit = {},
 ) {
     val anchorWeekStart = remember { weekStart }
     val pagerState = rememberPagerState(initialPage = PAGER_ANCHOR) { PAGER_COUNT }
@@ -149,6 +153,7 @@ fun WeekView(
                     onEventClick = onEventClick,
                     minuteHeight = minuteHeight,
                     window = window,
+                    onOpenDay = onOpenDay,
                 )
             }
         }
