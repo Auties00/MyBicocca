@@ -237,4 +237,17 @@
 		margin-block: calc(-1 * var(--sp-2)) calc(-1 * var(--sp-1));
 		margin-inline-end: -10px;
 	}
+
+	/* On paper blocks: from the second sheet of a grid on Firefox prints no icon (ListDetail). */
+	@media print {
+		@supports (-moz-appearance: none) {
+			.libretto {
+				display: block;
+			}
+
+			.libretto > :global(* + *) {
+				margin-block-start: var(--sp-6);
+			}
+		}
+	}
 </style>

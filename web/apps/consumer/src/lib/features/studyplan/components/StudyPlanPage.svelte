@@ -363,4 +363,18 @@
 			align-items: start;
 		}
 	}
+
+	/* On paper blocks: from the second sheet of a grid on Firefox prints no icon (ListDetail). The years
+	   stay one, which keeps each together: as a block it left their headings alone at a sheet’s foot. */
+	@media print {
+		@supports (-moz-appearance: none) {
+			.plan {
+				display: block;
+			}
+
+			.plan > :global(* + *) {
+				margin-block-start: var(--page-gap);
+			}
+		}
+	}
 </style>
