@@ -15,7 +15,6 @@
 <script lang="ts">
 	import { onMount, tick, untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import type { ResolvedPathname } from '$app/types';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError, type DataError } from '#lib/data/errors.ts';
@@ -164,7 +163,7 @@
 	onMount(place);
 
 	beforeNavigate((navigation) => {
-		if (settled || (!dirty && !submitting) || backClosesWindow(navigation)) return;
+		if (settled || (!dirty && !submitting)) return;
 		navigation.cancel();
 		if (navigation.willUnload || submitting || navigation.to === null) return;
 		const { pathname, search, hash } = navigation.to.url;

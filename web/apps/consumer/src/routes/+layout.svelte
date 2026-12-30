@@ -23,7 +23,6 @@
 	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import { closeOnBack } from '#lib/ui/backClosesWindow.ts';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
 	import TurnPhone from '#lib/ui/TurnPhone.svelte';
@@ -83,8 +82,6 @@
 		await retryLeaving();
 		retrying = false;
 	}
-	/* Back with a window open closes it. A page's guards run before this, and leave such a step to it. */
-	beforeNavigate(closeOnBack);
 	beforeNavigate(({ to, willUnload, cancel }) => {
 		if (willUnload || !to || belongsHere(to.url.pathname)) return;
 		cancel();

@@ -1,5 +1,4 @@
 import { beforeNavigate, goto, type NavigationType } from '$app/navigation';
-import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 import type { ResolvedPathname } from '$app/types';
 
 /** Where the student was heading when asked whether to leave. */
@@ -69,7 +68,7 @@ export class LeaveGuard {
 
 	constructor(state: () => CompileState, onprevious: () => void) {
 		beforeNavigate((navigation) => {
-			if (this.#released || backClosesWindow(navigation)) return;
+			if (this.#released) return;
 			const current = state();
 			const decision = decideLeave(
 				{
