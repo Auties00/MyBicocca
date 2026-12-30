@@ -43,10 +43,19 @@
 		"@types/node": "24.19.2",
 		"@types/pngjs": "6.0.5",
 		"@types/ws": "8.18.2",
-		"eslint": "10.13.0",
+		"eslint": "10.17.0",
 		"eslint-plugin-es-x": "10.1.0",
 		"jsqr": "1.4.0",
 		"typescript": "6.0.3",
-		"typescript-eslint": "8.72.1"
+		"typescript-eslint": "8.79.0"
+	},
+	"overrides": {
+		"@wdio/config": {
+			"glob": "14.0.6"
+		},
+		"archiver": {
+			"readdir-glob": "4.0.1"
+		},
+		"css-what": "8.1.0"
 	}
 }
