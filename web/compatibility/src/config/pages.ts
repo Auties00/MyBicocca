@@ -26,6 +26,7 @@ export const pages: readonly Page[] = z
 		'elearning/5101/quiz/6201/attempt/62011/review',
 		'elearning/5101/assignments',
 		'elearning/5103/assignment/51030',
+		'elearning/5104/assignments',
 		'elearning/5104/assignment/51040',
 		'elearning/5101/forums',
 		'elearning/5101/forum/7101',
@@ -90,6 +91,7 @@ export const pages: readonly Page[] = z
 		'services/refunds/5003',
 		'profile',
 		'profile/simulator?kind=weighted',
+		'profile/simulator?view=graded',
 		'profile/exams',
 		'profile/exams?view=credits',
 		'profile/exams/25001',
@@ -160,10 +162,10 @@ export const OWN_WORDS: readonly string[] = [
 	'login?tour',
 	'login?tour&step=language',
 	'login?tour&step=theme',
-	// A course without assignments: it says so.
+	// A course without assignments: it says so. One with some is checked beside it.
 	'elearning/5101/assignments',
 	'elearning/5101/forum/7501/new',
-	// The exams it counts are in its other tab.
+	// The exams it counts are in its other tab, a page of its own above.
 	'profile/simulator?kind=weighted',
 	'services',
 	'services/attendance/E3101Q106',
