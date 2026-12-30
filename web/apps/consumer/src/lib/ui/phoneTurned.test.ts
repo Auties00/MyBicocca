@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	isPhone,
 	isPhoneTurned,
+	liesByWindow,
 	screenFacts,
 	videoFillsScreen,
 	type ScreenFacts
@@ -196,6 +197,58 @@ describe('a phone on its side', () => {
 		});
 	});
 
+	/* As recorded: Firefox told nothing else for the 10 s it was looked at. */
+	describe('a window only a turned phone has, while Firefox calls the screen upright', () => {
+		const SAYS_90 = { type: 'portrait-primary', angle: 90 };
+		const firefox = { handheld: true, gecko: true, wasHigh: false, ...UPRIGHT };
+		const pixel = { ...firefox, width: 270, height: 585, windowWidth: 654, windowHeight: 209 };
+		const phone = { ...firefox, width: 360, height: 800, windowWidth: 700, windowHeight: 260 };
+
+		it.each<[string, ScreenFacts]>([
+			['Firefox 136 on Android 14, 0 degrees', pixel],
+			[
+				'Firefox 122 on Android 12, 90 degrees',
+				{ ...pixel, ...SAYS_90, width: 276, height: 491, windowWidth: 468, windowHeight: 249 }
+			],
+			[
+				'Firefox 115 on Android 9, 90 degrees, the keyboard up',
+				{ ...pixel, ...SAYS_90, width: 312, height: 555, windowWidth: 450, windowHeight: 58 }
+			],
+			['the toolbar gone', { ...pixel, windowHeight: 320 }]
+		])('lies: %s', (_, facts) => {
+			expect(liesByWindow(facts)).toBe(true);
+			expect(isPhoneTurned(facts)).toBe(false);
+		});
+
+		it.each<[string, Partial<ScreenFacts>]>([
+			['upright', { windowWidth: 360, windowHeight: 640 }],
+			['upright, the keyboard up', { windowWidth: 360, windowHeight: 160 }],
+			['upright, half of a split screen', { windowWidth: 360, windowHeight: 300 }],
+			['upright, its page laid out wider to undo a zoom', { windowWidth: 368, windowHeight: 160 }],
+			['the desktop site, wider than the phone is long', { windowWidth: 980, windowHeight: 300 }],
+			['a window that was higher before the keyboard came', { wasHigh: true }],
+			['nothing known of that', { wasHigh: undefined }],
+			['unfolded, the closed size still told', { windowWidth: 736, windowHeight: 520 }],
+			[
+				'the same as counted on Android 16, with larger text',
+				{ width: 324, height: 628, windowWidth: 442, windowHeight: 300 }
+			],
+			['a tablet', { width: 800, height: 1280, windowWidth: 1280, windowHeight: 700 }],
+			[
+				'a tablet with larger text',
+				{ width: 522, height: 835, windowWidth: 835, windowHeight: 420 }
+			],
+			['a computer', { handheld: false }],
+			['another browser', { gecko: false }],
+			['a screen that says it is wide', { width: 800, height: 360 }],
+			['no size told', { width: undefined, height: undefined }]
+		])('does not: %s', (_, facts) => {
+			expect(liesByWindow(phone)).toBe(true);
+			expect(liesByWindow({ ...phone, ...facts })).toBe(false);
+			expect(liesByWindow({ ...phone, ...SAYS_90, ...facts })).toBe(false);
+		});
+	});
+
 	it.each(handhelds)('never on a computer: %s', (_, facts) => {
 		expect(isPhone({ handheld: false, ...facts })).toBe(false);
 		expect(isPhoneTurned({ handheld: false, ...facts })).toBe(false);
@@ -216,6 +269,7 @@ describe('what the browser says', () => {
 			windowWidth: 844,
 			windowHeight: 390,
 			uprightWidth: undefined,
+			wasHigh: false,
 			type: undefined,
 			angle: -90
 		});
@@ -273,6 +327,19 @@ describe('what the browser says', () => {
 		expect(isPhoneTurned(at(694, 260, 0))).toBe(false);
 		expect(isPhoneTurned(at(694, 260, 90))).toBe(true);
 		expect(isPhoneTurned(at(320, 287, 90))).toBe(false);
+	});
+
+	it('keeps whether the window was higher, while it is as wide and the screen the same', () => {
+		const old = { width: 360, height: 800, orientation: UPRIGHT };
+		const at = (innerWidth: number, innerHeight: number, screen: object = old) =>
+			screenFacts({ ...win(screen, 0), innerWidth, innerHeight } as Window).wasHigh;
+		expect(at(700, 260)).toBe(false);
+		expect(at(700, 368)).toBe(false);
+		expect(at(700, 369)).toBe(true);
+		expect(at(700, 260)).toBe(true);
+		expect(at(690, 260)).toBe(false);
+		expect(at(690, 500)).toBe(true);
+		expect(at(690, 260, { ...old, width: 380 })).toBe(false);
 	});
 
 	it('knows a computer by the older angle missing', () => {

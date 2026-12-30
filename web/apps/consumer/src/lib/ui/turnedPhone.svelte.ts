@@ -3,6 +3,8 @@ import {
 	isPhone,
 	isPhoneTurned,
 	isSideways,
+	liesByWindow,
+	NARROWEST,
 	NOT_TURNED_PX,
 	screenFacts,
 	shortSide,
@@ -11,7 +13,7 @@ import {
 
 /** When to look again after a change: some browsers tell the window's new size only a moment later. */
 const LOOK_AGAIN = [0, 100, 300, 1000];
-/** How long a window too wide for an upright phone may wait for the screen's word. */
+/** How long a window too wide for an upright phone waits for the screen's word. */
 const EARLY = 700;
 /** How long the message stays at most for a window that has not turned back yet. */
 const COVERED_BACK = 1000;
@@ -22,7 +24,8 @@ const QUERIES_LATE = 500;
  * `turned`: a phone on its side. `returning`: its screen or its window is upright again, the other not
  * yet. Firefox takes 0.2 to 0.7 s for the window on an emulator, and nothing says it can't take longer;
  * iOS 15.5 with the keyboard up calls the window upright for 0.3 s in the middle of the turn. `early`:
- * the window is wide and the screen has not said why.
+ * the window is wide and the screen has not said why. Where Firefox never says it, the window is
+ * believed after the same time (`liesByWindow`).
  */
 type Stand = 'upright' | 'turned' | 'returning' | 'early';
 
@@ -32,6 +35,9 @@ class TurnedPhone {
 	#turnedWidth = 0;
 	#early = false;
 	#earlyTimer: ReturnType<typeof setTimeout> | undefined;
+	/** The window is believed over the screen, for as long as it looks like a turned phone's. */
+	#believed = false;
+	#believeTimer: ReturnType<typeof setTimeout> | undefined;
 	#backTimer: ReturnType<typeof setTimeout> | undefined;
 	#queriesTimer: ReturnType<typeof setTimeout> | undefined;
 	#frame = 0;
@@ -56,6 +62,7 @@ class TurnedPhone {
 		if (typeof window === 'undefined') return 'upright';
 		const facts = screenFacts();
 		if (isPhoneTurned(facts)) return 'turned';
+		if (this.#onlyWindowLies(facts)) return this.#believed ? 'turned' : 'early';
 		if (!isPhone(facts)) return 'upright';
 		if (this.#turnedWidth > 0) return 'returning';
 		return this.#early ? 'early' : 'upright';
@@ -80,10 +87,29 @@ class TurnedPhone {
 	}
 
 	#widestUpright(facts: ScreenFacts): number {
-		return Math.max(shortSide(facts), this.#width) + NOT_TURNED_PX;
+		return Math.max(shortSide(facts), NARROWEST, this.#width) + NOT_TURNED_PX;
+	}
+
+	/** Not after a turn the screen did tell: as it says upright again, the window is about to follow. */
+	#onlyWindowLies(facts: ScreenFacts): boolean {
+		return (this.#believed || this.#turnedWidth === 0) && liesByWindow(facts);
+	}
+
+	#watchWindow() {
+		if (!this.#onlyWindowLies(screenFacts())) {
+			clearTimeout(this.#believeTimer);
+			this.#believeTimer = undefined;
+			this.#believed = false;
+			return;
+		}
+		this.#believeTimer ??= setTimeout(() => {
+			this.#believed = true;
+			this.look();
+		}, EARLY);
 	}
 
 	look() {
+		this.#watchWindow();
 		const before = this.#stand;
 		const now = this.#ask();
 		if (now === 'turned') this.#turnedWidth = innerWidth;

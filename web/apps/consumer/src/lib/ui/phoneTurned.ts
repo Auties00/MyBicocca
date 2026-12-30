@@ -22,6 +22,8 @@ export interface ScreenFacts {
 	windowHeight?: number;
 	/** How wide this window was when it last stood upright: see `screenFacts`. */
 	uprightWidth?: number;
+	/** Whether the window, as wide as it is, has been higher than a turned phone's: see `liesByWindow`. */
+	wasHigh?: boolean;
 	/** `screen.orientation.type`: Safari before 16.4 has none. */
 	type?: string;
 	/** Degrees from how the device stands by itself, by `window.orientation`: see `screenFacts`. */
@@ -58,19 +60,22 @@ const LONG_AS_A_PHONE = 1.7;
 const isTablet = ({ width = 0, height = 0, gecko }: ScreenFacts) =>
 	gecko === true && Math.max(width, height) < LONG_AS_A_PHONE * Math.min(width, height);
 
-/** A phone, a flip phone, a closed foldable: a small screen for the finger. */
-export function isPhone(facts: ScreenFacts): boolean {
+/** Whether the screen has a phone's size and shape, however it stands. */
+function hasPhoneSize(facts: ScreenFacts): boolean {
 	const side = shortSide(facts);
-	if (!facts.handheld || side === 0 || side >= LANDSCAPE_MIN_SHORT_SIDE) return false;
-	return !(facts.wide ?? wideByItself(facts)) && !isTablet(facts);
+	return facts.handheld && side > 0 && side < LANDSCAPE_MIN_SHORT_SIDE && !isTablet(facts);
 }
+
+/** A phone, a flip phone, a closed foldable: a small screen for the finger. */
+export const isPhone = (facts: ScreenFacts) =>
+	hasPhoneSize(facts) && !(facts.wide ?? wideByItself(facts));
 
 /** Whether the screen is turned by a quarter from how it stands by itself. */
 export const isSideways = ({ angle }: ScreenFacts) =>
 	angle !== undefined && Math.abs(angle) % 180 === 90;
 
 /** The narrowest the pages are laid out: a narrower screen shows one of 320 made smaller (app.html). */
-const NARROWEST = 320;
+export const NARROWEST = 320;
 
 /**
  * How much wider than upright a window may be and still be none of a turned phone. The page is made
@@ -79,7 +84,7 @@ const NARROWEST = 320;
  */
 export const NOT_TURNED_PX = 8;
 
-/** Whether a window is no wider than the phone's screen upright. */
+/** Whether a window is no wider than the phone's screen upright, or no higher than it is on its side. */
 const fitsUpright = (facts: ScreenFacts, width: number) =>
 	width <= Math.max(shortSide(facts), NARROWEST) + NOT_TURNED_PX;
 
@@ -113,6 +118,31 @@ export function isPhoneTurned(facts: ScreenFacts): boolean {
 	return windowHeight <= windowWidth && isSideways(facts) && !mayBeOldAngle(facts);
 }
 
+/** How much wider than upright a turned phone's window is, at the least: 1.41 was the least measured. */
+const WIDE_AS_TURNED = 1.4;
+
+/**
+ * Whether the window can only be a turned phone's, though Firefox tells the screen's size as upright.
+ * Firefox 122 and 136 did for as long as anyone looked, with no event to correct it: the type upright
+ * too, the angle 0 or already 90. At 90 that reads as a screen that stands wide by itself, so what the
+ * screen says of that is not asked here. No upright phone's window is so wide and so low, with the
+ * keyboard or in a split screen either. The desktop site is wider than the phone is long, or was higher
+ * before the keyboard came; so was an unfolded phone whose closed size is still told.
+ *
+ * The window alone, so only for a while that no turn takes: see `turnedPhone.svelte.ts`.
+ */
+export function liesByWindow(facts: ScreenFacts): boolean {
+	const { gecko, width = 0, height = 0, windowWidth = 0, windowHeight = 0, wasHigh } = facts;
+	if (gecko !== true || wasHigh !== false || !hasPhoneSize(facts)) return false;
+	const across = Math.max(width, NARROWEST);
+	const along = (height * across) / width;
+	return (
+		windowWidth >= WIDE_AS_TURNED * across &&
+		windowWidth <= along + NOT_TURNED_PX &&
+		fitsUpright(facts, windowHeight)
+	);
+}
+
 /**
  * Whether a video fills the screen, which may turn. iOS plays that one itself, outside the page, and
  * says so only on the video: iOS 15.5 has no `fullscreenElement` at all.
@@ -125,7 +155,9 @@ export const videoFillsScreen = (page: Document = document) =>
 				.webkitDisplayingFullscreen === true
 	);
 
-let seen: { sides: string; wide: boolean; uprightWidth?: number } | undefined;
+let seen:
+	| { sides: string; wide: boolean; uprightWidth?: number; windowWidth: number; wasHigh: boolean }
+	| undefined;
 
 /**
  * The facts as they are now. The angle is the older one, for Firefox 115 can keep type and size as they
@@ -152,8 +184,11 @@ export function screenFacts(win: Window = window): ScreenFacts {
 	const wide = wideByItself(facts) && (seen?.sides !== sides || seen.wide);
 	const upright =
 		(win.innerHeight > win.innerWidth || !isSideways(facts)) && fitsUpright(facts, win.innerWidth);
-	const before = seen?.sides === sides ? seen.uprightWidth : undefined;
-	const uprightWidth = upright ? win.innerWidth : before;
-	seen = { sides, wide, uprightWidth };
-	return { ...facts, wide, uprightWidth };
+	const before = seen?.sides === sides ? seen : undefined;
+	const uprightWidth = upright ? win.innerWidth : before?.uprightWidth;
+	const wasHigh =
+		!fitsUpright(facts, win.innerHeight) ||
+		(before?.windowWidth === win.innerWidth && before.wasHigh);
+	seen = { sides, wide, uprightWidth, windowWidth: win.innerWidth, wasHigh };
+	return { ...facts, wide, uprightWidth, wasHigh };
 }
