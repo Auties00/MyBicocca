@@ -1742,10 +1742,19 @@
     <string name="elearning_quiz_operation_failed">Operazione non riuscita</string>
     <string name="elearning_quiz_page">Pagina %1$d</string>
     <string name="elearning_quiz_page_of">Pagina %1$d di %2$d</string>
+    <string name="elearning_quiz_confirm_start_title">Iniziare il tentativo?</string>
+    <string name="elearning_quiz_confirm_start_limited">È il tentativo %1$d di %2$d.</string>
+    <string name="elearning_quiz_confirm_start_body">Il tentativo conta tra quelli usati. Finché non lo consegni, puoi uscire e riprenderlo.</string>
+    <string name="elearning_quiz_confirm_start_timed">Hai %1$s. Il tempo scorre anche se esci; allo scadere il tentativo viene consegnato.</string>
+    <string name="elearning_quiz_confirm_start_timed_unsubmitted">Hai %1$s. Il tempo scorre anche se esci: in quel caso, allo scadere, il tentativo non viene consegnato da solo.</string>
     <string name="elearning_quiz_confirm_submit_title">Consegnare il tentativo?</string>
     <string name="elearning_quiz_confirm_submit_body">La consegna è definitiva: le risposte di questo tentativo non potranno più essere modificate.</string>
+    <string name="elearning_quiz_confirm_start_timed_unknown">Hai %1$s. Il tempo scorre anche se esci: in quel caso, allo scadere, il tentativo potrebbe non venire consegnato da solo.</string>
+    <string name="elearning_quiz_confirm_close_timed_unknown">Le risposte sono salvate, ma il tempo scorre: restano %1$s. Se esci, allo scadere il tentativo potrebbe non venire consegnato da solo.</string>
     <string name="elearning_quiz_confirm_close_title">Chiudere il quiz?</string>
     <string name="elearning_quiz_confirm_close_body">Il tentativo rimarrà in sospeso e potrai riprenderlo in seguito.</string>
+    <string name="elearning_quiz_confirm_close_timed">Le risposte sono salvate, ma il tempo scorre: tra %1$s il tentativo viene consegnato.</string>
+    <string name="elearning_quiz_confirm_close_timed_unsubmitted">Le risposte sono salvate, ma il tempo scorre: restano %1$s. Se esci, allo scadere il tentativo non viene consegnato da solo.</string>
     <string name="elearning_quiz_unsaved">Alcune risposte non sono ancora salvate su E-Learning. L\'app riprova da sola.</string>
     <string name="elearning_quiz_time_up">Tempo scaduto: consegno il tentativo…</string>
     <string name="elearning_quiz_time_up_unsaved">Tempo scaduto. Alcune risposte non sono arrivate a E-Learning: restano su questo dispositivo e l\'app riprova da sola, ma E-Learning potrebbe non accettarle più.</string>
@@ -1760,6 +1769,7 @@
     <string name="elearning_quiz_attempt_closed">Il tentativo era già chiuso: controlla che le ultime risposte ci siano.</string>
     <string name="elearning_quiz_overdue_title">Tempo scaduto</string>
     <string name="elearning_quiz_overdue_body">Le risposte salvate restano: consegna il tentativo perché venga valutato.</string>
+    <string name="elearning_quiz_overdue_body_until">Le risposte salvate restano. Consegna il tentativo entro %1$s, altrimenti non sarà valutato.</string>
     <string name="elearning_quiz_not_submitted">Il tempo per consegnare è finito: il tentativo non è stato consegnato.</string>
     <string name="elearning_quiz_submit_unclear">Non sappiamo se il tentativo è stato consegnato. Riapri il quiz per controllare.</string>
     <string name="elearning_quiz_time_up_submitted">Tempo scaduto: tentativo consegnato.</string>
@@ -1773,7 +1783,6 @@
     <string name="elearning_quiz_best_grade_label">VOTO MIGLIORE</string>
     <string name="elearning_quiz_attempts_label">TENTATIVI</string>
     <string name="elearning_quiz_time_label">TEMPO</string>
-    <string name="elearning_quiz_time_minutes">%1$d minuti</string>
     <string name="elearning_quiz_instructions_label">ISTRUZIONI</string>
     <string name="elearning_quiz_opening_label">APERTURA</string>
     <string name="elearning_quiz_opens">Apre %1$s</string>
