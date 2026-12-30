@@ -297,6 +297,21 @@ class LibraryLinks {
 		return this.deviceAuth(api);
 	}
 
+	/**
+	 * Asks Affluences with this browser's key. One that doesn't count any more is renewed, once: the
+	 * student never sees it.
+	 */
+	async asDevice<T>(
+		api: AffluencesApi,
+		ask: (auth: AffluencesDeviceAuth) => Promise<T>
+	): Promise<T> {
+		const device = await this.deviceAuth(api);
+		return ask(device).catch(async (error: unknown) => {
+			if (toDataError(error).kind !== 'auth') throw error;
+			return ask(await this.renewDevice(api));
+		});
+	}
+
 	#link(account: Owner): Promise<StoredLink> {
 		return remembered(this.#links, linkVaultKey(account), initialLink);
 	}
