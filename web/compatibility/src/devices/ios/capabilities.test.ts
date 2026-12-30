@@ -7,7 +7,7 @@ import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
 import { underKeyboard } from './device.ts';
 import { crashSummary, siteOptions, tempFolder } from './provision.ts';
-import { iosTargets } from '../../config/ios.ts';
+import { targets } from '../../config/matrix.ts';
 import { CAMERA_REFUSED, POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
 import { BLUR, FOCUSED_VALUE } from './scripts.ts';
 import { until } from './shell.ts';
@@ -139,7 +139,7 @@ test("the focused field's text is read from form fields and editable elements", 
 });
 
 test('no iOS simulator draws the map: every target serves the map without WebGL, its fallback checked', () => {
-	for (const t of iosTargets) assert.equal(siteOptions(t as IosTarget).noWebGL, true, t.id);
+	for (const t of targets) if (t.kind === 'ios') assert.equal(siteOptions(t).noWebGL, true, t.id);
 });
 
 test("a test app's crash report says why it ended, or its start when it is not one", () => {

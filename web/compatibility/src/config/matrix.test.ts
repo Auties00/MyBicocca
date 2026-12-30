@@ -8,11 +8,11 @@ import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeB
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
-import { SWEEP_SHARDS, targets } from './matrix.ts';
+import { DRAWN_NARROW, SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
 import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, RISKY, share } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
-import { MAX_JOBS, RUNNERS, seed, SLOTS } from './runners.ts';
+import { provider, seed } from './runners.ts';
 import {
 	CheckedTarget,
 	ipadWithoutLayouts,
@@ -36,7 +36,7 @@ const desktop = of('desktop');
 
 test('unique jobs on allowed runners', () => {
 	assert.equal(new Set(targets.map((t) => t.id)).size, targets.length);
-	for (const t of targets) assert.ok(t.runner in RUNNERS, `${t.id}: ${t.runner}`);
+	for (const t of targets) assert.ok(provider.labels.includes(t.runner), `${t.id}: ${t.runner}`);
 });
 
 // ── Quarantine ───────────────────────────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ test('every iOS release has three iPhones and two iPads, one screen each', () =>
 		);
 	}
 	for (const t of ios) {
-		assert.equal(RUNNERS[t.runner], 'macos', t.id);
+		assert.equal(provider.system(t.runner), 'macos', t.id);
 		assert.equal(t.runner === 'xcode-27', parseInt(t.version) >= 27, t.id);
 	}
 });
@@ -484,7 +484,7 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
 		for (const scale of [1.25, 1.5])
 			assert.ok(
-				desktop.some((t) => t.browser === browser && t.scale === scale && RUNNERS[t.runner] === 'windows'),
+				desktop.some((t) => t.browser === browser && t.scale === scale && provider.system(t.runner) === 'windows'),
 				`${browser} ${scale}`
 			);
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
@@ -503,10 +503,10 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 			t.runner,
 			t.browser === 'firefox' && t.old < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04'
 		);
-	const pictured = desktop.filter((t) => t.pictures);
-	for (const browser of ['chrome', 'firefox', 'safari'] as const)
-		assert.equal(pictured.filter((t) => t.browser === browser).length, 1, `one ${browser} pictures every page`);
-	assert.equal(pictured.length, 3);
+	// One desktop of each engine looks whether every page is drawn at its narrowest size too.
+	const narrow = desktop.filter((t) => DRAWN_NARROW.includes(t.id));
+	assert.equal(narrow.length, DRAWN_NARROW.length, 'each is a target of the matrix');
+	assert.deepEqual(narrow.map((t) => t.browser).sort(), ['chrome', 'firefox', 'safari']);
 });
 
 // Whether every page is swept exactly once is the suite's test: it owns how shards share the pages.
@@ -582,10 +582,10 @@ test('every target is in the group its system and kind say, on a runner whose sl
 	assert.equal(group('android-37.0-phone-chrome-1'), 'Android 14 to 17');
 	assert.equal(group('brave'), 'Linux');
 	assert.equal(group('chrome-91'), 'Older browsers');
-	assert.equal(group('macos-15-safari'), 'macOS');
-	assert.equal(group('ios-15.5-phone-1'), 'iOS');
+	assert.equal(group('macos-15-safari'), 'iOS and macOS');
+	assert.equal(group('ios-15.5-phone-1'), 'iOS and macOS');
 	for (const t of targets)
-		assert.equal(MAC_GROUPS.includes(groupOf(t)), RUNNERS[t.runner] === 'macos', t.id);
+		assert.equal(MAC_GROUPS.includes(groupOf(t)), provider.system(t.runner) === 'macos', t.id);
 });
 
 test("a target is found by its job's name, and the run's other jobs are no target", () => {
@@ -613,13 +613,13 @@ test("one matrix per group within the free plan's slots, two kept free", () => {
 		targets.length
 	);
 	for (const p of plans) {
-		assert.ok(p.targets.length > 0 && p.targets.length < MAX_JOBS, p.group);
+		assert.ok(p.targets.length > 0 && p.targets.length < provider.maxJobs, p.group);
 		assert.ok(p.maxParallel >= 1 && p.maxParallel <= p.targets.length, p.group);
 		for (const t of p.targets) assert.equal(groupOf(t), p.group, t.id);
 	}
 	const slots = (own: typeof plans) => own.reduce((n, p) => n + p.maxParallel, 0);
-	assert.equal(slots(plans.filter((p) => MAC_GROUPS.includes(p.group))), SLOTS.macos);
-	assert.equal(slots(plans), SLOTS.total - SLOTS.reserved);
+	assert.equal(slots(plans.filter((p) => MAC_GROUPS.includes(p.group))), provider.slots.macos);
+	assert.equal(slots(plans), provider.slots.total - provider.slots.reserved);
 });
 
 test('grouping lengthens the run by no more than a fifth', () => {

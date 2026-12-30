@@ -113,6 +113,65 @@ describe('what a target keeps of its results', () => {
 		assert.deepEqual(readdirSync(join(dir, 'films')), ['001-a.mp4']);
 	});
 
+	test('a recording left as it was is made small as it is cut, an iPad filmed while turned upright, and of a long scenario only the end', async () => {
+		const dir = join(root, 'recorded');
+		mkdirSync(dir, { recursive: true });
+		filmed(400, '-vf', 'scale=200:320', join(dir, 'film.mp4.landscape.raw.mp4'));
+		put(join(dir, 'film.vtt'));
+		put(
+			join(dir, 'ctrf.json'),
+			report(
+				[
+					{ name: 'short', status: 'failed', duration: 3000, message: 'x', extra: { filmAt: 40_000 } },
+					{ name: 'long', status: 'failed', duration: 340_000, message: 'x', extra: { filmAt: 50_000, notes: [] } }
+				],
+				'film.mp4'
+			)
+		);
+		await trim(dir);
+		assert.deepEqual(readdirSync(dir).sort(), ['ctrf.json', 'films']);
+		const [short, long] = read(join(dir, 'ctrf.json')).results.tests;
+		const said = spawnSync(ffmpegPath(), ['-i', join(dir, 'films/001-short.mp4')], { encoding: 'utf8' }).stderr;
+		assert.match(said, /Video: h264.* 320x200\b/);
+		assert.ok(Math.abs(seconds(join(dir, 'films/001-short.mp4')) - 10) < 1);
+		assert.equal(extra(short).filmAt, 2000);
+		assert.ok(Math.abs(seconds(join(dir, 'films/002-long.mp4')) - 300) < 2);
+		assert.equal(extra(long).filmAt, 0);
+		assert.deepEqual(extra(long).notes, ['Its film is its last 5 minutes']);
+	});
+
+	test('a recording without frames while the screen stood still gives whole clips all the same', async () => {
+		const dir = join(root, 'still');
+		mkdirSync(dir, { recursive: true });
+		// simctl writes a frame only when the screen changes: none here from 20 to 100 s.
+		filmed(140, '-vf', "select='lt(t,20)+gte(t,100)'", '-fps_mode', 'vfr', join(dir, 'film.mp4.raw.mp4'));
+		const at = (name: string, filmAt: number, duration: number) => ({ name, status: 'failed', duration, message: 'x', extra: { filmAt, notes: [] } });
+		put(join(dir, 'ctrf.json'), report([at('still', 40_000, 20_000), at('still then moving', 87_000, 23_000), at('moving then still', 12_000, 33_000)], 'film.mp4'));
+		await trim(dir);
+		for (const [clip, length] of [['001-still', 27], ['002-still-then-moving', 30], ['003-moving-then-still', 40]] as const)
+			assert.ok(Math.abs(seconds(join(dir, `films/${clip}.mp4`)) - length) < 1, `${clip}: ${seconds(join(dir, `films/${clip}.mp4`))} s`);
+	});
+
+	test('a long scenario whose recording broke off keeps the end of what was filmed', async () => {
+		const dir = join(root, 'long-broken-off');
+		mkdirSync(dir, { recursive: true });
+		filmed(400, join(dir, 'film.mp4.raw.mp4'));
+		put(join(dir, 'ctrf.json'), report([{ name: 'a', status: 'failed', duration: 1_800_000, message: 'x', extra: { filmAt: 20_000, notes: [] } }], 'film.mp4'));
+		await trim(dir);
+		assert.ok(Math.abs(seconds(join(dir, 'films/001-a.mp4')) - 300) < 2);
+		assert.deepEqual(extra(read(join(dir, 'ctrf.json')).results.tests[0]).notes, ['Its film is its last 5 minutes']);
+	});
+
+	test('with no time left to make a recording small its stretches are copied', async () => {
+		const dir = join(root, 'late');
+		mkdirSync(dir, { recursive: true });
+		filmed(60, '-vf', 'scale=200:320', join(dir, 'film.mp4.landscape.raw.mp4'));
+		put(join(dir, 'ctrf.json'), report([{ name: 'a', status: 'failed', duration: 3000, message: 'x', extra: { filmAt: 40_000 } }], 'film.mp4'));
+		await trim(dir, { small: 0 });
+		const said = spawnSync(ffmpegPath(), ['-i', join(dir, 'films/001-a.mp4')], { encoding: 'utf8' }).stderr;
+		assert.match(said, /Video: h264.* 200x320\b/);
+	});
+
 	test('a small film broken off beside its recording is not taken for the film', async () => {
 		const dir = join(root, 'half-made');
 		const failed = { name: 'a', status: 'failed', duration: 1000, message: 'x', extra: { filmAt: 5000 } };

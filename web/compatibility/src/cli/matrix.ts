@@ -33,7 +33,7 @@ if (import.meta.main) {
 	const selection = selectionOf(process.env);
 	const day = dayOf(process.env);
 	const { targets: own, left, total } = select(targets, selection, day);
-	if (left.length) console.log(`::notice title=Selection::${leftOut(selection, own, left, total)}`);
+	if (left.length) console.log(`::notice title=Selection::${leftOut(left, total)}`);
 	// A device whose two weeks in the small set are over left it by itself: said, so the list is kept up.
 	if (selection === 'small')
 		for (const j of outOfDate(day))

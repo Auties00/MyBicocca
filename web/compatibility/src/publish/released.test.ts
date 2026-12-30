@@ -3,13 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { FULL_GATE, FULL_RUN, SECOND_RUN } from '../config/selection.ts';
+import { FULL_GATE, FULL_RELEASE_RUN, FULL_RUN, FULL_WORKFLOW, RELEASE_RUN } from '../config/selection.ts';
 import { BUILD_JOB, REPORT_JOB, acceptance, accepted, released } from './released.ts';
 
 interface FakeRun {
 	id: number;
 	head_sha: string;
 	title?: string;
+	/** Its workflow's file; the full set's unless said. */
+	path?: string;
 	status?: string;
 	/** Its gate's conclusion; none, no gate job. */
 	gate?: string | null;
@@ -27,8 +29,8 @@ function github(runs: FakeRun[], trees: Record<string, string>, gone: string[] =
 		const commit = /^\/repos\/o\/r\/commits\/(\w+)$/.exec(path)?.[1];
 		if (commit && gone.includes(commit)) return new Response('{"message":"No commit found for SHA"}', { status: 422 });
 		if (commit) return trees[commit] ? json({ commit: { tree: { sha: trees[commit] } } }) : new Response('{}', { status: 404 });
-		const shown = (r: FakeRun, i: number) => ({ id: r.id, head_sha: r.head_sha, created_at: `2026-12-2${i}T00:00:00Z`, display_title: r.title ?? FULL_RUN, status: r.status ?? 'completed' });
-		if (path.startsWith('/repos/o/r/actions/workflows/web-app.yml/runs?event=workflow_dispatch&status=completed')) return json({ workflow_runs: runs.map(shown) });
+		const shown = (r: FakeRun, i: number) => ({ id: r.id, head_sha: r.head_sha, created_at: `2026-12-2${i}T00:00:00Z`, display_title: r.title ?? FULL_RELEASE_RUN, path: r.path ?? `.github/workflows/${FULL_WORKFLOW}`, status: r.status ?? 'completed' });
+		if (path.startsWith('/repos/o/r/actions/workflows/web-compatibility-full.yml/runs?event=workflow_dispatch&status=completed')) return json({ workflow_runs: runs.map(shown) });
 		const one = /^\/repos\/o\/r\/actions\/runs\/(\d+)$/.exec(path)?.[1];
 		if (one) {
 			const i = runs.findIndex((r) => String(r.id) === one);
@@ -38,8 +40,8 @@ function github(runs: FakeRun[], trees: Record<string, string>, gone: string[] =
 		if (run) {
 			const own = runs.find((r) => String(r.id) === run);
 			const others = { [BUILD_JOB]: 'success', [REPORT_JOB]: 'success', 'Linux / a': 'failure', ...own?.jobs };
-			const jobs = Object.entries(others).map(([name, conclusion], i) => ({ id: i + 2, name, status: 'completed', conclusion }));
-			return json({ jobs: own?.gate === undefined ? (own?.jobs ? jobs : []) : [...jobs, { id: 1, name: FULL_GATE, status: 'completed', conclusion: own.gate }] });
+			const jobs = Object.entries(others).map(([name, conclusion], i) => ({ id: i + 2, name: `Full set / ${name}`, status: 'completed', conclusion }));
+			return json({ jobs: own?.gate === undefined ? (own?.jobs ? jobs : []) : [...jobs, { id: 1, name: `Full set / ${FULL_GATE}`, status: 'completed', conclusion: own.gate }] });
 		}
 		return new Response('{}', { status: 404 });
 	}) as typeof fetch;
@@ -58,20 +60,19 @@ describe('a push to main releases only what a full set passed for', () => {
 		assert.deepEqual(await released({ env, fetcher }), { ok: true, why: 'The full set passed in run 6, for pr1, the same tree' });
 	});
 
-	test('not a full set whose gate failed, nor one for another tree, nor a run of a wave or the small set', async () => {
+	test('not a full set whose gate failed, nor one for another tree, nor one started without “release” ticked', async () => {
 		const { fetcher } = github(
 			[
 				{ id: 7, head_sha: 'main1', gate: 'failure' },
 				{ id: 8, head_sha: 'old1', gate: 'success' },
-				{ id: 9, head_sha: 'main1', title: SECOND_RUN, gate: 'success' },
-				{ id: 10, head_sha: 'main1', title: 'Web App', gate: 'success' }
+				{ id: 9, head_sha: 'main1', title: FULL_RUN, gate: 'success' }
 			],
 			{ main1: 'tree1', old1: 'tree0' }
 		);
 		const { ok, why } = await released({ env, fetcher });
 		assert.equal(ok, false);
-		assert.match(why, /^No run of the full set passed its gate for main1 or its tree tree1 \(run 7 \(this commit\): its gate failure\)/);
-		assert.match(why, /start the full set by hand on this commit \(selection all\)/);
+		assert.match(why, /^No run of the full set for a release passed its gate for main1 or its tree tree1 \(run 7 \(this commit\): its gate failure\)/);
+		assert.match(why, /start “Full compatibility test” by hand on this commit with “release” ticked/);
 	});
 
 	test('a full set with no gate job at all is no pass', async () => {
@@ -145,8 +146,14 @@ describe('a finished full set released by hand with its failures named', () => {
 	});
 
 	test('only a finished run of the full set, for this commit or its tree', async () => {
-		const wave = await check([{ id: 30, head_sha: 'main1', title: SECOND_RUN, gate: 'failure' }], verdict(['opera']), 'opera');
-		assert.deepEqual(wave, { ok: false, why: `Run 30 is “${SECOND_RUN}”, not a run of the full set (${FULL_RUN})` });
+		// "release" not ticked: nothing follows by itself, and the owner may still release it here.
+		assert.equal((await check([{ id: 29, head_sha: 'main1', title: FULL_RUN, gate: 'failure' }], verdict(['opera']), 'opera')).ok, true);
+		const path = '.github/workflows/web-app.yml';
+		const small = await check([{ id: 30, head_sha: 'main1', title: RELEASE_RUN, path, gate: 'failure' }], verdict(['opera']), 'opera');
+		assert.deepEqual(small, { ok: false, why: `Run 30 is “${RELEASE_RUN}” of ${path}, not a run of the full set (${FULL_RUN})` });
+		// Another workflow's run that took the name.
+		const named = await check([{ id: 35, head_sha: 'main1', path, gate: 'success' }], verdict(['opera']), 'opera');
+		assert.match(named.why, /^Run 35 is .* not a run of the full set/);
 		const running = await check([{ id: 31, head_sha: 'main1', status: 'in_progress', gate: 'failure' }], verdict(['opera']), 'opera');
 		assert.deepEqual(running, { ok: false, why: 'Run 31 is still in_progress: release it once it has finished' });
 		const other = await check([{ id: 32, head_sha: 'old1', gate: 'failure' }], verdict(['opera']), 'opera', { main1: 'tree1', old1: 'tree0' });

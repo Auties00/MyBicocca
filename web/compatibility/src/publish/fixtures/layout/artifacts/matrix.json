@@ -4,8 +4,7 @@
 			"kind": "desktop",
 			"id": "ubuntu-24.04-firefox",
 			"runner": "ubuntu-24.04",
-			"browser": "firefox",
-			"pictures": true
+			"browser": "firefox"
 		},
 		{
 			"kind": "android",

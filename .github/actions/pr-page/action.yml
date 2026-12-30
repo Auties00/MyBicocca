@@ -1,0 +1,89 @@
+name: Pull request page
+description: >-
+  Puts a preview's links on the pull request's page (`web-compatibility/pr/<n>/` on R2, the page of
+  src/publish/page) and keeps the bot's one comment on the pull request: one line, one link to that
+  page. The bot's older comments (the compatibility report, the web, Android and landing previews)
+  are deleted once the link is there. The page shows the newest compatibility run, the previews and
+  the APKs.
+inputs:
+  name:
+    description: >-
+      Which links these are, the page's `links/<name>.json`, `web`, `android` or `landing`; a
+      notice, `android-screenshots` or `web-screenshots`; or `head`, the pull request's newest
+      commit, whose checks the page follows from GitHub's API (pr-page.yml).
+    required: true
+  links:
+    description: The links, a JSON object (https addresses only are shown).
+    required: false
+    default: '{}'
+  missing:
+    description: For a notice, the missing screenshots, one per line; none clears it.
+    required: false
+    default: ''
+  pr:
+    description: The pull request's number.
+    required: true
+  sha:
+    description: The commit the links are of; the page leaves out links of another commit than its run's.
+    required: true
+  bucket:
+    description: The R2 bucket of the compatibility reports.
+    required: true
+  public-url:
+    description: The bucket's public address.
+    required: true
+  cloudflare-api-token:
+    description: For wrangler.
+    required: true
+  cloudflare-account-id:
+    description: For wrangler.
+    required: true
+  github-token:
+    description: A token that may write the pull request's comments.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Put the links on the pull request's page
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        LINKS: ${{ inputs.links }}
+        MISSING: ${{ inputs.missing }}
+        PR: ${{ inputs.pr }}
+        SHA: ${{ inputs.sha }}
+        REPO: ${{ github.repository }}
+        BUCKET: ${{ inputs.bucket }}
+        CLOUDFLARE_API_TOKEN: ${{ inputs.cloudflare-api-token }}
+        CLOUDFLARE_ACCOUNT_ID: ${{ inputs.cloudflare-account-id }}
+        PAGE: ${{ github.workspace }}/web/compatibility/src/publish/page
+      run: |
+        set -euo pipefail
+        case "$NAME" in
+          web|android|landing|head) ;;
+          android-screenshots|web-screenshots) LINKS=$(jq -nc --arg m "$MISSING" '{ missing: ($m | split("\n") | map(select(length > 0))) }') ;;
+          *) echo "Unknown links: $NAME"; exit 1 ;;
+        esac
+        [[ "$PR" =~ ^[0-9]+$ ]] || { echo "Not a pull request number: $PR"; exit 1; }
+        out=$(mktemp -d)
+        [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a commit: $SHA"; exit 1; }
+        jq -c --arg sha "$SHA" --arg repo "$REPO" --argjson pr "$PR" --argjson at "$(date +%s)000" '. + { sha: $sha, repository: $repo, pr: $pr, at: $at }' <<<"$LINKS" > "$out/links.json"
+        put() {
+          npx --yes wrangler@4 r2 object put "${BUCKET}/web-compatibility/pr/${PR}/$1" \
+            --file "$2" --remote --content-type "$3" --cache-control "no-cache"
+        }
+        put "links/${NAME}.json" "$out/links.json" application/json
+        # The page itself, so that its address works before any run has written it.
+        put index.html "$PAGE/index.html" "text/html; charset=utf-8"
+        put page.css "$PAGE/page.css" "text/css; charset=utf-8"
+        put guard.js "$PAGE/guard.js" "text/javascript; charset=utf-8"
+        put progress.js "$PAGE/progress.js" "text/javascript; charset=utf-8"
+        put page.js "$PAGE/page.js" "text/javascript; charset=utf-8"
+    - name: Keep the bot's one comment
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        REPO: ${{ github.repository }}
+        PR: ${{ inputs.pr }}
+        PUBLIC_URL: ${{ inputs.public-url }}
+      run: bash "$GITHUB_ACTION_PATH/comment.sh"

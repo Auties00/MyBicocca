@@ -1,15 +1,15 @@
 // The Android targets: every level's phones, tablets and foldables in one to three screen configurations,
 // the browsers on the images they run on, and the in-app views.
-import type { z } from 'zod';
 import { inParts } from './parts.ts';
-import { MOVABLE_BARS, topBarOnly, type Screen, type Target } from './schema.ts';
-import { seed } from './runners.ts';
+import { MOVABLE_BARS, topBarOnly, type Listed, type Screen } from './schema.ts';
+import { type Needs, seed } from './runners.ts';
 import { lowest, snapshot } from './support.ts';
 import { FIREFOX_CURRENT } from './pins.ts';
 
-type Input = z.input<typeof Target>;
-type AndroidInput = Extract<Input, { kind: 'android' }>;
-const raw: Input[] = [];
+type AndroidInput = Extract<Listed, { kind: 'android' }>;
+const raw: Listed[] = [];
+/** The machine an emulator runs on. */
+const HOST: Needs = { system: 'linux', version: '24.04', kvm: true };
 
 /** Android 9 to 17. API 37 is named as its system image is. */
 export const ANDROID_LEVELS = [
@@ -151,7 +151,7 @@ const SMALL_DISPLAY = 300;
  * them and the screen is phone-sized; one phone screen in two jobs or so has a display size under
  * 320 dp instead of its density.
  */
-function androidScreens(id: string, t: Omit<AndroidInput, 'runner' | 'id' | 'screens'>): Screen[] {
+function androidScreens(id: string, t: Omit<AndroidInput, 'needs' | 'id' | 'screens'>): Screen[] {
 	const k = seed(id);
 	const at = (shift: number, i: number, length: number) => ((k >>> shift) + i) % length;
 	const count = t.family === 'foldable' ? POSTURES.length : SIZES[t.family].length;
@@ -212,11 +212,11 @@ export const androidParts = (target: { kind: string; browser?: string; chrome?: 
  * six hours. The screens are still chosen together, from the id without the number, so
  * the three differ as they did in one job and every pair of values still meets across jobs.
  */
-function android(target: Omit<AndroidInput, 'runner' | 'id' | 'screens' | 'device'>, name: string) {
+function android(target: Omit<AndroidInput, 'needs' | 'id' | 'screens' | 'device'>, name: string) {
 	const id = `android-${target.api}-${target.family}-${name}`;
 	const t = { ...target, device: DEVICE[target.family] };
 	const parts = androidParts(target);
-	androidScreens(id, t).forEach((screen, i) => raw.push(...inParts({ ...t, runner: 'ubuntu-24.04' as const, id: `${id}-${i + 1}`, screens: [screen] }, parts)));
+	androidScreens(id, t).forEach((screen, i) => raw.push(...inParts({ ...t, needs: HOST, id: `${id}-${i + 1}`, screens: [screen] }, parts)));
 }
 const families = (level: string) =>
 	api(level) >= FOLDABLE_FROM
@@ -302,4 +302,4 @@ for (const level of [WEBVIEW_OLDEST, NEWEST])
 
 
 /** The Android targets, in the order written. */
-export const androidTargets: readonly Input[] = raw;
+export const androidTargets: readonly Listed[] = raw;
