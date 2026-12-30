@@ -25,6 +25,7 @@
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import { holdPage } from '#lib/ui/holdPage.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -128,6 +129,14 @@
 		const lost = ended && shown;
 		shown = !!account.data && !account.error;
 		if (lost && !document.querySelector('dialog[open]')) void scrollToPanel('sign-in', false);
+	});
+
+	/* The sign-in form gives way to the account in a page still scrolled for the keyboard. */
+	let hadAccount: boolean | undefined;
+	$effect.pre(() => {
+		const now = !!account.data;
+		if (now && hadAccount === false) holdPage();
+		hadAccount = now;
 	});
 
 	function linkAgain() {

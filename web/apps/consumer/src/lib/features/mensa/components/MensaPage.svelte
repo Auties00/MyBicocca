@@ -50,6 +50,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import FilterChip from '#lib/ui/FilterChip.svelte';
+	import { holdPage } from '#lib/ui/holdPage.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
@@ -227,6 +228,14 @@
 	let relinking = $state(false);
 	/** Without a link that works nothing can be ordered or changed; what was last read stays. */
 	const linked = $derived(Boolean(account.data) && !ended);
+
+	/* The sign-in form gives way to the account in a page still scrolled for the keyboard. */
+	let hadAccount: boolean | undefined;
+	$effect.pre(() => {
+		const now = !!account.data;
+		if (now && hadAccount === false) holdPage();
+		hadAccount = now;
+	});
 
 	$effect(() => (scope ? followLink(scope) : undefined));
 	$effect(() => {
