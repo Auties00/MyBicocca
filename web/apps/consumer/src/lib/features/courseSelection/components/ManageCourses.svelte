@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { beforeNavigate } from '$app/navigation';
+	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import { careerTitle } from '#lib/format/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
@@ -47,7 +48,7 @@
 
 	/* Back and typed addresses ask too; closing the tab gets the browser's own prompt. */
 	beforeNavigate((navigation) => {
-		if (!open || !manage.dirty) return;
+		if (!open || !manage.dirty || backClosesWindow(navigation)) return;
 		navigation.cancel();
 		if (navigation.type !== 'leave') discarding = true;
 	});

@@ -86,6 +86,7 @@
 	title={m.library_reservation_details()}
 	wide="side"
 	onlyWhileShown
+	ownEntry
 	instantEntrance={atOnce}
 	onclose={close}
 >
