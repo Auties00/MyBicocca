@@ -16,7 +16,7 @@ import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '
 import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
-import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
+import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
 import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
@@ -442,14 +442,17 @@ area(() => {
 		const why = await cannotOpen(d, player);
 		if (why) skip(why);
 		await visit(d, c.site, player.route, { player: false });
-		// The controls come once the lesson has loaded, all at once.
-		await until(() => d.call('exists', ['button[aria-label="Impostazioni di riproduzione"]'], { again: true }), (e) => e, "the player's controls", 60_000);
-		await settled(d);
+		// What the browser says needs no lesson: asked first, so that no device is let off it.
 		const says = await d.call('fullScreen', []);
-		const button = await d.call('exists', [FULL_SCREEN]);
-		t.diagnostic(`Full screen for a page: the browser says ${says ?? 'nothing'}, the player shows ${button ? 'its button' : 'no button'}`);
 		if (hasNoFullScreen(c.target) !== (says === false)) throw Error(`${d.info.browser} on ${d.info.system} says ${says ?? 'nothing'} of full screen for a page`);
-		if (button !== (says !== false)) throw Error(button ? 'The player offers a full screen the browser does not have' : 'The player offers no full screen, and the browser has it');
+		await onLesson(d, c.site, player.route, async () => {
+			// The controls come once the lesson has loaded, all at once.
+			await until(() => d.call('exists', ['button[aria-label="Impostazioni di riproduzione"]'], { again: true }), (e) => e, "the player's controls", 60_000);
+			await settled(d);
+			const button = await d.call('exists', [FULL_SCREEN]);
+			t.diagnostic(`Full screen for a page: the browser says ${says ?? 'nothing'}, the player shows ${button ? 'its button' : 'no button'}`);
+			if (button !== (says !== false)) throw Error(button ? 'The player offers a full screen the browser does not have' : 'The player offers no full screen, and the browser has it');
+		});
 	});
 
 	// A video in full screen may turn on a phone: no message over it; left while the phone is still turned,
@@ -466,11 +469,13 @@ area(() => {
 		await visit(d, c.site, player.route, { player: false });
 		// The controls come once the lesson has loaded, which a phone takes up to a minute for (player-menu's own step).
 		const full = FULL_SCREEN;
-		await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
-		// The player sizes its video a few times as the lesson loads: pressed once it holds still.
-		await settled(d);
-		await pressShowing(t, d, full);
-		await until(() => d.call('turnMessage', [], { again: true }), (m) => m.fullscreen, 'the video in full screen', 15_000);
+		await onLesson(d, c.site, player.route, async () => {
+			await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
+			// The player sizes its video a few times as the lesson loads: pressed once it holds still.
+			await settled(d);
+			await pressShowing(t, d, full);
+			await until(() => d.call('turnMessage', [], { again: true }), (m) => m.fullscreen, 'the video in full screen', 15_000);
+		});
 		await answerFullScreenHint(t, d, 'Full screen, upright');
 		await turnUpright(d, 'landscape');
 		await answerFullScreenHint(t, d, 'Full screen, turned');
@@ -499,10 +504,12 @@ area(() => {
 		for (const to of ['portrait', 'landscape'] as const) {
 			await turnUpright(d, 'portrait');
 			await visit(d, c.site, player.route, { player: false });
-			await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
-			await settled(d);
-			await pressShowing(t, d, full);
-			await until(() => d.call('turnMessage', [], { again: true }), (m) => m.fullscreen, 'the video in full screen', 15_000);
+			await onLesson(d, c.site, player.route, async () => {
+				await until(() => d.call('exists', [full], { again: true }), (e) => e, "the player's full-screen button", 60_000);
+				await settled(d);
+				await pressShowing(t, d, full);
+				await until(() => d.call('turnMessage', [], { again: true }), (m) => m.fullscreen, 'the video in full screen', 15_000);
+			});
 			await answerFullScreenHint(t, d, 'Full screen, upright');
 			if (to === 'landscape') {
 				await turnUpright(d, 'landscape');

@@ -10,7 +10,7 @@ import type { Device } from '../../devices/device.ts';
 import type { PageApi } from '../../page/index.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
-import { layerFits, leftOut, openPin, PIN, useTheDialog } from '../layers.ts';
+import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { closedByEscape, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
@@ -87,22 +87,28 @@ area((c) => {
 			// control pressed on the way is remembered with the layers open before it: when the opener sits
 			// in a menu that closes as the layer opens, the focus may return to the control that opened
 			// that menu instead, and to nothing else.
-			await visit(d, c.site, layer.route);
-			for (const step of steps.slice(0, -1)) {
-				const before = step.do === 'press' ? await d.call('depth', [], { again: true }) : undefined;
-				await runSteps(d, [step]);
-				if (before !== undefined) await d.call('markTrigger', [before], { again: true });
-			}
+			const lesson = layer.needs === 'video';
+			await visit(d, c.site, layer.route, lesson ? { player: false } : {});
 			const last = steps.at(-1);
-			const base = await d.call('depth', [], { again: true });
+			let base = 0;
 			let opener = false;
-			if (last?.do === 'press') {
-				await steady(d, { css: last.css, text: last.text }, last.timeout);
-				opener = await d.call('markOpener', []);
-				await onceFree(() => d.press({ css: last.css, text: last.text }));
-				const other = await d.call('openerPressed', []);
-				if (other) t.diagnostic(other);
-			} else if (last) await runSteps(d, [last]);
+			const openIt = async () => {
+				for (const step of steps.slice(0, -1)) {
+					const before = step.do === 'press' ? await d.call('depth', [], { again: true }) : undefined;
+					await runSteps(d, [step]);
+					if (before !== undefined) await d.call('markTrigger', [before], { again: true });
+				}
+				base = await d.call('depth', [], { again: true });
+				if (last?.do === 'press') {
+					await steady(d, { css: last.css, text: last.text }, last.timeout);
+					opener = await d.call('markOpener', []);
+					await onceFree(() => d.press({ css: last.css, text: last.text }));
+					const other = await d.call('openerPressed', []);
+					if (other) t.diagnostic(other);
+				} else if (last) await runSteps(d, [last]);
+			};
+			if (lesson) await onLesson(d, c.site, layer.route, openIt);
+			else await openIt();
 			await untilSaying(d, () => d.call('layer', [], { again: true }), (kind) => kind !== null, `${layer.name} to open`);
 			if (layer.shows) await runSteps(d, [layer.shows]);
 			if (layer.fill) await runSteps(d, [layer.fill]);

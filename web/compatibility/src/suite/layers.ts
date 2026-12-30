@@ -95,6 +95,25 @@ export async function videoHere(d: Device, site: Site, route: string, error: unk
 	skip(`${verdict.skip} (${d.info.browser} ${d.info.browserVersion} on ${d.info.system}, ${d.info.device})`);
 }
 
+/** How long the player may take to say that it gives up: it starts a stream that breaks off again after 0, 1 and 3 s first. */
+const GIVES_UP = 15_000;
+
+/**
+ * Steps that need a lesson playing. Where they fail, the player is given the time to say that it gives up, for its
+ * controls come and go while it starts the stream again; then `videoHere` tells whether the device or the app is the cause.
+ */
+export async function onLesson(d: Device, site: Site, route: string, steps: () => Promise<void>, wait = GIVES_UP): Promise<void> {
+	try {
+		await steps();
+	} catch (error) {
+		if (fatal(error)) throw error;
+		await until(() => d.call('playerFailed', [], { again: true }), (failed) => failed !== null, 'the player to give up', wait).catch((also: unknown) => {
+			if (fatal(also)) throw also;
+		});
+		await videoHere(d, site, route, error);
+	}
+}
+
 /** The bare clip on a page without a player, loaded afresh. */
 async function decodesClipAway(d: Device, site: Site) {
 	await d.open(site.url('demo', 'services'));
