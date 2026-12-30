@@ -82,7 +82,7 @@ const ask = () =>
 		.click();
 
 it('does not say of the next appointment that the last one’s file failed', async () => {
-	openPdf.mockRejectedValueOnce(new DataFailure({ kind: 'not_found' }));
+	openPdf.mockRejectedValueOnce(new DataFailure({ kind: 'not_found', service: 'planning' }));
 	ask();
 	await settled();
 	expect(failed()).toBe(true);
@@ -93,13 +93,13 @@ it('does not say of the next appointment that the last one’s file failed', asy
 });
 
 it('nor where the answer comes after the step to the next', async () => {
-	let fail = (_: Error) => {};
+	let fail: (reason: Error) => void = () => {};
 	openPdf.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
 	ask();
 	await settled();
 	open = 'B2';
 	await settled();
-	fail(new DataFailure({ kind: 'not_found' }));
+	fail(new DataFailure({ kind: 'not_found', service: 'planning' }));
 	await settled();
 	expect(failed()).toBe(false);
 });

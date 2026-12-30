@@ -202,7 +202,9 @@ const failed = () => page.body.textContent.includes(m.exams_receipt_failed());
 it("does not say of the next booking that the last one's receipt failed", async () => {
 	list = { ...list, data: [booking, { ...booking, slug: '4-5-6', title: 'Basi di dati' }] };
 	const { DataFailure } = await import('#lib/data/errors.ts');
-	openPdf.mockReset().mockRejectedValueOnce(new DataFailure({ kind: 'not_found' }));
+	openPdf
+		.mockReset()
+		.mockRejectedValueOnce(new DataFailure({ kind: 'not_found', service: 'esse3' }));
 	receipt();
 	await settled();
 	expect(failed()).toBe(true);
@@ -215,13 +217,13 @@ it("does not say of the next booking that the last one's receipt failed", async 
 it('does not say so either where the answer comes after the step to the next', async () => {
 	list = { ...list, data: [booking, { ...booking, slug: '4-5-6', title: 'Basi di dati' }] };
 	const { DataFailure } = await import('#lib/data/errors.ts');
-	let fail = (_: Error) => {};
+	let fail: (reason: Error) => void = () => {};
 	openPdf.mockReset().mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
 	receipt();
 	await settled();
 	open = { slug: '4-5-6' };
 	await settled();
-	fail(new DataFailure({ kind: 'not_found' }));
+	fail(new DataFailure({ kind: 'not_found', service: 'esse3' }));
 	await settled();
 	expect(failed()).toBe(false);
 });
