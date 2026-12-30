@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import { Target } from '../config/schema.ts';
 import { KNOWN } from '../config/known.ts';
 import { targets as matrix } from '../config/matrix.ts';
 import { whole } from '../config/parts.ts';
-import { SAME_FILES } from '../config/webFiles.ts';
-import { type Earlier, earlierOf, fetched, earlierRuns, filesOf, untested, withEarlier } from './earlier.ts';
+import { PICTURES, SAME_FILES } from '../config/webFiles.ts';
+import { type Earlier, MERGED_JOB, earlierOf, fetched, earlierRuns, filesOf, untested, withEarlier } from './earlier.ts';
 import { gitHub, type Job } from './github.ts';
 
 const sha = (n: number) => String(n).padStart(40, '0');
@@ -18,12 +19,13 @@ interface FakeRun {
 	tested?: string;
 	jobs: Job[];
 	attempt?: number;
+	event?: string;
 	/** The targets whose results it left; those of all its jobs unless said. */
 	results?: string[];
 }
 
 /** GitHub: the workflow's runs with their jobs, and which files a commit has, a letter for each lot of files. */
-function github(runs: FakeRun[], files: Record<string, string>, broken = false, version = files) {
+function github(runs: FakeRun[], files: Record<string, string>, broken = false, version = files, pictures = files, parents: Record<string, string[]> = {}) {
 	const asked: string[] = [];
 	const fetcher = (async (input: string | URL | Request, init?: RequestInit) => {
 		const path = String(input).replace('https://api.github.com', '');
@@ -34,15 +36,19 @@ function github(runs: FakeRun[], files: Record<string, string>, broken = false, 
 			const repository = Object.fromEntries(
 				[...query.matchAll(/(\w+): object\(expression: "([0-9a-f]{40})(?::([^"]+))?"\)/g)].map(([, key, commit, file]) => {
 					const lot = files[commit!];
+					const inside = PICTURES.filter((p) => p.startsWith(`${file}/`)).map((p) => p.slice(file!.length + 1).split('/')[0]!);
+					if (lot !== undefined && inside.length) return [key, { oid: `${lot}${pictures[commit!]}`, entries: [{ name: 'other', oid: lot }, ...inside.map((name) => ({ name, oid: pictures[commit!] }))] }];
 					return [key, lot === undefined || (file && !SAME_FILES.includes(file)) ? null : { oid: file ? `${file.endsWith('version.properties') ? version[commit!] : lot} ${file}` : commit }];
 				})
 			);
 			return Response.json({ data: { repository } });
 		}
+		const merge = /\/git\/commits\/(\w+)$/.exec(path)?.[1];
+		if (merge) return parents[merge] ? Response.json({ parents: parents[merge].map((sha) => ({ sha })) }) : new Response('{}', { status: 404 });
 		if (path.includes('/workflows/web-app.yml/runs?'))
 			return Response.json({
 				workflow_runs: runs.map((r) => ({
-					id: r.id, head_sha: `head${r.id}`, run_attempt: r.attempt ?? 1, created_at: '2026-12-30T00:00:00Z',
+					id: r.id, event: r.event ?? 'pull_request', head_sha: `head${r.id}`, run_attempt: r.attempt ?? 1, created_at: '2026-12-30T00:00:00Z',
 					referenced_workflows: r.tested ? [{ path: `o/r/.github/workflows/web-compatibility-prototypes.yml@${sha(99)}`, sha: sha(99) }, { path: `o/r/.github/workflows/web-compatibility-group.yml@${r.tested}`, sha: r.tested }] : []
 				}))
 			});
@@ -85,6 +91,32 @@ describe('what earlier runs passed with the same files', () => {
 		assert.ok(files.get(sha(1)) === files.get(sha(2)) && files.get(sha(1)) !== files.get(sha(3)));
 		const versions = await filesOf(github([], same, false, { [sha(1)]: '1.0', [sha(2)]: '1.1' }).gh, [sha(1), sha(2)]);
 		assert.notEqual(versions.get(sha(1)), versions.get(sha(2)), 'the version the app shows');
+	});
+
+	test('the pictures of the app’s screens are no files of the app: others make no other files', async () => {
+		const { gh } = github([], same, false, same, { [sha(1)]: 'before', [sha(2)]: 'after', [sha(3)]: 'before' });
+		const files = await filesOf(gh, [sha(1), sha(2), sha(3)]);
+		assert.equal(files.get(sha(1)), files.get(sha(2)));
+		assert.notEqual(files.get(sha(1)), files.get(sha(3)), 'what lies beside them counts');
+		const folder = new URL('../../../apps/consumer/tools/screenshots/', import.meta.url);
+		assert.deepEqual([...PICTURES], readdirSync(folder, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => `web/apps/consumer/tools/screenshots/${e.name}`), 'every language');
+	});
+
+	test('a run of the branch merged with its base stands with the files of that merge, and only when GitHub knows it as one', async () => {
+		// The branch (4) lacks what the base got meanwhile; merged (2) it has the files looked for.
+		const files = { ...same, [sha(4)]: 'y' };
+		const run = (name: string, more: Partial<FakeRun> = {}): FakeRun => ({ id: 10, event: 'workflow_dispatch', tested: sha(4), jobs: [job('a'), { name, conclusion: 'success' }], results: ['a'], ...more });
+		const found = async (r: FakeRun, parents: Record<string, string[]>, wanted: Record<string, string> = files) =>
+			(await earlierRuns(github([r], wanted, false, wanted, wanted, parents).gh, { targets: [a], sha: sha(1), run: '50', known: true, now: new Date('2026-12-30T12:00:00Z') })).length;
+		const named = MERGED_JOB + sha(2);
+		assert.equal(await found(run(named), { [sha(2)]: [sha(9), sha(4)] }), 1);
+		for (const [why, parents] of Object.entries({ 'GitHub no longer has it': {}, 'the merge of another commit': { [sha(2)]: [sha(9), sha(8)] }, 'no merge': { [sha(2)]: [sha(4)] } })) assert.equal(await found(run(named), parents), 0, why);
+		// The branch's own files were not tested as they are.
+		const own = { [sha(1)]: 'x', [sha(2)]: 'y', [sha(4)]: 'x' };
+		assert.equal(await found(run(named), { [sha(2)]: [sha(9), sha(4)] }, own), 0);
+		assert.equal(await found(run(`${MERGED_JOB}main`), {}, own), 0, 'a name that is no commit');
+		assert.equal(await found(run('Prototypes / c'), {}, own), 1, 'without that job the branch was tested as it is');
+		assert.equal(await found(run(MERGED_JOB, { jobs: [job('a'), { name: MERGED_JOB, conclusion: 'skipped' }] }), {}, own), 1, 'nor with it skipped');
 	});
 
 	test('a job that did not pass stands for nothing: failed, cancelled, skipped, still going, or never taken by a machine', async () => {

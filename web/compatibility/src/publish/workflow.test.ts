@@ -23,7 +23,7 @@ test('a run’s start shows it on the report page; no workflow approves pictures
 	const start = blockOf(app, 'report-start');
 	assert.equal(
 		/^    if: (.*)$/m.exec(start)?.[1],
-		"${{ ((github.event_name == 'pull_request' && github.event.action != 'closed') || inputs.pr) && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}"
+		"${{ needs.changes.outputs.pr != '' && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}"
 	);
 	assert.ok(start.includes('\n    needs: [changes, check]\n') && start.includes('\n      MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}\n'));
 	assert.ok(start.includes('\n      pull-requests: write\n') && start.includes('\n        run: node src/cli/report-start.ts\n'));
@@ -31,25 +31,19 @@ test('a run’s start shows it on the report page; no workflow approves pictures
 
 test('every pull request of this repository gets its page and comment at once, without a build', () => {
 	const page = repo('.github/workflows/pr-page.yml');
-	assert.match(page, /\non:\n  pull_request:\n    types: \[opened, reopened, ready_for_review, synchronize\]\n\n/, 'drafts too, whatever it touches: no paths');
-	assert.doesNotMatch(page, /pull_request_target|paths|npm |node /, 'no code of the pull request is run, nothing is installed');
-	assert.ok(page.includes('\n  group: pr-page-${{ github.event.pull_request.number }}\n  cancel-in-progress: false\n'), 'one at a time per pull request');
+	assert.match(page, /\non:\n  pull_request:\n    types: \[opened, reopened, ready_for_review, synchronize\]\n  # /, 'drafts too, whatever it touches: no paths');
+	assert.doesNotMatch(page, /paths|npm |node /, 'no code of the pull request is run, nothing is installed');
+	assert.ok(page.includes('\n  group: pr-page-${{ github.event_name }}-${{ github.event.pull_request.number }}\n  cancel-in-progress: false\n'), 'one at a time per pull request');
 	const job = blockOf(page, 'page');
-	assert.ok(job.includes('\n    if: github.event.pull_request.head.repo.full_name == github.repository\n'), 'a fork gets no secrets, and no page');
+	assert.ok(job.includes("\n    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository\n"), 'a fork’s run gets no secrets');
 	assert.ok(job.includes('\n    permissions:\n      contents: read\n      pull-requests: write\n'));
 	assert.ok(job.includes('sparse-checkout: |\n            .github/actions/pr-page\n            web/compatibility/src/publish/page\n'));
 	const step = stepOf(job, "Put the newest commit on the pull request's page");
 	assert.ok(step.includes('\n        uses: ./.github/actions/pr-page\n') && step.includes('\n          name: head\n') && step.includes('\n          sha: ${{ github.event.pull_request.head.sha }}\n'));
 });
 
-test('the screenshot reminders are notices on the report page, not comments', () => {
-	const android = blockOf(repo('.github/workflows/android-ci.yml'), 'unit-tests');
-	const notice = stepOf(android, "Put the missing screenshots on the pull request's page");
-	assert.ok(notice.includes('\n          name: android-screenshots\n') && notice.includes('\n          missing: ${{ steps.shots.outputs.missing }}\n'));
-	assert.ok(notice.includes("\n        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository\n"), 'not from a fork');
-	const web = stepOf(blockOf(app, 'preview'), "Put the missing web screenshots on the pull request's page");
-	assert.ok(web.includes('\n          name: web-screenshots\n') && web.includes('\n          missing: ${{ steps.webshots.outputs.missing }}\n'));
-	for (const file of ['android-ci.yml', 'web-app.yml']) assert.doesNotMatch(repo(`.github/workflows/${file}`), /gh pr comment|issues\/\$\{?PR\}?\/comments/, file);
+test('no workflow writes on the pull request itself, and none reminds of pictures any more', () => {
+	for (const file of ['android-ci.yml', 'web-app.yml']) assert.doesNotMatch(repo(`.github/workflows/${file}`), /gh pr comment|issues\/\$\{?PR\}?\/comments|missing:|--check-missing/, file);
 });
 
 test('the previews put their links on the report page; no workflow writes a comment of its own', () => {

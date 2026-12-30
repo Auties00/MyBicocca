@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { WEB_FILES } from '../config/webFiles.ts';
+import { MERGED_JOB } from './earlier.ts';
 import { BUILD_JOB, GATE_JOB, REPORT_JOB, acceptance } from './released.ts';
 
 const sha = (n: number) => String(n).padStart(40, '0');
@@ -17,6 +18,7 @@ interface FakeRun {
 	status?: string;
 	/** Its jobs' conclusions besides the build's and the report's, which succeeded unless said. */
 	jobs?: Record<string, string>;
+	event?: string;
 }
 
 /** GitHub with one run, and the files of commits: `files` has a letter for each commit's lot. */
@@ -25,17 +27,18 @@ const github = (run: FakeRun, files: Record<string, string>) =>
 		const path = String(input).replace('https://api.github.com', '');
 		if (path === '/graphql') {
 			const { query } = JSON.parse(String(init!.body)) as { query: string };
-			const objects = [...query.matchAll(/(\w+): object\(expression: "([0-9a-f]{40})(?::([^"]+))?"\)/g)].map(([, key, commit, file]) => [key, files[commit!] ? { oid: file === WEB_FILES[0] ? files[commit!] : 'same' } : null]);
+			const objects = [...query.matchAll(/(\w+): object\(expression: "([0-9a-f]{40})(?::([^"]+))?"\)/g)].map(([, key, commit, file]) => [key, files[commit!] ? { oid: 'any', entries: [{ name: 'other', oid: file === WEB_FILES[0] ? files[commit!] : 'same' }] } : null]);
 			return Response.json({ data: { repository: Object.fromEntries(objects) } });
 		}
 		if (path === '/repos/o/r/actions/runs/20') {
 			const called = run.tested ? [{ path: `o/r/.github/workflows/web-compatibility-group.yml@${run.tested}`, sha: run.tested }] : [];
-			return Response.json({ id: 20, head_sha: 'head20', created_at: '2026-12-30T00:00:00Z', path: run.path ?? '.github/workflows/web-app.yml', status: run.status ?? 'completed', referenced_workflows: called });
+			return Response.json({ id: 20, event: run.event ?? 'push', head_sha: 'head20', created_at: '2026-12-30T00:00:00Z', path: run.path ?? '.github/workflows/web-app.yml', status: run.status ?? 'completed', referenced_workflows: called });
 		}
 		if (path.startsWith('/repos/o/r/actions/runs/20/jobs')) {
 			const jobs = { [BUILD_JOB]: 'success', [REPORT_JOB]: 'success', 'Linux / a': 'failure', ...run.jobs };
 			return Response.json({ jobs: Object.entries(jobs).map(([name, conclusion], i) => ({ id: i, name, status: 'completed', conclusion })) });
 		}
+		if (path === `/repos/o/r/git/commits/${sha(7)}`) return Response.json({ parents: [{ sha: sha(8) }, { sha: sha(6) }] });
 		return new Response('{}', { status: 404 });
 	}) as typeof fetch;
 
@@ -51,6 +54,12 @@ describe('a finished run released by hand with its failures named', () => {
 	const failed = { tested: MAIN, jobs: { [GATE_JOB]: 'failure' } };
 	const passed = { tested: MAIN, jobs: { [GATE_JOB]: 'success' } };
 	const check = (run: FakeRun, file: string, named: string, files: Record<string, string> = { [MAIN]: 'x' }) => acceptance({ env, fetcher: github(run, files), run: '20', named, verdict: file });
+
+	test('a run that tested the branch merged with its base is released for the files of the merge, never for the branch’s', async () => {
+		const run = { event: 'workflow_dispatch', tested: sha(6), jobs: { [GATE_JOB]: 'success', [MERGED_JOB + sha(7)]: 'success' } };
+		assert.equal((await check(run, verdict([], { ok: true }), '', { [MAIN]: 'x', [sha(7)]: 'x', [sha(6)]: 'y' })).ok, true);
+		assert.match((await check(run, verdict([], { ok: true }), '', { [MAIN]: 'x', [sha(7)]: 'y', [sha(6)]: 'x' })).why, /whose files of the web app are not those of this commit/);
+	});
 
 	test('every failing target named, and nothing else wrong: released, with them said', async () => {
 		const why = 'Released with these failures accepted: ios-27.2-tablet-1, opera (run 20)';

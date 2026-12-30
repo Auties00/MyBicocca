@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 import * as actionQr from '../../../../.github/actions/pr-page/qr.mjs';
 // @ts-expect-error: plain JavaScript of the action, without types.
 import { junit, parts, stateOf, summarize } from '../../../../.github/actions/pr-page/results.mjs';
+// @ts-expect-error: plain JavaScript of the action, without types.
+import { WAITS } from '../../../../.github/actions/pull-request/run.mjs';
 import { renderSVG } from 'uqr';
+import { MERGED_JOB } from './earlier.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
 
 const repo = (path: string) => readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
@@ -22,7 +25,9 @@ const workflows = fileURLToPath(new URL('../../../../.github/workflows/', import
 /** A workflow's jobs, by id, with their names as written. */
 function jobsOf(text: string) {
 	const block = text.split('\njobs:\n')[1] ?? '';
-	return [...block.matchAll(/^  ([\w-]+):\n((?: {4}.*\n|\n)*)/gm)].map(([, id, body]) => ({ id, name: /^ {4}name: (.+)$/m.exec(body)?.[1] ?? id, body }));
+	// A name that depends on the run is the one after `||`: what the job is called when it does its work.
+	const written = (name: string) => /^\$\{\{ .* \|\| '(.*)' \}\}$/.exec(name)?.[1] ?? name.replace(/^"|"$/g, '');
+	return [...block.matchAll(/^  ([\w-]+):\n((?: {4}.*\n|\n)*)/gm)].map(([, id, body]) => ({ id, name: written(/^ {4}name: (.+)$/m.exec(body)?.[1] ?? id), body }));
 }
 
 describe('the registry of a pull request’s parts', () => {
@@ -30,7 +35,7 @@ describe('the registry of a pull request’s parts', () => {
 		for (const section of registry.sections) {
 			const names = jobsOf(repo(`.github/workflows/${section.workflow}`)).map((j) => j.name);
 			for (const part of section.parts)
-				for (const job of part.jobs ?? []) assert.ok(names.some((n) => n === job || n.startsWith(`${job}\${{`)), `${section.workflow} has no job “${job}” (${part.id})`);
+				for (const job of part.jobs ?? []) assert.ok(names.some((n) => n === job || n.startsWith(`${job}\${{`) || n.startsWith(`${job} / \${{`)), `${section.workflow} has no job “${job}” (${part.id})`);
 		}
 	});
 
@@ -58,7 +63,9 @@ describe('the registry of a pull request’s parts', () => {
 			for (const job of jobsOf(repo(`.github/workflows/${section.workflow}`))) {
 				// A job of the matrix is one of the devices, named by its group.
 				if (job.name.startsWith('${{ matrix.group }}') || job.name === 'Hand in the results') continue;
-				const name = job.name.replace(/\$\{\{.*$/, '');
+				// These say something of the run, and check nothing.
+				if (job.name === WAITS || job.name.startsWith(MERGED_JOB)) continue;
+				const name = job.name.replace(/( \/ )?\$\{\{.*$/, '');
 				assert.ok(named.includes(name) || registry.notOnPullRequests.includes(name), `${section.workflow}: “${job.name}” (${job.id}) is in no part`);
 			}
 		}
@@ -85,7 +92,7 @@ describe('the registry of a pull request’s parts', () => {
 			const jobs = jobsOf(text);
 			const results = jobs.find((j) => j.id === 'results');
 			assert.ok(results, `${section.workflow} has no job handing in its results`);
-			assert.match(results.body, /\n {4}if: always\(\) && github\.event_name == 'pull_request' .*github\.event\.pull_request\.head\.repo\.full_name == github\.repository/, `${section.workflow}: from this repository only, whatever came before`);
+			assert.match(results.body, /\n {4}if: always\(\) && (needs\.(start|changes)\.outputs\.own == 'true'|.*github\.event\.pull_request\.head\.repo\.full_name == github\.repository)/, `${section.workflow}: from this repository only, whatever came before`);
 			assert.ok(results.body.includes('\n        uses: ./.github/actions/pr-page\n') && results.body.includes('\n          name: results\n'), section.workflow);
 			const handed = [...results.body.matchAll(/\{"part":"([a-z0-9-]+)"/g)].map((m) => m[1]);
 			assert.deepEqual(handed.sort(), section.parts.filter((p) => !p.devices).map((p) => p.id).sort(), `${section.workflow} hands in each of its parts`);

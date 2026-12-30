@@ -8,19 +8,15 @@ description: >-
 inputs:
   name:
     description: >-
-      Which links these are, the page's `links/<name>.json`, `web`, `android` or `landing`; a
-      notice, `android-screenshots` or `web-screenshots`; `head`, the pull request's newest
-      commit, whose checks the page follows from GitHub's API (pr-page.yml); or `results`, a
-      workflow's results, one file a part (`results`).
+      Which links these are, the page's `links/<name>.json`, `web`, `android` or `landing`;
+      `screenshots`, what became of the retaken pictures (.github/actions/commit-pictures); `head`,
+      the pull request's newest commit, whose checks the page follows from GitHub's API
+      (pr-page.yml); or `results`, a workflow's results, one file a part (`results`).
     required: true
   links:
     description: The links, a JSON object (https addresses only are shown).
     required: false
     default: '{}'
-  missing:
-    description: For a notice, the missing screenshots, one per line; none clears it.
-    required: false
-    default: ''
   results:
     description: >-
       For `results`, a workflow's parts, one JSON object a line: {"part", "state" (the job's
@@ -57,7 +53,6 @@ runs:
       env:
         NAME: ${{ inputs.name }}
         LINKS: ${{ inputs.links }}
-        MISSING: ${{ inputs.missing }}
         RESULTS: ${{ inputs.results }}
         RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         PR: ${{ inputs.pr }}
@@ -70,8 +65,7 @@ runs:
       run: |
         set -euo pipefail
         case "$NAME" in
-          web|android|landing|head|results) ;;
-          android-screenshots|web-screenshots) LINKS=$(jq -nc --arg m "$MISSING" '{ missing: ($m | split("\n") | map(select(length > 0))) }') ;;
+          web|android|landing|screenshots|head|results) ;;
           *) echo "Unknown links: $NAME"; exit 1 ;;
         esac
         [[ "$PR" =~ ^[0-9]+$ ]] || { echo "Not a pull request number: $PR"; exit 1; }

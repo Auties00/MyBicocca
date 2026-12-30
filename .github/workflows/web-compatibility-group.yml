@@ -10,6 +10,11 @@ name: Web Compatibility Group
 on:
   workflow_call:
     inputs:
+      commit:
+        description: The commit to test, where it is not the run's own (.github/actions/pull-request).
+        type: string
+        required: false
+        default: ''
       targets:
         description: The group's matrix (`{"include":[...]}`), as text.
         type: string
@@ -63,6 +68,7 @@ jobs:
         run: echo npm_config_arch=x64 >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       # The job's time limit is 340 minutes. The suite stops starting scenarios 295 minutes in
       # (MYBICOCCA_DEADLINE): the 45 left are the longest a scenario runs before it is given up (30) and

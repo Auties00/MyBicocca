@@ -4,7 +4,8 @@
 //
 // - `earlierRuns` looks for them, once in a run, as the matrix is written (cli/matrix.ts). The commit a run tested
 //   is GitHub's own word (`referenced_workflows`: for a pull request the merge GitHub made, not its head), and
-//   so are its jobs: nothing a run says of itself counts.
+//   so are its jobs: nothing a run says of itself counts, but which merge it tested, where GitHub names the branch's
+//   commit alone (`testedBy`).
 // - A target counts as tested when its job passed and left its results, or ended as one the gate asks nothing of (report only,
 //   quarantined). One with a known red (config/known.ts) counts for pull requests alone, and
 //   while the red's end date holds: a pull request's run passes in spite of it, and main then tests the target itself.
@@ -19,7 +20,7 @@ import { groupOf, jobName, jobsByTarget } from '../config/groups.ts';
 import { hasKnown, knownHolds } from '../config/known.ts';
 import { provider } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
-import { SAME_FILES } from '../config/webFiles.ts';
+import { PICTURES, SAME_FILES } from '../config/webFiles.ts';
 import { NO_REPORT, reported, reportArtifacts } from './artifacts.ts';
 import { type GitHub, type Job, runJobs } from './github.ts';
 import type { DeviceRow, Report } from './page/model.ts';
@@ -50,6 +51,7 @@ export const Run = z.object({
 	id: z.number(),
 	run_attempt: z.number().default(1),
 	head_sha: z.string(),
+	event: z.string().optional(),
 	created_at: z.string(),
 	status: z.string().nullable().optional(),
 	path: z.string().optional(),
@@ -57,14 +59,43 @@ export const Run = z.object({
 });
 export type Run = z.infer<typeof Run>;
 
-/** The commit whose files a run tested, as GitHub says; undefined for a run that calls no targets. */
-export const testedCommit = (run: Pick<Run, 'referenced_workflows'>) => run.referenced_workflows?.find((w) => w.path.includes(CALLED))?.sha;
+/** The commit a run is for, as GitHub says; undefined for a run that calls no targets. */
+const testedCommit = (run: Pick<Run, 'referenced_workflows'>) => run.referenced_workflows?.find((w) => w.path.includes(CALLED))?.sha;
 
-const Objects = z.object({ data: z.object({ repository: z.record(z.string(), z.object({ oid: z.string() }).nullable()) }) });
+/** The job of a run started on a pull request's branch that tested the branch merged with its base; the merge's name follows (web-app.yml). */
+export const MERGED_JOB = 'Tested merged with its base: ';
+
+/**
+ * The commit whose files a run tested. For a run started on a pull request's branch (screenshots.yml) that is the merge
+ * it names, when GitHub still has it as the merge of the run's own commit; undefined when nothing tells.
+ */
+export async function testedBy(gh: GitHub, run: Run): Promise<string | undefined> {
+	const commit = testedCommit(run);
+	if (!commit || run.event !== 'workflow_dispatch') return commit;
+	const merged = (await runJobs(gh, String(run.id))).find((j) => j.name.startsWith(MERGED_JOB) && j.conclusion !== 'skipped');
+	if (!merged) return commit;
+	const merge = merged.name.slice(MERGED_JOB.length);
+	if (!/^[0-9a-f]{40}$/.test(merge)) return undefined;
+	try {
+		const { parents } = await gh.get(`/repos/${gh.repository}/git/commits/${merge}`, z.object({ parents: z.array(z.object({ sha: z.string() })) }));
+		return parents.length === 2 && parents[1]!.sha === commit ? merge : undefined;
+	} catch {
+		// GitHub no longer has the merge, or does not answer: the targets are tested again.
+		return undefined;
+	}
+}
+
+const Objects = z.object({
+	data: z.object({ repository: z.record(z.string(), z.object({ oid: z.string(), entries: z.array(z.object({ name: z.string(), oid: z.string() })).optional() }).nullable()) })
+});
+
+/** The folders on the way down to the pictures, which are compared entry by entry; every other of SAME_FILES as a whole. */
+const OPENED = [...new Set(PICTURES.flatMap((p) => p.split('/').map((_, i, all) => all.slice(0, i).join('/'))))].filter((folder) => SAME_FILES.some((file) => `${folder}/`.startsWith(`${file}/`)));
+const COMPARED = [...SAME_FILES.filter((file) => !OPENED.includes(file)), ...OPENED];
 
 /**
  * The files of commits (SAME_FILES), as one text each that two commits share exactly when every file and folder
- * is the same in both. A commit GitHub no longer has is left out.
+ * is the same in both, the pictures of the app's screens aside (PICTURES). A commit GitHub no longer has is left out.
  */
 export async function filesOf(gh: Pick<GitHub, 'post' | 'repository'>, commits: readonly string[]): Promise<Map<string, string>> {
 	const [owner, name] = gh.repository.split('/');
@@ -72,12 +103,21 @@ export async function filesOf(gh: Pick<GitHub, 'post' | 'repository'>, commits: 
 	const todo = [...new Set(commits)].filter((sha) => /^[0-9a-f]{40}$/.test(sha));
 	for (let at = 0; at < todo.length; at += COMMITS) {
 		const some = todo.slice(at, at + COMMITS);
-		const asked = some.flatMap((sha, c) => [`c${c}: object(expression: "${sha}") { oid }`, ...SAME_FILES.map((file, f) => `c${c}f${f}: object(expression: "${sha}:${file}") { oid }`)]);
+		const asked = some.flatMap((sha, c) => [`c${c}: object(expression: "${sha}") { oid }`, ...COMPARED.map((file, f) => `c${c}f${f}: object(expression: "${sha}:${file}") { oid ${OPENED.includes(file) ? '... on Tree { entries { name oid } } ' : ''}}`)]);
 		const query = `query ($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${asked.join(' ')} } }`;
 		const answer = await gh.post('/graphql', { query, variables: { owner, name } });
 		if (answer.status !== 200) throw Error(`GitHub answered ${answer.status} to which files the commits have`);
 		const { repository } = Objects.parse(JSON.parse(answer.text)).data;
-		for (const [c, sha] of some.entries()) if (repository[`c${c}`]) found.set(sha, SAME_FILES.map((file, f) => `${file} ${repository[`c${c}f${f}`]?.oid ?? 'none'}`).join('\n'));
+		for (const [c, sha] of some.entries()) {
+			if (!repository[`c${c}`]) continue;
+			const lines = COMPARED.flatMap((file, f) => {
+				const object = repository[`c${c}f${f}`];
+				if (!object || !OPENED.includes(file)) return [`${file} ${object?.oid ?? 'none'}`];
+				if (!object.entries) throw Error(`GitHub did not say what ${file} holds`);
+				return object.entries.map((e) => ({ path: `${file}/${e.name}`, oid: e.oid })).filter((e) => !OPENED.includes(e.path) && !PICTURES.includes(e.path)).map((e) => `${e.path} ${e.oid}`);
+			});
+			found.set(sha, lines.join('\n'));
+		}
 	}
 	return found;
 }
@@ -122,15 +162,19 @@ export async function earlierRuns(gh: GitHub, { targets, sha, run: own, known, n
 		runs.push(...some);
 		if (some.length < PER_PAGE) break;
 	}
-	const others = runs.filter((r) => String(r.id) !== own && testedCommit(r)).sort((a, b) => b.id - a.id);
-	const files = await filesOf(gh, [sha, ...others.map((r) => testedCommit(r)!)]);
+	const others: { run: Run; tested: string }[] = [];
+	for (const run of runs.filter((r) => String(r.id) !== own).sort((a, b) => b.id - a.id)) {
+		const tested = await testedBy(gh, run);
+		if (tested) others.push({ run, tested });
+	}
+	const files = await filesOf(gh, [sha, ...others.map((o) => o.tested)]);
 	const mine = files.get(sha);
 	if (!mine) return [];
 	const left = new Map(targets.filter((t) => !hasKnown(t) || (known && knownHolds(t, day(now)))).map((t) => [t.id, t]));
 	const found: Earlier[] = [];
-	for (const run of others) {
+	for (const { run, tested } of others) {
 		if (!left.size) break;
-		if (files.get(testedCommit(run)!) !== mine) continue;
+		if (files.get(tested) !== mine) continue;
 		const jobs = jobsByTarget(reported(await runJobs(gh, String(run.id)), await reportArtifacts(gh, String(run.id))));
 		const standing = [...left.values()].flatMap((t) => {
 			const job = jobs.get(t.id);

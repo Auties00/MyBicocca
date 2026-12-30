@@ -23,3 +23,6 @@ export const WEB_FILES: readonly string[] = [
  * and what the app shows from elsewhere: the Android app's version and the licence. Those alone start no run.
  */
 export const SAME_FILES: readonly string[] = [...WEB_FILES, 'android/apps/consumer/version.properties', 'LICENSE'];
+
+/** Folders among them that are no part of the app or its tests: the pictures of its screens, which a bot commits (screenshots.yml). */
+export const PICTURES: readonly string[] = ['web/apps/consumer/tools/screenshots/en', 'web/apps/consumer/tools/screenshots/it'];

@@ -6,6 +6,11 @@ name: Web Compatibility Prototypes
 on:
   workflow_call:
     inputs:
+      commit:
+        description: The commit to test, where it is not the run's own (.github/actions/pull-request).
+        type: string
+        required: false
+        default: ''
       appium:
         type: string
         required: true
@@ -48,6 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.commit }}
           persist-credentials: false
       - uses: ./.github/actions/compatibility-setup
       - uses: ./.github/actions/android-host

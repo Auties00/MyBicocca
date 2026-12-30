@@ -4,24 +4,31 @@ name: Pull request page
 # within about a minute of being opened, reopened, taken out of draft or pushed to, whatever it
 # touches: the page is told the newest commit (links/head.json) and follows that commit's checks
 # from GitHub's public API (web/compatibility/src/publish/page). No build, no install: the page's own
-# files and a small action (.github/actions/pr-page). A fork's pull request gets no secrets, so it
-# gets no page and no comment, as before.
+# files and a small action (.github/actions/pr-page).
+#
+# GitHub starts no pull_request run for a pull request that conflicts with its base, and gives a fork's no
+# secrets. Their page comes from pull_request_target, which has the secrets and starts always: it takes main's
+# files only, never a line of the pull request. That a conflict came later or was resolved, the page asks
+# GitHub itself.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
+  # Edited: another base branch.
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
 
 permissions:
   contents: read
 
-# One at a time per pull request: two pushes in a row write one comment, the newest commit last.
+# One at a time per pull request and event: two pushes in a row write one comment, the newest commit last.
 concurrency:
-  group: pr-page-${{ github.event.pull_request.number }}
+  group: pr-page-${{ github.event_name }}-${{ github.event.pull_request.number }}
   cancel-in-progress: false
 
 jobs:
   page:
     name: Pull request page
-    if: github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -37,6 +44,53 @@ jobs:
             web/compatibility/src/publish/page
             web/apps/consumer/static
       - name: Put the newest commit on the pull request's page
+        uses: ./.github/actions/pr-page
+        with:
+          name: head
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+  outside:
+    name: Pull request page (a fork's, or one with conflicts)
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      # GitHub works out whether there are conflicts after the push: `null` until then.
+      - name: Is it a fork's, or does it conflict with its base?
+        id: which
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$FORK" = true ]; then echo page=true >> "$GITHUB_OUTPUT"; exit 0; fi
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            mergeable=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .mergeable)
+            [ "$mergeable" = null ] || [ -z "$mergeable" ] || break
+            sleep 3
+          done
+          if [ "$mergeable" = false ]; then echo page=true >> "$GITHUB_OUTPUT"; fi
+      - name: Check out main's page and its action
+        if: steps.which.outputs.page
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/pr-page
+            web/compatibility/src/publish/page
+            web/apps/consumer/static
+      - name: Put the newest commit on the pull request's page
+        if: steps.which.outputs.page
         uses: ./.github/actions/pr-page
         with:
           name: head

@@ -65,8 +65,17 @@ Each workflow ends with a job that hands its results to the page (`.github/actio
 `results`): each part's state, and the failed tests of its JUnit reports, grouped by cause. A new
 part is an entry in checks.json and a line in its workflow's hand-in job; a test holds every job of
 those workflows to a part, or to the list of those that never run on a pull request. The previews and
-APKs are on the page as tiles, with their QR codes as soon as their links are handed in, and missing
-screenshots as a notice. Nothing on it approves anything: the gate stands on the jobs alone.
+APKs are on the page as tiles, with their QR codes as soon as their links are handed in. Nothing on it
+approves anything: the gate stands on the jobs alone.
+
+The pictures of the apps' screens come first. When a pull request's change alters screens, the other
+workflows end after their first job ("Waits for the screenshots"), `.github/workflows/screenshots.yml`
+retakes the pictures and commits those that differ to the branch, and starts the other workflows on that
+commit (`workflow_dispatch`, with the pull request's number). They then test it merged with its base, as every
+pull request's run does; the job "Tested merged with its base: <commit>" names that merge, by which a later
+run or a release knows which files were tested. To run the checks without waiting, run the waiting workflow
+again. To retake every picture, run Screenshots by hand on the branch. A pull request that conflicts with its
+base runs nothing until that is resolved; for a picture, either side's will do: it is retaken.
 
 ## Releasing
 

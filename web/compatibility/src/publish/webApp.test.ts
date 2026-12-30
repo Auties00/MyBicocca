@@ -33,7 +33,7 @@ test('main is released after its own push’s gate, or by hand naming a run and 
 	assert.ok(blockOf('release').includes('\n          run-id: ${{ inputs.release || github.run_id }}\n'), 'the build that was tested');
 	const production = jobs.filter((job) => /wrangler deploy|name: production/.test(blockOf(job)));
 	assert.deepEqual(production, ['release']);
-	for (const [job, name] of [['check', BUILD_JOB], ['report', REPORT_JOB], ['verified', GATE_JOB]] as const) assert.equal(ofJob(job, 'name'), name);
+	for (const [job, name] of [['check', BUILD_JOB], ['report', REPORT_JOB], ['verified', `\${{ needs.changes.outputs.wait || '${GATE_JOB}' }}`]] as const) assert.equal(ofJob(job, 'name'), name);
 });
 
 test('failures are accepted only by an administrator, on main, whoever runs it again', bash, () => {
@@ -62,7 +62,7 @@ test('a release and a rollback wait for each other, and a rollback for nothing e
 
 test('a new push stops the run of its pull request; no run of main’s is stopped', () => {
 	const [, group, stops] = /\nconcurrency:\n  group: (.*)\n  cancel-in-progress: (.*)\n/.exec(workflow)!;
-	assert.equal(group, "web-app-${{ inputs.release && format('release-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}");
+	assert.equal(group, "web-app-${{ inputs.release && format('release-{0}', github.ref) || github.event_name == 'pull_request' && github.actor == 'github-actions[bot]' && github.run_id || inputs.commit && inputs.commit != github.sha && github.run_id || github.event.pull_request.number || inputs.pr || github.ref }}");
 	assert.equal(stops, "${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && true || false }}");
 });
 

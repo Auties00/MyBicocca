@@ -38,7 +38,7 @@
 			"label": "Android app",
 			"workflow": "android-ci.yml",
 			"parts": [
-				{ "id": "android-tests", "label": "Unit tests, demo check and APKs built", "jobs": ["Unit tests"], "results": "junit" },
+				{ "id": "android-tests", "label": "Unit tests, demo check and APKs built", "jobs": ["Android app touched", "Unit tests"], "results": "junit" },
 				{ "id": "android-emulator", "label": "Tests on the emulator", "jobs": ["Instrumented UI tests (emulator)"], "results": "junit" },
 				{ "id": "apks", "label": "APKs published", "jobs": ["Upload & publish PR APKs"] }
 			]
@@ -48,7 +48,7 @@
 			"label": "Shared code",
 			"workflow": "codegen.yml",
 			"parts": [
-				{ "id": "codegen-generator", "label": "Generator", "jobs": ["Generator"], "results": "junit" },
+				{ "id": "codegen-generator", "label": "Generator", "jobs": ["Shared code touched", "Generator"], "results": "junit" },
 				{ "id": "codegen-kotlin", "label": "Kotlin", "jobs": ["Android (Kotlin)"], "results": "junit" },
 				{ "id": "codegen-swift", "label": "Swift", "jobs": ["iOS / iPadOS (Swift)"] },
 				{ "id": "codegen-typescript", "label": "TypeScript", "jobs": ["Web (TypeScript)"] }
@@ -58,7 +58,7 @@
 			"id": "landing",
 			"label": "Landing page",
 			"workflow": "landing-page.yml",
-			"parts": [{ "id": "landing", "label": "Build and preview", "jobs": ["Check & build", "Upload & verify PR preview"] }]
+			"parts": [{ "id": "landing", "label": "Build and preview", "jobs": ["Landing page touched", "Check & build", "Upload & verify PR preview"] }]
 		},
 		{
 			"id": "screenshots",
@@ -67,8 +67,17 @@
 			"parts": [
 				{
 					"id": "screenshots",
-					"label": "Update Screenshots",
-					"jobs": ["Resolve screenshot targets", "Retake Android screenshots (demo build, emulator)", "Retake Web screenshots (demo build, Chrome)", "Publish updated screenshots"]
+					"label": "Screenshots",
+					"jobs": [
+						"Find the screens to retake",
+						"Check the generated code",
+						"Build the web demo",
+						"Retake web",
+						"Build the Android demo",
+						"Retake Android",
+						"Keep the pictures that differ",
+						"Commit the pictures"
+					]
 				}
 			]
 		}

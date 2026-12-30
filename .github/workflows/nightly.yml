@@ -64,7 +64,8 @@ jobs:
 
   nightly:
     needs: gate
-    if: needs.gate.outputs.skip != 'true'
+    # Only main, by hand too: a run on another branch would publish, and delete, main's nightlies.
+    if: github.ref == 'refs/heads/main' && needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write

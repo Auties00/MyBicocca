@@ -27,12 +27,16 @@ on:
   pull_request:
     # Closed too, for the previews' cleanup; nothing else runs then.
     types: [opened, synchronize, reopened, closed]
-  # Also started by the screenshot bot on a pull request's branch (its token starts no pull_request
-  # run): `pr` names the pull request, so the run reports and gates as that pull request's.
+  # Started for a pull request by its Screenshots run, on the commit with the new pictures: `pr` names the pull
+  # request, whose run it then is, and `commit` that commit: a run that finds another one does nothing.
   workflow_dispatch:
     inputs:
       pr:
         description: Pull request this run is for (empty for none)
+        required: false
+        default: ''
+      commit:
+        description: The commit it is started for (empty for the branch's newest)
         required: false
         default: ''
       # A short run: nothing is built or tested, the job `accepted` checks the run named and the release deploys its build.
@@ -57,8 +61,10 @@ permissions:
 # at once and stay deleted; what that run had passed stands where the files are the same
 # (web/compatibility/src/publish/earlier.ts). A run of main's is never stopped: the newest push waits for it. A release
 # with failures accepted waits for no run of main's.
+# A run that will do nothing is a group of its own, so that it stops none: one GitHub made for the bot's commit and a
+# person approved, and one started for a commit the branch has left behind.
 concurrency:
-  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
+  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || github.event_name == 'pull_request' && github.actor == 'github-actions[bot]' && github.run_id || inputs.commit && inputs.commit != github.sha && github.run_id || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && true || false }}
 
 jobs:
@@ -68,7 +74,17 @@ jobs:
     if: github.event.action != 'closed' && !inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      # The pull request the run is for, whether the run waits for its pictures, and what to check out
+      # (.github/actions/pull-request). While it waits, `web` and `compat` are false.
+      pr: ${{ steps.run.outputs.pr }}
+      own: ${{ steps.run.outputs.own }}
+      head: ${{ steps.run.outputs.head }}
+      wait: ${{ steps.run.outputs.wait }}
+      commit: ${{ steps.run.outputs.commit }}
       web: ${{ steps.diff.outputs.web }}
       # The compatibility matrix tests the student app only.
       compat: ${{ steps.diff.outputs.compat }}
@@ -85,13 +101,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - id: run
+        uses: ./.github/actions/pull-request
+        with:
+          commit: ${{ inputs.commit }}
+          number: ${{ inputs.pr }}
+          github-token: ${{ github.token }}
       - id: diff
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          EVENT: ${{ github.event_name }}
-          NAV: ${{ contains(github.event.pull_request.labels.*.name, 'nav') }}
+          BASE: ${{ steps.run.outputs.base }}
+          NAV: ${{ steps.run.outputs.nav }}
+          WAIT: ${{ steps.run.outputs.wait }}
         run: |
-          if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -n "$WAIT" ]; then printf 'web=false\ncompat=false\n' >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ -z "$BASE" ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
           paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
@@ -101,7 +124,7 @@ jobs:
             echo web=false >> "$GITHUB_OUTPUT"
           fi
           # Pull requests labelled nav (Indoor Navigation) are unrelated to the student app.
-          if [ "$NAV" != true ] && grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE "$paths"; then
+          if [ "$NAV" = trial ] && grep -vE '^web/apps/admin/' <<< "$changed" | grep -qE "$paths"; then
             echo compat=true >> "$GITHUB_OUTPUT"
           else
             echo compat=false >> "$GITHUB_OUTPUT"
@@ -112,6 +135,19 @@ jobs:
       - id: versions
         working-directory: web/compatibility
         run: node src/cli/versions.ts
+
+  # The branch merged with its base is another commit than the one GitHub says the run is for: its name tells later runs
+  # and a release which files were tested (testedBy in web/compatibility/src/publish/earlier.ts).
+  merged:
+    name: "Tested merged with its base: ${{ needs.changes.outputs.commit }}"
+    needs: changes
+    if: needs.changes.outputs.commit != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          COMMIT: ${{ needs.changes.outputs.commit }}
+        run: echo "Tested $COMMIT, $GITHUB_SHA merged with its base." >> "$GITHUB_STEP_SUMMARY"
 
   check:
     name: Check, test & build
@@ -133,6 +169,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -205,7 +243,7 @@ jobs:
           mv apps/consumer/build-demo apps/consumer/build-demo-ci
 
       - name: Build demo bundle
-        if: github.event_name == 'pull_request'
+        if: needs.changes.outputs.own == 'true'
         working-directory: web
         run: npm run build:consumer:demo
 
@@ -223,7 +261,7 @@ jobs:
           overwrite: true
 
       - name: Upload built demo app
-        if: github.event_name == 'pull_request'
+        if: needs.changes.outputs.own == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: web-app-demo-build
@@ -297,6 +335,7 @@ jobs:
         run: echo taken=true >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - id: cache
         uses: actions/cache@v4
@@ -335,6 +374,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - id: cache
         uses: actions/cache@v4
@@ -370,6 +410,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -386,6 +427,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -401,6 +443,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -417,6 +460,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -426,7 +470,7 @@ jobs:
   # reported as not run, and fails the gate.
   wave-2:
     name: Targets left for wave 2
-    needs: [check, compatibility-first, compatibility]
+    needs: [changes, check, compatibility-first, compatibility]
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first != '' || needs.check.outputs.groups != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -443,6 +487,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -467,6 +512,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -476,7 +522,7 @@ jobs:
   # after such a loss asks for no more at once than GitHub had for the run (src/cli/waves.ts).
   macos-wave-2:
     name: macOS targets left for wave 2
-    needs: [check, compatibility-first-macos, compatibility-macos]
+    needs: [changes, check, compatibility-first-macos, compatibility-macos]
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -493,6 +539,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -517,6 +564,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -524,7 +572,7 @@ jobs:
   # Wave 3: as wave 2, for what no runner took in waves 1 to 2.
   macos-wave-3:
     name: macOS targets left for wave 3
-    needs: [check, compatibility-macos-2]
+    needs: [changes, check, compatibility-macos-2]
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -541,6 +589,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -565,6 +614,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -572,7 +622,7 @@ jobs:
   # Wave 4: as wave 2, for what no runner took in waves 1 to 3.
   macos-wave-4:
     name: macOS targets left for wave 4
-    needs: [check, compatibility-macos-3]
+    needs: [changes, check, compatibility-macos-3]
     if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -589,6 +639,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -613,6 +664,7 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
@@ -624,6 +676,7 @@ jobs:
     if: needs.changes.outputs.compat == 'true' && needs.check.outputs.earlier == ''
     uses: ./.github/workflows/web-compatibility-prototypes.yml
     with:
+      commit: ${{ needs.changes.outputs.commit }}
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
 
@@ -633,7 +686,7 @@ jobs:
   report-start:
     name: Show the run on the report page
     needs: [changes, check]
-    if: ${{ ((github.event_name == 'pull_request' && github.event.action != 'closed') || inputs.pr) && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
+    if: ${{ needs.changes.outputs.pr != '' && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -648,6 +701,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -687,6 +741,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -723,7 +778,8 @@ jobs:
   # The required check: the build and every target's job. The report does not hold it up.
   verified:
     # A release looks for it by its name too (GATE_JOB in web/compatibility/src/publish/released.ts).
-    name: Web compatibility gate
+    # A run that waits for the screenshots, or does nothing for another reason, has judged nothing: its job has another name.
+    name: ${{ needs.changes.outputs.wait || 'Web compatibility gate' }}
     if: always() && github.event.action != 'closed' && !inputs.release
     needs: [changes, check, compatibility-first, compatibility-first-macos, compatibility, compatibility-macos, compatibility-2, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     runs-on: ubuntu-latest
@@ -742,13 +798,20 @@ jobs:
       - name: Require the change check
         working-directory: .
         run: test "${{ needs.changes.result }}" = success
+      - name: This run judges nothing
+        if: needs.changes.outputs.wait != ''
+        working-directory: .
+        env:
+          WHY: ${{ needs.changes.outputs.wait }}
+        run: echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
       - name: Nothing of the web app changed
-        if: needs.changes.outputs.web == 'false'
+        if: needs.changes.outputs.web == 'false' && needs.changes.outputs.wait == ''
         working-directory: .
         run: echo "This pull request does not touch the web app." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/checkout@v4
         if: needs.changes.outputs.web == 'true'
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         if: needs.changes.outputs.web == 'true'
@@ -784,8 +847,8 @@ jobs:
 
   preview:
     name: Deploy & verify PR previews
-    needs: check
-    if: github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [changes, check]
+    if: needs.changes.outputs.own == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -797,6 +860,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.changes.outputs.commit }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -829,8 +894,8 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY || vars.TURNSTILE_SITE_KEY }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ needs.changes.outputs.pr }}
+          HEAD_SHA: ${{ needs.changes.outputs.head }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
           OUTPUT_FILE="$RUNNER_TEMP/wrangler-preview-live.ndjson"
@@ -873,8 +938,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ needs.changes.outputs.pr }}
+          HEAD_SHA: ${{ needs.changes.outputs.head }}
         run: |
           SHORT_SHA="${HEAD_SHA::7}"
           rm -rf build
@@ -912,38 +977,13 @@ jobs:
           node scripts/smoke.ts "$LIVE_URL"
           node scripts/smoke.ts "$DEMO_URL"
 
-      # The author's notice on the page: shots of the web app's catalogue with no picture yet.
-      - name: Look for missing web screenshots
-        id: webshots
-        continue-on-error: true
-        run: |
-          if MISSING=$(node web/apps/consumer/tools/screenshots/capture-screenshots.ts --check-missing); then
-            MISSING=""
-          fi
-          { echo 'missing<<END_OF_MISSING'; printf '%s\n' "$MISSING"; echo 'END_OF_MISSING'; } >> "$GITHUB_OUTPUT"
-
-      - name: Put the missing web screenshots on the pull request's page
-        # A notice only: the previews' links come after it, whatever it does.
-        continue-on-error: true
-        uses: ./.github/actions/pr-page
-        with:
-          name: web-screenshots
-          missing: ${{ steps.webshots.outputs.missing }}
-          pr: ${{ github.event.pull_request.number }}
-          sha: ${{ github.event.pull_request.head.sha }}
-          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
-          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
-          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Put the previews on the pull request's page
         uses: ./.github/actions/pr-page
         with:
           name: web
           links: ${{ format('{{"live":"{0}","demo":"{1}"}}', steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url, steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url) }}
-          pr: ${{ github.event.pull_request.number }}
-          sha: ${{ github.event.pull_request.head.sha }}
+          pr: ${{ needs.changes.outputs.pr }}
+          sha: ${{ needs.changes.outputs.head }}
           bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
           public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -956,7 +996,7 @@ jobs:
   results:
     name: Hand in the results
     needs: [changes, check, preview, firefox-ios, firefox-ios-again, report-start, wave-2, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
-    if: always() && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.web == 'true'
+    if: always() && needs.changes.outputs.own == 'true' && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -966,6 +1006,7 @@ jobs:
       - name: Check out the pull request page's action
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
           sparse-checkout: |
             .github/actions/pr-page
@@ -982,8 +1023,8 @@ jobs:
             {"part":"prototypes","state":"${{ needs.prototypes.result }}"}
             {"part":"report","state":"${{ needs.report.result }}"}
             {"part":"gate","state":"${{ needs.verified.result }}"}
-          pr: ${{ github.event.pull_request.number }}
-          sha: ${{ github.event.pull_request.head.sha }}
+          pr: ${{ needs.changes.outputs.pr }}
+          sha: ${{ needs.changes.outputs.head }}
           bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
           public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}

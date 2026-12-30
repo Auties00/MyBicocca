@@ -49,6 +49,7 @@
 		"android-ci.yml": {
 			"run": 52705486600,
 			"jobs": [
+				"Android app touched",
 				"Instrumented UI tests (emulator)",
 				"Unit tests",
 				"Upload & publish PR APKs"
@@ -59,6 +60,7 @@
 			"jobs": [
 				"Android (Kotlin)",
 				"Generator",
+				"Shared code touched",
 				"Web (TypeScript)",
 				"iOS / iPadOS (Swift)"
 			]
@@ -68,16 +70,21 @@
 			"jobs": [
 				"Check & build",
 				"Deploy to mybicocca.it",
+				"Landing page touched",
 				"Upload & verify PR preview"
 			]
 		},
 		"screenshots.yml": {
 			"run": 52733801871,
 			"jobs": [
-				"Publish updated screenshots",
-				"Resolve screenshot targets",
-				"Retake Android screenshots (demo build, emulator)",
-				"Retake Web screenshots (demo build, Chrome)"
+				"Build the Android demo",
+				"Build the web demo",
+				"Check the generated code",
+				"Commit the pictures",
+				"Find the screens to retake",
+				"Keep the pictures that differ",
+				"Retake Android / 1/2",
+				"Retake web / 1/2"
 			]
 		}
 	}

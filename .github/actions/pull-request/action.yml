@@ -1,0 +1,61 @@
+name: What the run is for
+description: >-
+  The first job of every workflow of a pull request asks this: which pull request, whether to wait for its pictures
+  (screenshots.yml retakes them first, commits them and starts the workflow again on that commit), and which commit to
+  test. Needs the whole history (fetch-depth 0).
+inputs:
+  commit:
+    description: For a run started by hand, the commit it was started for (screenshots.yml names its own).
+    required: false
+    default: ''
+  number:
+    description: For a run started by hand, the pull request it is for.
+    required: false
+    default: ''
+  github-token:
+    description: A token that may read pull requests.
+    required: true
+outputs:
+  pr:
+    description: The pull request's number; empty for none.
+    value: ${{ steps.run.outputs.pr }}
+  own:
+    description: 'true when its branch is this repository''s, whose runs have the secrets.'
+    value: ${{ steps.run.outputs.own }}
+  head:
+    description: The commit the checks stand on, the newest of the branch.
+    value: ${{ steps.run.outputs.head }}
+  base:
+    description: The commit of the base branch the change is told from.
+    value: ${{ steps.run.outputs.base }}
+  nav:
+    description: 'true for a pull request labelled nav (Indoor Navigation), unrelated to the apps.'
+    value: ${{ steps.run.outputs.nav }}
+  wait:
+    description: Why the run ends after its first job; empty when it goes on.
+    value: ${{ steps.run.outputs.wait }}
+  commit:
+    description: The commit to check out where it is not the run's own; empty otherwise.
+    value: ${{ steps.run.outputs.commit }}
+  web:
+    description: The web app's pictures to retake, as capture-screenshots.ts --plan says it.
+    value: ${{ steps.run.outputs.web }}
+  android:
+    description: The Android app's, as capture-screenshots.py --plan says it.
+    value: ${{ steps.run.outputs.android }}
+  unplanned:
+    description: Why the pictures to retake could not be told; no workflow waits then.
+    value: ${{ steps.run.outputs.unplanned }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+    - id: run
+      shell: bash
+      env:
+        COMMIT: ${{ inputs.commit }}
+        NUMBER: ${{ inputs.number }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: node "$GITHUB_ACTION_PATH/run.mjs"

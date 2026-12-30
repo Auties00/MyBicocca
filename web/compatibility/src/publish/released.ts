@@ -13,7 +13,7 @@
 // Environment: GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN (`actions: read`, `contents: read`).
 import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { Run, WORKFLOW, filesOf, testedCommit } from './earlier.ts';
+import { Run, WORKFLOW, filesOf, testedBy } from './earlier.ts';
 import { gitHub, runJobs } from './github.ts';
 
 /** What web-app.yml names the jobs a release asks for besides the targets'. */
@@ -44,7 +44,7 @@ export async function acceptance(options: AcceptanceOptions): Promise<{ ok: bool
 	const no = (why: string) => ({ ok: false, why });
 	if (!/^\d+$/.test(options.run)) return no(`The run to release is “${options.run}”, not a run id`);
 	const run = await gh.get(`/repos/${gh.repository}/actions/runs/${options.run}`, Run);
-	const tested = testedCommit(run);
+	const tested = await testedBy(gh, run);
 	if (run.path?.split('@')[0] !== `.github/workflows/${WORKFLOW}` || !tested) return no(`Run ${run.id} is one of ${run.path ?? 'no workflow'}, not a run of the compatibility matrix`);
 	if (run.status !== 'completed') return no(`Run ${run.id} is still ${run.status ?? 'running'}: release it once it has finished`);
 	const files = await filesOf(gh, [sha, tested]);

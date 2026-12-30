@@ -13,7 +13,8 @@
 		"preview:worker": "astro build && wrangler dev",
 		"deploy": "astro build && wrangler deploy",
 		"check": "astro check",
-		"screens": "node scripts/import-screens.ts"
+		"screens": "node scripts/import-screens.ts",
+		"screens:accept": "node scripts/trial-accept.mjs"
 	},
 	"dependencies": {
 		"@astrojs/sitemap": "^3.7.8",

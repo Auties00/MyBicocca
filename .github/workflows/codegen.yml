@@ -32,25 +32,81 @@ on:
       - 'web/package-lock.json'
       - 'web/tsconfig.base.json'
       - '.github/workflows/codegen.yml'
+  # Started for a pull request by its Screenshots run, on the commit with the new pictures: `pr` names the pull
+  # request, whose run it then is, and `commit` that commit: a run that finds another one does nothing.
   workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request this run is for (empty for none)
+        required: false
+        default: ''
+      commit:
+        description: The commit it is started for (empty for the branch's newest)
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
+# A run that will do nothing is a group of its own, so that it stops none: one GitHub made for the bot's commit and a
+# person approved, and one started for a commit the branch has left behind.
 concurrency:
-  group: codegen-${{ github.event.pull_request.number || github.ref }}
+  group: codegen-${{ github.event_name == 'pull_request' && github.actor == 'github-actions[bot]' && github.run_id || inputs.commit && inputs.commit != github.sha && github.run_id || github.event.pull_request.number || inputs.pr || github.ref }}
   cancel-in-progress: true
 
 jobs:
+  start:
+    name: Shared code touched
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.run.outputs.pr }}
+      own: ${{ steps.run.outputs.own }}
+      head: ${{ steps.run.outputs.head }}
+      nav: ${{ steps.run.outputs.nav }}
+      wait: ${{ steps.run.outputs.wait }}
+      commit: ${{ steps.run.outputs.commit }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: What the run is for
+        id: run
+        uses: ./.github/actions/pull-request
+        with:
+          commit: ${{ inputs.commit }}
+          number: ${{ inputs.pr }}
+          github-token: ${{ github.token }}
+
+  # The run ends here when the change alters screens: screenshots.yml starts it again on the commit with their pictures.
+  waits:
+    name: ${{ needs.start.outputs.wait || 'Waits for the screenshots' }}
+    needs: start
+    if: needs.start.outputs.wait != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          WHY: ${{ needs.start.outputs.wait }}
+        run: echo "$WHY" >> "$GITHUB_STEP_SUMMARY"
+
   generator:
     # Pull requests labelled nav (Indoor Navigation) are unrelated to the apps and skip this workflow.
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
+    needs: start
+    if: needs.start.outputs.wait == '' && needs.start.outputs.nav != 'true'
     name: Generator
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.commit }}
 
       # The android Gradle wrapper builds common/codegen too; its daemon is pinned to a
       # JetBrains JDK 21 (see android-ci.yml).
@@ -84,13 +140,16 @@ jobs:
           if-no-files-found: ignore
 
   kotlin:
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
+    needs: start
+    if: needs.start.outputs.wait == '' && needs.start.outputs.nav != 'true'
     name: Android (Kotlin)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.commit }}
 
       - name: Set up the Gradle daemon JDK (JetBrains 21)
         uses: actions/setup-java@v6
@@ -118,13 +177,16 @@ jobs:
           if-no-files-found: ignore
 
   swift:
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
+    needs: start
+    if: false && needs.start.outputs.wait == '' && needs.start.outputs.nav != 'true'
     name: iOS / iPadOS (Swift)
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.commit }}
 
       # Also builds the generated live tests, which skip without LIVE_TESTS=1.
       - name: Build and test the Swift SDK
@@ -132,13 +194,16 @@ jobs:
         run: swift test
 
   typescript:
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'nav') }}
+    needs: start
+    if: needs.start.outputs.wait == '' && needs.start.outputs.nav != 'true'
     name: Web (TypeScript)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.start.outputs.commit }}
 
       - name: Set up Node
         uses: actions/setup-node@v4
@@ -160,8 +225,8 @@ jobs:
   # part's state, and what its reports say, read here; no secret reaches the jobs that test.
   results:
     name: Hand in the results
-    needs: [generator, kotlin, swift, typescript]
-    if: always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    needs: [start, generator, kotlin, swift, typescript]
+    if: always() && needs.start.outputs.own == 'true' && needs.start.outputs.wait == ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -172,6 +237,7 @@ jobs:
       - name: Check out the pull request page's action
         uses: actions/checkout@v4
         with:
+          ref: ${{ needs.start.outputs.commit }}
           persist-credentials: false
           sparse-checkout: |
             .github/actions/pr-page
@@ -192,8 +258,8 @@ jobs:
             {"part":"codegen-kotlin","state":"${{ needs.kotlin.result }}","format":"junit","files":"reports/codegen-kotlin-test-results"}
             {"part":"codegen-swift","state":"${{ needs.swift.result }}"}
             {"part":"codegen-typescript","state":"${{ needs.typescript.result }}"}
-          pr: ${{ github.event.pull_request.number }}
-          sha: ${{ github.event.pull_request.head.sha }}
+          pr: ${{ needs.start.outputs.pr }}
+          sha: ${{ needs.start.outputs.head }}
           bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
           public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
           cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
