@@ -98,11 +98,14 @@ class TaxesViewModel @Inject constructor(
         if (view == null) Loadable.NotYetLoaded else split.map { it.of(view.id) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
-    /** Invoices still to pay in each other open career, for the career switch. */
+    /**
+     * What the page of each career lists as to pay, closed ones and the account's own invoices
+     * included, for the career switch.
+     */
     val todo: StateFlow<Map<CareerId, Int>> = combine(_split, careers) { split, view ->
         val loaded = split.valueOrNull() ?: return@combine emptyMap()
-        view?.openCareers.orEmpty().associate { career ->
-            career.id to loaded.owned[career.id].orEmpty().count { it.taxFilter() == TaxFilter.ToPay }
+        view?.careers.orEmpty().associate { career ->
+            career.id to loaded.of(career.id).all.count { it.taxFilter() == TaxFilter.ToPay }
         }.filterValues { it > 0 }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
