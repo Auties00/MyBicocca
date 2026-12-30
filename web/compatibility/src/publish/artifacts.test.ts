@@ -64,6 +64,34 @@ describe('the run’s results, read target by target', () => {
 		assert.ok(!existsSync(join(root, 'report-ubuntu-24.04-chrome/run/evidence/003-dialog.png')));
 	});
 
+	test('a download that breaks off, or an archive cut short, is tried again; one that never comes is named once', async () => {
+		const names = ['report-ubuntu-24.04-chrome', 'report-android-35-chrome-phone', 'report-ios-18.5-iphone-16'];
+		const asked = new Map<string, number>();
+		const flaky = (async (input: string | URL | Request) => {
+			const id = /artifacts\/(\d+)\/zip$/.exec(new URL(String(input)).pathname)?.[1];
+			if (!id) return Response.json({ artifacts: names.map((name, i) => ({ id: i, name })) });
+			const name = names[Number(id)];
+			const time = (asked.get(name) ?? 0) + 1;
+			asked.set(name, time);
+			// The first breaks off once, the second's archive is cut short once, the third never comes.
+			if (name === names[2] || (name === names[0] && time === 1)) return new Response('', { status: 500 });
+			return new Response(name === names[1] && time === 1 ? 'cut short' : name);
+		}) as typeof fetch;
+		const taken: string[] = [];
+		const { total, failed } = await downloadReports(gitHub({ GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' }, flaky, [])!, '9', root, async (name) => void taken.push(name), {
+			pauses: [0, 0],
+			unpack: async (archive, into) => {
+				if (readFileSync(archive, 'utf8') === 'cut short') throw Error('End-of-central-directory signature not found');
+				await unpack(archive, into);
+			}
+		});
+		assert.equal(total, 3);
+		assert.deepEqual(taken.sort(), [names[1], names[0]], 'each handed over once');
+		assert.deepEqual(names.map((n) => asked.get(n)), [2, 2, 3], 'one try, then one for each pause');
+		assert.equal(failed.length, 1);
+		assert.match(failed[0], /^report-ios-18\.5-iphone-16 \(GitHub answered 500/);
+	});
+
 	test('leaves out an artifact made before its job ran again: the job made none this time', async () => {
 		const names = ['report-ubuntu-24.04-chrome', 'report-android-35-chrome-phone'];
 		const taken: string[] = [];
