@@ -28,6 +28,8 @@ describe('the Selenium image', () => {
 		const args = seleniumArgs(image, 4455, { profiles: '/tmp/profiles-x' });
 		assert.deepEqual(args.slice(0, 6), ['run', '-d', '--rm', '--network', 'host', '--shm-size']);
 		assert.ok(args.includes('SE_OPTS=--port 4455'));
+		// Two at once: the page, and an app window started beside it. The image holds itself to one.
+		assert.ok(args.includes('SE_NODE_MAX_SESSIONS=2') && args.includes('SE_NODE_OVERRIDE_MAX_SESSIONS=true'));
 		assert.ok(args.includes(`/tmp/profiles-x:${CONTAINER_PROFILES}`));
 		assert.ok(args.includes('/etc/opt/edge/policies:/etc/opt/edge/policies:ro'));
 		assert.ok(args.includes('START_VNC=false') && args.includes('SE_START_VNC=false'));
@@ -207,9 +209,10 @@ describe('finding the suite\'s processes', () => {
 
 	it('reads a command line with letters past ASCII as it was given', async () => {
 		const mark = `Niccolò-${process.pid}-${Date.now()}`;
-		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 20000)', mark], { stdio: 'ignore' });
+		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', mark], { stdio: 'ignore' });
 		try {
-			await delay(1000);
+			// Listed once its program runs, which a busy machine lets wait.
+			for (const end = Date.now() + 60_000; !listProcesses().some((p) => p.command.includes(mark)) && Date.now() < end; ) await delay(250);
 			for (const list of [listProcesses(), await listProcessesLater()]) {
 				const found = list.filter((p) => p.command.includes(mark));
 				assert.deepEqual(found.map((p) => p.pid), [child.pid]);

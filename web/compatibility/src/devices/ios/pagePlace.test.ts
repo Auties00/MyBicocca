@@ -19,8 +19,13 @@ const COLOURS = [
 	[70, 0, 255]
 ];
 
-/** A white screen, with the three marks where `placeMarks` draws them where `marks`; the page's text never drawn. */
-function screen(marks: boolean, text = false) {
+/** The four screens there are: each is packed once, which most of this file's time went into. */
+const screens = new Map<string, Buffer>();
+
+/** A white screen, with the three marks where `placeMarks` draws them where `marks`; the page's text only where `text`. */
+function screen(marks: boolean, text = false): Buffer {
+	const known = screens.get(`${marks} ${text}`);
+	if (known) return Buffer.from(known);
 	const p = new PNG({ width: W * SCALE, height: H * SCALE });
 	p.data.fill(255);
 	if (marks)
@@ -29,7 +34,9 @@ function screen(marks: boolean, text = false) {
 		});
 	if (text)
 		for (const m of at) for (let y = (m.y - 6) * SCALE; y < (m.y + 6) * SCALE; y++) for (let x = 40 * SCALE; x < 100 * SCALE; x++) if (x % 18 < 6) p.data.set([20, 20, 20, 255], (y * W * SCALE + x) * 4);
-	return PNG.sync.write(p);
+	const png = PNG.sync.write(p);
+	screens.set(`${marks} ${text}`, png);
+	return Buffer.from(png);
 }
 
 /**

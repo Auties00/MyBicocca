@@ -16,7 +16,7 @@ export type Step =
 	| { run: string; args: string[]; root: boolean; optional?: boolean };
 
 /** Every Chromium build's managed-policy folder on Linux; each reads only its own. */
-export const LINUX_CHROMIUM_FOLDERS = [
+const LINUX_CHROMIUM_FOLDERS = [
 	'/etc/opt/chrome',
 	'/etc/opt/chrome_for_testing',
 	'/etc/chromium',

@@ -10,19 +10,14 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 function picture(width: number, height: number, shapes: Array<{ x: number; y: number; w: number; h: number; colour: string }>, background = '#f5f5f5') {
 	const png = new PNG({ width, height });
 	const fill = (x0: number, y0: number, w: number, h: number, colour: string) => {
-		const [r, g, b] = rgb(colour);
-		for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++)
-			for (let x = Math.max(0, x0); x < Math.min(width, x0 + w); x++) {
-				const i = 4 * (y * width + x);
-				png.data[i] = r;
-				png.data[i + 1] = g;
-				png.data[i + 2] = b;
-				png.data[i + 3] = 255;
-			}
+		const pixel = Buffer.from([...rgb(colour), 255]);
+		const [left, right] = [Math.max(0, x0), Math.min(width, x0 + w)];
+		if (left < right) for (let y = Math.max(0, y0); y < Math.min(height, y0 + h); y++) png.data.fill(pixel, 4 * (y * width + left), 4 * (y * width + right));
 	};
 	fill(0, 0, width, height, background);
 	for (const s of shapes) fill(s.x, s.y, s.w, s.h, s.colour);
-	return PNG.sync.write(png);
+	// Hardly packed: most of these tests' time went into it.
+	return PNG.sync.write(png, { deflateLevel: 1, filterType: 0 });
 }
 
 /** The three markers as `paint` draws them on a control: 10×6 CSS px at 3× pixel ratio. */
@@ -159,6 +154,15 @@ test('a prediction outside the screen is harmless', () => {
 test('markersGone: true with no marker colour on screen, false with any one left', () => {
 	assert.equal(markersGone(picture(720, 1280, [control(100, 500, 400, 120)])), true);
 	assert.equal(markersGone(picture(720, 1280, [{ x: 10, y: 10, w: 1, h: 1, colour: MARKERS[2] }])), false);
+});
+
+test('a colour near a marker\'s is one within 20 of each channel, and none further off', () => {
+	const square = (off: number) => {
+		const near = rgb(MARKERS[1]).map((c) => (c > 127 ? c : c + off));
+		return picture(720, 1280, [{ x: 350, y: 880, w: 12, h: 12, colour: '#' + near.map((c) => c.toString(16).padStart(2, '0')).join('') }]);
+	};
+	assert.equal(markersGone(square(18)), false, 'an edge blended with what is around it');
+	assert.equal(markersGone(square(30)), true, 'a colour of the page\'s own');
 });
 
 test('markersGone near the set looks only there', () => {

@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
 	FIREFOX_POLICY_FILES,
-	LINUX_CHROMIUM_FOLDERS,
 	MAC_POLICY_FOLDER,
 	plist,
 	policySteps,
@@ -19,8 +18,11 @@ describe('policies', () => {
 	it('writes Chromium’s policies into every Linux build’s folder, and Firefox’s', () => {
 		const steps = policySteps('linux', ['/cache/firefox/linux-115/firefox/firefox']);
 		const files = writes(steps).map((s) => s.write);
-		for (const folder of LINUX_CHROMIUM_FOLDERS)
-			assert.ok(files.includes(`${folder}/policies/managed/ci.json`), folder);
+		// By name: each build reads its own folder alone, and one left out is a browser with its offers on.
+		assert.deepEqual(
+			files.filter((file) => file.endsWith('/policies/managed/ci.json')),
+			['/etc/opt/chrome', '/etc/opt/chrome_for_testing', '/etc/chromium', '/etc/opt/edge', '/etc/brave', '/etc/opera', '/etc/vivaldi'].map((folder) => `${folder}/policies/managed/ci.json`)
+		);
 		assert.ok(files.includes(FIREFOX_POLICY_FILES.linux));
 		assert.ok(files.includes('/cache/firefox/linux-115/firefox/distribution/policies.json'));
 		const chromium = writes(steps).find((s) => s.write.startsWith('/etc/opt/chrome/'))!;

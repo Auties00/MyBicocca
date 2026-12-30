@@ -68,6 +68,8 @@ describe('clearing the desktop', () => {
 			for (const change of changes) assert.ok(script.indexOf(change) > refuses, change);
 		}
 		assert.match(settingsScript(), /'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE'/);
+		assert.match(settingsScript(), /-Name DisablePrivacyExperience -Value 1 -Type DWord$/m);
+		assert.match(settingsScript(), /^Set-NetFirewallProfile -All -NotifyOnListen False$/m);
 	});
 
 	it('answers wsl.exe with a program without a window, only on a Windows 11 without WSL', () => {

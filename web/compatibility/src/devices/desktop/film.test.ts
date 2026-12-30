@@ -26,15 +26,15 @@ describe('films', () => {
 			'-i',
 			':50+10,20'
 		]);
-		assert.deepEqual(grabInput('win32', '', { x: 0, y: 0, width: 640, height: 480 }), [
+		assert.deepEqual(grabInput('win32', '', { x: 40, y: 30, width: 640, height: 480 }), [
 			'-f',
 			'gdigrab',
 			'-framerate',
 			'8',
 			'-offset_x',
-			'0',
+			'40',
 			'-offset_y',
-			'0',
+			'30',
 			'-video_size',
 			'640x480',
 			'-i',

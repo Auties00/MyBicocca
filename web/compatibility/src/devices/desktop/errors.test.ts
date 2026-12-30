@@ -23,6 +23,38 @@ describe('driver errors', () => {
 		assert.ok(!isDead(Error('javascript error: x is not defined')));
 	});
 
+	// Every other wording of the tables, one a line, each matched by its own row alone: a row lost makes a dead
+	// browser a failed check, and a call that could be asked again an error. DevTools', ws's and the W3C's words
+	// as those say them; for the others no run was written down, and they are held as the tables have them.
+	it('keeps every wording it has learned, each told apart from the others', () => {
+		const dead = [
+			'session timed out',
+			'session is not active',
+			'unknown error: web view not found',
+			'A session id is required for this command',
+			'WebSocket is not open: readyState 3 (CLOSED)',
+			'socket disconnected',
+			'the session was closed',
+			'unknown error: page crash',
+			'tab crashed',
+			'CDP connection closed: the tab or its browser is gone'
+		];
+		const unloaded = [
+			'unknown error: aborted by navigation',
+			'navigation canceled by concurrent navigation',
+			'navigation was committed',
+			'Node with given id does not belong to the document',
+			'Promise was collected',
+			'Could not find object with given id',
+			'Realm was destroyed'
+		];
+		const unsupported = ['unsupported operation', 'unknown method', "'Emulation.setEmulatedOSTextScale' wasn't found", 'Method not found', 'This command is not supported by the driver'];
+		const told = (message: string) => [isDead, isUnloaded, isUnsupported].map((is) => is(Error(message)));
+		for (const message of dead) assert.deepEqual(told(message), [true, false, false], message);
+		for (const message of unloaded) assert.deepEqual(told(message), [false, true, false], message);
+		for (const message of unsupported) assert.deepEqual(told(message), [false, false, true], message);
+	});
+
 	it('knows a document that went away during a script', () => {
 		for (const message of [
 			'javascript error: Execution context was destroyed.',
