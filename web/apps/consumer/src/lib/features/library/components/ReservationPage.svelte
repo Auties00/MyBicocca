@@ -35,6 +35,7 @@
 	import Outcome from '#lib/ui/Outcome.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import StatusChip from '#lib/ui/StatusChip.svelte';
 	import { bookingBuilding, bookingPlace } from '../catalog.ts';
@@ -48,6 +49,7 @@
 		whenLong
 	} from '../format.ts';
 	import { bookingsHref, loginHref, reservationHref } from '../links.ts';
+	import { letterKey } from '../letterKey.svelte.ts';
 	import { linkedReservations } from '../live.svelte.ts';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import {
@@ -62,9 +64,12 @@
 
 	interface Props {
 		id: number;
+		/** In the pane over the lists (`BookingPane`), which has the title and the way out. */
+		docked?: boolean;
+		onclose?: () => void;
 	}
 
-	let { id }: Props = $props();
+	let { id, docked = false, onclose }: Props = $props();
 
 	const clock = new Clock(30_000);
 	const own = linkedReservations();
@@ -147,8 +152,7 @@
 
 	const hint = $derived.by(() => {
 		// While it's open the button and its dialog say the rest.
-		if (!reservation || (phase === 'open' && !checkedIn)) return '';
-		if (checkedIn) return m.library_checked_in_body();
+		if (!reservation || phase === 'open' || checkedIn) return '';
 		if (phase === 'early') {
 			return m.library_verification_opens({
 				when: dayAndTime(checkInOpensAt(reservation), now),
@@ -170,6 +174,14 @@
 			cancelling = false;
 		}
 	}
+
+	letterKey({
+		key: 'v',
+		label: m.library_check_in,
+		when: () => phase === 'open' && !checkedIn,
+		under: () => (docked ? 1 : 0),
+		run: () => checkInDialog?.show()
+	});
 
 	function checkedInNow() {
 		checkedInHere = true;
@@ -200,7 +212,9 @@
 </script>
 
 <svelte:head>
-	<title>{m.library_reservation_details()} · {m.library_title()} · {m.app_name()}</title>
+	{#if !docked}
+		<title>{m.library_reservation_details()} · {m.library_title()} · {m.app_name()}</title>
+	{/if}
 </svelte:head>
 
 <svelte:window onbeforeunload={guard} />
@@ -218,24 +232,18 @@
 	{/if}
 {/snippet}
 
-<Page width="dashboard">
-	<PageHeader
-		title={m.library_reservation_details()}
-		back={{ href: bookingsHref(), label: m.library_my_bookings() }}
-		meta={loading || reservation ? status : undefined}
-		loading={loading && { eyebrow: false, subtitle: false }}
-	/>
+{#snippet back()}
+	{#if docked}
+		<Button variant="solid" onclick={onclose}>{m.library_go_to_bookings()}</Button>
+	{:else}
+		<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
+	{/if}
+{/snippet}
 
+{#snippet booking()}
 	{#if cancelled}
-		<Outcome
-			icon={IconCalendarX}
-			tone="neutral"
-			title={m.library_cancelled_title()}
-			body={m.library_cancelled_body()}
-		>
-			{#snippet actions()}
-				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
-			{/snippet}
+		<Outcome icon={IconCalendarX} tone="neutral" title={m.library_cancelled_title()}>
+			{#snippet actions()}{@render back()}{/snippet}
 		</Outcome>
 	{:else if link === undefined && own.unanswered}
 		<LinkUnanswered />
@@ -275,9 +283,7 @@
 			title={m.library_reservation_not_found_title()}
 			body={m.library_reservation_not_found_body()}
 		>
-			{#snippet action()}
-				<Button href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
-			{/snippet}
+			{#snippet action()}{@render back()}{/snippet}
 		</EmptyState>
 	{:else}
 		{#if reservations.error}
@@ -313,11 +319,11 @@
 				<!-- A booking that is over is only looked at. -->
 				{#if phase !== 'ended'}
 					{#snippet said()}
-						{#if hint}
+						{#if hint || checkedIn}
 							<p class="hint" role="status" tabindex="-1" bind:this={checkInStatus}>
 								{#if checkedIn}<IconCheckCircle aria-hidden="true" />{/if}
 								<span>
-									{#if checkedIn}<strong>{m.library_checked_in()}.</strong>{/if}
+									{#if checkedIn}<strong>{m.library_checked_in()}</strong>{/if}
 									{hint}
 								</span>
 							</p>
@@ -332,6 +338,7 @@
 								full
 								icon={IconQrCode}
 								disabled={phase !== 'open'}
+								aria-keyshortcuts="V"
 								onclick={() => checkInDialog?.show()}
 							>
 								{m.library_check_in()}
@@ -388,13 +395,32 @@
 					{#if !reservation.cancellationToken}
 						<p class="hint">{m.library_cancel_unavailable()}</p>
 					{:else if !network.online}
-						<p class="hint">{m.library_offline_write()}</p>
+						<p class="hint">{m.common_offline_action()}</p>
 					{/if}
 				{/if}
 			</div>
 		</div>
 	{/if}
-</Page>
+{/snippet}
+
+{#if docked}
+	<div class="docked">
+		{#if loading || reservation}<div class="status">{@render status()}</div>{/if}
+		{@render booking()}
+	</div>
+{:else}
+	<PullToRefresh onrefresh={reservations.refresh} refreshing={reservations.refreshing}>
+		<Page width="dashboard">
+			<PageHeader
+				title={m.library_reservation_details()}
+				back={{ href: bookingsHref(), label: m.library_my_bookings() }}
+				meta={loading || reservation ? status : undefined}
+				loading={loading && { eyebrow: false, subtitle: false }}
+			/>
+			{@render booking()}
+		</Page>
+	</PullToRefresh>
+{/if}
 
 {#if link}
 	<CheckInDialog bind:this={checkInDialog} {link} {canScan} ondone={checkedInNow} />
@@ -432,6 +458,16 @@
 		align-content: start;
 		align-items: start;
 		gap: var(--sp-4);
+	}
+
+	.docked {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--sp-4);
+	}
+
+	.status {
+		display: flex;
 	}
 
 	/* One column: the way in comes right after the facts, and what else can be done after it. */

@@ -9,18 +9,20 @@
 		description?: string;
 		/** The balance's tint, which marks the panel the page is about. */
 		hero?: boolean;
+		/** The page's own title already names it. */
+		alone?: boolean;
 		actions?: Snippet;
 		children: Snippet;
 	}
 
-	let { id, title, description, hero = false, actions, children }: Props = $props();
+	let { id, title, description, hero = false, alone = false, actions, children }: Props = $props();
 </script>
 
 <section class={['panel', { hero }]} {id} aria-labelledby="{id}-title">
-	<div class="heading">
+	<div class={['heading', { 'sr-only': alone }]}>
 		<div class="line">
 			<h2 id="{id}-title">{title}</h2>
-			{#if actions}<div class="actions">{@render actions()}</div>{/if}
+			{#if actions && !alone}<div class="actions">{@render actions()}</div>{/if}
 		</div>
 		{#if description}<p>{description}</p>{/if}
 	</div>

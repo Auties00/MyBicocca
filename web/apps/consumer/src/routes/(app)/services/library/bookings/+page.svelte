@@ -1,5 +1,1 @@
-<script lang="ts">
-	import BookingsPage from '#lib/features/library/components/BookingsPage.svelte';
-</script>
-
-<BookingsPage />
+<!-- The layout draws the lists and the open booking: one page for both. -->

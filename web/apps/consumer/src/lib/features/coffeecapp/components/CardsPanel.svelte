@@ -32,9 +32,11 @@
 		cards: readonly CoffeecAppCreditCard[];
 		/** The link has ended: the cards stand, with nothing to do with them. */
 		ended: boolean;
+		/** It has the page to itself, whose title names it. */
+		alone?: boolean;
 	}
 
-	let { scope, cards, ended }: Props = $props();
+	let { scope, cards, ended, alone = false }: Props = $props();
 
 	const reasonId = $props.id();
 
@@ -115,7 +117,7 @@
 	>
 {/snippet}
 
-<Panel id="cards" title={m.coffeecapp_cards()}>
+<Panel id="cards" title={m.coffeecapp_cards()} {alone}>
 	{#snippet actions()}
 		{#if !ended && cards.length > 0}
 			<IconButton
@@ -181,6 +183,7 @@
 				</li>
 			{/each}
 		</ul>
+		{#if alone && !ended}{@render add()}{/if}
 	{/if}
 </Panel>
 

@@ -36,9 +36,9 @@
 	import { linkedReservations, refreshWhileVisible, unclearBookings } from '../live.svelte.ts';
 	import { activeReservations, bookableLibraries } from '../model.ts';
 	import { librariesQuery } from '../queries.ts';
-	import CancelLinkMenu from './CancelLinkMenu.svelte';
 	import HomeCards from './HomeCards.svelte';
 	import LibraryList from './LibraryList.svelte';
+	import LibraryMenu from './LibraryMenu.svelte';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import NextBooking from './NextBooking.svelte';
 	import SectionNote from './SectionNote.svelte';
@@ -223,17 +223,10 @@
 							onclick={refresh}
 						/>
 					{/if}
-					{#if linked}
-						<IconButton
-							icon={IconUser}
-							label={m.library_account()}
-							variant="outline"
-							href={accountHref()}
-						/>
-					{:else}
+					<LibraryMenu {link} />
+					{#if !linked}
 						<Button href={loginHref()}>{m.library_sign_in()}</Button>
 					{/if}
-					<CancelLinkMenu />
 				{/if}
 			{/snippet}
 		</PageHeader>

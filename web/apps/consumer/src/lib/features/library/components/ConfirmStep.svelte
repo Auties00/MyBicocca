@@ -164,7 +164,7 @@
 		mustVerify = false;
 		if (!network.online) {
 			// Lost while the dialog was open: nothing was sent.
-			failure = m.library_offline_write();
+			failure = m.common_offline_action();
 			return;
 		}
 		booking = true;
@@ -333,7 +333,7 @@
 	{/if}
 
 	{#if !network.online}
-		<Banner tone="warning" message={m.library_offline_write()} />
+		<Banner tone="warning" message={m.common_offline_action()} />
 	{/if}
 
 	<div class="actions">

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import IconStar from '~icons/ph/star';
 	import IconStarFill from '~icons/ph/star-fill';
 	import IconTag from '~icons/ph/tag';
@@ -20,6 +21,7 @@
 		stripDishPlaceNote,
 		type EligibilityRule
 	} from '../model.ts';
+	import { CourseFolds } from '../courseFolds.svelte.ts';
 	import DishCourses from './DishCourses.svelte';
 	import DishRow from './DishRow.svelte';
 
@@ -55,12 +57,18 @@
 		formatError
 	}: Props = $props();
 
-	/** Of each kind while all are shown: 183 dishes made a phone's page 22 windows long. */
+	/** Of each kind at first, side by side: 183 dishes made a page 22 windows long. */
 	const FEW = 5;
 
 	let rulesOpen = $state(false);
 	let searchQuery = $state('');
-	let selectedCourseId = $state<number | undefined>();
+	const searching = $derived(searchQuery.trim() !== '');
+	/** In one column the kinds are an index, all closed; what a search finds is open. */
+	const folds = new CourseFolds(() => searching);
+	$effect(() => {
+		void searchQuery;
+		untrack(() => folds.reset());
+	});
 
 	function ruleCopy(id: EligibilityRule['id']): { title: string; body: string } {
 		switch (id) {
@@ -101,7 +109,7 @@
 
 	const hiddenAllergenCount = $derived(searchMatchedDishes.length - visibleDishes.length);
 
-	/** By kind, in the menu's order; the chosen kind stays even when the search leaves it no dish. */
+	/** By kind, in the menu's order. */
 	const courses = $derived.by(() => {
 		const kinds: { id: number; name: string; dishes: CompassMenuDish[] }[] = [];
 		for (const dish of visibleDishes) {
@@ -110,18 +118,11 @@
 			if (kind) kind.dishes.push(dish);
 			else kinds.push({ id, name: dish.dishType?.name ?? m.mensa_course_other(), dishes: [dish] });
 		}
-		if (selectedCourseId !== undefined && !kinds.some((kind) => kind.id === selectedCourseId)) {
-			const name = dishes?.find((dish) => dish.dishType?.id === selectedCourseId)?.dishType?.name;
-			if (name) kinds.push({ id: selectedCourseId, name, dishes: [] });
-		}
 		return kinds.sort((a, b) => courseRank(a.id) - courseRank(b.id));
 	});
 
-	const filteredByCourse = $derived(
-		selectedCourseId === undefined
-			? visibleDishes
-			: visibleDishes.filter((dish) => (dish.dishType?.id ?? 0) === selectedCourseId)
-	);
+	/** As they stand on the page, for the way from one dish to the next. */
+	const inOrder = $derived(courses.flatMap((course) => course.dishes));
 </script>
 
 <div class="catalog-layout">
@@ -145,11 +146,7 @@
 			placeholder={m.mensa_catalog_search()}
 			bind:value={searchQuery}
 		/>
-		<DishCourses
-			{courses}
-			bind:chosen={selectedCourseId}
-			limit={searchQuery.trim() ? Infinity : FEW}
-		>
+		<DishCourses {courses} {folds} limit={searching ? Infinity : FEW}>
 			{#snippet notice()}
 				{#if hiddenAllergenCount > 0}
 					<Banner
@@ -166,12 +163,7 @@
 			{/snippet}
 			{#snippet row(dish, course)}
 				{@const saved = favoriteDishIds.includes(dish.id)}
-				<DishRow
-					{dish}
-					courseId={course.id}
-					{allergenIds}
-					onopen={() => onopenDish(dish, filteredByCourse)}
-				>
+				<DishRow {dish} courseId={course.id} {allergenIds} onopen={() => onopenDish(dish, inOrder)}>
 					{#snippet actions()}
 						{#if canFavorite}
 							<button

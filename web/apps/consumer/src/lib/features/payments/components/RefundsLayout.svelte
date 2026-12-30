@@ -46,12 +46,7 @@
 	failedTitle={m.payments_refunds_load_failed()}
 >
 	{#snippet empty()}
-		<EmptyState
-			size="page"
-			icon={IconHandCoins}
-			title={m.payments_refunds_empty_title()}
-			body={m.payments_refunds_empty_body()}
-		>
+		<EmptyState size="page" icon={IconHandCoins} title={m.payments_refunds_empty_title()}>
 			{#snippet action()}
 				<Button href={shellHref('services/fees')}>{m.payments_refunds_empty_action()}</Button>
 			{/snippet}

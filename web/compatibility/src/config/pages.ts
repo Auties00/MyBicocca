@@ -75,6 +75,9 @@ export const pages: readonly Page[] = z
 		'services/library/login',
 		'services/mensa',
 		'services/coffeecapp',
+		'services/coffeecapp?view=tag',
+		'services/coffeecapp?view=cards',
+		'services/coffeecapp?view=account',
 		'services/enrollments',
 		'services/enrollments/2025',
 		'services/degrees',
@@ -169,7 +172,10 @@ export const OWN_WORDS: readonly string[] = [
 	'services/library/account',
 	'services/library/login',
 	'services/library/cancel',
-	'services/coffeecapp'
+	'services/coffeecapp',
+	'services/coffeecapp?view=tag',
+	'services/coffeecapp?view=cards',
+	'services/coffeecapp?view=account'
 ];
 
 /** Whether a page shows the app's own words alone: one of the above, and all of the settings. */

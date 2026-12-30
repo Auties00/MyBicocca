@@ -6,6 +6,7 @@
 	import IconStarFill from '~icons/ph/star-fill';
 	import DishCourses from '#lib/features/mensa/components/DishCourses.svelte';
 	import DishRow from '#lib/features/mensa/components/DishRow.svelte';
+	import { CourseFolds } from '#lib/features/mensa/courseFolds.svelte.ts';
 	import { menuCardArtUrl } from '#lib/features/mensa/artwork.ts';
 	import { MENSA_PLACES } from '#lib/features/mensa/model.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -45,6 +46,8 @@
 		);
 	};
 	const nothing = () => {};
+	/* All open: the order in the bar is among their dishes. */
+	const folds = new CourseFolds(() => true);
 </script>
 
 <!-- The canteen's menu signed in, as MensaPage.svelte lays it out in one column, with its own rows. -->
@@ -90,7 +93,7 @@
 					{/each}
 				</div>
 
-				<DishCourses courses={PREVIEW_MENSA_COURSES} chosen={undefined}>
+				<DishCourses courses={PREVIEW_MENSA_COURSES} {folds}>
 					{#snippet empty()}{/snippet}
 					{#snippet row(dish, course)}
 						{@const chosen = PREVIEW_MENSA_ORDER.includes(dish.id)}

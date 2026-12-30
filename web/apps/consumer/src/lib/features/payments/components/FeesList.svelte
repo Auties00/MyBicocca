@@ -58,12 +58,7 @@
 		</ul>
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.payments_nothing_due_title()}
-			body={m.payments_nothing_due_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.payments_nothing_due_title()} />
 	{/if}
 {/snippet}
 

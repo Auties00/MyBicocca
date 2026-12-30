@@ -48,7 +48,6 @@
 				size="page"
 				icon={IconPiggyBank}
 				title={m.payments_isee_empty_title()}
-				body={m.payments_isee_empty_body()}
 				action={isee.declarable === null ? guide : undefined}
 			/>
 			{#if isee.declarable !== null}

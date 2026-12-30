@@ -110,6 +110,8 @@
 	"coffeecapp_dispenser_rejected": "The machine isn't accepting payments right now. Try again, or use another one.",
 	"coffeecapp_tag": "NFC tag",
 	"coffeecapp_tag_linked": "Linked tag",
+	"coffeecapp_row_linked": "Linked",
+	"coffeecapp_row_not_linked": "Not linked",
 	"coffeecapp_tag_none": "No tag linked",
 	"coffeecapp_tag_none_body": "With a key fob or card you pay without your phone.",
 	"coffeecapp_link_tag": "Link tag",

@@ -127,12 +127,7 @@
 			</div>
 		</form>
 	{:else if cancelled}
-		<Outcome
-			icon={IconCalendarX}
-			tone="neutral"
-			title={m.library_cancelled_title()}
-			body={m.library_cancelled_body()}
-		>
+		<Outcome icon={IconCalendarX} tone="neutral" title={m.library_cancelled_title()}>
 			{#snippet actions()}
 				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
@@ -165,7 +160,7 @@
 			<Banner tone="neutral" message={m.library_cancel_link_not_cancellable()} />
 		{:else}
 			{#if !network.online}
-				<Banner tone="warning" message={m.library_offline_write()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 			<div class="actions">
 				<Button

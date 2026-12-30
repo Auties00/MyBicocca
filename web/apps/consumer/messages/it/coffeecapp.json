@@ -110,6 +110,8 @@
 	"coffeecapp_dispenser_rejected": "La macchina non accetta pagamenti in questo momento. Riprova o usane un'altra.",
 	"coffeecapp_tag": "Tag NFC",
 	"coffeecapp_tag_linked": "Tag collegato",
+	"coffeecapp_row_linked": "Collegato",
+	"coffeecapp_row_not_linked": "Non collegato",
 	"coffeecapp_tag_none": "Nessun tag collegato",
 	"coffeecapp_tag_none_body": "Con il portachiavi o la tessera paghi senza telefono.",
 	"coffeecapp_link_tag": "Collega tag",

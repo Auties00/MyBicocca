@@ -32,9 +32,11 @@
 		locale: string;
 		/** The link has ended: only signing out of it is left to do. */
 		ended: boolean;
+		/** It has the page to itself, whose title names it. */
+		alone?: boolean;
 	}
 
-	let { scope, info, locale, ended }: Props = $props();
+	let { scope, info, locale, ended, alone = false }: Props = $props();
 
 	let profileDialog = $state<EditProfileDialog>();
 	let passwordDialog = $state<ChangePasswordDialog>();
@@ -79,7 +81,7 @@
 	}
 </script>
 
-<Panel id="account" title={m.coffeecapp_account()}>
+<Panel id="account" title={m.coffeecapp_account()} {alone}>
 	<p class="name">{name}</p>
 
 	<dl class="facts">

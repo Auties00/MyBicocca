@@ -22,14 +22,12 @@
 		}
 	],
 	"payments_fees_empty_title": "Nessuna tassa.",
-	"payments_fees_empty_body": "Non risultano fatture per la tua carriera.",
 	"payments_fees_empty_action": "Controlla su Esse3",
 	"payments_fees_load_failed": "Impossibile caricare le tasse",
 	"payments_fees_list_label": "Fatture",
 	"payments_fees_detail_label": "Dettaglio della fattura",
 	"payments_to_pay_heading": "Da pagare",
 	"payments_nothing_due_title": "Nessuna tassa da pagare.",
-	"payments_nothing_due_body": "Le nuove rate compariranno qui.",
 	"payments_history_heading": "Storico",
 	"payments_year_paid": "{amount} pagati",
 	"payments_year_unknown": "Anno non indicato",
@@ -147,7 +145,6 @@
 	"payments_outcome_failed": "Pagamento non riuscito",
 	"payments_outcome_unknown": "Stato del pagamento non disponibile",
 	"payments_outcome_none": "Nessuna transazione pagoPA",
-	"payments_outcome_none_body": "Per questa fattura non risulta ancora alcun pagamento avviato con pagoPA.",
 	"payments_outcome_paid": [
 		{
 			"declarations": ["input amount", "input date", "input day"],
@@ -161,7 +158,6 @@
 	],
 	"payments_outcome_pending_body": "pagoPA non ha ancora confermato il pagamento. Riprova tra qualche minuto.",
 	"payments_outcome_failed_body": "Il pagamento non è andato a buon fine: puoi riprovare.",
-	"payments_offline_actions": "Sei offline: pagamenti e documenti tornano disponibili quando ti riconnetti.",
 	"payments_invoice_missing_title": "Fattura non trovata.",
 	"payments_invoice_missing_body": "Non è tra le fatture di questa carriera.",
 	"payments_back_to_fees": "Torna alle tasse",
@@ -176,7 +172,6 @@
 		}
 	],
 	"payments_isee_empty_title": "Nessuna dichiarazione ISEE.",
-	"payments_isee_empty_body": "Non risultano dichiarazioni ISEE per la tua carriera.",
 	"payments_isee_load_failed": "Impossibile caricare l’ISEE",
 	"payments_isee_list_label": "Anni con ISEE",
 	"payments_isee_detail_label": "Dettaglio ISEE",
@@ -220,7 +215,6 @@
 		}
 	],
 	"payments_refunds_empty_title": "Nessun rimborso.",
-	"payments_refunds_empty_body": "Non risultano rimborsi a tuo nome.",
 	"payments_refunds_empty_action": "Vedi le tasse",
 	"payments_refunds_load_failed": "Impossibile caricare i rimborsi",
 	"payments_refunds_list_label": "Rimborsi",
