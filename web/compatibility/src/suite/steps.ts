@@ -81,7 +81,7 @@ export async function pageState(d: Device): Promise<string> {
 /**
  * The on-screen keyboard up for a field: pressed, if no keys show yet. An iPad may show it minimized to its
  * shortcut bar for every field until a person brings the keys back (iPadOS 18.6, 27 Dec 2026: the first field
- * of a session): so does this, as `fill` does, and says so. No keys fail it.
+ * of a session): so does this, as `fill` does, and says so. The time counts from the last press. No keys fail it.
  */
 export async function keyboardUp(d: Device, field: string, timeout = 20_000) {
 	const keyboard = d.keyboard!;
@@ -91,10 +91,11 @@ export async function keyboardUp(d: Device, field: string, timeout = 20_000) {
 	let raised: string | undefined;
 	const up = async () => {
 		if (await keyboard.shown()) return true;
-		if (!raised && Date.now() - pressed > 3000) raised = await keyboard.raise?.();
-		return false;
+		if (Date.now() - pressed > 3000) raised = await keyboard.raise?.();
+		return !!raised;
 	};
-	await untilSaying(d, up, (shown) => shown, 'the on-screen keyboard', timeout);
+	await untilSaying(d, up, (done) => done, 'the on-screen keyboard', timeout);
+	if (raised) await untilSaying(d, () => keyboard.shown(), (shown) => shown, `the on-screen keyboard after ${raised}`, timeout);
 	if (raised) console.log(`${d.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
 }
 
