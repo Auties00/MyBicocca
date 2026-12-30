@@ -3966,6 +3966,7 @@
 		white-space: nowrap;
 	}
 	/* All of it: the button beside it leads nowhere until the dishes change. */
+	.mobile-cart-meta .error,
 	.mobile-cart-meta .reason {
 		overflow-wrap: anywhere;
 		white-space: normal;
