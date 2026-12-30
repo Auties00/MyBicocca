@@ -4,7 +4,7 @@
 	import { careerParam } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { lastOpen } from '#lib/ui/lastOpen.svelte.ts';
 	import { expanded } from '#lib/ui/media.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';

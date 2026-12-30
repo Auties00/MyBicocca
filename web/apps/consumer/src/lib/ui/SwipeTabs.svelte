@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { swipeTabs } from '../swipeTabs.ts';
+	import { swipeTabs } from './swipeTabs.ts';
 
 	interface Props {
 		/** A part of a page with a row of `Tabs` in it. */

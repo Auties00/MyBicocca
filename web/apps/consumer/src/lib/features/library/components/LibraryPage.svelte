@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import IconArmchair from '~icons/ph/armchair';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBooks from '~icons/ph/books-duotone';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -13,15 +12,15 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
-	import { compact, expanded } from '#lib/ui/media.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import { buildingLine } from '../catalog.ts';
 	import { crowdingHistory, crowdingWeek, dayForecast } from '../crowding.ts';
 	import { bookHref, librariesHref } from '../links.ts';
-	import { letterKey } from '../letterKey.svelte.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import {
 		answeredAt,
@@ -162,15 +161,7 @@
 			{#snippet actions()}
 				<!-- Phones have it in the dock, and a header with nothing to show takes no room. -->
 				{#if !missing && !compact.current}
-					{#if expanded.current}
-						<IconButton
-							icon={IconArrowClockwise}
-							label={m.common_refresh()}
-							variant="outline"
-							loading={refreshing}
-							onclick={refresh}
-						/>
-					{/if}
+					<ReloadButton onrefresh={refresh} {refreshing} />
 					{@render bookButton('md')}
 				{/if}
 			{/snippet}

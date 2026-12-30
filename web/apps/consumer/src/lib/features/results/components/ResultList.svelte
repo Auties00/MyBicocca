@@ -2,7 +2,6 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import IconChecks from '~icons/ph/checks';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
-	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
@@ -26,29 +25,27 @@
 	const years = $derived(archiveByYear(results.archive));
 </script>
 
-<SwipeTabs>
-	<Sections
-		label={m.results_title()}
-		sections={[
-			{
-				id: 'pending',
-				title: m.results_pending_heading(),
-				count: split.pending.length,
-				content: pending
-			},
-			...(split.archived.length > 0
-				? [
-						{
-							id: 'archive',
-							title: m.results_archive_heading(),
-							count: split.archived.length,
-							content: archive
-						}
-					]
-				: [])
-		]}
-	/>
-</SwipeTabs>
+<Sections
+	label={m.results_title()}
+	sections={[
+		{
+			id: 'pending',
+			title: m.results_pending_heading(),
+			count: split.pending.length,
+			content: pending
+		},
+		...(split.archived.length > 0
+			? [
+					{
+						id: 'archive',
+						title: m.results_archive_heading(),
+						count: split.archived.length,
+						content: archive
+					}
+				]
+			: [])
+	]}
+/>
 
 {#snippet pending()}
 	{#if split.pending.length > 0}

@@ -8,7 +8,7 @@
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatCurrency } from '#lib/format/numbers.ts';
-	import { letterKey } from '#lib/features/library/letterKey.svelte.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';

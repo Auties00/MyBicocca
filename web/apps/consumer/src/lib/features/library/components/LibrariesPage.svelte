@@ -1,14 +1,12 @@
 <script lang="ts">
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import { untrack } from 'svelte';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import IconButton from '#lib/ui/IconButton.svelte';
-	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { preferredCampus, sortForCampus } from '../catalog.ts';
 	import { homeHref } from '../links.ts';
 	import { refreshWhileVisible } from '../live.svelte.ts';
@@ -51,15 +49,7 @@
 			back={{ href: homeHref(), label: m.library_title() }}
 		>
 			{#snippet actions()}
-				{#if expanded.current}
-					<IconButton
-						icon={IconArrowClockwise}
-						label={m.common_refresh()}
-						variant="outline"
-						loading={refreshing}
-						onclick={refresh}
-					/>
-				{/if}
+				<ReloadButton onrefresh={refresh} {refreshing} />
 			{/snippet}
 		</PageHeader>
 

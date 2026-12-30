@@ -6,9 +6,8 @@
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { romeDate } from '#lib/format/rome.ts';
-	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -178,26 +177,24 @@
 				{/snippet}
 			</EmptyState>
 		{:else}
-			<SwipeTabs>
-				<Sections
-					label={m.appointments_title()}
-					beside
-					sections={[
-						{
-							id: 'upcoming',
-							title: m.appointments_upcoming_heading(),
-							count: lists.upcoming.length,
-							content: upcoming
-						},
-						{
-							id: 'past',
-							title: m.appointments_past_heading(),
-							count: lists.past.length,
-							content: past
-						}
-					].filter((section) => section.count > 0)}
-				/>
-			</SwipeTabs>
+			<Sections
+				label={m.appointments_title()}
+				beside
+				sections={[
+					{
+						id: 'upcoming',
+						title: m.appointments_upcoming_heading(),
+						count: lists.upcoming.length,
+						content: upcoming
+					},
+					{
+						id: 'past',
+						title: m.appointments_past_heading(),
+						count: lists.past.length,
+						content: past
+					}
+				].filter((section) => section.count > 0)}
+			/>
 		{/if}
 		{#if !empty}
 			<Fab icon={IconCalendarPlus} label={m.appointments_book_action()} href={directoryHref()} />

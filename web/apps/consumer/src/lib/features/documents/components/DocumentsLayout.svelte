@@ -4,7 +4,7 @@
 	import type { ResolvedPathname } from '$app/types';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import type { Query } from '#lib/data/query.svelte.ts';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import ErrorState from '#lib/ui/ErrorState.svelte';

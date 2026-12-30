@@ -5,7 +5,7 @@
 	import { italianTitleCase } from '#lib/format/names.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
-	import SwipeTabs from '#lib/features/services/components/SwipeTabs.svelte';
+	import SwipeTabs from '#lib/ui/SwipeTabs.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';

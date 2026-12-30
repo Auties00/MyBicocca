@@ -322,6 +322,17 @@
 		}
 	}
 
+	/* The month's name goes over its two arrows before it breaks inside a word. */
+	:global(html[data-large-text]) .switcher {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .title {
+		flex: 1 1 auto;
+		min-inline-size: 0;
+	}
+
 	/* Seven names to a phone's width. */
 	:global(html[data-large-text]) th {
 		font-size: min(0.75rem, max(12px, 3.6vw));

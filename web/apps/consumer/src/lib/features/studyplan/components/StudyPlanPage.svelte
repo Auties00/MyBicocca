@@ -16,7 +16,7 @@
 	import { YearFolds } from '#lib/features/profile/folds.svelte.ts';
 	import { recordBookRowsQuery } from '#lib/features/profile/queries.ts';
 	import { toLibrettoRow, type LibrettoRow } from '#lib/features/profile/transcript.ts';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { pageKey } from '#lib/features/services/pageKey.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';

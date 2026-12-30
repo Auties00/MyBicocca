@@ -66,7 +66,6 @@
 	"library_verify_email_body": "Verify your institutional email to see and manage your library bookings.",
 	"library_verify": "Verify",
 	"library_session_expired": "Your library link has expired: verify your email again.",
-	"library_account_menu": "More actions",
 	"library_linked_as": "Linked as {email}",
 	"library_service_down": "The booking service isn’t responding.",
 	"library_libraries_loading_failed": "Couldn’t load the libraries",

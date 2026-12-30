@@ -13,7 +13,7 @@
 	import { isOpenCareer } from '#lib/data/careers.ts';
 	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
 	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
-	import ReloadButton from '#lib/features/services/components/ReloadButton.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { toIsoDate } from '#lib/format/days.ts';

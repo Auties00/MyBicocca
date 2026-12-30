@@ -1,6 +1,6 @@
 import { on } from 'svelte/events';
-import { isTypingTarget } from '#lib/ui/platform.ts';
-import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+import { isTypingTarget } from './platform.ts';
+import { registerShortcuts } from './shortcuts.svelte.ts';
 
 interface LetterKey {
 	/** One lower-case letter. */

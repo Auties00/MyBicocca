@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconArmchair from '~icons/ph/armchair';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
@@ -16,13 +15,13 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { compact, expanded } from '#lib/ui/media.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
 	import { preferredCampus, sortForCampus } from '../catalog.ts';
 	import {
@@ -214,15 +213,7 @@
 		>
 			{#snippet actions()}
 				{#if link !== undefined && !compact.current}
-					{#if expanded.current}
-						<IconButton
-							icon={IconArrowClockwise}
-							label={m.common_refresh()}
-							variant="outline"
-							loading={refreshing}
-							onclick={refresh}
-						/>
-					{/if}
+					<ReloadButton onrefresh={refresh} {refreshing} />
 					<LibraryMenu {link} />
 					{#if !linked}
 						<Button href={loginHref()}>{m.library_sign_in()}</Button>

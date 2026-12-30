@@ -84,17 +84,12 @@
 	.where {
 		font: var(--type-meta);
 		opacity: 0.8;
+		overflow-wrap: break-word;
 	}
 
 	.when {
 		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
 		text-wrap: pretty;
-	}
-
-	.where {
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
 	}
 </style>

@@ -2,7 +2,6 @@
 	import { tick, untrack } from 'svelte';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBarcode from '~icons/ph/barcode';
 	import IconBasket from '~icons/ph/basket';
@@ -135,6 +134,7 @@
 	} from '../order.ts';
 	import { CourseFolds } from '../courseFolds.svelte.ts';
 	import { mensaErrorText } from '../errorText.ts';
+	import { lastPlace, rememberPlace } from '../lastPlace.ts';
 	import { swipeSteps } from '../swipeSteps.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
@@ -145,6 +145,7 @@
 	import DishRow from './DishRow.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
 	import Pieces from '#lib/ui/Pieces.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 
 	interface FavoriteDish {
 		id: number;
@@ -154,9 +155,11 @@
 	const scope = $derived(session.current);
 	const mensaError = mensaErrorText;
 
-	let menuId = $state<number | undefined>(400);
-	let placeId = $state<MensaPlace['id']>('canteen-u12');
-	let userPickedMenu = $state(false);
+	/* Where the student ate last, read once: the menu never changes by itself. */
+	const last = untrack(() => scope && lastPlace(scope.account.id));
+	let menuId = $state<number | undefined>(last?.menu ?? 400);
+	let placeId = $state<MensaPlace['id']>(last?.place ?? 'canteen-u12');
+	let userPickedMenu = $state(last !== undefined);
 	const VIEWS = ['menu', 'catalog', 'orders', 'preferences'] as const;
 	type View = (typeof VIEWS)[number];
 	/** The view the address names (`?view=orders`), so that a link or a reload opens it. */
@@ -402,9 +405,14 @@
 			viewTabs.scrollIntoView({ block: 'start', behavior: 'instant' });
 	}
 
+	function rememberChoice() {
+		if (scope && menuId !== undefined)
+			rememberPlace(scope.account.id, { place: placeId, menu: menuId });
+	}
+
 	function choosePlace(place: MensaPlace) {
 		userPickedMenu = true;
-		if (place.id === placeId) return;
+		if (place.id === placeId) return rememberChoice();
 		placeId = place.id;
 		clearCart();
 		if (menuId === undefined || !place.menuIds.includes(menuId)) {
@@ -412,6 +420,7 @@
 				avoidsGluten(allergenIds, allergens.data ?? []) && place.menuIds.includes(598);
 			menuId = preferGf ? 598 : place.menuIds[0];
 		}
+		rememberChoice();
 		date = '';
 		mealId = undefined;
 	}
@@ -420,6 +429,7 @@
 		userPickedMenu = true;
 		if (menuId !== id) clearCart();
 		menuId = id;
+		rememberChoice();
 		date = '';
 		mealId = undefined;
 	}
@@ -1763,15 +1773,7 @@
 			iconActions
 		>
 			{#snippet actions()}
-				{#if expanded.current}
-					<IconButton
-						icon={IconArrowClockwise}
-						label={m.common_refresh()}
-						variant="outline"
-						loading={refreshing}
-						onclick={refresh}
-					/>
-				{/if}
+				<ReloadButton onrefresh={refresh} {refreshing} />
 			{/snippet}
 		</PageHeader>
 

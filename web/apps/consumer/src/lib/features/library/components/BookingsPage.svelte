@@ -1,6 +1,5 @@
 <script lang="ts">
 	import IconArmchair from '~icons/ph/armchair-duotone';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconEnvelope from '~icons/ph/envelope-simple-open-duotone';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { Clock } from '#lib/data/clock.svelte.ts';
@@ -13,12 +12,12 @@
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
-	import { compact, expanded } from '#lib/ui/media.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import Sections from '#lib/ui/Sections.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
 	import { bookingsHref, homeHref, librariesHref, loginHref, reservationHref } from '../links.ts';
@@ -182,14 +181,8 @@
 			iconActions
 		>
 			{#snippet actions()}
-				{#if expanded.current && !signedOut}
-					<IconButton
-						icon={IconArrowClockwise}
-						label={m.common_refresh()}
-						variant="outline"
-						loading={refreshing}
-						onclick={refresh}
-					/>
+				{#if !signedOut}
+					<ReloadButton onrefresh={refresh} {refreshing} />
 				{/if}
 				{#if !compact.current}<LibraryMenu {link} />{/if}
 			{/snippet}
