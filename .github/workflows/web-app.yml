@@ -177,10 +177,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: |
-            web/package-lock.json
-            web/compatibility/package-lock.json
 
       - name: Install the compatibility suite's dependencies
         working-directory: web/compatibility
@@ -204,8 +200,10 @@ jobs:
         timeout-minutes: 25
         run: npm run test:browsers
 
+      # Without it no wave below has a target: each goes by the groups left, not by what was touched.
       - name: Write the compatibility matrix
         id: coverage
+        if: needs.changes.outputs.compat == 'true'
         working-directory: web/compatibility
         env:
           GH_TOKEN: ${{ github.token }}
@@ -282,11 +280,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Cache the test app's Gradle downloads
+      - name: The test app's Gradle downloads
         if: needs.changes.outputs.compat == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          # As .github/actions/android-host has it.
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper
@@ -341,9 +338,9 @@ jobs:
           ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/firefox
+          path: ~/firefox-ios
           # arm64: firefox.sh builds only that architecture.
           key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
       - name: Build it
@@ -351,8 +348,8 @@ jobs:
         env:
           TAG: ${{ needs.changes.outputs.firefox-tag }}
           XCODE: ${{ needs.changes.outputs.firefox-xcode }}
-        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
-      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+        run: bash src/devices/ios/firefox.sh "$TAG" ~/firefox-ios "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C ~/firefox-ios Fennec.app
       - uses: actions/upload-artifact@v4
         with:
           name: firefox-ios
@@ -380,17 +377,17 @@ jobs:
           ref: ${{ needs.changes.outputs.commit }}
           persist-credentials: false
       - id: cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
-          path: ${{ runner.temp }}/firefox
+          path: ~/firefox-ios
           key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
       - name: Build it
         if: steps.cache.outputs.cache-hit != 'true'
         env:
           TAG: ${{ needs.changes.outputs.firefox-tag }}
           XCODE: ${{ needs.changes.outputs.firefox-xcode }}
-        run: bash src/devices/ios/firefox.sh "$TAG" "$RUNNER_TEMP/firefox" "$XCODE"
-      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP/firefox" Fennec.app
+        run: bash src/devices/ios/firefox.sh "$TAG" ~/firefox-ios "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C ~/firefox-ios Fennec.app
       - uses: actions/upload-artifact@v4
         with:
           name: firefox-ios
@@ -495,8 +492,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci
       - id: next
         env:
@@ -547,8 +542,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci
       - id: next
         env:
@@ -597,8 +590,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci
       - id: next
         env:
@@ -647,8 +638,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci
       - id: next
         env:
@@ -709,8 +698,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
       - name: Show the run on the report page
         env:
@@ -749,8 +736,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
       # Publish reads the targets' results itself, a few at a time: all of them fill the runner's disk.
       # On a pull request it moves the report page to this run and keeps the bot's one comment.
@@ -820,8 +805,6 @@ jobs:
         if: needs.changes.outputs.web == 'true'
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - if: needs.changes.outputs.web == 'true'
         run: npm ci --ignore-scripts
       - name: Require the build and every target
@@ -890,8 +873,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         working-directory: web
@@ -1067,8 +1048,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         working-directory: web
@@ -1131,8 +1110,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
       # None when that run's gate failed before it judged a target: the next step refuses then.
       - name: The run's gate verdict
@@ -1183,8 +1160,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         working-directory: web

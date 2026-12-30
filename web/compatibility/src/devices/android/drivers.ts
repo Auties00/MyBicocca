@@ -71,7 +71,7 @@ export async function stopAppium(server: ChildProcess | undefined): Promise<void
 	for (let i = 0; i < 20 && (await answers(status)); i++) await delay(500);
 }
 
-/** Where Appium keeps the chromedrivers it downloads, cached by the workflow between runs. */
+/** Where Appium keeps the chromedrivers it downloads. */
 export function chromedriverDir(cache: string): string {
 	return join(cache, 'chromedriver');
 }

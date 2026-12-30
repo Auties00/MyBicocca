@@ -40,7 +40,6 @@ import it.attendance100.mybicocca.demo.repository.NoOpLibraryCrowdingSyncSchedul
 import it.attendance100.mybicocca.data.repository.MapRepositoryImpl
 import it.attendance100.mybicocca.data.repository.NotificationSettingsRepositoryImpl
 import it.attendance100.mybicocca.data.repository.PdfViewerSettingsRepositoryImpl
-import it.attendance100.mybicocca.data.repository.PrivacySettingsRepositoryImpl
 import it.attendance100.mybicocca.demo.repository.DemoQuestionnaireRepository
 import it.attendance100.mybicocca.data.repository.SearchHistoryRepositoryImpl
 import it.attendance100.mybicocca.data.repository.SecuritySettingsRepositoryImpl
@@ -50,6 +49,7 @@ import it.attendance100.mybicocca.demo.repository.DemoStudyPlanRepository
 import it.attendance100.mybicocca.demo.repository.DemoTaxRepository
 import it.attendance100.mybicocca.demo.repository.DemoTranscriptRepository
 import it.attendance100.mybicocca.demo.repository.DemoUpdateRepository
+import it.attendance100.mybicocca.demo.repository.DemoPrivacySettingsRepository
 import it.attendance100.mybicocca.demo.repository.DemoProgrammeOfferRepository
 import it.attendance100.mybicocca.demo.repository.DemoVideoPlaybackRepository
 import it.attendance100.mybicocca.domain.repository.AccountRepository
@@ -295,7 +295,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindPrivacySettingsRepository(impl: PrivacySettingsRepositoryImpl): PrivacySettingsRepository
+    abstract fun bindPrivacySettingsRepository(impl: DemoPrivacySettingsRepository): PrivacySettingsRepository
 
     @Binds
     @Singleton

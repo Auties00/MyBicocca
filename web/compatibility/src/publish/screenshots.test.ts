@@ -3,12 +3,13 @@
 // against a repository of git and a GitHub of the test's own. Of the workflows, what no run shows before it matters.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 // @ts-expect-error: plain JavaScript of the action, without types.
 import * as commitPictures from '../../../../.github/actions/commit-pictures/commit.mjs';
@@ -175,7 +176,7 @@ describe('the job that commits the retaken pictures', () => {
 		const { remote, job, from } = repository();
 		using hub = await gitHub(remote);
 		const pictures = { [MAP]: png('new'), [HOME]: png('home'), [LANDING]: webp('new') };
-		const result = await finish({ branch: 'topic', from, number: '7', folder: handed(pictures) }, { github: hub.github, git: gitIn(job), ...quiet });
+		const result = await finish({ branch: 'topic', from, number: '7', folder: handed(pictures), built: '42' }, { github: hub.github, git: gitIn(job), ...quiet });
 		const commit = git(remote, 'rev-parse', 'topic');
 		assert.deepEqual(result, { state: 'committed', sha: commit, commit, changed: 2 }, 'the landing page’s are no retaken ones');
 		const { hasPictures } = asked({ cwd: remote }) as { hasPictures(sha: string): boolean };
@@ -185,7 +186,7 @@ describe('the job that commits the retaken pictures', () => {
 		const kept = spawnSync('git', ['cat-file', 'blob', `${commit}:${MAP}`], { cwd: remote }).stdout;
 		assert.ok(kept.equals(png('new')), 'byte for byte');
 		// The landing page had no run, but its pictures changed.
-		assert.deepEqual(hub.started, ['web-app.yml', 'android-ci.yml', 'landing-page.yml'].map((workflow) => ({ workflow, ref: 'topic', inputs: { pr: '7', commit } })));
+		assert.deepEqual(hub.started, ['web-app.yml', 'android-ci.yml', 'landing-page.yml'].map((workflow) => ({ workflow, ref: 'topic', inputs: { pr: '7', commit, ...(workflow === 'android-ci.yml' ? { built: '42' } : {}) } })));
 		assert.deepEqual(hub.said, ['Web compatibility gate', 'Android CI', 'Landing Page'].map((name) => `${commit} ${name}: pending`));
 	});
 
@@ -446,6 +447,27 @@ describe('the workflows', () => {
 		assert.match(commit, /needs\.plan\.result == 'failure' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
 		for (const left of ["outputs.from || github.event.pull_request.head.sha", 'outputs.branch || github.event.pull_request.head.ref', 'outputs.pr || github.event.pull_request.number', "'Which screens to retake could not be told'"]) assert.ok(commit.includes(left), left);
 		assert.ok(text.includes(`started: \${{ steps.run.outputs.wait == '${STARTED}' }}`));
+	});
+
+	test('the emulator starts while the app builds, and its job ends with the build', { skip: process.platform === 'win32' && 'it is a script of the Linux runners' }, () => {
+		const jobs = jobsOf(textOf('screenshots.yml'));
+		const [, artifact, builder, path] = /await\.sh (\S+) "(.*)" (\S+)\n/.exec(jobs.get('android')!)!;
+		const build = jobs.get('android-build')!;
+		assert.ok(build.includes(`\n    name: ${builder}\n`) && build.includes(`\n          name: ${artifact}\n          path: ${path}\n`), 'the names of the job and of what it hands on');
+		assert.doesNotMatch(/\n    needs: (.*)/.exec(jobs.get('android')!)![1]!, /android-build/);
+
+		const bin = folder();
+		const wait = (...answers: string[]) => {
+			rmSync(join(bin, 'asked'), { force: true });
+			// gh, whose answers to each look come one after the other.
+			writeFileSync(join(bin, 'gh'), `#!/bin/bash\ncd "$(dirname "$0")"\nif [ "$1" = run ]; then echo "$*" > taken; exit; fi\necho >> asked\ncase $(wc -l < asked) in\n${answers.map((a, i) => `${i + 1}) ${a} ;;`).join('\n')}\nesac\n`, { mode: 0o755 });
+			rmSync(join(bin, 'taken'), { force: true });
+			const { status } = spawnSync('bash', [fileURLToPath(new URL('../actions/await-artifact/await.sh', files)), 'apk', 'Build', 'out'], { env: { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '5', EVERY: '0' }, timeout: 20_000 });
+			return [status, existsSync(join(bin, 'taken'))];
+		};
+		const say = (conclusion: string | null) => `echo '${JSON.stringify({ jobs: [{ name: 'Other', conclusion: 'failure' }, { name: 'Build', conclusion }] })}'`;
+		assert.deepEqual(wait(say(null), 'exit 1', say('success')), [0, true], 'one look GitHub does not answer is no end');
+		assert.deepEqual(wait(say(null), say('failure')), [1, false]);
 	});
 
 	test('the plan finds a match early in a long list too: under pipefail, grep -q breaks the pipe and says there is none', () => {

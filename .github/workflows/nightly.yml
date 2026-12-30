@@ -85,7 +85,10 @@ jobs:
         with:
           distribution: jetbrains
           java-version: 21
-          cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Decode Keystore
         id: decode_keystore

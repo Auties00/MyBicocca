@@ -77,6 +77,18 @@ test('the gate runs however the others ended, and it and the report wait for eve
 	assert.deepEqual(judged.sort(), ['macos-wave-2', 'macos-wave-3', 'macos-wave-4', 'report', 'report-start', 'verified', 'wave-2']);
 });
 
+test('no device starts for a change that leaves the student app alone: there is no matrix then, and no call without one', () => {
+	assert.match(blockOf('check'), /\n        id: coverage\n        if: needs\.changes\.outputs\.compat == 'true'\n/);
+	for (const job of calls) {
+		// Its targets, from the matrix or from the wave that says what is left of it.
+		const from = /fromJSON\(needs\.([\w-]+)\.outputs\.([\w-]+)\)/.exec(blockOf(job))!;
+		assert.ok(ofJob(job, 'if')!.includes(`needs.${from[1]}.outputs.${from[2]} != ''`), job);
+		if (from[1] === 'check') continue;
+		const [, first, rest] = /&& \(needs\.check\.outputs\.([\w-]+) != '' \|\| needs\.check\.outputs\.([\w-]+) != ''\) \}\}$/.exec(ofJob(from[1]!, 'if')!) ?? [];
+		for (const output of [first, rest]) assert.ok(output && blockOf('check').includes(`\n      ${output}: \${{ steps.coverage.outputs.${output} }}\n`), `${from[1]}: ${output}`);
+	}
+});
+
 test('the gate’s step passes only when gate.ts does', () => {
 	const steps = blockOf('verified').split(/\n      - /);
 	const step = steps.find((s) => s.includes('id: gate\n'))!.trimEnd();

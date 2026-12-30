@@ -118,7 +118,7 @@ jobs:
             done
           } | tee -a "$GITHUB_OUTPUT"
 
-  # Pictures of an app whose generated code is out of date would be taken twice.
+  # Pictures of an app whose generated code is out of date would be taken twice. The apps are built meanwhile.
   codegen:
     name: Check the generated code
     needs: plan
@@ -138,14 +138,16 @@ jobs:
           java-version: '21'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
       - name: Check that all generated SDKs and telemetry types are up to date
         working-directory: common/codegen
         run: bash ../../android/gradlew :cli:run --args="--check" --stacktrace
 
   web-build:
     name: Build the web demo
-    needs: [plan, codegen]
-    if: ${{ !cancelled() && needs.plan.outputs.web != '' && (needs.codegen.result == 'success' || needs.codegen.result == 'skipped') }}
+    needs: plan
+    if: needs.plan.outputs.web != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -158,8 +160,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
       - name: Install dependencies
         working-directory: web
         run: npm ci
@@ -179,8 +179,8 @@ jobs:
 
   web:
     name: Retake web / ${{ matrix.part }}
-    needs: [plan, web-build]
-    if: ${{ !cancelled() && needs.web-build.result == 'success' }}
+    needs: [plan, codegen, web-build]
+    if: ${{ !cancelled() && needs.web-build.result == 'success' && (needs.codegen.result == 'success' || needs.codegen.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,8 +197,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
       - name: Install dependencies
         working-directory: web
         run: npm ci
@@ -234,8 +232,8 @@ jobs:
 
   android-build:
     name: Build the Android demo
-    needs: [plan, codegen]
-    if: ${{ !cancelled() && needs.plan.outputs.android != '' && (needs.codegen.result == 'success' || needs.codegen.result == 'skipped') }}
+    needs: plan
+    if: needs.plan.outputs.android != ''
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -267,8 +265,13 @@ jobs:
             ln -s android-37.0 "$sdk_root/platforms/android-37"
           fi
 
+      # Reads what caches.yml compiled last on the base branch, under that name.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: unit-tests
 
       - name: Raise Gradle heap for CI
         run: |
@@ -278,23 +281,20 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
-      # Maven Central sometimes refuses GitHub's runners for a while (429), always at the first download.
-      - name: Load the build, retrying refused downloads
+      # For the emulator alone, and without its tests, which Android CI runs. Maven Central sometimes refuses GitHub's
+      # runners for a while (429), always at the first download.
+      - name: Build the demo APK
         working-directory: android
         run: |
           set -o pipefail
+          touch "$RUNNER_TEMP/start"
           for wait in 30 60 120 240 0; do
-            ./gradlew help -q 2>&1 | tee /tmp/load.log && exit 0
-            grep -q "status code 429" /tmp/load.log || exit 1
+            ./gradlew :apps:consumer:assembleDemo -PdemoAbi=x86_64 --stacktrace 2>&1 | tee /tmp/build.log && exit 0
+            grep -q "status code 429" /tmp/build.log || exit 1
             [ "$wait" = 0 ] && exit 1
             echo "::warning::Maven Central answered 429, trying again in ${wait}s"
             sleep "$wait"
           done
-
-      # A compile or catalogue error fails here, before an emulator boots.
-      - name: Check and build the demo APK
-        working-directory: android
-        run: ./gradlew :apps:consumer:demoCheck --stacktrace
 
       - name: Hand the APK on
         uses: actions/upload-artifact@v4
@@ -305,28 +305,43 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+      # Entries of Gradle's build cache: each stands for its inputs, so none is taken for files that are not the same.
+      - name: What Gradle compiled here
+        run: |
+          cd "$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/compiled"
+          find . -maxdepth 1 -type f -newer "$RUNNER_TEMP/start" -regextype posix-extended -regex '\./[0-9a-f]{32}' -exec cp -t "$RUNNER_TEMP/compiled" {} +
+          du -sh "$RUNNER_TEMP/compiled"
+      - name: Hand it on to Android CI
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-android-compiled
+          path: ${{ runner.temp }}/compiled
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
+          overwrite: true
+
   android:
     name: Retake Android / ${{ matrix.part }}
-    needs: [plan, android-build]
-    if: ${{ !cancelled() && needs.android-build.result == 'success' }}
+    # Not for the build: the emulator is downloaded and starts meanwhile.
+    needs: [plan, codegen]
+    if: ${{ !cancelled() && needs.plan.outputs.android != '' && (needs.codegen.result == 'success' || needs.codegen.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.plan.outputs.android || '["-"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.from }}
           persist-credentials: false
-      - name: Take the APK
-        uses: actions/download-artifact@v4
-        with:
-          name: screenshots-android-demo
-          path: android/apps/consumer/build/outputs/apk/demo
-
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -338,6 +353,7 @@ jobs:
       - name: Capture screenshots on an emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          GH_TOKEN: ${{ github.token }}
           PART: ${{ matrix.part }}
           SHOTS: ${{ needs.plan.outputs.android-shots }}
         with:
@@ -345,8 +361,10 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_7_pro
-          # One word a shot.
-          script: python3 -u android/tools/screenshots/capture-screenshots.py --skip-build --part "$PART" --out "$RUNNER_TEMP/pictures" --only $SHOTS
+          # The action runs each line by itself and stops at the first that fails. One word a shot.
+          script: |
+            bash .github/actions/await-artifact/await.sh screenshots-android-demo "Build the Android demo" android/apps/consumer/build/outputs/apk/demo
+            python3 -u android/tools/screenshots/capture-screenshots.py --skip-build --part "$PART" --out "$RUNNER_TEMP/pictures" --only $SHOTS
       - name: The part's name
         if: always()
         id: part
@@ -396,8 +414,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/landing-page/package-lock.json
       - name: Install the landing page's dependencies
         working-directory: web/landing-page
         run: npm ci
@@ -473,6 +489,7 @@ jobs:
           FROM: ${{ needs.plan.outputs.from || github.event.pull_request.head.sha }}
           NUMBER: ${{ needs.plan.outputs.pr || github.event.pull_request.number }}
           RETAKEN: ${{ needs.plan.outputs.retaken }}
+          BUILT: ${{ needs.android-build.result == 'success' && github.run_id || '' }}
           PICTURES: ${{ runner.temp }}/changed
           FAILED: >-
             ${{ needs.compare.result != 'success' && (needs.plan.result == 'failure' && 'Which screens to retake could not be told'

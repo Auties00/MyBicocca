@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import it.attendance100.mybicocca.core.os.rememberReducedMotion
 import kotlinx.coroutines.delay
 
 /**
@@ -25,7 +26,8 @@ import kotlinx.coroutines.delay
  * while the previous one exits left, both fading, wrapping around past the last item. Override
  * the motion via [enterAnim]/[exitAnim]. Renders nothing while [items] is empty, and the
  * advance timer restarts whenever [items] or [slideDurationMillis] change. If the list shrinks
- * underneath a pending transition the index is clamped to bounds instead of crashing.
+ * underneath a pending transition the index is clamped to bounds instead of crashing. Where the
+ * system asks for no animations, the first item stays.
  * [itemContent] renders the current item.
  */
 @Composable
@@ -40,10 +42,11 @@ fun <T> AutoSlidingCarousel(
 ) {
     if (items.isEmpty()) return
 
-    var currentIndex by remember(items.size, slideDurationMillis) {
+    val cadence = if (rememberReducedMotion()) 0L else slideDurationMillis
+    var currentIndex by remember(items.size, cadence) {
         mutableIntStateOf(
-            if (slideDurationMillis > 0L) {
-                ((SystemClock.uptimeMillis() / slideDurationMillis) % items.size).toInt()
+            if (cadence > 0L) {
+                ((SystemClock.uptimeMillis() / cadence) % items.size).toInt()
             } else {
                 0
             },
@@ -52,12 +55,12 @@ fun <T> AutoSlidingCarousel(
 
     // Sync all carousels sharing the same cadence to the monotonic uptime clock so every theme
     // card (and its matching nav-pill carousel) advances on the exact same millisecond.
-    LaunchedEffect(items.size, slideDurationMillis) {
-        if (slideDurationMillis <= 0L) return@LaunchedEffect
+    LaunchedEffect(items.size, cadence) {
+        if (cadence <= 0L) return@LaunchedEffect
         while (true) {
             val now = SystemClock.uptimeMillis()
-            currentIndex = ((now / slideDurationMillis) % items.size).toInt()
-            val nextTickDelay = slideDurationMillis - (now % slideDurationMillis)
+            currentIndex = ((now / cadence) % items.size).toInt()
+            val nextTickDelay = cadence - (now % cadence)
             delay(nextTickDelay.coerceAtLeast(16L))
         }
     }

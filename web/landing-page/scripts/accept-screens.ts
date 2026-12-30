@@ -5,19 +5,13 @@
  *
  * Compares what is drawn, pixel by pixel, not the files: the same picture, packed by another
  * version of a browser or device, leaves the committed file as it is. A picture that differs, or is
- * new, is packed as tightly as PNG allows without changing a pixel. Changes nothing outside the
+ * new, is packed more tightly without changing a pixel. Changes nothing outside the
  * second folder. Exits with 0 also when nothing differs, with 1 when a file can't be read.
  */
 import { mkdir, readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import sharp from 'sharp';
-
-/**
- * How far a colour may be off, of 255, and still be the same to the eye: machines round the edges
- * of rounded corners and shadows differently by one or two.
- */
-const SAME_COLOUR = 2;
 
 const [from, to, ...rest] = process.argv.slice(2);
 if (!from || !to || rest.length > 0) {
@@ -28,6 +22,13 @@ if (!from || !to || rest.length > 0) {
 const pixelsOf = (file: Buffer) =>
 	sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 
+/**
+ * Machines round a few pixels of a shadow or a curve one step of colour up or down. That is no
+ * difference, as long as it is this little in this few of them: a new shade, however close to the
+ * old one, colours a whole surface.
+ */
+const ROUNDING = { steps: 2, share: 1 / 10_000 };
+
 /** How many pixels are drawn otherwise; every one when the size is another. */
 async function difference(before: Buffer, after: Buffer): Promise<number> {
 	const [a, b] = await Promise.all([pixelsOf(before), pixelsOf(after)]);
@@ -35,19 +36,24 @@ async function difference(before: Buffer, after: Buffer): Promise<number> {
 	if (a.info.width !== b.info.width || a.info.height !== b.info.height) return pixels;
 	if (a.data.equals(b.data)) return 0;
 	let differing = 0;
+	let most = 0;
 	for (let at = 0; at < b.data.length; at += 4) {
-		for (let channel = 0; channel < 4; channel += 1) {
-			if (Math.abs(a.data[at + channel] - b.data[at + channel]) > SAME_COLOUR) {
-				differing += 1;
-				break;
-			}
+		let steps = 0;
+		for (let channel = at; channel < at + 4; channel += 1) {
+			steps = Math.max(steps, Math.abs(a.data[channel] - b.data[channel]));
 		}
+		if (steps > 0) differing += 1;
+		most = Math.max(most, steps);
 	}
-	return differing;
+	return most <= ROUNDING.steps && differing <= pixels * ROUNDING.share ? 0 : differing;
 }
 
-const pack = (file: Buffer) =>
-	sharp(file).png({ compressionLevel: 9, adaptiveFiltering: true }).toBuffer();
+/** Browsers and devices keep an alpha channel, also where nothing shows through: a fifth of the file. */
+async function pack(file: Buffer): Promise<Buffer> {
+	const { isOpaque } = await sharp(file).stats();
+	const picture = isOpaque ? sharp(file).removeAlpha() : sharp(file);
+	return picture.png({ compressionLevel: 9 }).toBuffer();
+}
 
 const mb = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 

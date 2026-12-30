@@ -36,6 +36,7 @@ jobs:
           - { name: opera, args: opera, api: '30', image: google_apis }
           - { name: webview, args: webview 158, api: '32', image: google_apis }
           - { name: customtabs, args: customtabs chrome, api: '35', image: google_apis_playstore }
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     defaults:

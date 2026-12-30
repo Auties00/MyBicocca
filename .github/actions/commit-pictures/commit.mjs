@@ -71,10 +71,10 @@ const megabytes = (bytes) => `${(bytes / MB).toFixed(1)} MB`;
 
 /**
  * @param job {branch, from (the commit the pictures are of), number (the pull request's, or ''), folder, failed (why the
- *   capture failed, or ''), byHand, most}
+ *   capture failed, or ''), byHand, built (the run whose build Android CI takes over, or ''), most}
  * @returns {state, sha, commit, changed, reason}: what the page says (links/screenshots.json)
  */
-export async function finish({ branch, from, number, folder, failed = '', byHand = false, most = MOST.commit }, { github, git, log = console.log }) {
+export async function finish({ branch, from, number, folder, failed = '', byHand = false, built = '', most = MOST.commit }, { github, git, log = console.log }) {
 	/** The commit that stands: the author's until the pictures' is on the branch. */
 	let made = { sha: from, changed: 0 };
 	/** Starts what waited, each whatever became of the others; says which did not start. */
@@ -85,7 +85,7 @@ export async function finish({ branch, from, number, folder, failed = '', byHand
 			try {
 				if (!(await (made.commit ? github.ran(workflow, from) : github.waits(workflow, from))) && !(workflow === 'landing-page.yml' && pictures.some((p) => LANDING.test(p.path)))) continue;
 				await github.say(made.sha, workflow, name, 'pending', 'Running').catch((error) => log(`${name}: ${error.message}`));
-				await github.start(workflow, branch, { pr: String(number), commit: made.sha });
+				await github.start(workflow, branch, { pr: String(number), commit: made.sha, ...(built && workflow === 'android-ci.yml' ? { built } : {}) });
 				log(`Started ${workflow} on ${made.sha}`);
 			} catch (error) {
 				missing.push(`${name} (${error.message})`);
@@ -183,7 +183,7 @@ export function gitHubOf({ repository, token, api = 'https://api.github.com', si
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	const env = process.env;
 	const result = await finish(
-		{ branch: env.BRANCH, from: env.FROM, number: env.NUMBER, folder: env.PICTURES, failed: env.FAILED, byHand: env.GITHUB_EVENT_NAME === 'workflow_dispatch' },
+		{ branch: env.BRANCH, from: env.FROM, number: env.NUMBER, folder: env.PICTURES, failed: env.FAILED, byHand: env.GITHUB_EVENT_NAME === 'workflow_dispatch', built: env.BUILT },
 		{ github: gitHubOf({ repository: env.GITHUB_REPOSITORY, token: env.GH_TOKEN, api: env.GITHUB_API_URL }), git: gitIn(process.cwd()) }
 	);
 	console.log(JSON.stringify(result, undefined, '\t'));

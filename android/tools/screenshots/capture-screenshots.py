@@ -50,13 +50,14 @@ RECEIVER = f"{PACKAGE}/.demo.capture.DemoCaptureReceiver"
 STATUS_BAR_TIME = "1030"
 # What one emulator takes in under three minutes on GitHub's machines, after as long to start.
 PICTURES_PER_PART = 62
+SYSTEM_UI_WAIT = 60
 GRANTED_PERMISSIONS = ("POST_NOTIFICATIONS", "CAMERA")
 # Swipes each way that bring any label of a sideways-scrolling row into view.
 ROW_SWIPES = 2
 # Longer than a tab's floating button keeps its label before folding (FAB_EXPANDED_MS, 3 s, in FabExpansion.kt).
 FAB_FOLD_SECONDS = 3.5
-# With no time to run, every animation is at its end at once and an endless one stands still: a screen
-# with one was never the same twice, and took 40 s to give up on.
+# With no time to run, every animation is at its end at once and an endless one stands still, as do the
+# theme previews and the student card: a screen that moves by itself is never the same twice.
 ANIMATIONS = ("window_animation_scale", "transition_animation_scale", "animator_duration_scale")
 # Titles of the windows Android shows for an unresponsive or crashed app.
 ERROR_DIALOG = "Application Not Responding|Application Error"
@@ -186,14 +187,30 @@ class Device:
             self.shell(f"settings put global {name} {value}")
         return before
 
-    def cut_off(self):
-        """Keeps the app, and only it, from the network: the demo's data names pictures on other hosts.
-        The device stays online, so nothing on screen says otherwise."""
+    def become_root(self):
         self.adb("root")
         self.adb("wait-for-device")
-        uid = re.search(r"uid:(\d+)", self.shell(f"pm list packages -U {PACKAGE}"))
+
+    def restart_system_ui(self):
+        """Starts the status bar anew: the one from the emulator's start sometimes keeps its clock 14 dp
+        too far left, for as long as it runs."""
+        before = self.shell("pidof com.android.systemui", check=False)
+        self.shell("pkill -f com.android.systemui")
+        deadline = time.time() + SYSTEM_UI_WAIT
+        while time.time() < deadline:
+            time.sleep(1)
+            now = self.shell("pidof com.android.systemui", check=False)
+            if now and now != before and "StatusBar" in self.shell("dumpsys window windows | grep 'Window #'", check=False):
+                time.sleep(3)
+                return
+        sys.exit(f"The status bar did not come back within {SYSTEM_UI_WAIT} seconds.")
+
+    def cut_off(self, off=True):
+        """Keeps the app, and only it, from the network, or with [off] false lets it back: the demo's data
+        names pictures on other hosts. The device stays online, so nothing on screen says otherwise."""
+        uid = re.search(rf"package:{PACKAGE} uid:(\d+)", self.shell(f"pm list packages -U {PACKAGE}")).group(1)
         for tables in ("iptables", "ip6tables"):
-            self.shell(f"{tables} -I OUTPUT ! -o lo -m owner --uid-owner {uid.group(1)} -j REJECT")
+            self.shell(f"{tables} -{'I' if off else 'D'} OUTPUT ! -o lo -m owner --uid-owner {uid} -j REJECT")
 
     def has_language(self, language):
         """Whether the app is pinned to [language]; assumed so where the system can't tell (before Android 13)."""
@@ -399,7 +416,7 @@ def expected_stack(shot):
 
 
 def steady_frame(device, attempts=12, gap=0.5):
-    """A frame that matches the one before it: transitions and loading have finished."""
+    """A frame that matches the one before it: transitions and loading have finished. None if none does."""
     previous = device.frame()
     for _ in range(attempts):
         time.sleep(gap)
@@ -407,7 +424,7 @@ def steady_frame(device, attempts=12, gap=0.5):
         if current == previous:
             return current
         previous = current
-    return previous
+    return None
 
 
 def capture(device, picture, strings, plurals, args, problems):
@@ -443,6 +460,10 @@ def capture(device, picture, strings, plurals, args, problems):
         return
     # A tab's button may still be open, and the screen looks settled until it folds.
     frame = steady_frame(device) if shot.get("routes") else steady_frame(device, gap=FAB_FOLD_SECONDS)
+    if frame is None:
+        problems.append(f"{where}: the screen never stands still; shot skipped")
+        print(f"  {shot['name']} (never still)")
+        return
     # Checked after the frame is taken, so a dialog that appeared meanwhile can't slip into the file.
     if device.blocked():
         problems.append(f"{where}: a system dialog covered the screen; shot skipped")
@@ -512,12 +533,14 @@ def main():
             build()
         install(device)
     grant_permissions(device)
-    device.cut_off()
+    device.become_root()
+    device.restart_system_ui()
 
     was_night = "yes" in device.shell("cmd uimode night")
     # Keeps "isn't responding" and crash dialogs from being shown at all.
     settings = {"hide_error_dialogs": "1", **dict.fromkeys(ANIMATIONS, "0")}
     settings = {name: device.put_setting(name, value) for name, value in settings.items()}
+    device.cut_off()
     pin_status_bar(device)
     problems = []
     try:
@@ -538,6 +561,7 @@ def main():
                 if picture.shot.get("restart"):
                     launch(device, args.launch_wait)
     finally:
+        device.cut_off(off=False)
         device.status_bar("exit")
         device.shell(f"cmd uimode night {'yes' if was_night else 'no'}")
         for name, value in settings.items():

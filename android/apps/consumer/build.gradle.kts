@@ -73,6 +73,9 @@ val isDebugOnlyInvocation = buildTaskNames.isNotEmpty() && buildTaskNames.all { 
     task.contains("debug", ignoreCase = true) &&
         listOf("demo", "nightly", "release").none { task.contains(it, ignoreCase = true) }
 }
+// The demo for one kind of device alone: the screenshots' emulator installs that sooner. Not Android Studio's
+// android.injected.build.abi, with which the plugin leaves the APK outside build/outputs.
+val demoAbi: String? = providers.gradleProperty("demoAbi").orNull
 val enableAllAbiSplits: Boolean = providers.gradleProperty("enableAbiSplits")
     .map { it.toBoolean() }
     .getOrElse(
@@ -250,6 +253,11 @@ android {
             val allAbis = listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             reset()
             when {
+                demoAbi != null -> {
+                    isEnable = true
+                    include(demoAbi)
+                    isUniversalApk = false
+                }
                 isDebugOnlyInvocation -> {
                     isEnable = true
                     val deviceAbis = providers.gradleProperty("android.injected.build.abi").orNull

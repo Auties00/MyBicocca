@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.core.os.rememberReducedMotion
 import it.attendance100.mybicocca.ui.theme.BadgeCardColorDark
 import it.attendance100.mybicocca.ui.theme.BadgeCardColorLight
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -98,7 +99,7 @@ fun creditCardHeight(horizontalInset: Dp = CreditCardHorizontalInset): Dp {
  * (a short, fast drag) or a half-card-width drag commits a 180-degree turn, anything less
  * snaps back to the nearest face, and a tap flips toward the touched half. A
  * rotation-vector sensor adds a subtle parallax offset layered on top of the touch-driven
- * one so the face art shifts as the device moves.
+ * one so the face art shifts as the device moves, unless the system asks for no animations.
  */
 @Composable
 fun CreditCard(
@@ -170,7 +171,8 @@ fun CreditCard(
 
     val isTest = it.attendance100.mybicocca.core.os.LocalIsTestEnvironment.current
 
-    if (sensorsEnabled && !isTest) DisposableEffect(Unit) {
+    val tilts = sensorsEnabled && !isTest && !rememberReducedMotion()
+    if (tilts) DisposableEffect(Unit) {
         val sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         val listener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {

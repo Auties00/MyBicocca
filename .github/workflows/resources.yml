@@ -32,6 +32,8 @@ jobs:
           java-version: '21'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Fetch the resources and regenerate
         working-directory: common/codegen

@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Size
 import dagger.hilt.android.qualifiers.ApplicationContext
 import it.attendance100.mybicocca.demo.DemoStudent
 import it.attendance100.mybicocca.domain.model.account.Account
@@ -131,6 +134,9 @@ class DemoAccountRepository @Inject constructor(
                 initialsAvatar(initials, background).compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
+        // In the cache before anyone shows it: the shell loads it whole while the top bar loads it small,
+        // and whichever came first decided how the letters are drawn.
+        context.imageLoader.execute(ImageRequest.Builder(context).data(file).size(Size.ORIGINAL).build())
         file.absolutePath
     }
 
