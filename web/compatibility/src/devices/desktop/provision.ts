@@ -170,21 +170,30 @@ function aptUpdate(...sources: string[]) {
 		);
 }
 
-/** What a Linux runner needs for desktop browsers, the oldest included. */
-function linuxPackages() {
-	aptUpdate();
+/**
+ * What a Linux runner needs for desktop browsers, the oldest included, once the apt lists are fresh.
+ * `run` runs a command (a stand-in's in tests).
+ */
+export function linuxPackages(target: Pick<Target, 'id' | 'kind'>, run: typeof sh = sh) {
 	// The virtual screen; the last D-Bus GLib for Firefox 115; FFmpeg's decoders, through which
 	// Firefox plays H.264.
-	const codec = sh('apt-cache', ['search', '--names-only', '^libavcodec[0-9]+$'])
+	const codec = run('apt-cache', ['search', '--names-only', '^libavcodec[0-9]+$'])
 		.split('\n')[0]
 		?.split(' ')[0];
-	sh('apt-get', ['install', '-y', '-qq', 'xvfb', 'libdbus-glib-1-2', ...(codec ? [codec] : [])], {
+	// Without them Firefox says that it cannot play the lessons, and what needs one to play would be skipped
+	// in a green job (suite/steps.ts `cannotPlay`). The width sweeps alone play none.
+	if (!codec) {
+		const missing = "No FFmpeg package (libavcodec and its number) in Ubuntu's sources, through which Firefox plays the lessons";
+		if (target.kind !== 'sweep') throw Error(missing);
+		console.warn(`${missing}: ${target.id} goes on without it, for it plays no lesson`);
+	}
+	run('apt-get', ['install', '-y', '-qq', 'xvfb', 'libdbus-glib-1-2', ...(codec ? [codec] : [])], {
 		root: true,
 		env: { DEBIAN_FRONTEND: 'noninteractive' }
 	});
 	// Ubuntu forbids the sandbox of browsers it did not install.
 	try {
-		sh('sysctl', ['-w', 'kernel.apparmor_restrict_unprivileged_userns=0'], { root: true });
+		run('sysctl', ['-w', 'kernel.apparmor_restrict_unprivileged_userns=0'], { root: true });
 	} catch {
 		// Older Ubuntu has no such setting, and no such restriction.
 	}
@@ -390,7 +399,10 @@ export async function provision(
 ): Promise<Installed> {
 	if (target.kind === 'ios' || target.kind === 'android')
 		throw Error(`${target.id} is not a desktop target`);
-	if (system && process.platform === 'linux') linuxPackages();
+	if (system && process.platform === 'linux') {
+		aptUpdate();
+		linuxPackages(target);
+	}
 	let installed: Installed = {};
 	if (target.kind === 'old') {
 		if (target.browser === 'safari')
