@@ -8,6 +8,7 @@ import { withLock } from '#lib/data/locks.ts';
 import { ACCOUNTS_LOCK } from '#lib/data/orphans.ts';
 import { cache } from '#lib/data/query.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { memoryLocks } from '#lib/testing/memoryStorage.ts';
 import {
 	handoffOpen,
@@ -1107,6 +1108,24 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 		vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
 		popup.flow.moodle.leavingPage();
 		await vi.waitFor(async () => expect(await keptStates()).not.toContain(popup.state));
+	});
+});
+
+describe('linking a service', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('says in the app’s words that a service answered with a page, not in the code’s', async () => {
+		vi.stubGlobal('fetch', async () => new Response('<!doctype html><p>Accedi</p>'));
+		const flow = new OnboardingController('first_launch');
+		expect(await flow.submitMensa('m.rossi@campus.unimib.it', 'demo')).toBe(false);
+		expect(flow.mensaStatus).toBe('idle');
+		expect(flow.mensaError).toBe(m.common_error_site_changed());
+		expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+		expect(flow.affluencesError).toBe(m.common_error_site_changed());
+		flow.coffeecAppPhone = '333 000 0000';
+		flow.coffeecAppPassword = 'demo';
+		expect(await flow.submitCoffeecApp()).toBe(false);
+		expect(flow.coffeecAppError).toBe(m.common_error_site_changed());
 	});
 });
 

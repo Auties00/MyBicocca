@@ -423,8 +423,14 @@ export default defineConfig(({ mode }) => ({
 						'../../packages/relay/**/*.test.ts',
 						'../../packages/styles/**/*.test.ts'
 					],
-					exclude: ['**/node_modules/**', '**/*.svelte.test.ts']
+					exclude: ['**/node_modules/**', '**/*.svelte.test.ts', '**/*.demo.test.ts']
 				}
+			},
+			{
+				// The app as the demo builds it.
+				extends: true,
+				define: { __DEMO__: 'true' },
+				test: { name: 'demo', include: ['src/**/*.demo.test.ts'] }
 			},
 			{
 				// Runes: built as for a browser, where effects run and state is reactive.
