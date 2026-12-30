@@ -302,6 +302,27 @@ class LibraryMappersTest {
         assertThat(live.todayForecast[1].endTime).isEqualTo(LocalTime.of(12, 30))
     }
 
+    @Test
+    fun `a status keeps when it was given and only the closing or opening still to come`() {
+        val answeredAt = LocalDateTime.of(2026, 6, 18, 10, 30)
+        val open = AffluencesLiveData(
+            status = AffluencesSiteStatus(
+                isOpen = true,
+                openingAt = "2026-06-19 08:30:00",
+                closingAt = "2026-06-18 22:00:00",
+            ),
+        ).toLiveStatus(answeredAt)
+        assertThat(open.answeredAt).isEqualTo(answeredAt)
+        assertThat(open.closesAt).isEqualTo(LocalDateTime.of(2026, 6, 18, 22, 0))
+        assertThat(open.opensAt).isNull()
+
+        val closed = AffluencesLiveData(
+            status = AffluencesSiteStatus(isOpen = false, openingAt = "2026-06-19 08:30:00", closingAt = "soon"),
+        ).toLiveStatus(answeredAt)
+        assertThat(closed.closesAt).isNull()
+        assertThat(closed.opensAt).isEqualTo(LocalDateTime.of(2026, 6, 19, 8, 30))
+    }
+
     private fun reservation(
         state: AffluencesReservationState,
         reservationToken: String? = "CODE",

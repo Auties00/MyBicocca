@@ -10,7 +10,12 @@ sealed interface LibraryEvent {
     data object ReservationCancelled : LibraryEvent
     data class CancelFailed(val cause: Throwable) : LibraryEvent
     data class BookingFailed(val cause: Throwable) : LibraryEvent
+
+    /** The chosen seat was taken in the meantime; others are free at the same time. */
     data object SeatNoLongerAvailable : LibraryEvent
+
+    /** No seat is left at the chosen time. */
+    data object SlotNoLongerAvailable : LibraryEvent
 
     /**
      * The validation link went out to [email]. Surfaces no result page: the login page advances

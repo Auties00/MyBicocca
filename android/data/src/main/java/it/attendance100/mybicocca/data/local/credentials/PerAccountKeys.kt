@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 internal class PerAccountKeys(
     private val service: String,
     private val names: List<String>,
+    private val keptOnAdopt: Set<String> = emptySet(),
     private val prefs: Lazy<SharedPreferences>,
     private val activeAccountStore: ActiveAccountStore,
 ) {
@@ -43,9 +44,13 @@ internal class PerAccountKeys(
         return keyOf(owner, name)
     }
 
+    /** The key of [accountId]'s own value, whichever account is active. */
+    fun key(accountId: AccountId, name: String): String = keyOf(accountId.value, name)
+
     /**
      * Moves the staged values under [accountId], replacing what it had. With nothing staged the
-     * account keeps its own: a student added again keeps the links they already had.
+     * account keeps its own: a student added again keeps the links they already had. What is in
+     * [keptOnAdopt] belongs to the account rather than to the sign-in, so it stays either way.
      */
     suspend fun adoptStaged(accountId: AccountId): Unit = withContext(Dispatchers.IO) {
         val store = prefs.get()
@@ -53,7 +58,10 @@ internal class PerAccountKeys(
         store.edit {
             for (name in names) {
                 val staged = store.getString(keyOf(STAGED_OWNER, name), null)
-                if (staged != null) putString(keyOf(accountId.value, name), staged) else remove(keyOf(accountId.value, name))
+                when {
+                    staged != null -> putString(keyOf(accountId.value, name), staged)
+                    name !in keptOnAdopt -> remove(keyOf(accountId.value, name))
+                }
                 remove(keyOf(STAGED_OWNER, name))
             }
         }

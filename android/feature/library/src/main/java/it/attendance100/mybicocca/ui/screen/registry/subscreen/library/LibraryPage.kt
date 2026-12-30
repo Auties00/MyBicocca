@@ -49,6 +49,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libra
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AccountPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.AddressChooserSheet
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingEmailConfirmPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingUnclearPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.BookingsPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.ConfirmPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.component.DateTimePage
@@ -70,6 +71,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.depth
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.isBookingResult
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -102,6 +104,8 @@ fun LibraryPage(
     val context = LocalContext.current
     val strLibrarySeatUnavailable = stringResource(R.string.library_seat_unavailable)
     val strLibrarySeatUnavailableBody = stringResource(R.string.library_seat_unavailable_body)
+    val strLibrarySlotGone = stringResource(R.string.library_slot_gone)
+    val strLibrarySlotGoneBody = stringResource(R.string.library_slot_gone_body)
 
     LaunchedEffect(Unit) {
         viewModel.onSheetOpened()
@@ -206,6 +210,10 @@ fun LibraryPage(
                         outcomeKind = LibraryOutcomeKind.Booking
                         outcome = SheetOutcome.Error(strLibrarySeatUnavailable, body = strLibrarySeatUnavailableBody)
                     }
+                    LibraryEvent.SlotNoLongerAvailable -> {
+                        outcomeKind = LibraryOutcomeKind.Booking
+                        outcome = SheetOutcome.Error(strLibrarySlotGone, body = strLibrarySlotGoneBody)
+                    }
                     is LibraryEvent.LoginEmailSent -> Unit
                     is LibraryEvent.LoginRequestFailed -> {
                         val afterFirstBooking = (viewModel.backStack.value.lastOrNull() as? LibraryPage.Login)
@@ -257,9 +265,10 @@ fun LibraryPage(
             }
         }
 
-        val onDonePage = current is LibraryPage.Done || current is LibraryPage.BookingEmailConfirm
+        val onDonePage = current.isBookingResult
         val display: LibraryDisplay = when {
-            outcome != null -> LibraryDisplay.Outcome
+            // A list that could not be loaded never covers what became of a booking.
+            outcome != null && !(onDonePage && outcomeKind == LibraryOutcomeKind.Sync) -> LibraryDisplay.Outcome
             pendingCancel != null -> LibraryDisplay.ConfirmCancel
             pendingLogout -> LibraryDisplay.ConfirmLogout
             else -> LibraryDisplay.Page(current)
@@ -365,8 +374,9 @@ fun LibraryPage(
                                     ?: stringResource(R.string.library_book)
                                 LibraryPage.Seats -> stringResource(R.string.library_choose_seat)
                                 LibraryPage.Confirm -> stringResource(R.string.common_confirm)
-                                LibraryPage.Done -> stringResource(R.string.library_confirmed)
+                                is LibraryPage.Done -> stringResource(R.string.library_confirmed)
                                 is LibraryPage.BookingEmailConfirm -> stringResource(R.string.library_booking_confirm_email_header)
+                                is LibraryPage.BookingUnclear -> stringResource(R.string.library_reservation)
                             }
                         },
                         subtitle = when (target) {
@@ -426,17 +436,16 @@ fun LibraryPage(
                                 LibraryPage.Seats, LibraryPage.Confirm -> slotRecap
                                     ?: shownZone?.name
                                     ?: stringResource(R.string.library_choose_datetime)
-                                LibraryPage.Done, is LibraryPage.BookingEmailConfirm -> shownLibrary?.name
-                                    ?: stringResource(R.string.library_booked)
+                                is LibraryPage.Done -> page.booking.libraryName
+                                is LibraryPage.BookingEmailConfirm -> page.booking.libraryName
+                                is LibraryPage.BookingUnclear -> page.booking.libraryName
                             }
                         },
                         showBack = when (target) {
                             LibraryDisplay.Outcome -> false
                             LibraryDisplay.ConfirmCancel -> true
                             LibraryDisplay.ConfirmLogout -> true
-                            is LibraryDisplay.Page -> !submitting &&
-                                target.page != LibraryPage.Done &&
-                                target.page !is LibraryPage.BookingEmailConfirm
+                            is LibraryDisplay.Page -> !submitting && !target.page.isBookingResult
                         },
                         trailing = when (target) {
                             is LibraryDisplay.Page -> when (target.page) {
@@ -652,25 +661,32 @@ fun LibraryPage(
                                     }
                                 }
 
-                                LibraryPage.Done -> LibraryDonePage(
-                                    libraryName = shownLibrary?.name.orEmpty(),
-                                    zoneName = shownZone?.name.orEmpty(),
-                                    seatName = selectedSeat?.shortName.orEmpty(),
-                                    date = selectedDate,
-                                    startTime = selectedStartTime,
-                                    durationMinutes = selectedDuration,
+                                is LibraryPage.Done -> LibraryDonePage(
+                                    libraryName = page.booking.libraryName,
+                                    zoneName = page.booking.zoneName,
+                                    seatName = page.booking.seatName,
+                                    date = page.booking.date,
+                                    startTime = page.booking.startTime,
+                                    durationMinutes = page.booking.durationMinutes,
                                     onDone = viewModel::finishBooking,
                                 )
 
                                 is LibraryPage.BookingEmailConfirm -> BookingEmailConfirmPage(
-                                    email = page.email,
-                                    libraryName = shownLibrary?.name.orEmpty(),
-                                    zoneName = shownZone?.name.orEmpty(),
-                                    seatName = selectedSeat?.shortName.orEmpty(),
-                                    date = selectedDate,
-                                    startTime = selectedStartTime,
-                                    durationMinutes = selectedDuration,
-                                    onLinkBookings = { viewModel.startPostBookingLink(page.email) },
+                                    email = page.booking.email,
+                                    libraryName = page.booking.libraryName,
+                                    zoneName = page.booking.zoneName,
+                                    seatName = page.booking.seatName,
+                                    date = page.booking.date,
+                                    startTime = page.booking.startTime,
+                                    durationMinutes = page.booking.durationMinutes,
+                                    onLinkBookings = { viewModel.startPostBookingLink(page.booking.email) },
+                                    onDone = viewModel::finishBooking,
+                                )
+
+                                is LibraryPage.BookingUnclear -> BookingUnclearPage(
+                                    booking = page.booking,
+                                    onGoToBookings = viewModel::checkBookings,
+                                    onLinkBookings = { viewModel.startPostBookingLink(page.booking.email) },
                                     onDone = viewModel::finishBooking,
                                 )
                             }

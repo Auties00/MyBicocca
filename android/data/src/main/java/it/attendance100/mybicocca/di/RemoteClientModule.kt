@@ -8,6 +8,7 @@ import io.ktor.client.plugins.HttpTimeout
 import it.attendance100.mybicocca.core.observability.Service
 import it.attendance100.mybicocca.data.courseselection.PublicEsse3
 import it.attendance100.mybicocca.data.easystaff.EasyStaffPlanningPortal
+import it.attendance100.mybicocca.data.library.sendBookingsOnce
 import it.attendance100.mybicocca.data.observability.HttpMetrics
 import it.attendance100.mybicocca.data.remote.esse3.api.Esse3Api
 import it.attendance100.mybicocca.data.remote.affluences.api.AffluencesApi
@@ -79,6 +80,7 @@ object RemoteClientModule {
     @Singleton
     fun provideAffluencesApi(): AffluencesApi = AffluencesApi {
         install(HttpMetrics) { service = Service.AFFLUENCES }
+        sendBookingsOnce()
     }
 
     /** Fresh & Natural / RistoCloud API client for Bicocca canteens. */

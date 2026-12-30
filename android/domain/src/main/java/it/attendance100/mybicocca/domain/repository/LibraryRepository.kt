@@ -9,6 +9,7 @@ import it.attendance100.mybicocca.domain.model.library.LibraryLiveStatus
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
 import it.attendance100.mybicocca.domain.model.library.LibraryReservation
 import it.attendance100.mybicocca.domain.model.library.LibrarySeat
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
 import it.attendance100.mybicocca.domain.model.library.LibraryService
 import it.attendance100.mybicocca.domain.model.library.LibraryWeekHours
 import it.attendance100.mybicocca.domain.model.library.LibraryZone
@@ -100,7 +101,8 @@ interface LibraryRepository {
     /**
      * Creates a booking, authenticated when a session exists or anonymously otherwise. Authenticated
      * bookings confirm immediately and re-sync the cached list; anonymous bookings await email
-     * confirmation within 2 hours.
+     * confirmation within 2 hours. Throws when Affluences turned the booking down or was never
+     * reached; once the request went out, a lost or unknown answer is [LibraryBookingOutcome.Unclear].
      */
     suspend fun bookSeat(
         library: Library,
@@ -159,6 +161,18 @@ interface LibraryRepository {
 
     /** Clears any persisted booking wizard draft. */
     suspend fun clearBookingDraft()
+
+    /**
+     * The active account's last booking request with the answer it got, until [clearSentBooking] or
+     * until the seat is found in the account's reservations.
+     */
+    suspend fun sentBooking(): LibrarySentBooking?
+
+    /**
+     * Forgets [booking], a [sentBooking] the student has been told about, for the account it was made
+     * with. One that account has made since stays, and so does an answer that came after the telling.
+     */
+    suspend fun clearSentBooking(booking: LibrarySentBooking)
 
     /** Streams the cached reservation list — the last server sync, kept in Room. */
     fun observeReservations(): Flow<List<LibraryReservation>>

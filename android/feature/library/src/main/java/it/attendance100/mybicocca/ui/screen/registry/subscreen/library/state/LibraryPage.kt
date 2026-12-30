@@ -1,5 +1,8 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state
 
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
+
 /** One page of the Biblioteca modal's in-sheet pager. */
 sealed interface LibraryPage {
     /** Stable identity used as the pager's content key. */
@@ -72,14 +75,25 @@ sealed interface LibraryPage {
         override val key = "confirm"
     }
 
-    /** Booking wizard, final step: confirmed booking acknowledgement. */
-    data object Done : LibraryPage {
+    /**
+     * Booking wizard, final step: confirmed booking acknowledgement. Like the other two final pages it
+     * holds the [booking] itself, as it can open without the wizard after the app was closed.
+     */
+    data class Done(val booking: LibrarySentBooking) : LibraryPage {
         override val key = "done"
     }
 
     /** Booking wizard, final step for unlinked students: confirm via email within 2 hours, then link. */
-    data class BookingEmailConfirm(val email: String) : LibraryPage {
+    data class BookingEmailConfirm(val booking: LibrarySentBooking) : LibraryPage {
         override val key = "booking_email_confirm"
+    }
+
+    /**
+     * Booking wizard, final step when Affluences did not tell whether it kept the seat: where to
+     * check before booking again — "My bookings" for a linked account, the inbox otherwise.
+     */
+    data class BookingUnclear(val booking: LibrarySentBooking) : LibraryPage {
+        override val key = "booking_unclear"
     }
 }
 
@@ -101,6 +115,26 @@ fun LibraryPage.depth(): Int = when (this) {
     LibraryPage.DateTime -> 4
     LibraryPage.Seats -> 5
     LibraryPage.Confirm -> 6
-    LibraryPage.Done -> 8
+    is LibraryPage.Done -> 8
     is LibraryPage.BookingEmailConfirm -> 8
+    is LibraryPage.BookingUnclear -> 8
+}
+
+/** The booking whose end this page tells, or null when it is another page. */
+val LibraryPage.toldBooking: LibrarySentBooking?
+    get() = when (this) {
+        is LibraryPage.Done -> booking
+        is LibraryPage.BookingEmailConfirm -> booking
+        is LibraryPage.BookingUnclear -> booking
+        else -> null
+    }
+
+/** Whether this page tells how a booking ended: there is no way back into the wizard from it. */
+val LibraryPage.isBookingResult: Boolean get() = toldBooking != null
+
+/** The final page that tells what became of this booking. */
+fun LibrarySentBooking.resultPage(): LibraryPage = when (answer) {
+    LibraryBookingAnswer.Confirmed -> LibraryPage.Done(this)
+    LibraryBookingAnswer.AwaitingEmailConfirmation -> LibraryPage.BookingEmailConfirm(this)
+    null -> LibraryPage.BookingUnclear(this)
 }

@@ -1,6 +1,5 @@
 package it.attendance100.mybicocca.data.local.credentials
 
-import android.content.SharedPreferences
 import com.google.common.truth.Truth.assertThat
 import dagger.Lazy
 import io.mockk.every
@@ -8,9 +7,12 @@ import io.mockk.mockk
 import it.attendance100.mybicocca.data.local.settings.ActiveAccountStore
 import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
+import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryCatalog
 import it.attendance100.mybicocca.domain.model.library.LibraryPendingValidation
+import it.attendance100.mybicocca.domain.model.library.LibrarySentBooking
+import it.attendance100.mybicocca.testing.InMemorySharedPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -29,6 +31,19 @@ class LibraryAccountStoreTest {
     private val store = LibraryAccountStore(
         Lazy { fakePrefs },
         mockk<ActiveAccountStore> { every { activeAccountId } returns active },
+    )
+
+    private val sentBooking = LibrarySentBooking(
+        libraryName = "Biblioteca Centrale",
+        zoneName = "Sala lettura",
+        seatName = "10",
+        date = LocalDate.of(2026, 6, 16),
+        startTime = LocalTime.of(14, 30),
+        durationMinutes = 120,
+        email = "student@campus.unimib.it",
+        linked = true,
+        accountId = AccountId("acc-1"),
+        sentAt = Instant.parse("2026-06-15T10:00:00Z"),
     )
 
     @Test
@@ -128,6 +143,54 @@ class LibraryAccountStoreTest {
     }
 
     @Test
+    fun `a sent booking is on disk at once, stays with its account and goes with it`() = runTest {
+        val sent = sentBooking
+        val first = AccountId("acc-1")
+        val second = AccountId("acc-2")
+
+        store.setSentBooking(first, sent)
+        assertThat(fakePrefs.commits).isEqualTo(1)
+        store.setSentBooking(second, sent.copy(seatName = "11", accountId = second))
+        assertThat(store.sentBooking(first)).isEqualTo(sent)
+
+        store.clearSentBooking(second)
+        assertThat(store.sentBooking(second)).isNull()
+        assertThat(store.sentBooking(first)).isEqualTo(sent)
+
+        store.clearAccount(first)
+        assertThat(store.sentBooking(first)).isNull()
+    }
+
+    @Test
+    fun `a sent booking keeps its answer`() = runTest {
+        val account = AccountId("acc-1")
+        val answered = sentBooking.copy(
+            answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+            confirmBy = Instant.parse("2026-06-15T12:00:00Z"),
+        )
+
+        store.setSentBooking(account, answered)
+
+        assertThat(store.sentBooking(account)).isEqualTo(answered)
+    }
+
+    @Test
+    fun `a sent booking belongs to the account and survives a new sign-in to the library`() = runTest {
+        val account = AccountId("acc-1")
+        store.setSession("old@campus.unimib.it", "tok-old")
+        store.setPendingValidation(LibraryPendingValidation("old@campus.unimib.it", "req-1", Instant.parse("2026-06-15T10:00:00Z")))
+        store.setSentBooking(account, sentBooking)
+        store.setSession("new@campus.unimib.it", "tok-new", ServiceSlot.Staged)
+
+        store.adoptStaged(account)
+
+        assertThat(store.email()).isEqualTo("new@campus.unimib.it")
+        assertThat(store.sentBooking(account)).isEqualTo(sentBooking)
+        // What belonged to the old sign-in went with it.
+        assertThat(store.pendingValidation()).isNull()
+    }
+
+    @Test
     fun `appVersion, lastSeenLatestBuild, and lastCheckinAt round-trip cleanly`() = runTest {
         assertThat(store.appVersion()).isNull()
         assertThat(store.lastSeenLatestBuild()).isNull()
@@ -175,52 +238,5 @@ class LibraryAccountStoreTest {
         )
 
         assertThat(store.bookingDraft()).isNull()
-    }
-}
-
-private class InMemorySharedPreferences : SharedPreferences {
-    private val map = mutableMapOf<String, Any?>()
-
-    fun putRaw(key: String, value: String) {
-        map[key] = value
-    }
-
-    override fun getAll(): MutableMap<String, *> = map.toMutableMap()
-    override fun getString(key: String?, defValue: String?): String? = map[key] as? String ?: defValue
-    @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-        map[key] as? MutableSet<String> ?: defValues
-    override fun getInt(key: String?, defValue: Int): Int = map[key] as? Int ?: defValue
-    override fun getLong(key: String?, defValue: Long): Long = map[key] as? Long ?: defValue
-    override fun getFloat(key: String?, defValue: Float): Float = map[key] as? Float ?: defValue
-    override fun getBoolean(key: String?, defValue: Boolean): Boolean = map[key] as? Boolean ?: defValue
-    override fun contains(key: String?): Boolean = map.containsKey(key)
-    override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-    override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
-
-    override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
-        private val pending = mutableMapOf<String, Any?>()
-        private val removals = mutableSetOf<String>()
-        private var clearAll = false
-
-        override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
-        override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { if (key != null) pending[key] = values }
-        override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
-        override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
-        override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
-        override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
-        override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
-        override fun clear() = apply { clearAll = true }
-
-        override fun commit(): Boolean {
-            apply()
-            return true
-        }
-
-        override fun apply() {
-            if (clearAll) map.clear()
-            removals.forEach { map.remove(it) }
-            map.putAll(pending)
-        }
     }
 }

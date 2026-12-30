@@ -81,6 +81,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import kotlin.math.roundToInt
 
+private const val MINUTES_PER_DAY = 24 * 60
 private val TimeFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 private val ChartCardShape = RoundedCornerShape(24.dp)
 private val DayChipShape = RoundedCornerShape(16.dp)
@@ -387,7 +388,7 @@ private fun CrowdingBarsPlot(
     val activeIndex = validSelectedIndex ?: liveIndex
     val isShowingLive = validSelectedIndex == null && liveIndex != null && liveOccupancy != null
 
-    val tickIndices = remember(buckets) { selectWholeHourTickIndices(buckets) }
+    val hourTicks = remember(buckets) { selectWholeHourTicks(buckets) }
     val liveTitle = if (showLive) stringResource(R.string.library_crowding_live, nowTime.format(TimeFormat)) else null
 
     val normalBarColor = scheme.secondary.copy(alpha = 0.42f)
@@ -518,8 +519,8 @@ private fun CrowdingBarsPlot(
 
                 val tickTop = barBottom + 3.dp.toPx()
                 val tickBottom = size.height
-                tickIndices.forEach { index ->
-                    val cx = (index + 0.5f) * slotStep
+                hourTicks.forEach { tick ->
+                    val cx = (tick.bucketIndex + 0.5f) * slotStep
                     drawLine(
                         color = tickColor,
                         start = Offset(cx, tickTop),
@@ -586,7 +587,7 @@ private fun CrowdingBarsPlot(
 
         TimeAxisLabels(
             buckets = buckets,
-            tickIndices = tickIndices,
+            ticks = hourTicks,
             modifier = Modifier
                 .fillMaxWidth()
                 .clearAndSetSemantics {},
@@ -619,11 +620,11 @@ private fun AnchoredCallout(
 @Composable
 private fun TimeAxisLabels(
     buckets: List<LibraryCrowdingBucket>,
-    tickIndices: List<Int>,
+    ticks: List<CrowdingHourTick>,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    if (tickIndices.isEmpty()) {
+    if (ticks.isEmpty()) {
         Text(
             text = " ",
             style = MaterialTheme.typography.labelSmall,
@@ -635,9 +636,9 @@ private fun TimeAxisLabels(
 
     Layout(
         content = {
-            tickIndices.forEach { index ->
+            ticks.forEach { tick ->
                 Text(
-                    text = buckets[index].start.format(TimeFormat),
+                    text = tick.time.format(TimeFormat),
                     style = MaterialTheme.typography.labelSmall,
                     color = scheme.onSurfaceVariant,
                     maxLines = 1,
@@ -655,9 +656,9 @@ private fun TimeAxisLabels(
 
         layout(constraints.maxWidth, height) {
             var lastRightEdge = Int.MIN_VALUE
-            tickIndices.forEachIndexed { idx, bucketIndex ->
+            ticks.forEachIndexed { idx, tick ->
                 val placeable = placeables[idx]
-                val cx = (bucketIndex + 0.5f) * slotStep
+                val cx = (tick.bucketIndex + 0.5f) * slotStep
                 val maxStart = (constraints.maxWidth - placeable.width).coerceAtLeast(0)
                 val x = (cx - placeable.width / 2f).roundToInt().coerceIn(0, maxStart)
                 if (x >= lastRightEdge + minGapPx) {
@@ -730,10 +731,20 @@ fun toggleCrowdingSelection(
     else -> tappedIndex
 }
 
-/** Picks evenly spaced whole-hour bucket indices (every 1–3 hours depending on day span). */
-fun selectWholeHourTickIndices(buckets: List<LibraryCrowdingBucket>): List<Int> {
-    val wholeHours = buckets.indices.filter { buckets[it].start.minute == 0 }
-    if (wholeHours.isEmpty()) return emptyList()
+/** A label on the time axis: the whole hour [time], under the bucket it falls in. */
+data class CrowdingHourTick(val bucketIndex: Int, val time: LocalTime)
+
+/**
+ * Picks evenly spaced whole hours (every 1–3 hours depending on day span) with the bucket each one
+ * falls in: buckets start at the opening time, so with one at 8:45 or 9:15 none starts on the hour.
+ */
+fun selectWholeHourTicks(buckets: List<LibraryCrowdingBucket>): List<CrowdingHourTick> {
+    val wholeHours = buckets.mapIndexedNotNull { index, bucket ->
+        val start = bucket.start.toSecondOfDay() / 60
+        val end = (bucket.end.toSecondOfDay() / 60).let { if (it <= start) it + MINUTES_PER_DAY else it }
+        val hour = (start + 59) / 60
+        if (hour * 60 < end) CrowdingHourTick(index, LocalTime.of(hour % 24, 0)) else null
+    }
     val step = when {
         wholeHours.size <= 4 -> 1
         wholeHours.size <= 9 -> 2

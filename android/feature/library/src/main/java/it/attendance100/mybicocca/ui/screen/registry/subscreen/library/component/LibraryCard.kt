@@ -37,32 +37,37 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryOccupancyLevel
+import it.attendance100.mybicocca.domain.model.library.holdsAt
 import it.attendance100.mybicocca.domain.model.library.occupancyLevelOf
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreview
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPreviewDefaults
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.crowdingArmchairsDescription
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.libraryBuildingLine
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.occupancyAccentColor
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.rememberLibraryNow
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import java.time.LocalDateTime
 
 private val LibraryCardShape = RoundedCornerShape(24.dp)
 
 /**
  * One bookable library card on the Libraries screen: 2:1 photo header (desaturated and dimmed when
  * closed), status line opposite three qualitative crowding armchairs, bold name, building/floor
- * line and square tonal chevron.
+ * line and square tonal chevron. The status line stays empty when nothing proves whether the
+ * library is open at [now].
  */
 @Composable
 internal fun LibraryCard(
     library: Library,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    now: LocalDateTime = rememberLibraryNow(),
 ) {
     val haptic = rememberHapticManager()
     val scheme = MaterialTheme.colorScheme
-    val status = library.liveStatus
+    val status = library.liveStatus?.takeIf { it.holdsAt(now) }
     val isOpen = status?.isOpen == true
     val isClosed = status != null && !status.isOpen
     val crowdingLevel = if (isOpen) status.occupancyPercentage?.let(::occupancyLevelOf) else null
@@ -231,6 +236,7 @@ private fun LibraryCardOpenLightPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.Libraries.first(),
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -248,6 +254,7 @@ private fun LibraryCardOpenDarkPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.Libraries.first(),
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -260,6 +267,7 @@ private fun LibraryCardClosedLightPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.Libraries.last(),
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -277,6 +285,7 @@ private fun LibraryCardClosedDarkPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.Libraries.last(),
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -289,6 +298,7 @@ private fun LibraryCardUnknownOccupancyLightPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.LibraryUnknownOccupancy,
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
@@ -306,6 +316,7 @@ private fun LibraryCardUnknownOccupancyDarkPreview() {
         LibraryCard(
             library = LibraryPreviewDefaults.LibraryUnknownOccupancy,
             onClick = {},
+            now = LibraryPreviewDefaults.Now,
             modifier = Modifier.padding(16.dp),
         )
     }
