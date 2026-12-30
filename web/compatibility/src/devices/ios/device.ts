@@ -22,7 +22,7 @@ import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
-import { TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
+import { PLACE_MARK, TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
@@ -53,6 +53,7 @@ import {
 	formBar,
 	learn,
 	mappingKey,
+	marksPlace,
 	nativeBars,
 	nativeControls,
 	nativeElements,
@@ -1326,6 +1327,51 @@ return true;`,
 					? { width: Math.round(viewport.visual.width * ratio), height: Math.round(viewport.visual.height * ratio) }
 					: undefined;
 			return crop(frame.png, box, size);
+		});
+	}
+
+	/**
+	 * A screen picture and where the page is in it (Device.pagePlace): the picture first, then the marks the
+	 * page draws, looked for in the simulator's screenshots and taken away again. In that order, as drawing
+	 * the marks makes the browser paint anew: a page that stays blank until something does would be pictured
+	 * cured. Safari 26's page runs under its bars, so neither the bars nor the web view say where it starts
+	 * (wave 4, run 52150353281: a picture's lines judged 53 to 55 pt above their text).
+	 */
+	pagePlace() {
+		return this.guard('screenshot', async () => {
+			const viewport = await this.viewport();
+			const { frame, bars } = await this.screenPoints();
+			const at = await this.call('placeMarks', []);
+			let found: ReturnType<typeof marksPlace>;
+			try {
+				// Screenshots can lag the renderer by a few frames.
+				for (let look = 0; look < 5 && !found; look++) {
+					if (look) await delay(300);
+					const { png } = await this.frame();
+					found = marksPlace(await timed('markers', () => markerBlobs(png)), at);
+				}
+			} finally {
+				if (!this.token.abandoned) await this.call('erase', []);
+			}
+			// The marks of a look before, still on a screen that lags the page: they would count as text drawn.
+			const stale = marksPlace(markerBlobs(frame.png), at);
+			if (!found || stale) return { png: frame.png };
+			const { left, top, scale } = found;
+			const place = {
+				left,
+				top,
+				scale,
+				shownTop: Math.max(top, bars.top * frame.scale),
+				shownBottom: Math.min(top + viewport.visual.height * scale, frame.size.height - bars.bottom * frame.scale)
+			};
+			// No mark left where one showed, as the screen can lag the page: the next picture would count it as drawn.
+			const marks = at.map((p) => ({ at: { x: left + p.x * scale, y: top + p.y * scale }, radius: 2 * PLACE_MARK * scale }));
+			for (let look = 0; look < 5; look++) {
+				if (look) await delay(300);
+				const { png } = await this.frame();
+				if (marks.every((near) => markersGone(png, near))) return { png: frame.png, place };
+			}
+			throw Error('the placing marks stayed on the screen after they were erased');
 		});
 	}
 

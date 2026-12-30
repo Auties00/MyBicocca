@@ -4,7 +4,7 @@ import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, 
 import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
-const MARKER = 'data-ci-marker';
+export const MARKER = 'data-ci-marker';
 /** Where `paint` keeps the style attribute of the element it changed, for `erase`. */
 const KEPT = 'data-ci-style';
 /** Elements that hold no marks of their own: the marks go in their parent, over their box. */

@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
 import type { Viewport } from '../page/contract.ts';
-import type { Covered, Fonts, TextBox } from '../page/drawn.ts';
+import type { Covered, Fonts, LeftOut, TextBox } from '../page/drawn.ts';
 import { asWide, pictured } from './pixels.ts';
 
 /** A decoded picture: RGBA, four bytes a pixel, row after row. */
@@ -194,6 +194,30 @@ export interface Look {
 	below?: number;
 	covered?: Covered[];
 	fonts?: Fonts;
+	/** Lines in view the page left out as not shown (page/drawn.ts `textBoxes`). */
+	leftOut?: LeftOut;
+	/** The lines measured again once the picture was taken; empty where they could not be. */
+	after?: TextBox[];
+	/** The page's placing marks were drawn once this picture was taken (Device.pagePlace). */
+	marked?: boolean;
+}
+
+/** How far a line may have moved between the two measures and still be the one pictured (CSS px). */
+const STOOD = 2;
+
+/** The lines of a look that stood where they were from before its picture to after it. */
+function stoodStill(boxes: TextBox[], after: TextBox[] | undefined): TextBox[] {
+	if (!after) return boxes;
+	const near = (a: number, b: number) => Math.abs(a - b) <= STOOD;
+	return boxes.filter((b) => after.some((a) => a.text === b.text && near(a.left, b.left) && near(a.top, b.top) && near(a.width, b.width) && near(a.height, b.height)));
+}
+
+/** The lines measured again after a look's picture: what changed while it was taken is not judged by it. */
+async function measuredAgain(d: Device): Promise<TextBox[]> {
+	return d.call('textBoxes', [200], { again: true }).then(
+		({ boxes }) => boxes,
+		() => []
+	);
 }
 
 /**
@@ -212,16 +236,46 @@ export async function drawnPicture(
 	written?: (png: Buffer) => Promise<void>,
 	whole = true
 ): Promise<{ png: Buffer; note?: string }> {
+	/** A look whose picture showed none of the page's text, after which its marks were drawn (iOS). */
+	let touched = false;
+	/** A look before failed: one that passes later was drawn late, and says so. */
+	let failedBefore = false;
 	for (let look = 1; ; look++) {
-		const { png, boxes, viewport, place, below = 0, covered = [], fonts } = await take();
+		let taken: Look;
+		try {
+			taken = await take();
+		} catch (error) {
+			// No mark showed: a screen with nothing of the page drawn. Looked at again, and kept, as a blank picture is.
+			if (!(error instanceof Unplaced)) throw error;
+			touched = true;
+			failedBefore = true;
+			if (look < LOOKS) {
+				await delay(LOOK_MS);
+				continue;
+			}
+			await written?.(error.png);
+			const state = error.fonts ? `; fonts: document.fonts.status "${error.fonts.status}", ${error.fonts.failed} face${error.fonts.failed === 1 ? '' : 's'} failed` : '';
+			throw Error(`${what}: ${error.message}, at ${look} looks: the browser may have drawn nothing at all on the screen${state}`);
+		}
+		const { png, boxes: measured, viewport, place, below = 0, covered = [], fonts, leftOut, after } = taken;
+		// Only the lines that stood where they were from before the picture to after it are judged; where most of
+		// them did not, the page changed as a whole while it was pictured, and the look tells nothing.
+		const boxes = stoodStill(measured, after);
+		const changed = measured.length - boxes.length;
+		const unsettled = measured.length > 0 && boxes.length < Math.ceil(measured.length / 2);
 		const picture = decode(png);
 		const verdict = judge(picture, boxes, place(picture), viewport);
 		const verdictOf = (): { note?: string } | string => {
+			if (unsettled)
+				return `${what}: the page changed while it was pictured: of ${measured.length} lines measured before the picture, ${boxes.length} stood where they were after it, at ${look} looks ${LOOK_MS / 1000} s apart`;
+			// Something was there to judge and nothing of it was: no picture of the page, whatever stands in it.
+			const left = changed + (leftOut?.clipped ?? 0) + (leftOut?.closed ?? 0);
 			if (!whole) {
+				if (!verdict.looked.length && left) return `${what}: none of the page's lines in view could be judged (${changed} changed while they were pictured, ${left - changed} not shown), at ${look} looks`;
 				if (!verdict.looked.length) return { note: `${what}: no text in view to judge the picture by` };
 				return verdict.ok ? {} : blankMessage(what, verdict, look, false, fonts);
 			}
-			if (boxes.some((b) => b.main)) {
+			if (measured.some((b) => b.main)) {
 				if (!verdict.ok) return blankMessage(what, verdict, look, false, fonts);
 				return verdict.looked.some((l) => l.main && l.drawn) ? {} : blankMessage(what, verdict, look, true);
 			}
@@ -237,12 +291,31 @@ export async function drawnPicture(
 			if (sheet) return `${what}: the page's own text in view is covered ("${sheet.text}" under ${sheet.by}, ${Math.round(sheet.high)} px high), at ${look} looks`;
 			return `${what}: no line of the page's own text (in main) can be seen, at ${look} looks`;
 		};
-		const passed = verdictOf();
+		let passed = verdictOf();
+		// Drawing the marks makes the browser paint: a page blank before them and drawn after is no page drawn.
+		if (typeof passed !== 'string' && touched) passed = `${what}: the picture showed none of the page's text until the placing marks were drawn over it`;
+		if (taken.marked && verdict.looked.length && !verdict.drawn) touched = true;
+		// Lines that changed under the picture are judged by the next one, as long as there is one.
+		if (typeof passed !== 'string' && changed && look < LOOKS) {
+			await delay(LOOK_MS);
+			continue;
+		}
 		// Passed with lines still blank (a page half drawn: 3 of 8 are enough), say which, beside any other note.
 		const blank = verdict.looked.filter((l) => !l.drawn);
 		const half = blank.length ? `${what}: only ${verdict.drawn} of ${verdict.looked.length} lines drawn; blank: ${blank.slice(0, 4).map(where).join('; ')}` : '';
-		const outcome = typeof passed !== 'string' && half ? { note: [passed.note, half].filter(Boolean).join(' | ') } : passed;
+		// Blank at first and drawn later: slow. Said, not hidden; a look again only for lines that changed is not that.
+		const late = failedBefore ? `${what}: drawn only at look ${look} of ${LOOKS}` : '';
+		// What was not judged, said with the count of what was: "0 blank" must never stand for "nothing judged".
+		const out = [
+			leftOut?.closed && `${leftOut.closed} in a closed details`,
+			leftOut?.clipped && `${leftOut.clipped} cut off by their box`,
+			changed && `${changed} changed while it was pictured`
+		].filter(Boolean);
+		const omitted = out.length ? `${what}: ${verdict.looked.length} lines judged; left out: ${out.join(', ')}` : '';
+		const notes = typeof passed === 'string' ? [] : [passed.note, half, late, omitted].filter(Boolean);
+		const outcome = typeof passed !== 'string' && notes.length ? { note: notes.join(' | ') } : passed;
 		if (typeof outcome !== 'string') return { png, ...outcome };
+		failedBefore = true;
 		if (look < LOOKS) {
 			await delay(LOOK_MS);
 			continue;
@@ -252,17 +325,64 @@ export async function drawnPicture(
 	}
 }
 
-/** A look at the page's viewport (Device.screenshot's `viewport`); `desktop`, in a desktop's window. */
+/**
+ * A look whose screen showed none of the page's placing marks (Device.pagePlace), with that screen. A
+ * screen with nothing of the page drawn shows no mark either: drawnPicture looks again, as at a blank
+ * picture, and keeps this one.
+ */
+export class Unplaced extends Error {
+	readonly png: Buffer;
+	readonly fonts?: Fonts;
+	constructor(png: Buffer, fonts?: Fonts) {
+		super('the page could not be found on the screen: none of its placing marks showed where the others put it');
+		this.png = png;
+		this.fonts = fonts;
+	}
+}
+
+/** An Unplaced look given the fonts' state of the same look, for its message. */
+const withFonts =
+	(fonts: Fonts | undefined) =>
+	(error: unknown): never => {
+		throw error instanceof Unplaced ? new Unplaced(error.png, fonts) : error;
+	};
+
+/**
+ * A picture of the whole screen and where its marks put the page (Device.pagePlace), `bars` (screen
+ * pixels) taken off the rows it shows where given.
+ */
+async function placedLook(pagePlace: NonNullable<Device['pagePlace']>, bars?: { top: number; bottom: number }) {
+	const { png, place: at } = await pagePlace();
+	if (!at) throw new Unplaced(png);
+	return {
+		png,
+		place: (picture: Picture): Placement =>
+			bars ? { ...at, shownTop: Math.max(at.shownTop, bars.top), shownBottom: Math.min(at.shownBottom, picture.height - bars.bottom) } : at
+	};
+}
+
+/**
+ * A look at the page's viewport (Device.screenshot's `viewport`); `desktop`, in a desktop's window. A
+ * device that finds the page by its marks (`pagePlace`, iOS) gives the whole screen and that place.
+ */
 export async function viewportLook(d: Device, desktop: boolean): Promise<Look> {
-	const { boxes, viewport, below, covered, fonts } = await d.call('textBoxes', [24], { again: true });
+	const { boxes, viewport, below, covered, fonts, leftOut } = await d.call('textBoxes', [24], { again: true });
+	if (d.pagePlace) {
+		const placed = await placedLook(d.pagePlace.bind(d)).catch(withFonts(fonts));
+		return { ...placed, marked: true, boxes, viewport, below, covered, fonts, leftOut, after: await measuredAgain(d) };
+	}
 	const png = await d.screenshot('viewport');
-	return { png, boxes, viewport, below, covered, fonts, place: () => viewportPlacement(png, viewport, desktop) };
+	return { png, boxes, viewport, below, covered, fonts, leftOut, after: await measuredAgain(d), place: () => viewportPlacement(png, viewport, desktop) };
 }
 
 /** A look at the whole screen, bars included, with the bars measured then (a device with bars). */
 export async function screenLook(d: Device, measure: NonNullable<Device['bars']>['measure']): Promise<Look> {
-	const { boxes, viewport, fonts } = await d.call('textBoxes', [24], { again: true });
+	const { boxes, viewport, fonts, leftOut } = await d.call('textBoxes', [24], { again: true });
 	const bars = await measure();
+	if (d.pagePlace) {
+		const placed = await placedLook(d.pagePlace.bind(d), bars).catch(withFonts(fonts));
+		return { ...placed, marked: true, boxes, viewport, fonts, leftOut, after: await measuredAgain(d) };
+	}
 	const png = await d.screenshot('screen');
-	return { png, boxes, viewport, fonts, place: (picture) => screenPlacement(picture, viewport, bars) };
+	return { png, boxes, viewport, fonts, leftOut, after: await measuredAgain(d), place: (picture) => screenPlacement(picture, viewport, bars) };
 }

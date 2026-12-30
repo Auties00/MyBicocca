@@ -11,6 +11,7 @@ import {
 	formBar,
 	learn,
 	mappingKey,
+	marksPlace,
 	nativeBars,
 	nativeControls,
 	screenBand,
@@ -257,4 +258,41 @@ test('aboveFormBar: only where the visible part Safari tells of ends between the
 	assert.equal(above(511, 0, [marks[0], { ...marks[1], y: at(500) }]), undefined, 'marks that disagree');
 	// The bar cuts the middle mark: half as many pixels, its middle 3 px higher. The whole one says where the page is.
 	assert.deepEqual(above(511, 0, [marks[0], { colour: 1, y: at(439), count: 600 }]), [-62, 453]);
+});
+
+// The iPhone 17 Pro Max at 3 pixels a point: the placing marks 18 CSS px in, a quarter, half and three
+// quarters down a visual viewport 742 high (page/drawn.ts `placeMarks`).
+const placing = [
+	{ x: 18, y: 185.5 },
+	{ x: 18, y: 371 },
+	{ x: 18, y: 556.5 }
+];
+const shownAt = (left: number, top: number, scale: number) => placing.map((p, colour) => ({ colour, x: left + p.x * scale, y: top + p.y * scale }));
+
+test('marksPlace: the page found by its marks, under bars unfolded or folded, and pinch zoomed', () => {
+	// Safari 26.5's bars unfolded: the page from 131 pt down.
+	assert.deepEqual(marksPlace(shownAt(0, 393, 3), placing), { left: 0, top: 393, scale: 3 });
+	// Folded: the page higher on the screen, where the bars' measure and the web view did not put it (wave 4).
+	assert.deepEqual(marksPlace(shownAt(0, 315, 3), placing), { left: 0, top: 315, scale: 3 });
+	// Pinch zoomed to 2: 6 pixels a CSS pixel; the visual viewport's corner where the marks put it.
+	assert.deepEqual(marksPlace(shownAt(-12, 393, 6), placing), { left: -12, top: 393, scale: 6 });
+	// A blob's middle a pixel off, as its edges blend: still placed, between them.
+	const blurred = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, y: m.y + 1 } : m));
+	const place = marksPlace(blurred, placing);
+	assert.ok(place && Math.abs(place.top - 393) < 1 && Math.abs(place.scale - 3) < 0.01);
+	// A smaller blob of a mark's colour elsewhere (the largest of each colour counts): the marks decide.
+	assert.deepEqual(marksPlace([...shownAt(0, 393, 3), { colour: 0, x: 900, y: 40 }], placing), { left: 0, top: 393, scale: 3 });
+});
+
+test('marksPlace: nowhere unless all three marks show where one place puts them', () => {
+	// One covered (a sheet of the browser's over it).
+	assert.equal(marksPlace(shownAt(0, 393, 3).slice(0, 2), placing), undefined);
+	// One a sheet's colour elsewhere, larger than the mark: they disagree.
+	const stray = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, x: m.x + 30 } : m));
+	assert.equal(marksPlace(stray, placing), undefined);
+	const lower = shownAt(0, 393, 3).map((m, i) => (i === 1 ? { ...m, y: m.y + 10 } : m));
+	assert.equal(marksPlace(lower, placing), undefined);
+	// Upside down: no page.
+	assert.equal(marksPlace(shownAt(0, 393, -3), placing), undefined);
+	assert.equal(marksPlace([], []), undefined);
 });

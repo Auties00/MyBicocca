@@ -1994,6 +1994,37 @@ for (const browserName of browsers)
 				const got = await call('textBoxes', 24);
 				return { texts: got.boxes.map((b) => b.text), main: got.boxes.filter((b) => b.main).map((b) => b.text), below: got.below, covered: got.covered };
 			};
+			// A line hidden on purpose, for screen readers only, is none the picture must show; one a box cuts short still is.
+			const heading = await lines('hidden-heading');
+			assert.ok(!heading.texts.includes('A heading only read aloud'), heading.texts.join(' | '));
+			// A screen reader's words beside a line (an sr-only span, clipped to a pixel), which Chrome's hit test does not miss.
+			assert.ok(!heading.texts.includes(', words only read aloud'), heading.texts.join(' | '));
+			assert.ok(heading.main.includes('A line shown') && heading.main.includes('A line its box cuts short'), heading.texts.join(' | '));
+			// What the browser does not show is left out and counted: a closed details' words, the clamped lines of a
+			// preview; a label cut to an ellipsis counts as far as its box shows it. An open details' words count.
+			await open('drawn', {}, '?case=cut');
+			const cut = await call('textBoxes', 24);
+			const texts = cut.boxes.map((b) => b.text);
+			assert.ok(!texts.includes('Words of a closed details'), texts.join(' | '));
+			assert.ok(texts.includes('About the forum') && texts.includes('Words of an open details'), texts.join(' | '));
+			// The preview's lines as far as its two lines show them: none below them (Chrome lays the clamped ones out over the second).
+			const preview = cut.boxes.filter((b) => b.text.startsWith('First line of a preview'));
+			const twoLines = preview.length ? Math.min(...preview.map((b) => b.top)) + 48 + 1 : 0;
+			assert.ok(preview.length >= 2 && preview.every((b) => b.top + b.height <= twoLines), 'the preview as its two lines show it: ' + JSON.stringify(preview));
+			// A box one line high: its other lines lie wholly outside it, left out and counted.
+			assert.ok(texts.includes('A box one line high') && !texts.includes('Its second line hidden') && !texts.includes('Its third line hidden'), texts.join(' | '));
+			const label = cut.boxes.find((b) => b.text.startsWith('A label far longer'));
+			assert.ok(label && label.width <= 120.5, 'the label as far as its box shows it: ' + JSON.stringify(label));
+			// Safari gives a closed details' words rects, and they are counted as left out; Chrome lays out none.
+			assert.ok(cut.leftOut.closed <= 1 && cut.leftOut.clipped >= 2, JSON.stringify(cut.leftOut));
+			// A box round a line clips only what it holds: a box fallen to nothing one way is a fault and its words count
+			// (judged, and blank), a fixed line beyond the box and a modal dialog opened from inside it count whole.
+			await open('drawn', {}, '?case=escaped');
+			const escaped = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			for (const words of ['Words of a box fallen to nothing', 'Words of a fixed line beyond its box']) assert.ok(escaped.includes(words.slice(0, 30)), words + ' in ' + escaped.join(' | '));
+			await browser.execute(() => (document.getElementById('inside') as HTMLDialogElement).showModal());
+			const opened = (await call('textBoxes', 24)).boxes.map((b) => b.text);
+			assert.ok(opened.includes('Words of a dialog opened from a small box'.slice(0, 30)), opened.join(' | '));
 			// A see-through label or link stretched over a row or a card lets its text count.
 			assert.ok((await lines('label')).main.includes('Row under a label'));
 			const link = await lines('link');
@@ -2026,6 +2057,54 @@ for (const browserName of browsers)
 			const shown = await lines('open-dialog');
 			assert.ok(shown.texts.includes('The pane over the page') && !shown.main.includes('The pane over the page'), shown.texts.join(' | '));
 			assert.ok(shown.main.includes('Row beside a dialog'), shown.texts.join(' | '));
+		});
+
+		test('the placing marks show where the page is, over a modal dialog too, and go with erase', async () => {
+			await open('drawn', {}, '?case=sheet');
+			const ratio = await browser.execute(() => devicePixelRatio);
+			const check = async (what: string) => {
+				const at = await call('placeMarks');
+				const seen = markersIn(await screenshot());
+				assert.equal(at.length, 3);
+				at.forEach((p, i) => {
+					const mark = seen[i];
+					assert.ok(mark, `${what}: marker ${MARKERS[i]} drawn`);
+					assert.ok(Math.abs(mark.x / ratio - p.x) <= 1 && Math.abs(mark.y / ratio - p.y) <= 1, `${what}: marker ${i} at ${mark.x / ratio},${mark.y / ratio}, not ${p.x},${p.y}`);
+				});
+				await call('erase');
+				assert.ok(markersIn(await screenshot()).every((m) => m === null), `${what}: no mark left on screen`);
+				// Nothing of them left in the page for what comes next: no element, no popover open.
+				const left = await browser.execute(() => [document.querySelectorAll('[data-ci-marker]').length, document.querySelectorAll('[popover]').length]);
+				assert.deepEqual(left, [0, 0], `${what}: marks left in the page`);
+			};
+			await check('the page');
+			// A modal dialog over the whole window, opened after the page: the marks still show over it.
+			await browser.execute(() => {
+				const d = document.createElement('dialog');
+				d.style.cssText = 'width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#fff';
+				d.textContent = 'A sheet over everything';
+				document.body.appendChild(d);
+				d.showModal();
+			});
+			await check('a modal dialog');
+			// Without popovers of the browser's own (Safari before 17, where the app's polyfill gives a showPopover
+			// whose popovers stand under a modal dialog) the marks go in the modal dialog: a sheet over the lower
+			// part of the window, moved into place by a transform (so it holds what is fixed in it) and clipping
+			// what lies outside it, as the app's sheets on iOS 15.5 (paint trial, elearning/5101/content?folder=510113).
+			await browser.execute(() => {
+				document.querySelector('dialog')?.remove();
+				(HTMLElement.prototype as { showPopover?: unknown }).showPopover = function (this: HTMLElement) {
+					this.style.zIndex = '2147483647';
+				};
+				const supports = CSS.supports.bind(CSS);
+				CSS.supports = ((...args: [string, string?]) => (args[0] === 'selector(:popover-open)' ? false : supports(...(args as [string])))) as typeof CSS.supports;
+				const d = document.createElement('dialog');
+				d.style.cssText = 'position:fixed;inset:auto 0 0 0;width:100vw;height:60vh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;transform:translateY(0);background:#222;color:#fff';
+				d.textContent = 'A sheet over the lower part';
+				document.body.appendChild(d);
+				d.showModal();
+			});
+			await check('a sheet without popovers');
 		});
 
 		test('axe loads on demand and runs WCAG 2.2', async () => {

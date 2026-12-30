@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import type { Device } from '../devices/device.ts';
 import type { Viewport } from '../page/contract.ts';
 import type { TextBox } from '../page/drawn.ts';
 import { decode, drawnPicture, judge, screenLook, screenPlacement, viewportLook, viewportPlacement, type Look, type Picture } from './drawn.ts';
@@ -123,6 +124,39 @@ test("the bars' pictures: the page below the top bars, and a line under a bar no
 	assert.equal(judge(decode(blank), boxes, screenPlacement(decode(blank), v, bars), v).ok, false);
 });
 
+test('only the lines that stood still across the picture are judged; a page that changed as a whole fails, after three looks', async () => {
+	const v = view(1280, 800);
+	const boxes = lines(8);
+	const drawn = picture(1280, 800, LIGHT, { colour: [30, 30, 30], in: boxes });
+	const blank = picture(1280, 800, LIGHT);
+	const take = (png: Buffer, after: TextBox[], extra: Partial<Look> = {}) => async (): Promise<Look> => ({ png, boxes, viewport: v, after, place: () => viewportPlacement(png, v, true), ...extra });
+	// All of them still there: judged as before, no note.
+	assert.deepEqual(await drawnPicture('services', take(drawn, boxes)), { png: drawn });
+	// One replaced while it was pictured (a loading text): judged by the seven others, and said with their count.
+	const moved = boxes.map((b, i) => (i === 7 ? { ...b, text: 'something else' } : b));
+	assert.deepEqual(await drawnPicture('services', take(drawn, moved)), { png: drawn, note: 'services: 7 lines judged; left out: 1 changed while it was pictured' });
+	// Lines the page left out as not shown are said too, so that "0 blank" never stands for "nothing judged".
+	assert.deepEqual(await drawnPicture('services', take(drawn, boxes, { leftOut: { closed: 2, clipped: 3 } })), {
+		png: drawn,
+		note: 'services: 8 lines judged; left out: 2 in a closed details, 3 cut off by their box'
+	});
+	// Most of them gone or moved by the second measure: the page changed as a whole, at every look: red, not green.
+	let looked = 0;
+	const shifted = boxes.map((b) => ({ ...b, top: b.top + 40 }));
+	await assert.rejects(
+		drawnPicture('services', async () => (looked++, take(drawn, shifted)())),
+		/^Error: services: the page changed while it was pictured: of 8 lines measured before the picture, 0 stood where they were after it, at 3 looks 0.7 s apart$/
+	);
+	assert.equal(looked, 3);
+	// Lines that could not be measured again count as changed: the look tells nothing.
+	await assert.rejects(drawnPicture('services', take(drawn, [])), /the page changed while it was pictured: of 8 lines measured before the picture, 0 stood/);
+	// It settles at the second look: green, said.
+	let n = 0;
+	assert.deepEqual(await drawnPicture('services', async () => (n++ ? take(drawn, boxes)() : take(drawn, shifted)())), { png: drawn, note: 'services: drawn only at look 2 of 3' });
+	// Text really missing on a page that stood still stays red.
+	await assert.rejects(drawnPicture('services', take(blank, boxes)), /the browser drew no text at all on the page: 0 of 8 lines drawn/);
+});
+
 test('looks: a picture drawn at the second look passes; blank at all three fails, says what, and is written', async () => {
 	const v = view(1280, 800);
 	const boxes = lines(8);
@@ -135,7 +169,9 @@ test('looks: a picture drawn at the second look passes; blank at all three fails
 			return { png, boxes, viewport: v, place: () => viewportPlacement(png, v, true) };
 		};
 	};
-	assert.equal((await drawnPicture('services', looks([blank, drawn]))).png, drawn);
+	// Drawn only at a later look: green, and said (slow, or drawn because a look touched the page).
+	assert.deepEqual(await drawnPicture('services', looks([blank, drawn])), { png: drawn, note: 'services: drawn only at look 2 of 3' });
+	assert.deepEqual(await drawnPicture('services', looks([drawn])), { png: drawn });
 	const written: Buffer[] = [];
 	await assert.rejects(
 		drawnPicture('services', looks([blank]), async (png) => void written.push(png)),
@@ -298,4 +334,63 @@ test('in a low window the half-drawn note stands beside the note of the way take
 	const png = picture(360, 300, LIGHT, { colour: [30, 30, 30], in: bar.slice(0, 3) });
 	const got = await drawnPicture('services/library/libraries', async () => ({ png, boxes: bar, viewport: v, below: 3, place: () => viewportPlacement(png, v, false) }));
 	assert.match(got.note!, /below the view \(3 lines, the window 300 px high\), judged by the 8 lines in view \| services\/library\/libraries: only 3 of 8 lines drawn; blank: "bar 4"/);
+});
+
+test('a screen placed by its marks (iOS): lines judged where they are drawn, bars folded or not, zoomed; blank still fails', async () => {
+	// The iPhone 17 Pro Max: 1320 by 2868 pixels at 3, the page 440 by 742 CSS px.
+	const v = view(440, 742, 3);
+	const boxes = lines(8, 40, 80, 300, 20);
+	for (const top of [393, 315]) {
+		const png = picture(1320, 2868, LIGHT, { colour: [20, 20, 20], in: boxes, scale: 3, top });
+		const at = { left: 0, top, scale: 3, shownTop: top, shownBottom: top + 742 * 3 };
+		assert.equal(judge(decode(png), boxes, at, v).ok, true, `drawn, the page from ${top}`);
+		// Placed 55 pt too high, as Safari 26's bars put it (wave 4): every line on the empty rows between.
+		const off = judge(decode(png), boxes, { ...at, top: top - 165 }, v);
+		assert.deepEqual([off.ok, off.drawn], [false, 0]);
+		// The same screen with nothing of the page drawn fails where it is placed right.
+		assert.equal(judge(decode(picture(1320, 2868, LIGHT)), boxes, at, v).ok, false);
+	}
+	// Pinch zoomed to 2: the visual viewport 220 by 371 at 50,100 of the layout viewport, 6 pixels a CSS px.
+	const zoomed = view(220, 371, 3, { offsetLeft: 50, offsetTop: 100, scale: 2, innerWidth: 440 });
+	const inZoom = lines(8, 110, 40, 150, 10).map((b) => ({ ...b, left: 60 }));
+	const zoomedPng = picture(1320, 2868, LIGHT, { colour: [20, 20, 20], in: inZoom.map((b) => ({ ...b, left: b.left - 50, top: b.top - 100 })), scale: 6, top: 393 });
+	const zoomAt = { left: 0, top: 393, scale: 6, shownTop: 393, shownBottom: 393 + 371 * 6 };
+	const zoomVerdict = judge(decode(zoomedPng), inZoom, zoomAt, zoomed);
+	assert.deepEqual([zoomVerdict.ok, zoomVerdict.drawn, zoomVerdict.looked.length], [true, 8, 8]);
+	assert.equal(judge(decode(picture(1320, 2868, LIGHT)), inZoom, zoomAt, zoomed).ok, false);
+});
+
+test('a device that finds the page by its marks gives the whole screen and that place; without the marks the look fails, three times, its screen kept', async () => {
+	const v = view(440, 742, 3);
+	const boxes = lines(8, 40, 80, 300, 20);
+	const png = picture(1320, 2868, LIGHT, { colour: [20, 20, 20], in: boxes, scale: 3, top: 315 });
+	const placed = { left: 0, top: 315, scale: 3, shownTop: 315, shownBottom: 315 + 742 * 3 };
+	const asked: string[] = [];
+	const device = (place: typeof placed | undefined) =>
+		({
+			call: async () => ({ boxes, viewport: v, below: 0, fonts: { status: 'loaded', failed: 0 } }),
+			pagePlace: async () => (asked.push('marks'), place ? { png, place } : { png }),
+			screenshot: async (of: string) => (asked.push(of), png)
+		}) as unknown as Device;
+	const look = await viewportLook(device(placed), false);
+	// The device's own picture: no other is asked for.
+	assert.deepEqual([asked.splice(0), look.png], [['marks'], png]);
+	assert.deepEqual(look.place(decode(look.png)), placed);
+	assert.equal((await drawnPicture('elearning', () => viewportLook(device(placed), false))).png, png);
+	// The bars' own measure takes off the rows it says they cover.
+	const barred = await screenLook(device(placed), async () => ({ top: 400, bottom: 400 }));
+	assert.deepEqual(barred.place(decode(barred.png)), { ...placed, shownTop: 400, shownBottom: 2868 - 400 });
+	await assert.rejects(viewportLook(device(undefined), false), /^Error: the page could not be found on the screen: none of its placing marks showed where the others put it$/);
+	// A screen with nothing drawn shows no mark either: looked at three times, its screen kept, and said so.
+	asked.splice(0);
+	const kept: Buffer[] = [];
+	await assert.rejects(
+		drawnPicture('elearning', () => viewportLook(device(undefined), false), async (p) => void kept.push(p)),
+		/^Error: elearning: the page could not be found on the screen: none of its placing marks showed where the others put it, at 3 looks: the browser may have drawn nothing at all on the screen; fonts: document.fonts.status "loaded", 0 faces failed$/
+	);
+	assert.deepEqual([asked, kept], [['marks', 'marks', 'marks'], [png]]);
+	// Another error of a look is no blank screen: it ends the look at once.
+	let tries = 0;
+	await assert.rejects(drawnPicture('elearning', async () => (tries++, Promise.reject(Error('the simulator went away')))), /^Error: the simulator went away$/);
+	assert.equal(tries, 1);
 });

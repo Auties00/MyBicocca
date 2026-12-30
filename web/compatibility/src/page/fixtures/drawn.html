@@ -31,6 +31,20 @@
 		image: '<div class="row"><p>Row under an image</p><img class="over" alt="" src="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22%3E%3Crect width=%2210%22 height=%2210%22 fill=%22%23eee%22/%3E%3C/svg%3E"></div>',
 		below: '<div class="spacer"></div><p>Own text below the view</p><p>And more of it</p>',
 		'hidden-below': '<div class="spacer"></div><h2 class="hidden">A heading clipped to a pixel</h2>',
+		// A phone's page heading, hidden on purpose for screen readers only (the app's PageHeader `.bare`) and a screen reader's words (`.sr-only`), and a line its box cuts short, as a fault would.
+		'hidden-heading': '<div class="row"><h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap">A heading only read aloud</h1><p>A line shown<span style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">, words only read aloud</span></p><p style="height:14px;overflow:hidden;margin:0">A line its box cuts short</p></div>',
+		// What the browser does not show of a line, and so no picture must: a closed details' content, a preview clamped
+		// to two lines, a label cut to an ellipsis (the forum and the week's cards, CI run 52685429484).
+		cut: '<div class="row"><details><summary>About the forum</summary><p>Words of a closed details</p></details>' +
+			'<p style="width:300px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:24px">First line of a preview that goes on and on, its second line, then a third line nobody sees and a fourth</p>' +
+			'<p style="width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A label far longer than its box</p>' +
+			'<div style="width:300px;height:24px;line-height:24px;overflow:hidden"><span>A box one line high</span><br><span>Its second line hidden</span><br><span>Its third line hidden</span></div>' +
+			'<details open><summary>Open details</summary><p>Words of an open details</p></details></div>',
+		// What a box round a line does not clip: a box fallen to nothing one way (a fault: its words still count), a fixed
+		// line laid out beyond the box, a modal dialog opened from inside it (the top layer).
+		escaped: '<div class="row"><div style="height:0;overflow:hidden"><p>Words of a box fallen to nothing</p></div>' +
+			'<div style="height:40px;overflow:hidden"><p style="position:fixed;top:300px;left:20px;margin:0">Words of a fixed line beyond its box</p>' +
+			'<dialog id="inside"><p>Words of a dialog opened from a small box</p></dialog></div></div>',
 		pane: '<div class="row"><p>Calendar under the pane</p></div>',
 		error: '<div class="row"><p>A page under an error</p></div>',
 		'open-dialog': '<div class="row"><p>Row beside a dialog</p></div>'

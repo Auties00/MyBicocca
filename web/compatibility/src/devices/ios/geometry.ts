@@ -96,6 +96,35 @@ export function screenBand(
 	return [(view.top - top) / pixelsPerCss, (view.bottom - top) / pixelsPerCss];
 }
 
+/** How far, in screenshot pixels, a placing mark may lie from where the other two put it. */
+const PLACE_SLACK = 4;
+
+/**
+ * Where the page's visual viewport is in a screenshot, from its placing marks (page/drawn.ts
+ * `placeMarks`): `marks`, where each colour showed (native.ts `markerBlobs`, the largest blob of each
+ * counted); `at`, where the page drew them, in CSS pixels of the visual viewport, by colour. The pixels
+ * to a CSS pixel come from the outer two, the corner from all three. Undefined unless all three showed
+ * where one placement puts them, within PLACE_SLACK: a mark covered, or the page's own colour, says nothing.
+ */
+export function marksPlace(
+	marks: { colour: number; x: number; y: number }[],
+	at: { x: number; y: number }[]
+): { left: number; top: number; scale: number } | undefined {
+	const found = at.map((_, colour) => marks.find((m) => m.colour === colour));
+	if (at.length < 3 || found.some((m) => !m)) return undefined;
+	const seen = found as { x: number; y: number }[];
+	const [first, last] = [0, at.length - 1];
+	const spread = at[last].y - at[first].y;
+	if (!(spread > 0)) return undefined;
+	const scale = (seen[last].y - seen[first].y) / spread;
+	if (!(scale > 0)) return undefined;
+	const mean = (values: number[]) => values.reduce((a, b) => a + b) / values.length;
+	const left = mean(seen.map((m, i) => m.x - at[i].x * scale));
+	const top = mean(seen.map((m, i) => m.y - at[i].y * scale));
+	const off = seen.some((m, i) => Math.abs(m.x - (left + at[i].x * scale)) > PLACE_SLACK || Math.abs(m.y - (top + at[i].y * scale)) > PLACE_SLACK);
+	return off ? undefined : { left, top, scale };
+}
+
 /**
  * The bar Safari shows over the iPhone's keys for a form (Previous, Next, Done), from XCUITest's page source
  * (points): its toolbar's frame, known by the three buttons in it. Undefined where it does not show.

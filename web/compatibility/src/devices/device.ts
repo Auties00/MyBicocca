@@ -223,6 +223,14 @@ export interface Device {
 	 * restored-after-turning check). `screen`: everything the student sees, bars included.
 	 */
 	screenshot(of: 'viewport' | 'screen'): Promise<Buffer>;
+	/**
+	 * A `screen` picture and where the page is in it, found by marks the page draws (page/drawn.ts
+	 * `placeMarks`): its visual viewport's top left corner in the picture's pixels, the pixels to a CSS
+	 * pixel, and the rows the page shows between the browser's bars. The picture is taken before the
+	 * marks are drawn, and none of them is left on the screen after. iOS, where Safari 26 runs the page under its bars.
+	 * No `place` where the marks did not show: the picture all the same, to keep.
+	 */
+	pagePlace?(): Promise<{ png: Buffer; place?: { left: number; top: number; scale: number; shownTop: number; shownBottom: number } }>;
 
 	/** Applies settings; a browser that reads one only at launch is relaunched on the same page. */
 	apply?: (settings: Partial<Settings>) => Promise<void>;

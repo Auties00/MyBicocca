@@ -74,5 +74,8 @@ export interface PageCore {
 
 /** The colours `paint` uses, top to bottom: what native taps look for in a screenshot. */
 export const MARKERS = ['#ff00a5', '#00ff6d', '#4600ff'] as const;
+
+/** The side of a mark that places the page in a picture (page/drawn.ts `placeMarks`), in CSS px. */
+export const PLACE_MARK = 12;
 /** The attribute `seek` sets. */
 export const TARGET = 'data-ci-target';

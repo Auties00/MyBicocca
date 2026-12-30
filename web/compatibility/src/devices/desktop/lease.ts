@@ -78,6 +78,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 		key: optional(d.key),
 		swipe: guard((from: Point, to: Point, ms?: number) => d.swipe(from, to, ms)),
 		screenshot: guard((of: 'viewport' | 'screen') => d.screenshot(of)),
+		pagePlace: optional(d.pagePlace),
 		apply: optional(d.apply),
 		reset: guard(() => d.reset()),
 		lease: () => {
