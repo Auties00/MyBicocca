@@ -4,7 +4,8 @@ import type {
 	MoodleQuizAccessInformation,
 	MoodleQuizAttempt,
 	MoodleQuizGetAttemptAccessInformationResponse,
-	MoodleQuizGetCombinedReviewOptionsResponse
+	MoodleQuizGetCombinedReviewOptionsResponse,
+	MoodleQuizzesResponse
 } from '@mybicocca/data-api/elearning';
 import { calendarDays } from '#lib/format/dates.ts';
 
@@ -401,6 +402,27 @@ export function submitBy(
 	if (end !== null && grace !== null) return end + grace * SECOND;
 	const checked = attempt.timeCheckState ?? 0;
 	return isOverdue(attempt) && checked > (attempt.timeModified ?? 0) ? checked * SECOND : null;
+}
+
+/**
+ * `quizzes` with what they say of late attempts, or else what `before`, the list until now, said.
+ * Moodle leaves it out once the quiz's rules keep the student out, such as after it closes: just when
+ * an open attempt needs it.
+ */
+export function withKnownRules(
+	quizzes: MoodleQuizzesResponse,
+	before: MoodleQuizzesResponse | undefined
+): MoodleQuizzesResponse {
+	if (before === undefined) return quizzes;
+	return {
+		...quizzes,
+		quizzes: quizzes.quizzes.map((quiz) => {
+			if (quiz.overdueHandling !== null) return quiz;
+			const known = before.quizzes.find(({ id }) => id === quiz.id);
+			if (!known) return quiz;
+			return { ...quiz, overdueHandling: known.overdueHandling, gracePeriod: known.gracePeriod };
+		})
+	};
 }
 
 /** Whether Moodle is known to submit an attempt nobody has open when its time runs out; else it can be lost. */

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type {
 	MoodleCourseModule,
 	MoodleQuiz,
-	MoodleQuizAttempt
+	MoodleQuizAttempt,
+	MoodleQuizzesResponse
 } from '@mybicocca/data-api/elearning';
 import {
 	asksCheck,
@@ -29,7 +30,8 @@ import {
 	submitsByItself,
 	timerPhase,
 	timeToAnswer,
-	verdictCounts
+	verdictCounts,
+	withKnownRules
 } from './model.ts';
 
 const NOW = new Date(2026, 9, 27, 10, 0);
@@ -530,5 +532,27 @@ describe('timeToAnswer', () => {
 		const forAll = { timeLimit: 1800, timeClose: closes(10) };
 		expect(lasts({ ...forAll, timeClose: closes(70) })).toBe(30 * MINUTE);
 		expect(lasts({ timeLimit: 2700, timeClose: closes(70) })).toBe(45 * MINUTE);
+	});
+});
+
+describe('withKnownRules', () => {
+	const list = (overdueHandling: string | null, gracePeriod: number | null, id = 7) =>
+		({ quizzes: [{ id, name: 'now', overdueHandling, gracePeriod }] }) as MoodleQuizzesResponse;
+
+	it('keeps what is known of late attempts where Moodle says nothing of them', () => {
+		expect(withKnownRules(list(null, null), list('graceperiod', 600))).toEqual(
+			list('graceperiod', 600)
+		);
+	});
+
+	it('takes both from Moodle where it names them', () => {
+		const now = list('autoabandon', 0);
+		expect(withKnownRules(now, list('graceperiod', 600))).toEqual(now);
+	});
+
+	it('knows nothing of a quiz never listed with them', () => {
+		const now = list(null, null);
+		expect(withKnownRules(now, undefined)).toEqual(now);
+		expect(withKnownRules(now, list('autosubmit', 0, 8))).toEqual(now);
 	});
 });

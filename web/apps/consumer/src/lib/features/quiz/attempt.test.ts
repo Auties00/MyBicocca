@@ -218,6 +218,7 @@ describe('AttemptSession', () => {
 		attempt.answer(1, 'q9:1_answer', '1');
 		const save = moodle.hold('saveAttempt');
 		const loaded = attempt.load(1);
+		await vi.advanceTimersByTimeAsync(0);
 		end = Date.now() + 5_000;
 		await vi.advanceTimersByTimeAsync(6_000);
 		const submitted = attempt.submit();
@@ -277,6 +278,7 @@ describe('AttemptSession', () => {
 		attempt.answer(1, 'q9:1_answer', '1');
 		const save = moodle.hold('saveAttempt');
 		void attempt.flush().catch(() => undefined);
+		await vi.advanceTimersByTimeAsync(0);
 		end = Date.now() + 1_000;
 		await vi.advanceTimersByTimeAsync(1_000);
 		const submitted = attempt.submit();
@@ -441,7 +443,12 @@ describe('AttemptSession', () => {
 const MINUTE = 60_000;
 
 /** Moodle by its own clock, `ahead` ms of the device's, and an `end` the page may not know yet. */
-function timedMoodle(ahead: number, end: number, shown = end) {
+function timedMoodle(
+	ahead: number,
+	end: number,
+	shown = end,
+	handling: 'autosubmit' | 'autoabandon' = 'autosubmit'
+) {
 	const calls: string[] = [];
 	const server = {
 		answers: '',
@@ -451,7 +458,11 @@ function timedMoodle(ahead: number, end: number, shown = end) {
 		silent: false,
 		lost: false,
 		back: 0,
-		travel: 0
+		travel: 0,
+		/** How long each question takes to arrive, in milliseconds. */
+		slow: {} as Record<string, number>,
+		/** The end the teacher moves it to. */
+		extend: (ms: number) => (end += ms)
 	};
 	const time = () => Math.floor((Date.now() + ahead) / 1000) * 1000;
 	const closed = () =>
@@ -464,12 +475,16 @@ function timedMoodle(ahead: number, end: number, shown = end) {
 		});
 	/** Asked anything but to take a step, it first looks whether time is up. */
 	const checkTime = () => {
-		if (server.state === 'inprogress' && time() >= end) server.state = 'finished';
+		if (server.state === 'inprogress' && time() >= end) {
+			server.state = handling === 'autosubmit' ? 'finished' : 'abandoned';
+		}
 		if (server.state !== 'inprogress') throw closed();
 	};
-	const answer = <T>(fn: string, run: () => T) => {
+	const answer = async <T>(fn: string, run: () => T) => {
 		calls.push(fn);
-		if (server.silent && fn === 'data') throw new DataFailure({ kind: 'network' });
+		const slow = server.slow[fn];
+		if (slow) await new Promise((resolve) => setTimeout(resolve, slow));
+		if (server.silent && fn === 'attempts') throw new DataFailure({ kind: 'network' });
 		vi.setSystemTime(Date.now() + server.travel);
 		const result = run();
 		if (fn === 'step') vi.setSystemTime(Date.now() + server.back);
@@ -477,7 +492,7 @@ function timedMoodle(ahead: number, end: number, shown = end) {
 			server.lost = false;
 			throw new DataFailure({ kind: 'network' });
 		}
-		return Promise.resolve(result);
+		return result;
 	};
 	const take = (data: Data) => {
 		const value = names(data)['q9:1_answer'];
@@ -488,6 +503,11 @@ function timedMoodle(ahead: number, end: number, shown = end) {
 		return false;
 	};
 	const quiz = {
+		/** The list looks at no attempt's time. */
+		getUserAttempts: async () =>
+			answer('attempts', () => ({
+				attempts: [{ id: 1, state: server.state, timeModified: Math.floor(server.modified / 1000) }]
+			})),
 		getAttemptData: async () =>
 			answer('data', () => {
 				checkTime();
@@ -568,7 +588,7 @@ describe("AttemptSession by Moodle's clock", () => {
 		await attempt.load(0);
 		expect(await attempt.handIn()).toEqual({ ok: true, overdue: false, running: true });
 		expect(Math.abs(end - attempt.now() - 10 * MINUTE)).toBeLessThan(1000);
-		expect(calls).toEqual(['data', 'step', 'data']);
+		expect(calls).toEqual(['data', 'step', 'attempts']);
 	});
 
 	it.each([1_100, 1_400, 1_900, 1_999, 2_600])(
@@ -756,6 +776,138 @@ describe("AttemptSession by Moodle's clock", () => {
 		expect(calls).toEqual(['step']);
 		expect(server).toMatchObject({ answers: '1', state: 'finished' });
 	});
+
+	describe.each(['autosubmit', 'autoabandon'] as const)(
+		'about when time ends, in a quiz with %s',
+		(handling) => {
+			const asks = (calls: string[]) =>
+				calls.filter((fn) => ['data', 'summary', 'save'].includes(fn));
+			/** An attempt open since long ago, `left` ms before its end; questions take 5 s to arrive. */
+			async function near(left: number) {
+				const end = Date.now() + 10 * MINUTE;
+				const moodle = timedMoodle(0, end, end, handling);
+				await moodle.attempt.load(0);
+				await moodle.attempt.handIn();
+				await vi.advanceTimersByTimeAsync(end - moodle.attempt.now() - left);
+				moodle.calls.length = 0;
+				moodle.server.slow = { data: 5_000, summary: 5_000, save: 5_000 };
+				return moodle;
+			}
+
+			it('a turned page isn’t asked for, and the answers go in at the end', async () => {
+				const { attempt, server, calls } = await near(4_000);
+				attempt.answer(1, 'q9:1_answer', '1');
+				void attempt.load(1);
+				await vi.advanceTimersByTimeAsync(4_100);
+				expect(await attempt.handIn()).toEqual({ ok: true, overdue: false });
+				await vi.advanceTimersByTimeAsync(20_000);
+				expect(asks(calls)).toEqual([]);
+				expect(server).toMatchObject({ answers: '1', state: 'finished' });
+				expect(attempt.loading).toBe(false);
+			});
+
+			it('a turned page comes after all when the teacher moves the end', async () => {
+				const { attempt, server, calls } = await near(4_000);
+				server.extend(10 * MINUTE);
+				void attempt.load(1);
+				await vi.advanceTimersByTimeAsync(4_100);
+				expect(asks(calls)).toEqual([]);
+				expect(await attempt.handIn()).toMatchObject({ ok: true, running: true });
+				await vi.advanceTimersByTimeAsync(10_000);
+				expect(asks(calls)).toEqual(['data']);
+				expect(attempt.loading).toBe(false);
+				expect(server.state).toBe('inprogress');
+			});
+
+			it('a turned page nobody hands the attempt in for has it handed in', async () => {
+				const { attempt, server, calls, over } = await near(4_000);
+				void attempt.load(1);
+				await vi.advanceTimersByTimeAsync(11_000);
+				expect(calls).toEqual(['step']);
+				expect(server.state).toBe('finished');
+				expect(over).toEqual([{ ok: true, overdue: false }]);
+				expect(attempt.loading).toBe(false);
+			});
+
+			it('an answer due to be saved then goes in at the end, with one changed after it', async () => {
+				const { attempt, server, calls } = await near(65_000);
+				attempt.answer(1, 'q9:1_answer', '0');
+				await vi.advanceTimersByTimeAsync(63_000);
+				attempt.answer(1, 'q9:1_answer', '1');
+				await vi.advanceTimersByTimeAsync(2_100);
+				expect(await attempt.handIn()).toEqual({ ok: true, overdue: false });
+				expect(asks(calls)).toEqual([]);
+				expect(server).toMatchObject({ answers: '1', state: 'finished' });
+				expect(attempt.late).toBe(false);
+			});
+
+			it('the check before the submission asks for no summary, and the submission goes through', async () => {
+				const { attempt, server, calls } = await near(5_000);
+				attempt.answer(1, 'q9:1_answer', '1');
+				expect(await attempt.check()).toMatchObject([{ slot: 1, answered: 'complete' }]);
+				expect(await attempt.submit()).toEqual({ ok: true, overdue: false });
+				await vi.advanceTimersByTimeAsync(10_000);
+				expect(asks(calls)).toEqual([]);
+				expect(server).toMatchObject({ answers: '1', state: 'finished' });
+			});
+
+			it.each([4_000, 9_000])(
+				'nothing is asked where the clock comes only %i ms after a step in time',
+				async (slow) => {
+					const end = Date.now() + 3_000;
+					const { attempt, server, calls } = timedMoodle(0, end, end, handling);
+					await attempt.load(0);
+					attempt.answer(1, 'q9:1_answer', '1');
+					server.slow = { attempts: slow };
+					calls.length = 0;
+					const step = attempt.handIn();
+					await vi.advanceTimersByTimeAsync(slow + 100);
+					expect(await step).toMatchObject({ ok: true, running: true });
+					expect([...asks(calls), ...calls.filter((fn) => fn === 'access')]).toEqual([]);
+					expect(await attempt.handIn()).toEqual({ ok: true, overdue: false });
+					expect(server).toMatchObject({ answers: '1', state: 'finished' });
+				}
+			);
+
+			it('an answer changed after the check goes in at the end', async () => {
+				const { attempt, server, calls } = await near(5_000);
+				attempt.answer(1, 'q9:1_answer', '0');
+				await attempt.check();
+				attempt.answer(1, 'q9:1_answer', '1');
+				await vi.advanceTimersByTimeAsync(5_100);
+				expect(await attempt.handIn()).toEqual({ ok: true, overdue: false });
+				expect(calls).toEqual(['step']);
+				expect(server).toMatchObject({ answers: '1', state: 'finished' });
+				expect(attempt.late).toBe(false);
+			});
+
+			it('a page turned leaves its answers to the hand-in', async () => {
+				const { attempt, server, calls } = await near(3_000);
+				attempt.answer(1, 'q9:1_answer', '1');
+				void attempt.load(1);
+				await vi.advanceTimersByTimeAsync(2_900);
+				expect(calls).toEqual([]);
+				expect(attempt.dirty).toBe(true);
+				await vi.advanceTimersByTimeAsync(200);
+				expect(await attempt.handIn()).toEqual({ ok: true, overdue: false });
+				expect(server).toMatchObject({ answers: '1', state: 'finished' });
+			});
+
+			it('Moodle’s clock is learned without its questions', async () => {
+				const end = Date.now() + 3_000;
+				const { attempt, server, calls } = timedMoodle(0, end, end, handling);
+				await attempt.load(0);
+				server.slow = { data: 5_000, summary: 5_000, attempts: 1_000 };
+				calls.length = 0;
+				const step = attempt.handIn();
+				await vi.advanceTimersByTimeAsync(6_000);
+				expect(await step).toMatchObject({ ok: true, running: true });
+				expect(attempt.sure).toBe(true);
+				expect(asks(calls)).toEqual([]);
+				expect(server.state).toBe('inprogress');
+			});
+		}
+	);
 
 	it('leaves it to the student after another window took a step, with time left', async () => {
 		const { attempt, server, calls } = timedMoodle(0, Date.now() + 10 * MINUTE);

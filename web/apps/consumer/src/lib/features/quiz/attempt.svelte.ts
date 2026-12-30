@@ -33,8 +33,19 @@ const LATE_MS = 10_000;
 const SOON_MS = 10_000;
 /** This close to the end a save may arrive after it: it goes as a hand-in, which brings its answers. */
 const NEAR_MS = 120_000;
+/**
+ * Asked anything of an attempt once its time is up, Moodle closes it: without the answers it doesn't
+ * have yet, or for good where the quiz abandons late attempts. A question sent just before can arrive
+ * just after, and Moodle's clock is known to within some seconds.
+ */
+const QUIET_BEFORE_MS = 8_000;
+const QUIET_AFTER_MS = 5_000;
+/** How long an attempt just opened waits for Moodle's clock. */
+const CLOCK_WAIT_MS = 3_000;
 /** How soon to hand in again after Moodle said time isn't up, for no reason known here. */
 const ASK_AGAIN_MS = 15_000;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type SaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'offline';
 
@@ -192,6 +203,16 @@ export class AttemptSession {
 		return this.#sure;
 	}
 
+	/** About when time ends, nothing is asked of the attempt: only steps are taken. */
+	get closing(): boolean {
+		return this.#mayEnd && !this.#past(QUIET_AFTER_MS);
+	}
+
+	/** A question sent now could arrive with time up. */
+	get #mayEnd(): boolean {
+		return this.#past(-QUIET_BEFORE_MS);
+	}
+
 	#past(ms: number): boolean {
 		const deadline = this.#options.deadline();
 		return deadline !== null && this.now() >= deadline + ms;
@@ -202,11 +223,13 @@ export class AttemptSession {
 		this.page = page;
 		this.loading = true;
 		this.loadError = undefined;
-		await this.flush().catch(() => undefined);
+		await this.flushTurning();
 		if (this.onlySubmits) {
 			if (token === this.#loadToken) this.loading = false;
 			return;
 		}
+		if (this.data !== undefined) await this.#handedIn(token);
+		if (token !== this.#loadToken) return;
 		try {
 			const data = await this.#scope().api.moodle((moodle, auth) =>
 				moodle.quiz.getAttemptData(this.attemptId, page, auth, { preflightData: [] })
@@ -230,16 +253,56 @@ export class AttemptSession {
 	}
 
 	/**
+	 * Saves the changed answers as a page is turned. About when time ends the hand-in brings them:
+	 * after a step now, the sequence checks couldn't be asked for, and Moodle would refuse any later
+	 * answer to these questions.
+	 */
+	async flushTurning(): Promise<void> {
+		if (!this.closing) await this.flush().catch(() => undefined);
+	}
+
+	/**
+	 * A page turned as time ends waits for the hand-in: its questions come only if the attempt then
+	 * goes on. Hands it in where nobody else has.
+	 */
+	async #handedIn(token: number): Promise<void> {
+		let asked = false;
+		while (token === this.#loadToken && this.#mayEnd) {
+			if (!asked && this.#past(QUIET_AFTER_MS) && this.#saving === null) {
+				asked = true;
+				const result = await this.handIn();
+				if (result.ok && !result.running) this.#options.onover?.(result);
+			} else await wait(1000);
+		}
+	}
+
+	/**
 	 * An attempt opened about when its time ends, before anything else is asked of it: an empty step
 	 * has Moodle say how it stands. Its questions or its rules can have Moodle abandon an attempt that
-	 * it still takes, and a step can't. With time left the attempt goes on (`running`).
+	 * it still takes, and a step can't: with time up it hands the attempt in, with the answers Moodle
+	 * has. None can be missing: the app keeps them only while the attempt is open. With time left the
+	 * attempt goes on (`running`); with a few seconds left, Moodle is asked again once they are over.
 	 */
 	async arrive(): Promise<SubmitResult> {
+		const token = ++this.#loadToken;
 		this.loading = true;
 		this.loadError = undefined;
 		try {
-			const { state } = await this.#step([], false);
-			if (state === 'inprogress') return { ok: true, overdue: false, running: true };
+			let step = await this.#step([], false);
+			let unknown = 0;
+			while (step.state === 'inprogress') {
+				await Promise.race([this.#learnClock(step), wait(CLOCK_WAIT_MS)]);
+				// The clock may be known only after the end, which then came since that step.
+				const since = this.#sure && this.#past(0);
+				// Without it, some seconds have passed: Moodle says once more that there is time left.
+				if (!this.closing && !since && (this.#sure || unknown++ > 0)) {
+					return { ok: true, overdue: false, running: true };
+				}
+				while (this.closing && !this.#past(0)) await wait(1000);
+				if (token !== this.#loadToken) return { ok: true, overdue: false, running: true };
+				step = await this.#step([], false);
+			}
+			const { state } = step;
 			this.#ended();
 			if (state === 'finished' || state === 'overdue') {
 				return { ok: true, overdue: state === 'overdue' };
@@ -306,7 +369,8 @@ export class AttemptSession {
 		this.#due = due;
 		this.#timer = setTimeout(() => {
 			this.#timer = undefined;
-			void this.flush().catch(() => undefined);
+			// About when time ends it goes in with the hand-in, as on turning a page.
+			if (!this.closing) void this.flush().catch(() => undefined);
 		}, delay);
 	}
 
@@ -361,7 +425,7 @@ export class AttemptSession {
 
 	async #save(previous: Promise<void> | null, slots: number[]): Promise<void> {
 		await previous?.catch(() => undefined);
-		if (this.#past(0)) {
+		if (this.#mayEnd) {
 			// The end came while it waited: only the submission can bring these now.
 			for (const slot of slots) this.#dirty.add(slot);
 			this.saveState = 'pending';
@@ -390,7 +454,7 @@ export class AttemptSession {
 
 	/** Every question's state and flag, for the navigator and the submit check. */
 	async summarize(): Promise<MoodleAttemptSummaryResponse> {
-		if (this.onlySubmits) {
+		if (this.#mayEnd) {
 			throw new DataFailure({
 				kind: 'rejected',
 				service: 'moodle',
@@ -406,10 +470,13 @@ export class AttemptSession {
 		return summary;
 	}
 
-	/** What the submit check lists: every question as Moodle has it once the answers are saved. */
+	/**
+	 * What the submit check lists: every question as Moodle has it once the answers are saved. About
+	 * when time ends, as far as it is known here, and the submission brings the answers.
+	 */
 	async check(): Promise<NavItem[]> {
-		await this.flush();
-		await this.summarize();
+		if (!this.closing) await this.flush();
+		if (this.onlySubmits || !this.#mayEnd) await this.summarize();
 		return this.navItems;
 	}
 
@@ -473,7 +540,7 @@ export class AttemptSession {
 				   without answers tells. */
 				step = await this.#step([], false);
 				refused = failure;
-				if (this.#stale && step.state === 'inprogress') {
+				if (this.#stale && step.state === 'inprogress' && !this.#mayEnd) {
 					await this.#takeChecks();
 					step = await this.#step(slots, false);
 					refused = undefined;
@@ -491,7 +558,7 @@ export class AttemptSession {
 				}
 				if (this.ahead === undefined || this.#past(0)) await this.#learnClock(step);
 				// Now, as at the end it is too late to ask.
-				if (this.#stale) await this.#takeChecks().catch(() => undefined);
+				if (this.#stale && !this.#mayEnd) await this.#takeChecks().catch(() => undefined);
 				return { ok: true, overdue: false, running: true };
 			}
 			if (step.state === 'finished' || step.state === 'overdue') {
@@ -525,6 +592,13 @@ export class AttemptSession {
 		if (scope !== undefined) {
 			invalidateAttempts(scope, this.#options.courseId, this.#options.quizId);
 		}
+		this.#dropLoad();
+	}
+
+	/** The attempt is over: a page still to come is needed no more. */
+	#dropLoad(): void {
+		this.#loadToken++;
+		this.loading = false;
 	}
 
 	/** Takes a step of the attempt with `slots`. */
@@ -542,8 +616,9 @@ export class AttemptSession {
 	}
 
 	/**
-	 * Moodle's clock, by when it says it took `step`. Moodle has just said that time
-	 * isn't up, so afterwards it isn't here either: nothing would be sent any more.
+	 * Moodle's clock, by when the list says it took `step`: asking for the list can't close the
+	 * attempt. Moodle has just said that time isn't up, so afterwards it isn't here either: nothing
+	 * would be sent any more.
 	 */
 	async #learnClock({ sent, received }: Step): Promise<void> {
 		const before = this.ahead;
@@ -551,11 +626,12 @@ export class AttemptSession {
 		const wasPast = this.#past(0);
 		let ahead: number | undefined;
 		try {
-			const { attempt } = await this.#scope().api.moodle((moodle, auth) =>
-				moodle.quiz.getAttemptData(this.attemptId, this.page ?? 0, auth, { preflightData: [] })
+			const { attempts } = await this.#scope().api.moodle((moodle, auth) =>
+				moodle.quiz.getUserAttempts(this.#options.quizId, auth, { status: 'unfinished' })
 			);
-			if (attempt.timeModified !== null && received - sent < SOON_MS) {
-				ahead = attempt.timeModified * 1000 + 500 - (sent + received) / 2;
+			const modified = attempts.find(({ id }) => id === this.attemptId)?.timeModified;
+			if (modified && received - sent < SOON_MS) {
+				ahead = modified * 1000 + 500 - (sent + received) / 2;
 			}
 		} catch {
 			// Not known this time.
@@ -565,6 +641,9 @@ export class AttemptSession {
 		// A clock learned anew can stand just before an end that has moved.
 		if (!wasPast && !this.#past(0)) return;
 		const deadline = this.#options.deadline();
+		// Moodle took the step before the end, which came only since: no other end is to be learned.
+		const taken = (sent + received) / 2 + (ahead ?? Infinity);
+		if (deadline !== null && taken < deadline - 1000) return;
 		this.#askAgainSoon();
 		await this.#options.renewDeadline?.().catch(() => undefined);
 		if (ahead === undefined && this.#options.deadline() === deadline) return;
@@ -598,7 +677,7 @@ export class AttemptSession {
 		try {
 			if (scope === undefined)
 				throw new DataFailure({ kind: 'auth', service: 'moodle', reason: 'reauth_required' });
-			if (this.#stale && !this.#past(0)) await this.#takeChecks();
+			if (this.#stale && !this.#mayEnd) await this.#takeChecks();
 			const result = await scope.api.moodle((moodle, auth) =>
 				moodle.quiz.processAttempt(this.attemptId, auth, {
 					data: toKeyValues(this.#fields(slots)),
@@ -612,6 +691,7 @@ export class AttemptSession {
 				this.#dirty.clear();
 				this.saveState = 'saved';
 			}
+			this.#dropLoad();
 			if (result.state === 'finished') return { ok: true, overdue: false };
 			if (result.state === 'overdue') return { ok: true, overdue: true };
 			return { ok: false, error: this.#notFinished(result.state) };

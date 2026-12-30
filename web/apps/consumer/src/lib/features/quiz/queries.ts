@@ -15,29 +15,43 @@ import {
 	invalidate,
 	policies,
 	type QueryKey,
-	type QueryOptions
+	type QueryOptions,
+	type QueryPolicy
 } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { untrack } from 'svelte';
+import { withKnownRules } from './model.ts';
 
 /*
  * Named after the SDK call each one wraps, so another feature making the same call shares the
  * entry: the e-learning deadlines read the same quiz lists.
  */
 
-/** The course's quizzes (`mod_quiz_get_quizzes_by_courses`), fresh for 10 minutes as on Android. */
+/** The quizzes of some courses (`mod_quiz_get_quizzes_by_courses`), with the rules known of them. */
+export function quizzesQuery(
+	scope: SessionScope,
+	courseIds: number[],
+	policy: QueryPolicy
+): QueryOptions<MoodleQuizzesResponse> {
+	const key = accountKey(scope.account, 'moodle.quiz.getQuizzesByCourses', ...courseIds);
+	return {
+		key,
+		load: async () => {
+			const answer = await scope.api.moodle((moodle, auth) =>
+				moodle.quiz.getQuizzesByCourses(auth, { courseIds })
+			);
+			return withKnownRules(answer, cache.peek<MoodleQuizzesResponse>(key).data);
+		},
+		policy
+	};
+}
+
+/** The course's quizzes, fresh for 10 minutes as on Android. */
 export function courseQuizzesQuery(
 	scope: SessionScope,
 	courseId: number
 ): QueryOptions<MoodleQuizzesResponse> {
-	return {
-		key: accountKey(scope.account, 'moodle.quiz.getQuizzesByCourses', courseId),
-		load: () =>
-			scope.api.moodle((moodle, auth) =>
-				moodle.quiz.getQuizzesByCourses(auth, { courseIds: [courseId] })
-			),
-		policy: policies.fresh(10)
-	};
+	return quizzesQuery(scope, [courseId], policies.fresh(10));
 }
 
 /** Every attempt of the student at the quiz, previews left out by Moodle; always revalidated. */
