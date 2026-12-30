@@ -63,4 +63,22 @@ describe('the run’s results, read target by target', () => {
 		assert.ok(kept.every((f) => f === 'ctrf.json'), kept.join(', '));
 		assert.ok(!existsSync(join(root, 'report-ubuntu-24.04-chrome/run/evidence/003-dialog.png')));
 	});
+
+	test('leaves out an artifact made before its job ran again: the job made none this time', async () => {
+		const names = ['report-ubuntu-24.04-chrome', 'report-android-35-chrome-phone'];
+		const taken: string[] = [];
+		const started: Record<string, string> = { 'report-ubuntu-24.04-chrome': '2026-12-26T11:00:00Z', 'report-android-35-chrome-phone': '2026-12-26T09:00:00Z' };
+		const { total, older } = await downloadReports(
+			github(names.map((name, i) => ({ id: i + 1, name, created_at: '2026-12-26T10:00:00Z' }))),
+			'9',
+			root,
+			async (name) => {
+				taken.push(name);
+			},
+			{ unpack, pauses: [0], startedAt: (name) => started[name] }
+		);
+		assert.deepEqual(older, ['report-ubuntu-24.04-chrome'], 'made at 10:00 by the first attempt; the job ran again at 11:00');
+		assert.deepEqual(taken, ['report-android-35-chrome-phone']);
+		assert.equal(total, 1);
+	});
 });

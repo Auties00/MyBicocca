@@ -63,7 +63,8 @@
 			const own = all.filter((r) => part.jobs(r.name));
 			if (part.id === 'devices') {
 				const byTarget = new Map(own.map((r) => [targetOf(r.name), r]));
-				const ids = [...new Set([...devices.map((d) => d.id), ...byTarget.keys()])];
+				// The report's devices, when it names them: a job of the matrix it does not hold is not counted.
+				const ids = devices.length ? devices.map((d) => d.id) : [...byTarget.keys()];
 				const label = new Map(devices.map((d) => [d.id, d.label]));
 				deviceList = ids.map((id) => ({ id, label: label.get(id) ?? id, state: jobState(byTarget.get(id)), url: byTarget.get(id)?.html_url, minutes: minutes(byTarget.get(id), now) }));
 				if (!deviceList.length) continue;
@@ -101,5 +102,24 @@
 		return Math.max(EVERY, Math.ceil((reset - now) / Math.floor(left / per)));
 	}
 
-	globalThis.ReportProgress = Object.freeze({ GROUPS, PARTS: PARTS.map(({ id, section, label }) => ({ id, section, label })), targetOf, jobState, summarize, nextPoll, EVERY, SPARE });
+	/**
+	 * After an ask: when to ask again (ms from `now`) and why, when it did not go well. `outcome` is
+	 * `answered`, `limited` (GitHub's hourly limit for the address used up: asked again at its reset,
+	 * that wait never stretched further), `unreachable` (no network, or GitHub not there) or `refused`
+	 * (any other answer).
+	 */
+	function afterAsk({ outcome, remaining, reset, perPoll, now }) {
+		if (outcome === 'answered') return { wait: nextPoll({ remaining, reset, perPoll, now }) };
+		if (outcome === 'limited') return { wait: Number.isFinite(reset) ? Math.max(EVERY, reset - now + 5000) : 2 * EVERY, why: 'limited' };
+		return { wait: 2 * EVERY, why: outcome === 'unreachable' ? 'unreachable' : 'refused' };
+	}
+
+	/** The words for an ask that did not go well, with the time of the next. */
+	const WHY = {
+		limited: "GitHub's hourly limit for this address is used up: the checks are asked for again at",
+		unreachable: 'GitHub could not be reached: asked again at',
+		refused: 'GitHub did not answer: asked again at'
+	};
+
+	globalThis.ReportProgress = Object.freeze({ GROUPS, PARTS: PARTS.map(({ id, section, label }) => ({ id, section, label })), targetOf, jobState, summarize, nextPoll, afterAsk, WHY, EVERY, SPARE });
 })();

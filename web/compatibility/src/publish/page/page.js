@@ -144,7 +144,7 @@
 
 	// ---- The checks as they go, from GitHub's public API ----------------------------------------
 	const progress = window.ReportProgress;
-	const live = { sha: undefined, repo: undefined, data: undefined, failed: 0, timer: 0, due: 0, done: false };
+	const live = { sha: undefined, repo: undefined, data: undefined, why: undefined, timer: 0, due: 0, done: false };
 
 	/** The commit whose checks are going: the newest pushed, while its report is not there or not done. */
 	function liveSha() {
@@ -191,19 +191,29 @@
 		const { sha, repo } = live;
 		let asked = 0;
 		let limit = {};
+		let outcome = 'answered';
 		try {
 			const runs = [];
 			// Every check run of the commit, of every workflow: one request for each hundred.
 			for (let page = 1; page <= 5; page++) {
 				asked++;
-				const answer = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`, {
-					cache: 'no-store',
-					headers: { accept: 'application/vnd.github+json' },
-					referrerPolicy: 'no-referrer',
-					credentials: 'omit'
-				});
+				let answer;
+				try {
+					answer = await fetch(`https://api.github.com/repos/${repo}/commits/${sha}/check-runs?per_page=100&page=${page}`, {
+						cache: 'no-store',
+						headers: { accept: 'application/vnd.github+json' },
+						referrerPolicy: 'no-referrer',
+						credentials: 'omit'
+					});
+				} catch (error) {
+					outcome = 'unreachable';
+					throw error;
+				}
 				limit = { remaining: Number(answer.headers.get('x-ratelimit-remaining')), reset: Number(answer.headers.get('x-ratelimit-reset')) * 1000 };
-				if (!answer.ok) throw Error(`GitHub answered ${answer.status}`);
+				if (!answer.ok) {
+					outcome = (answer.status === 403 || answer.status === 429) && limit.remaining === 0 ? 'limited' : 'refused';
+					throw Error(`GitHub answered ${answer.status}`);
+				}
 				const body = await answer.json();
 				const list = Array.isArray(body.check_runs) ? body.check_runs : [];
 				runs.push(...list.map(({ id, name, status, conclusion, html_url, started_at, completed_at }) => ({ id, name, status, conclusion, html_url, started_at, completed_at })));
@@ -211,7 +221,6 @@
 			}
 			const before = live.data;
 			live.data = { runs, at: Date.now() };
-			live.failed = 0;
 			try {
 				sessionStorage.setItem(memoryKey(sha), JSON.stringify(live.data));
 			} catch {
@@ -224,16 +233,21 @@
 				setTimeout(() => load().then(render, () => undefined), 30_000);
 			}
 		} catch {
-			live.failed = Date.now();
+			if (outcome === 'answered') outcome = 'refused';
 		}
-		const wait = progress.nextPoll({ ...limit, perPoll: Math.max(asked, 1), now: Date.now() }) * (live.failed ? 2 : 1);
+		const next = progress.afterAsk({ outcome, ...limit, perPoll: Math.max(asked, 1), now: Date.now() });
+		live.why = next.why;
+		const wait = next.wait;
 		live.due = Date.now() + wait;
 		if (!live.done) live.timer = setTimeout(poll, wait);
 		render();
 	}
-	doc.addEventListener('visibilitychange', () => {
+	// Asked again when the tab comes into sight, or the network comes back, and the wait is over.
+	const again = () => {
 		if (doc.visibilityState === 'visible' && live.sha && !live.done && Date.now() >= live.due) poll();
-	});
+	};
+	doc.addEventListener('visibilitychange', again);
+	window.addEventListener('online', again);
 	/** The devices' states as GitHub last said them, for the report of the commit whose checks go. */
 	function liveDevices(r) {
 		if (!live.data || !r || r.sha !== live.sha) return undefined;
@@ -277,7 +291,7 @@
 					)
 				]
 			: undefined;
-		const said = !data ? 'Asking GitHub…' : live.failed ? `GitHub did not answer: as it was at ${clock(data.at)}` : `Last updated at ${clock(data.at)}`;
+		const said = live.why ? `${data ? `As it was at ${clock(data.at)}. ` : ''}${progress.WHY[live.why]} ${clock(live.due)}` : !data ? 'Asking GitHub…' : `Last updated at ${clock(data.at)}`;
 		return h(
 			'section',
 			{ class: 'progress', 'aria-labelledby': 'progress-title' },

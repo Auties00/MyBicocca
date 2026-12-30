@@ -43,10 +43,26 @@ const unzip = async (archive: string, into: string): Promise<void> => {
 
 /**
  * Downloads every report into `<root>/<name>/`, a few at a time, and calls `take` with each before
- * it is cut down. Returns those that could not be read.
+ * it is cut down. Returns those that could not be read, and those left out as older than their job.
+ *
+ * `startedAt` gives when the run's newest job for an artifact (`report-<target>`) started: an artifact
+ * made before it is an earlier attempt's, left by a job that ran again and made none of its own (it
+ * failed or was stopped first). It is left out, so that the job is judged by what it did this time:
+ * no results, never a pass.
  */
-export async function downloadReports(gh: GitHub, runId: string, root: string, take: (name: string) => Promise<void>, { concurrency = 3, pauses = [2000, 10_000], unpack = unzip } = {}) {
-	const todo = await reportArtifacts(gh, runId);
+export async function downloadReports(
+	gh: GitHub,
+	runId: string,
+	root: string,
+	take: (name: string) => Promise<void>,
+	{ concurrency = 3, pauses = [2000, 10_000], unpack = unzip, startedAt = (_name: string): string | undefined => undefined } = {}
+) {
+	const found = await reportArtifacts(gh, runId);
+	const older = found.filter((a) => {
+		const started = startedAt(a.name);
+		return !!started && !!a.at && Date.parse(a.at) < Date.parse(started);
+	});
+	const todo = found.filter((a) => !older.includes(a));
 	const total = todo.length;
 	const failed: string[] = [];
 	await Promise.all(
@@ -76,5 +92,5 @@ export async function downloadReports(gh: GitHub, runId: string, root: string, t
 			}
 		})
 	);
-	return { total, failed };
+	return { total, failed, older: older.map((a) => a.name) };
 }

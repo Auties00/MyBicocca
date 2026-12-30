@@ -271,6 +271,36 @@ describe('the report page', () => {
 		assert.equal(p.summarize(runs.map((r) => ({ ...r, status: 'completed', conclusion: 'success' }))).done, true);
 	});
 
+	test('after the limit is used up, asks again at its reset, not later, and says so; unreachable, five minutes on', () => {
+		const p = progressOf();
+		const now = 0;
+		const reset = 50 * 60_000;
+		const limited = p.afterAsk({ outcome: 'limited', remaining: 0, reset, perPoll: 1, now });
+		assert.deepEqual(JSON.parse(JSON.stringify(limited)), { wait: reset + 5000, why: 'limited' }, 'the reset’s wait, never doubled');
+		assert.match(p.WHY.limited, /^GitHub's hourly limit for this address is used up: the checks are asked for again at$/);
+		const offline = p.afterAsk({ outcome: 'unreachable', perPoll: 1, now });
+		assert.deepEqual(JSON.parse(JSON.stringify(offline)), { wait: 2 * p.EVERY, why: 'unreachable' });
+		assert.match(p.WHY.unreachable, /^GitHub could not be reached: asked again at$/);
+		assert.equal(p.afterAsk({ outcome: 'refused', perPoll: 1, now }).why, 'refused');
+		assert.deepEqual(JSON.parse(JSON.stringify(p.afterAsk({ outcome: 'answered', remaining: 60, reset, perPoll: 1, now }))), { wait: p.EVERY });
+	});
+
+	test('the page says why it has no newer answer, and asks again when the network is back and the wait is over', () => {
+		const js = page('page.js');
+		assert.match(js, /window\.addEventListener\('online', again\)/);
+		assert.match(js, /progress\.WHY\[live\.why\]\} \$\{clock\(live\.due\)\}/, 'the reason and the time of the next ask');
+		assert.match(js, /\(answer\.status === 403 \|\| answer\.status === 429\) && limit\.remaining === 0 \? 'limited'/);
+		assert.doesNotMatch(js, /\* \(live\.failed \? 2 : 1\)/, 'no wait doubled on top of the reset');
+	});
+
+	test('counts only the report’s devices while the run goes, when the report names them', () => {
+		const p = progressOf();
+		const runs = [runOf(1, 'Linux / ubuntu-24.04-chrome', 'completed', 'success'), runOf(2, 'Linux / not-in-the-report', 'in_progress')];
+		const summary = p.summarize(runs, [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }]);
+		assert.deepEqual([summary.devices.total, summary.devices.done], [1, 1]);
+		assert.equal(p.summarize(runs).devices.total, 2, 'without a report, every job of the matrix');
+	});
+
 	test('asks GitHub at most every 150 s, less often as the hour’s requests run out, and never past them', () => {
 		const p = progressOf();
 		const now = 0;

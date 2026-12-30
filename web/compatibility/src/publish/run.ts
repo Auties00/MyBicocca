@@ -28,6 +28,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
+import { jobsByTarget } from '../config/groups.ts';
 import { wholes } from '../config/parts.ts';
 import { Durations, type Target } from '../config/schema.ts';
 import { dayOf, leftOut, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
@@ -185,7 +186,7 @@ export async function publish(options: PublishOptions) {
 	}
 
 	const prefix = keys.run(run.runId, run.attempt);
-	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download }) : new Set<string>();
+	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download, jobs: jobList }) : new Set<string>();
 	const jobs = collect(root, { jobs: jobList, matrix: [...targets] });
 
 	let history: History | undefined;
@@ -284,17 +285,26 @@ async function readJobs(file: string | undefined, root: string, run: RunContext,
  * Reads the run's artifacts and uploads what each one's reports refer to at once: only the reports and
  * the pictures stay on disk. Returns the paths uploaded.
  */
-async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4] }) {
-	const { root, store, prefix, run, gh, notes, how } = input;
+async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4]; jobs: Job[] | undefined }) {
+	const { root, store, prefix, run, gh, notes, how, jobs } = input;
 	const uploaded = new Set<string>();
 	if (!gh || run.local) throw Error('Only a workflow run with a token can read its artifacts');
-	const { total, failed } = await downloadReports(gh, run.runId, root, async (name) => {
-		if (!store) return;
-		const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
-		for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
-	}, how);
+	// When each target's newest job started: an artifact older than that is an earlier attempt's.
+	const started = new Map([...jobsByTarget(jobs ?? [])].map(([id, job]) => [`report-${id}`, job.started_at ?? undefined]));
+	const { total, failed, older } = await downloadReports(
+		gh,
+		run.runId,
+		root,
+		async (name) => {
+			if (!store) return;
+			const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
+			for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
+		},
+		{ ...how, startedAt: (name) => started.get(name) }
+	);
 	core.info(`Read the results of ${total - failed.length} of ${total} targets`);
 	if (failed.length) notes.push(`The results of ${failed.length} targets could not be read: ${failed.join(', ')}.`);
+	if (older.length) notes.push(`${older.length} targets left only results of an earlier attempt, made before their job ran again: they count as not run (${older.join(', ')}).`);
 	return uploaded;
 }
 
