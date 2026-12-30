@@ -22,7 +22,18 @@ import {
 	type TransactionStatus
 } from './dispenser.ts';
 import { describeError, dispenserErrorText } from './errors.ts';
-import { toldBy, toldOf, toldUntil, unansweredNow, vends, type VendSent } from './payments.ts';
+import {
+	forgetMachine,
+	keepMachine,
+	machineOf,
+	toldBy,
+	toldOf,
+	toldUntil,
+	unansweredNow,
+	vends,
+	type OpenMachine,
+	type VendSent
+} from './payments.ts';
 import { invalidateAccount } from './session.ts';
 
 export type DispenserError =
@@ -68,8 +79,12 @@ export interface DispenserApi {
 		told: readonly Sent<VendSent>[],
 		wanted: () => boolean
 	): Promise<string>;
+	/** The machine `from` opened, unless it is known to have ended: from another tab, or before a reload. */
+	opened(from: string): Promise<OpenMachine | undefined>;
 	status(transactionId: string): Promise<TransactionStatus>;
 	close(transactionId: string): Promise<void>;
+	/** Speaks of that machine no longer. */
+	over(transactionId: string): void;
 	/** Records the payment, though those in `told` were never answered. */
 	recordVend(qr: OfflineDispenserQr, from: string, told: readonly Sent<VendSent>[]): Promise<void>;
 	/** The payments and openings sent from any tab whose answer never came. */
@@ -105,11 +120,23 @@ export function dispenserApi(
 			vends.send(
 				scope.account.id,
 				{ what: { amount: null }, until: toldUntil(), told },
-				() => openDispenser(scope, from, sticker, wanted),
+				async () => {
+					const transactionId = await openDispenser(scope, from, sticker, wanted);
+					// Before the opening counts as over: a page loaded anew finds the one or the other.
+					await keepMachine(scope, { uid: from, transactionId, at: Date.now() });
+					return transactionId;
+				},
 				{ answered: () => true, refused: (error) => !(error instanceof PaymentUnclearError) }
 			),
+		opened: (from) => machineOf(scope, from),
 		status: (transactionId) => dispenserStatus(scope, transactionId),
-		close: (transactionId) => closeDispenser(scope, transactionId),
+		// One that couldn't be closed may be open still: the next dialog looks.
+		close: (transactionId) =>
+			closeDispenser(scope, transactionId).then(
+				() => void forgetMachine(scope, transactionId),
+				() => undefined
+			),
+		over: (transactionId) => void forgetMachine(scope, transactionId),
 		recordVend: (qr, from, told) =>
 			vends.send(
 				scope.account.id,
@@ -201,8 +228,35 @@ export class DispenserSession {
 		return this.#out;
 	}
 
-	/** Says first that one sent before this page, or in another tab, was never answered, while `seen`. */
-	async recall(seen: () => boolean = () => true): Promise<boolean> {
+	/** Shows the machine `from` opened just before the page was loaded anew, or in another tab: whether there is one. */
+	async reopen(from: string): Promise<boolean> {
+		return this.#reopen(from, this.#polling.maxMs);
+	}
+
+	async #reopen(from: string, since = Infinity, seen = () => true): Promise<boolean> {
+		const run = this.#run;
+		const machine = await this.#api.opened(from);
+		if (!machine || run !== this.#run || this.view.kind !== 'entry' || !seen()) return false;
+		if (Date.now() - machine.at >= since) return false;
+		const { transactionId, at } = machine;
+		this.view = { kind: 'online', transactionId, status: 'open' };
+		void this.#poll(transactionId, ++this.#run, at);
+		// Left as its answer came, its opening may still count as never answered. Not waited for: the dialog is
+		// to be there at once.
+		void this.#api.unanswered().then((open) => {
+			for (const sent of open) {
+				if (sent.what.amount === null && sent.at <= at) this.#api.settle(sent);
+			}
+		});
+		return true;
+	}
+
+	/**
+	 * Shows first the machine `from` still has open, else says that one sent before this page, or in
+	 * another tab, was never answered, while `seen`.
+	 */
+	async recall(from: string, seen: () => boolean = () => true): Promise<boolean> {
+		if (await this.#reopen(from, undefined, seen)) return true;
 		const run = this.#run;
 		const open = await this.#api.unanswered();
 		if (open.length === 0 || run !== this.#run || this.view.kind !== 'entry' || !seen())
@@ -291,16 +345,17 @@ export class DispenserSession {
 		}
 	}
 
-	async #poll(transactionId: string, run: number): Promise<void> {
+	/** Follows the machine; one opened before this page, `openedAt`, is asked at once. */
+	async #poll(transactionId: string, run: number, openedAt?: number): Promise<void> {
 		const { intervalMs, maxMs, maxErrors } = this.#polling;
-		const until = Date.now() + maxMs;
+		const until = (openedAt ?? Date.now()) + maxMs;
 		let errors = 0;
-		while (run === this.#run) {
-			await sleep(intervalMs);
+		for (let first = openedAt !== undefined; run === this.#run; first = false) {
+			if (!first) await sleep(intervalMs);
 			if (run !== this.#run) return;
 			// A hidden page has nobody to tell: the machine is asked again when it is back.
 			if (typeof document !== 'undefined' && document.visibilityState === 'hidden') continue;
-			if (Date.now() > until) {
+			if (!first && Date.now() > until) {
 				this.#settle(run, 'unknown');
 				return;
 			}
@@ -312,6 +367,7 @@ export class DispenserSession {
 				if (++errors >= maxErrors && run === this.#run) {
 					this.#run++;
 					this.#warned = Promise.resolve([this.#api.keep({ amount: null })]);
+					this.#api.over(transactionId);
 					this.view = { kind: 'error', error: 'lost' };
 					this.#api.settled();
 				}
@@ -320,6 +376,7 @@ export class DispenserSession {
 			if (run !== this.#run || this.view.kind !== 'online') return;
 			if (status !== this.view.status) this.view = { ...this.view, status };
 			if (isTerminalStatus(status)) {
+				this.#api.over(transactionId);
 				this.#api.settled();
 				return;
 			}
@@ -329,6 +386,7 @@ export class DispenserSession {
 	#settle(run: number, status: TransactionStatus): void {
 		if (run !== this.#run || this.view.kind !== 'online') return;
 		this.view = { ...this.view, status };
+		this.#api.over(this.view.transactionId);
 		this.#api.settled();
 	}
 

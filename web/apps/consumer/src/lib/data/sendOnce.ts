@@ -91,12 +91,20 @@ export class SendOnce<D> {
 	 * unless `answered` says that the result tells what became of it, or `refused` that the error does: it
 	 * was refused, or never left.
 	 *
+	 * What `finishes` one sent before, as the confirmation of a payment, isn't held back by those never
+	 * answered: it waits until none is under way, and goes. No other goes out meanwhile, as with all sent.
+	 *
 	 * @throws SentAlreadyError When one was under way as this was asked for, or was never answered and
 	 * isn't in `told`.
 	 */
 	async send<T>(
 		accountId: string,
-		{ what, until, told = [] }: { what: D; until: number; told?: readonly Sent<unknown>[] },
+		{
+			what,
+			until,
+			told = [],
+			finishes = false
+		}: { what: D; until: number; told?: readonly Sent<unknown>[]; finishes?: boolean },
 		request: () => Promise<T>,
 		{
 			answered,
@@ -118,10 +126,10 @@ export class SendOnce<D> {
 			const { open, last, reading } = await this.#known(key, CHECK_MS);
 			// Asked for before the last one's answer was known: a second press of the same. A clock set back
 			// since says nothing.
-			if (last && mark.at < last.answered && last.answered <= this.#now()) {
+			if (!finishes && last && mark.at < last.answered && last.answered <= this.#now()) {
 				throw new SentAlreadyError([last], true);
 			}
-			if (open.some(({ at }) => !told.some((known) => known.at === at))) {
+			if (!finishes && open.some(({ at }) => !told.some((known) => known.at === at))) {
 				throw new SentAlreadyError(open, false);
 			}
 			let stored = false;
@@ -162,7 +170,7 @@ export class SendOnce<D> {
 			}
 		};
 		try {
-			return await this.#locked(accountId, run, { waitMs: LOCK_MS });
+			return await this.#locked(accountId, run, { waitMs: finishes ? ANSWER_MS : LOCK_MS });
 		} catch (error) {
 			if (mine || !(error instanceof StorageNotAnswering)) throw error;
 			// Another tab has the lock.
@@ -229,8 +237,10 @@ export class SendOnce<D> {
 		const now = this.#now();
 		const open = await this.unanswered(accountId);
 		const { sent } = this.#here(key);
-		// This tab knows which of its own came before; of another tab's, only the time tells.
-		return open.filter(({ at }) => before.has(at) || (at <= now && !sent.has(at)));
+		const end = this.#now();
+		// This tab knows which of its own came before; of another tab's, only the time tells. One still to
+		// come was sent before the clock was set back.
+		return open.filter(({ at }) => before.has(at) || (!sent.has(at) && (at <= now || at > end)));
 	}
 
 	/** Forgets those sent so far: the account they were for is linked no more. */

@@ -1,0 +1,158 @@
+import { flushSync, mount, unmount } from 'svelte';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import { stubPage } from '#lib/testing/page.ts';
+
+const DAY = '2027-01-11';
+const lists = vi.hoisted(() => ({ read: (name: string): unknown => name }));
+const placeOrder = vi.hoisted(() => vi.fn());
+const unanswered = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
+
+vi.mock('$app/navigation', () => ({ goto: async () => {} }));
+vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('https://app.test/') } }));
+vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
+vi.mock('#lib/data/session.svelte.ts', () => ({
+	session: { current: { account: { id: 'a' }, api: {} } }
+}));
+vi.mock('#lib/data/accountStore.ts', () => ({ accountStore: { secrets: async () => ({}) } }));
+vi.mock('#lib/data/query.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/data/query.svelte.ts')>()),
+	invalidate: vi.fn(),
+	query: (options: () => string | undefined) => ({
+		get data() {
+			const name = options();
+			return name && lists.read(name);
+		},
+		status: 'success',
+		updatedAt: 1,
+		refresh: async () => {}
+	})
+}));
+vi.mock('../queries.ts', async (original) => ({
+	...(await original<typeof import('../queries.ts')>()),
+	menuOptions: () => 'menus',
+	allergensOptions: () => 'allergens',
+	accountOptions: () => 'account',
+	serviceOptions: () => 'services',
+	reservationOptions: () => 'orders',
+	scheduleOptions: () => 'schedule',
+	catalogOptions: () => 'catalog'
+}));
+vi.mock('../link.ts', () => ({
+	followLink: () => undefined,
+	isLinkEnded: () => false,
+	withMensaAuth: async () => [{ total: null }, null]
+}));
+vi.mock('../order.ts', () => ({
+	orders: { unanswered },
+	placeOrder,
+	settleOrders: async () => []
+}));
+vi.mock('./CatalogView.svelte', () => ({ default: () => ({}) }));
+vi.mock('./SignUpDialog.svelte', () => ({ default: () => ({}) }));
+vi.mock('./AccountManageDialog.svelte', () => ({ default: () => ({}) }));
+vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({ default: () => ({}) }));
+/** An open dialog's text and buttons stand in the page. */
+vi.mock('#lib/ui/Dialog.svelte', async () => ({
+	default: (await import('#lib/testing/OpenDialog.svelte')).default
+}));
+
+const meal = { id: 1, name: 'Pranzo', order: 1 };
+const service = {
+	id: 7,
+	name: 'Mensa U12',
+	menu: { id: 400 },
+	mealTypes: {
+		[DAY]: [{ ...meal, turns: [{ data: [{ id: 5, name: '12:30', bookable: true }] }] }]
+	},
+	locationDelivery: null
+};
+const dish = {
+	id: 9,
+	name: 'Risotto',
+	majorAllergens: [],
+	traceAllergens: [],
+	customLetters: [],
+	caloricIcon: null,
+	image: null
+};
+const sent = {
+	what: { day: DAY, when: '12:30', place: 'U12', dishes: ['Risotto'], known: [] },
+	at: 1,
+	until: 2
+};
+
+let page: Document;
+let shown: object;
+let services = $state.raw<object[]>([service]);
+
+beforeEach(async () => {
+	vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T09:00:00Z`) });
+	const dom = stubPage();
+	const query = { matches: false, addEventListener() {}, removeEventListener() {} };
+	const screen = { width: 1280, height: 800, addEventListener() {} };
+	Object.assign(dom, { screen, innerWidth: 1280, innerHeight: 800, matchMedia: () => query });
+	page = dom.document as unknown as Document;
+	services = [service];
+	lists.read = (name) =>
+		({
+			menus: [{ id: 400, name: 'Menù Bicocca' }],
+			allergens: [],
+			account: { id: 1 },
+			services,
+			orders: [],
+			schedule: [
+				{
+					date: DAY,
+					mealTypes: [{ ...meal, dishTypes: [{ id: 3, name: 'Primi', dishes: [dish] }] }]
+				}
+			]
+		})[name];
+	const { default: MensaPage } = await import('./MensaPage.svelte');
+	shown = mount(MensaPage, { target: page.body });
+	flushSync();
+}, 60_000);
+afterEach(async () => {
+	await unmount(shown);
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+const button = (words: string) =>
+	[...page.querySelectorAll('button')].find((one) =>
+		`${one.getAttribute('aria-label') ?? ''} ${one.textContent}`.includes(words)
+	);
+function press(words: string) {
+	const found = button(words);
+	expect(found, words).toBeDefined();
+	found!.click();
+	flushSync();
+}
+const settled = () => new Promise((resolve) => setTimeout(resolve, 400));
+const told = () => page.body.textContent.split(m.mensa_order_unclear_title()).length - 1;
+
+it('still says that an order got no answer once the canteen no longer offers what was ordered', async () => {
+	placeOrder.mockImplementation(async () => {
+		unanswered.mockResolvedValue([sent]);
+		return { state: 'unclear' };
+	});
+	press(m.mensa_add_order());
+	press(m.mensa_review_order());
+	await settled();
+	flushSync();
+	press(m.mensa_place_order());
+	await settled();
+	flushSync();
+	expect(told()).toBe(1);
+	expect(button(m.mensa_order_send_anyway())).toBeDefined();
+
+	services = [];
+	flushSync();
+	expect(told()).toBe(1);
+	// Nothing could be sent: no button that does nothing.
+	expect(button(m.mensa_order_send_anyway())).toBeUndefined();
+
+	press('Chiudi');
+	expect(told()).toBe(1);
+	expect(placeOrder).toHaveBeenCalledOnce();
+});

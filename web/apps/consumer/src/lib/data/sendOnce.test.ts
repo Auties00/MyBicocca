@@ -25,6 +25,7 @@ let clock = START;
 interface Options {
 	told?: readonly Sent<unknown>[];
 	account?: string;
+	finishes?: boolean;
 	answered?: (value: 'yes' | 'lost') => boolean;
 }
 
@@ -35,7 +36,7 @@ async function tab() {
 	const { accountStore } = await import('./accountStore.ts');
 	const once = new SendOnce<string>('order', () => ++clock);
 	/** Asks for `what` to be sent; the answer comes when one of its functions is called. */
-	const press = (what: string, { told, account = 'a', answered }: Options = {}) => {
+	const press = (what: string, { told, account = 'a', finishes, answered }: Options = {}) => {
 		let answer!: (value: 'yes' | 'lost') => void;
 		let fail!: (error: Error) => void;
 		const request = vi.fn(
@@ -45,7 +46,7 @@ async function tab() {
 					fail = reject;
 				})
 		);
-		const result = once.send(account, { what, until: START + HOUR, told }, request, {
+		const result = once.send(account, { what, until: START + HOUR, told, finishes }, request, {
 			answered: answered ?? ((value) => value === 'yes'),
 			refused: (error) => (error as Error).message === 'no'
 		});
@@ -129,6 +130,23 @@ describe('one at a time', () => {
 		await one.refuse();
 		await two.out();
 	});
+
+	it('lets what finishes one sent before wait its turn and go, and holds the others back for it', async () => {
+		const [here, there] = [await tab(), await tab()];
+		await here.lost('soup');
+		const told = await there.once.unanswered('a');
+		const bread = there.press('bread', { told });
+		await bread.out();
+		const end = here.press('soup paid', { finishes: true });
+		await new Promise((done) => setTimeout(done, 5_500));
+		expect(end.request).not.toHaveBeenCalled();
+		await bread.answer();
+		await end.out();
+		expect(await notSent(there.press('milk', { told }))).toMatchObject({ underway: true });
+		await end.lose();
+		expect(await here.open()).toEqual(['soup', 'soup paid']);
+		expect(await notSent(there.press('milk', { told }))).toMatchObject({ underway: false });
+	}, 20_000);
 
 	it.each(['answer', 'refuse'] as const)('lets the next go once it got its %s', async (how) => {
 		const { press, open } = await tab();

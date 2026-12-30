@@ -4,7 +4,7 @@ import type {
 } from '@mybicocca/data-api/esse3';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
-import { cache, mutate, setQueryData } from '#lib/data/query.svelte.ts';
+import { mutate, setQueryData } from '#lib/data/query.svelte.ts';
 import { SendOnce, SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
 import { sendAndCheck, UnclearWrite } from '#lib/data/unclear.ts';
@@ -104,16 +104,13 @@ export async function bookCall(
  * Cancels `booking`: it is recorded as cancelled for the page to report, and leaves the bookings
  * at once.
  *
- * @throws UnclearWrite When the answer is lost and the bookings, read anew, don't tell.
+ * @throws UnclearWrite When the answer is lost and what Esse3 holds, read anew, doesn't tell.
  * @throws DataFailure When Esse3 refuses or can't be reached.
  */
 export async function cancelBooking(scope: CareerScope, booking: Booking): Promise<void> {
 	const { key, studentId } = booking;
 	if (studentId === null) throw new DataFailure({ kind: 'unknown', detail: 'No stuId' });
 	const list = bookingsQuery(scope);
-	const others = cache
-		.peek<Esse3ExamSessionEnrollment[]>(list.key)
-		.data?.some((row) => !sameCall(row, key));
 	await sendAndCheck(
 		() =>
 			mutate(
@@ -126,16 +123,25 @@ export async function cancelBooking(scope: CareerScope, booking: Booking): Promi
 					),
 				{ invalidate: writeInvalidations(scope, key), name: 'exam_cancel' }
 			),
-		async () => {
-			const rows = await list.load();
-			// Emptied of the other bookings too, the list says nothing of this one.
-			return !rows.some((row) => sameCall(row, key)) && (rows.length > 0 || !others);
-		}
+		async () => isGone(scope, key, await list.load())
 	);
 	outcomes.markCancelled(scope, booking);
 	setQueryData<Esse3ExamSessionEnrollment[]>(list.key, (rows = []) =>
 		rows.filter((row) => !sameCall(row, key))
 	);
+}
+
+/**
+ * Whether `rows`, the career's bookings read since, say that the one of `key` was cancelled. A list with
+ * nothing at all in it may be a fault of Esse3's: then it was if its call can be booked again.
+ */
+export async function isGone(
+	scope: CareerScope,
+	key: CallKey,
+	rows: readonly Esse3ExamSessionEnrollment[]
+): Promise<boolean> {
+	if (rows.length > 0) return !rows.some((row) => sameCall(row, key));
+	return (await examCallsQuery(scope).load()).some((row) => sameCall(row, key));
 }
 
 /**

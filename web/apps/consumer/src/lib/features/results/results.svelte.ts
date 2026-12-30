@@ -1,10 +1,14 @@
 import { createContext } from 'svelte';
 import { isOpenCareer } from '#lib/data/careers.ts';
 import { today } from '#lib/data/clock.svelte.ts';
+import { Doubts } from '#lib/data/doubts.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
 import { pageScope } from '#lib/features/careers/scope.svelte.ts';
 import { publishedResultsQuery } from '#lib/features/services/sources.ts';
-import { absence, splitResults, type ExamResult } from './model.ts';
+import { absence, splitResults, type Choice, type ExamResult } from './model.ts';
+
+/** Decisions that got no answer. */
+export const doubts = new Doubts<Choice>();
 
 /**
  * The published results of the career on the page. The query is the one the deadlines, the

@@ -56,6 +56,8 @@ export interface SetupOptions {
 	probe: boolean;
 	/** The university's data the demo build answers with (src/site's `Site.fixture`). */
 	fixture?: Fixture;
+	/** How it answers some requests instead (src/site's `Site.faults`). */
+	faults?: Readonly<Record<string, string>>;
 	/**
 	 * The site's scenario counter, raised at each scenario reset; echoed in every ErrorReport so the site
 	 * can drop late reports from a previous scenario's page.

@@ -110,6 +110,7 @@ describe('documents', () => {
 		site.noWebGL = true;
 		site.noWindows = true;
 		site.remoteBrowserDown = true;
+		site.faults = { 'POST *iscritti': 'offline' };
 		site.network = 'slow';
 		site.fixture = 'huge';
 		assert.deepEqual(await setup('demo'), {
@@ -125,6 +126,7 @@ describe('documents', () => {
 			noWindows: true,
 			probe: false,
 			fixture: 'huge',
+			faults: { 'POST *iscritti': 'offline' },
 			generation
 		});
 		await get('demo', 'missing.js');
@@ -145,6 +147,7 @@ describe('documents', () => {
 		assert.equal(after.loseStorage, undefined);
 		assert.equal(after.silentStorage, undefined);
 		assert.equal(after.leave, undefined);
+		assert.equal(after.faults, undefined);
 		assert.equal(after.seedLanguage, false);
 		assert.equal(after.generation, generation + 1);
 	});

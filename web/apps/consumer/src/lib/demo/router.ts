@@ -71,6 +71,7 @@
  * - `error`: the service fails in its own format (Esse3 500 with `retErrMsg`, a Moodle exception),
  *   so the SDK raises its own error;
  * - `offline`: the request fails as with no network, which `toDataError` maps to `offline`;
+ * - `lost`: the same, once the request was done: a booking is made, and nobody hears of it;
  * - `empty`: the route's empty variant; a route without one answers as usual, with a dev warning.
  */
 

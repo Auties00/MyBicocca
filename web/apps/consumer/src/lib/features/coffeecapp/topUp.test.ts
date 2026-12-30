@@ -8,7 +8,7 @@ import { invalidate } from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { vault } from '#lib/data/vault.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { memoryStorage } from '#lib/testing/memoryStorage.ts';
+import { memoryLocks, memoryStorage } from '#lib/testing/memoryStorage.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import { toldUntil, topUps, unansweredNow } from './payments.ts';
 import type { E164 } from './phone.ts';
@@ -288,6 +288,75 @@ describe('a top-up by card', () => {
 		expect(topUp.pending).not.toBeNull();
 	});
 
+	/** One the bank checks, of which another tab told, and the student closed that. */
+	async function toldElsewhere() {
+		const topUp = topUpOf(scope);
+		topUp.show(scope, 'u1');
+		const paid = topUp.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+		answer(VERIFY);
+		await paid;
+		const other = await reloaded();
+		other.show(scope, 'u1');
+		await vi.waitFor(() => expect(other.unclear).toBe(true));
+		other.dismiss(scope);
+		const kept = `acct/${scope.account.id}/sent/coffeecapp-topup`;
+		await vi.waitFor(async () => expect(await vault.get(kept)).toBeUndefined());
+		const confirmed = topUp.confirm(scope, 'it');
+		await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+		return { topUp, other, confirmed };
+	}
+
+	it('confirmed after another tab told of it: that tab sends none meanwhile, however often its message is closed, nor once the answer is lost', async () => {
+		const { other, confirmed } = await toldElsewhere();
+		for (let press = 0; press < 2; press++) {
+			await other.pay(scope, CARD);
+			expect([pay.mock.calls.length, other.unclear]).toEqual([1, true]);
+			other.dismiss(scope);
+		}
+		fail(new NetworkError('gone'));
+		await confirmed;
+		await other.pay(scope, CARD);
+		expect([pay.mock.calls.length, other.unclear]).toEqual([1, true]);
+
+		const next = await reloaded();
+		next.show(scope, 'u1');
+		await vi.waitFor(() => expect(next.failure).toBe(m.coffeecapp_top_up_unclear()));
+		next.dismiss(scope);
+		await vi.waitFor(async () => expect(await topUps.unanswered(scope.account.id)).toEqual([]));
+		void next.pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+	}, 30_000);
+
+	it.each(['confirmed', 'refused'])(
+		'the bank checked, told of elsewhere, and %s: the other tab may pay again',
+		async (how) => {
+			const { topUp, other, confirmed } = await toldElsewhere();
+			if (how === 'confirmed') answer(undefined);
+			else fail(new CoffeecAppError(new ApiFailure(400, 'NotYet', 'NotYet')));
+			await confirmed;
+			expect([topUp.pending === null, topUp.unclear]).toEqual([how === 'confirmed', false]);
+			void other.pay(scope, CARD);
+			await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+		}
+	);
+
+	it('a confirmation whose tab is gone holds the others back until they were told, and no longer', async () => {
+		vi.stubGlobal('navigator', { onLine: true, locks: memoryLocks() });
+		try {
+			const { other } = await toldElsewhere();
+			// The browser gives back the locks of a tab that is gone.
+			vi.stubGlobal('navigator', { onLine: true, locks: memoryLocks() });
+			await other.pay(scope, CARD);
+			expect([pay.mock.calls.length, other.unclear]).toEqual([1, true]);
+			other.dismiss(scope);
+			void other.pay(scope, CARD);
+			await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
+
 	it('never answered, and the clock set back since: told once, then it goes out', async () => {
 		const first = topUpOf(scope).pay(scope, CARD);
 		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
@@ -299,6 +368,7 @@ describe('a top-up by card', () => {
 		try {
 			const topUp = await reloaded();
 			topUp.show(scope, 'u1');
+			await vi.waitFor(() => expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear()));
 			await topUp.pay(scope, CARD);
 			expect(topUp.failure).toBe(m.coffeecapp_top_up_unclear());
 			expect(pay).toHaveBeenCalledOnce();
@@ -341,7 +411,13 @@ describe('a top-up by card', () => {
 				await confirmed;
 			} else topUp.abandon(scope);
 			const kept = `acct/${scope.account.id}/sent/coffeecapp-topup`;
-			await vi.waitFor(async () => expect(await vault.get(kept)).toBeUndefined());
+			await vi.waitFor(async () => {
+				const left = await vault.get<{ open: unknown[] }>(kept);
+				// One that went through is noted for a tab that waits to send its own, as after every payment.
+				expect(how === 'confirmed' ? left?.open : left).toEqual(
+					how === 'confirmed' ? [] : undefined
+				);
+			});
 			const next = await reloaded();
 			next.show(scope, 'u1');
 			await new Promise((resolve) => setTimeout(resolve, 50));

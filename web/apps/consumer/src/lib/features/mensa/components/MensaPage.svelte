@@ -471,6 +471,8 @@
 	const canBuildOrder = $derived(orderAvailability.kind === 'available');
 	const turns = $derived(currentOrderMeal?.turns.flatMap((group) => group.data) ?? []);
 	const pickupPlaces = $derived(allPickupLocations(currentService));
+	/** The canteen still offers what the open dialog would send. */
+	const sendable = $derived(currentOrderMeal !== undefined && selectedSlot !== undefined);
 
 	const favoriteDishIds = $derived(favoriteDishes.map((dish) => dish.id));
 
@@ -2527,7 +2529,8 @@
 	onactivated={completeSignUpSignIn}
 />
 
-{#if currentService}
+<!-- Once open it stays, whatever the canteen offers meanwhile: it may be telling of an order without an answer. -->
+{#if currentService || orderOpen}
 	<Dialog
 		bind:open={orderOpen}
 		title={m.mensa_review_order()}
@@ -2604,7 +2607,7 @@
 				{/if}
 				{#if pricingBusy}
 					<p class="muted">{m.mensa_pricing_checking()}</p>
-				{:else if total !== undefined && total > 0 && currentService.payments?.viewPrices === true}
+				{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
 					<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
 				{/if}
 				{#if cfpSummary?.sum}
@@ -2630,7 +2633,7 @@
 		{/if}
 		{#snippet footer()}
 			{#if unclearShown}
-				{#if !underway}
+				{#if !underway && sendable}
 					<Button variant="ghost" loading={placingOrder} onclick={() => placeOrder(shown)}
 						>{m.mensa_order_send_anyway()}</Button
 					>

@@ -32,8 +32,11 @@ export function stubPage() {
 		MutationObserver: Observer,
 		ResizeObserver: Observer,
 		getComputedStyle: () => ({ getPropertyValue: () => '' }),
-		customElements: { get: () => undefined }
+		customElements: { get: () => undefined },
+		requestAnimationFrame: () => 1,
+		cancelAnimationFrame: () => {}
 	};
+	Object.assign(dom.HTMLElement.prototype, { scrollIntoView() {} });
 	for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
 	/* linkedom calls a listener with the event's target for `this`, not with what it was added to. */
 	const { body } = dom.document as unknown as Document;

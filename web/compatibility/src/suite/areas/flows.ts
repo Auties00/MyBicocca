@@ -33,6 +33,7 @@ area((c) => {
 				if (choosesTheme(flow.steps)) restoreThemeAfter();
 				c.site.noWindows = flow.noWindows ?? false;
 				c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
+				c.site.faults = flow.faults;
 				await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 				// Not for this device or window, as the flows of "reduced motion: flows" are told (layers.ts).
 				const why = await leftOut(d, c.target, flow, box, true);

@@ -154,6 +154,7 @@ class TestSite implements Site {
 	noWebGL!: boolean;
 	noWindows!: boolean;
 	remoteBrowserDown!: boolean;
+	faults?: Readonly<Record<string, string>>;
 	hold?: RegExp;
 
 	readonly errors: string[] = [];
@@ -278,6 +279,7 @@ class TestSite implements Site {
 		| 'noWebGL'
 		| 'noWindows'
 		| 'remoteBrowserDown'
+		| 'faults'
 		| 'hold'
 	> {
 		return {
@@ -294,6 +296,7 @@ class TestSite implements Site {
 			noWebGL: this.#options.noWebGL ?? false,
 			noWindows: false,
 			remoteBrowserDown: false,
+			faults: undefined,
 			hold: undefined
 		};
 	}
@@ -346,6 +349,7 @@ class TestSite implements Site {
 			noWindows: this.noWindows,
 			probe: this.probe !== undefined,
 			fixture: this.fixture,
+			...(this.faults ? { faults: this.faults } : {}),
 			generation: this.#generation
 		};
 	}

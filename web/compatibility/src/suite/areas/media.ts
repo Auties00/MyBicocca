@@ -65,6 +65,7 @@ area((c) => {
 			phoneSized = !!box;
 			c.site.noWindows = flow.noWindows ?? false;
 			c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
+			c.site.faults = flow.faults;
 			await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 			const seen = await d.call('appearance', []);
 			// A tab still in front of the page (one the last flow opened and left there): the flows after it

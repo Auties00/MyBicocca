@@ -83,6 +83,7 @@ class QueryState<T> implements Query<T> {
 	status = $state<QueryStatus>('pending');
 	refreshing = $state(false);
 	updatedAt = $state<number | undefined>();
+	askedAt = $state<number | undefined>();
 	key: QueryKey | undefined;
 
 	apply(snapshot: QuerySnapshot<T>): void {
@@ -91,6 +92,7 @@ class QueryState<T> implements Query<T> {
 		this.status = snapshot.status;
 		this.refreshing = snapshot.refreshing;
 		this.updatedAt = snapshot.updatedAt;
+		this.askedAt = snapshot.askedAt;
 	}
 
 	refresh = async (): Promise<void> => {

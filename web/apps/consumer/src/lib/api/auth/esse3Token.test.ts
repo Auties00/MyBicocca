@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NetworkError, ReauthRequiredError, ServiceDownError } from '../errors.ts';
+import { NetworkError, ReauthRequiredError, ServiceDownError, wasUnsent } from '../errors.ts';
 import type { Health } from '../health.ts';
 import {
 	basic,
@@ -571,6 +571,36 @@ describe('withEsse3Auth', () => {
 		const response = await send('https://s3w.si.unimib.it/e3rest/api/x');
 		expect(response.status).toBe(200);
 		expect(server.mints).toEqual(['Basic', 'Basic']);
+	});
+
+	it('tells a request that never left, for want of a token, from one that got no answer', async () => {
+		const server = esse3();
+		const down = new Response(null, { status: 503 });
+		let [minting, asking] = [false, true];
+		const failing: typeof fetch = async (input, init) => {
+			const works = String(input).endsWith('/login/jwt/new') ? minting : asking;
+			if (!works && init?.method === 'POST') throw new NetworkError('gone');
+			return works ? server.send(input, init) : down;
+		};
+		const token = new Esse3Token({ send: failing, credentials: async () => credentials, health });
+		const send = withEsse3Auth(failing, token);
+		const book = () =>
+			send('https://s3w.si.unimib.it/e3rest/api/x', { method: 'POST' }).catch(
+				(error: unknown) => error
+			);
+		const first = await book();
+		expect(first).toMatchObject({ name: 'Esse3Error', status: 503 });
+		expect(wasUnsent(first)).toBe(true);
+		// Refused with the token it had, and no other to be had: not done either.
+		minting = true;
+		expect(await book()).toMatchObject({ status: 200 });
+		server.revoke();
+		minting = false;
+		expect(wasUnsent(await book())).toBe(true);
+		[minting, asking] = [true, false];
+		const lost = await book();
+		expect(lost).toBeInstanceOf(NetworkError);
+		expect(wasUnsent(lost)).toBe(false);
 	});
 
 	it('renews once for one token, however many requests it had refused', async () => {

@@ -34,6 +34,8 @@ export interface QuerySnapshot<T> {
 	refreshing: boolean;
 	/** When `data` was loaded, in epoch milliseconds. */
 	updatedAt: number | undefined;
+	/** When the load that gave `data` began: it can't tell of anything later. None for persisted data. */
+	askedAt?: number;
 }
 
 export interface PersistedEntry {
@@ -83,6 +85,7 @@ interface Entry {
 	data: unknown;
 	error: DataError | undefined;
 	updatedAt: number | undefined;
+	askedAt: number | undefined;
 	/** Set by an invalidation, until a load that started after it ends. */
 	invalidated: boolean;
 	/** Bumped by every invalidation, so a load that started before one is known to be stale. */
@@ -248,6 +251,7 @@ export class QueryCache {
 			data: undefined,
 			error: undefined,
 			updatedAt: undefined,
+			askedAt: undefined,
 			invalidated: false,
 			version: 0,
 			fetching: undefined,
@@ -312,6 +316,7 @@ export class QueryCache {
 					entry.data = data;
 					entry.error = undefined;
 					entry.updatedAt = this.#now();
+					entry.askedAt = started;
 					if (entry.version === version) entry.invalidated = false;
 					this.#persist(entry);
 				}
@@ -408,6 +413,7 @@ function snapshot(entry: Entry): QuerySnapshot<unknown> {
 		error: entry.error,
 		status,
 		refreshing: entry.fetching !== undefined,
-		updatedAt: entry.updatedAt
+		updatedAt: entry.updatedAt,
+		askedAt: entry.askedAt
 	};
 }

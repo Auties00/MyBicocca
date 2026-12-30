@@ -109,19 +109,38 @@ export class TopUp {
 	/** Completes the top-up the bank has checked. */
 	async confirm(scope: SessionScope, locale: string): Promise<void> {
 		if (!this.pending || this.confirming) return;
-		const { uid, transactionId, amount, sent } = this.pending;
+		const { uid, transactionId, amount, sent: before } = this.pending;
 		this.confirming = true;
 		if (!this.unclear) this.#clear();
 		try {
-			await confirmCardRecharge(scope, uid, transactionId);
+			const one = { what: { amount }, until: toldUntil() };
+			await topUps.send(
+				scope.account.id,
+				{ ...one, finishes: true },
+				() =>
+					confirmCardRecharge(scope, uid, transactionId).catch((error) => {
+						// Anew: who closed what another tab said of it meanwhile wasn't told of this. And before
+						// the next may go out.
+						if (error instanceof PaymentUnclearError) topUps.keep(scope.account.id, one);
+						throw error;
+					}),
+				{
+					answered: () => true,
+					refused: (error) => !(error instanceof PaymentUnclearError)
+				}
+			);
 			this.pending = null;
 			this.#clear();
-			void this.#settle(scope, sent);
+			void this.#settle(scope, before);
 			this.#paid(scope, amount, locale);
 		} catch (error) {
 			// Refused after one without a clear answer: that one may be why.
-			const unclear = error instanceof PaymentUnclearError || !!this.pending?.unclear;
-			if (unclear && this.pending) this.pending = { ...this.pending, unclear: 'unread' };
+			const lost = error instanceof PaymentUnclearError;
+			const unclear = lost || !!this.pending?.unclear;
+			if (unclear && this.pending) {
+				const sent = lost ? unansweredNow(topUps, scope) : before;
+				this.pending = { ...this.pending, sent, unclear: 'unread' };
+			}
 			this.#failed(
 				scope,
 				unclear ? new PaymentUnclearError() : error,
