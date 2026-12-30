@@ -21,8 +21,10 @@
 	import { installedOnIos } from '#lib/ui/files.ts';
 	import { keepToStart } from '#lib/ui/pageStart.ts';
 	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
+	import { followKeys } from '#lib/ui/unheardKeys.ts';
 	import { trackViewportMetrics } from '#lib/ui/viewport.ts';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import { closeOnBack } from '#lib/ui/backClosesWindow.ts';
 	import ToastHost from '#lib/ui/ToastHost.svelte';
 	import TooltipHost from '#lib/ui/TooltipHost.svelte';
 	import TurnPhone from '#lib/ui/TurnPhone.svelte';
@@ -50,10 +52,12 @@
 		registerServiceWorker();
 		const untrack = trackViewportMetrics();
 		const unfollow = followStuckHeight();
+		const forget = followKeys();
 		const letGo = installedOnIos() ? keepToStart() : undefined;
 		return () => {
 			untrack();
 			unfollow();
+			forget();
 			letGo?.();
 		};
 	});
@@ -82,6 +86,8 @@
 		await retryLeaving();
 		retrying = false;
 	}
+	/* Back with a window open closes it. A page's guards run before this, and leave such a step to it. */
+	beforeNavigate(closeOnBack);
 	beforeNavigate(({ to, willUnload, cancel }) => {
 		if (willUnload || !to || belongsHere(to.url.pathname)) return;
 		cancel();

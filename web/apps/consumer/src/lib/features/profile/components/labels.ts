@@ -12,7 +12,7 @@ import type { Icon, Tone } from '#lib/ui/types.ts';
 import type { PrerequisiteStatus } from '../attempts.ts';
 import { progress, type LibrettoRow, type YearGroup } from '../transcript.ts';
 
-/** "Anno 2", or "Prerequisiti" for the year-less activities. */
+/** "2° anno", or "Prerequisiti" for the year-less activities. */
 export function yearTitle(year: number): string {
 	return year <= 0 ? m.profile_prerequisites() : m.profile_year({ year });
 }
@@ -30,10 +30,20 @@ export function creditsOf(passed: number, total: number): string {
 	});
 }
 
-/** "7 su 7 esami · 51 su 51 CFU"; years worth no credits (prerequisites) leave them out. */
+/** "3 su 7 esami · 21 su 51 CFU"; years worth no credits (prerequisites) leave them out. */
 export function yearSummary(group: YearGroup): string {
+	return yearFacts(group).join(' · ');
+}
+
+/** A year with all its credits says them once: "7 su 7 esami · 51 CFU". */
+export function yearFacts(group: YearGroup): string[] {
 	const exams = m.profile_year_exams({ passed: group.passed, total: group.rows.length });
-	return group.credits > 0 ? `${exams} · ${creditsOf(group.passedCredits, group.credits)}` : exams;
+	if (group.credits <= 0) return [exams];
+	const done = group.passedCredits >= group.credits;
+	return [
+		exams,
+		done ? formatCredits(group.credits) : creditsOf(group.passedCredits, group.credits)
+	];
 }
 
 /** How far into a year the student is: by credits, or by exams for years worth none. */
@@ -65,14 +75,9 @@ export function rowStatus(
 	return { icon: IconCircleDashed, tone: 'neutral', label: m.profile_pending() };
 }
 
-/** What the libretto's rows show on the right. */
-export type LibrettoView = 'grades' | 'credits';
-
-/** A course of the libretto, keeping the list's view for the list beside it. */
-export function courseHref(row: Pick<LibrettoRow, 'id'>, view: LibrettoView): ResolvedPathname {
-	return view === 'credits'
-		? resolve(`profile/exams/${row.id}?view=credits`)
-		: resolve(`profile/exams/${row.id}`);
+/** A course of the libretto on a page of its own. */
+export function courseHref(row: Pick<LibrettoRow, 'id'>): ResolvedPathname {
+	return resolve(`profile/exams/${row.id}`);
 }
 
 /** Why the libretto on screen could not be updated: offline says so, anything else is generic. */

@@ -141,6 +141,9 @@ export const routes = [
 		(request) => {
 			const start = Number(request.url.searchParams.get('start') ?? 0);
 			const limit = Number(request.url.searchParams.get('limit') ?? 50);
+			/* Asked career by career: they belong to the first, or each would stand three times on the invoice. */
+			const career = request.url.searchParams.get('stuId');
+			if (career !== null && Number(career) !== DemoStudent.career.id) return nothing();
 			const rows = invoices().flatMap((invoice) =>
 				items(invoice).map((item, index) => ({
 					fattId: invoice.id,

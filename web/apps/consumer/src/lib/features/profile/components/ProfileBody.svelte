@@ -59,4 +59,17 @@
 		display: grid;
 		gap: var(--sp-5);
 	}
+
+	/* On paper blocks: from the second sheet of a grid on Firefox prints no icon (ListDetail). */
+	@media print {
+		@supports (-moz-appearance: none) {
+			.profile {
+				display: block;
+			}
+
+			.profile > :global(* + *) {
+				margin-block-start: var(--sp-5);
+			}
+		}
+	}
 </style>

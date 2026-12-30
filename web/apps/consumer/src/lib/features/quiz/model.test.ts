@@ -17,6 +17,7 @@ import {
 	nextToClose,
 	overallFeedbackShown,
 	pageCount,
+	questionsToReview,
 	quizAction,
 	ranOut,
 	scaledGrade,
@@ -27,6 +28,7 @@ import {
 	submitBy,
 	submitsByItself,
 	timerPhase,
+	timeToAnswer,
 	verdictCounts
 } from './model.ts';
 
@@ -457,10 +459,76 @@ describe('combinedOverallFeedback', () => {
 	});
 });
 
+describe('questionsToReview', () => {
+	const question = (id: string, state: string | null) => ({ id, state, body: { kind: 'text' } });
+	const info = (id: string) => ({ id, state: null, body: { kind: 'info' } });
+	const left = (...questions: ReturnType<typeof question>[]) =>
+		questionsToReview(questions).map(({ id }) => id);
+
+	it('keeps all but those answered right, in their order', () => {
+		expect(
+			left(
+				question('1', 'gradedright'),
+				question('2', 'gradedwrong'),
+				question('3', 'gaveup'),
+				question('4', 'mangrright'),
+				question('5', 'gradedpartial'),
+				question('6', 'needsgrading'),
+				question('7', null)
+			)
+		).toEqual(['2', '3', '5', '6', '7']);
+	});
+
+	it('keeps a description with the questions it introduces', () => {
+		expect(
+			left(
+				info('a'),
+				question('1', 'gradedright'),
+				info('b'),
+				info('c'),
+				question('2', 'gradedright'),
+				question('3', 'gradedwrong'),
+				question('4', 'gradedwrong')
+			)
+		).toEqual(['b', 'c', '3', '4']);
+	});
+
+	it('has none left where all is right', () => {
+		expect(left(info('a'), question('1', 'gradedright'))).toEqual([]);
+	});
+});
+
 describe('verdictCounts', () => {
 	it('counts manual and automatic grading alike and skips descriptions', () => {
 		expect(
 			verdictCounts(['gradedright', 'mangrright', 'gradedpartial', 'gaveup', 'needsgrading', null])
 		).toEqual({ correct: 2, partial: 1, wrong: 0, unanswered: 1, pending: 1 });
+	});
+});
+
+describe('timeToAnswer', () => {
+	const MINUTE = 60_000;
+	const lasts = (overrides: Partial<MoodleQuiz>, now = NOW.getTime()) =>
+		timeToAnswer(quiz(overrides), now);
+	const closes = (minutes: number) => at(NOW) + minutes * 60;
+
+	it.each([
+		['closes sooner than its time', { timeLimit: 1800, timeClose: closes(10) }, 10 * MINUTE],
+		['closes later', { timeLimit: 1800, timeClose: closes(40) }, 30 * MINUTE],
+		['closes as its time ends', { timeLimit: 1800, timeClose: closes(30) }, 30 * MINUTE],
+		['never closes', { timeLimit: 1800, timeClose: 0 }, 30 * MINUTE],
+		['whose closing is not known', { timeLimit: 1800, timeClose: null }, 30 * MINUTE],
+		['has no time, and closes within the hour', { timeClose: closes(20) }, 20 * MINUTE],
+		['has no time, and closes another day', { timeClose: closes(2000) }, null],
+		['has no time and never closes', {}, null],
+		['has closed', { timeLimit: 1800, timeClose: closes(-1) }, 0]
+	])('of a quiz that %s', (_, overrides, expected) => {
+		expect(lasts(overrides)).toBe(expected);
+	});
+
+	it('goes by the student’s own extension, which the list gives in place of the quiz’s', () => {
+		const forAll = { timeLimit: 1800, timeClose: closes(10) };
+		expect(lasts({ ...forAll, timeClose: closes(70) })).toBe(30 * MINUTE);
+		expect(lasts({ timeLimit: 2700, timeClose: closes(70) })).toBe(45 * MINUTE);
 	});
 });

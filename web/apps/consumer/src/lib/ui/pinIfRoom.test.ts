@@ -48,6 +48,10 @@ vi.mock('./viewport.ts', async (original) => ({
 	}
 }));
 
+vi.mock('./platform.ts', () => ({
+	isTypingTarget: (target: { typing?: boolean } | null) => target?.typing === true
+}));
+
 const viewport = { width: 0, height: 0, offsetTop: 0, pageTop: 0, scale: 1 };
 const page = { scrollY: 0 };
 const resizes = new Set<() => void>();
@@ -146,6 +150,75 @@ describe('pinIfRoom', () => {
 		const assignment = bar(80);
 		pinIfRoom(16)(assignment.element);
 		expect(assignment.unpinned()).toBe(true);
+	});
+
+	describe('where answers are written above it', () => {
+		/** The field or button in use, and the news of it. */
+		const focus = (element: object | null, from: Element | Document = document) => {
+			Object.defineProperty(document, 'activeElement', { configurable: true, value: element });
+			const news = document.createEvent('Event');
+			news.initEvent('focusin', true, false);
+			from.dispatchEvent(news);
+		};
+		const field = { typing: true };
+
+		it('counts the bar twice while one is, as Safari centres the field', () => {
+			// 375 px over the keyboard of an iPhone 390 px wide: the row is 65 px, 117 with a failed save.
+			viewport.height = 375;
+			const once = bar(117);
+			pinIfRoom()(once.element);
+			const quiz = bar(117);
+			pinIfRoom(0, true)(quiz.element);
+			expect([once, quiz].map((one) => one.unpinned())).toEqual([false, false]);
+			focus(field);
+			expect([once, quiz].map((one) => one.unpinned())).toEqual([false, true]);
+			quiz.grow(65);
+			expect(quiz.unpinned()).toBe(false);
+		});
+
+		it('counts it once where none is, as on a phone on its side: "Avanti" stays', () => {
+			viewport.height = 280;
+			const quiz = bar(65);
+			pinIfRoom(0, true)(quiz.element);
+			expect(quiz.unpinned()).toBe(false);
+			focus({ typing: false });
+			expect(quiz.unpinned()).toBe(false);
+			focus(field);
+			expect(quiz.unpinned()).toBe(true);
+			focus(null);
+			expect(quiz.unpinned()).toBe(false);
+		});
+
+		it('stays where it is as its own button is pressed', () => {
+			viewport.height = 375;
+			const quiz = bar(117);
+			const retry = document.createElement('button');
+			quiz.element.append(retry);
+			focus(field);
+			pinIfRoom(0, true)(quiz.element);
+			expect(quiz.unpinned()).toBe(true);
+			focus(retry, retry);
+			expect(quiz.unpinned()).toBe(true);
+			// The viewport's own news comes a frame after the press.
+			viewportChanged({});
+			expect(quiz.unpinned()).toBe(true);
+			focus(null);
+			expect(quiz.unpinned()).toBe(false);
+		});
+
+		it('changes once as the keyboard comes, and once as it goes', () => {
+			// An iPhone SE at 200%: 553 px in sight, 300 over the keyboard, the quiz's row 97 px.
+			viewport.height = 553;
+			focus(field);
+			const quiz = bar(97);
+			pinIfRoom(0, true)(quiz.element);
+			const states: boolean[] = [];
+			for (const height of [553, 480, 400, 354, 353, 300, 310, 300, 353, 360, 377, 378, 480, 553]) {
+				viewportChanged({ height });
+				states.push(quiz.unpinned());
+			}
+			expect(states.map(Number).join('')).toBe('00001111111000');
+		});
 	});
 
 	it('counts what the tab bar covers', () => {

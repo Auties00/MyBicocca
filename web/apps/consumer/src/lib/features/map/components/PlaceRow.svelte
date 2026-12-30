@@ -48,3 +48,17 @@
 	onfocus={(event) => event.currentTarget.matches(':focus-visible') && onhover?.(true)}
 	onblur={() => onhover?.(false)}
 />
+
+<style>
+	/*
+	 * A clamped line ends at a whole word, and "Viale dell’Innovazione" was left with "Viale…": where the row
+	 * keeps the address to one line, it fills it to its end.
+	 */
+	@media (width >= 390px) {
+		@container level (width >= 290px) {
+			:global(html:not([data-large-text]) [data-place] .description) {
+				word-break: break-all;
+			}
+		}
+	}
+</style>

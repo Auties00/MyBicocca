@@ -86,7 +86,7 @@
 			retrying={courses.refreshing}
 		/>
 	{:else if courses.data === undefined}
-		<div class="loading" role="status">
+		<div class="loading" role="status" aria-busy="true">
 			<span class="sr-only">{m.attendance_loading()}</span>
 			{#if gate.visible}
 				{#each SKELETON_ROWS as width (width)}

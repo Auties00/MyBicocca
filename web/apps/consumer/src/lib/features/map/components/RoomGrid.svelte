@@ -12,11 +12,19 @@
 		rooms: readonly MapRoom[];
 		status: (code: string) => RoomStatus | undefined;
 		label: string;
+		/** The room open beside the grid. */
+		open?: string;
 	}
 
-	let { rooms, status, label }: Props = $props();
+	let { rooms, status, label, open }: Props = $props();
 
 	const view = getMapView();
+
+	/* The open room's tile comes into sight, also as J and K go through them. */
+	const inSight = (tile: HTMLElement) => {
+		// Folded away, the panel lies outside the map, which would scroll there.
+		if (!tile.closest('[inert]')) tile.scrollIntoView({ block: 'nearest' });
+	};
 </script>
 
 <ul class="grid" aria-label={label}>
@@ -24,7 +32,9 @@
 		{@const now = status(room.code)}
 		<li class="cell">
 			<a
-				class="inner"
+				class={['inner', { open: open === room.code }]}
+				aria-current={open === room.code ? 'page' : undefined}
+				{@attach open === room.code && inSight}
 				href={roomHref(room.building, room.code, view.filter)}
 				data-place={roomPlaceId(room)}
 			>
@@ -126,6 +136,13 @@
 		container: cell / inline-size;
 	}
 
+	/* On the narrowest phones two tiles to a row leave "Occupata" no gap before three digits of seats. */
+	@container level (width < 340px) {
+		.inner {
+			padding-inline: 10px;
+		}
+	}
+
 	/*
 	 * The name, with the seats beside it, over the status. The seats keep the width of three
 	 * digits, so whether a name wraps depends on the name alone.
@@ -185,6 +202,17 @@
 	.inner:active {
 		background: var(--state-press);
 		transition-duration: 0s;
+	}
+
+	.open,
+	.open:hover {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.open .seats,
+	.open .status :global(*) {
+		color: inherit;
 	}
 
 	.status {

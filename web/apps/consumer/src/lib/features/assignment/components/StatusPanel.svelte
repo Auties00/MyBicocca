@@ -25,8 +25,10 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import type { DataError } from '#lib/data/errors.ts';
 	import { formatDate } from '#lib/format/dates.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
+	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import type { Icon } from '#lib/ui/types.ts';
 	import { moodleAssignmentUrl } from '../assignment.svelte.ts';
@@ -143,33 +145,37 @@
 	);
 	const grade = $derived(submission?.grade ? gradeParts(submission.grade) : null);
 
-	interface Fact {
-		label: string;
-		/** A line each. */
-		values: string[];
-		icon: Icon;
+	/** When it was handed in, under the headline that says it is. */
+	const handedInAt = $derived.by(() => {
+		if (submission?.stage !== 'submitted' || !submission.savedAt) return null;
+		const late = schedule.due !== null && submission.savedAt > schedule.due;
+		return late
+			? `${formatMoment(submission.savedAt)} · ${m.assignment_late()}`
+			: formatMoment(submission.savedAt);
+	});
+
+	interface Row extends Fact {
+		/** Further lines under the value. */
+		more?: string[];
 	}
 
-	/* The due date is the page's subtitle: only an extension, which moves it, is a fact here. */
-	const facts = $derived.by((): Fact[] => {
-		const rows: Fact[] = [];
+	const facts = $derived.by((): Row[] => {
+		/* An extension moves the due date: the one that counts is shown, once. */
+		const rows: Row[] = [
+			{
+				label:
+					schedule.originalDue !== null && schedule.due !== null
+						? m.assignment_fact_extension()
+						: m.assignment_fact_due(),
+				value: schedule.due === null ? m.assignment_fact_due_none() : formatMoment(schedule.due),
+				icon: IconCalendarBlank
+			}
+		];
 		if (schedule.opens !== null && schedule.opens > now) {
 			rows.push({
 				label: m.assignment_fact_opens(),
-				values: [formatMoment(schedule.opens)],
+				value: formatMoment(schedule.opens),
 				icon: IconCalendarPlus
-			});
-		}
-		if (schedule.originalDue !== null && schedule.due !== null) {
-			rows.push({
-				label: m.assignment_fact_extension(),
-				values: [
-					m.assignment_fact_extension_value({
-						moment: formatMoment(schedule.due),
-						original: formatMoment(schedule.originalDue)
-					})
-				],
-				icon: IconCalendarBlank
 			});
 		}
 		const open = submission === undefined || !handedIn(submission.stage);
@@ -181,43 +187,37 @@
 		) {
 			rows.push({
 				label: m.assignment_fact_cutoff(),
-				values: [m.assignment_fact_cutoff_value({ moment: formatMoment(schedule.cutoff) })],
+				value: m.assignment_fact_cutoff_value({ moment: formatMoment(schedule.cutoff) }),
 				icon: IconClockCountdown
 			});
 		}
 		/* Once the status says the work is still to do: a handed-in one would drop it again. */
 		if (submission !== undefined && open && phase !== 'closed' && canSubmitHere && config) {
-			rows.push({
-				label: m.assignment_fact_parts(),
-				values: partsText(config),
-				icon: IconListChecks
-			});
+			const [value = '', ...more] = partsText(config);
+			rows.push({ label: m.assignment_fact_parts(), value, more, icon: IconListChecks });
 		}
 		if (limit !== null && canSubmitHere) {
 			const started = submission?.startedAt ?? null;
 			rows.push({
 				label: m.assignment_fact_time_limit(),
-				values: [
-					formatSpan(limit),
-					...(started === null
-						? []
-						: [m.assignment_fact_started({ moment: formatMoment(started) })])
-				],
+				value: formatSpan(limit),
+				more:
+					started === null ? [] : [m.assignment_fact_started({ moment: formatMoment(started) })],
 				icon: IconTimer
 			});
 		}
 		const saved = submission?.savedAt;
-		if (saved && (submission?.stage === 'submitted' || submission?.stage === 'graded')) {
+		if (saved && submission?.stage === 'graded') {
 			const late = schedule.due !== null && saved > schedule.due;
 			rows.push({
 				label: m.assignment_fact_submitted(),
-				values: [late ? `${formatMoment(saved)} · ${m.assignment_late()}` : formatMoment(saved)],
+				value: late ? `${formatMoment(saved)} · ${m.assignment_late()}` : formatMoment(saved),
 				icon: IconCheckCircle
 			});
 		} else if (saved && submission?.stage === 'draft') {
 			rows.push({
 				label: m.assignment_fact_saved(),
-				values: [formatMoment(saved)],
+				value: formatMoment(saved),
 				icon: IconNotePencil
 			});
 		}
@@ -225,17 +225,16 @@
 		if (attempt > 1) {
 			rows.push({
 				label: m.assignment_fact_attempt(),
-				values: [
+				value:
 					assignment.maxAttempts >= 1
 						? m.assignment_attempt_number({ number: attempt, max: assignment.maxAttempts })
-						: m.assignment_attempt_number_open({ number: attempt })
-				],
+						: m.assignment_attempt_number_open({ number: attempt }),
 				icon: IconRepeat
 			});
 		} else if (assignment.maxAttempts >= 1) {
 			rows.push({
 				label: m.assignment_fact_attempts(),
-				values: [m.assignment_attempts_value({ count: assignment.maxAttempts })],
+				value: m.assignment_attempts_value({ count: assignment.maxAttempts }),
 				icon: IconRepeat
 			});
 		}
@@ -253,7 +252,9 @@
 					<span class="glyph" aria-hidden="true"><headline.icon /></span>
 					{headline.text}
 				</p>
-				{#if countdown}
+				{#if handedInAt}
+					<p class="countdown"><Pieces parts={handedInAt} /></p>
+				{:else if countdown}
 					<p class={['countdown', urgency]}>{countdown.text}</p>
 					{#if countdown.late}<p class="late">{countdown.late}</p>{/if}
 				{/if}
@@ -298,19 +299,16 @@
 			</div>
 		{/if}
 
-		{#if facts.length > 0}
-			<dl class="facts">
-				{#each facts as fact (fact.label)}
-					<div class="fact">
-						<dt>
-							<span class="tile" aria-hidden="true"><fact.icon /></span>
-							{fact.label}
-						</dt>
-						{#each fact.values as value, index (index)}<dd>{value}</dd>{/each}
-					</div>
-				{/each}
-			</dl>
-		{/if}
+		<div class="facts">
+			<Facts items={facts}>
+				{#snippet value(fact)}
+					<Pieces parts={fact.value} />
+					{#each fact.more ?? [] as line (line)}
+						<span class="more"><Pieces parts={line} /></span>
+					{/each}
+				{/snippet}
+			</Facts>
+		</div>
 
 		{#if submission && config}
 			{#if editable || submission.stage !== 'graded'}
@@ -330,7 +328,7 @@
 								</Button>
 							{/if}
 							<Button
-								variant={submission.canSubmit ? 'tonal' : 'solid'}
+								variant={submission.canSubmit ? 'ghost' : 'solid'}
 								size="lg"
 								full
 								icon={IconPencilSimple}
@@ -379,7 +377,7 @@
 								{m.assignment_remove()}
 							</Button>
 						{/if}
-						{#if !isOnline}<p class="note">{m.assignment_offline_hint()}</p>{/if}
+						{#if !isOnline}<p class="note">{m.common_offline_action()}</p>{/if}
 						{#if submission.state === 'draft'}<p class="note">{m.assignment_draft_note()}</p>{/if}
 					{:else if submission.stage === 'submitted'}
 						<p class="note">{m.assignment_locked_note()}</p>
@@ -426,6 +424,8 @@
 
 <style>
 	.panel {
+		/* The facts are a card in this card. */
+		--row-fill: var(--row-tint);
 		container: status / inline-size;
 		padding: 20px;
 		border-radius: var(--r-xl);
@@ -609,50 +609,13 @@
 	}
 
 	.facts {
-		display: grid;
-		gap: 12px;
-		margin: 0;
+		min-inline-size: 0;
 	}
 
-	.fact {
-		position: relative;
-		display: grid;
-		align-content: center;
-		gap: 1px;
-		min-block-size: 40px;
-		padding-inline-start: 54px;
-	}
-
-	.fact dt {
+	.more {
+		display: block;
 		color: var(--text-muted);
-		font: var(--type-overline);
-		letter-spacing: var(--track-overline);
-		text-transform: uppercase;
-	}
-
-	.tile {
-		position: absolute;
-		inset-block-start: calc(50% - 20px);
-		inset-inline-start: 0;
-		display: grid;
-		place-items: center;
-		inline-size: 40px;
-		block-size: 40px;
-		border-radius: 13px;
-		background: var(--surface-sunken);
-		color: var(--text-muted);
-	}
-
-	.tile :global(svg) {
-		inline-size: 20px;
-		block-size: 20px;
-	}
-
-	.fact dd {
-		margin: 0;
-		color: var(--text);
-		font: var(--type-body);
-		overflow-wrap: anywhere;
+		font: var(--type-meta);
 	}
 
 	.actions {
@@ -717,11 +680,6 @@
 			min-inline-size: 180px;
 		}
 
-		.facts {
-			grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-			column-gap: var(--sp-5);
-		}
-
 		.actions {
 			display: flex;
 			flex-wrap: wrap;
@@ -741,7 +699,7 @@
 		}
 	}
 
-	/* On a zoomed page the words go under their icons: beside them "Consegnato" had a few letters' width. */
+	/* On a zoomed page the state goes under its icon: beside it "Consegnato" had a few letters' width. */
 	@media (width < 280px) {
 		.headline {
 			flex-wrap: wrap;
@@ -750,15 +708,6 @@
 
 		.glyph {
 			flex: none;
-		}
-
-		.fact {
-			padding-block-start: 46px;
-			padding-inline-start: 0;
-		}
-
-		.tile {
-			inset-block-start: 0;
 		}
 	}
 

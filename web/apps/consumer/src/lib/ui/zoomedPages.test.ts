@@ -121,18 +121,6 @@ it('the two fields of the average stand one under the other on a zoomed page', (
 	expect(columns(240)).toBe('repeat(2, minmax(0, 1fr))');
 });
 
-it('the canteens and the courses of a menu are named in full on a zoomed page', () => {
-	const at = (name: string, width: number) =>
-		styles('features/mensa/components/MensaPage.svelte', name, width);
-	expect(at('.place-picker strong', 319)['white-space']).toBe('normal');
-	expect(at('.place-picker strong', 320)['white-space']).toBe('nowrap');
-	expect(at('.course-heading h3', 130)).toMatchObject({
-		'min-inline-size': '0',
-		'overflow-wrap': 'anywhere'
-	});
-	expect(at('.day-header', 130)['flex-wrap']).toBe('wrap');
-});
-
 it('"e lode" goes under its 30 on a zoomed page instead of losing its end', () => {
 	const at = (width: number) =>
 		styles('features/results/components/ResultHero.svelte', '.grade', width);
@@ -146,11 +134,6 @@ it('on a zoomed page the state of a hand-in stands under its icon, which stays r
 	expect(at('.headline', 195)['flex-wrap']).toBe('wrap');
 	expect(at('.headline', 195)['overflow-wrap']).toBe('anywhere');
 	expect(at('.glyph', 195).flex).toBe('none');
-	// The words begin at the card's edge, below the 40 px tile, which stands at the top.
-	expect(at('.fact', 195)['padding-inline-start']).toBe('0');
-	expect(Number.parseInt(at('.fact', 195)['padding-block-start'])).toBeGreaterThan(40);
-	expect(at('.tile', 195)['inset-block-start']).toBe('0');
-	expect(at('.fact', 280)['padding-inline-start']).toBe('54px');
 });
 
 it('the steps of a booking share the row of a zoomed page: four marks need not fit 44 px each', () => {
@@ -180,6 +163,13 @@ it('choices stand one under the other on a zoomed page, and the mark is on the c
 		transform: 'translateY(calc(var(--index) * 100%))'
 	});
 	expect(at('.segmented:not(.captioned)', 200)).toEqual({});
+	// A row each: four names are as large as two, with enlarged text too.
+	const size = (width: number) =>
+		styles('ui/SegmentedControl.svelte', '.segmented:not(.captioned) .segment', width, true)[
+			'font-size'
+		];
+	expect(size(195)).toBe('min(0.875rem, 6vw)');
+	expect(size(200)).toBeUndefined();
 });
 
 it('the days over the appointments are single letters on a zoomed page, read out in full', () => {
@@ -219,4 +209,19 @@ it('the days over the appointments are single letters on a zoomed page, read out
 		'none',
 		'none'
 	]);
+});
+
+/* A page zoomed to 200 or 400 % is 400 or 200 px high: the first start scrolls there, and its picture gives way. */
+it('the first start scrolls in a low window, and has one width beside its picture', () => {
+	const source = readFileSync(
+		new URL('../features/auth/components/OnboardingFlow.svelte', import.meta.url),
+		'utf8'
+	).replace(/\s+/g, ' ');
+	expect(source).toContain(
+		'@media (height < 640px) { .onboarding:not(.is-split) { block-size: auto; overflow: visible; }'
+	);
+	expect(source).toContain(
+		'@container preview (height < 170px) { .onboarding:not(.is-split) .showcase-canvas { display: none; }'
+	);
+	expect(source.match(/grid-template-columns: clamp\(/g)).toHaveLength(1);
 });

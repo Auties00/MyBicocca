@@ -55,7 +55,6 @@ export type SettingsEntry = SettingsLink | SettingsToggle;
 export interface SettingsGroup {
 	id: 'preferences' | 'information';
 	title: () => string;
-	description: () => string;
 	entries: readonly SettingsEntry[];
 }
 
@@ -86,7 +85,6 @@ export const settingsGroups: readonly SettingsGroup[] = [
 	{
 		id: 'preferences',
 		title: m.settings_preferences_title,
-		description: m.settings_preferences_subtitle,
 		entries: [
 			{
 				id: 'appearance',
@@ -138,7 +136,6 @@ export const settingsGroups: readonly SettingsGroup[] = [
 	{
 		id: 'information',
 		title: m.settings_information_title,
-		description: m.settings_information_subtitle,
 		entries: [
 			{
 				id: 'about',

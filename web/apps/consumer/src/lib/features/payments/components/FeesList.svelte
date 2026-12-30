@@ -27,7 +27,6 @@
 		{
 			id: 'to-pay',
 			title: m.payments_to_pay_heading(),
-			caption: toPay.length > 0 && !beside ? m.payments_to_pay_description() : undefined,
 			count: toPay.length,
 			content: due
 		},
@@ -36,7 +35,6 @@
 					{
 						id: 'history',
 						title: m.payments_history_heading(),
-						caption: beside ? undefined : m.payments_history_description(),
 						count: settled,
 						content: history
 					}
@@ -60,12 +58,7 @@
 		</ul>
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.payments_nothing_due_title()}
-			body={m.payments_nothing_due_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.payments_nothing_due_title()} />
 	{/if}
 {/snippet}
 

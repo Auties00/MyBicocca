@@ -1,40 +1,17 @@
 import { globSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseHTML } from 'linkedom';
-import { compile, parse } from 'svelte/compiler';
+import { compile } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
 const sourceOf = (component: string) =>
 	readFileSync(fileURLToPath(new URL(`../${component}`, import.meta.url)), 'utf8');
-
-/** The classes of the elements that directly hold one with `{@attach attachment(...)}`. */
-function holders(component: string, attachment: string): string[] {
-	const found: string[] = [];
-	const source = sourceOf(component);
-	const visit = (node: unknown, holder: string): void => {
-		if (Array.isArray(node)) return node.forEach((item) => visit(item, holder));
-		if (!node || typeof node !== 'object') return;
-		const { type, start, end } = node as { type?: string; start: number; end: number };
-		if (type === 'AttachTag' && source.slice(start, end).includes(`${attachment}(`)) {
-			found.push(holder);
-		}
-		const own = type === 'RegularElement' ? node : undefined;
-		const { attributes, fragment, ...rest } = node as Record<string, unknown>;
-		visit(attributes, holder);
-		const inside = own ? (/class="([^"]+)"/.exec(source.slice(start, end))?.[1] ?? '') : holder;
-		visit(fragment, inside);
-		visit(Object.values(rest), holder);
-	};
-	visit(parse(source, { modern: true }).fragment, '');
-	return found;
-}
 
 /**
  * The rules of a component that Chrome before 105 and Firefox before 121 keep: those browsers know no
  * :has() and drop every rule that names it. Svelte's own scoping classes are left out.
  */
 function keptRules(component: string): { selector: string; body: string }[] {
-	const source = readFileSync(fileURLToPath(new URL(`../${component}`, import.meta.url)), 'utf8');
+	const source = sourceOf(component);
 	const css =
 		compile(source, { filename: component, generate: 'client', dev: false }).css?.code ?? '';
 	return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
@@ -65,6 +42,16 @@ describe('in a browser without :has()', () => {
 	it('keeps what floats on a page below the offline notice', () => {
 		const offline = '.offline:not(.own-offline-notice)';
 		expect(says('shell/AppShell.svelte', offline, '--shell-band')).toContain('--band-h');
+	});
+
+	it('starts the page, and what sticks in it, below the offline notice', () => {
+		const shell = 'shell/AppShell.svelte';
+		expect(says(shell, '.shell', '--shell-inset-top')).toBe(
+			'max(var(--bars-top), var(--shell-band))'
+		);
+		const page = ':not(.own-offline-notice):not(.immersive):not(.fill-viewport)';
+		expect(says(shell, `.offline${page}`, '--shell-content-top')).toContain('--shell-band');
+		expect(says(shell, `.offline.tabs${page}`, '--shell-content-top')).toContain('--shell-band');
 	});
 
 	it('leaves the offline notice out where the page has its own', () => {
@@ -143,25 +130,6 @@ describe('in a browser without :has()', () => {
 		expect(says('shell/AppShell.svelte', map, 'block-size')).toBe('100dvh');
 		const bar = '.shell.fill-viewport .compact:not(.unpinned)';
 		expect(says('shell/TopBar.svelte', bar, 'margin-block-end')).toContain('--topbar-h');
-	});
-
-	it('keeps no room for an assignment’s bar that stands at the page’s end', () => {
-		const component = 'features/assignment/components/SubmissionEditor.svelte';
-		// `pinIfRoom` marks what stands around the bar: the element that holds it in the component.
-		const [around] = holders(component, 'pinIfRoom');
-		const { document } = parseHTML(
-			`<div class="${around}"><input><div class="notices"></div></div>`
-		);
-		const room = (selector: string) =>
-			keptRules(component)
-				.filter(({ body }) => body.includes('scroll-margin-block-end'))
-				.filter((rule) => document.querySelector(selector)?.matches(rule.selector))
-				.flatMap(({ body }) => [...body.matchAll(/scroll-margin-block-end:([^;]+)/g)])
-				.at(-1)?.[1]
-				.trim();
-		expect([room('input'), room('.notices')]).toEqual(['120px', '120px']);
-		document.querySelector('div')?.setAttribute('data-bar-unpinned', '');
-		expect([room('input'), room('.notices')]).toEqual(['0', '0']);
 	});
 });
 

@@ -17,9 +17,12 @@
 	}
 
 	let { items, page, sequential, onselect, finishDisabled, onfinish }: Props = $props();
+
+	/* The last page has its own Finish under the questions. */
+	const last = $derived(items.length > 0 && items.every((item) => item.page <= page));
 </script>
 
-<!-- Wide screens: every question at a glance beside the page, with Finish always at hand. -->
+<!-- Wide screens: every question at a glance beside the page, with Finish at hand before the last page. -->
 <div class="card">
 	<h2 class="title">{m.quiz_navigator()}</h2>
 	{#if items.length > 0}
@@ -31,9 +34,11 @@
 			{/each}
 		</div>
 	{/if}
-	<Button variant="solid" full icon={IconPaperPlane} disabled={finishDisabled} onclick={onfinish}>
-		{m.quiz_finish()}
-	</Button>
+	{#if !last}
+		<Button variant="tonal" full icon={IconPaperPlane} disabled={finishDisabled} onclick={onfinish}>
+			{m.quiz_finish()}
+		</Button>
+	{/if}
 </div>
 
 <style>

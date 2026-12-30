@@ -7,6 +7,7 @@
 	import IconCrosshair from '~icons/ph/crosshair-simple';
 	import IconMinus from '~icons/ph/minus';
 	import IconPlus from '~icons/ph/plus';
+	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -17,15 +18,16 @@
 	import { BuildingData } from '../buildingData.svelte.ts';
 	import { buildings, findBuilding, type BuildingCategory } from '../catalog.ts';
 	import { CORNER_GAP, cornerFits } from '../cornerRoom.ts';
-	import { noteRoom } from '../noteRoom.ts';
 	import { buildingHref, mapHref, parseFilter, parseQuery, roomHref } from '../links.ts';
+	import { buildingTitle } from '../names.ts';
 	import { roomsCatalogQuery } from '../queries.ts';
 	import { buildingPlaceId } from '../search.ts';
 	import { headCrowds, sheetHeights, sheetStand, type Detent } from '../sheetHeights.ts';
 	import { MapState, setMapView, type Insets } from '../view.svelte.ts';
 	import BuildingDetail from './BuildingDetail.svelte';
 	import Directory from './Directory.svelte';
-	import MapCanvas, { type MapFailure } from './MapCanvas.svelte';
+	import MapCanvas from './MapCanvas.svelte';
+	import type { MapFailure } from '../failure.ts';
 	import MapPanel from './MapPanel.svelte';
 	import MapSheet from './MapSheet.svelte';
 	import RoomDetail from './RoomDetail.svelte';
@@ -46,7 +48,7 @@
 	}
 
 	/**
-	 * Width of the map area from which the directory stays open beside a building or room: a
+	 * Width of the map area from which what was opened stands beside the list it was opened from: a
 	 * desktop with the sidebar open, leaving a third of the map in view.
 	 */
 	const SPLIT_WIDTH = 1150;
@@ -101,15 +103,25 @@
 	let panelWidth = $state(0);
 	let cornerHeight = $state(0);
 	let noteHeight = $state(0);
-	let leastNote = $state(0);
 	let headHeight = $state(0);
 	let collapsed = $state(false);
 	let failure = $state<MapFailure>();
 	let canvas = $state<ReturnType<typeof MapCanvas>>();
 	const split = $derived(width >= SPLIT_WIDTH);
-	/* Where the note in place of the map stands: beside the panels, or above them (undefined). */
-	const beside = $derived(noteRoom({ width, panels: panelWidth, collapsed, least: leastNote }));
-	const noteAbove = $derived(!!failure && !compact.current && beside === undefined);
+	const failureText = $derived(
+		!failure
+			? undefined
+			: failure === 'device'
+				? m.map_unavailable()
+				: network.online
+					? m.map_unavailable_basemap()
+					: m.map_unavailable_offline()
+	);
+	/* Beside no list, on a phone or with the panel folded away, a card over the empty map says it. */
+	const noteOnMap = $derived(compact.current || collapsed);
+	$effect(() => {
+		view.notice = noteOnMap ? undefined : failureText;
+	});
 
 	/*
 	 * The shell gives the map its height once told that it fills the window, and in a low window lets
@@ -146,6 +158,8 @@
 		compact.current &&
 			(detent !== 'peek' || !cornerFits({ height, top, sheet: heights.peek, corner: cornerHeight }))
 	);
+	/* Without a map there is nothing to zoom; without its tiles the pins still are. */
+	const noCorner = $derived(cornerAway || failure === 'device' || failure === 'start');
 
 	/* The corner's buttons follow the sheet only once it is measured, so the first layout doesn't slide them up from the screen's foot. */
 	let cornerSettled = $state(false);
@@ -236,22 +250,21 @@
 
 	/** What covers the map, so the selection is framed in the part left uncovered. */
 	const insets = $derived.by((): Insets => {
+		const note = failure && noteOnMap ? noteHeight : 0;
 		if (compact.current) {
 			/* Raised all the way the sheet leaves no map to frame in: the framing stays as it was. */
 			const covered = heights[detent === 'full' ? 'half' : detent];
-			const corner = cornerFits({ height, top, sheet: covered, corner: cornerHeight })
-				? cornerHeight
-				: 0;
-			/* The recentre button stands on the sheet's edge. */
+			/* The recentre button stands on the sheet's edge; hidden, it needs no room. */
+			const corner = cornerAway ? 0 : cornerHeight;
 			return {
-				top: top + 12 + (failure ? noteHeight : 0),
+				top: top + 12 + note,
 				right: 12,
 				bottom: covered + CORNER_GAP + corner,
 				left: 12
 			};
 		}
 		return {
-			top: Math.max(24, band + 8) + (failure ? noteHeight : 0),
+			top: Math.max(24, band + 8) + note,
 			right: 72,
 			bottom: 24,
 			left: collapsed ? 24 : panelWidth + 40
@@ -298,11 +311,29 @@
 
 	registerShortcuts(() => level !== 'directory' && [{ keys: [['esc']], label: m.map_keys_up() }]);
 
+	registerShortcuts(
+		() => split && level !== 'directory' && [{ keys: [['j'], ['k']], label: m.ui_keys_step() }]
+	);
+
+	/** Beside its list, J and K open the next and the previous of its places. */
+	function step(delta: 1 | -1) {
+		const places = [...(root?.querySelectorAll<HTMLAnchorElement>('.panel a[data-place]') ?? [])];
+		const list = places[0]?.closest('.panel');
+		const rows = places.filter((place) => place.closest('.panel') === list);
+		const now = rows.findIndex((row) => row.getAttribute('aria-current') === 'page');
+		const next = rows[now + delta];
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- a row's own address, resolved
+		if (now >= 0 && next) void goto(next.href, { replace: true });
+	}
+
 	function keydown(event: KeyboardEvent) {
-		if (event.key !== 'Escape' || event.defaultPrevented) return;
+		if (event.defaultPrevented) return;
 		const target = event.target;
 		if (target instanceof HTMLElement && target.closest('input, textarea, dialog')) return;
-		up();
+		if (event.key === 'Escape') return up();
+		if (event.altKey || event.ctrlKey || event.metaKey || !split || level === 'directory') return;
+		if (event.key === 'j') step(1);
+		else if (event.key === 'k') step(-1);
 	}
 </script>
 
@@ -319,11 +350,11 @@
 		</div>
 	{:else if building && room}
 		{#key `${building.code}/${room}`}
-			<RoomDetail {building} code={room} {catalog} {data} />
+			<RoomDetail {building} code={room} {catalog} {data} first={!split} />
 		{/key}
 	{:else if building}
 		{#key building.code}
-			<BuildingDetail {building} {catalog} {data} />
+			<BuildingDetail {building} {catalog} {data} first={!split} />
 		{/key}
 	{/if}
 {/snippet}
@@ -338,20 +369,17 @@
 {/snippet}
 
 <div
-	class={['view', { compact: compact.current, collapsed, split, 'note-above': noteAbove }]}
+	class={['view', { compact: compact.current, collapsed, split }]}
 	data-map-view
 	bind:this={root}
 	bind:clientWidth={width}
 	bind:clientHeight={height}
 	style:--sheet-shown={`${shown}px`}
-	style:--note-room={beside === undefined ? undefined : `${beside}px`}
-	style:--note-height={`${noteHeight}px`}
 >
 	<span class="probe top" bind:offsetHeight={topInset}></span>
 	<span class="probe tab" bind:offsetHeight={tabZone}></span>
 	<span class="probe band" bind:offsetHeight={band}></span>
 	<span class="probe list" bind:offsetHeight={leastList}></span>
-	<span class="probe note" bind:offsetWidth={leastNote}></span>
 
 	{#if compact.current}
 		<MapSheet
@@ -374,7 +402,16 @@
 		<div class="panels">
 			<div class="stack" bind:offsetWidth={panelWidth} inert={collapsed}>
 				{#if split}
-					<MapPanel label={m.map_buildings_title()}>{@render directory(false)}</MapPanel>
+					<!-- One level at the left, what was opened from it at the right: buildings and building, building and room. -->
+					{#if building && room}
+						<MapPanel label={buildingTitle(building)}>
+							{#key building.code}
+								<BuildingDetail {building} {catalog} {data} open={room} />
+							{/key}
+						</MapPanel>
+					{:else}
+						<MapPanel label={m.map_buildings_title()}>{@render directory(false)}</MapPanel>
+					{/if}
 					{#if level !== 'directory'}
 						<MapPanel label={m.map_title()} detail>{@render detailLevel(true)}</MapPanel>
 					{:else}
@@ -419,20 +456,17 @@
 		onbackground={background}
 	/>
 
+	<!-- Stays while the panel folds and its levels change: a screen reader says it once. -->
 	{#if failure}
-		<p class="failed" role="status" bind:offsetHeight={noteHeight}>
-			{failure === 'device'
-				? m.map_unavailable()
-				: navigator.onLine
-					? m.map_unavailable_basemap()
-					: m.map_unavailable_offline()}
+		<p class={['failed', { unseen: !noteOnMap }]} role="status" bind:offsetHeight={noteHeight}>
+			{failureText}
 		</p>
 	{/if}
 
 	<div
-		class={['corner', { hidden: cornerAway, settled: cornerSettled }]}
+		class={['corner', { hidden: noCorner, settled: cornerSettled }]}
 		style:--corner-gap={`${CORNER_GAP}px`}
-		inert={cornerAway}
+		inert={noCorner}
 		bind:offsetHeight={cornerHeight}
 	>
 		{#if !compact.current}
@@ -466,7 +500,8 @@
 <style>
 	/* The page is the whole viewport (`<Page fill="viewport">`): the map runs under the floating bars. */
 	.view {
-		--panel-w: clamp(368px, 36cqi + 40px, 420px);
+		/* On the smallest windows with a panel it gives way, down to 316 px, two rooms side by side: the pins need the room. */
+		--panel-w: clamp(316px, 100cqi - 260px, clamp(368px, 36cqi + 40px, 420px));
 		--detail-w: 420px;
 		/* Below the offline band when it shows. */
 		--top: max(var(--sp-4), calc(var(--shell-band) + var(--sp-2)));
@@ -475,6 +510,13 @@
 		min-block-size: 0;
 		overflow: hidden;
 		container: map / inline-size;
+	}
+
+	/* Without container units: the window less the rail. From the sidebar's width on it is 368 px anyway. */
+	@supports not (width: 1cqi) {
+		.view {
+			--panel-w: clamp(316px, 100vw - var(--rail-w) - 260px, 368px);
+		}
 	}
 
 	/* Both panels side by side share what the map leaves them. */
@@ -508,17 +550,11 @@
 		block-size: 4.5rem;
 	}
 
-	/* The least width the note is read in. */
-	.probe.note {
-		inline-size: 12.5rem;
-	}
-
 	/* Over the top of the map: the camera frames the pins below it. */
 	.failed {
 		position: absolute;
-		inset: var(--top) var(--sp-4) auto auto;
+		inset: calc(max(var(--shell-inset-top), var(--shell-band)) + 12px) 12px auto;
 		z-index: 1;
-		max-inline-size: min(360px, var(--note-room, 100%));
 		padding: var(--sp-4);
 		border-radius: var(--r-lg);
 		background: var(--surface-raised);
@@ -527,13 +563,24 @@
 		font: var(--type-ui);
 	}
 
-	.note-above .failed {
-		inset-inline: var(--sp-4);
-		max-inline-size: none;
+	/* Doubled text on a small phone: as high as it was, it went under the sheet with its last line. */
+	:global(html[data-large-text]) .compact .failed {
+		padding: var(--sp-3);
+		font: var(--type-meta);
 	}
 
-	.compact .failed {
-		inset: calc(max(var(--shell-inset-top), var(--shell-band)) + 12px) 12px auto;
+	/* Where the folded panel was, beside the button that brings it back. */
+	.view:not(.compact) .failed {
+		inset: var(--top) auto auto calc(28px + var(--sp-4));
+		max-inline-size: min(360px, 100% - 28px - 2 * var(--sp-4));
+	}
+
+	/*
+	 * The panel's list shows it: here it is only said. It keeps its size, so that the camera knows the room it
+	 * takes before the panel has folded, and moves once.
+	 */
+	.view .failed.unseen {
+		clip-path: inset(50%);
 	}
 
 	.corner {
@@ -603,12 +650,6 @@
 		max-block-size: calc(100% - var(--top) - var(--sp-4));
 		pointer-events: none;
 		transition: transform var(--dur-slow) var(--ease-out);
-	}
-
-	.note-above .panels {
-		--top-above: calc(var(--top) + var(--note-height) + var(--sp-2));
-		inset-block-start: var(--top-above);
-		max-block-size: calc(100% - var(--top-above) - var(--sp-4));
 	}
 
 	.stack {

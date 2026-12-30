@@ -48,6 +48,31 @@ test('an entry covers its failure only: in its flows, saying what it says', () =
 	assert.ok(!covers(layer, Error('appointment-qr open: A dialog off what the screen shows')));
 });
 
+test("the sign-in's click on the Password row is known only with Firefox's bar over the page, in its flows", () => {
+	const [first, second] = ['reduced motion: flows 1 of 2', 'reduced motion: flows 2 of 2'].map(
+		(scenario) => KNOWN.find((k) => k.target === 'android-32-phone-firefox-1' && k.scenario === scenario)!
+	);
+	// The words of device run 52738710207, with the sign the device now adds.
+	const step = 'Step "fill dialog[open] input[name=username] m.rossi99@campus.unimib.it": dialog[open] input[name=username]: ';
+	const click = (on = 'div.top "Password"') =>
+		`its click reached ${on}, not the control (finger down on input "Email di Ateneo", up on input "Email di Ateneo"), the page not having scrolled for 27550 ms`;
+	const bar = "; Firefox's address bar lay 112 px over the page, a dialog being open";
+	const missed = (flow: string, on?: string, sign = bar) => `${flow}: ${step}${click(on)}${sign}`;
+	assert.ok(covers(first!, Error(missed('sign-in-given-up'))));
+	assert.ok(covers(second!, Error([missed('sign-in-same-tab-abandoned'), missed('sign-in-same-tab-forward')].join(' || '))));
+	// The same miss without the bar over the page is no known red: a student's tap there misses for another reason.
+	assert.ok(!covers(first!, Error(missed('sign-in-given-up', undefined, ''))));
+	assert.ok(!covers(second!, Error([missed('sign-in-same-tab-abandoned'), missed('sign-in-same-tab-pages', undefined, '')].join(' || '))));
+	// The bar over the page with the click anywhere else, or with a layer that could not be read.
+	assert.ok(!covers(first!, Error(missed('sign-in-given-up', 'div.top "Email di Ateneo"'))));
+	assert.ok(!covers(first!, Error(missed('sign-in-given-up', undefined, "; Firefox's address bar lay 112 px over the page, a layer that could not be read being open"))));
+	// Anything said after the sign, as the page's own exception, counts.
+	assert.ok(!covers(first!, Error(`${missed('sign-in-given-up')} | Exceptions: TypeError: x is undefined`)));
+	// Another flow, or the old window's marks, counts.
+	assert.ok(!covers(first!, Error(missed('coffeecapp-password'))));
+	assert.ok(!covers(first!, Error(`sign-in-given-up: ${step}partly covered: 1 of the 3 marker colours seen`)));
+});
+
 test('an entry is for its target in any of its parts, through its last day', () => {
 	const list = [entry()];
 	assert.deepEqual(knownFor({ id: 'ios-27.2-phone-2-part1', small: '2027-01-12' }, 'reduced motion: flows 1 of 2', list), list);

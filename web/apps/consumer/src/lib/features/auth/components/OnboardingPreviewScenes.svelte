@@ -70,10 +70,10 @@
 	</div>
 {:else}
 	<div class="scene">
-		{#if orbit && scene !== 'theme'}
-			<OnboardingArtOrbit {scene} />
-		{/if}
 		<OnboardingDeviceFrame>
+			{#snippet around()}
+				{#if orbit && scene !== 'theme'}<OnboardingArtOrbit {scene} />{/if}
+			{/snippet}
 			{#snippet children(sizeClass)}
 				{#if scene === 'welcome' || scene === 'language' || scene === 'friends'}
 					<CalendarPreviewScene {sizeClass} />
@@ -101,9 +101,8 @@
 {/if}
 
 <style>
-	/* The device preview, with the floating artwork around it: the badges are placed against this box. */
+	/* The device preview, with the floating artwork on its edge. */
 	.scene {
-		position: relative;
 		display: grid;
 		place-items: center;
 		inline-size: 100%;

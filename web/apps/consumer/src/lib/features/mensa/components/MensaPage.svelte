@@ -1,21 +1,23 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
+	import { afterNavigate, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import IconBarcode from '~icons/ph/barcode';
 	import IconBasket from '~icons/ph/basket';
 	import IconCaretLeft from '~icons/ph/caret-left';
 	import IconCaretRight from '~icons/ph/caret-right';
 	import IconEnvelope from '~icons/ph/envelope-simple';
-	import IconGear from '~icons/ph/gear';
-	import IconHeart from '~icons/ph/heart';
 	import IconInfo from '~icons/ph/info';
 	import IconLeaf from '~icons/ph/leaf';
 	import IconMinus from '~icons/ph/minus';
 	import IconPlus from '~icons/ph/plus';
-	import IconSignOut from '~icons/ph/sign-out';
+	import IconCheck from '~icons/ph/check-bold';
 	import IconStar from '~icons/ph/star';
+	import IconStarFill from '~icons/ph/star-fill';
 	import IconWarning from '~icons/ph/warning';
 	import IconTrash from '~icons/ph/trash';
+	import IconUser from '~icons/ph/user';
 	import IconX from '~icons/ph/x';
 	import {
 		CompassFavoriteAction,
@@ -39,18 +41,34 @@
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import { telemetry } from '#lib/telemetry/index.ts';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import FilterChip from '#lib/ui/FilterChip.svelte';
+	import { holdPage } from '#lib/ui/holdPage.ts';
+	import IconButton from '#lib/ui/IconButton.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
+	import { compact, expanded } from '#lib/ui/media.ts';
 	import Outcome from '#lib/ui/Outcome.svelte';
+	import Overlay from '#lib/ui/Overlay.svelte';
+	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
+	import { hasMod, isTypingTarget } from '#lib/ui/platform.ts';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import RadioGroup from '#lib/ui/RadioGroup.svelte';
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
+	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Switch from '#lib/ui/Switch.svelte';
+	import Tabs from '#lib/ui/Tabs.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import { signInMensa, signOutMensa } from '../api.ts';
 	import {
@@ -94,7 +112,6 @@
 		stripDishPlaceNote,
 		updateCartDish,
 		userRequestsEnabled,
-		visibleCaloricInfo,
 		type MensaPlace
 	} from '../model.ts';
 	import {
@@ -117,14 +134,20 @@
 		type OrderOutcome,
 		type OrderSummary
 	} from '../order.ts';
+	import { CourseFolds } from '../courseFolds.svelte.ts';
 	import { mensaErrorText, refusedOrder, type OrderFailure } from '../errorText.ts';
+	import { lastPlace, rememberPlace } from '../lastPlace.ts';
+	import { swipeSteps } from '../swipeSteps.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
 	import AllergenWarnings from './AllergenWarnings.svelte';
 	import BarcodeCard from './BarcodeCard.svelte';
 	import CatalogView from './CatalogView.svelte';
+	import DishCourses from './DishCourses.svelte';
+	import DishRow from './DishRow.svelte';
 	import SignUpDialog from './SignUpDialog.svelte';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 
 	interface FavoriteDish {
 		id: number;
@@ -134,20 +157,31 @@
 	const scope = $derived(session.current);
 	const mensaError = mensaErrorText;
 
-	let menuId = $state<number | undefined>(400);
-	let placeId = $state<MensaPlace['id']>('canteen-u12');
-	let userPickedMenu = $state(false);
-	let view = $state<'menu' | 'catalog' | 'orders' | 'preferences'>('menu');
+	/* Where the student ate last, read once: the menu never changes by itself. */
+	const last = untrack(() => scope && lastPlace(scope.account.id));
+	let menuId = $state<number | undefined>(last?.menu ?? 400);
+	let placeId = $state<MensaPlace['id']>(last?.place ?? 'canteen-u12');
+	let userPickedMenu = $state(last !== undefined);
+	const VIEWS = ['menu', 'catalog', 'orders', 'preferences'] as const;
+	type View = (typeof VIEWS)[number];
+	/** The view the address names (`?view=orders`), so that a link or a reload opens it. */
+	const viewInAddress = (): View =>
+		VIEWS.find((name) => name === page.url.searchParams.get('view')) ?? 'menu';
+	let view = $state<View>(untrack(viewInAddress));
 	let ordersTab = $state<'active' | 'history'>('active');
 	let date = $state('');
 	let mealId = $state<number | undefined>();
-	let courseFilter = $state<number | undefined>();
+	const folds = new CourseFolds((index) => index === 0);
 	let detailDishId = $state<number | undefined>();
 	let catalogDishFallback = $state<CompassMenuDish | null>(null);
 	let catalogDishSequence = $state<readonly CompassMenuDish[]>([]);
 	let orderOpen = $state(false);
+	/** The account's window: the code for the till, and what else belongs to the account. */
+	let accountOpen = $state(false);
 	let manageAccountOpen = $state(false);
 	let signUpOpen = $state(false);
+	let signInOpen = $state(false);
+	let placesOpen = $state(false);
 	let cart = $state<Record<number, number>>({});
 	let orderNote = $state('');
 	let selectedSlot = $state<number | undefined>();
@@ -181,8 +215,7 @@
 	let cancelCandidate = $state<CompassTakeawayReservation | null>(null);
 	let cancelDialogOpen = $state(false);
 	let signOutConfirmOpen = $state(false);
-	let isNarrow = $state(false);
-	let cartBarHeight = $state(0);
+	let isNarrow = $state(!expanded.current);
 
 	const menus = query(() => (scope ? menuOptions(scope) : undefined));
 	const allergens = query(() => (scope ? allergensOptions(scope) : undefined));
@@ -195,6 +228,14 @@
 	let relinking = $state(false);
 	/** Without a link that works nothing can be ordered or changed; what was last read stays. */
 	const linked = $derived(Boolean(account.data) && !ended);
+
+	/* The sign-in form gives way to the account in a page still scrolled for the keyboard. */
+	let hadAccount: boolean | undefined;
+	$effect.pre(() => {
+		const now = !!account.data;
+		if (now && hadAccount === false) holdPage();
+		hadAccount = now;
+	});
 
 	$effect(() => (scope ? followLink(scope) : undefined));
 	$effect(() => {
@@ -284,11 +325,19 @@
 						.map((dish) => dish.id)
 	});
 
-	const TWO_COL_MIN = 740;
+	const menusGate = new LoadingGate(() => !menus.data && !menus.error);
+	const scheduleGate = new LoadingGate(() => !schedule.data && !schedule.error);
+	/** The menu and all that comes with it, at once: the pickers alone pushed the loading cards down. */
+	const scheduleReady = $derived(!!schedule.data && !scheduleGate.visible);
+	const ordersGate = new LoadingGate(() => !orders.data && !orders.error);
+
+	/** The side column's own width in the style: under it two columns of dishes would not fit beside it. */
+	const TWO_COL_MIN = 1000;
 
 	function measurePage(node: HTMLElement) {
 		const observer = new ResizeObserver(([entry]) => {
 			isNarrow = entry.contentRect.width < TWO_COL_MIN;
+			if (!isNarrow) placesOpen = false;
 		});
 		observer.observe(node);
 		return () => observer.disconnect();
@@ -345,29 +394,57 @@
 		}
 	}
 
-	function menuKindLabel(id: number | undefined): string {
-		return id === 701 || id === 709 || id === 712 ? 'Bar' : 'Mensa';
-	}
-
 	const selectedPlaceOption = $derived(
 		MENSA_PLACES.find((place) => place.id === placeId) ?? MENSA_PLACES[0]
 	);
+	const placeMeals = (place: MensaPlace) =>
+		place.lunchOnly ? m.mensa_lunch_only() : m.mensa_lunch_and_dinner();
 	const menusForPlace = $derived(
 		(menus.data ?? []).filter((menu) => selectedPlaceOption.menuIds.includes(menu.id))
 	);
 
-	function selectView(next: 'menu' | 'catalog' | 'orders' | 'preferences') {
-		if (view !== next) {
-			view = next;
-			detailDishId = undefined;
-			catalogDishFallback = null;
-			catalogDishSequence = [];
-		}
+	function show(next: View) {
+		if (view === next) return;
+		view = next;
+		const url = new URL(page.url.href);
+		if (next === 'menu') url.searchParams.delete('view');
+		else url.searchParams.set('view', next);
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the current page's own address
+		replaceState(url, page.state);
+	}
+
+	function selectView(next: View) {
+		if (view === next) return;
+		show(next);
+		detailDishId = undefined;
+		catalogDishFallback = null;
+		catalogDishSequence = [];
+	}
+
+	/* A link to another view of the page while it is open. */
+	afterNavigate(({ type }) => {
+		if (type !== 'enter') view = viewInAddress();
+	});
+
+	let viewTabs = $state<HTMLElement>();
+
+	/** A swipe goes to the tab beside; from far down, back up to where the new view starts. */
+	function swipeView(step: 1 | -1) {
+		const next = VIEWS[VIEWS.indexOf(view) + step];
+		if (!next) return;
+		selectView(next);
+		if (viewTabs && viewTabs.getBoundingClientRect().top < 0)
+			viewTabs.scrollIntoView({ block: 'start', behavior: 'instant' });
+	}
+
+	function rememberChoice() {
+		if (scope && menuId !== undefined)
+			rememberPlace(scope.account.id, { place: placeId, menu: menuId });
 	}
 
 	function choosePlace(place: MensaPlace) {
 		userPickedMenu = true;
-		if (place.id === placeId) return;
+		if (place.id === placeId) return rememberChoice();
 		placeId = place.id;
 		clearCart();
 		if (menuId === undefined || !place.menuIds.includes(menuId)) {
@@ -375,18 +452,18 @@
 				avoidsGluten(allergenIds, allergens.data ?? []) && place.menuIds.includes(598);
 			menuId = preferGf ? 598 : place.menuIds[0];
 		}
+		rememberChoice();
 		date = '';
 		mealId = undefined;
-		courseFilter = undefined;
 	}
 
 	function chooseMenu(id: number) {
 		userPickedMenu = true;
 		if (menuId !== id) clearCart();
 		menuId = id;
+		rememberChoice();
 		date = '';
 		mealId = undefined;
-		courseFilter = undefined;
 	}
 
 	function chooseMenuForPlace(service: CompassTakeawayService) {
@@ -415,14 +492,12 @@
 		clearCart();
 		date = nextDate;
 		mealId = undefined;
-		courseFilter = undefined;
 	}
 
 	function selectMeal(nextMealId: number) {
 		if (mealId === nextMealId) return;
 		clearCart();
 		mealId = nextMealId;
-		courseFilter = undefined;
 	}
 
 	const currentMenu = $derived(menus.data?.find((item) => item.id === menuId));
@@ -436,7 +511,6 @@
 	const matchedPickup = $derived(pickupLocationForPlace(rawService, selectedPlaceOption));
 	const visibleMeals = $derived(mealsForPlace(currentDay, selectedPlaceOption, matchedPickup));
 	const currentMeal = $derived(visibleMeals.find((meal) => meal.id === mealId));
-	const courses = $derived(currentMeal?.dishTypes ?? []);
 	/**
 	 * Whether the menu shows a dish. One that is open or in the order stays, with its warning: its details may
 	 * name a hidden allergen only now, and it mustn't go under the student's hand.
@@ -445,25 +519,20 @@
 		dish.id === detailDishId ||
 		(cart[dish.id] ?? 0) > 0 ||
 		!shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes);
-	const visibleCourseEntries = $derived.by(() => {
-		const filteredCourses =
-			courseFilter === undefined ? courses : courses.filter((course) => course.id === courseFilter);
-		return filteredCourses
+	/* What the person's allergens leave of each kind. */
+	const courses = $derived(
+		(currentMeal?.dishTypes ?? [])
 			.map((course) => ({
-				course,
+				...course,
 				dishes: course.dishes.filter(isListed)
 			}))
-			.filter((entry) => entry.dishes.length > 0);
-	});
+			.filter((course) => course.dishes.length > 0)
+	);
 	const totalMealDishCount = $derived(
-		courses.reduce((count, course) => count + course.dishes.length, 0)
+		(currentMeal?.dishTypes ?? []).reduce((count, course) => count + course.dishes.length, 0)
 	);
-	const dishCount = $derived(
-		courses.reduce((count, course) => count + course.dishes.filter(isListed).length, 0)
-	);
+	const dishCount = $derived(courses.reduce((count, course) => count + course.dishes.length, 0));
 	const hiddenMenuDishCount = $derived(totalMealDishCount - dishCount);
-	/* None where every dish is hidden for its allergens: the picture would offer one of them. */
-	const featuredDish = $derived(visibleCourseEntries.flatMap((entry) => entry.dishes)[0]);
 	const onePerCourse = $derived(isOnePerCourse(menuId, currentMenu?.name));
 
 	const selectedItems = $derived(selectedCartDishes(currentMeal, cart));
@@ -530,7 +599,7 @@
 			: undefined
 	);
 
-	const browsableMenuDishes = $derived(visibleCourseEntries.flatMap((entry) => entry.dishes));
+	const browsableMenuDishes = $derived(courses.flatMap((course) => course.dishes));
 	const activeDishList = $derived(
 		view === 'catalog' && catalogDishSequence.length > 0 ? catalogDishSequence : browsableMenuDishes
 	);
@@ -643,11 +712,6 @@
 		if (meals.length && !meals.some((meal) => meal.id === mealId)) {
 			mealId = pickDefaultMealId(meals, romeHour());
 		}
-	});
-
-	$effect(() => {
-		if (courseFilter !== undefined && !courses.some((course) => course.id === courseFilter))
-			courseFilter = undefined;
 	});
 
 	$effect(() => {
@@ -833,7 +897,6 @@
 	const dates = $derived(
 		(schedule.data ?? []).map((day) => ({ day, key: dateKey(parseMensaDate(day.date)) }))
 	);
-	const selectedDateIndex = $derived(dates.findIndex((item) => item.key === date));
 	const bookableDates = $derived(
 		bookableDateKeys(services.data, selectedPlaceOption, menuId, parseMensaDate, dateKey)
 	);
@@ -846,10 +909,19 @@
 				)
 			: raw;
 	};
-	const weekday = (raw: string) => {
+	/** What a day's tile says over its number: "Oggi", "Domani", "gio". */
+	const dayName = (raw: string, key: string) => {
+		const near = relativeDayKind(key, todayDateKey);
+		if (near === 'today') return m.mensa_today();
+		if (near === 'tomorrow') return m.mensa_tomorrow();
 		const parsed = parseMensaDate(raw);
 		return parsed ? new Intl.DateTimeFormat(strings, { weekday: 'short' }).format(parsed) : '';
 	};
+	/** The same day in full, its weekday with it: "Domani, mercoledì 28 ottobre". */
+	const fullDay = (raw: string, key: string) =>
+		relativeDayKind(key, todayDateKey)
+			? `${dayName(raw, key)}, ${formattedDate(raw)}`
+			: formattedDate(raw);
 	const dayNumber = (raw: string) => {
 		const parsed = parseMensaDate(raw);
 		return parsed ? new Intl.DateTimeFormat(strings, { day: 'numeric' }).format(parsed) : '';
@@ -923,6 +995,7 @@
 			void readUnclear(id);
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
 			password = '';
+			signInOpen = false;
 		} catch (error) {
 			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
 			// Its token was perhaps kept late: signed in after all.
@@ -939,7 +1012,7 @@
 		unclearShown = false;
 		invalidate(accountKey(scope.account, 'mensa'));
 		clearCart();
-		view = 'menu';
+		show('menu');
 	}
 
 	async function toggleFavorite(service: CompassTakeawayService) {
@@ -1004,6 +1077,7 @@
 		try {
 			await signInMensa(scope, activatedEmail, activatedPassword);
 			await Promise.all([account.refresh(), services.refresh(), orders.refresh()]);
+			signInOpen = false;
 		} catch (error) {
 			loginError = mensaError(error, m.mensa_sign_in_failed(), { signIn: true });
 		} finally {
@@ -1147,10 +1221,29 @@
 	function showOrders() {
 		orderOpen = false;
 		unclearShown = false;
-		view = 'orders';
+		show('orders');
 		ordersTab = 'active';
 		void orders.refresh();
 	}
+
+	/** Which order it is, in the question. */
+	const cancelledOrder = $derived(
+		cancelCandidate
+			? [
+					cancelCandidate.menu && menuDisplayName(cancelCandidate.menu),
+					formattedDate(cancelCandidate.date || ''),
+					cancelCandidate.mealType?.name
+				]
+					.filter(Boolean)
+					.join(' · ')
+			: ''
+	);
+
+	/** Only then does a mark tell the days apart. */
+	const someDaysOnly = $derived(dates.some((item) => !bookableDates.has(item.key)));
+
+	/** Beside the menu's own row, where there is one, an account is asked for in a row like it. */
+	const askSignIn = $derived(isNarrow && orderAvailability.kind === 'signed_out' && !ended);
 
 	function requestCancelOrder(order: CompassTakeawayReservation) {
 		cancelCandidate = order;
@@ -1171,13 +1264,12 @@
 			detailOrderOpen = false;
 			activeOrderDetailId = null;
 		}
-		cancelCandidate = null;
 		placedOrderId = null;
 		flashNotice(m.mensa_cancelled());
 	}
 
 	function openReservationDetail(order: CompassTakeawayReservation) {
-		view = 'orders';
+		show('orders');
 		ordersTab = reservationGroups.active.some((item) => item.id === order.id)
 			? 'active'
 			: 'history';
@@ -1185,34 +1277,77 @@
 		detailOrderOpen = true;
 	}
 
-	/** Asked for once, the sign-in card no longer waits for the menu. */
-	let signInWanted = $state(false);
-
-	function scrollToSignIn() {
-		signInWanted = true;
-		requestAnimationFrame(() => {
-			document
-				.getElementById('mensa-sign-in')
-				?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-			const input = document.querySelector<HTMLInputElement>('#mensa-sign-in input');
-			input?.focus();
-		});
+	function openSignIn() {
+		loginError = '';
+		signInOpen = true;
 	}
 
-	function handleWindowKeydown(event: KeyboardEvent) {
-		if (
-			event.key === 'Escape' &&
-			!isNarrow &&
-			view === 'menu' &&
-			detailDishId !== undefined &&
-			!orderOpen &&
-			!manageAccountOpen &&
-			!signUpOpen &&
-			!detailOrderOpen &&
-			!cancelDialogOpen
-		) {
-			detailDishId = undefined;
+	/* Spins for a refresh the student asked for. */
+	let refreshing = $state(false);
+
+	async function refresh() {
+		refreshing = true;
+		try {
+			await Promise.all([
+				menus.refresh(),
+				schedule.refresh(),
+				...(view === 'catalog' ? [catalog.refresh()] : []),
+				...(view === 'preferences' ? [allergens.refresh()] : []),
+				...(account.data ? [account.refresh(), services.refresh(), orders.refresh()] : [])
+			]);
+		} finally {
+			refreshing = false;
 		}
+	}
+
+	/** Beside the menu, the place for its places holds the dish pressed. */
+	const dishBeside = $derived(
+		!isNarrow && view === 'menu' && detailDishId !== undefined && !!currentDish
+	);
+
+	/** The dish beside the menu goes, and the choice of a place is back where it stood. */
+	async function changePlace() {
+		detailDishId = undefined;
+		await tick();
+		document.querySelector<HTMLElement>('.places input:checked')?.focus();
+	}
+
+	const canReview = $derived(view === 'menu' && selectedDishCount > 0 && canBuildOrder);
+
+	registerShortcuts(() => [
+		...(detailDishId !== undefined && activeDishList.length > 1
+			? [{ keys: [['j'], ['k']], label: m.ui_keys_step() }]
+			: []),
+		...(dishBeside ? [{ keys: [['esc']], label: m.ui_keys_close() }] : []),
+		...(canReview ? [{ keys: [['o']], label: m.mensa_review_order() }] : [])
+	]);
+
+	/* J and K go to the next dish and the one before, Escape closes it, O opens the order. */
+	function handleWindowKeydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.altKey || event.shiftKey || hasMod(event)) return;
+		if (event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return;
+		/* A dish opens in a window of its own where there is no room beside the menu. */
+		const windows = document.querySelectorAll('dialog[open]').length;
+		if (windows > (dishBeside || detailDishId === undefined ? 0 : 1)) return;
+		const key = event.key.toLowerCase();
+		if (key === 'escape' && dishBeside) {
+			const id = detailDishId;
+			detailDishId = undefined;
+			focusDish(id);
+		} else if ((key === 'j' || key === 'k') && detailDishId !== undefined) {
+			const target = key === 'j' ? nextDish : prevDish;
+			if (!target) return;
+			stepDish(target);
+			if (dishBeside) focusDish(target.id);
+		} else if (key === 'o' && canReview && windows === 0) reviewOrder();
+		else return;
+		event.preventDefault();
+	}
+
+	function focusDish(id: number | undefined) {
+		const name = document.querySelector<HTMLElement>(`[data-dish="${id}"] .dish-name`);
+		name?.focus({ preventScroll: true });
+		name?.scrollIntoView({ block: 'nearest' });
 	}
 
 	function statusBadgeStyle(statusColor: string | null | undefined): string | undefined {
@@ -1222,54 +1357,178 @@
 	}
 </script>
 
+{#snippet loading(gate: LoadingGate)}
+	<div class="loading" aria-busy="true">
+		<span class="sr-only">{m.mensa_loading()}</span>
+		{#if gate.visible}
+			<Skeleton variant="text" width="40%" />
+			{#each { length: 4 }, index (index)}
+				<Skeleton height="88px" radius="var(--r-lg)" />
+			{/each}
+		{/if}
+	</div>
+{/snippet}
+
 <svelte:window onkeydown={handleWindowKeydown} />
 
 <svelte:head>
 	<title>{m.mensa_title()} · {m.app_name()}</title>
 </svelte:head>
 
-{#snippet signInCard(reason?: string)}
-	<section class="panel login-card" id="mensa-sign-in">
-		<h2>{m.mensa_sign_in()}</h2>
-		{#if reason}<Banner tone="warning" role="status" message={reason} />{/if}
-		{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
-		<form onsubmit={login}>
-			<TextField
-				label={m.mensa_email()}
-				icon={IconEnvelope}
-				type="text"
-				inputmode="email"
-				placeholder={m.mensa_email_placeholder()}
-				bind:value={email}
-				autocomplete="username"
-				autocapitalize="off"
-				autocorrect="off"
-				spellcheck={false}
-				required
-			/>
-			<PasswordField
-				label={m.mensa_password()}
-				bind:value={password}
-				autocomplete="current-password"
-				required
-			/>
-			<Button variant="solid" type="submit" disabled={signingIn}
-				>{signingIn ? m.mensa_signing_in() : m.mensa_sign_in()}</Button
-			>
-		</form>
+{#snippet signInForm(reason?: string)}
+	{#if reason}<Banner tone="warning" role="status" message={reason} />{/if}
+	{#if loginError}<p class="error" role="alert">{loginError}</p>{/if}
+	<form class="login" onsubmit={login}>
+		<TextField
+			label={m.mensa_email()}
+			icon={IconEnvelope}
+			type="text"
+			inputmode="email"
+			placeholder={m.mensa_email_placeholder()}
+			bind:value={email}
+			autocomplete="username"
+			autocapitalize="off"
+			autocorrect="off"
+			spellcheck={false}
+			required
+		/>
+		<PasswordField
+			label={m.mensa_password()}
+			bind:value={password}
+			autocomplete="current-password"
+			required
+		/>
 		{#if __DEMO__}<p class="muted">{m.mensa_demo_sign_in_hint()}</p>{/if}
-		<div class="register-link">
-			<p>{m.mensa_register_hint()}</p>
-			<Button variant="outline" size="sm" onclick={() => (signUpOpen = true)}>
-				{m.mensa_register()}
-			</Button>
-		</div>
-	</section>
+		<Button variant="solid" type="submit" disabled={signingIn}
+			>{signingIn ? m.mensa_signing_in() : m.mensa_sign_in_short()}</Button
+		>
+		<Button variant="ghost" onclick={() => (signUpOpen = true)}>{m.mensa_register()}</Button>
+	</form>
+{/snippet}
+
+{#snippet allergenChips(options: typeof allergyOptions, labelledby: string)}
+	<div class="allergen-chips" role="group" aria-labelledby={labelledby}>
+		{#each options as allergen (allergen.id)}
+			<FilterChip
+				label={localizeAllergenLabel(allergen, getLocale())}
+				picture={allergenIconUrl(allergen.id)}
+				selected={allergenIds.includes(allergen.id)}
+				disabled={scope !== undefined && !preferencesRead}
+				onchange={() => toggleAllergenId(allergen.id)}
+			/>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet placeChoice()}
+	<RadioGroup
+		label={m.mensa_choose_place()}
+		options={MENSA_PLACES.map((place) => ({
+			value: place.id,
+			label: place.label,
+			description: placeMeals(place)
+		}))}
+		value={placeId}
+		onchange={(id) => {
+			const place = MENSA_PLACES.find((item) => item.id === id);
+			if (place) choosePlace(place);
+		}}
+	/>
+	{#if menusForPlace.length > 1}
+		<RadioGroup
+			label={m.mensa_pick_menu()}
+			options={menusForPlace.map((menu) => ({
+				value: String(menu.id),
+				label: menuDisplayName(menu)
+			}))}
+			value={menuId === undefined ? undefined : String(menuId)}
+			onchange={(id) => chooseMenu(Number(id))}
+		/>
+	{/if}
+{/snippet}
+
+<!-- Where the dishes are from; the choice itself opens from it. -->
+{#snippet placeRow(onchange: () => void, opens?: 'dialog')}
+	<ListRow
+		title={selectedPlaceOption.label}
+		description={[
+			menusForPlace.length > 1 && currentMenu ? menuDisplayName(currentMenu) : '',
+			placeMeals(selectedPlaceOption)
+		].filter(Boolean)}
+		onclick={onchange}
+		aria-haspopup={opens}
+	>
+		{#snippet leading()}
+			<img
+				class="booklet"
+				src={menuCardArtUrl(selectedPlaceOption, menuId, currentMenu?.name)}
+				alt=""
+			/>
+		{/snippet}
+		{#snippet trailing()}<span class="change">{m.mensa_change()}</span>{/snippet}
+		{#snippet actions()}
+			{#if account.data && isNarrow}
+				<IconButton
+					icon={account.data.barcode ? IconBarcode : IconUser}
+					label={account.data.barcode ? m.mensa_barcode() : m.mensa_account()}
+					aria-haspopup="dialog"
+					onclick={() => (accountOpen = true)}
+				/>
+			{/if}
+		{/snippet}
+	</ListRow>
+{/snippet}
+
+{#snippet accountRow(name: string, barcode: boolean)}
+	<ListGroup label={m.mensa_account()}>
+		<ListRow
+			title={m.mensa_account()}
+			description={barcode ? m.mensa_barcode() : name}
+			icon={barcode ? IconBarcode : IconUser}
+			iconTone="accent"
+			onclick={() => (accountOpen = true)}
+			aria-haspopup="dialog"
+		/>
+	</ListGroup>
+{/snippet}
+
+<!-- The canteen's services, those the student saved first; each opens its menu. -->
+{#snippet savedPlaces(all: readonly CompassTakeawayService[])}
+	{@const orderedServices = [...all].sort(
+		(a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite))
+	)}
+	<div class="panel-heading">
+		<h2>{m.mensa_favorites()}</h2>
+	</div>
+	{#if !orderedServices.some((service) => service.isFavorite)}
+		<p class="muted">{m.mensa_no_favorites()}</p>
+	{/if}
+	<div class="unified-services">
+		{#each orderedServices as service (service.id)}
+			<div class={['unified-service-row', { 'is-fav': Boolean(service.isFavorite) }]}>
+				<button
+					class="favorite-row"
+					onclick={() => {
+						chooseMenuForPlace(service);
+						show('menu');
+					}}><span>{service.name}</span></button
+				>
+				<button
+					class="icon-action"
+					aria-label={`${service.isFavorite ? m.mensa_unfavorite() : m.mensa_favorite()}: ${service.name}`}
+					onclick={() => toggleFavorite(service)}
+				>
+					{#if service.isFavorite}<IconStarFill style="color:var(--accent-text)" />{:else}<IconStar
+						/>{/if}
+				</button>
+			</div>
+		{/each}
+	</div>
 {/snippet}
 
 {#snippet sentOrder(what: OrderSummary)}
 	<p class="muted">
-		{[formattedDate(what.day), what.when, what.place].filter(Boolean).join(' · ')}
+		<Pieces parts={[formattedDate(what.day), what.when, what.place].filter(Boolean).join(' · ')} />
 	</p>
 	<ul class="reservation-dishes">
 		{#each what.dishes as name, index (index)}
@@ -1302,14 +1561,13 @@
 		{@const detailSaved = favoriteDishIds.includes(detailDishId)}
 		{#if showHeading}
 			<div class="panel-heading">
-				<h2>{m.mensa_dish_details()}</h2>
+				<h2>{formatDishName(currentDish.name)}</h2>
 				<button
 					class="icon-action"
 					aria-label={m.ui_close()}
 					onclick={() => (detailDishId = undefined)}><IconX /></button
 				>
 			</div>
-			<h3>{formatDishName(currentDish.name)}</h3>
 		{/if}
 		{#if activeDishList.length > 1 && activeDishIndex >= 0}
 			<div class="detail-nav">
@@ -1392,15 +1650,7 @@
 						</Button>
 					{/if}
 				{:else if orderAvailability.kind === 'signed_out'}
-					<Button
-						size="sm"
-						variant="tonal"
-						onclick={() => {
-							if (isNarrow || view !== 'menu') detailDishId = undefined;
-							view = 'menu';
-							scrollToSignIn();
-						}}
-					>
+					<Button size="sm" variant="tonal" onclick={openSignIn}>
 						{m.mensa_sign_in()}
 					</Button>
 				{:else if currentDishAvailability.kind === 'only_at'}
@@ -1414,20 +1664,22 @@
 			{#if scope}
 				<Button
 					size="sm"
-					variant={detailSaved ? 'tonal' : 'outline'}
-					icon={IconStar}
+					variant={canBuildOrder && currentDishAvailability?.kind === 'orderable' && detailQty === 0
+						? 'ghost'
+						: 'tonal'}
+					icon={detailSaved ? IconStarFill : IconStar}
 					onclick={() =>
 						detailDishId !== undefined && toggleDishFavorite(detailDishId, currentDish.name)}
 				>
 					{detailSaved ? m.mensa_unsave_dish() : m.mensa_save_dish()}
 				</Button>
 			{/if}
-			{#if selectedDetail?.netQuantityRaw && selectedDetail.netQuantityRaw > 0}
-				<span class="detail-weight"
-					>{m.mensa_dish_weight({ weight: Math.round(selectedDetail.netQuantityRaw) })}</span
-				>
-			{/if}
 		</div>
+		{#if selectedDetail?.netQuantityRaw && selectedDetail.netQuantityRaw > 0}
+			<p class="muted">
+				{m.mensa_dish_weight({ weight: Math.round(selectedDetail.netQuantityRaw) })}
+			</p>
+		{/if}
 		{#if detailState === 'loading'}
 			<p class="muted">{m.mensa_dish_loading()}</p>
 		{:else if detailError}
@@ -1478,8 +1730,7 @@
 					{@const cleanQty = plainMensaHtml(ingredient.cleanQuantity || ingredient.quantity)}
 					{#if cleanIng}
 						<li>
-							{cleanIng}{#if cleanQty}
-								· {cleanQty}{/if}
+							{[formatDishName(cleanIng), cleanQty].filter(Boolean).join(' · ')}
 						</li>
 					{/if}
 				{/each}
@@ -1537,6 +1788,11 @@
 	{/if}
 {/snippet}
 
+{#snippet failed({ text, reason }: OrderFailure)}
+	{text}
+	{#if reason}<p>«{reason}»</p>{/if}
+{/snippet}
+
 {#snippet cartRows()}
 	{#each selectedItems as dish (dish.id)}
 		{@const dishTitle = formatDishName(dish.name)}
@@ -1568,992 +1824,712 @@
 	{/each}
 {/snippet}
 
-<Page width="dashboard">
-	<PageHeader
-		title={m.mensa_title()}
-		subtitle={m.mensa_subtitle()}
-		back={{ href: shellHref('services'), label: m.shell_services() }}
-	>
-		{#snippet actions()}
-			{#if selectedDishCount > 0 && view === 'menu' && canBuildOrder}
-				<Button
-					variant="solid"
-					icon={IconBasket}
-					disabled={pricingBusy || Boolean(cartPricingError)}
-					onclick={reviewOrder}>{m.mensa_review_order()} · {selectedDishCount}</Button
-				>
-			{/if}
-		{/snippet}
-	</PageHeader>
+<!-- Below 1024 px a pull refreshes, in place of the button. -->
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			title={m.mensa_title()}
+			back={{ href: shellHref('services'), label: m.shell_services() }}
+			iconActions
+		>
+			{#snippet actions()}
+				<ReloadButton onrefresh={refresh} {refreshing} />
+			{/snippet}
+		</PageHeader>
 
-	<div class="tabs" role="tablist" aria-label={m.mensa_title()} {@attach measurePage}>
-		<button
-			role="tab"
-			aria-selected={view === 'menu'}
-			class:active={view === 'menu'}
-			onclick={() => selectView('menu')}>{m.mensa_menu()}</button
-		>
-		<button
-			role="tab"
-			aria-selected={view === 'catalog'}
-			class:active={view === 'catalog'}
-			onclick={() => selectView('catalog')}>{m.mensa_catalog_tab()}</button
-		>
-		<button
-			role="tab"
-			aria-selected={view === 'orders'}
-			class:active={view === 'orders'}
-			onclick={() => selectView('orders')}>{m.mensa_orders()}</button
-		>
-		<button
-			role="tab"
-			aria-selected={view === 'preferences'}
-			class:active={view === 'preferences'}
-			onclick={() => selectView('preferences')}>{m.mensa_preferences()}</button
-		>
-	</div>
-
-	{#if scope && account.error && (account.data || !ended)}
-		<div class="link-notice">
-			{#if account.data && (ended || relinking)}
-				{@render signInCard(ended ? m.mensa_link_ended() : undefined)}
-			{:else}
-				{#snippet again()}
-					<Button variant="ghost" size="sm" onclick={() => (relinking = true)}>
-						{m.common_link_again()}
-					</Button>
-				{/snippet}
-				<ErrorState
-					variant="stale"
-					message={offline ? errorMessage(account.error) : m.common_link_unclear()}
-					updatedAt={account.updatedAt ? new Date(account.updatedAt) : undefined}
-					onretry={() => account.refresh()}
-					retrying={account.refreshing}
-					action={!offline && account.data ? again : undefined}
-				/>
-			{/if}
+		<div class="views" bind:this={viewTabs} {@attach measurePage}>
+			<Tabs
+				label={m.mensa_title()}
+				value={view}
+				items={[
+					{ value: 'menu', label: m.mensa_menu() },
+					{ value: 'catalog', label: m.mensa_catalog_tab() },
+					{ value: 'orders', label: m.mensa_orders() },
+					{ value: 'preferences', label: m.mensa_preferences() }
+				]}
+				fill={compact.current}
+				dense={compact.current}
+				onchange={selectView}
+			/>
 		</div>
-	{/if}
 
-	{#if unclear.length > 0 && !(orderOpen && unclearShown)}
-		<Banner
-			tone="warning"
-			title={m.mensa_order_unclear_title()}
-			message={m.mensa_order_unclear_body()}
-			role="status"
-		>
-			{#snippet actions()}
-				{#if view !== 'orders'}
-					<Button size="sm" variant="tonal" onclick={showOrders}>{m.mensa_orders()}</Button>
-				{/if}
-			{/snippet}
-		</Banner>
-	{/if}
+		<div class="view" {@attach swipeSteps(swipeView)}>
+			{#if scope && account.error && (account.data || !ended)}
+				<div class="link-notice">
+					{#if account.data && (ended || relinking)}
+						<section class="panel login-card">
+							<h2>{m.mensa_account()}</h2>
+							{@render signInForm(ended ? m.mensa_link_ended() : undefined)}
+						</section>
+					{:else}
+						{#snippet again()}
+							<Button variant="ghost" size="sm" onclick={() => (relinking = true)}>
+								{m.common_link_again()}
+							</Button>
+						{/snippet}
+						<ErrorState
+							variant="stale"
+							message={offline ? errorMessage(account.error) : m.common_link_unclear()}
+							updatedAt={account.updatedAt ? new Date(account.updatedAt) : undefined}
+							onretry={() => account.refresh()}
+							retrying={account.refreshing}
+							action={!offline && account.data ? again : undefined}
+						/>
+					{/if}
+				</div>
+			{/if}
 
-	{#if notice}
-		<Banner
-			tone="success"
-			message={notice}
-			role="status"
-			ondismiss={() => {
-				notice = '';
-				placedOrderId = null;
-			}}
-		>
-			{#snippet actions()}
-				{#if justPlacedOrder}
-					<Button
-						size="sm"
-						variant="tonal"
-						onclick={() => {
-							notice = '';
-							openReservationDetail(justPlacedOrder);
-						}}>{m.mensa_orders_view_order()}</Button
-					>
-				{:else if placedOrderId !== null}
-					<Button
-						size="sm"
-						variant="tonal"
-						onclick={() => {
-							notice = '';
-							view = 'orders';
-						}}>{m.mensa_orders()}</Button
-					>
-				{/if}
-			{/snippet}
-		</Banner>
-	{/if}
-	{#if orderError}<Banner tone="danger" role="alert" ondismiss={() => (orderError = undefined)}
-			>{@render failed(orderError)}</Banner
-		>{/if}
+			{#if unclear.length > 0 && !(orderOpen && unclearShown)}
+				<Banner
+					tone="warning"
+					title={m.mensa_order_unclear_title()}
+					message={m.mensa_order_unclear_body()}
+					role="status"
+				>
+					{#snippet actions()}
+						{#if view !== 'orders'}
+							<Button size="sm" variant="tonal" onclick={showOrders}>{m.mensa_orders()}</Button>
+						{/if}
+					{/snippet}
+				</Banner>
+			{/if}
 
-	{#if menus.error && !menus.data}
-		<EmptyState icon={IconInfo} title={m.mensa_load_failed()} />
-		<Button variant="outline" onclick={() => menus.refresh()}>{m.mensa_refresh()}</Button>
-	{:else if !menus.data}
-		<div class="loading" aria-busy="true"><p>{m.mensa_loading()}</p></div>
-	{:else if view === 'menu'}
-		<div
-			class="workspace"
-			class:has-mobile-cart={isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
-			style:--cart-bar="{cartBarHeight}px"
-		>
-			<section class="menu-column" aria-label={m.mensa_menu()}>
-				<section class="selection-step">
-					<h2>{m.mensa_choose_place()}</h2>
-					<nav class="place-picker" aria-label={m.mensa_choose_place()}>
-						{#each MENSA_PLACES as place (place.id)}<button
-								class:active={placeId === place.id}
-								aria-pressed={placeId === place.id}
-								onclick={() => choosePlace(place)}
-								><span class="place-icon" aria-hidden="true"
-									><img
-										class="place-cover"
-										src={menuCardArtUrl(
-											place,
-											placeId === place.id ? menuId : place.menuIds[0],
-											placeId === place.id ? currentMenu?.name : ''
-										)}
-										alt=""
-									/></span
-								><span
-									><strong>{place.label}</strong><small
-										>{place.lunchOnly ? m.mensa_lunch_only() : m.mensa_lunch_and_dinner()}</small
-									></span
-								></button
-							>{/each}
-					</nav>
-				</section>
+			{#if notice}
+				<Banner
+					tone="success"
+					message={notice}
+					role="status"
+					ondismiss={() => {
+						notice = '';
+						placedOrderId = null;
+					}}
+				>
+					{#snippet actions()}
+						{#if justPlacedOrder}
+							<Button
+								size="sm"
+								variant="tonal"
+								onclick={() => {
+									notice = '';
+									openReservationDetail(justPlacedOrder);
+								}}>{m.mensa_orders_view_order()}</Button
+							>
+						{:else if placedOrderId !== null}
+							<Button
+								size="sm"
+								variant="tonal"
+								onclick={() => {
+									notice = '';
+									show('orders');
+								}}>{m.mensa_orders()}</Button
+							>
+						{/if}
+					{/snippet}
+				</Banner>
+			{/if}
+			{#if orderError}<Banner tone="danger" role="alert" ondismiss={() => (orderError = undefined)}
+					>{@render failed(orderError)}</Banner
+				>{/if}
 
-				{#if menusForPlace.length > 1}
-					<section class="selection-step">
-						<h2>{m.mensa_pick_menu()}</h2>
-						<nav class="submenu-picker" aria-label={m.mensa_pick_menu()}>
-							{#each menusForPlace as menu (menu.id)}<button
-									class:active={menuId === menu.id}
-									aria-pressed={menuId === menu.id}
-									onclick={() => chooseMenu(menu.id)}>{menuDisplayName(menu)}</button
-								>{/each}
-						</nav>
-					</section>
-				{/if}
-
-				{#if dates.length}
-					<section class="selection-step">
-						<div class="day-header">
-							<h2>{m.mensa_pick_day()}</h2>
-							{#if dates.length > 1}
-								<div class="day-nav-buttons">
-									<button
-										type="button"
-										class="icon-action"
-										disabled={selectedDateIndex <= 0}
-										aria-label={m.mensa_previous_day()}
-										title={m.mensa_previous_day()}
-										onclick={() =>
-											selectedDateIndex > 0 && selectDate(dates[selectedDateIndex - 1].key)}
+			{#if menus.error && !menus.data}
+				<ErrorState
+					title={m.mensa_load_failed()}
+					message={mensaError(menus.error)}
+					onretry={() => menus.refresh()}
+					retrying={menus.refreshing}
+				/>
+			{:else if !menus.data || menusGate.visible}
+				{@render loading(menusGate)}
+			{:else if view === 'menu'}
+				<div class="workspace">
+					<section class="menu-column" aria-label={m.mensa_menu()}>
+						{#if isNarrow}
+							<ListGroup label={m.mensa_choose_place()}>
+								{@render placeRow(() => (placesOpen = true), 'dialog')}
+								{#if askSignIn && account.status !== 'pending' && (scheduleReady || schedule.error)}
+									<ListRow
+										title={m.mensa_account()}
+										description={m.mensa_account_for_orders()}
+										icon={IconBasket}
+										iconTone="accent"
+										onclick={openSignIn}
+										aria-haspopup="dialog"
 									>
-										<IconCaretLeft />
-									</button>
-									<button
-										type="button"
-										class="icon-action"
-										disabled={selectedDateIndex < 0 || selectedDateIndex >= dates.length - 1}
-										aria-label={m.mensa_next_day()}
-										title={m.mensa_next_day()}
-										onclick={() =>
-											selectedDateIndex >= 0 &&
-											selectedDateIndex < dates.length - 1 &&
-											selectDate(dates[selectedDateIndex + 1].key)}
-									>
-										<IconCaretRight />
-									</button>
-								</div>
-							{/if}
-						</div>
-						<nav class="day-strip" aria-label={m.mensa_pick_day()}>
-							{#each dates as item (item.key)}{@const rel = relativeDayKind(
-									item.key,
-									todayDateKey
-								)}{@const canBookDay = bookableDates.has(item.key)}<button
-									class:active={date === item.key}
-									aria-pressed={date === item.key}
-									onclick={() => selectDate(item.key)}
-									><span class="day-card-top"
-										><span>{weekday(item.day.date)}</span>{#if rel === 'today'}<span
-												class="day-rel-badge">{m.mensa_today()}</span
-											>{:else if rel === 'tomorrow'}<span class="day-rel-badge"
-												>{m.mensa_tomorrow()}</span
-											>{/if}{#if canBookDay}<span
-												class="day-bookable-dot"
-												role="img"
-												title={m.mensa_day_bookable()}
-												aria-label={m.mensa_day_bookable()}><IconBasket /></span
-											>{/if}</span
-									><strong>{dayNumber(item.day.date)}</strong><small
-										>{mealsForPlace(item.day, selectedPlaceOption, matchedPickup)
-											.map((meal) => meal.name)
-											.join(' · ')}</small
-									></button
-								>{/each}
-						</nav>
-					</section>
-				{/if}
-				{#if visibleMeals.length > 1}
-					<section class="selection-step meal-step">
-						<h2>{m.mensa_pick_meal()}</h2>
-						<div class="meal-tabs" role="tablist" aria-label={m.mensa_pick_meal()}>
-							{#each visibleMeals as meal (meal.id)}<button
-									class:active={meal.id === mealId}
-									role="tab"
-									aria-selected={meal.id === mealId}
-									onclick={() => selectMeal(meal.id)}>{meal.name}</button
-								>{/each}
-						</div>
-					</section>
-				{/if}
+										{#snippet trailing()}<span class="change">{m.mensa_sign_in_short()}</span
+											>{/snippet}
+									</ListRow>
+								{/if}
+							</ListGroup>
+						{/if}
 
-				<!-- The day and meal pickers above come with the schedule: the order's banner waits for it
+						{#if scheduleReady && dates.length}
+							<div class="when">
+								<nav class="day-strip" aria-label={m.mensa_pick_day()}>
+									{#each dates as item (item.key)}
+										<button
+											class:active={date === item.key}
+											aria-pressed={date === item.key}
+											title={fullDay(item.day.date, item.key)}
+											onclick={() => selectDate(item.key)}
+										>
+											<span class="day-name" aria-hidden="true"
+												>{dayName(item.day.date, item.key)}</span
+											>
+											<strong aria-hidden="true">{dayNumber(item.day.date)}</strong>
+											<span class="sr-only">{fullDay(item.day.date, item.key)}</span>
+											{#if someDaysOnly && bookableDates.has(item.key)}
+												<span class="day-bookable" title={m.mensa_day_bookable()}>
+													<IconBasket aria-hidden="true" />
+													<span class="sr-only">{m.mensa_day_bookable()}</span>
+												</span>
+											{/if}
+										</button>
+									{/each}
+								</nav>
+								{#if visibleMeals.length > 1}
+									<div class="meals">
+										<SegmentedControl
+											label={m.mensa_pick_meal()}
+											options={visibleMeals.map((meal) => ({
+												value: String(meal.id),
+												label: meal.name
+											}))}
+											value={String(mealId)}
+											full
+											onchange={(id) => selectMeal(Number(id))}
+										/>
+									</div>
+								{/if}
+							</div>
+						{/if}
+
+						<!-- The day and meal pickers above come with the schedule: the order's banner waits for it
 				     too, or the pickers would push it down as they arrive. No schedule coming (it failed):
 				     no pickers to wait for. -->
-				{#if schedule.data || schedule.error}
-					{#if orderAvailability.kind === 'already_booked'}
-						<Banner tone="info" message={m.mensa_order_already_booked()}>
-							{#snippet actions()}
-								<Button
-									size="sm"
-									variant="tonal"
-									onclick={() => openReservationDetail(orderAvailability.reservation)}
-									>{m.mensa_orders_view_order()}</Button
+						{#if scheduleReady || schedule.error}
+							{#if orderAvailability.kind === 'already_booked'}
+								<Banner tone="info" message={m.mensa_order_already_booked()}>
+									{#snippet actions()}
+										<Button
+											size="sm"
+											variant="tonal"
+											onclick={() => openReservationDetail(orderAvailability.reservation)}
+											>{m.mensa_orders_view_order()}</Button
+										>
+									{/snippet}
+								</Banner>
+							{:else if orderAvailability.kind === 'signed_out' && !askSignIn}
+								<Banner
+									tone="neutral"
+									message={ended ? m.mensa_link_ended() : m.mensa_sign_in_required()}
 								>
-							{/snippet}
-						</Banner>
-					{:else if orderAvailability.kind === 'signed_out'}
-						<div class="sign-in-banner">
-							<Banner tone="neutral" message={m.mensa_sign_in_required()}>
+									{#snippet actions()}
+										<Button size="sm" variant="tonal" onclick={openSignIn}
+											>{m.mensa_sign_in_short()}</Button
+										>
+									{/snippet}
+								</Banner>
+							{:else if orderAvailability.kind === 'services_error'}
+								<Banner tone="warning" message={m.mensa_order_failed()}>
+									{#snippet actions()}
+										<Button size="sm" variant="outline" onclick={() => services.refresh()}
+											>{m.mensa_refresh()}</Button
+										>
+									{/snippet}
+								</Banner>
+							{:else if orderAvailability.kind === 'unavailable' && currentDay}
+								<Banner tone="neutral" message={m.mensa_order_unavailable()} />
+							{/if}
+						{/if}
+
+						{#if schedule.error && !schedule.data}
+							<ErrorState
+								title={m.mensa_load_failed()}
+								message={mensaError(schedule.error)}
+								onretry={() => schedule.refresh()}
+								retrying={schedule.refreshing}
+							/>
+						{:else if !scheduleReady}
+							{@render loading(scheduleGate)}
+						{:else if !currentDay}
+							<EmptyState icon={IconBasket} title={m.mensa_no_menu()} body={m.mensa_no_menu_hint()}>
+								{#snippet action()}
+									<img
+										class="tray-empty-art"
+										src={MENSA_TRAY_ART.cutlery}
+										alt=""
+										aria-hidden="true"
+									/>
+								{/snippet}
+							</EmptyState>
+						{:else}
+							<DishCourses {courses} {folds}>
+								{#snippet notice()}
+									{#if hiddenMenuDishCount > 0}
+										<Banner
+											tone="neutral"
+											message={m.mensa_allergens_hidden_count({
+												hidden: hiddenMenuDishCount,
+												total: totalMealDishCount
+											})}
+										/>
+									{/if}
+								{/snippet}
+								{#snippet empty()}
+									<EmptyState icon={IconInfo} title={m.mensa_allergens_all_hidden()} />
+								{/snippet}
+								{#snippet row(dish, course)}
+									{@const availability = dishAvailabilityAt(
+										dish.name,
+										course.name,
+										menuId,
+										currentMenu?.name,
+										selectedPlaceOption
+									)}
+									{@const inCart = (cart[dish.id] ?? 0) > 0}
+									{@const saved = favoriteDishIds.includes(dish.id)}
+									<DishRow
+										{dish}
+										courseId={course.id}
+										{allergenIds}
+										selected={detailDishId === dish.id}
+										dimmed={availability.kind !== 'orderable'}
+										note={availability.kind === 'only_at'
+											? m.mensa_dish_only_at({ building: availability.building })
+											: availability.kind === 'not_for_takeaway'
+												? m.mensa_dish_not_for_takeaway()
+												: undefined}
+										onopen={() =>
+											(detailDishId = detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
+									>
+										{#snippet actions()}
+											{#if canBuildOrder && availability.kind === 'orderable'}
+												<button
+													class="icon-action"
+													class:chosen={inCart}
+													aria-label={inCart
+														? m.mensa_take_out({ dish: formatDishName(dish.name) })
+														: `${m.mensa_add_order()}: ${formatDishName(dish.name)}`}
+													onclick={() => addDish(dish.id, inCart ? -1 : 1)}
+													>{#if inCart}{#if !onePerCourse}<span>{cart[dish.id]}</span
+															>{/if}<IconCheck />{:else}<IconPlus />{/if}</button
+												>
+											{/if}
+											{#if scope}
+												<button
+													class="icon-action"
+													aria-label={`${saved ? m.mensa_unsave_dish() : m.mensa_save_dish()}: ${formatDishName(dish.name)}`}
+													onclick={() => toggleDishFavorite(dish.id, dish.name)}
+													>{#if saved}<IconStarFill
+															style="color:var(--accent-text)"
+														/>{:else}<IconStar />{/if}</button
+												>
+											{/if}
+										{/snippet}
+									</DishRow>
+								{/snippet}
+							</DishCourses>
+						{/if}
+
+						<!-- What was chosen and the way on, in sight from any dish; the list itself stands after them. -->
+						{#if selectedDishCount > 0 && canBuildOrder}
+							<ActionBar>
+								<div class="cart-meta">
+									<strong>{m.mensa_cart_count({ count: selectedDishCount })}</strong>
+									{#if pricingBusy}
+										<small>{m.mensa_pricing_checking()}</small>
+									{:else if cartPricingError}
+										<small class="error">{cartPricingError.text}</small>
+										{#if cartPricingError.reason}<small class="reason"
+												>«{cartPricingError.reason}»</small
+											>{/if}
+									{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
+										<small>{money(total)}</small>
+									{/if}
+									<div class="warnings">
+										<AllergenWarnings dish={orderAllergens} {allergenIds} details={orderDetails} />
+									</div>
+								</div>
 								{#snippet actions()}
-									<Button size="sm" variant="tonal" onclick={scrollToSignIn}
-										>{m.mensa_sign_in()}</Button
+									<Button
+										variant="solid"
+										disabled={pricingBusy || Boolean(cartPricingError)}
+										aria-keyshortcuts="O"
+										onclick={reviewOrder}>{m.mensa_review_order()}</Button
 									>
 								{/snippet}
-							</Banner>
-						</div>
-					{:else if orderAvailability.kind === 'services_error'}
-						<Banner tone="warning" message={m.mensa_order_failed()}>
-							{#snippet actions()}
-								<Button size="sm" variant="outline" onclick={() => services.refresh()}
-									>{m.mensa_refresh()}</Button
-								>
-							{/snippet}
-						</Banner>
-					{:else if orderAvailability.kind === 'unavailable' && currentDay}
-						<Banner tone="neutral" message={m.mensa_order_unavailable()} />
-					{/if}
-				{/if}
+							</ActionBar>
+						{/if}
+					</section>
 
-				{#if schedule.error && !schedule.data}
-					<EmptyState icon={IconInfo} title={m.mensa_load_failed()} />
-					<Button variant="outline" onclick={() => schedule.refresh()}>{m.mensa_refresh()}</Button>
-				{:else if !schedule.data}
-					<div class="loading" aria-busy="true"><p>{m.mensa_loading()}</p></div>
-				{:else if !currentDay}
-					<EmptyState icon={IconBasket} title={m.mensa_no_menu()} body={m.mensa_no_menu_hint()}>
-						{#snippet action()}
-							<img class="tray-empty-art" src={MENSA_TRAY_ART.cutlery} alt="" aria-hidden="true" />
-						{/snippet}
-					</EmptyState>
-				{:else}
-					{@const heroPhoto = featuredDish ? realDishImageUrl(featuredDish.image) : null}
-					{@const heroFallbackArt = dishIllustrationUrl(
-						featuredDish?.id ?? 0,
-						featuredDish?.name ?? '',
-						courses[0]?.id
-					)}
-					<section class="menu-intro">
-						<div class="intro-copy">
-							<div class="intro-kicker-row">
-								<img
-									class="intro-booklet"
-									src={menuCardArtUrl(selectedPlaceOption, menuId, currentMenu?.name)}
-									alt=""
-									aria-hidden="true"
-								/>
-								<div>
-									<p class="eyebrow">{menuKindLabel(currentMenu?.id)}</p>
-									<h2>{currentMenu ? menuDisplayName(currentMenu) : m.mensa_title()}</h2>
+					{#if !isNarrow}
+						<aside class="side-column">
+							{#if account.data}{@render accountRow(account.data.name, !!account.data.barcode)}{/if}
+							{#if dishBeside}
+								<div class="beside">
+									<ListGroup label={m.mensa_choose_place()}
+										>{@render placeRow(changePlace)}</ListGroup
+									>
+									<section class="panel dish-detail">
+										{@render dishDetailBody(true)}
+									</section>
 								</div>
+							{:else}
+								<section class="panel places" class:alone={!account.data}>
+									{@render placeChoice()}
+								</section>
+							{/if}
+
+							{#if selectedDishCount > 0 && canBuildOrder}
+								<section class="panel cart-card">
+									<div class="panel-heading">
+										<div class="cart-title-with-art">
+											<img class="bag-art" src={MENSA_BAG_ART.simple} alt="" aria-hidden="true" />
+											<h2>{m.mensa_order_heading()}</h2>
+										</div>
+									</div>
+									{@render cartRows()}
+									{#if pricingBusy}
+										<p class="muted">{m.mensa_pricing_checking()}</p>
+									{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
+										<p class="total">
+											<span>{m.mensa_price()}</span><strong>{money(total)}</strong>
+										</p>
+									{/if}
+									{#if cfpSummary?.sum}
+										<p class="cfp-row">
+											<IconLeaf aria-hidden="true" />
+											<span>
+												<strong>{m.mensa_cfp_label()}:</strong>
+												{[
+													plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
+													plainMensaHtml(cfpSummary.equivalentPhrase)
+												]
+													.filter(Boolean)
+													.join(' · ')}
+											</span>
+										</p>
+									{/if}
+									{#if cartPricingError}
+										<Banner tone="danger" role="alert">{@render failed(cartPricingError)}</Banner>
+									{/if}
+								</section>
+							{/if}
+
+							{#if account.data && services.data?.length}
+								<section class="panel favorites-card">{@render savedPlaces(services.data)}</section>
+							{/if}
+						</aside>
+					{/if}
+				</div>
+			{:else if view === 'catalog'}
+				<CatalogView
+					dishes={catalogDishes}
+					loading={catalog.status === 'pending'}
+					error={catalog.error}
+					retrying={catalog.refreshing}
+					onretry={() => catalog.refresh()}
+					{allergenIds}
+					{hideMatchingDishes}
+					openDishId={detailDishId}
+					{favoriteDishIds}
+					canFavorite={Boolean(scope)}
+					ontoggleFavorite={(dish) => toggleDishFavorite(dish.id, dish.name)}
+					onopenDish={(dish, orderedList) => {
+						catalogDishSequence = orderedList;
+						catalogDishFallback = dish;
+						detailDishId = dish.id;
+					}}
+					formatMoney={money}
+					formatError={mensaError}
+				/>
+			{:else if view === 'preferences'}
+				<div class="preference-layout">
+					<section class="panel preferences-panel">
+						<div class="preference-header">
+							<div class="preference-heading">
+								<h2 id="mensa-allergens">{m.mensa_allergens_section_allergens()}</h2>
+								<p>{m.mensa_preferences_hint()}</p>
 							</div>
-							<p class="intro-date">
-								<span>{formattedDate(currentDay.date)}</span>
-								{#if currentMeal?.name}
-									<span class="intro-meal">{currentMeal.name}</span>
-								{/if}
-							</p>
-							<div class="menu-stats">
-								<span>{m.mensa_course_count({ count: courses.length })}</span>
-								<span>{m.mensa_dish_count({ count: dishCount })}</span>
-							</div>
+							{#if allergenIds.length > 0}
+								<Button variant="ghost" size="sm" onclick={clearAllergenSelection}>
+									{m.mensa_allergens_clear()}
+								</Button>
+							{/if}
 						</div>
-						<div class="intro-photo">
-							{#if heroPhoto}
-								<img
-									src={heroPhoto}
-									alt=""
-									loading="eager"
-									decoding="async"
-									onerror={(event) => {
-										const img = event.currentTarget as HTMLImageElement;
-										if (img.src !== heroFallbackArt) {
-											img.classList.add('dish-illustration', 'hero-illustration');
-											img.src = heroFallbackArt;
-										}
+						{#if allergens.error && !allergens.data}
+							<ErrorState
+								title={m.mensa_allergens_load_failed()}
+								message={mensaError(allergens.error)}
+								onretry={() => allergens.refresh()}
+								retrying={allergens.refreshing}
+							/>
+						{:else if allergens.data}
+							{@render allergenChips(allergyOptions, 'mensa-allergens')}
+							{#if dietaryContentOptions.length}
+								<h3 class="allergen-section-title" id="mensa-diet">
+									{m.mensa_allergens_section_diet()}
+								</h3>
+								{@render allergenChips(dietaryContentOptions, 'mensa-diet')}
+							{/if}
+							{#if allergenIds.length > 0}
+								<Switch
+									checked={hideMatchingDishes}
+									label={m.mensa_allergens_hide_title()}
+									description={m.mensa_allergens_hide_body()}
+									onchange={(event) => {
+										void persistAllergenPrefs(allergenIds, event.currentTarget.checked);
 									}}
+								/>
+							{/if}
+						{:else}
+							<p class="muted">{m.mensa_loading()}</p>
+						{/if}
+						<p class="muted allergen-disclaimer">{m.mensa_allergens_disclaimer()}</p>
+					</section>
+					{#if scope}
+						<section class="panel preferences-panel">
+							<SectionHeader title={m.mensa_favorite_dishes()} />
+							{#if !preferencesRead}
+								<p class="muted">{m.mensa_loading()}</p>
+							{:else if favoriteDishes.length === 0}
+								<EmptyState
+									icon={IconStar}
+									title={m.mensa_favorite_dishes_empty()}
+									body={m.mensa_favorite_dishes_hint()}
 								/>
 							{:else}
-								<img class="dish-illustration hero-illustration" src={heroFallbackArt} alt="" />
-							{/if}
-							{#if featuredDish}
-								<div class="photo-label">
-									<span>{m.mensa_today_on_menu()}</span><strong
-										>{formatDishName(featuredDish.name)}</strong
-									>
-								</div>
-							{/if}
-						</div>
-					</section>
-					<article class="paper">
-						<header class="paper-heading">
-							<p class="paper-kicker">
-								{currentMenu ? menuKindLabel(currentMenu.id) : m.mensa_title()}
-							</p>
-							<h2>
-								{currentMeal?.name ||
-									(currentMenu ? menuDisplayName(currentMenu) : m.mensa_title())}
-							</h2>
-							<p>
-								{formattedDate(currentDay.date)}{#if currentDay.name}{` · ${currentDay.name}`}{/if}
-							</p>
-						</header>
-						<nav class="course-filter" aria-label={m.mensa_course()}>
-							<button
-								class:active={courseFilter === undefined}
-								onclick={() => (courseFilter = undefined)}
-								>{m.mensa_all_courses()} <small>{dishCount}</small></button
-							>
-							{#each courses as course (course.id)}
-								{@const shownCount = course.dishes.filter(isListed).length}
-								{#if shownCount > 0}
-									<button
-										class:active={courseFilter === course.id}
-										onclick={() => (courseFilter = course.id)}
-										>{course.name}<small>{shownCount}</small></button
-									>
-								{/if}
-							{/each}
-						</nav>
-						{#if hiddenMenuDishCount > 0}
-							<Banner
-								tone="neutral"
-								message={m.mensa_allergens_hidden_count({
-									hidden: hiddenMenuDishCount,
-									total: totalMealDishCount
-								})}
-							/>
-						{/if}
-						{#if visibleCourseEntries.length === 0}
-							<EmptyState icon={IconInfo} title={m.mensa_allergens_all_hidden()} />
-						{:else}
-							<div class="course-grid" class:multi-col={visibleCourseEntries.length > 1}>
-								{#each visibleCourseEntries as { course, dishes: visibleCourseDishes } (course.id)}
-									<section class="course">
-										<header class="course-heading">
-											<h3>{course.name}</h3>
-											<span>{visibleCourseDishes.length}</span>
-										</header>
-										<ul>
-											{#each visibleCourseDishes as dish, dishIndex (`${course.id}-${dish.id}-${dishIndex}`)}
-												{@const availability = dishAvailabilityAt(
-													dish.name,
-													course.name,
-													menuId,
-													currentMenu?.name,
-													selectedPlaceOption
-												)}
-												{@const severity = dishAllergenSeverity(dish, allergenIds)}
-												{@const cal = visibleCaloricInfo(dish.caloricIcon, dish.color)}
-												{@const thumbUrl = realDishImageUrl(dish.image, true)}
-												{@const fallbackArt = dishIllustrationUrl(dish.id, dish.name, course.id)}
-												{@const inCart = (cart[dish.id] ?? 0) > 0}
-												{@const displayTitle = formatDishName(dish.name)}
-												<li
-													class:allergen-warning={severity === 'contains'}
-													class:allergen-trace={severity === 'trace'}
-													class:selected={detailDishId === dish.id}
-													class:dish-unavailable={availability.kind !== 'orderable'}
-												>
-													<button
-														type="button"
-														class="dish-photo"
-														tabindex="-1"
-														aria-hidden="true"
-														onclick={() =>
-															(detailDishId =
-																detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
-													>
-														{#if thumbUrl}
-															<img
-																src={thumbUrl}
-																alt=""
-																loading="lazy"
-																decoding="async"
-																onerror={(event) => {
-																	const img = event.currentTarget as HTMLImageElement;
-																	if (img.src !== fallbackArt) {
-																		img.classList.add('dish-illustration');
-																		img.src = fallbackArt;
-																	}
-																}}
-															/>
-														{:else}
-															<img
-																class="dish-illustration"
-																src={fallbackArt}
-																alt=""
-																decoding="async"
-															/>
-														{/if}
-													</button>
-													<button
-														class="dish-name"
-														onclick={() =>
-															(detailDishId =
-																detailDishId === dish.id && !isNarrow ? undefined : dish.id)}
-													>
-														<strong>{displayTitle}</strong>
-														{#if cal}
-															<small class="dish-kcal">
-																{#if cal.color}
-																	<span
-																		class="kcal-dot"
-																		style:background={cal.color}
-																		aria-hidden="true"
-																	></span>
-																{/if}
-																{cal.text}
-															</small>
-														{/if}
-														{#if dish.customLetters.length}<small
-																>{dish.customLetters
-																	.map((letter) => letter.label)
-																	.join(' · ')}</small
-															>{/if}
-														{#if availability.kind === 'only_at'}
-															<small class="availability-note"
-																>{m.mensa_dish_only_at({ building: availability.building })}</small
-															>
-														{:else if availability.kind === 'not_for_takeaway'}
-															<small class="availability-note"
-																>{m.mensa_dish_not_for_takeaway()}</small
-															>
-														{/if}
-														<AllergenWarnings {dish} {allergenIds} />
-														{#if dish.majorAllergens?.some((item) => !isFrozenNotice(item))}<span
-																class="allergen-list"
-																><small>{m.mensa_allergens()}:</small><AllergenIcons
-																	items={dish.majorAllergens.filter(
-																		(item) => !isFrozenNotice(item)
-																	)}
-																	compact
-																/></span
-															>{/if}
-													</button>
-													<div class="dish-actions">
-														{#if canBuildOrder && availability.kind === 'orderable'}
-															<button
-																class="icon-action"
-																aria-label={`${inCart ? m.mensa_remove_order() : m.mensa_add_order()}: ${displayTitle}`}
-																onclick={() => addDish(dish.id, inCart ? -1 : 1)}
-																>{#if inCart}{#if !onePerCourse}<span>{cart[dish.id]}</span
-																		>{/if}<IconX />{:else}<IconPlus />{/if}</button
-															>
-														{/if}
-														{#if scope}
-															<button
-																class="icon-action"
-																aria-label={favoriteDishIds.includes(dish.id)
-																	? m.mensa_unsave_dish()
-																	: m.mensa_save_dish()}
-																onclick={() => toggleDishFavorite(dish.id, dish.name)}
-																><IconStar
-																	style={favoriteDishIds.includes(dish.id)
-																		? 'color:var(--accent-text);fill:currentColor'
-																		: undefined}
-																/></button
-															>
-														{/if}
-													</div>
-												</li>
-											{/each}
-										</ul>
-									</section>
+								{#each favoriteDishes as fav (fav.id)}
+									<div class="favorite-dish-item">
+										<button
+											class="favorite-dish-open"
+											onclick={() => {
+												detailDishId = fav.id;
+												show('menu');
+											}}
+										>
+											<img
+												class="favorite-dish-art"
+												src={dishIllustrationUrl(fav.id, fav.name)}
+												alt=""
+												decoding="async"
+											/>
+											<span
+												>{fav.name
+													? formatDishName(fav.name)
+													: `${m.mensa_dish_details()} #${fav.id}`}</span
+											>
+											<IconArrowRight />
+										</button>
+										<button
+											class="icon-action"
+											aria-label={fav.name
+												? `${m.mensa_unsave_dish()}: ${formatDishName(fav.name)}`
+												: m.mensa_unsave_dish()}
+											onclick={() => toggleDishFavorite(fav.id, fav.name)}
+										>
+											<IconX />
+										</button>
+									</div>
 								{/each}
-							</div>
-						{/if}
-					</article>
-				{/if}
-			</section>
-
-			<aside class="side-column" class:waiting={!signInWanted && !schedule.data && !schedule.error}>
-				{#if detailDishId !== undefined && currentDish && !isNarrow}
-					<section class="panel dish-detail">
-						{@render dishDetailBody(true)}
-					</section>
-				{/if}
-
-				{#if account.data}
-					<section class="panel account-card" id={ended || relinking ? undefined : 'mensa-sign-in'}>
-						<div class="panel-heading">
-							<div>
-								<p class="eyebrow">{m.mensa_account()}</p>
-								<h2>{account.data.name}</h2>
-							</div>
-							<div class="account-card-actions">
-								<button
-									class="icon-action"
-									aria-label={m.mensa_manage_account()}
-									onclick={() => (manageAccountOpen = true)}><IconGear /></button
-								>
-								<button
-									class="icon-action"
-									aria-label={m.mensa_sign_out()}
-									onclick={() => (signOutConfirmOpen = true)}><IconSignOut /></button
-								>
-							</div>
-						</div>
-						<p>{account.data.email}</p>
-						{#if account.data.barcode}
-							<BarcodeCard value={account.data.barcode} compact />
-						{/if}
-						<Button variant="outline" size="sm" onclick={() => (manageAccountOpen = true)}>
-							{m.mensa_manage_account()}
-						</Button>
-					</section>
-				{:else}
-					{@render signInCard(ended ? m.mensa_link_ended() : undefined)}
-				{/if}
-
-				{#if account.data && services.data?.length}
-					{@const orderedServices = [...services.data].sort(
-						(a, b) => Number(Boolean(b.isFavorite)) - Number(Boolean(a.isFavorite))
-					)}
-					<section class="panel favorites-card">
-						<div class="panel-heading">
-							<h2>{m.mensa_favorites()}</h2>
-							<IconHeart />
-						</div>
-						{#if !orderedServices.some((service) => service.isFavorite)}
-							<p class="muted">{m.mensa_no_favorites()}</p>
-						{/if}
-						<div class="unified-services">
-							{#each orderedServices as service (service.id)}
-								<div class={['unified-service-row', { 'is-fav': Boolean(service.isFavorite) }]}>
-									<button
-										class="favorite-row"
-										onclick={() => {
-											chooseMenuForPlace(service);
-											view = 'menu';
-										}}><span>{service.name}</span><span aria-hidden="true">↗</span></button
-									>
-									<button
-										class="icon-action"
-										aria-label={service.isFavorite ? m.mensa_unfavorite() : m.mensa_favorite()}
-										onclick={() => toggleFavorite(service)}
-									>
-										<IconStar
-											style={service.isFavorite
-												? 'color:var(--accent-text);fill:currentColor'
-												: undefined}
-										/>
-									</button>
-								</div>
-							{/each}
-						</div>
-					</section>
-				{/if}
-
-				{#if selectedDishCount > 0 && canBuildOrder}
-					<section class="panel cart-card">
-						<div class="panel-heading">
-							<div class="cart-title-with-art">
-								<img class="bag-art" src={MENSA_BAG_ART.simple} alt="" aria-hidden="true" />
-								<h2>{m.mensa_order_heading()}</h2>
-							</div>
-							<IconBasket />
-						</div>
-						{@render cartRows()}
-						{#if pricingBusy}
-							<p class="muted">{m.mensa_pricing_checking()}</p>
-						{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
-							<p class="total">
-								<span>{m.mensa_price()}</span><strong>{money(total)}</strong>
-							</p>
-						{/if}
-						{#if cfpSummary?.sum}
-							<p class="cfp-row">
-								<IconLeaf aria-hidden="true" />
-								<span>
-									<strong>{m.mensa_cfp_label()}:</strong>
-									{[
-										plainMensaHtml(`${cfpSummary.sum} ${cfpSummary.um ?? ''}`),
-										plainMensaHtml(cfpSummary.equivalentPhrase)
-									]
-										.filter(Boolean)
-										.join(' · ')}
-								</span>
-							</p>
-						{/if}
-						{#if cartPricingError}
-							<Banner tone="danger" role="alert">{@render failed(cartPricingError)}</Banner>
-						{/if}
-						<Button
-							variant="solid"
-							disabled={pricingBusy || Boolean(cartPricingError)}
-							onclick={reviewOrder}>{m.mensa_review_order()}</Button
-						>
-					</section>
-				{/if}
-			</aside>
-		</div>
-	{:else if view === 'catalog'}
-		<CatalogView
-			dishes={catalogDishes}
-			loading={catalog.status === 'pending'}
-			error={catalog.error}
-			retrying={catalog.refreshing}
-			onretry={() => catalog.refresh()}
-			{allergenIds}
-			{hideMatchingDishes}
-			openDishId={detailDishId}
-			{favoriteDishIds}
-			canFavorite={Boolean(scope)}
-			ontoggleFavorite={(dish) => toggleDishFavorite(dish.id, dish.name)}
-			onopenDish={(dish, orderedList) => {
-				catalogDishSequence = orderedList;
-				catalogDishFallback = dish;
-				detailDishId = dish.id;
-			}}
-			formatMoney={money}
-			formatError={mensaError}
-		/>
-	{:else if view === 'preferences'}
-		<div class="preference-layout">
-			<section class="panel preferences-panel">
-				<div class="preference-header">
-					<div class="preference-heading">
-						<h2>{m.mensa_preferences()}</h2>
-						<p>{m.mensa_preferences_hint()}</p>
-					</div>
-					{#if allergenIds.length > 0}
-						<Button variant="ghost" size="sm" onclick={clearAllergenSelection}>
-							{m.mensa_allergens_clear()}
-						</Button>
+							{/if}
+						</section>
 					{/if}
 				</div>
-				<Switch
-					checked={hideMatchingDishes}
-					label={m.mensa_allergens_hide_title()}
-					description={m.mensa_allergens_hide_body()}
-					disabled={allergenIds.length === 0}
-					onchange={(event) => {
-						void persistAllergenPrefs(allergenIds, event.currentTarget.checked);
-					}}
-				/>
-				{#if allergens.error && !allergens.data}
-					<ErrorState
-						title={m.mensa_allergens_load_failed()}
-						message={mensaError(allergens.error)}
-						onretry={() => allergens.refresh()}
-						retrying={allergens.refreshing}
-					/>
-				{:else if allergens.data}
-					{#if allergyOptions.length}
-						<h3 class="allergen-section-title">{m.mensa_allergens_section_allergens()}</h3>
-						<div class="allergen-grid">
-							{#each allergyOptions as allergen (allergen.id)}
-								<label class="allergen-option"
-									><input
-										type="checkbox"
-										checked={allergenIds.includes(allergen.id)}
-										disabled={scope !== undefined && !preferencesRead}
-										onchange={() => toggleAllergenId(allergen.id)}
-									/><img
-										class="allergen-option-icon"
-										src={allergenIconUrl(allergen.id)}
-										alt=""
-									/><span>{localizeAllergenLabel(allergen, getLocale())}</span></label
-								>
-							{/each}
-						</div>
-					{/if}
-					{#if dietaryContentOptions.length}
-						<h3 class="allergen-section-title">{m.mensa_allergens_section_diet()}</h3>
-						<div class="allergen-grid">
-							{#each dietaryContentOptions as allergen (allergen.id)}
-								<label class="allergen-option"
-									><input
-										type="checkbox"
-										checked={allergenIds.includes(allergen.id)}
-										disabled={scope !== undefined && !preferencesRead}
-										onchange={() => toggleAllergenId(allergen.id)}
-									/><img
-										class="allergen-option-icon"
-										src={allergenIconUrl(allergen.id)}
-										alt=""
-									/><span>{localizeAllergenLabel(allergen, getLocale())}</span></label
-								>
-							{/each}
-						</div>
-					{/if}
-				{:else}
-					<p class="muted">{m.mensa_loading()}</p>
-				{/if}
-				<p class="muted allergen-disclaimer">{m.mensa_allergens_disclaimer()}</p>
-			</section>
-			{#if scope}
-				<section class="panel preferences-panel">
-					<SectionHeader title={m.mensa_favorite_dishes()} />
-					{#if !preferencesRead}
-						<p class="muted">{m.mensa_loading()}</p>
-					{:else if favoriteDishes.length === 0}
-						<EmptyState
-							icon={IconStar}
-							title={m.mensa_favorite_dishes_empty()}
-							body={m.mensa_favorite_dishes_hint()}
-						/>
-					{:else}
-						{#each favoriteDishes as fav (fav.id)}
-							<div class="favorite-dish-item">
-								<button
-									class="favorite-dish-open"
-									onclick={() => {
-										detailDishId = fav.id;
-										view = 'menu';
-									}}
-								>
-									<img
-										class="favorite-dish-art"
-										src={dishIllustrationUrl(fav.id, fav.name)}
-										alt=""
-										decoding="async"
-									/>
-									<span
-										>{fav.name
-											? formatDishName(fav.name)
-											: `${m.mensa_dish_details()} #${fav.id}`}</span
-									>
-									<IconArrowRight />
-								</button>
-								<button
-									class="icon-action"
-									aria-label={m.mensa_unsave_dish()}
-									onclick={() => toggleDishFavorite(fav.id, fav.name)}
-								>
-									<IconX />
-								</button>
-							</div>
-						{/each}
-					{/if}
-				</section>
-			{/if}
-		</div>
-	{:else if !account.data}
-		<EmptyState icon={IconInfo} title={m.mensa_sign_in()} body={m.mensa_sign_in_required()}>
-			{#snippet action()}
-				<div class="empty-actions">
-					<img class="bag-empty-art" src={MENSA_BAG_ART.bag} alt="" aria-hidden="true" />
-					<div class="empty-cta-row">
-						<Button
-							variant="solid"
-							onclick={() => {
-								view = 'menu';
-								scrollToSignIn();
-							}}>{m.mensa_sign_in()}</Button
-						>
-						<Button variant="tonal" onclick={() => (view = 'menu')}>{m.mensa_browse_menu()}</Button>
-					</div>
-				</div>
-			{/snippet}
-		</EmptyState>
-	{:else if orders.error && !orders.data}
-		<ErrorState
-			title={m.mensa_orders_load_failed()}
-			message={mensaError(orders.error)}
-			onretry={() => orders.refresh()}
-			retrying={orders.refreshing}
-		/>
-	{:else if orders.data}
-		{@const shownOrders =
-			ordersTab === 'active' ? reservationGroups.active : reservationGroups.history}
-		<section class="orders-panel">
-			<SectionHeader title={m.mensa_reservations()} />
-			<div class="meal-tabs" role="tablist" aria-label={m.mensa_reservations()}>
-				<button
-					class:active={ordersTab === 'active'}
-					role="tab"
-					aria-selected={ordersTab === 'active'}
-					onclick={() => (ordersTab = 'active')}
-				>
-					{m.mensa_orders_active()} ({reservationGroups.active.length})
-				</button>
-				<button
-					class:active={ordersTab === 'history'}
-					role="tab"
-					aria-selected={ordersTab === 'history'}
-					onclick={() => (ordersTab = 'history')}
-				>
-					{m.mensa_orders_history()} ({reservationGroups.history.length})
-				</button>
-			</div>
-
-			{#if shownOrders.length === 0}
-				<EmptyState
-					icon={IconBasket}
-					title={ordersTab === 'active' ? m.mensa_orders_active_empty() : m.mensa_no_reservations()}
-					body={m.mensa_order_empty_hint()}
-				>
+			{:else if !account.data}
+				<EmptyState icon={IconBasket} title={m.mensa_sign_in_orders()}>
 					{#snippet action()}
-						<div class="empty-actions">
-							<img class="bag-empty-art" src={MENSA_BAG_ART.simple} alt="" aria-hidden="true" />
-							<Button variant="tonal" onclick={() => (view = 'menu')}
-								>{m.mensa_browse_menu()}</Button
-							>
-						</div>
+						<Button variant="solid" onclick={openSignIn}>{m.mensa_sign_in_short()}</Button>
 					{/snippet}
 				</EmptyState>
-			{:else}
-				<div class="order-list">
-					{#each shownOrders as order (order.id)}
-						{@const serviceLine = [
-							pickupPoints[order.id] ?? order.service?.canteen,
-							order.service?.shift
-						]
-							.filter(Boolean)
-							.join(' · ')}
-						{@const orderHasBarcode = canShowReservationBarcode(order)}
-						<article class="panel reservation-card">
-							<div class="panel-heading">
-								<div>
-									<p class="eyebrow">{serviceLine || m.mensa_title()}</p>
-									<h2>
-										{(order.menu && menuDisplayName(order.menu)) ||
-											order.mealType?.name ||
-											m.mensa_order_heading()}
-									</h2>
-								</div>
-								<span class="status" style={statusBadgeStyle(order.status?.statusColor)}
-									>{localizeReservationStatus(order.status, getLocale(), {
-										confirmed: m.mensa_order_sent(),
-										status: m.mensa_status()
-									})}</span
+			{:else if orders.error && !orders.data}
+				<ErrorState
+					title={m.mensa_orders_load_failed()}
+					message={mensaError(orders.error)}
+					onretry={() => orders.refresh()}
+					retrying={orders.refreshing}
+				/>
+			{:else if orders.data && !ordersGate.visible}
+				{@const shownOrders =
+					ordersTab === 'active' ? reservationGroups.active : reservationGroups.history}
+				<section class="orders-panel">
+					{@render accountRow(account.data.name, !!account.data.barcode)}
+					<SectionHeader title={m.mensa_reservations()} />
+					<SegmentedControl
+						label={m.mensa_reservations()}
+						options={[
+							{
+								value: 'active',
+								label: `${m.mensa_orders_active()} (${reservationGroups.active.length})`
+							},
+							{
+								value: 'history',
+								label: `${m.mensa_orders_history()} (${reservationGroups.history.length})`
+							}
+						]}
+						bind:value={ordersTab}
+					/>
+
+					{#if shownOrders.length === 0}
+						<EmptyState
+							icon={IconBasket}
+							title={ordersTab === 'active'
+								? m.mensa_orders_active_empty()
+								: m.mensa_no_reservations()}
+							body={m.mensa_order_empty_hint()}
+						>
+							{#snippet action()}
+								<Button variant="tonal" onclick={() => show('menu')}>{m.mensa_browse_menu()}</Button
 								>
-							</div>
-							<p>
-								{formattedDate(
-									order.date || ''
-								)}{#if order.mealType?.name}{` · ${order.mealType.name}`}{/if}
-							</p>
-							<ul class="reservation-dishes">
-								{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
-									<li>
-										{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong>
-										{/if}{formatDishName(dish.name)}<AllergenWarnings
-											dish={details.joinedPlaced(dish)}
-											{allergenIds}
-											details={details.state(dish.id)}
+							{/snippet}
+						</EmptyState>
+					{:else}
+						<div class="order-list">
+							{#each shownOrders as order (order.id)}
+								{@const serviceLine = [
+									pickupPoints[order.id] ?? order.service?.canteen,
+									order.service?.shift
+								]
+									.filter(Boolean)
+									.join(' · ')}
+								{@const orderHasBarcode = canShowReservationBarcode(order)}
+								<article class="panel reservation-card">
+									<div class="panel-heading">
+										<div>
+											<p class="eyebrow"><Pieces parts={serviceLine || m.mensa_title()} /></p>
+											<h2>
+												{(order.menu && menuDisplayName(order.menu)) ||
+													order.mealType?.name ||
+													m.mensa_order_heading()}
+											</h2>
+										</div>
+										<span class="status" style={statusBadgeStyle(order.status?.statusColor)}
+											>{localizeReservationStatus(order.status, getLocale(), {
+												confirmed: m.mensa_order_sent(),
+												status: m.mensa_status()
+											})}</span
+										>
+									</div>
+									<p>
+										<Pieces
+											parts={[formattedDate(order.date || ''), order.mealType?.name]
+												.filter(Boolean)
+												.join(' · ')}
 										/>
-									</li>
-								{/each}
-							</ul>
-							{#if order.cfp?.values?.finalValue}
-								<p class="cfp-row">
-									<IconLeaf aria-hidden="true" />
-									<span>
-										<strong>{m.mensa_cfp_label()}:</strong>
-										{`${order.cfp.values.finalValue} ${order.cfp.values.um ?? ''}`.trim()}
-									</span>
-								</p>
-							{/if}
-							{#if ordersTab === 'active' && orderHasBarcode}
-								<BarcodeCard
-									value={reservationBarcodeValue(order)}
-									label={m.mensa_orders_barcode_label()}
-									compact
-								/>
-							{/if}
-							{#if order.code}
-								<p><span class="muted">{m.mensa_order_code()}</span> <code>{order.code}</code></p>
-							{/if}
-							<div class="reservation-actions">
-								<Button
-									variant="tonal"
-									size="sm"
-									icon={orderHasBarcode ? IconBarcode : undefined}
-									onclick={() => openReservationDetail(order)}
-								>
-									{orderHasBarcode ? m.mensa_orders_show_barcode() : m.mensa_orders_details()}
-								</Button>
-								{#if order.status?.deletable}
-									<Button variant="outline" size="sm" onclick={() => requestCancelOrder(order)}
-										>{m.mensa_cancel()}</Button
-									>
-								{/if}
-							</div>
-						</article>
-					{/each}
-				</div>
-			{/if}
-		</section>
-	{:else}<div class="loading" aria-busy="true"><p>{m.mensa_loading()}</p></div>{/if}
-</Page>
-
-{#snippet failed({ text, reason }: OrderFailure)}
-	{text}
-	{#if reason}<p>«{reason}»</p>{/if}
-{/snippet}
-
-{#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
-	<div class="mobile-cart-bar" bind:offsetHeight={cartBarHeight} {@attach pinIfRoom(12)}>
-		<div class="mobile-cart-meta">
-			<strong>{selectedDishCount} · {m.mensa_order_heading()}</strong>
-			{#if pricingBusy}
-				<small>{m.mensa_pricing_checking()}</small>
-			{:else if cartPricingError}
-				<small class="error">{cartPricingError.text}</small>
-				{#if cartPricingError.reason}<small class="reason">«{cartPricingError.reason}»</small>{/if}
-			{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
-				<small>{money(total)}</small>
-			{/if}
-			<AllergenWarnings dish={orderAllergens} {allergenIds} details={orderDetails} />
+									</p>
+									<ul class="reservation-dishes">
+										{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
+											<li>
+												{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong>
+												{/if}{formatDishName(dish.name)}<AllergenWarnings
+													dish={details.joinedPlaced(dish)}
+													{allergenIds}
+													details={details.state(dish.id)}
+												/>
+											</li>
+										{/each}
+									</ul>
+									{#if order.cfp?.values?.finalValue}
+										<p class="cfp-row">
+											<IconLeaf aria-hidden="true" />
+											<span>
+												<strong>{m.mensa_cfp_label()}:</strong>
+												{`${order.cfp.values.finalValue} ${order.cfp.values.um ?? ''}`.trim()}
+											</span>
+										</p>
+									{/if}
+									{#if ordersTab === 'active' && orderHasBarcode}
+										<BarcodeCard
+											value={reservationBarcodeValue(order)}
+											label={m.mensa_orders_barcode_label()}
+											compact
+										/>
+									{/if}
+									{#if order.code}
+										<p>
+											<span class="muted">{m.mensa_order_code()}</span> <code>{order.code}</code>
+										</p>
+									{/if}
+									<div class="reservation-actions">
+										<Button
+											variant="tonal"
+											size="sm"
+											icon={orderHasBarcode ? IconBarcode : undefined}
+											onclick={() => openReservationDetail(order)}
+										>
+											{orderHasBarcode ? m.mensa_orders_show_barcode() : m.mensa_orders_details()}
+										</Button>
+										{#if order.status?.deletable}
+											<Button variant="ghost" size="sm" onclick={() => requestCancelOrder(order)}
+												>{m.mensa_cancel()}</Button
+											>
+										{/if}
+									</div>
+								</article>
+							{/each}
+						</div>
+					{/if}
+				</section>
+			{:else}{@render loading(ordersGate)}{/if}
 		</div>
-		<Button
-			variant="solid"
-			size="sm"
-			disabled={pricingBusy || Boolean(cartPricingError)}
-			onclick={reviewOrder}>{m.mensa_review_order()}</Button
-		>
-	</div>
-{/if}
+	</Page>
+</PullToRefresh>
 
-<Dialog
+<Overlay
 	open={Boolean((isNarrow || view !== 'menu') && detailDishId !== undefined && currentDish)}
 	title={currentDish ? formatDishName(currentDish.name) : m.mensa_dish_details()}
-	size="md"
+	wide="side"
 	onclose={() => (detailDishId = undefined)}
 >
 	<div class="dish-detail-modal">
 		{@render dishDetailBody(false)}
 	</div>
-</Dialog>
+</Overlay>
+
+<Overlay bind:open={placesOpen} title={m.mensa_place_and_menu()} size="sm">
+	<div class="places-sheet">
+		{@render placeChoice()}
+		{#if account.data && services.data?.length}
+			<section class="saved-places">{@render savedPlaces(services.data)}</section>
+		{/if}
+	</div>
+	{#snippet footer()}
+		<Button variant="solid" full onclick={() => (placesOpen = false)}
+			>{m.mensa_browse_menu()}</Button
+		>
+	{/snippet}
+</Overlay>
+
+<Overlay bind:open={signInOpen} title={m.mensa_account()} size="sm">
+	<div class="sign-in-sheet">
+		{@render signInForm(ended ? m.mensa_link_ended() : undefined)}
+	</div>
+</Overlay>
+
+{#if account.data}
+	<Overlay bind:open={accountOpen} title={m.mensa_account()} subtitle={account.data.name} size="sm">
+		<div class="account-window">
+			{#if account.data.barcode}<BarcodeCard value={account.data.barcode} large />{/if}
+			<p class="muted">{account.data.email}</p>
+		</div>
+		{#snippet footer()}
+			<Button
+				variant="tonal"
+				onclick={() => {
+					accountOpen = false;
+					signOutConfirmOpen = true;
+				}}>{m.mensa_sign_out()}</Button
+			>
+			<Button
+				variant="tonal"
+				onclick={() => {
+					accountOpen = false;
+					manageAccountOpen = true;
+				}}>{m.mensa_manage_account()}</Button
+			>
+		{/snippet}
+	</Overlay>
+{/if}
 
 {#if scope && account.data}
 	<AccountManageDialog
@@ -2689,7 +2665,7 @@
 					>{m.mensa_orders()}</Button
 				>
 			{:else}
-				<Button variant="outline" disabled={placingOrder} onclick={() => (orderOpen = false)}
+				<Button variant="ghost" disabled={placingOrder} onclick={() => (orderOpen = false)}
 					>{m.ui_close()}</Button
 				>
 				<Button
@@ -2731,9 +2707,11 @@
 					})}</span
 				>
 				<p class="muted">
-					{formattedDate(
-						activeOrderDetail.date || ''
-					)}{#if activeOrderDetail.mealType?.name}{` · ${activeOrderDetail.mealType.name}`}{/if}
+					<Pieces
+						parts={[formattedDate(activeOrderDetail.date || ''), activeOrderDetail.mealType?.name]
+							.filter(Boolean)
+							.join(' · ')}
+					/>
 				</p>
 			</div>
 			{#if canShowReservationBarcode(activeOrderDetail)}
@@ -2788,16 +2766,20 @@
 					}}>{m.mensa_cancel()}</Button
 				>
 			{/if}
-			<Button variant="tonal" onclick={() => (detailOrderOpen = false)}>{m.ui_close()}</Button>
+			<Button
+				variant={activeOrderDetail.status?.deletable ? 'ghost' : 'tonal'}
+				onclick={() => (detailOrderOpen = false)}>{m.ui_close()}</Button
+			>
 		{/snippet}
 	</Dialog>
 {/if}
 
 <ConfirmDialog
 	bind:open={cancelDialogOpen}
-	title={m.mensa_cancel()}
-	message={m.mensa_cancel_confirm()}
+	title={m.mensa_cancel_title()}
+	message={cancelledOrder}
 	confirmLabel={m.mensa_cancel()}
+	cancelLabel={m.mensa_cancel_keep()}
 	tone="danger"
 	onconfirm={confirmCancelOrder}
 	errorMessage={(err) => mensaError(err)}
@@ -2813,39 +2795,26 @@
 />
 
 <style>
-	.tabs {
+	/* As close under the title as any page's first part: no line stands between them here. */
+	@media (width >= 600px) {
+		.views {
+			margin-block-start: calc(var(--sp-4) - var(--page-gap));
+		}
+	}
+	.view {
 		display: flex;
-		gap: var(--sp-1);
-		border-bottom: 1px solid var(--hairline);
-		overflow-x: auto;
-		scrollbar-width: none;
+		flex-direction: column;
+		gap: var(--page-gap);
+		touch-action: pan-y pinch-zoom;
 	}
-	.tabs::-webkit-scrollbar {
-		display: none;
-	}
-	.tabs button,
-	.meal-tabs button {
-		border: 0;
-		padding: var(--sp-3) var(--sp-4);
-		color: var(--text-muted);
-		background: transparent;
-		font: var(--type-label);
-		cursor: pointer;
-		white-space: nowrap;
-	}
-	.tabs button.active,
-	.meal-tabs button.active {
-		color: var(--accent-text);
-		box-shadow: inset 0 -2px var(--accent);
+	:global(html[data-pinched]) .view {
+		touch-action: manipulation;
 	}
 	.workspace {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 		gap: var(--sp-5);
-	}
-	.workspace.has-mobile-cart {
-		padding-block-end: max(84px, var(--cart-bar) + 2 * var(--sp-3));
 	}
 	.menu-column {
 		grid-template-columns: minmax(0, 1fr);
@@ -2860,330 +2829,116 @@
 		grid-auto-rows: max-content;
 		min-width: 0;
 	}
-	.selection-step {
-		display: grid;
-		gap: var(--sp-2);
-		min-width: 0;
-	}
-	.selection-step > h2 {
-		margin: 0;
-		font: var(--type-title-s);
-	}
-	.place-picker {
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
-		gap: var(--sp-2);
-	}
-	.place-picker button {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-		min-width: 0;
-		padding: var(--sp-3);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-md);
-		background: var(--surface-raised);
-		color: var(--text);
-		text-align: start;
-		cursor: pointer;
-	}
-	.place-picker button.active,
-	.submenu-picker button.active {
-		border-color: var(--accent);
-		background: var(--container);
-		color: var(--accent-text);
-	}
-	.place-icon {
-		display: grid;
-		flex: 0 0 34px;
-		width: 34px;
-		height: 50px;
-		place-items: center;
-		overflow: hidden;
-		border-radius: var(--r-xs);
-		background: transparent;
-	}
-	.place-cover {
-		width: 100%;
-		height: 100%;
+	/* What was chosen, on one line; the choice itself opens from it. */
+	.booklet {
+		inline-size: 40px;
+		block-size: 48px;
 		object-fit: contain;
+	}
+	.change {
+		color: var(--accent-text);
+		font: var(--type-ui-strong);
+	}
+	.places-sheet,
+	.places {
+		display: grid;
+		gap: var(--sp-5);
+	}
+	.saved-places {
+		display: grid;
+		gap: var(--sp-3);
+	}
+	.saved-places h2,
+	.saved-places p {
+		margin: 0;
+	}
+	/* The side column's only card stays in sight beside the dishes. */
+	.places.alone {
+		position: sticky;
+		inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
 	}
 	.tray-empty-art {
 		width: 96px;
 		height: 96px;
 		object-fit: contain;
 	}
-	.intro-kicker-row {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-	}
-	.intro-booklet {
-		width: 44px;
-		height: 68px;
-		flex: 0 0 44px;
-		object-fit: contain;
-		filter: drop-shadow(0 2px 6px color-mix(in srgb, var(--shadow-color) 25%, transparent));
-	}
-	.place-picker button > span:last-child {
-		display: grid;
-		min-width: 0;
-		gap: 2px;
-	}
-	.place-picker strong {
-		overflow: hidden;
-		font: var(--type-label);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.place-picker small {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-	.place-picker button.active small {
-		color: color-mix(in oklch, var(--on-container) 82%, transparent);
-	}
-	.submenu-picker {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-	}
-	.submenu-picker button {
-		min-height: 42px;
-		padding: var(--sp-2) var(--sp-4);
-		border: 1px solid var(--hairline);
-		border-radius: 999px;
-		background: var(--surface-raised);
-		color: var(--text);
-		font: var(--type-label);
-		cursor: pointer;
-	}
-	.menu-intro {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		container: menu-intro / inline-size;
-		box-sizing: border-box;
-		width: 100%;
-		max-width: 100%;
-		min-inline-size: 0;
-		overflow: hidden;
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-lg);
-		background:
-			radial-gradient(
-				ellipse at 15% 115%,
-				color-mix(in oklch, var(--accent) 18%, transparent),
-				transparent 55%
-			),
-			linear-gradient(125deg, var(--surface-raised), var(--container));
-		box-shadow: var(--elev-1);
-	}
-	.intro-copy {
-		display: grid;
-		align-content: center;
-		box-sizing: border-box;
-		min-width: 0;
-		padding: var(--sp-4) var(--sp-5) var(--sp-3);
-	}
-	.intro-copy .eyebrow {
-		margin: 0;
-	}
-	.intro-copy h2 {
-		max-width: 16ch;
-		margin: var(--sp-1) 0 0;
-		font: var(--type-title-l);
-		font-family: var(--font-display);
-	}
-	.intro-date {
+	.when {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 4px 8px;
-		margin: var(--sp-3) 0 0;
-		color: var(--text-muted);
-		font: var(--type-label);
-		text-transform: capitalize;
-	}
-	.intro-meal {
-		padding: 2px 9px;
-		border-radius: var(--r-pill);
-		background: color-mix(in oklch, var(--accent) 12%, var(--surface));
-		color: var(--accent-text);
-		font-weight: 600;
-		text-transform: none;
-	}
-	.menu-stats {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-		margin-block-start: var(--sp-4);
-	}
-	.menu-stats span {
-		padding: var(--sp-1) var(--sp-3);
-		border: 1px solid var(--hairline);
-		border-radius: 999px;
-		background: var(--surface-raised);
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-	.intro-photo {
-		position: relative;
-		height: 184px;
-		margin: 0 var(--sp-3) var(--sp-3);
-		overflow: hidden;
-		border-radius: calc(var(--r-lg) - var(--sp-1));
-		background: var(--surface-sunken);
-	}
-	.intro-photo > img {
-		width: 100%;
-		height: 100%;
-		min-block-size: 0;
-		object-fit: cover;
-	}
-	@container menu-intro (width >= 460px) {
-		.menu-intro {
-			grid-template-columns: minmax(0, 1fr) clamp(164px, 34%, 220px);
-			min-block-size: 204px;
-		}
-		.intro-copy {
-			padding: clamp(var(--sp-5), 3cqi, var(--sp-7));
-		}
-		.intro-copy h2 {
-			font: var(--type-display-m);
-			font-family: var(--font-display);
-		}
-		.intro-photo {
-			height: auto;
-			margin: var(--sp-3) var(--sp-3) var(--sp-3) 0;
-		}
-	}
-	.dish-illustration {
-		display: block;
-		width: 100%;
-		height: 100%;
-		object-fit: contain;
-		padding: var(--sp-2);
-		background: var(--container);
-	}
-	.hero-illustration {
-		object-fit: contain;
-		padding: var(--sp-4);
-	}
-	.photo-label {
-		position: absolute;
-		inset-inline: var(--sp-3);
-		inset-block-end: var(--sp-3);
-		display: grid;
-		gap: 2px;
-		padding: var(--sp-3) var(--sp-4);
-		border: 1px solid color-mix(in srgb, white 25%, transparent);
-		border-radius: var(--r-md);
-		background: color-mix(in srgb, black 64%, transparent);
-		color: white;
-		backdrop-filter: blur(10px);
-	}
-	.photo-label span {
-		font: var(--type-meta);
-		opacity: 0.8;
-	}
-	.photo-label strong {
-		font: var(--type-label);
-	}
-	.day-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-2);
-	}
-	.day-header h2 {
-		margin: 0;
-		font: var(--type-title-s);
-	}
-	.day-nav-buttons {
-		display: flex;
-		align-items: center;
-		gap: 2px;
+		gap: var(--sp-3) var(--sp-5);
 	}
 	.day-strip {
 		display: flex;
+		flex: 1 1 320px;
 		gap: var(--sp-2);
+		min-inline-size: 0;
+		margin: -2px;
+		padding: 2px;
 		overflow-x: auto;
-		padding: 2px 1px var(--sp-1);
 		scrollbar-width: none;
 	}
 	.day-strip::-webkit-scrollbar {
 		display: none;
 	}
-	.day-strip button {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		flex: 1 0 156px;
-		gap: 2px;
-		min-width: 0;
-		overflow: hidden;
-		padding: var(--sp-3);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-md);
-		background: var(--surface-raised);
-		color: var(--text);
-		text-align: start;
-		cursor: pointer;
-		transition:
-			border-color 120ms ease,
-			background 120ms ease,
-			transform 120ms ease;
+	@media (width >= 600px) {
+		.day-strip {
+			flex-wrap: wrap;
+		}
 	}
-	.day-strip button:hover {
-		transform: translateY(-1px);
-		border-color: var(--accent);
+	.day-strip button {
+		position: relative;
+		display: grid;
+		flex: 1 0 max(60px, 4rem);
+		justify-items: center;
+		gap: 2px;
+		align-content: start;
+		padding: 8px 4px;
+		border-radius: var(--r-md);
+		background: var(--surface);
+		color: var(--text);
+		box-shadow: var(--inner-light);
+		cursor: pointer;
+		transition: background-color var(--dur-fast) var(--ease-out);
+	}
+	@media (hover: hover) {
+		.day-strip button:hover {
+			background: var(--surface-hover);
+		}
 	}
 	.day-strip button.active {
-		border-color: var(--accent);
 		background: var(--container);
-		box-shadow: inset 0 0 0 1px var(--accent);
+		color: var(--on-container);
 	}
-	.day-card-top {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-1);
-		min-width: 0;
-		overflow: hidden;
+	.day-name {
 		color: var(--text-muted);
 		font: var(--type-meta);
-		text-transform: capitalize;
 	}
-	.day-rel-badge {
-		flex-shrink: 0;
-		padding: 1px 6px;
-		border-radius: 999px;
-		background: var(--container);
-		color: var(--accent-text);
-		font-size: 0.72rem;
-		font-weight: 650;
-		text-transform: none;
-		white-space: nowrap;
+	.day-name::first-letter {
+		text-transform: uppercase;
 	}
-	.day-strip button.active .day-rel-badge {
-		background: color-mix(in oklch, var(--accent) 18%, var(--surface));
-	}
-	.day-bookable-dot {
-		display: inline-flex;
-		flex-shrink: 0;
-		align-items: center;
-		margin-inline-start: auto;
-		color: var(--accent-text);
-		font-size: 0.9rem;
+	.day-strip button.active .day-name {
+		color: inherit;
 	}
 	.day-strip button > strong {
-		font: var(--type-title-l);
-		font-family: var(--font-display);
+		font: var(--type-title-m);
+		font-variant-numeric: tabular-nums;
 	}
-	.day-strip button > small {
-		overflow: hidden;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+	.day-bookable {
+		display: grid;
+		color: var(--accent-text);
+		font-size: 0.875rem;
+	}
+	.meals {
+		flex: 1 1 100%;
+	}
+	@container menu-col (width >= 600px) {
+		.day-strip button {
+			max-inline-size: 7rem;
+		}
+		.meals {
+			flex: 0 1 240px;
+		}
 	}
 	.menu-column,
 	.side-column,
@@ -3227,229 +2982,22 @@
 		background: var(--surface-hover);
 		color: var(--text);
 	}
+	/* In the order: tinted and ticked as all that is chosen. */
+	.icon-action.chosen,
+	.icon-action.chosen:hover {
+		background: var(--container);
+		color: var(--on-container);
+	}
 	.icon-action:disabled {
 		opacity: 0.35;
 		cursor: not-allowed;
 	}
-	.meal-tabs {
-		display: flex;
-		gap: var(--sp-2);
-		min-width: 0;
-		border-bottom: 1px solid var(--hairline);
-		overflow-x: auto;
-	}
-	.paper {
-		min-width: 0;
-		padding: clamp(var(--sp-5), 3vw, var(--sp-9));
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-lg);
-		background:
-			repeating-linear-gradient(
-				0deg,
-				transparent 0 37px,
-				color-mix(in srgb, var(--hairline) 45%, transparent) 38px
-			),
-			var(--surface-raised);
-		box-shadow: var(--elev-1);
-	}
-	.paper-heading {
-		padding-block-end: var(--sp-5);
-		border-bottom: 1px solid var(--hairline);
-		text-align: start;
-	}
-	.paper-heading h2 {
-		margin: var(--sp-2) 0;
-		font: var(--type-display-m);
-		font-family: var(--font-display, inherit);
-	}
-	.paper-heading p {
-		margin: 0;
-		color: var(--text-muted);
-	}
-	.paper-kicker,
 	.eyebrow {
 		color: var(--accent-text) !important;
 		font: var(--type-meta);
 		font-weight: 700;
 		letter-spacing: 0.08em;
 		text-transform: uppercase;
-	}
-	.course-filter {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--sp-2);
-		margin-block: var(--sp-4);
-	}
-	.course-filter button {
-		display: inline-flex;
-		align-items: center;
-		gap: var(--sp-2);
-		flex: 0 0 auto;
-		max-inline-size: 100%;
-		padding: var(--sp-2) var(--sp-3);
-		border: 1px solid var(--hairline);
-		border-radius: 999px;
-		background: var(--surface);
-		color: var(--text-muted);
-		font: var(--type-meta);
-		cursor: pointer;
-	}
-	.course-filter button.active {
-		border-color: var(--accent);
-		background: var(--container);
-		color: var(--accent-text);
-	}
-	.course-filter small {
-		font-variant-numeric: tabular-nums;
-	}
-	.course-grid {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: var(--sp-3);
-		align-items: start;
-	}
-	@container menu-col (width >= 600px) {
-		.course-grid.multi-col {
-			display: block;
-			columns: 2 280px;
-			column-gap: var(--sp-3);
-		}
-		.course-grid.multi-col .course {
-			break-inside: avoid;
-			margin-block-end: var(--sp-3);
-		}
-	}
-	.course {
-		min-width: 0;
-		padding: var(--sp-4);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-md);
-		background: color-mix(in srgb, var(--surface-raised) 92%, var(--container));
-	}
-	.course-heading {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-2);
-		margin-block-end: var(--sp-3);
-		padding-block-end: var(--sp-2);
-		border-block-end: 1px dashed var(--hairline);
-	}
-	.course h3 {
-		margin: 0;
-		color: var(--accent-text);
-		font: var(--type-label);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-	}
-	.course-heading > span {
-		display: grid;
-		place-items: center;
-		min-width: 26px;
-		min-height: 26px;
-		padding-inline: var(--sp-2);
-		border-radius: 50%;
-		background: var(--container);
-		color: var(--accent-text);
-		font: var(--type-meta);
-	}
-	.course ul {
-		display: grid;
-		gap: var(--sp-1);
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-	.course li {
-		display: grid;
-		grid-template-columns: 58px minmax(0, 1fr) auto;
-		align-items: center;
-		gap: var(--sp-2);
-		padding: var(--sp-2);
-		border: 1px solid transparent;
-		border-radius: var(--r-sm);
-	}
-	.course li:hover {
-		border-color: var(--hairline);
-		background: var(--surface);
-	}
-	.course li.selected {
-		background: var(--container);
-	}
-	.course li.allergen-warning {
-		border-inline-start: 3px solid var(--danger);
-	}
-	.course li.allergen-trace {
-		border-inline-start: 3px solid var(--warning);
-	}
-	/*
-	 * A dish that cannot be ordered recedes: its picture and actions fade, its words take the muted
-	 * ink, which still reads at 4.5:1.
-	 */
-	.course li.dish-unavailable > .dish-photo,
-	.course li.dish-unavailable > .dish-actions {
-		opacity: 0.62;
-	}
-	.course li.dish-unavailable > .dish-name {
-		color: var(--text-muted);
-	}
-	.dish-name {
-		display: grid;
-		flex: 1;
-		min-width: 0;
-		gap: 3px;
-		padding: var(--sp-1) 0;
-		border: 0;
-		text-align: start;
-		background: transparent;
-		color: var(--text);
-		font: var(--type-body);
-		cursor: pointer;
-	}
-	/* Whole, however long: who cannot eat something looks for it in the name. */
-	.dish-name strong {
-		overflow-wrap: anywhere;
-		font-weight: 620;
-	}
-	.dish-photo {
-		display: grid;
-		place-items: center;
-		width: 58px;
-		height: 58px;
-		padding: 0;
-		overflow: hidden;
-		border: 0;
-		border-radius: var(--r-sm);
-		background: var(--surface-sunken);
-		cursor: pointer;
-	}
-	.dish-photo img {
-		width: 100%;
-		height: 100%;
-		object-fit: cover;
-		transition: transform 200ms ease;
-	}
-	.dish-photo .dish-illustration {
-		padding: 4px;
-	}
-	.dish-photo:hover img {
-		transform: scale(1.08);
-	}
-	.dish-kcal {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		font-variant-numeric: tabular-nums;
-	}
-	.kcal-dot {
-		width: 8px;
-		height: 8px;
-		flex: 0 0 8px;
-		border-radius: 50%;
-	}
-	.dish-name small {
-		color: var(--text-muted);
-		font: var(--type-meta);
 	}
 	.availability-note {
 		inline-size: fit-content;
@@ -3458,24 +3006,6 @@
 		background: var(--surface-sunken);
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-	.allergen-list {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: var(--sp-1);
-	}
-	.allergen-list > small {
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-	.dish-actions {
-		display: flex;
-		gap: 2px;
-	}
-	.dish-actions .icon-action {
-		min-inline-size: 32px;
-		min-block-size: 32px;
 	}
 	.panel {
 		display: grid;
@@ -3528,20 +3058,15 @@
 		color: var(--text);
 		font: var(--type-meta);
 	}
-	.login-card form {
+	.login,
+	.sign-in-sheet {
+		display: grid;
+		gap: var(--sp-4);
+	}
+	.account-window {
 		display: grid;
 		gap: var(--sp-3);
-	}
-	.account-card-actions {
-		display: flex;
-		align-items: center;
-		gap: 2px;
-	}
-	.register-link {
-		display: grid;
-		gap: var(--sp-2);
-		padding-block-start: var(--sp-3);
-		border-top: 1px solid var(--hairline);
+		text-align: center;
 	}
 	.unified-services {
 		display: grid;
@@ -3654,13 +3179,10 @@
 		background: var(--surface-hover);
 		color: var(--danger);
 	}
-	.dish-detail h3 {
-		font: var(--type-title-s);
-	}
-	.dish-detail {
-		position: static;
-		max-block-size: none;
-		overflow: visible;
+	.beside {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-3);
 	}
 	.dish-detail-modal,
 	.order-dialog-body {
@@ -3681,6 +3203,7 @@
 	.dish-detail-modal h4,
 	.dish-detail h4 {
 		margin: var(--sp-2) 0 0;
+		font: var(--type-ui-strong);
 	}
 	.dish-detail-modal ul,
 	.dish-detail ul {
@@ -3714,6 +3237,9 @@
 		font: var(--type-meta);
 		font-variant-numeric: tabular-nums;
 	}
+	.detail-actions > :global(*) {
+		flex: 1 1 9rem;
+	}
 	.detail-actions {
 		display: flex;
 		flex-wrap: wrap;
@@ -3729,15 +3255,6 @@
 		border-radius: 999px;
 		background: var(--container);
 		color: var(--accent-text);
-	}
-	.detail-weight {
-		inline-size: fit-content;
-		padding: var(--sp-1) var(--sp-2);
-		border-radius: var(--r-sm);
-		background: var(--surface);
-		color: var(--text-muted);
-		font: var(--type-meta);
-		font-variant-numeric: tabular-nums;
 	}
 	.detail-flags {
 		display: grid;
@@ -3803,22 +3320,6 @@
 		height: 30px;
 		object-fit: contain;
 	}
-	.empty-actions {
-		display: grid;
-		justify-items: center;
-		gap: var(--sp-3);
-	}
-	.empty-cta-row {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: var(--sp-2);
-	}
-	.bag-empty-art {
-		width: 84px;
-		height: 84px;
-		object-fit: contain;
-	}
 	.cfp-row {
 		display: flex;
 		align-items: center;
@@ -3872,51 +3373,49 @@
 		gap: var(--sp-2);
 	}
 	.detail-allergens > strong {
-		font: var(--type-label);
+		font: var(--type-ui-strong);
 	}
 	.preference-layout {
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 	}
+	/* With large text the button stands under the words, whole. */
 	.preference-header {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: flex-start;
 		justify-content: space-between;
 		gap: var(--sp-3);
 	}
+	.preference-heading {
+		flex: 1 1 10rem;
+		min-inline-size: 0;
+	}
+	/* Its words, not its empty edge, stand on the panel's lines. */
+	.preference-header :global(.btn) {
+		flex: none;
+		margin-inline: -12px;
+	}
 	.allergen-section-title {
 		margin: var(--sp-2) 0 0;
-		color: var(--accent-text);
-		font: var(--type-overline);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		font: var(--type-title-s);
 	}
 	.allergen-disclaimer {
 		padding-block-start: var(--sp-2);
 		border-top: 1px solid var(--hairline);
 		font: var(--type-meta);
 	}
-	.allergen-grid {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+	.allergen-chips {
+		display: flex;
+		flex-wrap: wrap;
 		gap: var(--sp-2);
 	}
-	.allergen-option {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-		padding: var(--sp-3);
-		border: 1px solid var(--hairline);
-		border-radius: var(--r-md);
-		color: var(--text);
-	}
-	.allergen-option input {
-		accent-color: var(--accent);
-	}
-	.allergen-option-icon {
-		width: 26px;
-		height: 26px;
-		object-fit: contain;
+	/* A long name wraps in its chip rather than run out of a narrow page. */
+	.allergen-chips :global(.chip) {
+		flex: 0 1 auto;
+		max-inline-size: 100%;
+		text-align: start;
+		white-space: normal;
 	}
 	.orders-panel {
 		display: grid;
@@ -3952,194 +3451,63 @@
 		color: var(--danger) !important;
 	}
 	.loading {
-		min-block-size: 220px;
 		display: grid;
-		place-items: center;
-		color: var(--text-muted);
+		gap: var(--sp-3);
 	}
-	/* One column: what stands under the menu waits out of sight, or the menu would push it down as it arrives. */
+	/* As high as the menu that comes, or what stands at the page's end would jump as it arrives. */
 	@container page (width < 740px) {
 		.menu-column > .loading {
-			place-items: start center;
+			align-content: start;
 			min-block-size: 100vh;
-			padding-block-start: 96px;
-		}
-		/* Unseen until then: on a day without a menu it would come up from below. For a moment only, as a
-		   slow menu must not hold back the sign-in or the barcode, and never while someone is in it. */
-		.side-column.waiting:not(:focus-within) {
-			animation: unseen 2s;
 		}
 	}
-	@keyframes unseen {
-		from,
-		to {
-			visibility: hidden;
-		}
-	}
-	.mobile-cart-bar {
-		position: fixed;
-		inset-inline: calc(var(--sp-4) + var(--safe-left)) calc(var(--sp-4) + var(--safe-right));
-		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
-		z-index: 18;
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-3);
-		padding: var(--sp-3) var(--sp-4);
-		border: 1px solid var(--hairline-strong);
-		border-radius: var(--r-lg);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-3);
-	}
-	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
-	.mobile-cart-bar:global([data-unpinned]) {
-		position: relative;
-		inset: auto;
-		margin-inline: var(--sp-4);
-	}
-	.mobile-cart-meta {
+	.cart-meta {
 		display: grid;
-		flex: 1 1 6rem;
-		min-width: 0;
 	}
-	.mobile-cart-meta strong {
-		font: var(--type-label);
+	.cart-meta strong {
+		font: var(--type-body-strong);
+		white-space: nowrap;
 	}
-	.mobile-cart-meta small {
+	.cart-meta small {
+		inline-size: 0;
+		min-inline-size: 100%;
 		color: var(--text-muted);
 		font: var(--type-meta);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
-	/* All of it: the button beside it leads nowhere until the dishes change. */
-	.mobile-cart-meta .error,
-	.mobile-cart-meta .reason {
-		overflow-wrap: anywhere;
-		white-space: normal;
-	}
-	/* Never narrower than its words: under the text where both don't fit side by side. */
-	.mobile-cart-bar > :global(button) {
-		flex: none;
-		max-inline-size: 100%;
-		margin-inline-start: auto;
-	}
-	@container page (width >= 740px) {
+	/* TWO_COL_MIN: two columns of dishes still fit beside it. */
+	@container page (width >= 1000px) {
 		.workspace {
-			grid-template-columns: minmax(0, 1fr) minmax(272px, 310px);
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 320px);
 		}
-		.dish-detail {
+		.beside {
 			position: sticky;
 			top: calc(var(--shell-inset-top) + var(--sp-4));
 			z-index: 2;
-			max-block-size: calc(100dvh - var(--shell-inset-top) - var(--sp-8));
+			max-block-size: calc(100vh - var(--shell-inset-top) - var(--sp-8));
+		}
+		.dish-detail {
+			min-block-size: 0;
 			overflow: auto;
 			overscroll-behavior: contain;
 		}
+	}
+	/* As wide as the words above it: a long allergen's name must not push the button away. */
+	.cart-meta .warnings {
+		inline-size: 0;
+		min-inline-size: 100%;
+	}
+	/* All of it: the button beside it leads nowhere until the dishes change. */
+	.cart-meta .error,
+	.cart-meta .reason {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+	@container page (width >= 740px) {
 		.preference-layout {
 			grid-template-columns: minmax(0, 1.4fr) minmax(260px, 1fr);
-		}
-		.sign-in-banner {
-			display: none;
-		}
-	}
-	@container page (width < 460px) {
-		/* One above the other: a long word of the dish's name needs the width. */
-		.dish-actions {
-			flex-direction: column;
-		}
-		.tabs button {
-			padding: var(--sp-3) var(--sp-2);
-			font-size: 0.875rem;
-		}
-		.place-picker {
-			grid-template-columns: repeat(auto-fit, minmax(min(100%, 152px), 1fr));
-		}
-		.place-picker button {
-			gap: 10px;
-			padding: 10px;
-		}
-		.place-icon {
-			flex: 0 0 28px;
-			width: 28px;
-			height: 42px;
-		}
-		.paper {
-			padding: var(--sp-4);
-		}
-		.photo-label {
-			inset-inline: var(--sp-2);
-			inset-block-end: var(--sp-2);
-			padding: var(--sp-2);
-		}
-	}
-
-	/* Between its picture and its star a dish has a letter's width on a zoomed page: its words go under both. */
-	@media (width < 320px) {
-		.course li {
-			grid-template-columns: 58px minmax(0, 1fr);
-		}
-
-		.dish-name {
-			grid-area: 2 / 1 / 3 / -1;
-		}
-
-		.dish-actions {
-			flex-direction: row;
-			justify-self: end;
-		}
-
-		.place-picker strong {
-			white-space: normal;
-		}
-
-		.day-header {
-			flex-wrap: wrap;
-		}
-
-		.course-heading h3 {
-			min-inline-size: 0;
-			overflow-wrap: anywhere;
-		}
-
-		/* The menu's name goes under the booklet where a word does not fit beside it. */
-		.intro-kicker-row {
-			flex-wrap: wrap;
-		}
-
-		.intro-kicker-row > div {
-			flex: 1 1 6rem;
-			min-inline-size: 0;
-			overflow-wrap: anywhere;
-		}
-	}
-
-	/* Whole names: wider days, and a dish's buttons under it on a phone. */
-	:global(html[data-large-text]) .day-strip button {
-		flex-basis: max(156px, 8rem);
-	}
-
-	:global(html[data-large-text]) .day-strip button > small {
-		white-space: normal;
-	}
-
-	:global(html[data-large-text]) .place-picker strong {
-		white-space: normal;
-	}
-
-	:global(html[data-large-text]) .course-filter button {
-		flex-shrink: 1;
-	}
-
-	@media (width < 600px) {
-		:global(html[data-large-text]) .course li {
-			grid-template-columns: 58px minmax(0, 1fr);
-		}
-
-		:global(html[data-large-text]) .dish-actions {
-			grid-column: 1 / -1;
-			justify-self: end;
 		}
 	}
 </style>

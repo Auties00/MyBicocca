@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
+	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
@@ -109,7 +110,7 @@
 	const sendable = $derived(canSubmit && !unchanged);
 	const hint = $derived(
 		!network.online
-			? m.studyplanedit_offline()
+			? m.common_offline_action()
 			: editor && !editor.complete
 				? m.studyplanedit_incomplete()
 				: undefined
@@ -118,11 +119,9 @@
 	const subtitle = $derived(
 		loading
 			? undefined
-			: data.path?.windowEnd
-				? m.studyplan_window_until({ date: formatDate(data.path.windowEnd, 'long') })
-				: data.plan !== undefined && data.path
-					? planSubtitle(data.plan, data.path)
-					: undefined
+			: data.plan !== undefined && data.path
+				? planSubtitle(data.plan, data.path)
+				: undefined
 	);
 
 	/*
@@ -195,7 +194,7 @@
 
 	beforeNavigate((navigation) => {
 		const current = editor;
-		if (leaving || submitted || !current) return;
+		if (leaving || submitted || !current || backClosesWindow(navigation)) return;
 		const to = navigation.to?.url;
 		if (navigation.type !== 'leave' && to?.pathname === page.url.pathname) return;
 		if (sending) {
@@ -330,6 +329,11 @@
 					</aside>
 				{/if}
 				<div class="main" bind:this={wizard}>
+					{#if index === 0 && data.path?.windowEnd}
+						<p class="until">
+							{m.studyplan_window_until({ date: formatDate(data.path.windowEnd, 'long') })}
+						</p>
+					{/if}
 					{#if rule}
 						{#key rule.choiceId}
 							<RuleStep {editor} {rule} number={index - offset} />
@@ -393,5 +397,10 @@
 		display: grid;
 		gap: var(--sp-6);
 		min-inline-size: 0;
+	}
+
+	.until {
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 </style>

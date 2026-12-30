@@ -68,6 +68,7 @@
 	subtitle={course.teacher ? m.course_teacher({ name: course.teacher }) : undefined}
 	back={{ href: shellHref('elearning'), label: m.course_back() }}
 	actions={expanded.current || (course.membership && !compact.current) ? actions : undefined}
+	iconActions
 	loading={course.title === undefined || teacherPending
 		? { eyebrow: !eyebrow, title: 1, subtitle: teacherPending }
 		: false}

@@ -89,8 +89,8 @@
 	}
 
 	.day {
-		/* A seventh of the narrow layout's strip: the window less 62 px of margins and gaps. */
-		--room: calc((100vw - 62px) / 7);
+		/* A seventh of the narrow layout's strip: the window less its margins and 54 px of hours and gaps. */
+		--room: calc((100vw - 54px - var(--gutter)) / 7);
 		display: grid;
 		justify-items: center;
 		align-content: center;

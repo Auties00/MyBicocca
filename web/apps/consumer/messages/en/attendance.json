@@ -1,7 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"attendance_title": "Attendance",
-	"attendance_desc": "Attendances and check-ins",
 	"attendance_to_attend": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -64,19 +63,15 @@
 	"attendance_course_missing": "Course not found",
 	"attendance_course_missing_body": "It isn’t among the courses you still have to attend.",
 	"attendance_back_to_list": "All courses",
-	"attendance_checkin_subtitle": "How would you like to record attendance?",
 	"attendance_lesson": "Lecture",
 	"attendance_classroom_presence": "Classroom attendance",
-	"attendance_other_activities": "Other activities",
 	"attendance_elearning_presence": "E-learning attendance",
 	"attendance_lesson_code": "Lesson code",
-	"attendance_lesson_code_hint": "Enter the code provided by your instructor.",
 	"attendance_scan_qr": "Scan the QR code",
 	"attendance_link_label": "QR link",
-	"attendance_link_hint": "Paste the link the instructor’s QR code opens.",
-	"attendance_link_hint_scan": "Point the camera at the instructor’s QR code, or paste the link it opens here.",
+	"attendance_have_link": "I have the QR link",
+	"attendance_have_code": "I have the lecture code",
 	"attendance_record": "Record",
-	"attendance_offline": "You’re offline: you can check in once you’re back online.",
 	"attendance_qr_hint": "Scan the lecture QR code",
 	"attendance_manual_code_entry": "Enter code manually",
 	"attendance_scanner_title": "QR scanner",
@@ -102,7 +97,7 @@
 	"attendance_msg_student_number_unavailable": "Student number unavailable",
 	"attendance_done": "Done",
 	"attendance_edit_code": "Edit the code",
-	"attendance_link_not_a_link": "This isn’t a QR code link. To check in with a lesson code, use Lecture.",
+	"attendance_link_not_a_link": "This isn’t a QR code link.",
 	"attendance_edit_link": "Edit the link",
 	"attendance_view_outcome": "View"
 }

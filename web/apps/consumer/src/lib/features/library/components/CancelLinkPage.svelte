@@ -24,7 +24,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
-	import { siteDate, whenLong } from '../format.ts';
+	import { seatLabel, siteDate, whenLong } from '../format.ts';
 	import { bookingsHref, cancelHref, homeHref } from '../links.ts';
 	import { cancelTokenOf, toCancelPreview } from '../model.ts';
 	import { reservationToCancelQuery } from '../queries.ts';
@@ -127,12 +127,7 @@
 			</div>
 		</form>
 	{:else if cancelled}
-		<Outcome
-			icon={IconCalendarX}
-			tone="neutral"
-			title={m.library_cancelled_title()}
-			body={m.library_cancelled_body()}
-		>
+		<Outcome icon={IconCalendarX} tone="neutral" title={m.library_cancelled_title()}>
 			{#snippet actions()}
 				<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 			{/snippet}
@@ -165,7 +160,7 @@
 			<Banner tone="neutral" message={m.library_cancel_link_not_cancellable()} />
 		{:else}
 			{#if !network.online}
-				<Banner tone="warning" message={m.library_offline_write()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 			<div class="actions">
 				<Button
@@ -186,7 +181,7 @@
 	title={m.library_cancel_confirmation()}
 	message={booking
 		? m.library_confirm_cancel({
-				seat: booking.seat ?? '',
+				seat: seatLabel(booking.seat ?? ''),
 				library: booking.library ?? '',
 				when: range ? whenLong(range.start, range.end, true) : ''
 			})

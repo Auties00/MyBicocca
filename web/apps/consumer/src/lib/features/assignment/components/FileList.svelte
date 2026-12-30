@@ -7,6 +7,7 @@
 	import { getFileOpener } from '#lib/features/course/file/opener.svelte.ts';
 	import { attachmentHref } from '#lib/features/course/links.ts';
 	import { formatBytes } from '#lib/format/numbers.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/ui/IconButton.svelte';
 	import Menu from '#lib/ui/Menu.svelte';
@@ -40,7 +41,7 @@
 				<a class="name" {href} onclick={(event) => opener.click(event, request)}>{file.name}</a>
 				{#if failure}
 					<span class="meta failure" role="status"
-						>{m.course_download_failed()} · {errorMessage(failure)}</span
+						><Pieces parts={[m.course_download_failed(), errorMessage(failure)]} /></span
 					>
 				{:else if file.size !== null}
 					<span class="meta">{formatBytes(file.size)}</span>

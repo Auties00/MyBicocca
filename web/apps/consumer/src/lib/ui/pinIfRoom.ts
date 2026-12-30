@@ -1,4 +1,6 @@
 import type { Attachment } from 'svelte/attachments';
+import { overKeys } from './overKeys.ts';
+import { isTypingTarget } from './platform.ts';
 import { barsCover, onBarsUnpinned } from './shellBars.ts';
 import { onViewportChange, pinchScale, visiblePart } from './viewport.ts';
 
@@ -47,21 +49,30 @@ export function stayUnpinned(
  * field above stays where it is, only the bar is drawn elsewhere (over the page's end, or at it).
  * `gap`: what the bar keeps free under it, pinned (the assignment's 16 px), counted with it as the
  * library's dock counts its own.
+ * `answers`: answers are written above the bar. While one is, the bar counts twice: Safari puts the field
+ * in the middle of what the keyboard leaves, so as much as the bar covers under it is lost above it too.
+ * Over the keyboard of iOS 26 it is raised besides, where there is room (`overKeys`): only there, for what
+ * else may stand under a field (a word count, "missing answer") has not been looked at.
  */
-export function pinIfRoom(gap = 0): Attachment<HTMLElement> {
-	return (bar) => attach(bar, gap);
+export function pinIfRoom(gap = 0, answers = false): Attachment<HTMLElement> {
+	return (bar) => attach(bar, gap, answers);
 }
 
-function attach(bar: HTMLElement, gap: number) {
+function attach(bar: HTMLElement, gap: number, answers: boolean) {
 	/** What keeps room for the bar beside it reads the mark here: :has() is not in every browser supported. */
 	const around = bar.parentElement;
+	/** Kept while the bar's own button has the focus: moved then, the bar would leave from under the pointer. */
+	let typing = false;
 	const follow = () => {
 		// Zoomed in with two fingers, the visible part is a window panned over the page: left as it
 		// is, or the bar would leave and come back as the person pans to it.
 		if (pinchScale() > 1) return;
 		const visible = visiblePart().height;
 		const unpinned = bar.hasAttribute('data-unpinned');
-		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight + gap);
+		const active = document.activeElement;
+		if (!bar.contains(active)) typing = isTypingTarget(active);
+		const times = answers && typing ? 2 : 1;
+		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight * times + gap);
 		if (next === unpinned) return;
 		bar.toggleAttribute('data-unpinned', next);
 		around?.toggleAttribute('data-bar-unpinned', next);
@@ -70,11 +81,23 @@ function attach(bar: HTMLElement, gap: number) {
 	const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
 	resize?.observe(bar);
 	const stop = onViewportChange(follow);
+	const stopKeys = answers ? overKeys(bar) : undefined;
 	const stopBars = onBarsUnpinned(follow);
 	window.addEventListener('resize', follow);
+	/** On its way into the bar the focus is nowhere for a moment. */
+	const left = ({ relatedTarget }: FocusEvent) => {
+		if (!bar.contains(relatedTarget as Node | null)) follow();
+	};
+	if (answers) {
+		document.addEventListener('focusin', follow);
+		document.addEventListener('focusout', left);
+	}
 	return () => {
+		document.removeEventListener('focusin', follow);
+		document.removeEventListener('focusout', left);
 		resize?.disconnect();
 		stop();
+		stopKeys?.();
 		stopBars();
 		around?.removeAttribute('data-bar-unpinned');
 		window.removeEventListener('resize', follow);

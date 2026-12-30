@@ -29,10 +29,8 @@
 				? m.documents_renewal_enrolled_title({ year })
 				: m.documents_renewal_due_title({ year })}
 		</h2>
-		<p class="text">
-			{enrolled ? m.documents_renewal_enrolled_body() : m.documents_renewal_due_body()}
-		</p>
 		{#if !enrolled}
+			<p class="text">{m.documents_renewal_due_body()}</p>
 			<div class="action">
 				<Button variant="solid" href={RENEWAL_URL} trailingIcon={IconArrowSquareOut}>
 					{m.documents_renewal_action()}

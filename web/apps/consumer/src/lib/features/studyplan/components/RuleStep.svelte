@@ -89,7 +89,7 @@
 			<ListRow
 				title={italianTitleCase(course.name)}
 				description={lock === 'elsewhere'
-					? `${course.code} · ${m.studyplanedit_course_elsewhere()}`
+					? [course.code, m.studyplanedit_course_elsewhere()]
 					: course.code}
 				disabled={lock !== undefined}
 			>

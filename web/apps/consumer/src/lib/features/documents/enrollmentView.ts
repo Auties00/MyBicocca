@@ -1,6 +1,6 @@
 import IconBookOpenText from '~icons/ph/book-open-text';
-import IconCalendarDots from '~icons/ph/calendar-dots';
 import IconClockCountdown from '~icons/ph/clock-countdown';
+import IconDotsThree from '~icons/ph/dots-three-circle';
 import IconGraduationCap from '~icons/ph/graduation-cap';
 import IconIdentificationBadge from '~icons/ph/identification-badge';
 import IconMapPin from '~icons/ph/map-pin';
@@ -230,7 +230,6 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 			.add(m.documents_enrollment_field_class_code(), e.degreeClassCode, true)
 			.italian(m.documents_enrollment_field_path(), name(e.path))
 			.italian(m.documents_enrollment_field_orientation(), name(e.orientation))
-			.italian(m.documents_enrollment_field_study_order(), e.studyOrder)
 			.add(
 				m.documents_enrollment_field_credits_for_degree(),
 				e.minimumCredits === null ? null : formatCredits(e.minimumCredits)
@@ -239,8 +238,7 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 				m.documents_enrollment_field_duration(),
 				e.courseDuration === null ? null : m.documents_years({ count: e.courseDuration })
 			)
-			.italian(m.documents_enrollment_field_language(), e.teachingLanguage)
-			.add(m.documents_enrollment_field_regulation(), e.regulationCode, true).items
+			.italian(m.documents_enrollment_field_language(), e.teachingLanguage).items
 	);
 
 	push(
@@ -252,16 +250,6 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 			.italian(m.documents_enrollment_field_site(), e.siteDescription).items
 	);
 
-	push(
-		'dates',
-		m.documents_enrollment_group_dates(),
-		IconCalendarDots,
-		new FactList()
-			.add(m.documents_enrollment_field_enrollment_date(), date(e.enrollmentDate))
-			.add(m.documents_enrollment_field_inserted(), date(e.insertionDate))
-			.add(m.documents_enrollment_field_updated(), date(e.modificationDate)).items
-	);
-
 	if (e.enrollmentNote !== null) {
 		sections.push({
 			id: 'notes',
@@ -269,6 +257,23 @@ export function enrollmentSections(enrollment: AnnualEnrollment): FactSection[] 
 			icon: IconNotepad,
 			facts: [],
 			note: e.enrollmentNote
+		});
+	}
+
+	/* What only the registry office asks for: there, but closed. */
+	const more = new FactList()
+		.italian(m.documents_enrollment_field_study_order(), e.studyOrder)
+		.add(m.documents_enrollment_field_regulation(), e.regulationCode, true)
+		.add(m.documents_enrollment_field_enrollment_date(), date(e.enrollmentDate))
+		.add(m.documents_enrollment_field_inserted(), date(e.insertionDate))
+		.add(m.documents_enrollment_field_updated(), date(e.modificationDate)).items;
+	if (more.length > 0) {
+		sections.push({
+			id: 'more',
+			title: m.documents_enrollment_group_more(),
+			icon: IconDotsThree,
+			facts: more,
+			folded: true
 		});
 	}
 

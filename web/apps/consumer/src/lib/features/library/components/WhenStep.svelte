@@ -237,7 +237,7 @@
 		margin: 0;
 		padding: var(--sp-4) var(--sp-4) var(--sp-5);
 		border: 0;
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
 	}
@@ -271,6 +271,7 @@
 
 	.card-title {
 		display: flex;
+		min-block-size: 28px;
 		align-items: center;
 		gap: 8px;
 		padding: 0;
@@ -310,8 +311,8 @@
 
 	.chip input:checked + span,
 	.day-chip input:checked + .face {
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--container);
+		color: var(--on-container);
 	}
 
 	.chip input:checked + span {
@@ -327,12 +328,12 @@
 	@media (hover: hover) {
 		.chip input:not(:checked):hover + span,
 		.day-chip input:not(:checked):hover + .face {
-			background: var(--container);
-			color: var(--on-container);
+			background: var(--surface-hover);
 			transition-duration: 0s;
 		}
 	}
 
+	/* As high as its small button, so are the titles of the cards beside it. */
 	.day-head {
 		display: flex;
 		align-items: center;
@@ -424,6 +425,11 @@
 				scroll-snap-type: x proximity;
 				scrollbar-width: none;
 			}
+			/* Safari and Chrome before 121. */
+			.strip::-webkit-scrollbar,
+			.chips::-webkit-scrollbar {
+				display: none;
+			}
 
 			.chip,
 			.day-chip {
@@ -456,6 +462,7 @@
 		justify-items: center;
 		gap: 2px;
 		padding: 9px 8px;
+		text-align: center;
 		border-radius: var(--r-sm);
 		background: var(--surface);
 		box-shadow: inset 0 0 0 1px var(--border);
@@ -482,9 +489,9 @@
 	}
 
 	.time.picked {
-		background: var(--accent);
+		background: var(--container);
 		box-shadow: none;
-		color: var(--on-accent);
+		color: var(--on-container);
 	}
 
 	.clock {

@@ -4,7 +4,8 @@
 	import { formatDate } from '#lib/format/dates.ts';
 	import { cached, intlLocale } from '#lib/format/locale.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { calendarWeeks, dayAnchor, DAY_TONES, type DayTone } from '../calendar.ts';
+	import type { DueTone } from '#lib/format/due.ts';
+	import { calendarWeeks, dayAnchor, DAY_TONES } from '../calendar.ts';
 	import { LOOK_AHEAD_DAYS, LOOK_BACK_DAYS, type Deadline } from '../deadlines.ts';
 	import { reducedMotion } from '#lib/ui/media.ts';
 
@@ -31,10 +32,10 @@
 		}));
 	});
 
-	const legend: Record<DayTone, () => string> = {
-		overdue: m.services_legend_overdue,
-		urgent: m.services_legend_urgent,
-		calm: m.services_legend_later
+	const legend: Record<DueTone, () => string> = {
+		danger: m.services_legend_overdue,
+		warning: m.services_legend_urgent,
+		muted: m.services_legend_later
 	};
 
 	/** Only the tones on show. */
@@ -189,12 +190,12 @@
 		}
 	}
 
-	/* Days with an urgent or overdue deadline take a wash of its colour: the strip reads as heat. */
-	.urgent button.day {
-		background: color-mix(in oklch, var(--accent) 14%, var(--surface));
+	/* Days with a near or overdue deadline take a wash of its colour: the strip reads as heat. */
+	.warning button.day {
+		background: color-mix(in oklch, var(--warning-graphic) 18%, var(--surface));
 	}
 
-	.overdue button.day {
+	.danger button.day {
 		background: color-mix(in oklch, var(--danger) 14%, var(--surface));
 	}
 
@@ -225,12 +226,12 @@
 		background: var(--text-muted);
 	}
 
-	.dot.urgent {
-		background: var(--accent);
+	.dot.warning {
+		background: var(--warning-graphic);
 	}
 
-	/* A ring, so overdue reads apart from urgent without relying on the two reds. */
-	.dot.overdue {
+	/* A ring, so it reads apart from amber without its colour. */
+	.dot.danger {
 		background: transparent;
 		box-shadow: inset 0 0 0 1.75px var(--danger);
 	}

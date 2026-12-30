@@ -6,6 +6,7 @@
 	import type { ZipEntry } from '../../file/zip.ts';
 	import { classifyFile } from '../../files.ts';
 	import { fileIcon } from '../icons.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		entries: readonly ZipEntry[];
@@ -32,7 +33,9 @@
 						<span class="text">
 							<span class="name">{entry.name}</span>
 							<span class="meta">
-								{[entry.folder || null, formatBytes(entry.size)].filter((part) => part).join(' · ')}
+								<Pieces
+									parts={[entry.folder, formatBytes(entry.size)].filter((part) => part !== '')}
+								/>
 							</span>
 						</span>
 						<IconCaretRight class="chevron" aria-hidden="true" />
@@ -145,6 +148,6 @@
 	a :global(.chevron) {
 		inline-size: var(--icon-sm);
 		block-size: var(--icon-sm);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 </style>

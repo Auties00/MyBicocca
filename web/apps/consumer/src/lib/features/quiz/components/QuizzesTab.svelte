@@ -41,6 +41,8 @@
 	/** Below this many quizzes every section starts open, and filters would only add noise. */
 	const FEW = 12;
 	const FILTERS_FROM = 6;
+	/** Two or three sections are folded one by one. */
+	const FOLD_FROM = 4;
 	/*
 	 * Sections past the first screen render once scrolled near. The first ones never wait: drawn
 	 * late, they would grow in sight and push the rest down.
@@ -234,39 +236,35 @@
 						{/if}
 					</div>
 				{/if}
-				{#if filtering || visibleGroups.length > 1}
-					<div class="tools">
-						{#if filtering}
-							<div class="filter">
-								<SegmentedControl
-									options={filterOptions}
-									value={filter}
-									label={m.quiz_filter_label()}
-									full
-									onchange={setFilter}
-								/>
-							</div>
-						{/if}
-						{#if visibleGroups.length > 1}
-							<!-- Phones keep the filter and the toggle on one row: the toggle as an icon. -->
-							<span class="toggle-all wide">
-								<Button
-									variant="ghost"
-									size="sm"
-									icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
-									onclick={toggleAll}
-								>
-									{allOpen ? m.quiz_collapse_all() : m.quiz_expand_all()}
-								</Button>
-							</span>
-							<span class="toggle-all compact">
-								<IconButton
-									icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
-									label={allOpen ? m.quiz_collapse_all() : m.quiz_expand_all()}
-									onclick={toggleAll}
-								/>
-							</span>
-						{/if}
+				{#if groups.length >= FOLD_FROM}
+					<!-- At the end of the line on phones, as an icon. -->
+					<span class="toggle-all wide">
+						<Button
+							variant="ghost"
+							size="sm"
+							icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
+							onclick={toggleAll}
+						>
+							{allOpen ? m.course_collapse_all() : m.course_expand_all()}
+						</Button>
+					</span>
+					<span class="toggle-all compact">
+						<IconButton
+							icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
+							label={allOpen ? m.course_collapse_all() : m.course_expand_all()}
+							onclick={toggleAll}
+						/>
+					</span>
+				{/if}
+				{#if filtering}
+					<div class="filter">
+						<SegmentedControl
+							options={filterOptions}
+							value={filter}
+							label={m.quiz_filter_label()}
+							full
+							onchange={setFilter}
+						/>
 					</div>
 				{/if}
 			</div>
@@ -341,7 +339,6 @@
 		justify-content: space-between;
 		gap: 12px 20px;
 		min-block-size: 40px;
-		padding-inline: 4px;
 	}
 
 	/* Completion is state, in the course's colour, as the sections' badges. */
@@ -351,7 +348,8 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px 20px;
-		flex: 1 1 240px;
+		flex: 1 1 200px;
+		min-inline-size: 0;
 	}
 
 	.count {
@@ -363,15 +361,8 @@
 		flex: 1 1 160px;
 	}
 
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		flex: 1 1 100%;
-	}
-
 	.filter {
-		flex: 1 1 auto;
+		flex: 1 1 100%;
 		min-inline-size: 0;
 	}
 
@@ -387,11 +378,6 @@
 	@container page (width >= 560px) {
 		.meter {
 			max-inline-size: 280px;
-		}
-
-		.tools {
-			flex: 0 1 auto;
-			gap: 12px;
 		}
 
 		.filter {

@@ -3,6 +3,7 @@
 	import { formatTime } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { externalHref, internalHref, type CourseSlot, type Href } from './types.ts';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		start: Date;
@@ -45,7 +46,7 @@
 	<span class="bar" aria-hidden="true"></span>
 	<span class="main">
 		<span class="title">{title}</span>
-		{#if subtitle}<span class="subtitle">{subtitle}</span>{/if}
+		{#if subtitle}<span class="subtitle"><Pieces parts={subtitle} /></span>{/if}
 	</span>
 	{#if state === 'current'}
 		<span class="live">{m.ui_now_happening()}</span>

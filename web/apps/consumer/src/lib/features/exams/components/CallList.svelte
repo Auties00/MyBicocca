@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { ResolvedPathname } from '$app/types';
-	import IconCheckCircle from '~icons/ph/check-circle-fill';
 	import { formatTime } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import DateBadge from '#lib/ui/DateBadge.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { callKindLabel, callState } from '../format.ts';
 	import { bookingHref } from '../links.ts';
 	import {
@@ -27,40 +27,38 @@
 		selected?: string;
 		href: (call: ExamCall) => ResolvedPathname;
 		now: Date;
+		/** The open call stands beside the list. */
+		beside?: boolean;
 	}
 
-	let { groups, booked, selected, href, now }: Props = $props();
+	let { groups, booked, selected, href, now, beside = false }: Props = $props();
 
-	/* "Booked" leads the line rather than sitting in a chip, which a narrow list would squeeze. */
-	function bookedLine(booking: Booking): string {
+	/* After "Booked", which leads the line: a chip at the row's end would squeeze it in a narrow list. */
+	function bookedFacts(booking: Booking): string[] {
 		const time = booking.at && booking.timed ? formatTime(booking.at) : m.exams_time_tbc();
-		return [m.exams_booked_chip(), time, booking.room].filter(Boolean).join(' · ');
+		return [time, booking.room].filter((fact) => !!fact) as string[];
 	}
 
-	function description(call: ExamCall, twins: Set<string>): string {
+	function callFacts(call: ExamCall, twins: Set<string>): string[] {
 		return [
 			twins.has(call.slug) ? callLabel(call.description, call.title) : null,
 			call.date && call.timed ? formatTime(call.date) : null,
 			callState(call, now).window
-		]
-			.filter(Boolean)
-			.join(' · ');
+		].filter((fact) => !!fact) as string[];
 	}
 
 	/*
 	 * With a booking among them, the course's calls count apart from it: "1 to book · 1 booked",
 	 * where a call whose registrations closed is not one to book.
 	 */
-	function counts(group: CourseCalls, rows: readonly CourseRow[]): string {
+	function counts(group: CourseCalls, rows: readonly CourseRow[]): string[] {
 		const bookings = rows.filter((row) => row.type === 'booking').length;
-		if (bookings === 0) return m.exams_calls_count({ count: group.calls.length });
+		if (bookings === 0) return [m.exams_calls_count({ count: group.calls.length })];
 		const toBook = group.calls.filter((call) => windowStatus(call, now) !== 'closed').length;
 		return [
 			toBook > 0 ? m.exams_to_book_count({ count: toBook }) : null,
 			m.exams_booked_count({ count: bookings })
-		]
-			.filter(Boolean)
-			.join(' · ');
+		].filter((fact) => fact !== null);
 	}
 </script>
 
@@ -72,9 +70,8 @@
 	<span class="sr-only">{title},</span>
 {/snippet}
 
-{#snippet bookedMark()}
-	<span class="booked"><IconCheckCircle aria-hidden="true" /></span>
-{/snippet}
+{#snippet closing()}<span class="closing">{m.exams_status_closing()}</span>{/snippet}
+{#snippet isBooked()}<span class="booked">{m.exams_booked_chip()}</span>{/snippet}
 
 <div class="groups">
 	{#each groups as group (group.key)}
@@ -83,7 +80,7 @@
 		{@const rows = courseRows(group, booked)}
 		<ListGroup
 			title={name}
-			description={[group.code, counts(group, rows)].filter(Boolean).join(' · ')}
+			description={[...(group.code ? [group.code] : []), ...counts(group, rows)]}
 			level={2}
 			size="sm"
 		>
@@ -92,10 +89,12 @@
 					{@const call = row.call}
 					<!-- What is so of a call leads its line, as "Booked" does; the arrow keeps the row's end. -->
 					{#snippet line()}
-						{#if callState(call, now).status === 'warning'}
-							<span class="closing">{m.exams_status_closing()}</span> ·
-						{/if}
-						{description(call, twins)}
+						<Pieces
+							parts={[
+								...(callState(call, now).status === 'warning' ? [{ text: closing }] : []),
+								...callFacts(call, twins)
+							]}
+						/>
 					{/snippet}
 					<ListRow
 						title={callKindLabel(call.kind, call.callType)}
@@ -103,6 +102,7 @@
 						href={href(call)}
 						selected={call.slug === selected}
 						lines={3}
+						chevron={!beside}
 					>
 						{#snippet leading()}
 							{@render course(name)}
@@ -117,14 +117,17 @@
 					</ListRow>
 				{:else}
 					{@const booking = row.booking}
+					<!-- Three lines, one per fact: WebKit counts each fact as a line, and cut the time short. -->
+					{#snippet line()}
+						<Pieces parts={[{ text: isBooked }, ...bookedFacts(booking)]} />
+					{/snippet}
 					<ListRow
 						title={callKindLabel(booking.kind, booking.callType)}
-						description={bookedLine(booking)}
+						description={line}
 						href={bookingHref(booking.slug)}
 						selected={booking.slug === selected}
-						lines={1}
-						trailing={bookedMark}
-						chevron
+						lines={3}
+						chevron={!beside}
 					>
 						{#snippet leading()}
 							{@render course(name)}
@@ -143,18 +146,16 @@
 		gap: var(--sp-4);
 	}
 
-	.booked {
-		display: flex;
-		color: var(--success);
+	.booked,
+	.closing {
+		font-weight: 600;
 	}
 
-	.booked :global(svg) {
-		inline-size: 20px;
-		block-size: 20px;
+	.booked {
+		color: var(--success);
 	}
 
 	.closing {
 		color: var(--warning);
-		font-weight: 600;
 	}
 </style>

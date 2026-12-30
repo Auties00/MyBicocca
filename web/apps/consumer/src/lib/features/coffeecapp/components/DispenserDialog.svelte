@@ -165,7 +165,6 @@
 		<form id={formId} class="form" novalidate onsubmit={submitCode}>
 			<TextField
 				label={m.coffeecapp_dispenser_code()}
-				description={m.coffeecapp_dispenser_code_hint()}
 				bind:value={code}
 				bind:input
 				icon={IconQrCode}
@@ -255,7 +254,7 @@
 				<Button variant="ghost" onclick={again}>{m.coffeecapp_dispenser_another()}</Button>
 				<Button variant="solid" onclick={() => (open = false)}>{m.coffeecapp_done()}</Button>
 			{:else}
-				<Button variant="outline" onclick={() => (open = false)}
+				<Button variant="tonal" onclick={() => (open = false)}
 					>{m.coffeecapp_dispenser_close()}</Button
 				>
 			{/if}

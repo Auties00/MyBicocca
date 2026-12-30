@@ -42,7 +42,7 @@ import {
 	type CoffeecAppTokens
 } from '#lib/features/coffeecapp/session.ts';
 import { signInErrorText } from '#lib/features/coffeecapp/errors.ts';
-import { ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
+import { formatPhone, ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
 import { linkErrorText } from '#lib/features/library/errorText.ts';
 import { mensaErrorText } from '#lib/features/mensa/errorText.ts';
@@ -66,23 +66,16 @@ export type OnboardingStep =
 	| 'elearning'
 	| 'elearning_courses'
 	| 'friends'
-	| 'affluences'
-	| 'mensa'
-	| 'coffeecapp'
+	| 'optional_services'
 	| 'protection'
-	| 'complete'
-	| 'optional_services';
+	| 'complete';
 
-export type ServiceStepStatus = 'idle' | 'loading' | 'awaiting_action' | 'connected' | 'skipped';
-
-export type AffluencesBookings = 'unchecked' | 'checking' | 'link_sent' | 'none' | 'unknown';
+export type ServiceStepStatus = 'idle' | 'loading' | 'awaiting_action' | 'connected';
 
 export type ProtectionStage = 'ask_lock' | 'ask_timeout';
 
 /** The theme step's two pages, as on Android: the palette, then light or dark. */
 export type ThemeStage = 'palette' | 'brightness';
-
-export const AFFLUENCES_CHECK_TIMEOUT_MS = 8_000;
 
 export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'welcome',
@@ -94,9 +87,7 @@ export const FIRST_LAUNCH_STEPS: readonly OnboardingStep[] = [
 	'elearning',
 	'elearning_courses',
 	'friends',
-	'mensa',
-	'affluences',
-	'coffeecapp',
+	'optional_services',
 	'protection',
 	'complete'
 ];
@@ -245,8 +236,6 @@ export class OnboardingController {
 	// Affluences staged state
 	affluencesEmail = $state('');
 	affluencesStatus = $state<ServiceStepStatus>('idle');
-	affluencesBookings = $state<AffluencesBookings>('unchecked');
-	affluencesCheckedEmail = $state('');
 	affluencesNoBookingsEmail = $state<string | null>(null);
 	affluencesEditingEmail = $state(false);
 	affluencesUuid = $state<string | null>(null);
@@ -298,11 +287,15 @@ export class OnboardingController {
 		() => this.moodleProgress(),
 		() => this.#noWindow()
 	);
+	/** The service whose picture stands beside the optional step: the one opened last. */
+	shownService = $state<'mensa' | 'affluences' | 'coffeecapp'>('mensa');
 	affluencesModalOpen = $state(false);
 	mensaModalOpen = $state(false);
 	mensaSignUpOpen = $state(false);
 	coffeecAppModalOpen = $state(false);
 	pinModalOpen = $state(false);
+	/** Makes the PIN's window anew for every opening, so each one starts blank. */
+	pinRun = $state(0);
 
 	constructor(mode: OnboardingMode) {
 		this.mode = mode;
@@ -512,6 +505,9 @@ export class OnboardingController {
 		else if (this.step === 'elearning_courses') void this.loadSpaces();
 		/* Whether the sign-in's state can be kept is known by the time it is opened. */
 		else if (this.step === 'elearning') this.moodle.prepare();
+		else if (this.step === 'optional_services' && this.hasExistingAffluencesLink()) {
+			this.affluencesStatus = 'connected';
+		}
 		this.#leftStep();
 	}
 
@@ -719,8 +715,6 @@ export class OnboardingController {
 			this.elearningStatus = 'idle';
 			this.elearningError = null;
 			this.affluencesEmail = '';
-			this.affluencesBookings = 'unchecked';
-			this.affluencesCheckedEmail = '';
 			this.affluencesNoBookingsEmail = null;
 			this.affluencesEditingEmail = false;
 			this.affluencesLinked = null;
@@ -952,73 +946,47 @@ export class OnboardingController {
 		});
 	}
 
-	/** Prepares and opens the Affluences modal, skipping the email link when already linked. */
-	openAffluencesModal(editingEmail = false): void {
+	/** Whose account each linked service has, as its row says. */
+	readonly mensaAccount: string = $derived(asMensaLoginEmail(this.effectiveMensaEmail));
+
+	get affluencesAccount(): string | undefined {
+		if (this.affluencesLinked) return this.affluencesLinked.email;
+		for (const account of session.accounts) {
+			const link = libraryLinks.of(account);
+			if (link?.auth && !link.expired) return link.email ?? undefined;
+		}
+		return undefined;
+	}
+
+	get coffeecAppAccount(): string | undefined {
+		const phone = normalizePhone(this.coffeecAppPhone, this.coffeecAppRegion);
+		return phone ? formatPhone(phone) : undefined;
+	}
+
+	/** Opens the library's sign-in: its link is sent only from there, on the student's word. */
+	openAffluencesModal(): void {
+		this.shownService = 'affluences';
 		this.affluencesError = null;
 		this.affluencesNoBookingsEmail = null;
-		this.affluencesEditingEmail = editingEmail;
-		if (!editingEmail && (this.affluencesLinked || this.hasExistingAffluencesLink())) {
+		this.affluencesEditingEmail = false;
+		if (this.affluencesLinked || this.hasExistingAffluencesLink()) {
 			this.affluencesStatus = 'connected';
-		} else if (editingEmail && this.affluencesStatus === 'awaiting_action') {
-			this.affluencesStatus = 'idle';
 		}
 		this.affluencesModalOpen = true;
 	}
 
-	/** Opens the Affluences sign-in and asks for its link: the e-mail goes out only on this click. */
-	signInWithAffluences(): void {
-		this.openAffluencesModal(false);
-		void this.checkAffluencesBookings();
+	openMensaModal(): void {
+		this.shownService = 'mensa';
+		this.mensaError = null;
+		this.mensaBadCredentials = false;
+		this.mensaModalOpen = true;
 	}
 
-	/**
-	 * Asks Affluences for the sign-in link once per address. Those with bookings find the link in
-	 * their inbox; for the rest, the modal says there is nothing to link.
-	 */
-	async checkAffluencesBookings(): Promise<void> {
-		if (this.step !== 'affluences') return;
-		if (this.affluencesBookings !== 'unchecked') return;
-		if (this.affluencesLinked || this.hasExistingAffluencesLink()) {
-			this.affluencesStatus = 'connected';
-			return;
-		}
-		if (this.affluencesStatus !== 'idle') return;
-		const email = this.effectiveAffluencesEmail;
-		if (!email) return;
-
-		this.affluencesBookings = 'checking';
-		this.affluencesCheckedEmail = email;
-		this.affluencesStatus = 'loading';
-
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		try {
-			const timeoutPromise = new Promise<never>((_, reject) => {
-				timer = setTimeout(
-					() => reject(new Error('affluences_check_timeout')),
-					AFFLUENCES_CHECK_TIMEOUT_MS
-				);
-			});
-			const clients = deviceClients(await deviceTransport());
-			const res = await Promise.race([
-				libraryLinks.asDevice(clients.affluences, (auth) =>
-					clients.affluences.account.requestEmailValidation({ email }, auth)
-				),
-				timeoutPromise
-			]);
-			this.affluencesUuid = res.requestUuid;
-			this.affluencesBookings = 'link_sent';
-			this.affluencesStatus = 'awaiting_action';
-		} catch (err) {
-			this.affluencesStatus = 'idle';
-			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
-				this.affluencesBookings = 'none';
-				this.affluencesNoBookingsEmail = email;
-			} else {
-				this.affluencesBookings = 'unknown';
-			}
-		} finally {
-			clearTimeout(timer);
-		}
+	openCoffeecAppModal(): void {
+		this.shownService = 'coffeecapp';
+		this.coffeecAppError = null;
+		this.coffeecAppBadCredentials = false;
+		this.coffeecAppModalOpen = true;
 	}
 
 	async sendAffluencesLink(emailOverride?: string): Promise<boolean> {
@@ -1035,16 +1003,12 @@ export class OnboardingController {
 				clients.affluences.account.requestEmailValidation({ email }, auth)
 			);
 			this.affluencesUuid = res.requestUuid;
-			this.affluencesCheckedEmail = email;
-			this.affluencesBookings = 'link_sent';
 			this.affluencesEditingEmail = false;
 			this.affluencesStatus = 'awaiting_action';
 			return true;
 		} catch (err) {
 			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
 				this.affluencesNoBookingsEmail = email;
-				this.affluencesCheckedEmail = email;
-				this.affluencesBookings = 'none';
 				this.affluencesEditingEmail = false;
 				this.affluencesStatus = 'idle';
 				return false;
@@ -1096,12 +1060,6 @@ export class OnboardingController {
 		}
 	}
 
-	skipAffluences(): void {
-		this.affluencesStatus = 'skipped';
-		this.affluencesModalOpen = false;
-		if (this.step === 'affluences') this.next();
-	}
-
 	async submitMensa(emailOverride?: string, passwordOverride?: string): Promise<boolean> {
 		const rawEmail = (emailOverride ?? this.effectiveMensaEmail).trim();
 		const password = passwordOverride ?? this.mensaPassword;
@@ -1125,7 +1083,7 @@ export class OnboardingController {
 			this.compassToken = token;
 			this.mensaStatus = 'connected';
 			this.mensaPassword = '';
-			if (temporary && this.step === 'mensa') {
+			if (temporary) {
 				// Signed in with the emailed temporary password: offer to replace it in-sheet.
 				this.#mensaSignedInPassword = password;
 				this.mensaTemporaryPassword = true;
@@ -1135,7 +1093,6 @@ export class OnboardingController {
 				this.#mensaSignedInPassword = '';
 				this.mensaTemporaryPassword = false;
 				this.mensaModalOpen = false;
-				if (this.step === 'mensa') this.next();
 			}
 			return true;
 		} catch (err) {
@@ -1149,7 +1106,7 @@ export class OnboardingController {
 		}
 	}
 
-	/** Replaces the emailed temporary password with `newPassword`, then advances from Mensa. */
+	/** Replaces the emailed temporary password with `newPassword`, then closes the window. */
 	async changeMensaPassword(newPassword: string): Promise<boolean> {
 		if (
 			!this.mensaTemporaryPassword ||
@@ -1174,7 +1131,6 @@ export class OnboardingController {
 			this.mensaPasswordChanging = false;
 			this.mensaTemporaryPassword = false;
 			this.mensaModalOpen = false;
-			if (this.step === 'mensa') this.next();
 			return true;
 		} catch {
 			this.mensaPasswordChanging = false;
@@ -1183,20 +1139,13 @@ export class OnboardingController {
 		}
 	}
 
-	/** Keeps the temporary password for now and leaves the Mensa step. */
+	/** Keeps the temporary password for now. */
 	keepTemporaryMensaPassword(): void {
 		if (!this.mensaTemporaryPassword) return;
 		this.#mensaSignedInPassword = '';
 		this.mensaTemporaryPassword = false;
 		this.mensaPasswordChangeFailed = false;
 		this.mensaModalOpen = false;
-		if (this.step === 'mensa') this.next();
-	}
-
-	skipMensa(): void {
-		this.mensaStatus = 'skipped';
-		this.mensaModalOpen = false;
-		if (this.step === 'mensa') this.next();
 	}
 
 	/** The CoffeecApp client before the account exists, for the sign-in. */
@@ -1233,13 +1182,6 @@ export class OnboardingController {
 		this.coffeecAppPassword = '';
 		this.coffeecAppError = null;
 		this.coffeecAppModalOpen = false;
-		if (this.step === 'coffeecapp') this.next();
-	}
-
-	skipCoffeecApp(): void {
-		this.coffeecAppStatus = 'skipped';
-		this.coffeecAppModalOpen = false;
-		if (this.step === 'coffeecapp') this.next();
 	}
 
 	skipProtection(): void {
@@ -1247,6 +1189,11 @@ export class OnboardingController {
 		this.protectionPin = '';
 		this.protectionStage = 'ask_lock';
 		if (this.step === 'protection') this.next();
+	}
+
+	askPin(): void {
+		this.pinRun++;
+		this.pinModalOpen = true;
 	}
 
 	confirmPin(pin: string): void {

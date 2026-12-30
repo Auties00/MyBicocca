@@ -5,9 +5,14 @@
 
 	interface Props {
 		children: Snippet<[PreviewShellClass]>;
+		/** Pieces on the frame's edge; they take --bite, --beside and --above from it. */
+		around?: Snippet;
 	}
 
-	let { children }: Props = $props();
+	/** The margin every page of the app leaves free at its edges, in its own pixels. */
+	const PAGE_EDGE = 6;
+
+	let { children, around }: Props = $props();
 
 	const shellClass = $derived<PreviewShellClass>(
 		compact.current ? 'compact' : expanded.current ? 'expanded' : 'medium'
@@ -75,16 +80,26 @@
 	for the current screen class so every @media and @container query matches the real app.
 -->
 <div class={['preview-shell', shellClass]} {@attach observeStage} aria-hidden="true">
-	<div class="viewport" style:inline-size="{frameWidth}px" style:block-size="{frameHeight}px">
-		<div
-			class="virtual-canvas"
-			inert
-			style:inline-size="{virtualSize.width}px"
-			style:block-size="{virtualSize.height}px"
-			style:transform="scale({scale})"
-		>
-			{@render children(shellClass)}
+	<div
+		class="frame"
+		style:inline-size="{frameWidth}px"
+		style:block-size="{frameHeight}px"
+		style:--bite="{PAGE_EDGE * scale}px"
+		style:--beside="{Math.max(0, stageWidth - frameWidth) / 2}px"
+		style:--above="{Math.max(0, stageHeight - frameHeight) / 2}px"
+	>
+		<div class="viewport">
+			<div
+				class="virtual-canvas"
+				inert
+				style:inline-size="{virtualSize.width}px"
+				style:block-size="{virtualSize.height}px"
+				style:transform="scale({scale})"
+			>
+				{@render children(shellClass)}
+			</div>
 		</div>
+		{@render around?.()}
 	</div>
 </div>
 
@@ -98,8 +113,13 @@
 		min-block-size: 0;
 	}
 
+	.frame {
+		position: relative;
+	}
+
 	.viewport {
 		position: relative;
+		block-size: 100%;
 		overflow: hidden;
 		border-radius: var(--r-lg);
 		background: var(--bg);

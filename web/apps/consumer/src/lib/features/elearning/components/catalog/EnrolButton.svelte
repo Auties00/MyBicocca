@@ -22,9 +22,7 @@
 	const idleAtFirst = untrack(() => !enrolled);
 
 	const enrolLabel = $derived(
-		offline
-			? m.elearning_enrol_offline()
-			: (label ?? m.elearning_enrol_course({ name: course.name }))
+		offline ? m.common_offline_action() : (label ?? m.elearning_enrol_course({ name: course.name }))
 	);
 </script>
 
@@ -45,7 +43,7 @@
 		class="knob"
 		aria-label={enrolLabel}
 		aria-disabled={offline}
-		{@attach tooltip(offline ? m.elearning_enrol_offline() : m.elearning_enrol())}
+		{@attach tooltip(offline ? m.common_offline_action() : m.elearning_enrol())}
 		onclick={() => {
 			if (!offline) onenrol(course);
 		}}

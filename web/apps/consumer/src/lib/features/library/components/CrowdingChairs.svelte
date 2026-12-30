@@ -35,7 +35,7 @@
 		display: inline-flex;
 		flex: none;
 		gap: 3px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.chairs :global(svg) {

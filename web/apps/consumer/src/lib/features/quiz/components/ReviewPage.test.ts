@@ -13,6 +13,9 @@ vi.mock('#lib/features/course/course.svelte.ts', () => ({
 	getCourse: () => ({ id: 5101, title: 'Algoritmi', language: 'it', slot: 1 })
 }));
 
+vi.mock('$app/navigation', () => ({ snapshot: () => undefined }));
+vi.mock('$app/state', () => ({ page: { url: new URL('https://app.test/review') } }));
+
 // The top bar's height is read from a document as this loads; no page chrome is drawn here.
 vi.mock('#lib/ui/pageChrome.svelte.ts', () => ({ hasPageChrome: () => false, topbarHeight: 56 }));
 
@@ -120,5 +123,33 @@ describe('the review of an attempt never submitted', () => {
 			expect(body).toContain(m.quiz_review_failed());
 			expect(body).not.toContain(m.quiz_not_submitted());
 		}
+	});
+});
+
+describe('the review by what went wrong', () => {
+	const of = (...states: string[]) =>
+		draw(
+			review(
+				'finished',
+				states.map((state, index) => ({ ...answers[0], slot: index + 1, state }))
+			)
+		);
+	const folds = (body: string) =>
+		[...body.matchAll(/<button[^>]*class="fold[^>]*aria-expanded="(\w+)"/g)].map(
+			([, open]) => open
+		);
+
+	it('folds the questions answered right to their head, and no others', () => {
+		const body = of('gradedright', 'gradedwrong', 'gradedright', 'needsgrading');
+		expect(folds(body)).toEqual(['false', 'false']);
+		expect(body.match(/<article/g)).toHaveLength(4);
+		// Closed, still found by the browser's find.
+		expect(body.match(/hidden="until-found"/g)).toHaveLength(2);
+	});
+
+	it('offers what is left to look at only where some is right and some is not', () => {
+		expect(of('gradedright', 'gradedwrong')).toContain(m.quiz_review_missed());
+		expect(of('gradedright', 'gradedright')).not.toContain(m.quiz_review_missed());
+		expect(of('gradedwrong', 'gradedpartial')).not.toContain(m.quiz_review_missed());
 	});
 });

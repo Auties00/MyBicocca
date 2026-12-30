@@ -35,7 +35,7 @@ export function careerDocs(
 					.join(' · '),
 				icon: status.icon,
 				tone: status.tone,
-				href: inCareer(courseHref(row, 'grades'), career),
+				href: inCareer(courseHref(row), career),
 				...category('career')
 			},
 			[row.code]

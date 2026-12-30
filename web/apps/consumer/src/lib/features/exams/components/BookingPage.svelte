@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
+	import type { ResolvedPathname } from '$app/types';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
@@ -19,6 +20,7 @@
 	import { personName } from '#lib/format/names.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import BookingPane from '#lib/features/services/components/BookingPane.svelte';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -32,6 +34,7 @@
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { showWarning } from '#lib/ui/showWarning.ts';
 	import { callKindLabel, locationLine, sentenceWhen } from '../format.ts';
+	import { bookingHref } from '../links.ts';
 	import { callLabel, canCancel, examLocation, isUpcoming, toBooking } from '../model.ts';
 	import { outcomes } from '../outcomes.svelte.ts';
 	import { bookingsQuery, enrolledCountQuery } from '../queries.ts';
@@ -43,9 +46,11 @@
 
 	interface Props {
 		slug: string;
+		/** Over the list, from 600 px up, rather than a page of its own. */
+		pane?: { open: boolean; items: readonly ResolvedPathname[] };
 	}
 
-	let { slug }: Props = $props();
+	let { slug, pane }: Props = $props();
 
 	const scopeOf = flowScope();
 	const scope = $derived(scopeOf());
@@ -58,6 +63,13 @@
 	let doubtBox = $state<HTMLElement>();
 	let downloading = $state<'receipt' | 'presence'>();
 	let fileError = $state<string>();
+
+	/* In the pane another booking takes this one's place: its file is not what was asked for. */
+	$effect.pre(() => {
+		void slug;
+		downloading = undefined;
+		fileError = undefined;
+	});
 
 	const booking = $derived.by(() => {
 		for (const row of bookings.data ?? []) {
@@ -183,6 +195,7 @@
 		const studentId = booking?.studentId;
 		if (!scope || !booking || studentId === null || studentId === undefined || downloading) return;
 		const { courseOfStudyId, activityId, callId } = booking.key;
+		const asked = slug;
 		downloading = kind;
 		fileError = undefined;
 		const calendar = scope.api.esse3.examsCalendar;
@@ -199,6 +212,7 @@
 				kind === 'receipt' ? m.exams_receipt() : m.exams_presence()
 			);
 		} catch (error) {
+			if (asked !== slug) return;
 			const failure = toDataError(error);
 			fileError =
 				failure.kind === 'rejected' || failure.kind === 'not_found'
@@ -207,7 +221,7 @@
 						: m.exams_presence_failed()
 					: errorMessage(failure);
 		} finally {
-			downloading = undefined;
+			if (asked === slug) downloading = undefined;
 		}
 	}
 
@@ -237,19 +251,39 @@
 </script>
 
 <svelte:head>
-	<title>{title || m.exams_booking_label()} · {m.exams_title()} · {m.app_name()}</title>
+	{#if pane?.open !== false}
+		<title>{title || m.exams_booking_label()} · {m.exams_title()} · {m.app_name()}</title>
+	{/if}
 </svelte:head>
 
 <svelte:window onbeforeunload={guard} />
-<Page width="dashboard">
-	<PageHeader
-		{title}
-		{subtitle}
-		back={{ href: shellHref('services/exams'), label: m.exams_title() }}
-		loading={pending && { eyebrow: false }}
-		sans
-	/>
 
+{#if pane}
+	<BookingPane
+		open={pane.open}
+		title={title || m.exams_booking_label()}
+		titleLang={title ? 'it' : undefined}
+		{subtitle}
+		current={bookingHref(slug)}
+		items={pane.items}
+		closeHref={shellHref('services/exams')}
+	>
+		{@render content()}
+	</BookingPane>
+{:else}
+	<Page width="dashboard">
+		<PageHeader
+			{title}
+			titleLang={title ? 'it' : undefined}
+			{subtitle}
+			back={{ href: shellHref('services/exams'), label: m.exams_title() }}
+			loading={pending && { eyebrow: false }}
+		/>
+		{@render content()}
+	</Page>
+{/if}
+
+{#snippet content()}
 	{#if doubt && !doubt.closed}
 		<div bind:this={doubtBox}>
 			<Banner
@@ -276,7 +310,9 @@
 	{/if}
 
 	{#if cancelled && !booking}
-		<div class="narrow"><CancelledPanel booking={cancelled} now={now.current} /></div>
+		<div class="narrow">
+			<CancelledPanel booking={cancelled} now={now.current} beside={pane !== undefined} />
+		</div>
 	{:else if bookings.status === 'error' && bookings.error && !bookings.data}
 		<ErrorState
 			title={m.exams_bookings_failed()}
@@ -324,7 +360,7 @@
 						{m.exams_receipt()}
 					</Button>
 					{#if booking.at}
-						<Button icon={IconCalendarPlus} onclick={addToCalendar}>
+						<Button variant="ghost" icon={IconCalendarPlus} onclick={addToCalendar}>
 							{m.exams_add_calendar()}
 						</Button>
 					{/if}
@@ -350,7 +386,7 @@
 							{/if}
 						</p>
 						{#if !network.online && cancellable}
-							<p class="offline">{m.exams_offline_write()}</p>
+							<p class="offline">{m.common_offline_action()}</p>
 						{/if}
 					</div>
 					{#if cancellable}
@@ -401,7 +437,7 @@
 			</div>
 		</div>
 	{/if}
-</Page>
+{/snippet}
 
 <ConfirmDialog
 	bind:open={confirming}
@@ -431,10 +467,10 @@
 	}
 
 	/* Wide: the day's ticket on the left, the booking's details and cancellation beside it. */
-	@container page (width >= 1000px) {
+	@container page (width >= 860px) {
 		.layout {
-			grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-			column-gap: var(--sp-8);
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			column-gap: var(--page-gap);
 			max-inline-size: none;
 		}
 	}
@@ -447,6 +483,13 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: var(--sp-2);
+	}
+
+	/* On phones they fill their line, or one each. */
+	@container page (width < 600px) {
+		.actions > :global(.btn) {
+			flex: 1 1 auto;
+		}
 	}
 
 	.cancel {

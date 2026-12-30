@@ -558,3 +558,23 @@ export function textToHtml(text: string): string {
 		.map((paragraph) => `<p>${escape(paragraph.trim()).replace(/\n/g, '<br>')}</p>`)
 		.join('');
 }
+
+/**
+ * Whether a numeric answer Moodle took as right, within its tolerance, is not the exact one: the
+ * number typed is none of those in "La risposta corretta è: 3,14". One in a form not read here
+ * (a unit, 1/2) counts as not exact.
+ */
+export function onlyNearlyExact(
+	question: Pick<Question, 'type' | 'body' | 'rightAnswer'>
+): boolean {
+	const { type, body, rightAnswer } = question;
+	if (!NUMERIC_TYPES.has(type) || rightAnswer === null) return false;
+	const typed = body.kind === 'text' ? toNumber(body.gap.value) : NaN;
+	const right = rightAnswer.replace(/<[^>]*>/g, ' ').match(/[-−]?\d+(?:[.,]\d+)?(?:e[-+]?\d+)?/gi);
+	return !right?.some((number) => toNumber(number) === typed);
+}
+
+function toNumber(text: string): number {
+	const plain = text.trim().replace('−', '-').replace(',', '.');
+	return plain === '' ? NaN : Number(plain);
+}

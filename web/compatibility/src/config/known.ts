@@ -38,6 +38,9 @@ const FIREFOX_12L_MARKS =
 const NOT_REDRAWN =
 	'Firefox 122 on the Android 12L phone leaves the screen as it was while the marks are up (the same picture for 10 s), ' +
 	'though the page holds them; the erase\u2019s cure, marks-repainted-3, is not in yet (not shown on a device).';
+/** The same phone in the reduced-motion flows: Firefox's bar over the page, the sign-in window open (barOverPage.ts). */
+const BAR_OVER_SHEET =
+	'Firefox 122 (and, by its source, up to 132) with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back, and in the sign-in window at the screen\u2019s foot a tap\u2019s click then lands a bar\u2019s height below the finger, on the Password row, for a student as for the suite; the page can neither see nor move the bar.';
 const RUN = '52456123524';
 const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';
@@ -73,10 +76,11 @@ export const KNOWN: readonly Known[] = [
 		added: ADDED,
 		until: UNTIL
 	})),
-	// The same username field in the reduced-motion flows (device run 52476297066). Its other flows that failed there
-	// are not known (`flows` leaves them out): the press on "Apri corso" (timetable, history) that reached the sheet's
-	// body, the scanner's "Scrivi il codice" with 2 marks of 3, the top bar's controls (library-phone-list,
-	// library-unlinked, search) and the toast's "Ignora" (calendar-link). Each keeps its part of the scenario red.
+	// The same username field in the reduced-motion flows, the redesign's sign-in window (device run 52738710207):
+	// with the marks whole on the field, its click reached the Password row while Firefox's bar lay over the page.
+	// Only that click with that sign: a miss without the bar over the page, the click anywhere else, another flow
+	// failing, or the page throwing (suite/context.ts) keeps the scenario red. The old window's 1 of 3 marks (run
+	// 52476297066) no longer comes, the window being another, and is red again if it does.
 	...(
 		[
 			['reduced motion: flows 1 of 2', ['sign-in-refused', 'sign-in', 'sign-in-given-up']],
@@ -86,10 +90,13 @@ export const KNOWN: readonly Known[] = [
 		target: 'android-32-phone-firefox-1',
 		scenario,
 		flows: [...flows],
-		says: '^Step "fill dialog\\[open\\] input\\[name=username\\] [^"]*": dialog\\[open\\] input\\[name=username\\]: partly covered: 1 of the 3 marker colours seen',
-		reason: FIREFOX_12L_MARKS,
-		run: '52476297066',
-		added: ADDED,
+		says:
+			'^Step "fill dialog\\[open\\] input\\[name=username\\] [^"]*": dialog\\[open\\] input\\[name=username\\]: its click reached div\\.top "Password", ' +
+			'not the control \\(finger down on input "Email di Ateneo", up on input "Email di Ateneo"\\), the page not having scrolled for \\d+ ms; ' +
+			"Firefox's address bar lay \\d+ px over the page, a dialog being open$",
+		reason: BAR_OVER_SHEET,
+		run: '52738710207',
+		added: '2026-12-30',
 		until: UNTIL
 	}))
 ];

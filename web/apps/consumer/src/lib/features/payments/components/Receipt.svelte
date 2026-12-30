@@ -14,6 +14,7 @@
 	} from '../format.ts';
 	import { isPayable, type Invoice } from '../invoices.ts';
 	import Paper from './Paper.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		invoice: Invoice;
@@ -64,14 +65,16 @@
 			<div class="issuer">
 				<span class="issuer-name">{m.payments_receipt_issuer()}</span>
 				<span class="number" translate="no">
-					{[
-						m.payments_invoice_number({ id: invoice.id }),
-						invoice.academicYear === null
-							? null
-							: m.payments_year_short({ year: yearLabel(invoice.academicYear) })
-					]
-						.filter(Boolean)
-						.join(' · ')}
+					<Pieces
+						parts={[
+							m.payments_invoice_number({ id: invoice.id }),
+							invoice.academicYear === null
+								? null
+								: m.payments_year_short({ year: yearLabel(invoice.academicYear) })
+						]
+							.filter(Boolean)
+							.join(' · ')}
+					/>
 				</span>
 			</div>
 			<span class={['stamp', statusTones[invoice.status]]}>{statusLabels[invoice.status]()}</span>
@@ -97,14 +100,16 @@
 						<span class="amount">{formatCurrency(item.amount)}</span>
 						{#if item.installment || (item.expires && !sameDay(item.expires, invoice.expires))}
 							<span class="sub">
-								{[
-									item.installment,
-									item.expires && !sameDay(item.expires, invoice.expires)
-										? m.payments_item_due({ date: formatDate(item.expires, 'medium') })
-										: null
-								]
-									.filter(Boolean)
-									.join(' · ')}
+								<Pieces
+									parts={[
+										item.installment,
+										item.expires && !sameDay(item.expires, invoice.expires)
+											? m.payments_item_due({ date: formatDate(item.expires, 'medium') })
+											: null
+									]
+										.filter(Boolean)
+										.join(' · ')}
+								/>
 							</span>
 						{/if}
 					</li>

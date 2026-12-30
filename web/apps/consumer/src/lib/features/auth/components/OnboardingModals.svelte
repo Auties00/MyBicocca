@@ -3,12 +3,7 @@
 	import IconAt from '~icons/ph/at';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCheck from '~icons/ph/check-bold';
-	import IconCoffee from '~icons/ph/coffee';
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
-	import IconForkKnife from '~icons/ph/fork-knife';
-	import IconGraduationCap from '~icons/ph/graduation-cap';
-	import IconKey from '~icons/ph/key';
-	import IconLockKey from '~icons/ph/lock-key';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
 	import IconShieldWarning from '~icons/ph/shield-warning';
 	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
@@ -18,8 +13,7 @@
 		CompassPasswordResetUnavailableError,
 		requestMensaPasswordReset
 	} from '#lib/features/mensa/passwordReset.ts';
-	import PinField from '#lib/features/settings/components/security/PinField.svelte';
-	import { PIN_MIN } from '#lib/features/settings/lock/pin.ts';
+	import PinDialog from '#lib/features/settings/components/security/PinDialog.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -39,9 +33,6 @@
 
 	const id = $props.id();
 
-	let pinFirst = $state('');
-	let pinConfirm = $state('');
-	let pinError = $state<string>();
 	let esse3EmailInput = $state<HTMLInputElement>();
 
 	// Affluences custom email draft when user chooses "Use another email"
@@ -74,6 +65,11 @@
 		flow.esse3Failure !== null && flow.esse3Failure !== 'bad_credentials' ? flow.esse3Failure : null
 	);
 
+	/** Linked: said for a moment, then the window goes and its row says it. */
+	function closeLinked() {
+		setTimeout(() => (flow.affluencesModalOpen = false), 900);
+	}
+
 	// Poll Affluences every 4s while modal is open and awaiting link click.
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	$effect(() => {
@@ -86,12 +82,7 @@
 			pollTimer = setInterval(() => {
 				if (document.visibilityState === 'visible' && navigator.onLine) {
 					void flow.verifyAffluencesLink(true).then((ok) => {
-						if (ok && flow.step === 'affluences') {
-							setTimeout(() => {
-								flow.affluencesModalOpen = false;
-								if (flow.step === 'affluences') flow.next();
-							}, 900);
-						}
+						if (ok) closeLinked();
 					});
 				}
 			}, 4_000);
@@ -125,30 +116,9 @@
 			flow.affluencesUuid
 		) {
 			void flow.verifyAffluencesLink(true).then((ok) => {
-				if (ok && flow.step === 'affluences') {
-					setTimeout(() => {
-						flow.affluencesModalOpen = false;
-						if (flow.step === 'affluences') flow.next();
-					}, 900);
-				}
+				if (ok) closeLinked();
 			});
 		}
-	}
-
-	function submitPin(event: SubmitEvent) {
-		event.preventDefault();
-		if (pinFirst.length < PIN_MIN) {
-			pinError = m.onboarding_protection_pin_body();
-			return;
-		}
-		if (pinFirst !== pinConfirm) {
-			pinError = m.onboarding_protection_pin_mismatch();
-			return;
-		}
-		pinError = undefined;
-		flow.confirmPin(pinFirst);
-		pinFirst = '';
-		pinConfirm = '';
 	}
 
 	async function submitMensaReset(event: SubmitEvent) {
@@ -183,7 +153,12 @@
 	const mensaModalTitle = $derived.by(() => {
 		if (flow.mensaTemporaryPassword) return m.mensa_temporary_password_title();
 		if (mensaMode === 'reset') return m.mensa_reset_title();
-		return m.onboarding_service_mensa();
+		return m.onboarding_mensa_modal_title();
+	});
+	const mensaModalSubtitle = $derived.by(() => {
+		if (flow.mensaTemporaryPassword) return m.mensa_temporary_password_body();
+		if (mensaMode === 'reset' && !resetSentTo) return m.mensa_reset_body();
+		return undefined;
 	});
 
 	const esse3FailureCopy = $derived.by(() => {
@@ -255,11 +230,6 @@
 				void flow.submitEsse3();
 			}}
 		>
-			<div class="modal-badge-row">
-				<span class="cookie-badge"><IconGraduationCap aria-hidden="true" /></span>
-				<span class="badge-hint">{m.onboarding_esse3_modal_subtitle()}</span>
-			</div>
-
 			<div class="email-wrap">
 				<TextField
 					label={m.onboarding_esse3_email_label()}
@@ -300,7 +270,7 @@
 
 			<div class="pw-wrap">
 				<PasswordField
-					label={m.onboarding_esse3_password_label()}
+					label={m.onboarding_password_label()}
 					name="password"
 					autocomplete="current-password"
 					enterkeyhint="go"
@@ -318,7 +288,10 @@
 
 	{#snippet footer()}
 		{#if esse3SheetFailure}
-			<Button variant="tonal" onclick={() => (flow.esse3Failure = null)}>
+			<Button
+				variant={esse3SheetFailure === 'already_signed_in' ? 'tonal' : 'ghost'}
+				onclick={() => (flow.esse3Failure = null)}
+			>
 				{m.onboarding_back()}
 			</Button>
 			{#if esse3SheetFailure !== 'already_signed_in'}
@@ -334,14 +307,14 @@
 				loading={flow.esse3Status === 'loading'}
 				disabled={!flow.esse3Email.trim() || !flow.esse3Password}
 			>
-				{m.onboarding_esse3_cta()}
+				{m.onboarding_sign_in()}
 			</Button>
 		{/if}
 	{/snippet}
 </Overlay>
 
 {#snippet moodleFailed()}
-	<Button variant="tonal" onclick={() => (flow.moodleModalOpen = false)}>
+	<Button variant="ghost" onclick={() => (flow.moodleModalOpen = false)}>
 		{m.onboarding_close()}
 	</Button>
 	<Button variant="solid" onclick={() => flow.retryMoodle()}>
@@ -395,7 +368,6 @@
 <Overlay
 	bind:open={flow.affluencesModalOpen}
 	title={m.onboarding_service_affluences()}
-	subtitle={m.library_login_page_subtitle()}
 	size="sm"
 	dismissible={flow.affluencesStatus !== 'loading'}
 >
@@ -457,18 +429,12 @@
 
 	{#snippet footer()}
 		{#if flow.affluencesStatus === 'connected'}
-			<Button
-				variant="solid"
-				onclick={() => {
-					flow.affluencesModalOpen = false;
-					if (flow.step === 'affluences') flow.next();
-				}}
-			>
+			<Button variant="solid" onclick={() => (flow.affluencesModalOpen = false)}>
 				{m.onboarding_continue()}
 			</Button>
 		{:else if flow.affluencesNoBookingsEmail}
 			<Button
-				variant="tonal"
+				variant="ghost"
 				onclick={() => {
 					flow.affluencesNoBookingsEmail = null;
 					flow.affluencesEditingEmail = true;
@@ -476,7 +442,7 @@
 			>
 				{m.onboarding_affluences_use_another_email()}
 			</Button>
-			<Button variant="solid" onclick={() => flow.skipAffluences()}>
+			<Button variant="solid" onclick={() => (flow.affluencesModalOpen = false)}>
 				{m.onboarding_continue()}
 			</Button>
 		{:else if flow.affluencesEditingEmail}
@@ -503,12 +469,7 @@
 				icon={IconEnvelopeSimple}
 				onclick={async () => {
 					const ok = await flow.verifyAffluencesLink(false);
-					if (ok && flow.step === 'affluences') {
-						setTimeout(() => {
-							flow.affluencesModalOpen = false;
-							if (flow.step === 'affluences') flow.next();
-						}, 900);
-					}
+					if (ok) closeLinked();
 				}}
 			>
 				{m.onboarding_affluences_verify_cta()}
@@ -531,6 +492,7 @@
 <Overlay
 	bind:open={flow.mensaModalOpen}
 	title={mensaModalTitle}
+	subtitle={mensaModalSubtitle}
 	size="sm"
 	dismissible={flow.mensaStatus !== 'loading' && !flow.mensaPasswordChanging && !resetSending}
 	onclose={() => {
@@ -554,11 +516,6 @@
 				if (canChangeMensaPassword) void flow.changeMensaPassword(newMensaPassword);
 			}}
 		>
-			<div class="modal-badge-row">
-				<span class="cookie-badge"><IconKey aria-hidden="true" /></span>
-				<span class="badge-hint">{m.mensa_temporary_password_body()}</span>
-			</div>
-
 			<PasswordField
 				label={m.mensa_new_password()}
 				autocomplete="new-password"
@@ -588,11 +545,6 @@
 			</div>
 		{:else}
 			<form id="{id}-mensa-reset" class="modal-form" novalidate onsubmit={submitMensaReset}>
-				<div class="modal-badge-row">
-					<span class="cookie-badge"><IconKey aria-hidden="true" /></span>
-					<span class="badge-hint">{m.mensa_reset_body()}</span>
-				</div>
-
 				<TextField
 					label={m.onboarding_mensa_email_label()}
 					icon={IconAt}
@@ -617,11 +569,6 @@
 				void flow.submitMensa();
 			}}
 		>
-			<div class="modal-badge-row">
-				<span class="cookie-badge"><IconForkKnife aria-hidden="true" /></span>
-				<span class="badge-hint">{m.onboarding_mensa_open_cta()}</span>
-			</div>
-
 			{#if flow.mensaBadCredentials}
 				<Banner
 					tone="danger"
@@ -648,7 +595,7 @@
 
 			<div class="pw-wrap">
 				<PasswordField
-					label={m.onboarding_mensa_password_label()}
+					label={m.onboarding_password_label()}
 					autocomplete="current-password"
 					readonly={flow.mensaStatus === 'loading'}
 					bind:value={flow.mensaPassword}
@@ -693,7 +640,7 @@
 			</Button>
 		{:else if mensaMode === 'reset' && resetSentTo}
 			<Button
-				variant="tonal"
+				variant="ghost"
 				onclick={() => {
 					resetSentTo = null;
 					resetError = null;
@@ -749,7 +696,7 @@
 				loading={flow.mensaStatus === 'loading'}
 				disabled={!flow.effectiveMensaEmail || !flow.mensaPassword}
 			>
-				{m.onboarding_mensa_cta()}
+				{m.onboarding_sign_in()}
 			</Button>
 		{/if}
 	{/snippet}
@@ -780,18 +727,12 @@
 			void flow.submitCoffeecApp();
 		}}
 	>
-		<div class="modal-badge-row">
-			<span class="cookie-badge"><IconCoffee aria-hidden="true" /></span>
-			<span class="badge-hint">{m.coffeecapp_sign_in_body()}</span>
-		</div>
-
 		{#if flow.coffeecAppError}
 			<Banner tone="danger" role="alert" message={flow.coffeecAppError} />
 		{/if}
 
 		<PhoneField
 			label={m.coffeecapp_phone()}
-			description={m.coffeecapp_phone_hint()}
 			placeholder={m.coffeecapp_phone_placeholder()}
 			readonly={flow.coffeecAppStatus === 'loading'}
 			bind:value={flow.coffeecAppPhone}
@@ -835,54 +776,15 @@
 	{/snippet}
 </Overlay>
 
-<!-- 6. Browser PIN Setup Modal (Account Protection Step) -->
-<Overlay
-	bind:open={flow.pinModalOpen}
-	title={m.onboarding_protection_pin_title()}
-	subtitle={m.onboarding_protection_pin_body()}
-	size="sm"
-	onclose={() => {
-		pinFirst = '';
-		pinConfirm = '';
-		pinError = undefined;
-	}}
->
-	<form id="{id}-pin" class="modal-form" onsubmit={submitPin}>
-		<div class="modal-badge-row">
-			<span class="cookie-badge"><IconLockKey aria-hidden="true" /></span>
-			<span class="badge-hint">{m.onboarding_protection_pin_body()}</span>
-		</div>
-
-		<PinField label={m.onboarding_protection_pin_title()} bind:value={pinFirst} autofocus />
-		<PinField
-			label={m.onboarding_protection_pin_confirm()}
-			bind:value={pinConfirm}
-			error={pinError}
-		/>
-	</form>
-
-	{#snippet footer()}
-		<Button
-			type="submit"
-			form="{id}-pin"
-			variant="solid"
-			disabled={pinFirst.length < PIN_MIN || pinConfirm.length < PIN_MIN}
-		>
-			{m.onboarding_continue()}
-		</Button>
-	{/snippet}
-</Overlay>
+<!-- 6. The app lock's PIN, asked as Settings › Security asks for it -->
+{#key flow.pinRun}
+	<PinDialog bind:open={flow.pinModalOpen} mode="create" oncreate={(pin) => flow.confirmPin(pin)} />
+{/key}
 
 <style>
 	.modal-form {
 		display: grid;
 		gap: 16px;
-	}
-
-	.modal-badge-row {
-		display: flex;
-		align-items: center;
-		gap: 12px;
 	}
 
 	.cookie-badge {
@@ -900,12 +802,6 @@
 	.cookie-badge :global(svg) {
 		inline-size: 22px;
 		block-size: 22px;
-	}
-
-	.badge-hint {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 
 	.email-wrap,

@@ -32,7 +32,7 @@ const booking = {
 	room: 'U4-08'
 } as unknown as Booking;
 
-it('a call about to close says so first in its line, as a booked one does; the row’s end keeps the mark', () => {
+it('a call about to close says so first in its line, as a booked one does; nothing at the row’s end repeats it', () => {
 	const lists = [
 		render(CallList, {
 			props: {
@@ -46,13 +46,17 @@ it('a call about to close says so first in its line, as a booked one does; the r
 			props: { calls, booked: [booking], href: () => '/a' as never, now } as never
 		})
 	].map(({ body }) => rowParts(body));
-	for (const rows of lists) {
-		expect(rows[0].description).toMatch(/^In chiusura · /);
+	for (const [rows, next] of [
+		[lists[0], '09:00'],
+		[lists[1], 'Esame scritto']
+	] as const) {
+		expect(rows[0].description.startsWith(`In chiusura ${next} `)).toBe(true);
 		expect(rows[1].description).not.toContain('In chiusura');
 		expect(rows.slice(0, 2).map(({ end }) => end)).toEqual(['', '']);
 		for (const { arrows } of rows) expect(arrows).toEqual({ own: 1, drawn: 0 });
 	}
-	expect(lists[1][2].description).toMatch(/^Prenotato · /);
+	expect(lists[1][2].description).toMatch(/^Prenotato Esame scritto /);
+	expect(lists[1][2].end).toBe('');
 });
 
 it('an exam without its result yet says so under its name, where the others have their grade at the end', () => {

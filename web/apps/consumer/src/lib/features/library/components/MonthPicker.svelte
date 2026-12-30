@@ -82,22 +82,24 @@
 <div class="picker">
 	<header class="switcher">
 		<h3 class="title" id="{id}-title" aria-live="polite">{title}</h3>
-		<IconButton
-			icon={IconCaretLeft}
-			label={m.library_previous_month()}
-			variant="tonal"
-			size="sm"
-			disabled={month <= first}
-			onclick={() => (shownMonth = addMonths(month, -1))}
-		/>
-		<IconButton
-			icon={IconCaretRight}
-			label={m.library_next_month()}
-			variant="tonal"
-			size="sm"
-			disabled={month >= last}
-			onclick={() => (shownMonth = addMonths(month, 1))}
-		/>
+		<div class="turns">
+			<IconButton
+				icon={IconCaretLeft}
+				label={m.library_previous_month()}
+				variant="tonal"
+				size="sm"
+				disabled={month <= first}
+				onclick={() => (shownMonth = addMonths(month, -1))}
+			/>
+			<IconButton
+				icon={IconCaretRight}
+				label={m.library_next_month()}
+				variant="tonal"
+				size="sm"
+				disabled={month >= last}
+				onclick={() => (shownMonth = addMonths(month, 1))}
+			/>
+		</div>
 	</header>
 
 	<table class="grid" aria-labelledby="{id}-title" bind:this={grid}>
@@ -151,14 +153,22 @@
 
 	.switcher {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) auto auto;
+		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: center;
+		gap: var(--sp-2);
+	}
+
+	/* Together, also where they stand under the month. */
+	.turns {
+		display: flex;
 		gap: var(--sp-2);
 	}
 
 	.title {
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
+		-webkit-hyphens: manual;
+		hyphens: manual;
 	}
 
 	.grid {
@@ -209,8 +219,7 @@
 
 	@media (hover: hover) {
 		.free:not(.picked):hover {
-			background: var(--container);
-			color: var(--on-container);
+			background: var(--surface-hover);
 			transition-duration: 0s;
 		}
 	}
@@ -228,8 +237,8 @@
 	/* The picked day squares off a little, as Android morphs it. */
 	.picked {
 		border-radius: 32%;
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--container);
+		color: var(--on-container);
 		font-weight: 700;
 	}
 
@@ -237,6 +246,17 @@
 		.day {
 			transition: none;
 		}
+	}
+
+	/* The month's name goes over its two arrows before it breaks. */
+	:global(html[data-large-text]) .switcher {
+		display: flex;
+		flex-wrap: wrap;
+	}
+
+	:global(html[data-large-text]) .title {
+		flex: 1 1 auto;
+		min-inline-size: 0;
 	}
 
 	/* On a zoomed page the month has a line of its own over its two arrows. */

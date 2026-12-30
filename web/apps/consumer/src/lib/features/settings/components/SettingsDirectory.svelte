@@ -14,10 +14,10 @@
 </svelte:head>
 
 <Page width="reading">
-	<PageHeader title={m.shell_settings()} subtitle={m.settings_subtitle()} />
+	<PageHeader title={m.shell_settings()} />
 
 	{#each settingsGroups as group (group.id)}
-		<ListGroup title={group.title()} description={group.description()}>
+		<ListGroup title={group.title()}>
 			{#each group.entries.filter(listed) as entry (entry.id)}
 				{#if 'href' in entry}
 					<ListRow

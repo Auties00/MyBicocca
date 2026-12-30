@@ -29,9 +29,9 @@
 		<p class="body">{m.questionnaires_intro_body()}</p>
 	</div>
 	<BeforeYouStart {anonymous} bare />
-	{#if !online}<p class="offline">{m.questionnaires_offline_hint()}</p>{/if}
+	{#if !online}<p class="offline">{m.common_offline_action()}</p>{/if}
 	<div class="actions">
-		<Button href={backHref}>{m.questionnaires_back_to_units()}</Button>
+		<Button variant="ghost" href={backHref}>{m.questionnaires_back_to_units()}</Button>
 		<Button
 			variant="solid"
 			icon={IconPlay}
@@ -89,6 +89,7 @@
 
 		.actions {
 			display: grid;
+			justify-content: stretch;
 		}
 
 		.actions > :global(:last-child) {

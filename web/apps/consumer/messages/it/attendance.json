@@ -1,7 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"attendance_title": "Presenze",
-	"attendance_desc": "Frequenze e rilevazioni",
 	"attendance_to_attend": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -33,7 +32,7 @@
 			}
 		}
 	],
-	"attendance_year": "Anno {year}",
+	"attendance_year": "{year}° anno",
 	"attendance_year_other": "Altri corsi",
 	"attendance_semester_first": "1° semestre",
 	"attendance_semester_second": "2° semestre",
@@ -64,19 +63,15 @@
 	"attendance_course_missing": "Corso non trovato",
 	"attendance_course_missing_body": "Non è tra i corsi che hai ancora da frequentare.",
 	"attendance_back_to_list": "Tutti i corsi",
-	"attendance_checkin_subtitle": "Come vuoi registrare la tua presenza?",
 	"attendance_lesson": "Lezione",
 	"attendance_classroom_presence": "Presenze in aula",
-	"attendance_other_activities": "Altre attività",
 	"attendance_elearning_presence": "Presenze e-learning",
 	"attendance_lesson_code": "Codice lezione",
-	"attendance_lesson_code_hint": "Inserisci il codice fornito dal docente.",
 	"attendance_scan_qr": "Scansiona il QR",
 	"attendance_link_label": "Link del QR",
-	"attendance_link_hint": "Incolla il link a cui porta il QR mostrato dal docente.",
-	"attendance_link_hint_scan": "Inquadra il QR mostrato dal docente, oppure incolla qui il link a cui porta.",
+	"attendance_have_link": "Ho il link del QR",
+	"attendance_have_code": "Ho il codice della lezione",
 	"attendance_record": "Registra",
-	"attendance_offline": "Sei offline: potrai registrare la presenza quando torni online.",
 	"attendance_qr_hint": "Inquadra il QR della lezione",
 	"attendance_manual_code_entry": "Inserisci codice manualmente",
 	"attendance_scanner_title": "Scansione del QR",
@@ -102,7 +97,7 @@
 	"attendance_msg_student_number_unavailable": "Matricola non disponibile",
 	"attendance_done": "Fatto",
 	"attendance_edit_code": "Correggi il codice",
-	"attendance_link_not_a_link": "Non è il link di un codice QR. Per registrarti con il codice della lezione usa Lezione.",
+	"attendance_link_not_a_link": "Non è il link di un codice QR.",
 	"attendance_edit_link": "Correggi il link",
 	"attendance_view_outcome": "Vedi"
 }

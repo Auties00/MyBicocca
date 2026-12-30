@@ -3,7 +3,14 @@ import { formatDate, formatTime } from '#lib/format/dates.ts';
 import { htmlToLine } from '#lib/format/html.ts';
 import { formatBytes, formatPercent } from '#lib/format/numbers.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { dueAt, isVideo, moduleFiles, opensAt } from '../../content.ts';
+import {
+	dueAt,
+	isVideo,
+	moduleFiles,
+	opensAt,
+	type CountKind,
+	type OutlineSection
+} from '../../content.ts';
 import { classifyFile, type FileKind } from '../../files.ts';
 import { progressRatio, type VideoProgress } from '../../video/progress.ts';
 
@@ -131,4 +138,24 @@ export function moduleMeta(
 		default:
 			return LABELS[module.modName]?.() ?? (module.modPlural || m.course_module_activity());
 	}
+}
+
+const COUNTS: Readonly<Record<CountKind, (inputs: { count: number }) => string>> = {
+	video: m.course_count_video,
+	pdf: m.course_count_pdf,
+	file: m.course_count_file,
+	quiz: m.course_count_quiz,
+	assign: m.course_count_assign,
+	forum: m.course_count_forum,
+	link: m.course_count_link,
+	folder: m.course_count_folder,
+	page: m.course_count_page,
+	other: m.course_count_other
+};
+
+/** What a section holds: "2 PDF", "1 video". */
+export function sectionFacts(card: OutlineSection): string[] {
+	return card.counts.length === 0
+		? [m.course_no_resources()]
+		: card.counts.map(({ kind, count }) => COUNTS[kind]({ count }));
 }

@@ -14,6 +14,7 @@
 	import { keepSentLink } from '../sentLink.ts';
 	import { linkFailure, requestLink, type BookingOutcome } from '../writes.ts';
 	import type { BookedSeat } from '../bookings.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		booked: BookedSeat;
@@ -60,8 +61,10 @@
 	tone={unclear ? 'warning' : 'info'}
 	title={unclear ? m.library_booking_unclear_title() : m.library_booking_confirm_email_title()}
 >
-	<p class="what">{[booked.library, booked.zone, booked.seat].join(' · ')}</p>
-	<p class="when">{whenLong(booked.start, booked.end)} · {durationLabel(booked.duration)}</p>
+	<p class="what"><Pieces parts={[booked.library, booked.zone, booked.seat]} /></p>
+	<p class="when">
+		<Pieces parts={[whenLong(booked.start, booked.end), durationLabel(booked.duration)]} />
+	</p>
 	<p class="body">
 		{!unclear
 			? m.library_booking_confirm_email_body({ email })

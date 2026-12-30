@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconArrowRight from '~icons/ph/arrow-right-bold';
 	import type { ResolvedPathname } from '$app/types';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -38,7 +37,6 @@
 			</svg>
 		{/if}
 	</span>
-	<span class="arrow" aria-hidden="true"><IconArrowRight /></span>
 	<span class="label">
 		<span class="name" lang="it">{area.name}</span>
 		<span class="count"
@@ -56,7 +54,7 @@
 	 * teaching area's brand colour, a school's own artwork on a deep plate of its hue. The label
 	 * always sits on the solid plate, never on a picture. A tile keeps its shape from its width
 	 * (its cell is the size container) but grows for a long name, which is never cut: a grown tile
-	 * stretches its row, as an aspect ratio wouldn't.
+	 * stretches its row, as an aspect ratio wouldn't. The room over the label is the disc's.
 	 */
 	.tile {
 		--ratio: 1.3;
@@ -70,11 +68,11 @@
 		isolation: isolate;
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
-		gap: 10px;
+		justify-content: flex-end;
 		min-block-size: calc(100cqi / var(--ratio));
 		min-inline-size: 0;
-		padding: 12px 14px 14px;
+		padding: 44px 14px 14px;
+		padding-block-start: 30cqi;
 		border-radius: var(--r-lg);
 		background: var(--fill);
 		color: var(--ink);
@@ -150,22 +148,6 @@
 		border-radius: 50%;
 	}
 
-	.arrow {
-		position: relative;
-		display: grid;
-		place-items: center;
-		inline-size: 28px;
-		block-size: 28px;
-		border-radius: 50%;
-		background: color-mix(in oklch, var(--ink) 20%, transparent);
-		transition: transform var(--dur-base) var(--spring-pop);
-	}
-
-	.arrow :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
-	}
-
 	.label {
 		position: relative;
 		display: grid;
@@ -186,7 +168,7 @@
 		font-variant-numeric: tabular-nums;
 	}
 
-	/* "Specializzazione" is 115 px wide: with 14 px on each side it lost its last letter to a new line. */
+	/* "Specializzazione" is 115 px wide: with 14 px on each side it was broken on a 320 px phone. */
 	@media (width < 340px) {
 		.tile {
 			padding-inline: 10px;
@@ -211,7 +193,7 @@
 	@container area-tile (width >= 260px) {
 		.tile {
 			--ratio: 1.65;
-			padding: 14px 16px 16px;
+			padding: 30cqi 16px 16px;
 		}
 
 		.name {
@@ -224,10 +206,6 @@
 			transform: translateY(-2px);
 			box-shadow: var(--elev-2);
 			transition-duration: var(--dur-spring), 0s;
-		}
-
-		.tile:hover .arrow {
-			transform: translateX(3px);
 		}
 
 		.tile:hover .disc img {
@@ -246,9 +224,40 @@
 		}
 	}
 
-	/* A tile as wide as the page stays low. */
+	/* Where the longest word has no room even then, it is broken by its syllables rather than before its last letter. */
+	@container area-tile (width < 136px) {
+		.name {
+			hyphens: auto;
+			hyphenate-limit-chars: 15 5 4;
+		}
+	}
+
+	/* A tile as wide as the page stays low, its disc small and above every line of the name. */
 	:global(html[data-large-text]) .tile {
 		min-block-size: min(100cqi / var(--ratio), 180px);
+		padding-block-start: 66px;
+	}
+
+	:global(html[data-large-text]) .disc {
+		inset-block-start: -14px;
+		inline-size: min(44%, 72px);
+	}
+
+	:global(html[data-large-text]) .name {
+		font-size: 0.9375rem;
+		hyphens: auto;
+		hyphenate-limit-chars: 15 5 4;
+	}
+
+	/* As large as "Specializzazione", 7.7em, has room for between the tile's sides. */
+	@supports (inline-size: 1cqi) {
+		:global(html[data-large-text]) .name {
+			font-size: clamp(0.9375rem, (100cqi - 32px) / 7.8, 1.125rem);
+		}
+	}
+
+	:global(html[data-large-text]) .label {
+		padding-inline-end: 0;
 	}
 
 	:global(html[data-large-text]) .name,

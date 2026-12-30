@@ -66,10 +66,7 @@
 		</ListGroup>
 	{/if}
 
-	<!-- Beside the list the overview pane shows it; alone, it closes the page. -->
-	{#if !view.wide && latest && first}
-		<ProgrammeSummary {latest} {first} compact />
-	{/if}
+	{#if latest && first}<ProgrammeSummary {latest} {first} />{/if}
 </div>
 
 <style>

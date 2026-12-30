@@ -133,7 +133,6 @@
 <Page width="reading">
 	<PageHeader
 		title={m.library_login_page_title()}
-		subtitle={m.library_login_page_subtitle()}
 		back={{ href: homeHref(), label: m.library_title() }}
 	/>
 
@@ -221,7 +220,6 @@
 						{m.library_send_link()}
 					</Button>
 				</div>
-				<p class="fine">{m.library_no_password()}</p>
 			{/if}
 		{/if}
 	</div>
@@ -233,7 +231,7 @@
 		justify-items: center;
 		gap: var(--sp-4);
 		padding: var(--sp-7) var(--sp-5);
-		border-radius: var(--r-xl);
+		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1), var(--inner-light);
 		text-align: center;

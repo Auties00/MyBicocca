@@ -4,7 +4,7 @@ import {
 	type Esse3StudyPlanHeader
 } from '@mybicocca/data-api/esse3';
 import { describe, expect, it } from 'vitest';
-import { groupByYear, pickPlanHeader, sentenceCase, toStudyPlan } from './plan.ts';
+import { groupByYear, openYears, pickPlanHeader, sentenceCase, toStudyPlan } from './plan.ts';
 
 function wire<T>(decode: (json: unknown) => T | undefined, json: unknown): T {
 	const value = decode(json);
@@ -72,6 +72,39 @@ describe('groupByYear', () => {
 	it('counts the credits of the passed activities per year', () => {
 		const years = groupByYear(courses, (item) => item.id !== 1);
 		expect(years.map((year) => year.earned)).toEqual([8, 7.5, 3]);
+		expect(years.map((year) => year.passed)).toEqual([1, 1, 1]);
+	});
+});
+
+describe('openYears', () => {
+	const plan = (perYear: number, passedUpTo: number) =>
+		groupByYear(
+			[1, 2, 3].flatMap((year) =>
+				Array.from({ length: perYear }, (_, i) => ({
+					id: year * 100 + i,
+					name: `C${year}${i}`,
+					code: null,
+					credits: 8,
+					year
+				}))
+			),
+			(course) => course.year <= passedUpTo
+		);
+
+	it('opens the year the student is in, and no other', () => {
+		expect([...openYears(plan(7, 1), 2)]).toEqual([2]);
+		expect([...openYears(plan(7, 0), 3)]).toEqual([3]);
+	});
+
+	it('goes on to the first year with something left where that one is done, or not known', () => {
+		expect([...openYears(plan(7, 1), 1)]).toEqual([2]);
+		expect([...openYears(plan(7, 1), null)]).toEqual([2]);
+	});
+
+	it('opens the last year of a plan with all passed, and every year of a short one', () => {
+		expect([...openYears(plan(7, 3), 3)]).toEqual([3]);
+		expect([...openYears(plan(4, 1), 2)]).toEqual([1, 2, 3]);
+		expect([...openYears([], 2)]).toEqual([]);
 	});
 });
 

@@ -63,7 +63,7 @@
 			<Banner tone="danger" title={m.assignment_submit_failed()} message={error} role="alert" />
 		</div>
 	{:else if !online}
-		<p class="hint">{m.assignment_offline_hint()}</p>
+		<p class="hint">{m.common_offline_action()}</p>
 	{:else if statement !== null && !accepted}
 		<p class="hint">{m.assignment_statement_hint()}</p>
 	{/if}

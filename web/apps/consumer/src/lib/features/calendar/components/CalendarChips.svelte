@@ -1,14 +1,15 @@
 <script lang="ts">
-	import { on } from 'svelte/events';
 	import IconArrowRight from '~icons/ph/arrow-right';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { entryName, groupName } from '#lib/features/calendars/labels.ts';
 	import type { CalendarsManager } from '#lib/features/calendars/manager.svelte.ts';
 	import { entrySwatch, type CalendarGroupNode } from '#lib/features/calendars/tree.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { fadeOverflow } from '#lib/ui/fadeOverflow.ts';
 	import FilterChip from '#lib/ui/FilterChip.svelte';
 	import { links } from '../links.ts';
 	import { inProgressSwatch } from '../palette.ts';
+	import BusyLegend from './BusyLegend.svelte';
 
 	interface Props {
 		manager: CalendarsManager;
@@ -20,92 +21,50 @@
 
 	let { manager, counts, libraryLinked }: Props = $props();
 
-	let strip = $state<HTMLElement>();
-	let fadeStart = $state(false);
-	let fadeEnd = $state(false);
-
-	/* A career's or an external calendar's feeds carry its name; the account's own need none. */
-	const chips = $derived.by(() => {
+	/* A career's or an external calendar's feeds stand after its name, said once; the account's own need none. */
+	const groups = $derived.by(() => {
 		const tree = manager.tree;
 		const account = session.current?.account.displayName ?? '';
 		const nodes: CalendarGroupNode[] = [...tree.account.careers, tree.account, ...tree.calendars];
-		return nodes.flatMap((node) =>
-			node.entries.map((entry) => ({
-				entry,
-				label: entryName(entry),
+		return nodes
+			.filter((node) => node.entries.length > 0)
+			.map((node) => ({
+				id: node.id,
+				entries: node.entries,
 				owner: node.kind === 'account' ? undefined : groupName(node, account),
 				/* A career's is its programme as Esse3 names it; a calendar's, what its owner typed. */
 				ownerLang: node.kind === 'career' ? 'it' : ''
-			}))
-		);
+			}));
 	});
-
-	function updateFade(element: HTMLElement) {
-		const max = element.scrollWidth - element.clientWidth;
-		fadeStart = max > 2 && element.scrollLeft > 2;
-		fadeEnd = max > 2 && element.scrollLeft < max - 2;
-	}
-
-	$effect(() => {
-		void chips.length;
-		if (strip) updateFade(strip);
-	});
-
-	/* Keeps the strip on one calm row: fades whichever edge overflows and lets a wheel pan it. */
-	function trackOverflow(element: HTMLElement) {
-		const update = () => updateFade(element);
-		const observer = new ResizeObserver(update);
-		observer.observe(element);
-		const offScroll = on(element, 'scroll', update, { passive: true });
-		const offWheel = on(
-			element,
-			'wheel',
-			(event) => {
-				if (element.scrollWidth <= element.clientWidth + 2) return;
-				if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
-				event.preventDefault();
-				element.scrollLeft += event.deltaY;
-			},
-			{ passive: false }
-		);
-		update();
-		return () => {
-			observer.disconnect();
-			offScroll();
-			offWheel();
-		};
-	}
 </script>
 
 <!-- Under the month grid, where the side column folds away: one chip per feed shows or hides it. -->
 {#if manager.loaded}
 	<div class="bar">
-		<div
-			class={['chips', { 'fade-start': fadeStart, 'fade-end': fadeEnd }]}
-			role="group"
-			aria-label={m.calendars_title()}
-			bind:this={strip}
-			{@attach trackOverflow}
-		>
-			{#each chips as { entry, label, owner, ownerLang } (entry.id)}
-				{@const swatch = entrySwatch(entry)}
-				<span
-					class={['tint', { 'calendar-swatch': swatch !== null }]}
-					style:--sw-h={swatch?.hue}
-					style:--sw-c={swatch?.chroma}
-				>
-					<FilterChip
-						{label}
-						{owner}
-						{ownerLang}
-						selected={entry.visible}
-						count={entry.visible ? counts.get(entry.id) : undefined}
-						onchange={(visible) => manager.setVisible([entry.id], visible)}
-					/>
-				</span>
+		<div class="chips" role="group" aria-label={m.calendars_title()} {@attach fadeOverflow}>
+			{#each groups as { id, entries, owner, ownerLang } (id)}
+				<div class="group" role="group" aria-label={owner}>
+					{#if owner}<span class="owner" lang={ownerLang} aria-hidden="true">{owner}</span>{/if}
+					{#each entries as entry (entry.id)}
+						{@const swatch = entrySwatch(entry)}
+						<span
+							class={['tint', { 'calendar-swatch': swatch !== null }]}
+							style:--sw-h={swatch?.hue}
+							style:--sw-c={swatch?.chroma}
+						>
+							<FilterChip
+								label={entryName(entry)}
+								selected={entry.visible}
+								count={entry.visible ? counts.get(entry.id) : undefined}
+								onchange={(visible) => manager.setVisible([entry.id], visible)}
+							/>
+						</span>
+					{/each}
+				</div>
 			{/each}
 		</div>
 		<div class="meta">
+			<BusyLegend variant="wide" />
 			<span class="key">
 				<span
 					class="calendar-swatch dot"
@@ -127,44 +86,42 @@
 
 <style>
 	.bar {
-		display: flex;
-		align-items: center;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-3);
-		min-inline-size: 0;
 	}
 
 	.chips {
-		flex: 1;
-		min-inline-size: 0;
 		display: flex;
-		flex-wrap: nowrap;
 		align-items: center;
-		gap: 6px;
+		gap: var(--sp-4);
 		overflow-x: auto;
 		overscroll-behavior-x: contain;
 		scrollbar-width: none;
+		mask-image: linear-gradient(
+			to right,
+			transparent,
+			black var(--fade-start, 0px),
+			black calc(100% - var(--fade-end, 0px)),
+			transparent
+		);
 	}
 
 	.chips::-webkit-scrollbar {
 		display: none;
 	}
 
-	.chips.fade-end {
-		mask-image: linear-gradient(to right, black calc(100% - 28px), transparent);
+	.group {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 6px;
 	}
 
-	.chips.fade-start {
-		mask-image: linear-gradient(to right, transparent, black 28px);
-	}
-
-	.chips.fade-start.fade-end {
-		mask-image: linear-gradient(
-			to right,
-			transparent,
-			black 28px,
-			black calc(100% - 28px),
-			transparent
-		);
+	.owner {
+		color: var(--text-muted);
+		font: var(--type-meta);
+		white-space: nowrap;
 	}
 
 	.tint {
@@ -179,10 +136,10 @@
 	}
 
 	.meta {
-		flex: none;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: var(--sp-3);
+		gap: var(--sp-2) var(--sp-5);
 	}
 
 	.key {

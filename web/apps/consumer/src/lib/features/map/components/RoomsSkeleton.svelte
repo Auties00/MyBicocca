@@ -74,6 +74,12 @@
 		container: sketch-cell / inline-size;
 	}
 
+	@container level (width < 340px) {
+		.cell {
+			padding-inline: 10px;
+		}
+	}
+
 	.lines {
 		display: grid;
 		align-content: space-between;

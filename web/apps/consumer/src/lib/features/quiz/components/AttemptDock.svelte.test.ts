@@ -15,10 +15,11 @@ beforeEach(() => {
 	}
 	/** Tells the size it starts from, as a browser's does. */
 	class SizeObserver {
-		constructor(private readonly run: () => void) {}
+		constructor(private readonly run: (sizes: unknown[]) => void) {}
 		observe() {
-			this.run();
+			this.run([]);
 		}
+		unobserve() {}
 		disconnect() {}
 	}
 	/** Svelte reads the getters of these off the prototype, where linkedom has none. */
@@ -49,7 +50,7 @@ beforeEach(() => {
 		Comment: dom.Comment,
 		MutationObserver: Observer,
 		ResizeObserver: SizeObserver,
-		getComputedStyle: () => ({ bottom: '0px' }),
+		getComputedStyle: () => ({ bottom: '0px', position: 'sticky' }),
 		customElements: { get: () => undefined }
 	};
 	for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);

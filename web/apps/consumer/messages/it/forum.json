@@ -2,21 +2,10 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"forum_about": "Informazioni sul forum",
 	"forum_action_failed": "Operazione non riuscita",
-	"forum_announcements_all": "Tutti gli avvisi",
-	"forum_announcements_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "1 avviso dei docenti",
-				"countPlural=other": "{count} avvisi dei docenti"
-			}
-		}
-	],
+	"forum_announcements_all": "Vedi tutti",
 	"forum_announcements_empty": "Nessun avviso pubblicato finora",
 	"forum_announcements_failed": "Impossibile caricare gli avvisi.",
 	"forum_announcements_loading": "Caricamento degli avvisi",
-	"forum_announcements_none": "Nessun avviso",
 	"forum_attachment_downloading": "Download di {name} in corso",
 	"forum_attachment_failed": "Caricamento di {name} non riuscito",
 	"forum_attachment_remove": "Rimuovi {name}",
@@ -44,7 +33,6 @@
 			}
 		}
 	],
-	"forum_attachments_drop": "o trascinali qui",
 	"forum_attachments_limits": [
 		{
 			"declarations": ["input count", "input size", "local countPlural = count: plural"],
@@ -61,7 +49,7 @@
 	"forum_back_forums": "Forum",
 	"forum_back_to_forums": "Torna ai forum del corso",
 	"forum_back_to_list": "Torna alle discussioni",
-	"forum_cannot_create_body": "In questo forum scrivono solo i docenti: puoi leggere le discussioni e, dove è permesso, rispondere.",
+	"forum_cannot_create_body": "Scrivono solo i docenti: puoi leggere e, dove è permesso, rispondere.",
 	"forum_cannot_create_title": "Qui non puoi aprire discussioni",
 	"forum_composer_editing": "Modifica del messaggio",
 	"forum_composer_group": "Gruppo",
@@ -124,7 +112,6 @@
 	"forum_edit": "Modifica",
 	"forum_edited": "modificato",
 	"forum_fact_attachments": "Allegati",
-	"forum_fact_kind": "Tipo",
 	"forum_fact_latest": "Ultima attività",
 	"forum_fact_subscription": "Notifiche",
 	"forum_follow": "Segui",
@@ -138,23 +125,9 @@
 	"forum_keys_edit": "Modifica il tuo messaggio selezionato",
 	"forum_kind_blog": "Formato blog",
 	"forum_kind_eachuser": "Una discussione per studente",
-	"forum_kind_general": "Discussione aperta",
-	"forum_kind_news": "Avvisi",
-	"forum_kind_other": "Forum",
 	"forum_kind_qanda": "Domande e risposte",
 	"forum_kind_single": "Discussione singola",
-	"forum_latest_activity": "{time} · {name}",
 	"forum_latest_by": "ultima di {name}",
-	"forum_list_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "1 forum",
-				"countPlural=other": "{count} forum"
-			}
-		}
-	],
 	"forum_list_empty_body": "Gli spazi di discussione del corso appariranno qui.",
 	"forum_list_empty_title": "Nessun forum",
 	"forum_list_failed": "Impossibile caricare i forum",
@@ -169,9 +142,6 @@
 	"forum_missing_title": "Forum non trovato",
 	"forum_new": "Nuovo",
 	"forum_new_discussion": "Nuova discussione",
-	"forum_new_in": "In {forum}",
-	"forum_no_replies": "nessuna risposta",
-	"forum_offline_tools": "Sei offline: potrai seguire la discussione e aggiungerla ai preferiti quando tornerai online.",
 	"forum_pick_discussion": "Scegli una discussione per leggerla.",
 	"forum_pinned": "In evidenza",
 	"forum_post_deleted": "Messaggio eliminato",
@@ -192,7 +162,7 @@
 	],
 	"forum_reply_posted": "Risposta pubblicata",
 	"forum_reply_prompt": "Scrivi una risposta…",
-	"forum_row_empty": "Ancora nessuna discussione · {kind}",
+	"forum_row_empty": "Ancora nessuna discussione",
 	"forum_show_replies": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -212,9 +182,7 @@
 	"forum_thread_gone_body": "Potrebbe essere stata eliminata o spostata.",
 	"forum_thread_gone_title": "Discussione non disponibile",
 	"forum_thread_loading": "Caricamento della discussione…",
-	"forum_thread_started": "Aperta da {name}",
 	"forum_title_fallback": "Forum",
-	"forum_unfollow": "Non seguire più",
 	"forum_unfollowed": "Non segui più questa discussione",
 	"forum_unread_posts": [
 		{

@@ -38,14 +38,10 @@
 	"elearning_deadlines_stale": "Scadenze non aggiornate: le ultime caricate risalgono a {time}.",
 	"elearning_deadlines_stale_now": "Scadenze non aggiornate: le ultime sono state caricate poco fa.",
 	"elearning_catalog_title": "Aggiungi corso",
-	"elearning_select_area": "Seleziona un’area didattica",
 	"elearning_catalog_root": "Catalogo",
 	"elearning_catalog_path": "Percorso nel catalogo",
 	"elearning_catalog_search": "Cerca nel catalogo",
-	"elearning_search_placeholder_area": "Cerca area, insegnamento, codice…",
-	"elearning_search_placeholder_category": "Cerca tipo, insegnamento, codice…",
-	"elearning_search_placeholder_subcategory": "Cerca programma, insegnamento, codice…",
-	"elearning_search_placeholder_course": "Cerca insegnamento, codice…",
+	"elearning_search_placeholder": "Cerca corso o codice",
 	"elearning_catalog_loading": "Caricamento catalogo…",
 	"elearning_catalog_load_failed": "Caricamento non riuscito",
 	"elearning_catalog_load_error": "Impossibile caricare il catalogo dei corsi.",
@@ -81,23 +77,14 @@
 	"elearning_results_everywhere": "Tutto il catalogo",
 	"elearning_results_capped": "Mostrati i primi {count} risultati: aggiungi una parola per restringere la ricerca.",
 	"elearning_results_capped_code": "Mostrati i primi {count} risultati: completa il codice per restringere la ricerca.",
-	"elearning_results_more": [
-		{
-			"declarations": ["input count", "input place", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "Un altro risultato in {place}",
-				"countPlural=other": "Altri {count} risultati in {place}"
-			}
-		}
-	],
+	"elearning_results_more": "Mostra altri",
 	"elearning_editions_more": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "+1 altra edizione",
-				"countPlural=other": "+{count} altre edizioni"
+				"countPlural=one": "+1 edizione",
+				"countPlural=other": "+{count} edizioni"
 			}
 		}
 	],
@@ -113,12 +100,11 @@
 	"elearning_open_course": "Apri il corso",
 	"elearning_show_in_courses": "Vedi tra i tuoi corsi",
 	"elearning_enrol_title": "Iscriverti al corso?",
-	"elearning_enrol_body": "Userai l’iscrizione spontanea di e-learning: il corso comparirà tra i tuoi corsi e riceverai le comunicazioni dei docenti.",
+	"elearning_enrol_body": "Comparirà tra i tuoi corsi e riceverai gli avvisi dei docenti.",
 	"elearning_enrol_key": "Chiave di iscrizione",
 	"elearning_enrol_key_hint": "Alcuni corsi la richiedono: la comunica il docente.",
 	"elearning_enrol_have_key": "Ho una chiave di iscrizione",
 	"elearning_enrol_view_on_moodle": "Vedi su e-learning",
 	"elearning_enrol_failed": "Iscrizione non riuscita",
-	"elearning_enrol_offline": "Sei offline: potrai iscriverti quando torni online.",
 	"elearning_enrolled_success": "Iscritto a {name}"
 }

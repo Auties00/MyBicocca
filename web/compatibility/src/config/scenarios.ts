@@ -34,6 +34,12 @@ export const DIALOG = 'dialog[open]';
 const confirm = press(DIALOG + ' .buttons button:last-child');
 const primary = press(DIALOG + ' footer button:last-child');
 const LIBRARY = 'services/library/4912615d-501b-4c4e-a2a7-ccaec81c5429';
+/**
+ * The first section of a course that isn't open: opened where it is, or chosen in the list of sections
+ * where one stands beside them.
+ */
+const ANOTHER_SECTION =
+	'main button.toggle[aria-expanded=false], main nav a[data-section]:not([aria-current])';
 /** An event's details as a popover beside its card (wide layouts; a phone opens a sheet instead). */
 const EVENT_BESIDE = { panel: '[data-event-details]', anchor: 'button.card.selected[data-event]' };
 const startQuiz = [
@@ -76,22 +82,15 @@ const toEsse3Signed: readonly Step[] = [
 	press(DIALOG + ' button[type=submit]'),
 	...toElearning
 ];
-/** After E-Learning: its courses, then friends' calendars left for later, up to the canteen. */
-const toMensa = [
+/** After E-Learning: its courses, then friends' calendars left for later, up to the three services in one step. */
+const toServices = [
 	title('E-Learning ·'),
 	next('Continua'),
 	title('Calendari dagli amici'),
 	next('Magari dopo'),
-	title('La mensa senza fila')
+	title('Servizi aggiuntivi')
 ];
-const toCoffeecapp = [
-	...toMensa,
-	next('Magari dopo'),
-	title('Biblioteche sempre sotto mano'),
-	next('Magari dopo'),
-	title('Ricarica ai distributori')
-];
-const toProtection = [...toCoffeecapp, next('Magari dopo'), title('Bloccare MyBicocca?')];
+const toProtection = [...toServices, next('Continua'), title('Bloccare MyBicocca?')];
 /**
  * Where the onboarding's layers start: the demo's tour on its palette step, the latest an address can
  * name (the app's stepUrl.svelte.ts resumes only the language and theme steps; the ones after Esse3
@@ -119,6 +118,14 @@ export const coffeecApp: readonly Step[] = [
 	fill('main input[type=password]', 'demo'),
 	press('main button[type=submit]', 'Accedi'),
 	see('main #balance button', 'Usa un distributore')
+];
+/**
+ * The same on the address of one of its parts (`services/coffeecapp?view=tag`): a page of its own on
+ * phones and tablets, and on a desktop the panel brought into sight among the others.
+ */
+const coffeecAppAt = (part: 'tag' | 'cards' | 'account'): readonly Step[] => [
+	...coffeecApp.slice(0, -1),
+	see(`main #${part} button`)
 ];
 /** CoffeecApp's wallet: its balance as the page writes it. */
 const balance = (euros: string) => see('main #balance .balance', euros);
@@ -224,7 +231,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		uses: ['course/components/content/ModuleRow'],
 		route: 'elearning/5101/content',
 		open: [
-			press('main button.toggle[aria-expanded=false]'),
+			press(ANOTHER_SECTION),
 			press('main button[aria-label^="Altre azioni"]')
 		]
 	},
@@ -239,17 +246,11 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		uses: ['course/components/FileDialogs'],
 		route: 'elearning/5101/content',
 		open: [
-			press('main button.toggle[aria-expanded=false]'),
+			press(ANOTHER_SECTION),
 			press('main button[aria-label^="Altre azioni"]'),
 			press('[role=menuitem]', 'Apri con')
 		],
 		shows: see(DIALOG)
-	},
-	{
-		name: 'folder',
-		uses: ['course/components/content/FolderDialog'],
-		route: 'elearning/5101/content?folder=510113',
-		open: []
 	},
 	{
 		name: 'enrol',
@@ -273,9 +274,11 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'scanner',
 		needs: 'camera',
-		uses: ['attendance/components/CheckIn'],
+		// The check-in is a sheet itself on a narrow window: the scanner opens over it.
+		uses: ['attendance/components/CheckInScanner'],
 		route: 'services/attendance/check-in',
-		open: [press('main button', 'Scansiona')]
+		open: [press('main button', 'Scansiona')],
+		shows: see('dialog.scanner[open]')
 	},
 	{
 		name: 'result-accept',
@@ -299,7 +302,9 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'exam-cancel',
 		uses: ['exams/components/BookingPage'],
 		route: 'services/exams/10001-25104-1',
-		open: [press('main button', 'Annulla prenotazione')]
+		// From 600 px the booking is a pane over the list, a dialog itself.
+		open: [press('main button', 'Annulla prenotazione')],
+		shows: see(DIALOG + ' h2', 'Annullare la prenotazione?')
 	},
 	{
 		name: 'questionnaire-leave',
@@ -315,17 +320,19 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'appointment-cancel',
 		uses: ['appointments/components/ReservationPage'],
 		route: 'services/appointments/BK-48213',
-		open: [press('main button', 'Annulla appuntamento')]
+		open: [press('main button', 'Annulla appuntamento')],
+		shows: see(DIALOG + ' h2', 'Annullare')
 	},
 	{
 		name: 'appointment-qr',
 		uses: ['appointments/components/QrViewer'],
 		route: 'services/appointments/BK-48213',
-		open: [press('button.qr')]
+		open: [press('button.qr')],
+		shows: see('dialog.viewer[open]')
 	},
 	{
 		name: 'library-menu',
-		uses: ['library/components/CancelLinkMenu'],
+		uses: ['library/components/LibraryMenu'],
 		route: 'services/library',
 		open: [press('main button[aria-haspopup=menu]')],
 		// Phones have these as rows of the page.
@@ -339,9 +346,26 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'library-bookings-menu',
-		uses: ['library/components/CancelLinkMenu'],
+		uses: ['library/components/LibraryMenu'],
 		route: 'services/library/bookings',
 		open: [press('main button[aria-haspopup=menu]')],
+		wide: true
+	},
+	{
+		// From 600 px a booking opens over its lists; on phones it is a page.
+		name: 'library-booking',
+		uses: ['library/components/BookingPane'],
+		route: 'services/library/bookings',
+		open: [press('main .bookings a[href$="/bookings/8990"]')],
+		shows: see(DIALOG + ' h2', 'Dettaglio prenotazione'),
+		wide: true
+	},
+	{
+		name: 'library-menu-unlink',
+		uses: ['library/components/LibraryMenu'],
+		route: 'services/library',
+		open: [press('main button[aria-haspopup=menu]'), press('[role=menuitem]', 'Esci')],
+		shows: see(DIALOG + ' h2', 'Uscire dall’account della biblioteca?'),
 		wide: true
 	},
 	{
@@ -354,13 +378,16 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'library-check-in',
 		uses: ['library/components/CheckInDialog'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Verifica presenza')]
+		// The booking's own button: from 600 px it lies in a pane over the list, which has one too.
+		open: [press('main .side button', 'Verifica presenza')],
+		shows: see(DIALOG + ' h2', 'Verifica la presenza')
 	},
 	{
 		name: 'library-cancel',
 		uses: ['library/components/ReservationPage'],
 		route: 'services/library/bookings/9001',
-		open: [press('main button', 'Cancella')]
+		open: [press('main button', 'Cancella prenotazione')],
+		shows: see(DIALOG + ' h2', 'Cancellare la prenotazione?')
 	},
 	{
 		name: 'dish',
@@ -391,13 +418,13 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 		name: 'onboarding-mensa',
 		uses: ['auth/components/OnboardingModals'],
 		route: TOUR,
-		open: [...tourAfterElearning, ...toMensa, next('Accedi con Fresh & Natural')]
+		open: [...tourAfterElearning, ...toServices, press('main .step-list button', 'Mensa')]
 	},
 	{
 		name: 'onboarding-coffeecapp',
 		uses: ['auth/components/OnboardingModals'],
 		route: TOUR,
-		open: [...tourAfterElearning, ...toCoffeecapp, next('Accedi con CoffeecApp')]
+		open: [...tourAfterElearning, ...toServices, press('main .step-list button', 'CoffeecApp')]
 	},
 	{
 		name: 'onboarding-pin',
@@ -428,7 +455,7 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	},
 	{
 		name: 'calendar-export',
-		uses: ['calendar/components/ExportDialog'],
+		uses: ['calendar/components/CalendarsSheet', 'calendar/components/ExportPane', 'calendar/components/ExportFoot'],
 		route: 'calendar?view=week',
 		open: [press('main button', 'Vedi calendari'), press(DIALOG + ' button[aria-label=Esporta]')],
 		shows: see(DIALOG + ' h2', 'Esporta calendari')
@@ -443,33 +470,33 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'coffeecapp-profile',
 		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/EditProfileDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button[aria-label="Modifica profilo"]')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Modifica profilo')]
 	},
 	{
 		name: 'coffeecapp-password',
 		uses: ['coffeecapp/components/AccountPanel', 'coffeecapp/components/ChangePasswordDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Cambia password')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Cambia password')]
 	},
 	{
 		name: 'coffeecapp-card',
 		uses: ['coffeecapp/components/CardsPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #cards button[aria-label^="Rimuovi "]')]
+		route: 'services/coffeecapp?view=cards',
+		open: [...coffeecAppAt('cards'), press('main #cards button[aria-label^="Rimuovi "]')]
 	},
 	{
 		name: 'coffeecapp-unlink',
 		uses: ['coffeecapp/components/TagPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #tag button', 'Scollega tag')]
+		route: 'services/coffeecapp?view=tag',
+		open: [...coffeecAppAt('tag'), press('main #tag button', 'Scollega tag')]
 	},
 	{
 		// Linking a tag over the one linked; with none, "Collega tag" opens the same dialog (the flow).
 		name: 'coffeecapp-tag',
 		uses: ['coffeecapp/components/TagPanel', 'coffeecapp/components/LinkTagDialog'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #tag button', 'Cambia tag')]
+		route: 'services/coffeecapp?view=tag',
+		open: [...coffeecAppAt('tag'), press('main #tag button', 'Cambia tag')]
 	},
 	{
 		name: 'coffeecapp-dispenser',
@@ -481,14 +508,14 @@ export const layers: readonly Layer[] = listOf(Layer, 'Layers').parse([
 	{
 		name: 'coffeecapp-sign-out',
 		uses: ['coffeecapp/components/AccountPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Esci')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Esci')]
 	},
 	{
 		name: 'coffeecapp-delete',
 		uses: ['coffeecapp/components/AccountPanel'],
-		route: 'services/coffeecapp',
-		open: [...coffeecApp, press('main #account button', 'Elimina account')]
+		route: 'services/coffeecapp?view=account',
+		open: [...coffeecAppAt('account'), press('main #account button', 'Elimina account')]
 	},
 	{
 		name: 'shortcuts',
@@ -624,7 +651,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			fill('input[name=j_password]', PASSWORD),
 			press('button', 'Accedi'),
 			// Back in the onboarding (the tab closed, or the page came back), E-Learning signed in: its
-			// courses' step shows only once it is (toMensa's first title).
+			// courses' step shows only once it is (toServices' first title).
 			tab('page'),
 			...toProtection,
 			next('Non ora'),
@@ -697,9 +724,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// The demo's tag unlinked, then another linked by its code.
 		name: 'coffeecapp-tag',
-		route: 'services/coffeecapp',
+		route: 'services/coffeecapp?view=tag',
 		steps: [
-			...coffeecApp,
+			...coffeecAppAt('tag'),
 			press('main #tag button', 'Scollega tag'),
 			confirm,
 			gone(DIALOG),
@@ -709,6 +736,28 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			primary,
 			gone(DIALOG),
 			see('main #tag .code', '04 A1 B2 C3 D4 E5 F6')
+		]
+	},
+	{
+		// On phones the tag, the cards and the account are rows that open pages of their own.
+		name: 'coffeecapp-parts',
+		route: 'services/coffeecapp',
+		phone: true,
+		steps: [
+			...coffeecApp,
+			gone('main #tag'),
+			press('main li.row a', 'Tag NFC'),
+			see('main #tag button', 'Cambia tag'),
+			gone('main #balance'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
+			see('main #balance button', 'Usa un distributore'),
+			press('main li.row a', 'Carte salvate'),
+			see('main #cards button[aria-label^="Rimuovi "]'),
+			{ do: 'back' },
+			{ do: 'at', path: '^/services/coffeecapp$', lacks: 'view=' },
+			press('main li.row a', 'Account'),
+			see('main #account button', 'Modifica profilo')
 		]
 	},
 	{
@@ -781,9 +830,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		// The fields start empty, as a fill needs (the profile's start filled in: its layer is checked).
 		name: 'coffeecapp-password',
-		route: 'services/coffeecapp',
+		route: 'services/coffeecapp?view=account',
 		steps: [
-			...coffeecApp,
+			...coffeecAppAt('account'),
 			press('main #account button', 'Cambia password'),
 			fill(DIALOG + ' input[autocomplete=current-password]', 'demo'),
 			fill(DIALOG + ' .new input', 'Bicocca-2026x'),
@@ -795,8 +844,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	},
 	{
 		name: 'coffeecapp-sign-out',
-		route: 'services/coffeecapp',
-		steps: [...coffeecApp, press('main #account button', 'Esci'), confirm, gone(DIALOG), see('main h2', 'Accedi a CoffeecApp')]
+		route: 'services/coffeecapp?view=account',
+		steps: [...coffeecAppAt('account'), press('main #account button', 'Esci'), confirm, gone(DIALOG), see('main h2', 'Accedi a CoffeecApp')]
 	},
 	{
 		// The same sign-in where no second window can open: the page goes to E-Learning's sign-in itself,
@@ -949,13 +998,16 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main button', 'Prenota questo appello'),
 			confirm,
 			press('main a', 'Vedi la prenotazione'),
-			// The booking's own page, not the one booked from (/services/exams/book matches the shorter
-			// pattern and has the same h1): a missed press is told here, not two steps later.
+			// The booking's own address, not the one booked from (/services/exams/book matches the shorter
+			// pattern and has the same h1): a missed press is told here, not two steps later. On a phone it
+			// is a page, from 600 px a pane over the list.
 			at('^/services/exams/(?!book$)[^/]+$'),
-			see('main h1', 'Sistemi Operativi'),
+			see('main h1, main dialog[open] h2', 'Sistemi Operativi'),
 			press('main button', 'Annulla prenotazione'),
 			confirm,
-			gone(DIALOG)
+			// The question goes; the booking stays open where it was, and says that it is cancelled.
+			gone(DIALOG + ' .buttons'),
+			see('main h2', 'Prenotazione annullata')
 		]
 	},
 	{
@@ -1026,7 +1078,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 	{
 		name: 'grade-accept',
 		route: 'services/results/1001031',
-		steps: [press('main button', 'Accetta'), confirm, gone(DIALOG), gone('main .actions button')],
+		steps: [press('main button', 'Accetta'), confirm, gone(DIALOG), gone('main .decision')],
 		draft: true
 	},
 	{
@@ -1045,18 +1097,19 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		]
 	},
 	{
-		// A tap beside an open menu closes it and does nothing else: the second closes the section, which
-		// the first did before in every browser, old and new (25 Dec 2026).
+		// A tap beside an open menu closes it and does nothing else: the second closes the folder, which
+		// the first did before in every browser, old and new (25 Dec 2026, on a section's own toggle).
 		name: 'menu-tap-beside',
-		route: 'elearning/5101/content',
+		route: 'elearning/5101/content?folder=510113',
 		steps: [
-			press('main button.toggle[aria-expanded=false]'),
-			press('main button[aria-label^="Altre azioni"]'),
+			see('main li.row button[aria-label^="Scarica"]'),
+			press('main li.row button[aria-label="Altre azioni per Slide 1: Analisi asintotica"]'),
 			see('[popover] [role=menu]'),
-			press('main button.toggle[aria-expanded=true]'),
+			press('main li.row button[aria-expanded=true][aria-controls$="-files"]'),
 			gone('[popover] [role=menu]'),
-			press('main button.toggle[aria-expanded=true]'),
-			gone('main button[aria-label^="Altre azioni"]')
+			see('main li.row button[aria-label^="Scarica"]'),
+			press('main li.row button[aria-expanded=true][aria-controls$="-files"]'),
+			gone('main li.row button[aria-label^="Scarica"]')
 		]
 	},
 	{
@@ -1120,8 +1173,9 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		steps: [
 			press('main .back, [data-shell-topbar] .back-control a'),
 			at('^/services/library$'),
-			press('main a[href$="/library/account"]'),
-			press('main button', 'Esci'),
+			// A page of its own on phones, a menu beside the title in a wider window.
+			press('main a[href$="/library/account"], main button[aria-haspopup=menu]'),
+			press('main button, [role=menuitem]', 'Esci'),
 			press(`${DIALOG} button`, 'Esci'),
 			at('^/services/library$'),
 			// Back to the home the account was opened from: the home stands in the history once.
@@ -1133,7 +1187,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main a.time'),
 			press('main a.seat'),
 			see('main', 'per confermare il posto entro 2 ore'),
-			press('main .consent .switch'),
+			press('main .consent .checkbox'),
 			press('main button', 'Prenota…'),
 			press(`${DIALOG} button`, 'Prenota'),
 			see('main', 'Controlla la tua email'),

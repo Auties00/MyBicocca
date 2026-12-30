@@ -1,9 +1,14 @@
 <script lang="ts">
+	import { tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { snapshot } from '$app/navigation';
+	import { page } from '$app/state';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconClock from '~icons/ph/clock';
 	import IconExamDuotone from '~icons/ph/exam-duotone';
 	import IconHourglass from '~icons/ph/hourglass-medium';
+	import IconListNumbers from '~icons/ph/list-numbers';
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
@@ -17,8 +22,14 @@
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { reducedMotion } from '#lib/ui/media.ts';
+	import Overlay from '#lib/ui/Overlay.svelte';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+	import { stickyStrip } from '#lib/ui/stickyStrip.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import {
 		errorCode,
@@ -31,13 +42,14 @@
 	import {
 		neverSubmitted,
 		overallFeedbackShown,
+		questionsToReview,
 		scaledGrade,
 		verdictCounts,
 		verdictOf,
 		type Verdict
 	} from '../model.ts';
 	import { attemptsQuery, courseQuizzesQuery, reviewQuery } from '../queries.ts';
-	import { parseMark, parseQuestion } from '../questions.ts';
+	import { parseMark, parseQuestion, type Question } from '../questions.ts';
 	import { CombinedFeedback } from '../review.svelte.ts';
 	import GradeFeedback from './GradeFeedback.svelte';
 	import QuestionCard from './QuestionCard.svelte';
@@ -127,6 +139,69 @@
 		() => (review.data === undefined && review.status === 'pending') || !quizSettled
 	);
 	const updatedAt = $derived(review.updatedAt ? new Date(review.updatedAt) : undefined);
+	/* What went wrong comes first: a question answered right is folded to its head. */
+	let filter = $state<'all' | 'review'>('all');
+	const opened = new SvelteSet<number>();
+	const toReview = $derived(questionsToReview(questions));
+	const filters = $derived(counts.correct > 0 && toReview.length > 0);
+	const shown = $derived(filters && filter === 'review' ? toReview : questions);
+	snapshot({
+		capture: () => ({ filter, opened: [...opened] }),
+		restore: (state) => {
+			filter = state.filter;
+			opened.clear();
+			for (const slot of state.opened) opened.add(slot);
+		}
+	});
+
+	/* A link to one question brings it up, once. */
+	let landed: string | undefined;
+	$effect(() => {
+		const hash = page.url.hash;
+		if (questions.length === 0 || !quizSettled || hash === landed) return;
+		landed = hash;
+		const slot = Number(/^#question-(\d+)$/.exec(hash)?.[1]);
+		const question = questions.find((candidate) => candidate.slot === slot);
+		if (question) untrack(() => void show(question, false));
+	});
+
+	registerShortcuts(() => shown.length > 1 && [{ keys: [['j'], ['k']], label: m.ui_keys_step() }]);
+
+	/* J and K go to the next and the previous question shown, from the one being read. */
+	function keydown(event: KeyboardEvent) {
+		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		const key = event.key.toLowerCase();
+		if (key !== 'j' && key !== 'k') return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
+		const tops = shown.map(
+			({ slot }) => document.getElementById(`question-${slot}`)?.getBoundingClientRect().top ?? 0
+		);
+		const focused = shown.findIndex(
+			({ slot }) => document.activeElement?.closest('.question')?.id === `question-${slot}`
+		);
+		const inSight = focused >= 0 && tops[focused] >= 0 && tops[focused] < window.innerHeight;
+		const line = window.innerHeight / 3;
+		const reading = inSight ? focused : tops.filter((top) => top < line).length - 1;
+		const next = shown[key === 'j' ? reading + 1 : reading - 1];
+		if (!next) return;
+		event.preventDefault();
+		void show(next, false);
+	}
+
+	/* Where the index has no column of its own, a button brings it. */
+	let indexOpen = $state(false);
+	async function show(question: Question, smooth = true) {
+		indexOpen = false;
+		if (!shown.includes(question)) filter = 'all';
+		opened.add(question.slot);
+		await tick();
+		const card = document.getElementById(`question-${question.slot}`);
+		card?.focus({ preventScroll: true });
+		card?.scrollIntoView({
+			block: 'start',
+			behavior: smooth && !reducedMotion.current ? 'smooth' : 'instant'
+		});
+	}
 	const back = $derived({ href: quizPath(course.id, quizId), label: name ?? m.quiz_title() });
 </script>
 
@@ -134,15 +209,25 @@
 	<title>{m.quiz_review()} · {name ?? m.quiz_title()} · {m.app_name()}</title>
 </svelte:head>
 
+<svelte:window onkeydown={keydown} />
+
+{#snippet choose()}
+	<SegmentedControl
+		label={m.quiz_filter_label()}
+		options={[
+			{ value: 'all', label: m.quiz_review_all() },
+			{ value: 'review', label: m.quiz_review_missed() }
+		]}
+		bind:value={filter}
+	/>
+{/snippet}
+
 <Page width="dashboard">
 	<div class="review" data-course={course.slot}>
 		<PageHeader
 			eyebrow={course.title}
 			title={number ? m.quiz_review_of({ number }) : m.quiz_review()}
-			subtitle={name}
-			loading={name === undefined && !quizSettled ? { eyebrow: false } : false}
 			{back}
-			sans
 		/>
 
 		{#if review.error && review.data}
@@ -196,15 +281,34 @@
 				{#if feedbackShown && quiz && grade !== null}
 					<div class="overall"><GradeFeedback quizId={quiz.id} {grade} /></div>
 				{/if}
-				<div class={['facts', { three: facts.length === 3 }]}><Facts items={facts} /></div>
+				<div class="facts"><Facts items={facts} /></div>
 			</section>
 
 			<div class="layout">
 				<div class="questions">
-					{#each questions as question (question.slot)}
+					{#if questions.length > 1}
+						<div class="strip" data-sticky-join {@attach stickyStrip}>
+							<h2 class={['strip-title', { 'sr-only': filters }]}>{m.quiz_navigator()}</h2>
+							{#if filters}{@render choose()}{/if}
+							<Button
+								variant="tonal"
+								size="sm"
+								icon={IconListNumbers}
+								label={m.quiz_review_go_label()}
+								onclick={() => (indexOpen = true)}
+							/>
+						</div>
+					{/if}
+					{#each shown as question (question.slot)}
+						{@const folds = verdictOf(question.state) === 'correct'}
 						<QuestionCard
 							{question}
 							mode="review"
+							{folds}
+							bind:folded={
+								() => folds && !opened.has(question.slot),
+								(folded) => (folded ? opened.delete(question.slot) : opened.add(question.slot))
+							}
 							moodleUrl={quiz && question.body.kind === 'unsupported'
 								? moodleReviewUrl(attemptId, quiz.courseModule, question.prefix)
 								: undefined}
@@ -224,7 +328,8 @@
 				<aside class="side" aria-label={m.quiz_navigator()}>
 					<div class="side-card">
 						<h2 class="side-title">{m.quiz_navigator()}</h2>
-						<ReviewIndex {questions} />
+						{#if filters}{@render choose()}{/if}
+						<ReviewIndex {questions} onselect={(question) => void show(question)} />
 					</div>
 				</aside>
 			</div>
@@ -268,6 +373,10 @@
 		{/if}
 	</div>
 </Page>
+
+<Overlay bind:open={indexOpen} title={m.quiz_navigator()} size="sm">
+	<div class="sheet"><ReviewIndex {questions} onselect={(question) => void show(question)} /></div>
+</Overlay>
 
 <style>
 	.review {
@@ -362,7 +471,7 @@
 		inline-size: 10px;
 		block-size: 10px;
 		border-radius: 50%;
-		background: var(--text-subtle);
+		background: var(--icon-subtle);
 	}
 
 	.correct .dot {
@@ -385,13 +494,6 @@
 		background: transparent;
 	}
 
-	/* Started, submitted and time taken share a row once they fit. */
-	@container (width >= 660px) {
-		.three :global(.facts) {
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-		}
-	}
-
 	.layout {
 		display: grid;
 		gap: var(--sp-6);
@@ -409,6 +511,10 @@
 			inset-block-start: calc(var(--topbar-h) + 24px);
 			display: block;
 			align-self: start;
+		}
+
+		.layout .strip {
+			display: none;
 		}
 	}
 
@@ -430,6 +536,30 @@
 		display: flex;
 		justify-content: center;
 		padding-block-start: var(--sp-4);
+	}
+
+	/* In reach all along the questions, which pass under it: a band of its own, as a course's tabs. */
+	.strip {
+		position: sticky;
+		inset-block-start: var(--shell-inset-top);
+		z-index: var(--z-sticky);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 4px 12px;
+		margin-inline: calc(-1 * var(--gutter));
+		padding: 8px var(--gutter);
+		background: var(--bg);
+	}
+
+	.strip-title {
+		font: var(--type-title-m);
+		letter-spacing: var(--track-title-m);
+	}
+
+	.sheet {
+		padding-block: 4px 8px;
 	}
 
 	.side {

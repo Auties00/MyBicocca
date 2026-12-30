@@ -380,7 +380,7 @@
 
 	{#snippet footer()}
 		{#if step === 'code'}
-			<Button variant="outline" disabled={busy} onclick={() => (step = 'form')}>
+			<Button variant="ghost" disabled={busy} onclick={() => (step = 'form')}>
 				{m.mensa_signup_edit()}
 			</Button>
 			<Button
@@ -393,7 +393,7 @@
 				{m.mensa_signup_activate()}
 			</Button>
 		{:else if step === 'form'}
-			<Button variant="outline" disabled={busy} onclick={() => (open = false)}>
+			<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>
 				{m.ui_close()}
 			</Button>
 			<Button
@@ -414,7 +414,7 @@
 				{m.mensa_signup_submit()}
 			</Button>
 		{:else}
-			<Button variant="outline" onclick={() => (open = false)}>{m.ui_close()}</Button>
+			<Button variant="tonal" onclick={() => (open = false)}>{m.ui_close()}</Button>
 		{/if}
 	{/snippet}
 </Dialog>

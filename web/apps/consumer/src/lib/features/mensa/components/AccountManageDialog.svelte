@@ -280,8 +280,8 @@
 
 <ConfirmDialog
 	bind:open={deleteConfirmOpen}
-	title={m.mensa_delete_heading()}
-	message={m.mensa_delete_confirm()}
+	title={m.mensa_delete_title()}
+	message={m.mensa_delete_hint()}
 	confirmLabel={m.mensa_delete_action()}
 	tone="danger"
 	onconfirm={confirmDeleteAccount}

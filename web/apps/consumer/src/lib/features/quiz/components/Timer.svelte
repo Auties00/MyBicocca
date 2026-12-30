@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import IconTimer from '~icons/ph/timer';
 	import { formatClock, formatClockLong } from '#lib/features/course/format.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -13,6 +14,8 @@
 	let { left, phase }: Props = $props();
 
 	const seconds = $derived(Math.ceil(left / 1000));
+	// The longest it gets, as it only runs down: its room stays when an hour ends, and so does the page.
+	const longest = untrack(() => formatClock(seconds));
 </script>
 
 <span
@@ -21,14 +24,14 @@
 	aria-label={m.quiz_time_left({ time: formatClockLong(seconds) })}
 >
 	<IconTimer aria-hidden="true" />
-	<span class="clock" aria-hidden="true">{formatClock(seconds)}</span>
+	<span class="clock" data-longest={longest} aria-hidden="true">{formatClock(seconds)}</span>
 </span>
 
 <style>
+	/* The time is whole whatever stands beside it: base.css lets everything else shrink. */
 	.timer {
 		display: inline-flex;
-		/* Its icon counts for nothing in the least width (base.css): in a full bar the quiz's name gives way. */
-		flex-shrink: 0;
+		flex: none;
 		align-items: center;
 		gap: 6px;
 		min-block-size: 32px;
@@ -44,9 +47,32 @@
 			color var(--dur-base) var(--ease-out);
 	}
 
+	.clock {
+		display: inline-grid;
+		justify-items: end;
+	}
+
+	.clock::before {
+		content: attr(data-longest);
+		block-size: 0;
+		overflow: hidden;
+		visibility: hidden;
+	}
+
 	.timer :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;
+	}
+
+	/* A page zoomed to 200% or 300%: "1:29:13" needs the room, and the page may not be wider than the window. */
+	@media (width < 320px) {
+		.timer {
+			padding-inline: 10px;
+		}
+
+		.timer :global(svg) {
+			display: none;
+		}
 	}
 
 	.warning {

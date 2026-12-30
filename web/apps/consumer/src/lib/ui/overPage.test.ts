@@ -132,8 +132,7 @@ describe('what floats over a page that is a size container', () => {
 /* Every part of the app that is fixed and stands inside a page: overPage.ts says why. */
 it.each([
 	['lib/ui/Fab.svelte', 3],
-	['lib/features/questionnaires/components/CompileBar.svelte', 1],
-	['lib/features/studyplan/components/WizardBar.svelte', 1],
+	['lib/ui/ActionBar.svelte', 1],
 	['lib/features/calendar/components/AgendaSheet.svelte', 2],
 	['lib/features/calendar/components/EventPopover.svelte', 1]
 ])('%s is put over the page', async (component, times) => {

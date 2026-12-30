@@ -21,10 +21,11 @@
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import { AttemptSession, type NavItem } from '../attempt.svelte.ts';
+	import { AttemptSession, shownSaveState, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
 	import { AttemptEnding } from '../ending.svelte.ts';
 	import { errorCode, isOutOfSequence, quizErrorMessage } from '../format.ts';
@@ -349,6 +350,8 @@
 	let pendingSlot: number | undefined;
 	let navigated = false;
 	let heading = $state<HTMLElement>();
+	let courseCut = $state(false);
+	let nameCut = $state(false);
 
 	$effect(() => {
 		const target = requested;
@@ -461,6 +464,20 @@
 	const navItems = $derived(attempt.navItems);
 	const canFinish = $derived(network.online && !busy && !over);
 	const showQuestions = $derived(!over && attempt.questions.length > 0);
+
+	/*
+	 * While questions are answered here the attempt says itself that it is offline, with nothing to save
+	 * too, and the shell's note, which would lie over the bar, stays away until the attempt is left.
+	 */
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+	$effect(() => {
+		if (showQuestions) return chrome?.holdOfflineNotice();
+	});
+	const saveState = $derived(
+		showQuestions ? shownSaveState(attempt.saveState, network.online) : attempt.saveState
+	);
+	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
+	let restored = $state(false);
 </script>
 
 <svelte:head>
@@ -468,7 +485,10 @@
 </svelte:head>
 
 <svelte:window
+	onoffline={() => (restored = false)}
 	ononline={() => {
+		// Elsewhere the shell says it, and it would be said again as the questions come.
+		restored = showQuestions;
 		if (handInAgain()) return;
 		if (attempt.dirty) void attempt.flush().catch(() => undefined);
 		else askClock();
@@ -488,7 +508,9 @@
 	<AttemptBar
 		course={course.title}
 		name={name ?? m.quiz_title()}
-		saveState={attempt.saveState}
+		bind:courseCut
+		bind:nameCut
+		{saveState}
 		onretry={() => void retrySave()}
 		{countdown}
 		finish={showQuestions && !last}
@@ -497,8 +519,17 @@
 		onexit={() => goto(quizPath(course.id, quizId))}
 	/>
 
+	<p class="sr-only" role="status">{restored && showQuestions ? m.shell_online() : ''}</p>
+
 	<div class="frame">
 		<section class="main" aria-labelledby="attempt-heading">
+			<!-- What the bar above has cut, in full; a screen reader has read all of it there. -->
+			{#if courseCut || nameCut}
+				<div class="whole" aria-hidden="true">
+					{#if courseCut}<p class="whole-course">{course.title}</p>{/if}
+					{#if nameCut}<p class="whole-name">{name ?? m.quiz_title()}</p>{/if}
+				</div>
+			{/if}
 			<div class={['page-head', { over }]}>
 				<h1 class="page-label" id="attempt-heading" tabindex="-1" bind:this={heading}>
 					<span class="attempt-number">
@@ -506,7 +537,8 @@
 							? m.quiz_attempt_number({ number: record.attempt })
 							: m.quiz_attempt_unknown()}
 					</span>
-					<span>{pageLabel}</span>
+					<!-- The dock says it below, where it stands. -->
+					<span class={['page-of', { docked: showQuestions }]}>{pageLabel}</span>
 				</h1>
 				{#if total !== null && total > 1}
 					<ProgressBar value={current + 1} max={total} label={pageLabel} hideLabel size="sm" />
@@ -605,6 +637,7 @@
 							response={attempt.responses.get(question.slot) ?? {}}
 							flagged={attempt.flags.get(question.slot) ?? question.flagged}
 							disabled={busy || ending.timeUp}
+							unsaved={saveState === 'error' || saveState === 'offline' ? saveState : undefined}
 							{moodleUrl}
 							onanswer={(field, value) => attempt.answer(question.slot, field, value)}
 							onflag={() => attempt.toggleFlag(question.slot)}
@@ -644,7 +677,7 @@
 			{position}
 			{last}
 			onnavigator={() => (navigatorOpen = true)}
-			saveState={attempt.saveState}
+			{saveState}
 			{retrying}
 			onretry={() => void retrySave()}
 		>
@@ -715,6 +748,8 @@
 <style>
 	.attempt {
 		--bar-h: 60px;
+		/* The page's own bar takes the shell's place, and is in the scroll padding already. */
+		--shell-inset-top: 0px;
 		display: grid;
 		grid-template-rows: auto 1fr auto;
 		min-block-size: 100dvh;
@@ -726,9 +761,8 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: var(--sp-7);
 		inline-size: 100%;
-		/* The dashboard page's column at its left edge, so the attempt's title keeps every page's. */
 		max-inline-size: calc(var(--w-dashboard) + 2 * var(--gutter));
-		margin-inline: 0 auto;
+		margin-inline: auto;
 		padding: var(--sp-5) var(--gutter) var(--sp-8);
 	}
 
@@ -738,6 +772,23 @@
 		gap: var(--sp-5);
 		min-inline-size: 0;
 		container-type: inline-size;
+	}
+
+	.whole {
+		display: grid;
+		gap: 2px;
+		overflow-wrap: anywhere;
+	}
+
+	.whole-course {
+		color: var(--course-ink);
+		font: var(--type-overline);
+		letter-spacing: var(--track-overline);
+		text-transform: uppercase;
+	}
+
+	.whole-name {
+		font: var(--type-title-s);
 	}
 
 	/* State takes the course's colour, as the navigator's answered tiles do; the app's is for actions. */
@@ -762,6 +813,17 @@
 		color: var(--text);
 		font: var(--type-title-m);
 		letter-spacing: var(--track-title-m);
+	}
+
+	@media (width < 1024px) {
+		.page-of.docked {
+			position: absolute;
+			overflow: hidden;
+			inline-size: 1px;
+			block-size: 1px;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
 	}
 
 	.questions {

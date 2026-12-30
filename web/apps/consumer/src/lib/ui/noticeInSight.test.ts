@@ -146,5 +146,5 @@ it('lets go of the dialog', () => {
 it.each(['Dialog.svelte', 'Overlay.svelte'])('%s has it while it is open', (component) => {
 	const source = readFileSync(new URL(component, import.meta.url), 'utf8');
 	expect(source).toContain('{@attach open ? noticeInSight : undefined}');
-	expect(source).toMatch(/<footer class="foot">/);
+	expect(source).toMatch(/<footer class=(?:"|\{\[')foot['"]/);
 });

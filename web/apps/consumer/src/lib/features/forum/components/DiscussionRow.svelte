@@ -6,6 +6,7 @@
 	import IconPaperclip from '~icons/ph/paperclip';
 	import IconPushPin from '~icons/ph/push-pin-fill';
 	import IconStar from '~icons/ph/star-fill';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { htmlToLine } from '#lib/format/html.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { discussionId, hasAttachments, lastActivity } from '../forum.ts';
@@ -15,11 +16,12 @@
 	interface Props {
 		discussion: MoodleForumDiscussion;
 		href: ResolvedPathname;
-		selected: boolean;
-		onopen: () => void;
+		/** Open beside its list. */
+		selected?: boolean;
+		onopen?: () => void;
 	}
 
-	let { discussion, href, selected, onopen }: Props = $props();
+	let { discussion, href, selected = false, onopen }: Props = $props();
 
 	const preview = $derived(htmlToLine(discussion.message));
 	const unread = $derived(discussion.numUnread);
@@ -32,8 +34,8 @@
 	);
 	const byline = $derived(
 		latestBy === undefined
-			? discussion.userFullName
-			: `${discussion.userFullName} · ${m.forum_latest_by({ name: latestBy })}`
+			? [discussion.userFullName]
+			: [discussion.userFullName, m.forum_latest_by({ name: latestBy })]
 	);
 	const attachment = $derived(hasAttachments(discussion));
 </script>
@@ -56,39 +58,41 @@
 		</span>
 		<span class="when"><PostTime at={lastActivity(discussion)} /></span>
 		{#if preview}<span class="preview" lang="">{preview}</span>{/if}
-		<span class="who" title={byline}>{byline}</span>
-		<span class="facts">
-			{#if unread > 0}
-				<span class="unread-badge">
-					<span aria-hidden="true">{Math.min(unread, 99)}</span>
-					<span class="sr-only">{m.forum_unread_posts({ count: unread })}</span>
-				</span>
-			{/if}
-			{#if discussion.numReplies > 0}
-				<span class="fact">
-					<IconChatCircle aria-hidden="true" />
-					<span aria-hidden="true">{discussion.numReplies}</span>
-					<span class="sr-only">{m.forum_reply_count({ count: discussion.numReplies })}</span>
-				</span>
-			{/if}
-			{#if attachment}
-				<span class="fact">
-					<IconPaperclip aria-hidden="true" />
-					<span class="sr-only">{m.forum_has_attachments()}</span>
-				</span>
-			{/if}
-			{#if discussion.locked}
-				<span class="fact">
-					<IconLock aria-hidden="true" />
-					<span class="sr-only">{m.forum_locked()}</span>
-				</span>
-			{/if}
-			{#if discussion.starred}
-				<span class="fact star">
-					<IconStar aria-hidden="true" />
-					<span class="sr-only">{m.forum_starred()}</span>
-				</span>
-			{/if}
+		<span class="foot">
+			<span class="who"><Pieces parts={byline} /></span>
+			<span class="facts">
+				{#if unread > 0}
+					<span class="unread-badge">
+						<span aria-hidden="true">{Math.min(unread, 99)}</span>
+						<span class="sr-only">{m.forum_unread_posts({ count: unread })}</span>
+					</span>
+				{/if}
+				{#if discussion.numReplies > 0}
+					<span class="fact">
+						<IconChatCircle aria-hidden="true" />
+						<span aria-hidden="true">{discussion.numReplies}</span>
+						<span class="sr-only">{m.forum_reply_count({ count: discussion.numReplies })}</span>
+					</span>
+				{/if}
+				{#if attachment}
+					<span class="fact">
+						<IconPaperclip aria-hidden="true" />
+						<span class="sr-only">{m.forum_has_attachments()}</span>
+					</span>
+				{/if}
+				{#if discussion.locked}
+					<span class="fact">
+						<IconLock aria-hidden="true" />
+						<span class="sr-only">{m.forum_locked()}</span>
+					</span>
+				{/if}
+				{#if discussion.starred}
+					<span class="fact star">
+						<IconStar aria-hidden="true" />
+						<span class="sr-only">{m.forum_starred()}</span>
+					</span>
+				{/if}
+			</span>
 		</span>
 	</span>
 </a>
@@ -131,7 +135,7 @@
 	}
 
 	.selected :is(.preview, .who, .when, .facts) {
-		color: color-mix(in oklch, var(--on-container) 72%, transparent);
+		color: color-mix(in oklch, var(--on-container) 92%, transparent);
 	}
 
 	.main {
@@ -166,6 +170,7 @@
 	}
 
 	.when {
+		justify-self: end;
 		padding-block-start: 2px;
 		color: var(--text-muted);
 		font: var(--type-meta);
@@ -203,22 +208,30 @@
 		font-size: 0.875rem;
 	}
 
-	.who {
+	/* A line of its own: beside the time's column the names had less room, and the marks moved the time. */
+	.foot {
+		grid-column: 1 / -1;
+		display: flex;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 10px;
 		min-inline-size: 0;
 		margin-block-start: 2px;
-		overflow: hidden;
+	}
+
+	/* Two names that fit no line stand one above the other, never cut. */
+	.who {
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 
 	.facts {
 		display: inline-flex;
 		align-items: center;
-		justify-content: flex-end;
+		flex-shrink: 0;
 		gap: 8px;
-		margin-block-start: 2px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -256,15 +269,12 @@
 	}
 
 	:global(html[data-large-text]) .when {
+		justify-self: start;
 		order: -1;
 	}
 
 	:global(html[data-large-text]) .subject {
 		display: block;
-	}
-
-	:global(html[data-large-text]) .who {
-		white-space: normal;
 	}
 
 	/* The same on a phone less than 390 px wide; the time goes over the subject where both have few letters. */
@@ -276,19 +286,13 @@
 		}
 	}
 
-	/* Two names do not fit one line of a phone either. */
-	@media (width < 600px) {
-		.who {
-			white-space: normal;
-		}
-	}
-
 	@media (width < 280px) {
 		.main {
 			grid-template-columns: minmax(0, 1fr);
 		}
 
 		.when {
+			justify-self: start;
 			order: -1;
 		}
 	}

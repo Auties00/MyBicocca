@@ -20,6 +20,7 @@
 	import Skeleton from './Skeleton.svelte';
 	import { filterStrip } from './stickyStrip.ts';
 	import { internalHref, type Href, type Icon } from './types.ts';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		title: string;
@@ -42,14 +43,14 @@
 		 * buttons alone always stay beside it.
 		 */
 		actions?: Snippet;
+		/** The actions are icon buttons alone, in a group of their own that the header cannot see into. */
+		iconActions?: boolean;
 		/** Extra row under the subtitle: filters, a status line, "aggiornato 5 min fa". */
 		meta?: Snippet;
 		/** The meta row is the page's filters: on phones it stays pinned under the top bar. */
 		pinMeta?: boolean;
 		/** A bigger editorial title, for the landing page. */
 		display?: boolean;
-		/** The title in the UI face, for pages whose serif moment is elsewhere (a grade). */
-		sans?: boolean;
 		/** Language of the title when it differs from the UI's (Esse3's Italian names in English). */
 		titleLang?: string;
 		/**
@@ -69,10 +70,10 @@
 		subtitleIcon: SubtitleIcon,
 		back,
 		actions,
+		iconActions = false,
 		meta,
 		pinMeta = false,
 		display = false,
-		sans = false,
 		titleLang,
 		loading = false
 	}: Props = $props();
@@ -101,7 +102,7 @@
 	const bareRow = $derived(acts === 'nothing' && !warned);
 </script>
 
-<header class={['header', { display, sans, bare: bareRow && !(meta && !pinMeta) }]}>
+<header class={['header', { display, bare: bareRow && !(meta && !pinMeta) }]}>
 	{#if back && backHref}
 		<a class="back" href={backHref}>
 			<IconArrowLeft aria-hidden="true" />
@@ -114,7 +115,7 @@
 			{
 				unsettled: skeleton !== undefined,
 				eyebrowed: eyebrow || skeleton?.eyebrow,
-				icons: acts === 'icons',
+				icons: acts === 'icons' || (iconActions && acts !== 'nothing'),
 				bare: bareRow
 			}
 		]}
@@ -122,7 +123,7 @@
 		<div class="titles">
 			{#if eyebrow}
 				<p class={['eyebrow', { code: eyebrowCode }]} translate={eyebrowCode ? 'no' : undefined}>
-					{eyebrow}
+					<Pieces parts={eyebrow} />
 				</p>
 			{:else if skeleton?.eyebrow}
 				<p class="eyebrow"><Skeleton variant="text" width="min(200px, 45%)" /></p>
@@ -147,7 +148,9 @@
 					class={['subtitle', subtitleTone]}
 				>
 					{#if SubtitleIcon}<SubtitleIcon class="subtitle-icon" aria-hidden="true" />{/if}
-					{#if typeof subtitle === 'string'}{subtitle}{:else}{@render subtitle()}{/if}
+					{#if typeof subtitle !== 'string'}{@render subtitle()}{:else if SubtitleIcon}{subtitle}{:else}<Pieces
+							parts={subtitle}
+						/>{/if}
 				</svelte:element>
 			{:else if skeleton?.subtitle}
 				<p class="subtitle">
@@ -252,6 +255,33 @@
 		min-inline-size: 0;
 	}
 
+	/* On tablets icon buttons alone already stand on the title's line, as every action does on desktop. */
+	@media (600px <= width < 1024px) {
+		.row.icons {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 6px 16px;
+		}
+
+		.icons .titles {
+			display: contents;
+		}
+
+		.icons .titles > :global(*) {
+			grid-column: 1;
+		}
+
+		.icons .actions {
+			grid-column: 2;
+			grid-row: 1;
+		}
+
+		.icons.eyebrowed .actions {
+			grid-row: 2;
+		}
+	}
+
 	/*
 	 * On desktop the actions sit on the title's line, centred on it, rather than at the foot of the
 	 * subtitle: the eyebrow, title and subtitle join the row's grid so the actions can share a row.
@@ -305,11 +335,6 @@
 	.display .title {
 		font: var(--type-display-l);
 		letter-spacing: var(--track-display-l);
-	}
-
-	.sans .title {
-		font: 650 clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem) / 1.15 var(--font-ui);
-		letter-spacing: -0.022em;
 	}
 
 	.subtitle {

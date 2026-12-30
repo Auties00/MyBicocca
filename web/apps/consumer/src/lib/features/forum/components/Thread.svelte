@@ -411,7 +411,7 @@
 	{/if}
 {/snippet}
 
-<PullToRefresh onrefresh={posts.refresh} refreshing={posts.refreshing}>
+<PullToRefresh onrefresh={posts.refresh} refreshing={posts.refreshing} framed>
 	{#if !wide}{@render header()}{/if}
 
 	<div class={['thread', { stacked: !wide }]} data-discussion={discussionId}>

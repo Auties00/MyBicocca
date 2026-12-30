@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatTime } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import IconMapPin from '~icons/ph/map-pin';
 	import { countdown, kindLabel, longWhen, modeLabel, positionLabel } from '../format.ts';
 	import { placeHref } from '../links.ts';
@@ -24,7 +25,9 @@
 	const place = $derived(examLocation(booking.room, booking.building).place);
 	const map = $derived(placeHref(booking.room, booking.building));
 	const mode = $derived(
-		[kindLabel(booking.kind, booking.callType), modeLabel(booking.mode)].filter(Boolean).join(' · ')
+		[kindLabel(booking.kind, booking.callType), modeLabel(booking.mode)].filter(
+			(fact) => fact !== null
+		)
 	);
 </script>
 
@@ -79,10 +82,10 @@
 						<dd>{positionLabel(booking.position, total)}</dd>
 					</div>
 				{/if}
-				{#if mode}
+				{#if mode.length > 0}
 					<div class="cell">
 						<dt>{m.exams_fact_mode()}</dt>
-						<dd>{mode}</dd>
+						<dd><Pieces parts={mode} /></dd>
 					</div>
 				{/if}
 			</dl>

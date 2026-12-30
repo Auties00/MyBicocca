@@ -7,11 +7,10 @@
 	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { overPage } from '#lib/ui/overPage.ts';
 	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		/** "Pagina 2", or "Riepilogo". */
@@ -55,27 +54,27 @@
 	const announcement = $derived(
 		!online ? `${where}. ${m.questionnaires_offline_band()}` : alert ? `${where}. ${status}` : where
 	);
-
-	let height = $state(0);
 </script>
 
-<div class="bar" bind:offsetHeight={height} {@attach pinIfRoom(10)} {@attach overPage}>
-	{#if failure}
-		<div class="band failure" role="alert">
-			<IconWarningCircle class="band-icon" aria-hidden="true" />
-			<p class="band-text">
-				<strong>{failure.title}</strong>
-				<span>{failure.message}</span>
-			</p>
-			<IconButton icon={IconX} label={m.ui_close()} size="sm" onclick={ondismiss} />
-		</div>
-	{:else if !online}
-		<div class="band offline" {@attach () => chrome?.holdOfflineNotice()}>
-			<IconWifiSlash class="band-icon" aria-hidden="true" />
-			<p class="band-text">{m.questionnaires_offline_band()}</p>
-		</div>
-	{/if}
-	<div class="row">
+<ActionBar foot>
+	{#snippet notice()}
+		{#if failure}
+			<div class="band failure" role="alert">
+				<IconWarningCircle class="band-icon" aria-hidden="true" />
+				<p class="band-text">
+					<strong>{failure.title}</strong>
+					<span>{failure.message}</span>
+				</p>
+				<IconButton icon={IconX} label={m.ui_close()} size="sm" onclick={ondismiss} />
+			</div>
+		{:else if !online}
+			<div class="band offline" {@attach () => chrome?.holdOfflineNotice()}>
+				<IconWifiSlash class="band-icon" aria-hidden="true" />
+				<p class="band-text">{m.questionnaires_offline_band()}</p>
+			</div>
+		{/if}
+	{/snippet}
+	{#snippet start()}
 		{#if canBack}
 			<Button
 				variant="tonal"
@@ -86,18 +85,20 @@
 				onclick={onback}
 			/>
 		{/if}
-		<p class="where">
-			<span class="place">{where}</span>
-			<span class={['status', { alert: alert || !online }]}>
-				{#if !online}
-					<IconWifiSlash aria-hidden="true" />
-					<span class="status-text">{m.questionnaires_offline_status()}</span>
-				{:else}
-					{#if alert}<IconWarningCircle aria-hidden="true" />{/if}
-					<span class="status-text">{status}</span>
-				{/if}
-			</span>
-		</p>
+	{/snippet}
+	<p class="where">
+		<span class="place">{where}</span>
+		<span class={['status', { alert: alert || !online }]}>
+			{#if !online}
+				<IconWifiSlash aria-hidden="true" />
+				<span class="status-text">{m.questionnaires_offline_status()}</span>
+			{:else}
+				{#if alert}<IconWarningCircle aria-hidden="true" />{/if}
+				<span class="status-text">{status}</span>
+			{/if}
+		</span>
+	</p>
+	{#snippet actions()}
 		{#if sending}
 			<Button
 				variant="solid"
@@ -122,62 +123,11 @@
 				{failure?.retry ? m.common_retry() : m.questionnaires_next()}
 			</Button>
 		{/if}
-	</div>
-	<p class="sr-only" aria-live="polite">{announcement}</p>
-</div>
-<!-- Where the bar is fixed at the screen's foot, this keeps the last answers clear of it. -->
-<div class="spacer" style:--bar-h="{height}px"></div>
+	{/snippet}
+</ActionBar>
+<p class="sr-only" aria-live="polite">{announcement}</p>
 
 <style>
-	.bar {
-		position: sticky;
-		inset-block-end: calc(var(--shell-inset-bottom) + var(--sp-4));
-		z-index: var(--z-sticky);
-		display: grid;
-		border-radius: var(--r-xl);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-3), var(--inner-light);
-	}
-
-	.spacer {
-		display: none;
-	}
-
-	/*
-	 * On phones the bar takes the place of the tab bar, which steps aside while questions are
-	 * answered: at the foot of the screen however short the page, as the sheet's bar on Android.
-	 */
-	@media (width < 600px) {
-		.bar {
-			position: fixed;
-			inset-inline: calc(var(--gutter) + var(--safe-left)) calc(var(--gutter) + var(--safe-right));
-			inset-block-end: calc(var(--shell-inset-bottom) + 10px);
-		}
-
-		.spacer {
-			display: block;
-			block-size: var(--bar-h);
-		}
-	}
-
-	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
-	.bar:global([data-unpinned]) {
-		position: relative;
-		inset: auto;
-		min-inline-size: 0;
-	}
-
-	.bar:global([data-unpinned]) + .spacer {
-		display: none;
-	}
-
-	.row {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		padding: 10px;
-	}
-
 	.band {
 		display: flex;
 		align-items: flex-start;
@@ -220,9 +170,6 @@
 
 	.where {
 		display: grid;
-		flex: 1;
-		min-inline-size: 0;
-		padding-inline-start: 6px;
 	}
 
 	.place {

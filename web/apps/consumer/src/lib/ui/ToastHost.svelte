@@ -521,7 +521,7 @@
 		inline-size: 28px;
 		block-size: 28px;
 		border-radius: var(--r-pill);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.close :global(svg) {

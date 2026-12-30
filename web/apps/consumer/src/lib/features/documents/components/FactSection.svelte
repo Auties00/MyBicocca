@@ -1,4 +1,5 @@
 <script lang="ts">
+	import IconCaretDown from '~icons/ph/caret-down';
 	import Facts from '#lib/ui/Facts.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
 	import type { FactSection } from '../factSections.ts';
@@ -12,17 +13,45 @@
 	let { section, level }: Props = $props();
 
 	const headingId = $props.id();
+	let open = $state(false);
 </script>
 
+{#snippet heading()}
+	<IconChip icon={section.icon} tone="accent" size="sm" />
+	<span class="title" id={headingId}>{section.title}</span>
+{/snippet}
+
 <section class="section" aria-labelledby={headingId}>
-	<div class="head">
-		<IconChip icon={section.icon} tone="accent" size="sm" />
-		<svelte:element this={`h${level}`} id={headingId} class="title">{section.title}</svelte:element>
-	</div>
-	{#if section.note !== undefined}
+	<svelte:element this={`h${level}`}>
+		{#if section.folded}
+			<button
+				type="button"
+				class="head toggle"
+				aria-expanded={open}
+				aria-controls="{headingId}-facts"
+				onclick={() => (open = !open)}
+			>
+				{@render heading()}
+				<IconCaretDown class="caret" aria-hidden="true" />
+			</button>
+		{:else}
+			<span class="head">{@render heading()}</span>
+		{/if}
+	</svelte:element>
+	{#if section.folded}
+		<!-- Closed, the browser's search still finds a fact, and opens it. -->
+		<div
+			class="fold"
+			id="{headingId}-facts"
+			hidden={open ? undefined : 'until-found'}
+			onbeforematch={() => (open = true)}
+		>
+			<Facts items={section.facts} lines />
+		</div>
+	{:else if section.note !== undefined}
 		<p class="note" lang="it">{section.note}</p>
 	{:else}
-		<Facts items={section.facts} />
+		<Facts items={section.facts} lines />
 	{/if}
 </section>
 
@@ -40,6 +69,54 @@
 		align-items: center;
 		gap: 10px;
 		padding-inline: 2px;
+	}
+
+	.toggle {
+		inline-size: 100%;
+		min-block-size: 44px;
+		padding-block: 4px;
+		border: 0;
+		border-radius: var(--r-sm);
+		background: none;
+		color: inherit;
+		text-align: start;
+		cursor: pointer;
+		touch-action: manipulation;
+	}
+
+	.toggle:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	@media (hover: hover) {
+		.toggle:hover {
+			background: var(--state-hover);
+		}
+	}
+
+	.toggle :global(.caret) {
+		inline-size: 18px;
+		block-size: 18px;
+		margin-inline: auto 6px;
+		color: var(--icon-subtle);
+		transition: transform var(--dur-base) var(--ease-out);
+	}
+
+	.toggle[aria-expanded='true'] :global(.caret) {
+		transform: rotate(180deg);
+	}
+
+	/* On paper nothing can be opened. */
+	@media print {
+		.fold[hidden] {
+			display: block !important;
+			content-visibility: visible !important;
+		}
+
+		.toggle :global(.caret) {
+			display: none;
+		}
 	}
 
 	.title {

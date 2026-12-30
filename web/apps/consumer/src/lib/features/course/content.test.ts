@@ -9,7 +9,9 @@ import {
 	completionSummary,
 	contentBlocks,
 	courseOutline,
+	goOnWith,
 	kalturaCmId,
+	landingIn,
 	moduleTarget,
 	typeCounts
 } from './content.ts';
@@ -264,6 +266,38 @@ describe('typeCounts', () => {
 describe('cleanName', () => {
 	it('drops repeated copy suffixes', () => {
 		expect(cleanName('Slide 1 (copia) (copy)')).toBe('Slide 1');
+	});
+});
+
+describe('the section a course opens at', () => {
+	const slides = module({});
+	const files = module({ modName: 'folder' });
+	const outline = courseOutline([section([module({})]), section([slides, files])], 'it');
+	const [first, second] = outline;
+	const at = (place: string) => landingIn(outline, new URL(place, 'https://app.test/content'));
+
+	it('is the one its address names, by itself or by an activity in it', () => {
+		expect(at(`?section=${second.section.id}`)).toEqual({ card: second });
+		expect(at(`#cm-${slides.id}`)).toEqual({ card: second, module: slides });
+		expect(at(`?folder=${files.id}`)).toEqual({ card: second, module: files });
+		// "Go to the lesson" on a page whose address still names another section.
+		expect(at(`?section=${first.section.id}#cm-${slides.id}`)?.card).toBe(second);
+	});
+
+	it('is none for an address that names nothing here', () => {
+		for (const place of ['', '?section=99999', '?folder=x', '#cm-99999', '#section-1'])
+			expect(at(place)).toBeUndefined();
+	});
+
+	it('else the one with the recording left, or with something left to do, or the first', () => {
+		const none = new Set<number>();
+		expect(goOnWith(outline, slides.id, none)).toBe(second);
+		expect(goOnWith(outline, undefined, new Set([first.section.id]))).toBe(second);
+		expect(goOnWith(outline, undefined, none)).toBe(first);
+		expect(goOnWith(outline, undefined, new Set(outline.map((card) => card.section.id)))).toBe(
+			first
+		);
+		expect(goOnWith([], undefined, none)).toBeUndefined();
 	});
 });
 

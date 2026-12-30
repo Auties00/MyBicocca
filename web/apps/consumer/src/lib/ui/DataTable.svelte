@@ -355,7 +355,7 @@
 
 	.row.open .code,
 	.row.open .sub {
-		color: color-mix(in oklch, var(--on-container) 80%, transparent);
+		color: color-mix(in oklch, var(--on-container) 92%, transparent);
 	}
 
 	.sub {

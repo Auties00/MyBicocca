@@ -193,7 +193,7 @@
 								countUp="profile.exams"
 							/>
 							<StatTile
-								href={resolve('profile/exams?view=credits')}
+								href={resolve('profile/exams')}
 								label={m.profile_credits_earned()}
 								value={Math.trunc(summary.passedCredits)}
 								unit="/ {Math.trunc(summary.totalCredits)}"
@@ -355,6 +355,10 @@
 		.badge {
 			align-self: center;
 			inline-size: 100%;
+		}
+
+		.empty .badge {
+			align-self: start;
 		}
 
 		.stats {

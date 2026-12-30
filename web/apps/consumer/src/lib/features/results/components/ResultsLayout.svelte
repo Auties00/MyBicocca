@@ -7,16 +7,19 @@
 	import { pendingResultCounts } from '#lib/features/careers/counts.svelte.ts';
 	import { bookHref } from '#lib/features/exams/links.ts';
 	import { formatRelative } from '#lib/format/dates.ts';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import { centreRow } from '#lib/ui/centreRow.ts';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import ListDetail from '#lib/ui/ListDetail.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
-	import { detailSubtitle, resultHref, resultTitle } from '../format.ts';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import { resultHref, resultTitle } from '../format.ts';
 	import { Results, provideResultsView } from '../results.svelte.ts';
 	import ListSkeleton from './ListSkeleton.svelte';
 	import ResultList from './ResultList.svelte';
@@ -75,16 +78,16 @@
 	 */
 	const title = $derived.by(() => {
 		if (!alone) return m.results_title();
-		return open ? resultTitle(open) : loaded ? m.results_title() : '';
+		return open ? resultTitle(open) : loaded ? m.services_kind_result() : '';
 	});
-	const subtitle = $derived(alone ? open && detailSubtitle(open) : listSubtitle);
+	const subtitle = $derived(alone ? undefined : listSubtitle);
 	const back = $derived(
 		alone
 			? { href: listHref, label: m.results_title() }
 			: { href: shellHref('services'), label: m.shell_services() }
 	);
 	const headerLoading = $derived(
-		!loaded && query.status === 'pending' && (alone ? true : { eyebrow: false })
+		!loaded && query.status === 'pending' && (alone ? { subtitle: false } : { eyebrow: false })
 	);
 
 	/* A result opened by a link can sit far down the list: its row comes into view once, centred. */
@@ -92,14 +95,8 @@
 	$effect(() => {
 		if (revealed || !twoPanes || !listShown || !listNode || selected === undefined) return;
 		revealed = true;
-		const row = listNode.querySelector<HTMLElement>(
-			`a[href="${CSS.escape(resultHref(selected))}"]`
-		);
 		/* The list's pane, which scrolls on its own beside the detail. */
-		const pane = listNode.parentElement;
-		if (!row || !pane) return;
-		const offset = row.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-		pane.scrollTop += offset - (pane.clientHeight - row.offsetHeight) / 2;
+		if (listNode.parentElement) centreRow(listNode.parentElement, resultHref(selected));
 	});
 </script>
 
@@ -116,88 +113,90 @@
 	{/if}
 {/snippet}
 
-<Page width="dashboard">
-	<PageHeader
-		{title}
-		{subtitle}
-		eyebrow={alone ? (open?.code ?? undefined) : undefined}
-		eyebrowCode
-		{back}
-		loading={headerLoading}
-		meta={several && !alone ? careers : undefined}
-		pinMeta={several && !alone}
-		sans={alone && open !== undefined}
-	/>
-	{#if offline && loaded && updatedAt}
-		<p class="updated">{m.ui_updated_ago({ time: formatRelative(updatedAt) })}</p>
-	{/if}
-	{#if query.error && loaded && !offline}
-		<ErrorState
-			variant="stale"
-			message={errorMessage(query.error)}
-			{updatedAt}
-			onretry={query.refresh}
-			retrying={query.refreshing}
-		/>
-	{/if}
+{#snippet reload()}
+	<ReloadButton onrefresh={query.refresh} refreshing={query.refreshing} disabled={!loaded} />
+{/snippet}
 
-	{#if results.closed && results.scope && !alone}
-		<ClosedCareerBanner
-			career={results.scope.career}
-			message={m.common_career_closed_results()}
-			base={listHref}
+<PullToRefresh onrefresh={query.refresh} refreshing={query.refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			{title}
+			{subtitle}
+			eyebrow={alone ? (open?.code ?? undefined) : undefined}
+			eyebrowCode
+			{back}
+			loading={headerLoading}
+			actions={alone ? undefined : reload}
+			iconActions
+			meta={several && !alone ? careers : undefined}
+			pinMeta={several && !alone}
 		/>
-	{/if}
+		{#if offline && loaded && updatedAt}
+			<p class="updated">{m.ui_updated_ago({ time: formatRelative(updatedAt) })}</p>
+		{/if}
+		{#if query.error && loaded && !offline}
+			<ErrorState
+				variant="stale"
+				message={errorMessage(query.error)}
+				{updatedAt}
+				onretry={query.refresh}
+				retrying={query.refreshing}
+			/>
+		{/if}
 
-	{#if failed && query.error}
-		<ErrorState
-			title={m.results_load_failed()}
-			message={errorMessage(query.error)}
-			onretry={query.refresh}
-			retrying={query.refreshing}
-		/>
-	{:else if empty}
-		<EmptyState
-			size="page"
-			icon={IconStamp}
-			title={m.results_empty_title()}
-			body={m.results_empty_body()}
-		>
-			{#snippet action()}
-				<Button href={bookHref()}>{m.results_empty_action()}</Button>
-			{/snippet}
-		</EmptyState>
-	{:else}
-		<ListDetail
-			listWidth={340}
-			detailMin={480}
-			bind:twoPanes
-			listLabel={m.results_list_label()}
-			detailLabel={m.results_detail_label()}
-			detail={selected === undefined ? undefined : children}
-			placeholder={selected === undefined ? children : undefined}
-			current={selected === undefined ? undefined : resultHref(selected)}
-			items={results.ordered.map((result) => resultHref(result.id))}
-			closeHref={listHref}
-		>
-			{#snippet list()}
-				<div class="list" bind:this={listNode}>
-					{#if listShown}
-						<ResultList
-							{results}
-							selected={twoPanes ? selected : undefined}
-							beside={twoPanes === true}
-						/>
-					{:else}
-						<div aria-busy="true">
-							{#if gate.visible}<ListSkeleton />{/if}
-						</div>
-					{/if}
-				</div>
-			{/snippet}
-		</ListDetail>
-	{/if}
-</Page>
+		{#if results.closed && results.scope && !alone}
+			<ClosedCareerBanner
+				career={results.scope.career}
+				message={m.common_career_closed_results()}
+				base={listHref}
+			/>
+		{/if}
+
+		{#if failed && query.error}
+			<ErrorState
+				title={m.results_load_failed()}
+				message={errorMessage(query.error)}
+				onretry={query.refresh}
+				retrying={query.refreshing}
+			/>
+		{:else if empty}
+			<EmptyState size="page" icon={IconStamp} title={m.results_empty_title()}>
+				{#snippet action()}
+					<Button href={bookHref()}>{m.results_empty_action()}</Button>
+				{/snippet}
+			</EmptyState>
+		{:else}
+			<ListDetail
+				listWidth={340}
+				detailMin={480}
+				bind:twoPanes
+				listLabel={m.results_list_label()}
+				detailLabel={m.results_detail_label()}
+				detail={selected === undefined ? undefined : children}
+				placeholder={selected === undefined ? children : undefined}
+				current={selected === undefined ? undefined : resultHref(selected)}
+				items={results.ordered.map((result) => resultHref(result.id))}
+				closeHref={listHref}
+			>
+				{#snippet list()}
+					<div class="list" bind:this={listNode}>
+						{#if listShown}
+							<ResultList
+								{results}
+								selected={twoPanes ? selected : undefined}
+								beside={twoPanes === true}
+							/>
+						{:else}
+							<div aria-busy="true">
+								{#if gate.visible}<ListSkeleton />{/if}
+							</div>
+						{/if}
+					</div>
+				{/snippet}
+			</ListDetail>
+		{/if}
+	</Page>
+</PullToRefresh>
 
 <style>
 	.updated {
@@ -207,6 +206,5 @@
 
 	.list {
 		container: results / inline-size;
-		max-inline-size: var(--w-reading);
 	}
 </style>

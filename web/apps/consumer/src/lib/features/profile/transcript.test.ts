@@ -4,6 +4,8 @@ import {
 	careerStats,
 	gradeRollup,
 	groupByYear,
+	latestRow,
+	openYears,
 	studyPlanRows,
 	toLibrettoRow,
 	trendPoints,
@@ -197,5 +199,33 @@ describe('groupByYear', () => {
 			'BASI DI DATI',
 			'RETI'
 		]);
+	});
+});
+
+describe('the libretto as it opens', () => {
+	const year = (number: number, count: number, passed: number) =>
+		Array.from({ length: count }, (_, i) =>
+			row(`${number}-${i}`, {
+				year: number,
+				...(i < passed ? { grade: 28, date: `1${i}/02/202${number}` } : {})
+			})
+		);
+
+	it('has every year with a passed exam open, and closes those without one', () => {
+		const groups = groupByYear([...year(1, 7, 7), ...year(2, 8, 2), ...year(3, 6, 0)]);
+		expect([...openYears(groups)]).toEqual([1, 2]);
+	});
+
+	it('has the first year open before any exam, and all of a short one', () => {
+		expect([...openYears(groupByYear([...year(1, 7, 0), ...year(2, 8, 0)]))]).toEqual([1]);
+		expect([...openYears(groupByYear([...year(1, 4, 1), ...year(2, 4, 0)]))]).toEqual([1, 2]);
+		expect([...openYears([])]).toEqual([]);
+	});
+
+	it('shows the exam passed last beside the list, else the first of it', () => {
+		const groups = groupByYear([...year(1, 7, 7), ...year(2, 8, 2)]);
+		expect(latestRow(groups)?.name).toBe('2-1');
+		expect(latestRow(groupByYear(year(1, 3, 0)))?.name).toBe('1-0');
+		expect(latestRow([])).toBeUndefined();
 	});
 });

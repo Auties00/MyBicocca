@@ -12,8 +12,8 @@
 	import IconSun from '~icons/ph/sun';
 	import IconTextAlignLeft from '~icons/ph/text-align-left';
 	import IconArrowsIn from '~icons/ph/arrows-in-simple';
+	import IconArrowLeft from '~icons/ph/arrow-left';
 	import IconArrowsOut from '~icons/ph/arrows-out-simple';
-	import IconX from '~icons/ph/x';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
@@ -23,6 +23,7 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
+	import { compact } from '#lib/ui/media.ts';
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
@@ -344,7 +345,7 @@
 <!-- The bar counts for the room the shell's bars must leave (barRoom.ts), and lets go with them. -->
 <div class={['viewer', { plain }]} data-course={course.slot}>
 	<header class="bar" {@attach filterStrip}>
-		<IconButton icon={IconX} label={m.course_viewer_close()} onclick={close} shortcut={['esc']} />
+		<IconButton icon={IconArrowLeft} label={m.ui_back()} onclick={close} shortcut={['esc']} />
 		<div class="titles">
 			<h1 class="title">{title}</h1>
 			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
@@ -414,14 +415,23 @@
 					/>
 				{/if}
 				<span class="download">
-					<Button
-						variant="solid"
-						icon={IconDownloadSimple}
-						label={m.course_download_named({ name: tooled.name })}
-						onclick={() => shown && saveFile(shown.bytes, shown.name, shown.mime)}
-					>
-						<span class="download-label">{m.course_download()}</span>
-					</Button>
+					{#if compact.current}
+						<IconButton
+							variant="solid"
+							icon={IconDownloadSimple}
+							label={m.course_download_named({ name: tooled.name })}
+							onclick={() => shown && saveFile(shown.bytes, shown.name, shown.mime)}
+						/>
+					{:else}
+						<Button
+							variant="solid"
+							icon={IconDownloadSimple}
+							label={m.course_download_named({ name: tooled.name })}
+							onclick={() => shown && saveFile(shown.bytes, shown.name, shown.mime)}
+						>
+							{m.course_download()}
+						</Button>
+					{/if}
 				</span>
 			</div>
 		{/if}
@@ -516,7 +526,7 @@
 	</div>
 </div>
 
-<FileDialogs />
+<FileDialogs links={false} />
 
 <style>
 	.viewer {
@@ -670,8 +680,9 @@
 			box-shadow: var(--elev-3), var(--inner-light);
 		}
 
-		.download-label {
-			display: none;
+		/* What says the page of a PDF stands above the tools. */
+		:global(html:not([data-bars-unpinned])) .stage.tooled {
+			--pill-end: calc(var(--control-h) + 36px + var(--safe-bottom));
 		}
 
 		/* In the middle as before; where that is too low, its end scrolls clear of the tools. */

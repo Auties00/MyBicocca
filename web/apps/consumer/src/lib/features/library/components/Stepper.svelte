@@ -17,9 +17,18 @@
 	interface Props {
 		steps: readonly StepItem[];
 		current: number;
+		/** What all steps are for, the library: said with the choices where the steps show no values. */
+		place: string;
 	}
 
-	let { steps, current }: Props = $props();
+	let { steps, current, place }: Props = $props();
+
+	/* The last step lists all that was chosen itself. */
+	const chosen = $derived(
+		current < steps.length - 1
+			? [place, ...steps.slice(0, current).map((item) => item.value)].filter(Boolean).join(' · ')
+			: ''
+	);
 
 	/* A done step keeps its second line while its value loads, so the steps never grow. */
 	const NBSP = String.fromCharCode(160);
@@ -51,6 +60,7 @@
 			</li>
 		{/each}
 	</ol>
+	{#if chosen}<p class="chosen">{chosen}</p>{/if}
 </nav>
 
 <style>
@@ -161,11 +171,33 @@
 		white-space: nowrap;
 	}
 
+	/* What the steps behind chose, on one line where these no longer show it. */
+	.chosen {
+		display: none;
+		margin-block-start: var(--sp-2);
+		color: var(--text-muted);
+		font: var(--type-meta);
+		text-wrap: pretty;
+	}
+
+	/* Without container queries the steps keep their words, cut short: on a phone the line says them whole. */
+	@supports not (container-type: inline-size) {
+		@media (width < 600px) {
+			.chosen {
+				display: block;
+			}
+		}
+	}
+
 	/*
 	 * Narrow: only the current step shows its words; the others are their marks, their words kept
 	 * for screen readers so each link still says where it goes.
 	 */
 	@container (width < 560px) {
+		.chosen {
+			display: block;
+		}
+
 		ol {
 			display: flex;
 		}

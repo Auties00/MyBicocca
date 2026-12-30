@@ -4,11 +4,13 @@
 	import { careerParam } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { lastOpen } from '#lib/ui/lastOpen.svelte.ts';
 	import { expanded } from '#lib/ui/media.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import { profilePane } from '../pane.svelte.ts';
 	import { profileRoute, profileSubtitle, profileTitle } from '../profileView.ts';
+	import LibrettoReload from './LibrettoReload.svelte';
 	import ProfileBody from './ProfileBody.svelte';
 
 	/* From 600 px the Profile is this pane over the page; below, a page of its own. */
@@ -39,11 +41,21 @@
 	{/if}
 {/snippet}
 
+<!-- This pane is there on every page: closed it reads nothing, and keeps the button until it has slid out. -->
+{#snippet reload()}
+	{#if profilePane.open}
+		<LibrettoReload />
+	{:else}
+		<ReloadButton onrefresh={() => {}} refreshing={false} />
+	{/if}
+{/snippet}
+
 <Overlay
 	open={profilePane.open}
 	title={profileTitle(route)}
 	subtitle={profileSubtitle(scope)}
 	subheader={scope && route.name === 'home' && several ? careerHeader : undefined}
+	actions={reload}
 	wide="side"
 	size={expanded.current ? 'lg' : 'md'}
 	onlyWhileShown

@@ -25,12 +25,19 @@ export function cfu(value: number): string {
 	return m.studyplan_cfu({ value: formatNumber(value, { maximumFractionDigits: 1 }) });
 }
 
-/** "7 attività · 51 CFU": credits as Android shows them, without decimals. */
-export function yearSummary(group: PlanYear): string {
-	return m.studyplan_year_summary({
-		activities: m.studyplan_activities_count({ count: group.courses.length }),
-		credits: cfu(Math.trunc(group.credits))
-	});
+/**
+ * "7 attività · 51 CFU", and in a year under way "5 di 7 attività · 34/57 CFU": credits as Android shows
+ * them, without decimals. `known`: the record book has loaded, so what is passed can be told.
+ */
+export function yearFacts(group: PlanYear, known: boolean): string[] {
+	const total = formatNumber(Math.trunc(group.credits));
+	const count = group.courses.length;
+	if (!known || group.passed === 0 || group.passed === count)
+		return [m.studyplan_activities_count({ count }), cfu(Math.trunc(group.credits))];
+	return [
+		m.studyplan_year_passed({ passed: group.passed, count }),
+		m.studyplan_year_earned({ earned: formatNumber(Math.trunc(group.earned)), total })
+	];
 }
 
 function facetText(value: Facet): string {

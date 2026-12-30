@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
 import { liveTransport } from '#lib/api/transport.ts';
-import { OnboardingController, type OnboardingStep } from '#lib/features/auth/onboarding.svelte.ts';
+import { OnboardingController } from '#lib/features/auth/onboarding.svelte.ts';
 import { requestMensaPasswordReset } from '#lib/features/mensa/passwordReset.ts';
 import { CompassSignUpSession } from '#lib/features/mensa/signUp.ts';
 import { releasesQuery } from '#lib/features/settings/releases/query.svelte.ts';
@@ -31,15 +31,8 @@ afterEach(() => {
 	expect(asked).toEqual([]);
 });
 
-function onboardingAt(step: OnboardingStep): OnboardingController {
-	const flow = new OnboardingController('first_launch');
-	for (let left = flow.steps.length; flow.step !== step && left > 0; left--) flow.next();
-	expect(flow.step).toBe(step);
-	return flow;
-}
-
 it('links the canteen at the first start, and changes the temporary password', async () => {
-	const flow = onboardingAt('mensa');
+	const flow = new OnboardingController('first_launch');
 	await requestMensaPasswordReset(EMAIL);
 	expect(await flow.submitMensa(EMAIL, 'demo')).toBe(true);
 	expect(flow.mensaTemporaryPassword).toBe(true);
@@ -47,17 +40,14 @@ it('links the canteen at the first start, and changes the temporary password', a
 });
 
 it('links the library at the first start', async () => {
-	const flow = onboardingAt('affluences');
-	flow.affluencesEmail = EMAIL;
-	await flow.checkAffluencesBookings();
-	expect(flow.affluencesBookings).toBe('link_sent');
+	const flow = new OnboardingController('first_launch');
 	expect(await flow.sendAffluencesLink(EMAIL)).toBe(true);
 	await flow.verifyAffluencesLink();
 	expect(flow.affluencesError).toBeNull();
 });
 
 it('links CoffeecApp at the first start', async () => {
-	const flow = onboardingAt('coffeecapp');
+	const flow = new OnboardingController('first_launch');
 	flow.coffeecAppPhone = '333 000 0000';
 	flow.coffeecAppPassword = 'demo';
 	expect(await flow.submitCoffeecApp()).toBe(true);

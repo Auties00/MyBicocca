@@ -2184,6 +2184,22 @@ for (const browserName of browsers)
 			assert.ok(why.length <= 300, why);
 		});
 
+		test('axe judges a target right below a sticky bar again scrolled clear of it, but not one beside another of the page, nor one in a bar of its own', async () => {
+			await open('bars');
+			await browser.execute(() => {
+				const link = (id: string) => `<a id="${id}" href="#${id}" style="display:block;width:200px;height:20px;line-height:20px">${id}</a>`;
+				const rows = document.createElement('div');
+				rows.innerHTML = `<p id="lone-row" style="margin:400px 0">${link('lone')}</p><p id="pair-row" style="margin:400px 0">${link('first')}${link('second')}</p><nav id="second-bar" style="position:sticky;top:80px;z-index:1;margin-top:400px">${link('stuck')}</nav>`;
+				document.body.append(...rows.children, Object.assign(document.createElement('div'), { className: 'gap' }));
+			});
+			for (const [id, row, small] of [['lone', '#lone-row', false], ['first', '#pair-row', true], ['stuck', '#second-bar', true]] as const) {
+				const { visible } = await under('#' + id, 80);
+				assert.ok(Math.abs(visible - 20) < 1, `the whole link is below the bar (${visible}px)`);
+				const sized = (await call('axe', row)).violations.find((v) => v.rule === 'target-size');
+				assert.equal(sized?.nodes.some((n) => n.target === '#' + id) ?? false, small, id + ': ' + JSON.stringify(sized));
+			}
+		});
+
 		test('axe takes nothing outside a modal sheet for covering its button, and a finding of the sheet\'s own stays', async () => {
 			await open('bars');
 			await browser.execute(() => {
@@ -3315,6 +3331,14 @@ for (const browserName of browsers)
 			assert.deepEqual(await call('contentTexts', true), ['PS', 'Probabilit\u00e0', '.', 'Pagata']);
 			await browser.execute(() => document.querySelector('article')!.remove());
 			assert.deepEqual(await call('contentTexts', true), [], 'none where the head alone is left');
+			// A booking in its pane over the bookings: its own words are the page's, never the list's behind it.
+			await browser.execute(() => {
+				document.querySelector('main')!.insertAdjacentHTML('beforeend', '<ul><li>Fisica</li></ul><dialog open class="wide-side"><header><h2>Analisi</h2></header><div>Aula <b>U4</b></div></dialog>');
+			});
+			assert.deepEqual(await call('contentTexts', false), ['Aula', 'U4']);
+			assert.deepEqual(await call('mainTexts'), ['Analisi', 'Aula', 'U4']);
+			await browser.execute(() => document.querySelector('main dialog')!.removeAttribute('open'));
+			assert.deepEqual(await call('contentTexts', false), ['Fisica'], 'closed, the list');
 		});
 
 		test('lowest: a menu\u2019s last control too, as open for the page and not drawn as any other', async (t) => {

@@ -22,9 +22,11 @@
 	interface Props {
 		open: boolean;
 		mode: PinDialogMode;
+		/** Takes the new PIN in place of the lock: the first start turns it on at its end. */
+		oncreate?: (pin: string) => void;
 	}
 
-	let { open = $bindable(), mode }: Props = $props();
+	let { open = $bindable(), mode, oncreate }: Props = $props();
 
 	const formId = $props.id();
 	const dialogId = `${formId}-dialog`;
@@ -48,7 +50,7 @@
 	/*
 	 * The field is "PIN" on every step: Safari takes a lone password field labelled as a confirmation
 	 * for a password being changed, and offers a strong one again. What the step asks is the dialog's
-	 * title and instruction, which also describes the field, after where the step stands.
+	 * title; where the step stands, under it, also describes the field.
 	 */
 	function titleOf(step: PinStep): string {
 		if (step === 'current')
@@ -57,21 +59,13 @@
 			return mode === 'change' ? m.settings_pin_new() : m.settings_pin_create_title();
 		return mode === 'change' ? m.settings_pin_confirm_new_title() : m.settings_pin_confirm();
 	}
-	function instructionOf(step: PinStep): string {
-		if (step === 'current')
-			return mode === 'disable'
-				? m.settings_pin_disable_description()
-				: m.settings_pin_change_description();
-		if (step === 'next')
-			return mode === 'change'
-				? m.settings_pin_new_description()
-				: m.settings_pin_create_description();
-		return m.settings_pin_confirm_description();
-	}
 	const description = $derived.by(() => {
 		const progress = pinProgress(mode, index);
-		const instruction = instructionOf(step);
-		return progress ? `${m.settings_pin_step(progress)} ${instruction}` : instruction;
+		const parts = [
+			progress && m.settings_pin_step(progress),
+			mode === 'create' && step === 'next' && m.settings_pin_create_description()
+		];
+		return parts.filter(Boolean).join(' ') || undefined;
 	});
 	const errors: Record<PinStepError, () => string> = {
 		required: () => m.settings_pin_required(),
@@ -123,6 +117,11 @@
 			await show(index + 1);
 			return;
 		}
+		if (mode === 'create' && oncreate) {
+			open = false;
+			oncreate(entries.next);
+			return;
+		}
 
 		busy = true;
 		try {
@@ -153,7 +152,7 @@
 		{#key step}
 			<PinField
 				label={m.settings_pin_label()}
-				describedby="{dialogId}-description"
+				describedby={description && `${dialogId}-description`}
 				bind:value={entries[step]}
 				{error}
 				description={step === 'next'

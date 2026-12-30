@@ -35,14 +35,9 @@ describe('calendarWeeks', () => {
 		expect(days[0]).toMatchObject({ iso: '2026-11-02', inWindow: true });
 	});
 
-	it('marks each day with its deadlines, overdue, urgent or later', () => {
+	it('marks each day with its deadlines, in the tones they have everywhere', () => {
 		const today = new Date(2026, 9, 27);
-		const items = [
-			deadline(today, -2),
-			deadline(today, 3),
-			deadline(today, 3),
-			deadline(today, 12)
-		];
+		const items = [deadline(today, -2), deadline(today, 2), deadline(today, 2), deadline(today, 3)];
 		const tones = Object.fromEntries(
 			calendarWeeks(items, today)
 				.flat()
@@ -50,9 +45,9 @@ describe('calendarWeeks', () => {
 				.map((day) => [day.iso, day.tones])
 		);
 		expect(tones).toEqual({
-			'2026-10-25': ['overdue'],
-			'2026-10-30': ['urgent', 'urgent'],
-			'2026-11-08': ['calm']
+			'2026-10-25': ['danger'],
+			'2026-10-29': ['warning', 'warning'],
+			'2026-10-30': ['muted']
 		});
 	});
 
@@ -61,8 +56,8 @@ describe('calendarWeeks', () => {
 		const late = { ...deadline(today, 3), id: 'late', days: -1 };
 		const days = calendarWeeks([deadline(today, 12), late, deadline(today, 3)], today).flat();
 		const tone = (iso: string) => days.find((day) => day.iso === iso)?.tone;
-		expect(tone('2026-10-30')).toBe('overdue');
-		expect(tone('2026-11-08')).toBe('calm');
+		expect(tone('2026-10-30')).toBe('danger');
+		expect(tone('2026-11-08')).toBe('muted');
 		expect(tone('2026-10-28')).toBeNull();
 	});
 });

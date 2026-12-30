@@ -450,16 +450,19 @@
 			{ heading: m.course_video_quality() },
 			{
 				label: m.course_video_quality_auto(),
-				description: m.course_video_quality_auto_detail(),
 				checked: current.quality === -1,
+				radio: true,
 				onselect: () => current.select(-1)
 			},
-			...current.master.renditions.map((rendition, index) => ({
+			...current.master.renditions.map((rendition, index, all) => ({
 				label: renditionLabel(rendition),
-				description: m.course_video_kbps({
-					kbps: formatNumber(Math.round(rendition.bandwidth / 1000))
-				}),
+				/* What tells two of one height apart. */
+				description:
+					all.filter((other) => renditionLabel(other) === renditionLabel(rendition)).length > 1
+						? m.course_video_kbps({ kbps: formatNumber(Math.round(rendition.bandwidth / 1000)) })
+						: undefined,
 				checked: current.quality === index,
+				radio: true,
 				onselect: () => current.select(index)
 			}))
 		];
@@ -470,6 +473,7 @@
 		...SPEEDS.map((speed) => ({
 			label: speed === 1 ? m.course_video_speed_normal() : `${formatNumber(speed)}×`,
 			checked: playbackRate === speed,
+			radio: true,
 			onselect: () => (playbackRate = speed)
 		})),
 		...(qualityItems.length > 0 ? [{ separator: true } as const, ...qualityItems] : [])

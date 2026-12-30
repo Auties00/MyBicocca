@@ -364,9 +364,9 @@
 	.grid {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-		grid-auto-rows: auto auto auto var(--sp-5);
-		column-gap: var(--sp-4);
-		margin: 0 0 calc(-1 * var(--sp-5));
+		grid-auto-rows: auto auto auto var(--sp-3);
+		column-gap: var(--sp-3);
+		margin: 0 0 calc(-1 * var(--sp-3));
 		padding: 0;
 		list-style: none;
 	}

@@ -91,7 +91,7 @@
 					{#if failureMessage}
 						<Banner tone="danger" message={failureMessage} role="alert" />
 					{/if}
-					<MoodleAuthFlow intro={false} onauthenticated={reauth.completeMoodle} />
+					<MoodleAuthFlow onauthenticated={reauth.completeMoodle} />
 				{:else}
 					<Banner
 						tone="warning"

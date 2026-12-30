@@ -18,6 +18,5 @@ it('holds the place of the simulator with the panel itself, unseen, while the av
 		// Every line the panel will have: its fields, and what the average is reckoned on.
 		expect(room.match(/<input\b[^>]*inputmode/g)).toHaveLength(kind === 'weighted' ? 3 : 2);
 		expect(room).toMatch(/class="[^"]*\bbasis\b/);
-		expect(room).toMatch(/class="[^"]*\bprompt\b/);
 	}
 });

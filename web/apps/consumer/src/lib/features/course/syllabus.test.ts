@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-	buildSyllabus,
-	courseLevel,
-	courseMetadata,
-	parseProgramme,
-	semester,
-	teachesIn
-} from './syllabus.ts';
+import { buildSyllabus, courseMetadata, parseProgramme, semester } from './syllabus.ts';
 
 const body = (html: string) =>
 	new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html').body;
@@ -83,8 +76,7 @@ describe('buildSyllabus', () => {
 				customFields: [
 					{ shortName: 'cfu', value: ' 8 ' },
 					{ shortName: 'ore', value: '0' },
-					{ shortName: 'periodo', value: 'Primo Semestre' },
-					{ shortName: 'tipologiacds', value: 'Laurea Magistrale' }
+					{ shortName: 'periodo', value: 'Primo Semestre' }
 				]
 			} as never)
 		);
@@ -92,7 +84,6 @@ describe('buildSyllabus', () => {
 			credits: 8,
 			hours: null,
 			language: 'Inglese',
-			level: 'master',
 			semester: 'first',
 			objectives: '<p>Capire</p>',
 			assessment: '<p>Written exam</p>',
@@ -101,23 +92,10 @@ describe('buildSyllabus', () => {
 	});
 });
 
-describe('levels and terms', () => {
-	it('reads the degree level and the teaching period', () => {
-		expect(courseLevel('Laurea Triennale')).toBe('bachelor');
-		expect(courseLevel('Dottorato di ricerca')).toBe('doctorate');
+describe('terms', () => {
+	it('reads the teaching period', () => {
 		expect(semester('II semestre')).toBe('second');
 		expect(semester('Annuale')).toBe('annual');
 		expect(semester(null)).toBeNull();
-	});
-
-	it('maps terms onto September-to-August months', () => {
-		expect([8, 0, 1, 2].map((month) => teachesIn('first', month))).toEqual([
-			true,
-			true,
-			true,
-			false
-		]);
-		expect(teachesIn('second', 6)).toBe(true);
-		expect(teachesIn('annual', 7)).toBe(true);
 	});
 });

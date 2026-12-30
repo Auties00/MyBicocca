@@ -5,14 +5,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { theme } from '#lib/ui/theme.svelte.ts';
 	import type { Basemap } from '../basemap.ts';
-	import type { Building } from '../catalog.ts';
+	import { campus, type Building } from '../catalog.ts';
+	import { framingRoom, pinDrop, reach } from '../framing.ts';
 	import { resolveColors } from '../palette.ts';
 	import type { Insets } from '../view.svelte.ts';
-	import { PIN_HEIGHT } from './BuildingPin.svelte';
+	import { CHOSEN_HEIGHT, PIN_HEIGHT } from './BuildingPin.svelte';
 	import Pins from './Pins.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
-
-	export type MapFailure = 'device' | 'basemap';
+	import { startFailure, startWithNetwork, type MapFailure } from '../failure.ts';
 
 	interface Props {
 		/** The pins, in the order keyboard focus visits them. */
@@ -28,7 +28,7 @@
 		onhover: (code: string, inside: boolean) => void;
 		/** A tap on the map itself, not on a pin. */
 		onbackground: () => void;
-		/** The map can't be drawn (no WebGL, no style) or its tiles can't be read; undefined once they can. */
+		/** Why no map shows; undefined once a tile is there. */
 		onfail: (failure: MapFailure | undefined) => void;
 	}
 
@@ -73,18 +73,22 @@
 		let disposed = false;
 		let created: Basemap | undefined;
 		let giveUp: ReturnType<typeof setTimeout> | undefined;
-		void (async () => {
+		/** Whether the app's own files kept the map from starting: worth another try with the network. */
+		const start = async (): Promise<boolean> => {
 			try {
 				const { createBasemap } = await import('../basemap.ts');
-				if (disposed || !container) return;
+				if (disposed || !container) return false;
 				created = await createBasemap(container, resolveColors(container), m.map_canvas_label());
 				if (disposed) {
 					created.map.remove();
-					return;
+					return false;
 				}
 				const { map } = created;
 				if (stood) {
+					/* A new map goes only as far as the campus: near its edge the old one stood further out. */
+					letReach(map, insets, stood.zoom ?? map.getZoom());
 					map.jumpTo(stood);
+					letReach(map, insets, map.getZoom());
 					returned = map;
 					/* The window changed meanwhile: a new map tells no `resize` of it. */
 					if (sizeOf(map) !== stoodSize) size = sizeOf(map);
@@ -120,6 +124,8 @@
 					onfail(undefined);
 				});
 				map.on('resize', () => (size = sizeOf(map)));
+				/* Zoomed in, what covers the map covers less of the ground: it may go less far. */
+				map.on('zoomend', () => letReach(map, insets, map.getZoom()));
 				map.on('movestart', (event) => {
 					if (event.originalEvent) framing.userMoved = true;
 				});
@@ -129,19 +135,22 @@
 					onbackground();
 				});
 				basemap = created;
+				return false;
 			} catch (error) {
-				/*
-				 * A browser without WebGL 2 (MapLibre's GPUInitializationError) is the device's: the map says
-				 * it can't be drawn here. Anything else that stops it starting is the app's, said with its
-				 * message, as an error.
-				 */
-				if (!(error instanceof Error && error.name === 'GPUInitializationError'))
-					console.error('The map did not start:', error);
-				onfail('device');
+				if (disposed) return false;
+				created?.map.remove();
+				created = undefined;
+				const failure = startFailure(error);
+				// What is not the device's is the app's, said with its message, as an error.
+				if (failure !== 'device') console.error('The map did not start:', error);
+				onfail(failure);
+				return failure === 'start';
 			}
-		})();
+		};
+		const stopWaiting = startWithNetwork(start);
 		return () => {
 			disposed = true;
+			stopWaiting();
 			clearTimeout(giveUp);
 			created?.map.remove();
 		};
@@ -244,15 +253,27 @@
 		return Math.round(Math.min(MAX_FLY_MS, MIN_FLY_MS + Math.sqrt(meters) * 28 + dz * 180));
 	}
 
+	/** Where the pins are framed: undefined while the edges cover all of the map, mid-resize. */
+	function roomIn(map: MapLibreMap, padding: Insets) {
+		const { clientWidth: width, clientHeight: height } = map.getCanvas();
+		return framingRoom({ width, height }, padding, PIN_HEIGHT);
+	}
+
+	/** Lets the camera go as far as framing needs, from where it is to `zoom`. */
+	function letReach(map: MapLibreMap, padding: Insets, zoom: number) {
+		const covered = roomIn(map, padding) ?? padding;
+		map.setMaxBounds(reach(campus.bounds, covered, Math.min(map.getZoom(), zoom)));
+	}
+
 	function frameSelected(map: MapLibreMap, building: Building, padding: Insets, animate: boolean) {
 		const zoom = Math.max(map.getZoom(), 17);
 		const target = {
 			center: [building.longitude, building.latitude] as [number, number],
 			zoom,
 			padding,
-			/* Centres the pin's head, not its tip. */
-			offset: [0, 20] as [number, number]
+			offset: [0, pinDrop(map.getCanvas().clientHeight, padding, CHOSEN_HEIGHT)] as [number, number]
 		};
+		letReach(map, padding, zoom);
 		if (animate) {
 			const duration = flyDuration(map, { lng: building.longitude, lat: building.latitude }, zoom);
 			map.flyTo({ ...target, duration, essential: true });
@@ -268,18 +289,8 @@
 		padding: Insets,
 		animate: boolean
 	) {
-		/* Room for the pins standing above their points, and for their name tags. */
-		const room = {
-			top: padding.top + PIN_HEIGHT + 8,
-			right: padding.right + 40,
-			bottom: padding.bottom + 24,
-			left: padding.left + 40
-		};
-		const canvas = map.getCanvas();
-		/* Mid-resize (a phone layout turning into a desktop one) the edges can cover it all. */
-		const fits =
-			room.left + room.right < canvas.clientWidth && room.top + room.bottom < canvas.clientHeight;
-		if (list.length === 0 || !fits) return;
+		const room = roomIn(map, padding);
+		if (list.length === 0 || !room) return;
 		const longitudes = list.map((entry) => entry.longitude);
 		const latitudes = list.map((entry) => entry.latitude);
 		const camera = map.cameraForBounds(
@@ -290,6 +301,7 @@
 			{ padding: room, absolutePadding: true, maxZoom: 17 }
 		);
 		if (!camera) return;
+		letReach(map, padding, camera.zoom ?? map.getZoom());
 		if (animate) {
 			const c = camera.center;
 			const to = Array.isArray(c)
@@ -393,8 +405,10 @@
 </div>
 
 <style>
-	/* Squared paper under the map, seen while it loads or when it can't be drawn. */
+	/* Squared paper under the map, seen while it loads or when it can't be drawn. A long press is the map's
+	   own, as in MapLibre's style sheet, which is not loaded: iOS opens no menu over it. */
 	.canvas {
+		-webkit-touch-callout: none;
 		--grid-line: color-mix(in oklch, var(--border) 50%, transparent);
 		position: absolute;
 		inset: 0;

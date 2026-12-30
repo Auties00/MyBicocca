@@ -1,8 +1,8 @@
 <script lang="ts">
+	import IconPiggyBank from '~icons/ph/piggy-bank';
 	import { formatCurrency } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import DataTable, { type DataColumn } from '#lib/ui/DataTable.svelte';
-	import { shortYear } from '../esse3.ts';
 	import { iseeHref, yearLabel } from '../format.ts';
 	import type { IseeYear } from '../isee.ts';
 	import type { Isee } from '../stores.svelte.ts';
@@ -51,10 +51,6 @@
 	];
 </script>
 
-{#snippet tile(year: IseeYear)}
-	<span class={['tile', { open: open(year) }]} aria-hidden="true">{shortYear(year.year)}</span>
-{/snippet}
-
 {#snippet indicator(year: IseeYear)}
 	<span class="strong">{formatCurrency(year.isee)}</span>
 {/snippet}
@@ -72,7 +68,7 @@
 			key={(year) => year.year}
 			href={(year) => iseeHref(year.year)}
 			selected={open}
-			leading={tile}
+			icon={() => ({ icon: IconPiggyBank, tone: 'accent' })}
 			description={(year) => year.exemption ?? year.course ?? undefined}
 			descriptionLang={(year) => ((year.exemption ?? year.course) === null ? undefined : 'it')}
 		/>
@@ -83,26 +79,6 @@
 	.isee {
 		display: grid;
 		gap: var(--sp-5);
-	}
-
-	.tile {
-		display: inline-grid;
-		place-items: center;
-		flex: none;
-		inline-size: 44px;
-		block-size: 44px;
-		border-radius: var(--r-sm);
-		background: var(--container);
-		color: var(--on-container);
-		font: var(--type-label);
-		font-weight: 650;
-		font-variant-numeric: tabular-nums;
-	}
-
-	/* The open row takes the tile's fill: the tile turns to the accent so it still reads. */
-	.tile.open {
-		background: var(--accent);
-		color: var(--on-accent);
 	}
 
 	.strong {

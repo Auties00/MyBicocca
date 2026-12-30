@@ -15,11 +15,13 @@
 	import { romeDay } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
+	import { textScale } from '#lib/ui/textScale.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Prose from '#lib/ui/Prose.svelte';
 	import Select from '#lib/ui/Select.svelte';
@@ -47,7 +49,6 @@
 	import Recap from './Recap.svelte';
 	import TimeSlots from './TimeSlots.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
-	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
 
 	interface Props {
 		serviceId: number;
@@ -60,7 +61,8 @@
 	/*
 	 * Widths of the page's pane. Below the first, the day and the form are two steps; from it, the
 	 * day and time sit beside the form (a 1280 px laptop beside the Services list has about 640);
-	 * from the second, the calendar, the times and the form are three columns.
+	 * from the second, the calendar, the times and the form are three columns. Larger text needs a
+	 * wider pane for the same: seven days broke their names in a column of 280 px.
 	 */
 	const TWO_COLUMNS = 600;
 	const THREE_COLUMNS = 1100;
@@ -80,7 +82,8 @@
 	let unclear = $state(false);
 	let unclearNotice = $state<HTMLElement>();
 
-	const columns = $derived(width >= THREE_COLUMNS ? 3 : width >= TWO_COLUMNS ? 2 : 1);
+	const room = $derived(width / Math.max(1, textScale()));
+	const columns = $derived(room >= THREE_COLUMNS ? 3 : room >= TWO_COLUMNS ? 2 : 1);
 	const offering = $derived(flow.offering);
 	/* The directory, usually cached by the page that led here, names the desk while it loads. */
 	const services = useServices();
@@ -440,7 +443,7 @@
 				<p class="form-problem" role="alert">{m.appointments_form_invalid()}</p>
 			{/if}
 			{#if !network.online}
-				<Banner tone="warning" message={m.appointments_offline_book()} />
+				<Banner tone="warning" message={m.common_offline_action()} />
 			{/if}
 			<Button
 				variant="solid"
@@ -492,7 +495,7 @@
 				{@render about()}
 				<div aria-busy="true">
 					{#if columns === 1}
-						<div class="single pick">
+						<div class="single">
 							{@render calendar()}
 							{@render times()}
 						</div>
@@ -549,24 +552,24 @@
 					{@render form(false)}
 				</div>
 			{:else}
-				<div class="single pick">
+				<div class="single">
 					{@render calendar()}
 					{@render times()}
-					<div class="bar" {@attach pinIfRoom(12)}>
-						<div class="bar-text">
-							<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
-							<p class="bar-when" aria-live="polite">
-								{#if flow.day && flow.slot}
-									<DayTime day={shortPickerDay(flow.day)} time={slotRange(flow.day, flow.slot)} />
-								{:else}
-									{flow.day ? m.appointments_recap_time() : m.appointments_recap_none()}
-								{/if}
-							</p>
-						</div>
-						<Button variant="solid" trailingIcon={IconArrowRight} onclick={proceed}>
-							{m.common_continue()}
-						</Button>
-					</div>
+					<ActionBar>
+						<p class="bar-step">{m.appointments_step({ step: 1 })}</p>
+						<p class="bar-when" aria-live="polite">
+							{#if flow.day && flow.slot}
+								<DayTime day={shortPickerDay(flow.day)} time={slotRange(flow.day, flow.slot)} />
+							{:else}
+								{flow.day ? m.appointments_recap_time() : m.appointments_recap_none()}
+							{/if}
+						</p>
+						{#snippet actions()}
+							<Button variant="solid" trailingIcon={IconArrowRight} onclick={proceed}>
+								{m.common_continue()}
+							</Button>
+						{/snippet}
+					</ActionBar>
 				</div>
 			{/if}
 		{/if}
@@ -605,10 +608,6 @@
 
 	.single {
 		max-inline-size: var(--w-form);
-	}
-
-	.single.pick {
-		max-inline-size: 440px;
 	}
 
 	/* The form stays in view while the day and time are picked beside it. */
@@ -655,7 +654,7 @@
 	}
 
 	.about {
-		max-inline-size: 440px;
+		max-inline-size: var(--w-form);
 		border-radius: var(--r-lg);
 		background: var(--surface-sunken);
 	}
@@ -691,32 +690,7 @@
 	}
 
 	.area {
-		max-inline-size: 420px;
-	}
-
-	/* Above the floating tab bar of phones. */
-	.bar {
-		position: sticky;
-		inset-block-end: calc(var(--shell-inset-bottom) + var(--sp-3));
-		z-index: var(--z-sticky);
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-		padding: 10px 10px 10px var(--sp-4);
-		border-radius: var(--r-xl);
-		background: var(--surface-raised);
-		box-shadow: var(--elev-3), var(--inner-light);
-	}
-
-	/* Too little of the page would be left in sight (pinIfRoom): it stands at the page's end. */
-	.bar:global([data-unpinned]) {
-		position: relative;
-		inset: auto;
-	}
-
-	.bar-text {
-		flex: 1;
-		min-inline-size: 0;
+		max-inline-size: var(--w-form);
 	}
 
 	.bar-step {
@@ -727,24 +701,5 @@
 	.bar-when {
 		font: var(--type-ui-strong);
 		font-variant-numeric: tabular-nums;
-	}
-
-	/* On a short screen the bar, taller with its text, would cover the days: it stays at the page's end. */
-	@media (height < 700px) {
-		:global(html[data-large-text]) .bar {
-			position: static;
-		}
-	}
-
-	/* On a zoomed page the step stands over its button: beside it, it had a letter's width. */
-	@media (width < 320px) {
-		.bar {
-			flex-wrap: wrap;
-			justify-content: flex-end;
-		}
-
-		.bar-text {
-			flex-basis: 8rem;
-		}
 	}
 </style>

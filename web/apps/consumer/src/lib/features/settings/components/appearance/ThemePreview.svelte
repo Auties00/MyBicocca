@@ -147,7 +147,7 @@
 	.line {
 		block-size: 3.5cqi;
 		border-radius: 2cqi;
-		background: var(--text-subtle);
+		background: var(--icon-subtle);
 		opacity: 0.5;
 	}
 

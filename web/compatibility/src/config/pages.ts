@@ -26,6 +26,7 @@ export const pages: readonly Page[] = z
 		'elearning/5101/quiz/6201/attempt/62011/review',
 		'elearning/5101/assignments',
 		'elearning/5103/assignment/51030',
+		'elearning/5104/assignments',
 		'elearning/5104/assignment/51040',
 		'elearning/5101/forums',
 		'elearning/5101/forum/7101',
@@ -75,6 +76,9 @@ export const pages: readonly Page[] = z
 		'services/library/login',
 		'services/mensa',
 		'services/coffeecapp',
+		'services/coffeecapp?view=tag',
+		'services/coffeecapp?view=cards',
+		'services/coffeecapp?view=account',
 		'services/enrollments',
 		'services/enrollments/2025',
 		'services/degrees',
@@ -87,6 +91,7 @@ export const pages: readonly Page[] = z
 		'services/refunds/5003',
 		'profile',
 		'profile/simulator?kind=weighted',
+		'profile/simulator?view=graded',
 		'profile/exams',
 		'profile/exams?view=credits',
 		'profile/exams/25001',
@@ -157,7 +162,11 @@ export const OWN_WORDS: readonly string[] = [
 	'login?tour',
 	'login?tour&step=language',
 	'login?tour&step=theme',
+	// A course without assignments: it says so. One with some is checked beside it.
+	'elearning/5101/assignments',
 	'elearning/5101/forum/7501/new',
+	// The exams it counts are in its other tab, a page of its own above.
+	'profile/simulator?kind=weighted',
 	'services',
 	'services/attendance/E3101Q106',
 	'services/attendance/check-in',
@@ -169,7 +178,10 @@ export const OWN_WORDS: readonly string[] = [
 	'services/library/account',
 	'services/library/login',
 	'services/library/cancel',
-	'services/coffeecapp'
+	'services/coffeecapp',
+	'services/coffeecapp?view=tag',
+	'services/coffeecapp?view=cards',
+	'services/coffeecapp?view=account'
 ];
 
 /** Whether a page shows the app's own words alone: one of the above, and all of the settings. */

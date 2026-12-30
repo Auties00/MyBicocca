@@ -6,6 +6,7 @@
 	import IconLockSimple from '~icons/ph/lock-simple-fill';
 	import IconMinusCircle from '~icons/ph/minus-circle-fill';
 	import IconNotePencil from '~icons/ph/note-pencil-fill';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Badge from '#lib/ui/Badge.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
@@ -58,7 +59,7 @@
 	<span class="main">
 		<span class="name">{row.assignment.name}</span>
 		{#if line}
-			<span class={['status', row.urgency]}>{line}</span>
+			<span class={['status', row.urgency]}><Pieces parts={line.split(' · ')} /></span>
 		{:else if row.failed}
 			<span class="status">{m.assignment_status_unknown()}</span>
 		{:else}
@@ -216,7 +217,7 @@
 	.row :global(.chevron) {
 		inline-size: 18px;
 		block-size: 18px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	/* A table from the width where the state and the grade fit in their own columns. */

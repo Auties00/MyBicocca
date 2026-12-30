@@ -82,7 +82,7 @@
 	}
 
 	.neutral {
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.info {

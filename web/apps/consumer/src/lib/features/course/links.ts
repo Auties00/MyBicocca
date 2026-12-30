@@ -13,6 +13,11 @@ function withQuery(path: ResolvedPathname, params: Record<string, string | undef
 	return `${path}?${query}` as ResolvedPathname;
 }
 
+/** A section of the Content tab: chosen in its list, or opened where there is no room for one. */
+export function sectionPath(courseId: number, sectionId: number): ResolvedPathname {
+	return withQuery(coursePath(courseId, 'content'), { section: String(sectionId) });
+}
+
 /** The activity's row on the Content tab, which opens its section and scrolls to it. */
 export function moduleAnchor(courseId: number, cmId: number): ResolvedPathname {
 	return `${coursePath(courseId, 'content')}#cm-${cmId}` as ResolvedPathname;

@@ -31,7 +31,6 @@
 		{
 			id: 'pending',
 			title: m.results_pending_heading(),
-			caption: split.pending.length > 0 ? m.results_pending_description() : undefined,
 			count: split.pending.length,
 			content: pending
 		},
@@ -40,7 +39,6 @@
 					{
 						id: 'archive',
 						title: m.results_archive_heading(),
-						caption: m.results_archive_description(),
 						count: split.archived.length,
 						content: archive
 					}
@@ -58,12 +56,7 @@
 		</ul>
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.results_nothing_to_decide()}
-			body={m.results_nothing_to_decide_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.results_nothing_to_decide()} />
 	{/if}
 {/snippet}
 
@@ -107,6 +100,13 @@
 		flex-wrap: wrap;
 		gap: var(--sp-2);
 		margin-block-start: calc(-1 * var(--sp-1));
+	}
+
+	/* With large text the narrow list holds it on two lines: the count stays in view. */
+	.filters > :global(button) {
+		max-inline-size: 100%;
+		white-space: normal;
+		text-align: start;
 	}
 
 	.only-absences {

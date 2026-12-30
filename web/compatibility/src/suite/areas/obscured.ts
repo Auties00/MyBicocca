@@ -56,8 +56,10 @@ area(() => {
 	scenario('focus up a page stays clear of its sticky bars', async (t, c) => {
 		const d = c.device;
 		if (!d.key) skip(`${d.info.browser} on ${d.info.system} has no keyboard with keys`);
-		// A phone's width where a desktop can give one: there the course's tabs stick under the top bar.
+		// The course's tabs stick under the top bar at every width; a phone's leaves them the least room.
 		// Where a window cannot be that narrow, its smallest (as the dialog's sizes do).
+		// Lying down a tablet shows one section beside their list, and none of the toggles the walk goes by.
+		if (d.orientation) await d.orientation.set('portrait');
 		const canBePhone = !!d.window && fits(d, PHONE);
 		if (d.window) await resize(d, canBePhone ? PHONE : [d.window.min.width, Math.max(d.window.min.height, 600)]);
 		await visit(d, c.site, 'elearning/5101/content');
@@ -129,10 +131,6 @@ area(() => {
 		if (early) throw Error(`After ${walked} presses of Shift+Tab${end}, last on ${lastAt === null ? 'no stop' : `stop ${lastAt + 1}`} of the page, not on its first: the controls above were not looked at`);
 		if (!stuckOnce) {
 			const { innerWidth } = await d.call('viewport', [], { again: true });
-			// Wide, the course shows its sections in a side column: no strip that could hide a control. A
-			// strip in the page that never stuck fails, whatever the width.
-			if (!canBePhone && !(await d.call('exists', ['[data-course-subtabs]'])))
-				skip(`At ${innerWidth} px the course shows its sections in a side column, without the tabs that stick (${d.info.browser} on ${d.info.system} cannot be made a phone's width)`);
 			throw Error(`The course's tabs never stuck under the top bar at ${innerWidth} px: nothing could be hidden`);
 		}
 		if (met.size < LEAST_CONTROLS)

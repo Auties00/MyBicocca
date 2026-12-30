@@ -53,6 +53,11 @@
 		gap: 7px;
 	}
 
+	/* The line stands on the word, not on the dot: the time beside it is level with it at any size. */
+	.word {
+		align-self: baseline;
+	}
+
 	.sketch {
 		display: flex;
 	}
@@ -62,7 +67,7 @@
 		inline-size: 8px;
 		block-size: 8px;
 		border-radius: 50%;
-		background: var(--text-subtle);
+		background: var(--icon-subtle);
 	}
 
 	.free {
@@ -79,7 +84,7 @@
 
 	.closed .dot {
 		background: transparent;
-		box-shadow: inset 0 0 0 2px var(--text-subtle);
+		box-shadow: inset 0 0 0 2px var(--icon-subtle);
 	}
 
 	.checking .dot {

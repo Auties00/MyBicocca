@@ -4,6 +4,7 @@
 	import { assignmentPath } from '../links.ts';
 	import type { ListedAssignment } from '../rows.ts';
 	import DueTile from './DueTile.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		/** A pending assignment with a deadline ahead, its status known. */
@@ -27,7 +28,7 @@
 	<span class="text">
 		<span class="overline">{m.assignment_next_due()}</span>
 		<span class="name">{row.assignment.name}</span>
-		{#if line}<span class={['when', row.urgency]}>{line}</span>{/if}
+		{#if line}<span class={['when', row.urgency]}><Pieces parts={line} /></span>{/if}
 	</span>
 </a>
 

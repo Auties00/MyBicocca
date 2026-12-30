@@ -55,46 +55,46 @@ export interface CatalogEdition {
 	year: number | null;
 }
 
-/**
- * A search's answer as a pruned tree: every node leads to hits, strongest first among siblings.
- * At the root its top level is the areas; inside a level, that level's contents.
- */
-export type CatalogSearchNode = CatalogSearchCategory | CatalogSearchCourse | CatalogSearchMore;
+/** A category a hit names, and what opening it takes. */
+export interface CatalogPlace {
+	key: string;
+	name: string;
+}
 
-export interface CatalogSearchCategory {
+/** What a search found, one row each. */
+export type CatalogHit = CatalogCategoryHit | CatalogCourseHit;
+
+export interface CatalogCategoryHit {
 	kind: 'category';
 	/** Where opening it leads (an empty cross-listing opens the listing that holds its contents). */
 	key: string;
 	name: string;
 	nameRanges: Range[];
-	/** A hit itself, or only a waypoint to hits below it. */
-	match: boolean;
-	children: CatalogSearchNode[];
+	/** The key of the area it lies in, whose accent it wears. */
+	area: string;
+	/** The way to it: the categories between its area and it, or the area alone. */
+	trail: string[];
+	/** Courses anywhere below. */
+	courses: number;
 }
 
-export interface CatalogSearchCourse {
+export interface CatalogCourseHit {
 	kind: 'course';
 	course: CatalogCourse;
 	year: number | null;
 	nameRanges: Range[];
 	codeRanges: Range[];
+	area: string;
+	/** The programme it is taught in; null for a course that hangs from an area itself. */
+	programme: CatalogPlace | null;
+	/** Where in the programme: "2° anno". */
+	part: string | null;
 	/** The teaching's other editions among the hits, newest first; this row is the newest. */
 	editions: CatalogEdition[];
 }
 
-/** The hits of a branch left out to make room for the others: searching there shows them. */
-export interface CatalogSearchMore {
-	kind: 'more';
-	/** The category to search in. */
-	key: string;
-	name: string;
-	count: number;
-}
-
-/** A category directly inside the level searched, with how many hits lie in it. */
-export interface CatalogSearchBranch {
-	key: string;
-	name: string;
+/** An area, with how many hits lie in it. */
+export interface CatalogSearchArea extends CatalogPlace {
 	count: number;
 }
 
@@ -102,34 +102,14 @@ export interface CatalogSearchResult {
 	query: string;
 	/** The level asked for, as asked: null for the whole catalog. */
 	scope: string | null;
-	/** The level asked for is not in the catalog (an old link): the whole catalog was searched. */
+	/** The level asked for is not in the catalog (an old link). */
 	unknownScope: boolean;
-	/** The area the scope lies in, whose accent the rows wear; null at the root. */
-	area: string | null;
-	tree: CatalogSearchNode[];
+	/** The best first, as many as a list shows at most. */
+	hits: CatalogHit[];
 	/** Hits found, editions of one teaching counting once. */
 	total: number;
-	/** The level's categories that hold hits, in the catalog's order: at the root, the areas. */
-	branches: CatalogSearchBranch[];
-	/** Hits left out with no "more" row to reach them: the query is too broad for the level. */
-	capped: boolean;
-}
-
-/** One row of the results as drawn: the tree flattened depth first, with its rails. */
-export type CatalogSearchRow =
-	| (SearchRowBase & Omit<CatalogSearchCategory, 'children'>)
-	| (SearchRowBase & CatalogSearchCourse)
-	| (SearchRowBase & CatalogSearchMore);
-
-interface SearchRowBase {
-	/** Its path from the top: unique in one answer, and the same for a row a longer query keeps. */
-	id: string;
-	/** Per ancestor depth: whether that ancestor has later siblings, so its rail runs through. */
-	rails: boolean[];
-	/** The last child of its parent: its elbow turns instead of running on. */
-	last: boolean;
-	/** The area the row lies in, for its accent. */
-	area: string;
-	/** Waypoints folded into the row, from the outermost: the path it hangs from. */
-	trail: string[];
+	/** Hits in the whole catalog, whatever level is searched: what leaving it would show. */
+	everywhere: number;
+	/** The areas of the whole catalog that hold hits, in its order. */
+	areas: CatalogSearchArea[];
 }

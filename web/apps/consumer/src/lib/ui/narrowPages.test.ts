@@ -67,7 +67,7 @@ it('in a dialog Firefox shows a narrow part of, no word breaks on a button', () 
 
 /* Firefox on Android 10: "29:46" stood out of its pill, up to the edge of the screen. */
 it('the time of a quiz keeps its width in the bar, and the title gives way', () => {
-	expect(css('features/quiz/components/Timer.svelte')).toMatch(/\.timer \{[^}]*flex-shrink: 0;/);
+	expect(css('features/quiz/components/Timer.svelte')).toMatch(/\.timer \{[^}]*flex: none;/);
 	expect(css('features/quiz/components/AttemptBar.svelte')).toMatch(
 		/\.titles \{[^}]*flex: 1 1 auto; min-inline-size: 0;/
 	);
@@ -154,11 +154,6 @@ it.each([
 		320,
 		/\.outcome \{[^}]*overflow-wrap: anywhere;/
 	],
-	[
-		'features/mensa/components/CatalogView.svelte',
-		320,
-		/\.course-filter button \{[^}]*max-inline-size: 100%;/
-	],
 	['features/quiz/components/ClozeAnswer.svelte', 320, /\.marked\) \{ flex-wrap: wrap;/],
 	[
 		'features/calendar/components/FollowProgramme.svelte',
@@ -196,10 +191,10 @@ it('a page zoomed to 200% gives a figure its own row, and an amount a line under
 	expect(css('features/payments/components/InvoiceTicket.svelte')).toMatch(
 		/@media \(width < 320px\) \{ \.top, \.bottom \{ flex-wrap: wrap;/
 	);
-	// "Pane e Prodotti da forno" takes two lines rather than more than the page.
-	expect(css('features/mensa/components/MensaPage.svelte')).toMatch(
-		/\.course-filter button \{[^}]* max-inline-size: 100%;/
-	);
+	// "Pane e Prodotti da forno" scrolls into sight in its own strip rather than widen the page.
+	expect(
+		styles('features/mensa/components/DishCourses.svelte', '.course-filter', 195)['overflow-x']
+	).toBe('auto');
 });
 
 /*
@@ -213,14 +208,6 @@ it.each([
 		'.item',
 		{ 'grid-template-columns': 'minmax(0, 1fr)' }
 	],
-	[
-		'features/payments/components/DeclareCard.svelte',
-		'.declare',
-		{ 'grid-template-columns': 'minmax(0, 1fr)' }
-	],
-	['features/settings/components/files/FilesPage.svelte', '.kind', { 'flex-wrap': 'wrap' }],
-	['features/settings/components/files/FilesPage.svelte', '.text', { 'flex-basis': '8rem' }],
-	['features/settings/components/language/LanguagePage.svelte', '.text', { 'flex-basis': '100%' }],
 	['features/settings/components/legal/LicencesPage.svelte', '.titles', { 'flex-basis': '8rem' }],
 	[
 		'features/settings/components/legal/PrivacyPage.svelte',
@@ -235,11 +222,10 @@ it.each([
 	['features/assignment/components/FileList.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
 	['features/assignment/components/DraftFiles.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
 	[
-		'features/course/components/content/FolderDialog.svelte',
+		'features/course/components/content/FolderFiles.svelte',
 		'.text',
 		{ 'grid-area': '2 / 1 / 3 / -1' }
-	],
-	['features/course/components/ContinueWatching.svelte', '.actions', { 'flex-wrap': 'wrap' }]
+	]
 ])('in a zoomed page the words of %s %s have room', (component, name, rule) => {
 	expect(styles(component, name, 195)).toMatchObject(rule);
 	expect(styles(component, name, 320)).not.toMatchObject(rule);
@@ -252,17 +238,61 @@ it.each([
 	expect(styles(component, '.text', 360)['grid-template-columns']).toBe('minmax(0, 1fr)');
 });
 
-/* "Bicocca" and "frequentate" lost a letter there, or ran into the words beside them. */
-it('in a zoomed page a menu has its name whole, and each figure of an attendance its own row', () => {
-	const menu = (name: string, width: number) =>
-		styles('features/mensa/components/MensaPage.svelte', name, width);
-	expect(menu('.intro-kicker-row', 195)['flex-wrap']).toBe('wrap');
-	expect(menu('.intro-kicker-row', 320)).not.toHaveProperty('flex-wrap');
-	expect(menu('.intro-kicker-row > div', 195)).toEqual({
-		flex: '1 1 6rem',
-		'min-inline-size': '0',
-		'overflow-wrap': 'anywhere'
-	});
+/* Words and buttons share one edge on any phone; the tile stands beside them only with more place. */
+it('the card to declare an ISEE is one column on phones', () => {
+	const card = 'features/payments/components/DeclareCard.svelte';
+	for (const width of [195, 320, 390]) {
+		expect(styles(card, '.declare', width)['grid-template-columns']).toBe('minmax(0, 1fr)');
+		expect(styles(card, '.seal', width).display).toBe('none');
+	}
+});
+
+/* The cards have no width of their own: centred, they were none wide and not to be seen. */
+it('what stands in for the canteen menu is as wide as the menu, and as high as the window', () => {
+	expect(css('features/mensa/components/MensaPage.svelte')).toContain(
+		'@container page (width < 740px) { .menu-column > .loading { align-content: start; min-block-size: 100vh; } '
+	);
+});
+
+/* On a day without a menu it came up from below, and a menu that arrived pushed it down. */
+it('nothing stands under the canteen menu in one column', () => {
+	const page = readFileSync(
+		new URL('../features/mensa/components/MensaPage.svelte', import.meta.url),
+		'utf8'
+	);
+	const markup = page.slice(page.indexOf('</script>'));
+	expect(markup).toMatch(/\{#if !isNarrow\}\s*<aside class="side-column">/);
+	expect(markup.match(/<aside/g)).toHaveLength(1);
+});
+
+/* The days came while the cards still stood for their shortest time, and pushed them 190 px down. */
+it('the canteen shows its days, its meals and its menu at once', () => {
+	const page = readFileSync(
+		new URL('../features/mensa/components/MensaPage.svelte', import.meta.url),
+		'utf8'
+	);
+	const markup = page.slice(page.indexOf('</script>'));
+	expect(page).toContain('scheduleReady = $derived(!!schedule.data && !scheduleGate.visible)');
+	expect(markup).toContain('{#if scheduleReady && dates.length}');
+	expect(markup).toContain('{:else if !scheduleReady}');
+	expect(markup.match(/schedule\.data/g)).toEqual(['schedule.data']); // the error's own condition
+});
+
+/* A list row gives its words a line of their own there (narrowWindow.test.ts). */
+it.each(['files/FilesPage', 'language/LanguagePage'])('the rows of %s are list rows', (page) => {
+	const source = readFileSync(
+		new URL(`../features/settings/components/${page}.svelte`, import.meta.url),
+		'utf8'
+	);
+	expect(source).toContain('<ListRow');
+	/* The notes under the rows are a list of their own. */
+	expect(source.replace(/\{#snippet note\(\)\}.*?\{\/snippet\}/s, '')).not.toMatch(
+		/<li\b[^>]*class=/
+	);
+});
+
+/* "frequentate" lost a letter there, or ran into the words beside it. */
+it('in a zoomed page each figure of an attendance has its own row', () => {
 	const columns = (width: number) =>
 		styles('features/attendance/components/CourseDetail.svelte', '.stats', width)[
 			'grid-template-columns'
@@ -275,8 +305,7 @@ it.each([
 	['features/profile/components/CourseDetail.svelte', '.outcome', '.when'],
 	['features/library/components/ZoneStep.svelte', '.zone', '.text'],
 	['features/appointments/components/MonthCalendar.svelte', '.switcher', '.title'],
-	['features/library/components/MonthPicker.svelte', '.switcher', '.title'],
-	['features/appointments/components/BookingPage.svelte', '.bar', '.bar-text']
+	['features/library/components/MonthPicker.svelte', '.switcher', '.title']
 ])(
 	'in a zoomed page the words in the row of %s %s have a line of their own',
 	(page, row, words) => {
@@ -301,14 +330,48 @@ it('two buttons of a decision stand one above the other where a word fits neithe
 	expect(at(320)['grid-template-columns']).not.toContain('auto-fit');
 });
 
+/* Beside each other an assignment's buttons had one letter to a line, 206 px high. */
+it('the bar at a page’s foot puts its words over its buttons, and those under each other, where they do not fit', () => {
+	const bar = (part: string, width = 195) => styles('ui/ActionBar.svelte', part, width);
+	expect(bar('.row')).toMatchObject({ display: 'flex', 'flex-wrap': 'wrap' });
+	expect(bar('.state')).toMatchObject({ flex: '999 1 6.5rem', 'min-inline-size': '0' });
+	expect(bar('.actions')).toMatchObject({
+		'flex-wrap': 'wrap',
+		flex: '1 0 auto',
+		'max-inline-size': '100%'
+	});
+	expect(bar('.actions > :global(.btn)')).toMatchObject({
+		flex: '1 1 auto',
+		'max-inline-size': '100%'
+	});
+});
+
 it('an area of the catalog has its longest word whole on the narrowest phone', () => {
 	const tile = (width: number) =>
 		styles('features/elearning/components/catalog/AreaTile.svelte', '.tile', width);
 	// Two tiles beside each other, 10 px between them and 16 px at the sides of the page.
 	expect((320 - 42) / 2 - 2 * parseFloat(tile(320)['padding-inline'])).toBeGreaterThan(115.2);
-	expect(tile(340)).toMatchObject({ padding: '12px 14px 14px' });
+	expect(tile(340)).toMatchObject({ padding: '44px 14px 14px' });
 	expect(tile(340)).not.toHaveProperty('padding-inline');
 	expect((340 - 42) / 2 - 2 * 14).toBeGreaterThan(115.2);
+	// Enlarged, with 16 px at the sides of the tile and, twice as large, one column of them.
+	const large = (part: string) =>
+		styles('features/elearning/components/catalog/AreaTile.svelte', part, 320, true);
+	expect(large('.name')['font-size']).toBe('0.9375rem');
+	expect(css('features/elearning/components/catalog/AreaTile.svelte')).toContain(
+		'@supports (inline-size: 1cqi) { :global(html[data-large-text]) .name { font-size: clamp(0.9375rem, (100cqi - 32px) / 7.8, 1.125rem); } }'
+	);
+	expect(7.8).toBeGreaterThan(115.2 / 15);
+	expect(large('.label')['padding-inline-end']).toBe('0');
+	expect(320 - 32 - 32).toBeGreaterThan(2 * 115.2);
+	expect(css('features/elearning/components/catalog/CatalogView.svelte')).toContain(
+		'html[data-large-text]) .tiles { --least: max(7.25rem + 32px, (100% - 42px) / 4 - 1px); grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--least)), 1fr)); }'
+	);
+	expect(7.25 * 16).toBeGreaterThan(115.2);
+	// Broken by its syllables, also to fill a line, only in a tile too narrow for it.
+	expect(css('features/elearning/components/catalog/AreaTile.svelte')).toContain(
+		'@container area-tile (width < 136px) { .name { hyphens: auto;'
+	);
 });
 
 it('a fact goes under its icon in a narrow card, where container queries are unknown too', () => {
@@ -388,14 +451,14 @@ it('an enlarged name stays on its card, where container queries are unknown too'
 
 it('"Programmazione" stands whole in a row between its icon, its grade and its arrow', () => {
 	const row = css('ui/ListRow.svelte');
-	const narrow = '.inner { column-gap: 8px; }';
+	const narrow = '.inner { --cell-gap: 8px; }';
 	expect(row).toContain(`@container (width < 288px) { ${narrow} }`);
 	// Where a browser knows no container queries the window decides, scrollbar and all.
 	expect(row).toMatch(
-		/@supports not \(container-type: inline-size\) \{ @media \(width < 336px\) \{ \.inner \{ column-gap: 8px; \} \}/
+		/@supports not \(container-type: inline-size\) \{ @media \(width < 336px\) \{ \.inner \{ --cell-gap: 8px; \} \}/
 	);
-	// A 320 px window's row beside a scrollbar is 273 px: five columns, one or two of them empty.
-	const name = (gap: number) => 273 - 2 * 16 - 44 - 27 - 18 + 4 - 4 * gap;
+	// A 320 px window's row beside a scrollbar is 273 px; icon, grade and arrow each bring a gap.
+	const name = (gap: number) => 273 - 2 * 16 - 44 - 27 - 18 + 4 - 3 * gap;
 	expect(name(12)).toBeLessThan(121);
 	expect(name(8)).toBeGreaterThanOrEqual(121);
 });
@@ -432,4 +495,13 @@ it('in a page Firefox enlarged, a button of a dialog puts its icon over a label 
 	expect(css('ui/Button.svelte')).toContain(
 		':global(dialog[data-narrow]) .btn:not(.icon-only) { flex-wrap: wrap; gap: 4px 6px;'
 	);
+});
+
+/* Beside the titles and the clock at 1024 px and 200%, "Salvataggio non riuscito" lost its end. */
+it('says a failed save in short words in the bar of an enlarged quiz on a small computer', () => {
+	const rules = css('features/quiz/components/SaveStatus.svelte');
+	const small = rules.slice(rules.indexOf('@media (1024px <= width < 1280px) {'));
+	expect(small).toContain(':global(html[data-large-text]) .long { position: absolute;');
+	expect(small).toContain(':global(html[data-large-text]) .short { display: inline; }');
+	expect(rules.indexOf(small)).toBeGreaterThan(rules.indexOf('@media (width >= 1024px) {'));
 });

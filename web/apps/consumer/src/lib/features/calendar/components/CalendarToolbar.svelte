@@ -81,28 +81,33 @@
 	/* Wider locales ("Settimana" / "Modifica eventi") need extra room to stay on a single row. */
 	const longLabels = $derived(m.calendar_view_week().length + m.calendars_edit().length > 18);
 	/*
-	 * From 1024 px up, if all controls won't fit cleanly on one row beside the title, put only the
-	 * page actions beside the heading and place date navigation + view switcher in the header's
-	 * meta row. That keeps the title and subtitle tightly paired and avoids jagged 2-row wrapping.
+	 * Where all controls won't fit cleanly on one row beside the title, only the page's actions stay
+	 * beside it: the days and the views have the header's meta row, at its two ends. That keeps the
+	 * title and subtitle tightly paired and avoids jagged 2-row wrapping.
 	 */
-	const split = $derived(
-		expanded.current &&
-			headerWidth > 0 &&
-			headerWidth < oneRowMin({ docked, longLabels, scale: textScale() })
-	);
+	const oneRow = $derived.by(() => {
+		const scale = textScale();
+		/* Below 1024 px there are fewer controls: 820 px do, at the usual text size. */
+		if (!expanded.current && scale <= 1) return 820;
+		return oneRowMin({ docked, longLabels, scale });
+	});
+	const split = $derived(headerWidth > 0 && headerWidth < oneRow);
 </script>
 
-{#snippet navigation(includeRefresh: boolean)}
+{#snippet refresh()}
+	<!-- Below 1024 px a pull refreshes instead. -->
+	{#if expanded.current}
+		<IconButton
+			icon={IconArrowClockwise}
+			label={refreshing ? m.calendar_refreshing() : m.calendar_refresh()}
+			loading={refreshing}
+			onclick={onrefresh}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet navigation()}
 	<div class="nav">
-		<!-- Below 1024 px a pull refreshes instead. -->
-		{#if includeRefresh && expanded.current}
-			<IconButton
-				icon={IconArrowClockwise}
-				label={refreshing ? m.calendar_refreshing() : m.calendar_refresh()}
-				loading={refreshing}
-				onclick={onrefresh}
-			/>
-		{/if}
 		<Button variant={showsToday ? 'ghost' : 'tonal'} onclick={ontoday} aria-keyshortcuts="T">
 			{m.calendar_today()}
 		</Button>
@@ -121,7 +126,14 @@
 			/>
 		</div>
 	</div>
-	<!-- Where the side column has no room, the density is here; otherwise it is at its foot. -->
+{/snippet}
+
+<!--
+	Where the side column has no room, the density is here; otherwise it is at its foot. The month has
+	none: it stands where nothing moves when it goes, before a row that ends at the page's edge and
+	after one that starts there.
+-->
+{#snippet density()}
 	<div class={['zoom', { idle: view === 'month' }]} role="group" aria-label={m.calendar_density()}>
 		<IconButton
 			icon={IconMagnifyingGlassMinus}
@@ -166,7 +178,8 @@
 
 {#snippet splitControls()}
 	<div class={['controls', 'bar-row', { docked }]}>
-		{@render navigation(false)}
+		{@render navigation()}
+		{@render density()}
 		{@render viewSwitcher()}
 	</div>
 {/snippet}
@@ -180,18 +193,14 @@
 		{#snippet actions()}
 			{#if split}
 				<div class="page-actions">
-					<IconButton
-						icon={IconArrowClockwise}
-						label={refreshing ? m.calendar_refreshing() : m.calendar_refresh()}
-						variant="outline"
-						loading={refreshing}
-						onclick={onrefresh}
-					/>
+					{@render refresh()}
 					{@render editButton()}
 				</div>
 			{:else}
 				<div class={['controls', { docked }]}>
-					{@render navigation(true)}
+					{@render density()}
+					{@render refresh()}
+					{@render navigation()}
 					{@render editButton()}
 					{@render viewSwitcher()}
 				</div>
@@ -273,8 +282,6 @@
 	/* The density sits at the foot of the side column; this copy is for when that column is hidden. */
 	.zoom {
 		display: none;
-		padding-inline: 4px;
-		border-inline: 1px solid var(--hairline);
 	}
 
 	@container calendar (width < 1100px) {
@@ -296,7 +303,7 @@
 		}
 	}
 
-	.zoom.idle {
-		visibility: hidden;
+	.zoom.zoom.zoom.idle {
+		display: none;
 	}
 </style>

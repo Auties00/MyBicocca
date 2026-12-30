@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { MoodleCourseModule } from '@mybicocca/data-api/elearning';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+	import IconCaretDown from '~icons/ph/caret-down';
 	import IconCheckBold from '~icons/ph/check-bold';
 	import IconCopy from '~icons/ph/copy';
 	import IconDotsThreeVertical from '~icons/ph/dots-three-vertical';
@@ -30,7 +31,10 @@
 	import { moduleIcon } from '../icons.ts';
 	import TeacherHtml from '../TeacherHtml.svelte';
 	import WatchProgress from '../WatchProgress.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
+	import FolderFiles from './FolderFiles.svelte';
 	import { moduleMeta } from './moduleMeta.ts';
+	import { getOpenFolders } from './openFolders.ts';
 
 	interface Props {
 		module: MoodleCourseModule;
@@ -45,7 +49,14 @@
 	let { module, courseId, language, progress, lastSeen, now }: Props = $props();
 
 	const opener = getFileOpener();
+	const folders = getOpenFolders();
+	const uid = $props.id();
 	const name = $derived(displayName(module.name, language));
+	/* Moodle's own "Presenze" of the kind "Presenze": once is enough. */
+	const meta = $derived.by(() => {
+		const line = moduleMeta(module, progress, language, now);
+		return line === name ? '' : line;
+	});
 	const target = $derived(moduleTarget(module, language));
 	const locked = $derived(isLocked(module));
 	const done = $derived(isCompleted(module) || progress?.completed === true);
@@ -72,12 +83,12 @@
 				return coursePath(courseId, 'video', target.cmId);
 			case 'file':
 				return moduleFileHref(courseId, module.id, target.file);
-			case 'folder':
-				return `${coursePath(courseId, 'content')}?folder=${module.id}` as ResolvedPathname;
 			default:
 				return undefined;
 		}
 	});
+	const folder = $derived(target.kind === 'folder' ? target.files : undefined);
+	const open = $derived(folder !== undefined && folders.has(module.id));
 	const external = $derived(
 		target.kind === 'link' || target.kind === 'external' ? target.url : undefined
 	);
@@ -117,6 +128,14 @@
 	function click(event: MouseEvent) {
 		if (file !== null && href !== undefined) opener.click(event, { file, href });
 	}
+	/* A name with nothing under it stands beside the middle of its sign. */
+	const alone = $derived(
+		!meta &&
+			!restriction &&
+			!failure &&
+			!(progress && !progress.completed && ratio > 0.01) &&
+			(locked || !isRenderableHtml(module.description))
+	);
 </script>
 
 <li
@@ -135,33 +154,38 @@
 			<Glyph />
 		{/if}
 	</span>
-	<div class="text">
+	<div class={['text', { alone }]}>
 		{#if external !== undefined}
 			<a class="name" href={external} target="_blank" rel="noopener noreferrer external">
 				{name}<IconArrowSquareOut class="out" aria-label={m.course_opens_new_tab()} />
 			</a>
 		{:else if href !== undefined}
-			<a
-				class="name"
-				{href}
-				data-sveltekit-reset={target.kind === 'folder' ? 'false' : undefined}
-				onclick={click}
-			>
+			<a class="name" {href} onclick={click}>
 				{name}
 			</a>
+		{:else if folder}
+			<button
+				type="button"
+				class="name"
+				aria-expanded={open}
+				aria-controls="{uid}-files"
+				onclick={() => (open ? folders.delete(module.id) : folders.add(module.id))}
+			>
+				{name}
+			</button>
 		{:else}
 			<span class="name">{name}</span>
 		{/if}
-		<p class="meta">
+		<p class={['meta', { 'sr-only': !meta && !restriction && !failure }]}>
 			{#if done}<span class="sr-only">{m.course_completed()}. </span>{/if}
 			{#if restriction}
 				<span class="restriction">{restriction}</span>
 			{:else if failure}
 				<span class="failure" role="status"
-					>{m.course_download_failed()} · {errorMessage(failure)}</span
+					><Pieces parts={[m.course_download_failed(), errorMessage(failure)]} /></span
 				>
-			{:else}
-				{moduleMeta(module, progress, language, now)}
+			{:else if meta}
+				<Pieces parts={meta} />
 			{/if}
 		</p>
 		{#if !locked && isRenderableHtml(module.description) && module.modName !== 'label'}
@@ -192,6 +216,19 @@
 				{/snippet}
 			</Menu>
 		</span>
+	{:else if folder}
+		<span class={['caret', { open }]} aria-hidden="true"><IconCaretDown /></span>
+	{/if}
+	{#if folder}
+		<!-- Closed, its files stay findable: the browser's find opens it on a match. -->
+		<div
+			class="files"
+			id="{uid}-files"
+			hidden={open ? undefined : 'until-found'}
+			onbeforematch={() => folders.add(module.id)}
+		>
+			<FolderFiles {courseId} cmId={module.id} files={folder} />
+		</div>
 	{/if}
 </li>
 
@@ -219,7 +256,7 @@
 	}
 
 	@media (hover: hover) {
-		.row:has(.name:is(a):hover) {
+		.row:has(.name:is(a, button):hover) {
 			background: var(--row-hover);
 			transition-duration: 0s;
 		}
@@ -232,18 +269,18 @@
 
 	/* Chrome before 105 and Firefox before 121 have no :has(): the ring on the link's layer over the row. */
 	@supports not selector(:has(*)) {
-		a.name:focus-visible::after {
+		.name:is(a, button):focus-visible::after {
 			border-radius: var(--r-2xs);
 			outline: 2px solid var(--focus);
 			outline-offset: 2px;
 		}
 
-		.row:first-child a.name::after {
+		.row:first-child .name:is(a, button)::after {
 			border-start-start-radius: var(--r-md);
 			border-start-end-radius: var(--r-md);
 		}
 
-		.row:last-child a.name::after {
+		.row:last-child .name:is(a, button)::after {
 			border-end-start-radius: var(--r-md);
 			border-end-end-radius: var(--r-md);
 		}
@@ -299,7 +336,7 @@
 
 	.locked .badge {
 		background: var(--surface-sunken);
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.text {
@@ -307,6 +344,10 @@
 		gap: 2px;
 		min-inline-size: 0;
 		padding-block: 1px;
+	}
+
+	.text.alone {
+		align-self: center;
 	}
 
 	.name {
@@ -323,11 +364,66 @@
 		outline: none;
 	}
 
-	a.name::after {
+	.name:is(a, button)::after {
 		content: '';
 		position: absolute;
 		inset: 0;
 		border-radius: inherit;
+	}
+
+	button.name {
+		inline-size: 100%;
+		padding: 0;
+		border: 0;
+		background: none;
+		text-align: start;
+		cursor: pointer;
+	}
+
+	/* On the axis of the other rows' menus. */
+	.caret {
+		display: grid;
+		place-items: center;
+		inline-size: var(--control-h-sm);
+		block-size: var(--control-h-sm);
+		color: var(--text-muted);
+	}
+
+	.caret :global(svg) {
+		inline-size: var(--icon-sm);
+		block-size: var(--icon-sm);
+		transition: transform var(--dur-spring) var(--spring-standard);
+	}
+
+	.caret.open :global(svg) {
+		transform: rotate(180deg);
+	}
+
+	/* One step in, over the layer that makes the row's whole face a button. */
+	.files {
+		position: relative;
+		z-index: var(--z-raised);
+		grid-column: 1 / -1;
+		/* Out to the row's edges: a press between two files doesn't close the folder. */
+		margin: 0 -8px -12px calc(-14px - var(--indent) * 14px);
+		padding: 8px 8px 12px calc(40px + var(--indent) * 14px);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.caret :global(svg) {
+			transition: none;
+		}
+	}
+
+	.files[hidden] {
+		padding: 0;
+	}
+
+	@media print {
+		.files[hidden] {
+			display: block;
+			content-visibility: visible;
+		}
 	}
 
 	.name :global(.out) {
@@ -336,7 +432,7 @@
 		block-size: 14px;
 		margin-inline-start: 4px;
 		vertical-align: -1px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.locked .name {
@@ -400,7 +496,8 @@
 			grid-area: 2 / 1 / 3 / -1;
 		}
 
-		.more {
+		.more,
+		.caret {
 			grid-column: 3;
 		}
 	}

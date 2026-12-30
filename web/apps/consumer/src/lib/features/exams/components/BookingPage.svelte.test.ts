@@ -13,7 +13,8 @@ const isGone = vi.hoisted(() => vi.fn());
 const read = vi.hoisted(() => ({ list: {} as object }));
 const scope = vi.hoisted(() => ({
 	account: { id: 'a', displayName: 'Mario Rossi' },
-	career: { id: 1, studentNumber: '1' }
+	career: { id: 1, studentNumber: '1' },
+	api: { esse3: { examsCalendar: { getBookingStatino: () => undefined } } }
 }));
 vi.mock('$app/navigation', () => ({ goto: async () => {} }));
 vi.mock('$app/state', () => ({ page: { state: {}, url: new URL('https://app.test/') } }));
@@ -32,6 +33,8 @@ vi.mock('../queries.ts', () => ({
 	enrolledCountQuery: () => 'count'
 }));
 vi.mock('../writes.ts', () => ({ cancelBooking, isGone, writeFailure: () => '' }));
+const openPdf = vi.hoisted(() => vi.fn());
+vi.mock('#lib/ui/files.ts', () => ({ openPdf, saveCalendarEvent: () => undefined }));
 vi.mock('./Ticket.svelte', () => ({ default: () => ({}) }));
 
 const slug = '1-2-3';
@@ -61,6 +64,7 @@ vi.mock('../model.ts', async (original) => ({
 
 let page: Document;
 let shown: object;
+let open = $state.raw({ slug });
 let list = $state.raw<{ data: object[]; askedAt: number; error?: object }>({
 	data: [booking],
 	askedAt: 1
@@ -95,7 +99,15 @@ beforeEach(async () => {
 		refresh
 	};
 	const { default: BookingPage } = await import('./BookingPage.svelte');
-	shown = mount(BookingPage, { target: page.body, props: { slug } });
+	open = { slug };
+	shown = mount(BookingPage, {
+		target: page.body,
+		props: {
+			get slug() {
+				return open.slug;
+			}
+		}
+	});
 	flushSync();
 }, 60_000);
 afterEach(async () => {
@@ -179,4 +191,39 @@ it('gone, and Esse3 does not tell why: still said that nobody knows', async () =
 	expect(isGone).toHaveBeenCalledWith(scope, booking.key, []);
 	expect(page.body.textContent).not.toContain(m.exams_cancelled_title());
 	expect(said()).toBe(true);
+});
+
+const receipt = () =>
+	[...page.querySelectorAll('button')]
+		.find(({ textContent }) => textContent.includes(m.exams_receipt()))!
+		.click();
+const failed = () => page.body.textContent.includes(m.exams_receipt_failed());
+
+it("does not say of the next booking that the last one's receipt failed", async () => {
+	list = { ...list, data: [booking, { ...booking, slug: '4-5-6', title: 'Basi di dati' }] };
+	const { DataFailure } = await import('#lib/data/errors.ts');
+	openPdf
+		.mockReset()
+		.mockRejectedValueOnce(new DataFailure({ kind: 'not_found', service: 'esse3' }));
+	receipt();
+	await settled();
+	expect(failed()).toBe(true);
+	open = { slug: '4-5-6' };
+	await settled();
+	expect(page.body.textContent).toContain('Basi di dati');
+	expect(failed()).toBe(false);
+});
+
+it('does not say so either where the answer comes after the step to the next', async () => {
+	list = { ...list, data: [booking, { ...booking, slug: '4-5-6', title: 'Basi di dati' }] };
+	const { DataFailure } = await import('#lib/data/errors.ts');
+	let fail: (reason: Error) => void = () => {};
+	openPdf.mockReset().mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+	receipt();
+	await settled();
+	open = { slug: '4-5-6' };
+	await settled();
+	fail(new DataFailure({ kind: 'not_found', service: 'esse3' }));
+	await settled();
+	expect(failed()).toBe(false);
 });

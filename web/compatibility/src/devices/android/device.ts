@@ -75,7 +75,7 @@ import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, TabStuck } from './closeTabs.ts';
-import { barOverPage, LAST_FIREFOX } from './barOverPage.ts';
+import { barOverLayer, barOverPage, LAST_FIREFOX, withBarOver } from './barOverPage.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -193,6 +193,8 @@ export class AndroidDevice implements Device {
 	#resetNotes: string[] = [];
 	/** What the device did of its own during the scenario (Device.actionNotes). */
 	#actionNotes: string[] = [];
+	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
+	#barOverLayer: string | undefined;
 	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
 	#keyboardGone = 0;
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
@@ -1547,7 +1549,8 @@ export class AndroidDevice implements Device {
 	/** Where to press; in Firefox at a page's end, once more after a finger's scroll (fingerScroll.ts). */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#redrawn = false;
-		await this.#barOffPage(describeControl(what));
+		// Each press's own: what an earlier one found cannot speak for it.
+		this.#barOverLayer = await this.#barOffPage(describeControl(what));
 		return provenAfterScroll({
 			prove: () => this.#prove(what),
 			engine: this.#app?.engine,
@@ -1575,21 +1578,21 @@ export class AndroidDevice implements Device {
 	 * suite, before a press, only where the sign is there. Said in the log and the report each time, with whether
 	 * the scroll ended it; the press is proven afterwards as ever.
 	 */
-	async #barOffPage(name: string): Promise<void> {
+	async #barOffPage(name: string): Promise<string | undefined> {
 		// The cheap conditions first: the page view is read from the screen's tree only where it can be so.
-		if (!this.#state.reducedMotion || this.#app?.engine !== 'gecko' || this.#placed !== 'top' || !(Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX)) return;
-		if (await this.#e.keyboardShown()) return;
+		if (!this.#state.reducedMotion || this.#app?.engine !== 'gecko' || this.#placed !== 'top' || !(Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX)) return undefined;
+		if (await this.#e.keyboardShown()) return undefined;
 		const look = async () => {
 			const view = pageView(await this.#tree(), this.#pkg());
 			const { visual } = await this.call('viewport', [], { again: true });
 			return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#placed, view, visual }) : undefined;
 		};
 		const first = await look().catch(() => undefined);
-		if (first === undefined) return;
+		if (first === undefined) return undefined;
 		// Looked at twice: a page the keyboard has just left, or a bar still folding, says its new height a moment later.
 		await this.#sleep(700);
 		const over = await look().catch(() => undefined);
-		if (over === undefined || Math.abs(over - first) > 4) return;
+		if (over === undefined || Math.abs(over - first) > 4) return undefined;
 		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
 		// the press goes on as it is.
 		const layer = await this.call('layer', [], { again: true }).catch(() => 'layer that could not be read');
@@ -1597,10 +1600,10 @@ export class AndroidDevice implements Device {
 			const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); not scrolled, a ${layer} being open`;
 			console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
 			this.#actionNotes.push(line);
-			return;
+			return barOverLayer(over, layer);
 		}
 		const view = pageView(await this.#tree(), this.#pkg());
-		if (!view) return;
+		if (!view) return undefined;
 		const x = (view.left + view.right) / 2;
 		const height = view.bottom - view.top;
 		// Down the page and back: the bar folds away and comes again, as under a student's finger.
@@ -1612,6 +1615,7 @@ export class AndroidDevice implements Device {
 		const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); a finger's scroll ${still === undefined ? 'ended it: the page and the bar agree again' : `left it so (${still} px)`}`;
 		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
 		this.#actionNotes.push(line);
+		return undefined;
 	}
 
 	locate(what: { css: string; text?: string }): Promise<Point> {
@@ -1620,13 +1624,15 @@ export class AndroidDevice implements Device {
 
 	async press(what: { css: string; text?: string }, again = false): Promise<void> {
 		const at = await this.#proven(what);
+		const sign = this.#barOverLayer;
 		const armed = await armClick(this);
 		this.#actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
 		// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached something
-		// else is no press made: once more when the page holds still, and said with the scenario.
+		// else is no press made: once more when the page holds still, and said with the scenario. Where Firefox's
+		// bar lay over the page, a layer open, the failure says so (barOverLayer).
 		const note = await clicked(this, what, armed).catch(async (error: unknown) => {
-			if (again || !(error instanceof ClickedElsewhere) || !(await this.#stillAgain())) throw error;
+			if (again || !(error instanceof ClickedElsewhere) || !(await this.#stillAgain())) throw withBarOver(error, sign);
 			const line = `${error.message}: pressed once more when the page held still`;
 			console.log(line);
 			this.#actionNotes.push(line);

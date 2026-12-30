@@ -23,9 +23,3 @@ export function descending<T extends Date | number>(a: T | null, b: T | null): n
 	if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
 	return Number(b) - Number(a);
 }
-
-/** `25/26` for 2025, the short form a year tile shows. */
-export function shortYear(year: number): string {
-	const two = (value: number) => String(value % 100).padStart(2, '0');
-	return `${two(year)}/${two(year + 1)}`;
-}

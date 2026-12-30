@@ -104,6 +104,12 @@
 		text-box: trim-both cap alphabetic;
 	}
 
+	/* Only what can be pressed has an outline. */
+	.chip:not(.interactive) {
+		background: color-mix(in oklch, var(--text) 6%, transparent);
+		box-shadow: none;
+	}
+
 	@media (hover: hover) {
 		.interactive:hover:not(:disabled) {
 			background: var(--surface-hover);

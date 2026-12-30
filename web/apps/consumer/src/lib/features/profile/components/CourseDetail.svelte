@@ -39,13 +39,16 @@
 	import { rowPrerequisitesQuery, rowQuery, rowTestsQuery } from '../queries.ts';
 	import { courseKey } from '../transcript.ts';
 	import { yearTitle } from './labels.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		/** `adsceId`. */
 		id: number;
+		/** False for the course a list shows before one is picked: closing it would bring it back. */
+		closable?: boolean;
 	}
 
-	let { id }: Props = $props();
+	let { id, closable = true }: Props = $props();
 
 	const libretto = new Libretto();
 	const frame = getCourseFrame();
@@ -74,15 +77,13 @@
 	);
 	const bookable = $derived(live.data?.bookableCallsNumber ?? row?.bookableCalls ?? 0);
 	const title = $derived(row ? italianTitleCase(row.name) : m.profile_course_label());
-	const view = $derived(page.url.searchParams.get('view') === 'credits' ? '?view=credits' : '');
 	const back = $derived(
-		frame.back ?? { href: resolve(`profile/exams${view}`), label: m.profile_libretto_title() }
+		frame.back ?? { href: resolve('profile/exams'), label: m.profile_libretto_title() }
 	);
 	/* The address of a course on a page of its own gives way to the libretto with it open. */
 	$effect(() => {
 		if (frame.docked || !valid || !opensBesideLibretto(page.url)) return;
-		const credits = page.url.searchParams.get('view') === 'credits' ? 'view=credits&' : '';
-		void goto(resolve(`profile/exams?${credits}course=${id}`), { replaceState: true });
+		void goto(resolve(`profile/exams?course=${id}`), { replaceState: true });
 	});
 
 	function attemptTitle(attempt: Attempt): string {
@@ -276,21 +277,31 @@
 
 {#snippet factsLine()}
 	{#if row}
-		{formatCredits(row.credits)}
-		{#if row.academicYear !== null}· {academicYearLabel(row.academicYear)}{/if}
-		{#if row.code}· <span class="code" translate="no">{row.code}</span>{/if}
+		<Pieces
+			parts={[
+				formatCredits(row.credits),
+				...(row.academicYear === null ? [] : [academicYearLabel(row.academicYear)]),
+				...(row.code ? [{ text: code }] : [])
+			]}
+		/>
 	{/if}
 {/snippet}
 
+{#snippet code()}<span class="code" translate="no">{row?.code}</span>{/snippet}
+
 {#if frame.docked}
 	<article class="detail pane">
-		<DetailHeader
-			title={loadingRow ? '' : title}
-			eyebrow={row ? yearTitle(row.year) : undefined}
-			loading={loadingRow}
-		>
-			{@render facts()}
-		</DetailHeader>
+		<!-- Without the course the pane's own title already says what is missing. -->
+		{#if row || loadingRow}
+			<DetailHeader
+				title={loadingRow ? '' : title}
+				eyebrow={row ? yearTitle(row.year) : undefined}
+				loading={loadingRow}
+				{closable}
+			>
+				{@render facts()}
+			</DetailHeader>
+		{/if}
 		{@render body()}
 	</article>
 {:else}

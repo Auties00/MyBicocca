@@ -101,7 +101,7 @@
 							}}
 						/>
 						<StatTile
-							href={resolve('profile/exams?view=credits')}
+							href={resolve('profile/exams')}
 							label={m.profile_credits_earned()}
 							value={Math.trunc(summary.passedCredits)}
 							unit="/ {Math.trunc(summary.totalCredits)}"

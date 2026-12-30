@@ -79,7 +79,7 @@
 		white-space: nowrap;
 	}
 
-	/* The calculator sits beside the figure and its caption, which keep clear of it. */
+	/* The calculator stands at the end of the caption's line, which keeps clear of it. */
 	.glyph .caption {
 		padding-inline-end: 42px;
 	}
@@ -110,14 +110,23 @@
 		}
 	}
 
-	/* Narrow tiles give the caption the whole line: the calculator rises beside the figure. */
-	@container tile (width < 180px) {
+	/* A narrow tile holds "99,46 su 110" and the calculator alone, without its square. */
+	@container tile (width < 120px) {
 		.glyph .caption {
-			padding-inline-end: 0;
+			padding-inline-end: 24px;
 		}
 
 		.icon {
-			inset-block-end: calc(var(--tile-pad, 16px) + 26px);
+			inline-size: 20px;
+			block-size: 20px;
+			background: none;
+			color: var(--accent-text);
+			box-shadow: none;
+		}
+
+		.icon :global(svg) {
+			inline-size: 20px;
+			block-size: 20px;
 		}
 	}
 

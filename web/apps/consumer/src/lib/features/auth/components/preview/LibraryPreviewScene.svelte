@@ -2,10 +2,9 @@
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
-	import IconDotsThree from '~icons/ph/dots-three-outline-vertical';
 	import IconUser from '~icons/ph/user-circle';
 	import HomeCards from '#lib/features/library/components/HomeCards.svelte';
-	import { accountHref, bookingsHref, servicesHref } from '#lib/features/library/links.ts';
+	import { bookingsHref, servicesHref } from '#lib/features/library/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import IconButton from '#lib/ui/IconButton.svelte';
@@ -43,12 +42,6 @@
 					icon={IconUser}
 					label={m.library_account()}
 					variant="outline"
-					href={accountHref()}
-				/>
-				<IconButton
-					icon={IconDotsThree}
-					label={m.library_account_menu()}
-					variant="ghost"
 					onclick={() => {}}
 				/>
 			{/snippet}

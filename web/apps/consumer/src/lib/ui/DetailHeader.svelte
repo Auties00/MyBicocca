@@ -8,6 +8,7 @@
 	import IconButton from './IconButton.svelte';
 	import { getDetailControls, hasDetailControls } from './ListDetail.svelte';
 	import Skeleton from './Skeleton.svelte';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		/** Empty while it loads, with `loading`. */
@@ -91,7 +92,7 @@
 		<div class="titles">
 			{#if eyebrow}
 				<p class={['eyebrow', { code: eyebrowCode }]} translate={eyebrowCode ? 'no' : undefined}>
-					{eyebrow}
+					<Pieces parts={eyebrow} />
 				</p>
 			{:else if skeleton?.eyebrow}
 				<p class="eyebrow"><Skeleton variant="text" width="min(180px, 40%)" /></p>
@@ -114,7 +115,9 @@
 			</svelte:element>
 			{#if subtitle}
 				<svelte:element this={typeof subtitle === 'string' ? 'p' : 'div'} class="subtitle">
-					{#if typeof subtitle === 'string'}{subtitle}{:else}{@render subtitle()}{/if}
+					{#if typeof subtitle === 'string'}<Pieces
+							parts={subtitle}
+						/>{:else}{@render subtitle()}{/if}
 				</svelte:element>
 			{:else if skeleton?.subtitle}
 				<p class="subtitle"><Skeleton variant="text" width="min(260px, 50%)" /></p>

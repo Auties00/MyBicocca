@@ -27,9 +27,9 @@ const TOAST_TONES: Partial<Record<Tone, ToastTone>> = {
 
 /**
  * Tells a student who went elsewhere how the check-in ended, with the way back to it. Anything
- * but a recorded presence stays until dismissed.
+ * but a recorded presence stays until dismissed. `back`: the way back to it, for one that is still there.
  */
-function announce(outcome: CheckInOutcome): number {
+export function announce(outcome: CheckInOutcome, back = true): number {
 	const shown = outcomeView(outcome);
 	return toast.show({
 		message: shown.title,
@@ -37,10 +37,12 @@ function announce(outcome: CheckInOutcome): number {
 		tone: TOAST_TONES[shown.tone] ?? 'neutral',
 		duration: outcome.kind === 'recorded' ? 8000 : 0,
 		afterLock: outcome.kind === 'recorded' ? undefined : 'same-account',
-		action: {
-			label: m.attendance_view_outcome(),
-			onclick: () => void goto(resolve('services/attendance/check-in'))
-		}
+		action: back
+			? {
+					label: m.attendance_view_outcome(),
+					onclick: () => void goto(resolve('services/attendance/check-in'))
+				}
+			: undefined
 	});
 }
 
