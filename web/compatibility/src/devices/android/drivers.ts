@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { installAppium, startAppium } from '../../setup/appium.ts';
+import { exited } from '../../time.ts';
 import { installArtifact, readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { fetchPinned } from './download.ts';
 import { CHROMEDRIVER_FOR_CHROME_138, GECKODRIVER } from './pins.ts';
@@ -164,8 +165,21 @@ export async function startChromedriver(executable: string, disableBuildCheck: b
 	return serve(executable, chromedriverArgs(port, disableBuildCheck), port, 'chromedriver', log);
 }
 
+/** A driver of one session's own, on a port of this machine. Disposing it ends it, and waits until it has gone. */
+export interface DriverServer extends AsyncDisposable {
+	readonly process: ChildProcess;
+	readonly port: number;
+}
+
 /** Starts a WebDriver server, its output in the log file, and waits until it answers on its port. */
-export async function serve(binary: string, args: string[], port: number, what: string, log: string) {
+export async function serve(binary: string, args: string[], port: number, what: string, log: string): Promise<DriverServer> {
 	const child = await answering(what, log, `http://127.0.0.1:${port}/status`, (out) => spawn(binary, args, { stdio: ['ignore', out, out] }), 60, 500);
-	return { process: child, port };
+	return {
+		process: child,
+		port,
+		async [Symbol.asyncDispose]() {
+			child.kill('SIGKILL');
+			await exited(child, 5000);
+		}
+	};
 }

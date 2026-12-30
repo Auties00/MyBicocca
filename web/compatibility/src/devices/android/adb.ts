@@ -16,7 +16,7 @@
 // No command blocks the event loop: this process also serves the page to the emulator through
 // `adb reverse`, over the same adb connection.
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtempDisposable, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -268,24 +268,20 @@ export class Emulator {
 		await bounded(`reverse ${port}`, 30_000, () => this.adb.reversePort(port, port));
 	}
 
-	/** Forwards a host port to an abstract socket on the device (a DevTools socket). */
-	async forward(port: number, socket: string) {
+	/** Forwards a free port here to an abstract socket on the device (a DevTools socket), for as long as it is held. */
+	async forward(socket: string): Promise<{ readonly port: number } & AsyncDisposable> {
+		const port = await freePort();
 		await bounded(`forward ${port}`, 30_000, () => this.adb.forwardAbstractPort(port, socket));
-	}
-
-	async unforward(port: number) {
-		await bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).catch(() => {});
+		return {
+			port,
+			[Symbol.asyncDispose]: () => bounded(`forward --remove ${port}`, 30_000, () => this.adb.removePortForward(port)).then(() => {}, () => {})
+		};
 	}
 
 	/** What a DevTools socket answers on an HTTP path (`/json/version`, `/json/list`), forwarded for the one call. */
 	async devtools(socket: string, path: string): Promise<unknown> {
-		const port = await freePort();
-		try {
-			await this.forward(port, socket);
-			return await (await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(10_000) })).json();
-		} finally {
-			await this.unforward(port);
-		}
+		await using forwarded = await this.forward(socket);
+		return await (await fetch(`http://127.0.0.1:${forwarded.port}${path}`, { signal: AbortSignal.timeout(10_000) })).json();
 	}
 
 	async pidof(pkg: string): Promise<string> {
@@ -319,15 +315,11 @@ export class Emulator {
 
 	/** Writes a text file on the device (pushed from a temporary file, so no quoting is involved). */
 	async write(path: string, text: string) {
-		const dir = await mkdtemp(join(tmpdir(), 'mybicocca-'));
-		try {
-			const file = join(dir, 'file');
-			await writeFile(file, text);
-			await bounded(`push ${path}`, 120_000, () => this.adb.push(file, path, { timeout: 120_000 }));
-			await this.sh(['chmod', '644', path]);
-		} finally {
-			await rm(dir, { recursive: true, force: true });
-		}
+		await using dir = await mkdtempDisposable(join(tmpdir(), 'mybicocca-'));
+		const file = join(dir.path, 'file');
+		await writeFile(file, text);
+		await bounded(`push ${path}`, 120_000, () => this.adb.push(file, path, { timeout: 120_000 }));
+		await this.sh(['chmod', '644', path]);
 	}
 
 	/**

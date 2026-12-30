@@ -3,12 +3,14 @@
 import './fixtures/standInAppium.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { Abandoned } from '../device.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
 import { FakeAndroid, FakeAppium, fakeSite, shortPauses } from './fixtures/fakeEmulator.ts';
+import { lease } from './lease.ts';
 import type { Site } from '../../site/contract.ts';
 import type { AndroidTarget } from './browsers.ts';
 
@@ -93,4 +95,47 @@ test('the engine a browser is based on is told, for every browser that is not Ch
 	assert.equal(device.info.browserVersion, '158.0.8127.92');
 	assert.equal(device.info.basedOn, 'Chromium 159');
 	await device.close();
+});
+
+test('a start that fails late ends its session and its browser, and fails with its own reason', async () => {
+	appium.failing.push(/^POST \/execute\/sync .*userAgent/, /^POST \/context /);
+	await assert.rejects(start(), /refused by the test/);
+	assert.equal(appium.requests.includes('POST /session'), true, 'it had come as far as a session');
+	assert.equal(appium.open.size, 0, 'no session is left');
+	assert.equal(android.packages.get('com.android.chrome')!.running, false);
+});
+
+test('a session that starts after its scenario ran out of time is ended, not left on the device', async () => {
+	const device = await start();
+	const leased = lease(device);
+	appium.onSession = () => leased.abandon();
+	// Opening the browser again is what a scenario does itself; a restart is the suite's own, under no lease.
+	await assert.rejects(leased.reopen('http://127.0.0.1:4002/'), Abandoned);
+	assert.equal(appium.requests.filter((request) => request === 'POST /session').length, 2);
+	assert.equal(appium.open.size, 0, 'neither the first nor the late one is left');
+	appium.onSession = undefined;
+	await device.close();
+});
+
+// The pinned geckodriver is a Linux program, as the runners are; its stand-in here is a script.
+test('geckodriver that cannot start Firefox is ended with the start', { skip: process.platform === 'win32' }, async (t) => {
+	const folder = join(results, 'geckodriver-0.37.1');
+	await mkdir(folder);
+	await writeFile(
+		join(folder, 'geckodriver'),
+		`#!${process.execPath}
+require('node:fs').writeFileSync(${JSON.stringify(join(results, 'pid'))}, String(process.pid));
+require('node:http').createServer((request, response) => {
+	const refused = request.url !== '/status';
+	response.writeHead(refused ? 500 : 200, { 'content-type': 'application/json' });
+	response.end(JSON.stringify({ value: refused ? { error: 'session not created', message: 'no Firefox here', stacktrace: '' } : { ready: true } }));
+}).listen(Number(process.argv[process.argv.indexOf('--port') + 1]), '127.0.0.1');
+`,
+		{ mode: 0o755 }
+	);
+	process.env.MYBICOCCA_DRIVERS = 'firefox';
+	t.after(() => delete process.env.MYBICOCCA_DRIVERS);
+	await assert.rejects(start(FIREFOX), /geckodriver could not start Firefox: .*no Firefox here/s);
+	const pid = Number(readFileSync(join(results, 'pid'), 'utf8'));
+	assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'its process has gone');
 });

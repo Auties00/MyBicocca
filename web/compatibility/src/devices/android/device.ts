@@ -57,8 +57,7 @@ import {
 	targetsText,
 	type SessionPlan
 } from './capabilities.ts';
-import { APPIUM, APPIUM_LOG, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
-import { freePort } from '../../net.ts';
+import { APPIUM, APPIUM_LOG, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
@@ -189,7 +188,7 @@ export class AndroidDevice implements Device {
 	 * The page's WebDriver session outside Appium, with its driver process: geckodriver's for Firefox,
 	 * chromedriver's for a socket Appium does not list. None: the page is in Appium's web context.
 	 */
-	#own?: { browser: WebdriverIO.Browser; process: ChildProcess; name: 'geckodriver' | 'chromedriver' };
+	#own?: { browser: WebdriverIO.Browser; server: DriverServer; name: 'geckodriver' | 'chromedriver' };
 	#page?: PageChannel;
 	#webContext: string | null = null;
 	#inWeb = false;
@@ -680,9 +679,9 @@ export class AndroidDevice implements Device {
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'
 				});
-				this.#own = { browser, process: driver.process, name: 'geckodriver' };
+				this.#own = { browser, server: driver, name: 'geckodriver' };
 			} catch (error) {
-				driver.process.kill();
+				await driver[Symbol.asyncDispose]();
 				throw new DeviceDied(`geckodriver could not start Firefox: ${messageOf(error)}`, { cause: error });
 			}
 			await this.#newSession();
@@ -942,9 +941,9 @@ export class AndroidDevice implements Device {
 				connectionRetryTimeout: 300_000,
 				logLevel: 'warn'
 			});
-			this.#own = { browser, process: server.process, name: 'chromedriver' };
+			this.#own = { browser, server, name: 'chromedriver' };
 		} catch (error) {
-			server.process.kill();
+			await server[Symbol.asyncDispose]();
 			throw new DeviceDied(
 				`chromedriver could not attach to ${app.label} on @${socket}: ${messageOf(error)}${await this.#socketEvidence(socket)}${await this.#startEvidence()}`,
 				{ cause: error }
@@ -1047,15 +1046,11 @@ export class AndroidDevice implements Device {
 		if (!sockets.length) return '; no DevTools socket is listening on the device';
 		const seen: string[] = [];
 		for (const socket of sockets) {
-			const port = await freePort();
 			try {
-				await this.#e.forward(port, socket);
-				const list = (await (await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(10_000) })).json()) as unknown[];
+				const list = (await this.#e.devtools(socket, '/json/list')) as unknown[];
 				seen.push(`@${socket}: ${list.length} targets`);
 			} catch (error) {
 				seen.push(`@${socket}: ${firstLine(error)}`);
-			} finally {
-				await this.#e.unforward(port);
 			}
 		}
 		return `; DevTools sockets on the device: ${seen.join(', ')}`;
@@ -1229,7 +1224,13 @@ export class AndroidDevice implements Device {
 			const kept = await this.#keepSessionLogs(since);
 			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}${kept}`, { cause: error });
 		});
-		checkLease('Starting the session');
+		try {
+			checkLease('Starting the session');
+		} catch (error) {
+			// The scenario ran out of time meanwhile: a session nobody holds would stay on the device.
+			await this.#end('the Appium session', session);
+			throw error;
+		}
 		this.#session = session;
 		this.#inWeb = false;
 	}
@@ -1267,10 +1268,15 @@ export class AndroidDevice implements Device {
 		this.#mainHandle = this.#currentHandle = undefined;
 		this.#page = undefined;
 		if (own) {
-			await within(() => own.browser.deleteSession(), 30_000, `Ending ${own.name}`).catch(() => {});
-			own.process.kill('SIGKILL');
+			await this.#end(own.name, own.browser);
+			await own.server[Symbol.asyncDispose]();
 		}
-		if (session) await within(() => session.deleteSession(), 30_000, 'Ending the Appium session').catch(() => {});
+		if (session) await this.#end('the Appium session', session);
+	}
+
+	/** Ends a session, waited for 30 s at most; one already gone is as good as ended. */
+	async #end(what: string, session: WebdriverIO.Browser): Promise<void> {
+		await within(() => session.deleteSession(), 30_000, `Ending ${what}`).catch(() => {});
 	}
 
 	/** The page channel of the tab the call is for: an opened tab's, or this device's own. */

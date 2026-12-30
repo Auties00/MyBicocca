@@ -1,7 +1,7 @@
 // The driver processes, with programs of this machine in a driver's place: one that is not there, one
 // that ends at once, one that answers, and the Appium server ended and waited for.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,16 +35,18 @@ test('a driver that ends at once fails its start, its last words in the log', as
 	assert.match(await readFile(log, 'utf8'), /no such port/);
 });
 
-test('a driver is there once it answers, what it prints in the log', async () => {
+test('a driver is there once it answers, what it prints in the log, and has gone once let go', async () => {
 	const [port, log] = [await freePort(), join(folder, 'works.log')];
-	const server = await drivers.serve(process.execPath, ['-e', SERVER, String(port)], port, 'chromedriver', log);
-	try {
+	let child: ChildProcess;
+	{
+		await using server = await drivers.serve(process.execPath, ['-e', SERVER, String(port)], port, 'chromedriver', log);
+		child = server.process;
 		assert.equal(server.port, port);
 		assert.equal((await fetch(`http://127.0.0.1:${port}/status`)).status, 200);
 		assert.match(await readFile(log, 'utf8'), /driver listening/);
-	} finally {
-		server.process.kill();
 	}
+	assert.ok(child.exitCode !== null || child.signalCode !== null, 'it has ended');
+	await assert.rejects(fetch(`http://127.0.0.1:${port}/status`));
 });
 
 test("Appium ended: its process is gone and its port free for the next one", async () => {
