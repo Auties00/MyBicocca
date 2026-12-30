@@ -130,6 +130,9 @@ describe('the gate’s run', () => {
 		['failed', (id) => job(id, 'failure')],
 		['cancelled', (id) => ({ ...job(id, 'cancelled'), runner_name: 'GitHub Actions 1' })],
 		['timed out', (id) => job(id, 'timed_out')],
+		['skipped', (id) => job(id, 'skipped')],
+		['neutral', (id) => job(id, 'neutral')],
+		['still running', (id) => job(id, null, 'in_progress')],
 		['missing', () => undefined],
 		['never taken by a runner', (id) => ({ ...job(id, 'cancelled'), runner_name: '' })]
 	];
@@ -144,6 +147,7 @@ describe('the gate’s run', () => {
 				writeFileSync(file, JSON.stringify(jobs));
 				const result = await gate({ jobs: file, targets: matrix, env: { MYBICOCCA_SELECTION: selection, MYBICOCCA_SMALL_DAY: day }, today: '2026-12-20' });
 				assert.equal(result.ok, false, how);
+				assert.equal(process.exitCode, 1, 'the job fails too');
 				assert.match(result.problems.join('\n'), new RegExp(`targets did not pass: .*${target.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), how);
 			});
 });
