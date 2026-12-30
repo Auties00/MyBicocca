@@ -284,16 +284,16 @@ fun MensaPage(
         }
     }
 
-    // Also from before the app was closed, and again until it is acknowledged.
+    // Also from before the app was closed. It goes before every other outcome, which waits under it
+    // until this one is acknowledged: whoever misses it orders twice.
     val unclearOrder by viewModel.unclearOrder.collectAsStateWithLifecycle()
-    LaunchedEffect(unclearOrder) {
-        if (!unclearOrder) return@LaunchedEffect
-        outcomeTitle = strTakeawayTitle
-        outcome = SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody)
-    }
-    val closeOutcome = {
-        if (outcome is SheetOutcome.Unclear) viewModel.unclearOrderTold()
-        outcome = null
+    val shownOutcome = if (unclearOrder) SheetOutcome.Unclear(strOrderUnclearTitle, strOrderUnclearBody) else outcome
+    val closeOutcome: () -> Unit = {
+        if (unclearOrder) {
+            viewModel.unclearOrderTold()
+        } else {
+            outcome = null
+        }
     }
 
     val current = backStack.last()
@@ -392,7 +392,7 @@ fun MensaPage(
     val currentDisplay = MensaDisplay.Page(current, depth, carouselHost)
 
     val display: MensaDisplay = when {
-        outcome != null -> MensaDisplay.Outcome
+        shownOutcome != null -> MensaDisplay.Outcome
         pendingCancel != null -> MensaDisplay.ConfirmCancel
         leaveSignUp != null -> MensaDisplay.ConfirmLeaveSignUp
         confirmSignOut -> MensaDisplay.ConfirmSignOut
@@ -441,7 +441,7 @@ fun MensaPage(
             val isMenuPage = (target as? MensaDisplay.Page)?.let { it.page == MensaSubPage.Menu && !it.inMenu } == true
             SheetHeaderSpec(
                 title = when (target) {
-                    MensaDisplay.Outcome -> outcomeTitle.ifBlank { stringResource(R.string.mensa_title) }
+                    MensaDisplay.Outcome -> (if (unclearOrder) strTakeawayTitle else outcomeTitle).ifBlank { stringResource(R.string.mensa_title) }
                     MensaDisplay.ConfirmCancel -> stringResource(R.string.mensa_order_cancel_confirmation)
                     MensaDisplay.ConfirmLeaveSignUp -> stringResource(R.string.mensa_signup_leave_title)
                     MensaDisplay.ConfirmSignOut -> stringResource(R.string.mensa_signout_title)
@@ -564,7 +564,7 @@ fun MensaPage(
         // Only the handle and the header move the sheet: a scroll or drag in a page never closes it.
         Box(modifier = Modifier.fillSheetPage().holdSheetFromContent()) {
         when (shown) {
-            MensaDisplay.Outcome -> outcome?.let { currentOutcome ->
+            MensaDisplay.Outcome -> shownOutcome?.let { currentOutcome ->
                 SheetResultPage(
                     outcome = currentOutcome,
                     onDismiss = closeOutcome,

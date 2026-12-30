@@ -89,7 +89,7 @@ internal fun CoffeecAppDispenserPage(
     LaunchedEffect(scanOnOpen) {
         if (!scanOnOpen) return@LaunchedEffect
         onScanOpened()
-        if (state.dispenser == CoffeecAppDispenserState.Idle) {
+        if (state.dispenserShown == CoffeecAppDispenserState.Idle) {
             showQr = true
             scannerFromHome = true
         }
@@ -135,12 +135,12 @@ internal fun CoffeecAppDispenserPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val lowBalanceAlreadyShown =
-            (state.dispenser as? CoffeecAppDispenserState.Error)?.kind == CoffeecAppDispenserError.LowBalance
+            (state.dispenserShown as? CoffeecAppDispenserState.Error)?.kind == CoffeecAppDispenserError.LowBalance
         if (state.lowBalance && !lowBalanceAlreadyShown) {
             DispenserWarning(stringResource(R.string.coffeecapp_dispenser_low_balance))
         }
 
-        when (val dispenser = state.dispenser) {
+        when (val dispenser = state.dispenserShown) {
             CoffeecAppDispenserState.Idle -> {
                 ScanButton(onScan = { showQr = true })
             }
@@ -232,7 +232,7 @@ internal fun CoffeecAppDispenserPage(
             },
             onClose = {
                 showQr = false
-                if (scannerFromHome && state.dispenser == CoffeecAppDispenserState.Idle) onLeave()
+                if (scannerFromHome && state.dispenserShown == CoffeecAppDispenserState.Idle) onLeave()
                 scannerFromHome = false
             },
             manualEntry = QrScannerManualEntry(
@@ -401,7 +401,8 @@ private fun DispenserError(
                 )
                 Text(text = title, style = MaterialTheme.typography.bodyMedium)
             }
-            error.detail?.takeIf { it != title }?.let {
+            val detail = if (unclear) stringResource(R.string.coffeecapp_dispenser_payment_unclear_body) else error.detail
+            detail?.takeIf { it != title }?.let {
                 Text(text = it, style = MaterialTheme.typography.bodySmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
