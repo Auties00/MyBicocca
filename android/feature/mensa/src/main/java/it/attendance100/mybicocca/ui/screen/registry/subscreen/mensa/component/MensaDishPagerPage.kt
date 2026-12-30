@@ -72,7 +72,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
 import it.attendance100.mybicocca.domain.model.mensa.MensaNutritionRow
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
@@ -288,6 +288,7 @@ internal fun MensaDishCarousel(
                         .height(plateSize + 20.dp),
                 ) { page ->
                     val dish = dishes[jumper.dishIndex(page)]
+                    val detail = (details[dish.id] as? MensaDishDetailState.Loaded)?.detail
                     val distance = abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
                     val isStart = page == request.startIndex
                     val direction = if (page < request.startIndex) -1f else 1f
@@ -306,12 +307,11 @@ internal fun MensaDishCarousel(
                         MensaPlateWithBadge(
                             dish = dish,
                             art = MensaDishArtwork.forDish(dish),
-                            allergenMatch = dish.allergenMatch(allergenPreferences),
+                            allergenMatch = dish.allergenMatches(allergenPreferences, detail).worst,
                             size = plateSize,
                             badgeFraction = 0.25f,
                             sharedElement = page == pagerState.currentPage,
-                            portionLabel = (details[dish.id] as? MensaDishDetailState.Loaded)
-                                ?.detail?.netQuantityGrams?.takeIf { it > 0 }
+                            portionLabel = detail?.netQuantityGrams?.takeIf { it > 0 }
                                 ?.let { "${formatStat(it)}g" },
                         )
                     }

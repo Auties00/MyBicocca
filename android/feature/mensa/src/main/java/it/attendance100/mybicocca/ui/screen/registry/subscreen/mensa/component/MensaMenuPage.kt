@@ -94,7 +94,7 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -432,7 +432,7 @@ private fun MenuGrid(
                             MensaDishPlateCard(
                                 dish = dish,
                                 art = MensaDishArtwork.forDish(dish),
-                                allergenMatch = dish.allergenMatch(allergenPreferences),
+                                allergens = dish.allergenMatches(allergenPreferences),
                                 cartQty = cartDishes[dish.id]?.quantity ?: 0,
                                 showAdd = canOrder,
                                 onClick = {

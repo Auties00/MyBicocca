@@ -699,6 +699,7 @@ fun MensaPage(
                 MensaSubPage.OrderSummary -> MensaOrderSummaryPage(
                     cartDishes = cartDishes,
                     cartPricing = cartPricing,
+                    allergenPreferences = allergenPreferences,
                     signedIn = session?.linkEnded == false,
                     pricingError = cartPricingError,
                     onIncrement = viewModel::incrementCartDish,
@@ -842,6 +843,7 @@ fun MensaPage(
                     // this page is still on screen: it keeps showing the order it sent, not an empty one.
                     cartDishes = heldWhile(shown != display, cartDishes),
                     cartPricing = heldWhile(shown != display, cartPricing),
+                    allergenPreferences = allergenPreferences,
                     orderNote = heldWhile(shown != display, orderNote),
                     submitting = heldWhile(shown != display, submittingOrder),
                     pricingError = cartPricingError,

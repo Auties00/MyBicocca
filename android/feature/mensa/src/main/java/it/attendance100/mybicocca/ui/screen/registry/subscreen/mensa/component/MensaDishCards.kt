@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.component
 
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.mensaDishNameWithoutPlaceNote
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishAvailability
 import androidx.compose.ui.draw.alpha
@@ -66,6 +67,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.men
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaAnimatedArt
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaArt
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaDishArtwork
@@ -154,14 +156,14 @@ private val AddButtonSize = 52.dp
 /**
  * A dish card whose plate sits half outside the card's top edge. The card is a plain surface and
  * the plate a sibling drawn after it, so nothing clips the part that overflows. The add button
- * sits in a notch cut into the card's bottom-right corner, and an allergen badge on the plate's
- * top-right corner flags dishes that matter to the user.
+ * sits in a notch cut into the card's bottom-right corner. A dish that holds allergens of the user
+ * has a badge on the plate's top-right corner and names them all under its own name.
  */
 @Composable
 internal fun MensaDishPlateCard(
     dish: MensaDish,
     art: MensaArt,
-    allergenMatch: MensaAllergenMatch,
+    allergens: MensaAllergenMatches,
     cartQty: Int,
     showAdd: Boolean,
     onClick: () -> Unit,
@@ -202,7 +204,7 @@ internal fun MensaDishPlateCard(
                 .fillMaxSize()
                 .padding(top = PlateOverlap),
             shape = cardShape,
-            color = dishCardColor(allergenMatch),
+            color = dishCardColor(allergens.worst),
             // The allergen tints are blends Material can't map to a content color, so the text would
             // otherwise inherit whatever color surrounds the card.
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -221,8 +223,9 @@ internal fun MensaDishPlateCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                MensaAllergenWarnings(allergens)
                 // Calories and the dietary label share a line; a row's shorter cards are stretched to
-                // its tallest, so this stays right under the name whatever its length.
+                // its tallest, so this stays right under what is above it whatever its length.
                 Row(
                     modifier = if (showAdd) Modifier.heightIn(min = 36.dp) else Modifier,
                     verticalAlignment = Alignment.CenterVertically,
@@ -277,7 +280,7 @@ internal fun MensaDishPlateCard(
         MensaPlateWithBadge(
             dish = dish,
             art = art,
-            allergenMatch = allergenMatch,
+            allergenMatch = allergens.worst,
             size = PlateSize,
             modifier = Modifier.align(Alignment.TopCenter),
         )
@@ -351,7 +354,10 @@ internal fun MensaFavouriteButton(
     }
 }
 
-/** A dish plate with the allergen badge on its top-right corner; the plate is the shared element. */
+/**
+ * A dish plate with the allergen badge on its top-right corner; the plate is the shared element.
+ * The badge has room for the worst match only and says nothing: the words beside it name them all.
+ */
 @Composable
 internal fun MensaPlateWithBadge(
     dish: MensaDish,
@@ -399,9 +405,7 @@ internal fun MensaPlateWithBadge(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = MensaAllergenIcon,
-                        contentDescription = stringResource(
-                            if (contains) R.string.mensa_allergen_match_contains else R.string.mensa_allergen_match_trace,
-                        ),
+                        contentDescription = null,
                         modifier = Modifier.size(size * badgeFraction * 0.6f),
                     )
                 }
@@ -586,11 +590,11 @@ private fun dishCardColor(allergenMatch: MensaAllergenMatch): Color {
 }
 
 @Composable
-private fun PreviewCard(dish: MensaDish, match: MensaAllergenMatch, qty: Int = 0, modifier: Modifier = Modifier) {
+private fun PreviewCard(dish: MensaDish, qty: Int = 0, modifier: Modifier = Modifier) {
     MensaDishPlateCard(
         dish = dish,
         art = MensaDishArtwork.forDish(dish),
-        allergenMatch = match,
+        allergens = dish.allergenMatches(MensaPreviewData.ownAllergens),
         cartQty = qty,
         showAdd = true,
         onClick = {},
@@ -609,12 +613,12 @@ private fun DishCardPreview(@PreviewParameter(MensaPreviewThemeProvider::class) 
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PreviewCard(MensaPreviewData.plainDish, MensaAllergenMatch.NONE, modifier = Modifier.weight(1f))
-                PreviewCard(MensaPreviewData.containsDish, MensaAllergenMatch.CONTAINS, modifier = Modifier.weight(1f))
+                PreviewCard(MensaPreviewData.plainDish, modifier = Modifier.weight(1f))
+                PreviewCard(MensaPreviewData.containsDish, modifier = Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PreviewCard(MensaPreviewData.traceDish, MensaAllergenMatch.TRACE, modifier = Modifier.weight(1f))
-                PreviewCard(MensaPreviewData.plainDish, MensaAllergenMatch.NONE, qty = 2, modifier = Modifier.weight(1f))
+                PreviewCard(MensaPreviewData.bothDish, modifier = Modifier.weight(1f))
+                PreviewCard(MensaPreviewData.traceDish, qty = 2, modifier = Modifier.weight(1f))
             }
         }
     }

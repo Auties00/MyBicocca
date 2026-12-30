@@ -2805,8 +2805,6 @@
     <string name="mensa_menu_title">Menù</string>
     <string name="mensa_menu_subtitle">Piatti del giorno</string>
     <string name="mensa_course_all">Tutti</string>
-    <string name="mensa_allergen_match_contains">Contiene i tuoi allergeni</string>
-    <string name="mensa_allergen_match_trace">Possibili tracce</string>
     <string name="mensa_catalog_title">Tutti i piatti</string>
     <string name="mensa_catalog_subtitle">In programma nei menù di questi giorni</string>
     <string name="mensa_catalog_search">Cerca un piatto</string>

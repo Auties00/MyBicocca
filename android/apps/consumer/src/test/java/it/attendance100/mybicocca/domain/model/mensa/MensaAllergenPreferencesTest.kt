@@ -28,6 +28,35 @@ class MensaAllergenPreferencesTest {
     }
 
     @Test
+    fun `every allergen of the user is named, contained or in traces`() {
+        val eggs = MensaAllergen(3, "Uova", "Uova", null)
+        val fish = MensaAllergen(4, "Pesce", "Pesce", null)
+        val dish = plain.copy(majorAllergens = listOf(gluten, eggs, fish), traceAllergens = listOf(milk, eggs))
+        val matches = dish.allergenMatches(MensaAllergenPreferences(allergenIds = setOf(1, 3, 7)))
+
+        assertThat(matches.contains).containsExactly(gluten, eggs).inOrder()
+        assertThat(matches.traces).containsExactly(milk)
+    }
+
+    @Test
+    fun `what the menu or the dish's details name counts, and contained beats traces`() {
+        val preferences = MensaAllergenPreferences(allergenIds = setOf(1, 7))
+        fun detail(contains: List<MensaAllergen>, traces: List<MensaAllergen>) = MensaDishDetail(
+            id = 1, name = "Riso", description = null, imageUrl = null, netQuantityGrams = null, ingredients = emptyList(),
+            majorAllergens = contains, traceAllergens = traces, displayNutrition = false, nutritionSource = null,
+            nutritionRows = emptyList(), gdaItems = emptyList(), dietaryBadges = emptyList(),
+        )
+        val dish = plain.copy(majorAllergens = listOf(gluten), traceAllergens = listOf(milk))
+
+        assertThat(dish.allergenMatches(preferences, detail(emptyList(), emptyList())))
+            .isEqualTo(MensaAllergenMatches(listOf(gluten), listOf(milk)))
+        assertThat(dish.allergenMatches(preferences, detail(listOf(milk), listOf(gluten))))
+            .isEqualTo(MensaAllergenMatches(listOf(gluten, milk), emptyList()))
+        assertThat(plain.allergenMatches(preferences, detail(listOf(gluten), listOf(milk))))
+            .isEqualTo(MensaAllergenMatches(listOf(gluten), listOf(milk)))
+    }
+
+    @Test
     fun `the frozen-ingredients notice is never a match, even when its id was selected`() {
         val frozen = MensaAllergen(19, "Contiene ingredienti surgelati/congelati", "Contiene", null, MensaAllergenKind.CONTENT)
         val dish = plain.copy(majorAllergens = listOf(frozen))

@@ -53,9 +53,11 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaCartPricing
 import it.attendance100.mybicocca.domain.model.mensa.MensaPlace
 import it.attendance100.mybicocca.domain.model.mensa.MensaTakeawayService
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.timeLabel
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -86,6 +88,7 @@ internal fun MensaTakeawayPage(
     selectedTimeSlotId: Int?,
     cartDishes: Map<Int, MensaCartEntry>,
     cartPricing: Loadable<MensaCartPricing>,
+    allergenPreferences: MensaAllergenPreferences,
     orderNote: String,
     submitting: Boolean,
     pricingError: String?,
@@ -271,14 +274,16 @@ internal fun MensaTakeawayPage(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Text(
-                                            text = entry.dish.name.toDishDisplayName(),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Text(
+                                                text = entry.dish.name.toDishDisplayName(),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            MensaAllergenWarnings(entry.dish.allergenMatches(allergenPreferences))
+                                        }
                                         if (singlePick) {
                                             FilledTonalIconButton(
                                                 onClick = { haptic.tap(); onDecrementDish(entry.dish.id) },
@@ -472,6 +477,7 @@ private fun TakeawayPreviewPage(service: MensaTakeawayService, place: MensaPlace
         selectedTimeSlotId = service.scheduleByDate.values.first().first().timeSlots.first().id,
         cartDishes = MensaPreviewOrders.cart,
         cartPricing = Loadable.Loaded(MensaPreviewOrders.pricing),
+        allergenPreferences = MensaPreviewData.ownAllergens,
         orderNote = "",
         submitting = false,
         pricingError = pricingError,

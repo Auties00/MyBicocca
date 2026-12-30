@@ -2800,8 +2800,6 @@
     <string name="mensa_menu_title">Menu</string>
     <string name="mensa_menu_subtitle">Dishes of the day</string>
     <string name="mensa_course_all">All</string>
-    <string name="mensa_allergen_match_contains">Contains your allergens</string>
-    <string name="mensa_allergen_match_trace">May contain traces</string>
     <string name="mensa_catalog_title">All dishes</string>
     <string name="mensa_catalog_subtitle">On the menus in these days</string>
     <string name="mensa_catalog_search">Search for a dish</string>

@@ -28,10 +28,37 @@ data class MensaAllergenPreferences(
 /** How a dish relates to the allergens the user selected. */
 enum class MensaAllergenMatch { NONE, TRACE, CONTAINS }
 
-/** Compares the dish's major (contained) and trace allergens with the user's selection. */
-fun MensaDish.allergenMatch(preferences: MensaAllergenPreferences): MensaAllergenMatch = when {
-    !preferences.isActive -> MensaAllergenMatch.NONE
-    majorAllergens.any { it.id in preferences.allergenIds && !it.isFrozenNotice } -> MensaAllergenMatch.CONTAINS
-    traceAllergens.any { it.id in preferences.allergenIds && !it.isFrozenNotice } -> MensaAllergenMatch.TRACE
-    else -> MensaAllergenMatch.NONE
+/** Every one of the user's allergens a dish holds: those it [contains] and those it may have [traces] of. */
+data class MensaAllergenMatches(
+    val contains: List<MensaAllergen> = emptyList(),
+    val traces: List<MensaAllergen> = emptyList(),
+) {
+    /** The worse of the two, for what has room for one only, like a colour. */
+    val worst: MensaAllergenMatch
+        get() = when {
+            contains.isNotEmpty() -> MensaAllergenMatch.CONTAINS
+            traces.isNotEmpty() -> MensaAllergenMatch.TRACE
+            else -> MensaAllergenMatch.NONE
+        }
 }
+
+/**
+ * Compares the dish's allergens with the user's selection. The menu's entry and the dish's own
+ * [detail] can differ: what either of them names counts, and an allergen contained by one of them
+ * isn't named among the traces as well.
+ */
+fun MensaDish.allergenMatches(
+    preferences: MensaAllergenPreferences,
+    detail: MensaDishDetail? = null,
+): MensaAllergenMatches {
+    fun own(vararg sources: List<MensaAllergen>?) = sources.flatMap { it.orEmpty() }
+        .filter { it.id in preferences.allergenIds && !it.isFrozenNotice }
+        .distinctBy { it.id }
+    val contains = own(majorAllergens, detail?.majorAllergens)
+    val traces = own(traceAllergens, detail?.traceAllergens).filterNot { trace -> contains.any { it.id == trace.id } }
+    return MensaAllergenMatches(contains, traces)
+}
+
+/** The worst the dish holds for the user: [MensaAllergenMatch.CONTAINS] also when there are traces of another one. */
+fun MensaDish.allergenMatch(preferences: MensaAllergenPreferences): MensaAllergenMatch =
+    allergenMatches(preferences).worst

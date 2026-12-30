@@ -50,6 +50,7 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaEligibility
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRule
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRuleId
 import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -383,7 +384,7 @@ private fun CatalogGrid(
                         MensaDishPlateCard(
                             dish = dish,
                             art = MensaDishArtwork.forDish(dish),
-                            allergenMatch = dish.allergenMatch(allergenPreferences),
+                            allergens = dish.allergenMatches(allergenPreferences),
                             cartQty = 0,
                             showAdd = false,
                             onClick = { onOpenDishes(searched, searched.indexOfFirst { it.id == dish.id }) },

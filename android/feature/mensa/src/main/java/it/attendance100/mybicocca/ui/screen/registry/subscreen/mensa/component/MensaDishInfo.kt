@@ -37,14 +37,19 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergen
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatches
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaDescriptions
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaHtml
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.cleanAllergenName
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import android.content.Context
+import androidx.annotation.StringRes
+import androidx.compose.ui.graphics.Color
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import it.attendance100.mybicocca.core.os.currentLocale
@@ -69,9 +74,39 @@ internal fun MensaDishDescription(info: MensaDishDetail, modifier: Modifier = Mo
 }
 
 /**
+ * The user's own allergens in a dish, for its card and its row in an order: what it contains and
+ * what it may have traces of, each on a line of its own and never cut short.
+ */
+@Composable
+internal fun MensaAllergenWarnings(allergens: MensaAllergenMatches, modifier: Modifier = Modifier) {
+    if (allergens.worst == MensaAllergenMatch.NONE) return
+    val scheme = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (allergens.contains.isNotEmpty()) {
+            WarningLine(R.string.mensa_dish_flagged_contains, allergens.contains, scheme.error, scheme.onError)
+        }
+        if (allergens.traces.isNotEmpty()) {
+            WarningLine(R.string.mensa_dish_flagged_traces, allergens.traces, scheme.tertiaryContainer, scheme.onTertiaryContainer)
+        }
+    }
+}
+
+@Composable
+private fun WarningLine(@StringRes text: Int, allergens: List<MensaAllergen>, color: Color, contentColor: Color) {
+    Surface(shape = RoundedCornerShape(8.dp), color = color, contentColor = contentColor) {
+        Text(
+            text = stringResource(text, allergens.joinToString(", ", transform = ::allergenTileLabel)),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+/**
  * What matters most to this user, shown without opening the details: the allergens they chose that
  * the dish contains or may contain. Nothing is drawn when there are none. Works from the dish
- * alone, so it is there before the full details have loaded.
+ * alone, so it is there before the full details have loaded, and stays when these name fewer.
  */
 @Composable
 internal fun MensaDishFlags(
@@ -80,8 +115,7 @@ internal fun MensaDishFlags(
     allergenPreferences: MensaAllergenPreferences,
     modifier: Modifier = Modifier,
 ) {
-    val contains = (info?.majorAllergens ?: dish.majorAllergens).filter { it.flagged(allergenPreferences) }
-    val traces = (info?.traceAllergens ?: dish.traceAllergens).filter { it.flagged(allergenPreferences) }
+    val (contains, traces) = dish.allergenMatches(allergenPreferences, info)
     if (contains.isEmpty() && traces.isEmpty()) return
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -401,9 +435,9 @@ private fun formatNum(value: Double): String =
 private fun DishFlagsPreview(@PreviewParameter(MensaPreviewThemeProvider::class) theme: MensaPreviewTheme) {
     MensaPreviewHost(theme) {
         MensaDishFlags(
-            dish = MensaPreviewData.containsDish,
+            dish = MensaPreviewData.bothDish,
             info = null,
-            allergenPreferences = MensaPreviewData.glutenSelected,
+            allergenPreferences = MensaPreviewData.ownAllergens,
             modifier = Modifier.padding(20.dp),
         )
     }

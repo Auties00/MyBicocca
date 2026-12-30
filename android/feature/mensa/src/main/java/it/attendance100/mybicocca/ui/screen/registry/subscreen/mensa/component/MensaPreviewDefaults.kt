@@ -107,6 +107,7 @@ internal object MensaPreviewData {
     val gluten = allergens.first { it.id == 37 }
     val glutenSelected = MensaAllergenPreferences(allergenIds = setOf(37))
     val milk = allergens.first { it.id == 7 }
+    val ownAllergens = MensaAllergenPreferences(allergenIds = setOf(37, 7))
 
     private fun dish(
         id: Int,
@@ -131,6 +132,8 @@ internal object MensaPreviewData {
     val plainDish = dish(1, "CREMA DI CAROTE E ORIGANO", 1, "Primi Piatti", "Leggero", badges = listOf(vegan))
     val containsDish = dish(2, "PASTA AL POMODORO", 1, "Primi Piatti", "Leggero", contains = listOf(gluten))
     val traceDish = dish(3, "RISOTTO ALLA MONZESE", 1, "Primi Piatti", traces = listOf(milk))
+
+    val bothDish = dish(9, "LASAGNE ALLE VERDURE", 1, "Primi Piatti", contains = listOf(gluten), traces = listOf(milk))
 
     val dishes = listOf(
         plainDish,
