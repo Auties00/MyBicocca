@@ -133,7 +133,22 @@
 			if (!w || (w.event !== 'pull_request' && w.event !== 'workflow_dispatch') || w.head_sha !== sha) continue;
 			const old = had.get(w.id);
 			const mark = `${w.run_attempt}|${w.updated_at}`;
-			flows.push({ id: w.id, path: typeof w.path === 'string' ? w.path.split('@')[0].split('/').pop() : '', status: w.status, conclusion: w.conclusion, updated_at: w.updated_at, run_attempt: w.run_attempt, jobs: old?.jobs ?? [], asked: old?.asked ?? 0, final: old?.final === mark && w.status === 'completed' ? old.final : undefined });
+			// What was seen of its jobs carries over only within the same attempt: a run started again has new
+			// jobs (other ids), and its pages are asked whole; an ended run keeps its jobs until asked again.
+			const same = old?.run_attempt === w.run_attempt;
+			flows.push({
+				id: w.id,
+				path: typeof w.path === 'string' ? w.path.split('@')[0].split('/').pop() : '',
+				status: w.status,
+				conclusion: w.conclusion,
+				updated_at: w.updated_at,
+				run_attempt: w.run_attempt,
+				jobs: same || w.status === 'completed' ? (old?.jobs ?? []) : [],
+				open: same ? old?.open : undefined,
+				pages: old?.pages,
+				asked: old?.asked ?? 0,
+				final: old?.final === mark && w.status === 'completed' ? old.final : undefined
+			});
 		}
 		for (const f of flows)
 			if (f.status === 'completed' && !f.final && told(f)) {
@@ -225,6 +240,9 @@
 		return [...new Set([...open, Math.max(1, pages)])].sort((x, y) => x - y);
 	}
 
+	/** The pages of a planned run's jobs to ask for: all (undefined) of a run ended or not seen in this attempt, else pagesToAsk. */
+	const jobPages = (f) => (f.status === 'completed' || !f.open ? undefined : pagesToAsk(f.open, f.pages));
+
 	/** At most this often, and only while a tab is in sight (page.js). */
 	const EVERY = 150_000;
 	/** Requests left for the others behind the same address. */
@@ -268,5 +286,5 @@
 		refused: 'GitHub did not answer: asked again at'
 	};
 
-	globalThis.ReportProgress = Object.freeze({ GROUPS, targetOf, jobState, joined, summarize, nextPoll, afterAsk, planRound, pagesToAsk, partNow, readBeside, WHY, EVERY, SPARE, HOURLY });
+	globalThis.ReportProgress = Object.freeze({ GROUPS, targetOf, jobState, joined, summarize, nextPoll, afterAsk, planRound, pagesToAsk, jobPages, partNow, readBeside, WHY, EVERY, SPARE, HOURLY });
 })();

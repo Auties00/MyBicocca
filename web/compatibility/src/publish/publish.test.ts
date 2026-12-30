@@ -488,9 +488,30 @@ describe('the report page', () => {
 		assert.deepEqual(plain(p.pagesToAsk([5], 5)), [5]);
 		// The page keeps the jobs of the pages not asked, and takes the jobs by id (GitHub lists them so).
 		const js = page('page.js');
-		assert.match(js, /const pages = whole \? undefined : progress\.pagesToAsk\(f\.open, f\.pages\);/);
+		assert.match(js, /const pages = progress\.jobPages\(f\);/);
 		assert.match(js, /\[\.\.\.kept\.values\(\)\]\.map\(\(j\) => got\.get\(j\.id\) \?\? j\)/);
 		assert.match(js, /page <= 10/, 'up to a thousand jobs a run');
+	});
+
+	test('over two rounds a run going asks again only its pages with a job not ended; a new attempt asks them all', () => {
+		const p = progressOf();
+		const plain = (x: unknown) => JSON.parse(JSON.stringify(x));
+		const sha = 'b'.repeat(40);
+		const run = (attempt: number, status = 'in_progress') => ({ id: 7, path: '.github/workflows/web-app.yml', event: 'pull_request', head_sha: sha, status, conclusion: null, updated_at: `2026-12-30T1${attempt}:00:00Z`, run_attempt: attempt });
+		// The first look: all pages; then, as page.js keeps them, its jobs, which pages held one not ended, how many.
+		const first = p.planRound({ runs: [run(1)], sha, first: true });
+		assert.equal(p.jobPages(first.ask[0]), undefined, 'all of them');
+		const seen = first.flows.map((f: object) => ({ ...f, jobs: [{ id: 1, status: 'completed', page: 1 }, { id: 300, status: 'in_progress', page: 3 }], open: [3], pages: 5 }));
+		const second = p.planRound({ runs: [run(1)], sha, before: seen });
+		assert.deepEqual(plain(p.jobPages(second.ask[0])), [3, 5], 'its open page and its last: 4 requests, not 7');
+		assert.equal(second.flows[0].jobs.length, 2, 'the jobs of the pages not asked kept');
+		// "Run failed jobs again": attempt 2 has new jobs; what attempt 1 showed is not carried.
+		const again = p.planRound({ runs: [run(2)], sha, before: seen });
+		assert.deepEqual([p.jobPages(again.ask[0]), plain(again.flows[0].jobs)], [undefined, []]);
+	});
+
+	test('the first look tries again by itself when what is beside the page cannot be read', () => {
+		assert.match(page('page.js'), /const first = \(wait\) =>\n\t\tload\(\)\.then\(render, \(\) => \{[\s\S]{0,240}setTimeout\(\(\) => first\(60_000\), wait\);\n\t\t\}\);\n\tfirst\(5_000\);/);
 	});
 
 	test('never says all passed without the list of checks', () => {

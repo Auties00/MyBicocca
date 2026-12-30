@@ -315,8 +315,8 @@
 			await Promise.all(
 				wanted.map(async (f) => {
 					const kept = new Map((f.jobs ?? []).map((j) => [j.id, j]));
-					const whole = f.status === 'completed' || !f.open;
-					const pages = whole ? undefined : progress.pagesToAsk(f.open, f.pages);
+					const pages = progress.jobPages(f);
+					const whole = !pages;
 					const got = new Map();
 					let page = whole ? 1 : pages[0];
 					let count = 0;
@@ -1403,7 +1403,12 @@
 	});
 
 	window.addEventListener('hashchange', render);
-	load().then(render, () => {
-		main.replaceChildren(h('p', { class: 'loading', role: 'alert', text: 'The results could not be loaded. They may not be published yet: try again in a few minutes.' }));
-	});
+	// The first look tries again by itself: after a few seconds, then each minute, until it can read what
+	// is beside the page (a file R2 did not give once, a network not there yet).
+	const first = (wait) =>
+		load().then(render, () => {
+			main.replaceChildren(h('p', { class: 'loading', role: 'alert', text: 'The results could not be loaded yet: the page tries again by itself.' }));
+			setTimeout(() => first(60_000), wait);
+		});
+	first(5_000);
 })();
