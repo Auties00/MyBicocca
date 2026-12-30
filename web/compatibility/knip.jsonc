@@ -20,9 +20,6 @@
 	"ignoreBinaries": ["Xvfb", "ldd", "reg", "DisplaySwitch.exe", "no-such-driver"],
 	"ignoreIssues": {
 		// Read through the whole module as a value (windows.ts, `hands`), which knip does not see.
-		"src/devices/ios/ui.ts": ["exports"],
-		// Each of these holds a dead export of today; the line goes with it.
-		"src/publish/{github,jobs,load}.ts": ["exports"],
-		"src/report/{names,reporter}.ts": ["exports"]
+		"src/devices/ios/ui.ts": ["exports"]
 	}
 }

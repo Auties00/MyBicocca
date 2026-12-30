@@ -295,6 +295,3 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		yield `${s.passed} passed, ${s.failed} failed, ${s.skipped} skipped${s.pending ? `, ${s.pending} todo` : ''} · ${join(ctx.results, REPORT_FILE)}\n`;
 	};
 }
-
-/** For `--test-reporter`: the suite's current context. */
-export default reporter();

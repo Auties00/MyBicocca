@@ -187,10 +187,3 @@ export function filmOf(c: Configuration, s?: Scenario) {
 		label: at !== undefined && at >= 1000 ? `film at ${clock(at)}` : 'film'
 	};
 }
-
-/** How many checks ran (passed or failed) across the run. */
-export const checks = (jobs: JobResult[]) =>
-	jobs.reduce(
-		(n, j) => n + j.configurations.reduce((m, c) => m + c.scenarios.filter((s) => s.test.status === 'passed' || isFailure(s)).length, 0),
-		0
-	);
