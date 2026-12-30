@@ -1,7 +1,7 @@
 {
 	"compilerOptions": {
 		"target": "es2024",
-		"lib": ["es2024", "dom", "dom.iterable"],
+		"lib": ["es2025", "esnext.disposable", "dom", "dom.iterable"],
 		"module": "nodenext",
 		"moduleResolution": "nodenext",
 		"types": ["node"],
@@ -10,6 +10,11 @@
 		"allowImportingTsExtensions": true,
 		"erasableSyntaxOnly": true,
 		"verbatimModuleSyntax": true,
+		"isolatedModules": true,
+		"moduleDetection": "force",
+		"allowUnreachableCode": false,
+		"allowUnusedLabels": false,
+		"noUncheckedSideEffectImports": true,
 		"skipLibCheck": true
 	},
 	"files": []
