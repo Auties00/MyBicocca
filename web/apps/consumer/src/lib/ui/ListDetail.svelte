@@ -480,5 +480,12 @@
 			max-block-size: none;
 			overflow: visible;
 		}
+
+		/* Firefox takes a grid in a grid to the next sheet whole, and prints no icon from its second sheet on. */
+		@supports (-moz-appearance: none) {
+			.split {
+				display: block;
+			}
+		}
 	}
 </style>
