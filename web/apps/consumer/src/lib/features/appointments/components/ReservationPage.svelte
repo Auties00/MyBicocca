@@ -57,6 +57,13 @@
 	let fileError = $state<string>();
 	let viewing = $state(false);
 
+	/* In the pane another appointment takes this one's place: its file is not what was asked for. */
+	$effect.pre(() => {
+		void code;
+		downloading = false;
+		fileError = undefined;
+	});
+
 	/* A booking made in this visit shows even where the kept list does not hold it yet (keptData.ts). */
 	const reservation = $derived(
 		reservations.data?.find((item) => item.code === code) ??
@@ -112,6 +119,7 @@
 		const scope = session.current;
 		const entryId = reservation?.entryId;
 		if (!scope || !reservation || entryId === null || entryId === undefined || downloading) return;
+		const asked = code;
 		downloading = true;
 		fileError = undefined;
 		try {
@@ -122,13 +130,14 @@
 				m.appointments_pdf()
 			);
 		} catch (error) {
+			if (asked !== code) return;
 			const failure = toDataError(error);
 			fileError =
 				failure.kind === 'not_found' || failure.kind === 'rejected'
 					? m.appointments_pdf_failed()
 					: errorMessage(failure);
 		} finally {
-			downloading = false;
+			if (asked === code) downloading = false;
 		}
 	}
 

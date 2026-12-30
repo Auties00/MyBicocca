@@ -64,6 +64,13 @@
 	let downloading = $state<'receipt' | 'presence'>();
 	let fileError = $state<string>();
 
+	/* In the pane another booking takes this one's place: its file is not what was asked for. */
+	$effect.pre(() => {
+		void slug;
+		downloading = undefined;
+		fileError = undefined;
+	});
+
 	const booking = $derived.by(() => {
 		for (const row of bookings.data ?? []) {
 			const item = toBooking(row);
@@ -188,6 +195,7 @@
 		const studentId = booking?.studentId;
 		if (!scope || !booking || studentId === null || studentId === undefined || downloading) return;
 		const { courseOfStudyId, activityId, callId } = booking.key;
+		const asked = slug;
 		downloading = kind;
 		fileError = undefined;
 		const calendar = scope.api.esse3.examsCalendar;
@@ -204,6 +212,7 @@
 				kind === 'receipt' ? m.exams_receipt() : m.exams_presence()
 			);
 		} catch (error) {
+			if (asked !== slug) return;
 			const failure = toDataError(error);
 			fileError =
 				failure.kind === 'rejected' || failure.kind === 'not_found'
@@ -212,7 +221,7 @@
 						: m.exams_presence_failed()
 					: errorMessage(failure);
 		} finally {
-			downloading = undefined;
+			if (asked === slug) downloading = undefined;
 		}
 	}
 
