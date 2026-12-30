@@ -58,6 +58,8 @@ area(() => {
 		if (!d.key) skip(`${d.info.browser} on ${d.info.system} has no keyboard with keys`);
 		// The course's tabs stick under the top bar at every width; a phone's leaves them the least room.
 		// Where a window cannot be that narrow, its smallest (as the dialog's sizes do).
+		// Lying down a tablet shows one section beside their list, and none of the toggles the walk goes by.
+		if (d.orientation) await d.orientation.set('portrait');
 		const canBePhone = !!d.window && fits(d, PHONE);
 		if (d.window) await resize(d, canBePhone ? PHONE : [d.window.min.width, Math.max(d.window.min.height, 600)]);
 		await visit(d, c.site, 'elearning/5101/content');

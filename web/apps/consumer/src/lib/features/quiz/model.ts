@@ -528,3 +528,28 @@ export function verdictCounts(states: readonly (string | null)[]): Record<Verdic
 	}
 	return counts;
 }
+
+/**
+ * The questions to look at again: all but those answered right. A description stays with the
+ * questions it introduces, and goes when none of them is left.
+ */
+export function questionsToReview<T extends { state: string | null; body: { kind: string } }>(
+	questions: readonly T[]
+): T[] {
+	const kept: T[] = [];
+	let introductions: T[] = [];
+	let introducing = false;
+	for (const question of questions) {
+		if (question.body.kind === 'info') {
+			// Two in a row introduce the same questions; after a question a new group starts.
+			introductions = introducing ? [...introductions, question] : [question];
+			introducing = true;
+			continue;
+		}
+		introducing = false;
+		if (verdictOf(question.state) === 'correct') continue;
+		kept.push(...introductions, question);
+		introductions = [];
+	}
+	return kept;
+}

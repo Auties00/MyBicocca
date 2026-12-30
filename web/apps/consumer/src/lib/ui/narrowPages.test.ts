@@ -222,7 +222,7 @@ it.each([
 	['features/assignment/components/FileList.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
 	['features/assignment/components/DraftFiles.svelte', '.text', { 'grid-area': '2 / 1 / 3 / -1' }],
 	[
-		'features/course/components/content/FolderDialog.svelte',
+		'features/course/components/content/FolderFiles.svelte',
 		'.text',
 		{ 'grid-area': '2 / 1 / 3 / -1' }
 	]

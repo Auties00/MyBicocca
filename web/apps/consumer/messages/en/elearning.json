@@ -38,14 +38,10 @@
 	"elearning_deadlines_stale": "Deadlines not updated: these were loaded {time}.",
 	"elearning_deadlines_stale_now": "Deadlines not updated: these were loaded moments ago.",
 	"elearning_catalog_title": "Add course",
-	"elearning_select_area": "Select a teaching area",
 	"elearning_catalog_root": "Catalogue",
 	"elearning_catalog_path": "Path in the catalogue",
 	"elearning_catalog_search": "Search the catalogue",
-	"elearning_search_placeholder_area": "Search area, course, code…",
-	"elearning_search_placeholder_category": "Search type, course, code…",
-	"elearning_search_placeholder_subcategory": "Search programme, course, code…",
-	"elearning_search_placeholder_course": "Search course, code…",
+	"elearning_search_placeholder": "Search course or code",
 	"elearning_catalog_loading": "Loading catalogue…",
 	"elearning_catalog_load_failed": "Load failed",
 	"elearning_catalog_load_error": "Unable to load the course catalogue.",
@@ -81,23 +77,14 @@
 	"elearning_results_everywhere": "Whole catalogue",
 	"elearning_results_capped": "Showing the first {count} results: add a word to narrow the search.",
 	"elearning_results_capped_code": "Showing the first {count} results: complete the code to narrow the search.",
-	"elearning_results_more": [
-		{
-			"declarations": ["input count", "input place", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "One more result in {place}",
-				"countPlural=other": "{count} more results in {place}"
-			}
-		}
-	],
+	"elearning_results_more": "Show more",
 	"elearning_editions_more": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "+1 other edition",
-				"countPlural=other": "+{count} other editions"
+				"countPlural=one": "+1 edition",
+				"countPlural=other": "+{count} editions"
 			}
 		}
 	],

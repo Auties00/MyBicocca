@@ -245,13 +245,13 @@
 							icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
 							onclick={toggleAll}
 						>
-							{allOpen ? m.quiz_collapse_all() : m.quiz_expand_all()}
+							{allOpen ? m.course_collapse_all() : m.course_expand_all()}
 						</Button>
 					</span>
 					<span class="toggle-all compact">
 						<IconButton
 							icon={allOpen ? IconArrowsInLineVertical : IconArrowsOutLineVertical}
-							label={allOpen ? m.quiz_collapse_all() : m.quiz_expand_all()}
+							label={allOpen ? m.course_collapse_all() : m.course_expand_all()}
 							onclick={toggleAll}
 						/>
 					</span>

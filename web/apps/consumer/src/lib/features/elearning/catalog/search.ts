@@ -1,15 +1,14 @@
 import { QueryMatcher, Tier, type FoldedText, type Match } from '../search/matcher.ts';
-import { resolveKey, type CatalogIndex } from './index.ts';
+import { pathTo, placeOf, resolveKey, type CatalogIndex } from './index.ts';
 import type {
+	CatalogCategoryHit,
+	CatalogCourseHit,
 	CatalogEdition,
-	CatalogSearchCategory,
-	CatalogSearchCourse,
-	CatalogSearchNode,
 	CatalogSearchResult
 } from './model.ts';
 
-/** Hits shown at once, shared between the branches of the level searched. */
-export const HIT_BUDGET = 40;
+/** The most hits a search answers with: past them a better word helps more than a longer list. */
+export const MOST_HITS = 90;
 
 /** A subsequence lit in more pieces than this is letters picked across a title, not an abbreviation. */
 const SCATTERED_PIECES = 3;
@@ -23,7 +22,8 @@ const BAND = 64;
  * How good a hit is, lower first. Hits fall in bands: a substring, word prefixes or initials; then
  * abbreviations and typos; then letters scattered across a title. Only the best band present is
  * shown, so a few close matches never drown in loose ones. Within a band the matcher's tier
- * orders; then where the match starts (the title's start, a word's, inside a word); then a
+ * orders, but for a word that only holds the query ("Theoretical" for "reti"): it comes after every
+ * word that starts with it. Then where the match starts (the title's start, a word's); then a
  * category comes before a course: it gathers courses.
  */
 function rankOf(match: Match, text: FoldedText, course: boolean): number {
@@ -35,7 +35,8 @@ function rankOf(match: Match, text: FoldedText, course: boolean): number {
 				: 1;
 	const start = match.ranges[0]?.[0] ?? 0;
 	const place = start === 0 ? 0 : text.tokens.some((token) => token.start === start) ? 1 : 2;
-	return band * BAND + match.tier * 8 + place * 2 + (course ? 1 : 0);
+	const tier = match.tier === Tier.substring && place === 2 ? Tier.acronym : match.tier;
+	return band * BAND + tier * 8 + place * 2 + (course ? 1 : 0);
 }
 
 const bandOf = (rank: number) => Math.floor(rank / BAND);
@@ -54,14 +55,6 @@ interface CourseHit {
 	code: Match | null;
 	rank: number;
 	editions: CatalogEdition[];
-}
-
-/** A branch of the level searched, sharing the hit budget with the others. */
-interface Branch {
-	/** Its top category; -1 for the courses directly in the level. */
-	root: number;
-	hits: (CategoryHit | CourseHit)[];
-	shown: number;
 }
 
 /**
@@ -114,26 +107,14 @@ function mergeEditions(index: CatalogIndex, hits: CourseHit[]): CourseHit[] {
 	});
 }
 
-/** Splits `budget` hits between branches: the small ones show whole, the big ones share the rest. */
-function allocate(branches: Branch[], budget: number): void {
-	let left = budget;
-	const bySize = branches.toSorted((a, b) => a.hits.length - b.hits.length);
-	bySize.forEach((branch, i) => {
-		const share = Math.max(1, Math.floor(left / (bySize.length - i)));
-		branch.shown = Math.min(branch.hits.length, share);
-		left = Math.max(0, left - branch.shown);
-	});
-}
-
 /**
  * The catalog searched with the five-tier matcher (substring, word prefixes, acronym,
  * abbreviation, typos), at the root across every area, inside a level only below it. Course codes
  * match only as written (a substring or a prefix): a code one digit off is another course.
  *
- * The answer is a pruned tree of the best hits: the best band of matches only, the editions of a
- * teaching as one hit, and at most {@link HIT_BUDGET} hits split between the level's branches,
- * each overflowing branch ending in a row that searches it alone. Siblings come strongest first,
- * the catalog's order breaking ties; categories before courses.
+ * The answer is a flat list of the best band of matches, strongest first; between equals the newest
+ * edition comes first, then the catalog's order. The editions of a teaching are one hit. The areas
+ * are always counted over the whole catalog, so a list that shows one still says what the others hold.
  */
 export function searchCatalog(
 	index: CatalogIndex,
@@ -146,180 +127,135 @@ export function searchCatalog(
 		query,
 		scope,
 		unknownScope: scope !== null && at === undefined,
-		area: at === undefined ? null : index.nodes[index.nodes[at].area].key,
-		tree: [],
+		hits: [],
 		total: 0,
-		branches: [],
-		capped: false
+		everywhere: 0,
+		areas: []
 	};
 	if (matcher.isEmpty || result.unknownScope) return result;
 
-	const categoryHits: CategoryHit[] = [];
-	let courseHits: CourseHit[] = [];
-	const matchCourse = (course: number) => {
-		const { foldedName, foldedCode } = index.courses[course];
-		const name = matcher.matchFolded(foldedName);
-		const code = matcher.matchFolded(foldedCode, Tier.prefix);
-		if (name === null && code === null) return;
-		const nameRank = name ? rankOf(name, foldedName, true) : NO_HIT;
-		const codeRank = code ? rankOf(code, foldedCode, true) : NO_HIT;
-		const rank = Math.min(nameRank, codeRank);
-		// Only the matches of the course's best band light up: an exact code, not a typo in the name.
-		const lit = (match: Match | null, own: number) => (bandOf(own) === bandOf(rank) ? match : null);
-		courseHits.push({
-			kind: 'course',
-			at: course,
-			name: lit(name, nameRank),
-			code: lit(code, codeRank),
-			rank,
-			editions: []
-		});
+	const found: Found = { categories: [], courses: [] };
+	const below: Found = { categories: [], courses: [] };
+	const visit = (node: number, inside: boolean) => {
+		const { folded, target, courses, children } = index.nodes[node];
+		// An empty cross-listing is the category it leads to, which is a hit of its own.
+		const match = target === node ? matcher.matchFolded(folded) : null;
+		if (match) {
+			const hit: CategoryHit = {
+				kind: 'category',
+				at: node,
+				match,
+				rank: rankOf(match, folded, false)
+			};
+			found.categories.push(hit);
+			if (inside) below.categories.push(hit);
+		}
+		const within = inside || node === at;
+		for (const course of courses) {
+			const hit = matchCourse(index, matcher, course);
+			if (hit === null) continue;
+			found.courses.push(hit);
+			if (within) below.courses.push(hit);
+		}
+		for (const child of children) visit(child, within);
 	};
-	const visit = (node: number) => {
-		const { folded } = index.nodes[node];
-		const match = matcher.matchFolded(folded);
-		if (match)
-			categoryHits.push({ kind: 'category', at: node, match, rank: rankOf(match, folded, false) });
-		for (const course of index.nodes[node].courses) matchCourse(course);
-		for (const child of index.nodes[node].children) visit(child);
-	};
-	const roots =
-		at === undefined
-			? index.sections.flatMap((section) => section.areas)
-			: index.nodes[at].children;
-	roots.forEach(visit);
-	if (at !== undefined) index.nodes[at].courses.forEach(matchCourse);
+	for (const section of index.sections) for (const area of section.areas) visit(area, false);
 
-	let best = Number.POSITIVE_INFINITY;
-	for (const hit of [...categoryHits, ...courseHits]) best = Math.min(best, bandOf(hit.rank));
-	const inBand = <T extends { rank: number }>(hits: T[]) =>
-		hits.filter((hit) => bandOf(hit.rank) === best);
-	courseHits = mergeEditions(index, inBand(courseHits));
-	const categories = inBand(categoryHits);
-	result.total = categories.length + courseHits.length;
-	if (result.total === 0) return result;
-
-	// Which branch each hit lies in: the top category below the level searched.
-	const branchOf = (node: number): number => {
-		let top = node;
-		while (index.nodes[top].parent !== (at ?? -1)) top = index.nodes[top].parent;
-		return top;
-	};
-	const branches = new Map<number, Branch>();
-	const branch = (root: number) => {
-		let found = branches.get(root);
-		if (!found) branches.set(root, (found = { root, hits: [], shown: 0 }));
-		return found;
-	};
-	for (const hit of categories) branch(branchOf(hit.at)).hits.push(hit);
-	for (const hit of courseHits) {
-		const parent = index.courses[hit.at].parent;
-		branch(parent === at ? -1 : branchOf(parent)).hits.push(hit);
+	const everywhere = best(index, found);
+	const counts = new Map<number, number>();
+	for (const hit of everywhere) {
+		const area = areaOf(index, hit);
+		counts.set(area, (counts.get(area) ?? 0) + 1);
 	}
-	const orderOf = (hit: CategoryHit | CourseHit) =>
-		hit.kind === 'course' ? index.courses[hit.at].order : index.nodes[hit.at].order;
-	for (const { hits } of branches.values()) {
-		hits.sort((a, b) => a.rank - b.rank || orderOf(a) - orderOf(b));
-	}
-	allocate([...branches.values()], HIT_BUDGET);
-	result.branches = [...branches.values()]
-		.filter((branch) => branch.root >= 0)
-		.toSorted((a, b) => index.nodes[a.root].order - index.nodes[b.root].order)
-		.map(({ root, hits }) => ({
-			key: index.nodes[index.nodes[root].target].key,
-			name: index.nodes[root].name,
-			count: hits.length
+	result.everywhere = everywhere.length;
+	result.areas = index.sections
+		.flatMap((section) => section.areas)
+		.filter((area) => counts.has(area))
+		.map((area) => ({
+			key: index.nodes[index.nodes[area].target].key,
+			name: index.nodes[area].name,
+			count: counts.get(area) ?? 0
 		}));
 
-	// The tree of the hits kept: every category on their way up, ranked by its best hit below.
-	const rankBelow = new Map<number, number>();
-	const keptCategories = new Map<number, CategoryHit>();
-	const keptCourses = new Map<number, CourseHit>();
-	const climb = (from: number, rank: number) => {
-		for (let node = from; node >= 0 && node !== at; node = index.nodes[node].parent) {
-			rankBelow.set(node, Math.min(rankBelow.get(node) ?? NO_HIT, rank));
-		}
-	};
-	for (const { hits, shown } of branches.values()) {
-		for (const hit of hits.slice(0, shown)) {
-			if (hit.kind === 'course') {
-				keptCourses.set(hit.at, hit);
-				climb(index.courses[hit.at].parent, hit.rank);
-			} else {
-				keptCategories.set(hit.at, hit);
-				climb(hit.at, hit.rank);
-			}
-		}
-	}
-	// A category hit on the way to kept hits is on screen anyway: it counts as shown.
-	for (const hit of categories) {
-		if (rankBelow.has(hit.at)) keptCategories.set(hit.at, hit);
-	}
-	for (const branch of branches.values()) {
-		branch.shown = branch.hits.filter((hit) =>
-			hit.kind === 'course' ? keptCourses.has(hit.at) : keptCategories.has(hit.at)
-		).length;
-	}
-
-	const byRankBelow = (a: number, b: number) =>
-		(rankBelow.get(a) ?? NO_HIT) - (rankBelow.get(b) ?? NO_HIT) ||
-		index.nodes[a].order - index.nodes[b].order;
-	const byRank = (a: CourseHit, b: CourseHit) =>
-		a.rank - b.rank || index.courses[a.at].order - index.courses[b.at].order;
-
-	const courseNode = (hit: CourseHit): CatalogSearchCourse => {
-		const { id, name, code, year } = index.courses[hit.at];
-		return {
-			kind: 'course',
-			course: { id, name, code },
-			year,
-			nameRanges: hit.name?.ranges ?? [],
-			codeRanges: hit.code?.ranges ?? [],
-			editions: hit.editions
-		};
-	};
-	const coursesIn = (courses: readonly number[]) =>
-		courses
-			.flatMap((course) => keptCourses.get(course) ?? [])
-			.toSorted(byRank)
-			.map(courseNode);
-	const categoryNode = (node: number): CatalogSearchCategory => {
-		const { children, courses, target, name } = index.nodes[node];
-		const tree: CatalogSearchNode[] = [
-			...children
-				.filter((child) => rankBelow.has(child))
-				.toSorted(byRankBelow)
-				.map(categoryNode),
-			...coursesIn(courses)
-		];
-		const overflow = branches.get(node);
-		if (overflow && overflow.hits.length > overflow.shown) {
-			tree.push({
-				kind: 'more',
-				key: index.nodes[target].key,
-				name,
-				count: overflow.hits.length - overflow.shown
-			});
-		}
-		const hit = keptCategories.get(node);
-		return {
-			kind: 'category',
-			key: index.nodes[target].key,
-			name,
-			nameRanges: hit?.match.ranges ?? [],
-			match: hit !== undefined,
-			children: tree
-		};
-	};
-
-	result.tree = [
-		...roots
-			.filter((root) => rankBelow.has(root))
-			.toSorted(byRankBelow)
-			.map(categoryNode),
-		...(at === undefined ? [] : coursesIn(index.nodes[at].courses))
-	];
-	const direct = branches.get(-1);
-	result.capped = direct !== undefined && direct.hits.length > direct.shown;
+	const hits = at === undefined ? everywhere : best(index, below);
+	result.total = hits.length;
+	result.hits = hits
+		.slice(0, MOST_HITS)
+		.map((hit) => (hit.kind === 'course' ? courseHit(index, hit) : categoryHit(index, hit)));
 	return result;
+}
+
+interface Found {
+	categories: CategoryHit[];
+	courses: CourseHit[];
+}
+
+function matchCourse(index: CatalogIndex, matcher: QueryMatcher, course: number): CourseHit | null {
+	const { foldedName, foldedCode } = index.courses[course];
+	const name = matcher.matchFolded(foldedName);
+	const code = matcher.matchFolded(foldedCode, Tier.prefix);
+	if (name === null && code === null) return null;
+	const nameRank = name ? rankOf(name, foldedName, true) : NO_HIT;
+	const codeRank = code ? rankOf(code, foldedCode, true) : NO_HIT;
+	const rank = Math.min(nameRank, codeRank);
+	// Only the matches of the course's best band light up: an exact code, not a typo in the name.
+	const lit = (match: Match | null, own: number) => (bandOf(own) === bandOf(rank) ? match : null);
+	return {
+		kind: 'course',
+		at: course,
+		name: lit(name, nameRank),
+		code: lit(code, codeRank),
+		rank,
+		editions: []
+	};
+}
+
+/** The best band of what was found, strongest first. */
+function best(index: CatalogIndex, { categories, courses }: Found): (CategoryHit | CourseHit)[] {
+	let band = Number.POSITIVE_INFINITY;
+	for (const hit of categories) band = Math.min(band, bandOf(hit.rank));
+	for (const hit of courses) band = Math.min(band, bandOf(hit.rank));
+	const inBand = (hit: CategoryHit | CourseHit) => bandOf(hit.rank) === band;
+	const entry = (hit: CategoryHit | CourseHit) =>
+		hit.kind === 'course' ? index.courses[hit.at] : index.nodes[hit.at];
+	return [...categories.filter(inBand), ...mergeEditions(index, courses.filter(inBand))].sort(
+		(a, b) => {
+			const [x, y] = [entry(a), entry(b)];
+			return a.rank - b.rank || (y.year ?? -1) - (x.year ?? -1) || x.order - y.order;
+		}
+	);
+}
+
+const areaOf = (index: CatalogIndex, hit: CategoryHit | CourseHit) =>
+	index.nodes[hit.kind === 'course' ? index.courses[hit.at].parent : hit.at].area;
+
+const areaKey = (index: CatalogIndex, hit: CategoryHit | CourseHit) =>
+	index.nodes[index.nodes[areaOf(index, hit)].target].key;
+
+function courseHit(index: CatalogIndex, hit: CourseHit): CatalogCourseHit {
+	const { id, name, code, year, parent } = index.courses[hit.at];
+	return {
+		kind: 'course',
+		course: { id, name, code },
+		year,
+		nameRanges: hit.name?.ranges ?? [],
+		codeRanges: hit.code?.ranges ?? [],
+		area: areaKey(index, hit),
+		...placeOf(index, parent),
+		editions: hit.editions
+	};
+}
+
+function categoryHit(index: CatalogIndex, hit: CategoryHit): CatalogCategoryHit {
+	const { key, name, total } = index.nodes[hit.at];
+	const above = pathTo(index, hit.at).slice(0, -1);
+	return {
+		kind: 'category',
+		key,
+		name,
+		nameRanges: hit.match.ranges,
+		area: areaKey(index, hit),
+		trail: (above.length > 1 ? above.slice(1) : above).map((node) => index.nodes[node].name),
+		courses: total
+	};
 }

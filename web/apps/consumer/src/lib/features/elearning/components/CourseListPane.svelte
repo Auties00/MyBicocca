@@ -49,8 +49,8 @@
 <nav class="nav" aria-label={m.elearning_title()}>
 	<div class="head">
 		<SearchField
-			label={m.elearning_search_placeholder_course()}
-			placeholder={m.elearning_search_placeholder_course()}
+			label={m.elearning_search_placeholder()}
+			placeholder={m.elearning_search_placeholder()}
 			bind:value={search}
 		/>
 	</div>

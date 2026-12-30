@@ -5,9 +5,8 @@ import type {
 } from '@mybicocca/data-api/elearning';
 import { describe, expect, it } from 'vitest';
 import { buildCatalogIndex, catalogLevel, catalogRoot, nodeKey } from './index.ts';
-import type { CatalogSearchRow } from './model.ts';
-import { MAX_SEARCH_ROWS, searchRows } from './rows.ts';
-import { HIT_BUDGET, searchCatalog } from './search.ts';
+import type { CatalogCourseHit, CatalogHit } from './model.ts';
+import { MOST_HITS, searchCatalog } from './search.ts';
 
 const SITE = 'https://elearning.unimib.it';
 let nextCourse = 1;
@@ -107,21 +106,14 @@ const catalog: MoodleWebCatalog = {
 
 const index = buildCatalogIndex(catalog);
 
-/** Each row as `<depth>|<trail › >name`, courses with a bullet. */
-function drawn(rows: readonly CatalogSearchRow[]): string[] {
-	return rows.map((row) => {
-		const name =
-			row.kind === 'course'
-				? `· ${row.course.name}`
-				: row.kind === 'more'
-					? `+${row.count} in ${row.name}`
-					: row.name;
-		return `${row.rails.length}|${[...row.trail, name].join(' › ')}`;
-	});
-}
+/** Each hit by its name, courses with a bullet. */
+const names = (hits: readonly CatalogHit[]) =>
+	hits.map((hit) => (hit.kind === 'course' ? `· ${hit.course.name}` : hit.name));
 
-const search = (query: string, scope: string | null = null, foldFrom?: number) =>
-	searchRows(searchCatalog(index, query, scope), foldFrom).rows;
+const search = (query: string, scope: string | null = null) =>
+	searchCatalog(index, query, scope).hits;
+const courses = (hits: readonly CatalogHit[]) =>
+	hits.filter((hit): hit is CatalogCourseHit => hit.kind === 'course');
 
 describe('catalog index', () => {
 	it('keys categories by Moodle id, areas by their page', () => {
@@ -172,235 +164,200 @@ describe('catalog index', () => {
 });
 
 describe('searchCatalog', () => {
-	it('folds a chain of waypoints into one row, keeping misses out', () => {
-		expect(drawn(search('algoritmi'))).toEqual([
-			'0|Area di Scienze',
-			'1|Informatica [E3101Q] › Insegnamenti › A.A. 2026-2027 › 2° anno',
-			'2|· Algoritmi e Strutture Dati'
-		]);
-		const [area, waypoint, hit] = search('algoritmi');
-		expect(area).toMatchObject({ kind: 'category', match: false, area: 'area-scienze' });
-		expect(waypoint).toMatchObject({ kind: 'category', match: false, key: '11' });
-		expect(hit).toMatchObject({ nameRanges: [[0, 9]], area: 'area-scienze' });
+	it('answers one row per course, with its programme, its part of it and its area', () => {
+		const [hit, ...others] = search('algoritmi');
+		expect(others).toEqual([]);
+		expect(hit).toMatchObject({
+			kind: 'course',
+			course: { id: algorithms.id },
+			year: 2026,
+			nameRanges: [[0, 9]],
+			area: 'area-scienze',
+			programme: { key: '10', name: 'Informatica' },
+			part: '2° anno'
+		});
 	});
 
-	it('shows the editions of a teaching as one hit, the newest standing for the others', () => {
-		const rows = search('basi di dati');
-		expect(drawn(rows)).toEqual([
-			'0|Area di Scienze',
-			'1|Informatica [E3101Q] › Insegnamenti › A.A. 2026-2027 › 2° anno',
-			'2|· Basi di Dati'
-		]);
-		const hit = rows[2];
-		expect(hit.kind === 'course' && hit.course.id).toBe(databases.id);
-		expect(hit.kind === 'course' && hit.editions.map((e) => [e.course.id, e.year])).toEqual([
-			[oldDatabases.id, 2025],
-			[olderDatabases.id, 2024]
-		]);
-		expect(searchCatalog(index, 'basi di dati', null).total).toBe(1);
+	it('names the category above a course that no programme holds', () => {
+		expect(search('grafi')[0]).toMatchObject({
+			programme: { name: 'Strutture dati avanzate' },
+			part: null
+		});
+		// The area alone: the row's colour and the filters say it.
+		expect(search('igiene')[0]).toMatchObject({ programme: null, part: null });
 	});
 
-	it('joins editions by name within a programme when the code changed', () => {
-		const rows = search('matematica');
-		const hit = rows.find((row) => row.kind === 'course');
-		expect(hit?.kind === 'course' && hit.course.id).toBe(maths.id);
-		expect(hit?.kind === 'course' && hit.editions.map((e) => e.course.id)).toEqual([oldMaths.id]);
-	});
-
-	it('matches codes only as written', () => {
-		expect(drawn(search('E3101Q10')).filter((row) => row.includes('·'))).toEqual([
-			'2|· Algoritmi e Strutture Dati',
-			'2|· Basi di Dati'
-		]);
-		// One digit off is another course, not a typo.
-		expect(drawn(search('E3101Q107')).filter((row) => row.includes('·'))).toEqual([
-			'2|· Basi di Dati'
-		]);
-		const [, , hit] = search('E3101Q107');
-		expect(hit).toMatchObject({ codeRanges: [[7, 16]], nameRanges: [] });
-	});
-
-	it('drops loose matches when close ones exist', () => {
-		// "Igene ambientale" is an abbreviation of "igiene": shown only when nothing matches better.
-		expect(drawn(search('igiene'))).toEqual(['0|Scuole di Specializzazione', '1|· Igiene']);
-		expect(drawn(search('igiene', 'area-economicostatistica'))).toEqual([
-			'0|Marketing',
-			'1|· Igene ambientale'
-		]);
-	});
-
-	it('shows letters scattered across a title only when nothing else matches', () => {
-		const names = drawn(search('algortmi'));
-		expect(names).toContain('2|· Algoritmi e Strutture Dati');
-		expect(names.some((row) => row.includes('Marketing'))).toBe(false);
-		expect(drawn(search('algortmi', 'area-economicostatistica'))).toEqual([
-			'0|Marketing',
-			'1|· CCD di CdL Marketing, Comunicazione Aziendale e Mercati Globali - Laboratori Tematici Multimediali Integrati'
-		]);
-	});
-
-	it('puts a matching category before courses matching as well', () => {
-		// Both branches hold an exact hit: the one whose category matches leads.
-		const tree = searchCatalog(index, 'strutture dati', null).tree;
-		expect(tree[0]).toMatchObject({ kind: 'category', name: 'Area di Scienze' });
-		const area = tree[0].kind === 'category' ? tree[0].children : [];
-		expect(area.map((node) => (node.kind === 'category' ? node.name : node.kind))).toEqual([
-			'Strutture dati avanzate',
-			'Informatica [E3101Q]'
-		]);
-	});
-
-	it('ranks a match at the title start first, then at a word start, a category before a course', () => {
-		const ranked = buildCatalogIndex({
+	it('takes the category above an edition whose name is no academic year', () => {
+		const academy = buildCatalogIndex({
 			fetchedAt: '',
 			areas: [
 				{
-					name: 'Didattica online',
+					name: 'Post-Laurea',
 					categories: [
-						category(
-							'Area',
-							[
-								category('Bioinformatica'),
-								category('Corsi', [], [course('Laboratorio di Informatica')]),
-								category('Corsi avanzati', [], [course('Informatica Generale')]),
-								category('Informatica e Società')
-							],
-							[],
-							'area'
-						)
+						category('Academy', [
+							category('Master', [
+								category('Data Analysis', [
+									category('Second Edition - April 2023 - March 2024', [], [course('Practice')])
+								])
+							]),
+							category('Dottorato', [
+								category('Computer Science', [
+									category('2023-2024', [category('Curricular', [], [course('Geometry')])])
+								])
+							])
+						])
 					]
 				}
 			]
 		});
-		const top = searchCatalog(ranked, 'informatica', 'area').tree.map((node) =>
-			node.kind === 'category' ? node.name : node.kind
-		);
-		expect(top).toEqual(['Informatica e Società', 'Corsi avanzati', 'Corsi', 'Bioinformatica']);
+		expect(searchCatalog(academy, 'practice', null).hits[0]).toMatchObject({
+			programme: { name: 'Data Analysis' },
+			part: 'Second Edition - April 2023 - March 2024'
+		});
+		expect(searchCatalog(academy, 'geometry', null).hits[0]).toMatchObject({
+			programme: { name: 'Computer Science' },
+			part: 'Curricular',
+			year: 2023
+		});
 	});
 
-	it('searches only below the level it is scoped to', () => {
+	it('answers a category with the way to it and its courses', () => {
+		expect(search('informatica')).toEqual([
+			{
+				kind: 'category',
+				key: '10',
+				name: 'Informatica [E3101Q]',
+				nameRanges: [[0, 11]],
+				area: 'area-scienze',
+				trail: ['Area di Scienze'],
+				courses: 4
+			}
+		]);
+	});
+
+	it('shows the editions of a teaching as one hit, the newest standing for the others', () => {
+		const result = searchCatalog(index, 'basi di dati', null);
+		expect(result.total).toBe(1);
+		const [hit] = courses(result.hits);
+		expect(hit.course.id).toBe(databases.id);
+		expect(hit.editions.map((e) => [e.course.id, e.year])).toEqual([
+			[oldDatabases.id, 2025],
+			[olderDatabases.id, 2024]
+		]);
+	});
+
+	it('joins editions by name within a programme when the code changed', () => {
+		const [hit] = courses(search('matematica'));
+		expect(hit.course.id).toBe(maths.id);
+		expect(hit.editions.map((e) => e.course.id)).toEqual([oldMaths.id]);
+	});
+
+	it('matches codes only as written', () => {
+		expect(names(courses(search('E3101Q10')))).toEqual([
+			'· Algoritmi e Strutture Dati',
+			'· Basi di Dati'
+		]);
+		// One digit off is another course, not a typo.
+		expect(names(search('E3101Q107'))).toEqual(['· Basi di Dati']);
+		expect(search('E3101Q107')[0]).toMatchObject({ codeRanges: [[7, 16]], nameRanges: [] });
+	});
+
+	it('drops loose matches when close ones exist', () => {
+		// "Igene ambientale" is an abbreviation of "igiene": shown only when nothing matches better.
+		expect(names(search('igiene'))).toEqual(['· Igiene']);
+		expect(names(search('igiene', 'area-economicostatistica'))).toEqual(['· Igene ambientale']);
+	});
+
+	it('shows letters scattered across a title only when nothing else matches', () => {
+		expect(names(search('algortmi'))).toEqual(['· Algoritmi e Strutture Dati']);
+		expect(names(search('algortmi', 'area-economicostatistica'))).toEqual([
+			'· CCD di CdL Marketing, Comunicazione Aziendale e Mercati Globali - Laboratori Tematici Multimediali Integrati'
+		]);
+	});
+
+	const flat = (children: MoodleWebCatalogCategory[], own: MoodleWebCatalogCourse[] = []) =>
+		buildCatalogIndex({
+			fetchedAt: '',
+			areas: [{ name: 'Didattica online', categories: [category('Area', children, own, 'area')] }]
+		});
+
+	it('ranks a title that starts with it first, then a word that does, a category before a course', () => {
+		const ranked = flat([
+			category('Bioinformatica'),
+			category('Corsi', [], [course('Laboratorio di Informatica')]),
+			category('Corsi avanzati', [], [course('Informatica Generale')]),
+			category('Informatica e Società')
+		]);
+		expect(names(searchCatalog(ranked, 'informatica', null).hits)).toEqual([
+			'Informatica e Società',
+			'· Informatica Generale',
+			'· Laboratorio di Informatica',
+			'Bioinformatica'
+		]);
+	});
+
+	it('puts a word that only holds the query after every word that starts with it', () => {
+		const ranked = flat(
+			[],
+			[
+				course('Theoretical Physics'),
+				course('Theoretical Reti'),
+				course('Laboratorio di Reti'),
+				course('Reti di Calcolatori')
+			]
+		);
+		const { hits } = searchCatalog(ranked, 'reti', null);
+		expect(names(hits)).toEqual([
+			'· Reti di Calcolatori',
+			'· Theoretical Reti',
+			'· Laboratorio di Reti',
+			'· Theoretical Physics'
+		]);
+		// And lights the word that starts with it.
+		expect(hits[1].nameRanges).toEqual([[12, 16]]);
+	});
+
+	it('puts the newest edition first between equally good hits', () => {
+		const ranked = flat(
+			[],
+			[course('Fisica 1', '2223-1-E3001Q001'), course('Fisica 2', '2627-1-E3001Q002')]
+		);
+		expect(names(searchCatalog(ranked, 'fisica', null).hits)).toEqual(['· Fisica 2', '· Fisica 1']);
+	});
+
+	it('searches only below the level it is scoped to, and counts the areas everywhere', () => {
 		const result = searchCatalog(index, 'dati', '10');
 		expect(result.scope).toBe('10');
-		expect(result.area).toBe('area-scienze');
-		expect(drawn(searchRows(result).rows)).toEqual([
-			'0|Insegnamenti',
-			'1|A.A. 2026-2027 › 2° anno',
-			'2|· Algoritmi e Strutture Dati',
-			'2|· Basi di Dati'
-		]);
-		expect(searchCatalog(index, 'igiene', '10').tree).toEqual([]);
+		expect(names(result.hits)).toEqual(['· Algoritmi e Strutture Dati', '· Basi di Dati']);
+		expect(result.total).toBe(2);
+		expect(result.areas).toEqual([{ key: 'area-scienze', name: 'Area di Scienze', count: 3 }]);
+		expect(result.everywhere).toBe(3);
+		const none = searchCatalog(index, 'igiene', '10');
+		expect(none.hits).toEqual([]);
+		expect(none.areas.map((area) => area.key)).toEqual(['scuole-specializzazione']);
 	});
 
 	it('answers an unknown level as unknown, without searching elsewhere', () => {
 		expect(searchCatalog(index, 'dati', 'gone')).toMatchObject({
 			scope: 'gone',
 			unknownScope: true,
-			tree: [],
+			hits: [],
 			total: 0
 		});
 		expect(searchCatalog(index, 'dati', '10').unknownScope).toBe(false);
 	});
 
-	it('keeps a row its id while a longer query keeps the row', () => {
-		const idOf = (rows: CatalogSearchRow[], name: string) =>
-			rows.find((row) => row.kind === 'course' && row.course.name === name)?.id;
-		const short = search('dati');
-		expect(idOf(short, 'Basi di Dati')).toBeDefined();
-		expect(idOf(search('basi di dati'), 'Basi di Dati')).toBe(idOf(short, 'Basi di Dati'));
-		const broad = search('a');
-		expect(new Set(broad.map((row) => row.id)).size).toBe(broad.length);
-	});
-
-	it('folds every waypoint from the depth asked, for narrow screens', () => {
-		expect(drawn(search('algoritmi', null, 1))).toEqual([
-			'0|Area di Scienze',
-			'1|Informatica [E3101Q] › Insegnamenti › A.A. 2026-2027 › 2° anno › · Algoritmi e Strutture Dati'
-		]);
-	});
-
 	it('finds nothing for an empty query', () => {
-		expect(searchCatalog(index, '   ', null)).toMatchObject({ tree: [], total: 0 });
+		expect(searchCatalog(index, '   ', null)).toMatchObject({ hits: [], total: 0, areas: [] });
 	});
 
-	it('shares the hits between the areas, each overflow searching its area alone', () => {
-		const many = (area: string, count: number) =>
-			category(
-				area,
-				[
-					category(
-						`${area} courses`,
-						[],
-						Array.from({ length: count }, (_, i) => course(`Fisica ${area} ${i}`))
-					)
-				],
-				[],
-				area.toLowerCase()
-			);
-		const wide = buildCatalogIndex({
-			fetchedAt: '',
-			areas: [{ name: 'All', categories: [many('One', 1), many('Two', 30), many('Three', 30)] }]
-		});
-		const result = searchCatalog(wide, 'fisica', null);
-		expect(result.total).toBe(61);
-		expect(result.branches).toEqual([
-			{ key: 'one', name: 'One', count: 1 },
-			{ key: 'two', name: 'Two', count: 30 },
-			{ key: 'three', name: 'Three', count: 30 }
-		]);
-		const { rows, hits } = searchRows(result);
-		expect(hits).toBe(HIT_BUDGET);
-		const shown = (area: string) =>
-			rows.filter((row) => row.kind === 'course' && row.area === area).length;
-		expect([shown('one'), shown('two'), shown('three')]).toEqual([1, 19, 20]);
-		expect(shown('one') + shown('two') + shown('three')).toBe(HIT_BUDGET);
-		expect(rows.filter((row) => row.kind === 'more')).toMatchObject([
-			{ key: 'two', name: 'Two', count: 11, rails: [true], last: true },
-			{ key: 'three', name: 'Three', count: 10, rails: [false], last: true }
-		]);
-		expect(result.capped).toBe(false);
-	});
-
-	it('marks a level too broad to show whole', () => {
-		const flat = buildCatalogIndex({
-			fetchedAt: '',
-			areas: [
-				{
-					name: 'Big',
-					categories: [
-						category(
-							'Area',
-							[],
-							Array.from({ length: HIT_BUDGET + 5 }, (_, i) => course(`Chimica ${i}`)),
-							'area'
-						)
-					]
-				}
-			]
-		});
-		const scoped = searchCatalog(flat, 'chimica', 'area');
-		expect(scoped.tree).toHaveLength(HIT_BUDGET);
-		expect(scoped.capped).toBe(true);
-	});
-
-	it('stops drawing at the row cap', () => {
-		const deep = buildCatalogIndex({
-			fetchedAt: '',
-			areas: [
-				{
-					name: 'Deep',
-					categories: Array.from({ length: 60 }, (_, a) =>
-						category(
-							`Area ${a}`,
-							[category(`Corso ${a}`, [category(`Anno ${a}`, [], [course(`Ottica ${a}`)])])],
-							[course(`Ottica bis ${a}`)],
-							`area-${a}`
-						)
-					)
-				}
-			]
-		});
-		const { rows, capped } = searchRows(searchCatalog(deep, 'ottica', null));
-		expect(rows).toHaveLength(MAX_SEARCH_ROWS);
-		expect(capped).toBe(true);
+	it('answers with the best of a broad query, and says how many there are', () => {
+		const wide = flat(
+			[],
+			Array.from({ length: MOST_HITS + 5 }, (_, i) => course(`Chimica ${i}`))
+		);
+		const result = searchCatalog(wide, 'chimica', 'area');
+		expect(result.hits).toHaveLength(MOST_HITS);
+		expect(result.total).toBe(MOST_HITS + 5);
 	});
 });

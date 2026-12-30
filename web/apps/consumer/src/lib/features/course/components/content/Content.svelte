@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { afterNavigate, beforeNavigate, goto, snapshot } from '$app/navigation';
+	import { goto, snapshot } from '$app/navigation';
 	import { page } from '$app/state';
 	import IconBooksDuotone from '~icons/ph/books-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -11,23 +11,19 @@
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { reducedMotion } from '#lib/ui/media.ts';
+	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
-	import {
-		completionSummary,
-		displayName,
-		findModule,
-		moduleTarget,
-		type OutlineSection
-	} from '../../content.ts';
+	import { completionSummary, goOnWith, landingIn, type OutlineSection } from '../../content.ts';
 	import { getCourse } from '../../course.svelte.ts';
 	import { FileOpener, setFileOpener } from '../../file/opener.svelte.ts';
-	import { coursePath } from '../../links.ts';
+	import { sectionPath } from '../../links.ts';
 	import { continueWatching } from '../../video/progress.ts';
 	import FileDialogs from '../FileDialogs.svelte';
-	import FolderDialog from './FolderDialog.svelte';
+	import { setOpenFolders } from './openFolders.ts';
 	import SectionCard from './SectionCard.svelte';
-	import SectionIndex from './SectionIndex.svelte';
-	import { reducedMotion } from '#lib/ui/media.ts';
+	import SectionList from './SectionList.svelte';
 
 	const course = getCourse();
 	setFileOpener(new FileOpener(() => session.current));
@@ -37,25 +33,57 @@
 	const progress = $derived(course.progress.data ?? {});
 	const lastSeen = $derived(continueWatching(progress, course.id)?.cmId);
 	const watched = (cmId: number) => progress[cmId]?.completed === true;
-	const sectionCompletion = $derived(
-		new Map(outline.map((card) => [card.section.id, completionSummary([card], watched)]))
+	const done = $derived(
+		new Set(
+			outline
+				.filter((card) => {
+					const { done, tracked } = completionSummary([card], watched);
+					return tracked > 0 && done === tracked;
+				})
+				.map((card) => card.section.id)
+		)
 	);
+
+	/*
+	 * With room for both the sections are a list, and beside it stands the chosen one; else each opens
+	 * where it is. Measured here: Safari 15 and Chrome 91 know no container queries.
+	 */
+	let width = $state(0);
+	const beside = $derived(width >= 860);
 
 	let now = $state(new Date());
 	const expanded = new SvelteSet<number>();
-	let revealed = '';
-	let restoredHash = '';
+	const folders = setOpenFolders(new SvelteSet<number>());
 
-	const capture = () => [...expanded];
-	const restore = (ids: number[]) => {
+	/** What the address names: a section, or an activity in one. */
+	const landing = $derived(landingIn(outline, page.url));
+
+	/* The section to go on with, kept as it was found: what is watched meanwhile doesn't change the page. */
+	let start = $state<number>();
+	$effect.pre(() => {
+		if (start !== undefined || outline.length === 0) return;
+		if (course.progress.data === undefined && course.progress.status === 'pending') return;
+		start = untrack(() => goOnWith(outline, lastSeen, done)?.section.id);
+	});
+	const chosen = $derived(landing?.card.section.id ?? start);
+
+	const place = () => page.url.search + page.url.hash;
+	/** The address already gone to: coming back to the page doesn't go there once more. */
+	let landed = '';
+	let restored: string | undefined;
+
+	const capture = () => ({ sections: [...expanded], folders: [...folders] });
+	const restore = (state: ReturnType<typeof capture>) => {
 		expanded.clear();
-		for (const id of ids) expanded.add(id);
+		for (const id of state.sections) expanded.add(id);
+		folders.clear();
+		for (const id of state.folders) folders.add(id);
 	};
 	snapshot({ capture, restore });
-	rememberTabState('course-content', capture, (ids) => {
-		// A remembered address can still contain the hash of a lesson the reader scrolled past.
-		restoredHash = revealed = page.url.hash;
-		restore(ids);
+	rememberTabState('course-content', capture, (state) => {
+		// A remembered address can still name a lesson the reader scrolled past.
+		restored = landed = place();
+		restore(state);
 	});
 
 	const gate = new LoadingGate(() => contents.data === undefined && contents.status === 'pending');
@@ -66,76 +94,97 @@
 	 * on arrival, and if they were measured late they would grow in sight and push the rest down.
 	 */
 	const DEFERRED_FROM = 6;
-	let pinned = $state<number>();
 
-	/** Opens the card and brings it into view, as the index and "go to lesson" do. */
-	async function reveal(card: OutlineSection, element?: string) {
-		pinned = card.section.id;
-		expanded.add(card.section.id);
-		await tick();
-		if (element && restoredHash === `#${element}`) return;
-		const target = document.getElementById(element ?? `section-${card.section.id}`);
-		if (target === null) return;
-		const reduced = reducedMotion.current;
-		target.scrollIntoView({
-			block: element ? 'center' : 'start',
-			behavior: reduced ? 'instant' : 'smooth'
-		});
-		target.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
-	}
-
-	/* "Go to lesson" lands here with the recording's row in the hash. */
 	$effect(() => {
-		const hash = page.url.hash;
-		if (hash !== restoredHash) restoredHash = '';
-		if (outline.length === 0 || hash === revealed) return;
-		revealed = hash;
-		const cmId = /^#cm-(\d+)$/.exec(hash)?.[1];
-		const found = cmId === undefined ? undefined : findModule(outline, Number(cmId));
-		if (found) void reveal(found.card, `cm-${cmId}`);
+		const at = place();
+		if (at !== restored) restored = undefined;
+		if (width === 0 || outline.length === 0 || at === landed) return;
+		landed = at;
+		if (landing) untrack(() => void reveal(landing));
 	});
 
-	const folderId = $derived(Number(page.url.searchParams.get('folder')) || null);
-	const folder = $derived.by(() => {
-		if (folderId === null) return undefined;
-		const found = findModule(outline, folderId);
-		const target = found && moduleTarget(found.module, course.language);
-		return found && target?.kind === 'folder'
-			? { module: found.module, files: target.files }
-			: undefined;
-	});
-
-	/* The folder stays in its dialog while the dialog closes. */
-	let leaving = $state.raw<typeof folder>();
-	const shownFolder = $derived(folder ?? leaving);
-	beforeNavigate(() => {
-		leaving = folder;
-	});
-
-	/* A folder opened from its row can close by going back; one opened by its address replaces it. */
-	let folderPushed = false;
-	afterNavigate(({ from, to, type }) => {
-		folderPushed =
-			type === 'link' &&
-			to?.url.searchParams.has('folder') === true &&
-			from?.url.pathname === to.url.pathname;
-	});
-
-	function closeFolder() {
-		if (folderPushed) history.back();
-		else void goto(coursePath(course.id, 'content'), { replace: true, reset: false });
+	/** Opens what the address names and brings it into view: "go to lesson" lands here too. */
+	async function reveal({ card, module }: NonNullable<typeof landing>) {
+		expanded.add(card.section.id);
+		if (module) folders.add(module.id);
+		await tick();
+		if (restored === place()) return;
+		const behavior = reducedMotion.current ? 'instant' : 'smooth';
+		if (module === undefined) {
+			const section = document.getElementById(`section-${card.section.id}`);
+			if (beside) return toTop(section);
+			section?.scrollIntoView({ block: 'start', behavior });
+			section?.querySelector<HTMLElement>('.toggle')?.focus({ preventScroll: true });
+			return;
+		}
+		const row = document.getElementById(`cm-${module.id}`);
+		for (let part = row?.closest('details'); part; part = part.parentElement?.closest('details')) {
+			part.open = true;
+		}
+		row?.scrollIntoView({ block: 'center', behavior });
+		row?.querySelector<HTMLElement>('a, button')?.focus({ preventScroll: true });
 	}
+
+	/** Another section starts at its beginning, wherever the reader had come to in the last one. */
+	function toTop(section: HTMLElement | null) {
+		if (!section) return;
+		const line = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+		if (section.getBoundingClientRect().top < line) {
+			section.scrollIntoView({ block: 'start', behavior: 'instant' });
+		}
+	}
+
+	registerShortcuts(
+		() => beside && outline.length > 1 && [{ keys: [['j'], ['k']], label: m.ui_keys_step() }]
+	);
+
+	/* J and K go from section to section, and so do the arrows in the list. */
+	async function keydown(event: KeyboardEvent) {
+		if (!beside || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (isTypingTarget(event.target) || document.querySelector('dialog[open]')) return;
+		const row =
+			event.target instanceof Element ? event.target.closest('[data-section]') : undefined;
+		const step =
+			event.key === 'j' || (row && event.key === 'ArrowDown')
+				? 1
+				: event.key === 'k' || (row && event.key === 'ArrowUp')
+					? -1
+					: 0;
+		if (step === 0) return;
+		event.preventDefault();
+		const index = outline.findIndex((card) => card.section.id === chosen);
+		const next = outline[Math.min(outline.length - 1, Math.max(0, index + step))];
+		if (next.section.id === chosen) return;
+		await choose(next);
+		const target = document.querySelector<HTMLElement>(`[data-section="${next.section.id}"]`);
+		target?.focus({ preventScroll: true });
+		target?.scrollIntoView({ block: 'nearest' });
+	}
+
+	const choose = (card: OutlineSection) =>
+		goto(sectionPath(course.id, card.section.id), { replace: true, reset: false });
 </script>
 
 <svelte:head>
 	<title>{m.course_tab_content()} · {course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
+<svelte:window onkeydown={keydown} />
 <svelte:document
 	onvisibilitychange={() => {
 		if (document.visibilityState === 'visible') now = new Date();
 	}}
 />
+
+{#snippet skeleton()}
+	<div class="skeleton">
+		<Skeleton width="32px" height="32px" radius="var(--r-sm)" />
+		<span class="lines">
+			<Skeleton width="60%" />
+			<Skeleton width="32%" height="0.8em" />
+		</span>
+	</div>
+{/snippet}
 
 {#if contents.error && contents.data}
 	<div class="notice">
@@ -149,77 +198,68 @@
 	</div>
 {/if}
 
-{#if contents.status === 'error' && contents.error}
-	<ErrorState
-		title={m.course_content_failed()}
-		message={errorMessage(contents.error)}
-		onretry={contents.refresh}
-		retrying={contents.refreshing}
-	/>
-{:else if contents.data === undefined}
-	<div class="sections" role="status" aria-busy="true" aria-label={m.course_loading()}>
-		{#if gate.visible}
-			{#each { length: 6 }, index (index)}
-				<div class="skeleton">
-					<Skeleton width="44px" height="44px" radius="14px" />
-					<span class="lines">
-						<Skeleton width="{60 - index * 4}%" />
-						<Skeleton width="32%" height="0.8em" />
-					</span>
+<div bind:clientWidth={width}>
+	{#if contents.status === 'error' && contents.error}
+		<ErrorState
+			title={m.course_content_failed()}
+			message={errorMessage(contents.error)}
+			onretry={contents.refresh}
+			retrying={contents.refreshing}
+		/>
+	{:else if contents.data === undefined}
+		<div
+			class={['content', { beside }]}
+			role="status"
+			aria-busy="true"
+			aria-label={m.course_loading()}
+		>
+			{#if gate.visible}
+				<div class="sections">
+					{#each { length: 6 }, index (index)}{@render skeleton()}{/each}
 				</div>
-			{/each}
-		{/if}
-	</div>
-{:else if outline.length === 0}
-	<EmptyState
-		size="cover"
-		icon={IconBooksDuotone}
-		title={m.course_content_empty_title()}
-		body={m.course_content_empty_body()}
-	/>
-{:else}
-	<div class="content">
-		<div class="aside">
-			<SectionIndex
-				{outline}
-				completion={sectionCompletion}
-				bind:pinned
-				onselect={(card) => void reveal(card)}
-			/>
+				{#if beside}<Skeleton height="420px" radius="var(--r-lg)" />{/if}
+			{/if}
 		</div>
-		<ol class="sections">
-			{#each outline as card, index (card.section.id)}
-				<li>
-					<SectionCard
-						{card}
-						bind:open={
-							() => expanded.has(card.section.id),
-							(open) => (open ? expanded.add(card.section.id) : expanded.delete(card.section.id))
-						}
-						courseId={course.id}
-						language={course.language}
-						{progress}
-						{lastSeen}
-						{now}
-						completion={sectionCompletion.get(card.section.id)}
-						deferred={index >= DEFERRED_FROM}
-					/>
-				</li>
-			{/each}
-		</ol>
-	</div>
-{/if}
-
-{#if shownFolder}
-	<FolderDialog
-		open={folder !== undefined}
-		title={displayName(shownFolder.module.name, course.language)}
-		courseId={course.id}
-		cmId={shownFolder.module.id}
-		files={shownFolder.files}
-		onclose={closeFolder}
-	/>
-{/if}
+	{:else if outline.length === 0}
+		<EmptyState
+			size="cover"
+			icon={IconBooksDuotone}
+			title={m.course_content_empty_title()}
+			body={m.course_content_empty_body()}
+		/>
+	{:else}
+		<div class={['content', { beside }]}>
+			{#if beside}
+				<SectionList {outline} courseId={course.id} {done} {chosen} />
+			{/if}
+			<ol class="sections">
+				{#each outline as card, index (card.section.id)}
+					{@const id = card.section.id}
+					<!-- Beside the list the others stay findable: the browser's find chooses theirs on a match. -->
+					<li
+						hidden={beside && id !== chosen ? 'until-found' : undefined}
+						onbeforematch={beside ? () => void choose(card) : undefined}
+					>
+						<SectionCard
+							{card}
+							{beside}
+							bind:open={
+								() => expanded.has(id), (open) => (open ? expanded.add(id) : expanded.delete(id))
+							}
+							courseId={course.id}
+							language={course.language}
+							{progress}
+							{lastSeen}
+							{now}
+							done={done.has(id)}
+							deferred={index >= DEFERRED_FROM}
+						/>
+					</li>
+				{/each}
+			</ol>
+		</div>
+	{/if}
+</div>
 
 <FileDialogs />
 
@@ -230,25 +270,13 @@
 
 	.content {
 		display: grid;
-		gap: var(--sp-7);
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--page-gap);
 	}
 
-	.aside {
-		display: none;
-	}
-
-	/* The index and the column kept for it come at one width: the panel's, whatever stands beside it. */
-	@container panel (width >= 1000px) {
-		.content {
-			grid-template-columns: 220px minmax(0, 1fr);
-			align-items: start;
-		}
-
-		.aside {
-			position: sticky;
-			inset-block-start: calc(var(--topbar-h) + var(--control-h-lg) + 24px);
-			display: block;
-		}
+	.beside {
+		grid-template-columns: clamp(256px, 30%, 320px) minmax(0, 1fr);
+		align-items: start;
 	}
 
 	/* One grouped surface, as Services' lists are: rows apart by a hairline, the ends rounded. */
@@ -261,15 +289,41 @@
 		list-style: none;
 	}
 
+	/* Those not chosen would keep their gaps. */
+	.beside > ol.sections {
+		display: block;
+	}
+
+	@media print {
+		.beside {
+			grid-template-columns: minmax(0, 1fr);
+		}
+
+		li[hidden] {
+			display: list-item;
+			content-visibility: visible;
+		}
+	}
+
 	.skeleton {
 		display: grid;
-		grid-template-columns: 44px minmax(0, 1fr);
+		grid-template-columns: 32px minmax(0, 1fr);
 		align-items: center;
 		gap: 14px;
-		padding: 14px;
-		border-radius: var(--r-lg);
+		padding: 14px 16px;
+		border-radius: var(--r-2xs);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
+	}
+
+	.skeleton:first-child {
+		border-start-start-radius: var(--r-lg);
+		border-start-end-radius: var(--r-lg);
+	}
+
+	.skeleton:last-child {
+		border-end-start-radius: var(--r-lg);
+		border-end-end-radius: var(--r-lg);
 	}
 
 	.lines {

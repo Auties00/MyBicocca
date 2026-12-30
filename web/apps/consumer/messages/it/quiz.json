@@ -28,8 +28,6 @@
 			}
 		}
 	],
-	"quiz_expand_all": "Espandi tutto",
-	"quiz_collapse_all": "Comprimi tutto",
 	"quiz_filter_label": "Mostra",
 	"quiz_filter_all": "Tutti",
 	"quiz_filter_todo": "Da fare",
@@ -162,6 +160,8 @@
 	"quiz_save_failed": "Salvataggio non riuscito",
 	"quiz_save_offline": "Offline: si salva quando torni online",
 	"quiz_navigator": "Domande",
+	"quiz_review_all": "Tutte",
+	"quiz_review_missed": "Da rivedere",
 	"quiz_review_go": "Vai a…",
 	"quiz_review_go_label": "Vai a una domanda",
 	"quiz_navigator_open": "Domande, pagina {position}",

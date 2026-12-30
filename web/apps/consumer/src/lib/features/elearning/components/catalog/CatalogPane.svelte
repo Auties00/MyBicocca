@@ -14,8 +14,8 @@
 		current: CatalogLevel | undefined;
 		/** The search under way, which a sibling carries on in. */
 		query?: string;
-		/** A search of the whole catalog: the pane filters its results by the areas that hold them. */
-		found?: Pick<CatalogSearchResult, 'total' | 'branches'>;
+		/** What the search found: the pane filters it by the areas that hold hits. */
+		found?: Pick<CatalogSearchResult, 'total' | 'everywhere' | 'areas'>;
 	}
 
 	let { current, query, found }: Props = $props();
@@ -31,26 +31,46 @@
 	const areas = $derived(depth === 0);
 </script>
 
-{#snippet results(from: Pick<CatalogSearchResult, 'total' | 'branches'>)}
+{#snippet results(from: Pick<CatalogSearchResult, 'total' | 'everywhere' | 'areas'>)}
+	{@const listed = from.areas.some((area) => area.key === current?.key)}
 	<li>
-		<a class="item root current" href={catalogHref(undefined, query)} aria-current="page">
+		<a
+			class={['item root', { current: !current }]}
+			href={catalogHref(undefined, query)}
+			aria-current={current ? undefined : 'page'}
+		>
 			<span class="mark" aria-hidden="true"><IconBooks /></span>
 			<span class="label">{m.elearning_results_everywhere()}</span>
-			<span class="count">{formatNumber(from.total)}</span>
+			<span class="count">{formatNumber(from.everywhere)}</span>
 		</a>
 	</li>
-	{#each from.branches as branch (branch.key)}
-		{@const tint = areaTint(branch.name)}
+	{#if current && !listed}
+		<!-- A folder further down, or an area with loose matches alone. -->
 		<li>
-			<a class="item" href={catalogHref(branch.key, query)}>
+			<a class="item current" href={catalogHref(current.key, query)} aria-current="page">
+				<span class="mark" aria-hidden="true"><IconFolder /></span>
+				<span class="label" lang="it">{current.name}</span>
+				<span class="count">{formatNumber(from.total)}</span>
+			</a>
+		</li>
+	{/if}
+	{#each from.areas as area (area.key)}
+		{@const tint = areaTint(area.name)}
+		{@const chosen = area.key === current?.key}
+		<li>
+			<a
+				class={['item', { current: chosen }]}
+				href={catalogHref(area.key, query)}
+				aria-current={chosen ? 'page' : undefined}
+			>
 				<span
 					class="mark area"
 					style:--area-h={tint.hue}
 					style:--area-c={tint.chroma}
 					aria-hidden="true"
 				></span>
-				<span class="label" lang="it">{branch.name}</span>
-				<span class="count">{formatNumber(branch.count)}</span>
+				<span class="label" lang="it">{area.name}</span>
+				<span class="count">{formatNumber(chosen ? from.total : area.count)}</span>
 			</a>
 		</li>
 	{/each}

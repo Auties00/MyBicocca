@@ -10,7 +10,10 @@ const drawn = vi.hoisted(() => ({
 	parts: {} as Record<string, Record<string, (...args: never[]) => unknown>>,
 	went: [] as string[],
 	url: new URL('https://app.test/quiz?page=0'),
-	session: { current: undefined as object | undefined }
+	session: { current: undefined as object | undefined },
+	network: { online: true },
+	/** How many parts of the page keep the shell's offline note away. */
+	notices: 0
 }));
 const part = vi.hoisted(() => (name: string) => ({
 	default: (_: unknown, props: (typeof drawn.parts)[string]) => ((drawn.parts[name] = props), {})
@@ -21,7 +24,13 @@ vi.mock('$app/navigation', () => ({
 }));
 vi.mock('$app/state', () => ({ page: { url: drawn.url, state: {} } }));
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: drawn.session }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
+vi.mock('#lib/data/network.svelte.ts', () => ({ network: drawn.network }));
+vi.mock('#lib/ui/pageChrome.svelte.ts', () => ({
+	hasPageChrome: () => true,
+	getPageChrome: () => ({
+		holdOfflineNotice: () => (drawn.notices++, () => void drawn.notices--)
+	})
+}));
 vi.mock('#lib/features/course/course.svelte.ts', () => ({
 	getCourse: () => ({ id: 5, title: 'Reti', language: 'it', slot: 1 })
 }));
@@ -58,6 +67,7 @@ class Moodle {
 	state = 'inprogress';
 	end = END;
 	readonly asked: string[] = [];
+	questions: object[] = [];
 	/** No submission gets through, as with the network gone for a moment. */
 	unreached = false;
 	/** @param ahead - How many seconds its clock is ahead of the device's. */
@@ -122,7 +132,7 @@ class Moodle {
 				this.#expire();
 				if (this.state === 'overdue') this.#refuse('stateoverdue');
 				if (this.state !== 'inprogress') this.#refuse('attemptalreadyclosed');
-				return { attempt: this.#attempt(), nextPage: -1, questions: [], messages: [] };
+				return { attempt: this.#attempt(), nextPage: -1, questions: this.questions, messages: [] };
 			}),
 		getAttemptSummary: () => this.#answer('summary', () => ({ questions: [] })),
 		processAttempt: (_id: number, _auth: unknown, { finishAttempt }: { finishAttempt: boolean }) =>
@@ -378,4 +388,57 @@ it('an attempt with time left asks for its rules each time the student comes bac
 		expect(moodle.asked).toContain('access');
 	}
 	expect(moodle.state).toBe('inprogress');
+});
+
+describe('offline', () => {
+	const question = {
+		slot: 1,
+		type: 'multichoice',
+		page: 0,
+		questionNumber: '1',
+		number: 1,
+		html: `<div class="formulation"><input type="hidden" name="q9:1_:sequencecheck" value="1">
+		<div class="qtext">Domanda</div><div class="answer">
+		<div class="r0"><input type="radio" name="q9:1_answer" value="0"><label>A</label></div></div></div>`,
+		sequenceCheck: 1,
+		flagged: false,
+		state: 'todo',
+		mark: null,
+		maxMark: 1
+	};
+	afterEach(() => (drawn.network.online = true));
+
+	it('an attempt says it itself with nothing to save, and keeps the shell’s note away until it is left', async () => {
+		drawn.network.online = false;
+		const moodle = new Moodle();
+		moodle.questions = [question];
+		await open(moodle, -500);
+		expect(drawn.notices).toBe(1);
+		for (const name of ['AttemptBar', 'AttemptDock']) {
+			expect(drawn.parts[name].saveState, name).toBe('offline');
+		}
+		expect(drawn.parts.QuestionCard.unsaved).toBe('offline');
+		expect(drawn.parts.AttemptBar.finishDisabled).toBe(true);
+		// The hand-in and the way out go by what really is saved.
+		expect(drawn.parts.SubmitDialog.saveState).toBe('idle');
+		await unmount(component!);
+		component = undefined;
+		expect(drawn.notices).toBe(0);
+	});
+
+	it('leaves it to the shell where nothing is answered any more', async () => {
+		drawn.network.online = false;
+		await overdue();
+		expect(drawn.notices).toBe(0);
+		expect(drawn.parts.AttemptBar.saveState).toBe('idle');
+	});
+
+	it.each(['idle', 'pending', 'saving', 'saved', 'error', 'offline'] as const)(
+		'comes before “%s”, which shows again once the connection is back',
+		async (state) => {
+			const { shownSaveState } = await import('../attempt.svelte.ts');
+			expect(shownSaveState(state, false)).toBe('offline');
+			expect(shownSaveState(state, true)).toBe(state);
+		}
+	);
 });

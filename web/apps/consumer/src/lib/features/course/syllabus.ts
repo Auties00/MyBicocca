@@ -4,7 +4,6 @@ import type {
 	MoodleWebSyllabusField
 } from '@mybicocca/data-api/elearning';
 
-export type CourseLevel = 'bachelor' | 'master' | 'doctorate';
 export type Semester = 'first' | 'second' | 'annual';
 
 /** One part of the extended programme: a title (maybe empty) and its topics. */
@@ -20,7 +19,6 @@ export interface CourseMetadata {
 	period: string | null;
 	type: string | null;
 	hours: number | null;
-	degreeType: string | null;
 	language: string | null;
 }
 
@@ -29,7 +27,6 @@ export interface Syllabus {
 	credits: number | null;
 	hours: number | null;
 	language: string | null;
-	level: CourseLevel | null;
 	semester: Semester | null;
 	sector: string | null;
 	objectives: string | null;
@@ -59,7 +56,6 @@ export function courseMetadata(course: MoodleCourse | undefined): CourseMetadata
 		period: values.get('periodo') ?? null,
 		type: values.get('tipo') ?? null,
 		hours: integer('ore'),
-		degreeType: values.get('tipologiacds') ?? null,
 		language: values.get('lingua') ?? null
 	};
 }
@@ -108,7 +104,6 @@ export function buildSyllabus(
 		credits: metadata.credits,
 		hours: metadata.hours,
 		language: metadata.language ?? text('lingua', 'language'),
-		level: courseLevel(metadata.degreeType ?? text('livello', 'tipologia di corso')),
 		semester:
 			semester(metadata.period) ?? semester(text('periodo', 'semestre', 'ciclo', 'semester')),
 		sector: metadata.sector,
@@ -136,27 +131,12 @@ export function buildSyllabus(
 	};
 }
 
-export function courseLevel(text: string | null): CourseLevel | null {
-	const lower = text?.toLowerCase() ?? '';
-	if (/magistrale|specialistica|master/.test(lower)) return 'master';
-	if (/dottor|doctorate|phd/.test(lower)) return 'doctorate';
-	if (/triennale|bachelor|laurea/.test(lower)) return 'bachelor';
-	return null;
-}
-
 export function semester(text: string | null): Semester | null {
 	const lower = text?.toLowerCase() ?? '';
 	if (/primo|1°|\bi sem|first/.test(lower)) return 'first';
 	if (/secondo|2°|\bii sem|second/.test(lower)) return 'second';
 	if (/annuale|annual|full year/.test(lower)) return 'annual';
 	return null;
-}
-
-/** Whether a month (0 = January) is taught in `term`; terms run September to August. */
-export function teachesIn(term: Semester, month: number): boolean {
-	if (term === 'annual') return true;
-	const first = month >= 8 || month <= 1;
-	return term === 'first' ? first : !first;
 }
 
 const BLOCK_TAGS = new Set([

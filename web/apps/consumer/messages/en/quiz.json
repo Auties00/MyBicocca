@@ -28,8 +28,6 @@
 			}
 		}
 	],
-	"quiz_expand_all": "Expand all",
-	"quiz_collapse_all": "Collapse all",
 	"quiz_filter_label": "Show",
 	"quiz_filter_all": "All",
 	"quiz_filter_todo": "To do",
@@ -162,6 +160,8 @@
 	"quiz_save_failed": "Couldn’t save",
 	"quiz_save_offline": "Offline: saving once you’re back",
 	"quiz_navigator": "Questions",
+	"quiz_review_all": "All",
+	"quiz_review_missed": "To review",
 	"quiz_review_go": "Go to…",
 	"quiz_review_go_label": "Go to a question",
 	"quiz_navigator_open": "Questions, page {position}",

@@ -12,7 +12,7 @@ describe('a list names things in full on a small phone, on a zoomed page and in 
 		['features/calendar/components/AgendaRow.svelte', '.title'],
 		['features/calendar/components/AgendaRow.svelte', '.sub'],
 		['features/course/components/content/Blocks.svelte', '.label'],
-		['features/course/components/content/FolderDialog.svelte', '.name'],
+		['features/course/components/content/FolderFiles.svelte', '.name'],
 		['features/course/components/content/ModuleRow.svelte', '.name'],
 		['features/course/components/video/Playlist.svelte', '.section'],
 		['features/forum/components/DiscussionRow.svelte', '.subject'],
@@ -38,13 +38,6 @@ describe('a list names things in full on a small phone, on a zoomed page and in 
 				expect(styles('ui/ListGroup.svelte', name, width)).toMatchObject(rule);
 			expect(styles('ui/ListGroup.svelte', name, 390, true)).toMatchObject(rule);
 		}
-	});
-
-	it('a section in the index beside the list, whose column is as narrow in a wide window', () => {
-		for (const width of [1024, 1280, 1920])
-			expect(
-				cut(styles('features/course/components/content/SectionIndex.svelte', '.name', width))
-			).toBe(false);
 	});
 
 	it('the quiz over its attempt, on two lines, and in enlarged text only on the page', () => {
@@ -131,11 +124,11 @@ describe('a list names things in full on a small phone, on a zoomed page and in 
 
 it('on a zoomed page a name in the contents of a course goes under what stands before it', () => {
 	for (const [component, name] of [
-		['ModuleRow', '.text'],
-		['SectionCard', '.titles']
+		['content/ModuleRow', '.text'],
+		['Fold', '.led .titles']
 	]) {
 		const rules = (width: number) =>
-			styles(`features/course/components/content/${component}.svelte`, name, width);
+			styles(`features/course/components/${component}.svelte`, name, width);
 		expect(rules(195)['grid-area']).toBe('2 / 1 / 3 / -1');
 		expect(rules(280)).not.toHaveProperty('grid-area');
 	}

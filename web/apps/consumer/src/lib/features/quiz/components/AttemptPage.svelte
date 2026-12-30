@@ -19,10 +19,11 @@
 	import Immersive from '#lib/ui/Immersive.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Overlay from '#lib/ui/Overlay.svelte';
+	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
-	import { AttemptSession, type NavItem } from '../attempt.svelte.ts';
+	import { AttemptSession, shownSaveState, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
 	import { AttemptEnding } from '../ending.svelte.ts';
 	import { errorCode, isOutOfSequence, quizErrorMessage } from '../format.ts';
@@ -342,6 +343,20 @@
 	const navItems = $derived(attempt.navItems);
 	const canFinish = $derived(network.online && !busy && !over);
 	const showQuestions = $derived(!over && attempt.questions.length > 0);
+
+	/*
+	 * While questions are answered here the attempt says itself that it is offline, with nothing to save
+	 * too, and the shell's note, which would lie over the bar, stays away until the attempt is left.
+	 */
+	const chrome = hasPageChrome() ? getPageChrome() : undefined;
+	$effect(() => {
+		if (showQuestions) return chrome?.holdOfflineNotice();
+	});
+	const saveState = $derived(
+		showQuestions ? shownSaveState(attempt.saveState, network.online) : attempt.saveState
+	);
+	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
+	let restored = $state(false);
 </script>
 
 <svelte:head>
@@ -349,7 +364,9 @@
 </svelte:head>
 
 <svelte:window
+	onoffline={() => (restored = false)}
 	ononline={() => {
+		restored = true;
 		if (ending.timeUp) void ending.expire();
 		else if (attempt.dirty) void attempt.flush().catch(() => undefined);
 	}}
@@ -370,7 +387,7 @@
 		name={name ?? m.quiz_title()}
 		bind:courseCut
 		bind:nameCut
-		saveState={attempt.saveState}
+		{saveState}
 		onretry={() => void retrySave()}
 		{countdown}
 		finish={showQuestions && !last}
@@ -378,6 +395,8 @@
 		onfinish={() => submitCheck.show()}
 		onexit={() => goto(quizPath(course.id, quizId))}
 	/>
+
+	<p class="sr-only" role="status">{restored && showQuestions ? m.shell_online() : ''}</p>
 
 	<div class="frame">
 		<section class="main" aria-labelledby="attempt-heading">
@@ -495,9 +514,7 @@
 							response={attempt.responses.get(question.slot) ?? {}}
 							flagged={attempt.flags.get(question.slot) ?? question.flagged}
 							disabled={busy || ending.timeUp}
-							unsaved={attempt.saveState === 'error' || attempt.saveState === 'offline'
-								? attempt.saveState
-								: undefined}
+							unsaved={saveState === 'error' || saveState === 'offline' ? saveState : undefined}
 							{moodleUrl}
 							onanswer={(field, value) => attempt.answer(question.slot, field, value)}
 							onflag={() => attempt.toggleFlag(question.slot)}
@@ -537,7 +554,7 @@
 			{position}
 			{last}
 			onnavigator={() => (navigatorOpen = true)}
-			saveState={attempt.saveState}
+			{saveState}
 			{retrying}
 			onretry={() => void retrySave()}
 		>

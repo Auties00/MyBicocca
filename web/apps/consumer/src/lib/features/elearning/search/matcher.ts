@@ -128,8 +128,11 @@ export class QueryMatcher {
 	matchFolded(text: FoldedText, weakest: MatchTier = Tier.fuzzy): Match | null {
 		const { folded, tokens, content, acronym } = text;
 		if (this.#query === '' || folded === '') return null;
-		const direct = folded.indexOf(this.#query);
-		if (direct >= 0) {
+		const inside = folded.indexOf(this.#query);
+		if (inside >= 0) {
+			// A word that starts with it is lit rather than an earlier one that only holds it.
+			const word = tokens.find((token) => folded.startsWith(this.#query, token.start));
+			const direct = word?.start ?? inside;
 			return { tier: Tier.substring, ranges: [[direct, direct + this.#query.length]] };
 		}
 		if (tokens.length === 0 || this.#tokens.length === 0) return null;

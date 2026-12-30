@@ -2,6 +2,7 @@
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import type { StaffMember } from '../../course.svelte.ts';
 
 	interface Props {
@@ -25,7 +26,9 @@
 	}
 </script>
 
-<ul class="staff">
+<!-- Rows as ListRow's; not one of them, for it opens what lies outside the app in a tab of its own,
+     and a mail would leave that tab empty. -->
+<ListGroup title={m.course_staff()} size="sm" columns>
 	{#each staff as member, index (`${member.name}-${index}`)}
 		<li>
 			<svelte:element
@@ -45,26 +48,18 @@
 			</svelte:element>
 		</li>
 	{/each}
-</ul>
+</ListGroup>
 
 <style>
-	.staff {
-		display: grid;
-		grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-		gap: 8px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
 	.member {
 		display: grid;
 		grid-template-columns: 36px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 12px;
 		block-size: 100%;
-		padding: 12px 14px 12px 12px;
-		border-radius: var(--r-md);
+		min-block-size: 60px;
+		padding: 10px 16px;
+		border-radius: inherit;
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 		color: inherit;
@@ -80,8 +75,11 @@
 	}
 
 	.link:active {
-		transform: scale(0.98);
-		transition: transform var(--dur-instant) var(--ease-out);
+		background: var(--surface-hover);
+	}
+
+	.link:focus-visible {
+		outline-offset: -2px;
 	}
 
 	.who {
@@ -91,8 +89,8 @@
 	}
 
 	.name {
-		font: var(--type-ui-strong);
-		font-size: 0.9375rem;
+		font: var(--type-row-title);
+		letter-spacing: var(--track-row-title);
 		overflow-wrap: anywhere;
 	}
 
@@ -101,9 +99,12 @@
 		font: var(--type-meta);
 	}
 
+	/* On the axis of the arrows of the rows under it. */
 	.member :global(.mail) {
-		inline-size: var(--icon-sm);
-		block-size: var(--icon-sm);
+		inline-size: 18px;
+		max-inline-size: none;
+		block-size: 18px;
+		margin-inline-end: -4px;
 		color: var(--icon-subtle);
 	}
 </style>
