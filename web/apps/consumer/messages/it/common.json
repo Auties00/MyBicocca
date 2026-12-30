@@ -85,5 +85,6 @@
 	"common_error_unexpected": "Si è verificato un errore imprevisto.",
 	"auth_sign_in_button": "Accedi",
 	"auth_error_bad_credentials": "Credenziali non valide. Controlla username e password.",
-	"auth_career_fallback": "Carriera {id}"
+	"auth_career_fallback": "Carriera {id}",
+	"auth_error_unknown": "Accesso non riuscito. Riprova tra qualche istante."
 }

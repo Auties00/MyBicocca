@@ -85,5 +85,6 @@
 	"common_error_unexpected": "An unexpected error occurred.",
 	"auth_sign_in_button": "Sign in",
 	"auth_error_bad_credentials": "Invalid credentials. Check your username and password.",
-	"auth_career_fallback": "Career {id}"
+	"auth_career_fallback": "Career {id}",
+	"auth_error_unknown": "Sign-in failed. Please try again in a moment."
 }
