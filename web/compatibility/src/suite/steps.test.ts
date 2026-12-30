@@ -202,7 +202,7 @@ describe('at, with what the address must lack', () => {
 
 describe('the on-screen keyboard', () => {
 	/** A tablet whose keys come only once raised from the shortcut bar, if ever. */
-	const tablet = (comes: boolean, minimized = true, takes = 0) => {
+	const tablet = (comes: boolean, minimized = true, takes = 0, later = 0) => {
 		let up = false;
 		const page = fake('page', 'http://127.0.0.1/', {
 			keyboard: {
@@ -210,7 +210,8 @@ describe('the on-screen keyboard', () => {
 				hide: async () => {},
 				raise: async () => {
 					page.log.push('raise');
-					up = comes;
+					if (later) setTimeout(() => (up = comes), later);
+					else up = comes;
 					return comes ? '"Show Keyboard"' : undefined;
 				}
 			}
@@ -242,6 +243,12 @@ describe('the on-screen keyboard', () => {
 		const never = tablet(false);
 		await assert.rejects(keyboardUp(never.device, '#pin', 4500), /waiting for the on-screen keyboard/);
 		assert.ok(never.log.includes('raise'));
+	});
+
+	it('is waited for from the last press of the bar on, which is made once', async () => {
+		const late = tablet(true, true, 0, 1500);
+		await keyboardUp(late.device, '#pin', 3200);
+		assert.deepEqual(late.log, ['page press #pin', 'raise']);
 	});
 });
 

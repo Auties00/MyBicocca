@@ -163,6 +163,13 @@
 		block-size: 1lh;
 	}
 
+	/* The line of `--type-meta`, which it takes from .status. */
+	@supports not (height: 1lh) {
+		.loading {
+			block-size: 1.38em;
+		}
+	}
+
 	.stage {
 		display: none;
 	}

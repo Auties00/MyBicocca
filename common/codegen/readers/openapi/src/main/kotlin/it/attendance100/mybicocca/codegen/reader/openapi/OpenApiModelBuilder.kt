@@ -240,7 +240,7 @@ internal class OpenApiModelBuilder(private val api: OpenAPI) {
                     explicit is Map<*, *> -> false to DefaultValue.EmptyMap
                     explicit != null -> (property.nullable == true) to DefaultValue.Literal(literal(explicit))
                     wire in required -> (property.nullable == true) to null
-                    type is TypeRef.ListOf -> false to DefaultValue.EmptyList
+                    type is TypeRef.ListOf -> if (property.nullable == true) true to DefaultValue.Null else false to DefaultValue.EmptyList
                     type is TypeRef.MapOf -> false to DefaultValue.EmptyMap
                     else -> true to DefaultValue.Null
                 }

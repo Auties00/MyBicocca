@@ -4,11 +4,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { QueryCache } from '#lib/data/queryCache.ts';
 import { DataFailure } from '#lib/data/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** What the page hands to the parts it draws, and where it went. */
 const drawn = vi.hoisted(() => ({
 	parts: {} as Record<string, Record<string, (...args: never[]) => unknown>>,
 	went: [] as string[],
+	said: [] as string[],
 	url: new URL('https://app.test/quiz?page=0'),
 	session: { current: undefined as object | undefined }
 }));
@@ -23,17 +25,29 @@ vi.mock('$app/state', () => ({ page: { url: drawn.url, state: {} } }));
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: drawn.session }));
 vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
 vi.mock('#lib/features/course/course.svelte.ts', () => ({
-	getCourse: () => ({ id: 5, title: 'Reti', language: 'it', slot: 1 })
+	getCourse: () => ({ id: 5, title: 'Reti', language: 'it', slot: 1, contents: { data: [] } })
 }));
-vi.mock('#lib/ui/toast.svelte.ts', () => ({ toast: { show: () => undefined } }));
+vi.mock('#lib/ui/toast.svelte.ts', () => ({
+	toast: { show: ({ message }: { message: string }) => void drawn.said.push(message) }
+}));
 vi.mock('#lib/ui/Button.svelte', () => part('Button'));
 vi.mock('#lib/ui/ConfirmDialog.svelte', () => part('ConfirmDialog'));
 vi.mock('#lib/ui/EmptyState.svelte', () => part('EmptyState'));
 vi.mock('#lib/ui/ErrorState.svelte', () => part('ErrorState'));
 vi.mock('#lib/ui/Immersive.svelte', () => part('Immersive'));
 vi.mock('#lib/ui/Overlay.svelte', () => part('Overlay'));
+vi.mock('#lib/ui/Page.svelte', () => part('Page'));
 vi.mock('#lib/ui/ProgressBar.svelte', () => part('ProgressBar'));
 vi.mock('#lib/ui/Skeleton.svelte', () => part('Skeleton'));
+vi.mock('#lib/features/course/components/TeacherHtml.svelte', () => part('TeacherHtml'));
+vi.mock('#lib/ui/Card.svelte', () => part('Card'));
+vi.mock('#lib/ui/Facts.svelte', () => part('Facts'));
+vi.mock('#lib/ui/Meter.svelte', () => part('Meter'));
+vi.mock('#lib/ui/PageHeader.svelte', () => part('PageHeader'));
+vi.mock('#lib/ui/Stat.svelte', () => part('Stat'));
+vi.mock('./AttemptList.svelte', () => part('AttemptList'));
+vi.mock('./GradeFeedback.svelte', () => part('GradeFeedback'));
+vi.mock('./QuizAction.svelte', () => part('QuizAction'));
 vi.mock('./AttemptBar.svelte', () => part('AttemptBar'));
 vi.mock('./AttemptDock.svelte', () => part('AttemptDock'));
 vi.mock('./Navigator.svelte', () => part('Navigator'));
@@ -44,6 +58,20 @@ vi.mock('./QuestionCard.svelte', () => part('QuestionCard'));
 vi.mock('./SubmitDialog.svelte', () => part('SubmitDialog'));
 vi.mock('./TimeUpDialog.svelte', () => part('TimeUpDialog'));
 
+/** The one question of the quiz. */
+const QUESTION = {
+	slot: 1,
+	type: 'multichoice',
+	page: 0,
+	questionNumber: '1',
+	number: 1,
+	html: '<div class="formulation"><div class="qtext">Domanda 1</div></div>',
+	sequenceCheck: 1,
+	flagged: false,
+	state: 'todo',
+	mark: null,
+	maxMark: 1
+};
 const START = 1_800_000_000;
 const END = START + 1000;
 const GRACE = 600;
@@ -65,6 +93,19 @@ class Moodle {
 	 * submission too (lib/external/classes/external_api.php, `validate_context`; `require_login`).
 	 */
 	hidden = false;
+	/**
+	 * Its rules keep the student out here, as those of a quiz for a lab's network do at home: the list says
+	 * nothing of its grace period, its questions are refused, and only `process_attempt` doesn't ask them.
+	 */
+	kept = false;
+	/** What becomes of an attempt nobody submits in time. */
+	handling: 'graceperiod' | 'autosubmit' | 'autoabandon' = 'graceperiod';
+	/** Questions whose answer gets lost, or never comes. */
+	readonly failing = new Set<string>();
+	readonly silent = new Set<string>();
+	/** Since when it is overdue, and whether Moodle has worked out since then until when. */
+	#overdueAt = END;
+	#counted = false;
 	/** @param ahead - How many seconds its clock is ahead of the device's. */
 	constructor(readonly ahead = 0) {}
 
@@ -72,7 +113,9 @@ class Moodle {
 
 	#answer<T>(what: string, answer: () => T): Promise<T> {
 		this.asked.push(what);
+		if (this.silent.has(what)) return new Promise(() => undefined);
 		return Promise.resolve().then(() => {
+			if (this.failing.has(what)) throw new DataFailure({ kind: 'offline' });
 			if (!this.hidden || what === 'quizzes') return answer();
 			throw new DataFailure({ kind: 'forbidden', service: 'moodle', code: 'requireloginerror' });
 		});
@@ -88,8 +131,17 @@ class Moodle {
 	}
 	#expire(): void {
 		if (this.#now() < this.end) return;
-		if (this.state === 'inprogress') this.state = 'overdue';
-		else if (this.state === 'overdue' && this.#now() >= this.end + GRACE) this.state = 'abandoned';
+		if (this.state === 'inprogress') {
+			if (this.handling === 'graceperiod') this.#goOverdue();
+			else this.state = this.handling === 'autosubmit' ? 'finished' : 'abandoned';
+		} else if (this.state === 'overdue' && this.#now() >= this.end + GRACE)
+			this.state = 'abandoned';
+		else if (this.state === 'overdue') this.#counted = true;
+	}
+	/** `process_going_overdue`: until something asks again, its time to be checked is this very moment. */
+	#goOverdue(): void {
+		this.state = 'overdue';
+		this.#overdueAt = this.#now();
 	}
 	#attempt = () => ({
 		id: 71,
@@ -100,8 +152,9 @@ class Moodle {
 		layout: '1,0',
 		timeStart: START,
 		timeFinish: 0,
-		timeModified: this.#now(),
-		timeCheckState: this.state === 'overdue' ? this.end + GRACE : this.end
+		timeModified: this.state === 'overdue' ? this.#overdueAt : this.#now(),
+		timeCheckState:
+			this.state !== 'overdue' ? this.end : this.#counted ? this.end + GRACE : this.#overdueAt
 	});
 
 	quiz = {
@@ -115,8 +168,8 @@ class Moodle {
 								name: 'Reti, prova 1',
 								courseModule: 70,
 								timeLimit: 1000,
-								gracePeriod: GRACE,
-								overdueHandling: 'graceperiod',
+								gracePeriod: this.kept ? null : GRACE,
+								overdueHandling: this.kept ? null : this.handling,
 								autoSavePeriod: 60
 							}
 						]
@@ -130,10 +183,14 @@ class Moodle {
 		getAttemptData: () =>
 			this.#answer('questions', () => {
 				this.#expire();
+				if (this.kept) this.#refuse('attempterror');
 				if (this.state === 'overdue') this.#refuse('stateoverdue');
 				if (this.state !== 'inprogress') this.#refuse('attemptalreadyclosed');
-				return { attempt: this.#attempt(), nextPage: -1, questions: [], messages: [] };
+				return { attempt: this.#attempt(), nextPage: -1, questions: [QUESTION], messages: [] };
 			}),
+		getUserBestGrade: () => this.#answer('grade', () => ({ hasGrade: false, grade: null })),
+		getQuizAccessInformation: () =>
+			this.#answer('quiz access', () => ({ canAttempt: true, preventAccessReasons: [] })),
 		getAttemptSummary: () => this.#answer('summary', () => ({ questions: [] })),
 		processAttempt: (_id: number, _auth: unknown, { finishAttempt }: { finishAttempt: boolean }) =>
 			this.#answer(finishAttempt ? 'submission' : 'step', () => {
@@ -142,9 +199,11 @@ class Moodle {
 					this.#refuse('attemptalreadyclosed');
 				}
 				const timeUp = this.#now() > this.end - 2;
-				if (timeUp && this.#now() > this.end + GRACE + 60) this.state = 'abandoned';
+				if (this.handling !== 'graceperiod') {
+					if (finishAttempt || timeUp) this.state = 'finished';
+				} else if (timeUp && this.#now() > this.end + GRACE + 60) this.state = 'abandoned';
 				else if (finishAttempt) this.state = 'finished';
-				else if (timeUp) this.state = 'overdue';
+				else if (timeUp) this.#goOverdue();
 				return { state: this.state };
 			})
 	};
@@ -194,6 +253,8 @@ beforeAll(async () => {
 	};
 	for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value);
 	({ cache } = await import('#lib/data/query.svelte.ts'));
+	// Compiling them can take longer than a test may.
+	await Promise.all([import('./AttemptPage.svelte'), import('./QuizPage.svelte')]);
 }, 60_000);
 
 afterEach(async () => {
@@ -222,16 +283,31 @@ const back = {
 const ways = Object.keys(back) as (keyof typeof back)[];
 
 let account = 0;
-async function open(moodle: Moodle, seconds: number) {
-	const { default: AttemptPage } = await import('./AttemptPage.svelte');
+/** @param listed - The attempts are known already, as to a student who comes from the quiz's page. */
+async function open(
+	moodle: Moodle,
+	seconds: number,
+	listed = false,
+	page: 'attempt' | 'quiz' = 'attempt'
+) {
+	const { default: Page } =
+		page === 'attempt' ? await import('./AttemptPage.svelte') : await import('./QuizPage.svelte');
 	drawn.parts = {};
 	drawn.went = [];
+	drawn.said = [];
 	wakeAt(seconds);
 	drawn.session.current = {
 		account: { id: `account-${++account}` },
 		api: { moodle: (ask: (moodle: Moodle, auth: object) => unknown) => ask(moodle, {}) }
 	};
-	component = mount(AttemptPage, {
+	if (listed) {
+		const { attemptsQuery, courseQuizzesQuery } = await import('../queries.ts');
+		const scope = drawn.session.current as SessionScope;
+		for (const known of [attemptsQuery(scope, 7), courseQuizzesQuery(scope, 5)]) {
+			await cache.fetch(known.key, known.load as () => Promise<unknown>, { staleMs: 0 });
+		}
+	}
+	component = mount(Page as typeof import('./AttemptPage.svelte').default, {
 		target: dom.document.body as unknown as HTMLElement,
 		props: { quizId: 7, attemptId: 71 }
 	});
@@ -246,17 +322,20 @@ async function overdue() {
 	expect(drawn.parts.OverdueNotice).toBeDefined();
 	return moodle;
 }
-/** The attempt that ran out while the page was open, which so knows Moodle's clock; its submission didn't arrive. */
+/**
+ * The attempt that ran out while the page was open, which so knows Moodle's clock; no submission of it
+ * arrives until the student's own.
+ */
 async function ranOut(ahead = 0) {
 	const moodle = new Moodle(ahead);
 	await open(moodle, -5 - ahead);
 	moodle.unreached = true;
 	await pass(12);
-	moodle.unreached = false;
 	expect([moodle.state, drawn.parts.OverdueNotice === undefined]).toEqual(['overdue', false]);
 	return moodle;
 }
-async function submit() {
+async function submit(moodle: Moodle) {
+	moodle.unreached = false;
 	await (drawn.parts.OverdueNotice.onsubmit() as Promise<void>).catch(() => undefined);
 	await pass(1);
 }
@@ -274,8 +353,10 @@ describe.each([
 			moodle.asked.length = 0;
 			back[way]();
 			await pass(1);
-			expect(moodle.asked.filter((what) => what !== 'attempts' && what !== 'quizzes')).toEqual([]);
-			await submit();
+			// All but the lists, and what hands it in.
+			const harmless = ['attempts', 'quizzes', 'step', 'submission'];
+			expect(moodle.asked.filter((what) => !harmless.includes(what))).toEqual([]);
+			await submit(moodle);
 			expect(moodle.state).toBe('finished');
 			expect(drawn.went.at(-1)).toContain('/review');
 		}
@@ -311,7 +392,7 @@ describe.each([
 	it('nor after the submission', async () => {
 		const moodle = await begin();
 		wakeAt(GRACE + 5);
-		await submit();
+		await submit(moodle);
 		expect(moodle.state).toBe('finished');
 		await unmount(component!);
 		component = undefined;
@@ -335,7 +416,7 @@ it.each(ways.flatMap((way) => [5, 30, 55].map((seconds) => ({ way, seconds }))))
 		back[way]();
 		await pass(4);
 		expect(moodle.asked).not.toContain('access');
-		if (moodle.state === 'overdue') await submit();
+		if (moodle.state === 'overdue') await submit(moodle);
 		expect(moodle.state).toBe('finished');
 	}
 );
@@ -377,6 +458,314 @@ it.each([-240, 240])(
 		expect(await asked(GRACE + 90, 1)).toBe(1);
 	}
 );
+
+describe('an attempt whose time ran out in a quiz with a grace period', () => {
+	const until = (END + GRACE) * 1000;
+	const sent = (moodle: Moodle) => moodle.asked.filter((what) => what === 'submission');
+	/** What has Moodle look at the time, and close the attempt. */
+	const closing = (moodle: Moodle) =>
+		moodle.asked.filter((what) => ['access', 'questions', 'summary'].includes(what));
+	const lists = [
+		['known', true],
+		['new', false]
+	] as const;
+
+	it.each([
+		['in progress', 'inprogress', true],
+		['in progress, not read before', 'inprogress', false],
+		['overdue', 'overdue', true],
+		['overdue, not read before', 'overdue', false]
+	])(
+		'opened only later, listed as %s: waits for the student, and says until when',
+		async (_, state, listed) => {
+			const moodle = new Moodle();
+			moodle.state = state;
+			await open(moodle, 60, listed);
+			await pass(5);
+			for (const way of ways) back[way]();
+			await pass(5);
+			expect(sent(moodle)).toEqual([]);
+			expect(moodle.state).toBe('overdue');
+			expect(drawn.parts.OverdueNotice.deadline).toBe(until);
+			await submit(moodle);
+			expect(moodle.state).toBe('finished');
+			expect(drawn.went.at(-1)).toContain('/review');
+		}
+	);
+
+	it('opened only later where the quiz’s rules keep the student out: not handed in by itself', async () => {
+		const moodle = new Moodle();
+		moodle.kept = true;
+		await open(moodle, 60, true);
+		await pass(5);
+		for (const way of ways) back[way]();
+		await pass(5);
+		expect(sent(moodle)).toEqual([]);
+		expect(moodle.state).toBe('overdue');
+		expect(drawn.parts.OverdueNotice).toBeDefined();
+	});
+
+	describe.each(lists)(
+		'in the minute after the last moment to submit it, the lists %s',
+		(_, listed) => {
+			it.each(['inprogress', 'overdue'])(
+				'and the attempt %s: asks nothing that loses it, and the student’s submission goes through',
+				async (state) => {
+					const moodle = new Moodle();
+					moodle.state = state;
+					await open(moodle, GRACE + 30, listed);
+					await pass(3);
+					for (const way of ways) back[way]();
+					await pass(3);
+					expect([closing(moodle), sent(moodle), moodle.state]).toEqual([[], [], 'overdue']);
+					// The time it would name is past.
+					expect(drawn.parts.OverdueNotice.deadline).toBeNull();
+					await submit(moodle);
+					expect(moodle.state).toBe('finished');
+					expect(drawn.went.at(-1)).toContain('/review');
+				}
+			);
+
+			it('in a quiz that abandons late attempts: handed in at once', async () => {
+				const moodle = new Moodle();
+				moodle.handling = 'autoabandon';
+				await open(moodle, 30, listed);
+				await pass(3);
+				expect([closing(moodle), moodle.state]).toEqual([[], 'finished']);
+				expect(drawn.went.at(-1)).toContain('/review');
+			});
+		}
+	);
+
+	it.each(
+		(['graceperiod', 'autoabandon', 'autosubmit'] as const).flatMap((handling) =>
+			lists.map(([known, listed]) => ({ handling, known, listed }))
+		)
+	)(
+		'with time left and a device clock that says otherwise, its questions come ($handling, lists $known)',
+		async ({ handling, listed }) => {
+			const moodle = new Moodle(-GRACE - 200);
+			moodle.handling = handling;
+			await open(moodle, GRACE + 30, listed);
+			await pass(5);
+			expect(moodle.state).toBe('inprogress');
+			expect(drawn.parts.QuestionCard).toBeDefined();
+			expect(drawn.parts.OverdueNotice).toBeUndefined();
+		}
+	);
+
+	it.each(['failing', 'silent'] as const)(
+		'%s lists don’t hold an attempt with time left back',
+		async (how) => {
+			const moodle = new Moodle();
+			moodle[how].add('attempts').add('quizzes');
+			await open(moodle, -400);
+			await pass(3);
+			expect(moodle.asked).toContain('questions');
+			expect(moodle.state).toBe('inprogress');
+		}
+	);
+
+	it('has Moodle say again how it stands when its questions are asked for once more', async () => {
+		const moodle = new Moodle();
+		moodle.handling = 'autoabandon';
+		moodle.failing.add('questions');
+		await open(moodle, -58, true);
+		expect(closing(moodle)).toEqual(['questions']);
+		moodle.failing.clear();
+		wakeAt(23);
+		drawn.parts.ErrorState.onretry();
+		await pass(1);
+		expect([closing(moodle), moodle.state]).toEqual([['questions'], 'finished']);
+		expect(drawn.went.at(-1)).toContain('/review');
+	});
+
+	it('shows the notice on asking once more, where the quiz’s rules keep the student out', async () => {
+		const moodle = new Moodle();
+		moodle.kept = true;
+		await open(moodle, -58, true);
+		wakeAt(23);
+		drawn.parts.ErrorState.onretry();
+		await pass(1);
+		expect(moodle.state).toBe('overdue');
+		expect(drawn.parts.OverdueNotice).toBeDefined();
+	});
+
+	it('doesn’t take a guess at Moodle’s clock for its time', async () => {
+		// Four minutes behind the device, which it can't be asked about.
+		const moodle = new Moodle(-240);
+		const { getAttemptData } = moodle.quiz;
+		let asked = 0;
+		moodle.quiz.getAttemptData = () => {
+			if (++asked === 2) moodle.failing.add('questions');
+			return getAttemptData();
+		};
+		await open(moodle, 5, true);
+		expect(asked).toBeGreaterThan(1);
+		expect(moodle.state).toBe('inprogress');
+		// Its last minute, and the submission doesn't arrive: what follows still can't lose it.
+		moodle.unreached = true;
+		moodle.asked.length = 0;
+		wakeAt(240 + GRACE + 30);
+		for (let times = 0; times < 2; times++) {
+			back['to the tab']();
+			await pass(1);
+		}
+		expect(sent(moodle)).toHaveLength(2);
+		expect(closing(moodle)).toEqual([]);
+		await submit(moodle);
+		expect(moodle.state).toBe('finished');
+	});
+
+	it('silent lists don’t hold it back without a page in the address either', async () => {
+		const moodle = new Moodle();
+		moodle.silent.add('attempts').add('quizzes');
+		drawn.url.searchParams.delete('page');
+		try {
+			await open(moodle, -400);
+			expect(drawn.went).toEqual([]);
+			await pass(3);
+			expect(drawn.went.at(-1)).toContain('page=0');
+		} finally {
+			drawn.url.searchParams.set('page', '0');
+		}
+	});
+
+	it.each(ways)(
+		'asks for Moodle’s clock again on coming back %s, if it couldn’t before',
+		async (way) => {
+			const moodle = new Moodle();
+			moodle.failing.add('step');
+			await open(moodle, -400);
+			await pass(2);
+			moodle.failing.clear();
+			const steps = () => moodle.asked.filter((what) => what === 'step').length;
+			const before = steps();
+			back[way]();
+			await pass(1);
+			expect(steps()).toBe(before + 1);
+			// Known now.
+			back[way]();
+			await pass(1);
+			expect(steps()).toBe(before + 1);
+		}
+	);
+
+	it('says so when Moodle can’t be reached to tell how it stands, and asks again on retry', async () => {
+		const moodle = new Moodle();
+		moodle.failing.add('step');
+		await open(moodle, GRACE + 30, true);
+		await pass(3);
+		expect(closing(moodle)).toEqual([]);
+		expect(drawn.parts.ErrorState.message).toEqual(expect.any(String));
+		moodle.failing.clear();
+		drawn.parts.ErrorState.onretry();
+		await pass(1);
+		expect([closing(moodle), moodle.state]).toEqual([[], 'overdue']);
+		expect(drawn.parts.OverdueNotice).toBeDefined();
+	});
+
+	it('is submitted once however often the student asks, and asks how it stands only after a refusal', async () => {
+		const moodle = new Moodle();
+		moodle.state = 'overdue';
+		await open(moodle, GRACE + 30, true);
+		wakeAt(GRACE + 61);
+		moodle.asked.length = 0;
+		const notice = drawn.parts.OverdueNotice;
+		const tries = await Promise.allSettled([notice.onsubmit(), notice.onsubmit()]);
+		for (const { reason } of tries as PromiseRejectedResult[]) {
+			expect(reason).toMatchObject({ error: { code: 'notfinished', message: 'abandoned' } });
+		}
+		await pass(1);
+		expect(moodle.asked[0]).toBe('submission');
+		expect(sent(moodle)).toHaveLength(1);
+		expect(moodle.asked).toContain('attempts');
+		// The list leads on to the review, and what became of the attempt goes along.
+		expect(drawn.went.at(-1)).toContain('/review');
+		expect(drawn.said).toEqual([m.quiz_not_submitted()]);
+	});
+
+	describe.each(lists)('on the quiz’s page, the lists %s', (_, listed) => {
+		it.each([
+			['graceperiod', 'inprogress', GRACE + 30],
+			['graceperiod', 'overdue', GRACE + 30],
+			['autoabandon', 'inprogress', 30]
+		] as const)(
+			'its rules aren’t asked for where that loses it (%s, %s)',
+			async (handling, state, at) => {
+				const moodle = new Moodle();
+				moodle.handling = handling;
+				moodle.state = state;
+				await open(moodle, at, listed, 'quiz');
+				await pass(4);
+				for (const way of ways) back[way]();
+				await pass(2);
+				expect(moodle.asked).toContain('attempts');
+				expect([closing(moodle), moodle.state]).toEqual([[], state]);
+			}
+		);
+
+		it('they are with time left, and no more on coming back after its end', async () => {
+			const moodle = new Moodle();
+			moodle.handling = 'autoabandon';
+			await open(moodle, -400, listed, 'quiz');
+			expect(closing(moodle)).toEqual(['access']);
+			wakeAt(20);
+			back['to the tab']();
+			await pass(1);
+			expect([closing(moodle), moodle.state]).toEqual([['access'], 'inprogress']);
+		});
+	});
+
+	it.each(['failing', 'silent'] as const)(
+		'%s lists don’t keep the quiz’s page from its rules',
+		async (how) => {
+			const moodle = new Moodle();
+			moodle[how].add('attempts').add('quizzes');
+			await open(moodle, -400, false, 'quiz');
+			await pass(3);
+			expect(moodle.asked).toContain('access');
+		}
+	);
+
+	it('opened with time left on a device whose clock is fast: goes on', async () => {
+		const moodle = new Moodle(-300);
+		await open(moodle, 100, true);
+		await pass(5);
+		expect(moodle.state).toBe('inprogress');
+		expect(drawn.parts.OverdueNotice).toBeUndefined();
+	});
+
+	it('open on the page as time runs out: handed in by itself', async () => {
+		const moodle = new Moodle();
+		await open(moodle, -5);
+		await pass(12);
+		expect(moodle.state).toBe('finished');
+		expect(drawn.parts.OverdueNotice).toBeUndefined();
+		expect(drawn.went.at(-1)).toContain('/review');
+	});
+
+	it('open on the page, and overdue for Moodle before the end known here: handed in by itself', async () => {
+		const moodle = new Moodle();
+		await open(moodle, -200);
+		moodle.state = 'overdue';
+		wakeAt(-100);
+		back['to the tab']();
+		await pass(2);
+		expect(moodle.state).toBe('finished');
+		expect(drawn.went.at(-1)).toContain('/review');
+	});
+
+	it.each(ways)('handed in once the student is back %s, if it did not arrive', async (way) => {
+		const moodle = await ranOut();
+		expect(drawn.parts.OverdueNotice.deadline).toBe(until);
+		moodle.unreached = false;
+		back[way]();
+		await pass(1);
+		expect(moodle.state).toBe('finished');
+		expect(drawn.went.at(-1)).toContain('/review');
+	});
+});
 
 it('a quiz the teacher hides meanwhile keeps its name and its end, and goes in once Moodle takes it', async () => {
 	const moodle = new Moodle();

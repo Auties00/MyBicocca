@@ -21,7 +21,6 @@
 		CompassFavoriteAction,
 		type CompassCfpCalculatedData,
 		type CompassDayMenu,
-		type CompassDishDetail,
 		type CompassMenuDish,
 		type CompassTakeawayReservation,
 		type CompassTakeawayService
@@ -68,6 +67,7 @@
 		bookableDateKeys,
 		canShowReservationBarcode,
 		cleanDishDescription,
+		detailStateOf,
 		dishAllergens,
 		dishAllergenSeverity,
 		dishAvailabilityAt,
@@ -108,6 +108,7 @@
 		scheduleOptions,
 		serviceOptions
 	} from '../queries.ts';
+	import { DishDetails } from '../dishDetails.svelte.ts';
 	import { followLink, isLinkEnded, withMensaAuth } from '../link.ts';
 	import {
 		orders as sentOrders,
@@ -175,16 +176,13 @@
 	/** One was not known to be kept: read again once none is under way. */
 	let readAgain = false;
 	let pickupPoints = $state<Record<number, string>>({});
-	let selectedDetail = $state<CompassDishDetail | undefined>();
-	let detailLoading = $state(false);
-	let detailError = $state('');
-	let detailRetryNonce = $state(0);
 	let detailOrderOpen = $state(false);
 	let activeOrderDetailId = $state<number | null>(null);
 	let cancelCandidate = $state<CompassTakeawayReservation | null>(null);
 	let cancelDialogOpen = $state(false);
 	let signOutConfirmOpen = $state(false);
 	let isNarrow = $state(false);
+	let cartBarHeight = $state(0);
 
 	const menus = query(() => (scope ? menuOptions(scope) : undefined));
 	const allergens = query(() => (scope ? allergensOptions(scope) : undefined));
@@ -259,6 +257,32 @@
 	const schedule = query(() =>
 		scope && menuId !== undefined ? scheduleOptions(scope, menuId) : undefined
 	);
+
+	const details = new DishDetails({
+		scope: () => scope,
+		wanted: () => [
+			...(detailDishId === undefined ? [] : [detailDishId]),
+			// An order tells of the person's own allergens only: for one who chose none there is nothing to ask.
+			...(allergenIds.length === 0
+				? []
+				: [
+						...Object.keys(cart).map(Number),
+						...(unclearShown ? shown.flatMap(({ what }) => what.held ?? []) : []).map(
+							({ id }) => id
+						),
+						...(view === 'orders' ? reservationGroups.active : [])
+							.concat(activeOrderDetail ?? [])
+							.flatMap((order) => order.dishes.map((dish) => dish.id))
+					])
+		],
+		shown: () =>
+			view === 'catalog'
+				? (catalog.data ?? []).map((dish) => dish.id)
+				: (scheduledDay?.mealTypes ?? [])
+						.flatMap((meal) => meal.dishTypes)
+						.flatMap((course) => course.dishes)
+						.map((dish) => dish.id)
+	});
 
 	const TWO_COL_MIN = 740;
 
@@ -402,23 +426,32 @@
 	}
 
 	const currentMenu = $derived(menus.data?.find((item) => item.id === menuId));
-	const currentDay: CompassDayMenu | undefined = $derived(
+	const scheduledDay: CompassDayMenu | undefined = $derived(
 		schedule.data?.find((day) => dateKey(parseMensaDate(day.date)) === date)
 	);
+	/** With what the dishes' own details add: the menu, its filter and the order all tell of these. */
+	const currentDay = $derived(scheduledDay && details.joinedDay(scheduledDay));
+	const catalogDishes = $derived(catalog.data?.map((dish) => details.joined(dish)));
 	const rawService = $derived(services.data?.find((service) => service.menu?.id === menuId));
 	const matchedPickup = $derived(pickupLocationForPlace(rawService, selectedPlaceOption));
 	const visibleMeals = $derived(mealsForPlace(currentDay, selectedPlaceOption, matchedPickup));
 	const currentMeal = $derived(visibleMeals.find((meal) => meal.id === mealId));
 	const courses = $derived(currentMeal?.dishTypes ?? []);
+	/**
+	 * Whether the menu shows a dish. One that is open or in the order stays, with its warning: its details may
+	 * name a hidden allergen only now, and it mustn't go under the student's hand.
+	 */
+	const isListed = (dish: CompassMenuDish) =>
+		dish.id === detailDishId ||
+		(cart[dish.id] ?? 0) > 0 ||
+		!shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes);
 	const visibleCourseEntries = $derived.by(() => {
 		const filteredCourses =
 			courseFilter === undefined ? courses : courses.filter((course) => course.id === courseFilter);
 		return filteredCourses
 			.map((course) => ({
 				course,
-				dishes: course.dishes.filter(
-					(dish) => !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
-				)
+				dishes: course.dishes.filter(isListed)
 			}))
 			.filter((entry) => entry.dishes.length > 0);
 	});
@@ -426,14 +459,7 @@
 		courses.reduce((count, course) => count + course.dishes.length, 0)
 	);
 	const dishCount = $derived(
-		courses.reduce(
-			(count, course) =>
-				count +
-				course.dishes.filter(
-					(dish) => !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
-				).length,
-			0
-		)
+		courses.reduce((count, course) => count + course.dishes.filter(isListed).length, 0)
 	);
 	const hiddenMenuDishCount = $derived(totalMealDishCount - dishCount);
 	/* None where every dish is hidden for its allergens: the picture would offer one of them. */
@@ -443,6 +469,13 @@
 	const selectedItems = $derived(selectedCartDishes(currentMeal, cart));
 	const selectedDishCount = $derived(
 		selectedItems.reduce((sum, dish) => sum + (cart[dish.id] ?? 0), 0)
+	);
+
+	const orderAllergens = $derived(dishAllergens(...selectedItems));
+	const orderDetails = $derived(detailStateOf(selectedItems.map((dish) => details.state(dish.id))));
+	/** What the canteen is asked the price of. The same text while only the dishes' allergens change. */
+	const orderPayload = $derived(
+		JSON.stringify(Object.fromEntries(selectedItems.map((dish) => [dish.id, cart[dish.id] ?? 1])))
 	);
 
 	const orderAvailability = $derived(
@@ -539,39 +572,49 @@
 			: null
 	);
 
-	const currentDish:
-		Pick<CompassMenuDish, 'name' | 'majorAllergens' | 'traceAllergens'> | undefined = $derived(
+	const selectedDetail = $derived(
+		detailDishId === undefined ? undefined : details.get(detailDishId)
+	);
+	const detailState = $derived(
+		detailDishId === undefined ? undefined : details.state(detailDishId)
+	);
+	const detailError = $derived.by(() => {
+		const error = detailDishId === undefined ? undefined : details.error(detailDishId);
+		return error && detailState === 'failed' ? mensaError(error, m.mensa_dish_load_failed()) : '';
+	});
+
+	/** The dish as a menu has it; none for a saved one that is on no menu here. */
+	const currentDishEntry: CompassMenuDish | undefined = $derived(
 		currentDishMealEntry?.dish ??
 			currentDay?.mealTypes
 				.flatMap((meal) => meal.dishTypes)
 				.flatMap((course) => course.dishes)
 				.find((dish) => dish.id === detailDishId) ??
 			activeDishList.find((dish) => dish.id === detailDishId) ??
+			(catalogDishFallback?.id === detailDishId ? (catalogDishFallback ?? undefined) : undefined)
+	);
+	const currentDish:
+		Pick<CompassMenuDish, 'name' | 'majorAllergens' | 'traceAllergens'> | undefined = $derived(
+		currentDishEntry ??
 			(selectedDetail
 				? {
 						name: selectedDetail.name,
 						majorAllergens: selectedDetail.majorAllergens,
 						traceAllergens: selectedDetail.traceAllergens
 					}
-				: catalogDishFallback && catalogDishFallback.id === detailDishId
+				: savedFavoriteFallbackName
 					? {
-							name: catalogDishFallback.name,
-							majorAllergens: catalogDishFallback.majorAllergens,
-							traceAllergens: catalogDishFallback.traceAllergens
+							name: savedFavoriteFallbackName,
+							majorAllergens: [],
+							traceAllergens: []
 						}
-					: savedFavoriteFallbackName
+					: detailDishId !== undefined
 						? {
-								name: savedFavoriteFallbackName,
+								name: `${m.mensa_dish_details()} #${detailDishId}`,
 								majorAllergens: [],
 								traceAllergens: []
 							}
-						: detailDishId !== undefined
-							? {
-									name: `${m.mensa_dish_details()} #${detailDishId}`,
-									majorAllergens: [],
-									traceAllergens: []
-								}
-							: undefined)
+						: undefined)
 	);
 	/** By the menu and by the dish's own details, once they are there. */
 	const currentDishAllergens = $derived(dishAllergens(currentDish, selectedDetail));
@@ -707,43 +750,15 @@
 	});
 
 	$effect(() => {
-		const retry = detailRetryNonce;
-		void retry;
-		if (detailDishId === undefined || !scope) {
-			selectedDetail = undefined;
-			detailLoading = false;
-			detailError = '';
-			return;
-		}
-		const targetId = detailDishId;
-		let live = true;
-		detailLoading = true;
-		detailError = '';
-		selectedDetail = undefined;
-		void scope.api.compass.menu
-			.getDishDetails(targetId)
-			.then((detail) => {
-				if (!live) return;
-				selectedDetail = detail;
-				if (detail.name && favoriteDishes.some((fav) => fav.id === targetId && !fav.name)) {
-					const next = favoriteDishes.map((fav) =>
-						fav.id === targetId ? { id: fav.id, name: stripDishPlaceNote(detail.name) } : fav
-					);
-					favoriteDishes = next;
-					void persistFavorites(scope.account.id, next);
-				}
-			})
-			.catch((error) => {
-				if (!live) return;
-				selectedDetail = undefined;
-				detailError = mensaError(error, m.mensa_dish_load_failed());
-			})
-			.finally(() => {
-				if (live) detailLoading = false;
-			});
-		return () => {
-			live = false;
-		};
+		const accountId = scope?.account.id;
+		const id = detailDishId;
+		const name = selectedDetail?.name;
+		if (!accountId || !name || !favoriteDishes.some((fav) => fav.id === id && !fav.name)) return;
+		const next = favoriteDishes.map((fav) =>
+			fav.id === id ? { id: fav.id, name: stripDishPlaceNote(name) } : fav
+		);
+		favoriteDishes = next;
+		void persistFavorites(accountId, next);
 	});
 
 	// Keep pickup slot & default pickup building synced when service or campus place changes.
@@ -768,8 +783,8 @@
 		const currentScope = scope;
 		const signedIn = linked;
 		const service = currentService;
-		const items = selectedItems;
-		if (!currentScope || !signedIn || !canBuildOrder || !service || items.length === 0) {
+		const payload = orderPayload;
+		if (!currentScope || !signedIn || !canBuildOrder || !service || payload === '{}') {
 			pricingSeq++;
 			pricingBusy = false;
 			total = undefined;
@@ -778,9 +793,6 @@
 			return;
 		}
 		const seq = ++pricingSeq;
-		const payload = JSON.stringify(
-			Object.fromEntries(items.map((dish) => [dish.id, cart[dish.id] ?? 1]))
-		);
 		const ageRangeId = service.ageRange?.id ?? null;
 		let live = true;
 		pricingBusy = true;
@@ -1013,6 +1025,7 @@
 		orderError = undefined;
 		unclearShown = false;
 		orderOpen = true;
+		details.retry();
 		if (!selectedPlace || !pickupPlaces.some((p) => p.id === selectedPlace)) {
 			selectedPlace = pickupLocationForPlace(currentService, selectedPlaceOption)?.id;
 		}
@@ -1075,6 +1088,10 @@
 					when: turns.find((slot) => slot.id === selectedSlot)?.name ?? '',
 					place: pickupLabel,
 					dishes: selectedItems.map((dish) => formatDishName(dish.name)),
+					held: selectedItems.map(({ id, ...dish }) => ({
+						id,
+						...dishAllergens(dish)
+					})),
 					known: orders.data?.map((order) => order.id) ?? null
 				},
 				told
@@ -1254,7 +1271,18 @@
 	<p class="muted">
 		{[formattedDate(what.day), what.when, what.place].filter(Boolean).join(' · ')}
 	</p>
-	<p class="muted">{what.dishes.join(', ')}</p>
+	<ul class="reservation-dishes">
+		{#each what.dishes as name, index (index)}
+			{@const dish = what.held?.[index]}
+			<li>
+				{name}{#if dish}<AllergenWarnings
+						dish={details.joined(dish)}
+						{allergenIds}
+						details={details.state(dish.id)}
+					/>{/if}
+			</li>
+		{/each}
+	</ul>
 {/snippet}
 
 {#snippet dishDetailBody(showHeading: boolean)}
@@ -1400,12 +1428,12 @@
 				>
 			{/if}
 		</div>
-		{#if detailLoading}
+		{#if detailState === 'loading'}
 			<p class="muted">{m.mensa_dish_loading()}</p>
 		{:else if detailError}
 			<Banner tone="warning" message={detailError}>
 				{#snippet actions()}
-					<Button size="sm" variant="outline" onclick={() => detailRetryNonce++}>
+					<Button size="sm" variant="outline" onclick={() => details.retry()}>
 						{m.mensa_refresh()}
 					</Button>
 				{/snippet}
@@ -1422,6 +1450,14 @@
 		{#if dishAllergenSeverity(currentDishAllergens, allergenIds) !== 'none'}
 			<div class="detail-flags"><AllergenWarnings dish={currentDishAllergens} {allergenIds} /></div>
 		{/if}
+		{@const remark = currentDishEntry && details.remark(currentDishEntry)}
+		{#if detailState !== 'loading' && (currentDishAllergens.allergensMissing || remark === 'missing')}
+			<p class="muted">{m.mensa_allergens_missing()}</p>
+		{:else if currentDishEntry && (detailState === 'failed' || remark === 'failed')}
+			<p class="muted">{m.mensa_allergens_menu_only()}</p>
+		{:else if remark === 'none'}
+			<p class="muted">{m.mensa_allergens_none()}</p>
+		{/if}
 		{#if majorAllergens.length}
 			<div class="detail-allergens">
 				<strong>{m.mensa_allergens()}</strong>
@@ -1434,7 +1470,7 @@
 				<AllergenIcons items={traceAllergens} />
 			</div>
 		{/if}
-		{#if selectedDetail?.ingredients.length}
+		{#if selectedDetail?.ingredients?.length}
 			<h4>{m.mensa_ingredients()}</h4>
 			<ul>
 				{#each selectedDetail.ingredients as ingredient (`${ingredient.id}-${ingredient.name}`)}
@@ -1505,7 +1541,9 @@
 	{#each selectedItems as dish (dish.id)}
 		{@const dishTitle = formatDishName(dish.name)}
 		<div class="cart-row">
-			<span>{dishTitle}<AllergenWarnings {dish} {allergenIds} /></span>
+			<span
+				>{dishTitle}<AllergenWarnings {dish} {allergenIds} details={details.state(dish.id)} /></span
+			>
 			<div>
 				{#if onePerCourse}
 					<button
@@ -1658,6 +1696,7 @@
 		<div
 			class="workspace"
 			class:has-mobile-cart={isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
+			style:--cart-bar="{cartBarHeight}px"
 		>
 			<section class="menu-column" aria-label={m.mensa_menu()}>
 				<section class="selection-step">
@@ -1902,9 +1941,7 @@
 								>{m.mensa_all_courses()} <small>{dishCount}</small></button
 							>
 							{#each courses as course (course.id)}
-								{@const shownCount = course.dishes.filter(
-									(dish) => !shouldHideDishForAllergens(dish, allergenIds, hideMatchingDishes)
-								).length}
+								{@const shownCount = course.dishes.filter(isListed).length}
 								{#if shownCount > 0}
 									<button
 										class:active={courseFilter === course.id}
@@ -2020,7 +2057,7 @@
 															>
 														{/if}
 														<AllergenWarnings {dish} {allergenIds} />
-														{#if dish.majorAllergens.some((item) => !isFrozenNotice(item))}<span
+														{#if dish.majorAllergens?.some((item) => !isFrozenNotice(item))}<span
 																class="allergen-list"
 																><small>{m.mensa_allergens()}:</small><AllergenIcons
 																	items={dish.majorAllergens.filter(
@@ -2189,13 +2226,14 @@
 		</div>
 	{:else if view === 'catalog'}
 		<CatalogView
-			dishes={catalog.data}
+			dishes={catalogDishes}
 			loading={catalog.status === 'pending'}
 			error={catalog.error}
 			retrying={catalog.refreshing}
 			onretry={() => catalog.refresh()}
 			{allergenIds}
 			{hideMatchingDishes}
+			openDishId={detailDishId}
 			{favoriteDishIds}
 			canFavorite={Boolean(scope)}
 			ontoggleFavorite={(dish) => toggleDishFavorite(dish.id, dish.name)}
@@ -2428,7 +2466,11 @@
 								{#each order.dishes as dish, dishIndex (`${order.id}-${dish.id}-${dishIndex}`)}
 									<li>
 										{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong>
-										{/if}{formatDishName(dish.name)}
+										{/if}{formatDishName(dish.name)}<AllergenWarnings
+											dish={details.joinedPlaced(dish)}
+											{allergenIds}
+											details={details.state(dish.id)}
+										/>
 									</li>
 								{/each}
 							</ul>
@@ -2480,7 +2522,7 @@
 {/snippet}
 
 {#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
-	<div class="mobile-cart-bar" {@attach pinIfRoom(12)}>
+	<div class="mobile-cart-bar" bind:offsetHeight={cartBarHeight} {@attach pinIfRoom(12)}>
 		<div class="mobile-cart-meta">
 			<strong>{selectedDishCount} · {m.mensa_order_heading()}</strong>
 			{#if pricingBusy}
@@ -2491,6 +2533,7 @@
 			{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
 				<small>{money(total)}</small>
 			{/if}
+			<AllergenWarnings dish={orderAllergens} {allergenIds} details={orderDetails} />
 		</div>
 		<Button
 			variant="solid"
@@ -2711,7 +2754,11 @@
 				{#each activeOrderDetail.dishes as dish, dishIndex (`${activeOrderDetail.id}-${dish.id}-${dishIndex}`)}
 					<li>
 						{#if dish.qty && dish.qty > 1}<strong>{dish.qty} ×</strong>
-						{/if}{formatDishName(dish.name)}
+						{/if}{formatDishName(dish.name)}<AllergenWarnings
+							dish={details.joinedPlaced(dish)}
+							{allergenIds}
+							details={details.state(dish.id)}
+						/>
 					</li>
 				{/each}
 			</ul>
@@ -2798,7 +2845,7 @@
 		gap: var(--sp-5);
 	}
 	.workspace.has-mobile-cart {
-		padding-block-end: 84px;
+		padding-block-end: max(84px, var(--cart-bar) + 2 * var(--sp-3));
 	}
 	.menu-column {
 		grid-template-columns: minmax(0, 1fr);
@@ -3361,6 +3408,7 @@
 	}
 	/* Whole, however long: who cannot eat something looks for it in the name. */
 	.dish-name strong {
+		overflow-wrap: anywhere;
 		font-weight: 620;
 	}
 	.dish-photo {
@@ -3966,6 +4014,7 @@
 		white-space: nowrap;
 	}
 	/* All of it: the button beside it leads nowhere until the dishes change. */
+	.mobile-cart-meta .error,
 	.mobile-cart-meta .reason {
 		overflow-wrap: anywhere;
 		white-space: normal;
@@ -3996,6 +4045,10 @@
 		}
 	}
 	@container page (width < 460px) {
+		/* One above the other: a long word of the dish's name needs the width. */
+		.dish-actions {
+			flex-direction: column;
+		}
 		.tabs button {
 			padding: var(--sp-3) var(--sp-2);
 			font-size: 0.875rem;
@@ -4033,6 +4086,7 @@
 		}
 
 		.dish-actions {
+			flex-direction: row;
 			justify-self: end;
 		}
 
