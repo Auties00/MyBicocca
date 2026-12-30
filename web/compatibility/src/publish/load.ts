@@ -12,6 +12,7 @@ import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { DeviceExtra, ScenarioExtra } from '../report/contract.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
+import type { Reused } from './earlier.ts';
 import { Job } from './github.ts';
 
 /** A jobs file: a list of jobs, or one page of the API's answer. */
@@ -50,6 +51,10 @@ export interface JobResult {
 	status: Status;
 	/** Why a job that has no failed scenario still did not pass. */
 	why?: string;
+	/** The earlier run its results are from, when it did not run again. */
+	reused?: Reused;
+	/** Its job left results that could not be read: how the job ended is all there is, and what the gate goes by. */
+	unread?: true;
 }
 
 /** Every CTRF report under the folder. */
@@ -117,8 +122,17 @@ function status(target: Target | undefined, job: Job | undefined, configurations
 	return { status: 'passed' };
 }
 
+export interface CollectInput {
+	jobs?: Job[];
+	matrix?: Target[];
+	/** The targets that did not run again, with the run their results are from (reusedFrom). */
+	reused?: ReadonlyMap<string, Reused>;
+	/** The targets whose job left results that could not be downloaded. */
+	unread?: ReadonlySet<string>;
+}
+
 /** Every job of the run: the matrix's order first, then any other job or report found. */
-export function collect(root: string, input: { jobs?: Job[]; matrix?: Target[] } = {}): JobResult[] {
+export function collect(root: string, input: CollectInput = {}): JobResult[] {
 	const configurations = findReports(root).map((file) => readConfiguration(root, file));
 	const byTarget = new Map<string, Configuration[]>();
 	for (const c of configurations) {
@@ -133,7 +147,12 @@ export function collect(root: string, input: { jobs?: Job[]; matrix?: Target[] }
 		const target = targets.get(id);
 		const job = jobs.get(id);
 		const own = (byTarget.get(id) ?? []).sort((a, b) => (a.device?.started ?? 0) - (b.device?.started ?? 0));
-		return { id, target, job, configurations: own, ...status(target, job, own) };
+		const reused = input.reused?.get(id);
+		const known = { id, target, job, configurations: own, ...(reused ? { reused } : {}) };
+		// Only results that were there: a job that passed and left none is no pass (NO_REPORT).
+		if (!own.length && (reused || input.unread?.has(id)) && job?.conclusion && job.conclusion !== 'cancelled')
+			return { ...known, status: job.conclusion === 'success' ? 'passed' : 'failed', unread: true };
+		return { ...known, ...status(target, job, own) };
 	});
 }
 

@@ -10,7 +10,8 @@ import { whole } from '../../config/parts.ts';
 import { KNOWN_RED } from '../../config/known.ts';
 import { androidSystem, browserLabel, readable, shorten, targetSystem } from '../../report/names.ts';
 import { placeOf, plainTitle } from './words.ts';
-import { holds } from '../gate.ts';
+import { exempt, holds } from '../verdict.ts';
+import type { Reused } from '../earlier.ts';
 import { type History, checkKey, stats } from '../history.ts';
 import { deviceLabel, jobBrowser, jobLabel, platform, problems } from '../jobs.ts';
 import { type Configuration, type JobResult, type Scenario, filmOf, isFailure } from '../load.ts';
@@ -97,7 +98,11 @@ export interface DeviceRow {
 	job?: string;
 	tags: string[];
 	/** Not run again: its files were the same as in an earlier run, whose results stand (src/publish/earlier.ts). */
-	reused?: { run: string; attempt: string; sha: string };
+	reused?: Reused;
+	/** Its results could not be read: its state is how its job ended, as the gate takes it, and it has no checks to show. */
+	unread?: true;
+	/** Its failure fails nothing, as its tags say: counted apart (`totals.exempt`). */
+	exempt?: true;
 }
 
 export interface Place {
@@ -147,7 +152,8 @@ export interface Report {
 	/** Problems left out of `problems` (only the worst are listed whole). */
 	moreProblems: number;
 	areas: { id: string; label: string }[];
-	totals: { devices: Record<DeviceState, number>; checks: Counts };
+	/** The devices by state; `exempt`, apart from them, those that did not pass and fail nothing (DeviceRow). */
+	totals: { devices: Record<DeviceState, number>; exempt: number; checks: Counts };
 	/** The previous run of the same pull request, which "new" is measured against. */
 	previous?: { run: string; sha: string };
 	/** The devices checked by hand elsewhere, not in any run (config/matrix.ts, BY_HAND), with why. */
@@ -267,7 +273,8 @@ export const problemId = (check: string, message: string) => {
 };
 
 function deviceState(job: JobResult, runState: Report['state']): DeviceState {
-	if (job.job?.status && job.job.status !== 'completed') return 'running';
+	// In a report of the run's end, a job without one is no pass, whatever its results so far say.
+	if (job.job?.status && job.job.status !== 'completed') return runState === 'running' ? 'running' : 'not run';
 	// While the run goes, a target without a job or results yet has not ended.
 	if (runState === 'running' && job.status === 'not run' && !job.job?.conclusion) return 'running';
 	return job.status;
@@ -293,7 +300,7 @@ function place(input: ModelInput, job: JobResult, c: Configuration, s: Scenario)
 export function buildModel(input: ModelInput): { report: Report; details: Map<string, DeviceDetail> } {
 	const details = new Map<string, DeviceDetail>();
 	const devices: DeviceRow[] = [];
-	const totals = { devices: { passed: 0, failed: 0, running: 0, 'not run': 0, cancelled: 0, broken: 0 } as Record<DeviceState, number>, checks: zero() };
+	const totals = { devices: { passed: 0, failed: 0, running: 0, 'not run': 0, cancelled: 0, broken: 0 } as Record<DeviceState, number>, exempt: 0, checks: zero() };
 	const named: { check: DeviceDetail['configurations'][number]['checks'][number]; scenario: Scenario }[] = [];
 	for (const job of input.jobs) {
 		const counts = zero();
@@ -334,7 +341,9 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			if (input.has(`${c.dir}/ctrf.json`)) detail.files.push(`${c.dir}/ctrf.json`);
 		}
 		const state = deviceState(job, input.state);
-		totals.devices[state]++;
+		const fails = !job.target || !exempt(job.target, input.today);
+		if (fails || state === 'passed' || state === 'running') totals.devices[state]++;
+		else totals.exempt++;
 		for (const k of Object.keys(counts) as (keyof Counts)[]) totals.checks[k] += counts[k];
 		// The browser is named too, but not Safari on an iPhone or iPad: there is no other.
 		const label = deviceLabelOf(job);
@@ -360,7 +369,11 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			...(started && ended ? { minutes: Math.round((ended - started) / 60000) } : {}),
 			file: deviceFile(job.id),
 			...(job.job?.html_url ? { job: job.job.html_url } : {}),
-			tags
+			tags,
+			...(job.reused ? { reused: job.reused } : {}),
+			// While the run goes, nobody has looked for them yet.
+			...(job.unread && input.state !== 'running' ? { unread: true as const } : {}),
+			...(fails ? {} : { exempt: true as const })
 		});
 		details.set(job.id, detail);
 	}

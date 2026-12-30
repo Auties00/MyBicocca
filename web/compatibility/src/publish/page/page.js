@@ -187,10 +187,8 @@
 	const STATE_WORD = { passed: 'Passed', failed: 'Failed', broken: 'Stopped', running: 'Running', waiting: 'Waiting', 'not run': 'Not run', cancelled: 'Cancelled', skipped: 'Skipped' };
 	const PSTATE = { new: 'New', again: 'Seen before', flaky: 'Flaky', known: 'Known' };
 	const CHECK_WORD = { passed: 'passed', failed: 'failed', known: 'known red', skipped: 'skipped', 'not run': 'not run' };
-	/** The device list's order of states, and the filter each belongs to. */
+	/** The device list's order of states. */
 	const RANK = { failed: 0, broken: 0, running: 1, waiting: 2, passed: 3, 'not run': 4, cancelled: 4, skipped: 4 };
-	// A part skipped (its workflow did not need it this time) is not run, never failed.
-	const FILTER = { failed: 'failed', broken: 'failed', running: 'running', waiting: 'waiting', passed: 'passed', 'not run': 'not-run', cancelled: 'not-run', skipped: 'not-run' };
 	const FILTERS = [
 		['', 'All'],
 		['failed', 'Failed'],
@@ -198,13 +196,13 @@
 		['waiting', 'Waiting'],
 		['passed', 'Passed'],
 		['not-run', 'Not run'],
-		['known', 'Known']
+		['known', 'Known'],
+		['exempt', 'Not counted']
 	];
-	/** The problems that are the run's to fix: not the known reds, nor the devices on which nothing ran. */
-	const open = (r) => r.problems.filter((p) => p.state !== 'known' && p.state !== 'not run').length + r.moreProblems;
 
 	// ---- The checks as they go, from GitHub's public API ----------------------------------------
 	const progress = window.ReportProgress;
+	const { CHIPS: FILTER, chipOf } = progress;
 	const live = { sha: undefined, followed: undefined, repo: undefined, data: undefined, why: undefined, timer: 0, due: 0, done: false };
 
 	/**
@@ -442,7 +440,7 @@
 			// Right after a push, the report is the commit's before until this one's devices start: said so, and not counted.
 			const older = devices && state.head && r.sha !== state.head.sha ? r.sha : undefined;
 			// A part that sums up the others (the gate) is a problem of its own only where nothing else failed.
-			const others = parts.some((p) => !p.summary && p.state === 'failed') || (devices && !older && (open(r) > 0 || r.totals.devices.failed + r.totals.devices.broken > 0));
+			const others = parts.some((p) => !p.summary && p.state === 'failed') || (devices && !older && r.totals.devices.failed + r.totals.devices.broken > 0);
 			for (const p of parts) if (p.summary) p.unexplained = (p.state === 'failed' || p.state === 'cancelled') && !others;
 			if (parts.length || devices) out.push({ id: section.id, label: section.label, parts, devices, older });
 		}
@@ -521,8 +519,7 @@
 		if (r && ended(r)) return { cls: 'failed', title: failed ? `${failed} failed · ended early` : 'Ended early', line: 'Cancelled or stopped before its report: see the run on GitHub.' };
 		if (r?.state === 'running' && !live.sha) return { cls: 'running', title: 'Still running', line: 'This run had not ended when it was last written.' };
 		if (failed) return { cls: 'failed', title: `${failed} failed` };
-		const d = countedDevices(sections)?.totals.devices;
-		const notRun = (d ? d['not run'] + d.cancelled : 0) + parts.filter((p) => counted(p) && p.state === 'cancelled').length;
+		const notRun = standingOf(sections).notRun + parts.filter((p) => counted(p) && p.state === 'cancelled').length;
 		if (notRun) return { cls: 'failed', title: `${notRun} not run` };
 		// "All passed" only of something counted: with nothing at all, nothing has run yet.
 		if (!parts.some(counted) && !countedDevices(sections)?.devices.length) return { cls: 'running', title: 'Nothing has run yet', line: 'Nothing has run yet.' };
@@ -533,14 +530,17 @@
 	function rowStates(sections) {
 		const dev = countedDevices(sections);
 		const stateOf = dev ? deviceState(dev) : () => 'passed';
-		return [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => FILTER[stateOf(d)]) : [])];
+		return [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => chipOf(d, stateOf(d))) : [])];
 	}
 
 	/** How many parts and devices failed, as the chip "Failed" counts them. */
 	function failedRows(r, sections) {
+		return sections.flatMap((s) => s.parts).filter((p) => counted(p) && FILTER[p.state] === 'failed').length + standingOf(sections).failed;
+	}
+	/** How many of the counted devices failed or did not run. */
+	function standingOf(sections) {
 		const dev = countedDevices(sections);
-		const stateOf = dev ? deviceState(dev) : () => 'passed';
-		return sections.flatMap((s) => s.parts).filter((p) => counted(p) && FILTER[p.state] === 'failed').length + (dev ? dev.devices.filter((d) => FILTER[stateOf(d)] === 'failed').length : 0);
+		return progress.standing(dev?.devices ?? [], dev && deviceState(dev));
 	}
 
 	function render() {
@@ -772,9 +772,10 @@
 		const older = section.older && devices.length ? h('p', { class: 'hint older', text: `These are the devices of the commit before, ${section.older.slice(0, 7)}: this commit's have not started yet.` }) : undefined;
 		// The heading counts the rows the section shows: its parts, the one that sums them up too, and its devices.
 		const all = [...section.parts.map((p) => p.state), ...(section.devices && !section.older ? section.devices.devices.map(stateOf) : [])];
-		const n = (key) => all.filter((s) => FILTER[s] === key).length;
+		const chips = [...section.parts.map((p) => FILTER[p.state]), ...(section.devices && !section.older ? section.devices.devices.map((d) => chipOf(d, stateOf(d))) : [])];
+		const n = (key) => chips.filter((c) => c === key).length;
 		// What the chips count, for this section alone.
-		const words = [n('failed') && `${n('failed')} failed`, n('running') && `${n('running')} running`, n('waiting') && `${n('waiting')} waiting`, n('passed') && `${n('passed')} passed`, n('not-run') && `${n('not-run')} not run`].filter(Boolean).join(' · ');
+		const words = [n('failed') && `${n('failed')} failed`, n('running') && `${n('running')} running`, n('waiting') && `${n('waiting')} waiting`, n('passed') && `${n('passed')} passed`, n('not-run') && `${n('not-run')} not run`, n('exempt') && `${n('exempt')} not counted`].filter(Boolean).join(' · ');
 		// A section with something to look at is open; one all green is one line, until opened.
 		const key = `section:${section.id}`;
 		const unfolded = state.open.get(key) ?? (filtering || all.some((s) => FILTER[s] !== 'passed' && s !== 'skipped'));
@@ -853,7 +854,7 @@
 		const stateOf = deviceState(r);
 		const q = (view.q || '').toLowerCase();
 		const finds = (d) => !q || `${d.label} ${d.what ?? ''} ${d.system} ${d.id}`.toLowerCase().includes(q);
-		const ran = r.devices.filter((d) => finds(d) && (view.state === 'known' ? (d.counts?.known ?? 0) > 0 : !view.state || FILTER[stateOf(d)] === view.state));
+		const ran = r.devices.filter((d) => finds(d) && (view.state === 'known' ? (d.counts?.known ?? 0) > 0 : !view.state || chipOf(d, stateOf(d)) === view.state));
 		const byHand = view.state ? [] : byHandOf(r).filter(finds);
 		return { ran, byHand, stateOf };
 	}
@@ -883,17 +884,18 @@
 			const s = stateOf(d);
 			const minutes = going?.get(d.id)?.minutes ?? d.minutes;
 			// A device not run again: its files were the same as in an earlier run, whose results stand.
-			return h('span', { class: `state-text ${s.replace(' ', '')}`, text: [STATE_WORD[s], d.counts?.failed ? String(d.counts.failed) : '', d.reused ? 'earlier run' : minutes ? `${minutes} min` : ''].filter(Boolean).join(' · ') });
+			return h('span', { class: `state-text ${s.replace(' ', '')}`, text: [STATE_WORD[s], d.counts?.failed ? String(d.counts.failed) : '', d.reused ? 'earlier run' : minutes ? `${minutes} min` : '', ...(chipOf(d, s) === 'exempt' ? d.tags : [])].filter(Boolean).join(' · ') });
 		};
 		const sorted = (ds) => [...ds].sort((a, b) => (RANK[stateOf(a)] ?? 5) - (RANK[stateOf(b)] ?? 5) || a.label.localeCompare(b.label, 'en', { numeric: true }));
 		const groupsShown = ordered.map(([platform, g]) => {
-			const n = (s) => g.ran.filter((d) => FILTER[stateOf(d)] === s).length;
+			const n = (s) => g.ran.filter((d) => chipOf(d, stateOf(d)) === s).length;
 			const words = [
 				n('failed') && `${n('failed')} failed`,
 				n('running') && `${n('running')} running`,
 				n('waiting') && `${n('waiting')} waiting`,
 				n('passed') && `${n('passed')} passed`,
 				n('not-run') && `${n('not-run')} not run`,
+				n('exempt') && `${n('exempt')} not counted`,
 				g.byHand.length && `${g.byHand.length} checked by hand`
 			]
 				.filter(Boolean)
@@ -1023,6 +1025,7 @@
 			{ class: 'sheet-intro' },
 			h('p', { class: 'hint' }, [d.what, STATE_WORD[d.state], d.why, d.minutes ? `${d.minutes} min` : '', ...d.tags, d.id].filter(Boolean).join(' · ')),
 			earlier ? h('p', {}, 'Not run again: its files were the same as in an earlier run, whose results stand. ', h('a', { href: earlier, text: 'That run’s checks' })) : undefined,
+			d.unread ? h('p', { class: 'note warn', text: `Its results could not be read when this report was made: it shows as its job ${d.reused ? 'there ' : ''}ended.` }) : undefined,
 			job ? h('p', {}, h('a', { href: job, rel: 'noopener', text: 'Job on GitHub' })) : undefined
 		);
 		let detail = state.details.get(d.file);
@@ -1064,7 +1067,7 @@
 		const toggle = h('button', { class: 'chip', 'aria-pressed': String(all), onclick: () => writeView({ checks: all ? '' : 'all' }) }, all ? 'Hide the other checks' : 'All checks');
 		fillSheet(body, [
 			head,
-			problems.length ? problems : h('p', { class: 'hint', text: d.state === 'running' ? 'Nothing failed so far.' : 'Nothing failed here.' }),
+			problems.length || d.unread ? problems : h('p', { class: 'hint', text: d.state === 'running' ? 'Nothing failed so far.' : 'Nothing failed here.' }),
 			notRun ? h('p', { class: 'hint', text: `${plural(notRun, 'check')} not run.` }) : undefined,
 			h('div', { class: 'check-filter' }, toggle),
 			...blocks,

@@ -11,11 +11,12 @@ export function summaryText(report: Report, url?: string, maxProblems = 10) {
 	const failed = d.failed + d.broken;
 	const verdict =
 		report.state === 'running' ? 'still running' : failed ? `${failed} of ${report.devices.length} devices failed` : d['not run'] || d.cancelled ? `${d['not run'] + d.cancelled} devices did not run` : 'all passed';
+	const exempt = report.totals.exempt;
 	const open = report.problems.filter((p) => p.state !== 'known');
 	return [
 		`### Compatibility: ${verdict}`,
 		'',
-		`${d.passed} devices passed · ${failed} failed · ${d['not run'] + d.cancelled + d.running} not run · ${report.totals.checks.passed.toLocaleString('en')} checks passed`,
+		`${d.passed} devices passed · ${failed} failed · ${d['not run'] + d.cancelled + d.running} not run · ${exempt ? `${exempt} not counted (report only or quarantined) · ` : ''}${report.totals.checks.passed.toLocaleString('en')} checks passed`,
 		...(open.length ? ['', ...open.slice(0, maxProblems).map((p) => `- ${clean(p.title)} (${p.devices} device${p.devices === 1 ? '' : 's'})`)] : []),
 		...(open.length > maxProblems || report.moreProblems ? [`- and ${open.length - Math.min(open.length, maxProblems) + report.moreProblems} more`] : []),
 		...(url ? ['', `[The report page](${url})`] : [])

@@ -35,7 +35,7 @@ import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
 import { downloadReports, startOf } from './artifacts.ts';
 import { summaryText } from './comment.ts';
-import { type Earlier, earlierOf, markReused, withEarlier } from './earlier.ts';
+import { type Earlier, earlierOf, reusedFrom, withEarlier } from './earlier.ts';
 import { day } from './gate.ts';
 import { type GitHub, type Job, cancelled, forPullRequest, gitHub, headOf, keepComment, prNumber, readEvent, resolvePullRequest, runJobs } from './github.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
@@ -181,8 +181,8 @@ export async function publish(options: PublishOptions) {
 	}
 
 	const prefix = keys.run(run.runId, run.attempt);
-	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download, jobs: jobList, earlier }) : new Set<string>();
-	const jobs = collect(root, { jobs: everyJob, matrix: [...targets] });
+	const early = options.download ? await downloaded({ root, store, prefix, run, gh, notes, how: options.download === true ? {} : options.download, jobs: jobList, earlier }) : { uploaded: new Set<string>(), unread: new Set<string>() };
+	const jobs = collect(root, { jobs: everyJob, matrix: [...targets], reused: reusedFrom(earlier, jobList), unread: early.unread });
 
 	let history: History | undefined;
 	if (store)
@@ -194,7 +194,7 @@ export async function publish(options: PublishOptions) {
 		});
 
 	const local = new Set(referenced(root, jobs));
-	const uploaded = new Set(early);
+	const uploaded = new Set(early.uploaded);
 	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
 	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
 
@@ -214,7 +214,6 @@ export async function publish(options: PublishOptions) {
 		byHand: [...matrix.BY_HAND],
 		today
 	});
-	markReused(report, earlier, jobList);
 	writePage(root, report, details);
 	let page: string | undefined;
 	if (store)
@@ -277,7 +276,7 @@ async function readJobs(file: string | undefined, root: string, run: RunContext,
 
 /**
  * Reads the run's artifacts and uploads what each one's reports refer to at once: only the reports and
- * the pictures stay on disk. Returns the paths uploaded.
+ * the pictures stay on disk. Returns the paths uploaded, and the targets whose results were there and could not be read.
  */
 async function downloaded(input: { root: string; store: R2Store | undefined; prefix: string; run: RunContext; gh: GitHub | undefined; notes: string[]; how: Parameters<typeof downloadReports>[4]; jobs: Job[] | undefined; earlier: readonly Earlier[] }) {
 	const { root, store, prefix, run, gh, notes, how, jobs, earlier } = input;
@@ -291,20 +290,23 @@ async function downloaded(input: { root: string; store: R2Store | undefined; pre
 		const configurations = findReports(join(root, name)).map((file) => readConfiguration(root, file));
 		for (const path of await upload(store, prefix, root, referenced(root, [{ configurations }]), notes, name)) uploaded.add(path);
 	};
-	const { total, failed, older } = await downloadReports(gh, run.runId, root, take, { ...how, startedAt: (name) => started.get(name) });
+	const { total, failed, unread, older } = await downloadReports(gh, run.runId, root, take, { ...how, startedAt: (name) => started.get(name) });
 	for (const e of earlier) {
 		const own = new Set(Object.keys(e.targets).filter((id) => !ran.has(id)).map((id) => `report-${id}`));
-		const before = await downloadReports(gh, e.run, root, take, { ...how, only: (name) => own.has(name) });
-		core.info(`Read the results of ${before.total - before.failed.length} of ${own.size} targets run ${e.run} passed with the same files`);
-		failed.push(...before.failed);
+		// Without the earlier run's list of results its devices stay as they ended there; the report goes on.
+		const before = await downloadReports(gh, e.run, root, take, { ...how, only: (name) => own.has(name) }).catch((error: unknown) => ({ total: 0, failed: [`run ${e.run} (${firstLine(error)})`] }));
+		const read = [...own].filter((name) => findReports(join(root, name)).length).length;
+		core.info(`Read the results of ${read} of ${own.size} targets run ${e.run} passed with the same files`);
+		for (const f of before.failed) core.warning(`Not read: ${f}`);
+		if (read < own.size) notes.push(`The results of ${plural(own.size - read, 'device')} of the earlier run ${e.run} could not be read: they show as they ended there.`);
 	}
 	core.info(`Read the results of ${total - failed.length} of ${total} targets, ${uploaded.size} files kept, in ${Math.round((Date.now() - began) / 1000)} s`);
 	// One line each, no list of ids: the devices themselves show as not run in the table.
 	for (const f of failed) core.warning(`Not read: ${f}`);
 	for (const o of older) core.info(`Only an earlier attempt's results, left out: ${o}`);
-	if (failed.length) notes.push(`The results of ${plural(failed.length, 'device')} could not be read: they show as not run.`);
+	if (failed.length) notes.push(`The results of ${plural(failed.length, 'device')} could not be read: they show as their jobs ended.`);
 	if (older.length) notes.push(`${plural(older.length, 'device')} left only an earlier attempt's results: they show as not run.`);
-	return uploaded;
+	return { uploaded, unread: new Set(unread.map((name) => name.slice('report-'.length))) };
 }
 
 /** Uploads files of the reports folder under the run's keys; returns those that are there now. */

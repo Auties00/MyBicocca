@@ -23,6 +23,21 @@
 		return run.status === 'in_progress' ? 'running' : 'waiting';
 	}
 
+	/** The chip each state is under. A part skipped (its workflow did not need it this time) is not run, never failed. */
+	const CHIPS = { failed: 'failed', broken: 'failed', running: 'running', waiting: 'waiting', passed: 'passed', 'not run': 'not-run', cancelled: 'not-run', skipped: 'not-run' };
+
+	/** The chip of a device in that state: one whose failure fails nothing (`exempt`) is counted apart when it did not pass. */
+	function chipOf(device, state = device.state) {
+		const chip = CHIPS[state];
+		return device.exempt && (chip === 'failed' || chip === 'not-run') ? 'exempt' : chip;
+	}
+
+	/** What keeps the page from "All passed": how many of the devices failed, and how many did not run. The gate's own answer (src/publish/agree.test.ts). */
+	function standing(devices, stateOf = (d) => d.state) {
+		const chips = devices.map((d) => chipOf(d, stateOf(d)));
+		return { failed: chips.filter((c) => c === 'failed').length, notRun: chips.filter((c) => c === 'not-run').length };
+	}
+
 	/** Several states as one: any failed, else any running, waiting or cancelled, else passed (or all skipped). */
 	function joined(states) {
 		if (!states.length) return 'waiting';
@@ -288,5 +303,5 @@
 		refused: 'GitHub did not answer: asked again at'
 	};
 
-	globalThis.ReportProgress = Object.freeze({ GROUPS, targetOf, jobState, joined, summarize, nextPoll, afterAsk, planRound, pagesToAsk, jobPages, partNow, readBeside, WHY, EVERY, SPARE, HOURLY });
+	globalThis.ReportProgress = Object.freeze({ GROUPS, CHIPS, targetOf, jobState, chipOf, standing, joined, summarize, nextPoll, afterAsk, planRound, pagesToAsk, jobPages, partNow, readBeside, WHY, EVERY, SPARE, HOURLY });
 })();

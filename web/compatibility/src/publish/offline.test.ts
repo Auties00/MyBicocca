@@ -125,7 +125,7 @@ describe('a pull request’s report, start to end, without the network', () => {
 		assert.equal(started.written, true, started.why);
 		const report = json(s3, `${keys.run('22', '1')}/report.json`);
 		const row = report.devices.find((d: { id: string }) => d.id === before.id);
-		assert.deepEqual([row.state, row.counts, row.reused], ['passed', before.counts, { run: '21', attempt: '1', sha: HEAD }]);
+		assert.deepEqual([row.state, row.counts, row.reused, row.unread], ['passed', before.counts, { run: '21', attempt: '1', sha: HEAD }, undefined]);
 		assert.deepEqual([report.totals.devices.passed, report.totals.devices.running], [1, report.devices.length - 1]);
 		assert.equal(report.totals.checks.passed, before.counts.passed);
 	});

@@ -15,11 +15,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Target } from '../config/schema.ts';
-import { type Earlier, type Reused, earlierOf, markReused } from './earlier.ts';
+import { type Earlier, earlierOf, reusedFrom, withEarlier } from './earlier.ts';
 import { day } from './gate.ts';
 import { gitHub, keepComment } from './github.ts';
 import { collect } from './load.ts';
-import { type DeviceRow, type Report, buildModel } from './page/model.ts';
+import { type Report, buildModel } from './page/model.ts';
 import { putQrCodes } from './page/qr.ts';
 import { folderOf, pointPullRequest, putRunPage } from './page/upload.ts';
 import { runContext, withPullRequest } from './run.ts';
@@ -33,23 +33,17 @@ export interface StartOptions {
 	now?: number;
 }
 
-/**
- * Gives the devices that do not run again the state they ended in, and what their checks came to where the page of
- * that run is there to say it.
- */
+/** Gives the devices that do not run again what their checks came to, where the page of that run is there to say it. */
 async function showReused(store: Pick<R2Store, 'get'>, report: Report, earlier: readonly Earlier[]) {
 	for (const e of earlier) {
 		const stored = await store.get(`${keys.run(e.run, e.attempt)}/report.json`).catch(() => undefined);
 		const before = new Map((stored ? (JSON.parse(stored.body.toString('utf8')) as Report).devices : []).map((d) => [d.id, d]));
-		for (const device of (report.devices as Reused[]).filter((d) => d.reused?.run === e.run)) {
-			const was: Partial<DeviceRow> = before.get(device.id) ?? {};
-			report.totals.devices[device.state]--;
-			device.state = e.targets[device.id] === 'success' ? 'passed' : 'failed';
-			report.totals.devices[device.state]++;
-			delete device.why;
-			if (was.state !== device.state || !was.counts) continue;
-			for (const key of ['what', 'counts', 'areas', 'minutes'] as const) if (was[key] !== undefined) Object.assign(device, { [key]: was[key] });
-			for (const key of Object.keys(was.counts) as (keyof DeviceRow['counts'])[]) report.totals.checks[key] += was.counts[key];
+		for (const device of report.devices.filter((d) => d.reused?.run === e.run)) {
+			const was = before.get(device.id);
+			if (was?.state !== device.state) continue;
+			const { what, counts, areas, minutes } = was;
+			Object.assign(device, { what, counts, areas, ...(minutes === undefined ? {} : { minutes }) });
+			for (const key of Object.keys(counts) as (keyof typeof counts)[]) report.totals.checks[key] += counts[key];
 		}
 	}
 }
@@ -74,7 +68,7 @@ export async function startReport(options: StartOptions = {}): Promise<{ written
 	// Every target without results yet: collect over an empty folder.
 	const empty = mkdtempSync(join(tmpdir(), 'report-start-'));
 	try {
-		const jobs = collect(empty, { matrix: [...targets] });
+		const jobs = collect(empty, { jobs: withEarlier([], earlier, targets, env.GITHUB_SERVER_URL, run.repository), matrix: [...targets], reused: reusedFrom(earlier) });
 		const started = options.now ?? Date.now();
 		const { report, details } = buildModel({
 			jobs,
@@ -89,7 +83,6 @@ export async function startReport(options: StartOptions = {}): Promise<{ written
 			byHand: [...matrix.BY_HAND],
 			today: day(new Date(started))
 		});
-		markReused(report, earlier);
 		await showReused(store, report, earlier);
 		await putRunPage(store, keys.run(run.runId, run.attempt), report, details);
 		const shown = await pointPullRequest(store, run.pr, { run: run.runId, attempt: run.attempt, sha: run.sha, folder: folderOf(run.runId, run.attempt), state: 'running', started });

@@ -22,7 +22,6 @@ import type { Target } from '../config/schema.ts';
 import { SAME_FILES } from '../config/webFiles.ts';
 import { NO_REPORT, reported, reportArtifacts } from './artifacts.ts';
 import { type GitHub, type Job, runJobs } from './github.ts';
-import type { DeviceRow, Report } from './page/model.ts';
 import { day, verdict } from './verdict.ts';
 
 /** The workflow whose runs count, and the one it calls for its targets, by which GitHub says what a run tested. */
@@ -170,12 +169,11 @@ export function withEarlier(jobs: readonly Job[], earlier: readonly Earlier[], t
 	];
 }
 
-/** A device of the report that did not run again, and the run its results are from. */
-export type Reused = DeviceRow & { reused?: Pick<Earlier, 'run' | 'attempt' | 'sha'> };
+/** The earlier run a target's results are from. */
+export type Reused = Pick<Earlier, 'run' | 'attempt' | 'sha'>;
 
-/** Marks the report's devices that this run has no job of its own for with the earlier run their results are from. */
-export function markReused(report: Report, earlier: readonly Earlier[], jobs: readonly Job[] = []) {
+/** The targets that did not run again, each with the run its results are from: those this run has no job of its own for. */
+export function reusedFrom(earlier: readonly Earlier[], jobs: readonly Job[] = []): Map<string, Reused> {
 	const own = jobsByTarget(jobs);
-	for (const { run, attempt, sha, targets } of earlier)
-		for (const device of report.devices as Reused[]) if (Object.hasOwn(targets, device.id) && !own.has(device.id)) device.reused = { run, attempt, sha };
+	return new Map(earlier.flatMap(({ targets, run, attempt, sha }) => Object.keys(targets).filter((id) => !own.has(id)).map((id) => [id, { run, attempt, sha }] as const)));
 }

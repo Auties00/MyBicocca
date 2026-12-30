@@ -98,7 +98,8 @@ describe('the report page’s data', () => {
 				['android-30-opera-tablet', 'not run']
 			]
 		);
-		assert.deepEqual(report.totals.devices, { passed: 0, failed: 2, running: 0, 'not run': 1, cancelled: 1, broken: 3 });
+		assert.deepEqual(report.totals.devices, { passed: 0, failed: 2, running: 0, 'not run': 1, cancelled: 1, broken: 1 });
+		assert.equal(report.totals.exempt, 2, 'one report only and one quarantined: neither failed');
 		for (const d of report.devices) assert.equal(d.file, `devices/${d.id}.json`);
 		assert.equal(details.get('android-35-chrome-phone')!.configurations.length, 2);
 		assert.equal(model(load(), { state: 'running' }).report.devices.find((d) => d.id === 'android-30-opera-tablet')!.state, 'running', 'while the run goes');
@@ -157,7 +158,7 @@ describe('the report page’s data', () => {
 		const jobs = load();
 		jobs[0].configurations[0].scenarios.find((s) => s.test.status === 'failed')!.test.message = 'a [link](https://x) and <b>bold</b> | pipe';
 		const text = summaryText(model(jobs).report, 'https://r2.example/web-compatibility/pr/7/index.html');
-		assert.match(text, /^### Compatibility: 5 of 7 devices failed\n/);
+		assert.match(text, /^### Compatibility: 3 of 7 devices failed\n/);
 		assert.doesNotMatch(text, /<b>|\]\(https:\/\/x|\|/);
 		assert.ok(text.endsWith('[The report page](https://r2.example/web-compatibility/pr/7/index.html)'));
 	});

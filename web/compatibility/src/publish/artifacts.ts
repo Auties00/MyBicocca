@@ -76,7 +76,8 @@ const unzip = async (archive: string, into: string): Promise<void> => {
 
 /**
  * Downloads every report into `<root>/<name>/`, a few at a time, and calls `take` with each before
- * it is cut down. Returns those that could not be read, and those left out as older than their job.
+ * it is cut down. Returns those that could not be read (`failed` with why, `unread` by name), and those left
+ * out as older than their job.
  *
  * `only` says which artifacts are wanted, by name; the others are not looked at. `startedAt` gives when the run's newest job for an artifact (`report-<target>`) started: an artifact
  * made before it is an earlier attempt's, left by a job that ran again and made none of its own (it
@@ -98,6 +99,7 @@ export async function downloadReports(
 	const todo = found.filter((a) => !older.includes(a)).sort((a, b) => b.size - a.size);
 	const total = todo.length;
 	const failed: string[] = [];
+	const unread: string[] = [];
 	await Promise.all(
 		Array.from({ length: concurrency }, async () => {
 			for (let one = todo.shift(); one; one = todo.shift()) {
@@ -112,7 +114,11 @@ export async function downloadReports(
 							break;
 						} catch (error) {
 							// A download that broke off, or an archive cut short by one.
-							if (attempt >= pauses.length) throw error;
+							if (attempt >= pauses.length) {
+								// Half of a device's results would pass for all it left.
+								rmSync(folder, { recursive: true, force: true });
+								throw error;
+							}
 							await delay(pauses[attempt]);
 						}
 					rmSync(archive, { force: true });
@@ -120,10 +126,11 @@ export async function downloadReports(
 					slim(folder);
 				} catch (error) {
 					failed.push(`${one.name} (${firstLine(error)})`);
+					unread.push(one.name);
 					rmSync(archive, { force: true });
 				}
 			}
 		})
 	);
-	return { total, failed, older: older.map((a) => a.name) };
+	return { total, failed, unread, older: older.map((a) => a.name) };
 }

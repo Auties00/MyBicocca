@@ -18,6 +18,9 @@ export const day = (date: Date) => date.toISOString().slice(0, 10);
 /** Whether a target's quarantine holds on a day, by config's rule. */
 export const holds = (target: Pick<Target, 'quarantine'>, today: string) => !!target.quarantine && !expired(target.quarantine, today);
 
+/** Whether the gate asks nothing of a target, however its job ends: report only, or its quarantine holds. */
+export const exempt = (target: Pick<Target, 'reportOnly' | 'quarantine'>, today: string) => target.reportOnly || holds(target, today);
+
 /** How the gate counts a target whose job ended so. */
 export function verdict(target: Target, conclusion: string, today: string): Verdict {
 	const { id, quarantine } = target;
