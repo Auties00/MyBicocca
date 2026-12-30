@@ -116,7 +116,8 @@ export async function finish({ branch, from, number, folder, failed = '', byHand
 			return await end('failed', `GitHub did not take the commit with the pictures on ${branch}`);
 		}
 		log(`Committed ${pictures.length} pictures, ${megabytes(size)}: ${commit}`);
-		made = { sha: commit, commit, changed: pictures.length };
+		// The landing page's are made from these: they were not retaken, and are not counted.
+		made = { sha: commit, commit, changed: pictures.filter((p) => !LANDING.test(p.path)).length };
 		if (number && !(await github.has(branch, commit))) return { state: 'failed', ...made, reason: `The other checks did not start: GitHub does not show ${commit} on ${branch}` };
 		return await end('committed', undefined, pictures);
 	} catch (error) {

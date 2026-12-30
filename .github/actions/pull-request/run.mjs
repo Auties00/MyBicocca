@@ -1,4 +1,5 @@
-// What a workflow's run is for, for its first job (action.yml). Plain Node, no packages.
+// What a workflow's run is for, for its first job (action.yml). Plain Node, no packages: the job that may write to the
+// repository loads it too (.github/actions/commit-pictures).
 //
 // The pictures come first: when a change alters screens, the other workflows' runs of the pull request end after this
 // job, and screenshots.yml starts them again (workflow_dispatch) on the commit that has the new pictures. Every

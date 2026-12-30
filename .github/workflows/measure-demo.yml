@@ -1,0 +1,58 @@
+name: Measure the demo build
+on:
+  push:
+    branches: [ci/screenshots-trial]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: jetbrains
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+      - run: |
+          sdkmanager --channel=3 "platforms;android-37.0"
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ -d "$sdk_root/platforms/android-37.0" ] && [ ! -e "$sdk_root/platforms/android-37" ]; then ln -s android-37.0 "$sdk_root/platforms/android-37"; fi
+      - uses: gradle/actions/setup-gradle@v4
+      - run: |
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" >> "$HOME/.gradle/gradle.properties"
+          chmod +x android/gradlew
+      - name: Measure
+        working-directory: android
+        run: |
+          cache=$HOME/.gradle/caches/build-cache-1
+          sizes() { du -sm "$cache" | cut -f1; }
+          build() {
+            local what=$1; shift
+            ./gradlew --stop > /dev/null; git clean -xfdq .
+            local at=$SECONDS
+            ./gradlew "$@" > "/tmp/$what.log" 2>&1 || { tail -50 "/tmp/$what.log"; echo "FAILED $what"; }
+            echo "RESULT $what: $((SECONDS - at)) s, $(grep actionable "/tmp/$what.log"), cache $(sizes) MB" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          echo "RESULT start: cache $(sizes) MB"
+          demo=:apps:consumer:assembleDemo
+          build cold $demo
+          (cd "$cache" && tar c . | zstd -3 -T0 -q | wc -c | awk '{print "RESULT cache packed: " $1/1e6 " MB"}')
+          build same $demo
+          build same-one-abi $demo -Pandroid.injected.build.abi=x86_64
+          leaf=feature/library/src/main/java/it/attendance100/mybicocca/ui/screen/registry/subscreen/library/LibraryPage.kt
+          echo 'private fun measured() = 1' >> "$leaf"
+          build leaf $demo
+          ui=$(grep -rlE '^fun ' core/ui/src/main/java/it --include=*.kt | sort | head -1); echo "$ui"
+          echo 'private fun measured() = 1' >> "$ui"
+          build ui-inside $demo
+          echo 'fun measuredToo() = 1' >> "$ui"
+          build ui-outside $demo
+          build with-its-tests :apps:consumer:demoCheck
+          ls -la apps/consumer/build/outputs/apk/demo

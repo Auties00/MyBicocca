@@ -103,8 +103,9 @@ jobs:
             WEB=$none; ANDROID=$none
           fi
           codegen=false
+          # Not grep -q: it ends at the first match, and pipefail then takes the broken pipe for no match.
           if [ -n "$BASE" ] && git diff --name-only "$BASE...$HEAD" | grep -vE '^common/navigation-engine/' \
-            | grep -qE '^(common/|android/data-api/|ios/DataApi/|web/packages/data-api/|web/packages/telemetry/src/catalog\.ts$|android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog\.kt$)'; then codegen=true; fi
+            | grep -E '^(common/|android/data-api/|ios/DataApi/|web/packages/data-api/|web/packages/telemetry/src/catalog\.ts$|android/core/common/src/main/java/it/attendance100/mybicocca/core/observability/TelemetryCatalog\.kt$)' > /dev/null; then codegen=true; fi
           {
             echo "pr=$NUMBER"
             echo "branch=$BRANCH"

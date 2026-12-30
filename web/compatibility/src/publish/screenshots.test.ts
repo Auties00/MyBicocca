@@ -177,7 +177,7 @@ describe('the job that commits the retaken pictures', () => {
 		const pictures = { [MAP]: png('new'), [HOME]: png('home'), [LANDING]: webp('new') };
 		const result = await finish({ branch: 'topic', from, number: '7', folder: handed(pictures) }, { github: hub.github, git: gitIn(job), ...quiet });
 		const commit = git(remote, 'rev-parse', 'topic');
-		assert.deepEqual(result, { state: 'committed', sha: commit, commit, changed: 3 });
+		assert.deepEqual(result, { state: 'committed', sha: commit, commit, changed: 2 }, 'the landing page’s are no retaken ones');
 		const { hasPictures } = asked({ cwd: remote }) as { hasPictures(sha: string): boolean };
 		assert.deepEqual([hasPictures(commit), hasPictures(from)], [true, false], 'the workflows know the bot’s commit again');
 		assert.deepEqual(git(remote, 'log', '--format=%an|%P|%s', '-1', 'topic').split('|'), [BOT, from, 'chore(screenshots): retake demo screenshots']);
@@ -446,6 +446,10 @@ describe('the workflows', () => {
 		assert.match(commit, /needs\.plan\.result == 'failure' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
 		for (const left of ["outputs.from || github.event.pull_request.head.sha", 'outputs.branch || github.event.pull_request.head.ref', 'outputs.pr || github.event.pull_request.number', "'Which screens to retake could not be told'"]) assert.ok(commit.includes(left), left);
 		assert.ok(text.includes(`started: \${{ steps.run.outputs.wait == '${STARTED}' }}`));
+	});
+
+	test('the plan finds a match early in a long list too: under pipefail, grep -q breaks the pipe and says there is none', () => {
+		assert.doesNotMatch(textOf('screenshots.yml'), /\|\s*grep -\w*q/);
 	});
 
 	test('earlier runs are compared with the files this run tests, which are not the branch’s alone', () => {
