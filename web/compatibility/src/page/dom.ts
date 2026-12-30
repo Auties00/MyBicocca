@@ -295,15 +295,16 @@ export function viewport(): Viewport {
 }
 
 /**
- * How high the window is and how much of it shows, as the browser says it, and where the top of `css`
- * stands: one look, with nothing scrolled.
+ * How high the window is and how much of it shows, from how far down, as the browser says it, and where the
+ * top of `css` stands: one look, with nothing scrolled.
  */
-export function windowShown(css?: string): { width: number; inner: number; shown: number; top: number | null } {
+export function windowShown(css?: string): { width: number; inner: number; shown: number; from?: number; top: number | null } {
 	const part = css === undefined ? null : document.querySelector(css);
 	return {
 		width: innerWidth,
 		inner: innerHeight,
 		shown: window.visualViewport?.height ?? innerHeight,
+		from: window.visualViewport?.offsetTop ?? 0,
 		top: part ? part.getBoundingClientRect().top : null
 	};
 }

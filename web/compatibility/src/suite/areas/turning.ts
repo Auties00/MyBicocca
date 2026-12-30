@@ -21,7 +21,7 @@ import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, 
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
-import { afreshIfStuck, heightComesBack } from '../keyboardStuck.ts';
+import { afreshIfStuck, heightComesBack, keysAreHeard } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
 async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
@@ -382,6 +382,7 @@ area(() => {
 		if (!after) throw Error('Turned back, the PIN sheet is gone');
 		if (after.value !== before?.value) throw Error(`Turned back, the field holds "${after.value}", not "${before?.value}"`);
 		if (before?.focused && !after.focused) throw Error('Turned back, the field has lost the focus');
+		if (after.focused) await keysAreHeard(c.target, d, (line) => t.diagnostic(line));
 		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
 	});

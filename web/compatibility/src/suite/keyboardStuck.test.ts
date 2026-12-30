@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
-import { afreshIfStuck, heightComesBack, KEYBOARD, stuck } from './keyboardStuck.ts';
+import { afreshIfStuck, BARS, heightComesBack, KEYBOARD, keysAreHeard, stuck, unheard } from './keyboardStuck.ts';
 
 test('short by a keyboard with none up is Safari stuck; a keyboard up, a little short, or unknown is not', () => {
 	// The iPhone of iOS 27.2 after "Back while turned" (another Mac, 29 Dec 2026): 216 of 651 shown.
@@ -111,6 +112,70 @@ test('turned back, a height that stays the keyboard\u2019s fails; with a keyboar
 	assert.match(notes[0]!, /a keyboard up: whether the app puts the height right was not seen$/);
 	for (const target of [{ ...safari, browser: 'firefox' }, { ...safari, browser: 'wkwebview' }, { kind: 'android', browser: 'chrome' }] as unknown as Target[])
 		await heightComesBack(target, turnedBack([216]), () => assert.fail('a note'), QUICK);
+});
+
+test('all of the window told with a keyboard up is a keyboard the page did not hear of', () => {
+	// The iPhone of iOS 27.2 turned back with a PIN half typed (30 Dec 2026): 640 of 640 shown, or 386.
+	assert.equal(unheard({ inner: 640, shown: 640, keyboard: true }), true);
+	assert.equal(unheard({ inner: 640, shown: 386, keyboard: true }), false);
+	assert.equal(unheard({ inner: 640, shown: 640, keyboard: false }), false);
+	assert.equal(unheard({ inner: 640, shown: 640, keyboard: undefined }), false);
+	// The lowest keyboard measured, iOS 15.5's for digits.
+	assert.equal(unheard({ inner: 540, shown: 350, keyboard: true }), false);
+	// A window that shrinks with the page scrolled, as an iPad's did: told of.
+	assert.equal(unheard({ inner: 386, shown: 386, from: 189, keyboard: true }), false);
+	assert.equal(unheard({ inner: 640, shown: 640, from: 0, keyboard: true }), true);
+	// The browser's bars alone are not a keyboard.
+	assert.equal(unheard({ inner: 651, shown: 651 - BARS, keyboard: true }), true);
+	assert.equal(unheard({ inner: 651, shown: 650 - BARS, keyboard: true }), false);
+});
+
+test('turned back, a keyboard the page is told of passes; one it is never told of fails', async () => {
+	const notes: string[] = [];
+	const say = (line: string) => void notes.push(line);
+	await keysAreHeard(safari, turnedBack([386], [true]), say, QUICK);
+	assert.match(notes.at(-1)!, /^Safari had told of its keyboard when first looked at \(386 of 651 px shown\): /);
+	// The turned phone's height first, then all of it, then the keyboard's: the first proves nothing.
+	await keysAreHeard(safari, turnedBack([278, 651, 386], [true]), say, { ...QUICK, within: 10_000 });
+	assert.match(notes.at(-1)!, /^Safari did not tell of its keyboard \(651 of 651 px shown\); \d+\.\d s later the app had put it right \(386 of 651 px shown\)$/);
+	assert.equal(notes.length, 2);
+	await assert.rejects(keysAreHeard(safari, turnedBack([278, 651], [true]), () => assert.fail('a note'), QUICK), /^Error: The page is not told of the keyboard over it: 651 of 651 px shown with the keyboard up, over \d+ s .* A fault of Safari, /);
+	await assert.rejects(keysAreHeard(inApp, turnedBack([651], [true]), () => assert.fail('a note'), QUICK), /A fault of Safari\u2019s in-app view, /);
+});
+
+test('turned back, neither one slow look nor a keyboard that comes late is a keyboard not told of', async () => {
+	const notes: string[] = [];
+	const say = (line: string) => void notes.push(line);
+	// The first look takes longer than all of the time, and Safari tells of the keyboard meanwhile.
+	const slow = turnedBack([651, 386], [true]);
+	const call = slow.call.bind(slow) as (name: string) => Promise<unknown>;
+	let first = true;
+	slow.call = (async (name: string) => {
+		const seen = await call(name);
+		if (name === 'windowShown' && first) await delay(QUICK.within);
+		if (name === 'windowShown') first = false;
+		return seen;
+	}) as Device['call'];
+	await keysAreHeard(safari, slow, say, QUICK);
+	// The keyboard comes at the end of that time, and Safari tells of it a look later.
+	await keysAreHeard(safari, turnedBack([651, 651, 651, 386], [false, false, true]), say, QUICK);
+	assert.equal(notes.length, 2);
+	for (const note of notes) assert.match(note, /^Safari did not tell of its keyboard \(651 of 651 px shown\); /);
+	// Coming as late and never told of, it fails.
+	await assert.rejects(keysAreHeard(safari, turnedBack([651], [false, false, true]), () => assert.fail('a note'), QUICK), /not told of the keyboard/);
+});
+
+test('turned back, no keyboard up or a device that cannot say is only said, and other browsers are not looked at', async () => {
+	const notes: string[] = [];
+	const say = (line: string) => void notes.push(line);
+	await keysAreHeard(safari, turnedBack([651], [false]), say, QUICK);
+	assert.match(notes.at(-1)!, /, no keyboard up: whether the page is told of the keyboard was not seen$/);
+	const mute = { ...turnedBack([651]), keyboard: undefined } as unknown as Device;
+	await keysAreHeard(safari, mute, say, QUICK);
+	assert.match(notes.at(-1)!, /, the device not saying whether a keyboard is up: /);
+	for (const target of [{ ...safari, browser: 'firefox' }, { ...safari, browser: 'wkwebview' }, { kind: 'android', browser: 'chrome' }] as unknown as Target[])
+		await keysAreHeard(target, turnedBack([651], [true]), () => assert.fail('a note'), QUICK);
+	assert.equal(notes.length, 2);
 });
 
 test('a start that fails is said, and does not fail the scenario', async () => {
