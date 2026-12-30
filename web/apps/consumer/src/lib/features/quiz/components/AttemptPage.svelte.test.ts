@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import type { QueryCache } from '#lib/data/queryCache.ts';
 import { DataFailure } from '#lib/data/errors.ts';
+import { m } from '#lib/paraglide/messages.js';
 
 /** What the page hands to the parts it draws, and where it went. */
 const drawn = vi.hoisted(() => ({
@@ -468,6 +469,30 @@ describe('offline', () => {
 		await overdue();
 		expect(drawn.notices).toBe(0);
 		expect(drawn.parts.AttemptBar.saveState).toBe('idle');
+	});
+
+	it.each([
+		['with its questions on the page: said once more', false],
+		['before they came: the shell’s to say, not again as they come', true]
+	] as const)('back online %s', async (_, before) => {
+		const moodle = new Moodle();
+		moodle.questions = [question];
+		const { getAttemptData } = moodle.quiz;
+		if (before) {
+			moodle.quiz.getAttemptData = () => Promise.reject(new DataFailure({ kind: 'offline' }));
+		}
+		await open(moodle, -500);
+		dom.window.dispatchEvent(new dom.Event('offline'));
+		back.online();
+		await pass(1);
+		if (before) {
+			moodle.quiz.getAttemptData = getAttemptData;
+			drawn.parts.ErrorState.onretry();
+			await pass(1);
+		}
+		expect(drawn.parts.QuestionCard).toBeDefined();
+		const said = dom.document.querySelector('p.sr-only[role=status]')?.textContent;
+		expect(said).toBe(before ? '' : m.shell_online());
 	});
 
 	it.each(['idle', 'pending', 'saving', 'saved', 'error', 'offline'] as const)(
