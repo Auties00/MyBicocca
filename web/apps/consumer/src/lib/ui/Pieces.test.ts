@@ -32,3 +32,10 @@ it('stands as one box in its line, so that Safari cuts none of it by a limit of 
 	expect(rule).toContain('display: inline-block;');
 	expect(rule).toContain('inline-size: 100%;');
 });
+
+it('lets an address break before its @', () => {
+	const text = (body: string) => body.replace(/<!--.*?-->/g, '');
+	expect(text(html('Account'))).not.toContain('<wbr');
+	expect(text(html('m.rossi@campus.unimib.it'))).toMatch(/m\.rossi<wbr\/?>@campus\.unimib\.it/);
+	expect(text(html(['Collegato', 'm.rossi@campus.unimib.it']))).toMatch(/m\.rossi<wbr\/?>@campus/);
+});

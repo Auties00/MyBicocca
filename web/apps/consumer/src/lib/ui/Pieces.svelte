@@ -29,17 +29,23 @@
 	);
 </script>
 
+<!-- An address breaks before its @ where it has no room, not before its last letter. -->
+{#snippet words(text: string)}{#each text.split(/(?=@)/) as part, index (index)}{#if index}<wbr
+			/>{/if}{part}{/each}{/snippet}
+
 <!-- Facts in a line, "2 PDF · 1 video": the line breaks between two of them, never inside one that
      fits a line, and the dot goes where it breaks: each stands before its fact, and those that would
      begin a line lie outside the edge, where nothing is drawn. -->
 {#if typeof parts === 'string' && pieces.length === 1}
-	{parts}
+	{@render words(parts)}
 {:else}
 	<span class="pieces">
 		<span class="run">
 			{#each pieces as piece, index (index)}
 				<span class={['piece', piece.tone]}>
-					{#if typeof piece.text === 'string'}{piece.text}{:else}{@render piece.text()}{/if}{SPACE}
+					{#if typeof piece.text === 'string'}{@render words(
+							piece.text
+						)}{:else}{@render piece.text()}{/if}{SPACE}
 				</span>
 			{/each}
 		</span>
