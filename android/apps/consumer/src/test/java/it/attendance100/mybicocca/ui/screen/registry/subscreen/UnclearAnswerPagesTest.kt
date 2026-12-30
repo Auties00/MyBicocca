@@ -480,7 +480,12 @@ class UnclearAnswerPagesTest {
     fun an_unclear_machine_payment_is_seen_before_another_scan() {
         kept.value = listOf(CoffeecAppUnclear("uid-a", Kind.MachinePayment), CoffeecAppUnclear("uid-a", Kind.TopUp))
         var payments = 0
-        val vm = coffeecApp { coEvery { offlineDispense(any(), any()) } answers { payments++ } }
+        val vm = coffeecApp {
+            coEvery { offlineDispense(any(), any()) } answers {
+                payments++
+                mockk(relaxed = true)
+            }
+        }
         show { CoffeecAppPage(viewModel = vm) }
         onUi { vm.openDispenserScanner() }
 
