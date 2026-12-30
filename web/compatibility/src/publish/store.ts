@@ -1,38 +1,32 @@
 // R2 through its S3 API (@aws-sdk/client-s3, @aws-sdk/lib-storage). Every key is under
 // `web-compatibility/`:
-//   runs/<run-id>/<attempt>/<path>      a run's files: films, screenshots, traces, reports, changed
-//                                       pictures and their diffs, index.html. <path> is the file's
-//                                       place in the reports folder, so the HTML report's relative
-//                                       links work on R2 as on disk. A local run gets a run id of its
-//                                       own (`local-<time>-<random>`), never a shared folder.
-//                                       Its visual.json says which pictures its comment showed.
-//   baselines/<sha>/<target>/...png     the pictures of a main commit, from its jobs that passed
-//   baselines/<sha>/manifest.json       each picture's key and the commit it was stored from
-//   baselines/latest.json               the newest such commit; it only ever moves forward
+//   runs/<run-id>/<attempt>/<path>      a run's files: films, screenshots, traces, reports, and its
+//                                       report page (src/publish/page). <path> is the file's place
+//                                       in the reports folder, so the page's relative links work on
+//                                       R2 as on disk. A local run gets a run id of its own
+//                                       (`local-<time>-<random>`), never a shared folder.
+//   pr/<n>/                             a pull request's page: the same address for every run
+//                                       (src/publish/page/upload.ts)
 //   history/checks.json                 the per-check history (src/publish/history.ts)
-//   approvals/pr-<n>.json               the pages approved on a pull request, with their pictures
-//   approvals/pr-<n>/<hash>/<key>       each approved picture, kept to compare later runs with
+// Earlier versions left baselines/, approvals/ and, in runs, visual.json, visual/ and pictures/:
+// nothing reads them any more.
 //
 // Writes:
-// - Run and baseline files are written once: create-only (`If-None-Match: *`, on PutObject and on
+// - Run files are written once: create-only (`If-None-Match: *`, on PutObject and on
 //   CompleteMultipartUpload alike), served as immutable. Finding one already there (412) means an
-//   earlier try of the same upload stored it.
-// - latest.json, checks.json and approvals/pr-<n>.json are rewritten only over the version read
-//   (`If-Match: <etag>`, or `If-None-Match: *` when there was none); a lost race reads again. Cloudflare's R2 S3 API documents
-//   both conditional headers on PutObject, evaluated atomically, and If-None-Match on
+//   earlier try of the same upload stored it. The page's own files and its data are rewritten, not cached.
+// - checks.json, latest.json and runs.json are rewritten only over the version read (`If-Match:
+//   <etag>`, or `If-None-Match: *` when there was none); a lost race reads again. Cloudflare's R2 S3 API
+//   documents both conditional headers on PutObject, evaluated atomically, and If-None-Match on
 //   CompleteMultipartUpload (developers.cloudflare.com/r2/api/s3/api/). They are not cached.
 //
-// The bucket's lifecycle rules, the only ones on these folders:
-// - delete objects with the prefix `web-compatibility/runs/` 14 days after they were written (as
-//   long as the artifacts are kept);
-// - delete objects with the prefix `web-compatibility/approvals/` 90 days after they were written
-//   (an approval older than its pictures is cleared, never trusted: the page is listed unticked).
-// Nothing else expires: not baselines/ (a pull request may be compared with an old main commit), not
-// latest.json, not history/.
+// The bucket's lifecycle rule, the only one on these folders: delete objects with the prefix
+// `web-compatibility/runs/` 14 days after they were written (as long as the artifacts are kept).
+// Nothing else expires: not pr/, not history/.
 //
 // The environment, all or nothing: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
-// and R2_PUBLIC_URL (the bucket's public address). Without them nothing is uploaded and the comment
-// says so.
+// and R2_PUBLIC_URL (the bucket's public address). Without them nothing is uploaded and the job's
+// summary says so.
 import { createReadStream, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
@@ -46,10 +40,8 @@ export const ROOT = 'web-compatibility';
 export const keys = {
 	runs: `${ROOT}/runs`,
 	run: (runId: string, attempt: string) => `${ROOT}/runs/${runId}/${attempt}`,
-	approvals: (pr: number) => `${ROOT}/approvals/pr-${pr}.json`,
-	approved: (pr: number, hash: string, key: string) => `${ROOT}/approvals/pr-${pr}/${hash}/${key}`,
-	baselines: (sha: string) => `${ROOT}/baselines/${sha}`,
-	latestBaselines: `${ROOT}/baselines/latest.json`,
+	/** The pull request's page (src/publish/page): the same address for every run of it. */
+	pr: (pr: number) => `${ROOT}/pr/${pr}`,
 	history: `${ROOT}/history/checks.json`
 };
 
@@ -91,6 +83,8 @@ const TYPES: Record<string, string> = {
 	'.jpg': 'image/jpeg',
 	'.json': 'application/json',
 	'.html': 'text/html; charset=utf-8',
+	'.css': 'text/css; charset=utf-8',
+	'.js': 'text/javascript; charset=utf-8',
 	'.vtt': 'text/vtt; charset=utf-8',
 	'.txt': 'text/plain; charset=utf-8',
 	'.log': 'text/plain; charset=utf-8',

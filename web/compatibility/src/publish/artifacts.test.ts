@@ -43,7 +43,7 @@ describe('the run’s results, read target by target', () => {
 		assert.equal(found.find((a) => a.name === 'report-t3')!.id, 500);
 	});
 
-	test('hands each over whole, then keeps only its reports and pictures; one that breaks is named', async () => {
+	test('hands each over whole, then keeps only its reports; one that breaks is named', async () => {
 		const names = ['report-ubuntu-24.04-chrome', 'report-android-35-chrome-phone', 'report-gone'];
 		const seen: Record<string, boolean> = {};
 		const { total, failed } = await downloadReports(
@@ -60,8 +60,7 @@ describe('the run’s results, read target by target', () => {
 		assert.match(failed[0], /^report-gone \(GitHub answered 500/);
 		assert.deepEqual(seen, { 'report-ubuntu-24.04-chrome': true, 'report-android-35-chrome-phone': true });
 		const kept = files(root);
-		assert.ok(kept.every((f) => f === 'ctrf.json' || f.endsWith('.png')), kept.join(', '));
-		assert.ok(existsSync(join(root, 'report-ubuntu-24.04-chrome/run/pictures')));
+		assert.ok(kept.every((f) => f === 'ctrf.json'), kept.join(', '));
 		assert.ok(!existsSync(join(root, 'report-ubuntu-24.04-chrome/run/evidence/003-dialog.png')));
 	});
 });

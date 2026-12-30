@@ -249,8 +249,7 @@ export const Target = z.discriminatedUnion('kind', [
 		browser: DesktopBrowser,
 		channel: z.enum(['stable', 'beta']).default('stable'),
 		/** The system's display scaling (Windows 125%, 150%). */
-		scale: z.number().default(1),
-		pictures: z.boolean()
+		scale: z.number().default(1)
 	}),
 	/** An older release of a desktop browser, by major version, picked by rule. */
 	z.object({

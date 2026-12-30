@@ -54,11 +54,21 @@ Everyone with write access can start one, and run a finished one again. `release
 once everything passes; not ticked, nothing follows. No push, pull request or schedule starts it
 (`.github/workflows/web-compatibility-full.yml` has no other trigger), and web-app.yml's first job refuses a full set
 that a bot started or that another workflow asks for. It runs web-app.yml's own jobs, waits in a queue of its own and has a check of its own, "Web
-compatibility gate (full set)". It writes no bot's comment and takes no pull request's pictures: that is the
+compatibility gate (full set)". It writes no bot's comment and moves no pull request's page: that is the
 small set's. Its results are in its run's summary.
 
 The full set takes all but two of the machines the plan gives at once (`SLOTS`, `src/config/githubRunners.ts`): a
 small set started meanwhile takes longer.
+
+## The pull request's page
+
+Each pull request of this repository has one page of its checks, linked from the bot's one comment
+(`web-compatibility/pr/<n>/` on R2; `src/publish/page`). `.github/workflows/pr-page.yml` writes the
+link within a minute of the pull request being opened, reopened, taken out of draft or pushed to; the
+page then follows the newest commit's check runs from GitHub's public API while they go, and shows
+the small set's devices, with their problems, pictures and films, once the report job has written
+them. The previews and APKs are on it as tiles, and missing screenshots as a notice
+(`.github/actions/pr-page`). Nothing on it approves anything: the gate stands on the jobs alone.
 
 ## Releasing
 

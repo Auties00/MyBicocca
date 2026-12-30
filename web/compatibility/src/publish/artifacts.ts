@@ -1,14 +1,14 @@
 // The run's `report-*` artifacts, three at a time: together they are larger than a hosted
 // runner's disk. Each is downloaded and unpacked, handed over (publish uploads its films and
-// evidence), and cut down to what publish still reads: the CTRF reports and the pictures it compares.
+// evidence), and cut down to what publish still reads: the CTRF reports.
 import { execFile } from 'node:child_process';
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
 import { firstLine } from '../errors.ts';
-import { REPORT_FILE, posix } from '../report/names.ts';
+import { REPORT_FILE } from '../report/names.ts';
 import type { GitHub } from './github.ts';
 
 const Artifacts = z.object({
@@ -29,11 +29,11 @@ export async function reportArtifacts(gh: GitHub, runId: string) {
 	return [...newest.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Deletes everything in an unpacked artifact but its reports and the pictures compared with main's. */
+/** Deletes everything in an unpacked artifact but its reports. */
 function slim(folder: string) {
 	for (const entry of readdirSync(folder, { withFileTypes: true, recursive: true })) {
 		const path = join(entry.parentPath, entry.name);
-		if (entry.isFile() && entry.name !== REPORT_FILE && !`/${posix(relative(folder, path))}`.includes('/pictures/')) rmSync(path, { force: true });
+		if (entry.isFile() && entry.name !== REPORT_FILE) rmSync(path, { force: true });
 	}
 }
 

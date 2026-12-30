@@ -31,8 +31,8 @@ type Desktop = keyof typeof DESKTOP;
 /** What the report says of Safari on the newer macOS, which no target here can stand for (below). */
 export const SAFARI_ELSEWHERE =
 	"Safari on macOS 26 is not in this run: on GitHub's macOS 26 it draws no text. It was checked there once, on another Mac, on 27 December 2026 (Safari 27.3.1, macOS 26.7.5), without the width sweep: no fault of the app was found.";
-// One of each engine also pictures every page, to show a person what a change looks like.
-const PICTURES = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
+/** The desktops, one of each engine, that also look whether each page is drawn at its narrowest size (suite/areas/pages.ts). */
+export const DRAWN_NARROW: readonly string[] = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
 /** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */
 const desktopParts = (desktop: Desktop, browser: string) => (desktop === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
 for (const desktop of Object.keys(DESKTOP) as Desktop[]) {
@@ -41,7 +41,7 @@ for (const desktop of Object.keys(DESKTOP) as Desktop[]) {
 	// draws no text, not even a plain page's (CI run 52087947606); on this one it draws all (52091212054).
 	for (const browser of desktop === 'macos-15' ? [...browsers, 'safari' as const] : browsers) {
 		const id = `${desktop}-${browser}`;
-		raw.push(...inParts({ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, id, pictures: PICTURES.includes(id) }, desktopParts(desktop, browser)));
+		raw.push(...inParts({ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, id }, desktopParts(desktop, browser)));
 	}
 }
 // The system's display scaling, as laptops ship it: 125% on the server, 150% on the consumer system.
@@ -52,7 +52,7 @@ for (const [scale, desktop] of [
 	for (const browser of ['chrome', 'msedge', 'firefox'] as const)
 		raw.push(
 			...inParts(
-				{ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, scale, id: `${desktop}-${browser}-${Math.round(scale * 100)}`, pictures: false },
+				{ kind: 'desktop' as const, needs: DESKTOP[desktop], browser, scale, id: `${desktop}-${browser}-${Math.round(scale * 100)}` },
 				desktopParts(desktop, browser)
 			)
 		);
@@ -64,8 +64,7 @@ for (const browser of ['chrome', 'firefox', 'msedge'] as const)
 		browser,
 		channel: 'beta',
 		reportOnly: true,
-		id: `ubuntu-24.04-${browser}-beta`,
-		pictures: false
+		id: `ubuntu-24.04-${browser}-beta`
 	});
 // Older releases, picked by rule (support.ts): the major is the target. Firefox before 120 plays no
 // video with the FFmpeg of Ubuntu 24.04 (6.1): it runs on the system of its own years.

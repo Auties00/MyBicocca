@@ -8,7 +8,7 @@ import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeB
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
-import { SWEEP_SHARDS, targets } from './matrix.ts';
+import { DRAWN_NARROW, SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
 import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, RISKY, share } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
@@ -503,10 +503,10 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 			t.runner,
 			t.browser === 'firefox' && t.old < 120 ? 'ubuntu-22.04' : 'ubuntu-24.04'
 		);
-	const pictured = desktop.filter((t) => t.pictures);
-	for (const browser of ['chrome', 'firefox', 'safari'] as const)
-		assert.equal(pictured.filter((t) => t.browser === browser).length, 1, `one ${browser} pictures every page`);
-	assert.equal(pictured.length, 3);
+	// One desktop of each engine looks whether every page is drawn at its narrowest size too.
+	const narrow = desktop.filter((t) => DRAWN_NARROW.includes(t.id));
+	assert.equal(narrow.length, DRAWN_NARROW.length, 'each is a target of the matrix');
+	assert.deepEqual(narrow.map((t) => t.browser).sort(), ['chrome', 'firefox', 'safari']);
 });
 
 // Whether every page is swept exactly once is the suite's test: it owns how shards share the pages.

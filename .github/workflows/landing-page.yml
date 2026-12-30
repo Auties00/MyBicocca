@@ -11,6 +11,8 @@ on:
     paths:
       - 'web/landing-page/**'
       - '.github/workflows/landing-page.yml'
+      # The action that puts its links on the pull request's page.
+      - '.github/actions/pr-page/**'
   workflow_dispatch:
 
 permissions:
@@ -128,32 +130,18 @@ jobs:
           fi
           curl -fsSL --retry 8 --retry-delay 3 "$PREVIEW_URL" >/dev/null
 
-      - name: Post or update PR preview comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PREVIEW_URL: ${{ steps.upload.outputs.preview_url }}
-        run: |
-          MARKER="<!-- mybicocca-landing-preview -->"
-          SHORT_SHA="${HEAD_SHA::7}"
-          BODY=$(cat <<EOF
-          ${MARKER}
-          ### Landing Page Preview Ready
-
-          | | |
-          | --- | --- |
-          | **Preview URL** | ${PREVIEW_URL} |
-          | **Commit** | \`${SHORT_SHA}\` |
-          EOF
-          )
-          COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
-          if [ -n "$COMMENT_ID" ]; then
-            gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
-          else
-            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
-          fi
+      - name: Put the preview on the pull request's page
+        uses: ./.github/actions/pr-page
+        with:
+          name: landing
+          links: ${{ format('{{"url":"{0}"}}', steps.upload.outputs.preview_url) }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
   deploy:
     name: Deploy to mybicocca.it

@@ -10,28 +10,12 @@
 //   day (MYBICOCCA_SMALL_DAY), not the gate's: a device whose two weeks end meanwhile is still judged.
 // - The verdict, for a release of a full set with its failures named (src/publish/released.ts), goes to
 //   the file `verdict` names: the failing targets only when they are the gate's only problem.
-// - On a pull request, every page that looks different from main's must be approved: ticked in the
-//   bot's sticky comment written by the same run (src/publish/approvals.ts). The changed pages come
-//   from `visual.json`, which the report job writes and the gate job downloads; without it, or when it
-//   says the comparison failed, the gate fails.
+// - A target's own result is its job's. The report job (src/publish/run.ts) judges nothing: when it
+//   fails, the pull request's page is not brought up to date, but the gate stands on the targets' jobs.
 //
-// Approving a page is ticking its box in the bot's comment, then re-running this job: a re-run keeps
-// the pull request's context, reads the ticks again and updates the required check.
-// src/publish/approve.ts re-runs it on each edit of the bot's comment by someone with write access;
-// re-running the job by hand works too.
-//
-// Run by src/cli/gate.ts. The gate decides by itself whether the run is a pull request's: a
-// `pull_request` event; a `workflow_dispatch` run naming one (`inputs.pr`, as for the screenshot bot's
-// commits), checked to be at the run's commit (GITHUB_SHA); or any other run whose commit is the head
-// of an open pull request (the newest, when several). Only then is visual.json required; for every
-// other run it is ignored, there or not. A push to the default branch is never looked up. When GitHub
-// cannot tell (after its reads are retried on 5xx and 429), the gate fails. A run of the full set,
-// started by hand, is never a pull request's (`pullRequestsOwn`): the small set takes the pictures.
-//
-// Environment: GITHUB_EVENT_NAME and GITHUB_EVENT_PATH (the pull request; a pull_request run whose
-// event cannot be read fails), GITHUB_SHA, GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
-// jobs, `actions: read`, unless a jobs file is given; the bot's comment, `pull-requests: read`).
-import { existsSync, writeFileSync } from 'node:fs';
+// Run by src/cli/gate.ts. Environment: GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
+// jobs, `actions: read`, unless a jobs file is given), MYBICOCCA_SELECTION and MYBICOCCA_SMALL_DAY.
+import { writeFileSync } from 'node:fs';
 import * as core from '@actions/core';
 import { GROUPS, groupOf, jobsByTarget } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
@@ -39,10 +23,8 @@ import { targets as matrixTargets } from '../config/matrix.ts';
 import { wholes } from '../config/parts.ts';
 import { expired } from '../config/quarantine.ts';
 import type { Target } from '../config/schema.ts';
-import { dayOf, leftOut, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
-import { Appearance } from './appearance.ts';
-import { approval } from './approvals.ts';
-import { type Job, forPullRequest, gitHub, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
+import { dayOf, leftOut, select, selectionOf } from '../config/selection.ts';
+import { type Job, gitHub, runJobs } from './github.ts';
 import { Jobs, readJson } from './load.ts';
 
 export type Outcome = 'passed' | 'failed' | 'quarantined' | 'report-only' | 'expired';
@@ -92,8 +74,6 @@ export function judge(targets: readonly Target[], jobs: Job[], today = day(new D
 export interface GateOptions {
 	/** The run's jobs as GitHub's API lists them; without it, they are asked of GitHub. */
 	jobs?: string;
-	/** visual.json. */
-	visual?: string;
 	targets?: readonly Target[];
 	env?: NodeJS.ProcessEnv;
 	fetcher?: typeof fetch;
@@ -123,38 +103,6 @@ export async function gate(options: GateOptions = {}) {
 	const targetsFailed = !passed && failing.length ? `${wholes(failing).length} targets did not pass: ${failing.map((v) => `${v.id} (${v.conclusion})`).join(', ')}` : undefined;
 	if (targetsFailed) problems.push(targetsFailed);
 
-	// Visual approval, on pull requests.
-	const event = readEvent(env.GITHUB_EVENT_PATH, { lenient: true });
-	// Whether this run is a pull request's: its event, a dispatched run's `pr` input (checked to be at
-	// the run's commit), or an open pull request whose head is the run's commit. Only then is
-	// visual.json required; for any other run it is ignored, there or not.
-	const pullRequestRun = /^pull_request/.test(env.GITHUB_EVENT_NAME ?? '') || forPullRequest(event, env.GITHUB_EVENT_NAME);
-	// A pull_request run whose event cannot be read fails below; any other run is looked up by its commit.
-	// A push to the default branch is main's run: no lookup, so an API hiccup cannot turn main red.
-	const toDefault = env.GITHUB_EVENT_NAME === 'push' && env.GITHUB_REF === `refs/heads/${event?.repository?.default_branch ?? 'main'}`;
-	const resolved = toDefault ? {} : event || !pullRequestRun ? await resolvePullRequest(gh, event ?? {}, env.GITHUB_EVENT_NAME, env.GITHUB_SHA) : {};
-	const pr = resolved.pr?.number;
-	let visual = 'not a pull request';
-	// The small set takes the pictures, and its gate reads the ticks.
-	if (!pullRequestsOwn(env)) visual = 'compared by the small set';
-	else if (resolved.error) {
-		visual = 'whether this is a pull request’s run could not be told';
-		problems.push(`${resolved.named !== undefined ? `Pull request #${resolved.named} could not be used` : 'The pull request could not be told'}: ${resolved.error}`);
-	} else if (pullRequestRun && pr === undefined) {
-		visual = 'the pull request event could not be read';
-		problems.push('The pull request event could not be read: the changed pages cannot be checked');
-	} else if (pr !== undefined) {
-		const seen = options.visual && existsSync(options.visual) ? readJson(options.visual, Appearance, 'visual.json') : undefined;
-		const needsComment = !!seen && !seen.error && !seen.skipped && seen.pages.length > 0;
-		if (needsComment && !gh) problems.push('No GitHub token: the approvals in the bot’s comment cannot be read');
-		else {
-			const comment = needsComment && gh ? await stickyComment(gh, pr) : undefined;
-			const result = approval(seen, comment);
-			visual = result.message;
-			if (!result.ok) problems.push(result.message);
-		}
-	}
-
 	const ok = problems.length === 0;
 	// The failing targets, only when they are all that is wrong: a release may name them, never anything else.
 	const others = problems.filter((p) => p !== targetsFailed);
@@ -168,7 +116,7 @@ export async function gate(options: GateOptions = {}) {
 		'',
 		`${all - some('failed', 'quarantined', 'report-only', 'expired')} of ${all} targets passed` +
 			` · ${some('quarantined')} quarantined` +
-			` · ${some('report-only')} report only · appearance: ${visual}`,
+			` · ${some('report-only')} report only`,
 		'',
 		...(left.length ? [`${leftOut(left, total)}: ${wholes(left).join(', ')}`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
@@ -176,6 +124,6 @@ export async function gate(options: GateOptions = {}) {
 	];
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
-	else core.info(`${left.length ? `${leftOut(left, total)}. ` : ''}Every target passed (or is quarantined or report only), and every changed page is approved.`);
+	else core.info(`${left.length ? `${leftOut(left, total)}. ` : ''}Every target passed (or is quarantined or report only).`);
 	return { ok, problems, failing: named };
 }

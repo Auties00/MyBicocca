@@ -4,8 +4,7 @@
 			"kind": "desktop",
 			"id": "ubuntu-24.04-chrome",
 			"runner": "ubuntu-24.04",
-			"browser": "chrome",
-			"pictures": true
+			"browser": "chrome"
 		},
 		{
 			"kind": "desktop",
@@ -13,7 +12,6 @@
 			"runner": "ubuntu-24.04",
 			"browser": "chrome",
 			"channel": "beta",
-			"pictures": false,
 			"reportOnly": true
 		},
 		{
@@ -21,7 +19,6 @@
 			"id": "windows-2025-msedge",
 			"runner": "windows-2025",
 			"browser": "msedge",
-			"pictures": false,
 			"quarantine": {
 				"reason": "Edge crashes on the hosted image",
 				"issue": "https://github.com/o/r/issues/1",
@@ -32,8 +29,7 @@
 			"kind": "desktop",
 			"id": "macos-15-safari",
 			"runner": "macos-15",
-			"browser": "safari",
-			"pictures": false
+			"browser": "safari"
 		},
 		{
 			"kind": "ios",

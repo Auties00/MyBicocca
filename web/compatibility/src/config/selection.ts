@@ -32,8 +32,8 @@ export interface Chosen {
 }
 
 /**
- * The small set's base, always in it. The desktops run everything: Chrome, Firefox and Safari take the pictures
- * of every page, and the oldest releases find what no other target can (syntax, missing features). Each width
+ * The small set's base, always in it. The desktops run everything,
+ * and the oldest releases find what no other target can (syntax, missing features). Each width
  * sweep runs whole, as one job per browser (`widths-<browser>`). Edge runs on Windows, which many students use: its
  * fonts, scroll bars and scaling are seen with every change, not first in a full set. Between the base and the
  * devices: light and dark,
@@ -127,12 +127,9 @@ export const FULL_RELEASE_RUN = 'Full compatibility test, for a release';
 /** How web-app.yml names a run that releases a finished full set with its failures named (src/publish/released.ts). */
 export const RELEASE_RUN = 'Web App: release of a full set';
 
-/** web-app.yml's own runs that are no pull request's though started at its commit (publish/approve.ts). */
-export const BY_HAND: readonly string[] = [RELEASE_RUN];
-
 /**
  * Whether a run is one a pull request has: the small set, or a run given no selection (by hand, off GitHub).
- * The full set is not: it writes no comment, takes no pictures and stands in for no pull request's gate.
+ * The full set is not: it writes no comment, moves no pull request's page and stands in for no pull request's gate.
  */
 export const pullRequestsOwn = (env: NodeJS.ProcessEnv) => !env.MYBICOCCA_SELECTION || selectionOf(env) === 'small';
 

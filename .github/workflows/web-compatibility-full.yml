@@ -5,7 +5,7 @@
 #
 # It runs web-app.yml's own jobs, so a full set and a small one are built, tested and judged alike. The first
 # of them refuses one that a bot started or ran again, or that another workflow asks for. Its results are in the
-# run's summary; it writes no comment and takes no pictures.
+# run's summary; it writes no comment and moves no pull request's page.
 name: Full compatibility test
 # A release looks for its runs by these names (FULL_RELEASE_RUN and FULL_RUN in web/compatibility/src/config/selection.ts).
 run-name: "${{ inputs.release && 'Full compatibility test, for a release' || 'Full compatibility test' }}"

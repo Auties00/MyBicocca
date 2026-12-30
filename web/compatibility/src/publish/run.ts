@@ -7,52 +7,43 @@
 // targets come from src/config/matrix.ts.
 //
 // Writes into the reports folder:
-//   index.html      the full report (src/publish/html.ts), after the uploads, linking what is there
-//   comment.md      the PR comment (src/publish/comment.ts), only when it may be posted: a pull
-//                   request from this repository whose run was not cancelled and whose commit is
-//                   still the PR's head (asked of GitHub's API; not posted when it cannot be asked)
-//   visual.json     what the comparison with main found, for the gate (src/publish/appearance.ts):
-//                   the changed pages, an error (the gate fails), or why there was nothing to compare
+//   index.html, page.css, page.js, report.json, devices/
+//                   the report page (src/publish/page), linking what is there
 //   durations.json  each target's measured minutes, the new content of src/config/durations.json
 //                   (`Durations` in config/schema.ts)
-//   visual/         the diffs of pictures that changed
-// and the comment's text to the job summary (for fork PRs, that is all they get). With `post` it
-// also posts the comment itself, updating only the bot's own comment, right after its last look at
-// the ticks.
+// and a few lines with the link to the job summary (src/publish/comment.ts; for fork PRs, that is all
+// they get).
 //
 // With R2 configured (src/publish/store.ts) and not on a fork PR, it uploads the files the reports
-// refer to (films of at most 1,000 bytes are empty and left out), then index.html, under the run's
-// immutable keys (visual.json too, for the runs that check this one's ticks); compares pictures with
-// main's baselines; and reads the per-check history. Just before writing the comment it reads the
-// bot's comment again and carries the approvals over (src/publish/approvals.ts). `reference` (main)
-// also records the run in the history and, when the run finished (no target missing or cancelled),
-// stores the pictures of its passing jobs as baselines.
+// refer to (films of at most 1,000 bytes are empty and left out), then the report page, under the
+// run's keys, and reads the per-check history. When the run's commit is still the pull request's head and the run
+// was not cancelled, the pull request's page (`pr/<n>/`, src/publish/page/upload.ts) moves to this
+// run, and with `post` the bot's one comment, the link to that page, is kept (src/publish/github.ts).
+// `reference` (main) also records the run in the history.
 //
 // Environment: the R2 variables, GITHUB_* (run id and attempt, repository, event, step summary), and
-// GH_TOKEN for the API: `pull-requests: read` and `actions: read`, and on main `contents: read` (the
-// commits' order for latest.json; without it the baselines are stored and latest.json stays).
+// GH_TOKEN for the API: `pull-requests: write` (the comment) and `actions: read`.
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as core from '@actions/core';
 import { z } from 'zod';
 import { DURATIONS_FILE } from '../config/files.ts';
-import { jobsByTarget } from '../config/groups.ts';
 import { wholes } from '../config/parts.ts';
 import { Durations, type Target } from '../config/schema.ts';
 import { dayOf, leftOut, pullRequestsOwn, select, selectionOf } from '../config/selection.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { posix } from '../report/names.ts';
-import type { Appearance } from './appearance.ts';
 import { downloadReports } from './artifacts.ts';
-import { carryApprovals, readApprovals } from './approvals.ts';
-import { type Links, renderComment } from './comment.ts';
+import { summaryText } from './comment.ts';
 import { day } from './gate.ts';
-import { type GitHub, type Job, after, cancelled, forPullRequest, gitHub, headOf, postComment, prNumber, readEvent, resolvePullRequest, runJobs, stickyComment } from './github.ts';
+import { type GitHub, type Job, cancelled, forPullRequest, gitHub, headOf, keepComment, prNumber, readEvent, resolvePullRequest, runJobs } from './github.ts';
 import { type History, durations, readHistory, record, updateHistory } from './history.ts';
-import { renderHtml } from './html.ts';
+import { buildModel } from './page/model.ts';
+import { folderOf, pointPullRequest, previousRun, putRunPage } from './page/upload.ts';
+import { putQrCodes } from './page/qr.ts';
+import { writePage } from './page/write.ts';
 import { type JobResult, Jobs, collect, findReports, readConfiguration, readJson } from './load.ts';
 import { R2Store, keys, r2Env, uploadAll } from './store.ts';
-import { appearance, pictures, storeBaselines } from './visual.ts';
 
 const Env = z.object({
 	GITHUB_RUN_ID: z.string().optional(),
@@ -83,7 +74,6 @@ export function runContext(env: NodeJS.ProcessEnv) {
 		attempt: e.GITHUB_RUN_ATTEMPT,
 		/** The commit tested: the PR's head, not the merge commit GitHub checks out. */
 		sha: pr?.head.sha ?? e.GITHUB_SHA ?? '',
-		baseSha: pr?.base.sha,
 		pr: event.pull_request ? prNumber(event) : undefined,
 		/** Whether the run is for a pull request, even one whose event cannot be read. */
 		pullRequest: forPullRequest(event, e.GITHUB_EVENT_NAME),
@@ -92,8 +82,6 @@ export function runContext(env: NodeJS.ProcessEnv) {
 		/** Why a dispatched run's pull request cannot be used. */
 		prError: undefined as string | undefined,
 		repository,
-		/** When main's commit was made (push events), for ordering baselines without the API. */
-		committed: event.head_commit?.timestamp ? Date.parse(event.head_commit.timestamp) : undefined,
 		/** A fork's pull request: its run has no secrets, and gets a summary only. */
 		fork: !!pr && pr.head.repo?.full_name !== repository,
 		runUrl: repository && e.GITHUB_RUN_ID ? `${e.GITHUB_SERVER_URL}/${repository}/actions/runs/${e.GITHUB_RUN_ID}` : undefined,
@@ -106,13 +94,13 @@ export type RunContext = ReturnType<typeof runContext>;
 /**
  * The pull request of a run that is not a `pull_request` run: the one a dispatched run names (checked
  * to be at the run's commit), or the open pull request whose head is the run's commit. Found, the run
- * is that pull request's in every way (comment, visual check, fork rules); when GitHub cannot tell,
- * the run counts as a pull request's whose visual check fails. A local run is never one.
+ * is that pull request's in every way (comment, page, fork rules); when GitHub cannot tell, the run
+ * moves no pull request's page. A local run is never one.
  */
 export async function withPullRequest(run: RunContext, gh: GitHub | undefined): Promise<RunContext> {
 	if (run.pr !== undefined || run.local) return run;
 	const found = await resolvePullRequest(gh, run.event, run.eventName, run.sha || undefined);
-	if (found.pr) return { ...run, pr: found.pr.number, sha: found.pr.head.sha, baseSha: found.pr.base.sha, fork: found.pr.head.repo?.full_name !== run.repository, pullRequest: true };
+	if (found.pr) return { ...run, pr: found.pr.number, sha: found.pr.head.sha, fork: found.pr.head.repo?.full_name !== run.repository, pullRequest: true };
 	if (found.error) return { ...run, pr: found.named, pullRequest: true, prError: found.error };
 	return run;
 }
@@ -120,7 +108,7 @@ export async function withPullRequest(run: RunContext, gh: GitHub | undefined): 
 const FILM = /\.(mp4|webm|mov)$/i;
 
 /** The reports folder's files the report and the comment may link: inside it, there, not empty films. */
-export function referenced(root: string, jobs: Pick<JobResult, 'configurations'>[], seen?: Appearance) {
+export function referenced(root: string, jobs: Pick<JobResult, 'configurations'>[]) {
 	const paths = new Set<string>();
 	const add = (path: string | undefined) => {
 		if (!path) return;
@@ -141,11 +129,6 @@ export function referenced(root: string, jobs: Pick<JobResult, 'configurations'>
 			}
 			for (const film of [...paths].filter((p) => p.startsWith(`${c.dir}/`) && FILM.test(p))) add(film.replace(FILM, '.vtt'));
 		}
-	for (const change of seen?.pages.flatMap((p) => p.pictures) ?? []) {
-		add(change.path);
-		add(change.diff);
-	}
-	if (seen) add('visual.json');
 	return [...paths].sort();
 }
 
@@ -163,7 +146,7 @@ export interface PublishOptions {
 	store?: R2Store;
 	/** GitHub's API, when not the global fetch (tests). */
 	fetcher?: typeof fetch;
-	/** Posts (or updates) the bot's comment itself, right after the last tick check. */
+	/** Keeps the bot's one comment, the link to the pull request's page. */
 	post?: boolean;
 	today?: string;
 	/** The previous src/config/durations.json. */
@@ -198,7 +181,7 @@ export async function publish(options: PublishOptions) {
 	if (!store && !run.fork) {
 		const r2 = r2Env(env);
 		if (r2.ok) store = R2Store.fromEnv(r2.env);
-		else notes.push(`R2 is not configured (${r2.missing.join(', ')}): films, the full report and pictures were not uploaded or compared.`);
+		else notes.push(`R2 is not configured (${r2.missing.join(', ')}): films and the report page were not uploaded.`);
 	}
 
 	const prefix = keys.run(run.runId, run.attempt);
@@ -214,61 +197,58 @@ export async function publish(options: PublishOptions) {
 			return undefined;
 		});
 
-	let seen: Appearance | undefined;
-	if (!options.reference) {
-		seen = await compareRun(root, jobs, targets, store, run);
-		writeFileSync(join(root, 'visual.json'), JSON.stringify(seen, null, '\t') + '\n');
-	}
+	const local = new Set(referenced(root, jobs));
+	const uploaded = new Set(early);
+	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
+	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
 
-	const baselineUrl = (key: string) => (store && seen?.base ? store.url(`${keys.baselines(seen.base)}/${key}`) : undefined);
-	const { uploaded, report } = await uploadReport({ root, store, prefix, early, jobs, seen, run, notes, left, elsewhere, today, baseline: baselineUrl });
-	const links: Links = {
-		file: (path) => (store && uploaded.has(path) ? store.url(`${prefix}/${path}`) : undefined),
-		summary: (job) => (job.job?.id && run.runUrl ? `${run.runUrl}#summary-${job.job.id}` : job.job?.html_url),
-		baseline: baselineUrl,
-		run: run.runUrl,
-		report
-	};
-
-	// The ticks, read as late as possible, carried over to pages that still look as approved.
-	const carry = async () => {
-		if (!seen?.pages.length || !store || run.pr === undefined || run.fork) return { approved: new Set<string>(), ticks: '', notes: [] as string[] };
+	const previous = store && run.pr !== undefined && !run.fork ? await previousRun(store, run.pr, { run: run.runId, attempt: run.attempt }).catch(() => undefined) : undefined;
+	const { report, details } = buildModel({
+		jobs,
+		sha: run.sha,
+		run: { id: run.runId, attempt: run.attempt, ...(run.runUrl ? { url: run.runUrl } : {}) },
+		...(run.repository ? { repository: run.repository } : {}),
+		...(run.pr !== undefined && !options.reference ? { pr: run.pr } : {}),
+		state: 'done',
+		started: firstStart(jobList),
+		selection: selectionOf(env),
+		...(history ? { history } : {}),
+		...(previous ? { previous } : {}),
+		has: available,
+		notes: [...notes, ...(left.length ? [`Not in this run: ${wholes(left).join(', ')}.`] : []), ...elsewhere],
+		today
+	});
+	writePage(root, report, details);
+	let page: string | undefined;
+	if (store)
 		try {
-			const bot = gh ? await stickyComment(gh, run.pr) : undefined;
-			const carried = await carryApprovals({ root, store, pr: run.pr, seen, comment: bot });
-			return { approved: carried.approved, ticks: JSON.stringify(readApprovals(bot)), notes: carried.notes };
+			await putRunPage(store, prefix, report, details);
+			page = store.url(`${prefix}/index.html`);
 		} catch (error) {
-			return { approved: new Set<string>(), ticks: '', notes: [`The approvals could not be read, so every changed page is listed unticked: ${firstLine(error)}`] };
+			errors.push(`The report page was not uploaded: ${firstLine(error)}`);
 		}
-	};
-	let state = await carry();
-	const render = () => renderComment({ jobs, sha: run.sha, links, notes: [...notes, ...state.notes, ...elsewhere], appearance: seen, approved: state.approved, history, today });
-	let comment = render();
+
 	const posting = options.reference || run.fork || run.pr === undefined ? undefined : await mayPost(gh, run);
-	if (posting === true) {
-		// Just before writing: ticks made meanwhile are taken in, never lost.
-		if (seen?.pages.length && gh && store) {
-			const now = JSON.stringify(readApprovals(await stickyComment(gh, run.pr!).catch(() => undefined)));
-			if (now !== state.ticks) {
-				state = await carry();
-				comment = render();
+	if (posting === true && store && page) {
+		try {
+			const failed = report.totals.devices.failed + report.totals.devices.broken;
+			const shown = await pointPullRequest(store, run.pr!, { run: run.runId, attempt: run.attempt, sha: run.sha, folder: folderOf(run.runId, run.attempt), state: 'done', ...(report.started ? { started: report.started } : {}), failed });
+			page = store.url(`${keys.pr(run.pr!)}/index.html`);
+			await putQrCodes(store, run.pr!).catch((error: unknown) => notes.push(`The previews' QR codes were not made: ${firstLine(error)}`));
+			if (!shown) core.notice('A newer run holds the pull request’s page: this run is in its list of runs');
+			if (options.post && gh) {
+				const kept = await keepComment(gh, run.pr!, page);
+				core.info(`${kept.written ? 'Wrote' : 'Kept'} the bot’s comment ${kept.id}${kept.deleted.length ? `; deleted ${kept.deleted.length} it replaces` : ''}`);
 			}
+		} catch (error) {
+			errors.push(`The pull request’s page or comment was not updated: ${messageOf(error)}`);
 		}
-		writeFileSync(join(root, 'comment.md'), comment);
-		if (options.post && gh) {
-			try {
-				const posted = await postComment(gh, run.pr!, comment);
-				core.info(posted.updated ? `Updated the bot's comment ${posted.id}` : 'Posted the comment');
-			} catch (error) {
-				errors.push(`The comment was not posted: ${messageOf(error)}`);
-			}
-		}
-	} else if (typeof posting === 'string') core.notice(`The comment is not posted: ${posting}`);
+	} else if (typeof posting === 'string') core.notice(`The pull request’s page stays as it was: ${posting}`);
+	const summary = summaryText(report, page);
 
 	if (options.reference && store && run.sha) {
-		const recorded = await recordReference({ root, store, run, jobs, jobList, targets, gh, history });
+		const recorded = await recordReference({ store, run, jobs, history });
 		history = recorded.history;
-		notes.push(...recorded.notes);
 		errors.push(...recorded.errors);
 	}
 
@@ -276,8 +256,8 @@ export async function publish(options: PublishOptions) {
 	// targets (a width sweep in one job) are not the matrix's, and its chosen scenarios are not a target's time.
 	writeDurations(root, jobs, { history, targets: all, run: run.runUrl, file: options.durationsFile ?? DURATIONS_FILE });
 
-	if (run.summary) await core.summary.addRaw(comment, true).write();
-	return { jobs, comment, uploaded, notes, errors, appearance: seen, history, posted: posting === true };
+	if (run.summary) await core.summary.addRaw(summary, true).write();
+	return { jobs, report, summary, page, uploaded, notes, errors, history, posted: posting === true };
 }
 
 /**
@@ -326,82 +306,26 @@ async function upload(store: R2Store, prefix: string, root: string, paths: strin
 	return [...result.done].map((key) => key.slice(prefix.length + 1));
 }
 
-/**
- * Uploads the files the reports refer to, then writes the HTML report linking those that are there
- * and uploads it last. Without R2 the report links the files on disk.
- */
-async function uploadReport(input: {
-	root: string;
-	store: R2Store | undefined;
-	prefix: string;
-	/** What was uploaded already, and is no longer on disk. */
-	early: Set<string>;
-	jobs: JobResult[];
-	seen: Appearance | undefined;
-	run: RunContext;
-	notes: string[];
-	/** The targets this run leaves to the full set. */
-	left: readonly Target[];
-	/** What was tested outside this run. */
-	elsewhere: string[];
-	today: string;
-	baseline: (key: string) => string | undefined;
-}) {
-	const { root, store, prefix, jobs, seen, run, notes } = input;
-	const local = new Set(referenced(root, jobs, seen));
-	const uploaded = new Set(input.early);
-	if (store) for (const path of await upload(store, prefix, root, [...local].filter((p) => !uploaded.has(p)), notes)) uploaded.add(path);
-	const available = (path: string) => (store ? uploaded.has(path) : local.has(path));
-	writeFileSync(join(root, 'index.html'), renderHtml({ jobs, sha: run.sha, runUrl: run.runUrl, appearance: seen, baseline: input.baseline, notes: [...notes, ...(input.left.length ? [`Not in this run: ${wholes(input.left).join(', ')}.`] : []), ...input.elsewhere], today: input.today, has: available }));
-	let report: string | undefined;
-	if (store) {
-		const index = await uploadAll(store, [{ key: `${prefix}/index.html`, file: join(root, 'index.html') }]);
-		if (index.done.size) report = store.url(`${prefix}/index.html`);
-	}
-	return { uploaded, report };
+/** When the run's first job started. */
+function firstStart(jobs: Job[] | undefined) {
+	const times = (jobs ?? []).map((j) => (j.started_at ? Date.parse(j.started_at) : NaN)).filter(Number.isFinite);
+	return times.length ? Math.min(...times) : undefined;
 }
 
-/**
- * Main's run: records it in the history and, from a run that finished (every target has a job that
- * ended, none cancelled), stores the pictures of the jobs that passed as the commit's baselines, so
- * other targets' failures do not hold them back.
- */
+/** Main's run: records it in the history, which tells a flaky check on the pull requests' pages. */
 async function recordReference(input: {
-	root: string;
 	store: R2Store;
 	run: RunContext;
 	jobs: JobResult[];
-	jobList: Job[] | undefined;
-	targets: readonly Target[];
-	gh: GitHub | undefined;
 	history: History | undefined;
 }) {
-	const { root, store, run, jobs, jobList, targets, gh } = input;
-	const notes: string[] = [];
+	const { store, run, jobs } = input;
 	const errors: string[] = [];
 	const history = await updateHistory(store, (h) => record(h, jobs, { run: run.runId, sha: run.sha, at: Date.now() })).catch((error: unknown) => {
 		errors.push(`The check history was not updated: ${firstLine(error)}`);
 		return input.history;
 	});
-	const ended = jobsByTarget(jobList ?? []);
-	const unfinished = targets.filter((t) => {
-		const job = ended.get(t.id);
-		return !job || job.status !== 'completed' || !job.conclusion || job.conclusion === 'cancelled';
-	});
-	if (!jobList) notes.push('No baselines stored: the run’s jobs were not given.');
-	else if (unfinished.length) notes.push(`No baselines stored: ${wholes(unfinished).length} targets did not finish (${wholes(unfinished).slice(0, 5).join(', ')}).`);
-	else {
-		try {
-			const isAfter = gh ? (earlier: string, later: string) => after(gh, earlier, later) : undefined;
-			const baselines = await storeBaselines(root, jobs, store, { sha: run.sha, run: run.runId, at: run.committed ?? Date.now() }, isAfter);
-			core.info(`Stored ${baselines.stored.length} of ${baselines.total} pictures as the baselines of ${run.sha.slice(0, 7)}`);
-			if (!baselines.moved && baselines.stored.length) notes.push(`latest.json was not moved: ${baselines.why}.`);
-			for (const f of baselines.failed.slice(0, 10)) core.warning(f, { title: 'Baseline not stored' });
-		} catch (error) {
-			errors.push(`The baselines were not stored: ${firstLine(error)}`);
-		}
-	}
-	return { history, notes, errors };
+	return { history, errors };
 }
 
 /** Writes `durations.json`: each target's measured minutes, over the previous file's. */
@@ -409,41 +333,6 @@ function writeDurations(root: string, jobs: JobResult[], options: { history?: Hi
 	const previous = existsSync(options.file) ? Durations.safeParse(JSON.parse(readFileSync(options.file, 'utf8'))).data : undefined;
 	const measured = durations(jobs, { history: options.history, previous, ids: options.targets.map((t) => t.id), run: options.run });
 	writeFileSync(join(root, 'durations.json'), JSON.stringify(measured, null, '\t') + '\n');
-}
-
-/**
- * What visual.json says for this run. On a pull request it never passes for want of a comparison:
- * a fork's run, a run without R2, a target that takes pictures but left none, and a comparison that
- * failed are errors (the gate fails); pictures without a baseline are pages to approve. Only a run
- * that is not a pull request, or a matrix in which no target takes pictures, skips.
- */
-export async function compareRun(
-	root: string,
-	jobs: JobResult[],
-	targets: readonly Target[],
-	store: R2Store | undefined,
-	run: RunContext
-): Promise<Appearance> {
-	const found = pictures(root, jobs);
-	const takers = targets.filter((t) => t.kind === 'desktop' && t.pictures);
-	const stamp = (a: Appearance): Appearance => ({ ...a, head: run.sha, run: `${run.runId}/${run.attempt}` });
-	const none = (reason: string) => stamp({ compared: 0, unmatched: 0, pages: [], skipped: reason });
-	const notCompared = (reason: string) => stamp({ compared: 0, unmatched: 0, pages: [], error: `pictures were not compared: ${reason}; a maintainer must run the comparison` });
-	if (!run.pullRequest && run.pr === undefined) return none('not a pull request');
-	if (run.prError) return notCompared(run.pr === undefined ? `the pull request could not be told (${run.prError})` : `pull request #${run.pr} could not be used (${run.prError})`);
-	if (run.pr === undefined) return notCompared('the pull request event could not be read');
-	if (!takers.length && !found.length) return none('no target takes pictures');
-	if (run.fork) return notCompared('a fork’s pull request has no access to R2');
-	if (!store) return notCompared('R2 is not configured (R2_* variables missing, as for Dependabot without its secrets)');
-	let seen: Appearance;
-	try {
-		seen = await appearance(root, jobs, store, run.baseSha);
-	} catch (error) {
-		return stamp({ compared: 0, unmatched: 0, pages: [], error: `the comparison failed: ${firstLine(error)}` });
-	}
-	const silent = takers.filter((t) => !found.some((p) => p.target === t.id)).map((t) => t.id);
-	if (silent.length) seen.error = `${silent.join(', ')} take${silent.length === 1 ? 's' : ''} pictures but left none`;
-	return stamp(seen);
 }
 
 /** Whether the comment may be posted: true, or why not. */

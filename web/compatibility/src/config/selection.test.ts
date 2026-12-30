@@ -11,7 +11,6 @@ import { plan } from './plan.ts';
 import type { Target } from './schema.ts';
 import { provider } from './runners.ts';
 import {
-	BY_HAND,
 	FAULT_SCENARIOS,
 	FULL_GATE,
 	FULL_RELEASE_RUN,
@@ -60,7 +59,7 @@ test('main releases only what a full set passed for: a push looks for one, the f
 	assert.ok(blockOf('release').includes('\n          run-id: ${{ inputs.release || github.run_id }}\n'), 'the build the full set tested');
 	assert.ok(!blockOf('release').includes('released.ts'));
 	// The gate keeps its verdict, failed or not, for that check.
-	assert.ok(blockOf('verified').includes('node src/cli/gate.ts --visual visual.json --verdict gate.json'));
+	assert.ok(blockOf('verified').includes('node src/cli/gate.ts --verdict gate.json'));
 	assert.ok(/name: gate\n\s+path: web\/compatibility\/gate\.json\n/.test(blockOf('verified')));
 	// A push has no inputs, and so runs the small set; a pull request too.
 	assert.ok(workflow.includes("\n  MYBICOCCA_SELECTION: ${{ inputs.selection || 'small' }}\n"));
@@ -89,22 +88,23 @@ test('the gate runs however the others ended, and needs every round of the matri
 	const rounds = jobs.filter((job) => ofJob(job, 'uses') === './.github/workflows/web-compatibility-group.yml');
 	assert.ok(rounds.length > 1);
 	const needs = (job: string) => ofJob(job, 'needs')?.slice(1, -1).split(', ').sort();
-	assert.deepEqual(needs('verified'), ['changes', 'check', 'report', ...rounds].sort());
+	// The report judges nothing: the gate does not wait for it.
+	assert.deepEqual(needs('verified'), ['changes', 'check', ...rounds].sort());
 	assert.deepEqual(needs('report'), ['changes', 'check', ...rounds].sort());
 });
 
-test('the gate’s step passes only when gate.ts does, which gets the comparison of pictures', () => {
+test('the gate’s step passes only when gate.ts does', () => {
 	const steps = blockOf('verified').split(/\n      - /);
 	// The last but one: the last keeps its verdict.
 	const last = steps.at(-2)!.trimEnd();
-	assert.ok(last.endsWith('\n          node src/cli/gate.ts --visual visual.json --verdict gate.json'), last);
+	assert.ok(last.endsWith('\n          node src/cli/gate.ts --verdict gate.json'), last);
 	assert.match(steps.at(-1)!, /^name: Keep the gate's verdict\n\s+if: always\(\) && needs\.changes\.outputs\.web == 'true'\n\s+uses: actions\/upload-artifact@v4\n/);
 	assert.ok(last.includes("\n        if: needs.changes.outputs.web == 'true'\n"));
 	assert.ok(last.includes('\n          test "${{ needs.check.result }}" = success\n'));
+	// Nothing lets the step pass when gate.ts fails.
 	assert.doesNotMatch(last, /continue-on-error|\|\||set \+/);
-	const given = steps.filter((step) => /download-artifact/.test(step) && /name: visual\n\s+path: web\/compatibility$/.test(step.trimEnd()));
-	assert.equal(given.length, 1);
-	assert.match(blockOf('report'), /name: visual\n\s+path: web\/compatibility\/reports\/visual\.json\n/);
+	// Nothing of the pictures once compared with main's is left.
+	assert.doesNotMatch(workflow, /visual|approve/);
 });
 
 test('each run started by hand has a check of its own name, and a name of its own; a release finds the full set’s by them', () => {
@@ -113,7 +113,6 @@ test('each run started by hand has a check of its own name, and a name of its ow
 	assert.ok(gate.includes(`'${FULL_GATE.replace('Web compatibility gate', '')}'`));
 	assert.ok(workflow.includes(`\nrun-name: "\${{ inputs.release && '${RELEASE_RUN}' || '' }}"\n`));
 	assert.ok(fullSet.includes(`\nrun-name: "\${{ inputs.release && '${FULL_RELEASE_RUN}' || '${FULL_RUN}' }}"\n`));
-	assert.deepEqual(BY_HAND, [RELEASE_RUN]);
 	// None of them is a pull request's; the small set is, and a run given no selection.
 	assert.equal(pullRequestsOwn({ MYBICOCCA_SELECTION: 'all' }), false);
 	assert.ok(pullRequestsOwn({ MYBICOCCA_SELECTION: 'small' }) && pullRequestsOwn({}));
@@ -311,8 +310,6 @@ test('the base: Chrome, Firefox, Edge on Windows and Safari current, the oldest 
 			.sort((a, b) => Number.parseFloat(b) - Number.parseFloat(a))[0];
 	assert.ok(base.some((t) => t.kind === 'android' && t.family === 'phone' && t.browser === 'chrome' && t.api === newest('android')), 'the current Android phone');
 	assert.ok(base.some((t) => t.kind === 'ios' && t.family === 'phone' && t.browser === 'safari' && t.version === newest('ios')), 'the current iPhone');
-	// The pictures of every page, of each engine that takes them.
-	assert.deepEqual(base.flatMap((t) => (t.kind === 'desktop' && t.pictures ? [t.browser] : [])).sort(), targets.flatMap((t) => (t.kind === 'desktop' && t.pictures ? [t.browser] : [])).sort());
 });
 
 test('every phone and tablet of the small set runs a choice of scenarios, and every desktop and old release all of them', () => {

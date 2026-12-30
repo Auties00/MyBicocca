@@ -567,8 +567,46 @@ jobs:
       appium: ${{ needs.changes.outputs.appium }}
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
 
-  # Reads every target's results (no browser runs here): the PR comment, the full report and films
-  # on R2, the comparison of pictures with main's, and visual.json for the gate.
+  # The pull request's report page shows the new run at once, every device still running, and the
+  # bot's one comment links it (src/publish/start.ts). A fork's run has no secrets: it writes nothing
+  # and passes.
+  report-start:
+    name: Show the run on the report page
+    needs: [changes, check]
+    if: ${{ ((github.event_name == 'pull_request' && github.event.action != 'closed') || inputs.pr) && needs.changes.outputs.web == 'true' && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Show the run on the report page
+        env:
+          GH_TOKEN: ${{ github.token }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+        run: node src/cli/report-start.ts
+
+  # Reads every target's results (no browser runs here): the report page, films and pictures of
+  # failures on R2, and the bot's one comment. It judges nothing: the gate stands on the targets' jobs.
   report:
     name: Publish the compatibility report
     needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
@@ -597,6 +635,7 @@ jobs:
           cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
       # Publish reads the targets' results itself, a few at a time: all of them fill the runner's disk.
+      # On a pull request it moves the report page to this run and keeps the bot's one comment.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -611,15 +650,6 @@ jobs:
           else
             node src/cli/publish.ts reports --download --post
           fi
-      - name: Keep visual.json for the gate
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: visual
-          path: web/compatibility/reports/visual.json
-          retention-days: 14
-          if-no-files-found: ignore
-          overwrite: true
       - name: Keep the measured durations
         if: always()
         uses: actions/upload-artifact@v4
@@ -630,20 +660,18 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
-  # The required check. Only the release needs it, which a pull request's run never has, so approving
-  # pictures (ticking them in the bot's comment, then re-running this job) re-runs nothing else.
+  # The required check: the build and every target's job. The report does not hold it up.
   verified:
     # The full set's has a name of its own, so that it never passes for a pull request's check; a release
     # looks for it (FULL_GATE in web/compatibility/src/config/selection.ts).
     name: Web compatibility gate${{ inputs.selection == 'all' && ' (full set)' || '' }}
     if: always() && github.event.action != 'closed' && !inputs.release
-    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4, report]
+    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
       contents: read
-      pull-requests: read
     env:
       MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
     defaults:
@@ -676,14 +704,7 @@ jobs:
           cache-dependency-path: web/compatibility/package-lock.json
       - if: needs.changes.outputs.web == 'true'
         run: npm ci --ignore-scripts
-      - name: The comparison of pictures
-        if: needs.changes.outputs.web == 'true'
-        continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: visual
-          path: web/compatibility
-      - name: Require the build, every target and every changed page approved
+      - name: Require the build and every target
         id: gate
         if: needs.changes.outputs.web == 'true'
         env:
@@ -695,10 +716,8 @@ jobs:
             echo "Only the admin app changed, or the pull request is labelled nav: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # The gate reads the run's jobs, decides whether this run is a pull request's (its event,
-          # the dispatch's pr input, or an open pull request whose head is this commit) and then
-          # requires visual.json. Its verdict is kept for a release of the full set with failures named.
-          node src/cli/gate.ts --visual visual.json --verdict gate.json
+          # The gate reads the run's jobs. Its verdict is kept for a release of the full set with failures named.
+          node src/cli/gate.ts --verdict gate.json
       - name: Keep the gate's verdict
         if: always() && needs.changes.outputs.web == 'true'
         uses: actions/upload-artifact@v4
@@ -839,36 +858,43 @@ jobs:
           node scripts/smoke.ts "$LIVE_URL"
           node scripts/smoke.ts "$DEMO_URL"
 
-      - name: Post or update PR preview comment
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          REPO: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LIVE_URL: ${{ steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url }}
-          DEMO_URL: ${{ steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url }}
+      # The author's notice on the page: shots of the web app's catalogue with no picture yet.
+      - name: Look for missing web screenshots
+        id: webshots
+        continue-on-error: true
         run: |
-          MARKER="<!-- mybicocca-web-preview -->"
-          SHORT_SHA="${HEAD_SHA::7}"
-          BODY=$(cat <<EOF
-          ${MARKER}
-          ### Web App Previews Ready
-
-          | | |
-          | --- | --- |
-          | **Live Preview** | ${LIVE_URL} |
-          | **Demo Preview** | ${DEMO_URL} |
-          | **Commit** | \`${SHORT_SHA}\` |
-
-          Smoke checks passed against both isolated Cloudflare Worker Previews (HTML shell, immutable JS chunk, service worker, SPA fallback, and \`/relay/*\` worker with isolated Durable Objects & Chromium Containers).
-          EOF
-          )
-          COMMENT_ID=$(gh api "repos/${REPO}/issues/${PR_NUMBER}/comments" --paginate --jq ".[] | select(.body | contains(\"${MARKER}\")) | .id" | head -n 1 || true)
-          if [ -n "$COMMENT_ID" ]; then
-            gh api -X PATCH "repos/${REPO}/issues/comments/${COMMENT_ID}" -f body="$BODY" >/dev/null
-          else
-            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$BODY" >/dev/null
+          if MISSING=$(node web/apps/consumer/tools/screenshots/capture-screenshots.ts --check-missing); then
+            MISSING=""
           fi
+          { echo 'missing<<END_OF_MISSING'; printf '%s\n' "$MISSING"; echo 'END_OF_MISSING'; } >> "$GITHUB_OUTPUT"
+
+      - name: Put the missing web screenshots on the pull request's page
+        # A notice only: the previews' links come after it, whatever it does.
+        continue-on-error: true
+        uses: ./.github/actions/pr-page
+        with:
+          name: web-screenshots
+          missing: ${{ steps.webshots.outputs.missing }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Put the previews on the pull request's page
+        uses: ./.github/actions/pr-page
+        with:
+          name: web
+          links: ${{ format('{{"live":"{0}","demo":"{1}"}}', steps.preview_live.outputs.preview_url || steps.preview_live.outputs.deployment_url, steps.preview_demo.outputs.preview_url || steps.preview_demo.outputs.deployment_url) }}
+          pr: ${{ github.event.pull_request.number }}
+          sha: ${{ github.event.pull_request.head.sha }}
+          bucket: ${{ vars.R2_BUCKET || vars.ANDROID_PREVIEW_R2_BUCKET }}
+          public-url: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+          cloudflare-api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          cloudflare-account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
   cleanup-preview:
     name: Delete PR previews

@@ -1,15 +1,18 @@
 // Every page at every configuration: the layout audit at each window size a desktop gives it (a phone
-// or tablet in its own screen configuration), with the browser's folding bars folded first, the sheet
+// or tablet in its own screen configuration), and on one desktop of each engine whether it is drawn at
+// the narrowest of them, with the browser's folding bars folded first, the sheet
 // a phone shows over the map and the month opened too, and, on phones offering WebGL, the map drawn.
 // The sign-in page of the production build as well, and the month on a small phone with its longest
 // date. The Profile beside the navigation rail is a pane over the calendar at its own address (the app's
 // features/profile/pane.svelte.ts), a page elsewhere: either way its address stays, and it shows.
+import { DRAWN_NARROW } from '../../config/matrix.ts';
 import { ownWords, pages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { demoTexts, fromTheDemo } from '../../site/demoTexts.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
+import { drawnPicture, viewportLook } from '../drawn.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
 import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -106,7 +109,7 @@ area(() => {
 	});
 
 	for (const route of pages)
-		scenario(`page ${route}`, async (_t, c) => {
+		scenario(`page ${route}`, async (t, c) => {
 			const d = c.device;
 			const sizes = boxes(d);
 			const profile = route.startsWith('profile');
@@ -119,6 +122,13 @@ area(() => {
 				if (profile) await profileShown(d, c.site, route);
 				// Once, in the first window: the narrowest, with no list beside the page that could stand for it.
 				if (box === sizes[0]) await filled(d, route).catch((e: unknown) => problems.push(messageOf(e)));
+				// One desktop of each engine also looks that the page is drawn at that narrowest size, as the
+				// paint area does at the window's own (drawn.ts).
+				if (box === sizes[0] && DRAWN_NARROW.includes(c.target.id))
+					await drawnPicture(`${route} at ${named(box)}`, () => viewportLook(d, true)).then(
+						({ note }) => note && t.diagnostic(note),
+						(e: unknown) => problems.push(messageOf(e))
+					);
 				const where = named(box);
 				await audit(d, where, undefined, shift).catch((e: unknown) => problems.push(messageOf(e)));
 				if (await d.call('openSheet', [])) {
