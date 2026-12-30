@@ -500,8 +500,8 @@
 <style>
 	/* The page is the whole viewport (`<Page fill="viewport">`): the map runs under the floating bars. */
 	.view {
-		/* On the smallest windows with a panel it gives way, down to 300 px: the pins need the room. */
-		--panel-w: clamp(300px, 100cqi - 260px, clamp(368px, 36cqi + 40px, 420px));
+		/* On the smallest windows with a panel it gives way, down to 316 px, two rooms side by side: the pins need the room. */
+		--panel-w: clamp(316px, 100cqi - 260px, clamp(368px, 36cqi + 40px, 420px));
 		--detail-w: 420px;
 		/* Below the offline band when it shows. */
 		--top: max(var(--sp-4), calc(var(--shell-band) + var(--sp-2)));
@@ -515,7 +515,7 @@
 	/* Without container units: the window less the rail. From the sidebar's width on it is 368 px anyway. */
 	@supports not (width: 1cqi) {
 		.view {
-			--panel-w: clamp(300px, 100vw - var(--rail-w) - 260px, 368px);
+			--panel-w: clamp(316px, 100vw - var(--rail-w) - 260px, 368px);
 		}
 	}
 
