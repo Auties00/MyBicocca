@@ -1457,6 +1457,71 @@ class QuizOutageTest {
     }
 
     @Test
+    fun `it stays also when E-Learning has just answered here`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("changed")
+            wait(moodle, 30)
+            moodle.autosavedElsewhere(1, "from elsewhere")
+            wait(moodle, 40)
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+    }
+
+    @Test
+    fun `it stays also in the last seconds, on the page and when that is opened again`() {
+        val moodle = Moodle(end = start.plusSeconds(100))
+        during(moodle) { vm ->
+            wait(moodle, 50)
+            moodle.isDown = true
+            vm.type("changed")
+            vm.onSaveDraft()
+            moodle.autosavedElsewhere(1, "from elsewhere")
+            moodle.now = start.plusSeconds(85)
+            moodle.isDown = false
+            vm.onSaveDraft()
+            wait(moodle, 1)
+            assertThat(moodle.answers).containsEntry(1, "from elsewhere")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+        val opened = Moodle(end = start.plusSeconds(100))
+        resuming(opened, meanwhile = { autosavedElsewhere(1, "from elsewhere"); now = start.plusSeconds(85) }) { vm ->
+            assertThat(opened.answers).containsEntry(1, "from elsewhere")
+            assertThat(vm.attempt.leftOut).containsExactly(LeftOutAnswer(1, "changed"))
+        }
+    }
+
+    @Test
+    fun `in the last seconds an answer doesn't wait for a look that fails or takes long`() {
+        for (isSlow in listOf(false, true)) {
+            val moodle = Moodle(end = start.plusSeconds(100))
+            during(moodle) { vm ->
+                wait(moodle, 85)
+                vm.type("changed")
+                if (isSlow) moodle.takesMs = 2_000 else moodle.losesNext = "summary"
+                vm.onSaveDraft()
+                wait(moodle, 6)
+                assertThat(moodle.answers).containsEntry(1, "changed")
+                assertThat(moodle.state).isEqualTo(AttemptState.InProgress)
+            }
+        }
+    }
+
+    @Test
+    fun `what is typed while the result of an attempt submitted elsewhere loads is told as left behind`() {
+        val moodle = Moodle()
+        during(moodle) { vm ->
+            vm.type("one")
+            moodle.state = AttemptState.Finished
+            moodle.listRefreshed = { if (vm.attemptUi.value is AttemptUiState.InProgress) vm.type("one, better") }
+            vm.onSaveDraft()
+            assertThat(vm.attemptUi.value).isInstanceOf(AttemptUiState.Reviewing::class.java)
+            assertThat(moodle.stayed).containsExactly("one, better")
+        }
+    }
+
+    @Test
     fun `an answer that gives way is told with the ended attempt, unless the student could see it`() {
         val seen = LeftOut.Told
         val unseen = LeftOut.Untold
