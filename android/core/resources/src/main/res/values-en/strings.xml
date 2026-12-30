@@ -2854,6 +2854,7 @@
     <string name="mensa_allergens_loading">Loading allergens…</string>
     <string name="mensa_allergens_hide_title">Hide dishes with my allergens</string>
     <string name="mensa_allergens_hide_body">Dishes with only possible traces stay visible</string>
+    <string name="mensa_allergens_all_hidden">All dishes in this menu match your hidden allergens.</string>
     <string name="mensa_allergens_clear">Clear selection</string>
     <string name="mensa_allergens_disclaimer">This is only an aid: the data comes from the canteen operator and may be incomplete. If you have allergies, always check with the staff.</string>
     <string name="mensa_account_title">Account</string>

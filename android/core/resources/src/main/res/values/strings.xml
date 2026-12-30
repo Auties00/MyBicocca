@@ -2859,6 +2859,7 @@
     <string name="mensa_allergens_loading">Caricamento allergeni…</string>
     <string name="mensa_allergens_hide_title">Nascondi i piatti con i miei allergeni</string>
     <string name="mensa_allergens_hide_body">Restano visibili quelli con sole possibili tracce</string>
+    <string name="mensa_allergens_all_hidden">Tutti i piatti di questo menù contengono gli allergeni nascosti.</string>
     <string name="mensa_allergens_clear">Azzera la selezione</string>
     <string name="mensa_allergens_disclaimer">È solo un aiuto: i dati arrivano dal gestore della mensa e possono essere incompleti. In caso di allergie chiedi sempre conferma al personale.</string>
     <string name="mensa_account_title">Account</string>

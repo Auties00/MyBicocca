@@ -340,6 +340,8 @@ class MensaDishPagesTest {
         go { decrementCartDish(plain.id) }
         warning(R.string.mensa_dish_flagged_contains, "Grano").assertDoesNotExist()
         compose.onNodeWithText("Lasagne alle verdure").assertDoesNotExist()
+        // It was the only one: the page says why it is empty.
+        text(R.string.mensa_allergens_all_hidden).assertIsDisplayed()
     }
 
     @Test

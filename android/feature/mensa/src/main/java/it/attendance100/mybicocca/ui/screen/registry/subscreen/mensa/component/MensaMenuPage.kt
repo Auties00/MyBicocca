@@ -196,6 +196,17 @@ internal fun MensaMenuPage(
                 val layout = remember(activeMeal, hidden) {
                     buildMenuLayout(activeMeal.courses.filter { it.dishes.isNotEmpty() }, hidden)
                 }
+                if (layout.dishes.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Outlined.Restaurant,
+                        title = stringResource(R.string.mensa_allergens_all_hidden),
+                        body = "",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                    )
+                    return@Column
+                }
                 MenuBrowser(
                     layout = layout,
                     carouselOpen = carouselOpen,
