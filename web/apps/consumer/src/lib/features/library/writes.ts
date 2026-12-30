@@ -1,8 +1,4 @@
-import {
-	AffluencesError,
-	type AffluencesDeviceAuth,
-	type AffluencesReservationResult
-} from '@mybicocca/data-api/affluences';
+import { AffluencesError, type AffluencesReservationResult } from '@mybicocca/data-api/affluences';
 import { LocalDate, LocalTime } from '@mybicocca/data-api/runtime';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
@@ -12,6 +8,7 @@ import type { IsoDate } from '#lib/format/days.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { telemetry } from '#lib/telemetry/index.ts';
 import { libraryLinks, type LibraryLink } from './account.svelte.ts';
+import { linkErrorText } from './errorText.ts';
 import { endMinutes } from './model.ts';
 import { reservationWrites } from './queries.ts';
 
@@ -229,13 +226,10 @@ export function linkFailure(
 					body: m.library_error_no_reservations_body({ email })
 				};
 	}
-	if (status === 429) {
-		return {
-			title: m.library_error_rate_limited_title(),
-			body: m.library_error_rate_limited_body()
-		};
-	}
-	return { title: m.library_send_failed(), body: errorMessage(failure) };
+	return {
+		title: status === 429 ? m.library_error_rate_limited_title() : m.library_send_failed(),
+		body: linkErrorText(error)
+	};
 }
 
 /**
@@ -246,14 +240,9 @@ export function linkFailure(
  */
 export async function requestLink(scope: SessionScope, email: string): Promise<string> {
 	const { affluences } = scope.api;
-	const ask = async (auth: AffluencesDeviceAuth) =>
-		mutate(() => affluences.account.requestEmailValidation({ email }, auth));
-	const device = await libraryLinks.deviceAuth(affluences);
-	const answer = await ask(device).catch(async (error: unknown) => {
-		// This browser's key doesn't count any more; the student never sees it, so it is renewed, once.
-		if (toDataError(error).kind !== 'auth') throw error;
-		return ask(await libraryLinks.renewDevice(affluences));
-	});
+	const answer = await libraryLinks.asDevice(affluences, (auth) =>
+		mutate(() => affluences.account.requestEmailValidation({ email }, auth))
+	);
 	if (!answer.requestUuid) {
 		throw new DataFailure({ kind: 'decode', detail: 'Affluences sent no request uuid' });
 	}

@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AffluencesAccountApi, AffluencesError } from '@mybicocca/data-api/affluences';
+import { ApiFailure } from '@mybicocca/data-api/runtime';
 import type { Account, Career } from '#lib/data/account.ts';
 import { session, type VerifiedEsse3Session } from '#lib/data/session.svelte.ts';
 import { v4 as randomUUID } from 'uuid';
@@ -280,6 +282,23 @@ describe('OnboardingController', () => {
 		} finally {
 			enabled.mockRestore();
 			enable.mockRestore();
+			completed.mockRestore();
+		}
+	});
+
+	it('says in the app’s words that the setup was not saved, not in the code’s', async () => {
+		const completed = vi.spyOn(session, 'completeOnboarding');
+		try {
+			const flow = new OnboardingController('first_launch');
+			flow.verifiedEsse3 = signedIn([bachelor]);
+			flow.verifiedElearning = { wsToken: 'w', privateToken: 'p', learning: null } as never;
+			completed.mockRejectedValueOnce(new Error('The quota has been exceeded.'));
+			expect(await flow.commit()).toEqual({ ok: false });
+			expect(flow.commitError).toBe(m.onboarding_error_commit_title());
+			completed.mockRejectedValueOnce(new StorageNotAnswering());
+			expect(await flow.commit()).toEqual({ ok: false });
+			expect(flow.commitError).toBe(m.common_error_storage_not_answering());
+		} finally {
 			completed.mockRestore();
 		}
 	});
@@ -1121,6 +1140,54 @@ describe('linking a service', () => {
 		flow.coffeecAppPassword = 'demo';
 		expect(await flow.submitCoffeecApp()).toBe(false);
 		expect(flow.coffeecAppError).toBe(m.common_error_site_changed());
+	});
+
+	describe('the library', () => {
+		const refusal = (status: number) => new AffluencesError(new ApiFailure(status, undefined, 'x'));
+		const affluences = () => {
+			let keys = 0;
+			return {
+				checkIn: vi
+					.spyOn(AffluencesAccountApi.prototype, 'checkIn')
+					.mockImplementation(async () => ({ apiKey: `made-up-key-${++keys}` }) as never),
+				ask: vi.spyOn(AffluencesAccountApi.prototype, 'requestEmailValidation'),
+				poll: vi.spyOn(AffluencesAccountApi.prototype, 'pollEmailValidation')
+			};
+		};
+		const sent = { requestUuid: 'u' } as never;
+
+		afterEach(() => vi.restoreAllMocks());
+
+		it('gets the link with a new key where this browser’s is refused, once', async () => {
+			const { ask, checkIn } = affluences();
+			ask.mockRejectedValueOnce(refusal(401)).mockResolvedValueOnce(sent);
+			const flow = new OnboardingController('first_launch');
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(true);
+			expect(flow.affluencesError).toBeNull();
+			const [first, second] = ask.mock.calls.map(([, auth]) => auth.apiKey);
+			expect(second).not.toBe(first);
+
+			checkIn.mockClear();
+			ask.mockReset().mockRejectedValue(refusal(401));
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+			expect(ask).toHaveBeenCalledTimes(2);
+			expect(checkIn).toHaveBeenCalledOnce();
+			// No session ended: there was none.
+			expect(flow.affluencesError).toBe(m.common_error_rejected());
+		});
+
+		it('says to wait a minute after too many tries', async () => {
+			const { ask, poll } = affluences();
+			ask.mockRejectedValueOnce(refusal(429)).mockResolvedValueOnce(sent);
+			poll.mockRejectedValueOnce(refusal(429));
+			const flow = new OnboardingController('first_launch');
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
+			expect(ask).toHaveBeenCalledOnce();
+			expect(flow.affluencesError).toBe(m.library_error_rate_limited_body());
+			expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(true);
+			expect(await flow.verifyAffluencesLink()).toBe(false);
+			expect(flow.affluencesError).toBe(m.library_error_rate_limited_body());
+		});
 	});
 });
 

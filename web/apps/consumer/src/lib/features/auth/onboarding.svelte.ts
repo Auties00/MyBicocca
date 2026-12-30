@@ -44,6 +44,7 @@ import {
 } from '#lib/features/coffeecapp/session.ts';
 import { formatPhone, ITALY, normalizePhone } from '#lib/features/coffeecapp/phone.ts';
 import { libraryLinks } from '#lib/features/library/account.svelte.ts';
+import { linkErrorText } from '#lib/features/library/errorText.ts';
 import { mensaErrorText } from '#lib/features/mensa/errorText.ts';
 import { asMensaLoginEmail } from '#lib/features/mensa/model.ts';
 import { consumePendingPasswordReset } from '#lib/features/mensa/passwordReset.ts';
@@ -998,8 +999,9 @@ export class OnboardingController {
 		this.affluencesNotOpened = false;
 		try {
 			const clients = deviceClients(await deviceTransport());
-			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
-			const res = await clients.affluences.account.requestEmailValidation({ email }, deviceAuth);
+			const res = await libraryLinks.asDevice(clients.affluences, (auth) =>
+				clients.affluences.account.requestEmailValidation({ email }, auth)
+			);
 			this.affluencesUuid = res.requestUuid;
 			this.affluencesEditingEmail = false;
 			this.affluencesStatus = 'awaiting_action';
@@ -1012,7 +1014,7 @@ export class OnboardingController {
 				return false;
 			}
 			this.affluencesStatus = this.affluencesUuid ? 'awaiting_action' : 'idle';
-			this.affluencesError = errorMessage(toDataError(err));
+			this.affluencesError = linkErrorText(err);
 			return false;
 		}
 	}
@@ -1052,7 +1054,7 @@ export class OnboardingController {
 			}
 			if (!silent) {
 				this.affluencesStatus = 'awaiting_action';
-				this.affluencesError = errorMessage(toDataError(err));
+				this.affluencesError = linkErrorText(err);
 			}
 			return false;
 		}
@@ -1295,9 +1297,7 @@ export class OnboardingController {
 		} catch (err) {
 			this.commitError = silent(err)
 				? m.common_error_storage_not_answering()
-				: err instanceof Error
-					? err.message
-					: 'Unable to complete setup.';
+				: m.onboarding_error_commit_title();
 			return { ok: false };
 		} finally {
 			this.committing = false;
