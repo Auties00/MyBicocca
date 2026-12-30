@@ -78,6 +78,25 @@ test("a system dialog that keeps coming back ends the start, named, in the emula
 	assert.equal(android.ran(/^input tap 540 1207$/), 0);
 });
 
+/** Firefox's start with this on the screen, its first document there at the fifth look; how it ended. */
+async function fiveLooks(source: string): Promise<string> {
+	appium.sources = [captured(source)];
+	let looks = 0;
+	const probe = { generation: 0, documents: () => [], next: () => (++looks < 5 ? Promise.reject(Error('no document')) : Promise.resolve()) };
+	return start(FIREFOX, fakeSite({ probe: probe as unknown as Site['probe'] })).then(
+		() => 'started',
+		(error: Error) => error.message
+	);
+}
+
+test('an app that stopped, or a dialog of the browser itself, is closed look by look and ends no start', async () => {
+	// The start goes on to the document, which this probe does not have.
+	assert.match(await fiveLooks('android-34-settings-stopped.xml'), /page is not connected to the probe/);
+	assert.match(await fiveLooks('firefox-162-link-menu.xml'), /page is not connected to the probe/);
+	// Once a look: closed again at once, Back would go to the page under it.
+	assert.equal(android.ran(/^input keyevent 4$/), 4);
+});
+
 test('Back is the Back key, never Home', async () => {
 	const device = await start();
 	// Only Back leads the page to the document before.

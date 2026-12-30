@@ -89,6 +89,8 @@ test("a label's text as it stands on the screen: characters by number, and a > i
 		nodes.map((n) => [n.text, n.parent, n.window]),
 		[['', -1, 0], ['L\u2019app \u{1F512} "Uno"\nImpostazioni > Schermo &#10; \'due\'', 0, 0], ['Attendi', 0, 0], ['', -1, 1]]
 	);
+	// A number no character has stays as it is written.
+	assert.equal(parseHierarchy('<hierarchy><node text="&#x110000;" bounds="[0,0][1,1]"/></hierarchy>')[0]?.text, '&#x110000;');
 	// A text with a quote in it, written in the other quotes: one alone, a pair, and beside a `>`.
 	for (const text of ['schermo da 5" nuovo', 'dice "ciao" oggi', '5" > 4"']) {
 		const quoted = parseHierarchy(`<hierarchy><node class="android.widget.TextView" text='${text}' bounds="[0,0][720,60]" /><node text="L'app" bounds="[0,60][720,120]" /></hierarchy>`);
