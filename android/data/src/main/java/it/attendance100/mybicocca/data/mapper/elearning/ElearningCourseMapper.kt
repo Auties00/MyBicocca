@@ -871,23 +871,23 @@ fun CourseStaffEntity.toDomain(): CourseStaffMember =
 
 /**
  * Maps one status of the Moodle activity-completion web service into its cache row.
- * Moodle's `state` codes collapse to a boolean (2 = done, 3 = done-with-pass; 0 also
- * means untracked) and `tracking` to the manual (1) / automatic (2) flags.
+ * Moodle's `state` codes collapse to a boolean: 1 (complete) and 2 (passed) are done, 0
+ * (incomplete) and 3 (failed) aren't. `tracking` gives the manual (1) / automatic (2) flags, and
+ * is 0 for an activity Moodle doesn't track.
  */
 fun MoodleActivityCompletionStatus.toEntity(
     accountId: AccountId,
     courseId: Int,
 ): ActivityCompletionEntity {
-    val isCompleted = state == 2 || state == 3
-        return ActivityCompletionEntity(
+    return ActivityCompletionEntity(
         accountId = accountId.value,
         courseId = courseId,
         cmId = cmId,
-        isCompleted = isCompleted,
+        isCompleted = state == 1 || state == 2,
         completedAtMs = timeCompleted.toMillisOrNull(),
         isManual = tracking == 1,
         isAutomatic = tracking == 2,
-        isTracked = state != 0,
+        isTracked = tracking != 0 || hasCompletion == true,
     )
 }
 

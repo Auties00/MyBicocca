@@ -8,8 +8,8 @@ import java.time.Instant
  * detail screen.
  *
  * @property cmId The course-module id the status belongs to.
- * @property isCompleted Whether the activity counts as done (including done-with-pass).
- * @property completedAt When completion was recorded, or null if not completed or untimed.
+ * @property isCompleted Whether the activity counts as done; one the student failed doesn't.
+ * @property completedAt When its state was recorded, a failed one included, or null if untimed.
  * @property isManual Whether the student ticks the activity off themselves.
  * @property isAutomatic Whether Moodle marks the activity based on conditions
  * (view, grade, submission).
