@@ -845,6 +845,26 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
+  # For GitHub: it counts no job of a run started for the screenshots' commit on the pull request, only commit
+  # statuses. The one that is pending since the start (.github/actions/commit-pictures) ends here.
+  status:
+    name: Tell the pull request
+    needs: [changes, verified]
+    if: always() && inputs.pr && needs.changes.outputs.wait == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the commit's status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.verified.result == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent -f context='Web compatibility gate' -f state="$STATE" \
+            -f description="$([ "$STATE" = success ] && echo Passed || echo Failed)" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
   preview:
     name: Deploy & verify PR previews
     needs: [changes, check]

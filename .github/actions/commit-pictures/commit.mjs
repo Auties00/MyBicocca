@@ -11,8 +11,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { crc32 } from 'node:zlib';
 
-/** The workflows that wait for the pictures (.github/actions/pull-request). */
-export const WAITING = ['web-app.yml', 'android-ci.yml', 'landing-page.yml', 'codegen.yml'];
+/**
+ * The workflows that wait for the pictures (.github/actions/pull-request), and the commit status each has on a pull
+ * request: GitHub counts no job of a run started this way there, so each says how it ended in its job `status`.
+ */
+export const STATUS = { 'web-app.yml': 'Web compatibility gate', 'android-ci.yml': 'Android CI', 'landing-page.yml': 'Landing Page', 'codegen.yml': 'Codegen' };
 const BOT = { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com' };
 const MB = 1e6;
 /** The largest picture taken, and the largest commit unless a person asked for it by hand: all 1047 have 273 MB. */
@@ -80,9 +83,15 @@ export async function finish({ branch, from, number, folder, failed = '', byHand
 		// Nobody waited for a run started by hand that brought nothing.
 		if (!number || (byHand && sha === from)) return;
 		const ran = await github.workflowsAt(from);
-		for (const workflow of WAITING) {
+		for (const [workflow, name] of Object.entries(STATUS)) {
 			if (!ran.has(workflow) && !(workflow === 'landing-page.yml' && pictures.some((p) => LANDING.test(p.path)))) continue;
-			await github.start(workflow, branch, { pr: String(number), commit: sha });
+			await github.say(sha, workflow, name, 'pending', 'Running');
+			try {
+				await github.start(workflow, branch, { pr: String(number), commit: sha });
+			} catch (error) {
+				await github.say(sha, workflow, name, 'error', 'It did not start');
+				throw error;
+			}
 			log(`Started ${workflow} on ${sha}`);
 		}
 	};
@@ -143,7 +152,7 @@ export function gitIn(cwd, remote = 'origin') {
 	};
 }
 
-export function gitHubOf({ repository, token, api = 'https://api.github.com', wait = 3000 }) {
+export function gitHubOf({ repository, token, api = 'https://api.github.com', site = 'https://github.com', wait = 3000 }) {
 	const ask = async (path, body) => {
 		const answer = await fetch(`${api}/repos/${repository}/${path}`, {
 			method: body ? 'POST' : 'GET',
@@ -169,7 +178,8 @@ export function gitHubOf({ repository, token, api = 'https://api.github.com', wa
 			const { workflow_runs: runs } = await ask(`actions/runs?head_sha=${sha}&per_page=100`);
 			return new Set(runs.filter((r) => r.event === 'pull_request' || r.event === 'workflow_dispatch').map((r) => r.path.split('@')[0].split('/').at(-1)));
 		},
-		start: (workflow, ref, inputs) => ask(`actions/workflows/${workflow}/dispatches`, { ref, inputs })
+		start: (workflow, ref, inputs) => ask(`actions/workflows/${workflow}/dispatches`, { ref, inputs }),
+		say: (sha, workflow, context, state, description) => ask(`statuses/${sha}`, { state, context, description, target_url: `${site}/${repository}/actions/workflows/${workflow}` })
 	};
 }
 

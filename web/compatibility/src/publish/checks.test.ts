@@ -57,12 +57,12 @@ describe('the registry of a pull request’s parts', () => {
 		}
 	});
 
-	test('holds every job of its workflows, but the hand-in and those that never run on a pull request', () => {
+	test('holds every job of its workflows, but the hand-in, the one that tells GitHub and those that never run on a pull request', () => {
 		for (const section of registry.sections) {
 			const named = section.parts.flatMap((p) => p.jobs ?? []);
 			for (const job of jobsOf(repo(`.github/workflows/${section.workflow}`))) {
 				// A job of the matrix is one of the devices, named by its group.
-				if (job.name.startsWith('${{ matrix.group }}') || job.name === 'Hand in the results') continue;
+				if (job.name.startsWith('${{ matrix.group }}') || job.name === 'Hand in the results' || job.name === 'Tell the pull request') continue;
 				// These say something of the run, and check nothing.
 				if (job.name === WAITS || job.name.startsWith(MERGED_JOB)) continue;
 				const name = job.name.replace(/( \/ )?\$\{\{.*$/, '');

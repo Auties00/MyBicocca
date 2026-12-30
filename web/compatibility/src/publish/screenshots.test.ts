@@ -32,13 +32,13 @@ interface Run {
 	web: string;
 	unplanned: string;
 }
-const { finish, gitHubOf, gitIn, picturesIn, MOST, WAITING } = commitPictures as {
+const { finish, gitHubOf, gitIn, picturesIn, MOST, STATUS } = commitPictures as {
 	finish(job: Record<string, unknown>, tools: Record<string, unknown>): Promise<Result>;
 	gitHubOf(of: Record<string, unknown>): Record<string, unknown>;
 	gitIn(cwd: string): Record<string, unknown>;
 	picturesIn(folder: string): { path: string }[];
 	MOST: { picture: number; commit: number };
-	WAITING: string[];
+	STATUS: Record<string, string>;
 };
 const { runOf, asked, BOT, WAITS, STARTED, MOVED_ON } = pullRequest as {
 	runOf(run: Record<string, unknown>, ask: Record<string, unknown>): Promise<Run>;
@@ -90,12 +90,13 @@ const HOME = 'android/tools/screenshots/en/light/Screenshot_Home.png';
 const LANDING = 'web/landing-page/src/assets/screens/web/mobile/it/dark/map.webp';
 
 /** GitHub: a pull request, its branch as the bare repository `remote` has it, and the workflows started. */
-async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = ['web-app.yml', 'android-ci.yml']) {
+async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = ['web-app.yml', 'android-ci.yml'], refused = '') {
 	const started: { workflow: string; ref: string; inputs: Record<string, string> }[] = [];
-	const body = async (request: IncomingMessage) => {
+	const said: string[] = [];
+	const body = async <T>(request: IncomingMessage) => {
 		let text = '';
 		for await (const part of request) text += part;
-		return JSON.parse(text) as { ref: string; inputs: Record<string, string> };
+		return JSON.parse(text) as T;
 	};
 	const server = createServer((request, response) => {
 		void (async () => {
@@ -106,8 +107,14 @@ async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = 
 			if (path === 'git/ref/heads/topic') return say({ object: { sha: git(remote, 'rev-parse', 'topic') } });
 			if (path.startsWith('actions/runs?')) return say({ workflow_runs: [...ran.map((file) => ({ event: 'pull_request', path: `.github/workflows/${file}` })), { event: 'push', path: '.github/workflows/codegen.yml@main' }] });
 			if (starts && request.method === 'POST') {
-				started.push({ workflow: starts[1]!, ...(await body(request)) });
+				if (starts[1] === refused) return say({}, 500);
+				started.push({ workflow: starts[1]!, ...(await body<{ ref: string; inputs: Record<string, string> }>(request)) });
 				return say(undefined, 204);
+			}
+			if (path.startsWith('statuses/')) {
+				const { context, state } = await body<{ context: string; state: string }>(request);
+				said.push(`${path.replace('statuses/', '')} ${context}: ${state}`);
+				return say({}, 201);
 			}
 			return say({}, 404);
 		})();
@@ -115,6 +122,7 @@ async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = 
 	await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
 	return {
 		started,
+		said,
 		github: gitHubOf({ repository: 'o/r', token: 't', api: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, wait: 1 }),
 		[Symbol.dispose]: () => void server.close()
 	};
@@ -158,6 +166,16 @@ describe('the job that commits the retaken pictures', () => {
 		assert.ok(kept.equals(png('new')), 'byte for byte');
 		// The landing page had no run, but its pictures changed.
 		assert.deepEqual(hub.started, ['web-app.yml', 'android-ci.yml', 'landing-page.yml'].map((workflow) => ({ workflow, ref: 'topic', inputs: { pr: '7', commit } })));
+		assert.deepEqual(hub.said, ['Web compatibility gate', 'Android CI', 'Landing Page'].map((name) => `${commit} ${name}: pending`));
+	});
+
+	test('a workflow that does not start stands on the pull request as an error, and the step is red', async () => {
+		const { remote, job, from } = repository();
+		using hub = await gitHub(remote, {}, undefined, 'android-ci.yml');
+		const result = await finish({ branch: 'topic', from, number: '7', folder: handed({ [MAP]: png('new') }) }, { github: hub.github, git: gitIn(job), ...quiet });
+		assert.equal(result.state, 'failed');
+		assert.match(result.reason!, /did not all start.*500/);
+		assert.deepEqual(hub.said, [`${result.commit} Web compatibility gate: pending`, `${result.commit} Android CI: pending`, `${result.commit} Android CI: error`]);
 	});
 
 	test('starts what waited on the author’s commit when no picture is another, or the capture failed', async () => {
@@ -348,7 +366,7 @@ describe('the workflows', () => {
 	});
 
 	test('each that waits can be started for a commit, does nothing but wait meanwhile, and stands in nobody’s way', () => {
-		for (const file of WAITING) {
+		for (const [file, context] of Object.entries(STATUS)) {
 			const text = textOf(file);
 			const jobs = jobsOf(text);
 			const first = [...jobs].find(([, block]) => block.includes('uses: ./.github/actions/pull-request\n'))![0];
@@ -369,6 +387,10 @@ describe('the workflows', () => {
 			}
 			const free = [...jobs.keys()].filter((id) => !held.has(id) && id !== first);
 			assert.deepEqual(free, file === 'web-app.yml' ? ['verified', 'cleanup-preview', 'accepted', 'release'] : ['waits'], file);
+			// GitHub counts none of a started run's jobs on the pull request: a commit status says how it ended.
+			const status = jobs.get('status')!;
+			assert.ok(status.includes(`-f context='${context}'`) && status.includes(`if: always() && inputs.pr && needs.${first}.outputs.wait == ''`), file);
+			assert.match(status, /\n    permissions:\n      statuses: write\n    steps:/, file);
 			// What is tested is the commit the first job names, in every job.
 			for (const [id, block] of jobs) if ((held.has(id) || id === 'verified') && !block.includes('name: production')) for (const step of block.split('uses: actions/checkout@v4').slice(1)) assert.match(step.split('\n      - ')[0]!, new RegExp(`ref: \\$\\{\\{ needs\\.${first}\\.outputs\\.commit \\}\\}`), `${file} ${id}`);
 		}
@@ -378,6 +400,7 @@ describe('the workflows', () => {
 	test('a run that judged nothing has no gate, and one that tested a merge names it', () => {
 		const jobs = jobsOf(textOf('web-app.yml'));
 		assert.ok(jobs.get('verified')!.includes(`\n    name: \${{ needs.changes.outputs.wait || '${GATE_JOB}' }}\n`));
+		assert.equal(STATUS['web-app.yml'], GATE_JOB, 'the status has the gate’s name');
 		assert.ok(jobs.get('merged')!.includes(`\n    name: "${MERGED_JOB}\${{ needs.changes.outputs.commit }}"\n`));
 	});
 
