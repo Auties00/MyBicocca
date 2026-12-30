@@ -1145,7 +1145,7 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 			press('main a.time'),
 			press('main a.seat'),
 			see('main', 'per confermare il posto entro 2 ore'),
-			press('main .consent input[type=checkbox]'),
+			press('main .consent .checkbox'),
 			press('main button', 'Prenota…'),
 			press(`${DIALOG} button`, 'Prenota'),
 			see('main', 'Controlla la tua email'),
