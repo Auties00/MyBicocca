@@ -398,6 +398,17 @@ function gestures() {
 	addEventListener('scroll', () => open() && (current!.scrolled = true), options);
 }
 
+/** Whether the browser loaded this document or gave it back as it was left, and when, for a page that stays blank. */
+function comings() {
+	const log: string[] = (window.__ciShown = []);
+	const add = (what: string) => {
+		log.push(`${now()} ms ${what}`);
+		if (log.length > 20) log.shift();
+	};
+	addEventListener('pageshow', (event) => add(event.persisted ? 'given back as it was left' : 'loaded'));
+	addEventListener('pagehide', () => add('left'));
+}
+
 /** The last presses and where the focus went, for a press that did nothing. */
 function inputs() {
 	const log: string[] = (window.__ciInputs = []);
@@ -679,6 +690,7 @@ function setup(options: Partial<SetupOptions>) {
 			// What a web view with no second window gives the page: nothing to hold on to.
 			window.open = () => null;
 		});
+	guarded('comings', comings);
 	guarded('inputs', inputs);
 	guarded('gestures', gestures);
 	guarded('media', noAutoplay);

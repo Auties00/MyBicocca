@@ -499,6 +499,22 @@ describe('openingMinute', () => {
 		expect(openingMinute(opening)).toBe(at(18));
 	});
 
+	it('never opens after now, however little of the day shows', () => {
+		const mine = [span(at(9, 30), at(12)), span(at(16), at(18))];
+		const opening = { window, events: [...mine, span(at(8, 30), at(10, 30))] };
+		/* 10:00 would push now off the end of 35 minutes, and 11:00 is after it. */
+		expect(openingMinute({ ...opening, today: today(at(10, 15), mine), visible: 35 })).toBe(
+			at(10, 5)
+		);
+		for (let now = at(8); now < at(18); now += 5) {
+			for (const visible of [-20, 0, 10, 30, 45, 60, 90, 240]) {
+				const opened = openingMinute({ ...opening, today: today(now, mine), visible });
+				expect(opened).toBeLessThanOrEqual(now);
+				expect(opened + Math.max(visible, 30)).toBeGreaterThanOrEqual(now);
+			}
+		}
+	});
+
 	it('opens before the first event when today is over or not on screen', () => {
 		const done = [span(at(9), at(11)), span(at(14), at(15))];
 		expect(

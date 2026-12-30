@@ -38,6 +38,12 @@ export class DialogOpen extends Error {
  */
 const LEAVES = new Map<string, (args: unknown[]) => string>([['go', ([href]) => String(href)]]);
 
+/**
+ * What Safari's driver says of a job it is asked about just as the job's document goes, its window still there
+ * (27.3.1 on macOS, 2 of 59 runs, 29 Dec 2026: a `go` whose address the site then served).
+ */
+const NO_WINDOW = /no such window/i;
+
 /** A document that ended under a call made in it (BiDi): `since` counts the navigations before it. */
 class EndedUnder extends Error {
 	override name = 'EndedUnder';
@@ -265,8 +271,12 @@ export class PageCalls {
 		const deadline = Date.now() + timeout + 30_000;
 		for (;;) {
 			checkpoint();
-			const poll = (await (await w.on()).executeScript(POLL, [id, started.origin])) as
-				{ pending: true } | { error: string } | Answer | null;
+			const on = await w.on();
+			const poll = (await on.executeScript(POLL, [id, started.origin]).catch((error: unknown) => {
+				// A call made to leave its document: where the window is now tells whether it did (`call`).
+				if (w.engine === 'safari' && LEAVES.has(name) && NO_WINDOW.test(String(error)) && !isDead(error)) return { moved: true };
+				throw error;
+			})) as { pending: true } | { error: string } | Answer | null;
 			// Null: the document went away under the poll itself (Firefox 115, CI run 51976516744). The
 			// next one tells whether the job is gone with it.
 			if (poll) {

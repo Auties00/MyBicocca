@@ -57,6 +57,16 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 	return { results, lines, left, notes, by: (name: string) => results.find((r) => r.name === name) };
 }
 
+test('Safari left at the keyboard\u2019s height is started afresh after the scenario was judged: its picture and its findings stay', async () => {
+	const { lines, notes, by } = await runCase('stuck', { MYBICOCCA_FIXTURE_KIND: 'ios' });
+	assert.equal(by('fails, stuck')!.error, 'the app is left');
+	assert.ok(lines.includes('evidence of fails, stuck: 216 px shown'), lines.join('\n'));
+	assert.match(by('leaves a sheet, stuck')!.error ?? '', /^The scenario left over the page: Never Forget a Password Again/);
+	assert.equal(by('passes, stuck')!.status, 'pass');
+	assert.equal(lines.filter((l) => l === 'Safari afresh').length, 3);
+	assert.equal(notes.filter((n) => n.startsWith('Safari was started afresh')).length, 3);
+});
+
 test('a dead browser fails its scenario, is restarted once, and the next scenario waits for it', async () => {
 	const { by, lines, left } = await runCase('death');
 	assert.equal(by('the browser starts')?.status, 'pass');

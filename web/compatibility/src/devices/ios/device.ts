@@ -36,7 +36,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
+import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
@@ -45,6 +45,7 @@ import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments,
 import { filmStart, filmStop, type Film } from './film.ts';
 import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
+import { fingerLost, MOST_LOST, touchLog } from './lostFinger.ts';
 import {
 	crop,
 	estimate,
@@ -70,6 +71,7 @@ import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, butto
 import {
 	cameraDenied,
 	cameraIsDenied,
+	clearFirefoxTabs,
 	clearSafariTabs,
 	collectCrashes,
 	collectWdaFailure,
@@ -218,6 +220,9 @@ export class Core {
 	 * starts again; a reboot gives none back.
 	 */
 	readonly firstTap: FirstTapArm;
+	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
+	lostFingers = 0;
+	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
 	/** The keyboard by the page's word, in Safari's in-app sheet alone (`pageHasKeys`): every lease's, as the page is. */
 	readonly sheetKeys?: SheetKeys;
 	readonly appium: Appium;
@@ -429,8 +434,8 @@ export class IosDevice implements Device {
 		this.popups = {
 			answer: () => this.guard('popups', () => this.answer()),
 			windows: () => this.guard('popups', () => this.windows()),
-			// Safari has the camera refused beforehand (`prepare`); for its in-app sheet nothing is written.
-			...(core.target.browser === 'sfsafariviewcontroller' && { refuseCamera: () => this.guard('popups', () => this.refuseCamera()) })
+			// Safari has the camera refused beforehand (`prepare`); for its in-app sheet and for Firefox nothing is written.
+			...((core.target.browser === 'sfsafariviewcontroller' || core.target.browser === 'firefox') && { refuseCamera: () => this.guard('popups', () => this.refuseCamera()) })
 		};
 		// No film on iOS 27: recording the screen is load a hosted Mac on the xcode-27 image does not have
 		// to spare (loadOff.ts). The pictures at a failure stay.
@@ -462,7 +467,7 @@ export class IosDevice implements Device {
 					core.since = new Date();
 				}
 			});
-		// Safari's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
 		if (keepsConsole(core.target, core.sim.version))
 			this.ownErrors = (errors) =>
 				this.guard('ownErrors', async () => {
@@ -1106,6 +1111,7 @@ return true;`,
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
 				const armed = await armClick(this);
+				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
@@ -1136,6 +1142,11 @@ return true;`,
 					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
 						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
+						console.log(line);
+						this.acted.push(line);
+						continue;
+					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
+						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
 						console.log(line);
 						this.acted.push(line);
 						continue;
@@ -1430,7 +1441,9 @@ return true;`,
 		for (const popup of POPUPS) {
 			if (!(await ui.displayed(this.native, popup.find)).length) continue;
 			if (popup.keyboardDown && (await this.driverSeesKeys())) continue;
-			const decline = (await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id));
+			const decline =
+				(await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id)) ??
+				(popup.below ? await ui.fromBelow(this.native, buttons(popup), page) : undefined);
 			if (!decline) continue;
 			await this.driver.elementClick(decline);
 			answered.push(popup.name);
@@ -1610,6 +1623,7 @@ return true;`,
 			core.installed = undefined;
 			core.scale = undefined;
 			await reboot(core.sim.udid, core.configured, this.token);
+			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
 			// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
 			const before = core.state;
@@ -1636,6 +1650,25 @@ return true;`,
 		return this.guard('reopen', () => this.reopenNow(url));
 	}
 
+	/**
+	 * Whether the simulator lost the finger of the press made at `tapped` (`fingerLost`), and it may be made
+	 * again: not past the job's count, not where its log cannot be read, and not where the page has had the
+	 * lift or a click after all, asked last.
+	 */
+	private async fingerLost(armed: string | null, tapped: number): Promise<boolean> {
+		if (this.core.lostFingers >= MOST_LOST) return false;
+		const until = Date.now();
+		const log = await this.core.touchLog(tapped).catch((error: unknown) => {
+			console.log(`The simulator's touch log could not be read: ${messageOf(error)}`);
+			return '';
+		});
+		if (!fingerLost(log, tapped, until)) return false;
+		const seen = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
+		if (!seen || seen.doc !== armed || !seen.cancelled || seen.up || seen.click) return false;
+		this.core.lostFingers++;
+		return true;
+	}
+
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
 	private async firstTapLost(error: unknown): Promise<boolean> {
 		if (!(error instanceof NoClick)) return false;
@@ -1643,7 +1676,7 @@ return true;`,
 		return lostFirstTap(error, { system: this.info.system, keyboardUp });
 	}
 
-	/** The browser ended and started fresh at the address: Safari with no tab restored. */
+	/** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
 	async reopenNow(url: string) {
 		const { core } = this;
 		const bundle = core.bundle;
@@ -1672,6 +1705,7 @@ return true;`,
 			if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
 		} else {
 			await end();
+			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
 			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
 			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,

@@ -130,6 +130,30 @@ describe('a call that leaves its document', () => {
 		// A document that was not the one asked for before the job started is no answer.
 		await assert.rejects(go(classic(login, [{ moved: true }])), /The document unloaded during window\.__ci\.go/);
 	});
+
+	it('in Safari, is answered too where the driver finds no window as the job\u2019s document goes', async () => {
+		const login = 'http://127.0.0.1/login';
+		const asked = (engine: Engine, name: string, at: string, said = 'no such window') => {
+			let asks = 0;
+			const session = {
+				isBidi: false,
+				setTimeouts: async () => {},
+				executeScript: async () => {
+					if (asks++) throw Error(`WebDriverError: ${said} when running "execute/sync"`);
+					return { started: true, origin: 'doc-1' };
+				},
+				getUrl: async () => at
+			};
+			return new PageCalls().call(page(engine, session), name, [login], {});
+		};
+		assert.equal(await asked('safari', 'go', login), undefined);
+		await assert.rejects(asked('safari', 'go', 'http://127.0.0.1/other'), /The document unloaded during window\.__ci\.go/);
+		// A window that is closed, any other error, call and browser fail as they did.
+		await assert.rejects(asked('safari', 'go', login, 'no such window: target window already closed'), /already closed/);
+		await assert.rejects(asked('safari', 'go', login, 'javascript error: boom'), /boom/);
+		await assert.rejects(asked('safari', 'url', login), /no such window/);
+		await assert.rejects(asked('firefox', 'go', login), /no such window/);
+	});
 });
 
 describe('a classic driver that answers null, its document going away under the script', () => {

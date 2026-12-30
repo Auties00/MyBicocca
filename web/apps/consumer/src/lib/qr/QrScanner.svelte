@@ -9,6 +9,7 @@
 	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
+	import { watchTaps, type TapWatch } from '#lib/ui/tapWatch.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { openCamera, type CameraFailure } from './camera.ts';
 	import { qrReader, type QrReader } from './reader.ts';
@@ -84,6 +85,8 @@
 	async function start() {
 		phase = 'starting';
 		const result = await openCamera();
+		/* What it shows next must not cost a tap on the buttons its click. */
+		await taps?.over();
 		if (typeof result === 'string') {
 			phase = result;
 			return;
@@ -107,6 +110,7 @@
 	/* What opened it, which Safari did not focus: the browser would give the focus back elsewhere. */
 	let opener: HTMLElement | null = null;
 	let releasePage: (() => void) | null = null;
+	let taps: TapWatch | undefined;
 	const letGo = () => {
 		releaseTab?.();
 		releaseTab = null;
@@ -131,11 +135,13 @@
 			dialog.showModal();
 			releaseTab = keepTabInside(dialog);
 			releasePage = markModal(dialog);
+			taps = watchTaps(dialog);
 			void start();
 		});
 		return () => {
 			letGo();
 			open = false;
+			taps?.release();
 			stop();
 		};
 	}

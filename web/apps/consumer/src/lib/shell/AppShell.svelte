@@ -31,6 +31,7 @@
 	import { followBarRoom } from './barRoom.ts';
 	import { compact, expanded } from '#lib/ui/media.ts';
 	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { raisesKeyboard } from '#lib/ui/stuckHeight.ts';
 	import { pinchScale, visiblePart } from '#lib/ui/viewport.ts';
 
 	interface Props {
@@ -71,10 +72,13 @@
 		let tabbing = false;
 		const editing = () =>
 			document.activeElement instanceof HTMLElement &&
-			document.activeElement.matches('input, textarea, select, [contenteditable]');
+			document.activeElement.matches('input, textarea, select, [contenteditable]') &&
+			!raisesKeyboard(document.activeElement);
 		// What brings up a keyboard: not a checkbox, nor a list to choose from, which keep the focus too.
 		const typed = () =>
-			isTypingTarget(document.activeElement) && document.activeElement?.localName !== 'select';
+			isTypingTarget(document.activeElement) &&
+			document.activeElement?.localName !== 'select' &&
+			!raisesKeyboard(document.activeElement);
 		const check = () => {
 			typing = keyboardUp({
 				editing: typed(),

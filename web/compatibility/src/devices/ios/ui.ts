@@ -238,6 +238,30 @@ async function throughSearch(ui: Native, page: string) {
 	);
 }
 
+/**
+ * A button that stands below the end of the system's sheet it is in, scrolled into sight as a person does;
+ * undefined where there is none, or it never shows. On an iPhone 17 with iOS 27.2 the sheet in the keyboard's
+ * place, "Never Forget a Password Again", ends 4 points above the end of its "Use Passwords", with "Not Now"
+ * below that: never declined, no keys came (CI run 52456123524, "flow coffeecapp-password").
+ */
+export async function fromBelow(ui: Native, predicate: string, page: ReadonlySet<string>): Promise<string | undefined> {
+	// Measured first: it takes a while, and a sheet that goes meanwhile must not leave the flick to the page.
+	const { height } = await ui.window();
+	for (let flicks = 0; flicks < 3; flicks++) {
+		const hidden = (await find(ui, '-ios predicate string', predicate)).find((id) => !page.has(id));
+		if (!hidden) return undefined;
+		const r = await rectOf(ui, hidden).catch(gone);
+		if (!r) continue;
+		// From the sheet's lower part, which every sheet of the system reaches.
+		const x = r.x + r.width / 2;
+		await flick(ui, { x, y: height * 0.9 }, { x, y: height * 0.65 }, 400);
+		await delay(700);
+		const shown = (await displayed(ui, predicate)).find((id) => !page.has(id));
+		if (shown) return shown;
+	}
+	return undefined;
+}
+
 /** Presses an element of a list, scrolling the list until it shows. */
 async function scrollTo(ui: Native, predicate: string, what: string, x?: number) {
 	if (!(await scrolledTo(ui, predicate, x))) throw new DeviceFault(`${what} is not on the screen`);

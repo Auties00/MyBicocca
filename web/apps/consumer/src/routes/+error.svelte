@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { storageAnswered } from '#lib/data/idb.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import { signInAnyway } from '#lib/data/signInAnyway.ts';
+	import { canKeepSignIn, readableAgain } from '#lib/data/startFailure.ts';
 	import { resumeWhenStorageAnswers } from '#lib/data/storageResume.ts';
 	import { reloadIfStarting, retryCode } from '#lib/data/preloadRecovery.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import Button from '#lib/ui/Button.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 
 	/*
@@ -18,10 +21,11 @@
 	onMount(() => {
 		if (page.error?.codeNotLoaded) reloadIfStarting({ code: page.error.failedCode ?? '' });
 		// The storage was only slow (an old phone creating the database): once it answers, the page
-		// goes on where it is, through the app lock, or reloads once per tab (storageResume.ts).
+		// goes on where it is, through the app lock, or reloads once per tab (storageResume.ts). A read
+		// that failed is made again at once.
 		if (page.error?.storageNotAnswering)
 			void resumeWhenStorageAnswers({
-				answered: storageAnswered,
+				answered: readableAgain,
 				retry: () => session.retryLoad(),
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address it is at
 				goOn: () => goto(location.href, { replaceState: true, invalidateAll: true }),
@@ -34,8 +38,22 @@
 					}
 				})(),
 				history
+			}).then(async (end) => {
+				// The demo has no sign-in.
+				if (!__DEMO__ && end === 'stays' && session.accountsUnread)
+					signInOffered = await canKeepSignIn();
 			});
 	});
+	/* The accounts could not be read, nor again, nor after the page's own reload: Retry alone may never do. */
+	let signInOffered = $state(false);
+	function signIn() {
+		signInAnyway();
+		const login = resolve('login');
+		// A setup under way goes on at its step.
+		const to = page.url.pathname.startsWith(login) ? location.href : login;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the address it is at, or resolved
+		void goto(to, { replaceState: true, invalidateAll: true });
+	}
 	let retrying = $state(false);
 	let left = false;
 	onDestroy(() => (left = true));
@@ -62,7 +80,16 @@
 </svelte:head>
 
 <main class={['page', { pinned: page.error?.storageNotAnswering }]}>
-	<ErrorState size="page" {message} {retrying} onretry={page.status === 404 ? undefined : retry} />
+	{#snippet anyway()}
+		<Button variant="ghost" onclick={signIn}>{m.common_error_storage_sign_in()}</Button>
+	{/snippet}
+	<ErrorState
+		size="page"
+		{message}
+		{retrying}
+		onretry={page.status === 404 ? undefined : retry}
+		action={signInOffered ? anyway : undefined}
+	/>
 </main>
 
 <style>

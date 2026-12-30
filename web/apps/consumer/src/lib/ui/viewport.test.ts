@@ -224,6 +224,19 @@ describe('a zoom of the page and one with two fingers', () => {
 		).toBe(188);
 	});
 
+	/* Firefox 162 there: a page a script scrolled to its end, with the toolbar out. */
+	it.each([
+		['Firefox', '', 360, ['0px', '0px', '0px']],
+		['Firefox, with a keyboard', '', 160, ['0px', '200px', '0px']],
+		['Safari, as it tells', 'Apple Computer, Inc.', 360, ['0px', '68px', '68px']]
+	])('takes no part above the window for room lost at its foot: %s', (_, vendor, height, sizes) => {
+		const said = browser(320, { width: 320, height, offsetTop: -68, scale: 0.45 }, undefined, 0.45);
+		vi.stubGlobal('navigator', { vendor });
+		syncViewportMetrics();
+		const names = ['--vv-top', '--vv-bottom', '--chrome-bottom'];
+		expect(names.map((name) => said.get(name))).toEqual(sizes);
+	});
+
 	it('takes a page Firefox shows no smaller than at 0.25 for one at rest', () => {
 		browser(320, { width: 288, height: 510, offsetTop: 0, scale: 0.25 }, undefined, 0.225);
 		expect(zoomOverFit()).toBe(1);

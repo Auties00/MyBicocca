@@ -46,6 +46,17 @@ test('from iOS 17 the page is given the words: the line is left there to name no
 	for (const major of [17, 18, 26]) assert.deepEqual(ownLines([line(LATE, '', T)], major), []);
 });
 
+test("Firefox's look at a field that gets the focus is named by its words, its place and its function", () => {
+	const entry = (text: string, url: string, from: string) => {
+		const { message, ...rest } = line(text, url, T);
+		return { ...rest, message: JSON.stringify({ ...JSON.parse(message), stackTrace: { callFrames: [{ functionName: from, url }, { functionName: 'focus', url: '[native code]' }] } }) };
+	};
+	const words = "TypeError: undefined is not an object (evaluating 't.test')";
+	assert.match(takeOwn([{ at: T + 8 }], ownLines([entry(words, 'user-script:5', 'elementAttrsMatchRegex')], 26))[0]!, /LoginsHelper\.js/);
+	const others = [entry(words, 'http://127.0.0.1:4000/_app/app.js', 'elementAttrsMatchRegex'), entry(words, 'user-script:5', 'other'), entry('TypeError: t is null', 'user-script:5', 'elementAttrsMatchRegex'), line(words, 'user-script:5', T)];
+	assert.deepEqual(ownLines(others, 26), []);
+});
+
 test('any other line names nothing: another script of Safari\'s, the same words from another place, a page\'s own', () => {
 	const others = [
 		line("SyntaxError: Can't create duplicate variable: 'OtherExtractorJS'", '', T),

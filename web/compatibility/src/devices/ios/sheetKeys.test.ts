@@ -25,6 +25,17 @@ test('the page has the keyboard: a text field focused and clearly less room than
 	assert.ok(sheet.shown(keys).said, 'said again the next time');
 });
 
+test('a page that keeps the keyboard\u2019s height after the field was left has no keyboard', () => {
+	const sheet = new SheetKeys();
+	sheet.beforeTap(page);
+	assert.equal(sheet.shown(keys, 1000).up, true);
+	const left = { ...keys, typing: false };
+	assert.equal(sheet.shown(left, 3900).up, true, 'the keys on their way');
+	assert.equal(sheet.shown(left, 4100).up, false);
+	assert.equal(sheet.shown(left, 4200).up, false);
+	assert.equal(sheet.shown(keys, 5000).up, true, 'a field again');
+});
+
 test('no keyboard: a focused field alone, a zoomed page, a small window, the bars, a turned page, nothing to compare with', () => {
 	const shown = (before: TypingRoom, now: TypingRoom) => {
 		const sheet = new SheetKeys();
@@ -160,9 +171,10 @@ test('a keyboard the driver sees is put away as in every other browser, whatever
 	assert.deepEqual(did.filter((step) => step !== 'asked the page'), ['hidden by the driver']);
 });
 
-test("Safari's camera question is declined by itself in the in-app sheet alone, and left be where it does not stand there", async () => {
+test("The camera question is declined by itself in Safari's in-app sheet and in Firefox alone, and left be where it does not stand there", async () => {
 	const { device, did } = session('sfsafariviewcontroller', true);
 	assert.equal(await device.popups!.refuseCamera!(), false);
 	assert.deepEqual(did, []);
-	for (const browser of ['safari', 'firefox', 'wkwebview'] as const) assert.equal(session(browser, true).device.popups!.refuseCamera, undefined, browser);
+	for (const browser of ['safari', 'wkwebview'] as const) assert.equal(session(browser, true).device.popups!.refuseCamera, undefined, browser);
+	assert.ok(session('firefox', true).device.popups!.refuseCamera);
 });

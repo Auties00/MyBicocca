@@ -2,7 +2,7 @@
 // asking, and a window that stops anywhere else.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { sizeWindow, type Card, type Corner, type Limits, type Size } from './windowSize.ts';
+import { FIREFOX_BARS, sizeWindow, type Card, type Corner, type Limits, type Size } from './windowSize.ts';
 
 const SCREEN = { width: 820, height: 1180 };
 
@@ -354,6 +354,14 @@ test("a narrow window has a phone's bars, above and below: its page is lower by 
 	const top = ipad({ width: 375, height: 486 }, {}, { x: 0, y: 0, width: 411, height: 1079 });
 	assert.deepEqual(await top.corner.page(), { width: 411, height: 887 });
 	assert.deepEqual(await sizeWindow(top.corner, { width: 411, height: 915 }), { width: 411, height: 915 });
+});
+
+test("Firefox's bars, higher than Safari's in a wide window, are taken for bars", async () => {
+	const firefox = () => saying(ipad({ width: 375, height: 486 }), (size) => ({ ...size, height: size.height - 58 }));
+	await assert.rejects(sizeWindow(firefox(), { width: 700, height: 600 }), /It does not follow its window/);
+	assert.deepEqual(await sizeWindow({ ...firefox(), bars: FIREFOX_BARS }, { width: 700, height: 600 }), { width: 700, height: 600 });
+	const higher = saying(ipad({ width: 375, height: 486 }), (size) => ({ ...size, height: size.height - 90 }));
+	await assert.rejects(sizeWindow({ ...higher, bars: FIREFOX_BARS }, { width: 700, height: 600 }), /It does not follow its window/);
 });
 
 test("the browser's own sidebar beside the page is shut, and the page has its window again", async () => {

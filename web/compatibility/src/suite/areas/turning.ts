@@ -14,13 +14,14 @@ import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
 import { barsAstray, withTheWindow } from '../otherBar.ts';
-import { area, scenario, skip } from '../context.ts';
+import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, openPin, PIN } from '../layers.ts';
 import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
+import { afreshIfStuck, heightComesBack } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
 async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE) {
@@ -542,10 +543,14 @@ area(() => {
 	// it. What Back does upright it may do turned as well, closing the sheet included (the sheet has no
 	// history entry of its own): what happens to the sheet, the digits and the address is noted. It fails
 	// only if Back leaves the app, or if the message goes while the phone still lies on its side. Two pages
-	// of the app come first, so that going back through the history stays in the app.
+	// of the app come first, so that going back through the history stays in the app. Safari may keep the visible part
+	// at the keyboard's height with no keyboard up (its own fault, seen in Safari on iOS 27.2 and in its in-app view on
+	// 15.5; keyboardStuck.ts): the app must put that right, or it fails. Once it is judged, the browser is started
+	// afresh where the height is still so: the scenarios after it test the app again.
 	scenario('Back while turned', async (t, c) => {
 		const d = c.device;
 		if (!staysUpright(c.target, c.screen)) skip('Not a phone: it turns ("a turned tablet shows no message")');
+		undo(async (device, site) => void (await afreshIfStuck(c.target, device, site, (line) => t.diagnostic(line))));
 		const app = new URL(c.site.url('demo', '')).origin;
 		/** Where Back went: a page of the app's, or the scenario fails. */
 		const inApp = async (when: string) => {
@@ -583,6 +588,7 @@ area(() => {
 		await noMessage(d, 'upright after Back twice');
 		const after = await d.call('fieldKept', [PIN.field], { again: true });
 		t.diagnostic(`Upright after Back twice: ${after ? `the PIN sheet open, the field holding "${after.value}"` : 'the PIN sheet closed'}, at ${upright}`);
+		await heightComesBack(c.target, d, (line) => t.diagnostic(line));
 	});
 
 	// A closed foldable is a phone; unfolded it is a tablet: turned and closed, the message; unfolded while

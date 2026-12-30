@@ -340,6 +340,60 @@ test("a sheet in the keyboard's place is declined and the field pressed again, w
 	assert.deepEqual(clicks, ['not-now', 'the field']);
 });
 
+test("a sheet's declining button below its end is scrolled into sight, then pressed", async () => {
+	const { core, device } = setup();
+	const did: string[] = [];
+	const wanted: Record<string, string> = { 'Never Forget a Password Again': 'sheet', 'Not Now': 'not-now' };
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => did.includes('the field'),
+		findElements: async (using: string, value: string) => {
+			if (using === '-ios class chain' || did.includes('not-now')) return [];
+			return Object.entries(wanted).flatMap(([label, ELEMENT]) => (value.includes(`"${label}"`) ? [{ ELEMENT }] : []));
+		},
+		isElementDisplayed: async (id: string) => id === 'sheet' || did.includes('scrolled'),
+		getElementRect: async () => ({ x: 36, y: 892, width: 330, height: 45 }),
+		execute: async (name: string, { fromY, toY }: Record<string, number>) => {
+			assert.equal(name, 'mobile: dragFromToWithVelocity');
+			// Within the sheet, which starts at 482, and up.
+			assert.ok(fromY < 874 && toY > 482 && toY < fromY);
+			did.push('scrolled');
+		},
+		getElementAttribute: async () => '',
+		elementClick: async (id: string) => void did.push(id)
+	});
+	const field = device as unknown as { keysUp(css: string): Promise<void>; press(what: { css: string }): Promise<void>; screenPoints(): Promise<object> };
+	field.screenPoints = async () => ({ screen: { width: 402, height: 874 } });
+	field.press = async ({ css }) => void did.push(css === 'input' ? 'the field' : css);
+	await field.keysUp('input');
+	assert.deepEqual(did, ['scrolled', 'not-now', 'the field']);
+});
+
+test("the page is not flicked: no other popup's button is sought out of sight, and a sheet may go before the flick", async () => {
+	const answer = async (labels: Record<string, string>, shown: string, goes: boolean) => {
+		const { core, device } = setup();
+		const did: string[] = [];
+		let there = true;
+		Object.assign(core.browser, {
+			switchAppiumContext: async () => {},
+			isKeyboardShown: async () => false,
+			findElements: async (using: string, value: string) =>
+				using === '-ios class chain' || !there ? [] : Object.entries(labels).flatMap(([label, ELEMENT]) => (value.includes(`"${label}"`) ? [{ ELEMENT }] : [])),
+			isElementDisplayed: async (id: string) => id === shown,
+			getElementRect: async () => ({ x: 36, y: 892, width: 330, height: 45 }),
+			execute: async (name: string) => void did.push(name),
+			elementClick: async (id: string) => void did.push(id)
+		});
+		const screen = device as unknown as { answer(): Promise<string[]>; screenPoints(): Promise<object> };
+		// With `goes`, gone once the screen is measured.
+		screen.screenPoints = async () => ((there = !goes), { screen: { width: 402, height: 874 } });
+		assert.deepEqual(await screen.answer(), []);
+		return did;
+	};
+	assert.deepEqual(await answer({ 'strong password': 'suggestion', Close: 'a tab' }, 'suggestion', false), []);
+	assert.deepEqual(await answer({ 'Never Forget a Password Again': 'sheet', 'Not Now': 'not-now' }, 'sheet', true), []);
+});
+
 test("what of the browser's own covers the page is named: an alert, a sheet or menu, or a modal over an untouchable page", async () => {
 	assert.deepEqual(await covered({ covers: {}, keyboard: false, hittable: true }).device.popups.windows(), []);
 	assert.deepEqual(await covered({ covers: { a: 'Enable Translation?' }, keyboard: false, hittable: true }).device.popups.windows(), ['Enable Translation?']);

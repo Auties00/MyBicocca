@@ -9,9 +9,12 @@
 //   page lets it pass by its words (page/setup.ts), but there it hears "Script error." instead
 //   (/settings/security on an iPad with the text spaced out). This line counts only below iOS 17, where the
 //   page is given its words, and only for errors that are no loop (LOOP), however many lines Safari writes.
+// Firefox for iOS has one as well (162.1, iOS 26.5, another Mac, 29 December 2026): as a text field gets the
+// focus, its LoginsHelper.js looks whether the form is one to sign in with, and throws where the field is
+// alone in it (the search, a new discussion's subject, CoffeecApp's codes).
 
-/** The console's lines, word for word: any other is the page's to answer for. */
-const OWN: readonly { text: string; url: string; name: string; late?: true }[] = [
+/** The console's lines, word for word: any other is the page's to answer for. `from`: the function that threw. */
+const OWN: readonly { text: string | RegExp; url: string | RegExp; from?: string; name: string; late?: true }[] = [
 	{
 		text: "SyntaxError: Can't create duplicate variable: 'SchemaDataExtractorJS'",
 		url: '',
@@ -27,8 +30,18 @@ const OWN: readonly { text: string; url: string; name: string; late?: true }[] =
 		url: '',
 		name: 'Safari itself: a ResizeObserver answered a frame late',
 		late: true
+	},
+	{
+		// The name is the minifier's.
+		text: /^TypeError: undefined is not an object \(evaluating '\w+\.test'\)$/,
+		url: /^user-script:\d+$/,
+		from: 'elementAttrsMatchRegex',
+		name: "Firefox's own LoginsHelper.js (elementAttrsMatchRegex)"
 	}
 ];
+
+/** Whether a line's words, or its place, are those of a known one. */
+const same = (known: string | RegExp, said: unknown) => (typeof known === 'string' ? known === said : known.test(String(said)));
 
 /** How far the console's line and the page's report of it may lie apart. */
 const APART = 1000;
@@ -44,17 +57,18 @@ export interface OwnLine {
 	late?: true;
 }
 
-/** Those of Safari's console entries, as Appium gives them, that are one of the known lines of this iOS. */
+/** Those of the browser's console entries, as Appium gives them, that are one of the known lines of this iOS. */
 export function ownLines(entries: readonly { message?: unknown; timestamp?: unknown }[], major: number): OwnLine[] {
 	return entries.flatMap((entry) => {
-		let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown } | null;
+		let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown; stackTrace?: { callFrames?: { functionName?: unknown }[] } } | null;
 		try {
 			said = JSON.parse(String(entry.message)) as typeof said;
 		} catch {
 			return [];
 		}
 		if (!said) return [];
-		const own = said.level === 'error' && OWN.find((o) => o.text === said.text && o.url === (said.url ?? '') && (!o.late || major < 17));
+		const from = said.stackTrace?.callFrames?.[0]?.functionName;
+		const own = said.level === 'error' && OWN.find((o) => same(o.text, said.text) && same(o.url, said.url ?? '') && (!o.from || o.from === from) && (!o.late || major < 17));
 		// WebKit's own time is in seconds; Appium's is when the line reached it.
 		const at = typeof said.timestamp === 'number' ? said.timestamp * 1000 : Number(entry.timestamp);
 		return own && Number.isFinite(at) ? [{ name: own.name, at, ...(own.late && { late: own.late }) }] : [];

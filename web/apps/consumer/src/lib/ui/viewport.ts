@@ -228,6 +228,18 @@ function ensureProbe(): HTMLDivElement | null {
 	return probeEl;
 }
 
+/** Only Firefox names no vendor. */
+const isGecko = (): boolean => navigator.vendor === '';
+
+/**
+ * Where the visible part starts, for what is fixed. Firefox on Android tells -68 of a page scrolled to its
+ * end while its toolbar takes 68 px, and draws what is fixed where the window is: taken as told, the tab
+ * bar was lifted by as much over the page's last row (Firefox 162, Android 10, CI run 52150353281). Of the
+ * others it is taken as they tell it: an iPhone too can leave a page above its start (pageStart.ts), and
+ * where the bars stand there is not measured.
+ */
+const fixedTop = (told: number): number => (isGecko() ? Math.max(0, told) : told);
+
 /** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
@@ -238,7 +250,7 @@ export function syncViewportMetrics(): void {
 	const metrics = computeViewportMetrics({
 		fixedHeight: fixedHeight > 0 ? fixedHeight : window.innerHeight,
 		vvHeight: shownHeight(),
-		vvOffsetTop: visible.offsetTop + up,
+		vvOffsetTop: fixedTop(visible.offsetTop + up),
 		vvScale: pinchScale(),
 		pageZoom: pageZoom()
 	});
@@ -285,8 +297,7 @@ export function trackViewportMetrics(): () => void {
 	const vv = window.visualViewport;
 	let settleTimer: ReturnType<typeof setTimeout> | undefined;
 	const webkit = navigator.vendor.startsWith('Apple');
-	/** Only Firefox names no vendor. */
-	const gecko = navigator.vendor === '';
+	const gecko = isGecko();
 	let seen = '';
 	/** Whether the visible area is another than it was when this was last asked. */
 	const moved = () => {

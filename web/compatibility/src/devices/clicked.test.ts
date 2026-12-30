@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { armClick, clicked, ClickedElsewhere, TapTaken } from './clicked.ts';
+import { armClick, Cancelled, clicked, ClickedElsewhere, TapTaken } from './clicked.ts';
 import { DeviceDied } from './device.ts';
 import type { PressSeen } from '../page/press.ts';
 
@@ -112,6 +112,7 @@ test('a tab that closed itself at its press ends the press, also with the page m
 });
 
 test('a press the browser cancelled, or whose click never came, fails at that step', async () => {
+	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), Cancelled);
 	await assert.rejects(clicked(device([{ ...up, up: null, cancelled: true }]), what, 'a'), /main button "Avanti": the browser cancelled the press \(finger down on BUTTON "Avanti", up on nothing\): no click/);
 	await assert.rejects(clicked(device([up]), what, 'a', { wait: 200 }), /main button "Avanti": no click reached the page in 0.2 s after the finger was up, the page idle \(finger down on BUTTON "Avanti", up on BUTTON "Avanti"\)/);
 	await assert.rejects(clicked(device([none]), what, 'a', { busyWait: 100 }), /main button "Avanti": the finger never reached the page in 0.1 s \(finger down on nothing, up on nothing\)/);

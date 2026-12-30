@@ -12,7 +12,13 @@ import {
 	type LearningIdentity
 } from './account.ts';
 import type { AccountApi, AccountSession } from './accountSession.ts';
-import { accountStore, readMeta, writeMeta, type SignInNeed } from './accountStore.ts';
+import {
+	accountStore,
+	readMeta,
+	writeMeta,
+	type SignInNeed,
+	type StoredAccounts
+} from './accountStore.ts';
 import {
 	idbDeletePrefix,
 	idbKeys,
@@ -23,6 +29,7 @@ import {
 	visit
 } from './idb.ts';
 import { AnotherTabSilent, isPing, pong, silentTab } from './silentTabs.ts';
+import { forgetSignInAnyway } from './signInAnyway.ts';
 import { holdRecords, silent } from './storedRecord.ts';
 import { forgetAllLocalTraces, forgetLocalTraces } from './localTraces.ts';
 import { RENEWAL_WAIT, withLock } from './locks.ts';
@@ -63,6 +70,23 @@ function activeMark(otherwise: string | null): Promise<{ activeAccountId: string
 		if (silent(error)) throw error;
 		return { activeAccountId: otherwise };
 	});
+}
+
+/**
+ * The accounts to show and the one in use: the one marked, or else the most recently used (a sign-out
+ * that removed an account's data and not yet its mark). Where some can't be read, the one marked may be
+ * one of those: it is the one in use `before`, or none is shown and the pages say so (startFailure.ts).
+ */
+function shown(
+	{ accounts, unread }: Pick<StoredAccounts, 'accounts' | 'unread'>,
+	marked: string | null,
+	before: string | null = null
+): { accounts: Account[]; active: string | null } {
+	const listed = byLastUse(accounts);
+	const here = (id: string | null) => listed.some((account) => account.id === id);
+	if (here(marked)) return { accounts: listed, active: marked };
+	if (unread.length === 0) return { accounts: listed, active: listed[0]?.id ?? null };
+	return here(before) ? { accounts: listed, active: before } : { accounts: [], active: null };
 }
 
 export type SignInResult = { ok: true; account: Account } | { ok: false; reason: SignInFailure };
@@ -115,10 +139,15 @@ class Session {
 	 */
 	storageInMemory = $state(false);
 	/**
-	 * The accounts kept could not be read at the start (an error, not a storage that gives no answer):
-	 * that none is shown says nothing of a sign-out, until they are read (the app lock keeps its PIN).
+	 * Not all accounts kept can be read (an error, not a storage that gives no answer): that one isn't
+	 * shown, or none is, says nothing of a sign-out, until they are read (the app lock keeps its PIN).
 	 */
 	accountsUnread = $state(false);
+	/**
+	 * Why the start could not open the account in use, though it is kept: code of the app that did not
+	 * arrive, or a fault. Nobody is signed out by it (startFailure.ts).
+	 */
+	notOpened = $state.raw<{ error: unknown } | undefined>();
 	/** The start's sweep of what gone accounts left (orphans.ts): whose it was. */
 	swept: Promise<string[]> | undefined;
 
@@ -150,10 +179,14 @@ class Session {
 	}
 
 	/**
-	 * Reads the accounts again after storage that gave no answer answers (lib/data/storageResume.ts);
-	 * true when it answered this time.
+	 * Reads the accounts again after storage that gave no answer answers, or whose read failed
+	 * (lib/data/storageResume.ts); true when the one in use is open, or they were read and there is none.
 	 */
 	async retryLoad(): Promise<boolean> {
+		if (this.accountsUnread) {
+			await this.#checkAccounts();
+			return this.current !== undefined || (!this.accountsUnread && this.activeId === null);
+		}
 		if (!this.storageNotAnswering) return true;
 		this.storageNotAnswering = false;
 		this.#loading = undefined;
@@ -260,8 +293,11 @@ class Session {
 		const { esse3, elearning, affluences, compassToken, coffeecApp } = input;
 		// As stored by now as well: this page may have started without reading them (`accountsUnread`),
 		// and the same student signing in again is that account, not a second one.
-		const stored = await accountStore.accounts().catch(() => undefined);
-		const existing = [...this.accounts, ...(stored?.accounts ?? [])].find(
+		const stored = await accountStore
+			.accounts()
+			.then(({ accounts }) => accounts)
+			.catch(() => []);
+		const existing = [...this.accounts, ...stored].find(
 			(acct) => acct.recordUserId === esse3.user.userId
 		);
 		const id = existing?.id ?? input.accountId ?? randomUUID();
@@ -310,6 +346,7 @@ class Session {
 		await this.#save(account);
 		this.#setApi(id, await this.#createApi(account, transport));
 		await this.#setMeta(id);
+		forgetSignInAnyway();
 		this.#met(id, 'esse3', 'moodle');
 		this.#broadcast();
 		// Signed in on a start that couldn't read the accounts kept: all of them are taken over now, so
@@ -607,30 +644,27 @@ class Session {
 		let dropped: string[] = [];
 		try {
 			const [stored, meta] = await Promise.all([accountStore.accounts(), activeMark(null)]);
-			const { accounts, needs, incomplete } = stored;
 			read = true;
-			dropped = incomplete;
-			this.accounts = byLastUse(accounts);
-			this.needs = needs;
-			// No account in use that is still here, but others are: the most recently used (a sign-out
-			// that removed an account's data and not yet its mark).
-			const active = accounts.some((account) => account.id === meta.activeAccountId)
-				? meta.activeAccountId
-				: (this.accounts[0]?.id ?? null);
+			dropped = stored.incomplete;
+			const { accounts, active } = shown(stored, meta.activeAccountId);
+			this.accountsUnread = stored.unread.length > 0;
+			this.accounts = accounts;
+			this.needs = stored.needs;
 			if (active !== null) {
 				await this.#openApi(active);
 				this.activeId = active;
 				this.#refreshCareersDaily(active);
-			} else if (__DEMO__) {
+			} else if (__DEMO__ && !this.accountsUnread) {
 				await this.#signInDemo(true);
 			}
 		} catch (error) {
-			// Storage that can't be read leaves the app signed out rather than blank; signing in works.
-			// Storage that does not answer is not known to be empty: nothing is decided on it.
+			// Storage that does not answer, or can't be read, is not known to be empty: nothing is decided
+			// on it, and the pages say so. An account that was read and does not open is no sign-out either.
 			if (silent(error)) {
 				answered = false;
 				this.storageNotAnswering = true;
 			} else if (!read) this.accountsUnread = true;
+			else this.notOpened = { error };
 		} finally {
 			if (answered) {
 				this.storageInMemory = await idbVolatile().catch(() => false);
@@ -678,7 +712,10 @@ class Session {
 	#checkAccounts(after?: Promise<unknown>): Promise<void> {
 		return checkAccounts(async () => {
 			await after?.catch(() => undefined);
-			await this.#readAccounts();
+			await this.#readAccounts().catch((error: unknown) => {
+				// With none shown here no write waits to know whether its account is: a sign-in's goes on.
+				if (silent(error) || this.accounts.length > 0) throw error;
+			});
 		})
 			.then(async () => {
 				if (this.activeId !== null) await this.apiFor(this.activeId);
@@ -689,11 +726,12 @@ class Session {
 	}
 
 	async #readAccounts(): Promise<void> {
-		const [{ accounts, needs }, meta] = await Promise.all([
-			accountStore.accounts(),
-			activeMark(this.activeId)
-		]);
-		this.accountsUnread = false;
+		const [stored, meta] = await Promise.all([accountStore.accounts(), activeMark(this.activeId)]);
+		const { needs, unread } = stored;
+		this.accountsUnread = unread.length > 0;
+		// One shown here whose record no longer reads is still kept: it stays as it is.
+		const kept = this.accounts.filter(({ id }) => unread.includes(id));
+		const accounts = [...stored.accounts, ...kept];
 		const ids = new Set(accounts.map((account) => account.id));
 		// Signed out in another page: nothing this one still does may put part of them back.
 		for (const { id } of this.accounts) if (!ids.has(id)) void holdAccount(id);
@@ -701,11 +739,13 @@ class Session {
 		for (const id of Object.keys(this.#apis)) if (!ids.has(id)) this.#setApi(id, undefined);
 		// One being signed out here stays as it is shown until that is done, and is not shown again after.
 		const here = new Set(this.accounts.map((account) => account.id));
-		this.accounts = byLastUse(accounts.filter(({ id }) => !this.#leaving.has(id) || here.has(id)));
-		// A mark naming an account no longer here (its sign-out's mark got no answer): the most recent.
-		this.activeId = this.accounts.some((account) => account.id === meta.activeAccountId)
-			? meta.activeAccountId
-			: (this.accounts[0]?.id ?? null);
+		const now = shown(
+			{ accounts: accounts.filter(({ id }) => !this.#leaving.has(id) || here.has(id)), unread },
+			meta.activeAccountId,
+			this.activeId
+		);
+		this.accounts = now.accounts;
+		this.activeId = now.active;
 		// Signed in again in another page: what failed here for want of it loads again.
 		const met = Object.keys(this.needs).filter((id) =>
 			this.needs[id].some((need) => !needs[id]?.includes(need))
