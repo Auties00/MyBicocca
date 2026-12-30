@@ -150,7 +150,11 @@ internal class TsRecordEmitter(private val layout: TsLayout, private val codecs:
             val decoded = "${codecs.runtime(file, "decodeEmbeddedHtml")}($json, $read)"
             return if (field.type is TypeRef.ListOf) "$decoded ?? []" else "$decoded ?? null"
         }
-        val decoded = codecs.decode(json, field.type, field.codec, file)
+        val decoded = if (field.isListOrNull) {
+            "${codecs.runtime(file, "decodeWholeList")}($json, ${codecs.decoder((field.type as TypeRef.ListOf).element, file)})"
+        } else {
+            codecs.decode(json, field.type, field.codec, file)
+        }
         return when (val default = field.default) {
             null -> if (field.nullable) {
                 "$decoded ?? null"

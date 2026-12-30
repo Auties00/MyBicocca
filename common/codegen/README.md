@@ -142,6 +142,9 @@ final; targets only escape reserved words.
 
 - **Lenient decoding.** A field's default kicks in when its key is missing or unusable. Numbers
   and booleans may arrive as strings, and booleans as `0`/`1`.
+- **Lists** that are missing read as empty. Where "none" and "not known" must stay apart, the
+  spec marks the list `nullable: true`: one that is missing, or holds an unreadable element, is
+  then null, and the rest of its record is still read.
 - **Odd formats.** A `Codec` names a non-standard encoding: custom date patterns, epoch seconds,
   blank strings meaning "no value", JSON inside a string, lists sent as one joined string,
   and so on.

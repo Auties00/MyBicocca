@@ -75,6 +75,7 @@ components:
           type: object
           x-mb-key: date
           additionalProperties: { type: array, items: { $ref: "#/components/schemas/DemoSlot" } }
+        closures: { type: array, nullable: true, items: { $ref: "#/components/schemas/DemoSlot" } }
         labels: { type: object, additionalProperties: { type: string } }
         extra: { type: object, additionalProperties: true }
         level: { $ref: "#/components/schemas/DemoLevel" }

@@ -45,6 +45,32 @@ final class LenientDecodingTests: XCTestCase {
         XCTAssertEqual(sample.count, 0)
         XCTAssertEqual(sample.name, "")
     }
+
+    private struct Listed: Decodable {
+        struct Item: Decodable {
+            var id: Int
+        }
+
+        var items: [Item]?
+
+        private enum CodingKeys: String, CodingKey {
+            case items
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            items = container.decodeLenient([Item].self, forKey: .items)
+        }
+    }
+
+    func testTellsAMissingOrUnreadableListFromAnEmptyOne() throws {
+        let decode = { (json: String) in try JSONDecoder().decode(Listed.self, from: Data(json.utf8)).items?.map(\.id) }
+        XCTAssertEqual(try decode(#"{"items": []}"#), [])
+        XCTAssertEqual(try decode(#"{"items": [{"id": 7}]}"#), [7])
+        for json in ["{}", #"{"items": null}"#, #"{"items": ""}"#, #"{"items": {}}"#, #"{"items": [{"id": 7}, {}]}"#, #"{"items": [null]}"#] {
+            XCTAssertNil(try decode(json), json)
+        }
+    }
 }
 
 final class WireEnumTests: XCTestCase {
