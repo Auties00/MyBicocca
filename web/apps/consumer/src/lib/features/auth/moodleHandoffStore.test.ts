@@ -9,6 +9,7 @@ import {
 	dropHandoff,
 	failureOf,
 	handoffOpen,
+	holdReturn,
 	leaveFailure,
 	leaveTokens,
 	openHandoff,
@@ -25,6 +26,36 @@ vi.mock('#lib/data/idb.ts', async (importOriginal) => ({
 
 const tokens = { wsToken: 'ws-token', privateToken: 'private-token' };
 const progress = { esse3: { username: 'm.rossi', password: 'secret-password' } };
+
+describe('the page that comes back', () => {
+	it('still hears an answer that waits behind a page busy past the limit, and none after it', async () => {
+		vi.useFakeTimers();
+		const before = navigator.locks;
+		let give: ((lock: object | null) => unknown) | undefined;
+		const request = (_name: string, _options: object, run: typeof give) => {
+			give = run;
+			return new Promise(() => {});
+		};
+		Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+		try {
+			const heard = holdReturn(randomUUID());
+			/* Eight seconds' limit, the page busy for eleven: the timer runs late, the answer behind it. */
+			vi.setSystemTime(Date.now() + 3_000);
+			await vi.advanceTimersByTimeAsync(8_000);
+			void give!({});
+			expect(await heard).toBeTypeOf('function');
+
+			const never = holdReturn(randomUUID());
+			await vi.advanceTimersByTimeAsync(8_000);
+			expect(await never).toBe('unanswered');
+			/* Given after all: let go at once, for the page loaded again. */
+			expect(give!({})).toBeUndefined();
+		} finally {
+			vi.useRealTimers();
+			Object.defineProperty(navigator, 'locks', { value: before, configurable: true });
+		}
+	});
+});
 
 describe('the sealed hand-off', () => {
 	it('seals the progress and the tokens at rest, nothing secret in the clear', async () => {

@@ -1,11 +1,13 @@
 // Writes the compatibility matrix to $GITHUB_OUTPUT: the targets MYBICOCCA_SELECTION asks for
 // (config/selection.ts; all when it is not set) in their groups (`groups`, and
-// `groups-macos`), each with its own matrix and the slots it may use, and warns of expired quarantine entries and an old StatCounter snapshot.
+// `groups-macos`), each with its own matrix and the slots it may use, and the day the small set was chosen on
+// (`day`, which the report and the gate are given as MYBICOCCA_SMALL_DAY); and warns of expired quarantine
+// entries and an old StatCounter snapshot.
 import { appendFileSync } from 'node:fs';
 import { targets } from '../config/matrix.ts';
 import { minutesOf, outputs, plan, readDurations } from '../config/plan.ts';
 import { expired, quarantine } from '../config/quarantine.ts';
-import { leftOut, select, selectionOf } from '../config/selection.ts';
+import { dayOf, leftOut, outOfDate, select, selectionOf } from '../config/selection.ts';
 import { snapshotAge } from '../config/support.ts';
 
 if (import.meta.main) {
@@ -29,8 +31,13 @@ if (import.meta.main) {
 		);
 	const durations = readDurations();
 	const selection = selectionOf(process.env);
-	const { targets: own, left } = select(targets, selection);
-	if (left.length) console.log(`::notice title=Selection::${leftOut(selection, own, left)}`);
+	const day = dayOf(process.env);
+	const { targets: own, left, total } = select(targets, selection, day);
+	if (left.length) console.log(`::notice title=Selection::${leftOut(selection, own, left, total)}`);
+	// A device whose two weeks in the small set are over left it by itself: said, so the list is kept up.
+	if (selection === 'small')
+		for (const j of outOfDate(day))
+			console.log(`::notice title=Small set::${j.id} left the small set after ${j.until} (${j.fault}): remove it from JOINED in config/selection.ts, or renew it with a newer full set's fault`);
 	const plans = plan(own, durations);
 	for (const p of plans) {
 		if (!p.targets.length) {
@@ -42,6 +49,6 @@ if (import.meta.main) {
 			`${p.group}: ${p.targets.length} jobs, ${p.maxParallel} at once, about ${hours.toFixed(0)} job-hours`
 		);
 	}
-	appendFileSync(output, outputs(plans));
+	appendFileSync(output, outputs(plans) + `day=${day}\n`);
 }
 

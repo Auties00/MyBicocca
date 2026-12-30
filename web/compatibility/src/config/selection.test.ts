@@ -8,7 +8,26 @@ import { targets } from './matrix.ts';
 import { whole } from './parts.ts';
 import { minutesOf, plan } from './plan.ts';
 import type { Target } from './schema.ts';
-import { FIRST, SECOND_RUN, select, selectionOf } from './selection.ts';
+import { RUNNERS, SLOTS } from './runners.ts';
+import {
+	BY_HAND,
+	FAULT_SCENARIOS,
+	FIRST,
+	FIRST_RUN,
+	FULL_GATE,
+	FULL_RUN,
+	JOINED,
+	RELEASE_RUN,
+	SECOND_RUN,
+	SMALL,
+	dayOf,
+	leftOut,
+	outOfDate,
+	pullRequestsOwn,
+	select,
+	selectionOf,
+	smallSet
+} from './selection.ts';
 
 const first = select(targets, 'first').targets;
 const second = select(targets, 'second').targets;
@@ -21,7 +40,7 @@ const covers = (what: string, of: (t: Target) => (string | undefined)[]) => {
 
 test('the two waves together are the whole matrix, no target twice and none missing', () => {
 	assert.deepEqual([...first, ...second].map((t) => t.id).sort(), targets.map((t) => t.id).sort());
-	assert.deepEqual(select(targets, 'all'), { targets: [...targets], left: [] });
+	assert.deepEqual(select(targets, 'all'), { targets: [...targets], left: [], total: new Set(targets.map(whole)).size });
 	assert.deepEqual(select(targets, 'first').left, second);
 	const names = new Set(targets.map(whole));
 	assert.deepEqual([...FIRST].filter((id) => !names.has(id)), [], 'a name in the list that is no target');
@@ -78,14 +97,41 @@ const blockOf = (job: string) => workflow.split(`\n  ${job}:\n`)[1]?.split(/\n  
 /** One key of a job, as written. */
 const ofJob = (job: string, key: string) => new RegExp(`^    ${key}: (.*)$`, 'm').exec(blockOf(job))?.[1];
 
-test('only a push to main releases, after its own gate: no run started by hand does', () => {
-	assert.equal(ofJob('release', 'needs'), 'verified');
+test('main releases only what a full set passed for: a push looks for one, the full set started by hand on main is one, and a full set can be released by hand with its failures named', () => {
+	assert.equal(ofJob('release', 'needs'), '[verified, full-set, accepted]');
 	// The status function is needed: without one GitHub skips the job when any before the gate was skipped.
-	assert.equal(ofJob('release', 'if'), "${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}");
-	// A push has no inputs, and so runs the first wave.
-	assert.ok(workflow.includes("\n  MYBICOCCA_SELECTION: ${{ inputs.selection || 'first' }}\n"));
+	assert.equal(
+		ofJob('release', 'if'),
+		"${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && !inputs.release && inputs.selection == 'all' && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}"
+	);
+	// The push's lookup, on a push to main only, after its own gate; none found is said, and not red.
+	assert.equal(ofJob('full-set', 'if'), "${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}");
+	assert.ok(blockOf('full-set').includes('\n        id: lookup\n') && blockOf('full-set').includes('\n        run: node src/cli/released.ts\n'));
+	assert.ok(blockOf('full-set').includes('\n      passed: ${{ steps.lookup.outputs.passed }}\n'));
+	// The release of a full set by hand: nothing else runs, and its check comes before the deploy.
+	assert.equal(ofJob('accepted', 'if'), "github.event_name == 'workflow_dispatch' && inputs.release");
+	assert.ok(blockOf('accepted').includes('[ "$GITHUB_REF" != refs/heads/main ] || [ "$ACTOR" != "$OWNER" ]'), 'by the owner, on main');
+	assert.ok(blockOf('accepted').includes('\n          run-id: ${{ inputs.release }}\n') && blockOf('accepted').includes('\n          name: gate\n'));
+	assert.ok(blockOf('accepted').includes('\n        run: node src/cli/released.ts --run "$RUN" --verdict full-set/gate.json\n'));
+	assert.ok(blockOf('accepted').includes('\n          ACCEPTED: ${{ inputs.accepted }}\n'));
+	assert.ok(ofJob('changes', 'if')!.endsWith(' && !inputs.release') && ofJob('verified', 'if')!.endsWith(' && !inputs.release'), 'nothing is built or tested');
+	assert.ok(blockOf('release').includes('\n          run-id: ${{ inputs.release || github.run_id }}\n'), 'the build the full set tested');
+	assert.ok(!blockOf('release').includes('released.ts'));
+	// The gate keeps its verdict, failed or not, for that check.
+	assert.ok(blockOf('verified').includes('node src/cli/gate.ts --visual visual.json --verdict gate.json'));
+	assert.ok(/name: gate\n\s+path: web\/compatibility\/gate\.json\n/.test(blockOf('verified')));
+	// A push has no inputs, and so runs the small set; a pull request too.
+	assert.ok(workflow.includes("\n  MYBICOCCA_SELECTION: ${{ inputs.selection || 'small' }}\n"));
 	const production = workflow.split(/\n(?=  \w[\w-]*:\n)/).filter((job) => /wrangler deploy|name: production/.test(job));
 	assert.deepEqual(production.map((job) => job.trim().split(':')[0]), ['release']);
+});
+
+test('the report and the gate judge the small set of the matrix’s day, not their own', () => {
+	assert.ok(blockOf('check').includes('\n      day: ${{ steps.coverage.outputs.day }}\n'));
+	for (const job of ['report', 'verified']) assert.ok(blockOf(job).includes('\n      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}\n'), job);
+	assert.equal(dayOf({ MYBICOCCA_SMALL_DAY: '2027-01-09' }), '2027-01-09');
+	assert.match(dayOf({}), /^\d{4}-\d{2}-\d{2}$/);
+	assert.throws(() => dayOf({ MYBICOCCA_SMALL_DAY: '9 Jan' }), /not a day/);
 });
 
 test('a release and a rollback wait for each other, and a rollback for nothing else', () => {
@@ -95,7 +141,7 @@ test('a release and a rollback wait for each other, and a rollback for nothing e
 });
 
 test('the gate runs however the others ended, and needs every round of the matrix', () => {
-	assert.equal(ofJob('verified', 'if'), "always() && github.event.action != 'closed'");
+	assert.equal(ofJob('verified', 'if'), "always() && github.event.action != 'closed' && !inputs.release");
 	assert.equal(ofJob('verified', 'continue-on-error'), undefined, 'a red gate would count as passed');
 	const jobs = [...workflow.matchAll(/^  (\w[\w-]*):$/gm)].map((m) => m[1]);
 	const rounds = jobs.filter((job) => ofJob(job, 'uses') === './.github/workflows/web-compatibility-group.yml');
@@ -105,10 +151,12 @@ test('the gate runs however the others ended, and needs every round of the matri
 	assert.deepEqual(needs('report'), ['changes', 'check', ...rounds].sort());
 });
 
-test('the gate’s last step passes only when gate.ts does, which gets the comparison of pictures', () => {
+test('the gate’s step passes only when gate.ts does, which gets the comparison of pictures', () => {
 	const steps = blockOf('verified').split(/\n      - /);
-	const last = steps.at(-1)!.trimEnd();
-	assert.ok(last.endsWith('\n          node src/cli/gate.ts --visual visual.json'), last);
+	// The last but one: the last keeps its verdict.
+	const last = steps.at(-2)!.trimEnd();
+	assert.ok(last.endsWith('\n          node src/cli/gate.ts --visual visual.json --verdict gate.json'), last);
+	assert.match(steps.at(-1)!, /^name: Keep the gate's verdict\n\s+if: always\(\) && needs\.changes\.outputs\.web == 'true'\n\s+uses: actions\/upload-artifact@v4\n/);
 	assert.ok(last.includes("\n        if: needs.changes.outputs.web == 'true'\n"));
 	assert.ok(last.includes('\n          test "${{ needs.check.result }}" = success\n'));
 	assert.doesNotMatch(last, /continue-on-error|\|\||set \+/);
@@ -117,9 +165,21 @@ test('the gate’s last step passes only when gate.ts does, which gets the compa
 	assert.match(blockOf('report'), /name: visual\n\s+path: web\/compatibility\/reports\/visual\.json\n/);
 });
 
-test('the second wave has a check of its own name, and its runs one the ticks are told by', () => {
-	assert.equal(ofJob('verified', 'name'), "Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || '' }}");
-	assert.ok(workflow.includes(`\nrun-name: "\${{ inputs.selection == 'second' && '${SECOND_RUN}' || '' }}"\n`));
+test('each run started by hand has a check of its own name, and a name of its own; a release finds the full set’s by them', () => {
+	const gate = "Web compatibility gate${{ inputs.selection == 'second' && ' (second wave)' || inputs.selection == 'all' && ' (full set)' || inputs.selection == 'first' && ' (first wave)' || '' }}";
+	assert.equal(ofJob('verified', 'name'), gate);
+	assert.ok(gate.includes(`'${FULL_GATE.replace('Web compatibility gate', '')}'`));
+	assert.ok(
+		workflow.includes(
+			`\nrun-name: "\${{ inputs.release && '${RELEASE_RUN}' || inputs.selection == 'second' && '${SECOND_RUN}' || inputs.selection == 'all' && '${FULL_RUN}' || inputs.selection == 'first' && '${FIRST_RUN}' || '' }}"\n`
+		)
+	);
+	assert.deepEqual(BY_HAND, [FIRST_RUN, SECOND_RUN, FULL_RUN, RELEASE_RUN]);
+	// None of them is a pull request's; the small set is, and a run given no selection.
+	for (const selection of ['first', 'second', 'all']) assert.equal(pullRequestsOwn({ MYBICOCCA_SELECTION: selection }), false, selection);
+	assert.ok(pullRequestsOwn({ MYBICOCCA_SELECTION: 'small' }) && pullRequestsOwn({}));
+	// The choice offered by hand: the small set first, and every selection there is.
+	assert.ok(workflow.includes('\n        options: [small, all, first, second]\n        default: small\n'));
 });
 
 test('no value in the workflows has a bare colon, with which GitHub refuses the whole file', () => {
@@ -148,13 +208,132 @@ test('a pull request and a push to main start on the same paths, the composite a
 	assert.doesNotMatch('android/app/build.gradle.kts', pattern);
 });
 
-test('the second wave has a queue of its own, which no push or pull request waits in', () => {
-	assert.ok(workflow.includes("\n  group: web-app-${{ inputs.selection == 'second' && format('second-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}\n"));
+test('the full set and its waves have queues of their own, which no push or pull request waits in', () => {
+	assert.ok(
+		workflow.includes(
+			"\n  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || (inputs.selection == 'second' || inputs.selection == 'all' || inputs.selection == 'first') && format('{0}-{1}', inputs.selection, github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}\n"
+		)
+	);
 });
 
 test('the selection comes from the environment, and an unknown one is refused', () => {
 	assert.equal(selectionOf({}), 'all');
 	assert.equal(selectionOf({ MYBICOCCA_SELECTION: '' }), 'all');
 	assert.equal(selectionOf({ MYBICOCCA_SELECTION: 'first' }), 'first');
-	assert.throws(() => selectionOf({ MYBICOCCA_SELECTION: '1' }), /first, second, all/);
+	assert.equal(selectionOf({ MYBICOCCA_SELECTION: 'small' }), 'small');
+	assert.throws(() => selectionOf({ MYBICOCCA_SELECTION: '1' }), /small, first, second, all/);
+});
+
+// The small set, which pull requests and pushes to main run (config/selection.ts), on a day all of JOINED holds.
+const DAY = '2027-01-01';
+const small = select(targets, 'small', DAY);
+const set = smallSet(DAY);
+const smallWholes = [...new Set(small.targets.map(whole))];
+const sweep = (id: string) => /^widths-[a-z]+$/.test(id);
+
+test('the small set is its base and its joined devices, each in its parts and with its choice, and leaves every other job to the full set', () => {
+	assert.deepEqual(smallWholes.sort(), Object.keys(set).sort());
+	assert.deepEqual(Object.keys(set).sort(), [...Object.keys(SMALL), ...JOINED.map((j) => j.id)].sort(), 'a device twice, or in both lists');
+	for (const [id, chosen] of Object.entries(set)) {
+		const own = small.targets.filter((t) => whole(t) === id);
+		assert.equal(own.length, chosen.parts, id);
+		if (chosen.parts > 1) assert.deepEqual(own.map((t) => t.part), Array.from({ length: chosen.parts }, (_, i) => ({ index: i + 1, of: chosen.parts })), id);
+		for (const t of own) assert.deepEqual([t.only, t.small], [chosen.only, DAY], id);
+		// The same target as in the full set: only its parts, its choice, its day and a sweep's shards differ.
+		const full = targets.find((t) => (sweep(id) ? t.id === `${id}-0` : whole(t) === id))!;
+		const strip = ({ id: _id, part: _part, only: _only, small: _small, ...rest }: Target & { part?: unknown }) =>
+			rest.kind === 'sweep' ? { ...rest, shard: 0, count: 1 } : rest;
+		for (const t of own) assert.deepEqual(strip(t), strip(full), id);
+	}
+	// A width sweep whole, one job per browser: every page of each of its shards.
+	for (const id of Object.keys(set).filter(sweep)) {
+		const own = small.targets.find((t) => t.id === id)!;
+		assert.ok(own.kind === 'sweep' && own.shard === 0 && own.count === 1, id);
+		assert.deepEqual(small.left.filter((t) => t.id.startsWith(`${id}-`)), [], `${id}: a shard left to the full set as well`);
+	}
+	const left = new Set(small.left.map(whole));
+	for (const t of targets) {
+		const shardOf = whole(t).replace(/-\d+$/, '');
+		const inSet = whole(t) in set || (t.kind === 'sweep' && shardOf in set);
+		assert.equal(left.has(whole(t)), !inSet, t.id);
+	}
+	assert.throws(() => select(targets.filter((t) => whole(t) !== 'chrome-91'), 'small', DAY), /names chrome-91, which is no target/);
+	// Its words add up: the matrix's every target, a sweep's shards among those the set ran.
+	const total = new Set(targets.map(whole)).size;
+	assert.equal(small.total, total);
+	const covered = total - new Set(small.left.map(whole)).size;
+	assert.equal(
+		leftOut('small', small.targets, small.left, small.total),
+		`This run is the small set: ${covered} of ${total} targets (each browser’s width sweep in one job). The other ${total - covered} run in the full set, started by hand before a release`
+	);
+	assert.ok(covered > smallWholes.length, 'a sweep is several targets of the matrix');
+});
+
+test('the base: Chrome, Firefox, Edge on Windows and Safari current, the oldest Chrome and Firefox, every width in both engines, the current Android phone and iPhone', () => {
+	const base = small.targets.filter((t) => whole(t) in SMALL);
+	const desktop = base.filter((t) => t.kind === 'desktop');
+	assert.deepEqual([...new Set(desktop.map((t) => t.browser))].sort(), ['chrome', 'firefox', 'msedge', 'safari']);
+	assert.ok(desktop.some((t) => RUNNERS[t.runner] === 'windows'), 'Windows, which many students use');
+	assert.ok(desktop.every((t) => !t.only && !t.reportOnly && !('scale' in t && t.scale && t.scale !== 1)), 'the desktops run all, unscaled');
+	for (const browser of ['chrome', 'firefox']) {
+		const oldest = Math.min(...targets.flatMap((t) => (t.kind === 'old' && t.browser === browser ? [t.old] : [])));
+		assert.ok(base.some((t) => t.kind === 'old' && t.browser === browser && t.old === oldest && !t.only), `the oldest ${browser}, all of it`);
+	}
+	assert.deepEqual(base.filter((t) => t.kind === 'sweep').map((t) => t.browser).sort(), ['chrome', 'firefox']);
+	const newest = (kind: 'android' | 'ios') =>
+		targets
+			.filter((t) => t.kind === kind && t.family === 'phone' && t.browser === (kind === 'android' ? 'chrome' : 'safari'))
+			.map((t) => (t.kind === 'android' ? t.api : t.kind === 'ios' ? t.version : ''))
+			.sort((a, b) => Number.parseFloat(b) - Number.parseFloat(a))[0];
+	assert.ok(base.some((t) => t.kind === 'android' && t.family === 'phone' && t.browser === 'chrome' && t.api === newest('android')), 'the current Android phone');
+	assert.ok(base.some((t) => t.kind === 'ios' && t.family === 'phone' && t.browser === 'safari' && t.version === newest('ios')), 'the current iPhone');
+	// The pictures of every page, of each engine that takes them.
+	assert.deepEqual(base.flatMap((t) => (t.kind === 'desktop' && t.pictures ? [t.browser] : [])).sort(), targets.flatMap((t) => (t.kind === 'desktop' && t.pictures ? [t.browser] : [])).sort());
+});
+
+test('every phone and tablet of the small set runs a choice of scenarios, and every desktop and old release all of them', () => {
+	// An iPad's choice has its turning, which a tablet's faults showed in.
+	for (const j of JOINED.filter((j) => j.id.startsWith('ios-') && j.id.includes('-tablet-'))) assert.ok(new RegExp(j.only!).test('turning the calendar'), j.id);
+	for (const t of small.targets) assert.equal(!!t.only, t.kind === 'android' || t.kind === 'ios', t.id);
+	for (const t of small.targets) if (t.only) assert.doesNotThrow(() => new RegExp(t.only!), t.id);
+	assert.ok(new RegExp(FAULT_SCENARIOS).test('layer coffeecapp-profile') && new RegExp(FAULT_SCENARIOS).test('Back while turned'));
+	assert.ok(!new RegExp(FAULT_SCENARIOS).test('the browser starts'), 'starting the browser runs anyway, chosen or not');
+});
+
+test('the small set has light and dark and large text between its devices', () => {
+	const screens = small.targets.flatMap((t) => (t.kind === 'android' ? t.screens : t.kind === 'ios' ? [t.screen] : []));
+	assert.deepEqual([...new Set(screens.map((x) => x.dark))].sort(), [false, true]);
+	assert.ok(screens.some((x) => x.text >= 1.5), 'large text');
+	// Both languages: every target runs the English scenarios beside its Italian ones (suite/areas/english.ts).
+});
+
+test('the small set takes the slots of one round at most, the Macs’ 5 among them', () => {
+	const plans = plan(small.targets, undefined);
+	const macs = small.targets.filter((t) => RUNNERS[t.runner] === 'macos' || t.kind === 'ios').length;
+	assert.ok(macs <= SLOTS.macos, `${macs} Macs`);
+	assert.ok(small.targets.length <= SLOTS.total - SLOTS.reserved, `${small.targets.length} jobs`);
+	for (const p of plans) assert.equal(p.maxParallel, p.targets.length, p.group);
+	// The matrix has no group of nothing: GitHub refuses an empty matrix.
+	assert.ok(plans.every((p) => p.targets.length > 0));
+});
+
+test('a device joins the small set for at most two weeks from the run that showed its fault, and leaves it by itself after', () => {
+	for (const j of JOINED) {
+		assert.match(j.added, /^\d{4}-\d{2}-\d{2}$/, j.id);
+		assert.match(j.until, /^\d{4}-\d{2}-\d{2}$/, j.id);
+		const days = (Date.parse(j.until) - Date.parse(j.added)) / 86_400_000;
+		assert.ok(days >= 0 && days <= 14, `${j.id}: ${days} days from ${j.added} to ${j.until}`);
+		assert.ok(j.fault.length > 10, `${j.id}: which fault, in which run`);
+		assert.ok(!(j.id in SMALL), `${j.id} is in the base already`);
+	}
+	// On a fixed day: an entry holds through its last day, and is gone the day after, said by outOfDate.
+	const first = JOINED.reduce((a, b) => (a.until <= b.until ? a : b));
+	const next = new Date(Date.parse(first.until) + 86_400_000).toISOString().slice(0, 10);
+	assert.ok(first.id in smallSet(first.until));
+	assert.ok(!(first.id in smallSet(next)));
+	assert.ok(outOfDate(next).includes(first) && !outOfDate(first.until).includes(first));
+	// Far past every date the base alone is left, and the set still a valid matrix.
+	assert.deepEqual(Object.keys(smallSet('2099-01-01')).sort(), Object.keys(SMALL).sort());
+	assert.deepEqual(outOfDate('2099-01-01'), JOINED);
+	assert.ok(plan(select(targets, 'small', '2099-01-01').targets, undefined).length > 0);
 });

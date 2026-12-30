@@ -818,6 +818,7 @@
 			try {
 				var viewport = document.querySelector('meta[name="viewport"]');
 				var natural = viewport.content;
+				var still = '';
 				var fitScreen = function () {
 					var narrow = Math.min(screen.width, screen.height);
 					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
@@ -830,8 +831,8 @@
 					// Only a phone's browser fits the page: a desktop's window zoomed to so few pixels does not.
 					fitted = narrow < 320 && /Android/.test(navigator.userAgent) ? 320 / narrow : 1;
 					sizeText();
-					// The same, or the same held at one scale for a moment (below).
-					if (viewport.content.indexOf(content) === 0) return;
+					// The same, or held for a moment: at its own size, or narrow (below), which looks here again.
+					if (viewport.content.indexOf(content) === 0 || viewport.content === still) return;
 					// Unfolded, Firefox keeps the zoom it had on the narrow screen: the page is held at its
 					// own size for a moment, then free to zoom again.
 					if (content === natural) {
@@ -844,32 +845,76 @@
 				fitScreen();
 				addEventListener('resize', fitScreen);
 				// Firefox enlarges a field to type in on so narrow a screen and leaves the page so after: the
-				// rest of the page was a pan away, which a calendar's swipe takes for itself. Once the field
-				// is left, the page goes back to its fitted size, and is free to zoom again. Only while the
-				// narrow screen's tag is in place: elsewhere a zoom the user chose is theirs to keep.
+				// rest of the page was a pan away, which a calendar's swipe takes for itself, and a fixed
+				// "Continua" out of reach. Once the field is left, the page goes back to its fitted size, and
+				// is free to zoom again. Looked at a moment later, and after every change of what is visible:
+				// the keyboard goes seconds after the field on a slow phone, and Firefox may enlarge again
+				// until then. Only while the narrow screen's tag is in place: elsewhere a zoom the user chose
+				// is theirs to keep, as here is one made with two fingers since.
+				var typing = 'input, textarea, [contenteditable]';
+				var leftAt = -Infinity;
+				var holds = 0;
+				var inUse;
+				var fitAgain = function () {
+					var tag = viewport.content;
+					var scale = /initial-scale=([\d.]+)/.exec(tag);
+					if (Date.now() - leftAt > 10000 || holds >= 3) return;
+					if (tag.indexOf('width=320,') !== 0 || !scale || !window.visualViewport) return;
+					if (isField(document.activeElement)) return;
+					if (Math.abs(visualViewport.scale - Number(scale[1])) < 0.02) return;
+					holds++;
+					// A little wider, at the scale that shows all of it: Firefox looks at the scales allowed
+					// only where the page's width changes too. No phone is turned by it: phoneTurned.ts.
+					var all = Math.floor((scale[1] * 320 * 1000) / 326) / 1000;
+					still = 'width=326, initial-scale=' + all + ', viewport-fit=cover';
+					still += ', minimum-scale=' + all + ', maximum-scale=' + all;
+					viewport.content = still;
+					setTimeout(function () {
+						viewport.content = tag;
+						fitScreen();
+						setTimeout(fitAgain, 400);
+					}, 300);
+				};
+				var isField = function (it) {
+					return !!it && !!it.matches && it.matches(typing);
+				};
+				var left = function () {
+					clearInterval(inUse);
+					leftAt = Date.now();
+					holds = 0;
+					setTimeout(fitAgain, 400);
+				};
 				addEventListener(
 					'focusout',
 					function (event) {
-						var field = event.target;
-						if (!field || !field.matches || !field.matches('input, textarea, [contenteditable]'))
-							return;
-						setTimeout(function () {
-							var fitted = viewport.content;
-							if (fitted === natural) return;
-							var scale = /initial-scale=([\d.]+)/.exec(fitted);
-							var active = document.activeElement;
-							if (!scale || !window.visualViewport || fitted.indexOf('minimum-scale') >= 0) return;
-							if (active && active.matches('input, textarea, [contenteditable]')) return;
-							if (Math.abs(visualViewport.scale - Number(scale[1])) < 0.02) return;
-							viewport.content =
-								fitted + ', minimum-scale=' + scale[1] + ', maximum-scale=' + scale[1];
-							setTimeout(function () {
-								if (viewport.content.indexOf('minimum-scale') >= 0) viewport.content = fitted;
-							}, 300);
-						}, 400);
+						if (isField(event.target)) left();
 					},
 					true
 				);
+				// Firefox says nothing of a field taken out of the page while it is in use: looked for here.
+				addEventListener(
+					'focusin',
+					function (event) {
+						if (!isField(event.target)) return;
+						clearInterval(inUse);
+						if (viewport.content.indexOf('width=320,') !== 0 && viewport.content !== still) return;
+						inUse = setInterval(function () {
+							if (!isField(document.activeElement)) left();
+						}, 500);
+					},
+					true
+				);
+				addEventListener(
+					'touchstart',
+					function (event) {
+						if (event.touches.length > 1) leftAt = -Infinity;
+					},
+					{ capture: true, passive: true }
+				);
+				if (window.visualViewport)
+					visualViewport.addEventListener('resize', function () {
+						setTimeout(fitAgain, 400);
+					});
 			} catch (e) {}
 			/* Applies the saved theme before first paint. Keep the key in sync with theme.svelte.ts. */
 			try {

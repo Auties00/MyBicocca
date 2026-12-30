@@ -29,6 +29,11 @@ export const BAR_LIMIT_MS = 3000;
 const BAR_PX = 8;
 /** How long the page's height must hold still once the bar came (it slides in). */
 const STEADY_MS = 300;
+/**
+ * How often a window is sized again for bars it did not know: once for a bar that came, and once more
+ * where the bars take another pixel or two in the new size. Then a page still too short is an error.
+ */
+const CORRECTIONS = 2;
 export type Viewport = { width: number; height: number; devicePixelRatio?: number };
 
 /** How long Firefox's own answer to a new viewport is waited for before the page is asked for its size. */
@@ -461,8 +466,10 @@ export class BrowserSettings {
 	/**
 	 * Reads the window and its page. A page can answer with a height that is not yet its window's (the
 	 * first window after a start: bars of 810 pixels, then 20, then the 87 there were all along): bars
-	 * that seem to have moved are read until they have held still `STEADY_MS`. Bars where they were
-	 * cost the one reading.
+	 * that seem to have moved are read until they have held still `STEADY_MS`, by a pixel too: Opera's
+	 * strip slides in again with every start and tab and often a new page, and read halfway (71, then 75
+	 * of 93) it left the page 796 of its 800 pixels (CI run 52150353281). Bars where they were cost the
+	 * one reading.
 	 */
 	async #steady<T extends { rect: { height: number }; height: number; bars: Bars }>(
 		w: SettingsWindow,
@@ -470,7 +477,7 @@ export class BrowserSettings {
 	): Promise<T> {
 		const was = w.viewportOffset;
 		const moved = ({ bars }: T) =>
-			Math.abs(bars.top - was.top) >= BAR_PX || Math.abs(bars.left - was.left) >= BAR_PX;
+			Math.abs(bars.top - was.top) >= 1 || Math.abs(bars.left - was.left) >= 1;
 		let seen = await read();
 		const tops = [seen.bars.top];
 		const start = Date.now();
@@ -556,7 +563,7 @@ export class BrowserSettings {
 	 * The page lays out a moment at that height, with the viewport's width: no taller than the window.
 	 */
 	async #shownWhole(w: SettingsWindow, s: Session, z: Required<Viewport>, deviceScaleFactor: number) {
-		for (let again = true; ; again = false) {
+		for (let left = CORRECTIONS; ; left--) {
 			await w.cdp('Emulation.setDeviceMetricsOverride', { width: z.width, height: 0, deviceScaleFactor, mobile: false });
 			const { rect, height, bars } = await this.#steady(w, async () => {
 				const rect = await s.getWindowRect();
@@ -565,7 +572,7 @@ export class BrowserSettings {
 			});
 			const moved = Math.abs(bars.top - w.viewportOffset.top) >= 1;
 			if (moved) this.#barsNow(w, bars);
-			if (moved && again) {
+			if (moved && left) {
 				await this.fit(w, s, z);
 				continue;
 			}

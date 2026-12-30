@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { OUTSIDE_PATH, OUTSIDE_PICTURES, POLICY_PATH } from '../page/options.ts';
+import { ERROR_PATH, OUTSIDE_PATH, OUTSIDE_PICTURES, POLICY_PATH } from '../page/options.ts';
 import type { Site } from './contract.ts';
 import { picture, stopped } from './outside.ts';
 import { makeBuilds } from './sampleBuilds.ts';
@@ -42,6 +42,35 @@ describe('the policy', () => {
 		);
 		site.reset();
 		assert.deepEqual(site.errors, []);
+	});
+
+	it('takes Chrome 91 asking the left page\u2019s icon from the suite\u2019s blank page for a note, and only that', async () => {
+		const CHROME_91 = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.0 Safari/537.36';
+		const sayAs = (agent: string, report: object) =>
+			ask(POLICY_PATH, { method: 'POST', headers: { 'User-Agent': agent }, body: JSON.stringify({ 'csp-report': report }) });
+		const icon = { 'document-uri': site.url('demo', '__ci/blank'), 'blocked-uri': site.url('prod', 'favicon-32.png'), 'effective-directive': 'img-src' };
+		site.reset();
+		assert.equal((await sayAs(CHROME_91, icon)).status, 204);
+		assert.deepEqual(site.errors, [], 'the browser\u2019s own request');
+		assert.ok(site.requests.some((r) => /the browser asked the icon of the page that left, stopped by the blank page's policy: .*favicon-32\.png/.test(r)));
+		// The page says it too (page/setup.ts, `securitypolicyviolation`): the same note, once.
+		const pageSays = { kind: 'outside', page: icon['document-uri'], message: icon['blocked-uri'], stack: 'img-src', at: 1 };
+		assert.equal((await ask(ERROR_PATH, { method: 'POST', headers: { 'User-Agent': CHROME_91 }, body: JSON.stringify(pageSays) })).status, 204);
+		assert.deepEqual(site.errors, [], 'said by the page as well');
+		assert.equal(site.requests.filter((r) => r.includes('the icon of the page that left')).length, 1);
+		// The same from an app page, another file, another host, a newer Chrome or no Chrome at all: a failure.
+		for (const [agent, report] of [
+			[CHROME_91, { ...icon, 'document-uri': site.url('demo', 'services') }],
+			[CHROME_91, { ...icon, 'blocked-uri': site.url('prod', 'favicon.svg') }],
+			[CHROME_91, { ...icon, 'blocked-uri': 'https://a.invalid/favicon-32.png' }],
+			[CHROME_91.replace('Chrome/91', 'Chrome/150'), icon],
+			['Mozilla/5.0 (X11; Linux x86_64; rv:115.0) Gecko/20100101 Firefox/115.0', icon]
+		] as const) {
+			site.reset();
+			await sayAs(agent, report);
+			assert.equal(site.errors.length, 1, `${agent.slice(-30)} ${report['document-uri']} ${report['blocked-uri']}`);
+		}
+		site.reset();
 	});
 
 	it('takes nothing else for a report', async () => {

@@ -106,7 +106,8 @@
 		max-inline-size: none;
 		max-block-size: none;
 		margin: 0;
-		padding: 0;
+		/* What it asks for stands in the middle of what the screen shows of a wider page (viewport.ts). */
+		padding: 0 var(--vv-right) 0 var(--vv-left);
 		border: 0;
 		overflow: auto;
 		background: var(--bg);

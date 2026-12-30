@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { Durations } from '../config/schema.ts';
+import { NOT_CHOSEN } from '../config/selection.ts';
 import type { Appearance } from './appearance.ts';
 import { pageMarker, readApprovals, runMarker } from './approvals.ts';
 import { COMMENT_LIMIT, type Links, noLinks, renderComment } from './comment.ts';
@@ -205,6 +206,21 @@ describe('the comment', () => {
 		assert.match(text, /^.*\n## ✅ All 1 target pass\n/);
 		assert.doesNotMatch(text, /\]\(/);
 	});
+
+	test('names the known reds by target: those that failed and did not count, and those that passed', () => {
+		const marked = load();
+		const passes = (j: JobResult) => j.configurations.flatMap((c) => c.scenarios).filter((s) => s.test.status === 'passed');
+		const job = marked.find((j) => passes(j).length >= 2);
+		assert.ok(job, 'the fixture has passed scenarios to mark');
+		const [failed, passed] = passes(job);
+		const words = () => renderComment({ jobs: marked, sha: 'abc', links: noLinks, today: TODAY });
+		assert.doesNotMatch(words(), /known red/);
+		Object.assign(failed.test, { status: 'pending', message: 'Known red until 2027-01-12: a reason (failed: the marks)' });
+		passed.extra.notes.push('Known red passed: it passed: remove the entry');
+		const lines = words().split('\n');
+		assert.ok(lines.includes(`- ${job.id}: 1 known red failed and did not count (config/known.ts): ${failed.test.name}`), lines.join('\n'));
+		assert.ok(lines.includes(`- ${job.id}: 1 known red passed, remove from config/known.ts: ${passed.test.name}`), lines.join('\n'));
+	});
 });
 
 describe('the HTML report', () => {
@@ -217,6 +233,20 @@ describe('the HTML report', () => {
 		assert.match(html, /src="report-ubuntu-24.04-chrome\/run\/evidence\/003-dialog.png"/);
 		assert.doesNotMatch(html, /003-map\.mp4/);
 		assert.doesNotMatch(html, /<script/);
+	});
+
+	test('counts and names the small set’s scenarios not chosen, and gives none of them a row of its own', () => {
+		const jobs = load();
+		const c = jobs.flatMap((j) => j.configurations).find((c) => c.scenarios.filter((s) => s.test.status === 'passed').length >= 2)!;
+		const unchosen = c.scenarios.filter((s) => s.test.status === 'passed').slice(0, 2);
+		assert.equal(unchosen.length, 2, 'the fixture has passed scenarios to mark');
+		for (const s of unchosen) Object.assign(s.test, { status: 'pending', message: NOT_CHOSEN, duration: 0 });
+		const html = renderHtml({ jobs, sha: '0123456789', today: TODAY, generated: new Date(0), has: () => true });
+		assert.match(html, /, 2 not chosen · /);
+		assert.ok(html.includes(`<details><summary>2 not chosen</summary><p class="muted">${NOT_CHOSEN.slice(0, 40)}`));
+		const rows = [...html.matchAll(/<tr><td class="([^"]+)">[\s\S]*?<\/tr>/g)];
+		for (const s of unchosen) assert.ok(!rows.some((r) => r[0].includes(s.test.name)), `${s.test.name}: a row of the problems`);
+		assert.ok(!rows.some((r) => r[1] === 'pending'));
 	});
 });
 
@@ -331,15 +361,17 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		assert.match(readFileSync(join(root, 'index.html'), 'utf8'), /Not in this run: chrome-150\./);
 	});
 
-	test('a second wave leaves the first wave’s comment and its ticks alone', async () => {
-		const gh = github();
-		const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
-		const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: 'second' }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(result.posted, false);
-		assert.ok(!existsSync(join(root, 'comment.md')));
-		assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
-		assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
-	});
+	for (const selection of ['second', 'first', 'all'])
+		test(`a run of ${selection === 'all' ? 'the full set' : `the ${selection} wave`}, though dispatched for a pull request, leaves the small set’s comment and its ticks alone`, async () => {
+			rmSync(join(root, 'comment.md'), { force: true });
+			const gh = github();
+			const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
+			const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: selection }, store: withBaselines().store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
+			assert.equal(result.posted, false);
+			assert.ok(!existsSync(join(root, 'comment.md')));
+			assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
+			assert.equal(JSON.parse(readFileSync(join(root, 'visual.json'), 'utf8')).skipped, 'not a pull request');
+		});
 
 	test('carries over a tick from the bot’s comment while the page looks as approved', async () => {
 		const s3 = withBaselines();

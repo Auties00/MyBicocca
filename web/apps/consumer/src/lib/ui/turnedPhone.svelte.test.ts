@@ -146,6 +146,19 @@ describe('a phone that turns and turns back', () => {
 	const UP: Look = { screen: [306, 663], angle: 0, win: [320, 534] };
 	const SIDE: Look = { screen: [663, 306], angle: 90, win: [602, 226] };
 
+	it('is not held while app.html lays the page a little wider, to undo a zoom', async () => {
+		const page = await start(UP);
+		// 320 to 326, and a pixel for the screen's rounded width.
+		tell('resize', { ...UP, win: [327, 546] });
+		expect(page.now()).toEqual(FREE);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(page.now()).toEqual(FREE);
+		tell('resize', UP);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(page.now()).toEqual(FREE);
+		page.stop();
+	});
+
 	it.each([
 		['Firefox 162', 560, 485],
 		['a slow Firefox', 1400, 3200]

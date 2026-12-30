@@ -476,14 +476,16 @@
 		--from-top: min(12vh, max(4px + var(--safe-top), var(--vv-height, 100dvh) - 60vh));
 		--room: calc(var(--vv-height, 100dvh) - var(--from-top) - 4px);
 		position: fixed;
-		inset: calc(var(--vv-top) + var(--from-top)) 0 auto;
+		inset: calc(var(--vv-top) + var(--from-top)) var(--vv-right) auto var(--vv-left);
 		margin-inline: auto;
-		inline-size: min(100% - 32px, 640px);
+		inline-size: min(100% - var(--vv-left) - var(--vv-right) - 32px, 640px);
 		max-block-size: min(76vh, 640px, var(--room));
 		border-radius: var(--r-xl);
 		background: var(--surface-raised);
 		color: var(--text);
 		box-shadow: var(--elev-overlay), var(--inner-light);
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		overflow: hidden;
 		opacity: 0;
 		transform: scale(0.96);
@@ -496,7 +498,6 @@
 
 	.palette[open] {
 		display: flex;
-		flex-direction: column;
 		opacity: 1;
 		transform: none;
 		transition-duration: 160ms;

@@ -12,6 +12,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { DomMirrorController } from '../domMirrorClient.ts';
+	import { followFormKeyboard, holdsFocus } from '../formRoom.ts';
 	import { GOING_AWAY, LeaveHold } from '../leaveHold.ts';
 
 	interface Props {
@@ -115,6 +116,8 @@
 	let hasPainted = $state(false);
 	/* Signed in, and the tokens on their way: too late to give up, and an end comes by itself. */
 	let completing = $state(false);
+	/* The keyboard is up for a field of the form: what it leaves of the screen is the form's alone. */
+	let typing = $state(false);
 
 	let remoteWidth = 420;
 	let remoteHeight = 640;
@@ -411,9 +414,14 @@
 
 		const ro = new ResizeObserver(syncResize);
 		if (stageEl) ro.observe(stageEl);
+		const unfollow = followFormKeyboard(
+			() => holdsFocus(mirrorHostEl),
+			(up) => (typing = up)
+		);
 
 		return () => {
 			ro.disconnect();
+			unfollow();
 			clearTimeout(resizeTimer);
 		};
 	});
@@ -446,7 +454,7 @@
 	onkeydowncapture={() => hold.staying()}
 />
 
-<div class="remote-browser">
+<div class={['remote-browser', { typing }]}>
 	<!-- A page opened from an iPhone's Home Screen has no bar of the browser's, and nothing else closes it. -->
 	<div class="app-bar">
 		<Button variant="ghost" icon={IconArrowLeft} loading={completing} onclick={() => ongiveup()}>
@@ -484,6 +492,15 @@
 		overflow: hidden;
 	}
 
+	/* Below the clock and the notch, which the app's row is under otherwise. */
+	.remote-browser.typing {
+		padding-block-start: var(--safe-top);
+	}
+
+	.typing .app-bar {
+		display: none;
+	}
+
 	/*
 	 * The app's own row, above the university's page and never over it: the stage below is what is
 	 * left, and the page is laid out for that. Its colours are a pair, whichever theme they are of.
@@ -500,6 +517,7 @@
 
 	.stage {
 		position: relative;
+		grid-row: 2;
 		inline-size: 100%;
 		block-size: 100%;
 		min-block-size: 0;

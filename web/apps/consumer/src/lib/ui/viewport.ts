@@ -62,6 +62,25 @@ export function zoomOverFit(): number {
 	return vv.scale > PINCH_ZOOM_SCALE * resting ? zoom : 1;
 }
 
+/** Less than this out of sight at the sides is a scrollbar or a rounding, not a wider page. */
+const LEAST_ASIDE_PX = 40;
+
+/**
+ * How much of the page's width is out of sight on its left and on its right in a page laid out wider
+ * than the screen and not enlarged (`--vv-left`, `--vv-right`). Firefox asks for the desktop site on a tablet: 980 px, of which an
+ * upright one shows 600, and what stood in the middle of the page was cut off by the screen's edge.
+ * None in a page enlarged with two fingers or for a field: there the rest is a pan away, or the dialog
+ * follows by itself (Dialog).
+ */
+export function outOfSight(): { left: number; right: number } {
+	const vv = window.visualViewport;
+	const aside = vv ? document.documentElement.clientWidth - vv.width : 0;
+	if (!vv || vv.width <= 0 || aside < LEAST_ASIDE_PX || zoomOverFit() > 1)
+		return { left: 0, right: 0 };
+	const left = Math.min(aside, Math.max(0, Math.round(vv.offsetLeft)));
+	return { left, right: Math.round(aside - left) };
+}
+
 /**
  * How much Safari zooms the page itself, 1 where it does not count that in `visualViewport.scale`
  * (every other browser): a pixel of the page is then this many of the screen.
@@ -227,13 +246,16 @@ export function syncViewportMetrics(): void {
 	// Of what stands in the page, and moves with it, all is drawn.
 	const pageHeight = up > 0 ? Math.round(visible.height) : metrics.vvHeight;
 
-	const key = `${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
+	const aside = outOfSight();
+	const key = `${aside.left}:${aside.right}:${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
 	if (key === lastKey) return;
 	lastKey = key;
 
 	const root = document.documentElement.style;
 	root.setProperty('--vv-top', `${metrics.vvTop}px`);
 	root.setProperty('--vv-bottom', `${metrics.vvBottom}px`);
+	root.setProperty('--vv-left', `${aside.left}px`);
+	root.setProperty('--vv-right', `${aside.right}px`);
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
 	root.setProperty('--vv-page-height', `${pageHeight}px`);

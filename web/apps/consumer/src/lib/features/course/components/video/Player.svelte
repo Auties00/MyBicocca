@@ -119,10 +119,18 @@
 		completed: boolean;
 		entryId: string;
 		resumeAt: number;
+		/** Started over by "Riprova", at the very place it had stopped. */
+		retried: boolean;
 	}
 
 	let active: Recording | undefined;
 	let resumed = false;
+	/** Where the lesson last stood: the video says 0 while its stream is started again. */
+	let place = 0;
+	/** The recording to start over, and where. */
+	let again: { cmId: number; at: number } | undefined;
+	/** How the lesson was playing when the stream broke off. */
+	let broken: { playing: boolean; rate: number } | undefined;
 
 	/* Entry, master playlist, then the stream; a new recording or a retry starts over. */
 	$effect(() => {
@@ -136,6 +144,9 @@
 			return;
 		}
 		if (!ready || element === undefined || scope === undefined || entryId === undefined) return;
+		const at = untrack(() => (again?.cmId === cmId ? again.at : undefined));
+		again = undefined;
+		place = at ?? 0;
 		const recording: Recording = untrack(() => ({
 			cmId,
 			courseId,
@@ -145,19 +156,25 @@
 			manual,
 			completed,
 			entryId,
-			resumeAt: saved && !saved.completed ? saved.position : 0
+			resumeAt: at ?? (saved && !saved.completed ? saved.position : 0),
+			retried: at !== undefined
 		}));
 		const controller = new AbortController();
 		const { signal } = controller;
 		let attached: StreamSource | undefined;
 		active = recording;
 		resumed = false;
+		broken = undefined;
 		phase = 'loading';
 		failure = undefined;
 		loadMaster(scope, entryId)
 			.then((master) => {
 				signal.throwIfAborted();
-				return StreamSource.attach(element, master, entryId, { signal, onfail: fail });
+				return StreamSource.attach(element, master, entryId, {
+					signal,
+					onfail: fail,
+					onrestart
+				});
 			})
 			.then((created) => {
 				attached = created;
@@ -167,30 +184,51 @@
 		return () => {
 			controller.abort();
 			untrack(() => save(recording));
+			place = 0;
 			active = undefined;
 			attached?.destroy();
 			source = undefined;
 		};
 	});
 
+	/* Starting again leaves the video paused, at normal speed. */
+	function onrestart() {
+		broken ??= { playing: !paused, rate: playbackRate };
+		phase = 'loading';
+	}
+
 	function fail(error: unknown) {
+		stood();
+		save();
 		phase = 'failed';
+		/* Else `bind:paused` may play a video again that was paused right after it had started. */
+		paused = true;
 		unsupported = error instanceof UnsupportedPlayback;
 		failure = toDataError(error);
 	}
 
 	function retry() {
 		if (entry.error && entry.data === undefined) void entry.refresh();
+		again = place > 0 ? { cmId, at: place } : undefined;
 		attempt++;
 	}
 
 	/* Picks up where the student left off, unless the recording was watched to the end. */
 	function loaded() {
+		if (source?.over) return;
 		phase = 'ready';
-		if (resumed || video === undefined || active === undefined) return;
+		if (video === undefined || active === undefined) return;
+		const before = broken;
+		broken = undefined;
+		if (resumed) {
+			if (before === undefined) return;
+			video.playbackRate = before.rate;
+			if (before.playing) void video.play().catch(() => (paused = true));
+			return;
+		}
 		resumed = true;
 		const at = active.resumeAt;
-		if (at > 5 && (duration === 0 || at < duration - 5)) video.currentTime = at;
+		if (active.retried || (at > 5 && (duration === 0 || at < duration - 5))) video.currentTime = at;
 		void video.play().catch(() => (paused = true));
 	}
 
@@ -222,7 +260,12 @@
 		});
 	}
 
+	function stood() {
+		if (phase !== 'failed' && video && video.currentTime > 0) place = video.currentTime;
+	}
+
 	function timeupdate() {
+		stood();
 		if (!paused && Date.now() - lastSave > SAVE_EVERY_MS) save();
 	}
 
@@ -238,7 +281,7 @@
 	}
 
 	function seekBy(seconds: number) {
-		if (video === undefined) return;
+		if (video === undefined || phase === 'failed') return;
 		video.currentTime = Math.max(0, Math.min(duration || Infinity, video.currentTime + seconds));
 		wake();
 	}
@@ -459,13 +502,14 @@
 		playsinline
 		preload="metadata"
 		onloadedmetadata={loaded}
+		onseeking={stood}
 		ontimeupdate={timeupdate}
 		onpause={() => save()}
 		onended={ended}
 		onwaiting={() => (waiting = true)}
 		onplaying={() => (waiting = false)}
 		oncanplay={() => (waiting = false)}
-		onerror={() => phase !== 'loading' && source !== undefined && fail(video?.error)}
+		onerror={() => phase !== 'failed' && source?.broke()}
 	></video>
 
 	<div class="surface" onpointerup={pointerup} aria-hidden="true"></div>
@@ -812,7 +856,7 @@
 		   narrow as its height allows, and the row's end is cut off. */
 		.stage:not(.fullscreen) {
 			display: grid;
-			min-block-size: max(156px, min(56.25vw, 100dvh - 180px));
+			min-block-size: max(160px, min(56.25vw, 100dvh - 180px));
 			max-block-size: none;
 			aspect-ratio: auto;
 		}
@@ -934,7 +978,8 @@
 		overflow: hidden;
 		min-inline-size: 0;
 		block-size: 1.33em;
-		padding-inline: 8px;
+		/* None at its end, where the row's free room is: 8 px short, a phone at twice the text lost the length. */
+		padding-inline: 8px 0;
 		font: var(--type-label);
 		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
@@ -980,17 +1025,15 @@
 		appearance: none;
 	}
 
-	/* Wider than a phone's stage and in a window higher than the low one above: a finger's 24 px across the bar,
-	   2 px of it in the gaps above and below, so that nothing else moves and the track and its thumb stay where
-	   they were (WCAG 2.5.8; axe on a tablet, the round button 20 px away). Not on a phone's stage, where play's
-	   circle already reaches under the bar, nor in a low window, where the stage out of full screen can be as low
-	   as play and the bar allow one above the other. */
-	@media not all and (max-height: 500px) {
-		@container (width >= 480px) {
-			.scrub {
-				block-size: 24px;
-				margin: -2px 0;
-			}
+	/* Wider than a phone's stage: a finger's 24 px across the bar, 2 px of it in the gaps above and below, so
+	   that nothing else moves and the track and its thumb stay where they were (WCAG 2.5.8; axe on a tablet,
+	   the round button 20 px away). In a low window too, as a tablet's on its side with the text enlarged is
+	   (330 px): its stage above is never lower than play and this bar need one above the other. Not on a
+	   phone's stage, where play's circle already reaches under the bar. */
+	@container (width >= 480px) {
+		.scrub {
+			block-size: 24px;
+			margin: -2px 0;
 		}
 	}
 
@@ -1049,7 +1092,7 @@
 
 	/* The time leaves the buttons beside it their room. */
 	:global(html[data-large-text]) .time {
-		font-size: min(0.75rem, 4.4vw);
+		font-size: min(0.75rem, 4vw);
 	}
 
 	/* A failure's words stay in the frame. */

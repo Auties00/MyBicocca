@@ -82,6 +82,54 @@ export function mainTexts(): string[] {
 	return texts;
 }
 
+/** The heading the page's own area shows; empty where it shows none. */
+export function mainHeading(): string {
+	const heading = area()?.querySelector('h1');
+	return heading && seen(heading) ? (heading.textContent ?? '').replace(/\s+/g, ' ').trim() : '';
+}
+
+/**
+ * What every browser writes into a PDF as text: Instrument Sans as its file holds it. Firefox up to 157
+ * draws any other weight, and Newsreader, as shapes (cairo embeds a variable font at its defaults only).
+ */
+function plain(e: Element) {
+	const { fontFamily, fontWeight, fontStyle } = getComputedStyle(e);
+	return /^["']?Instrument Sans/.test(fontFamily) && fontWeight === '400' && fontStyle === 'normal';
+}
+
+/** What the app takes off the paper itself: the selectors its styles hide for print (a booking's controls). */
+function offPaper(): string[] {
+	const found: string[] = [];
+	const read = (rules: CSSRuleList, print: boolean) => {
+		for (const rule of rules) {
+			if (print && rule instanceof CSSStyleRule && rule.style.display === 'none') found.push(rule.selectorText);
+			else if ('cssRules' in rule) read(rule.cssRules as CSSRuleList, print || (rule instanceof CSSMediaRule && /\bprint\b/.test(rule.media.mediaText)));
+		}
+	};
+	for (const sheet of document.styleSheets) read(sheet.cssRules, false);
+	return found;
+}
+
+/**
+ * The texts of the page's own area that any PDF holds as text and the app leaves on the paper, piece by
+ * piece as they are drawn, each with how far down the page it ends.
+ */
+export function plainTexts(): { text: string; bottom: number }[] {
+	const texts: { text: string; bottom: number }[] = [];
+	const range = document.createRange();
+	const hidden = offPaper();
+	for (const e of area()?.querySelectorAll('*') ?? []) {
+		if (e.closest(CODE) || !seen(e) || !plain(e) || hidden.some((selector) => e.closest(selector))) continue;
+		for (const node of e.childNodes) {
+			const text = node.nodeType === Node.TEXT_NODE ? (node as Text).data.replace(/\s+/g, ' ').trim() : '';
+			if (!text) continue;
+			range.selectNodeContents(node);
+			texts.push({ text, bottom: range.getBoundingClientRect().bottom + scrollY });
+		}
+	}
+	return texts;
+}
+
 /** The part of a page around its heading: the way back, a course's name, a line below it, its buttons. */
 const headed = (e: Element) => !!e.closest('h1') || !!e.closest('header')?.querySelector('h1, [data-detail-focus]');
 
