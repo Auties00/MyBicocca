@@ -1237,7 +1237,6 @@
     <string name="taxes_filter_to_pay">To pay</string>
     <string name="taxes_filter_paid">Paid</string>
     <string name="taxes_account_wide">Account-wide</string>
-    <string name="taxes_closed">Fees of an inactive career can\'t be paid from the app.</string>
     <string name="taxes_empty_title">No taxes</string>
     <string name="taxes_empty_body">There are no invoices for your career.</string>
     <string name="taxes_status_paid_on">Paid on %1$s</string>

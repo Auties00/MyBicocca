@@ -60,8 +60,6 @@ import it.attendance100.mybicocca.ui.component.career.CareerPager
 import it.attendance100.mybicocca.ui.component.career.CareerSwitch
 import it.attendance100.mybicocca.ui.component.career.rememberCareerPagerState
 import it.attendance100.mybicocca.ui.component.career.ClosedCareerMessage
-import it.attendance100.mybicocca.ui.component.career.closedCareerSubtitle
-import it.attendance100.mybicocca.ui.component.career.closedCareerTitle
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.rememberMinDurationLoading
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
@@ -108,8 +106,8 @@ private val LocalTaxesCareer = compositionLocalOf<CareerId?> { null }
  * invoices, then the account's, split into Da pagare / Pagate pages picked by swiping or with the
  * drop-down in the header, with the career switch at the foot. A tapped fattura's ticket unrolls
  * into its detail ([TaxDetailPage]) as a page of this sheet, so the move follows the back gesture;
- * pagoPA action outcomes are a result page on top of it. A closed career is read only: no pagoPA
- * payment, and its closed state in place of an empty list.
+ * pagoPA action outcomes are a result page on top of it. A closed career's invoices are paid like
+ * any other; without any, its page says that it is closed.
  *
  * Reads the hoisted, shell-scoped [TaxesViewModel], so a re-open shows the cached snapshot
  * instantly while a background refresh runs.
@@ -134,7 +132,6 @@ fun TaxesPage(
     val invoices = invoicesState.valueOrNull()
     val own = remember(invoices) { invoices?.own?.groupByFilter() }
     val accountWide = remember(invoices) { invoices?.accountWide?.groupByFilter() }
-    val closed = view?.isClosed == true
     val allInvoices by viewModel.invoices.collectAsStateWithLifecycle()
     val actionInProgress by viewModel.actionInProgress.collectAsStateWithLifecycle()
 
@@ -188,7 +185,6 @@ fun TaxesPage(
             title = stringResource(R.string.registry_fees),
             subtitle = when {
                 invoices == null -> null
-                closed -> closedCareerSubtitle()
                 else -> taxesHeaderSubtitle(invoices.all)
             },
             trailing = if (invoices != null && view?.several == true && invoices.all.isNotEmpty()) {
@@ -264,7 +260,6 @@ fun TaxesPage(
                     invoice = live,
                     careerId = shown.opened.careerId,
                     actionInProgress = actionInProgress,
-                    paymentsEnabled = !closed,
                     onPay = { askedFor = id; viewModel.payInvoice(id) },
                     onPrintNotice = { askedFor = id; viewModel.printNotice(id) },
                     onPrintReceipt = { askedFor = id; viewModel.printReceipt(id) },
@@ -387,7 +382,7 @@ private fun CareerTaxes(
                 invoices.all.isEmpty() && view?.isClosed == true -> ClosedCareerMessage(
                     view = view,
                     icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                    body = stringResource(R.string.taxes_closed),
+                    body = stringResource(R.string.taxes_empty_body),
                     modifier = Modifier.testTag(TaxesTestTags.STATE_EMPTY),
                 )
 
@@ -412,7 +407,6 @@ private fun CareerTaxes(
                         onSectionChange = onSectionChange,
                         requestedSection = requestedSection,
                         onSectionRequestHandled = onSectionRequestHandled,
-                        closedView = view.takeIf { it.isClosed },
                         inView = inView,
                     )
                 } else {
@@ -423,7 +417,6 @@ private fun CareerTaxes(
                         onSectionChange = onSectionChange,
                         requestedSection = requestedSection,
                         onSectionRequestHandled = onSectionRequestHandled,
-                        closedView = view?.takeIf { it.isClosed },
                         inView = inView,
                     )
                 }
@@ -444,7 +437,6 @@ private fun TaxesMenuFeed(
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
-    closedView: CareerInView?,
     inView: Boolean,
 ) {
     val filters = TaxFilter.entries
@@ -452,7 +444,7 @@ private fun TaxesMenuFeed(
         filters.indexOfFirst { own[it].orEmpty().isNotEmpty() || accountWide[it].orEmpty().isNotEmpty() }
             .coerceAtLeast(0)
     }
-    var current by rememberSaveable(closedView?.id) { mutableStateOf(filters[initialPage]) }
+    var current by rememberSaveable { mutableStateOf(filters[initialPage]) }
 
     LaunchedEffect(current, inView) { if (inView) onSectionChange(current) }
     LaunchedEffect(requestedSection, inView) {
@@ -481,7 +473,6 @@ private fun TaxesMenuFeed(
             mine = own[filter].orEmpty(),
             account = accountWide[filter].orEmpty(),
             onOpenDetail = onOpenDetail,
-            closedView = closedView,
         )
     }
 }
@@ -497,7 +488,6 @@ private fun TaxesSingleCareerPager(
     onSectionChange: (TaxFilter) -> Unit,
     requestedSection: TaxFilter?,
     onSectionRequestHandled: () -> Unit,
-    closedView: CareerInView?,
     inView: Boolean,
 ) {
     val filters = TaxFilter.entries
@@ -541,7 +531,6 @@ private fun TaxesSingleCareerPager(
                 mine = own[filter].orEmpty(),
                 account = accountWide[filter].orEmpty(),
                 onOpenDetail = onOpenDetail,
-                closedView = closedView,
             )
         }
 
@@ -570,23 +559,14 @@ private fun TaxesFilterList(
     mine: List<TaxInvoice>,
     account: List<TaxInvoice>,
     onOpenDetail: (CareerId?, TaxInvoice) -> Unit,
-    closedView: CareerInView?,
 ) {
     if (mine.isEmpty() && account.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (closedView != null) {
-                EmptyState(
-                    icon = filter.emptyIcon(),
-                    title = closedCareerTitle(closedView),
-                    body = stringResource(R.string.taxes_closed),
-                )
-            } else {
-                EmptyState(
-                    icon = filter.emptyIcon(),
-                    title = filter.emptyTitle(),
-                    body = filter.emptyBody(),
-                )
-            }
+            EmptyState(
+                icon = filter.emptyIcon(),
+                title = filter.emptyTitle(),
+                body = filter.emptyBody(),
+            )
         }
     } else {
         LazyColumn(

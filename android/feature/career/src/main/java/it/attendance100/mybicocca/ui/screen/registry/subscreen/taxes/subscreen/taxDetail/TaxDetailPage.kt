@@ -23,22 +23,21 @@ import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 /**
  * The fattura opened from its row: the same ticket, unrolled with its breakdown, then the pagoPA
- * stub with the actions the invoice's status and capabilities allow. Without [paymentsEnabled]
- * (a closed career) the pay and notice actions are not offered.
+ * stub with the actions the invoice's status and capabilities allow. Whether it can be paid is for
+ * Esse3 to say, also for a closed career's.
  */
 @Composable
 fun TaxDetailPage(
     invoice: TaxInvoice,
     careerId: CareerId?,
     actionInProgress: Boolean,
-    paymentsEnabled: Boolean,
     onPay: () -> Unit,
     onPrintNotice: () -> Unit,
     onPrintReceipt: () -> Unit,
     onCheckStatus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val payable = paymentsEnabled && (invoice.status == TaxStatus.PENDING || invoice.status == TaxStatus.EXPIRED)
+    val payable = invoice.status == TaxStatus.PENDING || invoice.status == TaxStatus.EXPIRED
     val paid = invoice.status == TaxStatus.PAID
     val showPay = payable && invoice.pagoPaImmediate
     val showPrintNotice = payable && invoice.pagoPaNotice
