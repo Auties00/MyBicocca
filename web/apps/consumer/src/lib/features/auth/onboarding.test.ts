@@ -1109,7 +1109,7 @@ describe('the E-Learning sign-in coming back to the onboarding', () => {
 describe('linking a service', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('says in the app’s words that the canteen or the library answered with a page, not in the code’s', async () => {
+	it('says in the app’s words that a service answered with a page, not in the code’s', async () => {
 		vi.stubGlobal('fetch', async () => new Response('<!doctype html><p>Accedi</p>'));
 		const flow = new OnboardingController('first_launch');
 		expect(await flow.submitMensa('m.rossi@campus.unimib.it', 'demo')).toBe(false);
@@ -1117,6 +1117,10 @@ describe('linking a service', () => {
 		expect(flow.mensaError).toBe(m.common_error_site_changed());
 		expect(await flow.sendAffluencesLink('m.rossi@campus.unimib.it')).toBe(false);
 		expect(flow.affluencesError).toBe(m.common_error_site_changed());
+		flow.coffeecAppPhone = '333 000 0000';
+		flow.coffeecAppPassword = 'demo';
+		expect(await flow.submitCoffeecApp()).toBe(false);
+		expect(flow.coffeecAppError).toBe(m.common_error_site_changed());
 	});
 });
 
