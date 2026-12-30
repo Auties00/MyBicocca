@@ -14,7 +14,7 @@
 		"deploy": "astro build && wrangler deploy",
 		"check": "astro check",
 		"screens": "node scripts/import-screens.ts",
-		"screens:accept": "node scripts/trial-accept.mjs"
+		"screens:accept": "node scripts/accept-screens.ts"
 	},
 	"dependencies": {
 		"@astrojs/sitemap": "^3.7.8",

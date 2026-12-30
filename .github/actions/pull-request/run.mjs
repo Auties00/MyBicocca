@@ -13,22 +13,40 @@ export const BOT = 'github-actions[bot]';
 export const WAITS = 'Waits for the screenshots';
 export const STARTED = 'Started already by the screenshots';
 export const MOVED_ON = 'The branch has moved on';
+/** The bot's commits with pictures have this title. */
+export const TITLE = 'chore(screenshots): retake demo screenshots';
+
+/** Asks GitHub about the repository; an answer of 5xx, or none, is asked for again. */
+export const askingGitHub = ({ repository, token, api = 'https://api.github.com', wait = 3000 }) => async (path, body) => {
+	const once = () =>
+		fetch(`${api}/repos/${repository}/${path}`, {
+			method: body ? 'POST' : 'GET',
+			headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
+			...(body ? { body: JSON.stringify(body) } : {})
+		}).catch((error) => ({ ok: false, status: `nothing (${error.message})`, again: true }));
+	for (let i = 0; ; i++) {
+		const answer = await once();
+		if (answer.ok) return answer.status === 204 ? undefined : answer.json();
+		if (i === 4 || !(answer.again || answer.status >= 500)) throw Error(`GitHub answered ${answer.status} to ${path.split('?')[0]}`);
+		await delay(wait * 2 ** i);
+	}
+};
 
 const none = { pr: '', own: false, head: '', base: '', nav: false, wait: '', commit: '', web: '', android: '', unplanned: '' };
 const isNav = (pull) => (pull.labels ?? []).some((l) => l.name === 'nav');
 
 /**
  * @param run {eventName, event, actor, attempt, sha, repository, commit, number}: GitHub's words, and the inputs
- * @param ask {pull(number), mergeOf(pull, sha), byBot(sha), plan(head, base)}: what only GitHub or the files tell
+ * @param ask {pull(number), mergeOf(pull, sha), hasPictures(sha), plan(head, base)}: what only GitHub or the files tell
  */
 export async function runOf({ eventName, event, actor, attempt, sha, repository, commit, number }, ask) {
 	if (eventName === 'pull_request') {
 		const pull = event.pull_request;
 		const about = { ...none, pr: String(pull.number), own: pull.head.repo?.full_name === repository, head: pull.head.sha, base: pull.base.sha, nav: isNav(pull) };
-		// GitHub makes these runs for a commit of the bot too, and keeps them until a person approves them.
-		if (actor === BOT) return { ...about, wait: STARTED };
-		// The bot's pictures are not retaken: no commit of the bot follows another.
-		if (about.nav || (await ask.byBot(about.head))) return about;
+		// The bot's pictures are not retaken: no commit of its follows another. GitHub makes runs of its own for that
+		// commit, and keeps them until a person approves them.
+		if (await ask.hasPictures(about.head)) return { ...about, wait: actor === BOT ? STARTED : '' };
+		if (about.nav) return about;
 		let plan;
 		try {
 			plan = await ask.plan(about.head, about.base);
@@ -55,11 +73,7 @@ export async function runOf({ eventName, event, actor, attempt, sha, repository,
 
 /** GitHub's answers, and the files' of the checkout this runs in. */
 export function asked({ repository, token, api = 'https://api.github.com', cwd = process.cwd(), wait = 3000, log = console.log }) {
-	const get = async (path) => {
-		const answer = await fetch(`${api}/repos/${repository}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' } });
-		if (!answer.ok) throw Error(`GitHub answered ${answer.status} to ${path}`);
-		return answer.json();
-	};
+	const get = askingGitHub({ repository, token, api, wait });
 	const run = (command, ...args) => {
 		const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, encoding: 'utf8', maxBuffer: 1 << 26 });
 		if (status !== 0) throw Error(`${command} ${args.slice(0, 3).join(' ')}: ${error?.message ?? (stderr.trim().split('\n').at(-1) || `ended with ${status}`)}`);
@@ -68,7 +82,9 @@ export function asked({ repository, token, api = 'https://api.github.com', cwd =
 	const planOf = (text) => {
 		const { shots, pictures, parts } = JSON.parse(text);
 		if (!Array.isArray(shots) || !Array.isArray(parts) || !shots.every((s) => /^\w+$/.test(s)) || !parts.every((p) => /^\d+\/\d+$/.test(p))) throw Error(`Not a plan of pictures: ${text.slice(0, 200)}`);
-		return { shots, pictures, parts };
+		if (!parts.length) return { shots, pictures, parts };
+		console.error(`The whole plan: ${pictures} pictures of ${shots.length} screens in ${parts.length} parts`);
+		return { shots: shots.slice(0, 3), pictures: Math.round((pictures / shots.length) * 3), parts: ['1/2', '2/2'] };
 	};
 	// GitHub works out whether a pull request can be merged after each push: `null` until then.
 	const pull = async (number) => {
@@ -98,7 +114,8 @@ export function asked({ repository, token, api = 'https://api.github.com', cwd =
 			log(`Tested: ${sha}, the branch as it is: GitHub has no merge of it with ${found.base.ref}`);
 			return undefined;
 		},
-		byBot: (sha) => run('git', 'log', '-1', '--format=%an', sha) === BOT,
+		/** Whether the commit is the bot's own with the pictures. */
+		hasPictures: (sha) => run('git', 'log', '-1', '--format=%an: %s', sha) === `${BOT}: ${TITLE}`,
 		plan(head, base) {
 			// The pull request's own commit: GitHub's merge of it, checked out here, is another for every run.
 			const here = run('git', 'rev-parse', 'HEAD');

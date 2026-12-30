@@ -10,13 +10,14 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { crc32 } from 'node:zlib';
+import { askingGitHub, BOT, TITLE, WAITS } from '../pull-request/run.mjs';
 
 /**
  * The workflows that wait for the pictures (.github/actions/pull-request), and the commit status each has on a pull
  * request: GitHub counts no job of a run started this way there, so each says how it ended in its job `status`.
  */
 export const STATUS = { 'web-app.yml': 'Web compatibility gate', 'android-ci.yml': 'Android CI', 'landing-page.yml': 'Landing Page', 'codegen.yml': 'Codegen' };
-const BOT = { name: 'github-actions[bot]', email: '41898282+github-actions[bot]@users.noreply.github.com' };
+const EMAIL = '41898282+github-actions[bot]@users.noreply.github.com';
 const MB = 1e6;
 /** The largest picture taken, and the largest commit unless a person asked for it by hand: all 1047 have 273 MB. */
 export const MOST = { picture: 4 * MB, commit: 400 * MB };
@@ -74,59 +75,53 @@ const megabytes = (bytes) => `${(bytes / MB).toFixed(1)} MB`;
  * @returns {state, sha, commit, changed, reason}: what the page says (links/screenshots.json)
  */
 export async function finish({ branch, from, number, folder, failed = '', byHand = false, most = MOST.commit }, { github, git, log = console.log }) {
-	const done = (state, more = {}) => ({ state, sha: from, changed: 0, ...more });
-	const pull = number ? await github.pull(number) : undefined;
-	if (pull && pull.state !== 'open') return done('closed');
-	if (git.head(branch) !== from) return done('moved');
-	if (pull?.mergeable === false) return done('conflicts', { reason: `It conflicts with ${pull.base.ref}` });
-	const start = async (sha, pictures = []) => {
-		// Nobody waited for a run started by hand that brought nothing.
-		if (!number || (byHand && sha === from)) return;
-		const ran = await github.workflowsAt(from);
+	/** The commit that stands: the author's until the pictures' is on the branch. */
+	let made = { sha: from, changed: 0 };
+	/** Starts what waited, each whatever became of the others; says which did not start. */
+	const start = async (pictures = []) => {
+		if (!number) return [];
+		const missing = [];
 		for (const [workflow, name] of Object.entries(STATUS)) {
-			if (!ran.has(workflow) && !(workflow === 'landing-page.yml' && pictures.some((p) => LANDING.test(p.path)))) continue;
-			await github.say(sha, workflow, name, 'pending', 'Running');
 			try {
-				await github.start(workflow, branch, { pr: String(number), commit: sha });
+				if (!(await (made.commit ? github.ran(workflow, from) : github.waits(workflow, from))) && !(workflow === 'landing-page.yml' && pictures.some((p) => LANDING.test(p.path)))) continue;
+				await github.say(made.sha, workflow, name, 'pending', 'Running').catch((error) => log(`${name}: ${error.message}`));
+				await github.start(workflow, branch, { pr: String(number), commit: made.sha });
+				log(`Started ${workflow} on ${made.sha}`);
 			} catch (error) {
-				await github.say(sha, workflow, name, 'error', 'It did not start');
-				throw error;
+				missing.push(`${name} (${error.message})`);
+				await github.say(made.sha, workflow, name, 'error', 'It did not start').catch(() => {});
 			}
-			log(`Started ${workflow} on ${sha}`);
 		}
+		return missing;
 	};
-	const red = async (state, reason) => {
-		await start(from);
-		return done(state, { reason });
+	const end = async (state, reason, pictures) => {
+		const missing = await start(pictures);
+		if (missing.length) return { state: 'failed', ...made, reason: [reason, `These checks did not start: ${missing.join(', ')}`].filter(Boolean).join('. ') };
+		return { state, ...made, ...(reason ? { reason } : {}) };
 	};
-	if (failed) return red('failed', failed);
-	let pictures;
 	try {
-		pictures = picturesIn(folder);
+		const pull = number ? await github.pull(number) : undefined;
+		if (pull && pull.state !== 'open') return { state: 'closed', ...made };
+		if (git.head(branch) !== from) return { state: 'moved', ...made };
+		if (pull?.mergeable === false) return { state: 'conflicts', ...made, reason: `It conflicts with ${pull.base.ref}` };
+		if (failed) return await end('failed', failed);
+		const pictures = picturesIn(folder);
+		const size = pictures.reduce((sum, p) => sum + p.size, 0);
+		if (size > most && !byHand)
+			return await end('too-big', `${pictures.length} pictures changed, ${megabytes(size)}: more than the ${megabytes(most)} committed unasked. To commit them, run the workflow Screenshots by hand on ${branch}`);
+		const commit = git.commit(from, pictures);
+		if (!commit) return await end('unchanged');
+		if (!git.push(commit, branch)) {
+			if (git.head(branch) !== from) return { state: 'moved', ...made };
+			return await end('failed', `GitHub did not take the commit with the pictures on ${branch}`);
+		}
+		log(`Committed ${pictures.length} pictures, ${megabytes(size)}: ${commit}`);
+		made = { sha: commit, commit, changed: pictures.length };
+		if (number && !(await github.has(branch, commit))) return { state: 'failed', ...made, reason: `The other checks did not start: GitHub does not show ${commit} on ${branch}` };
+		return await end('committed', undefined, pictures);
 	} catch (error) {
-		return red('failed', error.message);
+		return end('failed', error.message);
 	}
-	const size = pictures.reduce((sum, p) => sum + p.size, 0);
-	if (size > most && !byHand)
-		return red('too-big', `${pictures.length} pictures changed, ${megabytes(size)}: more than the ${megabytes(most)} committed unasked. To commit them, run the workflow Screenshots by hand on ${branch}`);
-	const commit = git.commit(from, pictures);
-	if (!commit) {
-		await start(from);
-		return done('unchanged');
-	}
-	if (!git.push(commit, branch)) {
-		if (git.head(branch) !== from) return done('moved');
-		return red('failed', `GitHub did not take the commit with the pictures on ${branch}`);
-	}
-	log(`Committed ${pictures.length} pictures, ${megabytes(size)}: ${commit}`);
-	const made = { sha: commit, commit, changed: pictures.length };
-	if (number && !(await github.has(branch, commit))) return done('failed', { ...made, reason: `The other checks did not start: GitHub does not show ${commit} on ${branch}` });
-	try {
-		await start(commit, pictures);
-	} catch (error) {
-		return done('failed', { ...made, reason: `The other checks did not all start: ${error.message}` });
-	}
-	return done('committed', made);
 }
 
 export function gitIn(cwd, remote = 'origin') {
@@ -144,8 +139,8 @@ export function gitIn(cwd, remote = 'origin') {
 			for (const { path, file } of pictures) say(['update-index', '--add', '--cacheinfo', `100644,${say(['hash-object', '-w', '--no-filters', '--', file])},${path}`]);
 			const tree = say(['write-tree', '--missing-ok']);
 			if (tree === say(['rev-parse', `${from}^{tree}`])) return undefined;
-			const env = { ...process.env, GIT_AUTHOR_NAME: BOT.name, GIT_AUTHOR_EMAIL: BOT.email, GIT_COMMITTER_NAME: BOT.name, GIT_COMMITTER_EMAIL: BOT.email };
-			return say(['commit-tree', tree, '-p', from, '-m', 'chore(screenshots): retake demo screenshots'], { env });
+			const env = { ...process.env, GIT_AUTHOR_NAME: BOT, GIT_AUTHOR_EMAIL: EMAIL, GIT_COMMITTER_NAME: BOT, GIT_COMMITTER_EMAIL: EMAIL };
+			return say(['commit-tree', tree, '-p', from, '-m', TITLE], { env });
 		},
 		/** Never forced: GitHub refuses it when the branch has moved on. */
 		push: (commit, branch) => run(['push', '--quiet', remote, `${commit}:refs/heads/${branch}`], { stdio: ['ignore', 'inherit', 'inherit'] }).status === 0
@@ -153,15 +148,7 @@ export function gitIn(cwd, remote = 'origin') {
 }
 
 export function gitHubOf({ repository, token, api = 'https://api.github.com', site = 'https://github.com', wait = 3000 }) {
-	const ask = async (path, body) => {
-		const answer = await fetch(`${api}/repos/${repository}/${path}`, {
-			method: body ? 'POST' : 'GET',
-			headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' },
-			...(body ? { body: JSON.stringify(body) } : {})
-		});
-		if (!answer.ok) throw Error(`GitHub answered ${answer.status} to ${path.split('?')[0]}`);
-		return answer.status === 204 ? undefined : answer.json();
-	};
+	const ask = askingGitHub({ repository, token, api, wait });
 	const until = async (look, ok) => {
 		for (let i = 0; ; i++) {
 			const found = await look();
@@ -169,14 +156,23 @@ export function gitHubOf({ repository, token, api = 'https://api.github.com', si
 			await delay(wait);
 		}
 	};
+	/** The runs of a workflow for the pull request at a commit, newest first: GitHub's own and those started here. */
+	const runsAt = async (workflow, sha) => (await ask(`actions/workflows/${workflow}/runs?head_sha=${sha}&per_page=100`)).workflow_runs.filter((r) => r.event === 'pull_request' || (r.event === 'workflow_dispatch' && r.actor?.login === BOT));
 	return {
 		pull: (number) => until(() => ask(`pulls/${number}`), (p) => p.mergeable !== null),
 		/** Whether GitHub shows the commit as the branch's newest: a run started before that would stand on the older one. */
 		has: async (branch, commit) => (await until(() => ask(`git/ref/heads/${branch}`), (r) => r.object.sha === commit)).object.sha === commit,
-		/** The files of the workflows that ran for a pull request's commit. */
-		async workflowsAt(sha) {
-			const { workflow_runs: runs } = await ask(`actions/runs?head_sha=${sha}&per_page=100`);
-			return new Set(runs.filter((r) => r.event === 'pull_request' || r.event === 'workflow_dispatch').map((r) => r.path.split('@')[0].split('/').at(-1)));
+		/** Whether the workflow ran for the pull request at this commit. */
+		ran: async (workflow, sha) => (await runsAt(workflow, sha)).length > 0,
+		/** Whether its run there ended waiting for the pictures, and none started since is going or has passed. */
+		async waits(workflow, sha) {
+			const runs = await runsAt(workflow, sha);
+			if (runs.some((r) => r.event === 'workflow_dispatch' && (r.status !== 'completed' || r.conclusion === 'success'))) return false;
+			const [run] = runs.filter((r) => r.event === 'pull_request');
+			if (!run) return false;
+			// Its first job tells: GitHub lists the others when that has ended, skipped or not.
+			const { jobs } = await until(() => ask(`actions/runs/${run.id}/jobs?per_page=100`), (found) => found.jobs.length > 1);
+			return jobs.length < 2 || jobs.some((j) => j.name === WAITS && j.conclusion !== 'skipped');
 		},
 		start: (workflow, ref, inputs) => ask(`actions/workflows/${workflow}/dispatches`, { ref, inputs }),
 		say: (sha, workflow, context, state, description) => ask(`statuses/${sha}`, { state, context, description, target_url: `${site}/${repository}/actions/workflows/${workflow}` })

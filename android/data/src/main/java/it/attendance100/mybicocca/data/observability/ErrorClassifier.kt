@@ -40,7 +40,7 @@ private const val MAX_CAUSE_DEPTH = 16
 
 /**
  * Reduces a [Throwable] to an [ErrorInfo]: the error's kind and the service it belongs to, with
- * nothing of its message. The kinds mirror the web's `DataError` (`web/web-app/src/lib/data/
+ * nothing of its message. The kinds mirror the web's `DataError` (`web/apps/consumer/src/lib/data/
  * errors.ts`), so the same failure reads the same on both platforms in the dashboards.
  *
  * It walks the cause chain: the first exception it recognises decides the kind and service, except

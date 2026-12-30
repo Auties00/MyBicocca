@@ -5,7 +5,7 @@
 // up, every target runs. Also warns of expired quarantine entries and an old StatCounter snapshot.
 //
 // Environment: GITHUB_OUTPUT; GH_TOKEN (`actions: read`), GITHUB_REPOSITORY, GITHUB_SHA and GITHUB_RUN_ID to look for
-// earlier runs, and MYBICOCCA_KNOWN, whether a target with a known red counts as passed (a pull request's run).
+// earlier runs; MYBICOCCA_TESTED, the commit the run tests where it is not GITHUB_SHA; and MYBICOCCA_KNOWN, whether a target with a known red counts as passed (a pull request's run).
 import { appendFileSync } from 'node:fs';
 import { countsKnown, hasKnown } from '../config/known.ts';
 import { targets } from '../config/matrix.ts';
@@ -17,7 +17,8 @@ import { type Earlier, earlierRuns, untested } from '../publish/earlier.ts';
 import { gitHub } from '../publish/github.ts';
 
 async function lookedUp(): Promise<Earlier[]> {
-	const { GITHUB_SHA: sha, GITHUB_RUN_ID: run } = process.env;
+	const { MYBICOCCA_TESTED, GITHUB_SHA, GITHUB_RUN_ID: run } = process.env;
+	const sha = MYBICOCCA_TESTED || GITHUB_SHA;
 	const gh = gitHub(process.env);
 	if (!gh || !sha || !run) return [];
 	const known = countsKnown(process.env);

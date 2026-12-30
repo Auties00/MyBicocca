@@ -16,7 +16,7 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * One entry of a [TelemetryBatch], as the relay reads it (`web/web-app/relay/src/protocol.ts`):
+ * One entry of a [TelemetryBatch], as the relay reads it (`web/packages/relay/src/protocol.ts`):
  * a journey with its duration [ms], or an event, which has none.
  */
 @Serializable

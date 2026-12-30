@@ -16,7 +16,8 @@ import kotlinx.serialization.json.jsonPrimitive
  * whose text the capture script taps afterwards, in whatever language it is capturing, for states
  * a route alone cannot reach. [buildingsList] and [building] open the map's own sheets, which are
  * not routes. [career] is the career in view the Servizi sheets and the Profile open on (its id),
- * the newest open career when null.
+ * the newest open career when null. [restart] is for a shot that changes the demo's data, such as an
+ * order it cancels: the capture script starts the app anew after it, or later shots would show it.
  */
 @Serializable
 data class Shot(
@@ -27,6 +28,7 @@ data class Shot(
     val buildingsList: Boolean = false,
     val building: String? = null,
     val career: Long? = null,
+    val restart: Boolean = false,
 )
 
 /** A route deliberately left without a screenshot, and why. */

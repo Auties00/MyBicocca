@@ -46,7 +46,7 @@
     { "name": "Screenshot_CoffeeCAppEmulate", "tab": "Registry", "routes": [{ "type": "SheetRoute.CoffeecApp" }], "tap": ["coffeecapp_action_emulate_title"] },
     { "name": "Screenshot_CoffeeCAppDispenser", "tab": "Registry", "routes": [{ "type": "SheetRoute.CoffeecApp" }], "tap": ["coffeecapp_action_dispenser_title"] },
     { "name": "Screenshot_MensaBooking", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_booking_label"] },
-    { "name": "Screenshot_MensaTray", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_booking_label", "mensa_order_cancel", "common_confirm", "common_done"] },
+    { "name": "Screenshot_MensaTray", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_booking_label", "mensa_order_cancel", "common_confirm", "common_done"], "restart": true },
     { "name": "Screenshot_MensaPlacePicker", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_menu_title"] },
     { "name": "Screenshot_MensaMenuPicker", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_menu_title", "text:Mensa U12"] },
     { "name": "Screenshot_MensaSetup", "tab": "Registry", "routes": [{ "type": "SheetRoute.Mensa" }], "tap": ["mensa_hub_menu_title", "text:Mensa U12", "text:Menù Bicocca"] },

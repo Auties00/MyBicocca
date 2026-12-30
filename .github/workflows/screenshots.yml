@@ -6,6 +6,7 @@ name: Screenshots
 # 2. Else the generated code is checked, the pictures are retaken, and those that really differ are committed to the
 #    pull request's branch. The other workflows ended after their first job (.github/actions/pull-request).
 # 3. They start again on that commit, or on the author's when no picture changed or the capture failed.
+#    GitHub counts no job of such a run on the pull request, so each workflow sets a commit status there.
 # The bot's commit starts none of this again: no commit of its follows another. A fork's pull request gets no commit,
 # only the names of the pictures. By hand on any branch but main, every picture is retaken.
 on:
@@ -27,10 +28,10 @@ permissions:
   contents: read
 
 # One per branch, the newest: an older one has pictures of an older commit. The runs GitHub makes for the bot's own
-# commit, which do nothing, stop none.
+# commit, which do nothing, stop none, and a run by hand waits for the pull request's: the other checks wait for that one.
 concurrency:
   group: screenshots-${{ github.event_name == 'pull_request' && github.actor == 'github-actions[bot]' && github.run_id || github.event.pull_request.head.label || format('{0}:{1}', github.repository_owner, github.ref_name) }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   plan:
@@ -46,6 +47,7 @@ jobs:
       from: ${{ steps.what.outputs.from }}
       codegen: ${{ steps.what.outputs.codegen }}
       retaken: ${{ steps.what.outputs.retaken }}
+      started: ${{ steps.run.outputs.wait == 'Started already by the screenshots' }}
       web: ${{ steps.what.outputs.web }}
       web-shots: ${{ steps.what.outputs.web-shots }}
       android: ${{ steps.what.outputs.android }}
@@ -88,6 +90,7 @@ jobs:
           none='{"shots":[],"pictures":0,"parts":[]}'
           if [ "$EVENT" = workflow_dispatch ]; then
             [ "$GITHUB_REF_TYPE" = branch ] && [ "$BRANCH" != main ] || { echo "Main gets its pictures with the pull requests: run this on another branch."; exit 1; }
+            [ "$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)" = "$GITHUB_SHA" ] || { echo "$BRANCH has moved on since: run this again."; exit 1; }
             HEAD="$GITHUB_SHA"; WEB=$none; ANDROID=$none; BASE=
             [ "$PLATFORM" = android ] || WEB=$(node web/apps/consumer/tools/screenshots/capture-screenshots.ts --plan)
             [ "$PLATFORM" = web ] || ANDROID=$(python3 android/tools/screenshots/capture-screenshots.py --plan)
@@ -159,17 +162,17 @@ jobs:
       - name: Install dependencies
         working-directory: web
         run: npm ci
+      # With a date of its own, which the About page shows: a plain build's is another every day.
       - name: Build the demo
-        working-directory: web
-        run: npm run build:consumer:demo
+        working-directory: web/apps/consumer
+        run: npm run screens -- --build-only
       - name: Hand the demo on
         uses: actions/upload-artifact@v4
         with:
           name: screenshots-web-demo
-          path: |
-            web/apps/consumer/.svelte-kit/output
-            web/apps/consumer/build-demo
+          path: web/apps/consumer/build-demo
           include-hidden-files: true
+          if-no-files-found: error
           retention-days: 1
           overwrite: true
 
@@ -202,7 +205,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: screenshots-web-demo
-          path: web/apps/consumer
+          path: web/apps/consumer/build-demo
       - name: Capture screenshots in headless Chrome
         working-directory: web/apps/consumer
         env:
@@ -411,7 +414,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/changed"
           git add --all -- android/tools/screenshots web/apps/consumer/tools/screenshots web/landing-page/src/assets/screens
-          git diff --cached --name-only -z --diff-filter=AM | xargs -0 -r cp --parents -t "$RUNNER_TEMP/changed"
+          git diff --cached --name-only -z --no-renames --diff-filter=AM | xargs -0 -r cp --parents -t "$RUNNER_TEMP/changed"
           (cd "$RUNNER_TEMP/changed" && find . -type f | sort)
           echo "changed=$(find "$RUNNER_TEMP/changed" -type f | wc -l)" >> "$GITHUB_OUTPUT"
       - name: Hand them on
@@ -429,7 +432,10 @@ jobs:
   commit:
     name: Commit the pictures
     needs: [plan, codegen, web-build, web, android-build, android, compare]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && (needs.plan.outputs.web != '' || needs.plan.outputs.android != '') }}
+    # Also when the first job broke off: the other workflows found out by themselves that they have to wait.
+    if: >-
+      ${{ !cancelled() && (needs.plan.outputs.web != '' || needs.plan.outputs.android != ''
+      || needs.plan.result == 'failure' && github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -444,8 +450,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.plan.outputs.from }}
-          sparse-checkout: .github/actions/commit-pictures
+          ref: ${{ needs.plan.outputs.from || github.event.pull_request.head.sha }}
+          sparse-checkout: |
+            .github/actions/commit-pictures
+            .github/actions/pull-request
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
@@ -460,13 +468,14 @@ jobs:
         id: commit
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ needs.plan.outputs.branch }}
-          FROM: ${{ needs.plan.outputs.from }}
-          NUMBER: ${{ needs.plan.outputs.pr }}
+          BRANCH: ${{ needs.plan.outputs.branch || github.event.pull_request.head.ref }}
+          FROM: ${{ needs.plan.outputs.from || github.event.pull_request.head.sha }}
+          NUMBER: ${{ needs.plan.outputs.pr || github.event.pull_request.number }}
           RETAKEN: ${{ needs.plan.outputs.retaken }}
           PICTURES: ${{ runner.temp }}/changed
           FAILED: >-
-            ${{ needs.compare.result != 'success' && (needs.codegen.result == 'failure' && 'The generated code is out of date: the pictures come after that'
+            ${{ needs.compare.result != 'success' && (needs.plan.result == 'failure' && 'Which screens to retake could not be told'
+            || needs.codegen.result == 'failure' && 'The generated code is out of date: the pictures come after that'
             || needs.web-build.result == 'failure' && 'The web demo did not build'
             || needs.android-build.result == 'failure' && 'The Android demo did not build'
             || needs.web.result == 'failure' && 'Some web screens could not be taken'
@@ -479,7 +488,7 @@ jobs:
   results:
     name: Hand in the results
     needs: [plan, codegen, web-build, web, android-build, android, compare, commit]
-    if: always() && github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'github-actions[bot]'
+    if: always() && github.event.pull_request.head.repo.full_name != '' && github.event.pull_request.head.repo.full_name == github.repository && needs.plan.outputs.started != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

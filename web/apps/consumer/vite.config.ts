@@ -373,6 +373,8 @@ export default defineConfig(({ mode }) => ({
 				assets: mode === 'demo' ? 'build-demo' : 'build',
 				fallback: 'index.html'
 			}),
+			// The time of the build, unless the screenshots, the same whenever they are taken, name one.
+			...(process.env.BUILD_ID && { version: { name: process.env.BUILD_ID } }),
 			// Registered by the root layout once the first page has settled (shell/serviceWorker.ts).
 			serviceWorker: { register: false }
 		}),
@@ -420,6 +422,7 @@ export default defineConfig(({ mode }) => ({
 					name: 'node',
 					include: [
 						'src/**/*.test.ts',
+						'tools/**/*.test.ts',
 						'../../packages/relay/**/*.test.ts',
 						'../../packages/styles/**/*.test.ts'
 					],

@@ -89,8 +89,22 @@ const MAP = 'web/apps/consumer/tools/screenshots/it/mobile/dark/Screenshot_Map.p
 const HOME = 'android/tools/screenshots/en/light/Screenshot_Home.png';
 const LANDING = 'web/landing-page/src/assets/screens/web/mobile/it/dark/map.webp';
 
+interface Ran {
+	event: string;
+	status: string;
+	conclusion?: string;
+	actor?: { login: string };
+	jobs?: { name: string; conclusion: string }[];
+}
+const job = (name: string, conclusion = 'success') => ({ name, conclusion });
+/** A run that ended waiting for the pictures, one that tested, and one started for them earlier. */
+const waited: Ran = { event: 'pull_request', status: 'completed', conclusion: 'success', jobs: [job('Android app touched'), job('Unit tests', 'skipped'), job(WAITS)] };
+const tested: Ran = { event: 'pull_request', status: 'completed', conclusion: 'success', jobs: [job('Android app touched'), job('Unit tests'), job(WAITS, 'skipped')] };
+const began = (status: string, conclusion?: string): Ran => ({ event: 'workflow_dispatch', status, conclusion, actor: { login: BOT } });
+
 /** GitHub: a pull request, its branch as the bare repository `remote` has it, and the workflows started. */
-async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = ['web-app.yml', 'android-ci.yml'], refused = '') {
+async function gitHub(remote: string, pull: Record<string, unknown> = {}, { ran = { 'web-app.yml': [waited], 'android-ci.yml': [waited] }, refused = '', fails = 0 }: { ran?: Record<string, Ran[]>; refused?: string; fails?: number } = {}) {
+	const runs = Object.entries(ran).flatMap(([workflow, of]) => of.map((run, i) => ({ id: Object.keys(ran).indexOf(workflow) * 10 + i, workflow, ...run })));
 	const started: { workflow: string; ref: string; inputs: Record<string, string> }[] = [];
 	const said: string[] = [];
 	const body = async <T>(request: IncomingMessage) => {
@@ -103,9 +117,13 @@ async function gitHub(remote: string, pull: Record<string, unknown> = {}, ran = 
 			const path = request.url!.replace('/repos/o/r/', '');
 			const say = (what: unknown, status = 200) => response.writeHead(status, { 'content-type': 'application/json' }).end(what === undefined ? '' : JSON.stringify(what));
 			const starts = /^actions\/workflows\/([\w.-]+)\/dispatches$/.exec(path);
+			if (path === 'pulls/7' && fails-- > 0) return say({}, 502);
 			if (path === 'pulls/7') return say({ number: 7, state: 'open', mergeable: true, base: { ref: 'main', sha: 'b' }, ...pull });
 			if (path === 'git/ref/heads/topic') return say({ object: { sha: git(remote, 'rev-parse', 'topic') } });
-			if (path.startsWith('actions/runs?')) return say({ workflow_runs: [...ran.map((file) => ({ event: 'pull_request', path: `.github/workflows/${file}` })), { event: 'push', path: '.github/workflows/codegen.yml@main' }] });
+			const listed = /^actions\/workflows\/([\w.-]+)\/runs\?/.exec(path);
+			if (listed) return say({ workflow_runs: [...runs.filter((r) => r.workflow === listed[1]), { id: 99, event: 'push', status: 'completed' }] });
+			const jobsOfRun = /^actions\/runs\/(\d+)\/jobs/.exec(path);
+			if (jobsOfRun) return say({ jobs: runs.find((r) => r.id === Number(jobsOfRun[1]))!.jobs });
 			if (starts && request.method === 'POST') {
 				if (starts[1] === refused) return say({}, 500);
 				started.push({ workflow: starts[1]!, ...(await body<{ ref: string; inputs: Record<string, string> }>(request)) });
@@ -160,6 +178,8 @@ describe('the job that commits the retaken pictures', () => {
 		const result = await finish({ branch: 'topic', from, number: '7', folder: handed(pictures) }, { github: hub.github, git: gitIn(job), ...quiet });
 		const commit = git(remote, 'rev-parse', 'topic');
 		assert.deepEqual(result, { state: 'committed', sha: commit, commit, changed: 3 });
+		const { hasPictures } = asked({ cwd: remote }) as { hasPictures(sha: string): boolean };
+		assert.deepEqual([hasPictures(commit), hasPictures(from)], [true, false], 'the workflows know the bot’s commit again');
 		assert.deepEqual(git(remote, 'log', '--format=%an|%P|%s', '-1', 'topic').split('|'), [BOT, from, 'chore(screenshots): retake demo screenshots']);
 		assert.deepEqual(git(remote, 'diff', '--name-only', from, commit).split('\n').sort(), Object.keys(pictures).sort());
 		const kept = spawnSync('git', ['cat-file', 'blob', `${commit}:${MAP}`], { cwd: remote }).stdout;
@@ -169,13 +189,14 @@ describe('the job that commits the retaken pictures', () => {
 		assert.deepEqual(hub.said, ['Web compatibility gate', 'Android CI', 'Landing Page'].map((name) => `${commit} ${name}: pending`));
 	});
 
-	test('a workflow that does not start stands on the pull request as an error, and the step is red', async () => {
+	test('a workflow that does not start stands on the pull request as an error, the others start, and the step is red', async () => {
 		const { remote, job, from } = repository();
-		using hub = await gitHub(remote, {}, undefined, 'android-ci.yml');
+		using hub = await gitHub(remote, {}, { refused: 'web-app.yml' });
 		const result = await finish({ branch: 'topic', from, number: '7', folder: handed({ [MAP]: png('new') }) }, { github: hub.github, git: gitIn(job), ...quiet });
 		assert.equal(result.state, 'failed');
-		assert.match(result.reason!, /did not all start.*500/);
-		assert.deepEqual(hub.said, [`${result.commit} Web compatibility gate: pending`, `${result.commit} Android CI: pending`, `${result.commit} Android CI: error`]);
+		assert.match(result.reason!, /^These checks did not start: Web compatibility gate \(.*500/);
+		assert.deepEqual(hub.said, [`${result.commit} Web compatibility gate: pending`, `${result.commit} Web compatibility gate: error`, `${result.commit} Android CI: pending`]);
+		assert.deepEqual(hub.started.map((s) => s.workflow), ['android-ci.yml']);
 	});
 
 	test('starts what waited on the author’s commit when no picture is another, or the capture failed', async () => {
@@ -191,6 +212,24 @@ describe('the job that commits the retaken pictures', () => {
 			assert.equal(result.reason, 'failed' in job ? job.failed : undefined);
 			assert.equal(git(remote, 'rev-parse', 'topic'), from, 'no commit');
 			assert.deepEqual(hub.started.map((s) => [s.workflow, s.inputs.commit]), [['web-app.yml', from], ['android-ci.yml', from]]);
+		}
+	});
+
+	test('on the author’s commit it starts only what waited and was not started before', async () => {
+		const { remote, job: cwd, from } = repository();
+		const ran = { 'web-app.yml': [began('in_progress'), waited], 'android-ci.yml': [began('completed', 'success'), waited], 'landing-page.yml': [began('completed', 'cancelled'), waited], 'codegen.yml': [tested] };
+		using hub = await gitHub(remote, {}, { ran });
+		assert.equal((await finish({ branch: 'topic', from, number: '7', folder: join(root, 'none') }, { github: hub.github, git: gitIn(cwd), ...quiet })).state, 'unchanged');
+		assert.deepEqual(hub.started.map((s) => s.workflow), ['landing-page.yml']);
+	});
+
+	test('GitHub failing for a moment stops nothing; failing for good, the step is red with the reason and starts what it can', async () => {
+		for (const [fails, state, reason] of [[2, 'unchanged', undefined], [Infinity, 'failed', 'GitHub answered 502 to pulls/7']] as const) {
+			const { remote, job: cwd, from } = repository();
+			using hub = await gitHub(remote, {}, { fails });
+			const result = await finish({ branch: 'topic', from, number: '7', folder: join(root, 'none') }, { github: hub.github, git: gitIn(cwd), ...quiet });
+			assert.deepEqual([result.state, result.reason, result.sha], [state, reason, from]);
+			assert.equal(hub.started.length, 2);
 		}
 	});
 
@@ -238,11 +277,12 @@ describe('the job that commits the retaken pictures', () => {
 		assert.equal((await finish({ ...work, byHand: true }, { github: hub.github, git: gitIn(job), ...quiet })).state, 'committed');
 	});
 
-	test('started by hand, it starts the pull request’s checks only for a new commit', async () => {
+	test('started by hand, it starts the pull request’s checks that still wait, whose own run may have been stopped', async () => {
 		const { remote, job, from } = repository();
-		using hub = await gitHub(remote);
+		using hub = await gitHub(remote, {}, { ran: { 'web-app.yml': [waited], 'android-ci.yml': [tested] } });
 		const work = { branch: 'topic', from, folder: handed({ [MAP]: png('old') }), byHand: true };
 		assert.equal((await finish({ ...work, number: '7' }, { github: hub.github, git: gitIn(job), ...quiet })).state, 'unchanged');
+		assert.deepEqual(hub.started.splice(0).map((s) => s.workflow), ['web-app.yml']);
 		assert.equal((await finish({ ...work, number: '', folder: handed({ [MAP]: png('new') }) }, { github: hub.github, git: gitIn(job), ...quiet })).state, 'committed');
 		assert.deepEqual(hub.started, [], 'a branch without a pull request has none');
 	});
@@ -282,7 +322,7 @@ describe('the job that commits the retaken pictures', () => {
 describe('what a workflow’s run is for', () => {
 	const pull = (more: Record<string, unknown> = {}) => ({ number: 7, state: 'open', mergeable: true, head: { sha: 'h', ref: 'topic', repo: { full_name: 'o/r' } }, base: { sha: 'b', ref: 'main' }, labels: [], ...more });
 	const plan = (parts: string[]) => ({ web: { shots: parts.map(() => 'Screenshot_Map'), pictures: parts.length, parts }, android: { shots: [], pictures: 0, parts: [] } });
-	const ask = (parts: string[], more: Record<string, unknown> = {}) => ({ byBot: () => false, plan: () => plan(parts), pull: () => pull(), mergeOf: () => undefined, ...more });
+	const ask = (parts: string[], more: Record<string, unknown> = {}) => ({ hasPictures: () => false, plan: () => plan(parts), pull: () => pull(), mergeOf: () => undefined, ...more });
 	const event = (of = pull(), more: Record<string, unknown> = {}) => ({ eventName: 'pull_request', event: { pull_request: of }, actor: 'someone', attempt: 1, sha: 'merge', repository: 'o/r', commit: '', number: '', ...more });
 
 	test('a pull request’s run waits when its change alters screens, a draft’s too, and else goes on at once', async () => {
@@ -298,13 +338,15 @@ describe('what a workflow’s run is for', () => {
 		assert.equal((await runOf(event(pull({ labels: [{ name: 'nav' }] })), ask(['1/1']))).wait, '');
 		const untold = await runOf(event(), ask([], { plan: () => { throw Error('no such commit'); } }));
 		assert.deepEqual([untold.wait, untold.unplanned], ['', 'no such commit']);
-		const bot = await runOf(event(), ask(['1/1'], { byBot: () => true }));
+		const bot = await runOf(event(), ask(['1/1'], { hasPictures: () => true }));
 		assert.deepEqual([bot.wait, bot.web], ['', ''], 'no pictures after the bot’s');
 	});
 
 	test('run again by a person it does not wait; the runs GitHub makes for the bot’s commit do nothing', async () => {
 		assert.equal((await runOf(event(pull(), { attempt: 2 }), ask(['1/1']))).wait, '');
-		assert.equal((await runOf(event(pull(), { actor: BOT }), ask([]))).wait, STARTED);
+		assert.equal((await runOf(event(pull(), { actor: BOT }), ask([], { hasPictures: () => true }))).wait, STARTED);
+		// A pull request the bot itself opened (resources.yml), approved by a person.
+		assert.equal((await runOf(event(pull(), { actor: BOT }), ask([]))).wait, '');
 	});
 
 	test('started for a commit, it tests that commit of the pull request merged with its base, or does nothing once the branch has moved on', async () => {
@@ -359,7 +401,7 @@ describe('the workflows', () => {
 		assert.deepEqual([...jobs].filter(([, block]) => /(contents|actions): write/.test(block)).map(([id]) => id), ['commit']);
 		const commit = jobs.get('commit')!;
 		assert.deepEqual([...commit.matchAll(/^ {8}run: (.*)$/gm)].map((m) => m[1]), ['node .github/actions/commit-pictures/commit.mjs']);
-		assert.doesNotMatch(readFileSync(new URL('../actions/commit-pictures/commit.mjs', files), 'utf8'), /from '(?!node:)|import\(/);
+		for (const script of ['commit-pictures/commit.mjs', 'pull-request/run.mjs']) assert.doesNotMatch(readFileSync(new URL(`../actions/${script}`, files), 'utf8'), /from '(?!node:|\.\.\/pull-request\/run\.mjs)|import\(/, script);
 		// Everywhere else the token is not left behind for the code that runs.
 		for (const [id, block] of jobs) if (id !== 'commit') for (const step of block.split('uses: actions/checkout@v4').slice(1)) assert.match(step.split('\n      - ')[0]!, /persist-credentials: false/, id);
 		assert.doesNotMatch(text, /create-pull-request|branches: \[main\]/, 'no pull request of its own for main');
@@ -395,6 +437,20 @@ describe('the workflows', () => {
 			for (const [id, block] of jobs) if ((held.has(id) || id === 'verified') && !block.includes('name: production')) for (const step of block.split('uses: actions/checkout@v4').slice(1)) assert.match(step.split('\n      - ')[0]!, new RegExp(`ref: \\$\\{\\{ needs\\.${first}\\.outputs\\.commit \\}\\}`), `${file} ${id}`);
 		}
 		for (const file of ['web-compatibility-group.yml', 'web-compatibility-prototypes.yml']) assert.match(textOf(file), /uses: actions\/checkout@v4\n        with:\n          ref: \$\{\{ inputs\.commit \}\}\n/, file);
+	});
+
+	test('nothing leaves the waiting checks behind: a run by hand stops no pull request’s, and a plan that broke off is followed by the start', () => {
+		const text = textOf('screenshots.yml');
+		assert.match(text, /\n  cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}\n/);
+		const commit = jobsOf(text).get('commit')!;
+		assert.match(commit, /needs\.plan\.result == 'failure' && github\.event\.pull_request\.head\.repo\.full_name == github\.repository/);
+		for (const left of ["outputs.from || github.event.pull_request.head.sha", 'outputs.branch || github.event.pull_request.head.ref', 'outputs.pr || github.event.pull_request.number', "'Which screens to retake could not be told'"]) assert.ok(commit.includes(left), left);
+		assert.ok(text.includes(`started: \${{ steps.run.outputs.wait == '${STARTED}' }}`));
+	});
+
+	test('earlier runs are compared with the files this run tests, which are not the branch’s alone', () => {
+		const step = textOf('web-app.yml').split('\n      - ').find((s) => s.includes('run: node src/cli/matrix.ts'))!;
+		assert.ok(step.includes('\n          MYBICOCCA_TESTED: ${{ needs.changes.outputs.commit || github.sha }}\n'));
 	});
 
 	test('a run that judged nothing has no gate, and one that tested a merge names it', () => {

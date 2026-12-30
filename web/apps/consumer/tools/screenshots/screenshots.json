@@ -1,10 +1,4 @@
 {
-	"setup": [
-		{
-			"route": "calendar?view=week",
-			"steps": [{ "click": ".choices[role='group'] button" }]
-		}
-	],
 	"shots": [
 		{ "name": "Screenshot_Calendar1", "route": "calendar?view=day" },
 		{
@@ -49,6 +43,8 @@
 		{ "name": "Screenshot_EnrollmentDetail", "route": "services/enrollments/2025" },
 		{ "name": "Screenshot_Titles", "route": "services/degrees" },
 		{ "name": "Screenshot_TitleDetail", "route": "services/degrees/sup-1" },
+		{ "name": "Screenshot_Mensa", "route": "services/mensa" },
+		{ "name": "Screenshot_CoffeeCApp", "route": "services/coffeecapp" },
 		{ "name": "Screenshot_Fees", "route": "services/fees" },
 		{ "name": "Screenshot_Isee", "route": "services/isee" },
 		{ "name": "Screenshot_IseeDetail", "route": "services/isee/2025" },
@@ -58,7 +54,8 @@
 		{
 			"name": "Screenshot_AccountSwitcher",
 			"route": "calendar?view=day",
-			"steps": [{ "click": "button.account, button.avatar, button.avatar-button" }]
+			"steps": [{ "click": "button.account, button.avatar, button.avatar-button" }],
+			"opens": ["web/apps/consumer/src/lib/shell/AccountMenu.svelte"]
 		},
 		{ "name": "Screenshot_Profile", "route": "profile" },
 		{ "name": "Screenshot_Average", "route": "profile/simulator?kind=weighted" },
@@ -70,7 +67,6 @@
 		{ "name": "Screenshot_SettingsLanguage", "route": "settings/language" },
 		{ "name": "Screenshot_SettingsSecurity", "route": "settings/security" },
 		{ "name": "Screenshot_SettingsFileAssociation", "route": "settings/files" },
-		{ "name": "Screenshot_SettingsCalendars", "route": "settings/calendars" },
 		{ "name": "Screenshot_SettingsAppInfo", "route": "settings/about" },
 
 		{ "name": "Screenshot_Calendar2", "route": "calendar?view=week" },
@@ -81,28 +77,70 @@
 			"steps": [{ "click": "button[aria-keyshortcuts='C']" }]
 		},
 		{
-			"name": "Screenshot_CalendarEditor",
+			"name": "Screenshot_FollowProgramme",
 			"route": "calendar?view=week",
 			"steps": [
 				{ "click": "button[aria-keyshortcuts='C']" },
-				{ "click": "dialog[open] footer button:last-child" }
+				{ "message": "calendars_follow_programme" }
 			]
 		},
 		{
 			"name": "Screenshot_CalendarImport",
-			"route": "settings/calendars",
-			"steps": [{ "click": "[data-transfer='import']" }]
+			"route": "calendar?view=week",
+			"steps": [{ "click": "button[aria-keyshortcuts='C']" }, { "message": "calendars_import" }]
 		},
 		{
 			"name": "Screenshot_CalendarExport",
-			"route": "settings/calendars",
-			"steps": [{ "click": "[data-transfer='export']" }]
+			"route": "calendar?view=week",
+			"steps": [{ "click": "button[aria-keyshortcuts='C']" }, { "message": "calendars_export" }]
 		}
 	],
 	"exempt": [
 		{
-			"name": "Screenshot_SettingsHaptic",
-			"reason": "Haptics is a switch in the settings list, shown only on touch devices that can vibrate, not a page of its own."
-		}
+			"routes": [
+				"(app)/elearning/[course]/assignment/[assign]/submit",
+				"(app)/elearning/[course]/assignments",
+				"(app)/elearning/[course]/forum/[forum]/[discussion]",
+				"(app)/elearning/[course]/forum/[forum]/new",
+				"(app)/elearning/[course]/forums",
+				"(app)/elearning/[course]/quiz/[quiz]/attempt/[attempt]",
+				"(app)/elearning/[course]/quiz/[quiz]/attempt/[attempt]/review",
+				"(app)/elearning/[course]/quizzes",
+				"(app)/map/[building]/[room]",
+				"(app)/services/(book)/appointments/book/[service]",
+				"(app)/services/appointments",
+				"(app)/services/appointments/[code]",
+				"(app)/services/attendance/[course]",
+				"(app)/services/exams/[id]",
+				"(app)/services/fees/[id]",
+				"(app)/services/library/[site]",
+				"(app)/services/library/[site]/book",
+				"(app)/services/library/account",
+				"(app)/services/library/bookings",
+				"(app)/services/library/bookings/[id]",
+				"(app)/services/library/cancel",
+				"(app)/services/library/libraries",
+				"(app)/services/library/login",
+				"(app)/services/library/services",
+				"(app)/services/questionnaires/[activity]",
+				"(app)/services/questionnaires/[activity]/[unit]",
+				"(app)/services/results/[id]",
+				"(app)/services/study-plan/(plan)/[exam]",
+				"(app)/services/study-plan/edit",
+				"(app)/settings/about/releases",
+				"(app)/settings/licences",
+				"(app)/settings/privacy"
+			],
+			"reason": "A step further into a page that has a picture."
+		},
+		{
+			"routes": ["(app)/elearning/[course]/video/[cm]"],
+			"reason": "The demo ships no lecture recordings."
+		},
+		{
+			"routes": ["login", "login/moodle-remote", "calendario", "cartella"],
+			"reason": "Before signing in, or on the way to another page."
+		},
+		{ "routes": ["dev/ui"], "reason": "For development, not in the app." }
 	]
 }

@@ -7,6 +7,7 @@ iOS & iPadOS (coming soon), using the first supported browser language (Italian 
 ```sh
 npm install
 npm run screens         # import curated dark screenshots from web & android screenshot folders
+npm run screens:accept -- <retaken> <committed>  # replace the screenshots that are drawn differently
 npm run dev             # http://localhost:4321
 npm run check           # astro check & TypeScript verification
 npm run build           # build static site into dist/

@@ -118,7 +118,8 @@ jobs:
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
           paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
-          if grep -qE "$paths" <<< "$changed"; then
+          # The web app's tests hold that every screenshot, Android's and those README.md names too, belongs to a screen.
+          if grep -qE "$paths|^(README\.md$|android/tools/screenshots/)" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
             echo web=false >> "$GITHUB_OUTPUT"
@@ -208,6 +209,8 @@ jobs:
         working-directory: web/compatibility
         env:
           GH_TOKEN: ${{ github.token }}
+          # Not GITHUB_SHA in a run started for a pull request: that is its branch, without the base's files.
+          MYBICOCCA_TESTED: ${{ needs.changes.outputs.commit || github.sha }}
         run: node src/cli/matrix.ts
 
       - name: Install dependencies

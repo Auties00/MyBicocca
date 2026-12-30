@@ -141,7 +141,7 @@ function counts(target: Target, job: Job, now: Date): boolean {
 
 export interface EarlierOptions {
 	targets: readonly Target[];
-	/** The commit this run tests (GITHUB_SHA: for a pull request the merge GitHub made). */
+	/** The commit this run tests: for a pull request its merge with the base, not always GITHUB_SHA (cli/matrix.ts). */
 	sha: string;
 	/** This run's id: it is not its own earlier one. */
 	run: string;
