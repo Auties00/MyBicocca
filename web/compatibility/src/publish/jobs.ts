@@ -3,7 +3,7 @@
 import { whole } from '../config/parts.ts';
 import { provider } from '../config/runners.ts';
 import type { Target } from '../config/schema.ts';
-import type { DeviceExtra } from '../report/contract.ts';
+import type { DeviceExtra } from '../contracts/report.ts';
 import type { Kind } from '../report/kind.ts';
 import { browserLabel, readable, targetSystem } from '../report/names.ts';
 import { type Configuration, type JobResult, type Scenario, isFailure } from './load.ts';

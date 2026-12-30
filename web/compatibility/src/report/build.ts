@@ -1,4 +1,4 @@
-// A configuration's CTRF report (src/report/contract.ts), built with npm `ctrf` from the tests the
+// A configuration's CTRF report (src/contracts/report.ts), built with npm `ctrf` from the tests the
 // reporter saw and what the hooks recorded, and saved atomically to `<results>/ctrf.json`.
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import { join, relative } from 'node:path';
 import { type Attachment, type CTRFReport, type Test, type TestStatus, calculateSummary, generateReportId, generateTestId } from 'ctrf';
 import type { Context } from '../suite/context.ts';
 import { cascadeEnded } from './cascade.ts';
-import { DeviceExtra, ScenarioExtra } from './contract.ts';
+import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { internal, type Location } from '../suite/locations.ts';
 import type { Entry, Recorder } from './evidence.ts';
 import { classify } from './kind.ts';

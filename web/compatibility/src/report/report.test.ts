@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { type CTRFReport, generateTestId, validate } from 'ctrf';
 import { hooks } from '../suite/context.ts';
 import { save, saveSync } from './build.ts';
-import { DeviceExtra, ScenarioExtra } from './contract.ts';
+import { DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { ffmetadata, webvtt } from './chapters.ts';
 import { EVIDENCE_TIMEOUT, Recorder, filmStopLimit, install } from './evidence.ts';
 import { INFRASTRUCTURE, classify, fromMachinery } from './kind.ts';

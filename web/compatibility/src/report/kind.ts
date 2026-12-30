@@ -9,7 +9,7 @@
 // So a network scenario whose check reports `ECONNREFUSED` stays the product's. A browser that died
 // without those signs is `unknown` (a page can kill a browser), and so are timeouts and scenarios
 // cancelled before they ended. Every other failure is the product's: a check found something wrong.
-import type { ScenarioExtra } from './contract.ts';
+import type { ScenarioExtra } from '../contracts/report.ts';
 import { SETUP_STOPPED } from '../setup/steadily.ts';
 
 export type Kind = NonNullable<ScenarioExtra['kind']>;

@@ -12,7 +12,7 @@
 //
 // Environment: GITHUB_SHA, GITHUB_REPOSITORY, GH_TOKEN (`actions: read`, `contents: read`).
 import { existsSync, readFileSync } from 'node:fs';
-import { z } from 'zod';
+import { GateVerdict } from '../contracts/gate.ts';
 import { Run, WORKFLOW, filesOf, testedCommit } from './earlier.ts';
 import { gitHub, runJobs } from './github.ts';
 
@@ -20,9 +20,6 @@ import { gitHub, runJobs } from './github.ts';
 export const BUILD_JOB = 'Check, test & build';
 export const REPORT_JOB = 'Publish the compatibility report';
 export const GATE_JOB = 'Web compatibility gate';
-
-/** The gate's verdict as src/publish/gate.ts writes it: `failing`, only when they are all that is wrong. */
-export const Verdict = z.object({ ok: z.boolean(), failing: z.array(z.string()), known: z.array(z.string()), problems: z.array(z.string()) });
 
 export interface AcceptanceOptions {
 	env?: NodeJS.ProcessEnv;
@@ -57,7 +54,7 @@ export async function acceptance(options: AcceptanceOptions): Promise<{ ok: bool
 	for (const name of [BUILD_JOB, REPORT_JOB]) if (ended(name) !== 'ended success') return no(`Run ${run.id}’s “${name}” ${ended(name)}: more than its targets went wrong`);
 	if (!['ended success', 'ended failure'].includes(ended(GATE_JOB))) return no(`Run ${run.id}’s gate ${ended(GATE_JOB)}: it judged no target`);
 	if (!existsSync(options.verdict)) return no(`Run ${run.id}’s gate left no verdict: it failed before it judged its targets`);
-	const verdict = Verdict.parse(JSON.parse(readFileSync(options.verdict, 'utf8')));
+	const verdict = GateVerdict.parse(JSON.parse(readFileSync(options.verdict, 'utf8')));
 	if (verdict.ok !== (ended(GATE_JOB) === 'ended success')) return no(`Run ${run.id}’s gate ${ended(GATE_JOB)}, which its verdict does not say`);
 	if (!verdict.ok && !verdict.failing.length) return no(`Run ${run.id}’s gate failed for more than its targets: ${verdict.problems.join('; ') || 'no problem was named'}`);
 	const toName = [...new Set([...verdict.failing, ...verdict.known])];

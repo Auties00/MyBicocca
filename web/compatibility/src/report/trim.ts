@@ -17,7 +17,7 @@ import type { CTRFReport } from 'ctrf';
 import { firstLine } from '../errors.ts';
 import { ffmpegPath, smallFilm } from '../ffmpeg.ts';
 import { needsTurn, videoSize } from '../devices/ios/film.ts';
-import { type DeviceExtra, ScenarioExtra } from './contract.ts';
+import { type DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { REPORT_FILE, posix, slug } from './names.ts';
 
 /** Once a target's films take this many bytes, no further one is kept. */

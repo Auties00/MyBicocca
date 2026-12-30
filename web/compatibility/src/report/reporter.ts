@@ -1,5 +1,5 @@
 // The suite's node:test reporter: one CTRF report per screen configuration, written with npm `ctrf`
-// to `<results>/ctrf.json` (src/report/contract.ts, src/report/build.ts). It runs in the
+// to `<results>/ctrf.json` (src/contracts/report.ts, src/report/build.ts). It runs in the
 // configuration's own process, next to the tests (isolation none), so it reads the context and what
 // `install`'s hooks recorded.
 //
@@ -31,7 +31,7 @@ import { validate } from 'ctrf';
 import { type Context, context as currentContext } from '../suite/context.ts';
 import { type Raw, buildReport, save, saveSync } from './build.ts';
 import { remembered } from '../suite/locations.ts';
-import { INTERRUPTED } from './contract.ts';
+import { INTERRUPTED } from '../contracts/report.ts';
 import { type Entry, type Recorder, errorText, recorderFor } from './evidence.ts';
 import { fromMachinery } from './kind.ts';
 import { REPORT_FILE } from './names.ts';

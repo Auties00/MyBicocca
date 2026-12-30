@@ -31,6 +31,10 @@ export default {
 			path: '^src/',
 			pathNot: '^src/core/'
 		}),
+		never('contracts-below', 'What one job writes and another reads: shapes and their words, nothing that does anything.', '^src/contracts/', {
+			path: '^src/',
+			pathNot: '^src/(contracts|core)/|^src/config/schema\\.ts$'
+		}),
 		never('config-alone', 'What is tested, and on what, imports only itself and the files at the root.', '^src/config/', {
 			path: '^src/[^/]+/',
 			pathNot: '^src/(config|core)/'

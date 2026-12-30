@@ -16,7 +16,7 @@
 // with `annotate: false` because annotations are written here, with the configuration in the title.
 import * as core from '@actions/core';
 import type { CTRFReport } from 'ctrf';
-import { DeviceExtra } from './contract.ts';
+import { DeviceExtra } from '../contracts/report.ts';
 import { readable, shorten } from './names.ts';
 
 /** GitHub shows at most this many error annotations of one step. */

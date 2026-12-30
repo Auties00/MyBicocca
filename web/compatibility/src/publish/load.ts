@@ -10,7 +10,7 @@ import { jobsByTarget, neverReady } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
-import { DeviceExtra, INTERRUPTED, ScenarioExtra } from '../report/contract.ts';
+import { DeviceExtra, INTERRUPTED, ScenarioExtra } from '../contracts/report.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
 import type { Reused } from './earlier.ts';
 import { Job } from './github.ts';
