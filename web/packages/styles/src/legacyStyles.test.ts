@@ -96,6 +96,27 @@ describe('legacyStyles', () => {
 		expect(build(plain)).toBe(tidy(plain));
 	});
 
+	it('counts lines by the line height the rule sets where lh is unknown', () => {
+		expect(build('.a { min-height: 3lh; font: var(--type-meta) }')).toBe(
+			tidy(
+				'.a { min-height: 3lh; @supports not (height: 1lh) { min-height: 4.14em } font: var(--type-meta) }'
+			)
+		);
+		expect(
+			build('.a { font: var(--type-body); max-height: calc(var(--rows) * 1lh + 20px) }')
+		).toContain('@supports not (height: 1lh) { max-height: calc(var(--rows) * 1.5em + 20px) }');
+		expect(build('.a { font: var(--type-body); line-height: 1.2; height: 0.5lh }')).toContain(
+			'@supports not (height: 1lh) { height: 0.6em }'
+		);
+		// Behind the value for browsers that know lh but no window heights, which it would lose to.
+		expect(build('.a { line-height: 2; height: calc(50dvh - 1lh) }')).toMatch(
+			/not \(height: 1dvh\).*not \(height: 1lh\) \{ height: calc\(calc\(50 \* .+\) - 2em\) \}/
+		);
+		// An inherited font, or a line height in another unit: not known here, and not guessed.
+		for (const unknown of ['.a { height: 1lh }', '.a { line-height: 20px; height: 1lh }'])
+			expect(build(unknown)).toBe(tidy(unknown));
+	});
+
 	it('turns the separate transforms into one, reading values with spaces in them', () => {
 		expect(build('.a { translate: var(--tx, 0) -100%; rotate: 12deg }')).toContain(
 			tidy(

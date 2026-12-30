@@ -33,6 +33,11 @@ import type { AtRule, Container, Declaration, Plugin, Rule } from 'postcss';
  *   `content-visibility: auto` has not drawn yet were empty there: the catalogue's results came up a few
  *   pixels high each and jumped to their place a moment later, under a press on the first of them (CI,
  *   Chrome 91), and a list was only as long as what had been drawn of it;
+ * - `lh` (Chrome before 109, Firefox before 120, Safari before 16.4): the line height the rule itself sets,
+ *   in `em`. A line kept for a word that comes later had no height, a field for a long answer two rows
+ *   whatever it asked for. A rule that inherits its font can't be known here: it gives its own value
+ *   under `@supports not (height: 1lh)` (`oldestBrowsers.test.ts` asks for it).
+ *   Another font for the same element in another rule is not seen;
  * - `translate`, `rotate` and `scale`: one `transform`;
  * - `color-mix()` (Chrome before 111, Safari before 16.2): the nearest colour Chrome 91 can draw
  *   (`unmixed`). With a var() in it the declaration is valid when read and void when used, the
@@ -128,6 +133,15 @@ export function legacyStyles(): Plugin {
 						rule.append(declaration.clone({ value: drawn }));
 						declaration.after(rule);
 					}
+				}
+				// Also in front of those for the container and window units, which it holds as well.
+				const line = /\dlh\b/.test(value) ? lineHeight(parent) : undefined;
+				if (line) {
+					const inEms = measured(uncontained(value)).replaceAll(
+						/([\d.]+)lh\b/g,
+						(_, lines) => `${Number((Number(lines) * line).toFixed(4))}em`
+					);
+					declaration.after(unless('height: 1lh', declaration.clone({ value: inEms })));
 				}
 				if (prop === 'overflow' && value === 'clip') {
 					declaration.after(unless('overflow: clip', declaration.clone({ value: 'hidden' })));
@@ -230,6 +244,27 @@ export function legacyStyles(): Plugin {
 			});
 		}
 	};
+}
+
+/** The line height of each type style, `--type-body` and the like, as tokens.css writes it: a number. */
+const TYPE_LINES: ReadonlyMap<string, number> = new Map(
+	[
+		...readFileSync(new URL('./tokens.css', import.meta.url), 'utf8').matchAll(
+			/(--type-[\w-]+):[^;]*?\/\s*([\d.]+)\s+var\(--font/g
+		)
+	].map(([, name, line]) => [name, Number(line)])
+);
+
+/** The line height a rule sets, as a number: its own `line-height`, or its font's. */
+function lineHeight(rule: Container | undefined): number | undefined {
+	let line: number | undefined;
+	rule?.each((node) => {
+		if (node.type !== 'decl') return;
+		const type = /^var\((--type-[\w-]+)\)$/.exec(node.value)?.[1];
+		if (node.prop === 'font') line = type ? TYPE_LINES.get(type) : undefined;
+		if (node.prop === 'line-height') line = Number(node.value) || undefined;
+	});
+	return line;
 }
 
 /**
