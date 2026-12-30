@@ -68,6 +68,9 @@ class SavedPasswordTest {
         }
     }
 
+    /** Not the client's own first call, which goes to /login/cache. */
+    private fun FakeService.signIns() = synchronized(asked) { asked.count { it.isSignIn } }
+
     private fun FakeService.sent(password: String) = synchronized(asked) { asked.count { it.password == password } }
 
     private fun withRig(
@@ -359,12 +362,9 @@ class SavedPasswordTest {
     @Test
     fun `a sign-in that never got a connection is tried again right away`() {
         var isSlow = false
-        // A connection that is just giving its last answer isn't dropped before the sign-in, which would
-        // go out on it, so none is kept.
-        val refusedAndOver = Answer(refused.status, refused.body, headers = mapOf("Connection" to "close"))
         val answer: (Asked) -> Answer = {
             // The sign-in that settles the refusal comes next, on a connection of its own.
-            if (it.isHealthCheck) Answer(200, "[]").also { isSlow = true } else if (it.isSignIn) session else refusedAndOver
+            if (it.isHealthCheck) Answer(200, "[]").also { isSlow = true } else if (it.isSignIn) session else refused
         }
         FakeService(answer).use { service ->
             val slow: HttpClientConfig<*>.() -> Unit = {
@@ -375,12 +375,12 @@ class SavedPasswordTest {
                 runBlocking {
                     val sessions = rig.seed().start()
                     assertThat(sessions.readCareers().isFailure).isTrue()
-                    assertThat(service.count(path = "/login")).isEqualTo(0)
+                    assertThat(service.signIns()).isEqualTo(0)
 
                     isSlow = false
                     service.answer = { if (it.isHealthCheck) Answer(200, "[]") else answer(it) }
                     sessions.readCareers()
-                    assertThat(service.count(path = "/login")).isEqualTo(1)
+                    assertThat(service.signIns()).isEqualTo(1)
                 }
             }
         }
