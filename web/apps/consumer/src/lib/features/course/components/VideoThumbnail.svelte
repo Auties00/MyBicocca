@@ -1,5 +1,4 @@
 <script lang="ts">
-	import IconPlay from '~icons/ph/play-fill';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { thumbnailUrl } from '../video/stream.svelte.ts';
 
@@ -18,8 +17,6 @@
 </script>
 
 <span class="thumbnail">
-	<!-- Until Kaltura's frame arrives, or where it has none: the course's tint and a play mark. -->
-	<span class="placeholder" aria-hidden="true"><IconPlay /></span>
 	{#if source !== null && failed !== source}
 		<img
 			src={source}
@@ -36,25 +33,12 @@
 </span>
 
 <style>
+	/* Until Kaltura's frame arrives, or where it has none: the course's tint. */
 	.thumbnail {
 		position: absolute;
 		inset: 0;
 		display: block;
 		background: color-mix(in oklch, var(--course-container) 70%, var(--surface-sunken));
-	}
-
-	.placeholder {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		place-items: center;
-		color: color-mix(in oklch, var(--course-ink) 70%, transparent);
-	}
-
-	.placeholder :global(svg) {
-		inline-size: 28%;
-		max-inline-size: 36px;
-		block-size: auto;
 	}
 
 	img {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import Banner from '#lib/ui/Banner.svelte';
 	import { getMapView } from '../view.svelte.ts';
 	import { getSheetHead, hasSheetHead } from './sheetHead.ts';
 
@@ -15,9 +16,13 @@
 		children: Snippet;
 		/** Names the level for page transitions; one level on screen at a time takes it. */
 		transition?: boolean;
+		/** The panel beside it shows what was opened from it: it stays where the user had scrolled it. */
+		beside?: boolean;
+		/** In the first panel, or the only one: why no map shows is said here. */
+		first?: boolean;
 	}
 
-	let { key, head, children, transition = true }: Props = $props();
+	let { key, head, children, transition = true, beside = false, first = true }: Props = $props();
 
 	const view = getMapView();
 	/* Only the level in the phone sheet measures its head, for the sheet's lowered height. */
@@ -31,7 +36,7 @@
 	const keepScroll: Attachment<HTMLElement> = (node) => {
 		// In a low window the level scrolls instead of its body (MapSheet): one of the two is at 0.
 		const both = [node, node.querySelector('[data-level-body]')!];
-		const restored = view.scrollToRestore(key);
+		const restored = view.scrollToRestore(key, beside);
 		if (restored !== undefined) for (const one of both) one.scrollTop = restored;
 		let top = restored ?? 0;
 		const track = () => (top = Math.max(...both.map((one) => one.scrollTop)));
@@ -61,7 +66,13 @@
 		data-level-body
 		data-tab-scroll="map-{key}"
 	>
-		{@render children()}
+		<div class="content">
+			{#if view.notice && first}
+				<!-- Shown only: MapView says it to a screen reader, once and not at every level. -->
+				<div class="notice"><Banner tone="warning" message={view.notice} /></div>
+			{/if}
+			{@render children()}
+		</div>
 	</div>
 </div>
 
@@ -112,7 +123,7 @@
 		min-block-size: 0;
 		opacity: var(--level-body-opacity, 1);
 		transition: opacity var(--dur-base) var(--ease-out);
-		padding: 0 var(--sp-3) var(--level-end, var(--sp-4));
+		padding: 0 var(--sp-4) var(--level-end, var(--sp-4));
 		overflow: hidden;
 		overscroll-behavior: contain;
 		scroll-timeline: --level-body block;
@@ -122,5 +133,20 @@
 
 	.scrollable {
 		overflow-y: auto;
+	}
+
+	.notice {
+		padding-block-end: var(--sp-2);
+	}
+
+	/* As wide as the head: the scrollbar's room comes out of the margin at the end, not on top of it. */
+	@supports (inline-size: 1cqi) {
+		.body {
+			padding-inline-end: 0;
+		}
+
+		.content {
+			inline-size: calc(100cqi - 2 * var(--sp-4));
+		}
 	}
 </style>

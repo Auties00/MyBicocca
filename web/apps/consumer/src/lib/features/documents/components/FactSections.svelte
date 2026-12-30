@@ -13,7 +13,7 @@
 	let { sections, level, lead }: Props = $props();
 </script>
 
-<!-- Two columns flowing like a newspaper's on wide panes, so short topics fill the gaps. -->
+<!-- One column, whose fact cards use the width; two flowing like a newspaper's only on very wide panes. -->
 <div class="sections">
 	{#if lead}<div class="lead">{@render lead()}</div>{/if}
 	{#each sections as section (section.id)}
@@ -22,10 +22,6 @@
 </div>
 
 <style>
-	.sections {
-		column-gap: var(--sp-5);
-	}
-
 	.sections > :global(*) {
 		margin-block-end: var(--sp-6);
 	}
@@ -34,14 +30,9 @@
 		break-inside: avoid;
 	}
 
-	@container documents (width >= 720px) {
-		.sections {
-			columns: 2;
-		}
-	}
-
 	@container documents (width >= 1000px) {
 		.sections {
+			columns: 2;
 			column-gap: var(--sp-7);
 		}
 	}

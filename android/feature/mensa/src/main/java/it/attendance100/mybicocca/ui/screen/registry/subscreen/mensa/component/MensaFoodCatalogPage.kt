@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,13 +44,13 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.currentLocale
 import it.attendance100.mybicocca.core.state.valueOrNull
-import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenMatch
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaEligibility
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRule
 import it.attendance100.mybicocca.domain.model.mensa.MensaMealRuleId
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.hiddenBy
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -77,7 +78,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.component.modal.rememberLastNonNull
 import kotlin.math.roundToInt
@@ -101,6 +102,7 @@ internal fun MensaFoodCatalogPage(
     pager: MensaDishPagerRequest? = null,
     scrollState: ScrollState = rememberScrollState(),
     dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    orderedIds: Set<Int> = emptySet(),
     favouriteIds: Set<Int> = emptySet(),
     onToggleFavourite: ((MensaDish) -> Unit)? = null,
     onCloseCarousel: () -> Unit = {},
@@ -170,6 +172,8 @@ internal fun MensaFoodCatalogPage(
                     status = status,
                     eligibility = eligibility,
                     allergenPreferences = allergenPreferences,
+                    dishDetails = dishDetails,
+                    orderedIds = orderedIds,
                     query = query,
                     onQueryChange = { query = it },
                     courseFilter = courseFilter,
@@ -203,6 +207,8 @@ private fun CatalogGrid(
     status: SyncStatus,
     eligibility: MensaEligibility?,
     allergenPreferences: MensaAllergenPreferences,
+    dishDetails: Map<Int, MensaDishDetailState>,
+    orderedIds: Set<Int>,
     query: String,
     onQueryChange: (String) -> Unit,
     courseFilter: Int?,
@@ -332,11 +338,13 @@ private fun CatalogGrid(
                 val normalizedQuery = remember(query) { query.normalizedForSearch() }
                 // The course filter narrows the grid only: the carousel gets every searched dish,
                 // so its own strip still offers all the courses.
-                val searched = remember(dishes, normalizedQuery, allergenPreferences) {
+                val hidden = remember(dishes, allergenPreferences, dishDetails, orderedIds) {
+                    dishes.hiddenBy(allergenPreferences, dishDetails, keep = orderedIds)
+                }
+                val searched = remember(dishes, normalizedQuery, hidden) {
                     dishes.filter { dish ->
                         (normalizedQuery.isEmpty() || dish.name.normalizedForSearch().contains(normalizedQuery)) &&
-                            !(allergenPreferences.hideMatchingDishes &&
-                                dish.allergenMatch(allergenPreferences) != MensaAllergenMatch.NONE)
+                            dish.id !in hidden
                     }.sortedWith(compareBy({ courseRank(it.courseId) }, { it.name }))
                 }
                 val visible = remember(searched, courseFilter) {
@@ -365,7 +373,7 @@ private fun CatalogGrid(
                 }
 
                 Text(
-                    text = stringResource(R.string.mensa_catalog_count, visible.size),
+                    text = pluralStringResource(R.plurals.mensa_summary_dishes, visible.size, visible.size),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp),
@@ -383,7 +391,7 @@ private fun CatalogGrid(
                         MensaDishPlateCard(
                             dish = dish,
                             art = MensaDishArtwork.forDish(dish),
-                            allergenMatch = dish.allergenMatch(allergenPreferences),
+                            allergens = dish.allergenMatches(allergenPreferences, dishDetails[dish.id]),
                             cartQty = 0,
                             showAdd = false,
                             onClick = { onOpenDishes(searched, searched.indexOfFirst { it.id == dish.id }) },

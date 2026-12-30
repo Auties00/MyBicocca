@@ -15,7 +15,7 @@
 </script>
 
 <Page width="dashboard">
-	<PageHeader title={m.shell_services()} subtitle={m.services_subtitle()} />
+	<PageHeader title={m.shell_services()} />
 	<div class="hub">
 		<DeadlinesCard {deadlines} />
 		<div class="groups">
@@ -38,10 +38,31 @@
 		align-items: start;
 	}
 
-	@container page (width >= 680px) {
+	/*
+	 * Teaching over fees, bookings over documents: seven rows each, so both columns end on one line. The
+	 * row between them belongs to the taller card of either side.
+	 */
+	@container page (width >= 620px) {
 		.groups {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
+			grid-template-rows: auto auto auto;
 			gap: var(--sp-5);
+		}
+
+		.groups > :global(:nth-child(1)) {
+			grid-area: 1 / 1;
+		}
+
+		.groups > :global(:nth-child(2)) {
+			grid-area: 1 / 2 / span 2;
+		}
+
+		.groups > :global(:nth-child(3)) {
+			grid-area: 3 / 2;
+		}
+
+		.groups > :global(:nth-child(4)) {
+			grid-area: 2 / 1 / span 2;
 		}
 	}
 </style>

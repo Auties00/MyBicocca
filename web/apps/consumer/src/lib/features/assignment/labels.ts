@@ -39,6 +39,12 @@ export function formatSpan(ms: number): string {
 	return durationLong(spanOf(ms));
 }
 
+/** How long until a date: from two days on the hours say nothing more. */
+function timeUntil(ms: number): string {
+	const { days = 0 } = spanOf(ms);
+	return days >= 2 ? durationLong({ days }) : formatSpan(ms);
+}
+
 /** "a.pdf, b.zip e c.py". */
 export function formatList(items: readonly string[]): string {
 	const tag = intlLocale();
@@ -51,8 +57,8 @@ export function formatList(items: readonly string[]): string {
 	return format.format(items);
 }
 
-/** The page's subtitle: when it is due, or that it never is. */
-export function dueLine(schedule: Schedule, now: number): string {
+/** When it is due, or that it never is. */
+function dueLine(schedule: Schedule, now: number): string {
 	if (schedule.due === null) return m.assignment_no_deadline();
 	return schedule.due < now
 		? m.assignment_due_passed({ moment: formatMoment(schedule.due) })
@@ -60,8 +66,8 @@ export function dueLine(schedule: Schedule, now: number): string {
 }
 
 /**
- * The editor's subtitle: the due date with how long is left (on a timed assignment's clock, when
- * it runs), or once it has passed, until when late work is taken.
+ * The editor's line: the due date with how long is left (a timed assignment's clock says that by
+ * itself, until it is over), or once it has passed, until when late work is taken.
  */
 export function editorContext(
 	schedule: Schedule,
@@ -71,15 +77,11 @@ export function editorContext(
 ): string {
 	const due = dueLine(schedule, now);
 	if (timerEnd !== null && phase === 'open') {
-		return `${due} · ${
-			timerEnd > now
-				? m.assignment_context_timer({ span: formatSpan(timerEnd - now) })
-				: m.assignment_context_timer_over()
-		}`;
+		return timerEnd > now ? due : `${due} · ${m.assignment_context_timer_over()}`;
 	}
 	if (schedule.due === null) return due;
 	if (phase === 'open') {
-		return `${due} · ${m.assignment_context_left({ span: formatSpan(schedule.due - now) })}`;
+		return `${due} · ${m.assignment_context_left({ span: timeUntil(schedule.due - now) })}`;
 	}
 	if (phase === 'late') {
 		return `${due} · ${
@@ -112,7 +114,7 @@ export function countdownOf(
 ): { text: string; late?: string } | null {
 	if (submission.stage === 'submitted' || submission.stage === 'graded') return null;
 	if (phase === 'upcoming' && schedule.opens !== null) {
-		return { text: m.assignment_opens_in({ span: formatSpan(schedule.opens - now) }) };
+		return { text: m.assignment_opens_in({ span: timeUntil(schedule.opens - now) }) };
 	}
 	if (timerEnd !== null && phase === 'open') {
 		return timerEnd > now
@@ -121,14 +123,14 @@ export function countdownOf(
 	}
 	if (schedule.due === null) return null;
 	if (phase === 'open') {
-		return { text: m.assignment_time_left({ span: formatSpan(schedule.due - now) }) };
+		return { text: m.assignment_time_left({ span: timeUntil(schedule.due - now) }) };
 	}
 	if (phase === 'late') {
 		return {
 			text: m.assignment_overdue_by({ span: formatSpan(now - schedule.due) }),
 			late:
 				schedule.cutoff !== null
-					? m.assignment_late_left({ span: formatSpan(schedule.cutoff - now) })
+					? m.assignment_late_left({ span: timeUntil(schedule.cutoff - now) })
 					: m.assignment_late_forever()
 		};
 	}

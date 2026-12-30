@@ -8,6 +8,7 @@
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatCurrency } from '#lib/format/numbers.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -50,6 +51,13 @@
 		failure = undefined;
 		started = true;
 	}
+
+	letterKey({
+		key: 'p',
+		label: m.payments_pay,
+		when: () => available.pay && online,
+		run: () => (confirming = true)
+	});
 
 	async function run(task: Task, work: () => Promise<void>) {
 		if (busy) return;
@@ -129,7 +137,7 @@
 		if (outcome === undefined) return undefined;
 		switch (outcome.kind) {
 			case 'none':
-				return m.payments_outcome_none_body();
+				return undefined;
 			case 'pending':
 				return m.payments_outcome_pending_body();
 			case 'failed':
@@ -166,6 +174,7 @@
 					trailingIcon={IconArrowSquareOut}
 					disabled={!online}
 					aria-describedby="{headingId}-pay"
+					aria-keyshortcuts="P"
 					onclick={() => (confirming = true)}
 				>
 					{m.payments_pay()}
@@ -199,19 +208,17 @@
 							icon={IconReceipt}
 							loading={busy === 'receipt'}
 							disabled={!online}
-							aria-describedby="{headingId}-receipt"
 							onclick={receipt}
 						>
 							{m.payments_receipt()}
 						</Button>
-						<p class="hint" id="{headingId}-receipt">{m.payments_receipt_hint()}</p>
 					</div>
 				{/if}
 				{#if available.status}
 					<div class="action">
 						<Button
 							full
-							variant={available.notice || available.receipt ? 'outline' : 'tonal'}
+							variant={available.notice || available.receipt ? 'ghost' : 'tonal'}
 							icon={IconArrowsClockwise}
 							loading={busy === 'status'}
 							onclick={status}
@@ -224,7 +231,7 @@
 		{/if}
 
 		{#if !online}
-			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.payments_offline_actions()}</p>
+			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
 		{/if}
 
 		<!-- The way on takes the focus, which reads it out with its reason; the region would say it again. -->
@@ -324,7 +331,7 @@
 
 	@container payments (width >= 480px) {
 		.secondary {
-			grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+			grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 		}
 	}
 

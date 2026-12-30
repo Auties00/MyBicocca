@@ -4,6 +4,7 @@
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { compact } from '#lib/ui/media.ts';
 	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		title: string;
@@ -23,7 +24,7 @@
 	const heading = chrome?.watchHeading(() => ({ title, back, inBar: compact.current }));
 </script>
 
-<header class="header">
+<header class={['header', { named: !!back }]}>
 	{#if back}
 		<a class="back" href={back.href}>
 			<IconArrowLeft aria-hidden="true" />
@@ -39,7 +40,7 @@
 				tabindex="-1"
 				{@attach back && level === 1 ? heading : undefined}>{title}</svelte:element
 			>
-			{#if subtitle}<p class="subtitle">{subtitle}</p>{/if}
+			{#if subtitle}<p class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 	</div>
 	{#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -66,13 +67,6 @@
 		text-decoration: none;
 		touch-action: manipulation;
 		transition: background-color var(--dur-fast) var(--ease-out);
-	}
-
-	/* On phones the top bar's Back takes its place. */
-	@media (width < 600px) {
-		.back {
-			display: none;
-		}
 	}
 
 	.back span {
@@ -131,5 +125,44 @@
 		flex-wrap: wrap;
 		gap: var(--sp-2);
 		margin-block-start: var(--sp-1);
+	}
+
+	/*
+	 * On phones the top bar has the Back and the name, as on every other page: the heading stays for
+	 * screen readers, and the address and what to do are one line, or two where they don't fit.
+	 */
+	@media (width < 600px) {
+		.back {
+			display: none;
+		}
+
+		.named {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: var(--sp-2) var(--sp-3);
+		}
+
+		.named .identity {
+			flex: 1 1 11rem;
+		}
+
+		.named .title {
+			position: absolute;
+			inline-size: 1px;
+			block-size: 1px;
+			margin: -1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.named .subtitle {
+			font: var(--type-ui);
+		}
+
+		.named .actions {
+			margin-block-start: 0;
+		}
 	}
 </style>

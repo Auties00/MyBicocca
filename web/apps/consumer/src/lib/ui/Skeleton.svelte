@@ -63,6 +63,19 @@
 		animation: appear var(--dur-base) var(--ease-out) 150ms both;
 	}
 
+	/* As tall as an empty line of text is, whose height they inherit, in browsers without `lh`. */
+	@supports not (height: 1lh) {
+		.line,
+		.box {
+			block-size: auto;
+		}
+
+		.line::before,
+		.box::before {
+			content: '\200b';
+		}
+	}
+
 	.circle {
 		inline-size: 40px;
 		aspect-ratio: 1;

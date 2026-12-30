@@ -1,11 +1,6 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-	"services_subtitle": "Teaching, bookings, documents and fees, all in one place.",
 	"services_nav_label": "All services",
-	"services_group_teaching_caption": "Programme, attendance and results",
-	"services_group_bookings_caption": "Exams, offices and study seats",
-	"services_group_documents_caption": "Enrolments and degrees",
-	"services_group_fees_caption": "Your administrative standing",
 	"services_summary_sync_failed": "Sync failed",
 	"services_summary_none": "No upcoming deadlines",
 	"services_summary_next": [
@@ -26,16 +21,17 @@
 			}
 		}
 	],
-	"services_summary_urgent": [
+	"services_summary_overdue": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
 			"selectors": ["countPlural"],
 			"match": {
-				"countPlural=one": "{count} urgent",
-				"countPlural=other": "{count} urgent"
+				"countPlural=one": "{count} overdue",
+				"countPlural=other": "{count} overdue"
 			}
 		}
 	],
+	"services_summary_soon": "{count} within 7 days",
 	"services_upcoming_title": "Coming up",
 	"services_upcoming_all": "All deadlines",
 	"services_deadlines_subtitle": [
@@ -49,7 +45,7 @@
 		}
 	],
 	"services_deadlines_none_title": "No deadlines coming up.",
-	"services_deadlines_none_body": "Nothing to decide, pay or sit in the next 30 days.",
+	"services_deadlines_none_body": "No results to decide, fees to pay or exams in the next 30 days.",
 	"services_deadlines_none_action": "Find an exam call",
 	"services_deadlines_filtered_none": "No deadlines of this kind.",
 	"services_deadlines_show_all": "Show all",
@@ -102,8 +98,8 @@
 	"services_section_next_week": "Next week",
 	"services_section_later": "Later",
 	"services_calendar_label": "Deadline calendar",
-	"services_legend_overdue": "Overdue",
-	"services_legend_urgent": "Within 7 days",
+	"services_legend_overdue": "Overdue or today",
+	"services_legend_urgent": "Within 2 days",
 	"services_legend_later": "Later",
 	"services_calendar_day": [
 		{

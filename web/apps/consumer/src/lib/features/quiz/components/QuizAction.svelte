@@ -10,15 +10,18 @@
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import IconPlay from '~icons/ph/play-fill';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
+	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { DataFailure, toDataError } from '#lib/data/errors.ts';
 	import { mutation } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatClockLong } from '#lib/features/course/format.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
-	import { formatInstant, quizErrorMessage } from '../format.ts';
+	import { toast } from '#lib/ui/toast.svelte.ts';
+	import { formatInstant, formatTimeToAnswer, quizErrorMessage } from '../format.ts';
 	import { attemptPath, moodleAttemptUrl } from '../links.ts';
 	import {
 		attemptDeadline,
@@ -26,6 +29,9 @@
 		maxAttempts,
 		quizAction,
 		ranOut,
+		submitBy,
+		submitsByItself,
+		timeToAnswer,
 		type AttemptAccess
 	} from '../model.ts';
 	import { attemptChanges } from '../queries.ts';
@@ -43,13 +49,16 @@
 
 	let { quiz, attempts, access, attemptAccess, courseId, online, now }: Props = $props();
 
-	const action = $derived(quizAction(quiz, attempts, now, access, attemptAccess));
+	let confirming = $state(false);
+	/* `now` turns with the minute; while the window says how long the attempt lasts, seconds count. */
+	const clock = new Clock(() => (confirming ? 1000 : 60_000));
+	const moment = $derived(confirming ? new Date(Math.max(clock.now, now.getTime())) : now);
+
+	const action = $derived(quizAction(quiz, attempts, moment, access, attemptAccess));
 	/* Time ran out with a grace period: the attempt only needs submitting. */
 	const overdue = $derived(action.kind === 'resume' && isOverdue(action.attempt));
-	const minutes = $derived(Math.floor((quiz.timeLimit ?? 0) / 60));
+	const time = $derived(timeToAnswer(quiz, moment.getTime()));
 	const max = $derived(maxAttempts(quiz));
-
-	let confirming = $state(false);
 
 	const start = mutation(
 		async () => {
@@ -67,8 +76,20 @@
 		}
 	);
 
+	/* A start on its way, or gone through: Moodle's answer counts, whatever the time. */
+	let starting = $state(false);
+	const closed = $derived(action.kind === 'blocked' && action.reason === 'closed');
+	/* The quiz closed while the window was open: nothing can be begun any more. */
+	$effect(() => {
+		if (!confirming || starting || !closed) return;
+		confirming = false;
+		toast.show({ message: m.quiz_blocked_closed(), tone: 'warning' });
+	});
+
 	async function begin() {
+		starting = true;
 		const result = await start.run();
+		starting = result.ok;
 		if (!result.ok) throw new DataFailure(result.error);
 		const { id, currentPage } = result.value;
 		if (id !== null) void goto(attemptPath(courseId, quiz.id, id, currentPage ?? 0));
@@ -99,17 +120,17 @@
 			const { attempt } = action;
 			const number = attempt.attempt ?? 0;
 			if (overdue) {
-				/* Overdue, Moodle's check time is when it stops waiting for the submission. */
-				const until = attempt.timeCheckState ? attempt.timeCheckState * 1000 : null;
-				return until === null
+				const until = submitBy(attempt, attemptAccess, quiz);
+				// Past it Moodle still takes the submission for a minute.
+				return until === null || until <= now.getTime()
 					? m.quiz_overdue_hint_open({ number })
 					: m.quiz_overdue_hint({ number, date: formatInstant(new Date(until)) });
 			}
 			if (ranOut(attempt, attemptAccess, now.getTime())) {
-				/* Only a grace period keeps it for the student to submit; else Moodle closes it. */
-				return quiz.overdueHandling === 'graceperiod'
-					? m.quiz_resume_hint_expired({ number })
-					: m.quiz_resume_hint_time_up({ number });
+				/* Moodle submits it, or it still has to be. */
+				return submitsByItself(quiz)
+					? m.quiz_resume_hint_time_up({ number })
+					: m.quiz_resume_hint_expired({ number });
 			}
 			const deadline = attemptDeadline(attempt, attemptAccess);
 			if (deadline !== null && (quiz.timeLimit ?? 0) > 0) {
@@ -128,7 +149,10 @@
 				max === null
 					? m.quiz_attempt_n({ number: action.number })
 					: m.quiz_attempt_n_of({ number: action.number, max });
-			return minutes > 0 ? m.quiz_start_hint_timed({ attempt: number, minutes }) : number;
+			const minutes = Math.floor((time ?? 0) / 60_000);
+			return quiz.timeLimit && minutes > 0
+				? m.quiz_start_hint_timed({ attempt: number, minutes })
+				: number;
 		}
 		return undefined;
 	});
@@ -146,7 +170,11 @@
 			max === null || action.kind !== 'start'
 				? null
 				: m.quiz_start_message_limited({ number: action.number, max }),
-			minutes > 0 ? m.quiz_start_message_timed({ minutes }) : m.quiz_start_message()
+			time === null
+				? m.quiz_start_message()
+				: submitsByItself(quiz)
+					? m.quiz_start_message_timed({ time: formatTimeToAnswer(time) })
+					: m.quiz_start_message_timed_unsubmitted({ time: formatTimeToAnswer(time) })
 		]
 			.filter(Boolean)
 			.join(' ')
@@ -184,15 +212,19 @@
 			full
 			trailingIcon={action.kind === 'start' ? IconArrowRight : undefined}
 			disabled={action.kind !== 'start' || !online}
-			onclick={() => (confirming = true)}
+			onclick={() => {
+				clock.now = Date.now();
+				starting = false;
+				confirming = true;
+			}}
 		>
 			{label}
 		</Button>
 	{/if}
 	{#if !online && action.kind !== 'blocked'}
-		<p class="hint offline"><IconWifiSlash aria-hidden="true" />{m.quiz_offline_hint()}</p>
+		<p class="hint offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
 	{:else if hint}
-		<p class="hint">{hint}</p>
+		<p class="hint"><Pieces parts={hint} /></p>
 	{/if}
 	{#if action.kind === 'blocked' && action.reason === 'denied' && reasons.length > 0}
 		<Banner tone="warning">
@@ -216,18 +248,44 @@
 		gap: 10px;
 	}
 
+	/*
+	 * Across a tablet's page: what starting means, or why it can't be now, then the button at its end, as
+	 * wide as its words. In rem: large text needs the row to itself.
+	 */
+	@container action (width >= 35rem) {
+		.action {
+			grid-template-columns: minmax(0, 1fr) auto;
+			align-items: center;
+			gap: 12px 24px;
+		}
+
+		.action > :global(.btn) {
+			grid-column: 2;
+			grid-row: 1;
+		}
+
+		.action > :global(.btn:only-child) {
+			grid-column: 1 / -1;
+			justify-self: start;
+			inline-size: auto;
+		}
+
+		.hint {
+			grid-column: 1;
+			grid-row: 1;
+		}
+	}
+
 	.hint {
 		color: var(--text-muted);
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
-		text-align: center;
-		text-wrap: balance;
+		text-wrap: pretty;
 	}
 
 	.offline {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		gap: 6px;
 		color: var(--warning);
 	}

@@ -18,6 +18,7 @@
 	import Outcome from '#lib/ui/Outcome.svelte';
 	import { durationLabel, whenLong } from '../format.ts';
 	import { bookingsHref, reservationHref } from '../links.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		booked: Booked;
@@ -52,14 +53,18 @@
 		<span aria-hidden="true">·</span>
 		<strong translate="no">{booked.seat}</strong>
 	</p>
-	<p class="when">{whenLong(booked.start, booked.end)} · {durationLabel(booked.duration)}</p>
+	<p class="when">
+		<Pieces parts={[whenLong(booked.start, booked.end), durationLabel(booked.duration)]} />
+	</p>
 	{#snippet actions()}
 		{#if booked.id !== null}
 			<Button variant="solid" href={reservationHref(booked.id)}>{m.library_view_booking()}</Button>
 		{:else}
 			<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 		{/if}
-		<Button icon={IconCalendarPlus} onclick={addToCalendar}>{m.library_add_calendar()}</Button>
+		<Button variant="ghost" icon={IconCalendarPlus} onclick={addToCalendar}
+			>{m.library_add_calendar()}</Button
+		>
 	{/snippet}
 </Outcome>
 

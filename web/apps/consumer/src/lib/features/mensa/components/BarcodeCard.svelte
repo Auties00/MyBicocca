@@ -5,13 +5,15 @@
 		value: string;
 		label?: string;
 		compact?: boolean;
+		/** Alone in its window, to be held up at the till. */
+		large?: boolean;
 	}
 
-	let { value, label, compact = false }: Props = $props();
+	let { value, label, compact = false, large = false }: Props = $props();
 	const encoded = $derived(encodeCode128B(value));
 </script>
 
-<div class={['barcode-box', { compact }]}>
+<div class={['barcode-box', { compact, large }]}>
 	{#if label}<p class="barcode-label">{label}</p>{/if}
 	{#if encoded}
 		<svg
@@ -65,6 +67,10 @@
 
 	.compact .barcode-svg {
 		height: 48px;
+	}
+
+	.large .barcode-svg {
+		height: 128px;
 	}
 
 	.barcode-value {

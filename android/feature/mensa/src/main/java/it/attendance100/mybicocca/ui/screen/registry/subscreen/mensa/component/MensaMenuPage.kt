@@ -16,7 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.animation.AnimatedContent
@@ -94,7 +94,8 @@ import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDaySchedule
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.hiddenBy
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
@@ -187,8 +188,24 @@ internal fun MensaMenuPage(
             )
 
             else -> {
-                val layout = remember(activeMeal, allergenPreferences) {
-                    buildMenuLayout(activeMeal.courses.filter { it.dishes.isNotEmpty() }, allergenPreferences)
+                val open = pager?.takeIf { carouselOpen }?.dishes
+                val hidden = remember(activeMeal, allergenPreferences, dishDetails, cartDishes, open) {
+                    val keep = cartDishes.keys + open.orEmpty().map { it.id }
+                    activeMeal.courses.flatMap { it.dishes }.hiddenBy(allergenPreferences, dishDetails, keep)
+                }
+                val layout = remember(activeMeal, hidden) {
+                    buildMenuLayout(activeMeal.courses.filter { it.dishes.isNotEmpty() }, hidden)
+                }
+                if (layout.dishes.isEmpty()) {
+                    EmptyState(
+                        icon = Icons.Outlined.Restaurant,
+                        title = stringResource(R.string.mensa_allergens_all_hidden),
+                        body = "",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(24.dp),
+                    )
+                    return@Column
                 }
                 MenuBrowser(
                     layout = layout,
@@ -351,6 +368,7 @@ private fun MenuBrowser(
                         listState = listState,
                         cartDishes = cartDishes,
                         allergenPreferences = allergenPreferences,
+                        dishDetails = dishDetails,
                         onOpenDishes = onOpenDishes,
                         onAddDishToCart = onAddDishToCart,
                         onDecrementDish = onDecrementDish,
@@ -385,6 +403,7 @@ private fun MenuGrid(
     listState: LazyListState,
     cartDishes: Map<Int, MensaCartEntry>,
     allergenPreferences: MensaAllergenPreferences,
+    dishDetails: Map<Int, MensaDishDetailState>,
     onOpenDishes: (dishes: List<MensaDish>, startIndex: Int, menuRows: List<Int>) -> Unit,
     onAddDishToCart: (MensaDish) -> Unit,
     onDecrementDish: (Int) -> Unit,
@@ -432,7 +451,7 @@ private fun MenuGrid(
                             MensaDishPlateCard(
                                 dish = dish,
                                 art = MensaDishArtwork.forDish(dish),
-                                allergenMatch = dish.allergenMatch(allergenPreferences),
+                                allergens = dish.allergenMatches(allergenPreferences, dishDetails[dish.id]),
                                 cartQty = cartDishes[dish.id]?.quantity ?: 0,
                                 showAdd = canOrder,
                                 onClick = {

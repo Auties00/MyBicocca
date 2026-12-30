@@ -324,7 +324,7 @@
 			</div>
 		</div>
 		{#if sizes.length > 1}
-			<p class="pill" aria-hidden="true">
+			<p class="pill" aria-hidden="true" style:--middle="{available / 2}px">
 				{m.course_pdf_page_indicator({ page: current, total: sizes.length })}
 			</p>
 		{/if}
@@ -400,10 +400,11 @@
 		block-size: 100%;
 	}
 
+	/* Under the pages' middle, which the scrollbar beside them moves. */
 	.pill {
 		position: absolute;
-		inset-block-start: 12px;
-		inset-inline-start: 50%;
+		inset-block-end: var(--pill-end, 16px);
+		inset-inline-start: var(--middle);
 		translate: -50% 0;
 		padding: 4px 12px;
 		border-radius: var(--r-pill);

@@ -5,6 +5,7 @@
 	import IconCaretDown from '~icons/ph/caret-down';
 	import IconPencilSimple from '~icons/ph/pencil-simple';
 	import IconTrash from '~icons/ph/trash';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
 	import type { CourseFile } from '#lib/features/course/content.ts';
 	import { getFileOpener } from '#lib/features/course/file/opener.svelte.ts';
@@ -72,7 +73,7 @@
 </script>
 
 <article
-	class={['post', { opening, highlighted }]}
+	class={['post', { opening, highlighted, answered: replies !== undefined }]}
 	id="post-{post.id}"
 	tabindex="-1"
 	aria-labelledby={headingId}
@@ -87,13 +88,17 @@
 				{#if fresh}<span class="new">{m.forum_new()}</span>{/if}
 			</p>
 			<p class="when">
-				{#if replyingTo}
-					<span class="to">{m.forum_in_reply_to({ name: replyingTo })} ·</span>
-				{/if}
-				<PostTime at={post.timeCreated} />
-				{#if edited}
-					<span title={formatDateTime(post.timeModified * 1000)}>· {m.forum_edited()}</span>
-				{/if}
+				{#snippet written()}<PostTime at={post.timeCreated} />{/snippet}
+				{#snippet changed()}
+					<span title={formatDateTime(post.timeModified * 1000)}>{m.forum_edited()}</span>
+				{/snippet}
+				<Pieces
+					parts={[
+						...(replyingTo ? [m.forum_in_reply_to({ name: replyingTo })] : []),
+						{ text: written },
+						...(edited ? [{ text: changed }] : [])
+					]}
+				/>
 			</p>
 		</div>
 	</header>
@@ -181,7 +186,7 @@
 <style>
 	/*
 	 * Flat on the page, as a conversation reads on the web: the author's line, then the message
-	 * under the name, at a reading width. The opening post is set apart from the replies by a rule.
+	 * under the name, at a reading width. A rule sets the opening post apart from its replies.
 	 */
 	.post {
 		--lead: 48px;
@@ -203,6 +208,9 @@
 		--lead: 56px;
 		gap: 12px;
 		padding-block: 4px 16px;
+	}
+
+	.opening.answered {
 		border-end-start-radius: 0;
 		border-end-end-radius: 0;
 		border-block-end: 1px solid var(--hairline);
@@ -210,8 +218,7 @@
 
 	.body,
 	.deleted,
-	.files,
-	.actions {
+	.files {
 		margin-inline-start: var(--lead);
 	}
 
@@ -219,8 +226,7 @@
 	@container thread (width < 520px) {
 		.body,
 		.deleted,
-		.files,
-		.actions {
+		.files {
 			margin-inline-start: 0;
 		}
 	}
@@ -292,10 +298,6 @@
 		font: var(--type-meta);
 	}
 
-	.to {
-		font-style: normal;
-	}
-
 	.body {
 		min-inline-size: 0;
 		max-inline-size: 68ch;
@@ -365,7 +367,14 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 2px;
-		translate: -8px 0;
+		/* The words stand on the text's edges, the buttons' pills go round them. */
+		margin-inline: calc(var(--lead) - 12px) -10px;
+	}
+
+	@container thread (width < 520px) {
+		.actions {
+			margin-inline-start: -12px;
+		}
 	}
 
 	.toggle {

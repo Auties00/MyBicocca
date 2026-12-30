@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { overwriteGetLocale } from '#lib/paraglide/runtime.js';
-import { archiveLine, decideByLine, resultFacts, resultStatus, takenOnLine } from './format.ts';
+import { archiveLine, decideHint, resultFacts, resultStatus, takenOnLine } from './format.ts';
 import type { ExamResult } from './model.ts';
 
 function speak(locale: 'it' | 'en') {
@@ -35,13 +35,19 @@ function result(fields: Partial<ExamResult> = {}): ExamResult {
 
 describe('dates after an article', () => {
 	it('writes the first of the month as an ordinal and elides before 8 and 11, in Italian', () => {
-		expect(decideByLine(on(11, 1))).toBe('Decidi entro il 1° nov');
-		expect(decideByLine(on(11, 1), 'long')).toBe('Decidi entro il 1° novembre 2026');
+		expect(decideHint(on(11, 1))).toBe(
+			'Se non lo rifiuti entro il 1° novembre 2026, il voto resta valido.'
+		);
+		expect(decideHint(on(10, 8))).toBe(
+			'Se non lo rifiuti entro l’8 ottobre 2026, il voto resta valido.'
+		);
 		expect(takenOnLine(on(6, 11))).toBe('Sostenuto l’11 giu 2026');
 		expect(takenOnLine(on(10, 8))).toBe('Sostenuto l’8 ott 2026');
 		expect(takenOnLine(on(10, 21))).toBe('Sostenuto il 21 ott 2026');
 		speak('en');
-		expect(decideByLine(on(11, 1))).toBe('Decide by 1 Nov');
+		expect(decideHint(on(11, 1))).toBe(
+			'If you don’t reject it by 1 November 2026, the grade stands.'
+		);
 	});
 });
 
@@ -70,12 +76,12 @@ describe('resultStatus', () => {
 });
 
 describe('resultFacts', () => {
-	it('gives the exam’s day only while the subtitle gives the deadline instead', () => {
+	it('gives the exam’s day first, and nothing Esse3 leaves out', () => {
 		const deadline = on(11, 1);
 		const pending = resultFacts(result({ pending: true, deadline, credits: 6 }));
-		expect(pending.map((fact) => fact.value)).toEqual(['Martedì 16 giugno 2026', '6 CFU']);
+		expect(pending.map((fact) => fact.value)).toEqual(['16 giugno 2026', '6 CFU']);
 		const settled = resultFacts(result({ choice: 'accepted', deadline, bookedOn: on(6, 2) }));
-		expect(settled.map((fact) => fact.value)).toEqual(['2 giugno 2026']);
-		expect(resultFacts(result({ lapsed: true, deadline }))).toEqual([]);
+		expect(settled.map((fact) => fact.value)).toEqual(['16 giugno 2026', '2 giugno 2026']);
+		expect(resultFacts(result({ takenOn: null, lapsed: true, deadline }))).toEqual([]);
 	});
 });

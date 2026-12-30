@@ -102,11 +102,11 @@ export function courseHeading(course: CourseAttendance): CourseHeading {
 	};
 }
 
-/** The line under the check-in's title follows it, as Android's header: the ask, then the wait, then the time. */
-export function checkInSubtitle(phase: CheckInPhase): string {
+/** The line under the check-in's title follows it: the wait, then the time. */
+export function checkInSubtitle(phase: CheckInPhase): string | undefined {
 	switch (phase.name) {
 		case 'form':
-			return m.attendance_checkin_subtitle();
+			return undefined;
 		case 'sending':
 			return m.attendance_progress_subtitle();
 		case 'result':

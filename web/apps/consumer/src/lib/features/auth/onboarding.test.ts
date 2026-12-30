@@ -84,9 +84,6 @@ describe('OnboardingController', () => {
 	it('follows the FirstLaunch step order and tracks progress excluding Welcome', () => {
 		const flow = new OnboardingController('first_launch');
 		expect(flow.steps).toEqual(FIRST_LAUNCH_STEPS);
-		expect(FIRST_LAUNCH_STEPS.indexOf('mensa')).toBeLessThan(
-			FIRST_LAUNCH_STEPS.indexOf('affluences')
-		);
 		expect(flow.step).toBe('welcome');
 		expect(flow.trackedIndex).toBe(-1);
 		expect(flow.canGoBack).toBe(false);
@@ -126,9 +123,7 @@ describe('OnboardingController', () => {
 			'elearning',
 			'elearning_courses',
 			'friends',
-			'mensa',
-			'affluences',
-			'coffeecapp',
+			'optional_services',
 			'protection',
 			'complete'
 		]);
@@ -257,7 +252,7 @@ describe('OnboardingController', () => {
 		const enabled = vi.spyOn(appLock, 'enabled', 'get').mockReturnValue(true);
 		try {
 			const flow = new OnboardingController('first_launch');
-			flow.jumpTo('coffeecapp');
+			flow.jumpTo('optional_services');
 			flow.next();
 			expect(flow.step).toBe('complete');
 		} finally {
@@ -1224,17 +1219,6 @@ describe('linking a service', () => {
 			expect(checkIn).toHaveBeenCalledOnce();
 			// No session ended: there was none.
 			expect(flow.affluencesError).toBe(m.common_error_rejected());
-		});
-
-		it('renews the key on the first ask of the step too', async () => {
-			const { ask } = affluences();
-			ask.mockRejectedValueOnce(refusal(401)).mockResolvedValueOnce(sent);
-			const flow = new OnboardingController('first_launch');
-			flow.affluencesEmail = 'm.rossi@campus.unimib.it';
-			flow.jumpTo('affluences');
-			await flow.checkAffluencesBookings();
-			expect(ask).toHaveBeenCalledTimes(2);
-			expect(flow.affluencesBookings).toBe('link_sent');
 		});
 
 		it('says to wait a minute after too many tries', async () => {

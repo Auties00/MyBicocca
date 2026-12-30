@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import IconArmchair from '~icons/ph/armchair';
-	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconBookOpen from '~icons/ph/book-open-text';
 	import IconCalendarCheck from '~icons/ph/calendar-check';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
@@ -16,13 +15,13 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
-	import IconButton from '#lib/ui/IconButton.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
-	import { compact, expanded } from '#lib/ui/media.ts';
+	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { expectedBookings, rememberBookings } from '../bookingCount.ts';
 	import { preferredCampus, sortForCampus } from '../catalog.ts';
 	import {
@@ -36,9 +35,9 @@
 	import { linkedReservations, refreshWhileVisible, unclearBookings } from '../live.svelte.ts';
 	import { activeReservations, bookableLibraries } from '../model.ts';
 	import { librariesQuery } from '../queries.ts';
-	import CancelLinkMenu from './CancelLinkMenu.svelte';
 	import HomeCards from './HomeCards.svelte';
 	import LibraryList from './LibraryList.svelte';
+	import LibraryMenu from './LibraryMenu.svelte';
 	import LinkUnanswered from './LinkUnanswered.svelte';
 	import NextBooking from './NextBooking.svelte';
 	import SectionNote from './SectionNote.svelte';
@@ -165,7 +164,7 @@
 			<SectionNote
 				icon={IconEnvelope}
 				tone="accent"
-				title={m.library_verify_email()}
+				title={link?.expired ? m.library_link_expired_title() : m.library_verify_email()}
 				body={m.library_verify_email_body()}
 			>
 				{#snippet action()}
@@ -174,15 +173,13 @@
 							{m.library_book_at({ library: suggested.name })}
 						</Button>
 					{/if}
-					<Button href={loginHref()}>{m.library_verify()}</Button>
+					<Button variant={suggested ? 'ghost' : 'tonal'} href={loginHref()}
+						>{m.library_verify()}</Button
+					>
 				{/snippet}
 			</SectionNote>
 		{:else}
-			<SectionNote
-				icon={IconArmchair}
-				title={m.library_no_bookings()}
-				body={suggested && m.library_no_bookings_body()}
-			>
+			<SectionNote icon={IconArmchair} title={m.library_no_bookings()}>
 				{#snippet action()}
 					{#if suggested}
 						<Button variant="solid" icon={IconArmchair} href={bookHref(suggested.id)}>
@@ -211,31 +208,16 @@
 	<Page width="dashboard">
 		<PageHeader
 			title={m.library_title()}
-			subtitle={m.library_subtitle_home()}
 			back={{ href: shellHref('services'), label: m.shell_services() }}
+			iconActions={linked}
 		>
 			{#snippet actions()}
 				{#if link !== undefined && !compact.current}
-					{#if expanded.current}
-						<IconButton
-							icon={IconArrowClockwise}
-							label={m.common_refresh()}
-							variant="outline"
-							loading={refreshing}
-							onclick={refresh}
-						/>
-					{/if}
-					{#if linked}
-						<IconButton
-							icon={IconUser}
-							label={m.library_account()}
-							variant="outline"
-							href={accountHref()}
-						/>
-					{:else}
+					<ReloadButton onrefresh={refresh} {refreshing} />
+					<LibraryMenu {link} />
+					{#if !linked}
 						<Button href={loginHref()}>{m.library_sign_in()}</Button>
 					{/if}
-					<CancelLinkMenu />
 				{/if}
 			{/snippet}
 		</PageHeader>
@@ -244,7 +226,7 @@
 		<LinkUnanswered />
 		<div class={['content', { unread: link === undefined }]} hidden={own.unanswered !== undefined}>
 			<UnclearBookings sent={unclear.sent} lead />
-			{#if link?.expired && !linked}
+			{#if link?.expired && !linked && (active?.length || compact.current)}
 				<Banner tone="warning" message={m.library_session_expired()} />
 			{/if}
 

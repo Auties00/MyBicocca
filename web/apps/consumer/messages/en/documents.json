@@ -31,7 +31,6 @@
 	"documents_enrollments_not_found_body": "The career open now has no enrolment for it.",
 	"documents_enrollments_back": "All enrolments",
 	"documents_enrollments_overview_overline": "Current programme",
-	"documents_enrollments_overview_select": "Pick an academic year to see what Esse3 records for it: type, benefits, programme and dates.",
 	"documents_enrollments_stat_year": "Year of course",
 	"documents_enrollments_stat_year_value": "{year} of {total}",
 	"documents_enrollments_stat_credits": "Credits to graduate",
@@ -68,7 +67,7 @@
 	"documents_enrollment_group_disability": "Disability",
 	"documents_enrollment_group_programme": "Degree programme",
 	"documents_enrollment_group_location": "Location",
-	"documents_enrollment_group_dates": "Dates",
+	"documents_enrollment_group_more": "Other details",
 	"documents_enrollment_group_notes": "Notes",
 	"documents_enrollment_field_type": "Enrolment type",
 	"documents_enrollment_field_student_type": "Student type",
@@ -110,9 +109,8 @@
 	"documents_enrollment_field_inserted": "Recorded on",
 	"documents_enrollment_field_updated": "Updated on",
 	"documents_renewal_enrolled_title": "Enrolled for {year}.",
-	"documents_renewal_enrolled_body": "Esse3 records an active enrolment for the current academic year.",
 	"documents_renewal_due_title": "Renew your enrolment for {year}.",
-	"documents_renewal_due_body": "Re-enrolment happens on the Esse3 portal, which may ask you to sign in. Completing it issues the first fee instalment.",
+	"documents_renewal_due_body": "You do it on the Esse3 portal. At the end the first fee instalment is issued.",
 	"documents_renewal_action": "Renew on Esse3",
 	"documents_degrees_count": [
 		{
@@ -128,22 +126,10 @@
 	"documents_degrees_detail_label": "Qualification details",
 	"documents_degrees_load_failed": "Couldn’t load your qualifications",
 	"documents_degrees_empty_title": "No qualifications on record.",
-	"documents_degrees_empty_body": "The registry records your diploma and degrees when you enrol. If one is missing, the registry office can add it.",
+	"documents_degrees_empty_body": "If your diploma or a degree is missing, the registry office can add it.",
 	"documents_degrees_not_found_title": "This qualification isn’t on record.",
 	"documents_degrees_not_found_body": "It may belong to another account.",
 	"documents_degrees_back": "All degrees",
-	"documents_degrees_overview": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "One qualification on record.",
-				"countPlural=other": "{count} qualifications on record."
-			}
-		}
-	],
-	"documents_degrees_overview_select": "Your diploma and degrees as the registry records them. Pick one to see its grade, institution and papers.",
-	"documents_degrees_overview_open": "See every detail",
 	"documents_degrees_headline_fallback": "Qualification",
 	"documents_degrees_category_high_school": "High school diploma",
 	"documents_degrees_category_italian": "Italian qualifications",

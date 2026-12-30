@@ -8,14 +8,12 @@ import { m } from '#lib/paraglide/messages.js';
 import type { Icon } from '#lib/ui/types.ts';
 import type { ForumKind } from '../forum.ts';
 
-export const kindLabel: Readonly<Record<ForumKind, () => string>> = {
-	news: m.forum_kind_news,
-	general: m.forum_kind_general,
+/** What the kinds with a rule of their own ask; the others are what their name says. */
+export const kindRule: Readonly<Partial<Record<ForumKind, () => string>>> = {
 	qanda: m.forum_kind_qanda,
 	eachuser: m.forum_kind_eachuser,
 	single: m.forum_kind_single,
-	blog: m.forum_kind_blog,
-	other: m.forum_kind_other
+	blog: m.forum_kind_blog
 };
 
 export const kindIcon: Readonly<Record<ForumKind, Icon>> = {

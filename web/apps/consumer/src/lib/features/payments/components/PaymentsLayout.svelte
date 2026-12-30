@@ -10,6 +10,8 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { providePaymentsView, type ItemHeading } from '../context.ts';
 	import type { Loadable } from '../stores.svelte.ts';
 
@@ -26,6 +28,8 @@
 		listHref: ResolvedPathname;
 		listLabel: string;
 		detailLabel: string;
+		/** What one item is ("Rimborso"): the title of a link to one that isn't there. */
+		kind?: string;
 		/** The heading of the error that replaces the page when nothing could be loaded. */
 		failedTitle: string;
 		/** Stands for the whole page when there is nothing to list. */
@@ -48,6 +52,7 @@
 		listHref,
 		listLabel,
 		detailLabel,
+		kind,
 		failedTitle,
 		empty,
 		skeleton,
@@ -80,6 +85,18 @@
 	const gate = new LoadingGate(() => data.pending);
 	const updatedAt = $derived(data.updatedAt ? new Date(data.updatedAt) : undefined);
 
+	/* Spins for a refresh the student asked for. */
+	let refreshing = $state(false);
+
+	async function refresh() {
+		refreshing = true;
+		try {
+			await data.refresh();
+		} finally {
+			refreshing = false;
+		}
+	}
+
 	/*
 	 * One header for every form of the page: switching between list, item and two panes changes
 	 * what it says, never which header is mounted, so the top bar's title and back stay in step.
@@ -95,7 +112,7 @@
 			};
 		}
 		return {
-			title: item?.title ?? (data.loaded ? title : ''),
+			title: item?.title ?? (data.loaded ? (kind ?? title) : ''),
 			subtitle: item?.subtitle,
 			back: { href: listHref, label: title },
 			loading: !data.loaded && { eyebrow: false }
@@ -110,58 +127,68 @@
 	{/if}
 </svelte:head>
 
-<Page width="dashboard">
-	<PageHeader
-		title={header.title}
-		subtitle={header.subtitle}
-		back={header.back}
-		loading={header.loading}
-	/>
-	{#if data.error && data.loaded}
-		<ErrorState
-			variant="stale"
-			message={errorMessage(data.error)}
-			{updatedAt}
-			onretry={data.refresh}
-			retrying={data.refreshing}
-		/>
-	{/if}
-
-	{#if failed && data.error}
-		<ErrorState
-			title={failedTitle}
-			message={errorMessage(data.error)}
-			onretry={data.refresh}
-			retrying={data.refreshing}
-		/>
-	{:else if data.empty}
-		{@render empty()}
-	{:else}
-		<ListDetail
-			listWidth={300}
-			detailMin={selected === undefined ? ALONE : 480}
-			bind:twoPanes
-			{listLabel}
-			{detailLabel}
-			detail={selected === undefined ? undefined : detail}
-			current={selected === undefined ? undefined : hrefFor(selected)}
-			items={data.order.map(hrefFor)}
-			closeHref={listHref}
+<!-- Below 1024 px a pull refreshes, in place of the button. -->
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			title={header.title}
+			subtitle={header.subtitle}
+			back={header.back}
+			loading={header.loading}
+			iconActions
 		>
-			{#snippet list()}
-				<div class="pane">
-					{#if !data.loaded || gate.visible}
-						<div aria-busy="true">
-							{#if gate.visible}{@render skeleton()}{/if}
-						</div>
-					{:else}
-						{@render rows(beside)}
-					{/if}
-				</div>
+			{#snippet actions()}
+				{#if !failed}
+					<ReloadButton onrefresh={refresh} {refreshing} />
+				{/if}
 			{/snippet}
-		</ListDetail>
-	{/if}
-</Page>
+		</PageHeader>
+		{#if data.error && data.loaded}
+			<ErrorState
+				variant="stale"
+				message={errorMessage(data.error)}
+				{updatedAt}
+				onretry={data.refresh}
+				retrying={data.refreshing}
+			/>
+		{/if}
+
+		{#if failed && data.error}
+			<ErrorState
+				title={failedTitle}
+				message={errorMessage(data.error)}
+				onretry={data.refresh}
+				retrying={data.refreshing}
+			/>
+		{:else if data.empty}
+			{@render empty()}
+		{:else}
+			<ListDetail
+				listWidth={300}
+				detailMin={selected === undefined ? ALONE : 480}
+				bind:twoPanes
+				{listLabel}
+				{detailLabel}
+				detail={selected === undefined ? undefined : detail}
+				current={selected === undefined ? undefined : hrefFor(selected)}
+				items={data.order.map(hrefFor)}
+				closeHref={listHref}
+			>
+				{#snippet list()}
+					<div class="pane">
+						{#if !data.loaded || gate.visible}
+							<div aria-busy="true">
+								{#if gate.visible}{@render skeleton()}{/if}
+							</div>
+						{:else}
+							{@render rows(beside)}
+						{/if}
+					</div>
+				{/snippet}
+			</ListDetail>
+		{/if}
+	</Page>
+</PullToRefresh>
 
 {#snippet detail()}
 	<div class="pane item">

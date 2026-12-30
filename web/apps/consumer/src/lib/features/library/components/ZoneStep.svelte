@@ -42,12 +42,7 @@
 		{/each}
 	</ul>
 {:else if zones.length === 0}
-	<EmptyState
-		size="page"
-		icon={IconArmchair}
-		title={m.library_no_zones()}
-		body={m.library_no_zones_body()}
-	/>
+	<EmptyState size="page" icon={IconArmchair} title={m.library_no_zones()} />
 {:else}
 	<ul class="zones">
 		{#each zones as zone (zone.id)}
@@ -138,7 +133,7 @@
 
 	.zone :global(.chevron) {
 		flex-shrink: 0;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

@@ -22,9 +22,11 @@
 		tagUid: string | null;
 		/** The link has ended: the tag stands, with nothing to do with it. */
 		ended: boolean;
+		/** It has the page to itself, whose title names it. */
+		alone?: boolean;
 	}
 
-	let { scope, tagUid, ended }: Props = $props();
+	let { scope, tagUid, ended, alone = false }: Props = $props();
 
 	let linkDialog = $state<LinkTagDialog>();
 	let unlinkOpen = $state(false);
@@ -35,7 +37,7 @@
 	}
 </script>
 
-<Panel id="tag" title={m.coffeecapp_tag()}>
+<Panel id="tag" title={m.coffeecapp_tag()} {alone}>
 	{#if tagUid}
 		<div class="tag">
 			<span class="glyph" aria-hidden="true"><IconNfc /></span>
@@ -74,7 +76,7 @@
 
 <ConfirmDialog
 	open={unlinkOpen}
-	title={m.coffeecapp_unlink_tag()}
+	title={m.coffeecapp_unlink_tag_title()}
 	message={m.coffeecapp_unlink_tag_message()}
 	confirmLabel={m.coffeecapp_unlink_tag()}
 	tone="danger"

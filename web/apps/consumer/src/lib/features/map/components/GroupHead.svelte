@@ -22,7 +22,7 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--sp-3);
-		padding: var(--sp-4) var(--sp-2) var(--sp-2);
+		padding-block: var(--sp-4) var(--sp-2);
 	}
 
 	.title {

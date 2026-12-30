@@ -1,5 +1,6 @@
 <script lang="ts">
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
+	import IconCaretDown from '~icons/ph/caret-down';
 	import IconChatText from '~icons/ph/chat-centered-text';
 	import IconFlag from '~icons/ph/flag';
 	import IconFlagFill from '~icons/ph/flag-fill';
@@ -17,9 +18,16 @@
 	import type { Status } from '#lib/ui/types.ts';
 	import { verdictLabels } from '../format.ts';
 	import { verdictOf, type Verdict } from '../model.ts';
-	import { htmlToEssay, textToHtml, type Question, type Response } from '../questions.ts';
+	import {
+		htmlToEssay,
+		onlyNearlyExact,
+		textToHtml,
+		type Question,
+		type Response
+	} from '../questions.ts';
 	import ChoiceAnswer from './ChoiceAnswer.svelte';
 	import ClozeAnswer from './ClozeAnswer.svelte';
+	import NotSaved from './NotSaved.svelte';
 
 	interface Props {
 		question: Question;
@@ -28,8 +36,13 @@
 		flagged?: boolean;
 		/** While the page saves, loads or submits. */
 		disabled?: boolean;
+		/** The answers are not being saved: said beside the field too, while one is written on a phone. */
+		unsaved?: 'error' | 'offline';
 		/** The attempt on the e-learning site, for questions answered there. */
 		moodleUrl?: `https://${string}`;
+		/** In a review: its head opens and closes it. */
+		folds?: boolean;
+		folded?: boolean;
 		onanswer?: (name: string, value: string) => void;
 		onflag?: () => void;
 	}
@@ -40,7 +53,10 @@
 		response = {},
 		flagged = false,
 		disabled = false,
+		unsaved,
 		moodleUrl,
+		folds = false,
+		folded = $bindable(false),
 		onanswer,
 		onflag
 	}: Props = $props();
@@ -66,11 +82,15 @@
 	);
 	const score = $derived(
 		review && question.mark !== null && question.maxMark !== null && question.maxMark > 0
-			? m.quiz_score({
+			? {
 					mark: formatNumber(question.mark, { maximumFractionDigits: 2 }),
 					max: formatNumber(question.maxMark, { maximumFractionDigits: 2 })
-				})
+				}
 			: null
+	);
+	/* A right answer says it already, but for a number that was only near enough. */
+	const rightAnswer = $derived(
+		review && (verdict !== 'correct' || onlyNearlyExact(question)) ? question.rightAnswer : null
 	);
 	const headingId = $props.id();
 
@@ -93,29 +113,45 @@
 
 <!-- Focusable from script only: the navigator and the submit check bring the student here. -->
 <article
-	class={['question', { info, review }, verdict && `verdict-${verdict}`]}
+	class={['question', { info, review, folds, folded }, verdict && `verdict-${verdict}`]}
 	id="question-{question.slot}"
 	aria-labelledby={headingId}
 	tabindex="-1"
 >
 	<header class="head">
-		<h2 class="number" id={headingId}>
-			{#if info}
-				<IconInfo aria-hidden="true" />{m.quiz_information()}
-			{:else}
-				{m.quiz_question({ number: question.number ?? '' })}
-			{/if}
-		</h2>
-		{#if points && !review}<span class="points">{points}</span>{/if}
+		<div class="which">
+			<h2 class="number" id={headingId}>
+				{#if info}
+					<IconInfo aria-hidden="true" />{m.quiz_information()}
+				{:else if folds}
+					<button
+						type="button"
+						class="fold"
+						aria-expanded={!folded}
+						aria-controls="{headingId}-body"
+						onclick={() => (folded = !folded)}
+					>
+						{m.quiz_question({ number: question.number ?? '' })}
+					</button>
+				{:else}
+					{m.quiz_question({ number: question.number ?? '' })}
+				{/if}
+			</h2>
+			{#if points && !review}<span class="points">{points}</span>{/if}
+		</div>
 		<span class="end">
 			{#if verdict}
 				<StatusChip status={STATUS[verdict]} label={verdictLabels[verdict]()} size="sm" />
 			{/if}
-			{#if score}<span class="score">{score}</span>{/if}
+			{#if score}
+				<span class="score" aria-hidden="true">{m.quiz_score_short(score)}</span>
+				<span class="sr-only">{m.quiz_score(score)}</span>
+			{/if}
+			{#if folds}<IconCaretDown class="caret" aria-hidden="true" />{/if}
 			{#if !review && !info && onflag}
 				<Button
 					size="sm"
-					variant={flagged ? 'tonal' : 'ghost'}
+					variant="ghost"
 					icon={flagged ? IconFlagFill : IconFlag}
 					label={m.quiz_flag_question()}
 					pressed={flagged}
@@ -128,124 +164,235 @@
 		</span>
 	</header>
 
-	{#if question.prompt}
-		<div class="prompt"><TeacherHtml html={question.prompt} /></div>
-	{/if}
-
-	{#if body.kind === 'single' || body.kind === 'multi'}
-		<ChoiceAnswer
-			multi={body.kind === 'multi'}
-			options={body.options}
-			name={body.kind === 'single' ? body.name : ''}
-			{response}
-			{review}
-			{disabled}
-			{onanswer}
-		/>
-	{:else if body.kind === 'text'}
-		{@const gap = body.gap}
-		<div class={['text-answer', review && gap.mark]}>
-			<TextField
-				label={m.quiz_answer_label()}
-				value={response[gap.name] ?? gap.value}
-				inputmode={gap.numeric ? 'decimal' : 'text'}
-				autocomplete="off"
-				spellcheck={false}
-				readonly={review}
-				{disabled}
-				oninput={(event) => onanswer?.(gap.name, event.currentTarget.value)}
-			/>
-		</div>
-	{:else if body.kind === 'essay'}
-		{#if review || body.name === null}
-			<div class="essay-response">
-				<p class="caption">{m.quiz_your_answer()}</p>
-				{#if body.html ? htmlToEssay(body.value) : body.value.trim()}
-					<TeacherHtml html={body.html ? body.value : textToHtml(body.value)} />
-				{:else}
-					<p class="nothing">{m.quiz_no_answer_given()}</p>
-				{/if}
-			</div>
-		{:else}
-			{@const name = body.name}
-			<Textarea
-				label={m.quiz_essay_label()}
-				placeholder={m.quiz_essay_placeholder()}
-				value={essayDraft ?? essayText}
-				rows={6}
-				maxRows={20}
-				{disabled}
-				oninput={(event) => answerEssay(name, body.html, event.currentTarget.value)}
-			/>
+	<!-- Folded, a question stays findable: the browser's find opens it on a match. -->
+	<div
+		class="body"
+		id="{headingId}-body"
+		hidden={folded ? 'until-found' : undefined}
+		onbeforematch={() => (folded = false)}
+	>
+		{#if question.prompt}
+			<div class="prompt"><TeacherHtml html={question.prompt} /></div>
 		{/if}
-	{:else if body.kind === 'cloze'}
-		<ClozeAnswer html={body.html} gaps={body.gaps} {response} {review} {disabled} {onanswer} />
-	{:else if body.kind === 'unsupported'}
-		<div class="unsupported">
-			<TeacherHtml html={body.html} />
-		</div>
-		{#if !review}
-			<div class="note">
-				<IconWarning class="note-icon" aria-hidden="true" />
-				<div class="note-text">
-					<p>{m.quiz_unsupported()}</p>
-					{#if moodleUrl}
-						<Button size="sm" variant="tonal" href={moodleUrl} trailingIcon={IconArrowSquareOut}>
-							{m.quiz_open_moodle()}
-						</Button>
+
+		{#if body.kind === 'single' || body.kind === 'multi'}
+			<ChoiceAnswer
+				multi={body.kind === 'multi'}
+				options={body.options}
+				name={body.kind === 'single' ? body.name : ''}
+				{response}
+				{review}
+				{disabled}
+				{onanswer}
+			/>
+		{:else if body.kind === 'text'}
+			{@const gap = body.gap}
+			<div class={['text-answer', review && gap.mark]}>
+				<TextField
+					label={m.quiz_answer_label()}
+					value={response[gap.name] ?? gap.value}
+					inputmode={gap.numeric ? 'decimal' : 'text'}
+					autocomplete="off"
+					spellcheck={false}
+					readonly={review}
+					{disabled}
+					oninput={(event) => onanswer?.(gap.name, event.currentTarget.value)}
+				>
+					{#snippet aside()}<NotSaved state={unsaved} />{/snippet}
+				</TextField>
+			</div>
+		{:else if body.kind === 'essay'}
+			{#if review || body.name === null}
+				<div class="essay-response">
+					<p class="caption">{m.quiz_your_answer()}</p>
+					{#if body.html ? htmlToEssay(body.value) : body.value.trim()}
+						<TeacherHtml html={body.html ? body.value : textToHtml(body.value)} />
+					{:else}
+						<p class="nothing">{m.quiz_no_answer_given()}</p>
 					{/if}
 				</div>
+			{:else}
+				{@const name = body.name}
+				<Textarea
+					label={m.quiz_essay_label()}
+					placeholder={m.quiz_essay_placeholder()}
+					value={essayDraft ?? essayText}
+					rows={6}
+					maxRows={20}
+					{disabled}
+					oninput={(event) => answerEssay(name, body.html, event.currentTarget.value)}
+				>
+					{#snippet aside()}<NotSaved state={unsaved} />{/snippet}
+				</Textarea>
+			{/if}
+		{:else if body.kind === 'cloze'}
+			<ClozeAnswer html={body.html} gaps={body.gaps} {response} {review} {disabled} {onanswer} />
+		{:else if body.kind === 'unsupported'}
+			<div class="unsupported">
+				<TeacherHtml html={body.html} />
 			</div>
-		{:else if moodleUrl}
-			<!-- What the student placed may only show on the site, as for images to drag onto. -->
-			<div class="elsewhere">
-				<Button size="sm" variant="ghost" href={moodleUrl} trailingIcon={IconArrowSquareOut}>
-					{m.quiz_see_on_moodle()}
-				</Button>
+			{#if !review}
+				<div class="note">
+					<IconWarning class="note-icon" aria-hidden="true" />
+					<div class="note-text">
+						<p>{m.quiz_unsupported()}</p>
+						{#if moodleUrl}
+							<Button size="sm" variant="tonal" href={moodleUrl} trailingIcon={IconArrowSquareOut}>
+								{m.quiz_open_moodle()}
+							</Button>
+						{/if}
+					</div>
+				</div>
+			{:else if moodleUrl}
+				<!-- What the student placed may only show on the site, as for images to drag onto. -->
+				<div class="elsewhere">
+					<Button size="sm" variant="ghost" href={moodleUrl} trailingIcon={IconArrowSquareOut}>
+						{m.quiz_see_on_moodle()}
+					</Button>
+				</div>
+			{/if}
+		{/if}
+
+		{#if question.validation && !review}
+			<p class="validation" role="status">
+				<IconWarning aria-hidden="true" />{question.validation}
+			</p>
+		{/if}
+
+		{#if review && (rightAnswer || question.feedback || question.comment)}
+			<div class="outcome">
+				{#if rightAnswer}
+					<section class="tile right">
+						<h3 class="tile-title"><IconSealCheck aria-hidden="true" />{m.quiz_right_answer()}</h3>
+						<TeacherHtml html={rightAnswer} size="sm" />
+					</section>
+				{/if}
+				{#if question.feedback}
+					<section class="tile feedback">
+						<h3 class="tile-title"><IconLightbulb aria-hidden="true" />{m.quiz_feedback()}</h3>
+						<TeacherHtml html={question.feedback} size="sm" />
+					</section>
+				{/if}
+				{#if question.comment}
+					<section class="tile comment">
+						<h3 class="tile-title">
+							<IconChatText aria-hidden="true" />{m.quiz_teacher_comment()}
+						</h3>
+						<TeacherHtml html={question.comment} size="sm" />
+					</section>
+				{/if}
 			</div>
 		{/if}
-	{/if}
-
-	{#if question.validation && !review}
-		<p class="validation" role="status">
-			<IconWarning aria-hidden="true" />{question.validation}
-		</p>
-	{/if}
-
-	{#if review && (question.rightAnswer || question.feedback || question.comment)}
-		<div class="outcome">
-			{#if question.rightAnswer}
-				<section class="tile right">
-					<h3 class="tile-title"><IconSealCheck aria-hidden="true" />{m.quiz_right_answer()}</h3>
-					<TeacherHtml html={question.rightAnswer} size="sm" />
-				</section>
-			{/if}
-			{#if question.feedback}
-				<section class="tile feedback">
-					<h3 class="tile-title"><IconLightbulb aria-hidden="true" />{m.quiz_feedback()}</h3>
-					<TeacherHtml html={question.feedback} size="sm" />
-				</section>
-			{/if}
-			{#if question.comment}
-				<section class="tile comment">
-					<h3 class="tile-title"><IconChatText aria-hidden="true" />{m.quiz_teacher_comment()}</h3>
-					<TeacherHtml html={question.comment} size="sm" />
-				</section>
-			{/if}
-		</div>
-	{/if}
+	</div>
 </article>
 
 <style>
 	.question {
 		display: grid;
-		gap: 16px;
+		grid-template-columns: minmax(0, 1fr);
 		min-inline-size: 0;
 		padding: 20px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
 		scroll-margin-block: calc(var(--shell-inset-top) + 24px);
+	}
+
+	.body {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 16px;
+		min-inline-size: 0;
+		padding-block-start: 16px;
+	}
+
+	.body[hidden] {
+		display: block;
+		padding: 0;
+	}
+
+	/* The head's whole face folds the card, out to its edges. */
+	.folds {
+		position: relative;
+	}
+
+	.folds .head {
+		position: relative;
+		margin: -20px;
+		padding: 20px;
+		border-radius: var(--r-lg);
+		cursor: pointer;
+	}
+
+	.fold {
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-transform: inherit;
+		text-align: start;
+		cursor: pointer;
+		outline: none;
+	}
+
+	.fold::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+	}
+
+	.fold:focus-visible::after {
+		border-radius: var(--r-lg);
+		outline: 2px solid var(--focus);
+		outline-offset: -2px;
+	}
+
+	@media (hover: hover) {
+		.folds .head:hover {
+			background: var(--state-hover);
+		}
+	}
+
+	.end :global(.caret) {
+		inline-size: var(--icon);
+		block-size: var(--icon);
+		color: var(--text-muted);
+		transition: transform var(--dur-spring) var(--spring-standard);
+	}
+
+	.folds:not(.folded) .end :global(.caret) {
+		transform: rotate(180deg);
+	}
+
+	.folded {
+		padding-block: 14px;
+	}
+
+	.folded .head {
+		margin-block: -14px;
+		padding-block: 14px;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.end :global(.caret) {
+			transition: none;
+		}
+	}
+
+	/* Nothing opens on paper. */
+	@media print {
+		.body[hidden] {
+			display: grid;
+			padding-block-start: 16px;
+			content-visibility: visible;
+		}
+
+		.end :global(.caret) {
+			display: none;
+		}
 	}
 
 	.question:focus {
@@ -255,6 +402,20 @@
 	@container (width >= 560px) {
 		.question {
 			padding: 24px 28px;
+		}
+
+		.folds .head {
+			margin: -24px -28px;
+			padding: 24px 28px;
+		}
+
+		.folded {
+			padding-block: 14px;
+		}
+
+		.folded .head {
+			margin-block: -14px;
+			padding-block: 14px;
 		}
 	}
 
@@ -285,8 +446,17 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 6px 12px;
+		justify-content: space-between;
+		gap: 6px 8px;
 		min-block-size: 32px;
+	}
+
+	.which {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 2px 12px;
+		min-inline-size: 0;
 	}
 
 	.number {
@@ -315,9 +485,13 @@
 		display: inline-flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: flex-end;
-		gap: 8px 12px;
-		margin-inline-start: auto;
+		gap: 8px;
+	}
+
+	/* The flag's sign or its word stands on the card's edge, whichever side it falls on. Pressed or
+	   not it takes the same room, so pressing it never sends it to another line. */
+	.end > :global(.btn.ghost) {
+		margin-inline: -12px;
 	}
 
 	.prompt {
@@ -514,11 +688,17 @@
 	}
 
 	.right {
-		background: var(--gold-container);
+		background: var(--success-container);
 	}
 
 	.right .tile-title {
-		color: var(--on-gold-container);
+		color: var(--on-success-container);
+	}
+
+	/* Two right answers come as "Merge sort, Insertion sort", each in a paragraph of its own. */
+	.right :global(p) {
+		display: inline;
+		margin: 0;
 	}
 
 	.feedback {
@@ -542,6 +722,11 @@
 		.question {
 			padding: 12px;
 			overflow-wrap: anywhere;
+		}
+
+		.folds .head {
+			margin: -12px;
+			padding: 12px;
 		}
 
 		.number {

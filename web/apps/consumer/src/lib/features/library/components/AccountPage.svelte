@@ -53,7 +53,7 @@
 			</div>
 		</Card>
 		<div class="actions">
-			<Button variant="danger" icon={IconSignOut} onclick={() => (leaving = true)}>
+			<Button variant="outline" icon={IconSignOut} onclick={() => (leaving = true)}>
 				{m.library_logout()}
 			</Button>
 		</div>
@@ -77,7 +77,6 @@
 	message={m.library_logout_body()}
 	confirmLabel={m.library_logout()}
 	cancelLabel={m.ui_cancel()}
-	tone="danger"
 	onconfirm={signOut}
 />
 

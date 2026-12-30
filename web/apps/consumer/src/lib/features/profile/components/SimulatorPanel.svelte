@@ -7,6 +7,7 @@
 	import { formatAverage } from '#lib/format/grades.ts';
 	import { formatCredits } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import type { Snippet } from 'svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import Switch from '#lib/ui/Switch.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
@@ -21,31 +22,45 @@
 		type SimulationBase
 	} from '../simulator.ts';
 
+	/** What is typed: the page keeps it while the card is away behind the other tab. */
+	export interface SimulatorForm {
+		grade: string;
+		/** Set for the grade on screen: editing the grade clears it. */
+		laude: boolean;
+		target: string;
+	}
+
 	interface Props {
 		base: SimulationBase;
+		form: SimulatorForm;
 		onkind: (kind: AverageKind) => void;
-		/** The exam picked from the list, whose credits fill the field. */
+		/** The choice of the exam, where the list to pick from is not beside the card. */
+		picker?: Snippet;
+		/** The exam picked from the list beside the card, whose credits fill the field. */
 		exam?: { name: string; credits: number };
 		onclearexam?: () => void;
 		/** The credits field, which a picked exam fills. */
 		credits: string;
 	}
 
-	let { base, onkind, exam, onclearexam, credits = $bindable() }: Props = $props();
+	let {
+		base,
+		form = $bindable(),
+		onkind,
+		picker,
+		exam,
+		onclearexam,
+		credits = $bindable()
+	}: Props = $props();
 
 	const ids = $props.id();
 
-	let grade = $state('');
-	/* Set for the grade on screen: editing the grade clears it. */
-	let laude = $state(false);
-	let target = $state('');
-
 	const weighted = $derived(base.kind === 'weighted');
-	const parsed = $derived(parseGrade(grade));
+	const parsed = $derived(parseGrade(form.grade));
 	/* A 30 with the laude switched on counts 31, as typing 31 does (the chart's convention). */
 	const value = $derived.by(() => {
 		if (parsed.kind !== 'valid') return undefined;
-		return parsed.value === 30 && laude ? LAUDE_GRADE : parsed.value;
+		return parsed.value === 30 && form.laude ? LAUDE_GRADE : parsed.value;
 	});
 	const creditsInput = $derived(parseCredits(credits));
 	const cfu = $derived(creditsInput.kind === 'valid' ? creditsInput.value : undefined);
@@ -60,7 +75,7 @@
 		delta === null ? null : Math.abs(delta) < 0.005 ? 'same' : delta > 0 ? 'up' : 'down'
 	);
 
-	const goal = $derived(parseTarget(target));
+	const goal = $derived(parseTarget(form.target));
 	const needed = $derived(
 		goal === null ? null : requiredGrade(base, goal, weighted ? cfu : undefined)
 	);
@@ -83,13 +98,12 @@
 
 	const prompt = $derived.by(() => {
 		if (base.current === null) return m.profile_hyp_no_average();
-		if (value === undefined) return m.profile_hyp_prompt();
-		if (weighted && cfu === undefined) return m.profile_hyp_prompt_credits();
+		if (value !== undefined && weighted && cfu === undefined) return m.profile_hyp_prompt_credits();
 		return undefined;
 	});
 
 	const answer = $derived.by(() => {
-		if (target.trim() === '') return undefined;
+		if (form.target.trim() === '') return undefined;
 		if (goal === null) return { tone: 'danger', text: m.profile_target_invalid() };
 		if (needed === null) {
 			return base.current === null
@@ -138,12 +152,9 @@
 	/>
 
 	<section class="result" aria-labelledby="{ids}-result">
-		<div class="heading">
-			<h2 class="caption" id="{ids}-result">
-				{weighted ? m.profile_weighted_average() : m.profile_arithmetic_average()}
-			</h2>
-			{#if basis}<p class="basis">{basis}</p>{/if}
-		</div>
+		<h2 class="caption" id="{ids}-result">
+			{weighted ? m.profile_weighted_average() : m.profile_arithmetic_average()}
+		</h2>
 		<div class={['figures', { projecting: projected !== null }]}>
 			<p class="figure now">
 				<span class="sr-only">{m.profile_hyp_now()}</span>
@@ -155,6 +166,7 @@
 				{projected === null ? '' : formatAverage(projected)}
 			</p>
 		</div>
+		<!-- One line under the figures: what they are reckoned on, then how far they moved. -->
 		<div class="status" aria-live="polite">
 			{#if delta !== null && trend !== null}
 				<p class={['delta', trend]}>
@@ -174,11 +186,15 @@
 				</p>
 			{:else if prompt}
 				<p class="prompt">{prompt}</p>
+			{:else if basis}
+				<p class="basis">{basis}</p>
 			{/if}
 		</div>
 	</section>
 
-	{#if exam}
+	{#if picker}
+		{@render picker()}
+	{:else if exam}
 		<p class="exam">
 			<span class="exam-name">{exam.name}</span>
 			<span class="exam-credits">{formatCredits(exam.credits)}</span>
@@ -199,10 +215,10 @@
 		<TextField
 			label={m.profile_hyp_grade_label()}
 			bind:value={
-				() => grade,
+				() => form.grade,
 				(next) => {
-					grade = next;
-					laude = false;
+					form.grade = next;
+					form.laude = false;
 				}
 			}
 			inputmode="numeric"
@@ -230,27 +246,24 @@
 	<Switch
 		name="laude"
 		label={m.profile_hyp_laude()}
-		description={m.profile_hyp_laude_hint()}
 		checked={value === LAUDE_GRADE}
 		disabled={parsed.kind !== 'valid' || parsed.value < 30}
 		onchange={(event) => {
-			laude = event.currentTarget.checked;
-			if (!laude && grade.trim() === String(LAUDE_GRADE)) grade = '30';
-			else if (laude) grade = '30';
+			form.laude = event.currentTarget.checked;
+			if (form.laude || form.grade.trim() === String(LAUDE_GRADE)) form.grade = '30';
 		}}
 	/>
 
-	<section class="target" aria-labelledby="{ids}-target">
-		<h2 class="title" id="{ids}-target">{m.profile_target_title()}</h2>
+	<section class="target" aria-label={m.profile_target_title()}>
 		<TextField
 			label={m.profile_target_label()}
-			bind:value={target}
+			bind:value={form.target}
 			inputmode="decimal"
 			maxlength={5}
 			autocomplete="off"
 			placeholder={m.profile_target_placeholder()}
 		/>
-		<div class="answer-slot" aria-live="polite">
+		<div aria-live="polite">
 			{#if answer}
 				<p class={['answer', answer.tone]}>{answer.text}</p>
 			{/if}
@@ -261,22 +274,16 @@
 <style>
 	.panel {
 		display: grid;
-		gap: var(--sp-5);
+		gap: var(--sp-4);
 		padding: var(--sp-5);
 		border-radius: var(--r-lg);
-		background: var(--surface);
+		background: var(--row-fill, var(--surface));
 		box-shadow: var(--inner-light);
 	}
 
-	.caption,
-	.title {
+	.caption {
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
-	}
-
-	.heading {
-		display: grid;
-		gap: 2px;
 	}
 
 	.result {
@@ -311,7 +318,7 @@
 	.arrow {
 		display: inline-flex;
 		align-self: center;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 		transition:
 			opacity var(--dur-base) var(--ease-out),
 			transform var(--dur-slow) var(--spring-standard);
@@ -376,7 +383,8 @@
 		font: var(--type-meta);
 	}
 
-	.prompt {
+	.prompt,
+	.basis {
 		padding-block: 4px;
 		text-wrap: pretty;
 	}
@@ -440,17 +448,12 @@
 	}
 
 	.target {
-		display: grid;
-		gap: var(--sp-3);
-		padding-block-start: var(--sp-5);
+		padding-block-start: var(--sp-4);
 		border-block-start: 1px solid var(--hairline);
 	}
 
-	.answer-slot {
-		min-block-size: 1.5rem;
-	}
-
 	.answer {
+		margin-block-start: var(--sp-3);
 		padding: 10px 14px;
 		border-radius: var(--r-md);
 		font: var(--type-ui);

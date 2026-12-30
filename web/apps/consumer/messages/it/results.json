@@ -23,32 +23,16 @@
 	],
 	"results_summary_none": "Nessun esito da decidere",
 	"results_pending_heading": "Da decidere",
-	"results_pending_description": "Accetta o rifiuta ogni voto entro la sua scadenza.",
 	"results_archive_heading": "Archivio",
-	"results_archive_description": "Gli esiti accettati, rifiutati o registrati.",
 	"results_hide_absences": "Nascondi assenze e ritiri",
 	"results_only_absences": "In archivio ci sono solo assenze e ritiri.",
 	"results_year_undated": "Senza data",
 	"results_nothing_to_decide": "Niente da decidere.",
-	"results_nothing_to_decide_body": "Quando un docente pubblica un voto da accettare, lo trovi qui.",
 	"results_empty_title": "Nessun esito pubblicato.",
-	"results_empty_body": "Quando un docente pubblica l’esito di un appello, lo trovi qui.",
 	"results_empty_action": "Vai agli appelli",
 	"results_load_failed": "Impossibile caricare gli esiti",
 	"results_list_label": "Elenco degli esiti",
 	"results_detail_label": "Dettaglio dell’esito",
-	"results_decide_by": [
-		{
-			"declarations": ["input date", "input day", "input month"],
-			"selectors": ["day"],
-			"match": {
-				"day=1": "Decidi entro il 1° {month}",
-				"day=8": "Decidi entro l’{date}",
-				"day=11": "Decidi entro l’{date}",
-				"day=*": "Decidi entro il {date}"
-			}
-		}
-	],
 	"results_taken_on": [
 		{
 			"declarations": ["input date", "input day", "input month"],
@@ -84,15 +68,25 @@
 	"results_note_label": "Nota del docente",
 	"results_status_pending": "Da decidere",
 	"results_decide_heading": "La tua decisione",
-	"results_decide_hint": "Se non lo rifiuti entro la scadenza, il voto resta valido.",
-	"results_offline_hint": "Sei offline: potrai decidere quando torni online.",
+	"results_decide_hint": [
+		{
+			"declarations": ["input date", "input day", "input month"],
+			"selectors": ["day"],
+			"match": {
+				"day=1": "Se non lo rifiuti entro il 1° {month}, il voto resta valido.",
+				"day=8": "Se non lo rifiuti entro l’{date}, il voto resta valido.",
+				"day=11": "Se non lo rifiuti entro l’{date}, il voto resta valido.",
+				"day=*": "Se non lo rifiuti entro il {date}, il voto resta valido."
+			}
+		}
+	],
 	"results_accept": "Accetta",
 	"results_reject": "Rifiuta",
 	"results_accept_title": "Accettare l’esito?",
-	"results_accept_body": "Stai per accettare l’esito di {exam}: {grade}. Verrà registrato nel tuo libretto e la scelta non potrà essere annullata.",
+	"results_accept_body": "{exam}: {grade}. Il voto va nel tuo libretto. Non potrai cambiare idea.",
 	"results_accept_confirm": "Accetta il voto",
 	"results_reject_title": "Rifiutare l’esito?",
-	"results_reject_body": "Stai per rifiutare l’esito di {exam}: {grade}. Il voto verrà annullato e per superare l’esame dovrai iscriverti a un nuovo appello. La decisione non può essere annullata.",
+	"results_reject_body": "{exam}: {grade}. Il voto viene annullato: per superare l’esame dovrai prenotare un nuovo appello. Non potrai cambiare idea.",
 	"results_reject_confirm": "Rifiuta il voto",
 	"results_accepted_title": "Esito accettato",
 	"results_accepted_body": "Il voto verrà registrato nel tuo libretto.",
@@ -120,15 +114,13 @@
 			}
 		}
 	],
-	"results_overview_select": "Scegli un esito dall’elenco per vederne i dettagli.",
 	"results_overview_decide": "Decidi ora",
 	"results_rules_heading": "Come funziona",
-	"results_rule_accept": "Accetti: il voto viene registrato nel libretto.",
-	"results_rule_reject": "Rifiuti: il voto viene annullato e ripeti l’esame a un nuovo appello.",
-	"results_rule_deadline": "Non rispondi: alla scadenza il voto resta valido.",
-	"results_fact_taken_on": "Data dell’esame",
+	"results_rule_accept": "Accetti: il voto va nel libretto.",
+	"results_rule_reject": "Rifiuti: il voto è annullato e rifai l’esame a un nuovo appello.",
 	"results_fact_call": "Appello",
 	"results_fact_credits": "Peso",
+	"results_fact_taken_on": "Data dell’esame",
 	"results_fact_booked_on": "Prenotato il",
 	"results_archive_summary_heading": "In archivio",
 	"results_count_passed": "Superati",

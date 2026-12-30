@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { MediaQuery } from 'svelte/reactivity';
 	import { m } from '#lib/paraglide/messages.js';
 	import {
 		palettes,
@@ -21,12 +20,6 @@
 		bosco: m.settings_palette_bosco_description
 	};
 
-	const deviceDark = new MediaQuery('(prefers-color-scheme: dark)', false);
-
-	const themeDescription = $derived(
-		deviceDark.current ? m.settings_theme_description_dark() : m.settings_theme_description_light()
-	);
-
 	/** Applies the choice at once, revealing the new theme from the card that was picked. */
 	function pick(next: { mode?: ThemeMode; palette?: Palette }, card: HTMLElement) {
 		haptics.tap();
@@ -34,8 +27,8 @@
 	}
 </script>
 
-<SectionPage title={m.settings_appearance_title()} subtitle={m.settings_appearance_page_subtitle()}>
-	<ChoiceGroup title={m.settings_theme_title()} description={themeDescription}>
+<SectionPage title={m.settings_appearance_title()}>
+	<ChoiceGroup title={m.settings_theme_title()}>
 		{#each themeModes as mode (mode)}
 			<ChoiceCard
 				name="theme-mode"
@@ -58,7 +51,7 @@
 		{/each}
 	</ChoiceGroup>
 
-	<ChoiceGroup title={m.settings_palette_title()} description={m.settings_palette_description()}>
+	<ChoiceGroup title={m.settings_palette_title()}>
 		{#each palettes as palette (palette)}
 			<ChoiceCard
 				name="theme-palette"

@@ -273,8 +273,7 @@
 			<PageHeader
 				title="Certificato di iscrizione con esami sostenuti"
 				titleLang="it"
-				sans
-				subtitle="Titolo senza grazie: il momento serif è altrove"
+				subtitle="Un titolo lungo accanto alla sua azione"
 			>
 				{#snippet actions()}
 					<Button variant="solid">Scarica PDF</Button>

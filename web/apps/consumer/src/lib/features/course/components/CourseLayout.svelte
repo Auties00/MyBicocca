@@ -33,12 +33,10 @@
 
 	interface Props {
 		courseId: number;
-		/** The courses' pane is beside the page: the sections take the tab strip, not a column. */
-		besidePane?: boolean;
 		children: Snippet;
 	}
 
-	let { courseId, besidePane = false, children }: Props = $props();
+	let { courseId, children }: Props = $props();
 
 	const course = setCourse(new CourseState(() => courseId));
 	const tab = $derived(tabOf(page.route.id));
@@ -64,18 +62,18 @@
 	]);
 
 	let tabbar = $state<HTMLElement>();
-	/* Phones fit all five tabs, as Android does: the cells share the width, the labels a size smaller. */
+	/* One strip at every width; short of room the five share it equally, on phones a size smaller. */
 	let width = $state(0);
-	const compact = $derived(width > 0 && width < 560);
+	const fill = $derived(width > 0 && width < 720);
+	const dense = $derived(width > 0 && width < 560);
 	/*
-	 * Where there is room the sections are a column of their own beside the panel, as settings'
-	 * are, with the recording to resume under them; narrower, a tab strip under the header.
+	 * The recording to go on with stands over what it is part of, the overview and the contents.
+	 * Until the contents say whether one comes, its card's place is kept.
 	 */
-	const side = $derived(!besidePane && width >= 860);
-	/* Until the contents say whether a recording comes, its card's place is kept. */
 	const watching = $derived(
-		course.playlist.length > 0 ||
-			(course.contents.data === undefined && course.contents.status === 'pending')
+		(tab === 'overview' || tab === 'content') &&
+			(course.playlist.length > 0 ||
+				(course.contents.data === undefined && course.contents.status === 'pending'))
 	);
 	/* Between two tabs of one course only the panel moves; the cover stays put. */
 	let switching = $state(false);
@@ -168,56 +166,23 @@
 				{@attach swipeTabs}
 			>
 				<CourseHero {course} />
-				{#if side}
-					<div class="split">
-						<aside class="rail">
-							<nav class="sections" aria-label={m.course_sections_label()}>
-								<ul role="list">
-									{#each items as item (item.value)}
-										{@const current = item.value === tab}
-										<li>
-											<a
-												class={['section', { current }]}
-												href={item.href}
-												aria-current={current ? 'page' : undefined}
-											>
-												{item.label}
-											</a>
-										</li>
-									{/each}
-								</ul>
-							</nav>
-							{#if watching}<ContinueWatching {course} />{/if}
-						</aside>
-						<div class="panel side" data-vt-page={switching ? '' : undefined}>
-							{@render children()}
-						</div>
-					</div>
-				{:else}
+				<!-- A tab keeps focus: the panel changes under it. -->
+				<div
+					class="tabbar"
+					bind:this={tabbar}
+					{@attach stickyStrip}
+					data-sveltekit-reset="false"
+					data-sticky-join
+					data-course-subtabs
+				>
+					<Tabs {items} value={tab} label={m.course_sections_label()} {fill} {dense} />
+				</div>
+				<div class="panel" data-vt-page={switching ? '' : undefined}>
 					{#if watching}
 						<div class="watching"><ContinueWatching {course} /></div>
 					{/if}
-					<!-- A tab keeps focus: the panel changes under it. -->
-					<div
-						class="tabbar"
-						bind:this={tabbar}
-						{@attach stickyStrip}
-						data-sveltekit-reset="false"
-						data-sticky-join
-						data-course-subtabs
-					>
-						<Tabs
-							{items}
-							value={tab}
-							label={m.course_sections_label()}
-							fill={compact}
-							dense={compact}
-						/>
-					</div>
-					<div class="panel" data-vt-page={switching ? '' : undefined}>
-						{@render children()}
-					</div>
-				{/if}
+					{@render children()}
+				</div>
 			</div>
 		</Page>
 	</PullToRefresh>
@@ -237,68 +202,8 @@
 	}
 
 	.watching {
-		margin-block-start: var(--sp-5);
+		margin-block-end: var(--sp-6);
 		container-type: inline-size;
-	}
-
-	/* Wide: the sections and the recording in a sticky column, the panel beside them. */
-	.split {
-		display: grid;
-		grid-template-columns: 240px minmax(0, 1fr);
-		gap: var(--sp-7);
-		margin-block-start: var(--sp-6);
-	}
-
-	.rail {
-		position: sticky;
-		inset-block-start: calc(var(--shell-inset-top) + var(--sp-4));
-		align-self: start;
-		display: grid;
-		gap: var(--sp-5);
-		container-type: inline-size;
-	}
-
-	.sections ul {
-		display: grid;
-		gap: 2px;
-		margin: 0;
-		padding: 0;
-		list-style: none;
-	}
-
-	.section {
-		display: flex;
-		align-items: center;
-		min-block-size: 40px;
-		padding: 8px 12px;
-		border-radius: var(--r-md);
-		color: var(--text-muted);
-		font: var(--type-ui);
-		text-decoration: none;
-		transition: background-color var(--dur-fast) var(--ease-out);
-	}
-
-	@media (hover: hover) {
-		.section:not(.current):hover {
-			background: var(--state-hover);
-			color: var(--text);
-			transition-duration: 0s;
-		}
-	}
-
-	.section.current {
-		background: var(--container);
-		color: var(--on-container);
-		font-weight: 600;
-	}
-
-	.section:focus-visible {
-		outline-offset: -2px;
-	}
-
-	.panel.side {
-		padding-block-start: 0;
-		min-block-size: 0;
 	}
 
 	.tabbar {
@@ -311,7 +216,14 @@
 		background: var(--bg);
 	}
 
-	/* What the sections lay out by: the panel's width, whatever the rail beside it takes. */
+	/* The title is in the bar: the strip comes where every page begins. */
+	@media (width < 600px) {
+		.tabbar {
+			margin-block-start: 0;
+		}
+	}
+
+	/* What the sections lay out by: the panel's width, whatever pane stands beside it. */
 	.panel {
 		container: panel / inline-size;
 		display: grid;

@@ -130,7 +130,7 @@
 <Dialog
 	bind:open
 	title={currentUid ? m.coffeecapp_tag_change() : m.coffeecapp_link_tag()}
-	description={nfc ? m.coffeecapp_link_tag_body_nfc() : m.coffeecapp_link_tag_body()}
+	description={m.coffeecapp_link_tag_body()}
 	size="sm"
 	dismissible={!busy}
 	onclosed={stopReading}
@@ -149,10 +149,9 @@
 					<p class="title">
 						{reading ? m.coffeecapp_tag_nfc_reading() : m.coffeecapp_tag_nfc_title()}
 					</p>
-					<p>
-						{nfcFailure ||
-							(reading ? m.coffeecapp_tag_nfc_reading_body() : m.coffeecapp_tag_nfc_body())}
-					</p>
+					{#if nfcFailure || reading}
+						<p>{nfcFailure || m.coffeecapp_tag_nfc_reading_body()}</p>
+					{/if}
 				</div>
 				<Button
 					variant={reading ? 'ghost' : 'tonal'}

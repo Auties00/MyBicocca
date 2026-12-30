@@ -10,6 +10,7 @@
 	import type { QuestionnaireActivity } from '../model.ts';
 	import type { Questionnaires } from '../questionnaires.svelte.ts';
 	import StatusGlyph from './StatusGlyph.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		questionnaires: Questionnaires;
@@ -30,7 +31,7 @@
 			{@const flagged = activity.status === 'partial' || activity.status === 'misconfigured'}
 			{#snippet rowDescription()}
 				<span class="meta">
-					{#if meta}<span>{meta}</span>{/if}
+					{#if meta}<span><Pieces parts={meta} /></span>{/if}
 					{#if flagged}
 						<span class={['status', activity.status]}>{statusLabel(activity.status)}</span>
 					{/if}
@@ -78,12 +79,7 @@
 		{@render rows(questionnaires.outstanding)}
 	{:else}
 		<!-- The same empty state as every list's, in the tone of a good outcome. -->
-		<EmptyState
-			icon={IconChecks}
-			tone="success"
-			title={m.questionnaires_all_done_title()}
-			body={m.questionnaires_all_done_body()}
-		/>
+		<EmptyState icon={IconChecks} tone="success" title={m.questionnaires_all_done_title()} />
 	{/if}
 {/snippet}
 

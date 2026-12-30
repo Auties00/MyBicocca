@@ -88,6 +88,8 @@
 		--surface-raised: light-dark(oklch(100% 0 0), var(--g3));
 		--surface-sunken: light-dark(var(--g3), oklch(15.5% 0.004 var(--hue)));
 		--surface-hover: light-dark(var(--g3), var(--g4));
+		/* What a list on a card, a pane or a window gives its rows (--row-fill), to tell them from it. */
+		--row-tint: color-mix(in oklch, var(--bg) 75%, var(--surface));
 		--container: var(--c3);
 		--container-hover: var(--c4);
 		--container-press: var(--c5);
@@ -101,7 +103,10 @@
 		--accent-text: var(--c11);
 		--text: var(--g12);
 		--text-muted: var(--g11);
-		--text-subtle: var(--g9);
+		/* The faintest text: 4.5:1 on every ground of a page, hovered rows included (contrast.test.ts). */
+		--text-subtle: light-dark(oklch(52% 0.011 var(--hue)), oklch(68% 0.011 var(--hue)));
+		/* Arrows, dots and signs beside a text that says the thing: 3:1 is enough, and fainter reads better. */
+		--icon-subtle: var(--g9);
 		--border: var(--g6);
 		--border-strong: var(--g8);
 		--hairline: color-mix(in oklch, var(--text) 9%, transparent);

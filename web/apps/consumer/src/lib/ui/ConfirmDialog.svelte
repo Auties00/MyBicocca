@@ -160,6 +160,13 @@
 		}
 	}
 
+	/* A question looks the same whatever its words: the action above, the way out under it. */
+	@media (width < 600px) and (height >= 420px) {
+		.buttons {
+			flex-flow: column-reverse nowrap;
+		}
+	}
+
 	/* A page zoomed to 300% leaves "prenotazione" 90 px: no wider than the dialog, and all of it the word's. */
 	@media (width < 200px) {
 		.buttons {

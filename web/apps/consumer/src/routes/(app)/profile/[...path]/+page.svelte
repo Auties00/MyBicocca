@@ -7,6 +7,8 @@
 	import { careerParam } from '#lib/data/careers.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
+	import { Libretto } from '#lib/features/profile/libretto.svelte.ts';
+	import LibrettoReload from '#lib/features/profile/components/LibrettoReload.svelte';
 	import ProfileBody from '#lib/features/profile/components/ProfileBody.svelte';
 	import { PROFILE_PARAM, profileIsPage, profilePane } from '#lib/features/profile/pane.svelte.ts';
 	import {
@@ -17,6 +19,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 
 	/*
 	 * On phones and beside the full sidebar the Profile is a page, each of its pages (the libretto, a
@@ -36,6 +39,8 @@
 	const several = $derived((scope?.account.careers.length ?? 0) > 1);
 	const url = $derived(new URL(page.url.href));
 	const route = $derived(profileRoute(url));
+	/* Every page of the Profile reads the record book: reloading any of them reloads it. */
+	const libretto = new Libretto();
 
 	/* Another career here is another career in view: Servizi follows. */
 	function pick(career: Career) {
@@ -55,21 +60,29 @@
 	{/if}
 </svelte:head>
 
+{#snippet reload()}
+	<LibrettoReload />
+{/snippet}
+
 {#if profileIsPage()}
-	<Page width="dashboard">
-		<!-- A course draws its own header, with Back to the libretto. -->
-		{#if route.name !== 'course'}
-			<PageHeader
-				title={profileTitle(route)}
-				subtitle={profileSubtitle(scope)}
-				back={route.name === 'home'
-					? undefined
-					: { href: resolve('profile'), label: m.profile_title() }}
-			/>
-			{#if route.name === 'home' && scope && several}
-				<CareerTabs career={scope.career} onselect={pick} />
+	<PullToRefresh onrefresh={libretto.refresh} refreshing={libretto.refreshing}>
+		<Page width="dashboard">
+			<!-- A course draws its own header, with Back to the libretto. -->
+			{#if route.name !== 'course'}
+				<PageHeader
+					title={profileTitle(route)}
+					subtitle={profileSubtitle(scope)}
+					back={route.name === 'home'
+						? undefined
+						: { href: resolve('profile'), label: m.profile_title() }}
+					actions={reload}
+					iconActions
+				/>
+				{#if route.name === 'home' && scope && several}
+					<CareerTabs career={scope.career} onselect={pick} />
+				{/if}
 			{/if}
-		{/if}
-		<ProfileBody {url} docked={false} />
-	</Page>
+			<ProfileBody {url} docked={false} />
+		</Page>
+	</PullToRefresh>
 {/if}

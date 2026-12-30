@@ -31,7 +31,7 @@
 {#snippet course()}
 	<!-- The tabs (overview, content, quizzes/, assignments/, forums/) render only their panel: the
 	     layout owns the page, the header and the tab bar. Activity pages render on their own. -->
-	<CourseLayout courseId={data.courseId} besidePane={tab && twoPanes === true}>
+	<CourseLayout courseId={data.courseId}>
 		{@render children()}
 	</CourseLayout>
 {/snippet}

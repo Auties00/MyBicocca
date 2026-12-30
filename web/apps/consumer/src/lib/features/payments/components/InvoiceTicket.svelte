@@ -14,6 +14,7 @@
 	} from '../format.ts';
 	import type { Invoice } from '../invoices.ts';
 	import Paper from './Paper.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		invoice: Invoice;
@@ -48,9 +49,14 @@
 			</div>
 			<p class="title">{title}</p>
 			<p class="meta">
-				{[installment, invoice.academicYear === null ? null : yearLabel(invoice.academicYear)]
-					.filter(Boolean)
-					.join(' · ')}
+				<Pieces
+					parts={[
+						installment,
+						invoice.academicYear === null ? null : yearLabel(invoice.academicYear)
+					]
+						.filter(Boolean)
+						.join(' · ')}
+				/>
 			</p>
 			<div class="rule" aria-hidden="true"></div>
 			<div class="bottom">

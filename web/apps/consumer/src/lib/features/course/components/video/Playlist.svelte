@@ -104,7 +104,7 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 0 12px;
-		padding-inline: 8px;
+		padding-inline: var(--head-inset, 0);
 	}
 
 	h2 {
@@ -161,7 +161,7 @@
 	.glyph {
 		display: grid;
 		padding-block-start: 1px;
-		color: var(--text-subtle);
+		color: var(--icon-subtle);
 	}
 
 	.glyph :global(svg) {

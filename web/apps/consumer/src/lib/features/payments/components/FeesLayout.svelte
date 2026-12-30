@@ -37,6 +37,7 @@
 
 <PaymentsLayout
 	title={m.shell_service_fees()}
+	kind={m.payments_col_invoice()}
 	{subtitle}
 	data={fees}
 	{selected}
@@ -48,12 +49,7 @@
 	failedTitle={m.payments_fees_load_failed()}
 >
 	{#snippet empty()}
-		<EmptyState
-			size="page"
-			icon={IconReceipt}
-			title={m.payments_fees_empty_title()}
-			body={m.payments_fees_empty_body()}
-		>
+		<EmptyState size="page" icon={IconReceipt} title={m.payments_fees_empty_title()}>
 			{#snippet action()}
 				<Button href={ESSE3_FEES} trailingIcon={IconArrowSquareOut}>
 					{m.payments_fees_empty_action()}

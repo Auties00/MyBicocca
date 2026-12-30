@@ -57,9 +57,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * Invoices are read through every career and split by owner ([InvoiceSplit]): the Tasse sheet
  * lists the career in view's own invoices, then the account's ([careerInvoices]). Every career has
  * to answer, or an invoice of the missing one would pass for the account's. An action on an
- * invoice goes through the career that owns it, or the career in view for the account's; paying
- * never runs while a closed career is in view. ISEE declarations are merged across careers, one
- * per academic year.
+ * invoice goes through the career that owns it, or the career in view for the account's. ISEE
+ * declarations are merged across careers, one per academic year.
  *
  * [invoices] (every invoice once) and [isee] are independent [Loadable] snapshots, [syncStatus]
  * tracks the invoice fetch, [actionInProgress] gates the pagoPA actions and [events] emits their
@@ -99,11 +98,14 @@ class TaxesViewModel @Inject constructor(
         if (view == null) Loadable.NotYetLoaded else split.map { it.of(view.id) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, Loadable.NotYetLoaded)
 
-    /** Invoices still to pay in each other open career, for the career switch. */
+    /**
+     * What the page of each career lists as to pay, closed ones and the account's own invoices
+     * included, for the career switch.
+     */
     val todo: StateFlow<Map<CareerId, Int>> = combine(_split, careers) { split, view ->
         val loaded = split.valueOrNull() ?: return@combine emptyMap()
-        view?.openCareers.orEmpty().associate { career ->
-            career.id to loaded.owned[career.id].orEmpty().count { it.taxFilter() == TaxFilter.ToPay }
+        view?.careers.orEmpty().associate { career ->
+            career.id to loaded.of(career.id).all.count { it.taxFilter() == TaxFilter.ToPay }
         }.filterValues { it > 0 }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
@@ -188,12 +190,12 @@ class TaxesViewModel @Inject constructor(
         }
     }
 
-    fun payInvoice(invoiceId: InvoiceId) = invoiceAction(invoiceId, payment = true) { careerId ->
+    fun payInvoice(invoiceId: InvoiceId) = invoiceAction(invoiceId) { careerId ->
         val url = startPagoPaPayment(careerId, invoiceId, PAGOPA_RETURN_URL)
         _events.send(TaxEvent.OpenUrl(url))
     }
 
-    fun printNotice(invoiceId: InvoiceId) = invoiceAction(invoiceId, payment = true) { careerId ->
+    fun printNotice(invoiceId: InvoiceId) = invoiceAction(invoiceId) { careerId ->
         val bytes = getPagoPaNotice(careerId, invoiceId)
         _events.send(TaxEvent.OpenPdf(bytes, "avviso_pagopa_${invoiceId.value}.pdf"))
     }
@@ -208,9 +210,8 @@ class TaxesViewModel @Inject constructor(
         _events.send(TaxEvent.ShowMessage(status.toStatusMessage()))
     }
 
-    private fun invoiceAction(invoiceId: InvoiceId, payment: Boolean = false, block: suspend (CareerId) -> Unit) {
+    private fun invoiceAction(invoiceId: InvoiceId, block: suspend (CareerId) -> Unit) {
         val view = careers.value ?: return
-        if (payment && view.isClosed) return
         val careerId = _split.value.valueOrNull()?.owners?.get(invoiceId) ?: view.id
         if (_actionInProgress.value) return
         _actionInProgress.value = true

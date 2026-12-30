@@ -403,7 +403,6 @@
 
 	.box {
 		display: grid;
-		container: editor / inline-size;
 		border-radius: var(--r-md);
 		background: var(--surface-sunken);
 		box-shadow: inset 0 0 0 1px var(--hairline-strong);
@@ -432,8 +431,8 @@
 	}
 
 	/*
-	 * One row at every width: a box too narrow even for the compact tools scrolls them, and the
-	 * edge with more tools behind it fades out.
+	 * One row at every width: on a phone the tools share it, narrower; a box too narrow even for that
+	 * (a zoomed page) scrolls them, and the edge with more tools behind it fades out.
 	 */
 	.toolbar {
 		display: flex;
@@ -497,7 +496,8 @@
 	.tool {
 		display: grid;
 		place-items: center;
-		flex-shrink: 0;
+		flex: 0 1 auto;
+		min-inline-size: 28px;
 		inline-size: 34px;
 		block-size: 34px;
 		border-radius: var(--r-xs);
@@ -540,17 +540,6 @@
 		block-size: 20px;
 		margin-inline: 4px;
 		background: var(--hairline-strong);
-	}
-
-	/* A phone-width reply still fits every tool. */
-	@container editor (width < 330px) {
-		.tool {
-			inline-size: 34px;
-		}
-
-		.divider {
-			margin-inline: 2px;
-		}
 	}
 
 	.linkbar {

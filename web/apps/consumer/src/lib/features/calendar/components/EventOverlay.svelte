@@ -32,6 +32,7 @@
 		: selected
 			? displayTitle(selected)
 			: m.calendar_detail_title_fallback()}
+	titleLang={!courses && selected ? 'it' : undefined}
 	subtitle={courses ? editionsLine(ctl.editions) : selected ? detailSubtitle(selected) : undefined}
 	onback={courses ? () => (ctl.modalPage = 'event') : undefined}
 	onclose={() => ctl.close()}

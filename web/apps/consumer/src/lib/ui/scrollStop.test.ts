@@ -119,6 +119,20 @@ describe('scrollStop', () => {
 		expect(get('area').hasAttribute('tabindex')).toBe(false);
 	});
 
+	it('tells once that the area scrolls and once that it no longer does, with a control inside too', () => {
+		const heard: boolean[] = [];
+		get('area').insertAdjacentHTML('beforeend', '<button>ok</button>');
+		scrollStop(
+			() => 'title',
+			(now) => heard.push(now)
+		)(get('area'));
+		win.dispatchEvent(new win.Event('resize'));
+		expect(heard).toEqual([true]);
+		contentHeight = 200;
+		win.dispatchEvent(new win.Event('resize'));
+		expect(heard).toEqual([true, false]);
+	});
+
 	it('follows a control that only changes state, with no change of size', () => {
 		get('area').insertAdjacentHTML('beforeend', '<button id="b" disabled>ok</button>');
 		attach();

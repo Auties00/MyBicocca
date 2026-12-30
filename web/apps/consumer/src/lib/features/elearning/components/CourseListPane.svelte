@@ -8,7 +8,7 @@
 	import SearchField from '#lib/ui/SearchField.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { activeEditions } from '../choices.svelte.ts';
-	import { periodLabel } from '../courseCode.ts';
+	import { periodLabel, plainCode } from '../courseCode.ts';
 	import { coursesBeside, toEnrolledCourses, type CourseGroup } from '../courses.ts';
 	import { getCourseFiling } from '../filing.svelte.ts';
 	import { courseHref } from '../links.ts';
@@ -49,8 +49,8 @@
 <nav class="nav" aria-label={m.elearning_title()}>
 	<div class="head">
 		<SearchField
-			label={m.elearning_search_placeholder_course()}
-			placeholder={m.elearning_search_placeholder_course()}
+			label={m.elearning_search_placeholder()}
+			placeholder={m.elearning_search_placeholder()}
 			bind:value={search}
 		/>
 	</div>
@@ -79,7 +79,7 @@
 							<span class="value" translate="no">
 								{[
 									periodLabel(course.code),
-									course.idNumber ?? course.shortName,
+									plainCode(course),
 									group.editions.length > 1
 										? m.elearning_editions_more({ count: group.editions.length - 1 })
 										: undefined

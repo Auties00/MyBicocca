@@ -13,6 +13,16 @@ it('the panel has a width before anyone has moved it, and never one the window h
 	expect(drawnPane(340, bounds)).toBe(369);
 });
 
+it('an arrow key moves the panel from the width it is drawn at, not from the one kept', () => {
+	const file = fileURLToPath(new URL('./components/WideCalendar.svelte', import.meta.url));
+	const [, body] =
+		/function resizeKey\([^)]*\) \{\n([\s\S]*?)\n\t\}/.exec(
+			readFileSync(file, 'utf8').replaceAll('\r', '')
+		) ?? [];
+	expect(body).toContain('now: current } = pane;');
+	expect(body).not.toContain('paneWidth');
+});
+
 /** Every element of a component, however deep. */
 function* elements(node: unknown): Generator<AST.RegularElement> {
 	if (Array.isArray(node)) for (const child of node) yield* elements(child);

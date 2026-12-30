@@ -11,8 +11,10 @@
 		days: readonly IsoDate[];
 		/** Each day's all-day events. */
 		byDay: ReadonlyMap<IsoDate, readonly CalendarEvent[]>;
-		/** The lines every page keeps, so the pages of a swipe line up. */
+		/** The lines every page keeps, so the pages of a swipe line up: none hides the row. */
 		lines: number;
+		/** A change of `lines` glides. */
+		glides?: boolean;
 		/** Placeholders where the chips go, as the cards below wait too. */
 		loading?: boolean;
 		colors?: CalendarColors;
@@ -20,7 +22,16 @@
 		onopen: (event: CalendarEvent, chip: HTMLElement) => void;
 	}
 
-	let { days, byDay, lines, loading = false, colors, selectedId, onopen }: Props = $props();
+	let {
+		days,
+		byDay,
+		lines,
+		glides = false,
+		loading = false,
+		colors,
+		selectedId,
+		onopen
+	}: Props = $props();
 
 	function label(event: CalendarEvent): string {
 		return [
@@ -35,7 +46,13 @@
 </script>
 
 <!-- Above the hours: the events that fill a day, each in its day's column. -->
-<div class="row" role="group" aria-label={m.calendar_all_day_label()} style:--lines={lines}>
+<div
+	class={['row', { none: lines === 0, glides }]}
+	role="group"
+	aria-label={m.calendar_all_day_label()}
+	aria-hidden={lines === 0 ? true : undefined}
+	style:--lines={lines}
+>
 	{#each days as day (day)}
 		<ul class="day">
 			{#if loading}
@@ -77,10 +94,23 @@
 	.row {
 		display: grid;
 		grid-template-columns: var(--day-cols, repeat(var(--cols), minmax(0, 1fr)));
-		/* Room for the most lines any page needs: 20px each, 2px apart, 4px around. */
-		min-block-size: calc(var(--lines) * 22px + 6px);
+		/* Room for the lines: 20px each, 2px apart, 4px around. */
+		block-size: calc(var(--lines) * 22px + 7px);
 		padding-block: 4px 2px;
 		border-block-end: 1px solid var(--hairline);
+	}
+
+	.row.none {
+		block-size: 0;
+		padding-block: 0;
+		border-block-end-width: 0;
+		overflow: hidden;
+	}
+
+	.glides {
+		transition:
+			block-size var(--dur-base) var(--ease-out),
+			padding-block var(--dur-base) var(--ease-out);
 	}
 
 	.day {

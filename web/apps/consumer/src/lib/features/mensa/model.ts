@@ -509,7 +509,7 @@ export function shouldHideDishForAllergens(
 ): boolean {
 	if (!hideMatchingDishes || !selectedAllergenIds.length) return false;
 	const selected = new Set(selectedAllergenIds);
-	return dish.majorAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id));
+	return (dish.majorAllergens ?? []).some((item) => !isFrozenNotice(item) && selected.has(item.id));
 }
 
 export function normalizedForSearch(raw: string): string {
@@ -587,7 +587,7 @@ export function visibleCaloricInfo(
 	if (!desc || /^0(\s|$)/i.test(desc)) return null;
 	const rawColor = (caloricIcon?.color ?? fallbackColor)?.trim();
 	const color = rawColor && /^#[0-9a-fA-F]{3,8}$/.test(rawColor) ? rawColor : null;
-	return { text: desc, color };
+	return { text: desc.replace(/kcal\b/i, 'kcal'), color };
 }
 
 export function formatNutritionAmount(
@@ -605,13 +605,31 @@ export function userRequestsEnabled(service: CompassTakeawayService | undefined)
 	return (service.userRequests.enabled ?? service.userRequests.enabledPascal) === true;
 }
 
-type DishAllergens = Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'>;
+export type DishAllergens = Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'> & {
+	/** By `dishAllergens`: one of the lists it was put together from was missing or unreadable. */
+	allergensMissing?: boolean;
+};
+export type KnownAllergens = DishAllergens & {
+	majorAllergens: CompassAllergen[];
+	traceAllergens: CompassAllergen[];
+};
+
+/** How far a dish's own details are: its allergens may be told by the menu alone until they are read. */
+export type DetailState = 'read' | 'loading' | 'failed';
+
+/** That of several dishes told of together: one that failed, or is still to come, counts for all. */
+export function detailStateOf(
+	states: readonly (DetailState | undefined)[]
+): DetailState | undefined {
+	return (['failed', 'loading', 'read'] as const).find((state) => states.includes(state));
+}
 
 /**
  * What a dish holds by all that is known of it, the menu's entry and the dish's own details: where
- * they differ, an allergen only one of them names is still named. Contained in one, it is contained.
+ * they differ, an allergen only one of them names is still named. Contained in one, it is contained. A list
+ * the canteen didn't send, or sent damaged, is null and not empty: `allergensMissing` says so.
  */
-export function dishAllergens(...sources: readonly (DishAllergens | undefined)[]): DishAllergens {
+export function dishAllergens(...sources: readonly (DishAllergens | undefined)[]): KnownAllergens {
 	const contained = new Map<number, CompassAllergen>();
 	const traces = new Map<number, CompassAllergen>();
 	for (const source of sources)
@@ -620,7 +638,15 @@ export function dishAllergens(...sources: readonly (DishAllergens | undefined)[]
 	for (const source of sources)
 		for (const item of source?.traceAllergens ?? [])
 			if (!contained.has(item.id) && !traces.has(item.id)) traces.set(item.id, item);
-	return { majorAllergens: [...contained.values()], traceAllergens: [...traces.values()] };
+	const missing = sources.some(
+		(source) =>
+			source && (source.allergensMissing || !source.majorAllergens || !source.traceAllergens)
+	);
+	return {
+		majorAllergens: [...contained.values()],
+		traceAllergens: [...traces.values()],
+		...(missing && { allergensMissing: true })
+	};
 }
 
 /** Every one of the person's own allergens a dish holds: those it contains and those it may have traces of. */
@@ -637,15 +663,15 @@ export function dishAllergenMatches(
 export type AllergenSeverity = 'contains' | 'trace' | 'none';
 
 export function dishAllergenSeverity(
-	dish: Pick<CompassMenuDish, 'majorAllergens' | 'traceAllergens'>,
+	dish: DishAllergens,
 	selectedAllergenIds: readonly number[]
 ): AllergenSeverity {
 	if (!selectedAllergenIds.length) return 'none';
 	const selected = new Set(selectedAllergenIds);
-	if (dish.majorAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
+	if (dish.majorAllergens?.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
 		return 'contains';
 	}
-	if (dish.traceAllergens.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
+	if (dish.traceAllergens?.some((item) => !isFrozenNotice(item) && selected.has(item.id))) {
 		return 'trace';
 	}
 	return 'none';

@@ -284,7 +284,7 @@ export function focusState() {
 	const opener = document.querySelector('[' + OPENER + ']');
 	const scope = top?.element ?? document.body;
 	const tabbable = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter(
-		(e) => e.tabIndex >= 0 && (shown(e) || (drawnElsewhere(e) && !e.closest('[inert],[hidden]')))
+		(e) => e.tabIndex >= 0 && (shown(e) || (drawnElsewhere(e) && !e.closest('[inert],[hidden],dialog:not([open])')))
 	);
 	// A group of radios is one stop: its first radio stands for it, and any radio of it is on it.
 	const groups = new Set<string>();

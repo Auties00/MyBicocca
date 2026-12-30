@@ -50,7 +50,7 @@
 	const staleError = $derived(loaded ? query.error : undefined);
 	const updatedAt = $derived(query.updatedAt ? new Date(query.updatedAt) : undefined);
 
-	const title = $derived(activity?.name ?? (listPending ? '' : m.questionnaires_title()));
+	const title = $derived(activity?.name ?? (listPending ? '' : m.profile_course_label()));
 	const subtitle = $derived(data && (data.title ?? m.questionnaires_units_subtitle()));
 	/* The name and code come with the list, the subtitle with the units: bars until then. */
 	const headerLoading = $derived(
@@ -166,7 +166,7 @@
 					<Banner tone="info" message={m.questionnaires_window_closed()} />
 				{/if}
 				{#if open && waiting.length > 0 && !network.online}
-					<Banner tone="neutral" icon={IconWifiSlash} message={m.questionnaires_offline_hint()} />
+					<Banner tone="neutral" icon={IconWifiSlash} message={m.common_offline_action()} />
 				{/if}
 
 				{#if data.units.length === 0}
@@ -214,7 +214,6 @@
 	.activity {
 		display: grid;
 		gap: var(--sp-5);
-		max-inline-size: var(--w-reading);
 	}
 
 	.unavailable {

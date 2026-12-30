@@ -35,8 +35,13 @@
 		 */
 		const own = gap.label === null;
 		const value = response[gap.name] ?? gap.value;
-		let element: HTMLInputElement | HTMLSelectElement;
-		if (gap.kind === 'menu') {
+		let element: HTMLInputElement | HTMLSelectElement | HTMLSpanElement;
+		if (gap.kind === 'menu' && review) {
+			/* A list that can't be opened shows as much of the choice as it is wide: text shows it all. */
+			const chosen = gap.options.find((option) => option.value === value);
+			element = document.createElement('span');
+			element.textContent = chosen?.label || '—';
+		} else if (gap.kind === 'menu') {
 			const select = document.createElement('select');
 			for (const option of gap.options) {
 				const item = document.createElement('option');
@@ -46,7 +51,7 @@
 				select.append(item);
 			}
 			select.value = value;
-			select.disabled = review || disabled;
+			select.disabled = disabled;
 			select.addEventListener('change', () => onanswer?.(gap.name, select.value));
 			element = select;
 		} else {
@@ -62,9 +67,10 @@
 			input.addEventListener('input', () => onanswer?.(gap.name, input.value));
 			element = input;
 		}
-		element.className = `gap ${gap.kind}`;
-		element.setAttribute('aria-label', label);
-		if (own) element.lang = getLocale();
+		const chosen = element instanceof HTMLSpanElement;
+		element.className = chosen ? 'gap chosen' : `gap ${gap.kind}`;
+		if (!chosen) element.setAttribute('aria-label', label);
+		if (own && !chosen) element.lang = getLocale();
 		if (!review || gap.mark === null) return element;
 		const wrap = document.createElement('span');
 		wrap.className = `marked ${gap.mark}`;
@@ -104,8 +110,10 @@
 		});
 
 	const lock: Attachment<HTMLElement> = (root) => {
-		for (const element of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('.gap')) {
-			element.disabled = review ? element instanceof HTMLSelectElement : disabled;
+		for (const element of root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(
+			'input.gap, select.gap'
+		)) {
+			element.disabled = !review && disabled;
 		}
 	};
 </script>
@@ -153,8 +161,21 @@
 		cursor: pointer;
 	}
 
+	/* In a table of pairs the lists share its width with what they answer, and open whole. */
+	.cloze :global(td .gap.menu) {
+		inline-size: 100%;
+		min-inline-size: 8ch;
+	}
+
+	.cloze :global(.gap.chosen) {
+		display: inline-block;
+		max-inline-size: 100%;
+		overflow-wrap: break-word;
+		white-space: normal;
+	}
+
 	@media (hover: hover) {
-		.cloze :global(.gap:not(:disabled, [readonly]):hover) {
+		.cloze :global(.gap:not(:disabled, [readonly], .chosen):hover) {
 			box-shadow: inset 0 0 0 1px var(--border-strong);
 		}
 	}
@@ -174,6 +195,7 @@
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;
+		max-inline-size: 100%;
 		white-space: nowrap;
 	}
 
@@ -198,6 +220,7 @@
 	.cloze :global(.mark) {
 		--icon-scale: 1;
 		display: inline-grid;
+		flex-shrink: 0;
 		place-items: center;
 		inline-size: 20px;
 		block-size: 20px;
@@ -227,7 +250,6 @@
 	@media (width < 320px) {
 		.cloze :global(.marked) {
 			flex-wrap: wrap;
-			max-inline-size: 100%;
 			white-space: normal;
 		}
 	}

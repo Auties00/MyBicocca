@@ -39,27 +39,15 @@
 	};
 
 	const badges = $derived(ORBIT_BADGES[scene]);
-
-	/* Above and below this band of the stage lie the app's toolbar and tab bar on a phone. */
-	const BAND_TOP = 22;
-	const BAND_BOTTOM = 85;
 </script>
 
-<!-- Android's onboarding artwork, drifting around the preview: decorative, so hidden from assistive tech. -->
+<!-- Android's onboarding artwork, drifting on the edge of the preview's frame: decorative, so hidden from assistive tech. -->
 {#key scene}
 	<div class="orbit" aria-hidden="true">
 		{#each badges as badge, index (index)}
 			<span
-				class={[
-					'anchor',
-					{
-						'is-icon': 'icon' in badge,
-						'is-grade': 'grade' in badge,
-						'is-edge': badge.y < BAND_TOP || badge.y > BAND_BOTTOM
-					}
-				]}
-				style:--x="{badge.x}%"
-				style:--y="{badge.y}%"
+				class={['anchor', badge.edge, { 'is-icon': 'icon' in badge, 'is-grade': 'grade' in badge }]}
+				style:--at="{badge.at}%"
 				style:--size="{badge.size}%"
 				style:--delay="{badge.delay}s"
 				style:--duration="{badge.duration}s"
@@ -87,21 +75,57 @@
 		inset: 0;
 		z-index: 1;
 		pointer-events: none;
-		container-type: inline-size;
 	}
 
 	/*
-	 * --size is a share of the orbit's width: a percentage, which an anchor's inline size takes from
-	 * the orbit as cqw would, and which Chrome before 105 and Safari before 16 know too.
+	 * Outside the frame but for --bite, which the app's own margin has free: --room is the space
+	 * between the frame's stage and the next words or the screen's edge, --beside and --above what
+	 * the frame leaves free in that stage.
 	 */
 	.anchor {
+		--free: calc(var(--beside, 0px) + var(--room, 28px));
+		--out: calc(-1 * (100% - var(--bite)));
 		position: absolute;
-		inset-block-start: var(--y);
-		inset-inline-start: var(--x);
-		inline-size: max(34px, var(--size));
-		translate: -50% -50%;
+		inline-size: max(24px, min(var(--size), var(--free) + var(--bite) - 4px));
 		animation: appear 620ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 		animation-delay: var(--enter);
+	}
+
+	.left {
+		inset-block-start: var(--at);
+		inset-inline-start: 0;
+		transform: translate(var(--out), -50%);
+	}
+
+	.right {
+		inset-block-start: var(--at);
+		inset-inline-end: 0;
+		transform: translate(calc(-1 * var(--out)), -50%);
+	}
+
+	.top,
+	.bottom {
+		--free: calc(var(--above, 0px) + var(--room, 28px));
+		display: none;
+		inset-inline-start: var(--at);
+	}
+
+	.top {
+		inset-block-start: 0;
+		transform: translate(-50%, var(--out));
+	}
+
+	.bottom {
+		inset-block-end: 0;
+		transform: translate(-50%, calc(-1 * var(--out)));
+	}
+
+	/* The steps' words stand beside the picture, as in OnboardingFlow. */
+	@media (width >= 1024px), ((width >= 760px) and (orientation: landscape) and (height < 760px)) {
+		.top,
+		.bottom {
+			display: block;
+		}
 	}
 
 	/* Size-contained, so a tall piece of art cannot stretch the disc out of round. */
@@ -169,13 +193,6 @@
 		}
 		to {
 			transform: translate3d(0, 4%, 0) rotate(3deg);
-		}
-	}
-
-	/* On a narrow stage the preview fills it, so only the pieces at the sides stay clear of the app's bars. */
-	@container (inline-size < 480px) {
-		.anchor.is-edge {
-			display: none;
 		}
 	}
 

@@ -114,15 +114,18 @@ fun PagoPaInvoice(
                 fontSize = 20.sp,
                 color = accent,
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = stringResource(
-                    if (paid) R.string.taxes_payment_success
-                    else R.string.taxes_pagopa_payment_subtitle,
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                color = content.copy(alpha = 0.88f),
-            )
+            // The words offer both ways to pay, so they only show with both.
+            if (paid || (showPay && showPrintNotice)) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = stringResource(
+                        if (paid) R.string.taxes_payment_success
+                        else R.string.taxes_pagopa_payment_subtitle,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = content.copy(alpha = 0.88f),
+                )
+            }
 
             if (hasActions) {
                 Spacer(Modifier.height(18.dp))

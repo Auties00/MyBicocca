@@ -211,7 +211,6 @@
 
 <Page width="dashboard">
 	<PageHeader
-		eyebrow={library.name}
 		title={m.library_book_seat()}
 		subtitle={library.place ?? undefined}
 		back={{ href: libraryHref(siteId), label: library.name }}
@@ -223,7 +222,7 @@
 	{:else if done}
 		<AwaitingPanel booked={done.booking} outcome={done.outcome} />
 	{:else if bookedMarker === null}
-		<Stepper steps={stepItems} current={stepIndex} />
+		<Stepper steps={stepItems} current={stepIndex} place={library.name} />
 
 		{#if link === undefined}
 			<LinkUnanswered />

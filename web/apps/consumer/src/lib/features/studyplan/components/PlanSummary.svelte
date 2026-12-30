@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatNumber } from '#lib/format/numbers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -14,9 +15,11 @@
 		years: readonly PlanYear[];
 		/** Credits of the plan already earned; undefined until the record book has loaded. */
 		earned: number | undefined;
+		/** The card's last line: until when the plan can be changed, and the way there. */
+		edit?: Snippet;
 	}
 
-	let { plan, years, earned }: Props = $props();
+	let { plan, years, earned, edit }: Props = $props();
 
 	const total = $derived(Math.trunc(years.reduce((sum, year) => sum + year.credits, 0)));
 	const state = $derived(planState(plan.state));
@@ -61,6 +64,7 @@
 				})}
 			/>
 		{/if}
+		{#if edit}<div class="edit">{@render edit()}</div>{/if}
 	</div>
 </Card>
 
@@ -87,6 +91,15 @@
 	.since {
 		color: var(--text-muted);
 		font: var(--type-meta);
+	}
+
+	.edit {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--sp-3) var(--sp-4);
+		padding-block-start: var(--sp-4);
+		border-block-start: 1px solid var(--hairline);
 	}
 
 	@container (width < 360px) {

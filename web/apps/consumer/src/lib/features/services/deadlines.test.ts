@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildDeadlines,
 	currentPlanId,
-	deadlineUrgency,
+	deadlineTone,
 	invoiceTitle,
 	mergeDeadlines,
 	planCodes,
@@ -437,8 +437,8 @@ describe('summarize and serviceStatus', () => {
 	});
 });
 
-describe('deadlineUrgency', () => {
-	it('distinguishes overdue, urgent within 7 days, and later deadlines', () => {
+describe('deadlineTone', () => {
+	it('is red until today, amber for two days, then quiet; an overdue fee is red', () => {
 		const [overdueFee] = buildDeadlines(
 			{ invoices: [invoice({ fattId: 1, scadFattura: at(-2), fattScadutaFlg: 1 })] },
 			TODAY
@@ -459,15 +459,10 @@ describe('deadlineUrgency', () => {
 			{ results: [result({ applistaId: 2, dataRifEsitoStu: at(7) })] },
 			TODAY
 		);
-		const [eightDayResult] = buildDeadlines(
-			{ results: [result({ applistaId: 3, dataRifEsitoStu: at(8) })] },
-			TODAY
-		);
-		expect(deadlineUrgency(overdueFee)).toBe('overdue');
-		expect(deadlineUrgency(expiredFutureFee)).toBe('overdue');
-		expect(deadlineUrgency(todayExam)).toBe('overdue');
-		expect(deadlineUrgency(tomorrowResult)).toBe('urgent');
-		expect(deadlineUrgency(sevenDayResult)).toBe('urgent');
-		expect(deadlineUrgency(eightDayResult)).toBe('later');
+		expect(deadlineTone(overdueFee)).toBe('danger');
+		expect(deadlineTone(expiredFutureFee)).toBe('danger');
+		expect(deadlineTone(todayExam)).toBe('danger');
+		expect(deadlineTone(tomorrowResult)).toBe('warning');
+		expect(deadlineTone(sevenDayResult)).toBe('muted');
 	});
 });

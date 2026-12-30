@@ -362,6 +362,52 @@ export function attemptDeadline(
 	return seconds !== null && seconds > 0 ? seconds * SECOND : null;
 }
 
+/** What the lists tell of an attempt's end: asking for more can have Moodle close it. */
+type ListedAttempt = Pick<
+	MoodleQuizAttempt,
+	'state' | 'timeCheckState' | 'timeStart' | 'timeModified'
+>;
+type ListedQuiz = Pick<MoodleQuiz, 'timeLimit' | 'timeClose' | 'overdueHandling' | 'gracePeriod'>;
+
+/**
+ * When an open attempt's time ends, by the lists alone, in epoch milliseconds; null when they name no
+ * end. In progress it is the time Moodle set to check it; overdue that is another one, so the end is
+ * counted as Moodle's rules do (`quizaccess_timelimit`, `quizaccess_openclosedate`).
+ */
+export function listedEnd(attempt: ListedAttempt, quiz: ListedQuiz | undefined): number | null {
+	if (attempt.state === 'inprogress' && attempt.timeCheckState) {
+		return attempt.timeCheckState * SECOND;
+	}
+	const ends = [
+		attempt.timeStart && quiz?.timeLimit ? attempt.timeStart + quiz.timeLimit : 0,
+		quiz?.timeClose ?? 0
+	].filter((end) => end > 0);
+	return ends.length > 0 ? Math.min(...ends) * SECOND : null;
+}
+
+/**
+ * Until when an attempt whose time ran out can still be submitted, in epoch milliseconds: the grace
+ * period after its end. Null when that isn't known. The time Moodle set to check the attempt says it
+ * too, but at first stands at the moment it became overdue (Moodle's `process_going_overdue`).
+ */
+export function submitBy(
+	attempt: ListedAttempt | undefined,
+	access: Pick<AttemptAccess, 'endtime'> | undefined,
+	quiz: ListedQuiz | undefined
+): number | null {
+	if (attempt === undefined) return null;
+	const end = access?.endtime ? access.endtime * SECOND : listedEnd(attempt, quiz);
+	const grace = quiz?.gracePeriod ?? null;
+	if (end !== null && grace !== null) return end + grace * SECOND;
+	const checked = attempt.timeCheckState ?? 0;
+	return isOverdue(attempt) && checked > (attempt.timeModified ?? 0) ? checked * SECOND : null;
+}
+
+/** Whether Moodle is known to submit an attempt nobody has open when its time runs out; else it can be lost. */
+export function submitsByItself(quiz: Pick<MoodleQuiz, 'overdueHandling'> | undefined): boolean {
+	return quiz?.overdueHandling === 'autosubmit';
+}
+
 /** How long after a quiz's grace period Moodle still takes a submission, unless the site says otherwise. */
 const LAST_MINUTE_MS = 60_000;
 /** A question about an attempt can arrive this much after it was sent, and a clock never asked of be wrong. */
@@ -369,20 +415,37 @@ const ON_ITS_WAY_MS = 15_000;
 const CLOCK_UNKNOWN_MS = 300_000;
 
 /**
- * Whether an overdue attempt can still be submitted, but is lost by asking Moodle for its access rules: for a
- * minute after the grace period Moodle takes the submission, while the question has it abandon the attempt.
+ * Whether Moodle would still take an open attempt's submission, but abandons it when asked for its rules
+ * or its questions. In a quiz with a grace period that is the minute after it. One that abandons late
+ * attempts does so from the end on, and one whose settings Moodle keeps back may be either.
+ * @param access - The attempt's rules, where they are known: they tell its end better than the lists.
  */
-export function lostIfAsked(
-	{ endtime }: Pick<AttemptAccess, 'endtime'>,
-	gracePeriod: number | null | undefined,
+export function lostByAsking(
+	attempt: ListedAttempt,
+	quiz: ListedQuiz,
+	access: Pick<AttemptAccess, 'endtime'> | undefined,
 	now: number,
 	clockKnown: boolean
 ): boolean {
-	if (!endtime) return false;
-	if (gracePeriod === null || gracePeriod === undefined) return true;
-	const end = (endtime + gracePeriod) * SECOND;
+	if (!isOpenAttempt(attempt) || submitsByItself(quiz)) return false;
+	const end = access?.endtime ? access.endtime * SECOND : listedEnd(attempt, quiz);
+	if (end === null) return isOverdue(attempt);
 	const around = clockKnown ? ON_ITS_WAY_MS : CLOCK_UNKNOWN_MS;
-	return now >= end - around && now <= end + LAST_MINUTE_MS + around;
+	const grace = quiz.gracePeriod ?? null;
+	if (quiz.overdueHandling === 'graceperiod' && grace !== null) {
+		const last = end + grace * SECOND;
+		return now >= last - around && now <= last + LAST_MINUTE_MS + around;
+	}
+	return isOverdue(attempt) || now >= end - around;
+}
+
+/**
+ * Whether the time of an attempt listed as in progress may be up as it is opened, on a device whose
+ * clock may be wrong: Moodle is then asked how it stands before anything else.
+ */
+export function mayBeOver(attempt: ListedAttempt, quiz: ListedQuiz, now: number): boolean {
+	const end = listedEnd(attempt, quiz);
+	return attempt.state === 'inprogress' && end !== null && now >= end - CLOCK_UNKNOWN_MS;
 }
 
 /**
@@ -478,6 +541,25 @@ export function showsCountdown(
 	return (quiz.timeLimit ?? 0) > 0 || deadline - now <= CLOSE_COUNTDOWN_MS;
 }
 
+/**
+ * How long an attempt begun at `now` lasts, in milliseconds: the quiz's time, or what is left until it
+ * closes, if that is less (Moodle's `quizaccess_timelimit` and `quizaccess_openclosedate`). The quiz's
+ * list gives both with the student's own extension. Null for one without a time that doesn't close within
+ * the hour: as in the attempt, nothing is counted down.
+ */
+export function timeToAnswer(
+	quiz: Pick<MoodleQuiz, 'timeLimit' | 'timeClose'>,
+	now: number
+): number | null {
+	const ends = [
+		quiz.timeLimit ? now + quiz.timeLimit * SECOND : 0,
+		(quiz.timeClose ?? 0) * SECOND
+	].filter((end) => end > 0);
+	const end = ends.length > 0 ? Math.min(...ends) : null;
+	if (end === null || !showsCountdown(quiz, end, now)) return null;
+	return Math.max(0, end - now);
+}
+
 export type TimerPhase = 'calm' | 'warning' | 'danger' | 'expired';
 
 /** Calm, then a warning from 5 minutes left, danger in the last minute. */
@@ -527,4 +609,29 @@ export function verdictCounts(states: readonly (string | null)[]): Record<Verdic
 		if (verdict !== null) counts[verdict]++;
 	}
 	return counts;
+}
+
+/**
+ * The questions to look at again: all but those answered right. A description stays with the
+ * questions it introduces, and goes when none of them is left.
+ */
+export function questionsToReview<T extends { state: string | null; body: { kind: string } }>(
+	questions: readonly T[]
+): T[] {
+	const kept: T[] = [];
+	let introductions: T[] = [];
+	let introducing = false;
+	for (const question of questions) {
+		if (question.body.kind === 'info') {
+			// Two in a row introduce the same questions; after a question a new group starts.
+			introductions = introducing ? [...introductions, question] : [question];
+			introducing = true;
+			continue;
+		}
+		introducing = false;
+		if (verdictOf(question.state) === 'correct') continue;
+		kept.push(...introductions, question);
+		introductions = [];
+	}
+	return kept;
 }

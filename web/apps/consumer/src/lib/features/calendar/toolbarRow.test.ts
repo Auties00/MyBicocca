@@ -28,7 +28,8 @@ it('short words, no panel beside them, have one row once the views have their wh
 
 it('the bar goes by it, and by the size of the text as it is now', () => {
 	const file = new URL('./components/CalendarToolbar.svelte', import.meta.url);
-	expect(readFileSync(file, 'utf8')).toMatch(
-		/headerWidth < oneRowMin\(\{ docked, longLabels, scale: textScale\(\) \}\)/
-	);
+	const text = readFileSync(file, 'utf8');
+	expect(text).toMatch(/const scale = textScale\(\);/);
+	expect(text).toMatch(/return oneRowMin\(\{ docked, longLabels, scale \}\);/);
+	expect(text).toMatch(/headerWidth < oneRow\)/);
 });

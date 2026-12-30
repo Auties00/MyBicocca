@@ -28,6 +28,8 @@ export class MapState {
 	hovered = $state<string>();
 	/** The list row pointed at or focused, by place id: a room row lights alone, not its siblings. */
 	hoveredRow = $state<string>();
+	/** Beside the map's panels: why no map shows, said at the top of the first panel, the list to use instead. */
+	notice = $state<string>();
 	/**
 	 * While going up a level: the level arrived at and the place left (`building:U18`), whose row
 	 * takes focus and comes into view there.
@@ -83,9 +85,12 @@ export class MapState {
 		this.#scrolls[level] = top;
 	}
 
-	/** Where the level's body was scrolled, when the user is coming back up to it. */
-	scrollToRestore(level: string): number | undefined {
-		return this.returning?.level === level ? this.#scrolls[level] : undefined;
+	/**
+	 * Where the level's body was scrolled, when the user is coming back up to it, or `moved`: it goes
+	 * from one panel to the other as a room opens beside it.
+	 */
+	scrollToRestore(level: string, moved = false): number | undefined {
+		return moved || this.returning?.level === level ? this.#scrolls[level] : undefined;
 	}
 
 	/** The directory's search, kept while a building is open. */

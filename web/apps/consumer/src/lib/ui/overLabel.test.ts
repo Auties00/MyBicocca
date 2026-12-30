@@ -55,7 +55,7 @@ describe('a choice its label draws', () => {
 		// A row's control comes from the page that shows the row.
 		const row = sources['/src/lib/ui/ListRow.svelte']!;
 		labels.push({ path: 'ListRow', name: 'inner', rule: rule(row, 'inner') });
-		expect(labels.length).toBeGreaterThanOrEqual(18);
+		expect(labels.length).toBeGreaterThanOrEqual(17);
 		for (const { path, name, rule } of labels) {
 			expect(rule, `${path} .${name}`).toContain('position: relative;');
 			expect(rule, `${path} .${name}`).toContain('isolation: isolate;');

@@ -286,7 +286,7 @@
 
 	.day-strip {
 		flex: none;
-		padding: 0 var(--sp-2) var(--sp-2) calc(38px + var(--sp-1));
+		padding: 0 var(--gutter) var(--sp-2) calc(38px + var(--sp-1));
 	}
 
 	.month {

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import IconArmchair from '~icons/ph/armchair';
 	import IconBooks from '~icons/ph/books-duotone';
 	import { Clock } from '#lib/data/clock.svelte.ts';
@@ -7,15 +8,19 @@
 	import { session } from '#lib/data/session.svelte.ts';
 	import { romeWallClock } from '#lib/format/rome.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import ActionBar from '#lib/ui/ActionBar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
 	import { compact } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import { buildingLine } from '../catalog.ts';
 	import { crowdingHistory, crowdingWeek, dayForecast } from '../crowding.ts';
 	import { bookHref, librariesHref } from '../links.ts';
+	import { letterKey } from '#lib/ui/letterKey.svelte.ts';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { refreshWhileVisible } from '../live.svelte.ts';
 	import {
 		answeredAt,
@@ -111,6 +116,25 @@
 	);
 
 	let broken = $state(false);
+
+	/* Spins for a refresh the student asked for. */
+	let refreshing = $state(false);
+
+	async function refresh() {
+		refreshing = true;
+		try {
+			await Promise.all([live.refresh(), site.refresh(), ...weeks.map((week) => week.refresh())]);
+		} finally {
+			refreshing = false;
+		}
+	}
+
+	letterKey({
+		key: 'p',
+		label: m.library_book_seat,
+		when: () => !missing,
+		run: () => void goto(bookHref(siteId))
+	});
 </script>
 
 <svelte:head>
@@ -118,87 +142,98 @@
 </svelte:head>
 
 {#snippet bookButton(size: 'md' | 'lg')}
-	<Button variant="solid" {size} icon={IconArmchair} href={bookHref(siteId)}>
+	<Button variant="solid" {size} icon={IconArmchair} href={bookHref(siteId)} aria-keyshortcuts="P">
 		{m.library_book_seat()}
 	</Button>
 {/snippet}
 
-<Page width="dashboard">
-	<PageHeader
-		title={name ?? m.library_title()}
-		subtitle={place === undefined ? undefined : (buildingLine({ id: siteId, place }) ?? undefined)}
-		back={{ href: librariesHref(), label: m.library_libraries_heading() }}
-		loading={place === undefined && { eyebrow: false }}
-	>
-		{#snippet actions()}
-			<!-- Phones have it in the dock, and a header with nothing to show takes no room. -->
-			{#if !missing && !compact.current}{@render bookButton('md')}{/if}
-		{/snippet}
-	</PageHeader>
-
-	{#if missing}
-		<EmptyState
-			size="page"
-			icon={IconBooks}
-			title={m.library_not_found_title()}
-			body={m.library_not_found_body()}
+<!-- Below 1024 px a pull refreshes, in place of the button. -->
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard">
+		<PageHeader
+			title={name ?? m.library_title()}
+			subtitle={place === undefined
+				? undefined
+				: (buildingLine({ id: siteId, place }) ?? undefined)}
+			back={{ href: librariesHref(), label: m.library_libraries_heading() }}
+			loading={place === undefined && { eyebrow: false }}
 		>
-			{#snippet action()}
-				<Button href={librariesHref()}>{m.library_all_libraries()}</Button>
+			{#snippet actions()}
+				<!-- Phones have it in the dock, and a header with nothing to show takes no room. -->
+				{#if !missing && !compact.current}
+					<ReloadButton onrefresh={refresh} {refreshing} />
+					{@render bookButton('md')}
+				{/if}
 			{/snippet}
-		</EmptyState>
-	{:else}
-		<div class="layout">
-			<div class="column">
-				{#if picture === undefined}
-					<div class="photo" aria-hidden="true"></div>
-				{:else if picture && !broken}
-					<img
-						class="photo"
-						src={picture}
-						alt=""
-						width="720"
-						height="315"
-						decoding="async"
-						onerror={() => (broken = true)}
-					/>
-				{/if}
+		</PageHeader>
 
-				<Facilities {siteId} />
+		{#if missing}
+			<EmptyState
+				size="page"
+				icon={IconBooks}
+				title={m.library_not_found_title()}
+				body={m.library_not_found_body()}
+			>
+				{#snippet action()}
+					<Button href={librariesHref()}>{m.library_all_libraries()}</Button>
+				{/snippet}
+			</EmptyState>
+		{:else}
+			<div class="layout">
+				<div class="column">
+					{#if picture === undefined}
+						<div class="photo" aria-hidden="true"></div>
+					{:else if picture && !broken}
+						<img
+							class="photo"
+							src={picture}
+							alt=""
+							width="720"
+							height="315"
+							decoding="async"
+							onerror={() => (broken = true)}
+						/>
+					{/if}
 
-				{#if live.error}
-					<ErrorState
-						variant={live.data ? 'stale' : undefined}
-						title={live.data ? undefined : m.library_status_loading_failed()}
-						message={errorMessage(live.error)}
-						updatedAt={live.updatedAt ? new Date(live.updatedAt) : undefined}
-						onretry={live.refresh}
-						retrying={live.refreshing}
+					<Facilities {siteId} />
+
+					{#if live.error}
+						<ErrorState
+							variant={live.data ? 'stale' : undefined}
+							title={live.data ? undefined : m.library_status_loading_failed()}
+							message={errorMessage(live.error)}
+							updatedAt={live.updatedAt ? new Date(live.updatedAt) : undefined}
+							onretry={live.refresh}
+							retrying={live.refreshing}
+						/>
+					{/if}
+					{#if crowdingKnown}
+						<CrowdingWeek week={crowding} today={wall.date} />
+					{/if}
+				</div>
+
+				<div class="column">
+					<LibraryInfo
+						{siteId}
+						site={site.data}
+						loading={(!site.data && !site.error) || days === undefined}
+						status={statusNow({ status, answered, hours: days, now: wall })}
+						{days}
+						hoursFailed={weeks.some((week) => week.error)}
+						onhours={() => Promise.all(weeks.map((week) => week.refresh()))}
+						today={wall.date}
+						{place}
 					/>
-				{/if}
-				{#if crowdingKnown}
-					<CrowdingWeek week={crowding} today={wall.date} />
-				{/if}
+				</div>
 			</div>
 
-			<div class="column">
-				<LibraryInfo
-					{siteId}
-					site={site.data}
-					loading={(!site.data && !site.error) || days === undefined}
-					status={statusNow({ status, answered, hours: days, now: wall })}
-					{days}
-					hoursFailed={weeks.some((week) => week.error)}
-					onhours={() => Promise.all(weeks.map((week) => week.refresh()))}
-					today={wall.date}
-					{place}
-				/>
-			</div>
-		</div>
-
-		<div class="dock">{@render bookButton('lg')}</div>
-	{/if}
-</Page>
+			{#if compact.current}
+				<!-- At hand above the tab bar, as Android pins it. -->
+				<ActionBar alone>{#snippet actions()}{@render bookButton('lg')}{/snippet}</ActionBar>
+			{/if}
+		{/if}
+	</Page>
+</PullToRefresh>
 
 <style>
 	/* One column no wider than the page: an implicit one grows to the widest card's content. */
@@ -216,32 +251,6 @@
 		.layout {
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			column-gap: var(--sp-6);
-		}
-	}
-
-	/* Phones: the booking button stays at hand above the tab bar, as Android pins it. */
-	.dock {
-		display: none;
-	}
-
-	@media (width < 600px) {
-		.dock {
-			/*
-			 * What it leaves of the page between the bars, under 160px of which it isn't pinned: on a
-			 * phone on its side it would cover the links it floats over. Then the inset is far below the
-			 * window, where nothing sticks, and the button keeps its place at the page's end.
-			 */
-			--spare: calc(
-				100vh - var(--topbar-h) - var(--safe-top) - var(--shell-inset-bottom) - 74px - 160px
-			);
-			position: sticky;
-			inset-block-end: min(var(--shell-inset-bottom) + 10px, var(--spare) * 1000);
-			z-index: var(--z-sticky);
-			display: grid;
-			padding: 8px;
-			border-radius: var(--r-xl);
-			background: var(--surface-raised);
-			box-shadow: var(--elev-3), var(--inner-light);
 		}
 	}
 

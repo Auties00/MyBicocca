@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
 	import IconArrowLeft from '~icons/ph/arrow-left';
+	import IconCaretRight from '~icons/ph/caret-right';
 	import IconSkipBack from '~icons/ph/skip-back';
 	import IconSkipForward from '~icons/ph/skip-forward';
 	import { m } from '#lib/paraglide/messages.js';
@@ -10,7 +11,7 @@
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { reducedMotion } from '#lib/ui/media.ts';
 	import { getCourse } from '../../course.svelte.ts';
-	import { coursePath } from '../../links.ts';
+	import { coursePath, moduleAnchor } from '../../links.ts';
 	import { continueWatching, progressRatio, progressSettled } from '../../video/progress.ts';
 	import { formatPercent } from '#lib/format/numbers.ts';
 	import Player from './Player.svelte';
@@ -43,8 +44,6 @@
 	/* What the teacher named is in their language (lang=""); the fallbacks are the UI's. */
 	const sectionNamed = $derived(item ? item.sectionTitle !== null : !!saved?.sectionTitle);
 	const titleNamed = $derived(item !== undefined || saved?.title !== undefined);
-	/* Until the course's name is known its line in the bar is kept, or the page would move down. */
-	const courseNaming = $derived(course.title === undefined && course.record.status === 'pending');
 	/* Until the course's contents tell both names their room is kept, or the list would move down. */
 	const naming = $derived(
 		!titleNamed && course.contents.data === undefined && course.contents.status === 'pending'
@@ -94,10 +93,8 @@
 <div class="watch" data-course={course.slot}>
 	<header class="bar" bind:this={bar}>
 		<IconButton icon={IconArrowLeft} label={m.course_video_back_to_course()} onclick={back} />
-		<div class="titles">
-			<p class={['course-title', { naming: courseNaming }]}>{course.title ?? ''}</p>
-			<p class="now">{title}</p>
-		</div>
+		<!-- The recording's own name is the heading under it. -->
+		<p class="course-title">{course.title ?? ''}</p>
 	</header>
 
 	<div class="layout">
@@ -120,7 +117,14 @@
 			</div>
 			<div class="details">
 				{#if section}
-					<p class="section" lang={sectionNamed ? '' : undefined}>{section}</p>
+					<!-- Where the lesson's other material is. -->
+					<p class="section">
+						<a href={moduleAnchor(course.id, cmId)}>
+							<span class="sr-only">{m.course_go_to_lesson()}: </span>
+							<span lang={sectionNamed ? '' : undefined}>{section}</span>
+							<IconCaretRight aria-hidden="true" />
+						</a>
+					</p>
 				{:else if naming}
 					<p class="section" aria-hidden="true">
 						<Skeleton variant="text" width="min(200px, 45%)" />
@@ -201,25 +205,8 @@
 		box-shadow: 0 1px 0 var(--hairline);
 	}
 
-	.titles {
-		display: grid;
-		min-inline-size: 0;
-	}
-
 	.course-title {
-		overflow: hidden;
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-
-	/* One line of its font. In em: older browsers don't know lh. */
-	.course-title.naming {
-		min-block-size: 1.38em;
-	}
-
-	.now {
+		min-inline-size: 0;
 		overflow: hidden;
 		font: var(--type-ui-strong);
 		text-overflow: ellipsis;
@@ -274,6 +261,29 @@
 		text-transform: uppercase;
 	}
 
+	/* A finger's height, without moving the lines around it. */
+	.section a {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		margin-block: -8px;
+		padding-block: 8px;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	@media (hover: hover) {
+		.section a:hover {
+			text-decoration: underline;
+		}
+	}
+
+	.section :global(svg) {
+		flex: none;
+		inline-size: 12px;
+		block-size: 12px;
+	}
+
 	.title {
 		min-inline-size: 0;
 		font: var(--type-title-l);
@@ -310,13 +320,13 @@
 
 	.list {
 		min-inline-size: 0;
-		padding-inline: calc(var(--gutter) - 8px);
+		padding-inline: var(--gutter);
 	}
 
 	.list-skeleton {
 		display: grid;
 		gap: 6px;
-		padding: 40px 8px 0;
+		padding-block-start: 40px;
 	}
 
 	@media (width >= 600px) {
@@ -331,10 +341,8 @@
 			box-shadow: var(--elev-2);
 		}
 
-		.details {
-			padding-inline: 4px;
-		}
-
+		/* One left edge: the video's, its name's and the list's. */
+		.details,
 		.list {
 			padding-inline: 0;
 		}
@@ -352,6 +360,7 @@
 			display: grid;
 			grid-template-rows: minmax(0, 1fr);
 			max-block-size: calc(100dvh - var(--topbar-h) - var(--sp-6) * 2);
+			--head-inset: 12px;
 			padding: 16px 8px 8px;
 			border-radius: var(--r-lg);
 			background: var(--surface);

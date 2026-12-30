@@ -16,7 +16,7 @@
 	interface Props {
 		/** The open academic year, from the URL. */
 		year?: string;
-		/** The open year's page, or the overview beside the list when none is. */
+		/** The open year's page, or the newest one's beside the list when none is. */
 		children: Snippet;
 	}
 
@@ -59,6 +59,7 @@
 	{empty}
 	failedTitle={m.documents_enrollments_load_failed()}
 	{selected}
+	newest={enrollments.hrefs[0]}
 	hrefs={enrollments.hrefs}
 	home={shellHref('services/enrollments')}
 	listLabel={m.documents_enrollments_list_label()}
@@ -100,6 +101,5 @@
 	.empty {
 		display: grid;
 		gap: var(--sp-5);
-		max-inline-size: var(--w-reading);
 	}
 </style>

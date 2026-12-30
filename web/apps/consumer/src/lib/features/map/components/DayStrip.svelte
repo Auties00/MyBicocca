@@ -119,7 +119,7 @@
 	}
 
 	.closure {
-		background: repeating-linear-gradient(-45deg, var(--text-subtle) 0 3px, transparent 3px 6px);
+		background: repeating-linear-gradient(-45deg, var(--icon-subtle) 0 3px, transparent 3px 6px);
 	}
 
 	.now {

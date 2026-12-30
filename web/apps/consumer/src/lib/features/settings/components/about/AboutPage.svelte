@@ -33,11 +33,10 @@
 	});
 </script>
 
-<SectionPage title={m.settings_about_title()} subtitle={m.settings_about_page_subtitle()}>
+<SectionPage title={m.settings_about_title()}>
 	<section class="hero" aria-labelledby="about-name">
 		<span class="logo"><Wordmark variant="mark" size={72} /></span>
 		<p class="wordmark" id="about-name" translate="no">My<span class="accent">Bicocca</span></p>
-		<p class="tagline">{m.settings_about_tagline()}</p>
 		<p class="facts">
 			<span>{m.settings_about_version({ version: appVersion })}</span>
 			{#if buildDate}
@@ -143,13 +142,6 @@
 
 	.accent {
 		color: var(--brand-text);
-	}
-
-	.tagline {
-		max-inline-size: 40ch;
-		color: var(--text-muted);
-		font: var(--type-body);
-		text-wrap: balance;
 	}
 
 	.facts {

@@ -7,6 +7,8 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { haptics } from '#lib/ui/haptics.svelte.ts';
+	import ListGroup from '#lib/ui/ListGroup.svelte';
+	import ListRow from '#lib/ui/ListRow.svelte';
 	import {
 		language,
 		languageName,
@@ -60,39 +62,44 @@
 	}
 </script>
 
-<SectionPage title={m.settings_language_title()} subtitle={m.settings_language_page_subtitle()}>
-	<div class="choices">
-		<fieldset class="list">
-			<legend class="sr-only">{m.settings_language_legend()}</legend>
+<SectionPage title={m.settings_language_title()}>
+	<fieldset class="choices">
+		<legend class="sr-only">{m.settings_language_legend()}</legend>
+		<ListGroup>
 			{#each options as option (option.value)}
 				{@const checked = current === option.value}
-				<label class={['row', { checked }]}>
-					<input
-						class="over-label"
-						type="radio"
-						name="language"
-						value={option.value}
-						{checked}
-						onchange={() => select(option.value)}
-					/>
-					<Flag kind={option.value} waving={pending === option.value} />
-					<span class="text">
-						<span class="label" lang={option.lang} translate={option.lang ? 'no' : undefined}>
-							{option.label}
-						</span>
-						<span class="description" lang={option.lang}>{option.description}</span>
-					</span>
-					<Knob {checked} />
-				</label>
+				<ListRow
+					title={option.label}
+					titleLang={option.lang}
+					description={option.description}
+					descriptionLang={option.lang}
+					translate={option.lang ? 'no' : undefined}
+				>
+					{#snippet leading()}
+						<Flag kind={option.value} waving={pending === option.value} />
+					{/snippet}
+					{#snippet control()}
+						<input
+							class="over-label"
+							type="radio"
+							name="language"
+							value={option.value}
+							{checked}
+							onchange={() => select(option.value)}
+						/>
+						<Knob {checked} />
+					{/snippet}
+				</ListRow>
 			{/each}
-		</fieldset>
-
-		<p class="note" role="status">
-			{pending === undefined || pending === language.choice
-				? m.settings_language_note()
-				: m.settings_language_switching()}
-		</p>
-	</div>
+			{#snippet note()}
+				<p role="status">
+					{pending === undefined || pending === language.choice
+						? m.settings_language_note()
+						: m.settings_language_switching()}
+				</p>
+			{/snippet}
+		</ListGroup>
+	</fieldset>
 
 	{#if untranslated}
 		<Banner
@@ -110,104 +117,16 @@
 
 <style>
 	.choices {
-		display: grid;
-		gap: var(--sp-3);
-	}
-
-	.list {
-		display: grid;
-		gap: 2px;
 		min-inline-size: 0;
 		margin: 0;
 		padding: 0;
 		border: 0;
 	}
 
-	.row {
-		position: relative;
-		isolation: isolate;
-		display: flex;
-		align-items: center;
-		gap: 16px;
-		min-block-size: 68px;
-		padding: 12px 16px;
-		border-radius: var(--r-2xs);
-		background: var(--surface);
-		box-shadow: var(--inner-light);
-		cursor: pointer;
-		-webkit-tap-highlight-color: transparent;
-		transition: background-color var(--dur-fast) var(--ease-out);
-	}
-
-	.row:first-of-type {
-		border-start-start-radius: var(--r-lg);
-		border-start-end-radius: var(--r-lg);
-	}
-
-	.row:last-of-type {
-		border-end-start-radius: var(--r-lg);
-		border-end-end-radius: var(--r-lg);
-	}
-
-	@media (hover: hover) {
-		.row:not(.checked):hover {
-			background: color-mix(in oklch, var(--surface), var(--text) 4%);
-			transition-duration: 0s;
-		}
-	}
-
-	.row:has(input:focus-visible) {
+	/* The row is pressed, its radio's mark shows where the keyboard is. */
+	input:focus-visible + :global(.knob) {
+		border-radius: 50%;
 		outline: 2px solid var(--focus);
-		outline-offset: -2px;
-	}
-
-	/* Chrome before 105 and Firefox before 121 have no :has(): the input itself draws the ring. */
-	@supports not selector(:has(*)) {
-		.row input:focus-visible {
-			border: 0;
-			border-radius: inherit;
-			appearance: none;
-			background: none;
-			opacity: 1;
-			outline: 2px solid var(--focus);
-			outline-offset: -2px;
-		}
-	}
-
-	.text {
-		display: grid;
-		flex: 1;
-		gap: 2px;
-		min-inline-size: 0;
-	}
-
-	.label {
-		font: var(--type-body-strong);
-		font-size: 0.9375rem;
-	}
-
-	.description {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-	}
-
-	.note {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		letter-spacing: var(--track-meta);
-	}
-
-	/* On a zoomed page the words go under the flag and the choice. */
-	@media (width < 280px) {
-		.row {
-			flex-wrap: wrap;
-			justify-content: space-between;
-		}
-
-		.text {
-			order: 1;
-			flex-basis: 100%;
-		}
+		outline-offset: 2px;
 	}
 </style>

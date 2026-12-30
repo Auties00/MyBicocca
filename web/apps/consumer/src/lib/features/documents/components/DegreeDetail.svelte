@@ -17,7 +17,8 @@
 	import FactSections from './FactSections.svelte';
 
 	interface Props {
-		id: string;
+		/** Without one, the newest, beside the list. */
+		id?: string;
 	}
 
 	let { id }: Props = $props();
@@ -30,14 +31,19 @@
 	const updatedAt = $derived(query.updatedAt ? new Date(query.updatedAt) : undefined);
 
 	const pending = $derived(!loaded && query.status === 'pending');
-	const title = $derived(degrees.find(id));
-	const heading = $derived(title ? headline(title) : pending ? '' : m.shell_service_degrees());
+	const title = $derived(id === undefined ? degrees.latest : degrees.find(id));
+	const heading = $derived(
+		title ? headline(title) : pending ? '' : m.documents_degrees_headline_fallback()
+	);
 	const subtitle = $derived(title ? subtitleOf(title) : undefined);
 	const sections = $derived(title ? titleSections(title) : []);
 </script>
 
+<!-- The newest, open beside the list, leaves the page its own name. -->
 <svelte:head>
-	<title>{heading ? `${heading} · ` : ''}{m.shell_service_degrees()} · {m.app_name()}</title>
+	{#if id !== undefined}
+		<title>{heading ? `${heading} · ` : ''}{m.shell_service_degrees()} · {m.app_name()}</title>
+	{/if}
 </svelte:head>
 
 {#if !view.wide}
@@ -46,7 +52,6 @@
 		{subtitle}
 		back={{ href: shellHref('services/degrees'), label: m.shell_service_degrees() }}
 		loading={pending && { eyebrow: false }}
-		sans
 	/>
 	{#if query.error && loaded}
 		<ErrorState
@@ -61,7 +66,7 @@
 
 {#if !loaded}
 	<div class="detail" aria-busy="true">
-		<DetailHeader title="" loading={{ eyebrow: false }} />
+		<DetailHeader title="" loading={{ eyebrow: false }} closable={id !== undefined} />
 		{#if gate.visible}<DetailSkeleton hero />{/if}
 	</div>
 {:else if !title}
@@ -77,7 +82,7 @@
 	</EmptyState>
 {:else}
 	<article class="detail">
-		<DetailHeader title={heading} {subtitle} />
+		<DetailHeader title={heading} {subtitle} closable={id !== undefined} />
 		<FactSections {sections} level={view.wide ? 3 : 2}>
 			{#snippet lead()}<DegreeHero {title} />{/snippet}
 		</FactSections>

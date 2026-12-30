@@ -81,9 +81,10 @@ class ProfilePane {
 		const url = new URL(target, page.url.href);
 		careerInView.follow(url);
 		if (profileIsPage()) {
-			/* The Profile's page opens; the same page with other options replaces itself. */
+			/* The Profile's page opens; the same page with other options replaces itself, and keeps the focus and its place. */
+			const same = page.url.pathname === url.pathname;
 			// eslint-disable-next-line svelte/no-navigation-without-resolve -- an address of the Profile, resolved by the caller
-			void goto(`${url.pathname}${url.search}`, { replace: page.url.pathname === url.pathname });
+			void goto(`${url.pathname}${url.search}`, { replace: same, reset: !same });
 			return;
 		}
 		const state = profileState();

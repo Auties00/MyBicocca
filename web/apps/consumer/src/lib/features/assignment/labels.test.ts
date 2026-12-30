@@ -152,9 +152,16 @@ describe('countdowns', () => {
 		expect(editorContext(schedule({ due: NOW + 3 * HOUR }), 'open', NOW)).toMatch(
 			/ · mancano 3 ore$/
 		);
+		// From two days on the hours say nothing more, and take a line of their own on a phone.
+		const left = (ms: number) => editorContext(schedule({ due: NOW + ms }), 'open', NOW);
+		expect(left(15 * DAY + 12 * HOUR)).toMatch(/ · mancano 15 giorni$/);
+		expect(left(2 * DAY - HOUR)).toMatch(/ · mancano 1 giorno e 23 ore$/);
 		expect(editorContext(schedule({ due: NOW - HOUR }), 'late', NOW)).toMatch(
 			new RegExp(` · ${m.assignment_context_late_open()}$`)
 		);
+		const timed = schedule({ due: NOW + 3 * HOUR });
+		expect(editorContext(timed, 'open', NOW, NOW + HOUR)).toMatch(/^Scade [^·]*$/);
+		expect(editorContext(timed, 'open', NOW, NOW - 1)).toContain(m.assignment_context_timer_over());
 		expect(lateNote(schedule(), 'open')).toBeNull();
 		expect(lateNote(schedule({ due: NOW - HOUR }), 'late')).toBe(
 			m.assignment_submit_late_note_open()

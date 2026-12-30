@@ -41,7 +41,7 @@
 	<p class="hint">{m.course_viewer_no_preview()}</p>
 	<div class="actions">
 		<Button
-			variant={app && office ? 'tonal' : 'solid'}
+			variant={app && office ? 'ghost' : 'solid'}
 			icon={IconDownloadSimple}
 			onclick={ondownload}
 		>

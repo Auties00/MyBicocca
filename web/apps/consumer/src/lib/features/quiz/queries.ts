@@ -8,9 +8,17 @@ import type {
 	MoodleUserAttemptsResponse,
 	MoodleUserBestGradeResponse
 } from '@mybicocca/data-api/elearning';
+import { DataFailure } from '#lib/data/errors.ts';
 import { accountKey } from '#lib/data/keys.ts';
-import { invalidate, policies, type QueryKey, type QueryOptions } from '#lib/data/query.svelte.ts';
+import {
+	cache,
+	invalidate,
+	policies,
+	type QueryKey,
+	type QueryOptions
+} from '#lib/data/query.svelte.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { untrack } from 'svelte';
 
 /*
  * Named after the SDK call each one wraps, so another feature making the same call shares the
@@ -134,6 +142,29 @@ export function reviewQuery(
 		key: accountKey(scope.account, 'moodle.quiz.getAttemptReview', attemptId),
 		load: () => scope.api.moodle((moodle, auth) => moodle.quiz.getAttemptReview(attemptId, auth))
 	};
+}
+
+/**
+ * `options`, whose loads give back the answer there is, or fail without one, while `lost` says that
+ * asking could cost the student the attempt.
+ */
+export function heldWhile<T>(
+	options: QueryOptions<T>,
+	lost: (data: T | undefined) => boolean
+): QueryOptions<T> {
+	const load = async () => {
+		const { data } = cache.peek<T>(options.key);
+		if (!untrack(() => lost(data))) return options.load();
+		if (data !== undefined) return data;
+		throw new DataFailure({
+			kind: 'rejected',
+			service: 'moodle',
+			status: 200,
+			code: 'stateoverdue',
+			message: ''
+		});
+	};
+	return { ...options, load };
 }
 
 /** What starting or finishing an attempt changes: the quiz's attempts, grade, access, completion. */

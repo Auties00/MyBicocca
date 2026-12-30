@@ -21,7 +21,8 @@ enum class CareerStatus {
 
 /**
  * Whether the student can still operate in this career (active, provisional or merely
- * suspended). Closed careers are still shown, last, with their actions turned off.
+ * suspended). Closed careers are still shown, last, with their actions turned off; only a fee that
+ * Esse3 marks as payable can still be paid.
  */
 val CareerStatus.isOpen: Boolean
     get() = this == CareerStatus.ACTIVE ||

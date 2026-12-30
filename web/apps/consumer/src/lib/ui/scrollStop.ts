@@ -42,10 +42,15 @@ export function hasControl(area: Element): boolean {
 /**
  * Gives `area` a Tab stop, named by the element `labelledby` names (the dialog's title), while it
  * scrolls with no control inside; takes it away when that ends, unless it has the focus then.
+ * `onscrolls` hears whether it scrolls, with or without a control, each time that changes.
  */
-export function scrollStop(labelledby: () => string | undefined): Attachment<HTMLElement> {
+export function scrollStop(
+	labelledby: () => string | undefined,
+	onscrolls?: (scrolling: boolean) => void
+): Attachment<HTMLElement> {
 	return (area) => {
 		let given = false;
+		let scrolling = false;
 		/* Out of the order for the Tab press going on. */
 		let passed = false;
 		let pressing: ReturnType<typeof setTimeout> | undefined;
@@ -64,7 +69,9 @@ export function scrollStop(labelledby: () => string | undefined): Attachment<HTM
 			given = false;
 		};
 		const check = () => {
-			const needs = scrolls(area) && !hasControl(area);
+			const now = scrolls(area);
+			if (now !== scrolling) onscrolls?.((scrolling = now));
+			const needs = now && !hasControl(area);
 			if (needs && !given) give();
 			/* Not while it has the focus: taking the stop away then would drop the focus to the page. */
 			else if (!needs && given && document.activeElement !== area) take();

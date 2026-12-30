@@ -89,7 +89,11 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
+import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.domain.model.mensa.MensaReservation
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.placed
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.card.DetailFactCard
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
@@ -412,7 +416,11 @@ internal fun MensaReservationDetailPage(
     onCancel: (MensaReservation) -> Unit,
     modifier: Modifier = Modifier,
     onShowOnMap: (() -> Unit)? = null,
+    allergenPreferences: MensaAllergenPreferences = MensaAllergenPreferences(),
+    dishDetails: Map<Int, MensaDishDetailState> = emptyMap(),
+    onRequestDetail: (Int) -> Unit = {},
 ) {
+    MensaAllergenDetails(remember(reservation) { reservation.dishes.mapTo(mutableSetOf()) { it.id } }, allergenPreferences, onRequestDetail)
     val scheme = MaterialTheme.colorScheme
     val locale = currentLocale()
     val formattedDate = reservation.date?.format(ReservationDateFormat)?.replaceFirstChar { it.titlecase(locale) }
@@ -537,6 +545,8 @@ internal fun MensaReservationDetailPage(
                                     text = "• ${dish.name.toDishDisplayName()}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
+                                val details = dishDetails[dish.id]
+                                MensaAllergenWarnings(dish.placed(details).allergenMatches(allergenPreferences, details))
                             }
                         }
                     }

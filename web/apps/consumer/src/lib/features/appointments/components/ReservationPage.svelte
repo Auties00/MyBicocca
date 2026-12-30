@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { ResolvedPathname } from '$app/types';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCheck from '~icons/ph/check-bold';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
@@ -10,6 +11,7 @@
 	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
+	import BookingPane from '#lib/features/services/components/BookingPane.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -28,7 +30,7 @@
 	import { cancelAppointment } from '../booking.ts';
 	import { displayName, serviceSection } from '../directory.ts';
 	import { longWhen, placeLabel, sectionLabels } from '../format.ts';
-	import { appointmentsHref } from '../links.ts';
+	import { appointmentsHref, reservationHref } from '../links.ts';
 	import { outcomes } from '../outcomes.svelte.ts';
 	import { forgetReservation } from '../reservations.ts';
 	import { useReservations } from '../useReservations.svelte.ts';
@@ -39,9 +41,11 @@
 
 	interface Props {
 		code: string;
+		/** Over the list, from 600 px up, rather than a page of its own. */
+		pane?: { open: boolean; items: readonly ResolvedPathname[] };
 	}
 
-	let { code }: Props = $props();
+	let { code, pane }: Props = $props();
 
 	const reservations = useReservations();
 
@@ -52,6 +56,13 @@
 	let downloading = $state(false);
 	let fileError = $state<string>();
 	let viewing = $state(false);
+
+	/* In the pane another appointment takes this one's place: its file is not what was asked for. */
+	$effect.pre(() => {
+		void code;
+		downloading = false;
+		fileError = undefined;
+	});
 
 	/* A booking made in this visit shows even where the kept list does not hold it yet (keptData.ts). */
 	const reservation = $derived(
@@ -69,7 +80,7 @@
 	const section = $derived(
 		shown ? serviceSection({ name: shown.serviceName, group: shown.serviceGroup }) : undefined
 	);
-	const title = $derived(shown ? displayName(shown.serviceName) : m.appointments_title());
+	const title = $derived(shown ? displayName(shown.serviceName) : m.appointments_pass_label());
 	const gate = new LoadingGate(() => reservations.data === undefined);
 	const joinHref = $derived(
 		reservation?.webConferenceUrl && /^https?:\/\//i.test(reservation.webConferenceUrl)
@@ -108,6 +119,7 @@
 		const scope = session.current;
 		const entryId = reservation?.entryId;
 		if (!scope || !reservation || entryId === null || entryId === undefined || downloading) return;
+		const asked = code;
 		downloading = true;
 		fileError = undefined;
 		try {
@@ -118,13 +130,14 @@
 				m.appointments_pdf()
 			);
 		} catch (error) {
+			if (asked !== code) return;
 			const failure = toDataError(error);
 			fileError =
 				failure.kind === 'not_found' || failure.kind === 'rejected'
 					? m.appointments_pdf_failed()
 					: errorMessage(failure);
 		} finally {
-			downloading = false;
+			if (asked === code) downloading = false;
 		}
 	}
 
@@ -154,22 +167,40 @@
 {/snippet}
 
 <svelte:head>
-	<title>{shown ? `${title} · ` : ''}{m.appointments_title()} · {m.app_name()}</title>
+	{#if pane?.open !== false}
+		<title>{shown ? `${title} · ` : ''}{m.appointments_title()} · {m.app_name()}</title>
+	{/if}
 </svelte:head>
 
 <svelte:window onbeforeunload={guard} />
 
-<Page width="dashboard">
-	<PageHeader
+{#if pane}
+	<BookingPane
+		open={pane.open}
 		{title}
 		titleLang={shown ? 'it' : undefined}
 		subtitle={section ? sectionLabels[section]() : undefined}
-		back={{ href: appointmentsHref(), label: m.appointments_title() }}
-		sans
-	/>
+		current={reservationHref(code)}
+		items={pane.items}
+		closeHref={appointmentsHref()}
+	>
+		{@render content()}
+	</BookingPane>
+{:else}
+	<Page width="dashboard">
+		<PageHeader
+			{title}
+			titleLang={shown ? 'it' : undefined}
+			subtitle={section ? sectionLabels[section]() : undefined}
+			back={{ href: appointmentsHref(), label: m.appointments_title() }}
+		/>
+		{@render content()}
+	</Page>
+{/if}
 
+{#snippet content()}
 	{#if cancelled && !reservation}
-		<CancelledPanel reservation={cancelled} />
+		<CancelledPanel reservation={cancelled} beside={pane !== undefined} />
 	{:else if reservations.data === undefined && !reservation && reservations.error}
 		<ErrorState
 			message={errorMessage(reservations.error)}
@@ -197,13 +228,7 @@
 		<div class="layout">
 			<div class="column">
 				{#if booked}
-					<Outcome
-						icon={IconCheck}
-						title={m.appointments_confirmed_title()}
-						body={reservation.webConferenceUrl === null
-							? m.appointments_confirmed_body()
-							: m.appointments_confirmed_video()}
-					>
+					<Outcome icon={IconCheck} title={m.appointments_confirmed_title()}>
 						{#snippet actions()}
 							<Button
 								variant="outline"
@@ -224,7 +249,6 @@
 						{#if reservation.entryId !== null}
 							<ListRow
 								title={m.appointments_pdf()}
-								description={m.appointments_pdf_hint()}
 								icon={IconFilePdf}
 								disabled={!network.online}
 								onclick={openReminder}
@@ -234,7 +258,6 @@
 						{#if !ended}
 							<ListRow
 								title={m.appointments_add_calendar()}
-								description={m.appointments_calendar_hint()}
 								icon={IconCalendarPlus}
 								onclick={addToCalendar}
 							/>
@@ -257,9 +280,8 @@
 					<section class="cancel" aria-labelledby="{ids}-cancel">
 						<div class="cancel-text">
 							<h2 class="cancel-title" id="{ids}-cancel">{m.appointments_cancel_heading()}</h2>
-							<p class="cancel-body">{m.appointments_cancel_hint()}</p>
 							{#if !network.online}
-								<p class="cancel-body">{m.appointments_cancel_offline()}</p>
+								<p class="cancel-body">{m.common_offline_action()}</p>
 							{/if}
 						</div>
 						<Button
@@ -275,7 +297,7 @@
 			</div>
 		</div>
 	{/if}
-</Page>
+{/snippet}
 
 {#if reservation?.qrCode}
 	<QrViewer bind:open={viewing} qrCode={reservation.qrCode} code={reservation.code} {title} />
@@ -305,10 +327,10 @@
 	}
 
 	/* Wide: the pass on the left, what to do with it beside. */
-	@container page (width >= 960px) {
+	@container page (width >= 860px) {
 		.layout {
-			grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-			column-gap: var(--sp-8);
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+			column-gap: var(--page-gap);
 			max-inline-size: none;
 		}
 	}

@@ -9,6 +9,7 @@ import type {
 import { esse3Date, esse3DateTime } from '#lib/data/esse3/dates.ts';
 import { bookingGrade, outcomeGrade, type ExamGrade } from '#lib/data/esse3/grades.ts';
 import { calendarDays, toDate } from '#lib/format/dates.ts';
+import { dueTone, type DueTone } from '#lib/format/due.ts';
 
 /** Within this many days (or overdue) a deadline is urgent. */
 export const URGENT_DAYS = 7;
@@ -16,15 +17,18 @@ export const LOOK_AHEAD_DAYS = 30;
 /** Overdue fees stay listed this long. */
 export const LOOK_BACK_DAYS = 7;
 
-/** Visual urgency of a deadline: overdue/today, urgent within 7 days, or later. */
-export type DeadlineUrgency = 'overdue' | 'urgent' | 'later';
-
-/** Unifies deadline emphasis with DeadlinesCard ("N urgent" = within 7 days) and Android. */
-export function deadlineUrgency(
+/** Its deadline has passed: a fee's when Esse3 says so, whatever the day. */
+export function isOverdue(
 	item: Pick<Deadline, 'source' | 'days'> & { expired?: boolean }
-): DeadlineUrgency {
-	if (item.days <= 0 || (item.source === 'fee' && item.expired)) return 'overdue';
-	return item.days <= URGENT_DAYS ? 'urgent' : 'later';
+): boolean {
+	return item.days < 0 || (item.source === 'fee' && item.expired === true);
+}
+
+/** A deadline's colour, the same as on every other page (`dueTone`); an overdue fee is red. */
+export function deadlineTone(
+	item: Pick<Deadline, 'source' | 'days'> & { expired?: boolean }
+): DueTone {
+	return isOverdue(item) ? 'danger' : dueTone(item.days);
 }
 
 /** The kinds, in the order same-day deadlines list them. */

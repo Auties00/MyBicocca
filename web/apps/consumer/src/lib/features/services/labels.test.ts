@@ -130,12 +130,20 @@ describe('summaryLine', () => {
 		[{ ...done, deadlines: [] }, 'Nessuna scadenza imminente'],
 		[{ ...partial, deadlines: [] }, 'Sincronizzazione non riuscita'],
 		[{ ...done, deadlines: [exam(12)] }, 'Prossima l’8_nov'],
-		[{ ...done, deadlines: [fee(-2, true), result(5), exam(12)] }, '2 urgenti · Prossima l’1_nov'],
-		[{ ...done, deadlines: [fee(-2, true)] }, '1 urgente · Scaduta il_25_ott'],
+		[{ ...done, deadlines: [fee(-2, true), result(5), exam(12)] }, '1 scaduta · 1 entro 7 giorni'],
+		[
+			{ ...done, deadlines: [result(1), result(5), exam(12)] },
+			'2 entro 7 giorni · Prossima il_28_ott'
+		],
+		[{ ...done, deadlines: [fee(-2, true)] }, 'Scaduta il_25_ott'],
+		[{ ...done, deadlines: [fee(5, true)] }, '1 scaduta'],
+		[{ ...done, deadlines: [fee(5, true), exam(12)] }, '1 scaduta · Prossima l’8_nov'],
+		[{ ...done, deadlines: [fee(-3, true), fee(-2, true)] }, '2 scadute'],
+		[{ ...done, deadlines: [fee(-2, true), exam(12)] }, '1 scaduta · Prossima l’8_nov'],
 		[{ ...partial, deadlines: [exam(13)] }, 'Prossima il_9_nov · alcune non caricate'],
 		[
 			{ ...partial, deadlines: [result(5), exam(13)] },
-			'1 urgente · Prossima l’1_nov · alcune non caricate'
+			'1 entro 7 giorni · Prossima l’1_nov · alcune non caricate'
 		]
 	])('sums the deadlines up (%#)', (input, line) => {
 		expect(summaryLine(input)).toBe(nb(line));
@@ -144,7 +152,7 @@ describe('summaryLine', () => {
 	it('is localized', () => {
 		locale = 'en';
 		expect(summaryLine({ ...done, deadlines: [fee(-2, true), result(5)] })).toBe(
-			nb('2 urgent · Next on_1_Nov')
+			nb('1 overdue · 1 within 7 days')
 		);
 		expect(summaryLine({ ...partial, deadlines: [exam(13)] })).toBe(
 			nb('Next on_9_Nov · some couldn’t load')

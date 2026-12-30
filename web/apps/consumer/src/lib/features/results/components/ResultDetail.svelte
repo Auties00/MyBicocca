@@ -16,7 +16,7 @@
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import { showWarning } from '#lib/ui/showWarning.ts';
 	import { decide, decisionFailure } from '../decide.ts';
-	import { detailSubtitle, gradeInWords, resultTitle } from '../format.ts';
+	import { gradeInWords, resultTitle } from '../format.ts';
 	import { attempts, visibleChoice, type Choice, type ExamResult } from '../model.ts';
 	import { doubts, useResultsView } from '../results.svelte.ts';
 	import { studyPlanExamHref } from '../studyPlan.svelte.ts';
@@ -128,7 +128,7 @@
 
 {#if !loaded}
 	<div class="detail" aria-busy="true">
-		<DetailHeader title="" loading />
+		<DetailHeader title="" loading={{ subtitle: false }} />
 		{#if gate.visible}<DetailSkeleton />{/if}
 	</div>
 {:else if !result}
@@ -143,63 +143,82 @@
 		{/snippet}
 	</EmptyState>
 {:else}
-	<article class="detail">
-		<DetailHeader
-			{title}
-			eyebrow={result.code ?? undefined}
-			eyebrowCode
-			subtitle={detailSubtitle(result)}
-		/>
+	<article class={['detail', { beside: others.length > 0 }]}>
+		<DetailHeader {title} eyebrow={result.code ?? undefined} eyebrowCode />
 
-		<ResultHero {result} chip={!confirmed} />
+		<div class="main">
+			<ResultHero {result} chip={!confirmed} />
 
-		{#if decided && confirmed}
-			<OutcomePanel
-				choice={decided}
-				code={result.code}
-				recordHref={recordHref(result.code)}
-				level={headingLevel}
-				bind:heading={outcomeHeading}
-			/>
-		{:else if result.pending}
-			{#if decided || doubt}
-				<div bind:this={doubtBox}>
-					<Banner
-						tone="warning"
-						title={m.results_unconfirmed_title()}
-						message={doubt && !reread ? m.results_unclear() : m.results_unconfirmed_body()}
-						role={doubt ? 'alert' : 'status'}
-					>
-						{#snippet actions()}
-							<Button
-								variant="outline"
-								size="sm"
-								loading={query.refreshing}
-								onclick={() => readAnew(query, doubt)}
-							>
-								{m.results_check_again()}
-							</Button>
-						{/snippet}
-					</Banner>
-				</div>
-			{/if}
-			<!-- Accepting or refusing can't be undone: not offered again on what was read before the last one. -->
-			{#if !doubt || reread}
-				<DecisionCard
-					{result}
+			{#if decided && confirmed}
+				<OutcomePanel
+					choice={decided}
+					code={result.code}
+					recordHref={recordHref(result.code)}
 					level={headingLevel}
-					onchoose={choose}
-					unavailable={view.results.closed ? m.common_career_closed_action() : undefined}
+					bind:heading={outcomeHeading}
 				/>
+			{:else if result.pending}
+				{#if decided || doubt}
+					<div bind:this={doubtBox}>
+						<Banner
+							tone="warning"
+							title={m.results_unconfirmed_title()}
+							message={doubt && !reread ? m.results_unclear() : m.results_unconfirmed_body()}
+							role={doubt ? 'alert' : 'status'}
+						>
+							{#snippet actions()}
+								<Button
+									variant="outline"
+									size="sm"
+									loading={query.refreshing}
+									onclick={() => readAnew(query, doubt)}
+								>
+									{m.results_check_again()}
+								</Button>
+							{/snippet}
+						</Banner>
+					</div>
+				{/if}
+				<!-- Accepting or refusing can't be undone: not offered again on what was read before the last one. -->
+				{#if !doubt || reread}
+					<DecisionCard
+						{result}
+						level={headingLevel}
+						onchoose={choose}
+						unavailable={view.results.closed ? m.common_career_closed_action() : undefined}
+					/>
+				{/if}
 			{/if}
-		{/if}
 
-		{#if result.note}
-			<blockquote class="note">
-				<p class="note-label">{m.results_note_label()}</p>
-				<p class="note-text">{result.note}</p>
-			</blockquote>
-		{/if}
+			{#if result.note}
+				<blockquote class="note">
+					<p class="note-label">{m.results_note_label()}</p>
+					<p class="note-text">{result.note}</p>
+				</blockquote>
+			{/if}
+
+			<!-- The booking's page holds the rest: the call, the room, the certificate of attendance. -->
+			<div class="related">
+				<Button
+					variant="ghost"
+					size="sm"
+					trailingIcon={IconArrowRight}
+					href={bookingHref(result.booking)}
+				>
+					{m.results_booking_link()}
+				</Button>
+				{#if recorded && !confirmed}
+					<Button
+						variant="ghost"
+						size="sm"
+						trailingIcon={IconArrowRight}
+						href={recordHref(result.code)}
+					>
+						{m.results_open_study_plan()}
+					</Button>
+				{/if}
+			</div>
+		</div>
 
 		{#if others.length > 0}
 			<section class="attempts" aria-labelledby="{uid}-attempts">
@@ -216,28 +235,6 @@
 				</ListGroup>
 			</section>
 		{/if}
-
-		<!-- The booking's page holds the rest: the call, the room, the certificate of attendance. -->
-		<div class="related">
-			<Button
-				variant="ghost"
-				size="sm"
-				trailingIcon={IconArrowRight}
-				href={bookingHref(result.booking)}
-			>
-				{m.results_booking_link()}
-			</Button>
-			{#if recorded && !confirmed}
-				<Button
-					variant="ghost"
-					size="sm"
-					trailingIcon={IconArrowRight}
-					href={recordHref(result.code)}
-				>
-					{m.results_open_study_plan()}
-				</Button>
-			{/if}
-		</div>
 	</article>
 {/if}
 
@@ -266,10 +263,28 @@
 />
 
 <style>
-	.detail {
+	.detail,
+	.main {
 		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		align-content: start;
 		gap: var(--sp-4);
-		max-inline-size: var(--w-reading);
+	}
+
+	/* On a page of its own, wide: the other attempts stand beside the result. */
+	@container (width >= 860px) {
+		.beside {
+			grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
+			column-gap: var(--page-gap);
+		}
+
+		.beside > :global(:first-child) {
+			grid-column: 1 / -1;
+		}
+
+		.beside > .attempts {
+			margin-block-start: 0;
+		}
 	}
 
 	.attempts {
@@ -301,6 +316,7 @@
 	}
 
 	.note-text {
+		max-inline-size: var(--w-reading);
 		white-space: pre-line;
 		overflow-wrap: anywhere;
 		text-wrap: pretty;

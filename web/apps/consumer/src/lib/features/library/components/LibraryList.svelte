@@ -54,7 +54,6 @@
 			size={part ? 'section' : 'page'}
 			icon={IconBooks}
 			title={m.library_no_libraries()}
-			body={m.library_no_libraries_body()}
 		/>
 	{:else}
 		<ul class={['libraries', { part }]} role="list" aria-label={m.library_libraries_heading()}>

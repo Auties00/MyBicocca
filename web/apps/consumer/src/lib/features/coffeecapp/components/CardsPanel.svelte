@@ -32,9 +32,11 @@
 		cards: readonly CoffeecAppCreditCard[];
 		/** The link has ended: the cards stand, with nothing to do with them. */
 		ended: boolean;
+		/** It has the page to itself, whose title names it. */
+		alone?: boolean;
 	}
 
-	let { scope, cards, ended }: Props = $props();
+	let { scope, cards, ended, alone = false }: Props = $props();
 
 	const reasonId = $props.id();
 
@@ -109,9 +111,15 @@
 	}
 </script>
 
-<Panel id="cards" title={m.coffeecapp_cards()}>
+{#snippet add()}
+	<Button variant="tonal" icon={IconPlus} loading={adding} onclick={addCard}
+		>{m.coffeecapp_add_card()}</Button
+	>
+{/snippet}
+
+<Panel id="cards" title={m.coffeecapp_cards()} {alone}>
 	{#snippet actions()}
-		{#if !ended}
+		{#if !ended && cards.length > 0}
 			<IconButton
 				icon={IconPlus}
 				label={m.coffeecapp_add_card()}
@@ -150,7 +158,7 @@
 			size="panel"
 			icon={IconCreditCard}
 			title={m.coffeecapp_no_cards()}
-			body={m.coffeecapp_no_cards_body()}
+			action={ended ? undefined : add}
 		/>
 	{:else}
 		<ul class="cards">
@@ -175,12 +183,13 @@
 				</li>
 			{/each}
 		</ul>
+		{#if alone && !ended}{@render add()}{/if}
 	{/if}
 </Panel>
 
 <ConfirmDialog
 	open={confirmOpen}
-	title={m.coffeecapp_remove_card()}
+	title={m.coffeecapp_remove_card_title()}
 	message={cardToRemove ? m.coffeecapp_remove_card_message({ card: cardLabel(cardToRemove) }) : ''}
 	confirmLabel={m.coffeecapp_remove_card()}
 	tone="danger"

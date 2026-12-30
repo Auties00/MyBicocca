@@ -19,9 +19,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Checkbox from '#lib/ui/Checkbox.svelte';
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
-	import Switch from '#lib/ui/Switch.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import type { LibraryLink } from '../account.svelte.ts';
 	import { durationLabel, siteDate, whenLong } from '../format.ts';
@@ -164,7 +164,7 @@
 		mustVerify = false;
 		if (!network.online) {
 			// Lost while the dialog was open: nothing was sent.
-			failure = m.library_offline_write();
+			failure = m.common_offline_action();
 			return;
 		}
 		booking = true;
@@ -302,6 +302,13 @@
 			{/if}
 			{#if agreement}
 				<div class="consent">
+					<Checkbox
+						id="{id}-consent"
+						bind:checked={accepted}
+						disabled={booking}
+						aria-invalid={consentError ? true : undefined}
+						aria-describedby={consentError ? `${id}-consent-error` : undefined}
+					/>
 					<label class="consent-text" for="{id}-consent">
 						{m.library_consent()}
 						{#if terms}
@@ -313,13 +320,6 @@
 							{m.library_consent_name({ name: agreement.name ?? m.library_terms() })}
 						{/if}
 					</label>
-					<Switch
-						id="{id}-consent"
-						bind:checked={accepted}
-						disabled={booking}
-						aria-invalid={consentError ? true : undefined}
-						aria-describedby={consentError ? `${id}-consent-error` : undefined}
-					/>
 				</div>
 				{#if consentError}
 					<p class="error" id="{id}-consent-error" role="alert">{consentError}</p>
@@ -333,7 +333,7 @@
 	{/if}
 
 	{#if !network.online}
-		<Banner tone="warning" message={m.library_offline_write()} />
+		<Banner tone="warning" message={m.common_offline_action()} />
 	{/if}
 
 	<div class="actions">
@@ -381,9 +381,8 @@
 
 	.consent {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--sp-4);
+		align-items: flex-start;
+		gap: var(--sp-3);
 	}
 
 	.consent-text {

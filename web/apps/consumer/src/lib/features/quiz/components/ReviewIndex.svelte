@@ -10,9 +10,11 @@
 
 	interface Props {
 		questions: readonly Question[];
+		/** Goes to the question. The address stays as it is: Back leaves the review at once. */
+		onselect: (question: Question) => void;
 	}
 
-	let { questions }: Props = $props();
+	let { questions, onselect }: Props = $props();
 
 	/* Each verdict has its glyph too: colour is never the only cue. */
 	const GLYPHS = {
@@ -32,9 +34,10 @@
 <ol class="tiles">
 	{#each items as { question, verdict } (question.slot)}
 		<li>
-			<a
+			<button
+				type="button"
 				class={['tile', verdict]}
-				href="#question-{question.slot}"
+				onclick={() => onselect(question)}
 				aria-label={[
 					m.quiz_question({ number: question.number ?? '' }),
 					verdict && verdictLabels[verdict]()
@@ -47,7 +50,7 @@
 					{@const Glyph = GLYPHS[verdict]}
 					<span class="glyph" aria-hidden="true"><Glyph /></span>
 				{/if}
-			</a>
+			</button>
 		</li>
 	{/each}
 </ol>
@@ -66,8 +69,10 @@
 		position: relative;
 		display: grid;
 		place-items: center;
-		aspect-ratio: 1;
+		inline-size: 100%;
 		max-inline-size: 52px;
+		aspect-ratio: 1;
+		border: 0;
 		border-radius: var(--r-sm);
 		background: var(--surface-sunken);
 		box-shadow: inset 0 0 0 1px var(--hairline-strong);
@@ -76,7 +81,7 @@
 		font-size: 0.9375rem;
 		line-height: 1;
 		font-variant-numeric: tabular-nums;
-		text-decoration: none;
+		cursor: pointer;
 		transition: transform var(--dur-instant) var(--ease-out);
 	}
 

@@ -29,7 +29,7 @@
 			<Button variant="solid" trailingIcon={IconArrowRight} href={next.href} onclick={next.onclick}>
 				{next.label}
 			</Button>
-			<Button href={listHref}>{m.questionnaires_back_to_list()}</Button>
+			<Button variant="ghost" href={listHref}>{m.questionnaires_back_to_list()}</Button>
 		{:else}
 			<Button variant="solid" href={listHref}>{m.questionnaires_back_to_list()}</Button>
 		{/if}

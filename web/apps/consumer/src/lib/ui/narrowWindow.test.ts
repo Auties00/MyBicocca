@@ -237,8 +237,10 @@ describe('in a window of 130 px', () => {
 				'grid-template-areas':
 					"'leading main chevron' 'leading meta chevron' 'leading trailing chevron'"
 			});
+			// At the start of a line of its own it needs no room before it.
 			expect(rule(['.has-leading > .has-trailing :is(.meta, .trailing)'], query)).toEqual({
-				'justify-self': 'start'
+				'justify-self': 'start',
+				'margin-inline-start': '0'
 			});
 		}
 		// A phone 320 px wide keeps the switch at the end of the row.

@@ -19,6 +19,7 @@
 	import { weekdayShort } from '../format.ts';
 	import type { CalendarEvent } from '../model.ts';
 	import ColorPicker from './ColorPicker.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		/** The shared calendar a link opened; null closes the pane. */
@@ -103,8 +104,14 @@
 				<div class="what">
 					<strong class="name">{importing.name || calendar.name}</strong>
 					<span class="sub">
-						{importing.programName ? programmeTitle(importing.programName) : calendar.programCode}
-						· {academicYearLabel(calendar.academicYear)}
+						<Pieces
+							parts={[
+								importing.programName
+									? programmeTitle(importing.programName)
+									: calendar.programCode,
+								academicYearLabel(calendar.academicYear)
+							]}
+						/>
 					</span>
 				</div>
 				<div class="tags">

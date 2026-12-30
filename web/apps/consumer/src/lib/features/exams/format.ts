@@ -22,7 +22,7 @@ import {
 	type ExamLocation
 } from './model.ts';
 
-/** "Written", or "Written · partial exam". */
+/** "Written", or "Written, partial". */
 export function kindLabel(kind: ExamKind, type: CallType = 'final'): string {
 	const label = {
 		written: m.exams_kind_written,
@@ -68,16 +68,15 @@ const COUNTDOWN_DAYS = 60;
 
 /** "Today", "Tomorrow", "In 8 days" up to two months ahead; nothing for the past or later. */
 export function countdown(date: Date, now: Date = new Date()): string | undefined {
-	const days = calendarDays(now, date);
-	if (days < 0 || days > COUNTDOWN_DAYS) return undefined;
-	return capitalize(formatRelativeDays(days));
+	const line = examCountdown(date, now);
+	return line && capitalize(line);
 }
 
-/** "Exam in 8 days", where the countdown could be taken for the registrations' one. */
+/** The same after other words: "Written exam · in 8 days". */
 export function examCountdown(date: Date, now: Date = new Date()): string | undefined {
 	const days = calendarDays(now, date);
 	if (days < 0 || days > COUNTDOWN_DAYS) return undefined;
-	return m.exams_exam_when({ when: formatRelativeDays(days) });
+	return formatRelativeDays(days);
 }
 
 /** A queue position: "37th" in English, "37º" in Italian. */

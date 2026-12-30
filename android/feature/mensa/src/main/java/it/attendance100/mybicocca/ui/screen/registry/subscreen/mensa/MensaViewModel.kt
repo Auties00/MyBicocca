@@ -30,7 +30,7 @@ import it.attendance100.mybicocca.domain.repository.MensaRepository
 import it.attendance100.mybicocca.domain.repository.MensaServerMessageException
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaAccountField
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDeletionCheck
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaEvent
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaOrderAvailability
@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.Duration
 import java.time.LocalDateTime
@@ -840,23 +841,39 @@ class MensaViewModel @Inject constructor(
         push(MensaSubPage.DishPager)
     }
 
-    /** Loads the full detail of a dish the carousel is on or next to, once. */
+    /** When each dish's details were read. */
+    private val dishDetailsReadAt = mutableMapOf<Int, Instant>()
+
+    /**
+     * Loads the full detail of a dish that is open, next to the open one, or in the order: once a
+     * day. The last copy stays while a new one is asked for, and when that fails.
+     */
     fun requestDishDetail(dishId: Int) {
         val state = _dishDetails.value[dishId]
-        if (state is MensaDishDetailState.Loading || state is MensaDishDetailState.Loaded) return
-        _dishDetails.update { it + (dishId to MensaDishDetailState.Loading) }
+        if (state is MensaDishDetailState.Loading) return
+        val now = Instant.now(AppClock.clock)
+        val fresh = dishDetailsReadAt[dishId]?.let { Duration.between(it, now) < DISH_DETAIL_LIFETIME } == true
+        if (state is MensaDishDetailState.Loaded && fresh) return
+        _dishDetails.update { it + (dishId to MensaDishDetailState.Loading(state?.detail)) }
         viewModelScope.launch {
             val result = runCatching { repository.getDishDetail(dishId) }.fold(
-                onSuccess = { MensaDishDetailState.Loaded(it) },
-                onFailure = { MensaDishDetailState.Failed },
+                onSuccess = {
+                    dishDetailsReadAt[dishId] = now
+                    MensaDishDetailState.Loaded(it)
+                },
+                onFailure = { MensaDishDetailState.Failed(state?.detail) },
             )
             _dishDetails.update { it + (dishId to result) }
         }
     }
 
     fun retryDishDetail(dishId: Int) {
-        _dishDetails.update { it - dishId }
         requestDishDetail(dishId)
+    }
+
+    /** An order names the allergens in its dishes' details too, for a user who chose any. */
+    private fun requestOrderDetail(dishId: Int) {
+        if (allergenPreferences.value.isActive) requestDishDetail(dishId)
     }
 
     /** Signed in, and the canteen hasn't ended the link. */
@@ -1006,6 +1023,7 @@ class MensaViewModel @Inject constructor(
     }
 
     fun addDishToCart(dish: MensaDish) {
+        requestOrderDetail(dish.id)
         val current = _cartDishes.value.toMutableMap()
         if (isOnePerCourse(_menus.value.valueOrNull(), _selectedMenuId.value)) {
             // Picking a second dish of a course swaps it in for the first, as the server would
@@ -1046,6 +1064,7 @@ class MensaViewModel @Inject constructor(
 
     /** Sets how many of a dish are in the order; zero takes it out. */
     fun setCartQuantity(dish: MensaDish, quantity: Int) {
+        if (quantity > 0) requestOrderDetail(dish.id)
         val current = _cartDishes.value.toMutableMap()
         if (quantity <= 0) {
             current.remove(dish.id)
@@ -1305,6 +1324,9 @@ class MensaViewModel @Inject constructor(
     private fun pickBestDate(dates: List<LocalDate>, today: LocalDate): LocalDate? =
         dates.firstOrNull { !it.isBefore(today) } ?: dates.lastOrNull()
 }
+
+/** How long a dish's details are taken as they were read. */
+private val DISH_DETAIL_LIFETIME = Duration.ofHours(24)
 
 /** Cart entry pairing a dish from the daily menu with its selected quantity. */
 /** Most portions of one dish an order can hold. */

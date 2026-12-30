@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Test
 import kotlin.io.path.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class OpenApiReaderTest {
@@ -69,6 +70,7 @@ class OpenApiReaderTest {
         val date = TypeRef.Primitive(PrimitiveKind.LOCAL_DATE)
         assertEquals(TypeRef.MapOf(date, TypeRef.ListOf(TypeRef.Named("DemoSlot"))), fields.getValue("days").type)
         assertEquals(DefaultValue.EmptyMap, fields.getValue("days").default)
+        assertTrue(fields.getValue("closures").isListOrNull)
         assertEquals(TypeRef.MapOf(TypeRef.STRING, TypeRef.STRING), fields.getValue("labels").type)
         assertEquals(TypeRef.MapOf(TypeRef.STRING, TypeRef.Primitive(PrimitiveKind.JSON_VALUE)), fields.getValue("extra").type)
         assertEquals(Codec.BlankAsNull(listOf("0")), fields.getValue("note").codec)
@@ -86,6 +88,7 @@ class OpenApiReaderTest {
         assertEquals("name", fields.getValue("nome").name)
         assertEquals(Field("stato", "stato", TypeRef.Named("DemoStatus"), nullable = true, default = DefaultValue.Null), fields["stato"])
         assertEquals(DefaultValue.EmptyList, fields.getValue("tags").default)
+        assertFalse(fields.getValue("tags").isListOrNull)
         assertEquals(DefaultValue.Literal("2.5"), fields.getValue("rating").default)
         assertEquals(Codec.Temporal("HH:mm", blankAsNull = false), fields.getValue("opens_at").codec)
         assertEquals(TypeRef.Primitive(PrimitiveKind.JSON_VALUE), fields.getValue("payload").type)

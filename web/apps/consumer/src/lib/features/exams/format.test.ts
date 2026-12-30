@@ -135,12 +135,12 @@ describe('countdown', () => {
 		expect(countdown(on(6, 17), now)).toBeUndefined();
 	});
 
-	it('names what it counts down to where that could be mistaken', () => {
+	it('says only when, since the kind of exam stands before it', () => {
 		speak('en');
-		expect(examCountdown(on(7, 7), now)).toBe('Exam in 19 days');
+		expect(examCountdown(on(7, 7), now)).toBe('in 19 days');
 		speak('it');
-		expect(examCountdown(on(7, 7), now)).toBe('Esame tra 19 giorni');
-		expect(examCountdown(on(6, 19), now)).toBe('Esame domani');
+		expect(examCountdown(on(7, 7), now)).toBe('tra 19 giorni');
+		expect(examCountdown(on(6, 19), now)).toBe('domani');
 	});
 });
 

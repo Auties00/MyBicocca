@@ -72,13 +72,14 @@ import it.attendance100.mybicocca.domain.model.mensa.MensaAllergenPreferences
 import it.attendance100.mybicocca.domain.model.mensa.MensaDish
 import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetail
 import it.attendance100.mybicocca.domain.model.mensa.MensaNutritionRow
-import it.attendance100.mybicocca.domain.model.mensa.allergenMatch
+import it.attendance100.mybicocca.domain.model.mensa.allergenMatches
+import it.attendance100.mybicocca.domain.model.mensa.allergens
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaCartEntry
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.MensaDishArtwork
-import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishDetailState
+import it.attendance100.mybicocca.domain.model.mensa.MensaDishDetailState
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.state.MensaDishPagerRequest
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import kotlinx.coroutines.flow.drop
@@ -247,7 +248,9 @@ internal fun MensaDishCarousel(
     // Every dish has the same plate size and the same title height: only the text under the title
     // scrolls, so nothing moves but the swipe itself.
     var detailsOpen by remember { mutableStateOf(false) }
-    val currentDetail = (details[current.id] as? MensaDishDetailState.Loaded)?.detail
+    val currentDetails = details[current.id]
+    // Without its own details, a dish still has the menu's allergens to show.
+    val detailsReady = currentDetails?.detail != null || currentDetails is MensaDishDetailState.Failed
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -288,6 +291,7 @@ internal fun MensaDishCarousel(
                         .height(plateSize + 20.dp),
                 ) { page ->
                     val dish = dishes[jumper.dishIndex(page)]
+                    val detail = details[dish.id]?.detail
                     val distance = abs(pagerState.currentPage - page + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
                     val isStart = page == request.startIndex
                     val direction = if (page < request.startIndex) -1f else 1f
@@ -306,12 +310,11 @@ internal fun MensaDishCarousel(
                         MensaPlateWithBadge(
                             dish = dish,
                             art = MensaDishArtwork.forDish(dish),
-                            allergenMatch = dish.allergenMatch(allergenPreferences),
+                            allergenMatch = dish.allergenMatches(allergenPreferences, details[dish.id]).worst,
                             size = plateSize,
                             badgeFraction = 0.25f,
                             sharedElement = page == pagerState.currentPage,
-                            portionLabel = (details[dish.id] as? MensaDishDetailState.Loaded)
-                                ?.detail?.netQuantityGrams?.takeIf { it > 0 }
+                            portionLabel = detail?.netQuantityGrams?.takeIf { it > 0 }
                                 ?.let { "${formatStat(it)}g" },
                         )
                     }
@@ -353,7 +356,7 @@ internal fun MensaDishCarousel(
         }
 
         DishActionBar(
-            detailsReady = currentDetail != null,
+            detailsReady = detailsReady,
             onShowDetails = { detailsOpen = true },
             canOrder = canOrder,
             unavailable = LocalMensaDishAvailability.current(current).reason(),
@@ -364,10 +367,10 @@ internal fun MensaDishCarousel(
         )
     }
 
-    if (detailsOpen && currentDetail != null) {
+    if (detailsOpen && detailsReady) {
         MensaDishDetailsSheet(
-            dishName = current.name.toDishDisplayName(),
-            info = currentDetail,
+            dish = current,
+            details = currentDetails,
             allergenPreferences = allergenPreferences,
             onDismiss = { detailsOpen = false },
         )
@@ -418,7 +421,7 @@ private fun DishInfoPage(
         }
     }
     val divider by animateFloatAsState(if (scroll.value > 0) 1f else 0f, label = "title divider")
-    val loaded = (state as? MensaDishDetailState.Loaded)?.detail
+    val loaded = state?.detail
 
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(
@@ -449,7 +452,8 @@ private fun DishInfoPage(
                     dish.dietaryBadges.forEach { AssistChip(onClick = {}, label = { Text(it.label) }) }
                 }
             }
-            MensaDishFlags(dish = dish, info = loaded, allergenPreferences = allergenPreferences)
+            MensaDishFlags(dish = dish, details = state, allergenPreferences = allergenPreferences)
+            MensaAllergenGapNote(dish.allergens(state).gap)
             when {
                 loaded != null -> {
                     NutritionStats(loaded)

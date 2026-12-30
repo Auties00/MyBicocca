@@ -13,6 +13,7 @@
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
+	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Switch from '#lib/ui/Switch.svelte';
 	import type { OfficeApp } from '../files.ts';
 	import { classifyFile, viewableKind, type ViewableKind } from '../files.ts';
@@ -22,7 +23,22 @@
 	import { fileIcon } from './icons.ts';
 	import { kindLabel } from './content/moduleMeta.ts';
 
+	interface Props {
+		/** The page links to files: what else a click on one can do is among the keys `?` lists. */
+		links?: boolean;
+	}
+
+	let { links = true }: Props = $props();
+
 	const opener = getFileOpener();
+
+	registerShortcuts(
+		() =>
+			links && [
+				{ keys: [['shift', 'click']], label: m.course_keys_open_with() },
+				{ keys: [['mod', 'click']], label: m.course_keys_new_tab() }
+			]
+	);
 
 	const kindNames: Record<ViewableKind, () => string> = {
 		pdf: m.course_kinds_pdf,
@@ -158,6 +174,7 @@
 	{/if}
 	{#snippet footer()}
 		<Button
+			variant="ghost"
 			icon={IconDownloadSimple}
 			loading={asked !== null && opener.downloading.has(asked.file.url)}
 			onclick={() => choose('download')}
@@ -201,7 +218,7 @@
 			{@const request = office.request}
 			{@const downloadFirst = !handoff || missed}
 			<Button
-				variant={downloadFirst ? 'solid' : 'tonal'}
+				variant={downloadFirst ? 'solid' : 'ghost'}
 				icon={IconDownloadSimple}
 				loading={opener.downloading.has(request.file.url)}
 				onclick={() => void save(request, closeOffice)}
@@ -210,7 +227,7 @@
 			</Button>
 			{#if handoff}
 				<Button
-					variant={downloadFirst ? 'tonal' : 'solid'}
+					variant={downloadFirst ? 'ghost' : 'solid'}
 					icon={IconArrowSquareOut}
 					loading={opening}
 					onclick={() => void launch(request, office.app)}

@@ -24,19 +24,23 @@
 {/snippet}
 
 <div class="skeleton" aria-hidden="true">
-	<Skeleton width="min(100%, 480px)" height="44px" radius="12px" />
 	{#if wide}
 		<div class="split">
-			{@render rows(4)}
+			<div class="side">
+				<Skeleton height="44px" radius="12px" />
+				{@render rows(4)}
+			</div>
 			{@render rows(5)}
 		</div>
 	{:else}
+		<Skeleton height="44px" radius="12px" />
 		{@render rows(4)}
 	{/if}
 </div>
 
 <style>
-	.skeleton {
+	.skeleton,
+	.side {
 		display: grid;
 		gap: var(--sp-4);
 	}

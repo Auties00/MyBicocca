@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
+	import IconCaretRight from '~icons/ph/caret-right';
 	import IconChatsDuotone from '~icons/ph/chats-duotone';
 	import IconPencilSimpleLine from '~icons/ph/pencil-simple-line';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
@@ -35,7 +36,7 @@
 	import DiscussionList from './DiscussionList.svelte';
 	import DiscussionsSkeleton from './DiscussionsSkeleton.svelte';
 	import ForumOverview from './ForumOverview.svelte';
-	import { kindLabel } from './kinds.ts';
+	import { kindRule } from './kinds.ts';
 	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 
 	interface Props {
@@ -70,6 +71,7 @@
 			(moduleName === undefined ? undefined : stripMlang(moduleName, forum.language).trim()) ??
 			m.forum_title_fallback()
 	);
+	const kind = $derived(record && forumKind(record));
 	const missing = $derived(forum.forums.data !== undefined && record === undefined);
 	/* The discussions loaded but not the forum itself: its name, kind and permissions are missing. */
 	const detailsError = $derived(record === undefined ? forum.forums.error : undefined);
@@ -137,7 +139,7 @@
 	<PageHeader
 		eyebrow={course.title ?? PENDING_LINE}
 		{title}
-		subtitle={record === undefined ? ' ' : kindLabel[forumKind(record)]()}
+		subtitle={kind && kindRule[kind]?.()}
 		{back}
 	>
 		{#snippet actions()}
@@ -175,8 +177,11 @@
 	{/if}
 	{#if !forum.wide && isRenderableHtml(intro)}
 		<details class="about">
-			<summary>{m.forum_about()}</summary>
-			<TeacherHtml html={intro} size="sm" />
+			<summary>
+				<IconCaretRight class="caret" aria-hidden="true" />
+				{m.forum_about()}
+			</summary>
+			<div class="about-body"><TeacherHtml html={intro} size="sm" /></div>
 		</details>
 	{/if}
 	<DiscussionList {selected} />
@@ -197,7 +202,8 @@
 
 <!-- Below 1024 px a pull refreshes the forum; an open thread's own pull refreshes it. -->
 <PullToRefresh onrefresh={forum.refresh}>
-	<Page width="dashboard">
+	<!-- While something is written the phone's tab bar steps aside, as in an assignment's editor. -->
+	<Page width="dashboard" tabBar={!writing}>
 		<div class="forum" data-course={course.slot}>
 			{#if missing}
 				{@render header()}
@@ -248,7 +254,8 @@
 				/>
 			{/if}
 		</div>
-		{#if record?.canCreateDiscussions && !composing}
+		<!-- Over a discussion it would hide its words, and what stands there to do is a reply. -->
+		{#if record?.canCreateDiscussions && !open}
 			<Fab
 				icon={IconPencilSimpleLine}
 				label={m.forum_new_discussion()}
@@ -282,23 +289,45 @@
 
 	.about {
 		margin-block-end: var(--sp-3);
-		padding: 12px 16px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--inner-light);
 	}
 
+	/* As an assignment's instructions fold in its editor. */
 	.about summary {
-		color: var(--text-muted);
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-block-size: 44px;
+		padding: 12px 16px;
+		border-radius: inherit;
 		font: var(--type-ui-strong);
+		list-style: none;
 		cursor: pointer;
 	}
 
-	.about summary::marker {
-		color: var(--course-ink);
+	.about summary::-webkit-details-marker {
+		display: none;
 	}
 
-	.about[open] summary {
-		margin-block-end: 8px;
+	.about summary:focus-visible {
+		outline: 2px solid var(--focus);
+		outline-offset: 2px;
+	}
+
+	.about :global(.caret) {
+		inline-size: 14px;
+		block-size: 14px;
+		color: var(--text-muted);
+		transition: transform var(--dur-base) var(--spring-standard);
+	}
+
+	.about[open] :global(.caret) {
+		transform: rotate(90deg);
+	}
+
+	.about-body {
+		padding: 0 16px 14px;
 	}
 </style>

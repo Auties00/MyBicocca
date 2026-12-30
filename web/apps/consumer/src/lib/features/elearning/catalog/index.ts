@@ -6,6 +6,7 @@ import type {
 	CatalogCategory,
 	CatalogCourse,
 	CatalogLevel,
+	CatalogPlace,
 	CatalogRoot
 } from './model.ts';
 
@@ -191,6 +192,43 @@ export function pathTo(index: CatalogIndex, at: number): number[] {
 	const path: number[] = [];
 	for (let node = at; node >= 0; node = index.nodes[node].parent) path.push(node);
 	return path.reverse();
+}
+
+/** The codes a programme's category carries after its name: "Informatica [E3102Q - E3101Q]", "[SP029D]". */
+const DEGREE_CODES = /\s*\[(?=[^\]]*\d)[A-Z0-9][A-Z0-9 -]*\]\s*$/;
+
+/** The category that only gathers a programme's academic years. */
+const TEACHINGS = 'Insegnamenti';
+
+/** Names a category says nothing with beside a course's own code and year. */
+const isPassage = (name: string) => name === TEACHINGS || ACADEMIC_YEAR.test(name);
+
+/**
+ * Where a course's category lies, in the words a row has room for: the programme (the category with
+ * a degree's codes, else the one that holds the academic years, else the one above) and the part of
+ * it ("2° anno").
+ */
+export function placeOf(
+	index: CatalogIndex,
+	at: number
+): { programme: CatalogPlace | null; part: string | null } {
+	const path = pathTo(index, at);
+	const last = path.length - 1;
+	let programme = last;
+	while (programme > 0 && !DEGREE_CODES.test(index.nodes[path[programme]].name)) programme--;
+	if (programme === 0) {
+		const { anchor } = index.nodes[at];
+		programme = anchor < 0 ? last - 1 : path.indexOf(anchor);
+		while (programme > 0 && isPassage(index.nodes[path[programme]].name)) programme--;
+		if (programme <= 0) programme = last;
+	}
+	const node = index.nodes[path[programme]];
+	if (programme === 0 || isPassage(node.name)) return { programme: null, part: null };
+	const part = index.nodes[at].name;
+	return {
+		programme: { key: index.nodes[node.target].key, name: node.name.replace(DEGREE_CODES, '') },
+		part: programme === last || isPassage(part) ? null : part
+	};
 }
 
 export function catalogLevel(index: CatalogIndex, key: string): CatalogLevel | undefined {

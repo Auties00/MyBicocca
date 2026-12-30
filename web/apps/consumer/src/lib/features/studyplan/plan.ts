@@ -39,6 +39,8 @@ export interface PlanYear {
 	credits: number;
 	/** Credits of the year's passed activities. */
 	earned: number;
+	/** How many of its activities are passed. */
+	passed: number;
 }
 
 /** The plan to read: the approved one, else the latest. */
@@ -114,8 +116,28 @@ export function groupByYear(
 			year,
 			courses: items,
 			credits: credits(items),
-			earned: credits(items.filter(passed))
+			earned: credits(items.filter(passed)),
+			passed: items.filter(passed).length
 		}));
+}
+
+/** Up to so many activities every year of the plan stays open: folded, they would save nothing. */
+const FEW = 12;
+
+/**
+ * The years open by themselves in one column: the one the student is in (`current`, else the first with
+ * an activity not passed), and all of them in a short plan. A plan with all passed has its last one open.
+ */
+export function openYears(
+	years: readonly PlanYear[],
+	current: number | null | undefined
+): ReadonlySet<number> {
+	const count = years.reduce((sum, { courses }) => sum + courses.length, 0);
+	if (count <= FEW) return new Set(years.map(({ year }) => year));
+	const left = years.filter(({ year, courses, passed }) => year > 0 && passed < courses.length);
+	const last = years.filter(({ year }) => year > 0).at(-1);
+	const now = left.find(({ year }) => year === current) ?? left[0] ?? last;
+	return new Set(now ? [now.year] : []);
 }
 
 /** Esse3 writes path names in capitals ("PERCORSO COMUNE"): those read as a sentence. */

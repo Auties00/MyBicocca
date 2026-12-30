@@ -4,7 +4,6 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import IconButton from '#lib/ui/IconButton.svelte';
-	import { compact } from '#lib/ui/media.ts';
 	import type { Icon } from '#lib/ui/types.ts';
 	import Wordmark from '#lib/ui/Wordmark.svelte';
 
@@ -130,7 +129,7 @@
 		{#if hasSecondary}
 			<div class="secondary-wrap">
 				<Button
-					variant={compact.current ? 'ghost' : 'outline'}
+					variant="ghost"
 					size="lg"
 					full
 					disabled={dock.primaryLoading || dock.secondaryDisabled}

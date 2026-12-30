@@ -103,12 +103,12 @@
 	const step = $derived(compilation?.step);
 	const shown = $derived(compilation?.target.unit ?? target);
 	const loading = $derived(data === undefined && query.status === 'pending');
-	const title = $derived(
-		shown ? unitTitle(shown) : loading ? '' : m.questionnaires_compile_title()
-	);
+	/** Whom the questionnaire is about, and the course, which names the page. */
+	const name = $derived(shown ? unitTitle(shown) : loading ? '' : m.questionnaires_compile_title());
+	const title = $derived(info?.name ?? name);
 	const line = $derived(shown && unitLine(shown, info?.name));
-	const subtitle = $derived(
-		line ?? data?.title ?? (loading ? undefined : m.questionnaires_units_subtitle())
+	const about = $derived(
+		[title === name ? null : name, line ?? data?.title].filter(Boolean).join(' · ')
 	);
 	/* The course's name comes with the list, the unit's with its own query: bars until then. */
 	const headerLoading = $derived(
@@ -307,7 +307,7 @@
 
 <svelte:head>
 	<title
-		>{title || m.questionnaires_compile_title()} · {m.questionnaires_title()} · {m.app_name()}</title
+		>{name || m.questionnaires_compile_title()} · {m.questionnaires_title()} · {m.app_name()}</title
 	>
 </svelte:head>
 
@@ -316,7 +316,7 @@
 {#snippet steps()}
 	<div class="content" bind:this={content}>
 		{#if step?.kind === 'sent'}
-			<SentStep name={title} next={nextUp} listHref={questionnairesHref()} />
+			<SentStep {name} next={nextUp} listHref={questionnairesHref()} />
 		{:else if preparing}
 			<PageSkeleton label={m.questionnaires_starting()} />
 		{:else if step?.kind === 'start-failed'}
@@ -421,11 +421,12 @@
 		<div class="column">
 			<PageHeader
 				{title}
-				eyebrow={info?.name}
-				{subtitle}
+				subtitle={about || undefined}
 				back={{ href: backHref, label: info?.name ?? m.questionnaires_back_to_units() }}
 				loading={headerLoading && { title: 1 }}
 			/>
+			<!-- On phones a header has its title alone. -->
+			{#if about}<p class="about">{about}</p>{/if}
 			{@render steps()}
 		</div>
 
@@ -444,7 +445,7 @@
 <ConfirmDialog
 	bind:open={sendOpen}
 	title={m.questionnaires_send_title()}
-	message={m.questionnaires_send_body({ name: title })}
+	message={m.questionnaires_send_body({ name })}
 	confirmLabel={m.questionnaires_send()}
 	onconfirm={send}
 	errorMessage={(error) => errorMessage(toDataError(error))}
@@ -462,6 +463,17 @@
 />
 
 <style>
+	.about {
+		color: var(--text-muted);
+		text-wrap: pretty;
+	}
+
+	@media (width >= 600px) {
+		.about {
+			display: none;
+		}
+	}
+
 	/* A reading column; from about 1100 px of room, the progress rail beside it. */
 	.layout {
 		display: grid;

@@ -4,17 +4,10 @@
 
 	interface Props {
 		label: string;
-		/**
-		 * Before the label, "Name · label": a name that is not the app's own, such as a calendar's.
-		 */
-		owner?: string;
-		/**
-		 * The owner name's language: "it" for the university's data (a career's programme), or, by
-		 * default, "" for a name as someone wrote it, in a language the app does not know.
-		 */
-		ownerLang?: string;
 		selected?: boolean;
 		icon?: Icon;
+		/** A picture that says as much as the label: it stays beside the check mark. */
+		picture?: string;
 		/** Shown after the label, e.g. how many items the filter matches. */
 		count?: number;
 		disabled?: boolean;
@@ -23,16 +16,13 @@
 
 	let {
 		label,
-		owner,
-		ownerLang = '',
 		selected = $bindable(false),
 		icon: LeadingIcon,
+		picture,
 		count,
 		disabled = false,
 		onchange
 	}: Props = $props();
-
-	const SEPARATOR = ' · ';
 
 	function toggle() {
 		selected = !selected;
@@ -52,9 +42,8 @@
 	{:else if LeadingIcon}
 		<LeadingIcon aria-hidden="true" />
 	{/if}
-	<span class="text"
-		>{#if owner}<span lang={ownerLang}>{owner}</span>{SEPARATOR}{/if}{label}</span
-	>
+	{#if picture}<img src={picture} alt="" />{/if}
+	<span class="text">{label}</span>
 	{#if count !== undefined}<span class="count">{count}</span>{/if}
 </button>
 
@@ -67,8 +56,9 @@
 		flex: none;
 		align-items: center;
 		gap: 6px;
-		block-size: var(--h);
-		padding-inline: 12px;
+		/* Grows with its text. */
+		min-block-size: var(--h);
+		padding: max(4px, 0.4em) 12px;
 		border-radius: var(--r-pill);
 		background: var(--surface);
 		color: var(--text);
@@ -90,6 +80,13 @@
 	.chip :global(svg) {
 		inline-size: var(--icon-sm);
 		block-size: var(--icon-sm);
+	}
+
+	/* No higher than the chip's text and padding leave room for. */
+	img {
+		inline-size: 20px;
+		block-size: 20px;
+		object-fit: contain;
 	}
 
 	.text {

@@ -65,6 +65,12 @@ export function* brokenWords(e: Element): Generator<string> {
 /** The page's own area: the Profile's in its pane over the calendar, else `main`. */
 const area = () => document.querySelector('dialog[open] .profile') ?? document.querySelector('main');
 
+/**
+ * Where that area holds what its address names: the pane at the side where one stands over its list (from
+ * 600 px an exam's booking over the bookings), so that the list behind never stands in for it; else all of it.
+ */
+const shownPart = () => document.querySelector('main dialog.wide-side[open]') ?? area();
+
 /** Whether an element has a place a person sees: not the 1 px a text for screen readers alone has. */
 function seen(e: Element) {
 	const r = e.getBoundingClientRect();
@@ -74,7 +80,7 @@ function seen(e: Element) {
 /** The texts the page's own area shows besides its heading, an element's own text each. */
 export function mainTexts(): string[] {
 	const texts: string[] = [];
-	for (const e of area()?.querySelectorAll('*') ?? []) {
+	for (const e of shownPart()?.querySelectorAll('*') ?? []) {
 		if (e.closest(CODE) || e.closest('h1') || !seen(e)) continue;
 		const own = ownWords(e);
 		if (own) texts.push(own);
@@ -118,7 +124,7 @@ export function plainTexts(): { text: string; bottom: number }[] {
 	const texts: { text: string; bottom: number }[] = [];
 	const range = document.createRange();
 	const hidden = offPaper();
-	for (const e of area()?.querySelectorAll('*') ?? []) {
+	for (const e of shownPart()?.querySelectorAll('*') ?? []) {
 		if (e.closest(CODE) || !seen(e) || !plain(e) || hidden.some((selector) => e.closest(selector))) continue;
 		for (const node of e.childNodes) {
 			const text = node.nodeType === Node.TEXT_NODE ? (node as Text).data.replace(/\s+/g, ' ').trim() : '';
@@ -130,8 +136,8 @@ export function plainTexts(): { text: string; bottom: number }[] {
 	return texts;
 }
 
-/** The part of a page around its heading: the way back, a course's name, a line below it, its buttons. */
-const headed = (e: Element) => !!e.closest('h1') || !!e.closest('header')?.querySelector('h1, [data-detail-focus]');
+/** The part of a page around its heading, or a pane's: the way back, a course's name, a line below it, its buttons. */
+const headed = (e: Element) => !!e.closest('h1, dialog.wide-side > header') || !!e.closest('header')?.querySelector('h1, [data-detail-focus]');
 
 /**
  * The texts the page's own area holds below the part around its heading, which stands there before any data
@@ -140,7 +146,7 @@ const headed = (e: Element) => !!e.closest('h1') || !!e.closest('header')?.query
  */
 export function contentTexts(heard: boolean): string[] {
 	const texts: string[] = [];
-	for (const e of area()?.querySelectorAll('*') ?? []) {
+	for (const e of shownPart()?.querySelectorAll('*') ?? []) {
 		if (e.closest(CODE) || headed(e) || !(heard ? met(e) : seen(e))) continue;
 		const own = ownWords(e);
 		if (own) texts.push(own);

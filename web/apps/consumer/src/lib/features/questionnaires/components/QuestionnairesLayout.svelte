@@ -2,6 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import IconClipboard from '~icons/ph/clipboard-text-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
+	import ReloadButton from '#lib/ui/ReloadButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -11,6 +12,7 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import CareerTabs from '#lib/features/careers/CareerTabs.svelte';
 	import ClosedCareerBanner from '#lib/features/careers/ClosedCareerBanner.svelte';
 	import { pendingQuestionnaireCounts } from '#lib/features/careers/counts.svelte.ts';
@@ -60,6 +62,11 @@
 		const pending = questionnaires.pending.length;
 		return pendingLine(pending, questionnaires.outstanding.length - pending);
 	});
+
+	/* With nothing to fill in there is nothing to say beside the list: it has the page. */
+	const alone = $derived(
+		loaded && !gate.visible && selected === undefined && questionnaires.pending.length === 0
+	);
 </script>
 
 <!-- An open activity or compilation names the page itself. -->
@@ -78,91 +85,94 @@
 {/snippet}
 
 {#snippet list()}
-	<div class="list">
-		{#if !loaded || gate.visible}
-			<div aria-busy="true">
-				{#if gate.visible}<ListSkeleton />{/if}
-			</div>
-		{:else}
-			<ActivityList
-				{questionnaires}
-				selected={twoPanes ? selected : undefined}
-				beside={twoPanes === true}
-			/>
-		{/if}
-	</div>
+	{#if !loaded || gate.visible}
+		<div aria-busy="true">
+			{#if gate.visible}<ListSkeleton />{/if}
+		</div>
+	{:else}
+		<ActivityList
+			{questionnaires}
+			selected={twoPanes ? selected : undefined}
+			beside={twoPanes === true && !alone}
+		/>
+	{/if}
+{/snippet}
+
+{#snippet reload()}
+	<ReloadButton onrefresh={query.refresh} refreshing={query.refreshing} disabled={!loaded} />
 {/snippet}
 
 {#if compiling}
 	{@render children()}
 {:else}
-	<Page width="dashboard">
-		{#if headed}
-			<PageHeader
-				title={m.questionnaires_title()}
-				{subtitle}
-				back={{ href: shellHref('services'), label: m.shell_services() }}
-				loading={!loaded && query.status === 'pending' && { eyebrow: false }}
-				meta={several ? careers : undefined}
-				pinMeta
-			/>
-			{#if questionnaires.closed && questionnaires.scope}
-				<ClosedCareerBanner
-					career={questionnaires.scope.career}
-					message={m.common_career_closed_questionnaires()}
-					base={questionnairesHref()}
+	<PullToRefresh onrefresh={query.refresh} refreshing={query.refreshing}>
+		<Page width="dashboard">
+			{#if headed}
+				<PageHeader
+					title={m.questionnaires_title()}
+					{subtitle}
+					back={{ href: shellHref('services'), label: m.shell_services() }}
+					loading={!loaded && query.status === 'pending' && { eyebrow: false }}
+					actions={reload}
+					iconActions
+					meta={several ? careers : undefined}
+					pinMeta
 				/>
+				{#if questionnaires.closed && questionnaires.scope}
+					<ClosedCareerBanner
+						career={questionnaires.scope.career}
+						message={m.common_career_closed_questionnaires()}
+						base={questionnairesHref()}
+					/>
+				{/if}
+				{#if query.error && loaded}
+					<ErrorState
+						variant="stale"
+						message={errorMessage(query.error)}
+						{updatedAt}
+						onretry={query.refresh}
+						retrying={query.refreshing}
+					/>
+				{/if}
 			{/if}
-			{#if query.error && loaded}
+
+			{#if failed && query.error}
 				<ErrorState
-					variant="stale"
+					title={m.questionnaires_load_failed()}
 					message={errorMessage(query.error)}
-					{updatedAt}
 					onretry={query.refresh}
 					retrying={query.refreshing}
 				/>
+			{:else if empty}
+				<EmptyState
+					size="page"
+					icon={IconClipboard}
+					title={m.questionnaires_empty_title()}
+					body={m.questionnaires_empty_body()}
+				>
+					{#snippet action()}
+						<Button href={shellHref('services/exams')}>{m.questionnaires_empty_action()}</Button>
+					{/snippet}
+				</EmptyState>
+			{:else if alone}
+				{@render list()}
+				{@render children()}
+			{:else}
+				<!-- Beside the list, the index route's overview stands in for an open course. -->
+				<ListDetail
+					{list}
+					detail={selected === undefined ? undefined : children}
+					placeholder={children}
+					listWidth={340}
+					detailMin={480}
+					bind:twoPanes
+					listLabel={m.questionnaires_list_label()}
+					detailLabel={m.questionnaires_detail_label()}
+					current={selected === undefined ? undefined : activityHref(selected)}
+					items={order}
+					closeHref={questionnairesHref()}
+				/>
 			{/if}
-		{/if}
-
-		{#if failed && query.error}
-			<ErrorState
-				title={m.questionnaires_load_failed()}
-				message={errorMessage(query.error)}
-				onretry={query.refresh}
-				retrying={query.refreshing}
-			/>
-		{:else if empty}
-			<EmptyState
-				size="page"
-				icon={IconClipboard}
-				title={m.questionnaires_empty_title()}
-				body={m.questionnaires_empty_body()}
-			>
-				{#snippet action()}
-					<Button href={shellHref('services/exams')}>{m.questionnaires_empty_action()}</Button>
-				{/snippet}
-			</EmptyState>
-		{:else}
-			<!-- Beside the list, the index route's overview stands in for an open course. -->
-			<ListDetail
-				{list}
-				detail={selected === undefined ? undefined : children}
-				placeholder={children}
-				listWidth={340}
-				detailMin={480}
-				bind:twoPanes
-				listLabel={m.questionnaires_list_label()}
-				detailLabel={m.questionnaires_detail_label()}
-				current={selected === undefined ? undefined : activityHref(selected)}
-				items={order}
-				closeHref={questionnairesHref()}
-			/>
-		{/if}
-	</Page>
+		</Page>
+	</PullToRefresh>
 {/if}
-
-<style>
-	.list {
-		max-inline-size: var(--w-reading);
-	}
-</style>

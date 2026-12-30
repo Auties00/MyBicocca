@@ -6,6 +6,7 @@
 	import Grade from '#lib/ui/Grade.svelte';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import { compact } from '#lib/ui/media.ts';
 	import { kindLabel } from '../format.ts';
 	import { bookingHref } from '../links.ts';
 	import type { Booking } from '../model.ts';
@@ -24,7 +25,8 @@
 	const shown = $derived(expanded ? bookings : bookings.slice(0, FIRST));
 </script>
 
-<div class="past">
+<!-- From 600 px a booking opens over the list, which stays where it is. -->
+<div class="past" data-sveltekit-reset={compact.current ? undefined : 'false'}>
 	<ListGroup label={m.exams_past_heading()} lazy={expanded && bookings.length > 50}>
 		{#each shown as booking (booking.slug)}
 			{#snippet grade()}<Grade grade={booking.grade} />{/snippet}
@@ -37,7 +39,7 @@
 					graded ? null : m.exams_awaiting_result()
 				]
 					.filter(Boolean)
-					.join(' · ')}
+					.map(String)}
 				href={bookingHref(booking.slug)}
 				trailing={graded ? grade : undefined}
 				chevron

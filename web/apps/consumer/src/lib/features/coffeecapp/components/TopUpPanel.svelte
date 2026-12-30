@@ -41,7 +41,10 @@
 		uid: string;
 		info: CoffeecAppUserInfo;
 		locale: string;
-		/** The link has ended: the panel waits out of sight, with a top-up the bank still checks. */
+		/**
+		 * The link has ended, or a part has the page to itself: the panel waits out of sight, with a
+		 * top-up the bank still checks.
+		 */
 		ended: boolean;
 	}
 
@@ -164,7 +167,7 @@
 	}
 </script>
 
-<Panel id="top-up" title={m.coffeecapp_top_up()} description={m.coffeecapp_top_up_body()}>
+<Panel id="top-up" title={m.coffeecapp_top_up()}>
 	{#if pending}
 		<Banner
 			tone="info"

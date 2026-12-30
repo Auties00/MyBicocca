@@ -2,6 +2,7 @@
 	import IconMapPin from '~icons/ph/map-pin';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import type { Query } from '#lib/data/query.svelte.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -28,9 +29,13 @@
 		building: Building;
 		catalog: Query<RoomsCatalog>;
 		data: BuildingData;
+		/** The room open beside it, on wide screens. */
+		open?: string;
+		/** In the first panel, or the only one. */
+		first?: boolean;
 	}
 
-	let { building, catalog, data }: Props = $props();
+	let { building, catalog, data, open, first = true }: Props = $props();
 
 	const view = getMapView();
 	let freeOnly = $state(false);
@@ -61,17 +66,25 @@
 	});
 </script>
 
-<Level key={buildingPlaceId(building.code)}>
+{#snippet freeNow()}<span class="free">{m.map_free_now_count({ count: free })}</span>{/snippet}
+
+<Level
+	key={buildingPlaceId(building.code)}
+	transition={open === undefined}
+	beside={open !== undefined}
+	{first}
+>
 	{#snippet head()}
 		<LevelHeader
 			title={buildingName(building)}
 			subtitle={`${building.address}, ${building.city}`}
 			back={{ href: mapHref(view.filter), label: m.map_back_to_buildings() }}
+			level={open === undefined ? 1 : 2}
 		>
 			{#snippet leading()}<AliasBadge {building} size="lg" />{/snippet}
 			{#snippet actions()}
 				<Button
-					variant="solid"
+					variant="tonal"
 					size="sm"
 					icon={IconMapPin}
 					href={directionsHref(building)}
@@ -107,10 +120,12 @@
 		{/if}
 		<div class="summary">
 			<p class="counts">
-				<span>{m.map_room_count({ count: rooms.length })}</span>
-				{#if data.schedule}
-					<span class="free">{m.map_free_now_count({ count: free })}</span>
-				{/if}
+				<Pieces
+					parts={[
+						m.map_room_count({ count: rooms.length }),
+						...(data.schedule ? [{ text: freeNow }] : [])
+					]}
+				/>
 			</p>
 			<FilterChip label={m.map_free_only()} bind:selected={freeOnly} disabled={!data.schedule} />
 		</div>
@@ -143,7 +158,7 @@
 			{@const label = unknownFloors ? m.map_floor_all() : floorLabel(group.floor)}
 			<section class="floor">
 				<GroupHead title={label} meta={m.map_room_count({ count: group.rooms.length })} />
-				<RoomGrid rooms={group.rooms} status={(code) => data.status(code)} {label} />
+				<RoomGrid rooms={group.rooms} status={(code) => data.status(code)} {label} {open} />
 			</section>
 		{/each}
 	{/if}
@@ -155,21 +170,13 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--sp-3);
-		padding: var(--sp-1) var(--sp-2) 0;
+		padding-block-start: var(--sp-1);
 	}
 
 	.counts {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 var(--sp-2);
+		min-inline-size: 0;
 		color: var(--text-muted);
 		font: var(--type-meta);
-	}
-
-	.counts span + span::before {
-		content: '·';
-		margin-inline-end: var(--sp-2);
-		color: var(--text-subtle);
 	}
 
 	.free {

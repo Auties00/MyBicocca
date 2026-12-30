@@ -869,8 +869,7 @@ private fun QuizzesPage(
                 )
             } else {
                 val groups = remember(list, details) { groupQuizzesBySection(list, details) }
-                val tracked = list.count { completion[it.cmId]?.isTracked == true }
-                val done = list.count { completion[it.cmId]?.isCompleted == true }
+                val progress = remember(list, completion) { quizProgress(list, completion) }
                 LazyColumn(
                     state = listState,
                     modifier = modifier,
@@ -882,8 +881,8 @@ private fun QuizzesPage(
                     ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (list.size >= 2 && tracked >= list.size / 2) {
-                        item { QuizProgressCard(done = done, total = list.size) }
+                    if (progress != null) {
+                        item { QuizProgressCard(done = progress.done, total = progress.tracked) }
                     }
                     itemsIndexed(groups, key = { _, group -> group.key }) { index, group ->
                         ExpandableGroupCard(

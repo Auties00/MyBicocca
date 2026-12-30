@@ -4,6 +4,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import ListGroup from '#lib/ui/ListGroup.svelte';
 	import ListRow from '#lib/ui/ListRow.svelte';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { attemptStateLabel, formatInstant, formatScore } from '../format.ts';
 	import { attemptPath, reviewPath } from '../links.ts';
 	import { isOpenAttempt, ownAttempts, scaledGrade } from '../model.ts';
@@ -41,10 +42,10 @@
 			: m.quiz_score_of({ score: formatScore(value, quiz), max: formatScore(quiz.grade, quiz) });
 	}
 
-	function when(attempt: MoodleQuizAttempt): string {
+	function when(attempt: MoodleQuizAttempt): string[] {
 		const seconds = attempt.timeFinish || attempt.timeStart;
 		const state = attemptStateLabel(attempt.state);
-		return seconds ? `${state} · ${formatInstant(new Date(seconds * 1000))}` : state;
+		return seconds ? [state, formatInstant(new Date(seconds * 1000))] : [state];
 	}
 </script>
 
@@ -52,11 +53,13 @@
 	{#each rows as attempt (attempt.id)}
 		<ListRow
 			title={m.quiz_attempt_number({ number: attempt.attempt ?? 0 })}
-			description={when(attempt)}
 			meta={grade(attempt)}
 			href={href(attempt)}
 			lines={1}
 		>
+			{#snippet description()}
+				<Pieces parts={when(attempt)} />
+			{/snippet}
 			{#snippet leading()}
 				<span class={['number', { open: isOpenAttempt(attempt) }]} aria-hidden="true">
 					{formatNumber(attempt.attempt ?? 0)}

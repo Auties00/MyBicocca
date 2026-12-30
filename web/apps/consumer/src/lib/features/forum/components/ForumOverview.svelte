@@ -3,7 +3,6 @@
 	import IconBell from '~icons/ph/bell';
 	import IconClockCounterClockwise from '~icons/ph/clock-counter-clockwise';
 	import IconPaperclip from '~icons/ph/paperclip';
-	import IconSquaresFour from '~icons/ph/squares-four';
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
@@ -11,12 +10,12 @@
 	import { formatRecent } from '#lib/format/dates.ts';
 	import { isRenderableHtml } from '#lib/format/html.ts';
 	import { formatBytes } from '#lib/format/numbers.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import Facts, { type Fact } from '#lib/ui/Facts.svelte';
 	import KeyHints from '#lib/ui/KeyHints.svelte';
-	import { attachmentLimits, forumKind, lastActivity, subscriptionMode } from '../forum.ts';
-	import { kindLabel } from './kinds.ts';
+	import { attachmentLimits, lastActivity, subscriptionMode } from '../forum.ts';
 
 	interface Props {
 		forum: MoodleForum;
@@ -39,7 +38,6 @@
 
 	const facts = $derived.by<Fact[]>(() => {
 		const items: Fact[] = [
-			{ label: m.forum_fact_kind(), value: kindLabel[forumKind(forum)](), icon: IconSquaresFour },
 			{
 				label: m.forum_fact_subscription(),
 				value: subscription[subscriptionMode(forum)](),
@@ -47,12 +45,12 @@
 			}
 		];
 		if (latest !== undefined) {
-			items.splice(1, 0, {
+			items.unshift({
 				label: m.forum_fact_latest(),
-				value: m.forum_latest_activity({
-					time: formatRecent(lastActivity(latest) * 1000, now.current),
-					name: latest.userModifiedFullName || latest.userFullName
-				}),
+				value: [
+					formatRecent(lastActivity(latest) * 1000, now.current),
+					latest.userModifiedFullName || latest.userFullName
+				].join(' · '),
 				icon: IconClockCounterClockwise
 			});
 		}
@@ -79,7 +77,9 @@
 			<TeacherHtml html={intro} />
 		</div>
 	{/if}
-	<Facts items={facts} label={m.forum_about()} />
+	<Facts items={facts} label={m.forum_about()}>
+		{#snippet value(fact)}<Pieces parts={fact.value} />{/snippet}
+	</Facts>
 	{#if latest !== undefined}
 		<div class="prompt">
 			<p class="hint">{m.forum_pick_discussion()}</p>

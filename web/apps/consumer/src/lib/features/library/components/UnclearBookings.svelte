@@ -6,6 +6,7 @@
 	import type { BookedSeat } from '../bookings.ts';
 	import { whenLong } from '../format.ts';
 	import { bookingsHref } from '../links.ts';
+	import Pieces from '#lib/ui/Pieces.svelte';
 
 	interface Props {
 		/** Bookings that got no answer. */
@@ -19,7 +20,7 @@
 
 {#each sent as { what, at } (at)}
 	<Banner tone="warning" title={m.library_booking_unclear_title()} role="status">
-		<p>{[what.library, what.seat, whenLong(what.start, what.end)].join(' · ')}</p>
+		<p><Pieces parts={[what.library, what.seat, whenLong(what.start, what.end)]} /></p>
 		<p>
 			{what.linked
 				? m.library_booking_unclear_linked_body()

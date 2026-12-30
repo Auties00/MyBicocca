@@ -2,21 +2,10 @@
 	"$schema": "https://inlang.com/schema/inlang-message-format",
 	"forum_about": "About this forum",
 	"forum_action_failed": "Operation failed",
-	"forum_announcements_all": "All announcements",
-	"forum_announcements_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "1 teacher announcement",
-				"countPlural=other": "{count} teacher announcements"
-			}
-		}
-	],
+	"forum_announcements_all": "View all",
 	"forum_announcements_empty": "No announcements published yet",
 	"forum_announcements_failed": "Couldn’t load the announcements.",
 	"forum_announcements_loading": "Loading announcements",
-	"forum_announcements_none": "No announcements",
 	"forum_attachment_downloading": "Downloading {name}",
 	"forum_attachment_failed": "Uploading {name} failed",
 	"forum_attachment_remove": "Remove {name}",
@@ -44,7 +33,6 @@
 			}
 		}
 	],
-	"forum_attachments_drop": "or drop them here",
 	"forum_attachments_limits": [
 		{
 			"declarations": ["input count", "input size", "local countPlural = count: plural"],
@@ -61,7 +49,7 @@
 	"forum_back_forums": "Forums",
 	"forum_back_to_forums": "Back to the course forums",
 	"forum_back_to_list": "Back to the discussions",
-	"forum_cannot_create_body": "Only teachers write in this forum: you can read the discussions and reply where allowed.",
+	"forum_cannot_create_body": "Only teachers write here: you can read, and reply where allowed.",
 	"forum_cannot_create_title": "You can’t start discussions here",
 	"forum_composer_editing": "Editing your message",
 	"forum_composer_group": "Group",
@@ -124,7 +112,6 @@
 	"forum_edit": "Edit",
 	"forum_edited": "edited",
 	"forum_fact_attachments": "Attachments",
-	"forum_fact_kind": "Type",
 	"forum_fact_latest": "Latest activity",
 	"forum_fact_subscription": "Notifications",
 	"forum_follow": "Follow",
@@ -138,23 +125,9 @@
 	"forum_keys_edit": "Edit your post in focus",
 	"forum_kind_blog": "Blog format",
 	"forum_kind_eachuser": "One discussion per student",
-	"forum_kind_general": "Open discussion",
-	"forum_kind_news": "Announcements",
-	"forum_kind_other": "Forum",
 	"forum_kind_qanda": "Q&A",
 	"forum_kind_single": "Single discussion",
-	"forum_latest_activity": "{time} · {name}",
 	"forum_latest_by": "latest by {name}",
-	"forum_list_count": [
-		{
-			"declarations": ["input count", "local countPlural = count: plural"],
-			"selectors": ["countPlural"],
-			"match": {
-				"countPlural=one": "1 forum",
-				"countPlural=other": "{count} forums"
-			}
-		}
-	],
 	"forum_list_empty_body": "Course discussion spaces will appear here.",
 	"forum_list_empty_title": "No forums",
 	"forum_list_failed": "Couldn’t load the forums",
@@ -169,9 +142,6 @@
 	"forum_missing_title": "Forum not found",
 	"forum_new": "New",
 	"forum_new_discussion": "New discussion",
-	"forum_new_in": "In {forum}",
-	"forum_no_replies": "no replies",
-	"forum_offline_tools": "You’re offline: you can follow or star this discussion once you’re back online.",
 	"forum_pick_discussion": "Pick a discussion to read it.",
 	"forum_pinned": "Pinned",
 	"forum_post_deleted": "Message deleted",
@@ -192,7 +162,7 @@
 	],
 	"forum_reply_posted": "Reply posted",
 	"forum_reply_prompt": "Write a reply…",
-	"forum_row_empty": "No discussions yet · {kind}",
+	"forum_row_empty": "No discussions yet",
 	"forum_show_replies": [
 		{
 			"declarations": ["input count", "local countPlural = count: plural"],
@@ -212,9 +182,7 @@
 	"forum_thread_gone_body": "It may have been deleted or moved.",
 	"forum_thread_gone_title": "Discussion unavailable",
 	"forum_thread_loading": "Loading discussion…",
-	"forum_thread_started": "Started by {name}",
 	"forum_title_fallback": "Forum",
-	"forum_unfollow": "Unfollow",
 	"forum_unfollowed": "You’re no longer following this discussion",
 	"forum_unread_posts": [
 		{

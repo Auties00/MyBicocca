@@ -56,6 +56,10 @@
 		id: givenId
 	}: Props = $props();
 
+	/** Whether the body scrolls, or the title and body together. */
+	let bodyScrolls = $state(false);
+	let contentScrolls = $state(false);
+
 	const generated = $props.id();
 	const id = $derived(givenId ?? generated);
 
@@ -257,7 +261,13 @@
 		closed
 	})}
 >
-	<div class="content" {@attach scrollStop(() => `${id}-title`)}>
+	<div
+		class="content"
+		{@attach scrollStop(
+			() => `${id}-title`,
+			(now) => (contentScrolls = now)
+		)}
+	>
 		<header class="head">
 			<div class="heading">
 				<h2 id="{id}-title" class="title">{title}</h2>
@@ -267,7 +277,6 @@
 				<IconButton
 					icon={IconX}
 					label={m.ui_close()}
-					size="sm"
 					onclick={() => {
 						open = false;
 						onclose?.();
@@ -275,11 +284,19 @@
 				/>
 			{/if}
 		</header>
-		{#if children}<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+		{#if children}<div
+				class={['body', { 'over-foot': footer }]}
+				{@attach scrollStop(
+					() => `${id}-title`,
+					(now) => (bodyScrolls = now)
+				)}
+			>
 				{@render children()}
 			</div>{/if}
 	</div>
-	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
+	{#if footer}<footer class={['foot', { lined: bodyScrolls || contentScrolls }]}>
+			{@render footer()}
+		</footer>{/if}
 </dialog>
 
 <style>
@@ -376,7 +393,7 @@
 		align-items: flex-start;
 		justify-content: flex-end;
 		gap: 0 12px;
-		padding: 22px 16px 0 24px;
+		padding: 18px 12px 0 24px;
 	}
 
 	.heading {
@@ -384,8 +401,8 @@
 		flex: 1 1 min(6.5rem, 100%);
 		min-inline-size: 0;
 		display: grid;
-		gap: 6px;
-		padding-block-start: 2px;
+		gap: 4px;
+		padding-block-start: 6px;
 	}
 
 	.title {
@@ -401,6 +418,8 @@
 	}
 
 	.body {
+		/* A list's rows would be white on white. */
+		--row-fill: var(--row-tint);
 		/* Safari can resolve a zero flex basis before sizing the fit-content dialog. */
 		flex: 1 1 auto;
 		min-block-size: 0;
@@ -428,7 +447,16 @@
 		flex-wrap: wrap-reverse;
 		justify-content: flex-end;
 		gap: 8px;
-		padding: 0 24px 24px;
+		padding: 12px 24px 24px;
+	}
+
+	/* Only while something of the body lies behind it. */
+	.lined {
+		box-shadow: 0 -1px 0 var(--hairline);
+	}
+
+	.over-foot {
+		padding-block-end: 12px;
 	}
 
 	.content {
@@ -436,7 +464,7 @@
 	}
 
 	.content:has(+ .foot) .head:only-child {
-		padding-block-end: 20px;
+		padding-block-end: 8px;
 	}
 
 	/* Keep the actions fixed while the title and form can scroll together. */
@@ -490,6 +518,18 @@
 	@media (width < 600px) {
 		.foot > :global(*) {
 			flex: 1 1 auto;
+		}
+
+		/* Two share the row equally; a label too long for its half takes a row of its own. */
+		.foot > :global(.btn:first-child:nth-last-child(2)),
+		.foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex: 1 1 calc(50% - 4px);
+		}
+
+		/* Large labels may wrap, so they would fit any half: they keep their own width, and go under each other. */
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2)),
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex-basis: auto;
 		}
 	}
 

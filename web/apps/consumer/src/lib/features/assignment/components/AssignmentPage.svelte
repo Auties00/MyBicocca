@@ -2,6 +2,7 @@
 	import { onMount, tick } from 'svelte';
 	import { online } from 'svelte/reactivity/window';
 	import { goto } from '$app/navigation';
+	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconClipboardText from '~icons/ph/clipboard-text-duotone';
 	import IconCaretRight from '~icons/ph/caret-right-bold';
 	import { Clock } from '#lib/data/clock.svelte.ts';
@@ -17,13 +18,16 @@
 	import ConfirmDialog from '#lib/ui/ConfirmDialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
 	import ErrorState from '#lib/ui/ErrorState.svelte';
+	import IconButton from '#lib/ui/IconButton.svelte';
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
+	import { expanded } from '#lib/ui/media.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import PullToRefresh from '#lib/ui/PullToRefresh.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { AssignmentState } from '../assignment.svelte.ts';
-	import { dueLine, failureText, gradeText, lateNote } from '../labels.ts';
+	import { failureText, gradeText, lateNote } from '../labels.ts';
 	import { assignmentsPath, editorPath } from '../links.ts';
 	import {
 		activityInstructions,
@@ -49,7 +53,7 @@
 
 	let { courseId, assignId }: Props = $props();
 
-	/** Holds the title's and the subtitle's lines while the name loads. */
+	/** Holds the title's line while the name loads. */
 	const BLANK = '\u00a0';
 
 	const course = getCourse();
@@ -166,205 +170,232 @@
 		}
 		void refocusStatus();
 	}
+
+	const refreshing = $derived(model.list.refreshing || model.status.refreshing);
+	const refresh = () => model.refresh();
 </script>
 
 <svelte:head>
 	<title>{title} · {course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
-<Page width="dashboard">
-	<div class="assignment" data-course={course.slot}>
-		{#if assignment}
-			<PageHeader
-				{title}
-				eyebrow={course.title}
-				{back}
-				subtitle={model.schedule ? dueLine(model.schedule, clock.now) : undefined}
-			/>
-		{:else if model.list.data !== undefined || model.list.error}
-			<PageHeader title={m.assignment_title_fallback()} eyebrow={course.title} {back} />
-		{:else}
-			<div class={['title-pending', { shown: gate.visible }]} aria-busy="true">
-				<PageHeader title={BLANK} subtitle={BLANK} eyebrow={course.title} {back} />
-			</div>
-		{/if}
+{#snippet reload()}
+	<IconButton
+		icon={IconArrowClockwise}
+		label={m.common_refresh()}
+		variant="outline"
+		loading={refreshing}
+		onclick={refresh}
+	/>
+{/snippet}
 
-		{#if stale}
-			<div class="notice">
-				<ErrorState
-					variant="stale"
-					message={errorMessage(stale.error)}
-					updatedAt={stale.updatedAt}
-					onretry={model.refresh}
-					retrying={model.list.refreshing || model.status.refreshing}
+<!-- Below 1024 px a pull refreshes, in place of the button. -->
+<PullToRefresh onrefresh={refresh} {refreshing}>
+	<Page width="dashboard">
+		<div class="assignment" data-course={course.slot}>
+			{#if assignment}
+				<PageHeader
+					{title}
+					eyebrow={course.title}
+					{back}
+					actions={expanded.current ? reload : undefined}
+					iconActions
 				/>
-			</div>
-		{/if}
+			{:else if model.list.data !== undefined || model.list.error}
+				<PageHeader title={m.assignment_title_fallback()} eyebrow={course.title} {back} />
+			{:else}
+				<div class={['title-pending', { shown: gate.visible }]} aria-busy="true">
+					<PageHeader title={BLANK} eyebrow={course.title} {back} />
+				</div>
+			{/if}
 
-		{#if model.list.data === undefined && model.list.error}
-			<ErrorState
-				title={m.assignment_load_failed()}
-				size="page"
-				message={errorMessage(model.list.error)}
-				onretry={model.refresh}
-				retrying={model.list.refreshing}
-			/>
-		{:else if model.missing}
-			<EmptyState
-				size="page"
-				icon={IconClipboardText}
-				title={m.assignment_not_found_title()}
-				body={m.assignment_not_found_body()}
-			>
-				{#snippet action()}
-					<Button href={back.href}>{m.assignment_back_to_list()}</Button>
-				{/snippet}
-			</EmptyState>
-		{:else if assignment === undefined || model.schedule === undefined}
-			<div class="layout" role="status" aria-busy="true" aria-label={m.course_loading()}>
-				{#if gate.visible}
-					<div class="side">
-						<div class="panel-skeleton">
-							<Skeleton width="40%" height="0.8em" />
-							<Skeleton width="70%" height="1.6em" />
-							<Skeleton width="55%" />
-							<Skeleton width="100%" height="48px" radius="999px" />
-						</div>
-					</div>
-					<div class="main">
-						<Skeleton width="20%" height="0.8em" />
-						<Skeleton lines={4} />
-						<Skeleton width="100%" height="64px" radius="20px" />
-					</div>
-				{/if}
-			</div>
-		{:else}
-			<div class="layout">
-				<aside class="side">
-					<StatusPanel
-						{assignment}
-						schedule={model.schedule}
-						{submission}
-						config={model.config}
-						error={model.status.data === undefined ? model.statusError : undefined}
-						retrying={model.status.refreshing}
-						onretry={model.status.refresh}
-						now={clock.now}
-						onsubmit={() => {
-							submitError = null;
-							accepted = false;
-							submitting = true;
-						}}
-						onremove={() => (removing = true)}
-						onstart={() => (starting = true)}
+			{#if stale}
+				<div class="notice">
+					<ErrorState
+						variant="stale"
+						message={errorMessage(stale.error)}
+						updatedAt={stale.updatedAt}
+						onretry={model.refresh}
+						retrying={model.list.refreshing || model.status.refreshing}
 					/>
-				</aside>
+				</div>
+			{/if}
 
-				<div class="main">
-					{#if previous}
-						{@const shown = gradeText(previous.grade)}
-						<section class="section" aria-labelledby="assignment-previous">
-							<h2 class="heading" id="assignment-previous">{m.assignment_previous_title()}</h2>
-							<details class="previous">
-								<summary>
-									<IconCaretRight class="caret" aria-hidden="true" />
-									{shown
-										? m.assignment_previous_summary({ number: previous.number, grade: shown })
-										: m.assignment_previous_summary_feedback({ number: previous.number })}
-								</summary>
-								<div class="previous-body">
-									<p class="quiet">{m.assignment_previous_note()}</p>
-									{#if previous.grade.feedback}
-										<TeacherHtml html={previous.grade.feedback} />
-									{/if}
-									{#if previous.grade.files.length > 0}
-										<FileList
-											files={previous.grade.files}
-											{courseId}
-											label={m.assignment_feedback_files()}
-										/>
-									{/if}
-								</div>
-							</details>
-						</section>
-					{/if}
-
-					{#snippet brief()}
-						{#if intro || files.length > 0 || !hasInstructions}
-							<section class="section" aria-labelledby="assignment-brief">
-								<h2 class="heading" id="assignment-brief">{m.assignment_brief()}</h2>
-								{#if intro}
-									<TeacherHtml html={intro} />
-								{:else if files.length === 0}
-									<p class="quiet">{m.assignment_no_brief()}</p>
-								{/if}
-								{#if files.length > 0}
-									<FileList {files} {courseId} label={m.assignment_attachments()} />
-								{/if}
-							</section>
-						{/if}
-						{#if hasInstructions}
-							<section class="section" aria-labelledby="assignment-instructions">
-								<h2 class="heading" id="assignment-instructions">{m.assignment_instructions()}</h2>
-								{#if instructions.html}<TeacherHtml html={instructions.html} />{/if}
-								{#if instructions.files.length > 0}
-									<FileList
-										files={instructions.files}
-										{courseId}
-										label={m.assignment_instructions()}
-									/>
-								{/if}
-							</section>
-						{/if}
+			{#if model.list.data === undefined && model.list.error}
+				<ErrorState
+					title={m.assignment_load_failed()}
+					size="page"
+					message={errorMessage(model.list.error)}
+					onretry={model.refresh}
+					retrying={model.list.refreshing}
+				/>
+			{:else if model.missing}
+				<EmptyState
+					size="page"
+					icon={IconClipboardText}
+					title={m.assignment_not_found_title()}
+					body={m.assignment_not_found_body()}
+				>
+					{#snippet action()}
+						<Button href={back.href}>{m.assignment_back_to_list()}</Button>
 					{/snippet}
-
-					{#snippet handedIn()}
-						{#if showSubmission && submission}
-							<section class="section" aria-labelledby="assignment-submission">
-								<h2 class="heading" id="assignment-submission">{m.assignment_your_submission()}</h2>
-								{#if submission.text}
-									<div class="text-card" aria-label={m.assignment_online_text()}>
-										<TeacherHtml html={submission.text} />
-									</div>
-								{/if}
-								{#if handedFiles.length > 0}
-									<FileList
-										files={handedFiles}
-										{courseId}
-										label={m.assignment_submission_files()}
-									/>
-								{/if}
-							</section>
-						{/if}
-					{/snippet}
-
-					{#if !statusSettled}
-						<div class="sections-pending" aria-busy="true">
+				</EmptyState>
+			{:else if assignment === undefined || model.schedule === undefined}
+				<div class="layout" role="status" aria-busy="true" aria-label={m.course_loading()}>
+					{#if gate.visible}
+						<div class="side">
+							<div class="panel-skeleton">
+								<Skeleton width="40%" height="0.8em" />
+								<Skeleton width="70%" height="1.6em" />
+								<Skeleton width="55%" />
+								<Skeleton width="100%" height="48px" radius="999px" />
+							</div>
+						</div>
+						<div class="main">
 							<Skeleton width="20%" height="0.8em" />
-							<Skeleton variant="text" lines={3} />
+							<Skeleton variant="text" lines={4} />
 							<Skeleton width="100%" height="64px" radius="20px" />
 						</div>
-					{:else if showFeedback && feedback}
-						<section class="section feedback" aria-labelledby="assignment-feedback">
-							<h2 class="heading" id="assignment-feedback">{m.assignment_feedback()}</h2>
-							{#if feedback.feedback}
-								<div class="feedback-card"><TeacherHtml html={feedback.feedback} /></div>
-							{/if}
-							{#if feedback.files.length > 0}
-								<FileList files={feedback.files} {courseId} label={m.assignment_feedback_files()} />
-							{/if}
-						</section>
-						{@render handedIn()}
-						{@render brief()}
-					{:else}
-						{@render brief()}
-						{@render handedIn()}
 					{/if}
 				</div>
-			</div>
-		{/if}
-	</div>
-</Page>
+			{:else}
+				<div class="layout">
+					<aside class="side">
+						<StatusPanel
+							{assignment}
+							schedule={model.schedule}
+							{submission}
+							config={model.config}
+							error={model.status.data === undefined ? model.statusError : undefined}
+							retrying={model.status.refreshing}
+							onretry={model.status.refresh}
+							now={clock.now}
+							onsubmit={() => {
+								submitError = null;
+								accepted = false;
+								submitting = true;
+							}}
+							onremove={() => (removing = true)}
+							onstart={() => (starting = true)}
+						/>
+					</aside>
+
+					<div class="main">
+						{#if previous}
+							{@const shown = gradeText(previous.grade)}
+							<section class="section" aria-labelledby="assignment-previous">
+								<h2 class="heading" id="assignment-previous">{m.assignment_previous_title()}</h2>
+								<details class="previous">
+									<summary>
+										<IconCaretRight class="caret" aria-hidden="true" />
+										{shown
+											? m.assignment_previous_summary({ number: previous.number, grade: shown })
+											: m.assignment_previous_summary_feedback({ number: previous.number })}
+									</summary>
+									<div class="previous-body">
+										<p class="quiet">{m.assignment_previous_note()}</p>
+										{#if previous.grade.feedback}
+											<TeacherHtml html={previous.grade.feedback} />
+										{/if}
+										{#if previous.grade.files.length > 0}
+											<FileList
+												files={previous.grade.files}
+												{courseId}
+												label={m.assignment_feedback_files()}
+											/>
+										{/if}
+									</div>
+								</details>
+							</section>
+						{/if}
+
+						{#snippet brief()}
+							{#if intro || files.length > 0 || !hasInstructions}
+								<section class="section" aria-labelledby="assignment-brief">
+									<h2 class="heading" id="assignment-brief">{m.assignment_brief()}</h2>
+									{#if intro}
+										<div class="text-card"><TeacherHtml html={intro} /></div>
+									{:else if files.length === 0}
+										<p class="quiet">{m.assignment_no_brief()}</p>
+									{/if}
+									{#if files.length > 0}
+										<FileList {files} {courseId} label={m.assignment_attachments()} />
+									{/if}
+								</section>
+							{/if}
+							{#if hasInstructions}
+								<section class="section" aria-labelledby="assignment-instructions">
+									<h2 class="heading" id="assignment-instructions">
+										{m.assignment_instructions()}
+									</h2>
+									{#if instructions.html}
+										<div class="text-card"><TeacherHtml html={instructions.html} /></div>
+									{/if}
+									{#if instructions.files.length > 0}
+										<FileList
+											files={instructions.files}
+											{courseId}
+											label={m.assignment_instructions()}
+										/>
+									{/if}
+								</section>
+							{/if}
+						{/snippet}
+
+						{#snippet handedIn()}
+							{#if showSubmission && submission}
+								<section class="section" aria-labelledby="assignment-submission">
+									<h2 class="heading" id="assignment-submission">
+										{m.assignment_your_submission()}
+									</h2>
+									{#if submission.text}
+										<div class="text-card" aria-label={m.assignment_online_text()}>
+											<TeacherHtml html={submission.text} />
+										</div>
+									{/if}
+									{#if handedFiles.length > 0}
+										<FileList
+											files={handedFiles}
+											{courseId}
+											label={m.assignment_submission_files()}
+										/>
+									{/if}
+								</section>
+							{/if}
+						{/snippet}
+
+						{#if !statusSettled}
+							<div class="sections-pending" aria-busy="true">
+								<Skeleton width="20%" height="0.8em" />
+								<Skeleton variant="text" lines={3} />
+								<Skeleton width="100%" height="64px" radius="20px" />
+							</div>
+						{:else if showFeedback && feedback}
+							<section class="section feedback" aria-labelledby="assignment-feedback">
+								<h2 class="heading" id="assignment-feedback">{m.assignment_feedback()}</h2>
+								{#if feedback.feedback}
+									<div class="feedback-card"><TeacherHtml html={feedback.feedback} /></div>
+								{/if}
+								{#if feedback.files.length > 0}
+									<FileList
+										files={feedback.files}
+										{courseId}
+										label={m.assignment_feedback_files()}
+									/>
+								{/if}
+							</section>
+							{@render handedIn()}
+							{@render brief()}
+						{:else}
+							{@render brief()}
+							{@render handedIn()}
+						{/if}
+					</div>
+				</div>
+			{/if}
+		</div>
+	</Page>
+</PullToRefresh>
 
 {#if submission && model.config}
 	{@const recap = recapOf(submission)}
@@ -555,14 +586,10 @@
 	}
 
 	/* While the name loads, the title's line holds a placeholder bar. */
-	.title-pending.shown :global(:is(h1, .subtitle)) {
+	.title-pending.shown :global(h1) {
 		inline-size: min(60%, 26ch);
 		border-radius: var(--r-sm);
 		background: var(--track);
-	}
-
-	.title-pending.shown :global(.subtitle) {
-		inline-size: min(30%, 14ch);
 	}
 
 	@container assignment (width >= 860px) {
@@ -571,9 +598,9 @@
 		}
 
 		.layout {
-			grid-template-columns: minmax(0, var(--w-reading)) minmax(300px, 360px);
+			grid-template-columns: minmax(0, var(--w-reading)) minmax(300px, 380px);
 			justify-content: start;
-			gap: var(--sp-8);
+			gap: var(--page-gap);
 		}
 
 		.side {

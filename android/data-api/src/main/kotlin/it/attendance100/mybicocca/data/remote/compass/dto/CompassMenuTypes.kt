@@ -166,11 +166,13 @@ data class CompassMenuDish(
     @SerialName("UserAllergens")
     val userAllergens: Boolean? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("MajorAllergens")
-    val majorAllergens: List<CompassAllergen> = emptyList(),
+    val majorAllergens: List<CompassAllergen>? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("TraceAllergens")
-    val traceAllergens: List<CompassAllergen> = emptyList(),
+    val traceAllergens: List<CompassAllergen>? = null,
 
     @Serializable(with = CompassBooleanSerializer::class)
     @SerialName("FixedAlternative")
@@ -283,8 +285,9 @@ data class CompassIngredient(
     @SerialName("Image")
     val image: CompassImage? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("allergensIds")
-    val allergensIds: List<Int> = emptyList()
+    val allergensIds: List<Int>? = null
 )
 
 @Serializable
@@ -361,17 +364,20 @@ data class CompassDishDetail(
     @SerialName("Image")
     val image: CompassImage? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("Ingredients")
-    val ingredients: List<CompassIngredient> = emptyList(),
+    val ingredients: List<CompassIngredient>? = null,
 
     @SerialName("NetQuantityRaw")
     val netQuantityRaw: Double? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("MajorAllergens")
-    val majorAllergens: List<CompassAllergen> = emptyList(),
+    val majorAllergens: List<CompassAllergen>? = null,
 
+    @Serializable(with = CompassListOrNullSerializer::class)
     @SerialName("TraceAllergens")
-    val traceAllergens: List<CompassAllergen> = emptyList(),
+    val traceAllergens: List<CompassAllergen>? = null,
 
     @Serializable(with = CompassBooleanSerializer::class)
     @SerialName("DisplayNutritionalValues")

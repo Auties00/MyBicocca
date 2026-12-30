@@ -9,11 +9,15 @@ import {
 	attemptDeadline,
 	closing,
 	combinedOverallFeedback,
+	completionOf,
 	groupQuizzes,
+	lostByAsking,
 	matches,
+	mayBeOver,
 	nextToClose,
 	overallFeedbackShown,
 	pageCount,
+	questionsToReview,
 	quizAction,
 	ranOut,
 	scaledGrade,
@@ -21,7 +25,10 @@ import {
 	sectionNumber,
 	showsCountdown,
 	showsProgress,
+	submitBy,
+	submitsByItself,
 	timerPhase,
+	timeToAnswer,
 	verdictCounts
 } from './model.ts';
 
@@ -150,6 +157,114 @@ describe('sectionNumber', () => {
 		expect(sectionNumber({ ...section, title: null })).toBe(3);
 		expect(sectionNumber({ ...section, title: '2. Variabili' })).toBeNull();
 		expect(sectionNumber({ kind: 'other', ordinal: null, title: null })).toBeNull();
+	});
+});
+
+describe('completionOf', () => {
+	it('counts passed as done, failed as not, and leaves what is still to do in the total', () => {
+		const tracked = (id: number, state: number) => ({
+			quiz: quiz({ id }),
+			module: {
+				...module(id),
+				completion: 2,
+				completionData: { state, hasCompletion: true, isAutomatic: true }
+			} as MoodleCourseModule
+		});
+		const items = [0, 1, 2, 3].map((state) => tracked(state, state));
+		expect(completionOf([...items, { quiz: quiz({ id: 9 }), module: module(9) }])).toEqual({
+			done: 2,
+			tracked: 4,
+			total: 5
+		});
+	});
+});
+
+describe('until when an attempt can be submitted', () => {
+	const END = 1_800_000_000;
+
+	const listed = (state: string, timeCheckState: number, timeModified = END + 20) =>
+		attempt({ state, timeCheckState, timeModified, timeStart: END - 1800 });
+	const graced = quiz({ overdueHandling: 'graceperiod', gracePeriod: 600 });
+
+	it('counts the grace period from the end that Moodle’s rules give, else from the lists’', () => {
+		const until = (END + 600) * 1000;
+		expect(submitBy(listed('overdue', END + 20), { endtime: END }, graced)).toBe(until);
+		expect(submitBy(listed('inprogress', END), undefined, graced)).toBe(until);
+		const timed = { ...graced, timeLimit: 1800, timeClose: END + 100 };
+		expect(submitBy(listed('overdue', END + 20), undefined, timed)).toBe(until);
+		const closes = { ...graced, timeLimit: 3600, timeClose: END };
+		expect(submitBy(listed('overdue', END + 20), undefined, closes)).toBe(until);
+	});
+
+	it('takes the time in an overdue attempt only once Moodle has worked it out', () => {
+		const until = (END + 600) * 1000;
+		expect(submitBy(listed('overdue', END + 600), undefined, quiz())).toBe(until);
+		expect(submitBy(listed('overdue', END + 20), undefined, quiz())).toBeNull();
+		expect(submitBy(undefined, undefined, graced)).toBeNull();
+	});
+
+	it('knows when asking for the rules or the questions could lose the attempt', () => {
+		const asked = (
+			handling: string | null,
+			state: string,
+			seconds: number,
+			{ clockKnown = true, access }: { clockKnown?: boolean; access?: { endtime: number } } = {}
+		) =>
+			lostByAsking(
+				listed(state, state === 'inprogress' ? END : END + 20),
+				quiz({
+					overdueHandling: handling,
+					gracePeriod: handling === 'graceperiod' ? 600 : null,
+					timeLimit: 1800
+				}),
+				access,
+				(END + seconds) * 1000,
+				clockKnown
+			);
+		// With a grace period: from its end on, for as long as a submission is taken.
+		for (const state of ['inprogress', 'overdue']) {
+			expect([0, 580, 590, 630, 670, 680].map((at) => asked('graceperiod', state, at))).toEqual([
+				false,
+				false,
+				true,
+				true,
+				true,
+				false
+			]);
+			expect(asked('graceperiod', state, 310, { clockKnown: false })).toBe(true);
+			expect(asked('graceperiod', state, 630, { access: { endtime: END + 900 } })).toBe(false);
+		}
+		// Abandoned from the end on, or perhaps.
+		for (const handling of ['autoabandon', null]) {
+			expect([-20, -10, 30, 5000].map((at) => asked(handling, 'inprogress', at))).toEqual([
+				false,
+				true,
+				true,
+				true
+			]);
+		}
+		expect(asked('autosubmit', 'inprogress', 30)).toBe(false);
+		expect(asked('graceperiod', 'finished', 630)).toBe(false);
+		const endless = attempt({ state: 'inprogress', timeCheckState: 0, timeStart: END });
+		expect(
+			lostByAsking(endless, quiz({ overdueHandling: 'autoabandon' }), undefined, END * 2000, true)
+		).toBe(false);
+	});
+
+	it('has Moodle say how an attempt stands that is opened about when its time ends', () => {
+		const over = (handling: string | null, seconds: number, state = 'inprogress') =>
+			mayBeOver(listed(state, END), quiz({ overdueHandling: handling }), (END + seconds) * 1000);
+		for (const handling of ['graceperiod', 'autoabandon', 'autosubmit', null]) {
+			expect([-301, -299, 5000].map((at) => over(handling, at))).toEqual([false, true, true]);
+		}
+		expect(over('graceperiod', 30, 'overdue')).toBe(false);
+	});
+
+	it('knows which quizzes Moodle submits by itself', () => {
+		expect(submitsByItself({ overdueHandling: 'autosubmit' })).toBe(true);
+		expect(submitsByItself({ overdueHandling: 'graceperiod' })).toBe(false);
+		expect(submitsByItself({ overdueHandling: 'autoabandon' })).toBe(false);
+		expect(submitsByItself({ overdueHandling: null })).toBe(false);
 	});
 });
 
@@ -344,10 +459,76 @@ describe('combinedOverallFeedback', () => {
 	});
 });
 
+describe('questionsToReview', () => {
+	const question = (id: string, state: string | null) => ({ id, state, body: { kind: 'text' } });
+	const info = (id: string) => ({ id, state: null, body: { kind: 'info' } });
+	const left = (...questions: ReturnType<typeof question>[]) =>
+		questionsToReview(questions).map(({ id }) => id);
+
+	it('keeps all but those answered right, in their order', () => {
+		expect(
+			left(
+				question('1', 'gradedright'),
+				question('2', 'gradedwrong'),
+				question('3', 'gaveup'),
+				question('4', 'mangrright'),
+				question('5', 'gradedpartial'),
+				question('6', 'needsgrading'),
+				question('7', null)
+			)
+		).toEqual(['2', '3', '5', '6', '7']);
+	});
+
+	it('keeps a description with the questions it introduces', () => {
+		expect(
+			left(
+				info('a'),
+				question('1', 'gradedright'),
+				info('b'),
+				info('c'),
+				question('2', 'gradedright'),
+				question('3', 'gradedwrong'),
+				question('4', 'gradedwrong')
+			)
+		).toEqual(['b', 'c', '3', '4']);
+	});
+
+	it('has none left where all is right', () => {
+		expect(left(info('a'), question('1', 'gradedright'))).toEqual([]);
+	});
+});
+
 describe('verdictCounts', () => {
 	it('counts manual and automatic grading alike and skips descriptions', () => {
 		expect(
 			verdictCounts(['gradedright', 'mangrright', 'gradedpartial', 'gaveup', 'needsgrading', null])
 		).toEqual({ correct: 2, partial: 1, wrong: 0, unanswered: 1, pending: 1 });
+	});
+});
+
+describe('timeToAnswer', () => {
+	const MINUTE = 60_000;
+	const lasts = (overrides: Partial<MoodleQuiz>, now = NOW.getTime()) =>
+		timeToAnswer(quiz(overrides), now);
+	const closes = (minutes: number) => at(NOW) + minutes * 60;
+
+	it.each([
+		['closes sooner than its time', { timeLimit: 1800, timeClose: closes(10) }, 10 * MINUTE],
+		['closes later', { timeLimit: 1800, timeClose: closes(40) }, 30 * MINUTE],
+		['closes as its time ends', { timeLimit: 1800, timeClose: closes(30) }, 30 * MINUTE],
+		['never closes', { timeLimit: 1800, timeClose: 0 }, 30 * MINUTE],
+		['whose closing is not known', { timeLimit: 1800, timeClose: null }, 30 * MINUTE],
+		['has no time, and closes within the hour', { timeClose: closes(20) }, 20 * MINUTE],
+		['has no time, and closes another day', { timeClose: closes(2000) }, null],
+		['has no time and never closes', {}, null],
+		['has closed', { timeLimit: 1800, timeClose: closes(-1) }, 0]
+	])('of a quiz that %s', (_, overrides, expected) => {
+		expect(lasts(overrides)).toBe(expected);
+	});
+
+	it('goes by the student’s own extension, which the list gives in place of the quiz’s', () => {
+		const forAll = { timeLimit: 1800, timeClose: closes(10) };
+		expect(lasts({ ...forAll, timeClose: closes(70) })).toBe(30 * MINUTE);
+		expect(lasts({ timeLimit: 2700, timeClose: closes(70) })).toBe(45 * MINUTE);
 	});
 });

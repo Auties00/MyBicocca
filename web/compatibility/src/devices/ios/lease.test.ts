@@ -340,6 +340,101 @@ test("a sheet in the keyboard's place is declined and the field pressed again, w
 	assert.deepEqual(clicks, ['not-now', 'the field']);
 });
 
+/** Lets a test's stand-ins take time without waiting for it. */
+function clock() {
+	const now = Date.now;
+	let ahead = 0;
+	Date.now = () => now() + ahead;
+	return { pass: (ms: number) => void (ahead += ms), end: () => void (Date.now = now) };
+}
+
+test('the keys are looked for after the second press too, however long declining and pressing took', async () => {
+	const { core, device } = setup();
+	const time = clock();
+	const did: string[] = [];
+	const wanted: Record<string, string> = { 'Never Forget a Password Again': 'sheet', 'Not Now': 'not-now' };
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => did.includes('the field'),
+		findElements: async (using: string, value: string) =>
+			using === '-ios class chain' || did.length ? [] : Object.entries(wanted).flatMap(([label, ELEMENT]) => (value.includes(`"${label}"`) ? [{ ELEMENT }] : [])),
+		isElementDisplayed: async () => true,
+		getElementAttribute: async () => '',
+		elementClick: async (id: string) => void did.push(id)
+	});
+	const field = device as unknown as { keysUp(css: string): Promise<void>; press(what: { css: string }): Promise<void> };
+	// iOS 27.2, CI run 52672200497: declined at 14 s, pressed again by 24 s, the keys there at 27 s.
+	field.press = async () => {
+		time.pass(22_000);
+		did.push('the field');
+	};
+	try {
+		await field.keysUp('input');
+	} finally {
+		time.end();
+	}
+	assert.deepEqual(did, ['not-now', 'the field']);
+});
+
+/** An iPad with its keyboard minimized to the bar: `opens` is the press of the bar's button that opens the menu, if any. */
+async function minimized({ opens, late = 0, keysCome = true }: { opens: number; late?: number; keysCome?: boolean }) {
+	const { core, device } = setup();
+	Object.assign(core.target, { family: 'tablet' });
+	const time = clock();
+	const clicks: string[] = [];
+	let menuAt = Infinity;
+	Object.assign(core.browser, {
+		switchAppiumContext: async () => {},
+		isKeyboardShown: async () => {
+			// Where they never come, each look takes its second on the test's clock alone.
+			if (!keysCome || opens > 2) time.pass(1000);
+			return keysCome && clicks.includes('show');
+		},
+		getWindowSize: async () => ({ width: 820, height: 1180 }),
+		getWindowRect: async () => ({ x: 0, y: 0, width: 820, height: 1180 }),
+		findElements: async (_: string, value: string) => {
+			if (value.includes('"Show Keyboard"')) return Date.now() >= menuAt ? [{ ELEMENT: 'show' }] : [];
+			// The page's own button of that name stands in the upper half and is none of the bar's.
+			return value.includes('CONTAINS[c] "keyboard"') ? [{ ELEMENT: 'upper' }, { ELEMENT: 'bar' }] : [];
+		},
+		isElementDisplayed: async () => true,
+		getElementRect: async (id: string) => ({ x: 496, y: id === 'bar' ? 1111 : 200, width: 41, height: 45 }),
+		getElementAttribute: async () => 'Keyboard',
+		elementClick: async (id: string) => {
+			clicks.push(id);
+			if (id === 'bar' && clicks.length === opens) menuAt = Date.now() + late;
+		}
+	});
+	const window = { width: 820, height: 1180 };
+	const field = device as unknown as { keysUp(css: string): Promise<void>; native: { window(): Promise<object> }; keyboardEvidence(): Promise<string>; acted: string[] };
+	field.native.window = async () => window;
+	field.keyboardEvidence = async () => {
+		time.end();
+		return 'kept';
+	};
+	const done = field.keysUp('input').finally(time.end);
+	return { clicks, acted: field.acted, failed: await done.then(() => undefined, (error: Error) => error.message) };
+}
+
+test("a minimized keyboard's bar: its menu is waited for, and a press that opened none is made once more", async () => {
+	const slow = await minimized({ opens: 1, late: 1500 });
+	assert.deepEqual([slow.clicks, slow.failed], [['bar', 'show'], undefined], 'a menu on its way is not closed by a second press');
+	assert.equal(slow.acted.length, 0);
+	// iPadOS 26.0, CI run 52676678460: the button tapped, no menu.
+	const lost = await minimized({ opens: 2 });
+	assert.deepEqual([lost.clicks, lost.failed], [['bar', 'bar', 'show'], undefined]);
+	assert.match(lost.acted.join(), /"Keyboard" of the minimized keyboard's bar opened no menu, pressed once more/);
+});
+
+test('a minimized keyboard that never comes fails the field and tells every step', { timeout: 60_000 }, async () => {
+	const never = await minimized({ opens: 9 });
+	assert.deepEqual(never.clicks, ['bar', 'bar'], 'pressed twice, not without end');
+	assert.match(never.failed!, /the software keyboard.* \(for the minimized keyboard: "Keyboard", then no menu in 5 s, then "Keyboard", then no menu in 5 s\); kept/);
+	const dead = await minimized({ opens: 1, keysCome: false });
+	assert.deepEqual(dead.clicks, ['bar', 'show']);
+	assert.match(dead.failed!, /\(for the minimized keyboard: "Keyboard", then "Show Keyboard"\); kept/);
+});
+
 test("a sheet's declining button below its end is scrolled into sight, then pressed", async () => {
 	const { core, device } = setup();
 	const did: string[] = [];

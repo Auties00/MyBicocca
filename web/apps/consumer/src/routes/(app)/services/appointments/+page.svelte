@@ -1,5 +1,1 @@
-<script lang="ts">
-	import AppointmentsPage from '#lib/features/appointments/components/AppointmentsPage.svelte';
-</script>
-
-<AppointmentsPage />
+<!-- The list is the layout's: it stays while one of it opens and closes. -->

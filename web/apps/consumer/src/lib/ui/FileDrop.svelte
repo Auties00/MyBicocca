@@ -13,12 +13,12 @@
 		labelledby: string;
 		/** A slim row with just the button, for when the list is full and picks replace. */
 		compact?: boolean;
-		/** What to do, over the zone ("Drag files here"). */
-		lead: string;
+		/** What to do, over the zone ("Drag files here"); a slim row says none of the three. */
+		lead?: string;
 		/** What dropping does, while files hover over the zone ("Drop to add"). */
-		release: string;
+		release?: string;
 		/** Between the lead and the button ("or"). */
-		or: string;
+		or?: string;
 		/** The button's label ("Choose files"). */
 		action: string;
 		onfiles: (files: File[]) => void;

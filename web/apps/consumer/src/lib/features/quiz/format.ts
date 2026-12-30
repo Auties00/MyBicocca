@@ -2,6 +2,7 @@ import type { MoodleQuiz } from '@mybicocca/data-api/elearning';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { formatDate, formatTime } from '#lib/format/dates.ts';
+import { durationLong } from '#lib/format/duration.ts';
 import { formatNumber } from '#lib/format/numbers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import {
@@ -20,6 +21,12 @@ import {
 export function formatScore(value: number, quiz?: Pick<MoodleQuiz, 'decimalPoints'>): string {
 	const decimals = Math.min(2, Math.max(0, quiz?.decimalPoints ?? 2));
 	return formatNumber(value, { maximumFractionDigits: decimals });
+}
+
+/** How long an attempt will last, never more than it does: whole minutes, and seconds under one. */
+export function formatTimeToAnswer(ms: number): string {
+	const seconds = Math.max(1, Math.floor(ms / 1000));
+	return durationLong(seconds < 60 ? { seconds } : { minutes: Math.floor(seconds / 60) });
 }
 
 /** A part of a quiz's status line; `tone` marks the part that needs attention. */
@@ -51,13 +58,16 @@ export function quizStatus(item: QuizItem, now: Date): StatusPart[] {
 			}
 		];
 	}
-	const parts: StatusPart[] = [
-		{ text: state === 'completed' ? m.quiz_state_completed() : m.quiz_state_available() }
-	];
+	/* Moodle's "completed" may only mean "opened": the closing stays, the rest is on the quiz's page. */
+	if (state === 'completed') {
+		const done: StatusPart[] = [{ text: m.quiz_state_completed() }];
+		return closes ? [...done, { text: closingLabel(closes, now) }] : done;
+	}
+	const parts: StatusPart[] = [{ text: m.quiz_state_available() }];
 	if (closes) {
 		parts.push({
 			text: closingLabel(closes, now),
-			tone: state === 'open' && closingSoon(quiz, now) ? 'warning' : undefined
+			tone: closingSoon(quiz, now) ? 'warning' : undefined
 		});
 	}
 	if ((quiz.timeLimit ?? 0) > 0) {
@@ -65,12 +75,6 @@ export function quizStatus(item: QuizItem, now: Date): StatusPart[] {
 	}
 	if (quiz.attempts === 1) parts.push({ text: m.quiz_single_attempt() });
 	return parts;
-}
-
-export function quizStatusLine(item: QuizItem, now: Date): string {
-	return quizStatus(item, now)
-		.map((part) => part.text)
-		.join(' · ');
 }
 
 /** A group's heading: its section's name, "Section N" when unnamed, or what the group gathers. */

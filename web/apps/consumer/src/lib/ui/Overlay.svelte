@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, type Snippet } from 'svelte';
+	import { tick, untrack, type Snippet } from 'svelte';
 	import IconX from '~icons/ph/x';
 	import IconArrowLeft from '~icons/ph/arrow-left';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,10 +11,13 @@
 	import { roomOverKeyboard, tooLow } from './pulledPage.ts';
 	import { scrollStop } from './scrollStop.ts';
 	import { onViewportChange, pinched, shownHeight, visiblePart } from './viewport.ts';
+	import Pieces from './Pieces.svelte';
 
 	interface Props {
 		open: boolean;
 		title: string;
+		/** The title's own language, where it isn't the app's: a course's or an exam's name. */
+		titleLang?: string;
 		subtitle?: string;
 		/** Pinned strip between the header and scrolling body (e.g. a career switcher). */
 		subheader?: Snippet;
@@ -28,6 +31,8 @@
 		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** Shows a back arrow, for a page pushed inside the overlay. */
 		onback?: () => void;
+		/** Which of its pages a window with several shows: a new one starts at its top, the focus on the window. */
+		page?: string;
 		dismissible?: boolean;
 		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
 		onbeforeclose?: () => boolean;
@@ -38,6 +43,8 @@
 		onlyWhileShown?: boolean;
 		/** Show the sheet and backdrop immediately when opened. */
 		instantEntrance?: boolean;
+		/** Its address opens it, not a control: Back goes to the entry before, and that closes it. */
+		ownEntry?: boolean;
 		/** The user dismissed it (close button, Escape, outside click, drag down). */
 		onclose?: () => void;
 	}
@@ -45,6 +52,7 @@
 	let {
 		open = $bindable(),
 		title,
+		titleLang,
 		subtitle,
 		subheader,
 		children,
@@ -53,10 +61,12 @@
 		wide = 'dialog',
 		size = 'md',
 		onback,
+		page,
 		dismissible = true,
 		onbeforeclose,
 		onlyWhileShown = false,
 		instantEntrance = false,
+		ownEntry = false,
 		onclose
 	}: Props = $props();
 
@@ -66,6 +76,8 @@
 	let drag = $state(0);
 	let dragging = $state(false);
 	let closing = $state(false);
+	/** Whether the body scrolls. */
+	let scrolling = $state(false);
 	let pointer: number | undefined;
 	let startY = 0;
 	let lastY = 0;
@@ -92,6 +104,22 @@
 		return () => {
 			reopened = true;
 		};
+	});
+
+	let shownPage = untrack(() => page);
+	$effect(() => {
+		if (page === shownPage) return;
+		shownPage = page;
+		if (!open) return;
+		void tick().then(() => {
+			sheet?.querySelector<HTMLElement>(':scope > .body')?.scrollTo(0, 0);
+			/*
+			 * As a window that opens: its title is read, and Tab begins at its first control. Safari, which
+			 * doesn't focus a pressed button, has the focus on the window already and Tab going on from the press.
+			 */
+			if (document.activeElement === sheet) sheet?.blur();
+			sheet?.focus({ preventScroll: true });
+		});
 	});
 
 	function dismiss() {
@@ -265,7 +293,8 @@
 		dismissible: () => dismissible,
 		requestClose: requestDismiss,
 		close: dismiss,
-		bottomAnchored: () => compact.current
+		bottomAnchored: () => compact.current,
+		ownEntry: () => ownEntry
 	})}
 >
 	<header class={['head', { 'has-back': !!onback }]} {@attach draggable}>
@@ -274,8 +303,8 @@
 			<IconButton icon={IconArrowLeft} label={m.ui_back()} onclick={onback} />
 		{/if}
 		<div class="heading">
-			<h2 id="{id}-title" class="title">{title}</h2>
-			{#if subtitle}<p id="{id}-subtitle" class="subtitle">{subtitle}</p>{/if}
+			<h2 id="{id}-title" class="title" lang={titleLang}>{title}</h2>
+			{#if subtitle}<p id="{id}-subtitle" class="subtitle"><Pieces parts={subtitle} /></p>{/if}
 		</div>
 		<div class="actions">
 			{#if actions}{@render actions()}{/if}
@@ -285,10 +314,16 @@
 		</div>
 	</header>
 	{#if subheader && filled}<div class="subheader">{@render subheader()}</div>{/if}
-	<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+	<div
+		class={['body', { 'over-foot': footer }]}
+		{@attach scrollStop(
+			() => `${id}-title`,
+			(now) => (scrolling = now)
+		)}
+	>
 		{#if filled}{@render children()}{/if}
 	</div>
-	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
+	{#if footer}<footer class={['foot', { lined: scrolling }]}>{@render footer()}</footer>{/if}
 </dialog>
 
 <style>
@@ -388,6 +423,11 @@
 		padding-block: 6px;
 	}
 
+	/* Between two buttons a word has room for longer: Close stays beside it. */
+	.has-back .heading {
+		flex-basis: min(5.5rem, 100%);
+	}
+
 	.title {
 		min-inline-size: 0;
 		font: var(--type-title-m);
@@ -421,6 +461,8 @@
 	}
 
 	.body {
+		/* A list's rows would be white on white. */
+		--row-fill: var(--row-tint);
 		/* As in Dialog: Safari resolves a zero basis before it sizes the fit-content sheet, and kept
 		   nothing of the body but what the header covered. */
 		flex: 1 1 auto;
@@ -445,6 +487,10 @@
 		outline-offset: -2px;
 	}
 
+	.over-foot {
+		padding-block-end: 12px;
+	}
+
 	.subheader + .body {
 		padding-block-start: 16px;
 	}
@@ -452,9 +498,14 @@
 	.foot {
 		display: flex;
 		flex-wrap: wrap-reverse;
+		align-items: center;
 		justify-content: flex-end;
 		gap: 8px;
 		padding: 12px 24px 24px;
+	}
+
+	/* Only while something of the body lies behind it. */
+	.lined {
 		box-shadow: 0 -1px 0 var(--hairline);
 	}
 
@@ -532,6 +583,18 @@
 
 		.foot > :global(*) {
 			flex: 1 1 auto;
+		}
+
+		/* Two share the row equally; a label too long for its half takes a row of its own. */
+		.foot > :global(.btn:first-child:nth-last-child(2)),
+		.foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex: 1 1 calc(50% - 4px);
+		}
+
+		/* Large labels may wrap, so they would fit any half: they keep their own width, and go under each other. */
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2)),
+		:global(html[data-large-text]) .foot > :global(.btn:first-child:nth-last-child(2) + .btn) {
+			flex-basis: auto;
 		}
 
 		/* It has nothing to scroll: a finger drawn over it would pull the page behind the sheet, on

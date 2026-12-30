@@ -13,7 +13,7 @@
 	interface Props {
 		/** The open title, from the URL. */
 		id?: string;
-		/** The open title's page, or the overview beside the list when none is. */
+		/** The open title's page, or the newest one's beside the list when none is. */
 		children: Snippet;
 	}
 
@@ -43,6 +43,7 @@
 	{empty}
 	failedTitle={m.documents_degrees_load_failed()}
 	selected={id === undefined ? undefined : degreeHref(id)}
+	newest={degrees.latest && degreeHref(degrees.latest.id)}
 	hrefs={degrees.hrefs}
 	home={shellHref('services/degrees')}
 	listLabel={m.documents_degrees_list_label()}
