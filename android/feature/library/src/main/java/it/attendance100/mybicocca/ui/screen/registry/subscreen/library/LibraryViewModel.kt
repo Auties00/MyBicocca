@@ -8,10 +8,10 @@ import it.attendance100.mybicocca.core.state.Loadable
 import it.attendance100.mybicocca.core.state.SyncStatus
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
+import it.attendance100.mybicocca.domain.model.account.AccountId
 import it.attendance100.mybicocca.domain.model.library.Library
 import it.attendance100.mybicocca.domain.model.library.LibraryActionKind
 import it.attendance100.mybicocca.domain.model.library.LibraryAgreement
-import it.attendance100.mybicocca.domain.model.library.LibraryBookingAnswer
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingConstraints
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingDraft
 import it.attendance100.mybicocca.domain.model.library.LibraryBookingOutcome
@@ -74,6 +74,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.Lib
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.LibraryPage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.isBookingResult
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.resultPage
+import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.state.toldBooking
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +89,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -359,9 +361,17 @@ class LibraryViewModel @Inject constructor(
     private val _consentAccepted = MutableStateFlow(false)
     val consentAccepted: StateFlow<Boolean> = _consentAccepted.asStateFlow()
 
-    /** Whether a booking request is out. Only [submit] changes it, whatever becomes of the sheet. */
+    /**
+     * Whether a booking request is out. Whatever becomes of the sheet, it stays so until the answer
+     * is there or another account takes over.
+     */
     private val _submitting = MutableStateFlow(false)
     val submitting: StateFlow<Boolean> = _submitting.asStateFlow()
+
+    /** The booking request whose end this screen tells; one of an account left behind is not. */
+    private var bookingRequest: Any? = null
+
+    private var activeAccountId: AccountId? = null
 
     private val _showScanner = MutableStateFlow(false)
     val showScanner: StateFlow<Boolean> = _showScanner.asStateFlow()
@@ -388,6 +398,13 @@ class LibraryViewModel @Inject constructor(
         viewModelScope.launch { refreshPreferredCampus() }
         fetchLibraries(fetchLiveStatuses = false)
         viewModelScope.launch { syncIfLoggedIn() }
+        viewModelScope.launch {
+            observeActiveAccount().map { it?.id }.distinctUntilChanged().collect { accountId ->
+                val switched = activeAccountId != null
+                activeAccountId = accountId
+                if (switched) leaveBookingOfOtherAccount()
+            }
+        }
         viewModelScope.launch {
             observePendingLibraryAction().filterNotNull().collect { action ->
                 consumeLibraryAction()
@@ -441,7 +458,14 @@ class LibraryViewModel @Inject constructor(
      * because the app was closed. Returns whether it did.
      */
     private suspend fun showSentBooking(): Boolean {
-        val booking = runCatching { getPendingState.sentBooking() }.getOrNull() ?: return false
+        var accountId: AccountId?
+        var booking: LibrarySentBooking?
+        do {
+            accountId = activeAccountId
+            booking = runCatching { getPendingState.sentBooking() }.getOrNull()
+            // Read again if another account took over meanwhile: the booking may be the other one's.
+        } while (accountId != activeAccountId)
+        if (booking == null) return false
         // A booking still under way, or one already told about, has its own page open.
         if (_backStack.value.any { it == LibraryPage.Confirm || it.isBookingResult }) return false
         push(booking.resultPage())
@@ -450,8 +474,21 @@ class LibraryViewModel @Inject constructor(
 
     /** The student has been told what became of the booking and leaves its page. */
     private fun forgetSentBookingIfShown() {
-        if (_backStack.value.none { it.isBookingResult }) return
-        viewModelScope.launch { runCatching { clearSentBooking() } }
+        val booking = _backStack.value.firstNotNullOfOrNull { it.toldBooking } ?: return
+        viewModelScope.launch { runCatching { clearSentBooking(booking) } }
+    }
+
+    /**
+     * Another account is active now. The end of a booking made with the one before is not for this
+     * student: its page goes, and what is remembered of it is told once that account is active again.
+     */
+    private fun leaveBookingOfOtherAccount() {
+        val told = _backStack.value.firstNotNullOfOrNull { it.toldBooking }
+        if (!_submitting.value && (told == null || told.accountId == activeAccountId)) return
+        bookingRequest = null
+        _submitting.value = false
+        _backStack.value = listOf(LibraryPage.Home)
+        clearBookingSession()
     }
 
     /** Called when the sheet opens: syncs reservations when linked without erroring if signed out. */
@@ -1293,20 +1330,12 @@ class LibraryViewModel @Inject constructor(
         if (needsPhone && _phone.value.isBlank()) return
         if (requiresConsent && !_consentAccepted.value) return
 
-        val sent = LibrarySentBooking(
-            libraryName = library.name,
-            zoneName = zone.name,
-            seatName = seat.shortName,
-            date = date,
-            startTime = startTime,
-            durationMinutes = duration,
-            email = email,
-            linked = linkedEmail.value != null,
-        )
+        val request = Any()
+        bookingRequest = request
         _submitting.value = true
         viewModelScope.launch {
             try {
-                runCatching {
+                val result = runCatching {
                     bookSeat(
                         library = library,
                         zone = zone,
@@ -1318,24 +1347,16 @@ class LibraryViewModel @Inject constructor(
                         note = _note.value.trim().takeIf { it.isNotBlank() },
                         phone = _phone.value.trim().takeIf { it.isNotBlank() },
                     )
-                }.fold(
+                }
+                // Not the active account's any more: see leaveBookingOfOtherAccount.
+                if (bookingRequest !== request) return@launch
+                result.fold(
                     onSuccess = { outcome ->
                         runCatching { clearBookingDraft() }
+                        if (bookingRequest !== request) return@launch
                         rememberLastUsed(library.id)
-                        when (outcome) {
-                            is LibraryBookingOutcome.Confirmed ->
-                                push(sent.copy(answer = LibraryBookingAnswer.Confirmed).resultPage())
-                            is LibraryBookingOutcome.AwaitingEmailConfirmation -> push(
-                                sent.copy(
-                                    email = outcome.email,
-                                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
-                                ).resultPage(),
-                            )
-                            is LibraryBookingOutcome.Unclear -> {
-                                outcome.cause?.let { Telemetry.handled(it) }
-                                push(outcome.booking.resultPage())
-                            }
-                        }
+                        if (outcome is LibraryBookingOutcome.Unclear) outcome.cause?.let { Telemetry.handled(it) }
+                        push(outcome.booking.resultPage())
                     },
                     onFailure = { cause ->
                         if (cause is CancellationException) throw cause
@@ -1355,7 +1376,7 @@ class LibraryViewModel @Inject constructor(
                     },
                 )
             } finally {
-                _submitting.value = false
+                if (bookingRequest === request) _submitting.value = false
             }
         }
     }

@@ -25,7 +25,7 @@ const FIREFOX_DESKTOP =
 /** The width of the measured letters, in em. */
 const LETTERS = 8.33;
 
-type Listener = (event: { persisted: boolean }) => void;
+type Listener = (event: { persisted: boolean; target?: object; touches?: object[] }) => void;
 
 interface Browser {
 	userAgent: string;
@@ -54,7 +54,15 @@ interface Browser {
 
 /** One page load of the head's script, with what it left on the root. */
 function open(browser: Browser) {
-	const state = { initial: 16, shorthand: true, drawn: 1, scrolled: 0, wordsAt: 0, ...browser };
+	const state = {
+		initial: 16,
+		shorthand: true,
+		drawn: 1,
+		scrolled: 0,
+		wordsAt: 0,
+		activeElement: null as object | null,
+		...browser
+	};
 	const size = { width: state.screen?.[0] ?? 390, height: state.screen?.[1] ?? 844 };
 	const properties = new Map<string, string>();
 	const attributes = new Set<string>();
@@ -145,6 +153,13 @@ function open(browser: Browser) {
 	};
 	const boxless = { position: 'static', getBoundingClientRect: () => ({ top: 0, height: 0 }) };
 	const viewport = { content: 'width=device-width, initial-scale=1' };
+	/** What is visible of the page, and how far it is enlarged. */
+	const visible = {
+		scale: 1,
+		addEventListener: (type: string, run: Listener) => listen(`visible ${type}`, run)
+	};
+	let intervals = 0;
+	const ended = new Set<number>();
 	const window: Record<string, unknown> = {
 		addEventListener: listen,
 		dispatchEvent: (event: { type: string }) => void sent.push(event.type),
@@ -187,6 +202,9 @@ function open(browser: Browser) {
 			},
 			head: { appendChild: () => {}, removeChild: () => {} },
 			hidden: false,
+			get activeElement() {
+				return state.activeElement;
+			},
 			addEventListener: listen,
 			createElement: element,
 			querySelector: () => viewport,
@@ -201,8 +219,21 @@ function open(browser: Browser) {
 		localStorage: { getItem: () => null },
 		navigator: { userAgent: browser.userAgent, maxTouchPoints: 5 },
 		screen: size,
+		visualViewport: visible,
+		Date: { now: () => clock },
 		requestAnimationFrame: (run: () => void) => frames.push(run),
-		setTimeout: (run: () => void, after = 0) => timers.push({ run, due: clock + after })
+		setTimeout: (run: () => void, after = 0) => timers.push({ run, due: clock + after }),
+		setInterval: (run: () => void, after: number) => {
+			const id = ++intervals;
+			const again = () => {
+				if (ended.has(id)) return;
+				timers.push({ run: again, due: clock + after });
+				run();
+			};
+			timers.push({ run: again, due: clock + after });
+			return id;
+		},
+		clearInterval: (id: number) => void ended.add(id)
 	};
 	window.window = window;
 	runInContext(HEAD_SCRIPT, createContext(window));
@@ -212,12 +243,14 @@ function open(browser: Browser) {
 		sent,
 		layouts,
 		viewport,
+		visible,
 		/** Where the paragraph's third line is in the window. */
 		get readAt() {
 			const { top, height } = paragraph.getBoundingClientRect();
 			return Math.round(top + height * 0.3);
 		},
-		send: (type: string) => heard.get(type)?.forEach((run) => run({ persisted: false })),
+		send: (type: string, event: { target?: object; touches?: object[] } = {}) =>
+			heard.get(type)?.forEach((run) => run({ persisted: false, ...event })),
 		/** The browser lays the page out again: whoever watches an element that changed size hears it. */
 		layOut: () => {
 			for (const item of watched) {
@@ -550,6 +583,167 @@ describe('a page fitted to a screen under 320 pixels', () => {
 	it('changes nothing from 320 pixels up, nor in a desktop window zoomed to so few', () => {
 		expect(open({ userAgent: FIREFOX_ANDROID, screen: [320, 640] })).toMatchObject(untouched);
 		expect(open({ userAgent: FIREFOX_DESKTOP, screen: [274, 154] })).toMatchObject(untouched);
+	});
+});
+
+describe('a page Firefox enlarged for a field, on a screen under 320 pixels', () => {
+	const TAG = 'width=320, initial-scale=0.843, viewport-fit=cover';
+	/** Wider too: Firefox takes the scales allowed into account only where the width changes. */
+	const HELD =
+		'width=326, initial-scale=0.827, viewport-fit=cover, minimum-scale=0.827, maximum-scale=0.827';
+	const field = { matches: () => true };
+	const button = { matches: () => false };
+	/** The page as a field in it is left, enlarged, with the first look over. */
+	function left() {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [270, 585] });
+		page.wait(1000);
+		page.visible.scale = 1.3;
+		page.send('focusout', { target: field });
+		return page;
+	}
+	/** What the browser does with a tag that allows one scale. */
+	function obey(page: ReturnType<typeof open>) {
+		if (page.viewport.content === HELD) page.visible.scale = 0.843;
+	}
+
+	it('goes back to its fitted size once the field is left, and is free to zoom again', () => {
+		const page = left();
+		page.wait(400);
+		expect(page.viewport.content).toBe(HELD);
+		obey(page);
+		page.wait(300);
+		expect(page.viewport.content).toBe(TAG);
+		page.wait(400);
+		expect(page.viewport.content).toBe(TAG);
+	});
+
+	it('goes back again where the keyboard went only later and left it enlarged', () => {
+		const page = left();
+		page.wait(400);
+		obey(page);
+		page.wait(300);
+		page.wait(400);
+		page.wait(2500);
+		page.visible.scale = 1.3;
+		page.send('visible resize');
+		page.wait(400);
+		expect(page.viewport.content).toBe(HELD);
+		obey(page);
+		page.wait(300);
+		expect(page.viewport.content).toBe(TAG);
+	});
+
+	it('looks once more after a moment in which the browser did not follow, but not for ever', () => {
+		const page = left();
+		let held = 0;
+		for (let look = 0; look < 40; look++) {
+			const before = page.viewport.content;
+			page.wait(100);
+			if (page.viewport.content === HELD && before === TAG) held++;
+		}
+		expect(held).toBe(3);
+		expect(page.viewport.content).toBe(TAG);
+	});
+
+	it.each([
+		[
+			'two fingers since',
+			(page: ReturnType<typeof open>) => page.send('touchstart', { touches: [{}, {}] })
+		],
+		['ten seconds since', (page: ReturnType<typeof open>) => page.wait(10_001)],
+		['no field left', (page: ReturnType<typeof open>) => page.send('focusout', { target: button })]
+	])('keeps a zoom the user chose: %s', (name, then) => {
+		const page =
+			name === 'no field left' ? open({ userAgent: FIREFOX_ANDROID, screen: [270, 585] }) : left();
+		page.visible.scale = 0.843;
+		page.wait(400);
+		then(page);
+		page.visible.scale = 1.3;
+		page.send('visible resize');
+		page.wait(400);
+		expect(page.viewport.content).toBe(TAG);
+	});
+
+	it('goes back where the field was taken out of the page while in use, unheard', () => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [270, 585] });
+		page.state.activeElement = field;
+		page.send('focusin', { target: field });
+		page.visible.scale = 1.3;
+		// However long it was typed in.
+		for (let half = 0; half < 40; half++) page.wait(500);
+		expect(page.viewport.content).toBe(TAG);
+		page.state.activeElement = button;
+		page.wait(500);
+		page.wait(400);
+		expect(page.viewport.content).toBe(HELD);
+		obey(page);
+		page.wait(300);
+		page.wait(500);
+		expect(page.viewport.content).toBe(TAG);
+		// Seen once: a zoom made later is the user's.
+		page.wait(10_000);
+		page.visible.scale = 1.3;
+		for (let look = 0; look < 6; look++) {
+			page.wait(400);
+			expect(page.viewport.content).toBe(TAG);
+		}
+	});
+
+	it('watches no field from 320 pixels up', () => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [360, 780] });
+		page.wait(1000);
+		page.send('focusin', { target: field });
+		expect(page.wait(5000)).toBe(0);
+	});
+
+	it('stays enlarged while the next field is typed in, and one finger changes nothing', () => {
+		const page = left();
+		page.state.activeElement = field;
+		page.wait(400);
+		page.send('visible resize');
+		page.wait(400);
+		expect(page.viewport.content).toBe(TAG);
+		page.state.activeElement = button;
+		page.send('touchstart', { touches: [{}] });
+		page.send('visible resize');
+		page.wait(400);
+		expect(page.viewport.content).toBe(HELD);
+	});
+
+	it("is left alone from 320 pixels up, where the zoom is the user's own", () => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [360, 780] });
+		page.wait(1000);
+		page.visible.scale = 1.3;
+		page.send('focusout', { target: field });
+		page.wait(400);
+		expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+	});
+
+	it('stays unfolded where the screen grew in that moment', () => {
+		const page = left();
+		page.wait(400);
+		[page.size.width, page.size.height] = [600, 800];
+		page.send('resize');
+		expect(page.viewport.content).toBe(HELD);
+		page.wait(300);
+		page.wait(300);
+		expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+	});
+});
+
+describe('a page held at its own size as the screen unfolds', () => {
+	it('is freed after its moment, whatever the browser tells meanwhile', () => {
+		const page = open({ userAgent: FIREFOX_ANDROID, screen: [270, 585] });
+		page.wait(1000);
+		[page.size.width, page.size.height] = [600, 800];
+		page.send('resize');
+		expect(page.viewport.content).toContain('maximum-scale=1');
+		page.wait(200);
+		page.send('resize');
+		// Not held anew: one moment, counted from the first.
+		expect(page.wait(100)).toBe(1);
+		expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+		expect(page.wait(300)).toBe(0);
 	});
 });
 

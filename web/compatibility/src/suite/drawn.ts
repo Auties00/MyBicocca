@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
 import type { Viewport } from '../page/contract.ts';
-import type { TextBox } from '../page/drawn.ts';
+import type { Covered, Fonts, TextBox } from '../page/drawn.ts';
 import { asWide, pictured } from './pixels.ts';
 
 /** A decoded picture: RGBA, four bytes a pixel, row after row. */
@@ -150,9 +150,27 @@ export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: V
 
 const where = (l: Looked) => `"${l.text}" at ${Math.round(l.box.left)},${Math.round(l.box.top)} ${Math.round(l.box.width)}x${Math.round(l.box.height)}`;
 
-/** The failure's words: what was looked at and found blank; `main`, none of the page's own lines was drawn. */
-export function blankMessage(what: string, verdict: ReturnType<typeof judge>, looks: number, main = false): string {
+/**
+ * The failure's words: what was looked at and found blank; `main`, none of the page's own lines was drawn.
+ * No line drawn at all, the bars' included, says so outright, with the fonts' state: a picture with no
+ * letters anywhere (Chrome on an Android 14 emulator for 43 s, its boxes and colours all drawn, trial run
+ * 52138395834) is the browser's drawing, and a font still loading would show the fallback's letters.
+ */
+export function blankMessage(what: string, verdict: ReturnType<typeof judge>, looks: number, main = false, fonts?: Fonts): string {
 	const blank = verdict.looked.filter((l) => !l.drawn && (!main || l.main));
+	const none = verdict.looked.length > 0 && verdict.drawn === 0;
+	if (none) {
+		const bars = verdict.looked.some((l) => !l.main) ? ', bars included' : '';
+		const font = fonts ? `; fonts: document.fonts.status "${fonts.status}", ${fonts.failed} face${fonts.failed === 1 ? '' : 's'} failed` : '';
+		return (
+			`${what}: the browser drew no text at all on the page${bars}: 0 of ${verdict.looked.length} lines drawn, ` +
+			`at ${looks} look${looks === 1 ? '' : 's'} ${LOOK_MS / 1000} s apart${font}; all one colour: ` +
+			blank
+				.slice(0, 4)
+				.map((l) => `${where(l)} (${l.colour}, ${l.ink} pixels otherwise)`)
+				.join('; ')
+		);
+	}
 	const said = main
 		? `none of the page's own lines (in main) is drawn, ${verdict.looked.filter((l) => l.main).length} looked at; ${verdict.drawn} of ${verdict.looked.length} lines drawn in all`
 		: `${verdict.drawn} of ${verdict.looked.length} lines drawn, ${verdict.need} needed`;
@@ -172,8 +190,10 @@ export interface Look {
 	boxes: TextBox[];
 	viewport: Viewport;
 	place: (picture: Picture) => Placement;
-	/** Lines of main shown below the view (page/drawn.ts `textBoxes`). */
+	/** Lines of main shown below the view, those in view something covers, and the fonts (page/drawn.ts `textBoxes`). */
 	below?: number;
+	covered?: Covered[];
+	fonts?: Fonts;
 }
 
 /**
@@ -193,26 +213,35 @@ export async function drawnPicture(
 	whole = true
 ): Promise<{ png: Buffer; note?: string }> {
 	for (let look = 1; ; look++) {
-		const { png, boxes, viewport, place, below = 0 } = await take();
+		const { png, boxes, viewport, place, below = 0, covered = [], fonts } = await take();
 		const picture = decode(png);
 		const verdict = judge(picture, boxes, place(picture), viewport);
 		const verdictOf = (): { note?: string } | string => {
 			if (!whole) {
 				if (!verdict.looked.length) return { note: `${what}: no text in view to judge the picture by` };
-				return verdict.ok ? {} : blankMessage(what, verdict, look);
+				return verdict.ok ? {} : blankMessage(what, verdict, look, false, fonts);
 			}
 			if (boxes.some((b) => b.main)) {
-				if (!verdict.ok) return blankMessage(what, verdict, look);
+				if (!verdict.ok) return blankMessage(what, verdict, look, false, fonts);
 				return verdict.looked.some((l) => l.main && l.drawn) ? {} : blankMessage(what, verdict, look, true);
 			}
 			const high = Math.round(viewport.visual.height);
-			if (below > 0 && high < LOW && verdict.looked.length) {
-				if (!verdict.ok) return blankMessage(what, verdict, look);
-				return { note: `${what}: the page's own text is below the view (${below} lines, the window ${high} px high), judged by the ${verdict.looked.length} lines in view` };
+			// Its own text in view under something as high as half the window (a sheet, a dialog) is not text
+			// below the view: the way is closed. Under a bar it is, and the note names it.
+			const sheet = covered.find((c) => c.high > viewport.visual.height / 2);
+			if (below > 0 && high < LOW && verdict.looked.length && !sheet) {
+				if (!verdict.ok) return blankMessage(what, verdict, look, false, fonts);
+				const under = covered.length ? `; ${covered.length} in view covered: ${covered.slice(0, 3).map((c) => `"${c.text}" under ${c.by}`).join('; ')}` : '';
+				return { note: `${what}: the page's own text is below the view (${below} lines, the window ${high} px high${under}), judged by the ${verdict.looked.length} lines in view` };
 			}
+			if (sheet) return `${what}: the page's own text in view is covered ("${sheet.text}" under ${sheet.by}, ${Math.round(sheet.high)} px high), at ${look} looks`;
 			return `${what}: no line of the page's own text (in main) can be seen, at ${look} looks`;
 		};
-		const outcome = verdictOf();
+		const passed = verdictOf();
+		// Passed with lines still blank (a page half drawn: 3 of 8 are enough), say which, beside any other note.
+		const blank = verdict.looked.filter((l) => !l.drawn);
+		const half = blank.length ? `${what}: only ${verdict.drawn} of ${verdict.looked.length} lines drawn; blank: ${blank.slice(0, 4).map(where).join('; ')}` : '';
+		const outcome = typeof passed !== 'string' && half ? { note: [passed.note, half].filter(Boolean).join(' | ') } : passed;
 		if (typeof outcome !== 'string') return { png, ...outcome };
 		if (look < LOOKS) {
 			await delay(LOOK_MS);
@@ -225,15 +254,15 @@ export async function drawnPicture(
 
 /** A look at the page's viewport (Device.screenshot's `viewport`); `desktop`, in a desktop's window. */
 export async function viewportLook(d: Device, desktop: boolean): Promise<Look> {
-	const { boxes, viewport, below } = await d.call('textBoxes', [24], { again: true });
+	const { boxes, viewport, below, covered, fonts } = await d.call('textBoxes', [24], { again: true });
 	const png = await d.screenshot('viewport');
-	return { png, boxes, viewport, below, place: () => viewportPlacement(png, viewport, desktop) };
+	return { png, boxes, viewport, below, covered, fonts, place: () => viewportPlacement(png, viewport, desktop) };
 }
 
 /** A look at the whole screen, bars included, with the bars measured then (a device with bars). */
 export async function screenLook(d: Device, measure: NonNullable<Device['bars']>['measure']): Promise<Look> {
-	const { boxes, viewport } = await d.call('textBoxes', [24], { again: true });
+	const { boxes, viewport, fonts } = await d.call('textBoxes', [24], { again: true });
 	const bars = await measure();
 	const png = await d.screenshot('screen');
-	return { png, boxes, viewport, place: (picture) => screenPlacement(picture, viewport, bars) };
+	return { png, boxes, viewport, fonts, place: (picture) => screenPlacement(picture, viewport, bars) };
 }

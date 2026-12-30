@@ -388,14 +388,18 @@ class Desktop implements DesktopDevice {
 			if (error instanceof DeviceDied) throw error;
 			if (!isDead(error)) throw error;
 			if (await this.#closedItself(error))
-				throw Error(`The tab's window closed: DevTools lists it no more, its browser still answering`, { cause: error });
+				throw Error(`The tab's window closed: ${this.engine === 'firefox' ? 'the driver' : 'DevTools'} lists it no more, its browser still answering`, { cause: error });
 			throw new DeviceDied(firstLine(error), { cause: error });
 		}
 	}
 
 	#closedItself(error: unknown): Promise<boolean> {
 		const s = this.#owner.#session;
-		if (!this.#tab || this.engine !== 'chromium' || !s) return Promise.resolve(false);
+		if (!this.#tab || this.engine === 'safari' || !s) return Promise.resolve(false);
+		if (this.engine === 'firefox') {
+			const listed = async () => (await within(() => s.getWindowHandles(), 3000, 'The list of windows')).map((id) => ({ id }));
+			return closedItself(error, this.#handle, listed);
+		}
 		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(this.#debuggerAddress(s), 3000));
 	}
 

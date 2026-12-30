@@ -692,9 +692,17 @@ describe('the layout audit', () => {
 		await audit(page([thin]), 'the week');
 	});
 
-	it('names the problems alone when it fails', async () => {
+	it('names the problems when it fails, and what the screen showed of the page then', async () => {
 		const wrong = 'Covered: button "Uno" by div.bar';
-		await assert.rejects(audit(page([thin, wrong]), 'the week', '.none'), { message: `the week: ${wrong}` });
+		const visual = { offsetLeft: 0, offsetTop: 0, width: 402, height: 215.6, scale: 1 };
+		const seen = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? { innerWidth: 402, innerHeight: 651, visual } : [thin, wrong]) } as unknown as Device;
+		await assert.rejects(audit(seen, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651]` });
+		// A keyboard that really is up is said.
+		const typing = { ...seen, keyboard: { shown: async () => true } } as unknown as Device;
+		await assert.rejects(audit(typing, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651, the keyboard up]` });
+		// A page that does not say: the problems alone.
+		const silent = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? Promise.reject(Error('gone')) : [wrong]) } as unknown as Device;
+		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${wrong}` });
 	});
 
 	it('folds the bars of a page and of a sheet, not under an open menu, whose list the swipe would scroll', async () => {

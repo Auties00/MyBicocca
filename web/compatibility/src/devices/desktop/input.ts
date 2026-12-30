@@ -174,6 +174,11 @@ async function tap(w: InputWindow, x: number, y: number) {
 			]
 		}
 	]).catch(async (error: unknown) => {
+		// Firefox 140's driver is still at the press as the tab it closes goes (CI run 52150353281).
+		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) {
+			closed = true;
+			return;
+		}
 		if (from === undefined || !unanswered(error)) throw error;
 		const to = await movedFrom(place, from, 10_000);
 		if (to === undefined) throw error;

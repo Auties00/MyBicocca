@@ -54,7 +54,7 @@ function objects(pdf: Buffer): Map<number, PdfObject> {
 		const body = text.slice(from, opens.index);
 		const at = opens.index + opens[0].length;
 		// Its own length where it is written there: the data may hold any bytes, "endstream" among them.
-		const length = /\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(body);
+		const length = /\/Length\s+(\d+)\b(?!\s+\d+\s+R)/.exec(body);
 		const closes = text.indexOf('endstream', length ? at + Number(length[1]) : at);
 		const end = closes < 0 ? text.length : closes;
 		const object: PdfObject = { body };
@@ -126,6 +126,9 @@ function font(all: Map<number, PdfObject>, body: string): Font {
 	return { bytes: Math.max(1, code / 2), text, plain: false };
 }
 
+/** A text of a PDF's own (`/ActualText`): UTF-16 behind its mark, or a sign a byte. */
+const ownText = (data: string) => (data.startsWith('\xfe\xff') ? utf16(Buffer.from(data.slice(2), 'latin1').toString('hex')) : data);
+
 const ESCAPES: Readonly<Record<string, string>> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' };
 /** What a content stream holds that counts for its text: strings, names, numbers and operators. */
 const TOKENS = /\((?:\\[^]|[^\\()])*\)|<([0-9a-f\s]*)>|\/([^\s/<>[\]()]+)|[A-Za-z'"*]+|\[|\]/gi;
@@ -140,9 +143,10 @@ function bytes(token: string): string {
 
 /**
  * The text a PDF shows, page after page as its writer drew it, with no sign of where one piece ends and
- * the next begins; and how many signs it shows whose text its fonts do not say.
+ * the next begins; how many signs it shows whose text its fonts do not say; and whether cairo wrote it
+ * (Firefox up to 157), which draws the letters of a variable font as shapes, but for its default weight.
  */
-export function pdfText(pdf: Buffer): { text: string; unknown: number } {
+export function pdfText(pdf: Buffer): { text: string; unknown: number; shapes: boolean } {
 	const all = objects(pdf);
 	const fonts = new Map<number, Font>();
 	let text = '';
@@ -152,15 +156,33 @@ export function pdfText(pdf: Buffer): { text: string; unknown: number } {
 		let now: Font | undefined;
 		let name = '';
 		let strings: string[] = [];
+		// The text a marked piece says it shows (Skia, of a ligature or a digit's other shape), up to its end.
+		let own: string | undefined;
+		let marks = 0;
+		let within = 0;
 		for (const [token, , given] of data.matchAll(TOKENS)) {
 			if (given !== undefined) name = given;
-			else if (token.startsWith('(') || token.startsWith('<')) strings.push(bytes(token));
+			else if (token.startsWith('(') || token.startsWith('<')) {
+				strings.push(bytes(token));
+				if (name === 'ActualText') own = ownText(strings.at(-1)!);
+				name = '';
+			}
 			else if (token === 'Tf') {
 				const number = named.get(name);
 				if (number !== undefined && !fonts.has(number)) fonts.set(number, font(all, all.get(number)?.body ?? ''));
 				now = number === undefined ? undefined : fonts.get(number);
 			} else if (token !== '[' && token !== ']') {
-				if (/^(Tj|TJ|'|")$/.test(token))
+				if (token === 'BDC' || token === 'BMC') {
+					marks++;
+					if (own !== undefined && !within) {
+						within = marks;
+						text += own;
+					}
+					own = undefined;
+				} else if (token === 'EMC') {
+					if (marks === within) within = 0;
+					marks--;
+				} else if (!within && /^(Tj|TJ|'|")$/.test(token))
 					for (const string of strings)
 						for (let i = 0; i < string.length; i += now?.bytes ?? 1) {
 							let code = 0;
@@ -185,11 +207,14 @@ export function pdfText(pdf: Buffer): { text: string; unknown: number } {
 			read([...contents.matchAll(/(\d+)\s+\d+\s+R/g)].map((m) => all.get(Number(m[1]))?.data ?? '').join('\n'), resources);
 		} else if (data && /\/Subtype\s*\/Form\b/.test(body)) read(data, dictionary(all, body, 'Resources'));
 	}
-	return { text, unknown };
+	return { text, unknown, shapes: [...all.values()].some(({ body }) => /\/Producer\s*\(cairo\b/.test(body)) };
 }
 
 /** As a page's words are looked for in a print: a word's case is the page's style, and it may go on in the next line. */
 const joined = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** Whether a print holds a text of the page, whole. */
+export const printHolds = (text: string, print: string) => joined(print).includes(joined(text));
 
 /** Which of the page's words (four letters or more, each once) a print holds, and which it does not. */
 export function printedWords(page: readonly string[], print: string): { held: string[]; lost: string[] } {
@@ -197,4 +222,23 @@ export function printedWords(page: readonly string[], print: string): { held: st
 	const words = new Set(page.flatMap((text) => text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? []));
 	const held = [...words].filter((word) => all.includes(word));
 	return { held, lost: [...words].filter((word) => !held.includes(word)) };
+}
+
+/** How many of a page's lowest texts its print must hold, and by how many of its first letters each is looked for: on paper it may be cut short. */
+const LOWEST = 3;
+const LETTERS = 16;
+
+/**
+ * Which of the page's lowest texts its print lacks, with how often each stands on the page and in the
+ * print: the rows of a list say the same, and a print that ends too soon holds only the first of them.
+ */
+export function lostAtTheEnd(page: readonly { text: string; bottom: number }[], print: string): { text: string; page: number; print: number }[] {
+	const starts = page.map(({ text, bottom }) => ({ text, bottom, start: joined(text).slice(0, LETTERS) })).filter(({ start }) => start.length >= 4);
+	const printed = joined(print);
+	return starts
+		.sort((a, b) => b.bottom - a.bottom)
+		.slice(0, LOWEST)
+		.filter(({ start }, i, all) => all.findIndex((other) => other.start === start) === i)
+		.map(({ text, start }) => ({ text, page: starts.filter((other) => other.start === start).length, print: printed.split(start).length - 1 }))
+		.filter((each) => each.print < each.page);
 }

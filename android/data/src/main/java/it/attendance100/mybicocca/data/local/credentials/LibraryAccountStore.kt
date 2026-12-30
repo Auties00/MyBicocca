@@ -215,6 +215,8 @@ class LibraryAccountStore @Inject constructor(
                 linked = stored.linked,
                 answer = stored.answer?.let(LibraryBookingAnswer::valueOf),
                 confirmBy = stored.confirmBy?.let(Instant::parse),
+                accountId = accountId,
+                sentAt = stored.sentAt?.let(Instant::parse),
             )
         }.getOrNull()
     }
@@ -233,6 +235,7 @@ class LibraryAccountStore @Inject constructor(
                 linked = value.linked,
                 answer = value.answer?.name,
                 confirmBy = value.confirmBy?.toString(),
+                sentAt = value.sentAt?.toString(),
             ),
         ),
     )
@@ -280,6 +283,7 @@ class LibraryAccountStore @Inject constructor(
         val linked: Boolean,
         val answer: String? = null,
         val confirmBy: String? = null,
+        val sentAt: String? = null,
     )
 
     private companion object {

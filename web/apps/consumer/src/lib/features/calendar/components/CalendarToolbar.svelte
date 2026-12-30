@@ -11,7 +11,9 @@
 	import { expanded } from '#lib/ui/media.ts';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
+	import { textScale } from '#lib/ui/textScale.ts';
 	import type { CalendarView } from '../nav.svelte.ts';
+	import { oneRowMin } from '../toolbarRow.ts';
 
 	interface Props {
 		view: CalendarView;
@@ -78,13 +80,16 @@
 	let headerWidth = $state(0);
 	/* Wider locales ("Settimana" / "Modifica eventi") need extra room to stay on a single row. */
 	const longLabels = $derived(m.calendar_view_week().length + m.calendars_edit().length > 18);
-	const singleRowMin = $derived(docked ? 1040 : longLabels ? 1040 : 880);
 	/*
 	 * From 1024 px up, if all controls won't fit cleanly on one row beside the title, put only the
 	 * page actions beside the heading and place date navigation + view switcher in the header's
 	 * meta row. That keeps the title and subtitle tightly paired and avoids jagged 2-row wrapping.
 	 */
-	const split = $derived(expanded.current && headerWidth > 0 && headerWidth < singleRowMin);
+	const split = $derived(
+		expanded.current &&
+			headerWidth > 0 &&
+			headerWidth < oneRowMin({ docked, longLabels, scale: textScale() })
+	);
 </script>
 
 {#snippet navigation(includeRefresh: boolean)}

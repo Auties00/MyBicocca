@@ -77,13 +77,18 @@ it('what is typed in the search has a line of its own on a narrow page', () => {
 });
 
 it.each([
-	['ui/Overlay.svelte', '.overlay[open] {', 'data-short'],
-	['ui/Dialog.svelte', '.dialog[open] {', 'data-tiny'],
-	['shell/CommandPalette.svelte', '.palette[open] {', 'data-tiny']
-])('what scrolls as a whole stays a flex column, its parts whole: %s', (component, open, mark) => {
+	['ui/Overlay.svelte', '.overlay', 'data-short'],
+	['ui/Dialog.svelte', '.dialog', 'data-tiny'],
+	['shell/CommandPalette.svelte', '.palette', 'data-tiny']
+])('what scrolls as a whole stays a flex column, its parts whole: %s', (component, root, mark) => {
 	// From flex to block, Safari's engine kept a part as low as it had been squeezed, the actions over it.
 	const rules = css(component);
-	expect(rules).toContain(`${open} display: flex; flex-direction: column;`);
+	expect(rules).toContain(`${root}[open] { display: flex;`);
+	// A column as it leaves too, when only its display is still that of `[open]`.
+	const always = rules.split(` ${root} {`)[1].split('}')[0];
+	expect(always).toContain('flex-direction: column;');
+	const open = [...rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, s]) => s.includes('[open]'));
+	for (const [, , body] of open) expect(body).not.toContain('flex-direction');
 	const low = [...rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)].filter(([, selector]) =>
 		selector.includes(`[${mark}]`)
 	);

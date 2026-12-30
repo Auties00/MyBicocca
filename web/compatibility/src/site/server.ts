@@ -72,7 +72,7 @@ import { uiStrings } from './strings.ts';
 import { Build, type Builds, cacheControl, defaultBuilds, fileIn, SUITE_PAGES, WORKER_PATH } from './builds.ts';
 import { NOW, type Network, type Site, type SiteOptions, type SourcelessError } from './contract.ts';
 import { inject, SETUP_PATH, setupScript, type Bundles, type CiSetup } from './inject.ts';
-import { picture, policy, stopped } from './outside.ts';
+import { leftPageIcon, picture, policy, stopped } from './outside.ts';
 import { ProbeServer } from './probe.ts';
 import { clip, keep, Report } from './recording.ts';
 import { Recording, STREAM_PATH } from './stream.ts';
@@ -459,7 +459,7 @@ class TestSite implements Site {
 		// A document of an earlier scenario, reporting as it goes: not this scenario's error.
 		if (generation < this.#generation) return c.body(null, 204);
 		if (kind === 'outside') {
-			this.#outside(message, page, stack ?? '');
+			this.#outside(message, page, stack ?? '', c.req.header('user-agent'));
 			return c.body(null, 204);
 		}
 		const entry =
@@ -472,7 +472,14 @@ class TestSite implements Site {
 	}
 
 	/** Something was asked of another host: once per address, as the page and the browser both say it. */
-	#outside(address: string, page: string, by: string) {
+	#outside(address: string, page: string, by: string, agent?: string) {
+		// Chrome 91's own request for the icon of the app's page that left, from the suite's blank page: a note.
+		const hosts = [new URL(this.url('prod', '')).host, new URL(this.url('demo', '')).host];
+		if (leftPageIcon({ address, page }, agent, hosts)) {
+			const note = `#${this.#generation} the browser asked the icon of the page that left, stopped by the blank page's policy: ${address} `;
+			if (!this.requests.some((request) => request.startsWith(note))) keep(this.requests, `${note}(${page})`, REQUESTS_KEPT);
+			return;
+		}
 		const entry = `#${this.#generation} asked another host, stopped: ${clip(address, 500)} `;
 		if (!this.errors.some((error) => error.startsWith(entry))) this.#error(`${entry}(${clip(page, 300)}, ${by})`);
 	}
@@ -574,7 +581,7 @@ class TestSite implements Site {
 		app.post(POLICY_PATH, bodyLimit({ maxSize: 256 * 1024 }), async (c) => {
 			const report = stopped(await c.req.text());
 			if (!report) return c.text('Expected a report of the policy', 400);
-			this.#outside(report.address, report.page, report.by);
+			this.#outside(report.address, report.page, report.by, c.req.header('user-agent'));
 			return c.body(null, 204);
 		});
 		app.get(WORKER_PATH, (c) => {

@@ -43,7 +43,8 @@
 //   refuses its calls, so it cannot change the network, fixture, clock or active device of the next.
 //   The evidence of a failure is taken before `active` is cleared.
 // - `MYBICOCCA_ONLY` (a regular expression) keeps only the scenarios whose names it matches; starting
-//   the browser always runs.
+//   the browser always runs. A target's own `only` (the small set's, config/selection.ts) chooses the same
+//   way, and says the rest as not chosen (a todo, NOT_CHOSEN), once, in its first part.
 // - The areas (suite/areas/) define their scenarios inside `area(...)`; imported without a context,
 //   they define nothing.
 // - Scenarios get the context with `device` set to their lease; `device()` gives the same lease to
@@ -53,9 +54,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
+import { covers, type Known, KNOWN_RED, knownFor, knownLine } from '../config/known.ts';
+import { NOT_CHOSEN } from '../config/selection.ts';
 import type { Screen, Target } from '../config/schema.ts';
 import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device } from '../devices/device.ts';
-import { firstLine } from '../errors.ts';
+import { firstLine, messageOf } from '../errors.ts';
 import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { within } from '../time.ts';
@@ -74,6 +77,8 @@ export interface Context {
 	site: Site;
 	/** Where this configuration's results go: CTRF, report.json, screenshots, films. */
 	results: string;
+	/** The known reds (config/known.ts); given by the tests only, which must not depend on the list's own. */
+	known?: readonly Known[];
 	/** Starts the browser; called by suite/areas/start.ts. */
 	launch(): Promise<Device>;
 	/** The browser the scenarios drive; set once launched. */
@@ -406,6 +411,15 @@ function wanted(name: string): boolean {
 	return !only || only.test(name);
 }
 
+
+/** Whether a scenario is among those a target chooses (`only`, a regular expression of names). */
+const choices = new Map<string, RegExp>();
+function chosen(only: string, name: string): boolean {
+	let pattern = choices.get(only);
+	if (!pattern) choices.set(only, (pattern = new RegExp(only)));
+	return pattern.test(name);
+}
+
 /**
  * The context as one scenario sees it: its lease as the device, everything else the configuration's.
  * Once the scenario is given up (`live()` false), whatever of it still runs can change neither the
@@ -495,6 +509,12 @@ export function scenario(
 	const c = current;
 	if (!c) return;
 	if (!wanted(name)) return;
+	// A target of the small set runs only its chosen scenarios (config/selection.ts). The others are said, once
+	// (in its first part), as not chosen: never as passed or skipped. They take no turn in the dealing.
+	if (c.target.only && !chosen(c.target.only, name)) {
+		if (!c.target.part || c.target.part.index === 1) test(name, { todo: NOT_CHOSEN }, () => {});
+		return;
+	}
 	// Kept back to run last: in the target's last part, and dealt no turn, so that every other scenario keeps its part.
 	const last = options.last?.(c.target) ?? false;
 	if (!options.eachPart && !(last ? !c.target.part || c.target.part.index === c.target.part.of : partHas(dealt++, c.target.part))) return;
@@ -506,7 +526,37 @@ export function scenario(
 		timeout: RESTART_TIMEOUT + limit + HOOK_TIMEOUT * 4,
 		...(options.skip ? { skip: options.skip } : {})
 	};
+	// A known red of this target's scenario (config/known.ts): its failure, and only that, is reported as known
+	// and fails no job; passing, it is said, for its entry to go.
+	const known = knownFor(c.target, name, c.known);
+	/** What the page threw during a failure a known red may cover (`once`), by that failure. */
+	const appThrew = new WeakMap<object, string[]>();
 	const register = () => test(name, testOptions, async (t) => {
+		try {
+			await attempts(t);
+		} catch (error) {
+			const entry = !(error instanceof DeviceDied) ? known.find((k) => covers(k, error)) : undefined;
+			// A known red never hides a fault of the app's own: what the page threw meanwhile keeps it red.
+			const thrown = entry && error instanceof Error ? appThrew.get(error) : undefined;
+			if (entry && thrown?.length) {
+				t.diagnostic(`Not taken as known (${knownLine(entry)}): the page also threw`);
+				throw Error(`${messageOf(error)} | Exceptions: ${thrown.join(' | ')}`, { cause: error });
+			}
+			if (entry) {
+				t.todo(knownLine(entry));
+				console.log(`::notice title=${KNOWN_RED}::${c.target.id}: ${name}: ${knownLine(entry)}`);
+			}
+			throw error;
+		}
+		for (const entry of known) {
+			const line = `${KNOWN_RED} passed: ${name} on ${entry.target} passed though config/known.ts holds it red until ${entry.until}: remove the entry`;
+			t.diagnostic(line);
+			console.log(`::warning title=${KNOWN_RED} passed::${line}`);
+		}
+	});
+	/** The scenario, once more where its simulator stood still. */
+	async function attempts(t: TestContext) {
+		const c = context;
 		// A scenario whose simulator stood still gave no verdict: once more after the restart, within the
 		// limits of `ranAgainFor`; every other failure is the scenario's, as it came.
 		for (let attempt = 1; ; attempt++) {
@@ -522,7 +572,7 @@ export function scenario(
 				console.log(`${name}: ${line}`);
 			}
 		}
-	});
+	}
 	if (last) lasts.push(register);
 	else register();
 
@@ -569,7 +619,14 @@ export function scenario(
 				await run(t, view(c, lease, () => live));
 			} catch (error) {
 				// Kept until it is known whether the screen showed the browser: a skip would hide that it did not.
-				if (!(error instanceof Skip || error instanceof Unsupported)) throw error;
+				if (!(error instanceof Skip || error instanceof Unsupported)) {
+					// Where a known red may cover the failure, what the page threw meanwhile is read too (`appThrew`).
+					if (known.length && error instanceof Error) {
+						const thrown = await pageErrors(c.site, lease, (line) => t.diagnostic(line)).catch(() => []);
+						if (thrown.length) appThrew.set(error, thrown);
+					}
+					throw error;
+				}
 				skipped = error;
 			} finally {
 				// A restart before or during the scenario that the screen never showed.

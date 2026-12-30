@@ -61,7 +61,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -113,6 +112,7 @@ class LibraryRepositoryImpl @Inject constructor(
     private val linkedEmail = MutableStateFlow<String?>(null)
     private val linkEnded = MutableStateFlow(false)
     private val checkInMutex = Mutex()
+    private val sentBookingLock = Mutex()
     @Volatile
     private var activeAppVersion: String = defaultAppVersion
     @Volatile
@@ -222,6 +222,8 @@ class LibraryRepositoryImpl @Inject constructor(
             durationMinutes = durationMinutes,
             email = email,
             linked = auth != null,
+            accountId = accountId,
+            sentAt = Instant.now(AppClock.clock),
         )
         var sent = false
         val result = try {
@@ -247,7 +249,7 @@ class LibraryRepositoryImpl @Inject constructor(
                     // Nothing was booked, also if the app is closed before the version is renewed.
                     if (cause.isRefusal()) {
                         sent = false
-                        forgetSentBooking(accountId)
+                        forgetSentBooking(booking)
                     }
                     throw cause
                 }
@@ -255,7 +257,7 @@ class LibraryRepositoryImpl @Inject constructor(
         } catch (cause: Exception) {
             val refusal = (cause as? AffluencesException)?.takeIf { it.isRefusal() }
             val notBooked = !sent || refusal != null || cause.neverReachedServer()
-            if (notBooked) forgetSentBooking(accountId)
+            if (notBooked) forgetSentBooking(booking)
             currentCoroutineContext().ensureActive()
             when {
                 // Affluences may have kept the seat before the answer was lost.
@@ -269,7 +271,7 @@ class LibraryRepositoryImpl @Inject constructor(
             }
         }
         val outcome = result.toOutcome(booking)
-        rememberAnswer(accountId, booking, outcome)
+        rememberAnswer(outcome)
         runCatching { preferencesStore.setLastUsedLibraryId(library.id) }
 
         // TODO(live-test): Report Live Test #3 — verify whether an unauthenticated POST /reserve/{id}
@@ -306,11 +308,16 @@ class LibraryRepositoryImpl @Inject constructor(
             (success == null && booking.linked && reservationId != null)
         return when {
             awaitsConfirmation -> LibraryBookingOutcome.AwaitingEmailConfirmation(
+                booking = booking.copy(
+                    email = writtenTo,
+                    answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
+                    confirmBy = Instant.now(AppClock.clock).plus(CONFIRMATION_WINDOW),
+                ),
                 reservationId = reservationId?.toString(),
-                email = writtenTo,
                 cancellationToken = cancellationToken,
             )
             confirmed -> LibraryBookingOutcome.Confirmed(
+                booking = booking.copy(answer = LibraryBookingAnswer.Confirmed),
                 reservationId = reservationId?.toString(),
                 reservationToken = reservationToken,
                 cancellationToken = cancellationToken,
@@ -320,31 +327,38 @@ class LibraryRepositoryImpl @Inject constructor(
     }
 
     /** Kept with the booking until the student has seen it, also if they have left meanwhile. */
-    private suspend fun rememberAnswer(accountId: AccountId?, booking: LibrarySentBooking, outcome: LibraryBookingOutcome) {
-        val answered = when (outcome) {
-            is LibraryBookingOutcome.Confirmed -> booking.copy(answer = LibraryBookingAnswer.Confirmed)
-            is LibraryBookingOutcome.AwaitingEmailConfirmation -> booking.copy(
-                email = outcome.email,
-                answer = LibraryBookingAnswer.AwaitingEmailConfirmation,
-                confirmBy = Instant.now(AppClock.clock).plus(CONFIRMATION_WINDOW),
-            )
-            is LibraryBookingOutcome.Unclear -> return
+    private suspend fun rememberAnswer(outcome: LibraryBookingOutcome) {
+        val accountId = outcome.booking.accountId ?: return
+        if (outcome is LibraryBookingOutcome.Unclear) return
+        withContext(NonCancellable) {
+            runCatching {
+                sentBookingLock.withLock {
+                    val remembered = accountStore.sentBooking(accountId)
+                    // One the account has made since is told rather than this one.
+                    if (remembered == null || remembered.isSameRequestAs(outcome.booking)) {
+                        accountStore.setSentBooking(accountId, outcome.booking)
+                    }
+                }
+            }
         }
-        if (accountId == null) return
-        withContext(NonCancellable) { runCatching { accountStore.setSentBooking(accountId, answered) } }
     }
 
     /** Also when the student has left meanwhile: nothing was booked, or the seat is in the list. */
-    private suspend fun forgetSentBooking(accountId: AccountId?) {
-        if (accountId == null) return
-        withContext(NonCancellable) { runCatching { accountStore.clearSentBooking(accountId) } }
+    private suspend fun forgetSentBooking(booking: LibrarySentBooking) =
+        withContext(NonCancellable) { runCatching { forgetSentBookingIf(booking) { it.isSameRequestAs(booking) } } }
+
+    private suspend fun forgetSentBookingIf(booking: LibrarySentBooking, over: (LibrarySentBooking) -> Boolean) {
+        val accountId = booking.accountId ?: return
+        sentBookingLock.withLock {
+            if (accountStore.sentBooking(accountId)?.let(over) == true) accountStore.clearSentBooking(accountId)
+        }
     }
 
     override suspend fun sentBooking(): LibrarySentBooking? =
         accountStore.activeAccountId.first()?.let { accountStore.sentBooking(it) }
 
-    override suspend fun clearSentBooking() {
-        accountStore.activeAccountId.first()?.let { accountStore.clearSentBooking(it) }
+    override suspend fun clearSentBooking(booking: LibrarySentBooking) {
+        forgetSentBookingIf(booking) { booking.tellsAllOf(it) }
     }
 
     override fun observeLinkedEmail(): Flow<String?> = linkedEmail.asStateFlow()
@@ -509,7 +523,7 @@ class LibraryRepositoryImpl @Inject constructor(
             it.start == start && it.shortSeatName() == booking.seatName &&
                 it.state != LibraryReservationState.AwaitingConfirmation
         }
-        if (listed) forgetSentBooking(accountId)
+        if (listed) forgetSentBooking(booking)
     }
 
     /**

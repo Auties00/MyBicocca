@@ -349,7 +349,7 @@
 	.toaster {
 		--rest: calc(var(--toast-offset, 16px) + var(--sheet-safe-bottom));
 		position: fixed;
-		inset: auto 0 calc(var(--rest) + var(--vv-bottom)) 0;
+		inset: auto var(--vv-right) calc(var(--rest) + var(--vv-bottom)) var(--vv-left);
 		margin: 0 auto;
 		inline-size: min(380px, calc(100vw - 24px));
 		overflow: visible;

@@ -17,6 +17,7 @@ const FIXTURE = fileURLToPath(new URL('./fixtures/scenarios.ts', import.meta.url
 interface Result {
 	name: string;
 	status: 'pass' | 'fail' | 'skip';
+	todo?: string | boolean;
 	reason?: string;
 	error?: string;
 }
@@ -33,12 +34,12 @@ async function runCase(which: string, extra: Record<string, string> = {}) {
 		for await (const event of run({ files: [FIXTURE], isolation: 'process', concurrency: false })) {
 			if (event.type === 'test:diagnostic') notes.push((event.data as { message: string }).message);
 			if (event.type !== 'test:pass' && event.type !== 'test:fail') continue;
-			const data = event.data as { name: string; skip?: string | boolean; details: { error?: { cause?: unknown; message?: string } } };
+			const data = event.data as { name: string; skip?: string | boolean; todo?: string | boolean; details: { error?: { cause?: unknown; message?: string } } };
 			if (event.type === 'test:pass')
 				results.push({ name: data.name, status: data.skip === undefined ? 'pass' : 'skip', reason: typeof data.skip === 'string' ? data.skip : undefined });
 			else {
 				const cause = data.details.error?.cause;
-				results.push({ name: data.name, status: 'fail', error: cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? data.details.error?.message) });
+				results.push({ name: data.name, status: 'fail', todo: data.todo, error: cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? data.details.error?.message) });
 			}
 		}
 	} finally {
@@ -231,6 +232,29 @@ test('a scenario given up can change neither the site nor the context of the nex
 	assert.ok(lines.some((l) => l.startsWith('redeploy refused: This scenario was given up')), lines.join('\n'));
 });
 
+/** What a flow of the case noted, and the flows the page was opened for. */
+const said = (notes: string[]) => notes.filter((n) => /^(fails|not here|passes|hides|hangs|last)\b/.test(n)).map((n) => n.replace(/\d+ s/, 'N s'));
+const opened = (lines: string[]) => lines.filter((l) => /^open (fails|not here|passes|hides|hangs|last)$/.test(l)).map((l) => l.slice('open '.length));
+
+test('flows in turn: each once, whatever the one before gave, until one stands in the way of the rest', async () => {
+	const { by, lines, notes } = await runCase('in-turn');
+	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hides']);
+	assert.equal(by('flows in turn')?.error, 'fails: no button "Continua" || a tab in front; not judged: hides, last');
+	assert.deepEqual(said(notes), [
+		'fails: failed after N s: no button "Continua"',
+		'not here not run: no camera',
+		'passes: N s',
+		'hides: failed after N s: a tab in front; not judged: hides, last'
+	]);
+});
+
+test('a scenario of flows given up still says which had run, and the failure of one before', async () => {
+	const { by, lines, notes } = await runCase('in-turn-hangs');
+	assert.match(by('flows in turn')!.error!, /^The scenario took longer than/);
+	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hangs']);
+	assert.deepEqual(said(notes), ['fails: failed after N s: no button "Continua"', 'not here not run: no camera', 'passes: N s']);
+});
+
 test('MYBICOCCA_ONLY keeps the scenarios it matches, and the start', async () => {
 	const { results } = await runCase('only', { MYBICOCCA_ONLY: '^page ' });
 	assert.deepEqual(
@@ -288,4 +312,17 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 		assert.equal(begun(lines, name).length, 1, `${which}: begun once`);
 		assert.ok(!notes.some((n) => n.startsWith('ran again')), `${which}: no rerun noted`);
 	}
+});
+
+test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
+	const { by, notes } = await runCase('known');
+	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
+	assert.match(String(by('known fails')?.todo), /^Known red until 2027-01-12: a reason /);
+	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);
+	assert.deepEqual([by('in no entry')?.status, by('in no entry')?.todo], ['fail', undefined]);
+	assert.equal(by('known passes')?.status, 'pass');
+	// What the page threw meanwhile keeps it red: a known red hides no fault of the app's.
+	assert.deepEqual([by('known, and the page threw')?.status, by('known, and the page threw')?.todo], ['fail', undefined]);
+	assert.match(by('known, and the page threw')!.error!, /^the marks are not drawn: 1 of 3 \| Exceptions: TypeError: the app threw meanwhile$/);
+	assert.equal(notes.filter((n) => /^Known red passed: .*remove the entry$/.test(n)).length, 1);
 });

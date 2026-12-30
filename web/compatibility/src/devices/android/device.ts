@@ -74,6 +74,7 @@ import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, TabStuck } from './closeTabs.ts';
+import { barOverPage, LAST_FIREFOX } from './barOverPage.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -199,6 +200,8 @@ export class AndroidDevice implements Device {
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
 	#redraws = 0;
+	/** How many of those sets were also painted over (`repaintOver`), the browser having left them unpainted. */
+	#paintedOver = 0;
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
 	#schemeRead = false;
 	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
@@ -1385,9 +1388,12 @@ export class AndroidDevice implements Device {
 		let frozen: number | undefined;
 		// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
 		// on a page just drawn: a picture that is the last one again is no try (`seekMarkers`).
-		const search = async (fresh: boolean) => {
+		// `over`: with a box of the suite's own laid over the control for two frames once the marks are up
+		// (`repaintOver`), so that a browser that did not paint them there paints that place anew.
+		const search = async (fresh: boolean, over = false) => {
 			await this.call('paint', fresh ? [false, true] : []);
 			try {
+				if (over) await this.call('repaintOver', []);
 				return await seekMarkers({
 					shot: () => this.#e.screenshot(),
 					find: (png) => findMarkersOff(png, near),
@@ -1406,17 +1412,34 @@ export class AndroidDevice implements Device {
 		// a press, where the control stood still (`redrawPartlySeen`). Said and counted, so that a device that
 		// needs it often shows.
 		if ('covered' in markers && !this.#redrawn && !(await this.#e.keyboardShown())) {
-			const redraw = () => {
+			const redraw = async () => {
 				this.#redrawn = true;
 				this.#redraws++;
-				return search(true);
+				const fresh = await search(true);
+				if (!('covered' in fresh.markers) || this.#app?.engine !== 'gecko') return fresh;
+				// Still part of a set: Firefox did not paint that place at all, the upper two marks over a sign-in
+				// field in full view while the lowest showed, at every look and in the films (Android 12L, 720x1280,
+				// CI runs 51976516744, 52122564327, 52150353281). Painted over, as erased marks it leaves are
+				// (`repaintOver`), and looked for once more; only a whole set is taken, and a real cover stays.
+				this.#paintedOver++;
+				const over = await search(true, true);
+				const paintedOver = { layer: explainMarkers(fresh.markers), then: explainMarkers(over.markers) };
+				return { ...('found' in over.markers ? over : fresh), paintedOver };
 			};
 			const again = await redrawPartlySeen(markers, before, { target: () => this.call('target', []), redraw });
 			if (again) {
 				// Only a whole set is taken: with none at all in the second picture, the looks below that a set
 				// seen in part has (lifted, held still) would be lost.
 				if (again.seen && 'found' in again.seen.markers) ({ markers, frozen } = again.seen);
-				const line = `${name}: ${again.note} (marks drawn again for ${this.#redraws} press${this.#redraws === 1 ? '' : 'es'} on this device)`;
+				// Where the box was laid over too, the note says what the layer alone showed, or what still did not.
+				const over = again.seen && 'paintedOver' in again.seen ? again.seen.paintedOver : undefined;
+				const times = `painted over (${this.#paintedOver} on this device)`;
+				const note = !over
+					? again.note
+					: again.seen && 'found' in again.seen.markers
+						? again.note.replace(/: a whole set$/, `: ${over.layer}; ${times}: a whole set`)
+						: `${again.note}; ${times}: ${over.then}`;
+				const line = `${name}: ${note} (marks drawn again for ${this.#redraws} press${this.#redraws === 1 ? '' : 'es'} on this device)`;
 				console.log(`::notice title=Marks drawn again::${this.info.browser}: ${line}`);
 				this.#actionNotes.push(line);
 			}
@@ -1534,6 +1557,7 @@ export class AndroidDevice implements Device {
 	 */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#redrawn = false;
+		await this.#barOffPage(describeControl(what));
 		try {
 			return await this.#prove(what);
 		} catch (error) {
@@ -1571,6 +1595,51 @@ export class AndroidDevice implements Device {
 			after = await height();
 		}
 		return `${swipes} swipe${swipes === 1 ? '' : 's'}, the page ${Math.round(before)} px high, then ${Math.round(after)}`;
+	}
+
+	/**
+	 * Firefox up to 132 with its address bar at the top and Android's animations off can leave a page under its bar
+	 * after the bar came back (barOverPage.ts): a student ends that with a scroll that moves the bar, and so does the
+	 * suite, before a press, only where the sign is there. Said in the log and the report each time, with whether
+	 * the scroll ended it; the press is proven afterwards as ever.
+	 */
+	async #barOffPage(name: string): Promise<void> {
+		// The cheap conditions first: the page view is read from the screen's tree only where it can be so.
+		if (!this.#state.reducedMotion || this.#app?.engine !== 'gecko' || this.#placed !== 'top' || !(Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX)) return;
+		if (await this.#e.keyboardShown()) return;
+		const look = async () => {
+			const view = pageView(await this.#tree(), this.#pkg());
+			const { visual } = await this.call('viewport', [], { again: true });
+			return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#placed, view, visual }) : undefined;
+		};
+		const first = await look().catch(() => undefined);
+		if (first === undefined) return;
+		// Looked at twice: a page the keyboard has just left, or a bar still folding, says its new height a moment later.
+		await this.#sleep(700);
+		const over = await look().catch(() => undefined);
+		if (over === undefined || Math.abs(over - first) > 4) return;
+		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
+		// the press goes on as it is.
+		const layer = await this.call('layer', [], { again: true }).catch(() => 'layer that could not be read');
+		if (layer) {
+			const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); not scrolled, a ${layer} being open`;
+			console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
+			this.#actionNotes.push(line);
+			return;
+		}
+		const view = pageView(await this.#tree(), this.#pkg());
+		if (!view) return;
+		const x = (view.left + view.right) / 2;
+		const height = view.bottom - view.top;
+		// Down the page and back: the bar folds away and comes again, as under a student's finger.
+		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.45, 450);
+		await this.#sleep(700);
+		await this.#e.swipe(x, view.top + height * 0.45, x, view.top + height * 0.7, 450);
+		await this.#sleep(900);
+		const still = await look().catch(() => undefined);
+		const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); a finger's scroll ${still === undefined ? 'ended it: the page and the bar agree again' : `left it so (${still} px)`}`;
+		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
+		this.#actionNotes.push(line);
 	}
 
 	locate(what: { css: string; text?: string }): Promise<Point> {

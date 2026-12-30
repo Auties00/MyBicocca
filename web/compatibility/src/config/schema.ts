@@ -185,7 +185,27 @@ const common = {
 	 * One of the jobs a target is run in (parts.ts): the scenarios dealt out in turn, the `index`-th of
 	 * every `of` (suite/context.ts). Starting the browser runs in each.
 	 */
-	part: z.object({ index: z.number().int().min(1), of: z.number().int().min(2) }).optional()
+	part: z.object({ index: z.number().int().min(1), of: z.number().int().min(2) }).optional(),
+	/**
+	 * The day the small set this target runs in was chosen on (config/selection.ts); absent in every other run. A
+	 * job knows its run's kind by it alone: only here a known red fails no job (config/known.ts).
+	 */
+	small: z.iso.date().optional(),
+	/**
+	 * Only the scenarios whose names this regular expression matches (the small set's phones and tablets,
+	 * config/selection.ts); the others are reported as not chosen (suite/context.ts). Starting the browser runs.
+	 */
+	only: z
+		.string()
+		.refine((source) => {
+			try {
+				new RegExp(source);
+				return true;
+			} catch {
+				return false;
+			}
+		}, 'not a regular expression')
+		.optional()
 };
 export const DesktopBrowser = z.enum(['chrome', 'msedge', 'firefox', 'safari']);
 export const OtherBrowser = z.enum(['brave', 'vivaldi', 'opera']);

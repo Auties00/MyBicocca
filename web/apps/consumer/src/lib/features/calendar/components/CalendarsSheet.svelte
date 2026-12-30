@@ -79,7 +79,7 @@
 	const colorEntry = $derived(manager.colorEntry);
 </script>
 
-<Overlay bind:open={manager.open} title={m.calendars_title()}>
+<Overlay bind:open={manager.open} title={m.calendars_title()} onlyWhileShown>
 	{#snippet actions()}
 		<IconButton icon={IconTrayArrowDown} label={m.calendars_import()} onclick={showImport} />
 		<IconButton
@@ -88,9 +88,7 @@
 			onclick={() => manager.showExport()}
 		/>
 	{/snippet}
-	{#if manager.open}
-		<CalendarList {manager} variant="sheet" {onmanagecourses} />
-	{/if}
+	<CalendarList {manager} variant="sheet" {onmanagecourses} />
 	{#snippet footer()}
 		<Button variant="tonal" icon={IconGraduationCap} onclick={manager.followProgramme}>
 			{m.calendars_follow_programme()}

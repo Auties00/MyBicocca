@@ -132,6 +132,8 @@
 		restoring = true;
 		void flow.resumeMoodle(resumeState, arrival.get(MOODLE_ERROR_QUERY)).then((outcome) => {
 			restoring = false;
+			/* The address and its entry stay, for the page loaded again. */
+			if (outcome === 'unanswered') return;
 			if (outcome === 'elsewhere') {
 				finishedElsewhere = true;
 				void waitForOtherTab(resumeState);
@@ -142,6 +144,9 @@
 			);
 		});
 	}
+	$effect(() => {
+		if (flow.unansweredLeft()) stepNav.release();
+	});
 	onMount(() =>
 		onForwardToSignIn(() =>
 			restoring ? undefined : flow.moodle.leaveAgain(stepHref(address, 'elearning', undefined))
