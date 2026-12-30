@@ -1,6 +1,7 @@
 // How browsers, systems and screen configurations are named for people: in the job summary, the PR
 // comment and the HTML report. Shared by the reporter and publish.
 import type { z } from 'zod';
+import { provider } from '../config/runners.ts';
 import type { Platform, Target } from '../config/schema.ts';
 
 const BROWSERS: Record<string, string> = {
@@ -24,21 +25,6 @@ export const browserName = (browser: string | undefined) =>
 export const browserLabel = (browser: string | undefined, version: string | undefined) =>
 	[browserName(browser), (version ?? '').split('.')[0]].filter(Boolean).join(' ');
 
-const SYSTEMS: Record<string, string> = {
-	'windows-2022': 'Windows Server 2022',
-	'windows-2025': 'Windows Server 2025',
-	'windows-11-arm': 'Windows 11 on Arm',
-	'ubuntu-22.04': 'Ubuntu 22.04',
-	'ubuntu-24.04': 'Ubuntu 24.04',
-	'ubuntu-26.04': 'Ubuntu 26.04',
-	'ubuntu-latest': 'Ubuntu',
-	'macos-15': 'macOS 15',
-	'macos-26': 'macOS 26'
-};
-
-/** The system a hosted runner label stands for. */
-export const runnerSystem = (runner: string) => SYSTEMS[runner] ?? runner;
-
 const ANDROID: Record<string, string> = {
 	28: '9',
 	29: '10',
@@ -60,7 +46,7 @@ export const androidSystem = (api: string) =>
 export function targetSystem(target: Target) {
 	if (target.kind === 'ios') return `iOS ${target.version}`;
 	if (target.kind === 'android') return androidSystem(target.api);
-	return runnerSystem(target.runner);
+	return provider.systemName(target.runner);
 }
 
 export function targetPlatform(target: Target): z.infer<typeof Platform> {

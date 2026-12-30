@@ -25,9 +25,9 @@ version (every map page of iOS 18.6 and 26.5 in run 51154186076, as of 15.5 and 
 the page never answers after it (`src/config/ios.ts`, `IOS_DRAWS_MAP`). Android emulators and
 desktop browsers draw the map.
 
-## The small set, the full set and its waves
+## The small set and the full set
 
-The whole matrix, the full set, takes two to three days on GitHub's free plan. A pull request and a
+The whole matrix, the full set, takes two to three days with 20 jobs at once, 5 of them on Macs. A pull request and a
 push to main therefore run the small set, about two hours (`src/config/selection.ts`), chosen by what
 finds the app's faults:
 
@@ -43,34 +43,45 @@ finds the app's faults:
 The report names a device's other scenarios as not chosen. The day the matrix chose the set on is the
 one the report and the gate judge it by, though the run ends after a device's two weeks.
 
-The full set runs by hand, before a release, on the commit to release:
+The full set runs only when a person starts it, before a release: on GitHub, Actions, "Full compatibility
+test", "Run workflow", on the branch or tag chosen there, or
 
 ```bash
-gh workflow run web-app.yml --ref main -f selection=all
+gh workflow run web-compatibility-full.yml --ref main -f release=true
 ```
 
-It has a queue and a check of its own, "Web compatibility gate (full set)", and its run is named
-"Web App: full set". Its two waves can still run one at a time (`-f selection=first`, then `second`):
-the first has every browser, every system, every iOS and Android version and every kind of device at
-least once, the second the rest. None of these runs writes the bot's comment or takes a pull request's
-pictures: that is the small set's. Their results are in their runs' summaries, and the full report
-and the gate's summary name every target a run left out.
+Everyone with write access can start one, and run a finished one again. `release` ticked, main is released
+once everything passes; not ticked, nothing follows. No push, pull request or schedule starts it
+(`.github/workflows/web-compatibility-full.yml` has no other trigger), and web-app.yml's first job refuses a full set
+that a bot started or that another workflow asks for. It runs web-app.yml's own jobs, waits in a queue of its own and has a check of its own, "Web
+compatibility gate (full set)". It writes no bot's comment and moves no pull request's page: that is the
+small set's. Its results are in its run's summary.
 
-The full set takes up to 18 of the 20 machines GitHub gives at once, for about two days: a small set
-started meanwhile takes longer.
+The full set takes all but two of the machines the plan gives at once (`SLOTS`, `src/config/githubRunners.ts`): a
+small set started meanwhile takes longer.
+
+## The pull request's page
+
+Each pull request of this repository has one page of its checks, linked from the bot's one comment
+(`web-compatibility/pr/<n>/` on R2; `src/publish/page`). `.github/workflows/pr-page.yml` writes the
+link within a minute of the pull request being opened, reopened, taken out of draft or pushed to; the
+page then follows the newest commit's check runs from GitHub's public API while they go, and shows
+the small set's devices, with their problems, pictures and films, once the report job has written
+them. The previews and APKs are on it as tiles, and missing screenshots as a notice
+(`.github/actions/pr-page`). Nothing on it approves anything: the gate stands on the jobs alone.
 
 ## Releasing
 
 A push to main releases only when a full set passed for that commit, or for one with the same tree (a
 pull request's head merged unchanged). Without one the push's run ends with the notice "not released:
-no full set has passed for this commit", not red. A full set started by hand on main releases its
-commit once its gate passes. While a full set runs, nothing is merged into main: a release with
+no full set has passed for this commit", not red. A full set started on main with `release` ticked
+releases its commit once its gate passes. While a full set runs, nothing is merged into main: a release with
 failures named (below) needs main to still have the code the full set tested, and a merge meanwhile
 leaves it nothing to release.
 
-A full set whose gate failed only for known faults that are not the app's can still be released, by
-the owner, once it has finished: a short run on main names it and the targets whose failure is
-accepted.
+A full set whose gate failed only for known faults that are not the app's can still be released, by an
+administrator of the repository, once it has finished: a short run on main names it and the targets whose
+failure is accepted.
 
 ```bash
 gh workflow run web-app.yml --ref main -f release=<the full set's run id> -f accepted=<id>,<id>
@@ -86,7 +97,7 @@ A job starts scenarios for 295 minutes, and what is left then fails as "Not run"
 machines needs more than that for the whole suite on Android, where another takes 160. So every Android
 target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 and
 Chrome on Android 9 as three, iOS 15.4 and what only gets the "too old" notice as one), and each does every
-second scenario, or every third (`src/config/parts.ts`). They are one target: in the same wave, counted once,
+second scenario, or every third (`src/config/parts.ts`). They are one target: in the same set, counted once,
 and passed only when every part has passed. With Chrome on Android 9 "fixture empty" runs as the very last
 scenario of the last part: there the emulator's renderer crashes when its empty week page is photographed,
 and a loss then costs that scenario alone.
@@ -95,7 +106,7 @@ and a loss then costs that scenario alone.
 
 ```bash
 npm ci
-node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION: one wave)
+node src/cli/matrix.ts               # needs GITHUB_OUTPUT: writes the matrix per system (MYBICOCCA_SELECTION=small: the small set)
 node src/cli/run.ts <target-id>      # one target, as CI runs it (desktop targets run locally as is)
 node src/cli/run.ts <target-id>-part2   # one of its jobs, where it runs in parts
 MYBICOCCA_ONLY='^page ' node src/cli/run.ts <target-id>   # only the scenarios whose name matches

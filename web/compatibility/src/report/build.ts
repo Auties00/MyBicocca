@@ -11,7 +11,8 @@ import { DeviceExtra, ScenarioExtra } from './contract.ts';
 import { internal, type Location } from '../suite/locations.ts';
 import type { Entry, Recorder } from './evidence.ts';
 import { classify } from './kind.ts';
-import { REPORT_FILE, browserLabel, posix, runnerSystem, targetPlatform, targetSystem } from './names.ts';
+import { provider } from '../config/runners.ts';
+import { REPORT_FILE, browserLabel, posix, targetPlatform, targetSystem } from './names.ts';
 import { describeScreen } from '../config/screenWords.ts';
 import { messageOf } from '../errors.ts';
 
@@ -45,7 +46,7 @@ export function deviceExtra(c: Context, recorder: Recorder, ended?: number) {
 		target: t.id,
 		builds: c.site.versions,
 		platform: info?.platform ?? targetPlatform(t),
-		device: info?.device ?? (t.kind === 'ios' || t.kind === 'android' ? t.device : runnerSystem(t.runner)),
+		device: info?.device ?? (t.kind === 'ios' || t.kind === 'android' ? t.device : provider.systemName(t.runner)),
 		browser: info?.browser ?? t.browser,
 		browserVersion: info?.browserVersion ?? (t.kind === 'old' ? String(t.old) : t.kind === 'android' ? (t.browserVersion ?? '') : ''),
 		...(info?.basedOn ? { basedOn: info.basedOn } : {}),

@@ -90,8 +90,7 @@ for (const browser of ['msedge', 'firefox'] as const)
 				reportOnly: false,
 				browser,
 				channel: 'stable',
-				scale: 1,
-				pictures: false
+				scale: 1
 			};
 
 			/** This machine's launch: headless, with the drivers kept between runs. */

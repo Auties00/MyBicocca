@@ -1,22 +1,16 @@
-// The little of GitHub's REST API that publish, the gate and approve.ts need, with the workflow's
+// The little of GitHub's REST API that publish, report-start and the gate need, with the workflow's
 // token (GH_TOKEN or GITHUB_TOKEN):
-// - the pull request's current head, so an older run never posts over a newer one's comment
-//   (`pull-requests: read`);
-// - the run's state, so a cancelled run posts nothing (`actions: read`);
-// - the sticky comment, for the visual approvals ticked in it: only the bot's own comment
-//   (`github-actions[bot]`, a Bot) with the marker counts, since only people with write access can
-//   tick boxes in it (`pull-requests: read`);
-// - whether one commit comes after another, so main's baselines pointer only moves forward
-//   (`contents: read`);
+// - the pull request's current head, so an older run never moves its page (`pull-requests: read`);
+// - the run's state, so a cancelled run moves nothing (`actions: read`);
 // - the run's jobs, for jobs that left no report, durations and the gate (`actions: read`);
-// - for approve.ts: a collaborator's permission, a workflow's runs and jobs, and re-running a job
-//   (`actions: write`);
-// - for posting: creating or updating the bot's comment (`pull-requests: write`).
+// - for the bot's one comment, a link to the pull request's page: creating or updating it, and
+//   deleting the bot's comments it replaces (`pull-requests: write`).
 import { createWriteStream, existsSync, readFileSync } from 'node:fs';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { ReadableStream } from 'node:stream/web';
 import { z } from 'zod';
+import { ownName } from '../config/groups.ts';
 import { messageOf } from '../errors.ts';
 
 /** In the body of the PR comment publish writes, and how the gate finds it. */
@@ -35,7 +29,7 @@ export interface GitHub {
 	/** Reads a file (an artifact's archive) into a file on disk, tried again like `get`. */
 	save(path: string, file: string): Promise<void>;
 	/** Sends a POST (or PATCH); returns the status and the answer's text. */
-	post(path: string, body?: unknown, method?: 'POST' | 'PATCH'): Promise<{ status: number; text: string }>;
+	post(path: string, body?: unknown, method?: 'POST' | 'PATCH' | 'DELETE'): Promise<{ status: number; text: string }>;
 }
 
 /** Waits between tries of a read GitHub answered with 5xx or 429. */
@@ -155,13 +149,13 @@ export type Job = z.infer<typeof Job>;
 /** A page of the run's jobs: with 100 of them GitHub answered 502 for a run of 300 jobs, again and again. */
 const JOBS_PAGE = 30;
 
-/** The run's jobs (its latest attempt's). */
+/** The run's jobs (its latest attempt's), each by its name in web-app.yml (`ownName`). */
 export async function runJobs(gh: GitHub, runId: string) {
 	const Page = z.object({ jobs: z.array(Job) });
 	const jobs: Job[] = [];
 	for (let page = 1; page < 100; page++) {
 		const answer = await gh.get(`/repos/${gh.repository}/actions/runs/${runId}/jobs?per_page=${JOBS_PAGE}&page=${page}`, Page);
-		jobs.push(...answer.jobs);
+		jobs.push(...answer.jobs.map((job) => ({ ...job, name: ownName(job.name) })));
 		if (answer.jobs.length < JOBS_PAGE) break;
 	}
 	return jobs;
@@ -175,35 +169,61 @@ export async function cancelled(gh: GitHub, runId: string) {
 
 export const isBot = (user: z.infer<typeof User> | null | undefined) => user?.login === BOT && user.type === 'Bot';
 
-/** The newest comment of the bot on the pull request whose body has the marker; others are ignored. */
-export async function findSticky(gh: GitHub, pr: number) {
-	const Page = z.array(z.object({ id: z.number(), body: z.string().nullable().optional(), user: User.nullable().optional() }));
-	let found: { id: number; body: string } | undefined;
-	for (let page = 1; page < 100; page++) {
-		const comments = await gh.get(`/repos/${gh.repository}/issues/${pr}/comments?per_page=100&page=${page}`, Page);
-		for (const c of comments) if (isBot(c.user) && c.body?.includes(MARKER)) found = { id: c.id, body: c.body };
-		if (comments.length < 100) break;
-	}
-	return found;
+/**
+ * The bot's comments this one replaces: the compatibility report's, the previews' (web, Android,
+ * landing page), and the reminders of missing screenshots, which are notices on the page now.
+ */
+export const REPLACED = [
+	MARKER,
+	'<!-- mybicocca-web-preview -->',
+	'<!-- mybicocca-android-preview -->',
+	'<!-- mybicocca-landing-preview -->',
+	'<!-- missing-screenshots-reminder -->',
+	'<!-- missing-web-screenshots-reminder -->'
+];
+
+/** The words of the link; .github/actions/pr-page/comment.sh writes the same. */
+export const LINK_TEXT = 'Checks, previews and APKs';
+
+/** The bot's one comment: the marker, then one line with one link to the pull request's page. */
+export function linkComment(url: string) {
+	if (!/^https:\/\/[^\s()<>]+$/.test(url)) throw Error(`Not an address for the comment: ${url}`);
+	return `${MARKER}\n[${LINK_TEXT}](${url})`;
 }
 
-/** The body of the bot's sticky comment. */
-export const stickyComment = async (gh: GitHub, pr: number) => (await findSticky(gh, pr))?.body;
-
 /**
- * Posts the PR comment: updates the bot's own newest comment with the marker, or creates one. Only a
- * comment written by `github-actions[bot]` is ever edited, so the poster and the gate always agree on
- * which comment holds the ticks.
+ * Keeps the bot's one comment on the pull request, a link to its page: the newest of the bot's
+ * comments with the marker is updated (when its words differ), or one is written; then the bot's
+ * other comments it replaces (REPLACED) are deleted. Only `github-actions[bot]`'s own comments are
+ * touched.
  */
-export async function postComment(gh: GitHub, pr: number, body: string) {
-	if (!body.includes(MARKER)) throw Error('The comment has no marker: the gate could not find it');
-	if (body.length > GITHUB_LIMIT) throw Error(`The comment is ${body.length} characters: GitHub takes ${GITHUB_LIMIT}`);
-	const existing = await findSticky(gh, pr);
-	const answer = existing
-		? await gh.post(`/repos/${gh.repository}/issues/comments/${existing.id}`, { body }, 'PATCH')
-		: await gh.post(`/repos/${gh.repository}/issues/${pr}/comments`, { body });
-	if (answer.status !== 200 && answer.status !== 201) throw Error(`GitHub refused the comment (${answer.status}): ${answer.text.slice(0, 300)}`);
-	return { updated: !!existing, id: existing?.id };
+export async function keepComment(gh: GitHub, pr: number, url: string) {
+	const body = linkComment(url);
+	const Page = z.array(z.object({ id: z.number(), body: z.string().nullable().optional(), user: User.nullable().optional() }));
+	const found: { id: number; body: string }[] = [];
+	for (let page = 1; page < 100; page++) {
+		const comments = await gh.get(`/repos/${gh.repository}/issues/${pr}/comments?per_page=100&page=${page}`, Page);
+		for (const c of comments) if (isBot(c.user) && REPLACED.some((m) => c.body?.includes(m))) found.push({ id: c.id, body: c.body ?? '' });
+		if (comments.length < 100) break;
+	}
+	const kept = found.filter((c) => c.body.includes(MARKER)).at(-1);
+	let id = kept?.id;
+	if (!kept) {
+		const answer = await gh.post(`/repos/${gh.repository}/issues/${pr}/comments`, { body });
+		if (answer.status !== 201) throw Error(`GitHub refused the comment (${answer.status}): ${answer.text.slice(0, 300)}`);
+		id = z.object({ id: z.number() }).parse(JSON.parse(answer.text)).id;
+	} else if (kept.body !== body) {
+		const answer = await gh.post(`/repos/${gh.repository}/issues/comments/${kept.id}`, { body }, 'PATCH');
+		if (answer.status !== 200) throw Error(`GitHub refused the comment (${answer.status}): ${answer.text.slice(0, 300)}`);
+	}
+	const deleted: number[] = [];
+	for (const c of found) {
+		if (c.id === id) continue;
+		const answer = await gh.post(`/repos/${gh.repository}/issues/comments/${c.id}`, undefined, 'DELETE');
+		if (answer.status !== 204 && answer.status !== 404) throw Error(`GitHub did not delete the comment ${c.id} (${answer.status})`);
+		deleted.push(c.id);
+	}
+	return { id: id!, written: !kept || kept.body !== body, deleted };
 }
 
 /**
@@ -237,10 +257,4 @@ export async function resolvePullRequest(
 	} catch (error) {
 		return { named, error: messageOf(error) };
 	}
-}
-
-/** Whether `later` comes after `earlier` in history (or is the same commit). */
-export async function after(gh: GitHub, earlier: string, later: string) {
-	const compare = await gh.get(`/repos/${gh.repository}/compare/${earlier}...${later}`, z.object({ status: z.string() }));
-	return compare.status === 'ahead' || compare.status === 'identical';
 }

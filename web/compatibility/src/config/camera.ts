@@ -1,7 +1,7 @@
 // Which targets' browsers have a camera: a made-up one, never the machine's own. Both of the page's
 // paths run in every engine the suite gives a camera to (the scanner first where there is one, the
 // code's field at once where there is none), so neither drops out unseen.
-import { RUNNERS } from './runners.ts';
+import { provider } from './runners.ts';
 import type { Target } from './schema.ts';
 
 /** Chromium's made-up camera, granted without the question (desktop and Android command line). */
@@ -26,5 +26,5 @@ export const FIREFOX_CAMERA_PREFS: Record<string, boolean> = {
 export function madeUpCamera(t: Target): boolean {
 	if (t.kind === 'ios') return false;
 	if (t.kind === 'android') return t.family !== 'tablet' && ['chrome', 'firefox'].includes(t.browser);
-	return RUNNERS[t.runner] !== 'linux';
+	return provider.system(t.runner) !== 'linux';
 }

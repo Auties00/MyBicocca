@@ -2,7 +2,7 @@
 // name of the job calling it (web-compatibility-group.yml, called once per group). Each group is a
 // matrix with slots of its own (plan.ts), and slots do not move between groups when one ends early:
 // every group added lengthens the run (four Android groups instead of two: about 41 h, not 37).
-import { RUNNERS } from './runners.ts';
+import { type Ended, provider } from './runners.ts';
 import type { Target } from './schema.ts';
 
 export const GROUPS = [
@@ -11,13 +11,15 @@ export const GROUPS = [
 	'Linux',
 	'Older browsers',
 	'Windows',
-	'iOS',
-	'macOS'
+	'iOS and macOS'
 ] as const;
 export type Group = (typeof GROUPS)[number];
 
-/** The groups on macOS runners, which have a limit of their own; the others share the rest. */
-export const MAC_GROUPS: readonly Group[] = ['iOS', 'macOS'];
+/**
+ * What runs on Macs, which have a limit of their own; the others share the rest. One group, so that a Mac
+ * goes to whatever is left: iOS with 4 and macOS with 1 left one of the 5 unused once macOS was through.
+ */
+export const MAC_GROUPS: readonly Group[] = ['iOS and macOS'];
 
 /** The first Android API level of the second group (Android 14). */
 const ANDROID_14 = 34;
@@ -25,17 +27,23 @@ const ANDROID_14 = 34;
 export function groupOf(target: Target): Group {
 	if (target.kind === 'android')
 		return Number(target.api) < ANDROID_14 ? 'Android 9 to 13' : 'Android 14 to 17';
-	if (target.kind === 'ios') return 'iOS';
+	if (target.kind === 'ios') return 'iOS and macOS';
 	if (target.kind === 'old') return 'Older browsers';
-	switch (RUNNERS[target.runner]) {
+	switch (provider.system(target.runner)) {
 		case 'linux':
 			return 'Linux';
 		case 'windows':
 			return 'Windows';
 		case 'macos':
-			return 'macOS';
+			return 'iOS and macOS';
 	}
 }
+
+/** The job of web-compatibility-full.yml that calls web-app.yml: the full set's jobs are named after it too. */
+export const CALLER = 'Full set';
+
+/** A job's name in web-app.yml, whichever workflow called it: `Full set / Linux / opera` is `Linux / opera`. */
+export const ownName = (name: string) => (name.startsWith(`${CALLER} / `) ? name.slice(CALLER.length + 3) : name);
 
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;
@@ -49,32 +57,14 @@ export function targetOfJob(name: string): string | undefined {
 	return group && name.slice(jobName(group, '').length);
 }
 
-/** What of a job these functions read: its name, how it ended, and the runner that took it. */
-interface Attempt {
+/** What of a job `jobsByTarget` reads. */
+interface Attempt extends Ended {
 	/** GitHub's id: a later wave's job has a higher one. */
 	id?: number;
 	name: string;
-	conclusion?: string | null;
-	runner_name?: string | null;
-	/** Whether GitHub lost the runner under it (`LOST_RUNNER`), where that was asked (waves.ts). */
+	/** Whether its machine was lost under it (`lostMachine`, runners.ts), where that was asked (waves.ts). */
 	lost?: boolean;
 }
-
-/**
- * GitHub's words on a job whose hosted runner it lost: the job ends as failed, its log and its results
- * are gone (BlobNotFound), and nothing of the app was judged. 8 of the 13 jobs on the xcode-27 image in
- * CI runs 51320866412 and 51976516744 ended so, none of the 21 on macos-26 and macos-15.
- */
-export const LOST_RUNNER = /hosted runner lost communication with the server/i;
-
-/**
- * Whether GitHub cancelled the job before any runner took it ("The job was not acquired by Runner of
- * type hosted even after multiple attempts": macOS jobs left waiting for a Mac, CI run 51154186076).
- * Nothing of the target ran: it is not a result, and a later wave runs the target again.
- */
-export const neverRan = (job: Attempt) =>
-	// GitHub lists no runner (null or empty); a job given without the field says nothing of it.
-	job.conclusion === 'cancelled' && job.runner_name !== undefined && !job.runner_name;
 
 /**
  * Each target's job: a macOS target can have one per wave (web-app.yml), all named alike. The one a

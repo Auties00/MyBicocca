@@ -5,8 +5,8 @@
 // <reports-folder> holds the downloaded `report-*` artifacts; with `--download` it is made, and the
 // run's artifacts are read into it a few at a time. `--jobs` is the run's jobs as GitHub's
 // API lists them; without it, `<reports-folder>/jobs.json` when there, else they are asked of the API
-// (GH_TOKEN with `actions: read`). `--reference` publishes main's run: it records the history and
-// stores the baselines. `--post` posts the PR comment, updating only the bot's own comment.
+// (GH_TOKEN with `actions: read`). `--reference` publishes main's run: it records the history.
+// `--post` keeps the bot's one comment, the link to the pull request's page.
 import { existsSync, mkdirSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import * as core from '@actions/core';

@@ -57,9 +57,9 @@ test('an entry is for its target in any of its parts, through its last day', () 
 	assert.match(knownLine(entry()), /^Known red until 2027-01-12: the keyboard never comes in the simulator \(run 52456123524; config\/known\.ts\)$/);
 });
 
-test('a full set, or a wave of it, knows no red: its failures count, and are the owner’s to accept', () => {
-	const holding = (selection: 'small' | 'all' | 'first' | 'second') =>
+test('a full set knows no red: its failures count, and are the owner’s to accept', () => {
+	const holding = (selection: 'small' | 'all') =>
 		select([...targets], selection, '2026-12-30').targets.flatMap((t) => KNOWN.flatMap((k) => knownFor(t, k.scenario)));
-	for (const selection of ['all', 'first', 'second'] as const) assert.deepEqual(holding(selection), [], selection);
+	assert.deepEqual(holding('all'), []);
 	assert.ok(KNOWN.every((k) => holding('small').includes(k)), 'each holds in the small set');
 });

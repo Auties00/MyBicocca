@@ -80,7 +80,6 @@ export const AREAS = [
 	'axe',
 	'shift',
 	'paint',
-	'pictures',
 	'performance',
 	'print',
 	'app',

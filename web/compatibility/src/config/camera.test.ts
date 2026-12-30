@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS, madeUpCamera } from './camera.ts';
 import { targets } from './matrix.ts';
-import { RUNNERS } from './runners.ts';
+import { provider } from './runners.ts';
 import { capabilities, type LaunchPlan } from '../devices/desktop/capabilities.ts';
 import { chromiumFlags, firefoxPrefs } from '../devices/android/browsers.ts';
 import { geckoCapabilities } from '../devices/android/capabilities.ts';
@@ -28,11 +28,11 @@ test('the camera follows the rule: Windows and macOS desktops, and Android phone
 				? false
 				: t.kind === 'android'
 					? t.family !== 'tablet' && ['chrome', 'firefox'].includes(t.browser)
-					: RUNNERS[t.runner] !== 'linux';
+					: provider.system(t.runner) !== 'linux';
 		assert.equal(madeUpCamera(t), want, t.id);
 	}
 	assert.ok(madeUpCamera(targets.find((t) => t.id === 'windows-2025-chrome')!));
-	assert.ok(!madeUpCamera(targets.find((t) => t.kind === 'desktop' && RUNNERS[t.runner] === 'linux')!));
+	assert.ok(!madeUpCamera(targets.find((t) => t.kind === 'desktop' && provider.system(t.runner) === 'linux')!));
 	assert.ok(madeUpCamera(targets.find((t) => t.kind === 'android' && t.family === 'phone' && t.browser === 'chrome')!));
 	assert.ok(!madeUpCamera(targets.find((t) => t.kind === 'android' && t.family === 'tablet')!));
 	// Opera does not read the suite's flags, seen on chrome://version: it runs the typed code.
