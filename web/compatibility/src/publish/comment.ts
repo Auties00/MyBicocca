@@ -16,6 +16,7 @@
 // Detail is taken away step by step until the comment fits; past that it is cut, with every
 // <details> closed, and the Appearance and notes kept whole. With very many changed pages their lines
 // lose their details, so the comment stays under GitHub's limit of 65,536 characters.
+import { KNOWN_RED } from '../config/known.ts';
 import { browserLabel, cell, minutes, shorten } from '../report/names.ts';
 import type { Appearance } from './appearance.ts';
 import { pageAnchor, pageMarker, restMarker, runMarker } from './approvals.ts';
@@ -62,6 +63,22 @@ export interface CommentInput {
 const ICON: Record<Status, string> = { passed: '✅', failed: '❌', broken: '💥', cancelled: '⏹️', 'not run': '⏳' };
 
 const plural = (n: number, one: string, many = one + 's') => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+
+/** The known reds of the run (config/known.ts): how many failed as known, and those that passed, whose entries go. */
+function knownReds(jobs: JobResult[]): string[] {
+	const failed = new Map<string, string[]>();
+	const passed = new Map<string, string[]>();
+	const add = (to: Map<string, string[]>, j: JobResult, s: Scenario) => to.set(j.id, [...(to.get(j.id) ?? []), s.test.name]);
+	for (const j of jobs)
+		for (const s of j.configurations.flatMap((c) => c.scenarios)) {
+			if (s.test.status === 'pending' && s.test.message?.startsWith(KNOWN_RED)) add(failed, j, s);
+			if (s.extra.notes.some((n) => n.startsWith(`${KNOWN_RED} passed`))) add(passed, j, s);
+		}
+	// Each target once with its scenarios, a note a target: a note is cut at 300 characters.
+	const said = (reds: Map<string, string[]>, what: string) =>
+		[...reds].map(([id, names]) => `${cell(id)}: ${plural(names.length, 'known red')} ${what}: ${names.map(cell).join(', ')}`);
+	return [...said(failed, 'failed and did not count (config/known.ts)'), ...said(passed, 'passed, remove from config/known.ts')];
+}
 
 const passedIn = (c: Configuration) => c.scenarios.filter((s) => s.test.status === 'passed').length;
 
@@ -144,6 +161,7 @@ export function renderComment(input: CommentInput): string {
 	for (const j of jobs) for (const c of j.configurations) for (const name of c.device?.unprevented ?? []) popups.set(name, (popups.get(name) ?? 0) + 1);
 	const allNotes = [
 		...(popups.size ? [`Popups answered although setup should have prevented them: ${[...popups].map(([n, k]) => `${cell(n)} (${k})`).join(', ')}`] : []),
+		...knownReds(jobs),
 		...(input.notes ?? []).map(cell)
 	];
 	// Notes are capped first: they never push the marker or the pages to approve out.

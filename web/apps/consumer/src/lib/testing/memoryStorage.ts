@@ -84,18 +84,25 @@ export function memoryLocks() {
 		held,
 		request<T>(
 			name: string,
-			options: { signal?: AbortSignal } | (() => Promise<T>),
-			then?: () => Promise<T>
+			options:
+				{ signal?: AbortSignal; ifAvailable?: boolean } | ((lock: object | null) => Promise<T>),
+			then?: (lock: object | null) => Promise<T>
 		): Promise<T> {
 			const signal = typeof options === 'function' ? undefined : options.signal;
 			const run = typeof options === 'function' ? options : then!;
+			if (
+				typeof options !== 'function' &&
+				options.ifAvailable &&
+				(held.has(name) || pending.get(name))
+			)
+				return Promise.resolve(null).then(run);
 			pending.set(name, (pending.get(name) ?? 0) + 1);
 			const mine = (tails.get(name) ?? Promise.resolve()).then(async () => {
 				pending.set(name, pending.get(name)! - 1);
 				signal?.throwIfAborted();
 				held.add(name);
 				try {
-					return await run();
+					return await run({ name });
 				} finally {
 					held.delete(name);
 				}

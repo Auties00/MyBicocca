@@ -31,6 +31,11 @@
 		dismissible?: boolean;
 		/** Asked when the user dismisses it: false keeps it open, as over unsaved changes. */
 		onbeforeclose?: () => boolean;
+		/**
+		 * The subheader and the body are built as it opens and go once it has left the screen: for content
+		 * that is costly, or that starts anew each time. Without it they are always there.
+		 */
+		onlyWhileShown?: boolean;
 		/** Show the sheet and backdrop immediately when opened. */
 		instantEntrance?: boolean;
 		/** The user dismissed it (close button, Escape, outside click, drag down). */
@@ -50,6 +55,7 @@
 		onback,
 		dismissible = true,
 		onbeforeclose,
+		onlyWhileShown = false,
 		instantEntrance = false,
 		onclose
 	}: Props = $props();
@@ -65,6 +71,28 @@
 	let lastY = 0;
 	let lastT = 0;
 	let velocity = 0;
+
+	/** Still on screen after it closed, while it slides or fades out. */
+	let leaving = $state(false);
+	const filled = $derived(!onlyWhileShown || open || leaving);
+
+	$effect(() => {
+		if (!onlyWhileShown) return;
+		if (open) {
+			leaving = true;
+			return;
+		}
+		let reopened = false;
+		/* After the update that closes the dialog, which starts its transitions. */
+		void tick()
+			.then(() => Promise.allSettled(sheet?.getAnimations().map(({ finished }) => finished) ?? []))
+			.then(() => {
+				if (!reopened) leaving = false;
+			});
+		return () => {
+			reopened = true;
+		};
+	});
 
 	function dismiss() {
 		open = false;
@@ -256,8 +284,10 @@
 			{/if}
 		</div>
 	</header>
-	{#if subheader}<div class="subheader">{@render subheader()}</div>{/if}
-	<div class="body" {@attach scrollStop(() => `${id}-title`)}>{@render children()}</div>
+	{#if subheader && filled}<div class="subheader">{@render subheader()}</div>{/if}
+	<div class="body" {@attach scrollStop(() => `${id}-title`)}>
+		{#if filled}{@render children()}{/if}
+	</div>
 	{#if footer}<footer class="foot">{@render footer()}</footer>{/if}
 </dialog>
 
@@ -265,6 +295,8 @@
 	.overlay {
 		--w: 560px;
 		position: fixed;
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		margin: 0;
 		background: var(--surface-raised);
 		color: var(--text);
@@ -277,7 +309,6 @@
 
 	.overlay[open] {
 		display: flex;
-		flex-direction: column;
 	}
 
 	/*
@@ -395,6 +426,8 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
+		/* As in Dialog: Firefox's pull-to-refresh asks only the scroller under the finger. */
+		overscroll-behavior: contain;
 		padding: 4px 24px 24px;
 		scrollbar-width: thin;
 		/*
@@ -525,9 +558,9 @@
 		.wide-dialog {
 			/* The home indicator's room, less what the keyboard covers of it. */
 			--free-bottom: max(0px, var(--safe-bottom) - var(--vv-bottom));
-			inset: var(--vv-top) 0 var(--vv-bottom);
+			inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
 			margin: auto;
-			inline-size: min(100% - 48px, var(--w));
+			inline-size: min(100% - var(--vv-left) - var(--vv-right) - 48px, var(--w));
 			block-size: fit-content;
 			/* Its margins give way on a visible height too small for them (a phone on its side, its
 			   keyboard up): half of it stays the dialog's. */
@@ -571,9 +604,9 @@
 
 		.wide-side {
 			--w: 440px;
-			inset: calc(8px + var(--viewport-inset-top)) calc(8px + var(--safe-right))
+			inset: calc(8px + var(--viewport-inset-top)) calc(8px + var(--safe-right) + var(--vv-right))
 				calc(8px + var(--vv-bottom) + var(--sheet-safe-bottom)) auto;
-			inline-size: min(100% - 16px, var(--w));
+			inline-size: min(100% - var(--vv-left) - var(--vv-right) - 16px, var(--w));
 			block-size: auto;
 			max-block-size: none;
 			border-radius: var(--r-xl);

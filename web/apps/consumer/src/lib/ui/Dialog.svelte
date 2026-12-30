@@ -66,7 +66,7 @@
 
 	/*
 	 * Where the dialog sits follows the visible area through `viewport.ts` (`--vv-top`, `--vv-bottom`,
-	 * `--vv-height`), keyboard included. Here: the layout for what the keyboard leaves, the focused
+	 * `--vv-left`, `--vv-right`, `--vv-height`), keyboard included. Here: the layout for what the keyboard leaves, the focused
 	 * field kept in sight, and Firefox's zoom on a focused field, which `viewport.ts` leaves alone as it
 	 * does any zoom.
 	 */
@@ -286,9 +286,9 @@
 	.dialog {
 		--w: 520px;
 		position: fixed;
-		inset: var(--vv-top) 0 var(--vv-bottom);
+		inset: var(--vv-top) var(--vv-right) var(--vv-bottom) var(--vv-left);
 		margin: auto;
-		inline-size: min(100% - 32px, var(--w));
+		inline-size: min(100% - var(--vv-left) - var(--vv-right) - 32px, var(--w));
 		block-size: fit-content;
 		/* The home indicator's room, less what the keyboard covers of it: a phone on its side has none
 		   to spare, and the actions covered the field. */
@@ -301,6 +301,8 @@
 		background: var(--surface-raised);
 		color: var(--text);
 		box-shadow: var(--elev-overlay), var(--inner-light);
+		/* Here and not once open: it keeps its display until it has left, and nothing else of `[open]`. */
+		flex-direction: column;
 		overscroll-behavior: contain;
 		opacity: 0;
 		transform: translateY(6px) scale(0.97);
@@ -326,7 +328,6 @@
 	 */
 	.dialog[open] {
 		display: flex;
-		flex-direction: column;
 		opacity: 1;
 		transform: none;
 		will-change: transform;
@@ -404,6 +405,12 @@
 		flex: 1 1 auto;
 		min-block-size: 0;
 		overflow: auto;
+		/*
+		 * Its own, beside the dialog's and the page's (modal.svelte.ts). Firefox for Android asks only the
+		 * scroller under the finger, even one that no longer scrolls since the keyboard has gone: a swipe
+		 * down reloaded the app and lost what was typed.
+		 */
+		overscroll-behavior: contain;
 		padding: 16px 24px 24px;
 	}
 
@@ -437,6 +444,8 @@
 		display: flex;
 		flex-direction: column;
 		min-block-size: 0;
+		/* As the body's. */
+		overscroll-behavior: contain;
 		overflow: auto;
 	}
 
@@ -471,6 +480,11 @@
 
 	.dialog:global([data-tiny]) .content {
 		overflow: visible;
+	}
+
+	/* The dialog scrolls then, from a swipe on its body too, which newer Chrome would hold back. */
+	.dialog:global([data-tiny]) .body {
+		overscroll-behavior: auto;
 	}
 
 	@media (width < 600px) {

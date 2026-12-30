@@ -378,9 +378,9 @@
 	/*
 	 * Phones name the page in the top bar, so the header keeps its title only for screen readers;
 	 * a warning subtitle, the actions and the meta row stay. With nothing left to show, the header
-	 * takes no room at all.
+	 * takes no room at all. Not on paper: it has no top bar, and Chrome before 108 makes it this narrow.
 	 */
-	@media (width < 600px) {
+	@media screen and (width < 600px) {
 		.eyebrow,
 		.title,
 		.subtitle:not(.warning, .danger),

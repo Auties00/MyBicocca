@@ -368,6 +368,8 @@
 		--safe-left: env(safe-area-inset-left, 0px);
 		--vv-top: 0px;
 		--vv-bottom: 0px;
+		--vv-left: 0px;
+		--vv-right: 0px;
 		--chrome-bottom: 0px;
 		--vv-height: 100dvh;
 		--vv-page-height: 100dvh;

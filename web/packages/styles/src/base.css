@@ -139,12 +139,17 @@
 
 	/*
 	 * Paper takes dark ink whatever the theme (important: the theme's own scheme is set unlayered in
-	 * app.html). The shell's bars hide themselves.
+	 * app.html). The shell's bars hide themselves. Firefox 128 prints nothing of what
+	 * `content-visibility: auto` has not drawn yet: a forum's discussions, all of them.
 	 */
 	@media print {
 		html {
 			color-scheme: light !important;
 			scrollbar-gutter: auto;
+		}
+
+		*:not([hidden]) {
+			content-visibility: visible !important;
 		}
 	}
 

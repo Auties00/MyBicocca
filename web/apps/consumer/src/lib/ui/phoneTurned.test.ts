@@ -167,6 +167,12 @@ describe('a phone on its side', () => {
 			expect(isPhoneTurned({ ...screen, windowWidth: 321, windowHeight: 287 })).toBe(false);
 		});
 
+		it('nor while app.html lays the page a little wider, to undo a zoom', () => {
+			const held = { ...ON_ITS_SIDE, windowWidth: 327, windowHeight: 292 };
+			expect(isPhoneTurned({ ...up, ...held })).toBe(false);
+			expect(isPhoneTurned({ ...up, ...held, uprightWidth: 327 })).toBe(false);
+		});
+
 		it('is covered once it does lie on its side, its keyboard open or not', () => {
 			const side = { ...up, width: 585, height: 270, ...ON_ITS_SIDE, windowWidth: 694 };
 			expect(isPhoneTurned({ ...side, windowHeight: 260 })).toBe(true);

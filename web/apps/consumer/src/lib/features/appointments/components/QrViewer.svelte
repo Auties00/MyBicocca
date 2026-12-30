@@ -49,7 +49,8 @@
 		block-size: 100%;
 		max-block-size: none;
 		margin: 0;
-		padding: 0;
+		/* White all over a page wider than the screen; the code in the part that shows (viewport.ts). */
+		padding: 0 var(--vv-right) 0 var(--vv-left);
 		border: 0;
 		background: #fff;
 		color: #1a1414;

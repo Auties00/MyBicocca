@@ -65,19 +65,22 @@ export function isUnsupported(error: unknown): boolean {
 	return !isDead(error) && UNSUPPORTED.some((pattern) => pattern.test(text));
 }
 
+/** How a call to a tab that went fails: DevTools' connection to it closed, or Firefox 115's own words (CI run 52150353281). */
+const TAB_WENT = /CDP connection closed|browsing context has been discarded/i;
+
 /**
- * Where a call to a tab the page opened failed as its DevTools connection closed, whether the tab
- * closed itself, its browser still answering: DevTools still lists the browser's pages (`listed`)
- * but not the tab. That is the tab's window closing, as a press that closes its own tab does
- * (E-Learning's sign-in hands its token back and goes), not a browser gone. Where the list does not
- * come, or still has the tab, it is the browser or the tab that died.
+ * Where a call to a tab the page opened failed as the tab went, whether it closed itself, its
+ * browser still answering: DevTools, or Firefox's driver, still lists the browser's pages
+ * (`listed`) but not the tab. That is the tab's window closing, as a press that closes its own tab
+ * does (E-Learning's sign-in hands its token back and goes), not a browser gone. Where the list does
+ * not come, or still has the tab, it is the browser or the tab that died.
  */
 export async function closedItself(
 	error: unknown,
 	tabId: string,
 	listed: () => Promise<{ id: string }[]>
 ): Promise<boolean> {
-	if (!/CDP connection closed/i.test(errorWords(error))) return false;
+	if (!TAB_WENT.test(errorWords(error))) return false;
 	try {
 		return !(await listed()).some((t) => t.id === tabId);
 	} catch {

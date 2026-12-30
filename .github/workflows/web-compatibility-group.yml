@@ -48,6 +48,9 @@ jobs:
     env:
       CI: 'true'
       MYBICOCCA_RESULTS: results
+      # The target as the run's matrix gave it: the small set splits and filters some as the full matrix does not
+      # (web/compatibility/src/config/selection.ts, findTarget in src/cli/common.ts).
+      MYBICOCCA_JOB_TARGET: ${{ toJSON(matrix) }}
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
       MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
       # APKMirror answers GitHub's runners with a Cloudflare challenge: its pinned APKs are mirrored in R2
