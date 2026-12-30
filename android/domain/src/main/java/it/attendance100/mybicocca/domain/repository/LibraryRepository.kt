@@ -170,7 +170,7 @@ interface LibraryRepository {
 
     /**
      * Forgets [booking], a [sentBooking] the student has been told about, for the account it was made
-     * with. One that account has made since stays.
+     * with. One that account has made since stays, and so does an answer that came after the telling.
      */
     suspend fun clearSentBooking(booking: LibrarySentBooking)
 

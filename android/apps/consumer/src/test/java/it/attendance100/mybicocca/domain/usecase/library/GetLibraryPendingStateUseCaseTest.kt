@@ -140,7 +140,7 @@ class GetLibraryPendingStateUseCaseTest {
         assertThat(useCase.sentBooking()).isEqualTo(sent)
 
         coEvery { repository.sentBooking() } returns sent.copy(confirmBy = now)
-        assertThat(useCase.sentBooking()).isEqualTo(sent.copy(answer = null, confirmBy = null))
+        assertThat(useCase.sentBooking()).isEqualTo(sent.copy(answer = null, confirmBy = now))
         coVerify(exactly = 0) { repository.clearSentBooking(any()) }
     }
 

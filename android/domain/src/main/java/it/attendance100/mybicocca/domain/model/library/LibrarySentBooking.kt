@@ -15,7 +15,8 @@ import java.time.LocalTime
  * @property linked Whether the request was made for a linked account, whose bookings show up in
  * "My bookings" without a confirmation link.
  * @property answer What Affluences answered; null while it has not said whether it kept the seat.
- * @property confirmBy Until when the emailed link confirms the booking; null when there is none.
+ * @property confirmBy Until when the emailed link confirms the booking; null when there is none. With
+ * no [answer] it is over, and nobody told whether the link was opened in time.
  * @property accountId The account it was made with, whichever is active when it is told; null when
  * that could not be read, and then it is not remembered either.
  * @property sentAt When it was made: it tells this booking from another of the same seat.
@@ -40,6 +41,13 @@ data class LibrarySentBooking(
     /** Whether [other] is this very request, whatever is known of its answer. */
     fun isSameRequestAs(other: LibrarySentBooking): Boolean =
         copy(email = other.email, answer = other.answer, confirmBy = other.confirmBy) == other
+
+    /**
+     * Whether a student who was told this has nothing left to hear of [remembered]. An answer that
+     * came after they were told that none had is still to be told.
+     */
+    fun tellsAllOf(remembered: LibrarySentBooking): Boolean = isSameRequestAs(remembered) &&
+        (remembered.answer == null || remembered.answer == answer || (confirmBy != null && remembered.confirmBy == confirmBy))
 }
 
 /** A clear answer to a booking request that Affluences accepted. */

@@ -383,6 +383,36 @@ class LibraryBookingProcessDeathTest {
     }
 
     @Test
+    fun `an answer that comes while its booking is told as unclear is told next`() = runBlocking<Unit> {
+        shown.value = student(account)
+        val phone = Phone().apply { signIn(linked = false) }
+        val out = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<AffluencesReservationResult>()
+        coEvery { api.reservations.createReservation(10, any(), any()) } coAnswers {
+            out.complete(Unit)
+            answer.await()
+        }
+        val vm = phone.start()
+        vm.bookSeat()
+        withTimeout(10_000) { out.await() }
+        listOf(otherAccount, account).forEach {
+            active.value = it
+            shown.value = student(it)
+        }
+        withTimeout(10_000) { vm.submitting.first { !it } }
+        vm.onSheetOpened()
+        vm.awaitPage { it is LibraryPage.BookingUnclear }
+
+        answer.complete(AffluencesReservationResult(success = "reservation_confirm_request_send"))
+        phone.store.awaitSentBooking(account) { it?.answer == LibraryBookingAnswer.AwaitingEmailConfirmation }
+        vm.finishBooking()
+        vm.onSheetOpened()
+
+        assertThat(vm.awaitPage { it != LibraryPage.Home }).isInstanceOf(LibraryPage.BookingEmailConfirm::class.java)
+        phone.kill()
+    }
+
+    @Test
     fun `a lost answer is told after a kill whichever comes first, the sheet or the account`() = runBlocking<Unit> {
         shown.value = student(account)
         var phone = Phone().apply { signIn(linked = false) }
