@@ -363,13 +363,6 @@ export function updateCartDish(
 	return next;
 }
 
-/** Keeps Compass's actionable first paragraph without multi-paragraph rules boilerplate. */
-export function cleanServerMessage(raw: string | null | undefined): string {
-	const text = raw?.trim();
-	if (!text) return '';
-	return text.split(/\r?\n\s*\r?\n/)[0]?.trim() || text;
-}
-
 /** Completes bare Bicocca usernames (`l.lupi3` -> `l.lupi3@campus.unimib.it`), keeping full emails as typed. */
 export function asMensaLoginEmail(raw: string): string {
 	const trimmed = raw.trim();

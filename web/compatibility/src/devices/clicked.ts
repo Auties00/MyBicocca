@@ -29,11 +29,14 @@ export class NoClick extends Error {
 	readonly up: string | null;
 	/** Whether the finger came down on the control itself (the page's `reached`), not on something over it. */
 	readonly onControl: boolean | null;
-	constructor(message: string, down: string | null, up: string | null, onControl: boolean | null = null) {
+	/** A mouseup reached the page before the finger's lift (page/press.ts mouseBeforeUp). */
+	readonly mouseBeforeUp: boolean;
+	constructor(message: string, down: string | null, up: string | null, onControl: boolean | null = null, mouseBeforeUp = false) {
 		super(message);
 		this.down = down;
 		this.up = up;
 		this.onControl = onControl;
+		this.mouseBeforeUp = mouseBeforeUp;
 	}
 }
 /** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
@@ -150,7 +153,8 @@ export async function clicked(
 				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`,
 				seen.down,
 				seen.up,
-				seen.downOnControl ?? null
+				seen.downOnControl ?? null,
+				seen.mouseBeforeUp === true
 			);
 		// No finger on the page at all past the click's own time, the page idle (a busy page may still have
 		// the tap queued, and a second one would press twice): the browser may have taken the tap itself.

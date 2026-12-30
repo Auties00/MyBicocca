@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { MoodleQuiz } from '@mybicocca/data-api/elearning';
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -66,9 +67,14 @@
 	const WARNING_MS = 10_000;
 
 	const course = getCourse();
+	/** The quiz as last listed: hidden by the teacher meanwhile, its name and its time still count. */
+	let listedQuiz: MoodleQuiz | undefined;
 	const quizzes = query(() => session.current && courseQuizzesQuery(session.current, course.id));
 	const attempts = query(() => session.current && held(attemptsQuery(session.current, quizId)));
-	const quiz = $derived(quizzes.data?.quizzes.find((candidate) => candidate.id === quizId));
+	const quiz = $derived.by(() => {
+		const found = quizzes.data?.quizzes.find((candidate) => candidate.id === quizId);
+		return (listedQuiz = found ?? listedQuiz);
+	});
 	const listed = $derived(attempts.data?.attempts.find((candidate) => candidate.id === attemptId));
 	const name = $derived(quiz ? displayName(quiz.name, course.language) || quiz.name : undefined);
 

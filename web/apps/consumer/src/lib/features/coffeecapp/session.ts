@@ -34,14 +34,42 @@ function pkceVerifier(): string {
 	return Array.from(bytes, (byte) => VERIFIER_ALPHABET[byte % VERIFIER_ALPHABET.length]).join('');
 }
 
+/** CoffeecApp refused the phone number or the password. */
+export class SignInRefusedError extends Error {
+	override readonly name = 'SignInRefusedError';
+}
+
+const SIGN_IN_FIELDS = ['username', 'phone', 'password'];
+
+/**
+ * Whether a sign-in's error surely says so. A 401 does, but for the app's own id. A 400 is any request
+ * it didn't like: only OAuth's code for it, or the name of one of the two fields, as BitX gives elsewhere.
+ */
+function refusesSignIn(error: unknown): boolean {
+	if (!(error instanceof CoffeecAppError)) return false;
+	if (error.status === 401) return error.code !== 'invalid_client';
+	if (error.status !== 400) return false;
+	const field = error.serverMessage?.trim().toLowerCase() ?? '';
+	return error.code === 'invalid_grant' || SIGN_IN_FIELDS.includes(field);
+}
+
 async function exchange(
 	api: CoffeecAppApi,
 	verifier: string,
 	code: string | null
 ): Promise<CoffeecAppTokens> {
-	if (!code) throw new Error('CoffeecApp did not accept these credentials.');
-	const token = await api.oauth.exchangeCode(verifier, code);
-	if (!token.accessToken || !token.uid) throw new Error('CoffeecApp did not return a session.');
+	if (!code) throw new DataFailure({ kind: 'decode', detail: 'CoffeecApp sent no code' });
+	const token = await api.oauth.exchangeCode(verifier, code).catch((error: unknown) => {
+		if (!(error instanceof CoffeecAppError) || error.status >= 500 || error.status === 429) {
+			throw error;
+		}
+		// The password was accepted: this refusal is not about it.
+		const detail = `CoffeecApp gave no session: ${error.status}`;
+		throw new DataFailure({ kind: 'decode', detail }, { cause: error });
+	});
+	if (!token.accessToken || !token.uid) {
+		throw new DataFailure({ kind: 'decode', detail: 'CoffeecApp sent no session' });
+	}
 	return { uid: token.uid, accessToken: token.accessToken, refreshToken: token.refreshToken };
 }
 
@@ -55,7 +83,11 @@ export async function requestCoffeecAppTokens(
 	password: string
 ): Promise<CoffeecAppTokens> {
 	const verifier = pkceVerifier();
-	const { code } = await api.oauth.signIn(phone, password, verifier);
+	const { code } = await api.oauth.signIn(phone, password, verifier).catch((error: unknown) => {
+		throw refusesSignIn(error)
+			? new SignInRefusedError('CoffeecApp refused the sign-in.', { cause: error })
+			: error;
+	});
 	return exchange(api, verifier, code);
 }
 

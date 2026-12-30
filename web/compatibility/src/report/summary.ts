@@ -78,7 +78,7 @@ export function lateWords(report: CTRFReport): string[] {
 export function pressedAgain(report: CTRFReport): string[] {
 	return report.results.tests.flatMap((t) => {
 		const notes = (t.extra as { notes?: unknown } | undefined)?.notes;
-		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map((n) => (/lost the finger's lift/.test(n) ? `${t.name} (the simulator lost the finger)` : t.name)) : [];
+		return Array.isArray(notes) ? notes.filter((n): n is string => typeof n === 'string' && /pressed once more/.test(n)).map((n) => (/lost the finger's lift/.test(n) ? `${t.name} (the simulator lost the finger)` : /then no click, and nothing of the page changed since/.test(n) ? `${t.name} (Safari lost the click)` : t.name)) : [];
 	});
 }
 

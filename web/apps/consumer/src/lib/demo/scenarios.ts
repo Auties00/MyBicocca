@@ -1,5 +1,5 @@
 /** What a demo request does instead of (or besides) its usual answer. */
-export type Scenario = 'slow' | 'error' | 'offline' | 'empty';
+export type Scenario = 'slow' | 'error' | 'offline' | 'lost' | 'empty';
 
 export type DemoService =
 	| 'esse3'
@@ -15,7 +15,7 @@ export type DemoService =
 /** Where the scenario rules live; see the doc comment of `router.ts`. */
 export const SCENARIOS_KEY = 'mybicocca:demo-scenarios';
 
-const SCENARIOS: ReadonlySet<string> = new Set(['slow', 'error', 'offline', 'empty']);
+const SCENARIOS: ReadonlySet<string> = new Set(['slow', 'error', 'offline', 'lost', 'empty']);
 const SERVICES: ReadonlySet<string> = new Set([
 	'esse3',
 	'moodle',

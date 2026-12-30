@@ -62,7 +62,8 @@ let lastPrewarmAt = 0;
  * before the user opens or connects to `/login/moodle-remote`.
  */
 export function prewarmRemoteMoodleBrowser(origin?: string): void {
-	if (typeof window === 'undefined' || typeof fetch !== 'function') return;
+	// The demo signs itself in: no browser is needed for it.
+	if (__DEMO__ || typeof window === 'undefined' || typeof fetch !== 'function') return;
 	const now = Date.now();
 	if (now - lastPrewarmAt < PREWARM_THROTTLE_MS) return;
 	const base = origin ?? window.location?.origin ?? '';

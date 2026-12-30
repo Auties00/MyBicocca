@@ -14,7 +14,7 @@ import {
 	type DemoRequest,
 	type DemoRoute
 } from './router.ts';
-import { ciFixture, originalBody, originalUrl, reshapeResponse } from './ciFixture.ts';
+import { ciFaults, ciFixture, originalBody, originalUrl, reshapeResponse } from './ciFixture.ts';
 import { readScenarioRules, scenarioFor, serviceOf } from './scenarios.ts';
 import { resetDemoState } from './state.ts';
 import { DEMO_MOODLE_SESSION, DEMO_PRIVATE_TOKEN, DEMO_WS_TOKEN, esse3Accepts } from './tokens.ts';
@@ -54,15 +54,16 @@ async function dispatch(
 	const headers = new Headers(init.headers);
 	const cookie = [jar.header(url), headers.get('cookie')].filter(Boolean).join('; ');
 	if (cookie !== '') headers.set('cookie', cookie);
-	const scenario = dev ? scenarioFor(readScenarioRules(), method, url) : undefined;
+	const rules = ciFaults() ?? (dev ? readScenarioRules() : undefined);
+	const scenario = rules && scenarioFor(rules, method, url);
 	await delay(scenario === 'slow' ? LATENCY_MS + SLOW_MS : LATENCY_MS);
-	if (scenario === 'offline') {
-		// What the live transport throws when fetch fails with the device offline.
-		throw new NetworkError('Failed to fetch', {
+	// What the live transport throws when fetch fails with the device offline.
+	const offline = () =>
+		new NetworkError('Failed to fetch', {
 			cause: new TypeError('Failed to fetch'),
 			offline: true
 		});
-	}
+	if (scenario === 'offline') throw offline();
 
 	const body = new Response(init.body ?? null);
 	const form = async (): Promise<URLSearchParams> => {
@@ -102,6 +103,7 @@ async function dispatch(
 		jar.store(decodeSetCookies(setCookies), url);
 		response.headers.delete(DEMO_SET_COOKIE);
 	}
+	if (scenario === 'lost') throw offline();
 	if (response.url === '') Object.defineProperty(response, 'url', { value: asked.href });
 	return response;
 }

@@ -60,6 +60,11 @@ class Moodle {
 	readonly asked: string[] = [];
 	/** No submission gets through, as with the network gone for a moment. */
 	unreached = false;
+	/**
+	 * The teacher has hidden the quiz: it is in no list any more, and all that is asked of it is refused, its
+	 * submission too (lib/external/classes/external_api.php, `validate_context`; `require_login`).
+	 */
+	hidden = false;
 	/** @param ahead - How many seconds its clock is ahead of the device's. */
 	constructor(readonly ahead = 0) {}
 
@@ -67,7 +72,10 @@ class Moodle {
 
 	#answer<T>(what: string, answer: () => T): Promise<T> {
 		this.asked.push(what);
-		return Promise.resolve().then(answer);
+		return Promise.resolve().then(() => {
+			if (!this.hidden || what === 'quizzes') return answer();
+			throw new DataFailure({ kind: 'forbidden', service: 'moodle', code: 'requireloginerror' });
+		});
 	}
 	#refuse(code: string): never {
 		throw new DataFailure({
@@ -99,17 +107,19 @@ class Moodle {
 	quiz = {
 		getQuizzesByCourses: () =>
 			this.#answer('quizzes', () => ({
-				quizzes: [
-					{
-						id: 7,
-						name: 'Quiz',
-						courseModule: 70,
-						timeLimit: 1000,
-						gracePeriod: GRACE,
-						overdueHandling: 'graceperiod',
-						autoSavePeriod: 60
-					}
-				]
+				quizzes: this.hidden
+					? []
+					: [
+							{
+								id: 7,
+								name: 'Reti, prova 1',
+								courseModule: 70,
+								timeLimit: 1000,
+								gracePeriod: GRACE,
+								overdueHandling: 'graceperiod',
+								autoSavePeriod: 60
+							}
+						]
 			})),
 		getUserAttempts: () => this.#answer('attempts', () => ({ attempts: [this.#attempt()] })),
 		getAttemptAccessInformation: () =>
@@ -367,6 +377,33 @@ it.each([-240, 240])(
 		expect(await asked(GRACE + 90, 1)).toBe(1);
 	}
 );
+
+it('a quiz the teacher hides meanwhile keeps its name and its end, and goes in once Moodle takes it', async () => {
+	const moodle = new Moodle();
+	await open(moodle, -700);
+	const bar = () => drawn.parts.AttemptBar as unknown as { name: string; countdown: object | null };
+	expect(bar().name).toBe('Reti, prova 1');
+	expect(bar().countdown).not.toBeNull();
+	moodle.hidden = true;
+	moodle.asked.length = 0;
+	// Later than the list of the course's quizzes counts as fresh.
+	wakeAt(-60);
+	back['to the tab']();
+	await pass(1);
+	expect(moodle.asked).toContain('quizzes');
+	expect(bar().name).toBe('Reti, prova 1');
+	expect(bar().countdown).not.toBeNull();
+	await pass(62);
+	const timeUp = () => drawn.parts.TimeUpDialog as unknown as { open: boolean; error?: string };
+	expect(moodle.asked.filter((what) => what === 'step')).toHaveLength(1);
+	expect(moodle.state).toBe('inprogress');
+	expect([timeUp().open, timeUp().error]).toEqual([true, expect.any(String)]);
+
+	moodle.hidden = false;
+	drawn.parts.TimeUpDialog.onretry();
+	await pass(1);
+	expect(moodle.state).toBe('finished');
+});
 
 it('an attempt with time left asks for its rules each time the student comes back', async () => {
 	const moodle = new Moodle();

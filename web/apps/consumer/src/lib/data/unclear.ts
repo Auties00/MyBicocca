@@ -1,3 +1,4 @@
+import { wasUnsent } from '#lib/api/errors.ts';
 import { DataFailure, isRefusal, toDataError, type DataError } from './errors.ts';
 
 /** A write was sent and no answer says whether it was done: sent again, it might be done twice. */
@@ -25,8 +26,9 @@ export async function sendAndCheck(
 		await send();
 	} catch (cause) {
 		const error = toDataError(cause);
-		if (isRefusal(error) || beforeSending(error) || (offline && error.kind === 'offline'))
-			throw cause;
+		const unsent =
+			wasUnsent(cause) || beforeSending(error) || (offline && error.kind === 'offline');
+		if (isRefusal(error) || unsent) throw cause;
 		if (!(await soon(done))) throw new UnclearWrite(error, { cause });
 	}
 }

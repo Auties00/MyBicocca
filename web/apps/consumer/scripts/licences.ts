@@ -5,6 +5,7 @@
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { BUNDLED, shippedPackages } from './shipped.ts';
 
 interface Licence {
 	name: string;
@@ -16,26 +17,6 @@ interface Licence {
 
 const root = path.resolve(import.meta.dirname, '..');
 const workspaceRoot = path.resolve(root, '../..');
-
-/**
- * Packages the browser runs. A trailing `*` takes the package's whole dependency tree too, for
- * libraries shipped as one bundle (MapLibre); the framework's compiler-only dependencies
- * stay out by naming the runtime ones.
- */
-const SHIPPED = [
-	'svelte',
-	'clsx',
-	'esm-env',
-	'devalue',
-	'@sveltejs/kit',
-	'@inlang/paraglide-js',
-	'@fontsource-variable/instrument-sans',
-	'@fontsource-variable/newsreader',
-	'@iconify-json/ph',
-	'maplibre-gl*',
-	'hls.js',
-	'pdfjs-dist'
-];
 
 /** Where `name` is installed for a package in `from`: nested first, then hoisted to the root. */
 function packageDir(name: string, from: string): string {
@@ -73,6 +54,35 @@ function licenceText(dir: string): string | undefined {
 	return file === undefined ? undefined : readFileSync(path.join(dir, file), 'utf8').trim();
 }
 
+/**
+ * The texts of packages that bring no licence file: where each comes from, and for which version it was
+ * looked up. Another version stops the script, for the text to be looked at again.
+ */
+const LOOKED_UP: Record<string, { version: string; text: (dir: string) => string | undefined }> = {
+	// The end of its own readme.
+	'murmurhash-js': {
+		version: '1.0.0',
+		text: (dir) =>
+			/^## License \(MIT\)\n+(Copyright [^]+)$/m
+				.exec(readFileSync(path.join(dir, 'README.md'), 'utf8').replaceAll('\r', ''))?.[1]
+				.trim()
+	},
+	// https://github.com/phosphor-icons/core/blob/main/LICENSE, the same as in @phosphor-icons/core 2.1.1 on
+	// npm. The version is Phosphor's, not that of Iconify's package.
+	'@iconify-json/ph': {
+		version: '2.1.1',
+		text: () => readFileSync(path.join(import.meta.dirname, 'phosphor-licence.txt'), 'utf8').trim()
+	}
+};
+
+function lookedUp(name: string, version: string, dir: string): string | undefined {
+	const known = LOOKED_UP[name];
+	if (!known) return undefined;
+	if (known.version !== version)
+		throw new Error(`${name} is now ${version}: look its licence up again (LOOKED_UP)`);
+	return known.text(dir);
+}
+
 const found = new Map<string, Licence>();
 
 function collect(name: string, deep: boolean, from = root): void {
@@ -85,22 +95,29 @@ function collect(name: string, deep: boolean, from = root): void {
 	// Iconify's icon sets describe the icons' own licence in info.json.
 	const info = path.join(dir, 'info.json');
 	const icons = existsSync(info)
-		? (JSON.parse(readFileSync(info, 'utf8')) as { license?: { spdx?: string; url?: string } })
-				.license
+		? (JSON.parse(readFileSync(info, 'utf8')) as {
+				version?: string;
+				license?: { spdx?: string; url?: string };
+			})
 		: undefined;
 	found.set(name, {
 		name,
 		version: String(manifest.version),
-		licence: icons?.spdx ?? (typeof manifest.license === 'string' ? manifest.license : 'UNKNOWN'),
-		url: icons?.url ?? repositoryUrl(manifest),
-		text: licenceText(dir)
+		licence:
+			icons?.license?.spdx ?? (typeof manifest.license === 'string' ? manifest.license : 'UNKNOWN'),
+		url: icons?.license?.url ?? repositoryUrl(manifest),
+		text: licenceText(dir) ?? lookedUp(name, icons?.version ?? String(manifest.version), dir)
 	});
 	if (!deep) return;
 	const dependencies = manifest.dependencies as Record<string, string> | undefined;
 	for (const dependency of Object.keys(dependencies ?? {})) collect(dependency, true, dir);
 }
 
-for (const entry of SHIPPED) collect(entry.replace(/\*$/, ''), entry.endsWith('*'));
+for (const name of shippedPackages()) collect(name, name === BUNDLED);
+
+/* Apache's licence asks for a copy of itself, which some packages under it leave out. PDF.js brings it whole. */
+const apache = found.get('pdfjs-dist')?.text;
+for (const one of found.values()) if (one.licence === 'Apache-2.0') one.text ??= apache;
 
 const own = path.resolve(root, '../../../LICENSE');
 const app: Licence = {

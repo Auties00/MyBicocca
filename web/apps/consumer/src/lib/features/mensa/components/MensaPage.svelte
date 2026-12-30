@@ -116,7 +116,7 @@
 		type OrderOutcome,
 		type OrderSummary
 	} from '../order.ts';
-	import { mensaErrorText } from '../errorText.ts';
+	import { mensaErrorText, refusedOrder, type OrderFailure } from '../errorText.ts';
 	import AccountManageDialog from './AccountManageDialog.svelte';
 	import AllergenIcons from './AllergenIcons.svelte';
 	import AllergenWarnings from './AllergenWarnings.svelte';
@@ -154,11 +154,11 @@
 	let total = $state<number | undefined>();
 	let cfpSummary = $state<CompassCfpCalculatedData | null>(null);
 	let pricingBusy = $state(false);
-	let cartPricingError = $state('');
+	let cartPricingError = $state.raw<OrderFailure>();
 	let signingIn = $state(false);
 	let placingOrder = $state(false);
 	let loginError = $state('');
-	let orderError = $state('');
+	let orderError = $state.raw<OrderFailure>();
 	let notice = $state('');
 	let placedOrderId = $state<number | null>(null);
 	let email = $state('');
@@ -274,7 +274,7 @@
 		cart = {};
 		total = undefined;
 		cfpSummary = null;
-		cartPricingError = '';
+		cartPricingError = undefined;
 		pricingBusy = false;
 	}
 
@@ -471,6 +471,8 @@
 	const canBuildOrder = $derived(orderAvailability.kind === 'available');
 	const turns = $derived(currentOrderMeal?.turns.flatMap((group) => group.data) ?? []);
 	const pickupPlaces = $derived(allPickupLocations(currentService));
+	/** The canteen still offers what the open dialog would send. */
+	const sendable = $derived(currentOrderMeal !== undefined && selectedSlot !== undefined);
 
 	const favoriteDishIds = $derived(favoriteDishes.map((dish) => dish.id));
 
@@ -772,7 +774,7 @@
 			pricingBusy = false;
 			total = undefined;
 			cfpSummary = null;
-			cartPricingError = '';
+			cartPricingError = undefined;
 			return;
 		}
 		const seq = ++pricingSeq;
@@ -782,7 +784,7 @@
 		const ageRangeId = service.ageRange?.id ?? null;
 		let live = true;
 		pricingBusy = true;
-		cartPricingError = '';
+		cartPricingError = undefined;
 		const timer = setTimeout(() => {
 			void withMensaAuth(currentScope, (auth) =>
 				Promise.all([
@@ -798,13 +800,13 @@
 					if (!live || seq !== pricingSeq) return;
 					total = price.total?.value ?? undefined;
 					cfpSummary = cfp?.sum ? cfp : null;
-					cartPricingError = '';
+					cartPricingError = undefined;
 				})
 				.catch((error) => {
 					if (!live || seq !== pricingSeq) return;
 					total = undefined;
 					cfpSummary = null;
-					cartPricingError = mensaError(error, m.mensa_order_failed());
+					cartPricingError = refusedOrder(error);
 				})
 				.finally(() => {
 					if (live && seq === pricingSeq) pricingBusy = false;
@@ -930,7 +932,7 @@
 
 	async function toggleFavorite(service: CompassTakeawayService) {
 		if (!scope) return;
-		orderError = '';
+		orderError = undefined;
 		try {
 			await withMensaAuth(scope, (auth) =>
 				scope.api.compass.takeaway.editFavoriteService(
@@ -941,7 +943,7 @@
 			);
 			await services.refresh();
 		} catch (error) {
-			orderError = mensaError(error);
+			orderError = { text: mensaError(error) };
 		}
 	}
 
@@ -1008,7 +1010,7 @@
 		if (!scope || !linked || !canBuildOrder || !currentService || selectedDishCount === 0) {
 			return;
 		}
-		orderError = '';
+		orderError = undefined;
 		unclearShown = false;
 		orderOpen = true;
 		if (!selectedPlace || !pickupPlaces.some((p) => p.id === selectedPlace)) {
@@ -1049,7 +1051,7 @@
 			return;
 		}
 		placingOrder = true;
-		orderError = '';
+		orderError = undefined;
 		const pickupLabel =
 			pickupPlaces.find((p) => p.id === selectedPlace)?.name ?? selectedPlaceOption.label;
 		const sender = scope;
@@ -1090,7 +1092,7 @@
 				unclearShown = true;
 			} else {
 				unclearShown = false;
-				orderError = mensaError(error);
+				orderError = refusedOrder(error, m.mensa_order_failed());
 			}
 			return;
 		} finally {
@@ -1141,7 +1143,7 @@
 	async function confirmCancelOrder() {
 		const target = cancelCandidate;
 		if (!scope || !linked || !target?.status?.deletable) return;
-		orderError = '';
+		orderError = undefined;
 		await telemetry.trace('mensa_cancel', () =>
 			withMensaAuth(scope, (auth) =>
 				scope.api.compass.takeaway.cancelTakeawayOrder(target.id, auth)
@@ -1643,12 +1645,9 @@
 			{/snippet}
 		</Banner>
 	{/if}
-	{#if orderError}<Banner
-			tone="danger"
-			role="alert"
-			message={orderError}
-			ondismiss={() => (orderError = '')}
-		/>{/if}
+	{#if orderError}<Banner tone="danger" role="alert" ondismiss={() => (orderError = undefined)}
+			>{@render failed(orderError)}</Banner
+		>{/if}
 
 	{#if menus.error && !menus.data}
 		<EmptyState icon={IconInfo} title={m.mensa_load_failed()} />
@@ -2177,7 +2176,7 @@
 							</p>
 						{/if}
 						{#if cartPricingError}
-							<Banner tone="danger" role="alert" message={cartPricingError} />
+							<Banner tone="danger" role="alert">{@render failed(cartPricingError)}</Banner>
 						{/if}
 						<Button
 							variant="solid"
@@ -2475,6 +2474,11 @@
 	{:else}<div class="loading" aria-busy="true"><p>{m.mensa_loading()}</p></div>{/if}
 </Page>
 
+{#snippet failed({ text, reason }: OrderFailure)}
+	{text}
+	{#if reason}<p>«{reason}»</p>{/if}
+{/snippet}
+
 {#if isNarrow && view === 'menu' && selectedDishCount > 0 && canBuildOrder}
 	<div class="mobile-cart-bar" {@attach pinIfRoom(12)}>
 		<div class="mobile-cart-meta">
@@ -2482,7 +2486,8 @@
 			{#if pricingBusy}
 				<small>{m.mensa_pricing_checking()}</small>
 			{:else if cartPricingError}
-				<small class="error">{cartPricingError}</small>
+				<small class="error">{cartPricingError.text}</small>
+				{#if cartPricingError.reason}<small class="reason">«{cartPricingError.reason}»</small>{/if}
 			{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
 				<small>{money(total)}</small>
 			{/if}
@@ -2527,7 +2532,8 @@
 	onactivated={completeSignUpSignIn}
 />
 
-{#if currentService}
+<!-- Once open it stays, whatever the canteen offers meanwhile: it may be telling of an order without an answer. -->
+{#if currentService || orderOpen}
 	<Dialog
 		bind:open={orderOpen}
 		title={m.mensa_review_order()}
@@ -2604,7 +2610,7 @@
 				{/if}
 				{#if pricingBusy}
 					<p class="muted">{m.mensa_pricing_checking()}</p>
-				{:else if total !== undefined && total > 0 && currentService.payments?.viewPrices === true}
+				{:else if total !== undefined && total > 0 && currentService?.payments?.viewPrices === true}
 					<p class="total"><span>{m.mensa_price()}</span><strong>{money(total)}</strong></p>
 				{/if}
 				{#if cfpSummary?.sum}
@@ -2623,14 +2629,15 @@
 				{/if}
 				<p class="muted">{m.mensa_takeaway_pay_at_till()}</p>
 				{#if cartPricingError}
-					<Banner tone="danger" role="alert" message={cartPricingError} />
+					<Banner tone="danger" role="alert">{@render failed(cartPricingError)}</Banner>
 				{/if}
-				{#if orderError}<Banner tone="danger" role="alert" message={orderError} />{/if}
+				{#if orderError}<Banner tone="danger" role="alert">{@render failed(orderError)}</Banner
+					>{/if}
 			</div>
 		{/if}
 		{#snippet footer()}
 			{#if unclearShown}
-				{#if !underway}
+				{#if !underway && sendable}
 					<Button variant="ghost" loading={placingOrder} onclick={() => placeOrder(shown)}
 						>{m.mensa_order_send_anyway()}</Button
 					>
@@ -3927,6 +3934,7 @@
 		inset-block-end: calc(var(--shell-inset-bottom, 0px) + var(--sp-3));
 		z-index: 18;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--sp-3);
@@ -3944,6 +3952,7 @@
 	}
 	.mobile-cart-meta {
 		display: grid;
+		flex: 1 1 6rem;
 		min-width: 0;
 	}
 	.mobile-cart-meta strong {
@@ -3955,6 +3964,17 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* All of it: the button beside it leads nowhere until the dishes change. */
+	.mobile-cart-meta .reason {
+		overflow-wrap: anywhere;
+		white-space: normal;
+	}
+	/* Never narrower than its words: under the text where both don't fit side by side. */
+	.mobile-cart-bar > :global(button) {
+		flex: none;
+		max-inline-size: 100%;
+		margin-inline-start: auto;
 	}
 	@container page (width >= 740px) {
 		.workspace {

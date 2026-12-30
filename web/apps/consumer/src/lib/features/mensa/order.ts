@@ -41,9 +41,6 @@ export type OrderOutcome =
 
 export const orders = new SendOnce<OrderSummary>('mensa-order');
 
-/** It says no, and why. */
-class OrderRefusedError extends Error {}
-
 /**
  * Sends an order, one at a time (sendOnce.ts), though those in `told` were never answered.
  *
@@ -113,13 +110,14 @@ function outcomeOf(result: CompassTakeawaySendData): OrderOutcome {
 	if (status === 'success' || (!status && id !== null)) return { state: 'placed', id };
 	const said = result.messaggio?.trim() || undefined;
 	// The API names no words: only one that can't be a yes refuses it. Any other tells nothing.
-	if (id === null && said && status && NO.has(status)) throw new OrderRefusedError(said);
+	if (id === null && said && status && NO.has(status)) {
+		throw new DataFailure({ kind: 'rejected', service: 'compass', status: 200, message: said });
+	}
 	return { state: 'unclear', said };
 }
 
 /** Whether the canteen said no: an answer of its own, in the range of refusals. */
 function saysNo(error: unknown): boolean {
-	if (error instanceof OrderRefusedError) return true;
 	const failure = toDataError(error);
 	if (failure.kind === 'unavailable') {
 		// A token refused on the way in: the order was not looked at.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+	ciFaults,
 	ciFixture,
 	ciSeed,
 	ciSeedRecord,
@@ -12,7 +13,7 @@ import {
 	reshapeResponse
 } from './ciFixture.ts';
 
-const scope = globalThis as { __ciSetup?: { fixture?: unknown } };
+const scope = globalThis as { __ciSetup?: { fixture?: unknown; faults?: unknown } };
 
 afterEach(() => {
 	delete scope.__ciSetup;
@@ -25,6 +26,15 @@ describe('ciFixture', () => {
 		expect(ciFixture()).toBe('huge');
 		scope.__ciSetup = { fixture: 'other' };
 		expect(ciFixture()).toBe('normal');
+	});
+});
+
+describe('ciFaults', () => {
+	it('are only those the suite set', () => {
+		scope.__ciSetup = { fixture: 'huge' };
+		expect(ciFaults()).toBeUndefined();
+		scope.__ciSetup = { faults: { 'POST *iscritti': 'lost' } };
+		expect(ciFaults()).toEqual({ 'POST *iscritti': 'lost' });
 	});
 });
 

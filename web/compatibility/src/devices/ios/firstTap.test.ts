@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { NoClick } from '../clicked.ts';
 import { barPositions, type Screen } from '../../config/schema.ts';
-import { armsFirstTap, FirstTapArm, lostFirstTap } from './firstTap.ts';
+import { armsFirstTap, FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 
 const lost = new NoClick('no click', 'BUTTON "Avanti"', 'BUTTON "Avanti"', true);
 const when = { system: 'iOS 26.5', keyboardUp: false };
@@ -16,6 +16,28 @@ test("Safari 26's lost tap: down on the control and up on it, no keyboard, iOS 2
 	assert.equal(lostFirstTap(Error('the browser cancelled the press'), when), false);
 	assert.equal(lostFirstTap(new NoClick('no click', 'BUTTON "Avanti"', 'DIV "Pagina"', true), when), false);
 	assert.equal(lostFirstTap(new NoClick('no click', null, null), when), false);
+});
+
+test("Safari's lost click after the mouse's events: made again only on that sign, the page read again unchanged", () => {
+	const early = new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', true, true);
+	const again = { doc: 'd1', click: null, cancelled: false, mouseBeforeUp: true, changedSinceMouseUp: false };
+	assert.equal(lostClick(early, 'd1', again), true);
+	// Not without the sign: the mouse's events after the lift (2215 presses, each with its click), or none.
+	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', true), 'd1', again), false);
+	assert.equal(lostClick(Error('no click'), 'd1', again), false);
+	// Not where the finger was not on the control, or up elsewhere, or where the page could not say.
+	assert.equal(lostClick(new NoClick('no click', 'DIV.backdrop', 'DIV.backdrop', false, true), 'd1', again), false);
+	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'DIV "Pagina"', true, true), 'd1', again), false);
+	assert.equal(lostClick(new NoClick('no click', 'BUTTON "Accedi"', 'BUTTON "Accedi"', null, true), 'd1', again), false);
+	// Not unless read again now, the same document: a record that cannot be read gives no second press.
+	assert.equal(lostClick(early, 'd1', null), false);
+	assert.equal(lostClick(early, null, again), false);
+	assert.equal(lostClick(early, 'd1', { ...again, doc: 'd2' }), false, 'the press left the page');
+	// Not where a click came after all, the press was cancelled, or anything of the page changed since.
+	assert.equal(lostClick(early, 'd1', { ...again, click: 'BUTTON "Accedi"' }), false);
+	assert.equal(lostClick(early, 'd1', { ...again, cancelled: true }), false);
+	assert.equal(lostClick(early, 'd1', { ...again, changedSinceMouseUp: true }), false);
+	assert.equal(lostClick(early, 'd1', { ...again, changedSinceMouseUp: undefined }), false);
 });
 
 test('a tap that came down on something over the control is never made again', () => {

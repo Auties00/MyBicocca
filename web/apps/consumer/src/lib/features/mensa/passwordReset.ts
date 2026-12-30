@@ -11,6 +11,7 @@ export type MensaPasswordResetReply =
 	| { kind: 'unknown_account'; message: string }
 	| { kind: 'captcha_invalid'; message: string }
 	| { kind: 'disabled'; message: string }
+	| { kind: 'too_many_tries' }
 	| { kind: 'server_error'; message: string };
 
 export class CompassPasswordResetUnavailableError extends Error {
@@ -93,6 +94,7 @@ function classifyError(message: string): MensaPasswordResetReply {
 }
 
 export function parsePasswordResetReply(statusCode: number, body: string): MensaPasswordResetReply {
+	if (statusCode === 429) return { kind: 'too_many_tries' };
 	const trimmed = body.trim();
 	let parsed: Record<string, unknown> | null = null;
 	try {

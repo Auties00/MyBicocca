@@ -3,6 +3,7 @@
  * cuts their scroll down to what fits, and gives nothing back as the phone stands upright again.
  */
 
+import { NOT_TURNED_PX } from './phoneTurned.ts';
 import { isTypingTarget } from './platform.ts';
 import { visiblePart } from './viewport.ts';
 import { visibleTop } from './visibleTop.ts';
@@ -11,6 +12,13 @@ import { visibleTop } from './visibleTop.ts';
 const SETTLED = 150;
 /** When to put them back: as the upright size lays out, and again once it has settled. */
 const AFTER = [0, 60, 260, 520, 900];
+/**
+ * How long before the app hears of a turn the page may have been laid out for it. The views iOS 27.2 opens
+ * inside other apps do so up to 0.5 s before, and scroll the page themselves then: the places are the ones
+ * from before the page grew wider. Who scrolled is not asked: a screen reader, a scrollbar or a jump to a
+ * link tell of no input, and a thumb may rest on the screen as the phone turns.
+ */
+const TURNING = 2000;
 
 interface Place {
 	x: number;
@@ -37,50 +45,75 @@ function showsField(area: Element): boolean | undefined {
 }
 
 /**
- * Remembers the places while `holding()` is false. `restore` puts them back once it is false
- * again, until the person scrolls or presses, or the address changes.
+ * Remembers the places while `holding()` is false. `hold` is for when it turns true, `restore` puts them
+ * back once it is false again, until the person scrolls or presses, or the address changes.
  */
 export function keepScrollPlaces(holding: () => boolean) {
 	/* Without a place: it has scrolled, but where to is not known yet. */
 	const places = new Map<Element, Place | undefined>();
-	let fresh = new Set<Element>();
+	/* What has just scrolled, and where to by the last word of it. */
+	let fresh = new Map<Element, Place | undefined>();
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let after: ReturnType<typeof setTimeout>[] = [];
-	let href = '';
+	let href = location.href;
 	let restoring = false;
+	let wide = document.documentElement.clientWidth;
+	/* The places from before the page last grew wider, and when it did. */
+	let before: typeof places | undefined;
+	let grewAt = -Infinity;
 
 	let later: ReturnType<typeof setTimeout> | undefined;
 
-	const remember = (area: Element) => {
+	const placeOf = (area: Element): Place | undefined => {
 		/*
 		 * In a low dialog it scrolls with what holds it for now and says 0, with no word of it. The browser
 		 * knows its place, and gives it back as the keyboard goes.
 		 */
-		if (area !== document.scrollingElement && getComputedStyle(area).overflowY === 'visible') {
-			if (!places.has(area)) places.set(area, undefined);
-			return;
+		if (area !== document.scrollingElement && getComputedStyle(area).overflowY === 'visible')
+			return undefined;
+		return { x: area.scrollLeft, y: area.scrollTop, past: showsField(area) === false };
+	};
+	const remember = (area: Element, place = placeOf(area)) => {
+		if (place || !places.has(area)) places.set(area, place);
+	};
+	const takeFresh = () => {
+		if (location.href !== href) {
+			/* The page itself is where it last said, at any address: it tells of every scroll. */
+			for (const area of places.keys()) if (area !== document.scrollingElement) places.delete(area);
 		}
-		const past = showsField(area) === false;
-		places.set(area, { x: area.scrollLeft, y: area.scrollTop, past });
+		href = location.href;
+		for (const area of places.keys()) if (!area.isConnected) places.delete(area);
+		for (const [area, place] of fresh) if (area.isConnected) remember(area, place);
 	};
 	const settle = () => {
 		/* What scrolls while the places are put back may be cut down yet: `placed` looks at the end. */
 		if (restoring) return;
-		if (!holding()) {
-			if (location.href !== href) places.clear();
-			href = location.href;
-			for (const area of places.keys()) if (!area.isConnected) places.delete(area);
-			for (const area of fresh) {
-				if (!area.isConnected) continue;
-				remember(area);
-			}
+		if (!holding()) takeFresh();
+		fresh = new Map();
+	};
+	/** Before anything is remembered at another width: a page grown wider may be the first of a turn. */
+	const lookAtWidth = () => {
+		const now = document.documentElement.clientWidth;
+		const grown = now > wide + NOT_TURNED_PX;
+		wide = now;
+		if (!grown) return;
+		if (Date.now() - grewAt >= TURNING) {
+			if (!restoring) takeFresh();
+			before = new Map(places);
 		}
-		fresh = new Set();
+		grewAt = Date.now();
+		fresh = new Map();
+	};
+	/** The width as it is now is the upright one. */
+	const standsUpright = () => {
+		wide = document.documentElement.clientWidth;
+		grewAt = -Infinity;
 	};
 	const scrolled = (event: Event) => {
 		const area = event.target === document ? document.scrollingElement : event.target;
 		if (!(area instanceof Element) || holding()) return;
-		fresh.add(area);
+		lookAtWidth();
+		fresh.set(area, placeOf(area));
 		clearTimeout(timer);
 		timer = setTimeout(settle, SETTLED);
 	};
@@ -90,6 +123,7 @@ export function keepScrollPlaces(holding: () => boolean) {
 	 */
 	const resized = () => {
 		if (holding()) return;
+		lookAtWidth();
 		clearTimeout(later);
 		later = setTimeout(() => {
 			if (restoring || holding() || location.href !== href) return;
@@ -100,6 +134,7 @@ export function keepScrollPlaces(holding: () => boolean) {
 	const letGo = () => {
 		for (const one of after) clearTimeout(one);
 		after = [];
+		if (restoring && !holding()) standsUpright();
 		restoring = false;
 	};
 	const place = () => {
@@ -117,18 +152,27 @@ export function keepScrollPlaces(holding: () => boolean) {
 	/** From here on the places are the ones the person sees. */
 	const placed = () => {
 		letGo();
-		if (!holding()) for (const area of places.keys()) fresh.add(area);
+		if (!holding()) for (const area of places.keys()) fresh.set(area, placeOf(area));
 		settle();
 	};
 	const own = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
 	const options = { capture: true, passive: true };
+	/* It may never scroll before the first turn. */
+	if (document.scrollingElement) remember(document.scrollingElement);
 	document.addEventListener('scroll', scrolled, options);
 	const windows = [window, window.visualViewport];
 	for (const one of windows) one?.addEventListener('resize', resized);
 	for (const type of own) window.addEventListener(type, letGo, options);
 	return {
+		hold() {
+			lookAtWidth();
+			if (!before || Date.now() - grewAt >= TURNING) return;
+			places.clear();
+			for (const [area, place] of before) places.set(area, place);
+		},
 		restore() {
 			letGo();
+			standsUpright();
 			restoring = true;
 			after = AFTER.map((delay) => setTimeout(place, delay));
 			after.push(setTimeout(placed, AFTER[AFTER.length - 1]));

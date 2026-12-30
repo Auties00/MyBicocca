@@ -41,6 +41,7 @@
 		type Booking,
 		type ExamCall
 	} from '../model.ts';
+	import { unclearBookings } from '../live.svelte.ts';
 	import { outcomes } from '../outcomes.svelte.ts';
 	import { bookingsQuery, examCallsQuery } from '../queries.ts';
 	import BookedPanel from './BookedPanel.svelte';
@@ -50,6 +51,7 @@
 	import CallListSkeleton from './CallListSkeleton.svelte';
 	import CallsOverview from './CallsOverview.svelte';
 	import CallsOverviewSkeleton from './CallsOverviewSkeleton.svelte';
+	import UnclearBookings from './UnclearBookings.svelte';
 
 	/** From this many courses on, the list gets a search field. */
 	const SEARCH_FROM = 4;
@@ -62,6 +64,8 @@
 	const closed = $derived(scope !== undefined && !isOpenCareer(scope.career));
 	const calls = query(() => scope && !closed && examCallsQuery(scope));
 	const bookings = query(() => scope && bookingsQuery(scope));
+	const unclear = unclearBookings(() => scope, bookings);
+	let warning = $state<UnclearBookings>();
 
 	let search = $state('');
 	let twoPanes = $state<boolean>();
@@ -194,6 +198,8 @@
 		meta={!single && (switchable || course) ? controls : undefined}
 		pinMeta
 	/>
+
+	<UnclearBookings bind:this={warning} {unclear} lead />
 
 	{#if calls.error && calls.data}
 		<ErrorState
@@ -361,7 +367,13 @@
 				<BookedPanel call={booked} level={wide ? 3 : 2} />
 			{:else if call}
 				{#key call.slug}
-					<CallDetail {scope} {call} now={now.current} />
+					<CallDetail
+						{scope}
+						{call}
+						now={now.current}
+						{unclear}
+						onunclear={() => warning?.show()}
+					/>
 				{/key}
 			{/if}
 		</div>

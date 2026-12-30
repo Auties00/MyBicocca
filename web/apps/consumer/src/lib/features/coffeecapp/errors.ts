@@ -1,9 +1,9 @@
-import { errorMessage } from '#lib/data/errorMessage.ts';
+import { errorMessage, isTooManyTries, tooManyTries } from '#lib/data/errorMessage.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { m } from '#lib/paraglide/messages.js';
 import type { DispenserError } from './dispenserSession.svelte.ts';
 import { CardsPausedError, accountFailure, tagFailure } from './model.ts';
-import { isLinkEnded } from './session.ts';
+import { SignInRefusedError, isLinkEnded } from './session.ts';
 
 /** A failed CoffeecApp action in a sentence: the data layer's wording, else a generic retry. */
 export function describeError(
@@ -14,6 +14,26 @@ export function describeError(
 	const data = toDataError(error);
 	if (isLinkEnded(data)) return m.coffeecapp_link_ended();
 	return data.kind === 'unknown' || data.kind === 'rejected' ? fallback : errorMessage(data);
+}
+
+/**
+ * Why a sign-in failed: the student's data only where CoffeecApp surely refused them. What it answers to
+ * a wrong password is recorded nowhere, so a refusal it doesn't explain claims nothing.
+ */
+export function signInErrorText(error: unknown): string {
+	if (error instanceof SignInRefusedError) return m.coffeecapp_sign_in_failed();
+	const data = toDataError(error);
+	if (isTooManyTries(data)) return tooManyTries();
+	switch (data.kind) {
+		case 'rejected':
+		case 'forbidden':
+			return m.auth_error_unknown();
+		case 'auth':
+		case 'not_found':
+			return m.common_error_site_changed();
+		default:
+			return describeError(error);
+	}
 }
 
 /** A rejected account change, naming the field BitX objected to when it said which. */

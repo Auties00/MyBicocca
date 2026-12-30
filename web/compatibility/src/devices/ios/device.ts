@@ -37,7 +37,7 @@ import {
 	type WindowMode
 } from '../device.ts';
 import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
-import { FirstTapArm, lostFirstTap } from './firstTap.ts';
+import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -222,6 +222,8 @@ export class Core {
 	readonly firstTap: FirstTapArm;
 	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
 	lostFingers = 0;
+	/** How many presses were made again because Safari gave no click after the mouse's events (`lostClick`), for the whole job. */
+	lostClicks = 0;
 	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
 	/** The keyboard by the page's word, in Safari's in-app sheet alone (`pageHasKeys`): every lease's, as the page is. */
 	readonly sheetKeys?: SheetKeys;
@@ -1101,6 +1103,8 @@ return true;`,
 		return this.guard('press', async () => {
 			// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
 			const firstTap = this.core.firstTap.take();
+			// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
+			let lost: { error: NoClick; armed: string } | undefined;
 			for (let attempt = 0; ; attempt++) {
 				const { at, scale } = await this.mark(what);
 				await this.snapshot();
@@ -1110,6 +1114,24 @@ return true;`,
 				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
+				// Marking again takes seconds: the first press's click may have come meanwhile, and the arm would
+				// forget it. Asked once more right before it; only then is the second press made, counted and said.
+				if (lost) {
+					// Unreadable: red. No record (null) is a new document, which only the first press's click can have opened.
+					const late = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => undefined);
+					if (late === undefined || (late && (late.away || late.cancelled))) throw lost.error;
+					if (late === null || late.click || late.doc !== lost.armed) {
+						const line = `${lost.error.message}: its click came as the control was marked again: no second press made`;
+						console.log(line);
+						this.acted.push(line);
+						break;
+					}
+					this.core.lostClicks++;
+					const line = `${lost.error.message}: Safari gave the mouse's events before the finger's lift, then no click, and nothing of the page changed since: pressed once more (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
+					console.log(line);
+					this.acted.push(line);
+					lost = undefined;
+				}
 				const armed = await armClick(this);
 				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
@@ -1139,7 +1161,8 @@ return true;`,
 						await delay(500);
 						continue;
 					}
-					else if (attempt === 0 && firstTap && (await this.firstTapLost(error))) {
+					// A press with the sign of a lost click is that rule's alone, with its checks and its count.
+					else if (attempt === 0 && firstTap && !(error instanceof NoClick && error.mouseBeforeUp) && (await this.firstTapLost(error))) {
 						// Safari 26's own loss of the first tap after its bar first went to compact (`lostFirstTap`): once more.
 						const line = `${describeControl(what)}: Safari on ${this.info.system} gave no click to the first tap after its bar first went to compact in this simulator (finger down and up on ${(error as NoClick).down}): tapped once more`;
 						console.log(line);
@@ -1149,6 +1172,9 @@ return true;`,
 						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
 						console.log(line);
 						this.acted.push(line);
+						continue;
+					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
+						lost = { error: error as NoClick, armed };
 						continue;
 					} else throw error;
 				}
@@ -1667,6 +1693,17 @@ return true;`,
 		if (!seen || seen.doc !== armed || !seen.cancelled || seen.up || seen.click) return false;
 		this.core.lostFingers++;
 		return true;
+	}
+
+	/**
+	 * Whether a press with no click is Safari's loss of it after the mouse's events (`lostClick`), and it may be made
+	 * again: not past the job's count, and only by the page's record read now; one that cannot be read gives none.
+	 * Counted only once the second press is made (`press`), after a last look for a late click.
+	 */
+	private async clickLost(error: unknown, armed: string | null): Promise<boolean> {
+		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
+		const again = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
+		return lostClick(error, armed, again);
 	}
 
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */

@@ -100,14 +100,19 @@ describe('a write whose answer is lost', () => {
 		['a 408', esse3(408, 'Request Timeout')]
 	] as const;
 
-	function scopeOf(id: string, write: () => Promise<unknown>, bookings: () => Promise<unknown>) {
+	function scopeOf(
+		id: string,
+		write: () => Promise<unknown>,
+		bookings: () => Promise<unknown>,
+		calls: () => Promise<unknown> = async () => []
+	) {
 		return {
 			account: { id },
 			career: { id: 1, enrollmentTraitId: 1 },
 			api: {
 				esse3: {
 					examsCalendar: { postExamCallEnrolledList: write, deleteExamCallEnrolledList: write },
-					transcript: { getBookingsByMatId: bookings }
+					transcript: { getBookingsByMatId: bookings, getRecordBookExamCalls: calls }
 				}
 			}
 		} as unknown as CareerScope;
@@ -125,21 +130,31 @@ describe('a write whose answer is lost', () => {
 		const scope = scopeOf(
 			`cancelled/${what}`,
 			() => Promise.reject(error),
-			async () => []
+			async () => [{ ...key, callId: 9 }]
 		);
 		await cancelBooking(scope, { ...booking, slug: '1-2-3' });
 		expect(outcomes.cancelled(scope, '1-2-3')).toBeDefined();
 	});
 
-	it('a list emptied of every other booking too does not say that this one was cancelled', async () => {
-		const refuse = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
-		const scope = scopeOf('emptied', refuse, async () => []);
-		cache.set(bookingsQuery(scope).key, () => [key, { ...key, callId: 9 }]);
-		await expect(cancelBooking(scope, booking)).rejects.toBeInstanceOf(UnclearWrite);
-
-		cache.set(bookingsQuery(scope).key, () => [key]);
-		await cancelBooking(scope, booking);
-	});
+	it.each([
+		['of every other booking too', [key, { ...key, callId: 9 }]],
+		['of the only booking', [key]]
+	])(
+		'a list emptied %s says that it was cancelled only if the call can be booked again',
+		async (what, before) => {
+			const refuse = () => Promise.reject(new DOMException('timed out', 'TimeoutError'));
+			const calls = vi.fn();
+			const scope = scopeOf(`emptied ${what}`, refuse, async () => [], calls);
+			for (const bookable of [[], [{ ...key, callId: 9 }], new TypeError('Failed to fetch')]) {
+				cache.set(bookingsQuery(scope).key, () => before);
+				if (bookable instanceof Error) calls.mockRejectedValue(bookable);
+				else calls.mockResolvedValue(bookable);
+				await expect(cancelBooking(scope, booking)).rejects.toBeInstanceOf(UnclearWrite);
+			}
+			calls.mockResolvedValue([key]);
+			await cancelBooking(scope, booking);
+		}
+	);
 
 	it.each(lostAnswers)('%s: nobody knows, and the student is told so', async (what, error) => {
 		const refuse = () => Promise.reject(error);
@@ -153,6 +168,18 @@ describe('a write whose answer is lost', () => {
 			expect(writeFailure(failure)).toBe(m.exams_unclear());
 			expect(outcomes.booked(scope, call.slug)).toBeUndefined();
 		}
+	});
+
+	it('nobody knows, and the student was not told: no other booking goes out, of this call or another', async () => {
+		const write = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+		const scope = scopeOf('once', write, async () => []);
+		await expect(bookCall(scope, call, '')).rejects.toBeInstanceOf(UnclearWrite);
+		const other = { ...call, key: { ...key, callId: 9 } };
+		for (const next of [call, other]) {
+			const failure = await bookCall(scope, next, '').catch((thrown: unknown) => thrown);
+			expect(writeFailure(failure)).toBe(m.exams_unclear());
+		}
+		expect(write).toHaveBeenCalledOnce();
 	});
 
 	it('a refusal stays one, and the bookings are not asked', async () => {

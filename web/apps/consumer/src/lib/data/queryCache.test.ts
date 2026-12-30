@@ -121,6 +121,20 @@ describe('QueryCache', () => {
 		expect(seen.at(-1)).toMatchObject({ status: 'error', data: undefined });
 	});
 
+	it('says when the load began that gave the data, not when it ended', async () => {
+		let now = 100;
+		const cache = new QueryCache({ toError, now: () => now });
+		const { load, pending } = deferredLoads<string>();
+		const seen: Array<QuerySnapshot<string>> = [];
+		cache.observe(['acct', 'a', '-', 'exams'], load, { staleMs: 60_000 }, record(seen));
+		await settle();
+		now = 500;
+		const refreshed = cache.refresh(['acct', 'a', '-', 'exams']);
+		pending[0].resolve('data');
+		await refreshed;
+		expect(seen.at(-1)).toMatchObject({ data: 'data', updatedAt: 500, askedAt: 100 });
+	});
+
 	it('shares one load between concurrent observers and fetches', async () => {
 		const cache = new QueryCache({ toError });
 		const { load, pending } = deferredLoads<number>();

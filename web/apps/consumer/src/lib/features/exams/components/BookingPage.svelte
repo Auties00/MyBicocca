@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import IconCalendarPlus from '~icons/ph/calendar-plus';
 	import IconCalendarSlash from '~icons/ph/calendar-slash';
 	import IconCalendarX from '~icons/ph/calendar-x-duotone';
@@ -6,9 +7,11 @@
 	import IconReceipt from '~icons/ph/receipt';
 	import { now } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
+	import { readAnew, readSince } from '#lib/data/doubts.svelte.ts';
 	import { toDataError } from '#lib/data/errors.ts';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
+	import { UnclearWrite } from '#lib/data/unclear.ts';
 	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { formatDate, formatDateTime, formatTime } from '#lib/format/dates.ts';
@@ -27,11 +30,12 @@
 	import { LoadingGate } from '#lib/ui/loadingGate.svelte.ts';
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
+	import { showWarning } from '#lib/ui/showWarning.ts';
 	import { callKindLabel, locationLine, sentenceWhen } from '../format.ts';
 	import { callLabel, canCancel, examLocation, isUpcoming, toBooking } from '../model.ts';
 	import { outcomes } from '../outcomes.svelte.ts';
 	import { bookingsQuery, enrolledCountQuery } from '../queries.ts';
-	import { cancelBooking, writeFailure } from '../writes.ts';
+	import { cancelBooking, isGone, writeFailure } from '../writes.ts';
 	import CancelledPanel from './CancelledPanel.svelte';
 	import PastOutcome from './PastOutcome.svelte';
 	import Ticket from './Ticket.svelte';
@@ -49,6 +53,9 @@
 
 	let confirming = $state(false);
 	let cancelling = $state(false);
+	/** Reading anew whether the one that got no answer was cancelled. */
+	let looking = $state(false);
+	let doubtBox = $state<HTMLElement>();
 	let downloading = $state<'receipt' | 'presence'>();
 	let fileError = $state<string>();
 
@@ -60,6 +67,7 @@
 		return undefined;
 	});
 	const cancelled = $derived(scope && !booking ? outcomes.cancelled(scope, slug) : undefined);
+	const doubt = $derived(scope && outcomes.doubt(scope, slug));
 	const upcoming = $derived(booking !== undefined && isUpcoming(booking, now.current));
 
 	/* The queue's length is a slow request of its own, made only where the position shows. */
@@ -76,7 +84,7 @@
 	const gate = new LoadingGate(() => bookings.status === 'pending');
 	const updatedAt = $derived(bookings.updatedAt ? new Date(bookings.updatedAt) : undefined);
 
-	const shown = $derived(booking ?? cancelled);
+	const shown = $derived(booking ?? cancelled ?? doubt?.what);
 	const pending = $derived(!shown && bookings.data === undefined && bookings.status === 'pending');
 	const title = $derived.by(() => {
 		if (shown) return shown.title || m.exams_call_unknown();
@@ -123,11 +131,49 @@
 		number: scope?.career.studentNumber ?? ''
 	});
 
+	$effect(() => {
+		const { data } = bookings;
+		if (!scope || !doubt || booking || !data || !readSince(bookings, doubt)) return;
+		const asked = scope;
+		const { what } = doubt;
+		void isGone(asked, what.key, data).then(
+			(gone) => {
+				if (gone) outcomes.markCancelled(asked, what);
+			},
+			() => undefined
+		);
+	});
+
+	/** Asks for the go-ahead; after one that got no answer, only once Esse3 still shows the booking. */
+	async function ask() {
+		if (!scope || looking) return;
+		if (doubt) {
+			looking = true;
+			await readAnew(bookings, doubt);
+			looking = false;
+			if (!scope || !doubt) return;
+			if (!booking || bookings.error || !readSince(bookings, doubt)) {
+				// Cancelled, the page says so in a moment.
+				outcomes.sayDoubt(scope, slug, false);
+				await tick();
+				showWarning(doubtBox);
+				return;
+			}
+			outcomes.clearDoubt(scope, slug);
+		}
+		confirming = true;
+	}
+
 	async function cancel() {
 		if (!scope || !booking) return;
+		const asked = booking;
 		cancelling = true;
 		try {
-			await cancelBooking(scope, booking);
+			await cancelBooking(scope, asked);
+		} catch (error) {
+			if (!(error instanceof UnclearWrite)) throw error;
+			// Said on the page, where it stays until it is closed: here the button would send it again.
+			outcomes.markDoubted(scope, asked);
 		} finally {
 			cancelling = false;
 		}
@@ -203,6 +249,21 @@
 		loading={pending && { eyebrow: false }}
 		sans
 	/>
+
+	{#if doubt && !doubt.closed}
+		<div bind:this={doubtBox}>
+			<Banner
+				tone="warning"
+				message={m.exams_unclear()}
+				role="alert"
+				ondismiss={() => scope && outcomes.sayDoubt(scope, slug, true)}
+			>
+				{#snippet actions()}
+					<Button size="sm" href={shellHref('services/exams')}>{m.exams_back_to_bookings()}</Button>
+				{/snippet}
+			</Banner>
+		</div>
+	{/if}
 
 	{#if bookings.error && bookings.data && booking}
 		<ErrorState
@@ -297,7 +358,8 @@
 							variant="outline"
 							icon={IconCalendarSlash}
 							disabled={!network.online}
-							onclick={() => (confirming = true)}
+							loading={looking}
+							onclick={ask}
 						>
 							{m.exams_cancel_action()}
 						</Button>
@@ -349,6 +411,9 @@
 	cancelLabel={m.exams_keep()}
 	tone="danger"
 	onconfirm={cancel}
+	onclosed={() => {
+		if (doubt) showWarning(doubtBox);
+	}}
 	errorMessage={writeFailure}
 />
 

@@ -81,7 +81,12 @@ describe('where the page stood, after the phone was turned', () => {
 		vi.stubGlobal('Element', Area);
 		vi.stubGlobal('HTMLElement', Field);
 		vi.stubGlobal('location', { href: '/' });
-		vi.stubGlobal('document', { ...listen, activeElement: null, scrollingElement: null });
+		vi.stubGlobal('document', {
+			...listen,
+			activeElement: null,
+			documentElement: { clientWidth: 402 },
+			scrollingElement: null
+		});
 	});
 	afterEach(() => {
 		vi.useRealTimers();
@@ -176,6 +181,152 @@ describe('where the page stood, after the phone was turned', () => {
 		}
 	);
 
+	/* As told by the page in the views iOS 27.2 opens inside other apps: 300 became 238 and 171. */
+	it.each([
+		[238, 170, 60],
+		[238, 320, 60],
+		[171, 420, 60],
+		[171, 505, 60],
+		[171, 505, 250],
+		[171, 1900, 700]
+	])(
+		"puts the page back where it was, not at the turn's own scroll (%i px, %i ms early, in steps %i ms apart)",
+		(to, early, step) => {
+			const page = new Area(682, 2460);
+			const documentElement = { clientWidth: 402 };
+			vi.stubGlobal('document', { ...document, documentElement, scrollingElement: page });
+			vi.stubGlobal('window', { ...window, innerHeight: 682, scrollY: 0 });
+			let holding = false;
+			const places = keepScrollPlaces(() => holding);
+			page.scrollTop = 300;
+			pass(800);
+			for (let turn = 0; turn < 3; turn++) {
+				documentElement.clientWidth = 874;
+				page.scrollTop = 288;
+				pass(step);
+				page.scrollTop = to;
+				pass(early - step);
+				holding = true;
+				places.hold();
+				pass(2000);
+				documentElement.clientWidth = 402;
+				holding = false;
+				places.restore();
+				pass(2000);
+				expect(page.scrollTop).toBe(300);
+			}
+			places.stop();
+		}
+	);
+
+	it.each([
+		['one with no input behind it, a screen reader or a scrollbar', 402, 200, false],
+		['the same, and a pause', 402, 5000, false],
+		['one long after the page grew wider, a split screen let go', 600, 2100, true]
+	])('keeps the place before the turn: %s (%i px wide, %i ms)', (_what, wide, ago, other) => {
+		const page = new Area(682, 2460);
+		const documentElement = { clientWidth: 402 };
+		vi.stubGlobal('document', { ...document, documentElement, scrollingElement: page });
+		vi.stubGlobal('window', { ...window, innerHeight: 682, scrollY: 0 });
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		page.scrollTop = 300;
+		pass(800);
+		documentElement.clientWidth = wide;
+		if (other) tell('resize');
+		page.scrollTop = 1200;
+		pass(ago + 20);
+		holding = true;
+		places.hold();
+		pass(1500);
+		page.show(100);
+		holding = false;
+		places.restore();
+		pass(2000);
+		expect(page.scrollTop).toBe(1200);
+		places.stop();
+	});
+
+	/* The page as it stands, and the turn as those views do it: laid out wide, scrolled, and then told. */
+	const standing = (at: number) => {
+		const page = new Area(682, 2460);
+		const documentElement = { clientWidth: 402 };
+		vi.stubGlobal('document', { ...document, documentElement, scrollingElement: page });
+		vi.stubGlobal('window', { ...window, innerHeight: 682, scrollY: 0 });
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		page.scrollTop = at;
+		pass(800);
+		const back = () => {
+			documentElement.clientWidth = 402;
+			holding = false;
+			places.restore();
+		};
+		const turn = (to: number, early = 400) => {
+			documentElement.clientWidth = 874;
+			page.scrollTop = to;
+			pass(early);
+			holding = true;
+			places.hold();
+			pass(2000);
+			back();
+		};
+		return { page, places, turn };
+	};
+
+	it.each([
+		['a finger resting on the screen', 'touchstart'],
+		['a finger that trembles as the hand turns the phone', 'touchmove'],
+		['a key pressed in a field', 'keydown']
+	])("does not take the turn's scroll for the person's: %s", (_what, input) => {
+		const { page, places, turn } = standing(300);
+		tell(input);
+		pass(50);
+		turn(238);
+		pass(2000);
+		expect(page.scrollTop).toBe(300);
+		places.stop();
+	});
+
+	it.each([0, 20, 100, 200])(
+		"keeps the last place before the turn under the turn's own scroll (%i ms before)",
+		(ago) => {
+			const { page, places, turn } = standing(300);
+			for (let y = 400; y <= 900; y += 100) {
+				page.scrollTop = y;
+				pass(17);
+			}
+			pass(ago);
+			turn(771);
+			pass(2000);
+			expect(page.scrollTop).toBe(900);
+			places.stop();
+		}
+	);
+
+	it('keeps the top of a page never scrolled, which the turn scrolls', () => {
+		const { page, places, turn } = standing(0);
+		turn(40);
+		pass(2000);
+		expect(page.scrollTop).toBe(0);
+		places.stop();
+	});
+
+	it('keeps where the person went between two turns, and is not lost by a turn while it puts back', () => {
+		const { page, places, turn } = standing(300);
+		turn(238);
+		pass(300);
+		turn(220, 300);
+		pass(1100);
+		expect(page.scrollTop).toBe(300);
+		page.scrollTop = 1400;
+		pass(200);
+		turn(1271);
+		pass(2000);
+		expect(page.scrollTop).toBe(1400);
+		places.stop();
+	});
+
 	it('knows the last place of a scroll the visible part changed right after, turned at once', () => {
 		const list = new Area(500, 3000);
 		let holding = false;
@@ -187,6 +338,7 @@ describe('where the page stood, after the phone was turned', () => {
 		tell('resize');
 		pass(100);
 		holding = true;
+		places.hold();
 		list.show(2900);
 		pass(1500);
 		list.show(500);

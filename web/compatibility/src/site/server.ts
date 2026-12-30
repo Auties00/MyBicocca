@@ -154,6 +154,7 @@ class TestSite implements Site {
 	noWebGL!: boolean;
 	noWindows!: boolean;
 	remoteBrowserDown!: boolean;
+	faults?: Readonly<Record<string, string>>;
 	hold?: RegExp;
 
 	readonly errors: string[] = [];
@@ -177,6 +178,8 @@ class TestSite implements Site {
 	/** Requests the browser gave up on with no new document asked for yet, as `requests` has them. */
 	#aborted: { entry: string; ended: number }[] = [];
 	#answers = 0;
+	/** Documents served: each asks for its settings by its number (inject.ts). */
+	#documents = 0;
 	#closing?: Promise<void>;
 	/** The scenario: one more at every `reset()`. */
 	#generation = 1;
@@ -278,6 +281,7 @@ class TestSite implements Site {
 		| 'noWebGL'
 		| 'noWindows'
 		| 'remoteBrowserDown'
+		| 'faults'
 		| 'hold'
 	> {
 		return {
@@ -294,6 +298,7 @@ class TestSite implements Site {
 			noWebGL: this.#options.noWebGL ?? false,
 			noWindows: false,
 			remoteBrowserDown: false,
+			faults: undefined,
 			hold: undefined
 		};
 	}
@@ -346,12 +351,13 @@ class TestSite implements Site {
 			noWindows: this.noWindows,
 			probe: this.probe !== undefined,
 			fixture: this.fixture,
+			...(this.faults ? { faults: this.faults } : {}),
 			generation: this.#generation
 		};
 	}
 
 	#document(c: Context<Env>, html: string) {
-		return c.body(inject(html, this.#bundles), 200, {
+		return c.body(inject(html, this.#bundles, ++this.#documents), 200, {
 			'Content-Type': 'text/html; charset=utf-8',
 			'Cache-Control': 'no-store'
 		});

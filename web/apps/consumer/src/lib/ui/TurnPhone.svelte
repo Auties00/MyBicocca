@@ -36,6 +36,7 @@
 			let was = false;
 			$effect(() => {
 				const now = phoneTurned.holding;
+				if (now && !was) places.hold();
 				if (was && !now) places.restore();
 				was = now;
 			});

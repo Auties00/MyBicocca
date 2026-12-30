@@ -7,7 +7,9 @@
 	import IconUsers from '~icons/ph/users-three';
 	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
+	import { SentAlreadyError } from '#lib/data/sendOnce.ts';
 	import type { CareerScope } from '#lib/data/session.svelte.ts';
+	import { UnclearWrite } from '#lib/data/unclear.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { shellHref } from '#lib/shell/nav.ts';
@@ -28,6 +30,7 @@
 		windowSentence
 	} from '../format.ts';
 	import { callLabel, canBook, windowStatus, type ExamCall } from '../model.ts';
+	import type { UnclearBookings } from '../live.svelte.ts';
 	import { enrolledCountQuery } from '../queries.ts';
 	import { bookCall, mentionsQuestionnaire, refusalReason, writeFailure } from '../writes.ts';
 
@@ -35,9 +38,13 @@
 		scope: CareerScope;
 		call: ExamCall;
 		now: Date;
+		/** The bookings that got no answer: no other is sent before the student has closed them. */
+		unclear: UnclearBookings;
+		/** Leads to where the page says so. */
+		onunclear: () => void;
 	}
 
-	let { scope, call, now }: Props = $props();
+	let { scope, call, now, unclear, onunclear }: Props = $props();
 
 	/* Esse3 stores the student's note in a 500-character column. */
 	const NOTE_MAX = 500;
@@ -97,13 +104,22 @@
 			: m.exams_book_confirm_message_open({ when: at });
 	});
 
+	function ask() {
+		if (unclear.sent.length > 0) onunclear();
+		else confirming = true;
+	}
+
 	async function book() {
-		if (submitting) return;
+		if (submitting || unclear.sent.length > 0) return;
 		submitting = true;
 		refusal = undefined;
 		try {
-			await bookCall(scope, call, note);
+			await bookCall(scope, call, note, unclear.told);
 		} catch (error) {
+			// Said on the page, where it stays until it is closed: here the button would send it again.
+			if (error instanceof UnclearWrite || error instanceof SentAlreadyError) {
+				if (await unclear.tell(error)) return;
+			}
 			// Esse3 said no for a reason of its own: retrying won't help, so the reason stays on the page.
 			if (refusalReason(error) !== undefined) {
 				refusal = error;
@@ -185,7 +201,7 @@
 						icon={IconCalendarCheck}
 						disabled={!network.online}
 						loading={submitting}
-						onclick={() => (confirming = true)}
+						onclick={ask}
 					>
 						{m.exams_book_cta()}
 					</Button>
@@ -216,6 +232,9 @@
 	confirmLabel={m.exams_book_confirm()}
 	cancelLabel={m.exams_not_now()}
 	onconfirm={book}
+	onclosed={() => {
+		if (unclear.sent.length > 0) onunclear();
+	}}
 	errorMessage={writeFailure}
 />
 
