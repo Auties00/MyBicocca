@@ -10,9 +10,10 @@
 // - A stopped job (SIGTERM; on Windows, where a signal ends a process without running its handlers,
 //   the cooperative IPC stop message run.ts also takes) starts no further configuration; the one
 //   running writes its report (marked interrupted), closes its browser and ends; the job ends with 143.
+// - So does a cancelled desktop job, started as the workflow starts it and signalled as GitHub does: its film is finished first.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -32,7 +33,16 @@ const desktop = targets.find((t) => t.kind === 'desktop' && t.browser === 'chrom
 const builds = makeBuilds();
 after(() => builds.remove());
 
-function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = android) {
+/** The command of the workflow's step that runs a target, in a file, as GitHub's runner starts it. */
+function stepOf(target: Target, folder: string): [string, string[]] {
+	const workflow = readFileSync(here('../../../../.github/workflows/web-compatibility-group.yml'), 'utf8');
+	const command = /- name: Run the target\n(?: {8}.*\n)*? {8}run: (.*)/.exec(workflow)![1];
+	const file = join(folder, 'step.sh');
+	writeFileSync(file, command.replace('${{ matrix.id }}', target.id) + '\n');
+	return ['bash', ['--noprofile', '--norc', '-e', '-o', 'pipefail', file]];
+}
+
+function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = android, asStep = false) {
 	const folder = mkdtempSync(join(tmpdir(), 'suite-process-'));
 	const log = join(folder, 'log');
 	const results = join(folder, 'results');
@@ -52,7 +62,8 @@ function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = andr
 	};
 	delete env.NODE_TEST_CONTEXT;
 	delete env.MYBICOCCA_ONLY;
-	const child = spawn(process.execPath, [RUN, target.id], { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
+	const [program, args] = asStep ? stepOf(target, folder) : [process.execPath, [RUN, target.id]];
+	const child = spawn(program, args, { cwd: here('../..'), env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
 	let output = '';
 	child.stdout!.on('data', (chunk) => (output += chunk));
 	child.stderr!.on('data', (chunk) => (output += chunk));
@@ -144,4 +155,23 @@ test('a stopped job starts no further configuration; the one running reports, cl
 	assert.match(JSON.stringify(r), /interrupted \(SIGTERM\)/);
 	assert.ok(lines().includes('screen-1 closed'), lines().join('\n'));
 	assert.ok(!existsSync(screen(2)), 'the second configuration never started');
+});
+
+// GitHub signals the step's own process alone, which is the shell unless the command took its place. Windows
+// has no such signal to send from here: the stop message stands for it.
+test("a cancelled desktop job finishes its film and its report before it ends, whatever is ended with the process", { timeout: 300_000 }, async () => {
+	const windows = process.platform === 'win32';
+	const { child, exited, lines, report, output } = job('hang', { MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop, !windows);
+	for (let i = 0; !lines().includes(`${desktop.id} open hanging`); i++) {
+		if (i > 600) assert.fail(`The hanging scenario never started: ${output()}`);
+		await delay(200);
+	}
+	if (windows) child.send({ stop: 'SIGINT' });
+	else child.kill('SIGINT');
+	const code = await Promise.race([exited, delay(60_000, 'still running after a minute', { ref: false })]);
+	// What a shell that kept the signal to itself left running is ended by the message, which reaches it either way.
+	if (typeof code === 'string') child.send({ stop: 'SIGTERM' });
+	assert.equal(code, 130, output());
+	assert.match(JSON.stringify(report(1)), /interrupted \(SIGINT\)/);
+	assert.deepEqual(lines().slice(-4), [`${desktop.id} film finished`, `${desktop.id} closed`, `${desktop.id} left over ended`, 'job left over ended']);
 });

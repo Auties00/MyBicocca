@@ -7,7 +7,10 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Screen, Target } from '../../config/schema.ts';
 import { DeviceDied, type Device } from '../../devices/device.ts';
 import { lease } from '../../devices/desktop/lease.ts';
+import { onExit } from '../../devices/desktop/processes.ts';
 import type { Site } from '../../site/contract.ts';
+
+const isDesktop = process.env.MYBICOCCA_FIXTURE_PLATFORM === 'desktop';
 
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');
 
@@ -17,7 +20,7 @@ export class FakeDevice {
 	readonly info;
 	constructor(target: Target, results: string) {
 		this.where = basename(results);
-		const platform = process.env.MYBICOCCA_FIXTURE_PLATFORM === 'desktop' ? ('desktop' as const) : ('android' as const);
+		const platform = isDesktop ? ('desktop' as const) : ('android' as const);
 		this.info = { platform, browser: target.browser, browserVersion: '1', system: 'Android test', device: 'test', screen: 'test', touch: true };
 	}
 	note = (what: string) => log(`${this.where} ${what}`);
@@ -47,6 +50,16 @@ export class FakeDevice {
 	};
 	reopen = async () => {};
 	close = async () => this.note('closed');
+	/** A desktop's film: like the real one it is ended with the process, and it takes a moment to finish. */
+	film = isDesktop
+		? {
+				start: async () => void onExit(() => this.note('left over ended')),
+				stop: async () => {
+					await delay(1500);
+					this.note('film finished');
+				}
+			}
+		: undefined;
 	/** The browser's own pages: with the `policies` case, ones that show no policy and no flag. */
 	inspect = process.env.MYBICOCCA_FIXTURE_CASE === 'policies' ? async (url: string) => `${url}: nothing set` : undefined;
 	/** A desktop's policy check (devices/desktop's policyCheck calls it on the browser itself). */
@@ -58,6 +71,8 @@ export class FakeDevice {
 
 export async function provision(target: Target): Promise<Record<string, string>> {
 	log(`provisioned ${target.id}`);
+	// As a virtual screen started while provisioning (devices/desktop/processes.ts).
+	if (isDesktop) onExit(() => log('job left over ended'));
 	return { MYBICOCCA_FIXTURE_PROVISIONED: target.id };
 }
 

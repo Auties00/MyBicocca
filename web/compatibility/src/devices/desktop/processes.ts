@@ -175,7 +175,11 @@ function killPid(pid: number) {
 		}
 }
 
-/** What is still running when the process ends, ended with it, also on SIGINT and SIGTERM. */
+/**
+ * What is still running when the process ends, ended with it. A signal ends the process here only where
+ * nobody else listens for it: a stopped job's command (cli/screen.ts) finishes its film and report first,
+ * and cli/run.ts waits for that command; both then end by themselves, and this runs.
+ */
 const cleanups = new Set<() => void>();
 let hooked = false;
 export function onExit(cleanup: () => void): () => void {
@@ -195,6 +199,7 @@ export function onExit(cleanup: () => void): () => void {
 		process.once('exit', run);
 		for (const signal of ['SIGINT', 'SIGTERM'] as const)
 			process.once(signal, () => {
+				if (process.listenerCount(signal) > 0) return;
 				run();
 				process.exit(signal === 'SIGINT' ? 130 : 143);
 			});

@@ -184,6 +184,8 @@ function stopOn(context: Context) {
 	};
 	process.on('SIGINT', stop);
 	process.on('SIGTERM', stop);
+	// GitHub's second signal on Windows reaches this process as well, and would end it at once.
+	if (process.platform === 'win32') process.on('SIGBREAK', () => process.emit('SIGTERM', 'SIGTERM'));
 	process.on('message', (message) => {
 		const signal = (message as { stop?: unknown } | null)?.stop;
 		if (signal === 'SIGINT' || signal === 'SIGTERM') process.emit(signal, signal);
