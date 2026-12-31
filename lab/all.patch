@@ -154,7 +154,7 @@ index 385c76e..e426062 100644
  
  	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 25a27ae..a9f306a 100644
+index 25a27ae..5e1de6c 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -105,6 +105,8 @@ const META_SHIFT = 0x1 | 0x40;
@@ -191,21 +191,22 @@ index 25a27ae..a9f306a 100644
  		const target = this.#setup.target;
  		if (target.browser === 'webview') return ['am', 'start', '-W', ...(fresh ? ['-S'] : []), '-n', TEST_APP.webview, '-d', url];
  		if (target.browser === 'customtabs')
-@@ -1568,7 +1578,12 @@ export class AndroidDevice implements Device {
+@@ -1568,7 +1578,13 @@ export class AndroidDevice implements Device {
  				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
  				return Math.max(innerHeight, visual.height);
  			},
 -			swipe: () => this.#foldBars()
 +			swipe: () => this.#foldBars(),
 +			back: async () => {
-+				// Not from near the top: there a finger drawn down has Firefox load the page again.
 +				const { scrollY, visual } = await this.call('viewport', [], { again: true });
 +				if (scrollY > visual.height * (DRAWN_BACK[1] - DRAWN_BACK[0])) await this.#foldBars(DRAWN_BACK);
++				// Near the top a finger drawn down has Firefox load the page again: put there, where a student begins.
++				else await this.call('scrollPlace', [0]);
 +			}
  		});
  	}
  
-@@ -2218,7 +2233,8 @@ export class AndroidDevice implements Device {
+@@ -2218,7 +2234,8 @@ export class AndroidDevice implements Device {
  		return { top: view.top, bottom: height - view.bottom };
  	}
  
@@ -215,7 +216,7 @@ index 25a27ae..a9f306a 100644
  		const { view, kept } = await this.#pageViewOrKept(true);
  		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
  		const { height: screen } = await display(this.#e);
-@@ -2231,7 +2247,7 @@ export class AndroidDevice implements Device {
+@@ -2231,7 +2248,7 @@ export class AndroidDevice implements Device {
  			return Math.max(innerHeight, visual.height);
  		};
  		const was = kept ? await shown() : 0;
@@ -224,7 +225,7 @@ index 25a27ae..a9f306a 100644
  		await this.#sleep(900);
  		if (kept) return (await shown()) > was + 4;
  		const after = await this.#measureBars();
-@@ -2389,13 +2405,22 @@ export class AndroidDevice implements Device {
+@@ -2389,13 +2406,22 @@ export class AndroidDevice implements Device {
  			this.#window = 'full';
  			return;
  		}
@@ -371,7 +372,7 @@ index 29ca9d8..a1fa4aa 100644
  	return false;
  }
 diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
-index 46ec58b..cf40a71 100644
+index 46ec58b..9a83b05 100644
 --- a/web/compatibility/src/page/page.browser.test.ts
 +++ b/web/compatibility/src/page/page.browser.test.ts
 @@ -1318,6 +1318,26 @@ for (const browserName of browsers)
@@ -401,3 +402,42 @@ index 46ec58b..cf40a71 100644
  		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
  			await open('clean');
  			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
+@@ -2924,6 +2944,15 @@ for (const browserName of browsers)
+ 			const barTop = shown.viewport.visual.height - 80;
+ 			assert.ok(shown.rect.y + shown.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(shown.rect)}`);
+ 			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
++			// Its last 3 px under the bar: the middle of the lowest mark is free, its foot is not.
++			await call('erase');
++			await browser.execute(() => {
++				document.getElementById('edge')!.style.top = `${innerHeight - 137}px`;
++				scrollTo(0, 0);
++			});
++			assert.equal(await call('seek', { css: '#edge' }), 'found');
++			const foot = await call('target');
++			assert.ok(foot && foot.rect.y + foot.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(foot?.rect)}`);
+ 		});
+ 
+ 		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {
+diff --git a/web/compatibility/src/page/seek.ts b/web/compatibility/src/page/seek.ts
+index 214e4d8..f27932c 100644
+--- a/web/compatibility/src/page/seek.ts
++++ b/web/compatibility/src/page/seek.ts
+@@ -171,9 +171,16 @@ function reaches(control: HTMLElement, x: number, y: number) {
+ 	return inView(control, x, y) && unclipped(control, y) && belongs(hitAt(control.ownerDocument, x, y), control);
+ }
+ 
+-/** Whether a finger reaches the control at each mark of a column. */
++/**
++ * Whether a finger reaches the control at each mark of a column, over all of the mark's height (`paint`: 12
++ * px in a tall control, 6 in another). Asked for its middle alone, a row whose last 3 px were under the tab
++ * bar was left there, and the mark drawn over them was seen cut (a foldable, Firefox on Android 14, CI run
++ * 52878852159).
++ */
+ function clearAt(control: HTMLElement, column: number) {
+-	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
++	const { points, tall } = markPoints(control, column);
++	const half = tall ? 5.5 : 2.5;
++	return points.every(([x, y]) => reaches(control, x, y - half) && reaches(control, x, y) && reaches(control, x, y + half));
+ }
+ 
+ /** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
