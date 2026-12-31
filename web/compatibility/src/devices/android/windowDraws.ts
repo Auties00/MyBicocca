@@ -7,6 +7,14 @@
 /** How long the screen may take to show the page's new colour (samePicture.ts: an emulator lags by seconds). */
 export const DRAWS_WITHIN_MS = 10_000;
 
+/**
+ * How much of the page's own view the colour has to fill: a toolbar of the browser's may lie over a low
+ * window's quarter. Chrome 138 on an Android 9 tablet went on drawing its upright window, 1200 px of 1920,
+ * on the turned screen, twice and with black beside it, for 40 minutes, and the page did change in what it
+ * drew (52 scenarios of one job, CI run 52878852159): of the whole screen a third would have been filled.
+ */
+export const FILLS = 0.7;
+
 /** No page of the app's, no browser and no system bar is this green all over. */
 export const FILL = '#00ff00';
 

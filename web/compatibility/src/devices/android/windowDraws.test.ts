@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
-import { filledOff, stopMarkers } from './markers.ts';
-import { drawsOrStartsAgain, DRAWS_WITHIN_MS, FILL, windowDraws } from './windowDraws.ts';
+import { cropOff, filledOff, stopMarkers } from './markers.ts';
+import { drawsOrStartsAgain, DRAWS_WITHIN_MS, FILL, FILLS, windowDraws } from './windowDraws.ts';
 
 /** A tablet's screen on its side, `share` of its width in `colour` and the rest white, under 250 rows of bars. */
 function screen(colour: number[], share: number): Buffer {
@@ -18,6 +18,11 @@ test('the page filled with its colour is told from a window that kept an older p
 	assert.equal(await filledOff(screen([0, 255, 0], 1), FILL), true);
 	assert.equal(await filledOff(screen([0, 255, 0], 0), FILL), false);
 	assert.equal(await filledOff(screen([186, 26, 26], 1), FILL), false);
+	// The page's own view, under the bars: an upright window's width of it (1200 px of 1920) is no filled page.
+	const view = { left: 0, top: 25, right: 192, bottom: 120 };
+	assert.equal(await filledOff(await cropOff(screen([0, 255, 0], 1), view), FILL, FILLS), true);
+	assert.equal(await filledOff(screen([0, 255, 0], 1200 / 1920), FILL), true, 'the whole screen says too little');
+	assert.equal(await filledOff(await cropOff(screen([0, 255, 0], 1200 / 1920), view), FILL, FILLS), false);
 	await stopMarkers();
 });
 
