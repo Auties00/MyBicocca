@@ -39,6 +39,56 @@ export function hasControl(area: Element): boolean {
 	);
 }
 
+/** Calls `later` whenever something changed that may make `area` scroll, or no longer. */
+function follow(area: HTMLElement, later: () => void): () => void {
+	const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
+	resize?.observe(area);
+	for (const child of area.children) resize?.observe(child);
+	const mutation = new MutationObserver(() => {
+		for (const child of area.children) resize?.observe(child);
+		later();
+	});
+	/*
+	 * A control that only changes state (enabled, disabled, made inert, hidden) changes whether the
+	 * area needs a stop with no change of size. The area's own tabindex, which scrollStop gives and takes, is
+	 * among these: one more check, which changes nothing, and it settles.
+	 */
+	mutation.observe(area, {
+		childList: true,
+		subtree: true,
+		characterData: true,
+		attributes: true,
+		attributeFilter: ATTRIBUTES
+	});
+	window.addEventListener('resize', later);
+	return () => {
+		resize?.disconnect();
+		mutation.disconnect();
+		window.removeEventListener('resize', later);
+	};
+}
+
+/** Tells whether the area scrolls, at once and each time that changes, and gives it no stop: for one with an order of its own. */
+export function whetherScrolls(onscrolls: (scrolling: boolean) => void): Attachment<HTMLElement> {
+	return (area) => {
+		let scrolling: boolean | undefined;
+		let frame = 0;
+		const check = () => {
+			const now = scrolls(area);
+			if (now !== scrolling) onscrolls((scrolling = now));
+		};
+		check();
+		const left = follow(area, () => {
+			cancelAnimationFrame(frame);
+			frame = requestAnimationFrame(check);
+		});
+		return () => {
+			cancelAnimationFrame(frame);
+			left();
+		};
+	};
+}
+
 /**
  * Gives `area` a Tab stop, named by the element `labelledby` names (the dialog's title), while it
  * scrolls with no control inside; takes it away when that ends, unless it has the focus then.
@@ -104,25 +154,7 @@ export function scrollStop(
 		};
 
 		check();
-		const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(later);
-		resize?.observe(area);
-		for (const child of area.children) resize?.observe(child);
-		const mutation = new MutationObserver(() => {
-			for (const child of area.children) resize?.observe(child);
-			later();
-		});
-		/*
-		 * A control that only changes state (enabled, disabled, made inert, hidden) changes whether the
-		 * area needs a stop with no change of size. The area's own tabindex, which give and take set, is
-		 * among these: one more check, which changes nothing, and it settles.
-		 */
-		mutation.observe(area, {
-			childList: true,
-			subtree: true,
-			characterData: true,
-			attributes: true,
-			attributeFilter: ATTRIBUTES
-		});
+		const unfollow = follow(area, later);
 		const left = () => {
 			later();
 			if (passed) pressedSoon();
@@ -130,15 +162,12 @@ export function scrollStop(
 		area.addEventListener('focusout', left);
 		/* Before the dialog's own keydown, which asks what Tab may stop on (tabWrap). */
 		document.addEventListener('keydown', press, true);
-		window.addEventListener('resize', later);
 		return () => {
 			cancelAnimationFrame(frame);
-			resize?.disconnect();
-			mutation.disconnect();
+			unfollow();
 			clearTimeout(pressing);
 			area.removeEventListener('focusout', left);
 			document.removeEventListener('keydown', press, true);
-			window.removeEventListener('resize', later);
 			if (given || passed) take();
 		};
 	};

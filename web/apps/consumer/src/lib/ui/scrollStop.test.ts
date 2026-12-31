@@ -1,6 +1,6 @@
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hasControl, scrollStop, scrolls } from './scrollStop.ts';
+import { hasControl, scrollStop, scrolls, whetherScrolls } from './scrollStop.ts';
 
 let page: Document;
 let win: Window & typeof globalThis;
@@ -131,6 +131,23 @@ describe('scrollStop', () => {
 		contentHeight = 200;
 		win.dispatchEvent(new win.Event('resize'));
 		expect(heard).toEqual([true, false]);
+	});
+
+	it('tells alone whether an area scrolls, at once and as it changes, and leaves its own order', () => {
+		const heard: boolean[] = [];
+		contentHeight = 200;
+		get('area').setAttribute('tabindex', '-1');
+		const leave = whetherScrolls((now) => heard.push(now))(get('area')) as () => void;
+		expect(heard).toEqual([false]);
+		contentHeight = 500;
+		observed[0]!.callback();
+		win.dispatchEvent(new win.Event('resize'));
+		expect(heard).toEqual([false, true]);
+		expect(get('area').getAttribute('tabindex')).toBe('-1');
+		leave();
+		contentHeight = 200;
+		win.dispatchEvent(new win.Event('resize'));
+		expect(heard).toEqual([false, true]);
 	});
 
 	it('follows a control that only changes state, with no change of size', () => {

@@ -6,7 +6,13 @@ vi.mock('./modal.svelte.ts', () => ({ modal: () => () => {} }));
 vi.mock('./media.ts', () => ({ compact: { current: false } }));
 vi.mock('./noticeInSight.ts', () => ({ noticeInSight: () => {} }));
 vi.mock('./fieldInSight.ts', () => ({ keepFieldInSight: () => () => {} }));
-vi.mock('./scrollStop.ts', () => ({ scrollStop: () => () => {} }));
+/** What each scrolling part is told by scrollStop, as its content no longer fits or fits again. */
+const told = vi.hoisted(() => new Map<Element, (scrolling: boolean) => void>());
+vi.mock('./scrollStop.ts', () => ({
+	scrollStop: (_label: unknown, onscrolls: (scrolling: boolean) => void) => (area: Element) => {
+		told.set(area, onscrolls);
+	}
+}));
 
 let page: Document;
 let shown: object | undefined;
@@ -166,4 +172,16 @@ it('takes the focus anew as its page changes, though the press left it there', a
 	await tick();
 	await tick();
 	expect(moves).toEqual(['blur', 'focus']);
+});
+
+it('takes no finger’s drag over a body with nothing to scroll, which Firefox would reload the app by', () => {
+	sheet(false);
+	const body = page.querySelector('dialog .body')!;
+	expect(body.classList.contains('still')).toBe(true);
+	told.get(body)!(true);
+	flushSync();
+	expect(body.classList.contains('still')).toBe(false);
+	told.get(body)!(false);
+	flushSync();
+	expect(body.classList.contains('still')).toBe(true);
 });

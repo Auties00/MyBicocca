@@ -276,7 +276,7 @@
 	})}
 >
 	<div
-		class="content"
+		class={['content', { still: !contentScrolls }]}
 		{@attach scrollStop(
 			() => `${id}-title`,
 			(now) => (contentScrolls = now)
@@ -299,7 +299,7 @@
 			{/if}
 		</header>
 		{#if children}<div
-				class={['body', { 'over-foot': footer }]}
+				class={['body', { 'over-foot': footer, still: !bodyScrolls && !contentScrolls }]}
 				{@attach scrollStop(
 					() => `${id}-title`,
 					(now) => (bodyScrolls = now)
@@ -439,9 +439,9 @@
 		min-block-size: 0;
 		overflow: auto;
 		/*
-		 * Its own, beside the dialog's and the page's (modal.svelte.ts). Firefox for Android asks only the
-		 * scroller under the finger, even one that no longer scrolls since the keyboard has gone: a swipe
-		 * down reloaded the app and lost what was typed.
+		 * Its own, beside the dialog's and the page's (modal.svelte.ts): Firefox for Android asks only the
+		 * scroller under the finger, and a swipe down reloaded the app and lost what was typed. One that
+		 * no longer scrolls is held by `still` below.
 		 */
 		overscroll-behavior: contain;
 		padding: 16px 24px 24px;
@@ -527,6 +527,16 @@
 	/* The dialog scrolls then, from a swipe on its body too, which newer Chrome would hold back. */
 	.dialog:global([data-tiny]) .body {
 		overscroll-behavior: auto;
+	}
+
+	/*
+	 * What has nothing to scroll takes no finger's drag. Firefox for Android, up to 144 at least, passes
+	 * over the overscroll-behavior of a box that scrolled while the keyboard was up and fits again since:
+	 * a swipe down on the PIN's dialog reloaded the app, on phones 400 and 444 px high (Firefox 115 and 128).
+	 */
+	.dialog:not(:global([data-tiny])),
+	.dialog:not(:global([data-tiny])) .still {
+		touch-action: var(--touch-still);
 	}
 
 	@media (width < 600px) {
