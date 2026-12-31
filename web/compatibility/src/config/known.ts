@@ -40,8 +40,10 @@ const FIREFOX_12L_MARKS =
 	'the field is whole and nothing lies over it in the pictures and films; drawn again in a layer of their own and painted ' +
 	'over it shows the same. A student sees the field. The cause is open.';
 const NOT_REDRAWN =
-	'Firefox 122 on the Android 12L phone leaves the screen as it was while the marks are up (the same picture for 10 s), ' +
-	'though the page holds them; the erase\u2019s cure, marks-repainted-3, is not in yet (not shown on a device).';
+	'Firefox 122 on the Android 12L phone keeps an old picture on the screen: without the marks while they are up, or with ' +
+	'them after they were erased, though the page is right and the suite waits for the screen. The cause is open.';
+const SAME_PICTURE =
+	'no marker on the 720×1280 screen: something hides the control .*the screen showed the same picture for \\d+ s while the marks were up';
 /** The same phone in the reduced-motion flows: Firefox's bar over the page, the sign-in window open (barOverPage.ts). */
 const BAR_OVER_SHEET =
 	'Firefox 122 (and, by its source, up to 132) with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back, and in the sign-in window at the screen\u2019s foot a tap\u2019s click then lands a bar\u2019s height below the finger, on the Password row, for a student as for the suite; the page can neither see nor move the bar.';
@@ -68,18 +70,25 @@ export const KNOWN: readonly Known[] = [
 		added: ADDED,
 		until: UNTIL
 	})),
-	...[
-		['layer appointment-qr', 'data-ci-closer'],
-		['layer onboarding-coffeecapp', 'data-ci-lowest']
-	].map(([scenario, control]) => ({
+	{
 		target: 'android-32-phone-firefox-1',
-		scenario: scenario!,
-		says: `^\\[${control}\\]: no marker on the 720×1280 screen: something hides the control .*the screen showed the same picture for \\d+ s while the marks were up`,
+		scenario: 'layer appointment-qr',
+		says: `^\\[data-ci-closer\\]: ${SAME_PICTURE}`,
 		reason: NOT_REDRAWN,
 		run: RUN,
 		added: ADDED,
 		until: UNTIL
-	})),
+	},
+	// The suite now waits up to 20 s for the marks: they come, and then the screen keeps them (device run 52942218264).
+	{
+		target: 'android-32-phone-firefox-1',
+		scenario: 'layer onboarding-coffeecapp',
+		says: `^\\[data-ci-lowest\\]: (?:${SAME_PICTURE}|the markers stayed on screen after they were erased, 20 s$)`,
+		reason: NOT_REDRAWN,
+		run: '52942218264',
+		added: ADDED,
+		until: UNTIL
+	},
 	// The same username field in the reduced-motion flows, the redesign's sign-in window (device run 52738710207):
 	// with the marks whole on the field, its click reached the Password row while Firefox's bar lay over the page.
 	// Only that click with that sign: a miss without the bar over the page, the click anywhere else, another flow
