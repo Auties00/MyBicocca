@@ -451,6 +451,7 @@
 		{dimmed}
 		framed={view.framed}
 		{insets}
+		underSheet={compact.current && stand === 'full'}
 		onselect={select}
 		onhover={hover}
 		onbackground={background}

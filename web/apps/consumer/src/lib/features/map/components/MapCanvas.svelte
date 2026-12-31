@@ -24,6 +24,8 @@
 		framed: readonly Building[];
 		/** What covers the map's edges (bars, panel, sheet): the camera frames inside. */
 		insets: Insets;
+		/** The phone's sheet is raised over the map: only strips of its pins still show. */
+		underSheet?: boolean;
 		onselect: (code: string) => void;
 		onhover: (code: string, inside: boolean) => void;
 		/** A tap on the map itself, not on a pin. */
@@ -39,6 +41,7 @@
 		dimmed,
 		framed,
 		insets,
+		underSheet = false,
 		onselect,
 		onhover,
 		onbackground,
@@ -389,7 +392,8 @@
 
 <div class={['canvas', { ready, blank }]} bind:this={container}>
 	{#if basemap}
-		<div class="pin-layer" {@attach adopt(basemap.map)}>
+		<!-- Under the raised sheet a finger beside it met the tip of a pin, a few pixels high. -->
+		<div class="pin-layer" inert={underSheet} {@attach adopt(basemap.map)}>
 			<Pins
 				map={basemap.map}
 				{buildings}
