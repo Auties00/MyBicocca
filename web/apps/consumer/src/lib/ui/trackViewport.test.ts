@@ -129,6 +129,15 @@ it('leaves the finger to a page of which the browser shows only a part by itself
 	expect(shown(685)).toEqual([false, false]);
 });
 
+it('says how high the window is for what is fixed, as the browser’s bar folds and with the keyboard up', () => {
+	expect(said.get('--fixed-height')).toBe('222px');
+	laidOut = 318;
+	page.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(20);
+	expect(said.get('--fixed-height')).toBe('318px');
+	expect(said.get('--vv-height')).toBe('27px');
+});
+
 it('follows a height the browser changes before it tells of it', () => {
 	expect(said.get('--vv-height')).toBe('27px');
 	page.dispatchEvent(new Event('focusout'));

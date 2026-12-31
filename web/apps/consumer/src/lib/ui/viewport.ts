@@ -258,7 +258,7 @@ const isGecko = (): boolean => navigator.vendor === '';
  */
 const fixedTop = (told: number): number => (isGecko() ? Math.max(0, told) : told);
 
-/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`). */
+/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`, `--fixed-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 	const visible = visiblePart();
@@ -277,7 +277,7 @@ export function syncViewportMetrics(): void {
 	const pageHeight = up > 0 ? Math.round(visible.height) : metrics.vvHeight;
 
 	const aside = outOfSight();
-	const key = `${aside.left}:${aside.right}:${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
+	const key = `${fixedHeight}:${aside.left}:${aside.right}:${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
 	if (key === lastKey) return;
 	lastKey = key;
 
@@ -289,6 +289,7 @@ export function syncViewportMetrics(): void {
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
 	root.setProperty('--vv-page-height', `${pageHeight}px`);
+	if (fixedHeight > 0) root.setProperty('--fixed-height', `${fixedHeight}px`);
 	root.setProperty('--sheet-safe-bottom', metrics.vvBottom > 0 ? '0px' : 'var(--safe-bottom)');
 }
 

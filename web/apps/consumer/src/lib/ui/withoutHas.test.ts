@@ -33,6 +33,12 @@ const says = (component: string, selector: string, property: string) =>
 		.at(-1)?.[1]
 		.trim();
 
+it('the side navigation is never higher than the window, whatever Chrome says 100dvh is', () => {
+	expect(says('shell/NavSidebar.svelte', '.side', 'block-size')).toBe(
+		'min(100dvh, var(--fixed-height, 100dvh))'
+	);
+});
+
 describe('in a browser without :has()', () => {
 	it('shows a message above the tab bar, not over it', () => {
 		const bar = 'html[data-tab-bar]:not([data-bars-unpinned])';
