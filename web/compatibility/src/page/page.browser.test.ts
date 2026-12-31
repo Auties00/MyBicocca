@@ -3976,6 +3976,15 @@ for (const browserName of browsers)
 			await browser.execute(() => (document.querySelector('#cut')!.parentElement!.scrollTop = 20));
 			await call('closer');
 			assert.equal(await call('exists', '#plain[data-ci-closer]'), true, 'the first half away: the other');
+			// In a sheet that can go back, Cancel leads to the page before and closes nothing.
+			await browser.execute(() => {
+				const back = Object.assign(document.createElement('button'), { textContent: 'x' });
+				back.setAttribute('aria-label', 'Indietro');
+				document.querySelector('#plain')!.before(back);
+			});
+			await call('closer');
+			assert.equal(await call('exists', '#cut[data-ci-closer]'), true, 'the close button, scrolled to as it is pressed');
+			await browser.execute(() => document.querySelector('[aria-label=Indietro]')!.remove());
 		});
 
 		test('closer: on a page the browser zoomed, the one in the part that shows', async () => {
