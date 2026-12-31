@@ -46,10 +46,6 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { id: ios-26.0-phone-3, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-2, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-1, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-3, runner: macos-26, n: without, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '1' }
           - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low1, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
           - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low2, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
