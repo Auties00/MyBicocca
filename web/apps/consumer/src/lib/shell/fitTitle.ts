@@ -54,6 +54,7 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 	const root = document.documentElement;
 	const bar = title.closest<HTMLElement>('header') ?? title;
 	let barWidth = -1;
+	let windowWidth = -1;
 	const words = document.createRange();
 	const drawn = () => parseFloat(getComputedStyle(title).fontSize);
 	/** The width of the title's box, less its padding. */
@@ -75,6 +76,7 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 		// Asked anew each time beside the buttons, whatever the answer was: it never swings back.
 		delete bar.dataset.titleBelow;
 		barWidth = bar.clientWidth;
+		windowWidth = innerWidth;
 		if (!title.clientWidth) return shrinkBar();
 		// At the design's size, on its one line: what fits stays so, measured in fractions of a pixel
 		// (whole ones let a title half a pixel too wide end in an ellipsis). Two lines at the same size
@@ -134,11 +136,17 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 	// In the next frame: a bar growing while it is being told its size would be told late, which the
 	// browser reports as an error.
 	let frame = 0;
-	const observer = new ResizeObserver(() => {
+	const room = () => {
+		// Nothing new: a measuring already asked for, by a style sheet, goes on.
+		if (bar.clientWidth === barWidth && innerWidth === windowWidth) return;
 		cancelAnimationFrame(frame);
-		if (bar.clientWidth !== barWidth) frame = requestAnimationFrame(fit);
-	});
+		frame = requestAnimationFrame(fit);
+	};
+	const observer = new ResizeObserver(room);
 	observer.observe(bar);
+	// The smallest size goes by the window's width (TopBar.svelte), and a phone's page keeps its own
+	// while the phone lies on its side (TurnPhone.svelte): back upright, only the window has changed.
+	addEventListener('resize', room);
 	// A style sheet added (a user's text spacing, a font of other widths) may lengthen the words.
 	const sheets = new MutationObserver(() => {
 		cancelAnimationFrame(frame);
@@ -151,6 +159,7 @@ export const fitTitle: Attachment<HTMLElement> = (title) => {
 		shrinkBar();
 		cancelAnimationFrame(frame);
 		observer.disconnect();
+		removeEventListener('resize', room);
 		sheets.disconnect();
 		removeEventListener('mybicocca:textsize', fit);
 		document.fonts.removeEventListener('loadingdone', fit);
