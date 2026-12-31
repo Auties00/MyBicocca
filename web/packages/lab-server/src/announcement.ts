@@ -59,7 +59,7 @@ async function lastKnown(env: Env): Promise<OpenAnnouncement | null> {
 	const { known, turn } = await registry.openAnnouncement();
 	if (turn === null) return known;
 	try {
-		const found = open((await announced(env)).announcement);
+		const found = open((await announced(env)).everyone.announcement);
 		await registry.keepAnnouncement(found, turn);
 		return found;
 	} catch (e) {

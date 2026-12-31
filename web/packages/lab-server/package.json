@@ -4,6 +4,7 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./audience": "./src/audience.ts",
 		"./html": "./src/html.ts",
 		"./protocol": "./src/protocol.ts",
 		"./rights": "./src/rights.ts",

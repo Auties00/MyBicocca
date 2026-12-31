@@ -141,8 +141,9 @@ answers are a 501. Whatever they answer is kept for some minutes, as every visit
 
 ## The announcement
 
-What the apps show over everything else, once to everyone. It is a parameter of Firebase Remote Config,
-`admin_announcement`, where the Android app reads it:
+What the apps show over everything else, once. It is a parameter of Firebase Remote Config,
+`admin_announcement`, where the Android app reads it. Its default value is for everyone, and conditions
+can give some phones another one:
 
 ```json
 { "show": true, "id": "…", "title": "…", "message": "plain text", "html": "<p>…</p>" }
@@ -157,10 +158,30 @@ between them; in their text `strong`, `em`, `u`, `a` and `br`. Each app draws it
 server never passes on what it was sent: it reads it into these parts and writes it again from them, also
 when someone typed it in Firebase.
 
-- `GET /lab/api/announcements` gives what is shown now. `PUT` with
-  `{"version", "shown": true, "title", "html", "again"}` changes it, and with `{"version", "shown": false}`
-  stops it. The `version` is the one that was read. An app shows it again only if its id is new, which is
-  what `again` makes.
+An **audience** is `everyone`, or phones with the Android app: `nightly`, `release`, or the name of one
+version, like `1.2.0-nightly.7`. Each has an announcement of its own, and all of them can be shown at once.
+
+- A phone reads one value: that of the first condition in Firebase's list that fits it and has one, or
+  else the default. So while there is one for nightlies, no nightly sees the one for everyone, not even
+  after closing its own. The most exact should win, so the condition of a version has to come before
+  those of nightlies and releases.
+- `src/settings.ts` finds the conditions by what they say, whatever they are called, and adds one only
+  if none fits. It moves the condition of a version only when one of the others is in its way, and refuses
+  (422) if that would change what another setting gives to someone. Settings in a group called `Archived`
+  don't count, as no app reads them. It never deletes a condition.
+- Stopping the announcement of an audience takes its value away. Leaving one with `"show": false` would
+  hide the one for everyone from these phones.
+- Whatever it doesn't know (percentages, countries, experiments) is passed on as it is, and only changed
+  in Firebase. All other settings are sent back as they were.
+
+The requests:
+
+- `GET /lab/api/announcements` gives what everyone gets, and in `others`, in the order that counts, what
+  only some phones get. `PUT` with `{"version", "to", "shown": true, "title", "html", "again"}` changes the
+  one for the audience `to`, and with `{"version", "to", "shown": false}` stops it. The `version` is the
+  one that was read. An app shows it again only if its id is new, which is what `again` makes.
+- `GET /lab/api/announcement-versions` lists the versions of the Android app that were used in the last
+  seven days, from the usage data, to choose one from.
 - `POST /lab/api/announcement-images` with the bytes of a WebP or JPEG image, at most 1 MB and 1600
   pixels, gives its `src`, `width` and `height`. The admin page makes it that small. What it is and how
   big is read from the bytes. An `img` needs an image that was sent, and an `alt`.
@@ -169,7 +190,7 @@ Two addresses on `lab-api.mybicocca.it` are open to everyone, without a token. T
 set no cookies, and nothing is kept about who asks:
 
 - `GET /announcement` gives `{"announcement": {"id", "title", "html"}}`, or null in it if nothing is
-  shown. Only the web app may read it from a page (`WEB_ORIGIN`). Google is asked at most every five
+  shown to everyone; those for some phones aren't told. Only the web app may read it from a page (`WEB_ORIGIN`). Google is asked at most every five
   minutes, however many ask here, and every minute while it doesn't answer; until then what was last known
   stays. A change on the admin site is there within a minute, one in Firebase within six. If nothing was ever
   known it answers 503, and the web app shows nothing.

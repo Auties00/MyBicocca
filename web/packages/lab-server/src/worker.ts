@@ -1,5 +1,6 @@
 import { openToAll, placeImages, takeImage, tellAll } from './announcement.ts';
 import { actorOf, doorOf, fromOwnPage, isSignedIn, modelOf } from './auth.ts';
+import { isVersionName } from './audience.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
 import { buildingStub, buildings, registryStub, type Env } from './env.ts';
 import { announce, announced, crashes, parseChange, reportsOf } from './firebase.ts';
@@ -25,7 +26,8 @@ import {
 	type Profile,
 	type RecordingInfo,
 	type Tag,
-	type Trail
+	type Trail,
+	type UsedVersion
 } from './protocol.ts';
 import { pullPage } from './pulls.ts';
 import type { Refusal } from './registry.ts';
@@ -74,6 +76,7 @@ const ACCOUNT_NEEDS: Record<string, Needs> = {
 	'GET announcements': [['announcements', 'view']],
 	'PUT announcements': [['announcements', 'edit']],
 	'POST announcement-images': [['announcements', 'edit']],
+	'GET announcement-versions': [['announcements', 'edit']],
 	// Everyone hears only of the areas they may see.
 	'GET deeds': []
 };
@@ -279,6 +282,7 @@ async function account(
 		case 'GET insights':
 		case 'POST support':
 		case 'GET announcements':
+		case 'GET announcement-versions':
 		case 'PUT announcements':
 			try {
 				return await elsewhere(what, request, env, id, (deed) =>
@@ -299,7 +303,7 @@ async function elsewhere(
 	request: Request,
 	env: Env,
 	id: string | undefined,
-	note: (deed: Pick<Deed, 'area' | 'what' | 'to'>) => Promise<unknown>
+	note: (deed: Pick<Deed, 'area' | 'what' | 'to'> & { detail?: string }) => Promise<unknown>
 ): Promise<Response> {
 	switch (what) {
 		case 'GET insights': {
@@ -330,7 +334,7 @@ async function elsewhere(
 			if (change.shown && !(await placeImages(env, change.blocks)))
 				return fail(409, 'send the image first');
 			const { before, now } = await announce(env, change);
-			await tellAll(env, now.announcement);
+			await tellAll(env, now.everyone.announcement);
 			await note({
 				area: 'announcements',
 				what: !change.shown
@@ -338,9 +342,18 @@ async function elsewhere(
 					: before?.shown && !change.again
 						? 'changed-announcement'
 						: 'announced',
-				to: now.announcement?.title ?? ''
+				to: (change.shown ? change.title : before?.title) ?? '',
+				detail: change.to
 			});
 			return json(now);
+		}
+		case 'GET announcement-versions': {
+			const { versions } = await usage(env, 'android');
+			return json(
+				versions.flatMap(({ app, installs }): UsedVersion[] =>
+					isVersionName(app) ? [{ app, installs }] : []
+				)
+			);
 		}
 		default:
 			return json(await announced(env));

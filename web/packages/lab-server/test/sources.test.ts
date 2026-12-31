@@ -226,6 +226,7 @@ describe('the announcement', () => {
 		server.as(EDITOR, 'PUT', '/lab/api/announcements', {
 			title: 'Hello',
 			html: '<p>All <b>fine</b></p>',
+			to: 'everyone',
 			shown: true,
 			again: false,
 			...body
@@ -238,14 +239,24 @@ describe('the announcement', () => {
 
 	test('only the announcement changes, and it keeps its id unless all should see it again', async () => {
 		const first = await get<Announced>('announcements');
-		expect(first).toEqual({ announcement: null, version: 'etag-41', split: false });
+		expect(first).toEqual({
+			everyone: {
+				to: 'everyone',
+				condition: null,
+				announcement: null,
+				picked: false,
+				behind: null
+			},
+			others: [],
+			version: 'etag-41'
+		});
 		const made = (await (await put({ version: first.version })).json()) as Announced;
 		const html = '<p>All <strong>fine</strong></p>';
-		expect(made.announcement).toMatchObject({ title: 'Hello', html, shown: true });
+		expect(made.everyone.announcement).toMatchObject({ title: 'Hello', html, shown: true });
 		// The released app reads the first four, so they stay as they always were.
 		expect(stored()).toEqual({
 			show: true,
-			id: made.announcement!.id,
+			id: made.everyone.announcement!.id,
 			title: 'Hello',
 			message: 'All fine',
 			html
@@ -259,13 +270,19 @@ describe('the announcement', () => {
 		const corrected = (await (
 			await put({ version: made.version, title: 'Hello!' })
 		).json()) as Announced;
-		expect(corrected.announcement).toEqual({ ...made.announcement, title: 'Hello!' });
+		expect(corrected.everyone.announcement).toEqual({
+			...made.everyone.announcement,
+			title: 'Hello!'
+		});
 		const again = (await (
 			await put({ version: corrected.version, again: true })
 		).json()) as Announced;
-		expect(again.announcement!.id).not.toBe(made.announcement!.id);
+		expect(again.everyone.announcement!.id).not.toBe(made.everyone.announcement!.id);
 		const ended = (await (await put({ version: again.version, shown: false })).json()) as Announced;
-		expect(ended.announcement).toMatchObject({ id: again.announcement!.id, shown: false });
+		expect(ended.everyone.announcement).toMatchObject({
+			id: again.everyone.announcement!.id,
+			shown: false
+		});
 		expect(stored().show).toBe(false);
 		expect((await get<Deed[]>('deeds')).map((d) => [d.what, d.to])).toEqual([
 			['ended-announcement', 'Hello'],
@@ -296,30 +313,24 @@ describe('the announcement', () => {
 		others.settings = {
 			parameters: { admin_announcement: { defaultValue: { value: JSON.stringify(long) } } }
 		};
-		const { version, announcement } = await get<Announced>('announcements');
-		expect(announcement).toMatchObject({ shown: true });
+		const { version, everyone } = await get<Announced>('announcements');
+		expect(everyone.announcement).toMatchObject({ shown: true });
 		const ended = await server.as(EDITOR, 'PUT', '/lab/api/announcements', {
 			version,
+			to: 'everyone',
 			shown: false
 		});
 		expect(ended.status).toBe(200);
 		expect(stored()).toEqual({ ...long, show: false });
 	});
 
-	test('texts for only some students are left to Firebase, wherever they are', async () => {
-		const value = { value: '{"show":"true","id":3,"title":"A","message":"B"}' };
-		others.settings = {
-			parameterGroups: {
-				Notices: {
-					parameters: {
-						admin_announcement: { defaultValue: value, conditionalValues: { half: value } }
-					}
-				}
-			}
-		};
-		const found = await get<Announced>('announcements');
-		expect(found).toMatchObject({ split: true, announcement: { id: '3', shown: true } });
-		expect((await put({ version: found.version })).status).toBe(409);
+	test('a text that an experiment picks is left to Firebase', async () => {
+		const value = { experimentValue: { experimentId: 'e1', variantValue: [] } };
+		others.settings = { parameters: { admin_announcement: { defaultValue: value } } };
+		const { version, everyone } = await get<Announced>('announcements');
+		expect(everyone).toMatchObject({ picked: true, announcement: null });
+		expect((await put({ version })).status).toBe(422);
+		expect(others.changes).toBe(41);
 	});
 
 	test('nothing is published without a text, or by someone who may only look', async () => {
@@ -331,6 +342,8 @@ describe('the announcement', () => {
 			{ html: '<p> </p><script>x</script>' },
 			{ html: `<p>${'x'.repeat(5001)}</p>` },
 			{ title: 'x'.repeat(81) },
+			{ to: undefined },
+			{ to: "1.0'])" },
 			{ shown: 1 }
 		])
 			expect((await put({ version, ...wrong })).status).toBe(400);
@@ -339,6 +352,7 @@ describe('the announcement', () => {
 			['GET', 'announcements'],
 			['PUT', 'announcements'],
 			['POST', 'announcement-images'],
+			['GET', 'announcement-versions'],
 			['GET', 'insights/services'],
 			['POST', 'support']
 		])

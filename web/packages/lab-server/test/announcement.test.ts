@@ -63,6 +63,7 @@ async function publish(body: Record<string, unknown>, status = 200): Promise<Ann
 	).json()) as Announced;
 	const response = await server.as(EDITOR, 'PUT', '/lab/api/announcements', {
 		version: now.version,
+		to: 'everyone',
 		shown: true,
 		again: true,
 		title: 'Hello',
@@ -88,7 +89,7 @@ const send = async (bytes: Uint8Array, who = EDITOR) =>
 describe('what everyone may read', () => {
 	test('the announcement, without anything about how it is kept', async () => {
 		expect(await shown()).toBeNull();
-		const { announcement } = await publish({});
+		const { announcement } = (await publish({})).everyone;
 		const response = await open('?who=ada', { headers: { Cookie: 'a=1', Origin: WEB } });
 		expect(await response.json()).toEqual({
 			announcement: { id: announcement!.id, title: 'Hello', html: '<p>All fine</p>' }
@@ -140,7 +141,7 @@ describe('Google is not asked by every visitor', () => {
 	});
 
 	test('nor again and again while it fails, and what was known stays', async () => {
-		const { announcement } = await publish({});
+		const { announcement } = (await publish({})).everyone;
 		others.broken.set('settings', new Response('no', { status: 500 }));
 		others.asked.length = 0;
 		await many();
@@ -193,9 +194,11 @@ describe('images', () => {
 		const image = await put(bytes);
 		expect(image).toEqual({ src: `${URL_}/images/${sha(bytes)}`, width: 1600, height: 900 });
 		const elsewhere = `https://evil.example/announcement/images/${sha(bytes)}`;
-		const { announcement } = await publish({
-			html: `<img src="${elsewhere}" alt="A map" width="1" height="1">`
-		});
+		const { announcement } = (
+			await publish({
+				html: `<img src="${elsewhere}" alt="A map" width="1" height="1">`
+			})
+		).everyone;
 		expect(announcement).toMatchObject({
 			html: `<img src="${image.src}" alt="A map" width="1600" height="900">`,
 			message: 'A map'
