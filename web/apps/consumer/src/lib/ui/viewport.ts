@@ -149,7 +149,11 @@ export function visiblePart(): VisiblePart {
 	if (!vv) return { height, offsetTop: 0, pageTop: scrollY };
 	// What is fixed keeps the height it has with the bar out then: 998 of the window's 1047.
 	if (saysOldPart(vv))
-		return { height: Math.min(height, document.documentElement.clientHeight), offsetTop: 0, pageTop: scrollY };
+		return {
+			height: Math.min(height, document.documentElement.clientHeight),
+			offsetTop: 0,
+			pageTop: scrollY
+		};
 	const active = document.activeElement;
 	const typing = isTypingTarget(active) && active?.localName !== 'select';
 	if (typing || pageZoom() <= PINCH_ZOOM_SCALE) return vv;
