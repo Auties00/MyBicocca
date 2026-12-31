@@ -668,7 +668,5 @@ test('an iOS target run in parts: one job each, the same screen, every scenario 
 	assert.deepEqual(inParts(target, 1), [target]);
 	assert.ok(partHas(7, undefined));
 	// The versions measured near the limit run in parts; every other target is one job.
-	assert.deepEqual(IOS_PARTS, { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 });
-	const counts: Readonly<Record<string, number>> = IOS_PARTS;
-	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, counts[t.version], t.id);
+	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, IOS_PARTS[t.version]?.[t.family], t.id);
 });

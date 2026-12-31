@@ -98,9 +98,9 @@ then nothing else that touches the web app is merged: main would no longer have 
 
 A job starts scenarios for 295 minutes, and what is left then is the next wave's; after the last wave it fails as "Not run". One of GitHub's slower
 machines needs more than that for the whole suite on Android, where another takes 160. So every Android
-target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 and
-Chrome on Android 9 as three, iOS 15.4 and what only gets the "too old" notice as one), and each does every
-second scenario, or every third (`src/config/parts.ts`). They are one target: counted once,
+target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iPhones on iOS 27, iPads on iPadOS 26 and 27.0 and
+Chrome on Android 9 as three, iPads on 27.2 as four, iOS 15.4 and what only gets the "too old" notice as one), and each does every
+second scenario, third or fourth (`src/config/parts.ts`). They are one target: counted once,
 and passed only when every part has passed. With Chrome on Android 9 "fixture empty" runs as the very last
 scenario of the last part: there the emulator's renderer crashes when its empty week page is photographed,
 and a loss then costs that scenario alone.
