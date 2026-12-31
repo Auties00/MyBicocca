@@ -2073,6 +2073,13 @@ for (const browserName of browsers)
 			assert.ok(label && label.width <= 120.5, 'the label as far as its box shows it: ' + JSON.stringify(label));
 			// Safari gives a closed details' words rects, and they are counted as left out; Chrome lays out none.
 			assert.ok(cut.leftOut.closed <= 1 && cut.leftOut.clipped >= 2, JSON.stringify(cut.leftOut));
+			// So does a clip-path: a line below the cut is none the picture must show, one it shortens counts as far as it shows.
+			await open('drawn', {}, '?case=inset');
+			const inset = await call('textBoxes', 24);
+			assert.deepEqual(inset.boxes.map((b) => b.text).sort(), ['A line above the cut', 'A line the cut shortens'], JSON.stringify(inset));
+			const shortened = inset.boxes.find((b) => b.text === 'A line the cut shortens');
+			assert.ok(shortened && shortened.height < 11, JSON.stringify(shortened));
+			assert.equal(inset.leftOut.clipped, 1);
 			// Parts closed until found: the browser skips their words, or gives them no box where it does not know the word
 			// (Firefox before 139, Safari before 26.2). Left out and counted, and the chosen part's words judged.
 			await open('drawn', {}, '?case=parts');

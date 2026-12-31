@@ -161,18 +161,35 @@ function inClosedPart(e: Element): boolean {
 	return false;
 }
 
+/** The top, right, bottom and left of a clip-path that is an inset in pixels, as browsers compute one; else null. */
+function insetOf(clipPath: string): [number, number, number, number] | null {
+	const sides = /^inset\(([^()]*)\)$/.exec(clipPath)?.[1].split(/\s+round\s+/)[0].trim().split(/\s+/);
+	if (!sides?.every((side) => /^-?[\d.]+(e-?\d+)?px$/.test(side))) return null;
+	const [up, end = up, down = up, start = end] = sides.map(parseFloat);
+	return [up, end, down, start];
+}
+
 /**
  * The part of a line's box its element and the boxes round it show: each that clips what overflows it (overflow
  * not visible) cuts the box to its own. A line cut to an ellipsis, or clamped to two lines, shows that much of it
- * and no more (the forum's previews and the week's cards, iOS 18.6 and 27.2, CI run 52685429484). Null where
- * none of it shows.
+ * and no more (the forum's previews and the week's cards, iOS 18.6 and 27.2, CI run 52685429484). A clip-path
+ * cut to an inset does the same: the month's folded agenda ends so above a line the tab bar would cut (Android
+ * 17, CI run 52878852159). Null where none of it shows.
  */
 function shownPart(owner: Element, r: DOMRect): { left: number; top: number; right: number; bottom: number } | null {
 	let { left, top, right, bottom } = r;
 	for (let at: Element | null = owner; at && at !== document.documentElement; at = at.parentElement) {
 		const style = styleOf(at);
-		if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+		// An element without a box of its own has no clip-path either.
+		const inset = style.display === 'contents' ? null : insetOf(style.clipPath);
+		if (!inset && style.overflowX === 'visible' && style.overflowY === 'visible') continue;
 		const box = at.getBoundingClientRect();
+		if (inset) {
+			const [up, end, down, start] = inset;
+			[left, right] = [Math.max(left, box.left + start), Math.min(right, box.right - end)];
+			[top, bottom] = [Math.max(top, box.top + up), Math.min(bottom, box.bottom - down)];
+			if (right <= left || bottom <= top) return null;
+		}
 		// No box of its own, or one fallen to nothing one way: a fault, its text still counts.
 		if (style.display === 'contents' || box.width <= 1 !== box.height <= 1) continue;
 		if (style.overflowX !== 'visible') [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
