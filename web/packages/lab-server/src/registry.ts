@@ -8,6 +8,7 @@ import {
 	type Deed,
 	type Device,
 	type Link,
+	type OpenAnnouncement,
 	type Paired,
 	type Person,
 	type Profile,
@@ -30,6 +31,9 @@ const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
 const SEEN_EVERY_MS = 60 * 60_000;
 const MAX_DEEDS = 2000;
+/** How long the announcement is taken for granted, and how soon a failed look is repeated. */
+const ANNOUNCEMENT_LIFE_MS = 5 * 60_000;
+const ANNOUNCEMENT_RETRY_MS = 60_000;
 /** No 0/O, 1/I/L or U: easy to read off one screen and type on another. */
 const CODE_LETTERS = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_LENGTH = 8;
@@ -106,6 +110,13 @@ const OLD_EDITOR: Rights = { ...EDITOR_RIGHTS, pulls: 'none' };
  */
 export type Refusal =
 	'unknown' | 'admin' | 'fixed' | 'own' | 'beyond' | 'taken' | 'needed' | 'full';
+
+/** The announcement as it was last known, and when someone may look at it again. */
+interface Kept {
+	known: OpenAnnouncement | null;
+	turn: number;
+	askAtMs: number;
+}
 
 const toDevice = (r: DeviceRow): Device => ({
 	id: r.id,
@@ -218,6 +229,30 @@ export class LabRegistry extends DurableObject<Env> {
 				detail: d.detail
 			}));
 	}
+
+	/**
+	 * What everyone may read. Only one caller at a time gets a `turn`, and has to look it up: however
+	 * many people read it, Google is asked once in a while, also when it doesn't answer.
+	 */
+	openAnnouncement(): { known: OpenAnnouncement | null; turn: number | null } {
+		const kept = this.#announcement();
+		if (kept.askAtMs > Date.now()) return { known: kept.known, turn: null };
+		const turn = kept.turn + 1;
+		this.#keep({ known: kept.known, turn, askAtMs: Date.now() + ANNOUNCEMENT_RETRY_MS });
+		return { known: kept.known, turn };
+	}
+
+	/** Without a turn it was changed here, so what someone is still looking up is older. */
+	keepAnnouncement(known: OpenAnnouncement, turn?: number, now = Date.now()): void {
+		const kept = this.#announcement();
+		if (turn !== undefined && turn !== kept.turn) return;
+		this.#keep({ known, turn: kept.turn + 1, askAtMs: now + ANNOUNCEMENT_LIFE_MS });
+	}
+
+	#announcement = (): Kept =>
+		this.ctx.storage.kv.get<Kept>('announcement') ?? { known: null, turn: 0, askAtMs: 0 };
+
+	#keep = (kept: Kept) => this.ctx.storage.kv.put('announcement', kept);
 
 	#putTag({ id, name, hue, rights }: Tag): void {
 		this.#sql.exec(

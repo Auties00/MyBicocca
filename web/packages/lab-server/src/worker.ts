@@ -1,8 +1,10 @@
+import { openToAll, placeImages, takeImage, tellAll } from './announcement.ts';
 import { actorOf, doorOf, fromOwnPage, isSignedIn, modelOf } from './auth.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
 import { buildingStub, buildings, registryStub, type Env } from './env.ts';
 import { announce, announced, crashes, parseChange, reportsOf } from './firebase.ts';
-import { fail, json, readJson, readUpTo } from './http.ts';
+import { fromHex, toHex } from './hex.ts';
+import { fail, json, picture, readJson, readUpTo } from './http.ts';
 import {
 	API,
 	MAX_NAME,
@@ -71,6 +73,7 @@ const ACCOUNT_NEEDS: Record<string, Needs> = {
 	'POST support': [['support', 'view']],
 	'GET announcements': [['announcements', 'view']],
 	'PUT announcements': [['announcements', 'edit']],
+	'POST announcement-images': [['announcements', 'edit']],
 	// Everyone hears only of the areas they may see.
 	'GET deeds': []
 };
@@ -129,10 +132,6 @@ const recordingKey = (building: string, id: string) => `recordings/${building}/$
 const photoKey = (building: string, sha: string) => `photos/${building}/${sha}`;
 const pictureKey = (sha: string) => `people/${sha}`;
 
-const fromHex = (hex: string) => Uint8Array.from(hex.match(/../g)!, (b) => parseInt(b, 16));
-const toHex = (bytes: ArrayBuffer | undefined) =>
-	bytes && [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
-
 export default {
 	async fetch(request, env): Promise<Response> {
 		const url = new URL(request.url);
@@ -143,6 +142,8 @@ export default {
 
 		if (isApi && door !== 'admin' && request.method === 'POST' && path[0] === 'pair')
 			return pair(request, env);
+		const forAll = door === 'admin' ? null : openToAll(request, url, env);
+		if (forAll) return forAll;
 		if (!isApi) {
 			if (door === 'api') return fail(404, 'nothing here');
 			if (!(await isSignedIn(request, url, env))) return fail(401, 'sign in first');
@@ -273,6 +274,8 @@ async function account(
 			return json(await pullPage(env, id, commitOf(request)));
 		case 'GET deeds':
 			return json(await registry.deeds(AREAS.filter((area) => may(actor.rights, area, 'view'))));
+		case 'POST announcement-images':
+			return takeImage(request, env);
 		case 'GET insights':
 		case 'POST support':
 		case 'GET announcements':
@@ -322,9 +325,12 @@ async function elsewhere(
 			return json({ code, steps: sent, crashes: reported } satisfies Trail);
 		}
 		case 'PUT announcements': {
-			const change = parseChange(await readJson(request, 16 * 1024));
-			if (!change) return fail(400, 'a title and a text are needed');
+			const change = parseChange(env, await readJson(request, 256 * 1024));
+			if (typeof change === 'string') return fail(400, change);
+			if (change.shown && !(await placeImages(env, change.blocks)))
+				return fail(409, 'send the image first');
 			const { before, now } = await announce(env, change);
+			await tellAll(env, now.announcement);
 			await note({
 				area: 'announcements',
 				what: !change.shown
@@ -401,17 +407,6 @@ async function linkedPicture(body: unknown): Promise<Response> {
 	} catch {
 		return fail(422, "that address didn't answer");
 	}
-}
-
-function picture(body: BodyInit, type: string, cache: string): Response {
-	return new Response(body, {
-		headers: {
-			'Content-Type': type,
-			'Cache-Control': cache,
-			'X-Content-Type-Options': 'nosniff',
-			'Content-Security-Policy': "default-src 'none'"
-		}
-	});
 }
 
 async function building(

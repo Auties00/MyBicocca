@@ -2,7 +2,8 @@
 
 The `mybicocca-admin` Worker serves the admin app on `admin.mybicocca.it`, behind Cloudflare Access,
 and the same data to phones and labtools on `lab-api.mybicocca.it`, with a token each. Until the
-secrets below are set it refuses everyone, so nothing is exposed halfway through these steps.
+secrets below are set it refuses everyone, so nothing is exposed halfway through these steps. Only the
+announcement and its images are open to all, at `lab-api.mybicocca.it/announcement`.
 
 ## Once
 
@@ -74,7 +75,7 @@ Only admins see these pages at first; under Permissions they can be added to a t
    | `CLOUDFLARE_ANALYTICS_TOKEN` | the token                                                                      |
    | `CLOUDFLARE_ACCOUNT_ID`      | the Account ID: what follows `dash.cloudflare.com/` in the dashboard's address |
 
-**Google**, for the crashes and the announcements:
+**Google**, for the crashes and the announcements, also those that the web app shows:
 
 1. In the [Google Cloud console](https://console.cloud.google.com/) choose the Firebase project, and
    under APIs & Services → Library enable _Firebase Crashlytics API_ and _Firebase Remote Config API_.

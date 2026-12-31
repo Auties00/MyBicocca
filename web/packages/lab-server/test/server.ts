@@ -13,6 +13,7 @@ export const TEAM = 'https://team.example.com';
 export const AUD = 'test-audience';
 export const ADMIN = 'https://admin.example.org';
 export const PHONES = 'https://lab-api.example.org';
+export const WEB = 'https://web.example.org';
 export const EDITOR = 'editor@example.org';
 export const OTHER_EDITOR = 'other@example.org';
 export const VIEWER = 'viewer@example.org';
@@ -166,6 +167,7 @@ export class Server {
 				bindings: {
 					ADMIN_HOST: 'admin.example.org',
 					API_HOST: 'lab-api.example.org',
+					WEB_ORIGIN: WEB,
 					LAB_BUILDINGS: 'U14,U7',
 					ACCESS_TEAM_DOMAIN: TEAM,
 					ACCESS_AUD: AUD,

@@ -225,7 +225,7 @@ describe('the announcement', () => {
 	const put = (body: Record<string, unknown>) =>
 		server.as(EDITOR, 'PUT', '/lab/api/announcements', {
 			title: 'Hello',
-			message: 'All fine',
+			html: '<p>All <b>fine</b></p>',
 			shown: true,
 			again: false,
 			...body
@@ -240,12 +240,15 @@ describe('the announcement', () => {
 		const first = await get<Announced>('announcements');
 		expect(first).toEqual({ announcement: null, version: 'etag-41', split: false });
 		const made = (await (await put({ version: first.version })).json()) as Announced;
-		expect(made.announcement).toMatchObject({ title: 'Hello', message: 'All fine', shown: true });
+		const html = '<p>All <strong>fine</strong></p>';
+		expect(made.announcement).toMatchObject({ title: 'Hello', html, shown: true });
+		// The released app reads the first four, so they stay as they always were.
 		expect(stored()).toEqual({
 			show: true,
 			id: made.announcement!.id,
 			title: 'Hello',
-			message: 'All fine'
+			message: 'All fine',
+			html
 		});
 		expect(others.settings).toMatchObject({
 			conditions: [{ name: 'half' }],
@@ -323,8 +326,11 @@ describe('the announcement', () => {
 		const { version } = await get<Announced>('announcements');
 		for (const wrong of [
 			{ title: ' ' },
-			{ message: '' },
-			{ message: 'x'.repeat(1001) },
+			{ html: '' },
+			{ html: undefined, message: 'All fine' },
+			{ html: '<p> </p><script>x</script>' },
+			{ html: `<p>${'x'.repeat(5001)}</p>` },
+			{ title: 'x'.repeat(81) },
 			{ shown: 1 }
 		])
 			expect((await put({ version, ...wrong })).status).toBe(400);
@@ -332,6 +338,7 @@ describe('the announcement', () => {
 		for (const [method, path] of [
 			['GET', 'announcements'],
 			['PUT', 'announcements'],
+			['POST', 'announcement-images'],
 			['GET', 'insights/services'],
 			['POST', 'support']
 		])

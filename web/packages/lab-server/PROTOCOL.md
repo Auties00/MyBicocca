@@ -1,8 +1,8 @@
 # The Lab server
 
 Keeps the indoor navigation data of a building (plan, beacons, checkpoints, routes, recordings) for
-the web Lab, the Lab phones and `labtools`, and says who may do what on `admin.mybicocca.it`. MyBicocca
-itself never talks to it.
+the web Lab, the Lab phones and `labtools`, and says who may do what on `admin.mybicocca.it`. Of
+MyBicocca's own apps only the web app talks to it, to read the announcement.
 
 - `src/protocol.ts` has every message as a type, `src/schema.ts` says what is accepted, and
   `test/examples.json` has one of each. The tests send those examples to the server.
@@ -15,6 +15,7 @@ itself never talks to it.
 | ---------------------- | ------------------ | ------------------------------------------------------ |
 | `admin.mybicocca.it`   | people             | Cloudflare Access, whose token the Worker checks again |
 | `lab-api.mybicocca.it` | phones, `labtools` | `Authorization: Bearer <token>`                        |
+|                        | everyone           | Only the announcement and its images, see below        |
 
 ### What people may do
 
@@ -137,9 +138,43 @@ answers are a 501. Whatever they answer is kept for some minutes, as every visit
 - `POST /lab/api/support` with `{"code"}` gives what the install with that support code sent, and its
   crashes. The code is in the body because addresses end up in logs. Either part may be a `problem`
   instead, which is not the same as nothing found.
-- `GET /lab/api/announcements` gives the message that the Android app shows, from Firebase Remote
-  Config, and `PUT` changes it with the `version` that was read. The app shows a message again only if
-  its id is new, which is what `again` makes.
+
+## The announcement
+
+What the apps show over everything else, once to everyone. It is a parameter of Firebase Remote Config,
+`admin_announcement`, where the Android app reads it:
+
+```json
+{ "show": true, "id": "…", "title": "…", "message": "plain text", "html": "<p>…</p>" }
+```
+
+`html` is what is written. `message` is made from it, for versions of the app from before there was
+any HTML, which show it in a dialog that doesn't scroll. The apps ignore names they don't know, so
+the same in another language can come beside these.
+
+The HTML is a small part of the real one (`src/html.ts`): `p`, `h3`, `ul`, `ol` with `li`, and `img`
+between them; in their text `strong`, `em`, `u`, `a` and `br`. Each app draws it in its own look. The
+server never passes on what it was sent: it reads it into these parts and writes it again from them, also
+when someone typed it in Firebase.
+
+- `GET /lab/api/announcements` gives what is shown now. `PUT` with
+  `{"version", "shown": true, "title", "html", "again"}` changes it, and with `{"version", "shown": false}`
+  stops it. The `version` is the one that was read. An app shows it again only if its id is new, which is
+  what `again` makes.
+- `POST /lab/api/announcement-images` with the bytes of a WebP or JPEG image, at most 1 MB and 1600
+  pixels, gives its `src`, `width` and `height`. The admin page makes it that small. What it is and how
+  big is read from the bytes. An `img` needs an image that was sent, and an `alt`.
+
+Two addresses on `lab-api.mybicocca.it` are open to everyone, without a token. They tell nothing else,
+set no cookies, and nothing is kept about who asks:
+
+- `GET /announcement` gives `{"announcement": {"id", "title", "html"}}`, or null in it if nothing is
+  shown. Only the web app may read it from a page (`WEB_ORIGIN`). Google is asked at most every five
+  minutes, however many ask here, and every minute while it doesn't answer; until then what was last known
+  stays. A change on the admin site is there within a minute, one in Firebase within six. If nothing was ever
+  known it answers 503, and the web app shows nothing.
+- `GET /announcement/images/<sha256>` gives an image. These are in R2 under `announcements/`, and nothing else
+  in the bucket can be reached this way. An image never changes under its name, so it is kept for a year.
 
 ## Who did what
 
@@ -155,4 +190,5 @@ admin; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays i
 Node 22.19 or newer.
 
 Cloudflare and Google are played by `dev/elsewhere.ts` there and in the tests, with invented numbers and
-the support code `DEM0C-0DE42`. Nothing announced on this computer reaches a student.
+the support code `DEM0C-0DE42`. Nothing announced on this computer reaches a student. The web app's dev
+server (`npm run dev:demo -w @mybicocca/consumer` needs no sign-in) shows what this one announces.

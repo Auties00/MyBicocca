@@ -503,13 +503,28 @@ export interface Trail {
 	crashes: Answer<CrashReport[]>;
 }
 
-/** What the Android app shows in a dialog, once to everyone who hasn't closed it yet. */
+/** What the apps show over everything else, once to everyone who hasn't closed it yet. */
 export interface Announcement {
-	/** The app remembers it once it is closed. */
+	/** The apps remember it once it is closed. */
 	id: string;
 	title: string;
+	/** Only what `html.ts` knows. */
+	html: string;
+	/** The same as plain text: all that versions of the Android app without HTML can show. */
 	message: string;
 	shown: boolean;
+}
+
+/** What anyone may read at ANNOUNCEMENT, without signing in; null if nothing is shown now. */
+export interface OpenAnnouncement {
+	announcement: Pick<Announcement, 'id' | 'title' | 'html'> | null;
+}
+
+/** An image that was sent, for the `img` that shows it. */
+export interface AnnouncementImage {
+	src: string;
+	width: number;
+	height: number;
 }
 
 export interface Announced {
@@ -526,7 +541,7 @@ export type AnnouncementChange =
 			version: string;
 			shown: true;
 			title: string;
-			message: string;
+			html: string;
 			/** Also to those who closed it before. */
 			again: boolean;
 	  }
@@ -575,4 +590,14 @@ export interface Edited {
 }
 
 export const MAX_ANNOUNCEMENT_TITLE = 80;
-export const MAX_ANNOUNCEMENT = 1000;
+/** Letters that are read; links and what makes them bold don't count. */
+export const MAX_ANNOUNCEMENT = 5000;
+export const MAX_ANNOUNCEMENT_IMAGES = 10;
+export const MAX_IMAGE_TEXT = 300;
+export const MAX_IMAGE_BYTES = 1024 * 1024;
+/** The longer side of an image. */
+export const MAX_IMAGE_PX = 1600;
+
+/** On the phones' host, open to everyone. */
+export const ANNOUNCEMENT = '/announcement';
+export const ANNOUNCEMENT_IMAGES = `${ANNOUNCEMENT}/images/`;
