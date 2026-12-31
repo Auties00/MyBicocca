@@ -4,60 +4,104 @@
 
 <script lang="ts">
 	import Self from './AppDialog.svelte';
+	/** The demo's calendar, from android/tools/screenshots. */
+	import calendar from './calendar.webp';
 
-	/** About what the dialog looks like that the Android app shows in its dark theme (MainShell.kt). */
-	let { title, message }: { title: string; message: string } = $props();
+	interface Props {
+		title: string;
+		message: string;
+		/** The text is longer than the screen of this phone, and loses its end. */
+		cut?: boolean;
+	}
+
+	/**
+	 * How the Android app shows an announcement (MainShell.kt), on a phone 411 wide and 891 tall,
+	 * with the measures of Material's AlertDialog. As there, a long text doesn't scroll.
+	 */
+	let { title, message, cut = $bindable(false) }: Props = $props();
+
+	let text: HTMLElement;
+	$effect(() => {
+		void [title, message];
+		cut = text.scrollHeight > text.clientHeight + 1;
+	});
 </script>
 
 <div class="phone" aria-label="How it looks in the app" role="group">
-	<div class="dialog">
-		<h3 class={{ empty: !title }}>{title || 'Title'}</h3>
-		<p class={{ empty: !message }}>{message || 'Text'}</p>
-		<span class="ok">OK</span>
+	<div class="screen" style:--behind="url({calendar})">
+		<div class="dialog">
+			<h3 class={{ empty: !title }}>{title || 'Title'}</h3>
+			<p class={{ empty: !message }} bind:this={text}>{message || 'Text'}</p>
+			<span class="ok">OK</span>
+		</div>
 	</div>
 </div>
 
 {#snippet preview()}
-	<div style="display: grid; gap: 16px; inline-size: 340px">
-		<Self
-			title="EasyStaff is down"
-			message={['The timetable is not there.', 'We told them.'].join('\n\n')}
-		/>
+	{@const sorry = 'The timetable is not there. We told them, and look at it again tomorrow.'}
+	<div style="--phone: 700px; display: flex; flex-wrap: wrap; gap: 20px">
 		<Self title="" message="" />
+		<Self title="EasyStaff is down" message={sorry} />
+		<Self
+			title="The exam session of January opens later than planned"
+			message={Array(14).fill(sorry).join(' ').slice(0, 1000)}
+		/>
+		<Self title="Too long for a phone" message={Array(24).fill('One line').join('\n\n')} />
 	</div>
 {/snippet}
 
 <style>
 	.phone {
+		inline-size: fit-content;
+		padding: 7px;
+		border-radius: 40px;
+		background: #000;
+		box-shadow: 0 0 0 1px var(--border-strong);
+	}
+
+	.screen {
+		container-type: size;
 		display: grid;
-		align-items: center;
-		min-block-size: 340px;
-		padding: 28px 22px;
-		border: 7px solid #000;
-		border-radius: 38px;
-		background: var(--app-surface);
+		block-size: calc(var(--phone) - 14px);
+		aspect-ratio: 411 / 891;
+		border-radius: 33px;
+		background:
+			linear-gradient(#0009, #0009),
+			var(--behind) center / cover;
+		overflow: clip;
 	}
 
 	.dialog {
-		display: grid;
-		gap: 16px;
-		min-inline-size: 0;
-		padding: 24px;
-		border-radius: 28px;
+		/* What the app calls 1 dp, in the size this phone is drawn at. */
+		--dp: calc(100cqw / 411);
+		display: flex;
+		flex-direction: column;
+		place-self: center;
+		box-sizing: border-box;
+		min-inline-size: calc(280 * var(--dp));
+		max-inline-size: calc(320 * var(--dp));
+		/* All but the bars at the top and bottom. */
+		max-block-size: calc(100cqh - 66 * var(--dp));
+		padding: calc(24 * var(--dp));
+		border-radius: calc(28 * var(--dp));
 		background: var(--app-surface-container-high);
 		color: var(--app-on-surface);
 	}
 
 	h3 {
-		font: 400 1.5rem / 2rem var(--font-ui);
+		flex: none;
+		margin-block-end: calc(16 * var(--dp));
+		font: 400 calc(24 * var(--dp)) / calc(32 * var(--dp)) var(--font-ui);
 		overflow-wrap: anywhere;
 	}
 
 	p {
-		max-block-size: 260px;
-		overflow-y: auto;
+		min-block-size: 0;
+		margin-block-end: calc(24 * var(--dp));
 		color: var(--app-on-surface-variant);
-		font: 400 0.875rem / 1.25rem var(--font-ui);
+		font: 400 calc(14 * var(--dp)) / calc(20 * var(--dp)) var(--font-ui);
+		letter-spacing: calc(0.25 * var(--dp));
+		overflow: hidden;
 		overflow-wrap: anywhere;
 		white-space: pre-wrap;
 	}
@@ -67,9 +111,10 @@
 	}
 
 	.ok {
-		justify-self: end;
-		padding: 10px 12px 0;
+		flex: none;
+		align-self: end;
+		padding: calc(10 * var(--dp)) calc(12 * var(--dp));
 		color: var(--app-primary);
-		font: 500 0.875rem / 1.25rem var(--font-ui);
+		font: 500 calc(14 * var(--dp)) / calc(20 * var(--dp)) var(--font-ui);
 	}
 </style>

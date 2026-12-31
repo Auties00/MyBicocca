@@ -74,6 +74,7 @@
 	/** Stays while the dialog closes. */
 	let asked = $state<Ask>('show');
 	let said = $state<{ text: string; bad?: boolean }>();
+	let cut = $state(false);
 
 	const found = $derived(source.found);
 	const now = $derived(found?.announcement);
@@ -207,7 +208,13 @@
 									bind:value={message}
 								></textarea>
 								<p id="{id}-hint">
-									<span>In both languages if it matters: everyone sees the same text.</span>
+									{#if cut}
+										<span class="bad" role="status">
+											Too long: a phone cuts off the end, and it can't be scrolled.
+										</span>
+									{:else}
+										<span>In both languages if it matters: everyone sees the same text.</span>
+									{/if}
 									<span class={['figures', { bad: typedMessage.length > MAX_ANNOUNCEMENT }]}>
 										{message.length} of {MAX_ANNOUNCEMENT}
 									</span>
@@ -228,7 +235,7 @@
 								{/if}
 							</div>
 						</form>
-						<AppDialog title={typedTitle} message={typedMessage} />
+						<AppDialog title={typedTitle} message={typedMessage} bind:cut />
 					{:else if now}
 						<AppDialog title={now.title} message={now.message} />
 					{/if}
@@ -362,26 +369,29 @@
 		color: var(--danger);
 	}
 
+	/* The phone and what is written for it are as tall as the window lets them, and no taller
+	   than a real one. */
 	.write {
+		--phone: clamp(560px, 100dvh - 300px, 905px);
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 320px;
-		align-items: start;
+		grid-template-columns: minmax(0, 1fr) auto;
 		gap: 20px;
 	}
 
 	.write > :global(.phone:only-child) {
 		grid-column: 1 / -1;
-		inline-size: min(320px, 100%);
 	}
 
 	form {
 		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) auto;
 		gap: 16px;
 		padding: 20px;
 	}
 
 	.long {
 		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) auto;
 		gap: 4px;
 	}
 
@@ -399,7 +409,7 @@
 		background: var(--surface-sunken);
 		color: var(--text);
 		font: var(--type-ui);
-		resize: vertical;
+		resize: none;
 	}
 
 	textarea:focus-visible {
@@ -456,7 +466,12 @@
 
 	@media (max-width: 760px) {
 		.write {
+			--phone: 700px;
 			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.write > :global(.phone) {
+			justify-self: center;
 		}
 	}
 
