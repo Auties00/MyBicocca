@@ -1534,10 +1534,10 @@ export class AndroidDevice implements Device {
 			}
 		};
 		({ markers, frozen } = await search(false));
-		// Part of a set seen, the keyboard down: drawn again in a layer of its own and looked at once more, once
-		// a press, where the control stood still (`redrawPartlySeen`). Said and counted, so that a device that
-		// needs it often shows.
-		if ('covered' in markers && !this.#redrawn && !(await this.#e.keyboardShown())) {
+		// Part of a set seen, or a screenshot without a mark that never changed, the keyboard down: drawn again
+		// in a layer of its own and looked at once more, once a press, where the control stood still
+		// (`redrawPartlySeen`). Said and counted, so that a device that needs it often shows.
+		if (('covered' in markers || frozen !== undefined) && !this.#redrawn && !(await this.#e.keyboardShown())) {
 			const redraw = async () => {
 				this.#redrawn = true;
 				this.#redraws++;
@@ -1556,7 +1556,7 @@ export class AndroidDevice implements Device {
 				const paintedOver = { layer: explainMarkers(fresh.markers), then: explainMarkers(over.markers) };
 				return { ...('found' in over.markers ? over : fresh), paintedOver };
 			};
-			const again = await redrawPartlySeen(markers, before, { target: () => this.call('target', []), redraw });
+			const again = await redrawPartlySeen(markers, before, { target: () => this.call('target', []), redraw }, frozen);
 			if (again) {
 				// Only a whole set is taken: with none at all in the second picture, the looks below that a set
 				// seen in part has (lifted, held still) would be lost.

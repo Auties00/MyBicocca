@@ -166,14 +166,20 @@ const samePlace = (a: Placed, b: Placed | null) =>
  * layer of their own (`redraw`) and looked for once more, only where the control stood still and in its
  * place up to the second picture; else the first picture stands. `judge` is the same for both: a real
  * cover shows in the second as in the first. Undefined where there is nothing to look at again.
+ *
+ * The same where the first look ended on one picture without a mark that never changed (`frozen`, how long):
+ * Android 15's screenshots stayed at the page before the marks for 11 s while the device's own film shows
+ * them on the dialog's button all along (android-35-phone-chrome-2, CI run 52878852159).
  */
 export async function redrawPartlySeen<Seen extends { markers: Markers }>(
 	first: Markers,
 	before: Placed,
-	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> }
+	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> },
+	frozen?: number
 ): Promise<{ seen?: Seen; note: string } | undefined> {
-	if (!('covered' in first)) return undefined;
-	const why = `${first.seen} of the 3 marker colours seen`;
+	const still = 'missing' in first && frozen !== undefined;
+	if (!('covered' in first) && !still) return undefined;
+	const why = 'covered' in first ? `${first.seen} of the 3 marker colours seen` : `no marker, and the same picture for ${Math.round(frozen! / 1000)} s`;
 	if (!samePlace(before, await look.target())) return { note: `${why}; not drawn again: the control moved` };
 	const seen = await look.redraw();
 	if (!samePlace(before, await look.target())) return { note: `${why}; drawn again, the control moved meanwhile: the first picture stands` };

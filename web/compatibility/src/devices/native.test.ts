@@ -285,6 +285,22 @@ test('a set seen in part is drawn again once, where the control stood still, and
 		assert.equal(await redrawPartlySeen(first, at(330), { target: async () => at(330), redraw: async () => assert.fail('drawn again') }), undefined);
 });
 
+// The dialog's "Accetta il voto" on android-35-phone-chrome-2, CI run 52878852159: the film shows its marks, no screenshot did.
+test('a screenshot without a mark that never changed has the marks drawn again once; a cover is still one', async () => {
+	const place = { rect: { x: 40, y: 437, width: 300, height: 44 }, viewport: { innerHeight: 747, visual: { offsetTop: 0, height: 747 } } } as unknown as Placed;
+	const missing = { missing: true, screen: { width: 1080, height: 2340 } } as const;
+	let redrawn = 0;
+	const again = async (then: Parameters<typeof redrawPartlySeen>[0]) =>
+		redrawPartlySeen(missing, place, { target: async () => place, redraw: async () => (redrawn++, { markers: then }) }, 11_000);
+	const whole = await again({ found: { x: 540, y: 1600 } });
+	assert.deepEqual(whole?.seen?.markers, { found: { x: 540, y: 1600 } });
+	assert.equal(whole!.note, 'no marker, and the same picture for 11 s; drawn again in a layer of their own: a whole set');
+	const hidden = await again(missing);
+	assert.ok(hidden?.seen && !('found' in hidden.seen.markers));
+	assert.match(hidden.note, /: no marker on the 1080×2340 screen/);
+	assert.equal(redrawn, 2);
+});
+
 test('after the keyboard, a control is looked at until it stood still for 600 ms, and when it last moved is said', async () => {
 	const at = (y: number, x = 63) =>
 		({ rect: { x, y, width: 120, height: 44 }, viewport: { innerHeight: 575, visual: { offsetTop: 0, height: 575 } } }) as unknown as Placed;
