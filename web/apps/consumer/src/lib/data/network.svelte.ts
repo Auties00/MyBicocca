@@ -1,9 +1,13 @@
 import { onReach, reached } from '#lib/api/reach.ts';
+import { steadily } from '#lib/ui/steady.svelte.ts';
 
 /** How often a connection that is gone is looked for: a browser that is wrong tells nobody it is back. */
 const LOOK_MS = 10_000;
 
-let down = $state(false);
+let down = false;
+/** What the pages are told of it: their rows about it come and go only between presses. */
+let told = $state(false);
+const telling = steadily<boolean>((now) => (told = now));
 let timer: ReturnType<typeof setTimeout> | undefined;
 // Read by nobody but `back`: nothing on the screen depends on it.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -17,6 +21,7 @@ onReach((ok) => {
 	if (ok && !down) return;
 	clearTimeout(timer);
 	down = !ok;
+	telling.tell(down);
 	if (down) timer = setTimeout(() => void reached(), LOOK_MS);
 	else back();
 });
@@ -33,11 +38,11 @@ if (typeof window !== 'undefined') {
 /**
  * Whether there is a connection, as reactive state: not what the browser says, which may be wrong, but
  * what a request found ({@link reached}). It is for telling the student: no button waits for it, as only
- * trying tells.
+ * trying tells. Told once no press is under way: what is to be done as it is back goes in {@link whenBack}.
  */
 export const network = {
 	get online(): boolean {
-		return !down;
+		return !told;
 	}
 };
 

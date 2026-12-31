@@ -102,3 +102,22 @@ it('finds the connection again in a browser that never says so', async () => {
 	expect(back).toHaveBeenCalledOnce();
 	expect(vi.getTimerCount()).toBe(0);
 });
+
+it('is told to the pages only once the press under way has had its click', async () => {
+	const { network, back } = await start();
+	const pointer = (type: string) =>
+		window.dispatchEvent(Object.assign(new Event(type), { pointerType: 'touch' }));
+	for (const online of [false, true]) {
+		pointer('pointerdown');
+		answers = online;
+		await browser(online);
+		pointer('pointerup');
+		await vi.advanceTimersByTimeAsync(40);
+		expect(network.online).toBe(!online);
+		pointer('click');
+		await settled();
+		expect(network.online).toBe(online);
+	}
+	// What was kept for the connection doesn't wait for the finger.
+	expect(back).toHaveBeenCalledOnce();
+});
