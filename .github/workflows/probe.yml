@@ -25,7 +25,7 @@ jobs:
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
-      - run: git apply probe/lab/all.patch && git apply probe/lab/cure.patch
+      - run: git apply probe/lab/all.patch && if [ -s probe/lab/cure.patch ]; then git apply probe/lab/cure.patch; fi
         working-directory: .
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
@@ -50,10 +50,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-31-phone-firefox-1, labs: 'lab13 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
-          - { id: android-31-tablet-firefox-1, labs: 'lab12', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
-          - { id: android-33-phone-firefox-1, labs: 'lab13 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
-          - { id: android-35-phone-firefox-1, labs: 'lab14 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
+          - { id: android-29-phone-firefox-1, labs: '', only: '^((axe )?layer (event|day-menu|calendar-menu)|focus in event)$' }
+          - { id: android-33-phone-firefox-1, labs: '', only: '^((axe )?layer onboarding-(mensa|pin|coffeecapp))$' }
+          - { id: android-31-phone-firefox-1, labs: '', only: '^((axe )?layer (onboarding-(pin|coffeecapp)|calendar-(menu|share))|reduced motion: layers 2 of 2)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -69,7 +68,7 @@ jobs:
         with: { persist-credentials: false, path: probe }
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
-      - run: (cd new && git apply ../probe/lab/all.patch && git apply ../probe/lab/cure.patch) && cp -r new/.github .github && ln -s new/web web
+      - run: (cd new && git apply ../probe/lab/all.patch && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi) && cp -r new/.github .github && ln -s new/web web
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
@@ -79,9 +78,6 @@ jobs:
           mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab*.ts new/web/compatibility/src/suite/fixtures/lab/
           node probe/lab/lab-page.mjs new
           (cd new/web/compatibility && npm ci)
-      - id: versions
-        working-directory: new/web/compatibility
-        run: node src/cli/versions.ts
       - id: emulator
         working-directory: new/web/compatibility
         run: |
@@ -89,8 +85,7 @@ jobs:
           node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
       - uses: ./.github/actions/android-host
         with:
-          appium: ${{ steps.versions.outputs.appium }}
-          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+          system-image: ${{ steps.emulator.outputs.system-image }}
       - name: Run the target on its emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
