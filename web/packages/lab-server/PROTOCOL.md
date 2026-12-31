@@ -18,15 +18,20 @@ itself never talks to it.
 
 ### What people may do
 
-There are five areas, each with the levels `none`, `view` and `edit` (`src/rights.ts`):
+There are eight areas, each with the levels `none`, `view` and `edit` (`src/rights.ts`):
 
-| Area         | `view`                                      | `edit`                                 |
-| ------------ | ------------------------------------------- | -------------------------------------- |
-| `map`        | The plan, its beacons and checkpoints, live | Change them                            |
-| `recordings` | The list of recordings                      | Download and delete them               |
-| `phones`     | The paired phones and computers             | Pair and remove them                   |
-| `pulls`      | Pull requests, their checks and previews    |                                        |
-| `people`     | Who comes here and what their tags allow    | Names, logins, tags, and who has which |
+| Area            | `view`                                      | `edit`                                 |
+| --------------- | ------------------------------------------- | -------------------------------------- |
+| `map`           | The plan, its beacons and checkpoints, live | Change them                            |
+| `recordings`    | The list of recordings                      | Download and delete them               |
+| `phones`        | The paired phones and computers             | Pair and remove them                   |
+| `insights`      | How the services, the crashes and usage are |                                        |
+| `support`       | What the app with a support code did        |                                        |
+| `announcements` | What the app shows to everyone              | Change it                              |
+| `pulls`         | Pull requests, their checks and previews    |                                        |
+| `people`        | Who comes here and what their tags allow    | Names, logins, tags, and who has which |
+
+A new area belongs to nobody but the admins until someone puts it in a tag.
 
 `recordings` and `phones` need `map: view`. A paired phone may change the map and send recordings, so
 `phones: edit` needs both of those too. The server adds whatever is missing. Backups, and bringing one
@@ -34,14 +39,19 @@ back, take `edit` on the map and the recordings.
 
 A **tag** is a named set of rights. Someone may do whatever any of their tags allows, and nothing
 without one. Anyone new whom Access lets in gets the tag `viewer`, which can be changed but not
-deleted. The people in `LAB_EDITORS` are owners: they may always do everything, so there is someone to
-start with.
+deleted.
+
+An **admin** may always do everything, also in areas that come later. Those in `LAB_EDITORS` are admins
+for good, so there is someone to start with (it kept its name from before there were tags). Admins
+choose the others: only an admin makes someone an admin, takes that back, or changes an admin's tags,
+which count again once they are no longer one. Nobody can step down by themselves, so one always stays.
 
 - `GET /lab/api/me` says who is asking, with their `rights`, `person` and `tags`.
 - `GET /lab/api/tags` lists the tags, `PUT /lab/api/tags/<id>` with `{"name", "hue", "rights"}` makes or
   changes one, and `DELETE` takes it from everyone.
 - `GET /lab/api/people` lists everyone who has signed in. `PUT` with
-  `{"order": [emails], "tags": [{"email", "tags": [ids]}]}` changes their order and tags, all or nothing.
+  `{"order": [emails], "tags": [{"email", "tags": [ids], "admin"}]}` changes their order, their tags and
+  who is an admin, all or nothing. Without `admin` that stays as it is.
 - Nobody changes their own tags, and nobody gives, takes or changes a right that they don't have. So
   managing people is no way to get at the rest.
 - Open pages hear of a change at once (`you`), and the connection of someone who may no longer see the
@@ -113,8 +123,36 @@ their names are read from the page's own `checks.json`. The list of pull request
 come straight from GitHub's public API to the browser: without a key GitHub counts requests by address,
 and this server shares its addresses with others.
 
+## What the apps tell
+
+Two other services know how the apps do. The keys for them are secrets (`DEPLOY.md`); without one, its
+answers are a 501. Whatever they answer is kept for some minutes, as every visit would ask again.
+
+- `GET /lab/api/insights/services`, `/usage` (`?platform=android`) and `/web-errors` come from the usage
+  data that installs share ([its README](../../../common/telemetry/README.md)). A request counts as
+  failed when the service didn't answer, answered with an error of its own, or with something the app
+  can't read; not when the phone was offline or the service refused what was asked.
+- `GET /lab/api/insights/crashes` comes from Firebase Crashlytics. That interface is still marked as
+  alpha, so the page also links to Firebase.
+- `POST /lab/api/support` with `{"code"}` gives what the install with that support code sent, and its
+  crashes. The code is in the body because addresses end up in logs. Either part may be a `problem`
+  instead, which is not the same as nothing found.
+- `GET /lab/api/announcements` gives the message that the Android app shows, from Firebase Remote
+  Config, and `PUT` changes it with the `version` that was read. The app shows a message again only if
+  its id is new, which is what `again` makes.
+
+## Who did what
+
+`GET /lab/api/deeds` lists changes to tags, people, phones, recordings and the announcement, and that
+someone looked up a support code (not which one). Everyone hears only of the areas they may see. The
+newest 2000 are kept. Changes to the map have their own history; `GET /lab/api/<building>/edited`
+counts them by person and day.
+
 ## Running it here
 
 `npm run dev:admin` in `web/` starts the admin site together with this server, signed in as a test
-owner; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
+admin; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
 Node 22.19 or newer.
+
+Cloudflare and Google are played by `dev/elsewhere.ts` there and in the tests, with invented numbers and
+the support code `DEM0C-0DE42`. Nothing announced on this computer reaches a student.

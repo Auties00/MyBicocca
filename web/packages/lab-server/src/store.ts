@@ -5,6 +5,7 @@ import type {
 	BatchResult,
 	Change,
 	Clash,
+	Edited,
 	Edit,
 	Grid,
 	Kind,
@@ -52,6 +53,7 @@ interface RecordingRow {
 	manifest: string;
 }
 
+const MAX_EDITED = 500;
 const TABLES = [
 	'items',
 	'batches',
@@ -412,6 +414,19 @@ export class BuildingStore {
 		}));
 	}
 
+	/** Who changed how much of each kind, by day in UTC; the newest first. */
+	edited(): Edited[] {
+		return this.#sql
+			.exec<{ at_ms: number; by_name: string; kind: Kind; things: number }>(
+				`SELECT MAX(b.at_ms) AS at_ms, b.by_name, c.kind, COUNT(DISTINCT c.id) AS things
+				 FROM changes c JOIN batches b ON b.rev = c.rev
+				 GROUP BY b.at_ms / 86400000, b.by_name, c.kind ORDER BY 1 DESC LIMIT ?`,
+				MAX_EDITED
+			)
+			.toArray()
+			.map((r) => ({ atMs: r.at_ms, by: r.by_name, kind: r.kind, count: r.things }));
+	}
+
 	clashes(): Clash[] {
 		const rows = this.#sql.exec<{
 			n: number;
@@ -529,8 +544,11 @@ export class BuildingStore {
 			.toArray()[0]?.manifest;
 	}
 
-	removeRecording(id: string): void {
-		this.#sql.exec('DELETE FROM recordings WHERE id = ?', id);
+	/** Its name, unless there was none. */
+	removeRecording(id: string): string | undefined {
+		return this.#sql
+			.exec<{ name: string }>('DELETE FROM recordings WHERE id = ? RETURNING name', id)
+			.toArray()[0]?.name;
 	}
 
 	backup(takenAtMs: number): Backup {

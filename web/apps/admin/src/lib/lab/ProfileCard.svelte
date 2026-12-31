@@ -7,8 +7,8 @@
 <script lang="ts">
 	import type { Person, Tag } from '@mybicocca/lab-server/protocol';
 	import { untrack } from 'svelte';
-	import IconFind from '~icons/ph/crosshair-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconFind from '~icons/material-symbols/my-location-outline';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import { tagsOf } from '#lib/people/crowd.ts';
 	import TagChip from '#lib/people/TagChip.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -57,7 +57,7 @@
 	);
 
 	const theirs = $derived(person ? tagsOf(person.tags, tags) : mine ? (me.tags ?? []) : []);
-	const owner = $derived((person ?? (mine ? me.person : undefined))?.owner);
+	const admin = $derived([person ?? (mine ? me.person : undefined)].find((p) => p?.admin));
 	/** What is still to come, or never will. */
 	const missing = $derived(failed ? "Didn't load" : people ? 'Not in the list' : '…');
 
@@ -111,11 +111,11 @@
 				<div>
 					<dt>Tags</dt>
 					<dd class="tags">
-						{#if owner}<TagChip />{/if}
+						{#if admin}<TagChip fixed={admin.fixed} />{/if}
 						{#each theirs as tag (tag.id)}
 							<TagChip {tag} />
 						{:else}
-							{#if !owner}{mine || person ? 'None' : missing}{/if}
+							{#if !admin}{mine || person ? 'None' : missing}{/if}
 						{/each}
 					</dd>
 				</div>
@@ -196,8 +196,8 @@
 		margin-inline-start: 8px;
 		padding: 2px 8px;
 		border-radius: 8px;
-		background: var(--container);
-		color: var(--on-container);
+		background: var(--label);
+		color: var(--on-label);
 		font: var(--type-label);
 		vertical-align: 3px;
 	}

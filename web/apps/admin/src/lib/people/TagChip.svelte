@@ -4,25 +4,33 @@
 
 <script lang="ts">
 	import type { Tag } from '@mybicocca/lab-server/protocol';
-	import IconLock from '~icons/ph/lock-simple-fill';
+	import IconAdmin from '~icons/material-symbols/shield-person';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { DEMO_TAGS } from './demo.ts';
 	import Self from './TagChip.svelte';
 
-	/** Without a tag it says that someone is an owner. */
-	let { tag }: { tag?: Pick<Tag, 'name' | 'hue'> } = $props();
+	interface Props {
+		/** Without one it says that someone is an admin. */
+		tag?: Pick<Tag, 'name' | 'hue'>;
+		/** An admin that nobody can change here. */
+		fixed?: boolean;
+	}
+
+	let { tag, fixed = false }: Props = $props();
 </script>
 
 {#if tag}
 	<span class="chip" style:--hue={tag.hue}>{tag.name}</span>
 {:else}
 	<span
-		class="chip owner"
+		class="chip admin"
 		{@attach tooltip(() => ({
-			text: "May always do everything. Owners are named in the server's own settings, so nobody can change it here"
+			text: fixed
+				? "May always do everything. Named in the server's own settings, so nobody can change it here"
+				: 'May always do everything, and choose the other admins'
 		}))}
 	>
-		<IconLock aria-hidden="true" />Owner
+		<IconAdmin aria-hidden="true" />Admin
 	</span>
 {/if}
 
@@ -42,19 +50,19 @@
 		min-block-size: 22px;
 		padding-inline: 8px;
 		border-radius: 8px;
-		background: light-dark(oklch(91% 0.045 var(--hue)), oklch(31% 0.05 var(--hue)));
-		color: light-dark(oklch(34% 0.09 var(--hue)), oklch(88% 0.065 var(--hue)));
+		background: oklch(31% 0.05 var(--hue));
+		color: oklch(88% 0.065 var(--hue));
 		font: var(--type-label);
 		white-space: nowrap;
 	}
 
-	.owner {
+	.admin {
 		background: var(--container);
 		color: var(--on-container);
 	}
 
 	.chip > :global(svg) {
-		inline-size: 11px;
-		block-size: 11px;
+		inline-size: 15px;
+		block-size: 15px;
 	}
 </style>

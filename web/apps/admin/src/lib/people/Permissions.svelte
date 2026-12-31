@@ -9,11 +9,17 @@
 		type Person,
 		type Tag
 	} from '@mybicocca/lab-server/protocol';
-	import { AREAS, covers, NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
+	import {
+		ALL_RIGHTS,
+		AREAS,
+		covers,
+		NO_RIGHTS,
+		VIEWER_RIGHTS
+	} from '@mybicocca/lab-server/rights';
 	import { tick } from 'svelte';
-	import IconView from '~icons/ph/eye-bold';
-	import IconPlus from '~icons/ph/plus-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconView from '~icons/material-symbols/visibility-outline';
+	import IconPlus from '~icons/material-symbols/add';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import { ApiError } from '#lib/api.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import { HUES } from '#lib/ui/avatar.ts';
@@ -46,9 +52,13 @@
 	/** Kept while the dialog fades. */
 	let named = $state.raw<Tag | null>(null);
 
-	const owners = $derived(people.filter((p) => p.owner));
+	const admins = $derived(people.filter((p) => p.admin));
 	const nameOf = (p: Person) => p.name ?? p.email;
-	const holding = (tag: Tag) => people.filter((p) => p.tags.includes(tag.id) && !p.owner);
+	/** Without the admins who only have it because they came in as someone new. */
+	const holding = (tag: Tag) =>
+		people.filter((p) => p.tags.includes(tag.id) && !(p.admin && tag.id === NEW_PEOPLE_TAG));
+	/** Those for whom it makes a difference: admins may do everything anyway. */
+	const relying = (tag: Tag) => holding(tag).filter((p) => !p.admin);
 	const rows = $derived(sees ? tags && (made ? [...tags, made] : tags) : undefined);
 
 	let asked = 0;
@@ -113,16 +123,14 @@
 </script>
 
 {#snippet level(value: Level)}
-	{#if value === 'none'}
-		<span class="none"><span class="sr-only">None</span></span>
-	{:else}
-		<span class={['level', value]}>
-			{#if value === 'edit'}<IconEdit aria-hidden="true" />{:else}<IconView
-					aria-hidden="true"
-				/>{/if}
-			{LEVEL_NAMES[value]}
-		</span>
-	{/if}
+	<span class={['level', value]} {@attach tooltip(() => ({ text: LEVEL_NAMES[value] }))}>
+		{#if value === 'edit'}
+			<IconEdit aria-hidden="true" />
+		{:else if value === 'view'}
+			<IconView aria-hidden="true" />
+		{/if}
+		<span class="sr-only">{LEVEL_NAMES[value]}</span>
+	</span>
 {/snippet}
 
 {#snippet faces(who: Person[])}
@@ -151,7 +159,11 @@
 			<p>
 				{#if sees}
 					A tag says what someone may do. With several tags they may do whatever any of them allows.
-					{#if manages}You give tags to people under People.{/if}
+					{#if me.person?.admin}
+						You give people tags, and choose the admins, under People.
+					{:else if manages}
+						You give tags to people under People.
+					{/if}
 				{:else}
 					Your tags don't let you see this page.
 				{/if}
@@ -187,12 +199,12 @@
 					<tr>
 						<th scope="row">
 							<TagChip />
-							<small>Always everything</small>
+							<small class="summary">Everything</small>
 						</th>
 						{#each AREAS as area (area)}
-							<td class="area">{@render level(area === 'pulls' ? 'view' : 'edit')}</td>
+							<td class="area">{@render level(ALL_RIGHTS[area])}</td>
 						{/each}
-						<td class="who">{@render faces(owners)}</td>
+						<td class="who">{@render faces(admins)}</td>
 						{#if manages}<td class="act"></td>{/if}
 					</tr>
 					{#each rows as tag (tag.id)}
@@ -201,7 +213,6 @@
 							<tr class={{ open }}>
 								<th scope="row">
 									<TagChip {tag} />
-									{#if tag.id === NEW_PEOPLE_TAG}<small>Everyone new gets it</small>{/if}
 									<small class="summary">{summary(tag.rights)}</small>
 								</th>
 								{#each AREAS as area (area)}
@@ -237,7 +248,7 @@
 										<TagEditor
 											{tag}
 											mine={me.rights}
-											holders={tag === made ? undefined : holding(tag).length}
+											holders={tag === made ? undefined : relying(tag).length}
 											onsave={save}
 											onclose={() => void close()}
 											ondelete={tag === made ? undefined : () => (deleting = named = tag)}
@@ -263,10 +274,11 @@
 	onconfirm={remove}
 >
 	{#if named}
-		{@const who = holding(named)}
+		{@const who = relying(named)}
+		{@const others = holding(named).length - who.length}
 		<p>
 			{#if who.length === 0}
-				Nobody has it.
+				{others > 0 ? 'Only admins have it, who may do everything anyway.' : 'Nobody has it.'}
 			{:else}
 				{who.map(nameOf).join(', ')}
 				{who.length === 1 ? 'loses' : 'lose'} it at once, and with it whatever their other tags don't
@@ -327,7 +339,7 @@
 	}
 
 	.sheet {
-		padding: 6px;
+		padding-inline: 6px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
@@ -359,7 +371,7 @@
 	}
 
 	thead th {
-		padding-block: 10px 8px;
+		padding-block: 12px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
@@ -388,12 +400,19 @@
 		display: none;
 	}
 
+	thead th:first-child {
+		inline-size: 176px;
+	}
+
 	.area {
-		inline-size: 104px;
+		inline-size: 88px;
+		padding-inline: 4px;
+		text-align: center;
 	}
 
 	.who {
-		inline-size: 150px;
+		inline-size: 132px;
+		padding-inline-start: 18px;
 	}
 
 	.act {
@@ -401,29 +420,29 @@
 	}
 
 	.level {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+		display: inline-grid;
+		place-items: center;
+		inline-size: 34px;
+		block-size: 34px;
+		border-radius: var(--r-xs);
 		color: var(--text-muted);
+		vertical-align: middle;
 	}
 
 	.level.edit {
 		color: var(--text);
-		font: var(--type-ui-strong);
 	}
 
 	.level > :global(svg) {
-		inline-size: 15px;
-		block-size: 15px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
-	.none::before {
-		display: inline-block;
+	.level.none::before {
 		inline-size: 10px;
 		block-size: 1.5px;
 		border-radius: 1px;
 		background: var(--border-strong);
-		vertical-align: middle;
 		content: '';
 	}
 

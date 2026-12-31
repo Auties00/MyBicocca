@@ -8,23 +8,32 @@
 </script>
 
 <script lang="ts">
-	import type { Person } from '@mybicocca/lab-server/protocol';
+	import type { Announced, Person } from '@mybicocca/lab-server/protocol';
 	import { NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
 	import { resolve } from '$app/paths';
-	import IconGo from '~icons/ph/arrow-right-bold';
-	import IconClash from '~icons/ph/arrows-merge-bold';
-	import IconBattery from '~icons/ph/battery-warning-bold';
-	import IconFine from '~icons/ph/check-circle-fill';
-	import IconCloudflare from '~icons/ph/cloud-fill';
-	import IconDoubled from '~icons/ph/copy-bold';
-	import IconFirebase from '~icons/ph/fire-fill';
+	import IconGo from '~icons/material-symbols/arrow-forward';
+	import IconClash from '~icons/material-symbols/call-merge';
+	import IconBattery from '~icons/material-symbols/battery-alert-outline';
+	import IconFine from '~icons/material-symbols/check-circle';
+	import IconCloudflare from '~icons/material-symbols/cloud-outline';
+	import IconDoubled from '~icons/material-symbols/content-copy-outline';
+	import IconFirebase from '~icons/material-symbols/local-fire-department-outline';
+	import IconCrash from '~icons/material-symbols/bolt-outline';
+	import IconAnnouncement from '~icons/material-symbols/campaign-outline';
+	import IconService from '~icons/material-symbols/power-plug-off-outline';
 	import IconGitHub from '~icons/ph/github-logo-fill';
-	import IconPull from '~icons/ph/git-pull-request-bold';
+	import IconPull from '~icons/material-symbols/pull-request-outline';
 	import IconPlay from '~icons/ph/google-play-logo-fill';
-	import IconApproval from '~icons/ph/hand-palm-bold';
-	import IconQuiet from '~icons/ph/speaker-slash-bold';
-	import IconPerson from '~icons/ph/user-plus-bold';
+	import IconApproval from '~icons/material-symbols/back-hand-outline';
+	import IconUnknown from '~icons/material-symbols/question-mark';
+	import IconQuiet from '~icons/material-symbols/sensors-off';
+	import IconPerson from '~icons/material-symbols/person-add-outline';
 	import { ApiError, buildingApi } from '#lib/api.ts';
+	import { demoApi, demoInsights } from '#lib/app/demo.ts';
+	import { byHealth } from '#lib/app/health.ts';
+	import HealthIcon from '#lib/app/HealthIcon.svelte';
+	import { Source, watching as asking, type Insights } from '#lib/app/source.svelte.ts';
+	import { count, PLATFORM_NAMES, serviceName } from '#lib/app/words.ts';
 	import { crowdedItems, DEMO_CLASHES, demoServer } from '#lib/lab/demo.ts';
 	import { nameIn } from '#lib/people/crowd.ts';
 	import { demoSite } from '#lib/people/demo.ts';
@@ -39,22 +48,35 @@
 	import Building from './Building.svelte';
 	import { factsOf, wallsOf, type Facts } from './facts.ts';
 	import Self from './Home.svelte';
-	import { newcomers, newsOfLab, newsOfPeople, newsOfPulls, type News } from './news.ts';
+	import {
+		newcomers,
+		newsOfCrashes,
+		newsOfLab,
+		newsOfPeople,
+		newsOfPulls,
+		newsOfServices,
+		type News
+	} from './news.ts';
 
 	interface Props {
 		site: Site;
 		pulls: Pulls;
+		insights: Insights;
+		announced: () => Promise<Announced>;
 		api?: typeof buildingApi;
 	}
 
-	let { site, pulls, api = buildingApi }: Props = $props();
+	let { site, pulls, insights, announced, api = buildingApi }: Props = $props();
 
 	const sees = $derived({
 		lab: site.may('map', 'view'),
+		app: site.may('insights', 'view'),
+		announcements: site.may('announcements', 'view'),
+		support: site.may('support', 'view'),
 		pulls: site.may('pulls', 'view'),
 		people: site.may('people', 'view')
 	});
-	const nothing = $derived(!sees.lab && !sees.pulls && !sees.people);
+	const nothing = $derived(!Object.values(sees).includes(true));
 
 	let facts = $state.raw<Facts[]>();
 	let walls = $state.raw<ReadonlyMap<string, ReadonlyMap<string, string>>>(new Map());
@@ -95,14 +117,37 @@
 	});
 	$effect(() => (sees.pulls ? watching(pulls) : undefined));
 
+	const { services, crashes } = $derived(insights);
+	const usage = $derived(insights.usage(null));
+	const announcement = new Source(() => announced(), 5 * 60_000);
+	$effect(() => (sees.app ? asking(services, crashes, usage) : undefined));
+	$effect(() => (sees.announcements ? asking(announcement) : undefined));
+	const health = $derived(byHealth(services.found ?? []));
+	const message = $derived(announcement.found?.announcement);
+
 	const open = $derived(pulls.list ?? []);
 	const news = $derived([
+		...(sees.app ? newsOfServices(services.found ?? []) : []),
+		...(sees.app ? newsOfCrashes(crashes.found ?? []) : []),
 		...(facts ?? []).flatMap(newsOfLab),
 		...(sees.pulls ? newsOfPulls(open, (p) => pulls.runs(p)) : []),
 		...(site.may('people', 'edit') ? newsOfPeople(people ?? []) : [])
 	]);
+	/** Where nobody could look, so something may be wrong there. */
+	const unknown = $derived(
+		[
+			['The services', sees.app && !services.unconnected && services.problem],
+			['The crashes', sees.app && !crashes.unconnected && crashes.problem],
+			['The pull requests', sees.pulls && !pulls.list && pulls.problem]
+		].filter(([, why]) => why)
+	);
 	/** Nothing is fine before everything answered. */
-	const told = $derived(!!facts && !!people && (!sees.pulls || !!pulls.list));
+	const told = $derived(
+		!!facts &&
+			!!people &&
+			(!sees.pulls || !!pulls.list || !!pulls.problem) &&
+			(!sees.app || [services, crashes].every((s) => !!s.found || !!s.problem))
+	);
 	const shownPulls = $derived(
 		open.toSorted((a, b) => Number(a.draft) - Number(b.draft)).slice(0, ROWS)
 	);
@@ -115,6 +160,8 @@
 		photo: IconGo,
 		wall: IconGo,
 		clash: IconClash,
+		service: IconService,
+		crash: IconCrash,
 		pull: IconPull,
 		approval: IconApproval,
 		person: IconPerson
@@ -126,8 +173,6 @@
 		['GitHub', IconGitHub, REPOSITORY_URL]
 	] as const;
 
-	const count = (n: number, one: string, many = `${one}s`) =>
-		`${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`;
 	const nameOf = (id: string, name: string) => nameIn(site.profiles, id) ?? name;
 </script>
 
@@ -176,14 +221,26 @@
 						</li>
 					{/each}
 				</ul>
-			{:else if told}
+			{:else if told && unknown.length === 0}
 				<p class="fine"><IconFine aria-hidden="true" /> Nothing right now</p>
-			{:else if !problem}
+			{:else if !told && !problem}
 				<p class="fine">Looking…</p>
+			{/if}
+			{#if unknown.length > 0}
+				<ul role="list" class="unknown">
+					{#each unknown as [what, why] (what)}
+						<li><IconUnknown aria-hidden="true" /> {what} can't be checked: {why}.</li>
+					{/each}
+				</ul>
 			{/if}
 		</section>
 
-		<div class={['tiles', { wide: sees.lab && (sees.pulls || sees.people) }]}>
+		<div
+			class={[
+				'tiles',
+				{ wide: sees.lab && (sees.app || sees.announcements || sees.pulls || sees.people) }
+			]}
+		>
 			{#if sees.lab}
 				<section class="sheet labs">
 					<header>
@@ -223,6 +280,58 @@
 						<div class="ghost tall" aria-busy="true" aria-label="Loading the building"></div>
 					{/each}
 				</section>
+			{/if}
+
+			{#if sees.app}
+				<section class="sheet app">
+					<header>
+						<h2><a href={resolve('/(site)/app')}>App <IconGo aria-hidden="true" /></a></h2>
+						{#if usage.found}
+							<span class="muted figures">
+								{count(usage.found.installs.week, 'install')} this week
+							</span>
+						{/if}
+					</header>
+					{#if services.found}
+						<ul role="list" class="services">
+							{#each health as { report, state } (report.service)}
+								<li><HealthIcon health={state.health} size={17} />{serviceName(report.service)}</li>
+							{:else}
+								<li class="muted">No requests in the last month.</li>
+							{/each}
+						</ul>
+					{:else if services.unconnected}
+						<p>Its usage data isn't connected yet.</p>
+					{:else if services.problem}
+						<p>The services can't be shown: {services.problem}.</p>
+					{:else}
+						<div class="ghost low" aria-busy="true" aria-label="Loading the services"></div>
+					{/if}
+					{#if crashes.problem && !crashes.unconnected}
+						<p>The crashes can't be shown: {crashes.problem}.</p>
+					{/if}
+					{#each crashes.found ?? [] as { platform, crashFree } (platform)}
+						{#if crashFree}
+							<p>
+								<b class="figures">
+									{crashFree.installs.toLocaleString('en-GB', { maximumFractionDigits: 1 })}%
+								</b>
+								of {PLATFORM_NAMES[platform]} installs had no crash this week
+							</p>
+						{/if}
+					{/each}
+				</section>
+			{/if}
+
+			{#if sees.announcements && message?.shown}
+				<a class="sheet message" href={resolve('/(site)/announcements')}>
+					<IconAnnouncement aria-hidden="true" />
+					<span class="text">
+						<b>{message.title}</b>
+						<span>The Android app shows this to everyone</span>
+					</span>
+					<span class="go"><IconGo aria-hidden="true" /></span>
+				</a>
 			{/if}
 
 			{#if sees.pulls}
@@ -296,11 +405,18 @@
 </div>
 
 {#snippet preview()}
+	{@const quiet: Announced = { announcement: null, version: '1', split: false }}
 	{@const { api: busy } = demoServer({ items: crowdedItems(), clashes: DEMO_CLASHES })}
 	{@const { api: calm } = demoServer({ clashes: [] })}
-	{#each [[demoSite(), busy, demoPulls()], [demoSite(VIEWER_RIGHTS), calm, demoPulls()], [demoSite( { ...NO_RIGHTS, pulls: 'view' } ), calm, demoPulls( { none: true } )], [demoSite(NO_RIGHTS), calm, demoPulls()]] as const as [who, server, some], i (i)}
+	{#each [[demoSite(), busy, demoPulls()], [demoSite( { ...VIEWER_RIGHTS, insights: 'view' } ), calm, demoPulls()], [demoSite( { ...NO_RIGHTS, pulls: 'view' } ), calm, demoPulls( { none: true } )], [demoSite(NO_RIGHTS), calm, demoPulls()]] as const as [who, server, some], i (i)}
 		<div style="margin-inline: -24px; padding: 24px; background: var(--bg)">
-			<Self site={who} pulls={some} api={() => server} />
+			<Self
+				site={who}
+				pulls={some}
+				insights={demoInsights(i === 1 ? 'broken' : undefined)}
+				announced={i === 0 ? demoApi().announced : () => Promise.resolve(quiet)}
+				api={() => server}
+			/>
 		</div>
 	{/each}
 {/snippet}
@@ -347,8 +463,8 @@
 
 	h2 a > :global(svg),
 	.go > :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
+		inline-size: 18px;
+		block-size: 18px;
 		color: var(--text-muted);
 		transition: translate 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
 	}
@@ -449,6 +565,27 @@
 		white-space: nowrap;
 	}
 
+	.news ul,
+	.news .fine {
+		grid-column: 2;
+	}
+
+	.unknown li {
+		display: grid;
+		grid-template-columns: 20px minmax(0, 1fr);
+		align-items: center;
+		gap: 12px;
+		min-block-size: 46px;
+		padding: 6px 12px;
+		color: var(--text-muted);
+		font: var(--type-ui);
+	}
+
+	.unknown :global(svg) {
+		inline-size: 20px;
+		block-size: 20px;
+	}
+
 	.fine {
 		display: flex;
 		align-items: center;
@@ -507,6 +644,45 @@
 		margin-block: 12px 14px;
 	}
 
+	.app {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 12px;
+	}
+
+	.services {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px 18px;
+	}
+
+	.services li {
+		display: flex;
+		align-items: center;
+		gap: 7px;
+		font: var(--type-ui);
+	}
+
+	.message {
+		display: grid;
+		grid-template-columns: 20px minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 14px;
+		padding-block: 14px;
+		color: var(--text-muted);
+		text-decoration: none;
+	}
+
+	.message > :global(svg) {
+		inline-size: 20px;
+		block-size: 20px;
+		color: var(--accent-text);
+	}
+
+	.message:hover .go > :global(svg) {
+		translate: 3px 0;
+	}
+
 	.pulls {
 		margin: 8px -10px -8px;
 	}
@@ -562,8 +738,8 @@
 	}
 
 	.elsewhere a > :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--text-muted);
 	}
 
@@ -572,6 +748,10 @@
 		border-radius: var(--r-md);
 		background: var(--surface-sunken);
 		animation: wait 1.2s ease-in-out infinite alternate;
+	}
+
+	.ghost.low {
+		block-size: 52px;
 	}
 
 	.ghost.tall {
@@ -591,13 +771,18 @@
 		}
 
 		.tiles.wide > .labs {
-			grid-row: 1 / span 3;
+			grid-row: 1 / span 5;
 		}
 	}
 
 	@media (max-width: 760px) {
 		.news {
 			grid-template-columns: minmax(0, 1fr);
+		}
+
+		.news ul,
+		.news .fine {
+			grid-column: 1;
 		}
 
 		.sheet {

@@ -4,12 +4,12 @@
 
 <script lang="ts">
 	import type { Item, Reading } from '@mybicocca/lab-server/protocol';
-	import Icon0 from '~icons/material-symbols/battery-0-bar-rounded';
-	import Icon2 from '~icons/material-symbols/battery-2-bar-rounded';
-	import Icon3 from '~icons/material-symbols/battery-3-bar-rounded';
-	import Icon5 from '~icons/material-symbols/battery-5-bar-rounded';
-	import Icon6 from '~icons/material-symbols/battery-6-bar-rounded';
-	import IconFull from '~icons/material-symbols/battery-full-rounded';
+	import Icon0 from '~icons/material-symbols/battery-0-bar';
+	import Icon2 from '~icons/material-symbols/battery-2-bar';
+	import Icon3 from '~icons/material-symbols/battery-3-bar';
+	import Icon5 from '~icons/material-symbols/battery-5-bar';
+	import Icon6 from '~icons/material-symbols/battery-6-bar';
+	import IconFull from '~icons/material-symbols/battery-full';
 	import { estimate, isFlat, type Level } from './battery.ts';
 	import Self from './Battery.svelte';
 
@@ -51,29 +51,27 @@
 {#snippet preview()}
 	{@const days = [0, 500, 900, 1200, 1400, 1600]}
 	{@const seenAtMs = Date.now()}
-	{#each ['light', 'dark'] as theme (theme)}
-		<div style="display: flex; gap: 20px; color-scheme: {theme}; background: var(--surface)">
-			{#each days as d (d)}
-				{@const since = seenAtMs - d * 86_400_000}
-				<Self
-					fields={{
-						label: 'B1',
-						building: 'Demo',
-						status: 'mounted',
-						slots: ['UID'],
-						batteryResetAtMs: since
-					}}
-					reading={undefined}
-				/>
-			{/each}
-			{#each [3210, 2610] as battMv (battMv)}
-				<Self
-					fields={{ label: 'B1', building: 'Demo', status: 'mounted' }}
-					reading={{ beacon: 'b1', battMv, seenAtMs }}
-				/>
-			{/each}
-		</div>
-	{/each}
+	<div style="display: flex; gap: 20px; background: var(--surface)">
+		{#each days as d (d)}
+			{@const since = seenAtMs - d * 86_400_000}
+			<Self
+				fields={{
+					label: 'B1',
+					building: 'Demo',
+					status: 'mounted',
+					slots: ['UID'],
+					batteryResetAtMs: since
+				}}
+				reading={undefined}
+			/>
+		{/each}
+		{#each [3210, 2610] as battMv (battMv)}
+			<Self
+				fields={{ label: 'B1', building: 'Demo', status: 'mounted' }}
+				reading={{ beacon: 'b1', battMv, seenAtMs }}
+			/>
+		{/each}
+	</div>
 {/snippet}
 
 <style>
@@ -94,26 +92,26 @@
 	}
 
 	.new {
-		color: light-dark(#166534, #4ade80);
+		color: #4ade80;
 	}
 
 	.great {
-		color: light-dark(#3f6212, #a3e635);
+		color: #a3e635;
 	}
 
 	.good {
-		color: light-dark(#854d0e, #facc15);
+		color: #facc15;
 	}
 
 	.low {
-		color: light-dark(#9a3412, #fb923c);
+		color: #fb923c;
 	}
 
 	.very-low {
-		color: light-dark(#b91c1c, #f87171);
+		color: #f87171;
 	}
 
 	.dying {
-		color: light-dark(#991b1b, #ff6b6b);
+		color: #ff6b6b;
 	}
 </style>

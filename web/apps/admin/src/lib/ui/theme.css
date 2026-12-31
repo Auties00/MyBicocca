@@ -1,9 +1,9 @@
 /*
- * Halo, the Lab's own look: one family of wine tones, and crimson only for the chosen beacon and the
- * one main action. The roles keep Carta's names, so shared and Lab-only parts read the same tokens.
- * Everything Carta works out at :root from another token is set again here, because var() resolves
- * where a property is declared.
+ * Halo, the look of the dashboard and the Lab, in the colours of the MyBicocca app. It is always dark.
+ * The roles keep Carta's names, so shared and own parts read the same tokens. Everything Carta works
+ * out at :root from another token is set again here, because var() resolves where a property is declared.
  */
+
 /*
  * The overrides put the middle of the capitals in the middle of a line. With Roboto's own numbers,
  * rounded to whole pixels, all text sits a pixel or more too high in its button or field.
@@ -38,90 +38,125 @@
 	src: url('./fonts/roboto-bold.woff') format('woff');
 }
 
+/* What shows for a moment before a page is there; the same as --app-surface below. */
+body {
+	background: #0b0808;
+}
+
 .lab-theme {
-	--bg: light-dark(#e1d8da, #0b0808);
-	--surface: light-dark(#fbf7f7, #1a0d10);
-	--surface-raised: light-dark(#ffffff, #261317);
-	--surface-sunken: light-dark(#f2eaec, #110709);
-	--surface-hover: light-dark(#efe4e6, #2d181d);
-	--container: light-dark(#6b444c, #5b3940);
-	--container-hover: light-dark(#7a515a, #68434b);
-	--container-press: light-dark(#865c66, #754d56);
-	--on-container: light-dark(#fff1f3, #ffd9df);
-	--accent: light-dark(#b80f3c, #d81648);
-	--accent-hover: light-dark(#9e0c33, #c4123f);
-	--accent-press: light-dark(#860a2b, #ab0f36);
+	/* The app's default dark scheme, from Color.kt in android/core/ui. */
+	--app-primary: #d81648;
+	--app-primary-container: #7a1530;
+	--app-on-primary-container: #ffd9df;
+	--app-inverse-primary-light: #ffb2be;
+	--app-secondary: #e5bcc2;
+	--app-secondary-container: #5c3a41;
+	--app-tertiary: #e9c28c;
+	--app-tertiary-container: #5f4318;
+	--app-on-tertiary-container: #ffddb3;
+	--app-surface: #0b0808;
+	--app-surface-container-lowest: #0f0606;
+	--app-surface-container-low: #140a0c;
+	--app-surface-container: #1a0d10;
+	--app-surface-container-high: #261317;
+	--app-surface-container-highest: #322028;
+	--app-on-surface: #f3e7e9;
+	--app-on-surface-variant: #b89398;
+	--app-outline: #7c5a60;
+	--app-outline-variant: #3a1b22;
+
+	--bg: var(--app-surface);
+	--surface: var(--app-surface-container);
+	--surface-raised: var(--app-surface-container-high);
+	--surface-sunken: var(--app-surface-container-lowest);
+	--surface-hover: var(--app-surface-container-highest);
+	/* What is chosen or on, like the app's navigation bar. */
+	--container: var(--app-primary-container);
+	--container-hover: color-mix(in srgb, var(--container), var(--on-container) 10%);
+	--container-press: color-mix(in srgb, var(--container), var(--on-container) 18%);
+	--on-container: var(--app-on-primary-container);
+	/* Small labels that are neither. */
+	--label: var(--app-secondary-container);
+	--on-label: var(--app-on-primary-container);
+	--accent: var(--app-primary);
+	--accent-hover: color-mix(in srgb, var(--accent), black 10%);
+	--accent-press: color-mix(in srgb, var(--accent), black 20%);
+	/* White as on the app's own buttons: the scheme's onPrimary is too dark to read there. */
 	--on-accent: #ffffff;
-	--accent-text: light-dark(#a50d35, #ff93a9);
-	--text: light-dark(#2a1519, #f3e7e9);
-	--text-muted: light-dark(#6d4b52, #c09ba1);
+	/* The primary itself is too dark for small text, so this is its light counterpart. */
+	--accent-text: var(--app-inverse-primary-light);
+	/* The logo's own colours, from design/logo. Only the logo wears them. */
+	--brand: #9c0c35;
+	--brand-deep: #600528;
+	--text: var(--app-on-surface);
+	--text-muted: var(--app-on-surface-variant);
 	--text-subtle: var(--text-muted);
-	--border: light-dark(#dcc7cc, #3a1b22);
-	--border-strong: light-dark(#96727a, #8a666d);
+	--border: var(--app-outline-variant);
+	--border-strong: var(--app-outline);
 	--hairline: var(--border);
 	--hairline-strong: var(--border-strong);
-	--focus: light-dark(#2a1519, #ffd9df);
-	--track: light-dark(#dcc7cc, #3a1b22);
+	--focus: var(--app-on-primary-container);
+	--track: var(--app-outline-variant);
 
-	--danger: light-dark(#9a3412, #ffb59a);
-	--danger-solid: light-dark(#b23c10, #c2410c);
-	--danger-container: light-dark(#fbe0d3, #54200f);
-	--on-danger-container: light-dark(#7a2509, #ffcdb9);
-	--warning: light-dark(#7a4b00, #ffc876);
-	--warning-graphic: light-dark(#8a5800, #ffb84d);
-	--warning-container: light-dark(#ffe3a3, #4a2e05);
-	--on-warning-container: light-dark(#4a2f00, #ffdfa3);
-	--success: light-dark(#176b3a, #5fe08f);
-	--success-solid: light-dark(#176b3a, #3fae6a);
+	/*
+	 * The scheme has no colours for good and bad. The app's own (RegistryStatusColors.kt) have a red for
+	 * errors that is hard to tell from what is chosen here, so bad is orange.
+	 */
+	--danger: #ffb59a;
+	--danger-solid: #c2410c;
+	--danger-container: #54200f;
+	--on-danger-container: #ffcdb9;
+	--warning: var(--app-tertiary);
+	--warning-graphic: var(--app-tertiary);
+	--warning-container: var(--app-tertiary-container);
+	--on-warning-container: var(--app-on-tertiary-container);
+	--success: #5fe08f;
+	--success-solid: #3fae6a;
 
-	--map-ground: light-dark(#e1d8da, #0b0808);
-	--map-paper: light-dark(#fffcfc, #150b0d);
-	--map-edge: light-dark(#cdb6bc, #33191f);
-	--map-wall: light-dark(#4b3238, #d9ccce);
-	--map-opening: light-dark(#96727a, #8a666d);
-	--map-stairs: light-dark(#96727a, #8a666d);
-	--map-text: light-dark(#6d4b52, #a98b90);
-	--halo: light-dark(#d3bbc1, #4e343a);
-	--halo-line: light-dark(#96727a, #8a666d);
-	--halo-hover: light-dark(#6b444c, #7a525b);
-	--halo-hover-line: light-dark(#4b3238, #ffd9df);
-	/* A beacon that isn't up: the phone's greys, plus their light counterparts. */
-	--halo-off: light-dark(#e6dfe0, #262122);
-	--halo-off-line: light-dark(#9c8f91, #6f6266);
-	--halo-dot: light-dark(#6b444c, #dcc3c8);
-	--case-shadow: light-dark(#4a0f2066, #000000b3);
-	--tape: light-dark(#ffc800, #ffd21f);
-	--tape-edge: light-dark(#5c4100, #150b0d);
-	--tape-text: light-dark(#6b4b00, #ffd21f);
-	--area-corridor: light-dark(#2c6fa8, #5aa7e6);
-	--area-room: light-dark(#2e7d4f, #58c27f);
-	--area-stairs: light-dark(#9a6200, #f0a63c);
-	--area-lift: light-dark(#7a4fb5, #b796f0);
+	--map-ground: var(--app-surface);
+	--map-paper: var(--app-surface-container-low);
+	--map-edge: var(--app-outline-variant);
+	--map-wall: color-mix(in srgb, var(--app-on-surface) 88%, var(--app-surface-container-low));
+	--map-opening: var(--app-outline);
+	--map-stairs: var(--app-outline);
+	--map-text: var(--app-on-surface-variant);
+	--halo: var(--app-secondary-container);
+	--halo-line: var(--app-outline);
+	--halo-hover: var(--app-outline);
+	--halo-hover-line: var(--app-on-primary-container);
+	/* A beacon that isn't up: the phone's greys. */
+	--halo-off: #262122;
+	--halo-off-line: #6f6266;
+	--halo-dot: var(--app-secondary);
+	--case-shadow: #000000b3;
+	--tape: #ffd21f;
+	--tape-edge: #150b0d;
+	--tape-text: #ffd21f;
+	--area-corridor: #5aa7e6;
+	--area-room: #58c27f;
+	--area-stairs: #f0a63c;
+	--area-lift: #b796f0;
 
 	/* What a beacon broadcasts, in the phone app's colours. */
-	--uid: light-dark(#16a34a, #4ade80);
-	--uid-container: light-dark(#d3f2df, #123c25);
-	--on-uid: light-dark(#14532d, #79e8aa);
-	--tlm: light-dark(#ea580c, #fb923c);
-	--tlm-container: light-dark(#fce1cf, #4e1f06);
-	--on-tlm: light-dark(#7a2e0a, #ffb58a);
-	--ibeacon: light-dark(#2563eb, #60a5fa);
-	--ibeacon-container: light-dark(#d9e9fb, #103457);
-	--on-ibeacon: light-dark(#123f73, #8dc8ff);
-	--url: light-dark(#0891b2, #22d3ee);
-	--url-container: light-dark(#cff0f3, #0b3b40);
-	--on-url: light-dark(#0e4a52, #7be3ec);
-	--silent: light-dark(#9c8f91, #6e6467);
-	--silent-container: light-dark(#e9e1e2, #2a2526);
-	--on-silent: light-dark(#655659, #a3999b);
+	--uid: #4ade80;
+	--uid-container: #123c25;
+	--on-uid: #79e8aa;
+	--tlm: #fb923c;
+	--tlm-container: #4e1f06;
+	--on-tlm: #ffb58a;
+	--ibeacon: #60a5fa;
+	--ibeacon-container: #103457;
+	--on-ibeacon: #8dc8ff;
+	--url: #22d3ee;
+	--url-container: #0b3b40;
+	--on-url: #7be3ec;
+	--silent: #6e6467;
+	--silent-container: #2a2526;
+	--on-silent: #a3999b;
 
-	--elev-1:
-		0 0 0 1px light-dark(transparent, #3a1b22), 0 1px 2px light-dark(#4a0f2024, transparent),
-		0 10px 28px -10px light-dark(#4a0f2040, #000000cc);
-	--elev-overlay:
-		0 0 0 1px var(--border), 0 2px 6px light-dark(#4a0f201f, #00000066),
-		0 18px 40px -12px light-dark(#4a0f2052, #000000d9);
-	--scrim: light-dark(#2a151966, #050303b8);
+	--elev-1: 0 0 0 1px var(--border), 0 1px 2px transparent, 0 10px 28px -10px #000000cc;
+	--elev-overlay: 0 0 0 1px var(--border), 0 2px 6px #00000066, 0 18px 40px -12px #000000d9;
+	--scrim: #050303b8;
 
 	--r-xs: 11px;
 	--r-sm: 14px;
@@ -143,7 +178,7 @@
 	background: var(--bg);
 	color: var(--text);
 	font: var(--type-ui);
-	accent-color: light-dark(#6b444c, #ffd9df);
+	accent-color: var(--accent);
 	scrollbar-color: var(--border-strong) transparent;
 }
 

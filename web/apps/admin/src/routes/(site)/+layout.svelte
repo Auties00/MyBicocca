@@ -31,15 +31,31 @@
 	onMount(() => void start());
 	$effect(() => site?.follow());
 
+	/** Each with the areas that open it, any of them. */
 	const PAGES = [
 		['/(site)', 'Home', null],
-		['/lab', 'Labs', 'map'],
-		['/(site)/pulls', 'Pull requests', 'pulls'],
-		['/(site)/people', 'People', 'people'],
-		['/(site)/permissions', 'Permissions', 'people']
+		['/lab', 'Labs', ['map']],
+		['/(site)/app', 'App', ['insights']],
+		['/(site)/announcements', 'Announcements', ['announcements']],
+		['/(site)/support', 'Support', ['support']],
+		['/(site)/pulls', 'Pull requests', ['pulls']],
+		['/(site)/people', 'People', ['people']],
+		['/(site)/permissions', 'Permissions', ['people']],
+		['/(site)/activity', 'Activity', ['map', 'people', 'phones', 'announcements', 'support']]
 	] as const;
-	const pages = $derived(PAGES.filter(([, , area]) => !area || site?.may(area, 'view')));
-	const title = $derived(PAGES.find(([route]) => page.route.id === route)?.[1]);
+	const pages = $derived(
+		PAGES.filter(([, , areas]) => !areas || areas.some((area) => site?.may(area, 'view')))
+	);
+	/** Pages behind a page of the menu. */
+	const BEHIND: Record<string, string> = {
+		'/(site)/app/services': 'University services',
+		'/(site)/app/crashes': 'Crashes',
+		'/(site)/app/installs': 'Installs',
+		'/(site)/app/actions': 'What people do'
+	};
+	const title = $derived(
+		PAGES.find(([route]) => page.route.id === route)?.[1] ?? BEHIND[page.route.id ?? '']
+	);
 </script>
 
 <svelte:head>
@@ -51,7 +67,15 @@
 		<a class="brand" href={resolve('/(site)')}><Brand /></a>
 		<nav aria-label="Pages">
 			{#each pages as [route, name] (route)}
-				<a href={resolve(route)} aria-current={page.route.id === route ? 'page' : undefined}>
+				{@const current = page.route.id === route}
+				{@const behind = route !== '/(site)' && page.route.id?.startsWith(`${route}/`)}
+				<a
+					href={resolve(route)}
+					aria-current={current ? 'page' : behind ? 'true' : undefined}
+					{@attach (link) => {
+						if (current || behind) link.scrollIntoView({ block: 'nearest', inline: 'center' });
+					}}
+				>
 					{name}
 				</a>
 			{/each}
@@ -73,11 +97,13 @@
 <style>
 	.site {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 		block-size: 100dvh;
 	}
 
 	header {
+		/* Around every entry of the menu: beside it, above and below. */
+		--room: 9px;
 		display: flex;
 		align-items: center;
 		gap: 4px 20px;
@@ -94,7 +120,8 @@
 
 	nav {
 		display: flex;
-		gap: 2px;
+		gap: var(--room);
+		min-inline-size: 0;
 	}
 
 	nav a {
@@ -149,10 +176,13 @@
 		padding: 24px;
 	}
 
-	@media (max-width: 760px) {
+	/* As many pages as there can be don't fit beside the brand. */
+	@media (max-width: 1160px) {
 		header {
+			--room: 8px;
 			flex-wrap: wrap;
-			padding: 6px 8px 6px 16px;
+			row-gap: var(--room);
+			padding: 6px 8px var(--room) 16px;
 		}
 
 		nav {
@@ -164,8 +194,13 @@
 		}
 
 		nav a {
-			min-block-size: 44px;
 			padding-inline: 11px;
+		}
+	}
+
+	@media (max-width: 760px) {
+		nav a {
+			min-block-size: 44px;
 		}
 
 		main {

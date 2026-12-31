@@ -4,9 +4,9 @@
 
 <script lang="ts">
 	import type { Item } from '@mybicocca/lab-server/protocol';
-	import IconDown from '~icons/ph/caret-down-bold';
-	import IconUp from '~icons/ph/caret-up-bold';
-	import IconX from '~icons/ph/x-bold';
+	import IconDown from '~icons/material-symbols/keyboard-arrow-down';
+	import IconUp from '~icons/material-symbols/keyboard-arrow-up';
+	import IconX from '~icons/material-symbols/close';
 	import Button from '#lib/ui/Button.svelte';
 	import { DEMO_ITEMS, demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -127,6 +127,6 @@
 	}
 
 	button.name:hover {
-		background: var(--state-hover);
+		background: var(--surface-hover);
 	}
 </style>

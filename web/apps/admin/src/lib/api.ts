@@ -1,11 +1,16 @@
 import {
 	API,
+	type Announced,
+	type AnnouncementChange,
+	type AppCrashes,
 	type Arrangement,
 	type Batch,
 	type BatchResult,
 	type Change,
 	type Clash,
+	type Deed,
 	type Device,
+	type Edited,
 	type ErrorBody,
 	type Grid,
 	type Kind,
@@ -13,13 +18,18 @@ import {
 	type Link,
 	type Me,
 	type Person,
+	type Platform,
 	type Present,
 	type Profile,
 	type PullPage,
 	type Reading,
 	type Recording,
+	type ServiceReport,
 	type Snapshot,
-	type Tag
+	type Tag,
+	type Trail,
+	type Usage,
+	type WebError
 } from '@mybicocca/lab-server/protocol';
 
 /** The server said no, in words that end a sentence. `status` 0 means it couldn't be reached. */
@@ -94,6 +104,25 @@ export const account = {
 
 export type AccountApi = typeof account;
 
+/** What other services know about the apps. */
+export const app = {
+	services: () => get<ServiceReport[]>('insights/services'),
+	crashes: () => get<AppCrashes[]>('insights/crashes'),
+	webErrors: () => get<WebError[]>('insights/web-errors'),
+	/** Null for all platforms together. */
+	usage: (platform: Platform | null) =>
+		get<Usage>(`insights/usage${platform ? `?platform=${platform}` : ''}`),
+	/** The code isn't in the address, where it could end up in logs and the history. */
+	trail: (code: string) => send<Trail>('POST', 'support', { code }),
+	announced: () => get<Announced>('announcements'),
+	announce: (change: AnnouncementChange) => send<Announced>('PUT', 'announcements', change)
+};
+
+export type AppApi = typeof app;
+
+/** What people did here, the newest first, as far as this person may hear of it. */
+export const deeds = () => get<Deed[]>('deeds');
+
 /** Where a pull request can be tried out, and what the CI found of its commit. */
 export const pullPage = (pull: number, commit: string) =>
 	get<PullPage>(`pulls/${pull}?commit=${commit}`);
@@ -116,6 +145,8 @@ export function buildingApi(building: string) {
 			const query = Object.entries(of).map(([k, v]) => [k, String(v)]);
 			return get<Change[]>(at(`history?${new URLSearchParams(query)}`));
 		},
+		/** Who changed how much, by day; the newest first. */
+		edited: () => get<Edited[]>(at('edited')),
 		clashes: () => get<Clash[]>(at('clashes')),
 		settleClash: (n: number) => send('DELETE', at(`clashes/${n}`)),
 		readings: () => get<Reading[]>(at('readings')),

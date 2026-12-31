@@ -26,11 +26,15 @@
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["LabBuilding", "LabRegistry"] }],
 	"r2_buckets": [{ "binding": "FILES", "bucket_name": "mybicocca-lab", "jurisdiction": "eu" }],
 	// ACCESS_TEAM_DOMAIN, ACCESS_AUD and LAB_EDITORS are secrets; without them nobody gets in.
+	// CLOUDFLARE_ACCOUNT_ID, CLOUDFLARE_ANALYTICS_TOKEN and FIREBASE_KEY are too; without them some
+	// pages say that they aren't connected (DEPLOY.md in packages/lab-server).
 	"vars": {
 		"ADMIN_HOST": "admin.mybicocca.it",
 		"API_HOST": "lab-api.mybicocca.it",
 		"LAB_BUILDINGS": "U14",
 		"CI_PAGES": "https://pub-ee724e454d1e46b286c9af72466df74c.r2.dev/web-compatibility",
-		"JURISDICTION": "eu"
+		"JURISDICTION": "eu",
+		// As in android/apps/consumer/google-services.json.
+		"FIREBASE_APPS": "1:10476063685:android:ca61b4b7903a1c928219ac"
 	}
 }

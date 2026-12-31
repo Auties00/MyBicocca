@@ -402,6 +402,7 @@ export function demoServer({
 					.filter((c) => c.rev < before && (!id || (c.kind === kind && c.id === id)))
 					.slice(0, limit)
 			),
+		edited: () => Promise.resolve([]),
 		clashes: () => Promise.resolve(clashes),
 		settleClash: () => Promise.resolve(undefined),
 		readings: () => Promise.resolve(readings),

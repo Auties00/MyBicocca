@@ -4,13 +4,22 @@
 export const LEVELS = ['none', 'view', 'edit'] as const;
 export type Level = (typeof LEVELS)[number];
 
-export const AREAS = ['map', 'recordings', 'phones', 'pulls', 'people'] as const;
+export const AREAS = [
+	'map',
+	'recordings',
+	'phones',
+	'insights',
+	'support',
+	'announcements',
+	'pulls',
+	'people'
+] as const;
 export type Area = (typeof AREAS)[number];
 
 export type Rights = Record<Area, Level>;
 
 /** The areas where there is nothing to change. */
-export const VIEW_ONLY: readonly Area[] = ['pulls'];
+export const VIEW_ONLY: readonly Area[] = ['insights', 'support', 'pulls'];
 
 const rank = (level: Level) => LEVELS.indexOf(level);
 const higher = (a: Level, b: Level): Level => (rank(a) < rank(b) ? b : a);
@@ -19,6 +28,18 @@ const each = (level: (area: Area) => Level): Rights =>
 
 export const NO_RIGHTS: Rights = each(() => 'none');
 export const ALL_RIGHTS: Rights = each((area) => (VIEW_ONLY.includes(area) ? 'view' : 'edit'));
+/**
+ * What the tag "Editor" allows at first. An area that comes later isn't theirs by itself, as it may be
+ * about students.
+ */
+export const EDITOR_RIGHTS: Rights = {
+	...NO_RIGHTS,
+	map: 'edit',
+	recordings: 'edit',
+	phones: 'edit',
+	pulls: 'view',
+	people: 'edit'
+};
 /** What everyone new gets, and all that viewers had before there were tags. */
 export const VIEWER_RIGHTS: Rights = { ...NO_RIGHTS, map: 'view', recordings: 'view' };
 /** A paired phone or computer brings its walks and corrects the map with them. */

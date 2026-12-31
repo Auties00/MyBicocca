@@ -1,7 +1,13 @@
 import type { webcrypto } from 'node:crypto';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
-import { Miniflare, Response as MfResponse, convertV4MiniflareOptions } from 'miniflare';
+import {
+	Miniflare,
+	Response as MfResponse,
+	convertV4MiniflareOptions,
+	type Request as MfRequest
+} from 'miniflare';
 import { bundleWorker } from '../dev/bundle.ts';
+import type { Elsewhere } from '../dev/elsewhere.ts';
 
 export const TEAM = 'https://team.example.com';
 export const AUD = 'test-audience';
@@ -140,7 +146,11 @@ export class Server {
 	}
 
 	/** Its data is gone once stopped, unless kept in `persistTo`. */
-	static async start(bindings: Record<string, string> = {}, persistTo?: string): Promise<Server> {
+	static async start(
+		bindings: Record<string, string> = {},
+		persistTo?: string,
+		others?: Elsewhere
+	): Promise<Server> {
 		const mf = new Miniflare(
 			convertV4MiniflareOptions({
 				modules: true,
@@ -163,7 +173,8 @@ export class Server {
 					LAB_EDITORS: `${EDITOR}, ${OTHER_EDITOR.toUpperCase()}`,
 					...bindings
 				},
-				outboundService: (request: Request) => elsewhere(request.url)
+				outboundService: async (request: MfRequest) =>
+					(await others?.answer(request)) ?? elsewhere(request.url)
 			})
 		);
 		// Or the first test would wait for it, and may run out of time.

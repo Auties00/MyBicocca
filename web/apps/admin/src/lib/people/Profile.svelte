@@ -9,10 +9,10 @@
 	import { untrack } from 'svelte';
 	import { on } from 'svelte/events';
 	import { MediaQuery } from 'svelte/reactivity';
-	import IconImage from '~icons/ph/image-bold';
-	import IconMinus from '~icons/ph/minus-bold';
-	import IconPlus from '~icons/ph/plus-bold';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconImage from '~icons/material-symbols/image-outline';
+	import IconMinus from '~icons/material-symbols/remove';
+	import IconPlus from '~icons/material-symbols/add';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
@@ -577,8 +577,8 @@
 
 	.zoom :global(svg) {
 		flex: none;
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
 	.ways {

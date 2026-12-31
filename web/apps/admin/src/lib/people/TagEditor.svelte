@@ -11,7 +11,7 @@
 	} from '@mybicocca/lab-server/protocol';
 	import { AREAS, covers, withLevel } from '@mybicocca/lab-server/rights';
 	import { untrack } from 'svelte';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import { ApiError } from '#lib/api.ts';
 	import { HUES } from '#lib/ui/avatar.ts';
 	import Button from '#lib/ui/Button.svelte';
@@ -68,7 +68,7 @@
 			onclose();
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
-			if (e.status === 409 && e.message.includes('name')) badName = 'Another tag has that name';
+			if (e.status === 409 && e.message.includes('name')) badName = 'That name is taken';
 			else problem = `It wasn't saved: ${e.message}`;
 		} finally {
 			saving = false;
@@ -207,7 +207,7 @@
 		inline-size: 20px;
 		block-size: 20px;
 		border-radius: 50%;
-		background: light-dark(oklch(60% 0.12 var(--hue)), oklch(72% 0.11 var(--hue)));
+		background: oklch(72% 0.11 var(--hue));
 	}
 
 	input:checked + .hue {

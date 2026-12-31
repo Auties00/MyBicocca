@@ -1,10 +1,18 @@
-import type { Clash, Item, Person, Reading } from '@mybicocca/lab-server/protocol';
+import type {
+	AppCrashes,
+	Clash,
+	CrashIssue,
+	Item,
+	Person,
+	Reading,
+	ServiceReport
+} from '@mybicocca/lab-server/protocol';
 import { NO_RIGHTS } from '@mybicocca/lab-server/rights';
 import { expect, test } from 'vitest';
 import type { BuildingApi } from '#lib/api.ts';
 import type { Pull, RunState } from '#lib/pulls/github.ts';
 import { factsOf, wallsOf, type Facts } from './facts.ts';
-import { newsOfLab, newsOfPeople, newsOfPulls } from './news.ts';
+import { newsOfCrashes, newsOfLab, newsOfPeople, newsOfPulls, newsOfServices } from './news.ts';
 
 const DAY = 86_400_000;
 const NOW = 100 * DAY;
@@ -95,7 +103,8 @@ test('someone new without a tag is news for a week', () => {
 		logins: [email],
 		tags,
 		rights: NO_RIGHTS,
-		owner: false,
+		admin: false,
+		fixed: false,
 		cameAtMs: days === null ? null : NOW - days * DAY,
 		seenAtMs: NOW
 	});
@@ -124,4 +133,46 @@ test('recordings are only asked for by those who may see them, and walls become 
 	expect((await factsOf('X', api, (area) => area !== 'recordings')).recordings).toBeNull();
 	await expect(factsOf('X', api, () => true)).rejects.toThrow('403');
 	expect([...(await wallsOf(api))]).toEqual([['1', 'M0 0 1.23 2M3 3 4 4']]);
+});
+
+test('a service in trouble is told with how bad it is', () => {
+	const report = (service: string, failed: number): ServiceReport => ({
+		service,
+		hours: [{ at: NOW, all: 100, failed, installs: 40, hit: failed }],
+		days: [],
+		medianMs: null,
+		faults: []
+	});
+	const news = newsOfServices([report('esse3', 1), report('mensa', 25), report('moodle', 80)], NOW);
+	expect(news.map((n) => n.text)).toEqual(["Moodle mostly doesn't work", 'Mensa often fails']);
+	expect(news[0]).toMatchObject({ page: '/(site)/app/services' });
+	expect(news[0].detail).toMatch(/^80% of the app's requests to it, since /);
+});
+
+test('only crashes that are new or back are news', () => {
+	const issue = (title: string, more: Partial<CrashIssue>): CrashIssue => ({
+		id: title,
+		title,
+		subtitle: '',
+		type: 'crash',
+		events: 9,
+		installs: 1,
+		firstVersion: '1',
+		lastVersion: '1',
+		lastSeenAtMs: null,
+		signals: [],
+		url: null,
+		...more
+	});
+	const on = (...issues: CrashIssue[]): AppCrashes[] => [
+		{ platform: 'android', crashFree: null, issues }
+	];
+	const known = [issue('old', {}), issue('handled', { type: 'error', signals: ['new'] })];
+	expect(newsOfCrashes(on(...known))).toEqual([]);
+	expect(newsOfCrashes(on(...known, issue('A.kt', { signals: ['new'] })))).toMatchObject([
+		{ text: 'A new crash on Android', detail: 'A.kt, on 1 install' }
+	]);
+	expect(
+		newsOfCrashes(on(issue('A', { signals: ['new'] }), issue('B', { signals: ['back'] })))
+	).toMatchObject([{ text: '2 crashes on Android are new or back', detail: 'A and B' }]);
 });

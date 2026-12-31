@@ -380,18 +380,13 @@
 			read,
 			() => undefined
 		);
-		const theme = matchMedia('(prefers-color-scheme: dark)');
-		theme.addEventListener('change', read);
 		const resize = new ResizeObserver(([entry]) => {
 			ratio = devicePixelRatio;
 			const { width, height } = entry.contentRect;
 			size = { width, height };
 		});
 		resize.observe(host!);
-		return () => {
-			theme.removeEventListener('change', read);
-			resize.disconnect();
-		};
+		return () => resize.disconnect();
 	});
 
 	/** Whether the person has looked elsewhere than at the whole building. */

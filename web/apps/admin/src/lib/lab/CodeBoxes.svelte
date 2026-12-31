@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import IconCheck from '~icons/ph/check-bold';
+	import IconCheck from '~icons/material-symbols/check';
 	import { FAST_OUT_SLOW_IN, spring } from '#lib/ui/spring.ts';
 	import { CIRCLE, SUN } from '#lib/ui/sun.ts';
 	import Self from './CodeBoxes.svelte';
@@ -135,8 +135,8 @@
 	.code {
 		--box: var(--surface-hover);
 		/* On the same side of the letters as the boxes, or these would vanish half way. */
-		--flash: light-dark(#f2b4c4, #7a3345);
-		--on-flash: light-dark(#5c0a22, #ffd9df);
+		--flash: var(--app-primary-container);
+		--on-flash: var(--app-on-primary-container);
 		display: grid;
 		gap: 10px;
 		container-type: inline-size;

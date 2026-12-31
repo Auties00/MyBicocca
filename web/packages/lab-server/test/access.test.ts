@@ -4,9 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Device, LiveMessage, Me, Person, Profile, PullPage, Tag } from '../src/protocol.ts';
-import { ALL_RIGHTS, DEVICE_RIGHTS, NO_RIGHTS, VIEWER_RIGHTS, type Rights } from '../src/rights.ts';
+import {
+	ALL_RIGHTS,
+	DEVICE_RIGHTS,
+	EDITOR_RIGHTS,
+	NO_RIGHTS,
+	VIEWER_RIGHTS,
+	type Rights
+} from '../src/rights.ts';
 import {
 	ADMIN,
 	CI,
@@ -41,9 +48,11 @@ const me = async (email: string) =>
 	(await (await server.as(email, 'GET', '/lab/api/me')).json()) as Me;
 const role = async (email: string) => {
 	const { rights } = await me(email);
-	return { [JSON.stringify(ALL_RIGHTS)]: 'editor', [JSON.stringify(VIEWER_RIGHTS)]: 'viewer' }[
-		JSON.stringify(rights)
-	];
+	return {
+		[JSON.stringify(ALL_RIGHTS)]: 'editor',
+		[JSON.stringify(EDITOR_RIGHTS)]: 'editor',
+		[JSON.stringify(VIEWER_RIGHTS)]: 'viewer'
+	}[JSON.stringify(rights)];
 };
 const setTags = (by: string, email: unknown, ...tags: unknown[]) =>
 	status(server.as(by, 'PUT', '/lab/api/people', { order: [], tags: [{ email, tags }] }));
@@ -158,7 +167,8 @@ describe('choosing who may do what', () => {
 			logins: [ADA],
 			tags: ['viewer'],
 			rights: VIEWER_RIGHTS,
-			owner: false,
+			admin: false,
+			fixed: false,
 			cameAtMs: expect.any(Number),
 			seenAtMs: expect.any(Number)
 		});
@@ -180,9 +190,9 @@ describe('choosing who may do what', () => {
 		expect(await setRole(ADA, OTHER_EDITOR, 'viewer')).toBe(403);
 		expect(await role(OTHER_EDITOR)).toBe('editor');
 		expect(await listed()).toContainEqual(
-			expect.objectContaining({ email: OTHER_EDITOR, rights: ALL_RIGHTS, owner: true })
+			expect.objectContaining({ email: OTHER_EDITOR, rights: ALL_RIGHTS, admin: true, fixed: true })
 		);
-		expect(await setRole(EDITOR, ADA, 'owner')).toBe(404);
+		expect(await setRole(EDITOR, ADA, 'admin')).toBe(404);
 		expect(await setRole(EDITOR, ADA, 7)).toBe(400);
 		expect(await setRole(EDITOR, 7, 'viewer')).toBe(400);
 	});
@@ -225,9 +235,9 @@ describe('choosing who may do what', () => {
 		const page = await listen(ADA);
 		await page.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await setRole(EDITOR, ADA, 'editor');
-		await page.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await page.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		const again = await listen(ADA);
-		await again.last('hello').toMatchObject({ rights: ALL_RIGHTS });
+		await again.last('hello').toMatchObject({ rights: EDITOR_RIGHTS });
 		page.socket.close();
 		again.socket.close();
 	});
@@ -377,14 +387,14 @@ describe('several logins for one person', () => {
 		await setRole(EDITOR, HOME, 'editor');
 		await nameThem(HOME, 'Ada');
 		expect(await link('Ada@Home.example', ADA)).toBe(200);
-		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, rights: ALL_RIGHTS });
-		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, rights: ALL_RIGHTS });
+		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, rights: EDITOR_RIGHTS });
+		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, rights: EDITOR_RIGHTS });
 		expect(await find(HOME)).toMatchObject({
 			email: ADA,
 			name: 'Ada',
 			logins: [ADA, HOME],
 			tags: ['editor', 'viewer'],
-			rights: ALL_RIGHTS
+			rights: EDITOR_RIGHTS
 		});
 		expect((await listed()).filter((p) => p.email === HOME)).toEqual([]);
 
@@ -420,10 +430,15 @@ describe('several logins for one person', () => {
 		expect(await status(server.raw(`${PHONES}/lab/api/pair`, { method: 'POST', body }))).toBe(403);
 	});
 
-	test('a login in LAB_EDITORS makes the whole person an owner', async () => {
+	test('a login in LAB_EDITORS makes the whole person an admin', async () => {
 		await role(OTHER_EDITOR);
 		await link(OTHER_EDITOR, ADA);
-		expect(await find(ADA)).toMatchObject({ email: ADA, rights: ALL_RIGHTS, owner: true });
+		expect(await find(ADA)).toMatchObject({
+			email: ADA,
+			rights: ALL_RIGHTS,
+			admin: true,
+			fixed: true
+		});
 		expect(await setRole(EDITOR, ADA, 'viewer')).toBe(403);
 		expect(await link(OTHER_EDITOR, null)).toBe(200);
 		expect(await role(OTHER_EDITOR)).toBe('editor');
@@ -451,7 +466,7 @@ describe('several logins for one person', () => {
 		const [ada, home, viewer] = [await listen(ADA), await listen(HOME), await listen(VIEWER)];
 		await home.last('hello').toMatchObject({ id: HOME, rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await home.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await home.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		const theirs = () => {
 			const people = viewer.messages.findLast((m) => m.type === 'people')!;
 			return people.people.map((p) => p.id).filter((id) => id === ADA || id === HOME);
@@ -461,11 +476,11 @@ describe('several logins for one person', () => {
 		home.socket.send(JSON.stringify({ type: 'at', at }));
 		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
 		const later = await listen(HOME);
-		await later.last('hello').toMatchObject({ id: ADA, rights: ALL_RIGHTS });
+		await later.last('hello').toMatchObject({ id: ADA, rights: EDITOR_RIGHTS });
 
 		await link(HOME, null);
 		await home.last('you').toEqual({ type: 'you', id: HOME, rights: VIEWER_RIGHTS });
-		await ada.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await ada.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		await expect.poll(theirs).toEqual([ADA, HOME]);
 		for (const page of [ada, home, later, viewer]) page.socket.close();
 	});
@@ -475,7 +490,7 @@ describe('several logins for one person', () => {
 		const ada = await listen(ADA);
 		await ada.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await ada.last('you').toMatchObject({ rights: ALL_RIGHTS });
+		await ada.last('you').toMatchObject({ rights: EDITOR_RIGHTS });
 		await link(HOME, null);
 		await ada.last('you').toMatchObject({ rights: VIEWER_RIGHTS });
 		ada.socket.close();
@@ -601,7 +616,11 @@ test('a store from before names, order, models and tags existed opens as it was'
 				})
 			);
 			expect(await get('/lab/api/people')).toContainEqual(
-				expect.objectContaining({ email: 'ada@example.org', tags: ['editor'], rights: ALL_RIGHTS })
+				expect.objectContaining({
+					email: 'ada@example.org',
+					tags: ['editor'],
+					rights: EDITOR_RIGHTS
+				})
 			);
 			const taken = { order: [], tags: [{ email: VIEWER, tags: [] }] };
 			expect(await status(own.as(EDITOR, 'PUT', '/lab/api/people', taken))).toBe(200);
@@ -710,7 +729,7 @@ describe('tags', () => {
 		expect(await link(ADA, ADA, BOB)).toBe(403);
 		expect(await link(ADA, BOB, ADA)).toBe(403);
 		expect(await link(ADA, ADA, OTHER_EDITOR)).toBe(403);
-		// Someone who may do everything isn't an owner yet.
+		// Someone who may do everything isn't an admin yet.
 		expect(await link(BOB, BOB, OTHER_EDITOR)).toBe(403);
 		expect(await link(BOB, OTHER_EDITOR, BOB)).toBe(403);
 
@@ -722,6 +741,95 @@ describe('tags', () => {
 		await setTags(EDITOR, BOB);
 		expect(await link(EDITOR, 'cleo@example.org', null)).toBe(200);
 		expect((await me('cleo@example.org')).rights).toEqual(NO_RIGHTS);
+	});
+
+	describe('admins', () => {
+		const setAdmin = (by: string, email: string, admin: unknown, ...tags: string[]) =>
+			status(
+				server.as(by, 'PUT', '/lab/api/people', { order: [], tags: [{ email, tags, admin }] })
+			);
+		const link = (by: string, email: string, person: string | null) =>
+			status(server.as(by, 'PUT', '/lab/api/logins', { email, person }));
+		afterEach(async () => {
+			for (const who of [ADA, BOB]) await setAdmin(EDITOR, who, false);
+		});
+
+		test('there can be several, who choose each other', async () => {
+			expect(await setAdmin(EDITOR, ADA, true, 'hosts')).toBe(200);
+			expect(await me(ADA)).toMatchObject({
+				rights: ALL_RIGHTS,
+				person: { admin: true, fixed: false, tags: ['hosts'] }
+			});
+			expect(await setAdmin(ADA, BOB, true)).toBe(200);
+			expect((await me(BOB)).rights).toEqual(ALL_RIGHTS);
+			expect(await setAdmin(BOB, ADA, false, 'hosts')).toBe(200);
+			expect(await me(ADA)).toMatchObject({
+				rights: { ...NO_RIGHTS, people: 'edit', map: 'view', pulls: 'view' },
+				person: { admin: false, tags: ['hosts'] }
+			});
+			// Whoever isn't one any more can't take it back.
+			expect(await setAdmin(ADA, BOB, false)).toBe(403);
+			expect(await setAdmin(ADA, ADA, true, 'hosts')).toBe(403);
+		});
+
+		test('those in LAB_EDITORS stay, and nobody steps down', async () => {
+			await me(OTHER_EDITOR);
+			await setAdmin(EDITOR, ADA, true);
+			expect(await setAdmin(ADA, OTHER_EDITOR, false)).toBe(403);
+			expect(await setAdmin(ADA, ADA, false)).toBe(403);
+			expect(await setAdmin(EDITOR, EDITOR, false)).toBe(403);
+			expect((await me(ADA)).person?.admin).toBe(true);
+		});
+
+		test('managing people, or every right there is, is not enough', async () => {
+			await saveTag(EDITOR, tag('all', ALL_RIGHTS));
+			await setTags(EDITOR, ADA, 'all');
+			expect((await me(ADA)).rights).toEqual(ALL_RIGHTS);
+			expect(await setAdmin(ADA, BOB, true)).toBe(403);
+			expect(await setAdmin(ADA, BOB, 1)).toBe(400);
+			// Saying what is already so changes nothing.
+			expect(await setAdmin(ADA, BOB, false, 'viewer')).toBe(200);
+			await setAdmin(EDITOR, BOB, true, 'viewer');
+			expect(await setTags(ADA, BOB)).toBe(403);
+			expect(await setAdmin(ADA, BOB, false, 'viewer')).toBe(403);
+			expect(await link(ADA, ADA, BOB)).toBe(403);
+			expect(await link(ADA, BOB, ADA)).toBe(403);
+		});
+
+		test('changing only the tags or the order leaves an admin one', async () => {
+			await setAdmin(EDITOR, ADA, true);
+			expect(await setTags(EDITOR, ADA, 'viewer')).toBe(200);
+			await server.as(EDITOR, 'PUT', '/lab/api/people', { order: [BOB, ADA], tags: [] });
+			expect(await me(ADA)).toMatchObject({ person: { admin: true, tags: ['viewer'] } });
+		});
+
+		test('all logins of an admin are, until it is taken back from all of them', async () => {
+			await setAdmin(EDITOR, ADA, true);
+			expect(await link(EDITOR, BOB, ADA)).toBe(200);
+			expect((await me(BOB)).rights).toEqual(ALL_RIGHTS);
+			expect(await setAdmin(EDITOR, ADA, false)).toBe(200);
+			expect(await link(EDITOR, BOB, null)).toBe(200);
+			for (const who of [ADA, BOB]) expect((await me(who)).rights).toEqual(NO_RIGHTS);
+		});
+
+		test('logins that were made an admin together both stay one when they part', async () => {
+			await link(EDITOR, BOB, ADA);
+			await setAdmin(EDITOR, ADA, true);
+			expect(await link(EDITOR, BOB, null)).toBe(200);
+			for (const who of [ADA, BOB])
+				expect(await me(who)).toMatchObject({ id: who, person: { admin: true } });
+			expect(await setAdmin(EDITOR, BOB, false)).toBe(200);
+			expect((await me(ADA)).person?.admin).toBe(true);
+		});
+
+		test('open pages hear of it at once', async () => {
+			await setTags(EDITOR, BOB, 'viewer');
+			const page = await listen(BOB);
+			await page.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
+			await setAdmin(EDITOR, BOB, true, 'viewer');
+			await page.last('you').toEqual({ type: 'you', id: BOB, rights: ALL_RIGHTS });
+			page.socket.close();
+		});
 	});
 
 	test('nobody locks themselves out through a tag they have', async () => {
@@ -774,6 +882,7 @@ describe('tags', () => {
 		expect(await saveTag(EDITOR, tag('x', { map: 'all' as 'edit' }))).toBe(400);
 		expect(await saveTag(EDITOR, tag('x', { pulls: 'edit' }))).toBe(400);
 		expect(await saveTag(EDITOR, tag('x', {}, 'viewer'))).toBe(409);
+		expect(await saveTag(EDITOR, tag('x', {}, ' ADMIN'))).toBe(409);
 		expect(await saveTag(EDITOR, tag('viewer', VIEWER_RIGHTS, 'Viewer'))).toBe(200);
 	});
 

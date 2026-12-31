@@ -31,13 +31,11 @@
 		{ slots: ['UID', 'TLM', 'IBEACON', 'URL'] },
 		{ slots: ['UID', 'TLM'], frames: ['ed_uid'] }
 	]}
-	{#each ['light', 'dark'] as theme (theme)}
-		<div style="display: flex; gap: 24px; color-scheme: {theme}; background: var(--surface)">
-			{#each some as one, i (i)}
-				<Self fields={{ label: 'B1', building: 'Demo', status: 'mounted', ...one }} />
-			{/each}
-		</div>
-	{/each}
+	<div style="display: flex; gap: 24px; background: var(--surface)">
+		{#each some as one, i (i)}
+			<Self fields={{ label: 'B1', building: 'Demo', status: 'mounted', ...one }} />
+		{/each}
+	</div>
 {/snippet}
 
 <style>

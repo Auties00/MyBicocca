@@ -1,14 +1,16 @@
-import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
+import { Miniflare, convertV4MiniflareOptions, fetch, type Request } from 'miniflare';
 import type { Plugin } from 'vite';
 import { API } from '../src/protocol.ts';
 import { bundleWorker } from './bundle.ts';
+import { demoElsewhere } from './elsewhere.ts';
 
 const PORT = 8788;
 export const DEV_USER = 'editor@example.org';
 
 /**
- * Runs the Lab server beside `vite dev`, signed in as a test owner, or as LAB_DEV_USER.
- * Its data stays in `persistTo` between runs.
+ * Runs the Lab server beside `vite dev`, signed in as a test admin, or as LAB_DEV_USER.
+ * Its data stays in `persistTo` between runs. What Cloudflare and Google know about the apps is made
+ * up, so nothing that is announced here reaches a student.
  */
 export function labServer(persistTo: string): Plugin {
 	let server: Miniflare | undefined;
@@ -21,6 +23,7 @@ export function labServer(persistTo: string): Plugin {
 		}),
 		async configureServer(vite) {
 			if (process.env.VITEST) return;
+			const elsewhere = demoElsewhere();
 			server = new Miniflare(
 				convertV4MiniflareOptions({
 					modules: true,
@@ -37,8 +40,11 @@ export function labServer(persistTo: string): Plugin {
 						LAB_BUILDINGS: 'U14',
 						CI_PAGES: 'https://pub-ee724e454d1e46b286c9af72466df74c.r2.dev/web-compatibility',
 						LAB_EDITORS: DEV_USER,
-						LAB_DEV_USER: process.env.LAB_DEV_USER ?? DEV_USER
-					}
+						LAB_DEV_USER: process.env.LAB_DEV_USER ?? DEV_USER,
+						...elsewhere.bindings
+					},
+					outboundService: async (request: Request) =>
+						(await elsewhere.answer(request)) ?? fetch(request)
 				})
 			);
 			await server.ready;

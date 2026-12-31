@@ -43,7 +43,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    | -------------------- | ----------------------------------------------------------------- |
    | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end |
    | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust   |
-   | `LAB_EDITORS`        | your own email: always an owner, who can then choose the others   |
+   | `LAB_EDITORS`        | your own email: always an admin, who can then choose the others   |
 
 6. **Data.** Open <https://admin.mybicocca.it/lab>, sign in, and on Phones choose _Pair a phone_. Then,
    with labtools:
@@ -53,6 +53,40 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets>          # shows what it would send
    labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets> --send
    ```
+
+## The app's numbers
+
+App, Announcements, Support and the App tile on Home need two more keys. Each works alone, and until
+it is there its pages say that they aren't connected. Adding one takes effect at once, without a deploy.
+Only admins see these pages at first; under Permissions they can be added to a tag.
+
+**Cloudflare**, for the services, the usage and the support codes:
+
+1. <https://dash.cloudflare.com/profile/api-tokens> → Create Token. Name it `mybicocca-admin`. Under
+   Policies choose _Start from scratch_ → _Start with an Account policy_.
+2. Choose the account that has the `mybicocca` Worker, and of its permissions only _Account Analytics_,
+   _Read_. Leave the IP address filter empty, as the Worker's address changes.
+3. Continue to summary → Create Token, and keep the page open: the token is shown only once.
+4. Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, both of type _Secret_:
+
+   | Name                         | Value                                                                          |
+   | ---------------------------- | ------------------------------------------------------------------------------ |
+   | `CLOUDFLARE_ANALYTICS_TOKEN` | the token                                                                      |
+   | `CLOUDFLARE_ACCOUNT_ID`      | the Account ID: what follows `dash.cloudflare.com/` in the dashboard's address |
+
+**Google**, for the crashes and the announcements:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/) choose the Firebase project, and
+   under APIs & Services → Library enable _Firebase Crashlytics API_ and _Firebase Remote Config API_.
+2. IAM & Admin → Service Accounts → Create service account. Name it `mybicocca-admin` and give it the
+   roles _Firebase Crashlytics Viewer_ and _Firebase Remote Config Admin_, and no others.
+3. Open it → Keys → Add key → Create new key → JSON. The browser downloads a file.
+4. Add it as a _Secret_ named `FIREBASE_KEY` to the `mybicocca-admin` Worker, as above: the value is
+   everything in the file. Then delete the file, also from the recycle bin.
+
+The second role may change every setting in Remote Config, not only the announcement, as Google has no
+smaller one. The server changes nothing else, and refuses if someone changed the settings meanwhile.
+To take a key back, delete the token at Cloudflare, or the key of the service account at Google.
 
 ## Later
 

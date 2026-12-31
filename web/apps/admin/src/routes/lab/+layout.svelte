@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import type { Actor, Me } from '@mybicocca/lab-server/protocol';
 	import { may } from '@mybicocca/lab-server/rights';
-	import IconX from '~icons/ph/x-bold';
+	import IconX from '~icons/material-symbols/close';
 	import '#lib/ui/theme.css';
 	import { account, ApiError, buildingApi, me } from '#lib/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
@@ -184,7 +184,7 @@
 				href={resolve('/(site)')}
 				{@attach tooltip(() => ({ text: 'All of MyBicocca Admin', side: 'bottom' }))}
 			>
-				<Brand name="labs" /><span class="sr-only">. Go to all of MyBicocca Admin</span>
+				<Brand name="lab" /><span class="sr-only">. Go to all of MyBicocca Admin</span>
 			</a>
 		</h1>
 		<nav aria-label="Lab">
@@ -263,6 +263,8 @@
 	}
 
 	header {
+		/* Around every entry of the menu: beside it, above and below. */
+		--room: 9px;
 		display: flex;
 		align-items: center;
 		gap: 4px 20px;
@@ -283,7 +285,7 @@
 
 	nav {
 		display: flex;
-		gap: 2px;
+		gap: var(--room);
 	}
 
 	nav a {
@@ -342,8 +344,10 @@
 
 	@media (max-width: 640px) {
 		header {
+			--room: 8px;
 			flex-wrap: wrap;
-			padding: 4px 8px 6px 16px;
+			row-gap: var(--room);
+			padding: 4px 8px var(--room) 16px;
 		}
 
 		.now {

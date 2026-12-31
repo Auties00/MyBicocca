@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Item, Present } from '@mybicocca/lab-server/protocol';
-	import IconWarning from '~icons/ph/warning-fill';
+	import IconWarning from '~icons/material-symbols/warning';
 	import Battery from './beacon/Battery.svelte';
 	import BeaconFigure from './beacon/BeaconFigure.svelte';
 	import Code from './beacon/Code.svelte';

@@ -1,16 +1,20 @@
-import type { Person } from '@mybicocca/lab-server/protocol';
+import type { AppCrashes, Person, ServiceReport } from '@mybicocca/lab-server/protocol';
+import { byHealth } from '#lib/app/health.ts';
+import { count, percent, PLATFORM_NAMES, serviceName } from '#lib/app/words.ts';
 import { attention, isPressing, type Concern } from '#lib/lab/attention.ts';
 import { titleOf } from '#lib/lab/items.ts';
 import { stateOf, type Pull, type Run } from '#lib/pulls/github.ts';
 import { inWords } from '#lib/pulls/words.ts';
+import { clockTime, fullDate } from '#lib/when.ts';
 import type { Facts } from './facts.ts';
 
 /** Something that waits for a person, and where they can see to it. */
 export interface News {
-	about: Concern['what'] | 'clash' | 'pull' | 'approval' | 'person';
+	about: Concern['what'] | 'clash' | 'service' | 'crash' | 'pull' | 'approval' | 'person';
 	text: string;
 	detail: string;
-	page: '/lab' | '/(site)/pulls' | '/(site)/people';
+	page:
+		'/lab' | '/(site)/app/services' | '/(site)/app/crashes' | '/(site)/pulls' | '/(site)/people';
 	hash: string;
 }
 
@@ -94,6 +98,46 @@ export function newsOfPulls(
 	];
 }
 
+export const newsOfServices = (reports: readonly ServiceReport[], now = Date.now()): News[] =>
+	byHealth(reports, now)
+		.filter(({ state }) => state.health === 'down' || state.health === 'troubled')
+		.map(({ report, state: { health, recent, sinceMs } }) => {
+			const name = serviceName(report.service);
+			const since = now - sinceMs! < 86_400_000 ? clockTime(sinceMs!) : fullDate(sinceMs!);
+			return {
+				about: 'service',
+				text: health === 'down' ? `${name} mostly doesn't work` : `${name} often fails`,
+				detail: `${percent(recent.failed, recent.all)} of the app's requests to it, since ${since}`,
+				page: '/(site)/app/services',
+				hash: ''
+			};
+		});
+
+/** Only those that are new or came back: the rest was there yesterday. */
+export const newsOfCrashes = (apps: readonly AppCrashes[]): News[] =>
+	apps.flatMap(({ platform, issues }): News[] => {
+		const fresh = issues.filter(
+			(i) => i.type !== 'error' && i.signals.some((s) => s === 'new' || s === 'back')
+		);
+		if (fresh.length === 0) return [];
+		const [first] = fresh;
+		return [
+			{
+				about: 'crash',
+				text:
+					fresh.length === 1
+						? `${first.signals.includes('new') ? 'A new crash' : 'A crash is back'} on ${PLATFORM_NAMES[platform]}`
+						: `${fresh.length} crashes on ${PLATFORM_NAMES[platform]} are new or back`,
+				detail:
+					fresh.length === 1
+						? `${first.title}, on ${count(first.installs, 'install')}`
+						: some(fresh.map((i) => i.title)),
+				page: '/(site)/app/crashes',
+				hash: ''
+			}
+		];
+	});
+
 const nameOf = (p: Person) => p.name ?? p.email;
 
 /** Who signed in for the first time within a week, the newest first. */
@@ -103,7 +147,7 @@ export const newcomers = (people: readonly Person[], now = Date.now()): Person[]
 		.sort((a, b) => b.cameAtMs! - a.cameAtMs!);
 
 export function newsOfPeople(people: readonly Person[], now = Date.now()): News[] {
-	const stuck = newcomers(people, now).filter((p) => !p.owner && p.tags.length === 0);
+	const stuck = newcomers(people, now).filter((p) => !p.admin && p.tags.length === 0);
 	if (stuck.length === 0) return [];
 	return [
 		{

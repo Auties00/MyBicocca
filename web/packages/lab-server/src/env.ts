@@ -16,24 +16,31 @@ export interface Env {
 	ACCESS_TEAM_DOMAIN?: string;
 	/** The Access application's audience tag. */
 	ACCESS_AUD?: string;
-	/** Emails of those who may always do everything, separated by commas; they choose the others. */
+	/** Emails of the admins there always are, separated by commas; they choose the others. */
 	LAB_EDITORS?: string;
 	/** Where the checks page and the previews of every pull request are. */
 	CI_PAGES?: string;
+	/** Where the apps' usage data is, and a token that may only read it. */
+	CLOUDFLARE_ACCOUNT_ID?: string;
+	CLOUDFLARE_ANALYTICS_TOKEN?: string;
+	/** The JSON key of a Google service account that reads crashes and changes the announcement. */
+	FIREBASE_KEY?: string;
+	/** The ids of the apps in Firebase whose crashes are shown, separated by commas. */
+	FIREBASE_APPS?: string;
 	/** On localhost only: who is signed in, without Access. */
 	LAB_DEV_USER?: string;
 	/** Where the data is kept; unset where the local runtime can't place it. */
 	JURISDICTION?: string;
 }
 
-const listed = (csv: string | undefined) =>
+export const listed = (csv: string | undefined) =>
 	(csv ?? '')
 		.split(',')
 		.map((s) => s.trim())
 		.filter(Boolean);
 
 export const buildings = (env: Env) => listed(env.LAB_BUILDINGS);
-export const owners = (env: Env) => listed(env.LAB_EDITORS).map((e) => e.toLowerCase());
+export const fixedAdmins = (env: Env) => listed(env.LAB_EDITORS).map((e) => e.toLowerCase());
 
 function placed<T extends Rpc.DurableObjectBranded | undefined>(
 	namespace: DurableObjectNamespace<T>,

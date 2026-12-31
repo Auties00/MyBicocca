@@ -3,12 +3,12 @@
 </script>
 
 <script lang="ts">
-	import IconPassed from '~icons/ph/check-circle-fill';
-	import IconRunning from '~icons/ph/circle-notch-bold';
-	import IconWaiting from '~icons/ph/hand-palm-fill';
-	import IconNone from '~icons/ph/minus-circle-bold';
-	import IconStopped from '~icons/ph/prohibit-bold';
-	import IconFailed from '~icons/ph/x-circle-fill';
+	import IconPassed from '~icons/material-symbols/check-circle';
+	import IconRunning from '~icons/material-symbols/progress-activity';
+	import IconWaiting from '~icons/material-symbols/back-hand';
+	import IconNone from '~icons/material-symbols/do-not-disturb-on-outline';
+	import IconStopped from '~icons/material-symbols/block';
+	import IconFailed from '~icons/material-symbols/cancel';
 	import type { RunState } from './github.ts';
 	import Self from './StateIcon.svelte';
 	import { STATE_NAMES } from './words.ts';

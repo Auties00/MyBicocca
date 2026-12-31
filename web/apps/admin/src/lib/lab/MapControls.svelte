@@ -3,12 +3,12 @@
 </script>
 
 <script lang="ts">
-	import IconArrowsOut from '~icons/ph/arrows-out-bold';
-	import IconBuilding from '~icons/ph/buildings-fill';
-	import IconDown from '~icons/ph/caret-down-bold';
-	import IconMinus from '~icons/ph/minus-bold';
-	import IconPlus from '~icons/ph/plus-bold';
-	import IconStack from '~icons/ph/stack-fill';
+	import IconArrowsOut from '~icons/material-symbols/zoom-out-map';
+	import IconBuilding from '~icons/material-symbols/apartment';
+	import IconDown from '~icons/material-symbols/keyboard-arrow-down';
+	import IconMinus from '~icons/material-symbols/remove';
+	import IconPlus from '~icons/material-symbols/add';
+	import IconStack from '~icons/material-symbols/layers-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import { demoLab } from './demo.ts';
 	import type { Layer } from './editor.svelte.ts';
@@ -191,9 +191,10 @@
 
 	.group :global(.down) {
 		display: inline-block;
-		inline-size: 11px;
-		block-size: 11px;
-		margin-inline-start: 3px;
+		inline-size: 18px;
+		block-size: 18px;
+		/* Taller than the letters, so without this it would push them down. */
+		margin: -4px -5px -4px -3px;
 		color: var(--text-muted);
 	}
 
