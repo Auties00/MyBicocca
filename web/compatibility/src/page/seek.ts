@@ -176,6 +176,24 @@ function clearAt(control: HTMLElement, column: number) {
 	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
 }
 
+/**
+ * Whether a bar cuts into the upper or the lower of a small control's three marks, their middles free: 6 px
+ * high, 4 px in from the edge. An answer of the quiz whose last 3 px were under the page's dock counted as in
+ * reach, and on the screen its lowest mark was cut (API 34 foldable, CI run 52878852159). What holds the
+ * control does not cut it: there its own rounded corner or edge ends.
+ */
+function markCut(control: HTMLElement) {
+	const column = reachableColumn(control);
+	if (column === undefined) return false;
+	const { field, box, tall, partly, points } = markPoints(control, column);
+	if (field || tall || partly) return false;
+	const half = Math.min(3, box.height * 0.09);
+	return [points[0][1] - half, points[2][1] + half].some((y) => {
+		const hit = hitAt(control.ownerDocument, points[0][0], y);
+		return !!hit && !belongs(hit, control) && !hit.contains(control);
+	});
+}
+
 /** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
 function middleReached(control: HTMLElement) {
 	const r = control.getBoundingClientRect();
@@ -500,6 +518,8 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
 	// the scroll can come over a control scrolled to for nothing.
 	if (found.length === 1 && !within) scrolled(one);
+	// So does one whose edge is just under it, or its marks would be cut there on the screen.
+	else if (within && !going && markCut(within)) scrolled(within);
 	one.setAttribute(TARGET, '');
 	return 'found';
 }
