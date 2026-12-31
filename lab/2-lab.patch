@@ -1,0 +1,33 @@
+diff --git a/web/compatibility/src/devices/ios/capabilities.ts b/web/compatibility/src/devices/ios/capabilities.ts
+index 78af835b6..b0aff1084 100644
+--- a/web/compatibility/src/devices/ios/capabilities.ts
++++ b/web/compatibility/src/devices/ios/capabilities.ts
+@@ -93,8 +93,8 @@ export function capabilities(
+ 		'appium:isHeadless': true,
+ 		'appium:simulatorStartupTimeout': 420000,
+ 		// Typing goes through the software keyboard, as a student's does.
+-		'appium:forceSimulatorSoftwareKeyboardPresence': true,
+-		'appium:connectHardwareKeyboard': false,
++		'appium:forceSimulatorSoftwareKeyboardPresence': !process.env.LAB_HW,
++		'appium:connectHardwareKeyboard': !!process.env.LAB_HW,
+ 		// Compiled once per runner, outside the session's startup budget.
+ 		'appium:usePrebuiltWDA': true,
+ 		'appium:derivedDataPath': inputs.wda,
+diff --git a/web/compatibility/src/suite/steps.ts b/web/compatibility/src/suite/steps.ts
+index 440e1b61e..de4c039c7 100644
+--- a/web/compatibility/src/suite/steps.ts
++++ b/web/compatibility/src/suite/steps.ts
+@@ -554,7 +554,12 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
+ 	else await notTurnedAway(d, route);
+ 	// A field that takes the focus raises a phone's keyboard, or a tablet's shortcut bar alone; the page's own
+ 	// layout is what is checked.
+-	if (d.keyboard && ((await d.keyboard.shown()) || (await d.keyboard.minimized?.()))) await d.keyboard.hide();
++	if (d.keyboard) {
++		const [up, bar, w] = [await d.keyboard.shown(), await d.keyboard.minimized?.(), await d.call('windowShown', [])];
++		noteInReport(`LAB ${route}: keyboard ${up}, bar ${bar}, window ${JSON.stringify(w)}`);
++		if (up || (bar && !process.env.LAB_OLD)) await d.keyboard.hide();
++		noteInReport(`LAB after: window ${JSON.stringify(await d.call('windowShown', []))}`);
++	}
+ }
+ 
+ /**
