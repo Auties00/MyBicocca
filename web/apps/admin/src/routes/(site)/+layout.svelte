@@ -92,6 +92,8 @@
 	}
 
 	header {
+		/* Around every entry of the menu: beside it, above and below. */
+		--room: 9px;
 		display: flex;
 		align-items: center;
 		gap: 4px 20px;
@@ -108,7 +110,7 @@
 
 	nav {
 		display: flex;
-		gap: 10px;
+		gap: var(--room);
 		min-inline-size: 0;
 	}
 
@@ -167,8 +169,10 @@
 	/* As many pages as there can be don't fit beside the brand. */
 	@media (max-width: 1160px) {
 		header {
+			--room: 8px;
 			flex-wrap: wrap;
-			padding: 6px 8px 6px 16px;
+			row-gap: var(--room);
+			padding: 6px 8px var(--room) 16px;
 		}
 
 		nav {
