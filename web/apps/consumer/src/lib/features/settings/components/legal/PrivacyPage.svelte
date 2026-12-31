@@ -38,7 +38,11 @@
 			id: 'others',
 			icon: IconGlobe,
 			title: m.settings_privacy_others_title,
-			paragraphs: () => [m.settings_privacy_others_body(), m.settings_privacy_others_local()]
+			paragraphs: () => [
+				m.settings_privacy_others_body(),
+				m.settings_privacy_others_announcements(),
+				m.settings_privacy_others_local()
+			]
 		},
 		{
 			id: 'diagnostics',
