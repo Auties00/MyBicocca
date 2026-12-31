@@ -68,7 +68,7 @@ import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMar
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
-import { drawsOrStartsAgain, FILL, windowDraws } from './windowDraws.ts';
+import { drawsOrStartsAgain, FILL, FILLS, windowDraws } from './windowDraws.ts';
 import { contextBack } from './contextBack.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { addressOf, afterRebuild, Claims, classify, contextGone, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
@@ -2130,7 +2130,11 @@ export class AndroidDevice implements Device {
 			windowDraws({
 				fill: (colour) => this.call('fillWindow', [colour]),
 				shot: () => this.#e.screenshot(),
-				filled: (png) => filledOff(png, FILL),
+				// The view read at each look: a dialog of Android's over the page hides it for a while.
+				filled: async (png) => {
+					const view = await this.#pageView();
+					return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
+				},
 				pause: () => this.#sleep(500),
 				now: () => Date.now()
 			});
