@@ -17,6 +17,7 @@ import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
+import { Problems } from '../problems.ts';
 import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
@@ -284,7 +285,7 @@ area(() => {
 			const d = c.device;
 			if (d.orientation && staysUpright(c.target, c.screen)) skip('A phone stays upright: "a turned phone asks to be turned back"');
 			const what = c.target.kind === 'ios' ? 'the iPad' : d.orientation ? 'the tablet' : 'the window';
-			const problems: string[] = [];
+			const problems = new Problems();
 			for (const route of routes) {
 				const start = Date.now();
 				await turn(d, 'portrait', [800, 1120]);
@@ -299,33 +300,32 @@ area(() => {
 						await d.call('pending', [], { timeout: 20_000 });
 					})();
 					const limit = c.target.kind === 'ios' ? 20 : 70;
-					const failed: unknown = await Promise.race([turned.then(() => undefined, (e: unknown) => e), delay(limit * 1000, Error(`nothing within ${limit} s`), { ref: false })]);
-					if (failed !== undefined) {
-						// The device's own error as it came: the suite goes by its class.
-						// eslint-disable-next-line @typescript-eslint/only-throw-error
+					const late = delay(limit * 1000, undefined, { ref: false }).then(() => Promise.reject(Error(`nothing within ${limit} s`)));
+					await Promise.race([turned, late]).catch((failed: unknown) => {
 						if (fatal(failed)) throw failed;
 						const why = `${route}: the page did not answer after ${what} was turned ${to === 'landscape' ? 'to the side' : 'upright'} (${messageOf(failed)})`;
-						throw Error([...problems, why].join(' || '), { cause: failed });
-					}
+						throw Error(why, { cause: failed });
+					});
 					await settled(d);
-					await audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`).catch((e: unknown) => problems.push(messageOf(e)));
+					await problems.of(() => audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`));
 					// The map's list ends in its sheet, which is lowered: in a low window the page scrolls too, and the
 					// end of both is to come clear of the tab bar. Raised in two steps, and lowered again for the next turn.
-					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.push('map: the sheet over the map was up before it was opened');
+					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.add('map: the sheet over the map was up before it was opened');
 					else if (route === 'map' && to === 'landscape' && (await d.call('openSheet', []))) {
 						await delay(700);
 						await d.call('openSheet', []);
-						await sheetUp(d)
-							.then(() => audit(d, 'map, turned to the side, with the sheet raised'))
-							.catch((e: unknown) => problems.push(messageOf(e)));
+						await problems.of(async () => {
+							await sheetUp(d);
+							await audit(d, 'map, turned to the side, with the sheet raised');
+						});
 						await d.call('lowerSheet', []);
 						await delay(700);
-						if (!(await d.call('exists', ['.sheet.peek']))) problems.push('map: the sheet over the map is not lowered again');
+						if (!(await d.call('exists', ['.sheet.peek']))) problems.add('map: the sheet over the map is not lowered again');
 					}
 				}
 				t.diagnostic(`${route}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
 			}
-			if (problems.length) throw Error(problems.join(' || '));
+			problems.judge();
 		});
 
 	scenario('turning while typing', async (_t, c) => {

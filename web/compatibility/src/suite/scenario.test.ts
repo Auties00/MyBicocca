@@ -92,6 +92,14 @@ test('a deletion Firefox never answers fails its scenario, named, and the browse
 	assert.equal(left, 2);
 });
 
+test('a deletion Firefox never answers after a known finding is told with it, and is no known red', async () => {
+	const { by } = await runCase('deletion-found');
+	const failed = by('finds, then forgets')!;
+	assert.equal(failed.status, 'fail');
+	assert.equal(failed.todo, undefined);
+	assert.match(failed.error!, / \|\| window\.__ci\.forget did not answer in 30000 ms: Firefox never answered/);
+});
+
 test('with no restart left, scenarios whose deletion is not answered fail one by one, as they came, and none is left out', async () => {
 	const { by, lines } = await runCase('deletion', { MYBICOCCA_FIXTURE_RESTARTS: '0' });
 	for (const name of ['forgets', 'forgets again']) assert.equal(by(name)!.error, 'window.__ci.forget did not answer in 30000 ms', name);
@@ -133,7 +141,7 @@ test('a restart that fails after its time is over is not tried again: the rest i
 		throw Error('its window is gone');
 	};
 	const c = { target: { id: 'a target' }, device: { restart: failsLate }, results: mkdtempSync(join(tmpdir(), 'suite-late-')), restartsLeft: 3 } as unknown as Context;
-	await restart(c, 'dies', 'dead', [], 50);
+	await restart(c, 'dies', 'dead', [], { limit: 50 });
 	await delay(400);
 	assert.equal(tries, 1);
 	assert.equal(readFileSync(join(c.results, 'restarts-left'), 'utf8'), '2');
@@ -312,7 +320,7 @@ test('flows in turn: each once, whatever the one before gave, until one stands i
 
 test('a scenario of flows given up still says which had run, and the failure of one before', async () => {
 	const { by, lines, notes } = await runCase('in-turn-hangs');
-	assert.match(by('flows in turn')!.error!, /^The scenario took longer than/);
+	assert.match(by('flows in turn')!.error!, /^fails: no button "Continua" \|\| The scenario took longer than/);
 	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hangs']);
 	assert.deepEqual(said(notes), ['fails: failed after N s: no button "Continua"', 'not here not run: no camera', 'passes: N s']);
 });
@@ -376,11 +384,56 @@ test('on the other side of the border it stays a failure: the browser hung, it c
 	}
 });
 
+test('what the checks of a scenario found is told with whatever ends it, and no check takes a dead browser or a skip for a finding', async () => {
+	const { by, lines } = await runCase('found', { MYBICOCCA_FIXTURE_RESTARTS: '5' });
+	assert.equal(by('told at its end')?.error, 'the first page overflows || the third page overflows');
+	assert.ok(lines.includes('open the second page'), 'each check runs whatever the one before gave');
+	assert.equal(by('forgets to tell')?.error, 'the first page overflows');
+	assert.equal(by('dies in a check')?.error, 'the first page overflows || dead');
+	assert.ok(lines.includes('hook failed dies in a check: DeviceDied: the first page overflows || dead'), 'the evidence has both, and a dead browser stays one');
+	assert.ok(lines.some((l) => l.startsWith('hook failed hangs after a finding: GivenUp: the first page overflows')), lines.join('\n'));
+	assert.equal(by('fails between its checks')?.error, 'the first page overflows | the dialog did not open');
+	assert.deepEqual(by('skips in a check'), { name: 'skips in a check', status: 'skip', reason: 'no hinge to fold' });
+	assert.equal(by('skips after a finding')?.error, 'the first page overflows || no hinge to fold');
+	assert.match(by('hangs after a finding')?.error ?? '', /^the first page overflows \|\| The scenario took longer than/);
+	assert.ok(!lines.includes('the hung check went on as if it had failed'), lines.join('\n'));
+	// Two restarts: the browser that died, and the scenario given up.
+	assert.equal(lines.filter((l) => l === 'restart ends').length, 2, lines.join('\n'));
+});
+
+test('the scenario the device was lost in is left to the next wave, but not where something was found before', async () => {
+	const lost = await runCase('lost');
+	assert.ok(lost.lines.includes('left: loses the browser, after'), lost.lines.join('\n'));
+	const found = await runCase('lost-found');
+	assert.equal(found.by('loses the browser')?.error, 'the first page overflows || dead');
+	assert.ok(found.lines.includes('left: after'), found.lines.join('\n'));
+});
+
+test('a simulator that stood still in a check runs its scenario once more, but not where something was found before', async () => {
+	const { by, lines } = await runCase('found-still', ios);
+	assert.equal(by('stands still in a check')?.status, 'pass');
+	assert.equal(begun(lines, 'stands still in a check').length, 2);
+	assert.equal(begun(lines, 'stands still after a finding').length, 1);
+	assert.match(
+		by('stands still after a finding')?.error ?? '',
+		/^The simulator stood still after the scenario had found something: not run again: the first page overflows \|\| mobile: dragFromToWithVelocity: XCTest gave no answer/
+	);
+});
+
 test('a known red is marked so, and only its own failure: another one in its scenario, or its words in another scenario, count', async () => {
 	const { by, notes } = await runCase('known');
 	assert.deepEqual([by('known fails')?.status, by('known fails')?.error], ['fail', 'the marks are not drawn: 1 of 3']);
 	assert.match(String(by('known fails')?.todo), /^Known red until 9999-12-31: a reason /);
 	assert.deepEqual([by('known fails otherwise')?.status, by('known fails otherwise')?.todo], ['fail', undefined]);
+	assert.match(String(by('known found by a check')?.todo), /^Known red until /);
+	// Found, and then something else ended the scenario: that is not known.
+	for (const [name, error] of [
+		['known found, then another failure', /^the marks are not drawn: 1 of 3 \|\| the dialog did not open$/],
+		['known found, then no end', /^the marks are not drawn: 1 of 3 \|\| The scenario took longer than/]
+	] as const) {
+		assert.deepEqual([by(name)?.status, by(name)?.todo], ['fail', undefined], name);
+		assert.match(by(name)!.error!, error);
+	}
 	assert.deepEqual([by('in no entry')?.status, by('in no entry')?.todo], ['fail', undefined]);
 	assert.equal(by('known passes')?.status, 'pass');
 	// What the page threw meanwhile keeps it red: a known red hides no fault of the app's.

@@ -16,8 +16,9 @@ import type { Device } from '../../devices/device.ts';
 import { area, scenario, Skip, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layoutShift } from '../shift.ts';
-import { audit, fatal, visit } from '../steps.ts';
-import { firstLine, messageOf } from '../../errors.ts';
+import { Problems } from '../problems.ts';
+import { audit, visit } from '../steps.ts';
+import { firstLine } from '../../errors.ts';
 
 const SLOWDOWN = 4;
 const LIGHTHOUSE: { route: string; build: 'prod' | 'demo' }[] = [
@@ -81,9 +82,9 @@ area((c) => {
 		if (!d.cpu) skip(`${d.info.browser} on ${d.info.system} cannot slow its CPU (CDP's throttling is Chromium's)`);
 		if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 		await d.cpu(SLOWDOWN);
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const route of ['calendar?view=week', 'map', 'services/exams', 'elearning/5101/content']) {
-			try {
+			await problems.of(async () => {
 				await visit(d, c.site, route, { timeout: 120_000 });
 				await audit(d, `${route} on a slow CPU`);
 				const value = await layoutShift(d, route, 0).catch((e: unknown) => {
@@ -91,12 +92,9 @@ area((c) => {
 					throw e;
 				});
 				if (value > 0) t.diagnostic(`${route}: CLS ${value.toFixed(3)} on a slow CPU`);
-			} catch (error) {
-				if (fatal(error)) throw error;
-				problems.push(`${route}: ${messageOf(error)}`);
-			}
+			}, (said) => `${route}: ${said}`);
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 
 	const chromiumDesktop = (c.target.kind === 'desktop' || c.target.kind === 'old' || c.target.kind === 'other') && c.target.browser !== 'firefox' && c.target.browser !== 'safari';

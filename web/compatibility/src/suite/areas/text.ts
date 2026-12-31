@@ -9,7 +9,8 @@ import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
-import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
+import { Problems } from '../problems.ts';
+import { audit, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
@@ -124,15 +125,12 @@ async function reachesLimit(d: Device, site: Site, css: string, textScale: numbe
 }
 
 async function auditAll(d: Device, site: Site, what: string, shift?: SafariShift) {
-	const problems: string[] = [];
+	const problems = new Problems();
 	for (const route of ROUTES) {
 		await visit(d, site, route);
-		await audit(d, `${route} at ${what}`, undefined, shift).catch((e: unknown) => {
-			if (fatal(e)) throw e;
-			problems.push(messageOf(e));
-		});
+		await problems.of(() => audit(d, `${route} at ${what}`, undefined, shift));
 	}
-	if (problems.length) throw Error(problems.join(' || '));
+	problems.judge();
 }
 
 /** No button of the calendars' sheet is off its side. */
@@ -163,7 +161,7 @@ area(() => {
 		// A student who asks for smaller text gets it.
 		if (scale < 1) skip(`The text size is ${Math.round(scale * 100)}%`);
 		const sizes = [PHONE, DESKTOP].filter((box) => fits(d, box));
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const route of SMALLEST_ON) {
 			await visit(d, c.site, route, { redirect: route === 'profile' });
 			for (const box of sizes.length ? sizes : [undefined]) {
@@ -171,13 +169,13 @@ area(() => {
 				// The page lays its columns out anew for the size: the student card is drawn tiny until then.
 				await settled(d);
 				const found = await d.call('smallTexts', [SMALLEST]);
-				if (found.length) problems.push(`${route} at ${named(box)}: ${found.slice(0, 8).join(', ')}`);
+				if (found.length) problems.add(`${route} at ${named(box)}: ${found.slice(0, 8).join(', ')}`);
 			}
 			// The next page begins at the size the window has: an iPad's is dragged by its corner, 743 s of the
 			// scenario's 15 minutes when each page began with the phone's (26.5), and more than those on its side.
 			sizes.reverse();
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	}, { timeout: 30 * 60_000 });
 
 	// Icons that say something grow with enlarged text, half as large again at most; the tab bar's, whose
@@ -188,7 +186,7 @@ area(() => {
 	scenario('icons grow with the text', async (t, c) => {
 		const d = c.device;
 		const desktop = d.info.platform === 'desktop';
-		const problems: string[] = [];
+		const problems = new Problems();
 		if (byZoom(c)) t.diagnostic(BY_ZOOM);
 		// Where the image takes no more than its largest size (Android 11's with the Play Store: 1.3), the
 		// steps go up to that size, and the growth asked is the one that size gives.
@@ -213,11 +211,11 @@ area(() => {
 			] as const) {
 				const icon = await d.call('iconSize', [css]);
 				if (!icon) {
-					if (most > 1) problems.push(`${what} does not show at text ${factor} times as large`);
+					if (most > 1) problems.add(`${what} does not show at text ${factor} times as large`);
 					continue;
 				}
 				if (!tab && !icon.chip) {
-					problems.push(`${what} is in a .chip without a size of IconChip's (sm, md or lg): not one of the app's row icons`);
+					problems.add(`${what} is in a .chip without a size of IconChip's (sm, md or lg): not one of the app's row icons`);
 					continue;
 				}
 				const size = tab ?? CHIP[icon.chip!];
@@ -227,14 +225,14 @@ area(() => {
 					measured.push(icon.text);
 				}
 				if (desktop && Math.abs(icon.text - factor) > 0.1)
-					problems.push(`text set ${factor} times as large is ${icon.text} times as large to the app`);
+					problems.add(`text set ${factor} times as large is ${icon.text} times as large to the app`);
 				const expected = size * Math.min(Math.max(icon.text, 1), most);
 				if (Math.abs(icon.width - expected) > 0.6)
-					problems.push(`${what} is ${icon.width.toFixed(1)}px with text ${icon.text} times as large, not ${expected.toFixed(1)}px`);
+					problems.add(`${what} is ${icon.width.toFixed(1)}px with text ${icon.text} times as large, not ${expected.toFixed(1)}px`);
 			}
 		}
 		t.diagnostic(`The row icon measured, by text size: ${chips.join(', ')} (IconChip's chip)`);
-		if (operaOnAndroid(d) && !problems.length && [drawn, measured, texts].every((values) => values.length === 3 && unchanged(values))) skip(OPERA_KEEPS);
+		if (operaOnAndroid(d) && problems.none && [drawn, measured, texts].every((values) => values.length === 3 && unchanged(values))) skip(OPERA_KEEPS);
 		// Whatever the app measured: a wrong measure would make every size above look right.
 		if (drawn.length === 3) {
 			const growth = drawn[2] / drawn[0];
@@ -242,9 +240,9 @@ area(() => {
 			// Half the growth the largest size gives a row's icon (at most 1.5): 1.25 at twice the text.
 			const least = 1 + (Math.min(largest, 1.5) - 1) / 2;
 			if (!(growth >= least))
-				problems.push(`with text ${largest === 2 ? 'twice' : `${largest} times`} as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
+				problems.add(`with text ${largest === 2 ? 'twice' : `${largest} times`} as large a row's icon is drawn ${growth.toFixed(2)} times as large`);
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 
 	// Relative to the configuration's own text size (Android screens start at up to twice the default).
@@ -292,19 +290,14 @@ area(() => {
 			if (Math.abs(after - expected) > expected * 0.15)
 				throw Error(`Zoom ${zoom}% did not reach the page: it is ${after}px wide, ${before}px at 100% (about ${Math.round(expected)} expected)`);
 			// What one part finds hides nothing of the next: all of it is told, and any of it fails.
-			const found: unknown[] = [];
-			const told = (e: unknown) => {
-				if (fatal(e)) throw e;
-				found.push(e);
-			};
+			const problems = new Problems();
 			const shift = mayShift(c.target) ? new SafariShift(d, c.site, zoom) : undefined;
-			await auditAll(d, c.site, `zoom ${zoom}%`, shift).catch(told);
+			await problems.of(() => auditAll(d, c.site, `zoom ${zoom}%`, shift));
 			// The sheet with the most beside each other: a box, a name, two buttons, a level further in.
-			if (zoom === 300) await calendarsBeside(d, c.site).catch(told);
-			if (zoom >= 200 && after < 600) await calendarMenu(d, c.site).catch(told);
-			if (shift) for (const problem of await shift.judge()) found.push(Error(problem));
-			if (found.length === 1) throw found[0];
-			if (found.length) throw Error(found.map(messageOf).join(' || '));
+			if (zoom === 300) await problems.of(() => calendarsBeside(d, c.site));
+			if (zoom >= 200 && after < 600) await problems.of(() => calendarMenu(d, c.site));
+			if (shift) problems.add(...(await shift.judge()));
+			problems.judge({ alone: true });
 		});
 
 	for (const fontSize of [20, 24])
@@ -340,7 +333,7 @@ area(() => {
 		const d = c.device;
 		const sizes: (Box | undefined)[] = d.window ? [PHONE, DESKTOP].filter((box) => fits(d, box)) : [];
 		const folder = join(c.results, 'text-spacing');
-		const problems: string[] = [];
+		const problems = new Problems();
 		// Every page where asked (a local look: MYBICOCCA_PICTURE_ALL), else those that fail.
 		const all = Env.parse(process.env).MYBICOCCA_PICTURE_ALL === '1';
 		const check = async (name: string, box: Box | undefined) => {
@@ -350,12 +343,9 @@ area(() => {
 			if (noted.length)
 				t.diagnostic(`${where}: cut short by the spacing, whole where it opens: ${noted.join('; ')}`);
 			if (lost.length)
-				problems.push(`${where}: text cut, shown whole nowhere on the page: ${lost.join('; ')}`);
-			const failed = await audit(d, where).then(
-				() => false,
-				(e: unknown) => problems.push(messageOf(e)) > 0
-			);
-			if (!failed && !lost.length && !all) return;
+				problems.add(`${where}: text cut, shown whole nowhere on the page: ${lost.join('; ')}`);
+			const passed = await problems.of(() => audit(d, where));
+			if (passed && !lost.length && !all) return;
 			// The whole page, a screenful at a time (at most six), then back to its top.
 			await mkdir(folder, { recursive: true });
 			for (let part = 0; part < 6 && (await d.call('screenful', [part])); part++)
@@ -375,6 +365,6 @@ area(() => {
 		} finally {
 			await d.call('textSpacing', [false]).catch((e: unknown) => t.diagnostic(`The style could not be taken away: ${messageOf(e)}`));
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 });

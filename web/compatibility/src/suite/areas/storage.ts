@@ -6,6 +6,7 @@ import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
+import { Problems } from '../problems.ts';
 import { audit, controlled, deployed, keptOffline, onceFree, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { below } from '../../config/ios.ts';
@@ -74,12 +75,12 @@ area(() => {
 	scenario('storage blocked', async (_t, c) => {
 		const d = c.device;
 		c.site.blockStorage = true;
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const route of ['services', 'calendar?view=week', 'settings/appearance']) {
-			await visit(d, c.site, route).catch((e: unknown) => problems.push(messageOf(e)));
-			await audit(d, `${route} with storage blocked`).catch((e: unknown) => problems.push(messageOf(e)));
+			await problems.of(() => visit(d, c.site, route));
+			await problems.of(() => audit(d, `${route} with storage blocked`));
 		}
-		if (problems.length) throw Error(problems.join(' || '));
+		problems.judge();
 	});
 
 	// Offline once the worker keeps the whole app, which it says (the page itself may not have been

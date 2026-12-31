@@ -6,8 +6,8 @@ import { area, scenario, skip } from '../context.ts';
 import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
 import { messageShows, noMessage, staysUpright, turn } from '../upright.ts';
+import { Problems } from '../problems.ts';
 import { inspect, onceFree, settled, until } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
 
 /** Phones and tablets both ways, desktop screens, and what browser zoom leaves of a 1280×800 window. */
 const USUAL: Box[] = [
@@ -48,7 +48,7 @@ area(() => {
 		const d = c.device;
 		if (!d.window) skip(`${d.info.browser} on ${d.info.system} has one screen size: its configuration is its size`);
 		await openPin(d, c.site);
-		const problems: string[] = [];
+		const problems = new Problems(' | ');
 		const skipped: string[] = [];
 		const sizes = new SizesGot();
 		for (const box of USUAL) {
@@ -59,7 +59,7 @@ area(() => {
 			const got = await sizes.next(d, box);
 			if (!got) continue;
 			for (const target of [PIN.submit, PIN.cancel])
-				await inspect(d, target).catch((e: unknown) => problems.push(`${named(got)} ${messageOf(e)}`));
+				await problems.of(() => inspect(d, target), (said) => `${named(got)} ${said}`);
 		}
 		if (skipped.length) t.diagnostic(`Smaller than this browser's windows can be: ${skipped.join(', ')}`);
 		if (sizes.note) t.diagnostic(sizes.note);
@@ -68,7 +68,7 @@ area(() => {
 		await onceFree(() => d.locate({ css: PIN.submit }));
 		await onceFree(() => d.press({ css: PIN.submit }));
 		await until(() => d.call('exists', [PIN.invalid], { again: true }), (e) => e, 'the empty PIN to be refused');
-		if (problems.length) throw Error(problems.join(' | '));
+		problems.judge();
 		// An iPad's window is dragged to each size by its corner: 704 s on a rented Mac (26.5, 26 Dec 2026), and
 		// GitHub's take 1.4 to 3.8 times as long for the same scenarios.
 	}, { timeout: 30 * 60_000 });

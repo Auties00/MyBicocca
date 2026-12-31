@@ -47,8 +47,7 @@
 //   the browser always runs.
 // - The areas (suite/areas/) define their scenarios inside `area(...)`; imported without a context,
 //   they define nothing.
-// - Scenarios get the context with `device` set to their lease; `device()` gives the same lease to
-//   code that runs inside a scenario.
+// - Scenarios get the context with `device` set to their lease.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -204,17 +203,48 @@ export function context(): Context {
 	return current;
 }
 
-/** The scenario running now: its lease, and what puts back what it changed in the app. */
+/** The scenario running now: what puts back what it changed in the app, what its checks found, and how it says a note. */
 type Restore = (d: Device, site: Site) => Promise<void>;
 interface ScenarioScope {
-	lease: Device;
 	undo: Restore[];
+	/** What its checks found and is not told yet (problems.ts). */
+	found: Kept[];
 	/** Why the scenario ends as skipped if nothing else of it fails (`endAsSkipped`). */
 	skipped?: string;
 	/** Puts a line in the scenario's notes, which the report shows. */
 	note: (line: string) => void;
 }
 const scenarioScope = new AsyncLocalStorage<ScenarioScope>();
+
+/** What a scenario's checks found, until it is told (problems.ts `Problems`). */
+export interface Kept {
+	/** What stands between two of them. */
+	readonly between: string;
+	/** What nobody has told yet; told now. */
+	untold(): string[];
+}
+
+/** Whatever ends the scenario running now, what is kept there is told with it (`withFound`). */
+export function keepFound(kept: Kept): void {
+	scenarioScope.getStore()?.found.push(kept);
+}
+
+/** The failures that say more than what ended the scenario (`withFound`). */
+const foundToo = new WeakSet<object>();
+
+/**
+ * What ended a scenario, after what its checks had found until then; as it came where they had found nothing.
+ * A dead browser stays one, and a scenario given up too.
+ */
+function withFound(error: unknown, found: readonly Kept[]): Error {
+	const said = found.flatMap((kept) => kept.untold());
+	if (!said.length) return error instanceof Error ? error : Error(messageOf(error), { cause: error });
+	const text = [...said, messageOf(error)].join(found[0].between);
+	const Same = isDeath(error) ? DeviceDied : error instanceof GivenUp ? GivenUp : Error;
+	const both = new Same(text, { cause: error });
+	foundToo.add(both);
+	return both;
+}
 
 /** A note in the report for the scenario running now (`t.diagnostic`); none outside one. */
 export function noteInReport(line: string): void {
@@ -327,11 +357,13 @@ function stillOf(error: unknown): SimulatorStill | undefined {
  * scenario and RAN_AGAIN_MAX times per job; a second stall in the same scenario, or one more in the
  * job, fails it, named (`refused`). Everything else, a slow or hanging page, a browser or WebDriverAgent
  * that hung while the simulator answered, a scenario over its time, stays the failure it is (undefined).
+ * With `found` its checks had found something before the stall: a verdict, which a second run could hide.
  */
-export function ranAgainFor(error: unknown, kind: Target['kind'], attempt: number, ranAgain: number): { stillFor: number } | { refused: string } | undefined {
+export function ranAgainFor(error: unknown, kind: Target['kind'], attempt: number, ranAgain: number, found = false): { stillFor: number } | { refused: string } | undefined {
 	if (kind !== 'ios') return undefined;
 	const still = stillOf(error);
 	if (!still) return undefined;
+	if (found) return { refused: 'The simulator stood still after the scenario had found something: not run again' };
 	if (attempt > 1) return { refused: 'The simulator stood still again in the scenario run once more for it: not run again' };
 	if (ranAgain >= RAN_AGAIN_MAX) return { refused: `The simulator stood still in a ${ordinal(ranAgain + 1)} scenario of this job: only ${RAN_AGAIN_MAX} run once more` };
 	return { stillFor: still.stillFor };
@@ -363,8 +395,9 @@ export function saveRestarts(c: Context) {
  * scenario waits for it. One that fails is tried again, charged like it, while there is one left and `limit` is
  * not over: iPadOS 26.5 had ended Safari again as the restart put its windows back, and 298 scenarios were not run
  * (ios-26.5-tablet-1-part1, CI run 52878852159). With none left the remaining scenarios fail as "Not run".
+ * `found`: the scenario had found something before. That was a verdict, which a second run in the next wave could hide.
  */
-export function restart(c: Context, name: string, reason: string, then: Restore[] = [], limit = RESTART_TIMEOUT): Promise<void> {
+export function restart(c: Context, name: string, reason: string, then: Restore[] = [], { limit = RESTART_TIMEOUT, found = false } = {}): Promise<void> {
 	const why = `${name}: ${reason}`;
 	const device = c.device;
 	if (!device) return Promise.resolve();
@@ -390,7 +423,7 @@ export function restart(c: Context, name: string, reason: string, then: Restore[
 			for (const restore of then) await quietly(() => restore(device, c.site), 'undo');
 		})
 		.catch((error: unknown) => {
-			c.left ??= new Set([name]);
+			c.left ??= new Set(found ? [] : [name]);
 			c.stopped ??= `The browser could not be restarted after ${why}: ${firstLine(error)}`;
 		})
 		.finally(() => {
@@ -545,7 +578,8 @@ export function scenario(
 		try {
 			await attempts(t);
 		} catch (error) {
-			const entry = !(error instanceof DeviceDied) ? known.find((k) => covers(k, error)) : undefined;
+			// What was found together with something else that ended the scenario is no known red: that something is not known.
+			const entry = !(error instanceof DeviceDied || (error instanceof Error && foundToo.has(error))) ? known.find((k) => covers(k, error)) : undefined;
 			// A known red never hides a fault of the app's own: what the page threw meanwhile keeps it red.
 			const thrown = entry && error instanceof Error ? appThrew.get(error) : undefined;
 			if (entry && thrown?.length) {
@@ -573,9 +607,9 @@ export function scenario(
 			try {
 				return await once(t);
 			} catch (error) {
-				const again = ranAgainFor(error, c.target.kind, attempt, c.ranAgain ?? 0);
+				const again = ranAgainFor(error, c.target.kind, attempt, c.ranAgain ?? 0, error instanceof Error && foundToo.has(error));
 				if (!again) throw error;
-				if ('refused' in again) throw new DeviceDied(`${again.refused}: ${firstLine(error)}`, { cause: error });
+				if ('refused' in again) throw new DeviceDied(`${again.refused}: ${messageOf(error)}`, { cause: error });
 				c.ranAgain = (c.ranAgain ?? 0) + 1;
 				const line = `ran again: the simulator stood still for ${again.stillFor} s (${firstLine(error)}); the first attempt's evidence is kept beside the second's`;
 				t.diagnostic(line);
@@ -619,7 +653,7 @@ export function scenario(
 
 		// What the scenario runs: reset, its own steps, the page's exceptions.
 		let live = true;
-		const record: ScenarioScope = { lease, undo: [], note: (line) => t.diagnostic(line) };
+		const record: ScenarioScope = { undo: [], found: [], note: (line) => t.diagnostic(line) };
 		const body = scenarioScope.run(record, async () => {
 			c.site.reset();
 			await lease.reset();
@@ -632,7 +666,12 @@ export function scenario(
 			let skipped: Error | undefined;
 			try {
 				await run(t, view(c, lease, () => live));
-			} catch (error) {
+				// Told by the scenario itself (`Problems.judge`); one that forgot to does not pass.
+				const left = record.found.flatMap((kept) => kept.untold());
+				if (left.length) throw Error(left.join(record.found[0].between));
+			} catch (ended) {
+				// What was found before a skip fails: the skip would hide it.
+				const error = withFound(ended, ended instanceof Skip || ended instanceof Unsupported ? record.found : []);
 				// Kept until it is known whether the screen showed the browser: a skip would hide that it did not.
 				if (!(error instanceof Skip || error instanceof Unsupported)) {
 					// Where a known red may cover the failure, what the page threw meanwhile is read too (`appThrew`).
@@ -686,6 +725,7 @@ export function scenario(
 		givenUp.catch(() => {});
 		/** Why the browser is to be restarted once the scenario is over, if it is. */
 		let restartFor: string | undefined;
+		let foundSomething = false;
 		try {
 			await Promise.race([body, givenUp]);
 			noteCascade(c, name, undefined);
@@ -695,16 +735,20 @@ export function scenario(
 				return;
 			}
 			await begun();
+			// Whether the browser died, the simulator stood still or the device failed is asked of what ended the
+			// scenario; what is reported says too what its checks had found before.
+			const said = withFound(error, record.found);
+			foundSomething = foundToo.has(said);
 			if (error instanceof GivenUp) {
 				noteCascade(c, name, error);
 				// Its code may still run: nothing it does reaches the browser or the site from now on.
 				live = false;
 				lease.abandon();
-				await quietly(() => hooks.failed(name, error, c), 'failed');
+				await quietly(() => hooks.failed(name, said, c), 'failed');
 				restartFor = error.message;
-				throw error;
+				throw said;
 			}
-			await quietly(() => hooks.failed(name, error, c), 'failed');
+			await quietly(() => hooks.failed(name, said, c), 'failed');
 			const died =
 				isDeath(error) ||
 				(!(error instanceof Abandoned) &&
@@ -717,12 +761,14 @@ export function scenario(
 			// The scenario fails all the same, and says so in the report; with no restart left the rest still runs.
 			else if (c.restartsLeft > 0 && deletionUnanswered(error, real.info)) {
 				restartFor = firstLine(error);
-				throw Error(
-					`${messageOf(error)}: Firefox never answered the suite's deletion of the app's database; it is started again with a new profile for the scenarios after this one`,
+				const unanswered = Error(
+					`${messageOf(said)}: Firefox never answered the suite's deletion of the app's database; it is started again with a new profile for the scenarios after this one`,
 					{ cause: error }
 				);
+				if (foundSomething) foundToo.add(unanswered);
+				throw unanswered;
 			}
-			throw error;
+			throw said;
 		} finally {
 			live = false;
 			clearTimeout(timer);
@@ -733,7 +779,7 @@ export function scenario(
 			// Before the restart: the hook looks at the browser as the scenario left it.
 			await quietly(() => hooks.finished(name, c), 'finished');
 			c.active = undefined;
-			if (restartFor) void restart(c, name, restartFor, restores);
+			if (restartFor) void restart(c, name, restartFor, restores, { found: foundSomething });
 		}
 	}
 }

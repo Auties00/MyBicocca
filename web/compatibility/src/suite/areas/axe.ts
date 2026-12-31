@@ -7,6 +7,7 @@ import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, fits, named, PHONE, resize, type Box } from '../boxes.ts';
 import { cameraRefused, layerFits, leftOut, openLayer, opensScanner } from '../layers.ts';
+import { Problems } from '../problems.ts';
 import { apply, storeTheme } from '../settings.ts';
 import { axeFailures as axe, settled, visit } from '../steps.ts';
 
@@ -17,13 +18,13 @@ area((c) => {
 	const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 	scenario('axe login', async (t, c) => {
 		const d = c.device;
-		const fails: string[] = [];
+		const fails = new Problems(' | ');
 		await visit(d, c.site, 'login', { build: 'prod' });
 		for (const box of boxes(d)) {
 			if (box) await resize(d, box);
-			fails.push(...(await axe(d, t, `login at ${named(box)}`)));
+			fails.add(...(await axe(d, t, `login at ${named(box)}`)));
 		}
-		if (fails.length) throw Error(fails.join(' | '));
+		fails.judge();
 	});
 
 	for (const route of pages)
@@ -32,12 +33,12 @@ area((c) => {
 			const sizes = boxes(d);
 			if (sizes[0]) await resize(d, sizes[0]);
 			await visit(d, c.site, route);
-			const fails: string[] = [];
+			const fails = new Problems(' | ');
 			for (const box of sizes) {
 				if (box) await resize(d, box);
-				fails.push(...(await axe(d, t, named(box))));
+				fails.add(...(await axe(d, t, named(box))));
 			}
-			if (fails.length) throw Error(fails.join(' | '));
+			fails.judge();
 		});
 
 	const sizes: (Box | undefined)[] = desktop ? [PHONE, DESKTOP] : [undefined];

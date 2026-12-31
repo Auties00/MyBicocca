@@ -6,9 +6,9 @@ import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
 import { layersInTurn, leftOut, openPin } from '../layers.ts';
+import { Problems } from '../problems.ts';
 import { apply, choosesTheme, restoreThemeAfter } from '../settings.ts';
 import { audit, runSteps, visit } from '../steps.ts';
-import { messageOf } from '../../errors.ts';
 
 /** The app's own mark for a page used by finger (app.html). */
 const BY_FINGER = 'html[data-pointer="coarse"]';
@@ -88,14 +88,14 @@ area((c) => {
 		const hover = await d.call('media', ['(hover: hover)']);
 		if (!coarse || hover) throw Error(`The page sees pointer ${coarse ? 'coarse' : 'fine'} and ${hover ? 'hover' : 'no hover'}`);
 		if (!(await d.call('exists', [BY_FINGER]))) throw Error('The page is not laid out for a finger');
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const route of ROUTES) {
 			await visit(d, c.site, route);
-			await audit(d, `${route} by touch`).catch((e: unknown) => problems.push(messageOf(e)));
+			await problems.of(() => audit(d, `${route} by touch`));
 		}
 		await openPin(d, c.site);
-		await audit(d, 'the dialog by touch').catch((e: unknown) => problems.push(messageOf(e)));
-		if (problems.length) throw Error(problems.join(' || '));
+		await problems.of(() => audit(d, 'the dialog by touch'));
+		problems.judge();
 	});
 
 	scenario('a mouse: fine pointer with hover', async (_t, c) => {
@@ -114,14 +114,14 @@ area((c) => {
 		await apply(d, { forcedColors: true });
 		await visit(d, c.site, 'services');
 		if (!(await d.call('appearance', [])).forcedColors) throw Error('The page does not see forced colours');
-		const problems: string[] = [];
+		const problems = new Problems();
 		for (const route of ROUTES) {
 			await visit(d, c.site, route);
-			await audit(d, `${route} in forced colours`).catch((e: unknown) => problems.push(messageOf(e)));
+			await problems.of(() => audit(d, `${route} in forced colours`));
 		}
 		await openPin(d, c.site);
-		await audit(d, 'the dialog in forced colours').catch((e: unknown) => problems.push(messageOf(e)));
-		if (problems.length) throw Error(problems.join(' || '));
+		await problems.of(() => audit(d, 'the dialog in forced colours'));
+		problems.judge();
 	});
 
 	if (c.target.kind === 'android' && c.target.family === 'foldable')
@@ -129,13 +129,13 @@ area((c) => {
 			const d = c.device;
 			if (!d.posture) skip('This emulator has no hinge to fold');
 			await d.posture.set('half');
-			const problems: string[] = [];
+			const problems = new Problems();
 			for (const route of ROUTES) {
 				await visit(d, c.site, route);
-				await audit(d, `${route} half open`).catch((e: unknown) => problems.push(messageOf(e)));
+				await problems.of(() => audit(d, `${route} half open`));
 			}
 			await openPin(d, c.site);
-			await audit(d, 'the dialog half open').catch((e: unknown) => problems.push(messageOf(e)));
-			if (problems.length) throw Error(problems.join(' || '));
+			await problems.of(() => audit(d, 'the dialog half open'));
+			problems.judge();
 		});
 });
