@@ -1,0 +1,502 @@
+diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
+index 7a60698..409d0aa 100644
+--- a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
++++ b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
+@@ -74,7 +74,7 @@
+ 	import ServiceList from './ServiceList.svelte';
+ 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
+ 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
+-	import { restAtEnd } from '#lib/ui/restAtEnd.ts';
++	import { underThumb } from '#lib/ui/underThumb.ts';
+ 
+ 	interface Props {
+ 		mode: OnboardingMode;
+@@ -936,7 +936,7 @@
+ 							{/if}
+ 						</div>
+ 
+-						<div class="dock-wrap" {@attach restAtEnd}>
++						<div class="dock-wrap" {@attach underThumb}>
+ 							{#if isListStep}
+ 								{@render listDock()}
+ 							{:else if flow.step === 'friends'}
+@@ -1877,12 +1877,6 @@
+ 		}
+ 	}
+ 
+-	/* The whole step in sight: the actions stand at its end (restAtEnd). */
+-	:global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) {
+-		position: relative;
+-		inset-block-end: auto;
+-	}
+-
+ 	@container preview (height < 170px) {
+ 		.onboarding:not(.is-split) .showcase-canvas {
+ 			display: none;
+diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
+index d02bb3e..51336ab 100644
+--- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
++++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
+@@ -532,11 +532,6 @@ it('where a step of the first start scrolls with the page, its list is no box th
+ 		)![0];
+ 	expect(low).toContain(list);
+ 	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
+-	// Later than what makes the actions stick, and as strong.
+-	const ends = rules.indexOf(
+-		':global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) { position: relative;'
+-	);
+-	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
+ });
+ 
+ /* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
+diff --git a/web/apps/consumer/src/lib/ui/overPage.ts b/web/apps/consumer/src/lib/ui/overPage.ts
+index 0caabd0..cdde2a1 100644
+--- a/web/apps/consumer/src/lib/ui/overPage.ts
++++ b/web/apps/consumer/src/lib/ui/overPage.ts
+@@ -23,7 +23,7 @@ export function containersHoldFixed(): boolean {
+ }
+ 
+ /** The outermost size container around `node`: the page (Page.svelte), or what stands for it. */
+-function outermostContainer(node: Node): Element | undefined {
++export function outermostContainer(node: Node): Element | undefined {
+ 	let found: Element | undefined;
+ 	for (let e = node.parentElement; e; e = e.parentElement) {
+ 		const type = getComputedStyle(e).getPropertyValue('container-type');
+diff --git a/web/apps/consumer/src/lib/ui/pinIfRoom.ts b/web/apps/consumer/src/lib/ui/pinIfRoom.ts
+index de7c4a6..907de72 100644
+--- a/web/apps/consumer/src/lib/ui/pinIfRoom.ts
++++ b/web/apps/consumer/src/lib/ui/pinIfRoom.ts
+@@ -2,6 +2,7 @@ import type { Attachment } from 'svelte/attachments';
+ import { overKeys } from './overKeys.ts';
+ import { isTypingTarget } from './platform.ts';
+ import { barsCover, onBarsUnpinned } from './shellBars.ts';
++import { underThumb } from './underThumb.ts';
+ import { onViewportChange, pinchScale, visiblePart } from './viewport.ts';
+ 
+ /**
+@@ -53,6 +54,7 @@ export function stayUnpinned(
+  * in the middle of what the keyboard leaves, so as much as the bar covers under it is lost above it too.
+  * Over the keyboard of iOS 26 it is raised besides, where there is room (`overKeys`): only there, for what
+  * else may stand under a field (a word count, "missing answer") has not been looked at.
++ * Firefox before about 136 takes taps for it beside where it is seen: `underThumb`.
+  */
+ export function pinIfRoom(gap = 0, answers = false): Attachment<HTMLElement> {
+ 	return (bar) => attach(bar, gap, answers);
+@@ -82,6 +84,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
+ 	resize?.observe(bar);
+ 	const stop = onViewportChange(follow);
+ 	const stopKeys = answers ? overKeys(bar) : undefined;
++	const stopTaps = underThumb(bar);
+ 	const stopBars = onBarsUnpinned(follow);
+ 	window.addEventListener('resize', follow);
+ 	/** On its way into the bar the focus is nowhere for a moment. */
+@@ -98,6 +101,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
+ 		resize?.disconnect();
+ 		stop();
+ 		stopKeys?.();
++		stopTaps?.();
+ 		stopBars();
+ 		around?.removeAttribute('data-bar-unpinned');
+ 		window.removeEventListener('resize', follow);
+diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.test.ts b/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
+deleted file mode 100644
+index 5028271..0000000
+--- a/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
++++ /dev/null
+@@ -1,32 +0,0 @@
+-import { expect, it, vi } from 'vitest';
+-import { restAtEnd } from './restAtEnd.ts';
+-
+-it('a bar stands at the page’s end while the page fits, and sticks while it is longer than the window', () => {
+-	const page = { scrollHeight: 441 };
+-	const resizes = new Set<() => void>();
+-	const window = {
+-		innerHeight: 400,
+-		addEventListener: (_: string, run: () => void) => resizes.add(run),
+-		removeEventListener: (_: string, run: () => void) => resizes.delete(run)
+-	};
+-	vi.stubGlobal('window', window);
+-	vi.stubGlobal('document', { documentElement: page, body: {} });
+-	vi.stubGlobal('ResizeObserver', undefined);
+-	const marks = new Set<string>();
+-	const bar = {
+-		toggleAttribute: (name: string, on: boolean) => (on ? marks.add(name) : marks.delete(name))
+-	} as unknown as HTMLElement;
+-	const stop = restAtEnd(bar);
+-	expect(marks.has('data-at-end')).toBe(false);
+-	// Firefox's bar folds away: a window of 449.8 px is told as 449, and the page fills it.
+-	Object.assign(window, { innerHeight: 449 });
+-	page.scrollHeight = 450;
+-	for (const run of resizes) run();
+-	expect(marks.has('data-at-end')).toBe(true);
+-	Object.assign(window, { innerHeight: 400 });
+-	for (const run of resizes) run();
+-	expect(marks.has('data-at-end')).toBe(false);
+-	if (stop) stop();
+-	expect(resizes.size).toBe(0);
+-	vi.unstubAllGlobals();
+-});
+diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.ts b/web/apps/consumer/src/lib/ui/restAtEnd.ts
+deleted file mode 100644
+index a3a3f83..0000000
+--- a/web/apps/consumer/src/lib/ui/restAtEnd.ts
++++ /dev/null
+@@ -1,24 +0,0 @@
+-import type { Attachment } from 'svelte/attachments';
+-
+-/**
+- * Marks a bar that sticks to the window's foot `data-at-end` while all of the page fits the window: its
+- * style lets it stand at the page's end then, which is the same place. Firefox (115 does, 144 does not)
+- * draws a sticky bar lower once its own bar has folded away from such a page, but goes on taking taps for
+- * it where it stood: one on the foot of the row above pressed "Continua" (Android 12, run 52917302983).
+- */
+-export const restAtEnd: Attachment<HTMLElement> = (bar) => {
+-	const follow = () =>
+-		// A pixel for a window that ends between two.
+-		bar.toggleAttribute(
+-			'data-at-end',
+-			document.documentElement.scrollHeight <= window.innerHeight + 1
+-		);
+-	follow();
+-	const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
+-	resize?.observe(document.body);
+-	window.addEventListener('resize', follow);
+-	return () => {
+-		resize?.disconnect();
+-		window.removeEventListener('resize', follow);
+-	};
+-};
+diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
+new file mode 100644
+index 0000000..da0601d
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
+@@ -0,0 +1,181 @@
++import { parseHTML } from 'linkedom';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++/** As measured in Firefox 115 on a phone 320 px wide: 400 px of page beside its bar, 449 without it. */
++const LOW = 400;
++const FULL = 449;
++const BAR = 57;
++
++const news = { resize: new Set<() => void>(), scroll: new Set<() => void>() };
++const marked = new Set<() => void>();
++/** The page's height, how far it is scrolled, and where this browser takes a bar at the foot to be. */
++let page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky' };
++let window: { innerHeight: number };
++let document: Document;
++
++const find = (css: string) => {
++	const element = document.querySelector<HTMLElement>(css);
++	if (!element) throw new Error(`No ${css}`);
++	return element;
++};
++const tell = (what: 'resize' | 'scroll') => news[what].forEach((run) => run());
++const fold = () => {
++	window.innerHeight = FULL;
++	tell('resize');
++};
++const scrollTo = (to: number) => {
++	page.scrolled = to;
++	tell('scroll');
++};
++const attach = async () => (await import('./underThumb.ts')).underThumb(find('.bar'));
++/** Where the button is, and how what holds it is placed. */
++const holder = () => find('button').parentElement!;
++const styleOf = (element: Element) => (element as HTMLElement).style;
++
++beforeEach(() => {
++	vi.resetModules();
++	for (const heard of [news.resize, news.scroll, marked]) heard.clear();
++	page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky' };
++	document = parseHTML(
++		`<!doctype html><html><body><main><div class="page"><p>text</p><div class="bar"><button>on</button></div><!--end--></div><dialog></dialog></main></body></html>`
++	).document as unknown as Document;
++	window = Object.assign(
++		{ innerHeight: LOW },
++		{
++			addEventListener: (what: 'resize' | 'scroll', run: () => void) => news[what].add(run),
++			removeEventListener: (what: 'resize' | 'scroll', run: () => void) => news[what].delete(run)
++		}
++	);
++	Object.defineProperty(document.documentElement, 'clientHeight', { value: LOW });
++	const position = (element: Element) => styleOf(element).position || page.sticks;
++	const Element = document.body.constructor;
++	Object.defineProperties(Object.getPrototypeOf(Element.prototype), {
++		offsetHeight: { configurable: true, get: () => BAR },
++		getBoundingClientRect: {
++			configurable: true,
++			value(this: Element) {
++				if (this.className !== 'bar') return { left: 100 };
++				const own = page.height - page.scrolled;
++				const foot = (page.misplaces ? LOW : window.innerHeight) - page.gap;
++				return {
++					left: 0,
++					width: 320,
++					bottom: position(this) === 'sticky' ? Math.min(own, foot) : own
++				};
++			}
++		}
++	});
++	vi.stubGlobal('document', document);
++	vi.stubGlobal('window', window);
++	vi.stubGlobal('HTMLElement', document.defaultView?.HTMLElement);
++	vi.stubGlobal('CSS', { supports: (name: string) => name === '-moz-appearance' });
++	vi.stubGlobal('ResizeObserver', undefined);
++	vi.stubGlobal('getComputedStyle', (element: Element) => ({
++		position: position(element),
++		bottom: `${page.gap}px`,
++		getPropertyValue: () => (element.className === 'page' ? 'inline-size' : 'normal')
++	}));
++	vi.stubGlobal(
++		'MutationObserver',
++		class {
++			constructor(readonly run: () => void) {}
++			observe() {
++				marked.add(this.run);
++			}
++			disconnect() {
++				marked.delete(this.run);
++			}
++		}
++	);
++});
++afterEach(() => vi.unstubAllGlobals());
++
++it('is fixed at the foot once Firefox takes its taps where it stood before', async () => {
++	page.gap = 10;
++	await attach();
++	expect(holder()).toBe(find('.page > .bar'));
++	fold();
++	const copy = holder();
++	expect(copy.parentElement!.tagName).toBe('MAIN');
++	expect(copy.className).toBe('bar');
++	expect(styleOf(copy).position).toBe('fixed');
++	expect(copy.getAttribute('style')).toContain('auto auto 10px 0px');
++	// Its room in the page stays.
++	expect(
++		styleOf(find('.page > .bar')).blockSize || find('.page > .bar').getAttribute('style')
++	).toContain(`${BAR}px`);
++});
++
++it('goes with the page’s end where that is over the foot, and is fixed again below it', async () => {
++	page.height = 1100;
++	await attach();
++	fold();
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++	scrollTo(700);
++	expect(holder()).toBe(find('.page > .bar'));
++	expect(styleOf(holder()).position).toBe('relative');
++	expect(document.querySelectorAll('.bar')).toHaveLength(1);
++	scrollTo(300);
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++});
++
++it('stands at the page’s end while all of the page fits the window', async () => {
++	page.height = 441;
++	await attach();
++	fold();
++	expect(holder()).toBe(find('.page > .bar'));
++	expect(styleOf(holder()).position).toBe('relative');
++});
++
++it('is back where its style lets go of it (pinIfRoom), with nothing left on it', async () => {
++	await attach();
++	fold();
++	page.sticks = 'relative';
++	marked.forEach((run) => run());
++	expect(holder()).toBe(find('.page > .bar'));
++	expect(holder().getAttribute('style') ?? '').toBe('');
++	expect(document.querySelectorAll('.bar')).toHaveLength(1);
++});
++
++it('stays as it is where the browser takes the taps where the bar is seen', async () => {
++	page.misplaces = false;
++	const before = document.body.innerHTML;
++	await attach();
++	fold();
++	// No more is asked, whatever the page does then.
++	page.misplaces = true;
++	fold();
++	scrollTo(200);
++	expect(document.body.innerHTML.replace(' style=""', '')).toBe(before);
++});
++
++it('is judged only while it sticks: at the page’s end it says nothing', async () => {
++	page.height = LOW;
++	await attach();
++	fold();
++	expect(holder()).toBe(find('.page > .bar'));
++	page.height = 1008;
++	fold();
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++});
++
++it('leaves nothing behind when its component goes', async () => {
++	const stop = await attach();
++	fold();
++	find('.page').remove();
++	stop?.();
++	expect(document.querySelector('.bar')).toBeNull();
++	expect(news.resize.size + news.scroll.size + marked.size).toBe(0);
++});
++
++/* What sticks to the window's foot in the app: `pinIfRoom` brings it along, the setup's is not pinned by it. */
++it.each([
++	['lib/features/auth/components/OnboardingFlow.svelte', /class="dock-wrap" \{@attach underThumb\}/],
++	['lib/features/auth/components/OnboardingFlow.svelte', /class="card-dock" \{@attach pinIfRoom\(\)\}/],
++	['lib/features/quiz/components/AttemptDock.svelte', /\{@attach pinIfRoom\(0, true\)\}/],
++	['lib/ui/ActionBar.svelte', /\{@attach pinIfRoom\(GAP\)\}/],
++	['lib/ui/pinIfRoom.ts', /underThumb\(bar\)/]
++])('%s has it', async (file, how) => {
++	const { readFileSync } = await import('node:fs');
++	expect(readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')).toMatch(how);
++});
+diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
+new file mode 100644
+index 0000000..d55a61a
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/underThumb.ts
+@@ -0,0 +1,141 @@
++import type { Attachment } from 'svelte/attachments';
++import { containersHoldFixed, outermostContainer } from './overPage.ts';
++import { pinchScale } from './viewport.ts';
++
++/** More than a scrollbar takes, less than any browser's own bar. */
++const BROWSERS_BAR = 30;
++
++/** Whether this browser misplaces the taps, once a bar has shown it. */
++let misplaced: boolean | undefined;
++
++/**
++ * For a bar that sticks to the window's foot (`position: sticky`; part of `pinIfRoom`). Once Firefox on
++ * Android has folded its own bar away it draws ours at the new foot, but goes on taking taps for it where
++ * it stood, 49 px higher: one on the quiz's last answer in sight pressed "Avanti", and one on the bar's
++ * lower half the page behind it (Firefox 115, real taps, run 52931474661; 144 does not do it). What is
++ * `fixed` it takes where it is seen.
++ *
++ * So there, and only once the bar itself has shown the fault, what is in the bar goes into a copy of it
++ * that is fixed at the foot, while the bar keeps its place in the page unseen. Where that place comes into
++ * sight (the end of a page) the contents are back in it. The bar's element never leaves: Svelte removes a
++ * block by the next siblings of its first element.
++ */
++export const underThumb: Attachment<HTMLElement> = (bar) => {
++	if (misplaced === false || typeof CSS === 'undefined') return;
++	if (!CSS.supports?.('-moz-appearance', 'none')) return;
++	const root = document.documentElement;
++	/** The copy, while it holds the contents. */
++	let copy: HTMLElement | undefined;
++	/** How far over the foot it sticks; nothing where its style doesn't make it stick. */
++	let gap: number | undefined;
++
++	const move = (to: HTMLElement, from: HTMLElement) => {
++		const active = document.activeElement;
++		const focused = active instanceof HTMLElement && from.contains(active) ? active : undefined;
++		to.append(...from.childNodes);
++		// Moved, the element with the focus has lost it.
++		focused?.focus({ preventScroll: true });
++	};
++
++	const back = () => {
++		if (!copy) return;
++		sizes?.unobserve(copy);
++		move(bar, copy);
++		copy.remove();
++		copy = undefined;
++		bar.style.removeProperty('visibility');
++		bar.style.removeProperty('block-size');
++		stand();
++	};
++
++	/** In its place in the page, which nothing holds it to but its style. */
++	const stand = () => {
++		bar.style.position = 'relative';
++		bar.style.inset = '0';
++	};
++
++	const away = (left: number, width: number, end: number) => {
++		if (!copy) {
++			copy = bar.cloneNode(false) as HTMLElement;
++			copy.removeAttribute('id');
++			const container = containersHoldFixed() ? outermostContainer(bar) : undefined;
++			(container ?? bar).after(copy);
++			move(copy, bar);
++			bar.style.visibility = 'hidden';
++			// Its `bottom` stays to be read, for the page's scroll padding (roomAtEnd).
++			bar.style.position = 'static';
++			bar.style.removeProperty('inset');
++			sizes?.observe(copy);
++		}
++		copy.className = bar.className;
++		const { style } = copy;
++		style.position = 'fixed';
++		style.inset = `auto auto ${end}px ${left}px`;
++		style.inlineSize = `${width}px`;
++		style.margin = '0';
++		bar.style.blockSize = `${copy.offsetHeight}px`;
++	};
++
++	/** By where the bar's own place in the page is. */
++	const place = () => {
++		if (gap === undefined || pinchScale() > 1) return;
++		const own = bar.getBoundingClientRect();
++		// At the end of a page its place and the foot are the same, but for a part of a pixel.
++		if (own.bottom <= window.innerHeight - gap - 1) back();
++		else away(own.left, own.width, gap);
++	};
++
++	/** Sticks it to the foot of the window as it was before the browser's bar went? */
++	const judge = (end: number) => {
++		if (window.innerHeight - root.clientHeight < BROWSERS_BAR) return;
++		const { bottom } = bar.getBoundingClientRect();
++		bar.style.position = 'static';
++		const own = bar.getBoundingClientRect().bottom;
++		bar.style.removeProperty('position');
++		const at = (height: number) => Math.abs(bottom - (height - end)) < 2;
++		// In its own place it says nothing.
++		if (own <= root.clientHeight - end + 2) return;
++		if (at(root.clientHeight)) misplaced = true;
++		else if (at(window.innerHeight)) misplaced = false;
++	};
++
++	const free = () => {
++		bar.style.removeProperty('position');
++		bar.style.removeProperty('inset');
++	};
++
++	const follow = () => {
++		if (misplaced === false || pinchScale() > 1) return;
++		// As its style says, which changes with the window and the bar's marks.
++		free();
++		const { position, bottom } = getComputedStyle(bar);
++		gap = undefined;
++		if (position === 'sticky') {
++			if (misplaced === undefined) judge(parseFloat(bottom));
++			if (misplaced) gap = parseFloat(bottom);
++		}
++		if (gap === undefined) {
++			back();
++			return free();
++		}
++		if (copy) bar.style.position = 'static';
++		else stand();
++		place();
++	};
++
++	const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
++	sizes?.observe(bar);
++	const marks = new MutationObserver(follow);
++	marks.observe(bar, { attributeFilter: ['class', 'data-unpinned'] });
++	window.addEventListener('resize', follow);
++	window.addEventListener('scroll', place, { passive: true });
++	follow();
++	return () => {
++		back();
++		free();
++		sizes?.disconnect();
++		marks.disconnect();
++		window.removeEventListener('resize', follow);
++		window.removeEventListener('scroll', place);
++	};
++};

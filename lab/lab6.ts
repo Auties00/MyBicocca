@@ -17,8 +17,8 @@ area(() => {
 		const page = async (name: string, ...args: unknown[]) => (await d.call(name as never, args as never, { again: true })) as unknown as string;
 		const first = await d.screenshot('screen');
 		const W = first.readUInt32BE(16), H = first.readUInt32BE(20);
-		const top = Number(process.env.LAB_TOP);
-		const tap = (y: number) => execFileSync('adb', ['shell', 'input', 'tap', String(Math.round(W * 0.4)), String(Math.round(y))]);
+		let top = 0;
+		const tap = (y: number, x = 0.4) => execFileSync('adb', ['shell', 'input', 'tap', String(Math.round(W * x)), String(Math.round(y))]);
 		const say = async (css: string) => JSON.parse(await page('labBarSay', css)) as Said;
 		/** From where to where the bar's colour is drawn, in the page's pixels. */
 		const drawn = (png: Buffer, scale: number) => {
@@ -35,14 +35,19 @@ area(() => {
 			const s = await say(css);
 			if (s.none) return console.log(`LAB ${name} | no bar`);
 			const scale = W / s.wide;
+			// Where the page starts on the screen now: the browser's bar may be over it.
+			await page('labBarTaps');
+			tap(H * 0.42, 0.97);
+			await delay(700);
+			const heard = /pointerdown (-?\d+)/.exec(await page('labBarTaps'));
+			if (heard) top = H * 0.42 - Number(heard[1]) * scale;
 			const png = await d.screenshot('screen');
 			writeFileSync(`${out}/${name.replaceAll(/[^a-z0-9]+/gi, '-')}.png`, png);
 			const [from, to] = drawn(png, scale);
-			const lines = [`y ${s.y}, window ${s.window}/${s.client}, page ${s.page}, bar ${s.top}-${s.bottom} ${s.position} ${s.end} [${s.marks}], drawn ${from}-${to}`];
-			await page('labBarTaps');
+			const lines = [`top ${Math.round(top)}, y ${s.y}, window ${s.window}/${s.client}, page ${s.page}, bar ${s.top}-${s.bottom} ${s.position} ${s.end} [${s.marks}], drawn ${from}-${to}`];
 			if (from !== undefined) {
 				for (const [what, y] of [['over', from - 12], ['on', (from + Math.min(to!, s.window)) / 2], ['foot', Math.min(to!, s.window) - 8]] as const) {
-					tap(top + y * scale);
+					tap(top + y * scale, what === 'on' ? 0.85 : 0.4);
 					await delay(900);
 					lines.push(`${what} ${Math.round(y)}: ${await page('labBarTaps')}`);
 				}
@@ -70,7 +75,7 @@ area(() => {
 		await page('labBarMake', '2000', '0');
 		await delay(500);
 		const small = (await say('.made-bar')).client;
-		for (const [length, end] of [[small + 20, 0], [small + 45, 0], [small + 70, 0], [small + 200, 0], [small + 1200, 0], [small + 1200, 10]] as const) {
+		for (const [length, end] of [[small + 1200, 0]] as const) {
 			await d.open(c.site.url('demo', '__ci/blank'));
 			await page('labBarMake', String(length), String(end));
 			await page('labBarWatch', '.made-bar');
@@ -82,7 +87,9 @@ area(() => {
 		const cases = [
 			['quiz', layer('quiz-leave').route, layer('quiz-leave').open.slice(0, -1), '.dock'],
 			['assignment', flow('assignment').route, flow('assignment').steps.slice(0, 3), '.bar'],
-			['library', 'services/library/4912615d-501b-4c4e-a2a7-ccaec81c5429', [], '.bar'],
+			['setup', layer('onboarding-coffeecapp').route, layer('onboarding-coffeecapp').open.slice(0, -1), '.dock-wrap'],
+			['check-in', 'services/library/bookings/9001', [], '.bar'],
+			['appointment', flow('appointment').route, [flow('appointment').steps[0], { do: 'press', css: 'main button', text: ':' }], '.bar'],
 			['questionnaire', layer('questionnaire-leave').route, layer('questionnaire-leave').open.slice(0, 2), '.bar'],
 			['study plan', 'services/study-plan/edit', [], '.bar']
 		] as const;

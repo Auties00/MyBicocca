@@ -40,7 +40,7 @@ t += `
 const barTaps: string[] = [];
 /** The first css that is drawn, painted so that a picture shows where it is drawn. */
 function labBarAt(css: string): HTMLElement | undefined {
-	return [...document.querySelectorAll<HTMLElement>(css)].find((b) => b.getClientRects().length);
+	return [...document.querySelectorAll<HTMLElement>(css)].find((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden');
 }
 export function labBarMake(length: string, end: string): string {
 	if (!document.querySelector('meta[name=viewport]')) {
