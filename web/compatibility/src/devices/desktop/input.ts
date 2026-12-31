@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../../page/index.ts';
 import { STILL_BEFORE } from '../clicked.ts';
 import { describeControl, type Point } from '../device.ts';
-import { findMarkers } from '../native.ts';
+import { findMarkers, type Markers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { screenMayBeFilmed } from './film.ts';
@@ -96,7 +96,17 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	if (w.headless || !screenMayBeFilmed()) return predicted;
 	await w.callPage('paint', []);
 	try {
-		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		let found = await look();
+		if ('covered' in found && pointer(w) === 'mouse') {
+			const from = Date.now();
+			const freed = await mouseAway(w, look).catch(() => found);
+			if ('found' in freed) {
+				// Said, since what covered it may have been the page's own and just leaving.
+				console.log(`::warning title=Mouse moved away::${describeControl(what)} was covered (${JSON.stringify(found)}), and drawn whole ${Date.now() - from} ms after the mouse left`);
+				found = freed;
+			}
+		}
 		if ('found' in found) {
 			placed.set(w, {
 				bars: w.viewportOffset,
@@ -114,6 +124,27 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 		);
 	} finally {
 		await w.callPage('erase', []).catch(() => {});
+	}
+}
+
+/**
+ * What `look` finds with the mouse in the page's corner, where nothing is: a mouse still resting on a link, as the
+ * press before left it, has Firefox write the link's address over the page's bottom edge, and it lay over the lowest
+ * marker of a sheet's last button (Windows Server 2022, CI run 52878852159).
+ */
+async function mouseAway(w: InputWindow, look: () => Promise<Markers>): Promise<Markers> {
+	await (await w.on()).performActions([
+		{
+			type: 'pointer',
+			id: 'press-mouse',
+			parameters: { pointerType: 'mouse' },
+			actions: [{ type: 'pointerMove', duration: 0, origin: 'viewport', x: 1, y: 1 }]
+		}
+	]);
+	for (const end = Date.now() + 2000; ; ) {
+		await delay(200);
+		const found = await look();
+		if ('found' in found || Date.now() >= end) return found;
 	}
 }
 

@@ -188,6 +188,27 @@ describe('a control that the screen does not show', () => {
 		return w as typeof w & { overIt?(): Promise<string[]> };
 	};
 
+	it('is looked for again with the mouse in the corner when something lies over a part of it, and refused if it stays', async (t) => {
+		const said = t.mock.method(console, 'log', () => {});
+		const { w: plain, actions } = window();
+		const w = plain as typeof plain & { overIt?(): Promise<string[]> };
+		// The lowest marker under a link's address, which goes with the mouse.
+		const png = PNG.sync.read(still(57 + 120, 119 + 320));
+		png.data.fill(245, 4 * 1280 * (119 + 320 + 16));
+		const part = PNG.sync.write(png);
+		const { screenshot } = w;
+		w.screenshot = async () => (actions.length ? screenshot() : part);
+		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
+		assert.deepEqual(moves(actions), [[1, 1]]);
+		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Mouse moved away::button was covered \(\{"covered":true,"seen":2\}\), and drawn whole \d+ ms after/);
+		w.screenshot = async () => part;
+		w.overIt = async () => ['a window'];
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		w.on = async () => ({ performActions: () => Promise.reject(Error('unknown error')) }) as never;
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		assert.equal(said.mock.callCount(), 1);
+	});
+
 	it('is refused, with the window of another program that lies over the browser', async () => {
 		const w = covered();
 		w.overIt = async () => ['Setup "Choose privacy settings" (B, 2560×1600 at 0,0)'];
