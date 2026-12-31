@@ -197,11 +197,33 @@ function insideCorners(target: Element, points: number[][]): number[][] {
 /** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
 let stillClear: (() => boolean) | undefined;
 
-/** How far the page is scrolled from one place tried to the next, in `scrolledClear`. */
+/** How far the page or a box is scrolled from one place tried to the next, in `scrolledClear`. */
 const SCROLL_STEP = 8;
 
+/** The boxes `e` stands in that a finger can scroll up and down, the innermost first. */
+function scrollableAround(e: Element): Element[] {
+	const boxes: Element[] = [];
+	for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement)
+		if (a.scrollHeight > a.clientHeight + 1 && /^(auto|scroll)$/.test(styleOf(a).overflowY)) boxes.push(a);
+	return boxes;
+}
+
+/** Scrolls a box at once by so much; what of it the box could not go. */
+function scrollBox(box: Element, by: number): number {
+	const before = box.scrollTop;
+	try {
+		box.scrollTo({ top: before + by, behavior: 'instant' });
+	} catch {
+		box.scrollTop = before + by;
+	}
+	return by - (box.scrollTop - before);
+}
+
 /**
- * Whether scrolling the page brings every point of the square from under what stays put over it. All is
+ * Whether scrolling the page, or the boxes in it that scroll, brings every point of the square from under
+ * what stays put over it. The page first; then the boxes around the control, the page only for what they
+ * cannot go: the hours of the calendar's day scroll in a page that does not, and the day's last card was
+ * taken for lost under the button (433 and 444 px high, Firefox on Android 11 and 15, CI run 52878852159). All is
  * looked at in the middle of the window first, and in a low one that is where the floating button
  * stands: of a small phone on its side 208 px show, the button from 66 to 118 (Android 13, CI run
  * 51780356296). Tried only under something fixed or sticky; what stays covered at every place is covered.
@@ -219,8 +241,19 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 	const above = Math.min(...points.map(([, y]) => y)),
 		below = Math.max(...points.map(([, y]) => y));
 	const v = view();
-	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) {
-		scrollWindow({ top: home + at.top + above - top });
+	const tops: number[] = [];
+	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
+	const boxes = scrollableAround(target);
+	const homes = boxes.map((box) => box.scrollTop);
+	const byBoxes = (top: number) => {
+		let by = target.getBoundingClientRect().top + above - top;
+		for (const box of boxes) if (Math.abs(by) >= 1) by = scrollBox(box, by);
+		if (Math.abs(by) >= 1) scrollWindow({ top: scrollY + by });
+	};
+	const places = tops.map((top) => () => scrollWindow({ top: home + at.top + above - top }));
+	if (boxes.length) places.push(() => scrollWindow({ top: home }), ...tops.map((top) => () => byBoxes(top)));
+	for (const go of places) {
+		go();
 		// Read again: at the page's ends it goes less far, and a control may stick.
 		const hits = () => {
 			const now = target.getBoundingClientRect();
@@ -236,6 +269,7 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 		}
 		if (!under.length && hits().every((hit) => hit && !stays(hit))) under.push(...hits());
 	}
+	boxes.forEach((box, i) => scrollBox(box, homes[i]! - box.scrollTop));
 	scrollWindow({ top: home });
 	return false;
 }

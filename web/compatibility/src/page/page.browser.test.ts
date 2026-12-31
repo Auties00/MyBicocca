@@ -1338,6 +1338,26 @@ for (const browserName of browsers)
 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
 		});
 
+		test('the audit scrolls the box a control stands in from under a floating button, where the page does not scroll', async () => {
+			// The calendar's day in a low window: a box of hours, and a button floating over its middle.
+			const covered = async (end: number) => {
+				await open('clean');
+				await browser.execute((end: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div id="hours" style="position:fixed;inset:0;overflow-y:auto">
+						<div style="position:relative;height:calc(100vh + ${end}px)"><button style="position:absolute;left:0;bottom:${end}px;width:200px;height:24px">Last of the day</button></div></div>
+						<button style="position:fixed;left:0;top:calc(50vh - 30px);width:200px;height:60px">Over it</button>
+						<button style="position:fixed;left:0;bottom:0;width:200px;height:calc(50vh - 40px)">Below it</button>`;
+				}, end);
+				assert.ok(await browser.execute(() => document.documentElement.scrollHeight <= innerHeight), 'the page does not scroll');
+				return (await call('audit')).filter((p) => p.startsWith('Covered: button "Last of the day"'));
+			};
+			// Room below it, so that it comes above the button; and none: it stays under the lower one.
+			const height = await browser.execute(() => innerHeight);
+			assert.deepEqual(await covered(height), [], 'scrolled above the button');
+			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
+		});
+
 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
 			await open('clean');
 			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
