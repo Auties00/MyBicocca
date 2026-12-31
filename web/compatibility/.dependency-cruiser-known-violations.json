@@ -670,22 +670,8 @@
 	{
 		"type": "dependency",
 		"from": "src/suite/areas/performance.ts",
-		"to": "src/devices/desktop/capabilities.ts",
-		"unresolvedTo": "../../devices/desktop/capabilities.ts",
-		"dependencyTypes": [
-			"local",
-			"dynamic-import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "suite-any-device"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/suite/areas/performance.ts",
-		"to": "src/devices/desktop/prefs.ts",
-		"unresolvedTo": "../../devices/desktop/prefs.ts",
+		"to": "src/devices/desktop/index.ts",
+		"unresolvedTo": "../../devices/desktop/index.ts",
 		"dependencyTypes": [
 			"local",
 			"dynamic-import"

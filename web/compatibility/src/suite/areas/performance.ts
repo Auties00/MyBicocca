@@ -111,8 +111,7 @@ area((c) => {
 						skip(`Lighthouse drives Chromium ${LIGHTHOUSE_OLDEST_CHROMIUM} and later, not ${major}`);
 					const { launch, Launcher } = await import('chrome-launcher');
 					const { default: lighthouse } = await import('lighthouse');
-					const { chromiumArgs } = await import('../../devices/desktop/capabilities.ts');
-					const { chromiumPrefs } = await import('../../devices/desktop/prefs.ts');
+					const { chromiumArgs, chromiumPrefs } = await import('../../devices/desktop/index.ts');
 					const profile = mkdtempSync(join(tmpdir(), 'lighthouse-'));
 					const text = { language: 'it', fontSize: 16, textScale: 1, minimumFontSize: 0 };
 					// The device's own switches, but for what chrome-launcher and Lighthouse own: the profile
