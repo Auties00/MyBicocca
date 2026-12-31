@@ -216,7 +216,9 @@ function zoomedPart(): { left: number; top: number; width: number; height: numbe
  * selector to seek it by; null when there is none. Of several, the one in sight, as a person picks:
  * in a low window a dialog's title and close button scroll with its form, and the dialog opens
  * scrolled to its first field, the close button half out of sight above it and Cancel in plain view
- * (Firefox on a phone on its side, CI's landscape configurations), or Firefox zoomed to that field.
+ * (Firefox on a phone on its side, CI's landscape configurations), or Firefox zoomed to that field. Not Cancel
+ * where the dialog can go back: there it leads to the page before in the same sheet, which stays open (importing a
+ * calendar, the window 209 px high, CI run 52878852159).
  */
 export function closer(): string | null {
 	document.querySelector('[data-ci-closer]')?.removeAttribute('data-ci-closer');
@@ -225,7 +227,11 @@ export function closer(): string | null {
 	const buttons = [...top.element.querySelectorAll('button')].filter((e) =>
 		/^(chiudi|annulla|close|cancel)/i.test((e.getAttribute('aria-label') ?? e.textContent ?? '').trim())
 	);
-	const button = buttons.find(whole) ?? buttons[0];
+	const named = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim();
+	const goesBack = [...top.element.querySelectorAll('button')].some((e) => /^(indietro|back)$/i.test(named(e)));
+	const closing = goesBack ? buttons.filter((e) => /^(chiudi|close)/i.test(named(e))) : [];
+	const from = closing.length ? closing : buttons;
+	const button = from.find(whole) ?? from[0];
 	if (!button) return null;
 	button.setAttribute('data-ci-closer', '');
 	return '[data-ci-closer]';
