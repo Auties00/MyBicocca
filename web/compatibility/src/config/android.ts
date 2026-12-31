@@ -137,9 +137,21 @@ export const mayTurn = (family: string, posture?: string) => family === 'tablet'
  * run 52138395834): the light theme colour on every one (android-28-phone-chrome-3, android-28-tablet-
  * chrome-1), while every other dark Android screen was dark; likely, Chrome follows the system there only
  * from Android 10. Its screens are light (the image's own Chrome 69's too, which no page call reaches), so
- * that no dark one is counted as tested; the start's colour check (areas/start.ts) holds it.
+ * that no dark one is counted as tested; the start's colour check (areas/start.ts) holds it. A student
+ * there has the app dark through Chrome's own Settings > Theme, and so have the dark scenarios (chromeTheme
+ * in devices/android/browserUi.ts): the page then sees the dark mode (device runs 53005403520, 53006538147).
  */
 export const noSystemDark = (t: { api: string; browser: string }) => t.api === '28' && t.browser === 'chrome';
+/**
+ * Whether the browser is Chrome 138, Android 9's last, which differs from the later ones in three ways the
+ * suite has to know:
+ * - it leaves the system's text size out of a page that sets `text-size-adjust`, and does not know the
+ *   page's `text-scale` yet: enlarging the page there is Chrome's own zoom;
+ * - one Escape is the page's key and Android's Back both, though the page kept the key for itself: in the
+ *   search it empties the field and closes the dialog (film of device run 53006538147);
+ * - it cannot show chrome://policy (ERR_FAILED), only chrome://prefs-internals.
+ */
+export const chrome138 = noSystemDark;
 
 /** A smallest width under 320 dp, from a larger display size. */
 const SMALL_DISPLAY = 300;

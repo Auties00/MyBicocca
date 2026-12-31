@@ -22,6 +22,35 @@ export const CHROMIUM_POLICIES: Readonly<Record<string, string>> = {
 	PrivacySandboxPromptEnabled: 'false'
 };
 
+/** The preference of Chrome's that each of those policies sets (its policy to preference map). */
+export const POLICY_PREFS: Readonly<Record<string, string>> = {
+	TranslateEnabled: 'translate.enabled',
+	PasswordManagerEnabled: 'credentials_enable_service',
+	PasswordLeakDetectionEnabled: 'profile.password_manager_leak_detection',
+	AutofillAddressEnabled: 'autofill.profile_enabled',
+	AutofillCreditCardEnabled: 'autofill.credit_card_enabled',
+	BrowserSignin: 'signin.allowed',
+	NTPContentSuggestionsEnabled: 'ntp_snippets.enable',
+	PrivacySandboxPromptEnabled: 'privacy_sandbox.m1.prompt_suppressed'
+};
+
+/**
+ * Which policies Chrome does not apply, from the text of chrome://prefs-internals, its own list of its
+ * preferences: one a policy sets is "managed" there. For Chrome 138 on Android 9, whose chrome://policy
+ * does not open.
+ */
+export function policiesNotApplied(text: string, policies: Readonly<Record<string, string>> = POLICY_PREFS): string[] {
+	const prefs = JSON.parse(text) as Record<string, unknown>;
+	return Object.entries(policies)
+		.filter(([, path]) => {
+			let at: unknown = prefs;
+			for (const part of path.split('.')) at = (at as Record<string, unknown> | undefined)?.[part];
+			const { metadata } = (at ?? {}) as { metadata?: unknown };
+			return !(Array.isArray(metadata) && metadata.includes('managed'));
+		})
+		.map(([policy]) => policy);
+}
+
 /**
  * The TestDPC command that hands the policies to a package: its arguments only, since `testDpc`
  * sends them through `dumpsys activity service com.afwsamples.testdpc` (sent twice, TestDPC took the

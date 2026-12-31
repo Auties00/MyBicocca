@@ -28,7 +28,7 @@ import { IMAGE_CHROME } from '../../config/android.ts';
 import { lowest } from '../../config/support.ts';
 import { readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
-import { missingPolicies, ownerIn, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
+import { CHROMIUM_POLICIES, missingPolicies, ownerIn, POLICY_PREFS, policiesNotApplied, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 
 /** A target as the matrix would write it: checked by the schema, so tests use valid values only. */
 const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
@@ -268,4 +268,15 @@ test("android-emulator-runner's inputs per target", () => {
 	assert.match(inputs['emulator-options'], /-no-snapshot\b/);
 	assert.equal(runnerInputs(target({})).target, 'google_apis_playstore');
 	assert.equal(systemImage(target({ api: '36' })), 'system-images;android-36;google_apis_playstore;x86_64');
+});
+
+test("Chrome's own list of its preferences: the policies it applies are managed there", () => {
+	assert.deepEqual(Object.keys(POLICY_PREFS), Object.keys(CHROMIUM_POLICIES), 'every policy has its preference');
+	const two = { PasswordManagerEnabled: 'credentials_enable_service', AutofillAddressEnabled: 'autofill.profile_enabled', TranslateEnabled: 'translate.enabled' };
+	// As Chrome 138 on Android 9 shows it.
+	const text = (address: string) =>
+		`\n{ "autofill": { "profile_enabled": { "metadata": [ "${address}" ], "value": false } }, "credentials_enable_service": { "metadata": [ "managed" ], "value": false }, "translate": { "enabled": { "metadata": [ "default", "user_modifiable" ], "value": true } } }\n`;
+	assert.deepEqual(policiesNotApplied(text('managed'), two), ['TranslateEnabled']);
+	assert.deepEqual(policiesNotApplied(text('user_controlled'), two), ['AutofillAddressEnabled', 'TranslateEnabled']);
+	assert.deepEqual(policiesNotApplied('{}', two), Object.keys(two));
 });

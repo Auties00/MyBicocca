@@ -20,7 +20,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
 import type { Screen } from '../../config/schema.ts';
-import { IMAGE_CHROME, androidTextMax } from '../../config/android.ts';
+import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -62,7 +62,7 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
@@ -1976,6 +1976,11 @@ export class AndroidDevice implements Device {
 			if (!new RegExp(`Night mode: ${wanted ? 'yes' : 'no'}\\b`).test(night))
 				throw new DeviceFault(`Android did not take ${settings.colorScheme} mode: "${night}" on API ${this.#setup.target.api}`);
 			console.log(`Android took ${settings.colorScheme} mode on API ${this.#setup.target.api}: "${night}"`);
+			// Before the mode counts as set: after a tap that failed the next scenario sets it again.
+			if (noSystemDark(this.#setup.target)) {
+				await chromeTheme(this.#ui, wanted);
+				console.log(`Chrome's own theme set ${settings.colorScheme}: on Android 9 it leaves the system's out of the page`);
+			}
 			s.colorScheme = settings.colorScheme;
 			this.#schemeRead = true;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
@@ -2011,6 +2016,8 @@ export class AndroidDevice implements Device {
 			s.timeZone = settings.timeZone;
 		}
 		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
+			// Unknown until it is done: after a tap that failed the next scenario sets it again.
+			s.textScale = NaN;
 			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
 			await this.#followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
@@ -2033,12 +2040,20 @@ export class AndroidDevice implements Device {
 	 * - Opera's own buttons and sheets follow it, its pages do not (suite/areas/text.ts `OPERA_KEEPS`).
 	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
 	 *   accessibility settings and turned on if off.
+	 * - Chrome 138 leaves it out of a page that sets `text-size-adjust`, and does not know the page's
+	 *   `text-scale` yet: its readers enlarge the page with Chrome's own zoom, and so does this.
 	 */
 	async #textSize(scale: number): Promise<void> {
 		// A size the image refuses is not asked for: the scenario that needs it is skipped, saying why.
 		const max = androidTextMax(this.#setup.target);
 		if (max !== undefined && scale > max + 1e-9)
 			throw new Unsupported(`Android ${this.#setup.target.api === '30' ? '11' : this.#setup.target.api}'s Play Store image takes text up to ${Math.round(max * 100)}%, not ${Math.round(scale * 100)}%`);
+		if (chrome138(this.#setup.target)) {
+			const zoom = chromeZoomFor(scale / this.#setup.screen.text);
+			await chromeZoom(this.#ui, zoom);
+			console.log(`Chrome's own zoom at ${zoom}%: this one leaves the system's text size out of the page`);
+			return;
+		}
 		await this.#e.setting('system', 'font_scale', scale);
 		await this.#sleep(1000);
 		const app = this.#app?.name;
