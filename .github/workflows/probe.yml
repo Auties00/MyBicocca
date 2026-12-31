@@ -47,19 +47,19 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 4
       matrix:
         include:
-          - { id: android-31-phone-firefox-1, only: '^(layer event|layer appointment-qr|layer onboarding-coffeecapp|time in Tokyo|focus in event|focus in onboarding-coffeecapp)$' }
-          - { id: android-30-phone-firefox-1, only: '^(layer event|layer appointment-qr|layer onboarding-coffeecapp|time in Tokyo|time in Rome|focus in onboarding-coffeecapp)$' }
-          - { id: android-30-tablet-firefox-2, only: '^(axe layer onboarding-coffeecapp|layer onboarding-coffeecapp)$' }
-          - { id: android-35-phone-firefox-1, only: '^(time in Tokyo|time in Rome|layer onboarding-coffeecapp|layer appointment-qr)$' }
+          - { id: android-28-phone-firefox-1, labs: 'lab2', only: '' }
+          - { id: android-31-phone-firefox-1, labs: 'lab2', only: '' }
+          - { id: android-30-tablet-firefox-2, labs: 'lab2 lab3', only: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       CI: 'true'
       MYBICOCCA_KNOWN: '0'
       ONLY: ${{ matrix.only }}
+      LABS: ${{ matrix.labs }}
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
       MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
       MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
@@ -75,7 +75,8 @@ jobs:
         with: { name: builds-new, path: new/web/apps/consumer }
       - run: |
           cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
-          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab*.ts new/web/compatibility/src/suite/fixtures/lab/
+          node probe/lab/lab-page.mjs new
           (cd new/web/compatibility && npm ci)
       - id: versions
         working-directory: new/web/compatibility
@@ -110,23 +111,3 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
-  red:
-    name: Tests without the cures
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: probe }
-      - run: git apply probe/lab/tests-only.patch
-      - uses: actions/setup-node@v4
-        with: { node-version: '24' }
-      - run: npm ci
-        working-directory: web
-      - run: npx vitest run src/lib/ui/narrowPages.test.ts src/lib/ui/withoutHas.test.ts 2>&1 | grep -vE "^ *$" | tail -60; true
-        working-directory: web/apps/consumer
-      - run: |
-          npm ci && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          node --test --test-force-exit --test-name-pattern "floating" src/page/page.browser.test.ts 2>&1 | grep -E "✔|✖|not ok|^# |Assertion|expected|actual" | head -60; true
-        working-directory: web/compatibility

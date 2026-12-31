@@ -1,18 +1,34 @@
 diff --git a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
-index cd8ebca..90cc82d 100644
+index cd8ebca..9448fff 100644
 --- a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
 +++ b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
-@@ -87,8 +87,9 @@
+@@ -87,10 +87,15 @@
  		background: #fff;
  	}
  
-+	/* Over the sheet, not in it: in a low window it scrolled out of sight with the code. */
++	/* Stays as the sheet scrolls in a low window. */
  	.close {
 -		position: absolute;
-+		position: fixed;
- 		inset-block-start: calc(var(--safe-top) + var(--sp-3));
- 		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
+-		inset-block-start: calc(var(--safe-top) + var(--sp-3));
+-		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
++		--top: calc(var(--safe-top) + var(--sp-3));
++		position: sticky;
++		inset-block-start: var(--top);
++		grid-area: 1 / 1;
++		place-self: start end;
++		margin-block-start: var(--top);
++		margin-inline-end: calc(var(--safe-right) + var(--sp-3));
  		z-index: 1;
+ 		color: #1a1414;
+ 		--text: #1a1414;
+@@ -98,6 +103,7 @@
+ 
+ 	.sheet {
+ 		display: grid;
++		grid-area: 1 / 1;
+ 		place-content: center;
+ 		justify-items: center;
+ 		gap: var(--sp-4);
 diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
 index f0d94d7..22d74a1 100644
 --- a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
@@ -83,10 +99,10 @@ index bc55fba..d841c7f 100644
  	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
  	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
 diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-index 842f7e4..51336ab 100644
+index 842f7e4..c4f8a0e 100644
 --- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 +++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-@@ -517,3 +517,26 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
+@@ -517,3 +517,29 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
  	expect(small).toContain(':global(html[data-large-text]) .short { display: inline; }');
  	expect(rules.indexOf(small)).toBeGreaterThan(rules.indexOf('@media (width >= 1024px) {'));
  });
@@ -109,9 +125,12 @@ index 842f7e4..51336ab 100644
 +
 +/* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
 +it('the close button of the appointment’s code stays where it is as the code scrolls', () => {
-+	expect(css('features/appointments/components/QrViewer.svelte')).toMatch(
-+		/\.close \{ position: fixed;/
++	const rules = css('features/appointments/components/QrViewer.svelte');
++	expect(rules).toMatch(
++		/\.close \{[^}]* position: sticky; inset-block-start: var\(--top\); grid-area: 1 \/ 1;/
 +	);
++	// In one cell with it, as high as the sheet: it has the whole scroll to stay in.
++	expect(rules).toMatch(/\.sheet \{ display: grid; grid-area: 1 \/ 1;/);
 +});
 diff --git a/web/apps/consumer/src/lib/ui/withoutHas.test.ts b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
 index 385c76e..e426062 100644

@@ -6,6 +6,6 @@ one() { # state, name, extra
 }
 mkdir -p "$W/out"
 export LAB_OUT="$W/out/lab"
-MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/lab.ts" one new lab
+for l in $LABS; do MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/$l.ts" one new $l; done
 export MYBICOCCA_ONLY="$ONLY"
-for n in 1 2; do one new $n; done
+[ -z "$ONLY" ] || for n in 1 2; do one new $n; done
