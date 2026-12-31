@@ -44,9 +44,9 @@ const NOT_REDRAWN =
 	'them after they were erased, though the page is right and the suite waits for the screen. The cause is open.';
 const SAME_PICTURE =
 	'no marker on the 720×1280 screen: something hides the control .*the screen showed the same picture for \\d+ s while the marks were up';
-/** The same phone in the reduced-motion flows: Firefox's bar over the page, the sign-in window open (barOverPage.ts). */
-const BAR_OVER_SHEET =
-	'Firefox 122 (and, by its source, up to 132) with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back, and in the sign-in window at the screen\u2019s foot a tap\u2019s click then lands a bar\u2019s height below the finger, on the Password row, for a student as for the suite; the page can neither see nor move the bar.';
+/** Firefox's bar over the page (devices/android/barOverPage.ts), where no scroll brings what it covers out. */
+const BAR_OVER_TOP =
+	'Firefox up to 132 with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back. What the app has in its top row is then covered, for a student as for the suite, and with a sheet open or on the university\u2019s sign-in page, which has nothing to scroll, no swipe ends it: Android\u2019s Back still leaves both. The page can neither see nor move the bar.';
 const RUN = '52456123524';
 const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';
@@ -70,15 +70,6 @@ export const KNOWN: readonly Known[] = [
 		added: ADDED,
 		until: UNTIL
 	})),
-	{
-		target: 'android-32-phone-firefox-1',
-		scenario: 'layer appointment-qr',
-		says: `^\\[data-ci-closer\\]: ${SAME_PICTURE}`,
-		reason: NOT_REDRAWN,
-		run: RUN,
-		added: ADDED,
-		until: UNTIL
-	},
 	// The suite now waits up to 20 s for the marks: they come, and then the screen keeps them (device run 52942218264).
 	{
 		target: 'android-32-phone-firefox-1',
@@ -89,27 +80,41 @@ export const KNOWN: readonly Known[] = [
 		added: ADDED,
 		until: UNTIL
 	},
-	// The same username field in the reduced-motion flows, the redesign's sign-in window (device run 52738710207):
-	// with the marks whole on the field, its click reached the Password row while Firefox's bar lay over the page.
-	// Only that click with that sign: a miss without the bar over the page, the click anywhere else, another flow
-	// failing, or the page throwing (suite/context.ts) keeps the scenario red. The old window's 1 of 3 marks (run
-	// 52476297066) no longer comes, the window being another, and is red again if it does.
-	...(
-		[
-			['reduced motion: flows 1 of 2', ['sign-in-refused', 'sign-in', 'sign-in-given-up']],
-			['reduced motion: flows 2 of 2', ['sign-in-same-tab', 'sign-in-same-tab-abandoned', 'sign-in-same-tab-failed', 'sign-in-same-tab-pages', 'sign-in-same-tab-forward']]
-		] as const
-	).map(([scenario, flows]) => ({
-		target: 'android-32-phone-firefox-1',
-		scenario,
-		flows: [...flows],
+	// The app's way back above the university's sign-in page, and a sheet's own button to close it, under Firefox's
+	// bar. Only with that sign, and only these at the page's top (less than 100 px down)
+	// with no keyboard up: any other control, or one of them without the bar over the page, counts.
+	...['android-32-phone-firefox-1', 'android-33-phone-firefox-1'].flatMap((target) =>
+		(
+			[
+				['reduced motion: flows 1 of 2', ['sign-in-given-up']],
+				['reduced motion: flows 2 of 2', ['sign-in-same-tab-abandoned']]
+			] as const
+		).map(([scenario, flows]) => ({
+			target,
+			scenario,
+			flows: [...flows],
+			says:
+				'^Step "press main\\.remote-tab button "Torna all\u2019app"": main\\.remote-tab button "Torna all\u2019app": no marker on the 720×1280 screen: [^|]*\\(\\d+,\\d{1,2} in a page [^|]*\\[keyboard down;[^|]*; ' +
+				"Firefox's address bar lay \\d+ px over the page, and a finger's scroll left it so$",
+			reason: BAR_OVER_TOP,
+			run: '52925582587',
+			added: '2026-12-31',
+			until: UNTIL
+		}))
+	),
+	...[
+		['android-32-phone-firefox-1', '1 of 2', 'event'],
+		['android-32-phone-firefox-1', '2 of 2', 'onboarding-coffeecapp'],
+		['android-33-phone-firefox-1', '2 of 2', 'onboarding-coffeecapp']
+	].map(([target, part, layer]) => ({
+		target: target!,
+		scenario: `reduced motion: layers ${part}`,
 		says:
-			'^Step "fill dialog\\[open\\] input\\[name=username\\] [^"]*": dialog\\[open\\] input\\[name=username\\]: its click reached div\\.top "Password", ' +
-			'not the control \\(finger down on input "Email di Ateneo", up on input "Email di Ateneo"\\), the page not having scrolled for \\d+ ms; ' +
+			`^${layer}: \\[data-ci-closer\\]: partly covered: [^|]*\\(\\d+,\\d{1,2} in a page [^|]*\\[keyboard down;[^|]*; ` +
 			"Firefox's address bar lay \\d+ px over the page, a dialog being open$",
-		reason: BAR_OVER_SHEET,
-		run: '52738710207',
-		added: '2026-12-30',
+		reason: BAR_OVER_TOP,
+		run: '52925582587',
+		added: '2026-12-31',
 		until: UNTIL
 	}))
 ];
