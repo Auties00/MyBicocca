@@ -275,10 +275,10 @@ index 73419d9..1bfb272 100644
  		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..85c6042
+index 0000000..9ba6d33
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,265 @@
+@@ -0,0 +1,266 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -424,14 +424,15 @@ index 0000000..85c6042
 +	expect(holder().parentElement!.tagName).toBe('MAIN');
 +});
 +
-+it('stands over the keyboard, behind which Firefox leaves what is fixed', async () => {
++it('goes with the page while the keyboard is there, behind which Firefox leaves what is fixed', async () => {
 +	page.gap = 10;
 +	await attach();
 +	fold();
 +	page.more = 200;
 +	window.innerHeight = FULL - 200;
 +	tell('resize');
-+	expect(holder().getAttribute('style')).toContain('auto auto 210px 0px');
++	expect(holder()).toBe(find('.page > .bar'));
++	expect(styleOf(holder()).position).toBe('relative');
 +	page.more = 0;
 +	fold();
 +	expect(holder().getAttribute('style')).toContain('auto auto 10px 0px');
@@ -546,10 +547,10 @@ index 0000000..85c6042
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..f28db00
+index 0000000..0a55533
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,187 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
 +import {
@@ -584,11 +585,11 @@ index 0000000..f28db00
 + *
 + * So there, and only once the bar itself has shown the fault, what is in the bar goes into a copy of it
 + * that is fixed at the foot, while the bar keeps its place in the page unseen. Where that place comes into
-+ * sight (the end of a page) the contents are back in it. The bar's element never leaves: Svelte removes a
++ * sight (the end of a page), or while one writes, the contents are back in it. The bar's element never leaves: Svelte removes a
 + * block by the next siblings of its first element.
 + */
 +export const underThumb: Attachment<HTMLElement> = (bar) => {
-+	if (typeof CSS === 'undefined' || !CSS.supports?.('-moz-appearance', 'none')) return;
++	if (typeof CSS === 'undefined' || !CSS.supports?.('-moz-appearance', 'none') || localStorage.getItem('labOff')) return;
 +	const root = document.documentElement;
 +	/** The copy, while it holds the contents. */
 +	let copy: HTMLElement | undefined;
@@ -647,22 +648,18 @@ index 0000000..f28db00
 +	};
 +
 +	/**
-+	 * What the keyboard covers of the window for what is fixed: with its own bar folded away Firefox 115
-+	 * makes the page's window lower for it and leaves what is fixed behind it (Android 12, a tablet).
++	 * The keyboard is there with the browser's bar away: Firefox 115 leaves what is fixed behind it, and
++	 * lifted over it no longer draws what changes there (a tablet, 31 pictures of 31, run 53012574678).
 +	 */
-+	const keyboard = () => {
-+		const covered = windowHeight() - window.innerHeight;
-+		return covered > KEYBOARD_OCCLUSION_THRESHOLD_PX ? covered : 0;
-+	};
++	const keyboard = () => windowHeight() - window.innerHeight > KEYBOARD_OCCLUSION_THRESHOLD_PX;
 +
 +	/** By where the bar's own place in the page is. */
 +	const place = () => {
 +		if (gap === undefined || pinchScale() > 1) return;
 +		const own = bar.getBoundingClientRect();
 +		// At the end of a page its place and the foot are the same, but for a part of a pixel.
-+		const end = gap + keyboard();
-+		if (own.bottom <= windowHeight() - end - 1) back();
-+		else away(own.left, own.width, end);
++		if (keyboard() || own.bottom <= windowHeight() - gap - 1) back();
++		else away(own.left, own.width, gap);
 +		// What it wrote itself is no news.
 +		marks.takeRecords();
 +	};
