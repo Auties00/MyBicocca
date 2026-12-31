@@ -1,0 +1,237 @@
+diff --git a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
+index cd8ebca..90cc82d 100644
+--- a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
++++ b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
+@@ -87,8 +87,9 @@
+ 		background: #fff;
+ 	}
+ 
++	/* Over the sheet, not in it: in a low window it scrolled out of sight with the code. */
+ 	.close {
+-		position: absolute;
++		position: fixed;
+ 		inset-block-start: calc(var(--safe-top) + var(--sp-3));
+ 		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
+ 		z-index: 1;
+diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
+index f0d94d7..22d74a1 100644
+--- a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
++++ b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
+@@ -1822,6 +1822,15 @@
+ 		}
+ 	}
+ 
++	/*
++	 * A list there scrolls with the page, and is no box of its own: one with nothing to scroll still keeps
++	 * the finger from the page where it says `contain` (Firefox 162), and the last service stayed half
++	 * under the actions.
++	 */
++	:global(html[data-large-text]) .onboarding:not(.is-split) .editorial-step.is-list .copy-stack {
++		overflow: visible;
++	}
++
+ 	/* The step's actions stay on the screen while its words scroll under them. */
+ 	@media (height >= 480px) {
+ 		:global(html[data-large-text]) .onboarding:not(.is-split) .dock-wrap {
+@@ -1849,6 +1858,10 @@
+ 			container: preview / size;
+ 			min-block-size: 0;
+ 		}
++
++		.onboarding:not(.is-split) .editorial-step.is-list .copy-stack {
++			overflow: visible;
++		}
+ 	}
+ 
+ 	@media (300px <= height < 640px) {
+diff --git a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte b/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
+index 4daaf07..3a35f29 100644
+--- a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
++++ b/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
+@@ -130,12 +130,13 @@
+ 
+ 	/*
+ 	 * Its least height fits, under the top bar, in the window of a small phone with the browser's
+-	 * toolbar out (433 px high in Firefox on a screen of 640), and only the hours scroll. Where the page
++	 * toolbar out (433 px high in Firefox on a screen of 640, 400 with the system's three buttons), and
++	 * only the hours scroll. Where the page
+ 	 * is higher than its window by less than that toolbar, Firefox on Android folds the toolbar instead
+ 	 * of scrolling the page, and takes a scroll by script back.
+ 	 */
+ 	.compact {
+-		--calendar-least: 360px;
++		--calendar-least: 340px;
+ 		--calendar-inline-start: var(--sp-4);
+ 		--calendar-inline-end: var(--sp-4);
+ 		min-block-size: var(--calendar-least);
+diff --git a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
+index bc55fba..d841c7f 100644
+--- a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
++++ b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
+@@ -773,6 +773,13 @@
+ 		display: none;
+ 	}
+ 
++	/* In a window lower than the calendar's least height (CalendarView) the page scrolls on from there. */
++	@media (height < 396px) {
++		.narrow .scroller {
++			overscroll-behavior-y: auto;
++		}
++	}
++
+ 	/*
+ 	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
+ 	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
+diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
+index 842f7e4..51336ab 100644
+--- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
++++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
+@@ -517,3 +517,26 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
+ 	expect(small).toContain(':global(html[data-large-text]) .short { display: inline; }');
+ 	expect(rules.indexOf(small)).toBeGreaterThan(rules.indexOf('@media (width >= 1024px) {'));
+ });
++
++/*
++ * Firefox 162, 320 by 433: three swipes over the services moved nothing, and "CoffeecApp" stayed half
++ * under "Continua". A box that says `contain` keeps the finger, also with nothing in it to scroll.
++ */
++it('where a step of the first start scrolls with the page, its list is no box that keeps the finger', () => {
++	const rules = css('features/auth/components/OnboardingFlow.svelte');
++	const list =
++		'.onboarding:not(.is-split) .editorial-step.is-list .copy-stack { overflow: visible; }';
++	const low =
++		/@media \(height < 640px\) \{ \.onboarding:not\(\.is-split\) \{ block-size: auto;[^@]*/.exec(
++			rules
++		)![0];
++	expect(low).toContain(list);
++	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
++});
++
++/* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
++it('the close button of the appointment’s code stays where it is as the code scrolls', () => {
++	expect(css('features/appointments/components/QrViewer.svelte')).toMatch(
++		/\.close \{ position: fixed;/
++	);
++});
+diff --git a/web/apps/consumer/src/lib/ui/withoutHas.test.ts b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
+index 385c76e..e426062 100644
+--- a/web/apps/consumer/src/lib/ui/withoutHas.test.ts
++++ b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
+@@ -97,8 +97,14 @@ describe('in a browser without :has()', () => {
+ 		const bar = /--topbar-h: (\d+)px/.exec(readFileSync(fileURLToPath(tokens), 'utf8'))?.[1];
+ 		const least = says(calendar, '.compact', '--calendar-least');
+ 		expect(least).toMatch(/^\d+px$/);
+-		// A screen of 360 by 640, Firefox 162 on Android 11 with its toolbar out.
+-		expect(Number(bar) + parseInt(least!)).toBeLessThanOrEqual(433);
++		// A screen of 360 by 640, Firefox 115 on Android 12 with its toolbar and the system's three buttons.
++		const fits = Number(bar) + parseInt(least!);
++		expect(fits).toBeLessThanOrEqual(400);
++		// In a lower one the page scrolls too, and a finger on the hours takes it on.
++		const timeline = sourceOf('features/calendar/components/Timeline.svelte');
++		expect(timeline.replaceAll(/\s+/g, ' ')).toContain(
++			`@media (height < ${fits}px) { .narrow .scroller { overscroll-behavior-y: auto; } }`
++		);
+ 	});
+ 
+ 	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
+diff --git a/web/compatibility/src/page/audit.ts b/web/compatibility/src/page/audit.ts
+index 29ca9d8..a1fa4aa 100644
+--- a/web/compatibility/src/page/audit.ts
++++ b/web/compatibility/src/page/audit.ts
+@@ -197,11 +197,33 @@ function insideCorners(target: Element, points: number[][]): number[][] {
+ /** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
+ let stillClear: (() => boolean) | undefined;
+ 
+-/** How far the page is scrolled from one place tried to the next, in `scrolledClear`. */
++/** How far the page or a box is scrolled from one place tried to the next, in `scrolledClear`. */
+ const SCROLL_STEP = 8;
+ 
++/** The boxes `e` stands in that a finger can scroll up and down, the innermost first. */
++function scrollableAround(e: Element): Element[] {
++	const boxes: Element[] = [];
++	for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement)
++		if (a.scrollHeight > a.clientHeight + 1 && /^(auto|scroll)$/.test(styleOf(a).overflowY)) boxes.push(a);
++	return boxes;
++}
++
++/** Scrolls a box at once by so much; what of it the box could not go. */
++function scrollBox(box: Element, by: number): number {
++	const before = box.scrollTop;
++	try {
++		box.scrollTo({ top: before + by, behavior: 'instant' });
++	} catch {
++		box.scrollTop = before + by;
++	}
++	return by - (box.scrollTop - before);
++}
++
+ /**
+- * Whether scrolling the page brings every point of the square from under what stays put over it. All is
++ * Whether scrolling the page, or the boxes in it that scroll, brings every point of the square from under
++ * what stays put over it. The page first; then the boxes around the control, the page only for what they
++ * cannot go: the hours of the calendar's day scroll in a page that does not, and the day's last card was
++ * taken for lost under the button (433 and 444 px high, Firefox on Android 11 and 15, CI run 52878852159). All is
+  * looked at in the middle of the window first, and in a low one that is where the floating button
+  * stands: of a small phone on its side 208 px show, the button from 66 to 118 (Android 13, CI run
+  * 51780356296). Tried only under something fixed or sticky; what stays covered at every place is covered.
+@@ -219,8 +241,19 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
+ 	const above = Math.min(...points.map(([, y]) => y)),
+ 		below = Math.max(...points.map(([, y]) => y));
+ 	const v = view();
+-	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) {
+-		scrollWindow({ top: home + at.top + above - top });
++	const tops: number[] = [];
++	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
++	const boxes = scrollableAround(target);
++	const homes = boxes.map((box) => box.scrollTop);
++	const byBoxes = (top: number) => {
++		let by = target.getBoundingClientRect().top + above - top;
++		for (const box of boxes) if (Math.abs(by) >= 1) by = scrollBox(box, by);
++		if (Math.abs(by) >= 1) scrollWindow({ top: scrollY + by });
++	};
++	const places = tops.map((top) => () => scrollWindow({ top: home + at.top + above - top }));
++	if (boxes.length) places.push(() => scrollWindow({ top: home }), ...tops.map((top) => () => byBoxes(top)));
++	for (const go of places) {
++		go();
+ 		// Read again: at the page's ends it goes less far, and a control may stick.
+ 		const hits = () => {
+ 			const now = target.getBoundingClientRect();
+@@ -236,6 +269,7 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
+ 		}
+ 		if (!under.length && hits().every((hit) => hit && !stays(hit))) under.push(...hits());
+ 	}
++	boxes.forEach((box, i) => scrollBox(box, homes[i]! - box.scrollTop));
+ 	scrollWindow({ top: home });
+ 	return false;
+ }
+diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
+index 46ec58b..cf40a71 100644
+--- a/web/compatibility/src/page/page.browser.test.ts
++++ b/web/compatibility/src/page/page.browser.test.ts
+@@ -1318,6 +1318,26 @@ for (const browserName of browsers)
+ 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
+ 		});
+ 
++		test('the audit scrolls the box a control stands in from under a floating button, where the page does not scroll', async () => {
++			// The calendar's day in a low window: a box of hours, and a button floating over its middle.
++			const covered = async (end: number) => {
++				await open('clean');
++				await browser.execute((end: number) => {
++					document.body.style.margin = '0';
++					document.body.innerHTML = `<div id="hours" style="position:fixed;inset:0;overflow-y:auto">
++						<div style="position:relative;height:calc(100vh + ${end}px)"><button style="position:absolute;left:0;bottom:${end}px;width:200px;height:24px">Last of the day</button></div></div>
++						<button style="position:fixed;left:0;top:calc(50vh - 30px);width:200px;height:60px">Over it</button>
++						<button style="position:fixed;left:0;bottom:0;width:200px;height:calc(50vh - 40px)">Below it</button>`;
++				}, end);
++				assert.ok(await browser.execute(() => document.documentElement.scrollHeight <= innerHeight), 'the page does not scroll');
++				return (await call('audit')).filter((p) => p.startsWith('Covered: button "Last of the day"'));
++			};
++			// Room below it, so that it comes above the button; and none: it stays under the lower one.
++			const height = await browser.execute(() => innerHeight);
++			assert.deepEqual(await covered(height), [], 'scrolled above the button');
++			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
++		});
++
+ 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
+ 			await open('clean');
+ 			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.

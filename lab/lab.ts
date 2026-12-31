@@ -12,8 +12,8 @@ area(() => {
 			const v = await d.call('viewport', [], { again: true });
 			return `${Math.round(v.scrollY * 10) / 10} of a window ${v.innerHeight}, visual ${Math.round(v.visual.height)} at ${Math.round(v.visual.offsetTop)}`;
 		};
-		for (const over of [4, 16, 21, 30, 40, 50, 56, 60, 66, 76, 90, 120]) {
-			const page = `lab.html?o=${over}`;
+		for (const [over, box] of [[21, ''], [21, 'auto'], [21, 'contain'], [133, ''], [133, 'contain']] as const) {
+			const page = `lab.html?o=${over}&box=${box}`;
 			const lines: string[] = [];
 			await d.open(c.site.url('demo', '__ci/blank'));
 			await d.open(c.site.url('demo', page));
@@ -23,7 +23,7 @@ area(() => {
 			lines.push(`script at once ${await say()}`);
 			await delay(1500);
 			lines.push(`script later ${await say()}`);
-			writeFileSync(`${out}/${over}-script.png`, await d.screenshot('screen'));
+			writeFileSync(`${out}/${over}-${box || 'none'}-script.png`, await d.screenshot('screen'));
 			await d.open(c.site.url('demo', '__ci/blank'));
 			await d.open(c.site.url('demo', page));
 			await delay(1200);
@@ -34,8 +34,11 @@ area(() => {
 				await delay(1500);
 				lines.push(`swipe ${n} ${await say()}`);
 			}
-			writeFileSync(`${out}/${over}-finger.png`, await d.screenshot('screen'));
-			console.log(`LAB ${over} | ${lines.join(' | ')}`);
+			await d.call('scrollPlace', [9999]);
+			await delay(1500);
+			lines.push(`folded, then script ${await say()}`);
+			writeFileSync(`${out}/${over}-${box || 'none'}-finger.png`, await d.screenshot('screen'));
+			console.log(`LAB ${over} ${box || 'none'} | ${lines.join(' | ')}`);
 		}
 	});
 });

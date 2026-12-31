@@ -7,5 +7,5 @@ one() { # state, name, extra
 mkdir -p "$W/out"
 export LAB_OUT="$W/out/lab"
 MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/lab.ts" one new lab
-export MYBICOCCA_ONLY='^(layer event|layer appointment-qr|layer onboarding-coffeecapp|time in Tokyo|swiping behind a dialog)$'
-for n in 1 2; do one new $n; one old $n; done
+export MYBICOCCA_ONLY="$ONLY"
+for n in 1 2; do one new $n; done

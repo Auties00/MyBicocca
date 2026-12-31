@@ -14,8 +14,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { state: new, ref: 4dfa9707b04870f29ca7f90fba4f5b7174b73ec2 }
-          - { state: old, ref: 7acb639b8a847f9907744ce7338ab3e2b7d4f7fc }
+          - { state: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -24,6 +23,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/all.patch
+        working-directory: .
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: npm ci
@@ -46,12 +49,14 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        id: [android-31-phone-firefox-1, android-30-phone-firefox-1]
+        include:
+          - { id: android-31-phone-firefox-1, only: '^(layer event|layer appointment-qr|layer onboarding-coffeecapp|time in Tokyo|focus in event|focus in onboarding-coffeecapp)
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
       CI: 'true'
       MYBICOCCA_KNOWN: '0'
+      ONLY: ${{ matrix.only }}
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
       MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
       MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
@@ -59,20 +64,16 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: new, ref: 4dfa9707b04870f29ca7f90fba4f5b7174b73ec2 }
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: old, ref: 7acb639b8a847f9907744ce7338ab3e2b7d4f7fc }
-      - run: cp -r new/.github .github && ln -s new/web web
+        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - run: (cd new && git apply ../probe/lab/all.patch) && cp -r new/.github .github && ln -s new/web web
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
         with: { name: builds-new, path: new/web/apps/consumer }
-      - uses: actions/download-artifact@v4
-        with: { name: builds-old, path: old/web/apps/consumer }
       - run: |
           cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
           mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
-          (cd new/web/compatibility && npm ci) && (cd old/web/compatibility && npm ci)
+          (cd new/web/compatibility && npm ci)
       - id: versions
         working-directory: new/web/compatibility
         run: node src/cli/versions.ts
@@ -106,3 +107,250 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
+ }
+          - { id: android-30-phone-firefox-1, only: '^(layer event|layer appointment-qr|layer onboarding-coffeecapp|time in Tokyo|time in Rome|focus in onboarding-coffeecapp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - run: (cd new && git apply ../probe/lab/all.patch) && cp -r new/.github .github && ln -s new/web web
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-new, path: new/web/apps/consumer }
+      - run: |
+          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          (cd new/web/compatibility && npm ci)
+      - id: versions
+        working-directory: new/web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: new/web/compatibility
+        run: |
+          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
+          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: new/web/compatibility
+          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
+ }
+          - { id: android-30-tablet-firefox-2, only: '^(axe layer onboarding-coffeecapp|layer onboarding-coffeecapp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - run: (cd new && git apply ../probe/lab/all.patch) && cp -r new/.github .github && ln -s new/web web
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-new, path: new/web/apps/consumer }
+      - run: |
+          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          (cd new/web/compatibility && npm ci)
+      - id: versions
+        working-directory: new/web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: new/web/compatibility
+        run: |
+          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
+          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: new/web/compatibility
+          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
+ }
+          - { id: android-35-phone-firefox-1, only: '^(time in Tokyo|time in Rome|layer onboarding-coffeecapp|layer appointment-qr)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - run: (cd new && git apply ../probe/lab/all.patch) && cp -r new/.github .github && ln -s new/web web
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-new, path: new/web/apps/consumer }
+      - run: |
+          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          (cd new/web/compatibility && npm ci)
+      - id: versions
+        working-directory: new/web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: new/web/compatibility
+        run: |
+          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
+          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: new/web/compatibility
+          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
+ }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - run: (cd new && git apply ../probe/lab/all.patch) && cp -r new/.github .github && ln -s new/web web
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-new, path: new/web/apps/consumer }
+      - run: |
+          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          (cd new/web/compatibility && npm ci)
+      - id: versions
+        working-directory: new/web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: new/web/compatibility
+        run: |
+          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
+          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: new/web/compatibility
+          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
+  red:
+    name: Tests without the cures
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/tests-only.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci
+        working-directory: web
+      - run: npx vitest run src/lib/ui/narrowPages.test.ts src/lib/ui/withoutHas.test.ts 2>&1 | grep -vE "^ *$" | tail -60; true
+        working-directory: web/apps/consumer
+      - run: |
+          npm ci && sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          node --test --test-force-exit --test-name-pattern "floating" src/page/page.browser.test.ts 2>&1 | grep -E "✔|✖|not ok|^# |Assertion|expected|actual" | head -60; true
+        working-directory: web/compatibility

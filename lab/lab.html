@@ -1,6 +1,7 @@
-<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=320, initial-scale=0.975, viewport-fit=cover"><title>lab</title>
-<style>html,body{margin:0}#page{position:relative;background:repeating-linear-gradient(#fff 0 10px,#ddd 10px 20px)}#end{position:absolute;bottom:0;left:0;right:0;height:6px;background:#f0f}#top{position:absolute;top:0;left:0;right:0;height:6px;background:#00f}</style></head>
-<body><div id="page"><div id="top"></div><div id="end"></div></div><script>
-const over = Number(new URLSearchParams(location.search).get('o'));
-document.getElementById('page').style.height = `max(${innerHeight + over}px, 100dvh)`;
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>lab</title>
+<style>html,body{margin:0}#page{position:relative;display:grid;background:repeating-linear-gradient(#fff 0 10px,#ddd 10px 20px)}#box{min-height:0}#end{position:absolute;bottom:0;left:0;right:0;height:6px;background:#f0f}#top{position:absolute;top:0;left:0;right:0;height:6px;background:#00f}</style></head>
+<body><div id="page"><div id="box"></div><div id="top"></div><div id="end"></div></div><script>
+const asked = new URLSearchParams(location.search);
+document.getElementById('page').style.height = `max(${innerHeight + Number(asked.get('o'))}px, 100dvh)`;
+if (asked.get('box')) document.getElementById('box').style.cssText = `overflow-y:auto;overscroll-behavior:${asked.get('box')}`;
 </script></body></html>
