@@ -133,7 +133,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			dialog.style.setProperty('--dialog-vv-bottom', `${occlusion}px`);
 			dialog.style.setProperty(
 				'--dialog-safe-bottom',
-				occlusion > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
+				occlusion > 0 ? '0px' : 'var(--safe-bottom)'
 			);
 		};
 

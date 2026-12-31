@@ -273,10 +273,7 @@ export function syncViewportMetrics(): void {
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
 	root.setProperty('--vv-page-height', `${pageHeight}px`);
-	root.setProperty(
-		'--sheet-safe-bottom',
-		metrics.vvBottom > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
-	);
+	root.setProperty('--sheet-safe-bottom', metrics.vvBottom > 0 ? '0px' : 'var(--safe-bottom)');
 }
 
 function scheduleSync(): void {
