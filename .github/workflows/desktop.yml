@@ -1,0 +1,89 @@
+name: Chosen desktop scenarios
+# Experiment branch only: chosen scenarios of chosen desktop targets, on this commit's app.
+on:
+  push:
+    branches: ['ci/android-c-desktop']
+permissions:
+  contents: read
+concurrency:
+  group: android-c-desktop
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+      appium: ${{ steps.versions.outputs.appium }}
+      uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: web/compatibility
+        run: node src/setup/steadily.ts npm ci
+      - id: versions
+        working-directory: web/compatibility
+        run: node src/cli/versions.ts
+      - id: targets
+        working-directory: web/compatibility
+        env:
+          CHOSEN: |
+            ubuntu-24.04-firefox ^(focus in .*|Enter moves the sign-in to the password)$
+            macos-15-safari ^(focus in .*|Enter moves the sign-in to the password)$
+        run: |
+          node -e '
+            import("./src/cli/common.ts").then(({ findTarget }) => {
+              const include = process.env.CHOSEN.split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
+                const [id, ...only] = line.split(" ");
+                const target = findTarget(id);
+                return { ...target, only: only.join(" ") };
+              });
+              console.log("targets=" + JSON.stringify({ include }));
+            });
+          ' >> "$GITHUB_OUTPUT"
+      - working-directory: web
+        run: node compatibility/src/setup/steadily.ts npm ci
+      - working-directory: web
+        run: npm run build
+      - working-directory: web
+        run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-build, path: web/apps/consumer/build, include-hidden-files: true, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-demo-ci-build, path: web/apps/consumer/build-demo-ci, include-hidden-files: true, retention-days: 5 }
+  device:
+    name: ${{ matrix.id }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.build.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_ONLY: ${{ matrix.only }}
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 120 * 60000).toISOString())')" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/compatibility-setup
+      - run: exec node src/cli/run.ts ${{ matrix.id }}
+      - if: always()
+        uses: ./.github/actions/compatibility-results
+        with:
+          id: ${{ matrix.id }}
