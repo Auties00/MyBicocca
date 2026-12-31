@@ -12,6 +12,7 @@ import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
+import { fingerWasDown } from '../devices/clicked.ts';
 import type { PageApi } from '../page/index.ts';
 import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from '../page/options.ts';
 import type { SafariShift } from './safariShift.ts';
@@ -310,9 +311,17 @@ export async function eitherInReach(
 }
 
 /**
- * Presses as a person does once the control holds still. A control that turns busy or disabled, or a
+ * What a press says of a control that was there at the wait and is not when it is looked for on the screen,
+ * no finger down yet: disabled, gone, or its mark gone with it. The lesson's player takes its controls away
+ * while it starts a stream again that Firefox broke off (Android 10, CI run 52878852159, "Nothing is marked").
+ */
+const NOT_NOW = /: (busy|disabled|missing)$|no longer marked|nothing is marked|before the press: it is gone/i;
+
+/**
+ * Presses as a person does once the control holds still. A control that turns busy or disabled or goes, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
- * time; anything else the press throws fails the step.
+ * time; anything else the press throws fails the step, and so does whatever a second press of the device's own
+ * throws: a finger was down before it. One that went is said in the report.
  */
 async function pressSteadily(d: Device, what: { css: string; text?: string }, timeout = 20_000) {
 	const end = Date.now() + timeout;
@@ -324,7 +333,12 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 			await d.press(what);
 			return;
 		} catch (error) {
-			if (fatal(error) || Date.now() > end || !/: (busy|disabled|missing)$|no longer marked/.test(messageOf(error))) throw error;
+			if (fatal(error) || fingerWasDown(error) || Date.now() > end || !NOT_NOW.test(messageOf(error))) throw error;
+			if (/nothing is marked|it is gone/i.test(messageOf(error))) {
+				const line = `${describeControl(what)} went before it could be pressed: waited for again`;
+				console.log(line);
+				noteInReport(line);
+			}
 		}
 	}
 }

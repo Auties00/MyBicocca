@@ -37,7 +37,7 @@ import {
 	type Point,
 	type WindowMode
 } from '../device.ts';
-import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
+import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, pressedAgain, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
@@ -1232,7 +1232,8 @@ return true;`,
 			let lost: { error: NoClick; armed: string } | undefined;
 			let near: { at: Point; radius: number };
 			for (let attempt = 0; ; attempt++) {
-				const { at, scale, reach } = await this.mark(what);
+				// A control gone by the second tap may be gone through the first: said so, and not waited for.
+				const { at, scale, reach } = attempt ? await pressedAgain(`${describeControl(what)}: a first tap was made`, () => this.mark(what)) : await this.mark(what);
 				near = { at, radius: reach };
 				await this.snapshot();
 				// Before the arm: nothing runs between the arm and the tap.
