@@ -235,6 +235,8 @@ export class AndroidDevice implements Device {
 	#turned: boolean;
 	/** Whether a search for marks ended on a screen that showed one picture all along (`#prove`): looked into at the next reset. */
 	#stoodStill = false;
+	/** The window showed no colour after a new start either, which was said: not looked at again until the next boot, or until the screen shows a page's marks. */
+	#standsStill = false;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
@@ -572,6 +574,7 @@ export class AndroidDevice implements Device {
 		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
+		this.#standsStill = false;
 		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) {
 			await this.#turn(screen.turned);
 			const stood = await this.#drawsAgain('after the turn that follows its start');
@@ -1661,6 +1664,8 @@ export class AndroidDevice implements Device {
 			throw 'covered' in markers ? new Covered(how) : Error(how);
 		}
 		const found = markers.found;
+		// A screen that has shown the page's marks draws.
+		this.#standsStill = false;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
 		const where = { at: found, radius: near.radius + 48 };
 		const off = await marksOff({
@@ -2105,7 +2110,7 @@ export class AndroidDevice implements Device {
 
 	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
 	async #drawsAgain(when: string): Promise<string | undefined> {
-		if (this.#setup.driving === 'native') return undefined;
+		if (this.#setup.driving === 'native' || this.#standsStill) return undefined;
 		const draws = () =>
 			windowDraws({
 				fill: (colour) => this.call('fillWindow', [colour]),
@@ -2114,9 +2119,20 @@ export class AndroidDevice implements Device {
 				pause: () => this.#sleep(500),
 				now: () => Date.now()
 			});
-		const line = await drawsOrStartsAgain(when, draws, () => this.reopen(this.#blank()), () => this.#keepScreen('stood-still').catch(() => ''));
-		if (line) console.log(`::warning title=Window stood still::${this.info.browser} on ${this.info.system}: ${line}`);
-		return line;
+		const stood = await drawsOrStartsAgain(when, {
+			draws,
+			answer: () =>
+				this.#answer().catch((error: unknown) => {
+					if (isDead(error)) throw error;
+					return [];
+				}),
+			startAgain: () => this.reopen(this.#blank()),
+			keep: () => this.#keepScreen('stood-still').catch(() => '')
+		});
+		if (!stood) return undefined;
+		this.#standsStill = !stood.draws;
+		console.log(`::warning title=Window stood still::${this.info.browser} on ${this.info.system}: ${stood.said}`);
+		return stood.said;
 	}
 
 	lease(): Device & { abandon(): void } {

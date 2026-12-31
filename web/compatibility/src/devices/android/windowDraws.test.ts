@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
-import { DeviceDied } from '../device.ts';
 import { filledOff, stopMarkers } from './markers.ts';
 import { drawsOrStartsAgain, DRAWS_WITHIN_MS, FILL, windowDraws } from './windowDraws.ts';
 
@@ -50,15 +49,46 @@ test('a slow screen is waited for, one that stands still is told, and the page g
 	assert.deepEqual(still.asked, [FILL, null]);
 });
 
-test('a browser whose window stands still is started anew, once, and said; still so after that, it is lost', async () => {
-	let started = 0;
-	let kept = 0;
-	const keep = async () => `; the screen is in ${++kept}.png`;
-	const again = async () => void started++;
-	assert.equal(await drawsOrStartsAgain('after the turn', async () => true, again, keep), undefined);
-	assert.deepEqual([started, kept], [0, 0]);
-	assert.match((await drawsOrStartsAgain('after the turn', async () => started > 0, again, keep))!, /stood still after the turn: .*; the screen is in 1\.png; started anew, it draws$/);
-	assert.equal(started, 1);
-	await assert.rejects(drawsOrStartsAgain('after the turn', async () => false, again, keep), (error) => error instanceof DeviceDied && /in 2\.png, and again after the browser was started anew; the screen is in 3\.png$/.test(error.message));
-	assert.equal(started, 2);
+/** A browser's window: what lies over it at each answer, and whether it draws with so many starts and answers behind it. */
+function over(dialogs: string[][], draws: (started: number, answered: number) => boolean) {
+	const done = { started: 0, answered: 0, kept: 0 };
+	const window = {
+		draws: async () => draws(done.started, done.answered),
+		answer: async () => {
+			const found = dialogs.shift() ?? [];
+			done.answered += found.length;
+			return found;
+		},
+		startAgain: async () => void done.started++,
+		keep: async () => `; the screen is in ${++done.kept}.png`
+	};
+	return { done, run: () => drawsOrStartsAgain('after the turn', window) };
+}
+
+test('a browser whose window stands still is started anew, once, and said', async () => {
+	const fine = over([], () => true);
+	assert.equal(await fine.run(), undefined);
+	assert.deepEqual(fine.done, { started: 0, answered: 0, kept: 0 });
+	const still = over([], (started) => started > 0);
+	const { said, draws } = (await still.run())!;
+	assert.match(said, /stood still after the turn: .*; the screen is in 1\.png; started anew, it draws$/);
+	assert.deepEqual([draws, still.done.started], [true, 1]);
+});
+
+test("a dialog of Android's over the page is put away, before anything is started and after", async () => {
+	const launcher = `android: "Wait" to "Pixel Launcher isn't responding"`;
+	const covered = over([[launcher]], (_, answered) => answered > 0);
+	const { said, draws } = (await covered.run())!;
+	assert.match(said, /in 1\.png; answered android: "Wait" to "Pixel Launcher isn't responding": it draws$/);
+	assert.deepEqual([draws, covered.done.started], [true, 0]);
+	const twice = over([[launcher], [launcher]], (_, answered) => answered > 1);
+	assert.equal((await twice.run())!.draws, true);
+	assert.deepEqual(twice.done, { started: 1, answered: 2, kept: 2 });
+});
+
+test('a window that stands still after that too is said, and costs no scenario', async () => {
+	const stuck = over([], () => false);
+	const { said, draws } = (await stuck.run())!;
+	assert.match(said, /in 1\.png, and again after the browser was started anew; the screen is in 2\.png; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks$/);
+	assert.deepEqual([draws, stuck.done.started], [false, 1]);
 });
