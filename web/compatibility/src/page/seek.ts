@@ -1,6 +1,7 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { LINE, MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, scrollWindow, styleOf, viewport, type Control } from './dom.ts';
+import { desktopSite } from './audit.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
@@ -746,6 +747,25 @@ export function liftFromBottom(edge: number): number {
 		if (Math.abs(control.getBoundingClientRect().bottom - foot) < 0.5) e.scrollTo({ top: before, behavior: 'instant' });
 	}
 	return Math.max(0, start - control.getBoundingClientRect().bottom);
+}
+
+/**
+ * Where a finger can take hold of a zoomed page to move it, in CSS px of the part that shows: a place whose
+ * touches the app leaves to the browser. Null where there is none in sight, and in any page but Firefox's
+ * desktop site, which Firefox zooms by itself: a page the app laid out wider than the screen shows is a fault,
+ * and a press there must fail as it always did.
+ */
+export function panFrom(): { x: number; y: number } | null {
+	if (!desktopSite(document.documentElement.clientWidth)) return null;
+	const { offsetLeft, offsetTop, width, height } = viewport().visual;
+	for (const down of [0.5, 0.25, 0.75, 0.1, 0.9])
+		for (const across of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+			let e = document.elementFromPoint(offsetLeft + width * across, offsetTop + height * down);
+			if (!e) continue;
+			while (e && /^(auto|manipulation|)$/.test(styleOf(e).touchAction)) e = e.parentElement;
+			if (!e) return { x: width * across, y: height * down };
+		}
+	return null;
 }
 
 /** How many marks the page's documents still hold: none once `erase` ran. */

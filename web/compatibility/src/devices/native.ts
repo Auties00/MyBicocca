@@ -60,6 +60,26 @@ export interface Placed {
 	viewport: Viewport;
 }
 
+/**
+ * How far the part of the page on the screen has to move to show the whole control, in CSS px; null where it
+ * shows it, or where the page isn't zoomed (then a scroll is what brings a control into view). Firefox zooms
+ * its desktop site to a field a person types in and leaves it so on the next pages: the side bar was a pan
+ * away, its "Servizi" 126 px left of the screen (an unfolded foldable, CI run 52878852159).
+ */
+export function panFor({ rect, viewport: { innerWidth, innerHeight, visual } }: Placed): { x: number; y: number } | null {
+	if (visual.width >= innerWidth - 2) return null;
+	const by = (from: number, size: number, shown: number, room: number, whole: number) => {
+		const [start, end] = [from - 8, from + size + 8];
+		const to = start < shown || size + 16 > room ? start : end > shown + room ? end - room : shown;
+		return from >= shown && from + size <= shown + room ? 0 : clamp(to, 0, Math.max(0, whole - room)) - shown;
+	};
+	const pan = {
+		x: by(rect.x, rect.width, visual.offsetLeft, visual.width, innerWidth),
+		y: by(rect.y, rect.height, visual.offsetTop, visual.height, innerHeight)
+	};
+	return Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1 ? pan : null;
+}
+
 /** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
 export function viewMoved(a: Viewport, b: Viewport) {
 	return (

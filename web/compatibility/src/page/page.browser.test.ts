@@ -885,6 +885,41 @@ for (const browserName of browsers)
 			assert.equal(await browser.execute(() => document.body.outerHTML), untouched);
 		});
 
+		test('panFrom gives a place whose touches the page leaves to the browser', async () => {
+			await open('controls');
+			const { width, height } = (await call('viewport')).visual;
+			const as = (agent: string, laid: number) =>
+				browser.execute(
+					(agent, laid) => {
+						Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => agent });
+						Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => 5 });
+						Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => laid });
+					},
+					agent,
+					laid
+				);
+			// A page the app laid out wider than the phone shows, 569 px of which 450: a fault, and nothing to pan.
+			await as('Mozilla/5.0 (Android 12; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0', 569);
+			assert.equal(await call('panFrom'), null);
+			const desktop = 'Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0';
+			await as(desktop, 1000);
+			assert.equal(await call('panFrom'), null, 'a width Firefox does not lay its desktop site out at');
+			await as(desktop, 980);
+			assert.deepEqual(await call('panFrom'), { x: width / 2, y: height / 2 });
+			// The page's own in the middle: beside it. All of it its own: none.
+			const own = (inset: string) =>
+				browser.execute((inset: string) => {
+					document.getElementById('own')?.remove();
+					const box = Object.assign(document.createElement('div'), { id: 'own' });
+					box.style.cssText = `position:fixed;inset:${inset};touch-action:pan-y`;
+					document.body.append(box);
+				}, inset);
+			await own('0 40%');
+			assert.deepEqual(await call('panFrom'), { x: width / 4, y: height / 2 });
+			await own('0');
+			assert.equal(await call('panFrom'), null);
+		});
+
 		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
 			await open('controls');
 			const page = () => browser.execute(() => document.body.outerHTML);

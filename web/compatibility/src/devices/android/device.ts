@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -209,6 +209,8 @@ export class AndroidDevice implements Device {
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
 	#redraws = 0;
+	/** Whether the press under way has already moved a zoomed page to show its control (`#panTo`). */
+	#panned = false;
 	/** How often such a set was also painted over (`repaintOver`), the browser having left them unpainted. */
 	#paintedOver = 0;
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
@@ -1434,6 +1436,31 @@ export class AndroidDevice implements Device {
 		if (ms !== undefined) console.log(`Android's preview of what was copied put away in ${ms} ms`);
 	}
 
+	/**
+	 * Moves a zoomed page with a finger until the marked control shows (`panFor`), as a person does; once a press.
+	 * Said each time. Whether it was moved.
+	 */
+	async #panTo(name: string, at: Placed): Promise<boolean> {
+		if (this.#app?.engine !== 'gecko' || this.#panned) return false;
+		const pan = panFor(at);
+		const from = pan && !(await this.#e.keyboardShown()) && (await this.call('panFrom', []));
+		const view = from && pageView(await this.#tree(), this.#pkg());
+		if (!pan || !from || !view) return false;
+		this.#panned = true;
+		const { devicePixelRatio, visual } = at.viewport;
+		const scale = devicePixelRatio * visual.scale;
+		const [x, y] = [view.left + from.x * scale, view.top + from.y * scale];
+		const inside = (value: number, low: number, high: number) => Math.min(high - 10, Math.max(low + 10, value));
+		// The first few px of a finger's way only start the move: gone further, the page stops at its edge.
+		const way = (px: number) => (px ? -(px + Math.sign(px) * 24) * scale : 0);
+		await this.#e.swipe(x, y, inside(x + way(pan.x), view.left, view.right), inside(y + way(pan.y), view.top, view.bottom), 700);
+		await this.#sleep(900);
+		const line = `${name}: a pan away in the zoomed page (${Math.round(visual.width)} of ${at.viewport.innerWidth} px shown); moved with a finger by ${Math.round(pan.x)},${Math.round(pan.y)}`;
+		console.log(`::notice title=Zoomed page moved::${this.info.browser}: ${line}`);
+		this.#actionNotes.push(line);
+		return true;
+	}
+
 	/** Seeks the control, paints its markers, finds them, erases them: where to press. */
 	async #prove(what: { css: string; text?: string }, retried = false, lifted = false): Promise<Point> {
 		const name = describeControl(what);
@@ -1464,6 +1491,7 @@ export class AndroidDevice implements Device {
 		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
+		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
 		const near = await this.#predict(name, before.rect, before.viewport);
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
@@ -1557,6 +1585,10 @@ export class AndroidDevice implements Device {
 				this.#actionNotes.push(line);
 				return this.#prove(what, true, lifted);
 			}
+			// A pan away by now: Firefox moves a zoomed page to what `seek` scrolled to up to 2 s later, here to
+			// another button, with this one's marks already up (an unfolded foldable, CI run 52932965744).
+			const since = await this.call('target', []);
+			if (since && (await this.#panTo(name, since))) return this.#prove(what, retried, lifted);
 			// At the foot of an edge-to-edge page, under Android's gesture handle: a person scrolls it up where
 			// the page or a box around it has room, and looks again. Where nothing can scroll it still fails.
 			// A look of its own (`lifted`): the second looks below stay open after it, Firefox's question at the
@@ -1648,6 +1680,7 @@ export class AndroidDevice implements Device {
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#redrawn = false;
 		await this.#previewAway();
+		this.#panned = false;
 		// Each press's own: what an earlier one found cannot speak for it.
 		this.#barOverLayer = await this.#barOffPage(describeControl(what));
 		return provenAfterScroll({

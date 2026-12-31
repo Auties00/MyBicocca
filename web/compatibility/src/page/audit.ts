@@ -92,7 +92,7 @@ const DESKTOP_WIDTH = 980;
  * Whether this is the desktop site of Firefox for Android: Firefox, a touch screen, a user agent that
  * names neither Android nor a phone, and the page laid out as wide as Firefox lays that site out.
  */
-function desktopSite(laid: number): boolean {
+export function desktopSite(laid: number): boolean {
 	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && desktopWidth(laid);
 }
 

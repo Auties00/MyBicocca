@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { LINE, MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, panFor, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -79,6 +79,19 @@ test('a screenshot without the marks is of the page as it is now only where it s
 	// Any mark was drawn in the same frame, and the line is no mark.
 	assert.equal(look(picture(720, 1280, [...shapes, ...markers(300, 510, 610).slice(0, 1)])).current, true);
 	assert.equal(markersGone(picture(720, 1280, [line])), true);
+});
+
+test('a control a pan away in a zoomed page is panned to, one shown or in a page not zoomed is not', () => {
+	// The side bar's "Servizi" in Firefox's desktop site on an unfolded foldable: 846 of 980 px shown, from 134,93.
+	const visual = { offsetLeft: 134, offsetTop: 93, width: 846, height: 588, scale: 1 };
+	const viewport = { innerWidth: 980, innerHeight: 681, devicePixelRatio: 2.61, visual, scrollX: 0, scrollY: 0 };
+	const box = (x: number, y: number, width = 60, height = 48) => ({ rect: { x, y, width, height }, viewport });
+	assert.deepEqual(panFor(box(8, 308)), { x: -134, y: 0 });
+	assert.deepEqual(panFor(box(300, 20)), { x: 0, y: -81 });
+	assert.equal(panFor(box(300, 308)), null, 'whole on the screen');
+	assert.deepEqual(panFor({ ...box(900, 308), viewport: { ...viewport, visual: { ...visual, offsetLeft: 0 } } }), { x: 122, y: 0 });
+	// A keyboard, or a control further down a page: nothing to pan.
+	assert.equal(panFor({ ...box(8, 600), viewport: { ...viewport, visual: { offsetLeft: 0, offsetTop: 0, width: 980, height: 400, scale: 1 } } }), null);
 });
 
 test('covered: the bottom marker under a bar', () => {
