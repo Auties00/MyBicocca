@@ -632,8 +632,7 @@ function lastOf(texts: Element[]): Element | undefined {
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
  * it stood in, whose last rows then stayed under the window with nothing left to scroll.
  * No other fixed bar may lie over the page's last words either (the steps of a form). What such a bar
- * holds has only the window to stay in: Firefox on Android scrolls as far as with its own bars shown, so
- * without them the page ends above the window's foot, and the bar stands under its end.
+ * holds is judged by itself (`barUnderWindow`).
  */
 function* endOutOfReach(): Generator<string> {
 	const html = document.documentElement;
@@ -641,17 +640,8 @@ function* endOutOfReach(): Generator<string> {
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
 	const main = document.querySelector('main');
 	if (!main) return;
-	const texts = [...main.querySelectorAll('*')].filter(
-		(e) =>
-			shown(e) &&
-			!/fixed|sticky/.test(styleOf(e).position) &&
-			// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
-			!e.closest('[data-no-pull]') &&
-			ownText(e) &&
-			!e.closest('dialog,[popover],.maplibregl-map')
-	);
-	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
-	const last = lastOf(texts.filter((e) => !inBar(e)));
+	const texts = textsOf(main).filter((e) => !inBar(e, main));
+	const last = lastOf(texts);
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
@@ -665,17 +655,58 @@ function* endOutOfReach(): Generator<string> {
 	if (why) yield `The end of the page ${why}: ${describe(last!)}`;
 	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
 	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
-	const end = Math.min(innerHeight, main.getBoundingClientRect().bottom);
-	// Firefox on Android may tell the window's height from before its bar went, while it draws the page and what is
-	// fixed to the new one (605 of 643, CI run 51976516744): the part of the page on the screen says it.
-	const foot = Math.max(innerHeight, visualViewport ? visualViewport.offsetTop + visualViewport.height : 0);
+	yield* endsBefore(texts, main, Math.min(innerHeight, main.getBoundingClientRect().bottom));
+}
+
+/** The texts of the page's end, those of its bars among them. */
+const textsOf = (main: Element) =>
+	[...main.querySelectorAll('*')].filter(
+		(e) =>
+			shown(e) &&
+			!/fixed|sticky/.test(styleOf(e).position) &&
+			// What a fixed sheet holds (the agenda over the month) is the sheet's, not the page's end.
+			!e.closest('[data-no-pull]') &&
+			ownText(e) &&
+			!e.closest('dialog,[popover],.maplibregl-map')
+	);
+
+/** Whether a text stands in a fixed bar of the page. */
+const inBar = (e: Element, main: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
+
+/** The text that goes furthest past `end`. */
+function* endsBefore(texts: Element[], main: Element, end: number): Generator<string> {
 	let lowest: Element | undefined;
 	let most = 1;
 	for (const e of texts) {
-		const past = shownEnd(e, main) - (inBar(e) ? foot : end);
+		const past = shownEnd(e, main) - end;
 		if (past > most) [lowest, most] = [e, past];
 	}
 	if (lowest) yield `The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`;
+}
+
+/**
+ * What a fixed bar of the page holds has only the window to stay in: Firefox on Android scrolls as far as with
+ * its own bars shown, so without them the page ends above the window's foot, and the bar stands under its end.
+ *
+ * Firefox's desktop site on a tablet lets a script scroll further than a finger comes, with its toolbar folded
+ * away: the part on the screen then starts above the window (-104 px, a finger stops at 0), and what is fixed
+ * is drawn that much too low, off the screen (Firefox 162 on Android 9, CI run 53011802451). The page is put
+ * back to where a finger leaves it before the bar is judged; a part that starts above the window still there
+ * counts as it is told.
+ */
+async function barUnderWindow(): Promise<string[]> {
+	const main = document.querySelector('main');
+	if (!main) return [];
+	const above = window.visualViewport?.offsetTop ?? 0;
+	if (above < -1) {
+		scrollWindow({ top: Math.max(0, scrollY + above) });
+		await frames(2);
+		await pause(150);
+	}
+	// Firefox on Android may tell the window's height from before its bar went, while it draws the page and what is
+	// fixed to the new one (605 of 643, CI run 51976516744): the part of the page on the screen says it.
+	const foot = Math.max(innerHeight, visualViewport ? visualViewport.offsetTop + visualViewport.height : 0);
+	return collect('the bars at the end of the page', () => endsBefore(textsOf(main).filter((e) => inBar(e, main)), main, foot));
 }
 
 /**
@@ -916,6 +947,7 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 		if (root === document.body) {
 			problems.push(
 				...collect('the end of the page', endOutOfReach),
+				...(await barUnderWindow()),
 				...collect('the tab bar', tabNames),
 				...collect('what is fixed', () => adrift(bareBox)),
 				...(await headingsCovered()),

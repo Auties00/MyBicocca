@@ -1882,6 +1882,31 @@ for (const browserName of browsers)
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
 			assert.equal((await ends()).length, 1, 'under the window, whose height is told late');
 			await browser.execute(() => void (window as unknown as { ownHeight(): void }).ownHeight());
+			// Firefox's desktop site on a tablet: a script scrolls further than a finger comes, and the part on the screen
+			// then starts above the window, what is fixed drawn as much too low. Judged where a finger leaves the page.
+			const desktopSite = (stays: boolean) =>
+				browser.execute((stays: boolean) => {
+					const main = document.querySelector<HTMLElement>('main')!;
+					main.style.height = innerHeight + 104 + 'px';
+					document.querySelector<HTMLElement>('.steps')!.style.bottom = '10px';
+					const real = innerHeight;
+					const above = () => (stays ? -104 : Math.min(0, document.documentElement.scrollHeight - real - 104 - scrollY));
+					Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => real - 66 });
+					Object.defineProperty(visualViewport!, 'height', { configurable: true, get: () => real });
+					Object.defineProperty(visualViewport!, 'offsetTop', { configurable: true, get: above });
+				}, stays);
+			await desktopSite(false);
+			assert.deepEqual(await ends(), [], 'where a finger leaves the page');
+			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
+			assert.equal((await ends()).length, 1, 'under the screen, where a finger leaves the page');
+			await desktopSite(true);
+			assert.equal((await ends()).length, 1, 'too low wherever the page stands');
+			await browser.execute(() => {
+				const main = document.querySelector<HTMLElement>('main')!;
+				main.style.height = '40px';
+				Object.defineProperty(window, 'innerHeight', { configurable: true, get: () => document.documentElement.clientHeight });
+				for (const name of ['height', 'offsetTop']) delete (visualViewport as unknown as Record<string, unknown>)[name];
+			});
 			// The same words in the page itself are past its end.
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.cssText = 'margin-top: 60px'));
 			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'not fixed');
