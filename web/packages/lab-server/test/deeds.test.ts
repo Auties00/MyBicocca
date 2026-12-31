@@ -52,6 +52,10 @@ test('what people do to tags and each other is noted, but not what changed nothi
 	expect(await setTags(ADA, 'viewer', 'nav')).toBe(200);
 	expect(await setTags(ADA, 'viewer', 'nav')).toBe(200);
 	expect(await setTags(ADA)).toBe(200);
+	for (const admin of [true, true, false, false]) {
+		const wanted = { order: [], tags: [{ email: ADA, tags: [], admin }] };
+		expect(await act('PUT', 'people', wanted)).toBe(200);
+	}
 	expect(await act('PUT', 'logins', { email: HOME, person: ADA })).toBe(200);
 	expect(await act('PUT', 'logins', { email: HOME, person: null })).toBe(200);
 	expect(await act('DELETE', 'tags/nav')).toBe(200);
@@ -63,6 +67,8 @@ test('what people do to tags and each other is noted, but not what changed nothi
 			['changed-tag', 'Nav', ''],
 			['gave-tags', ADA, 'Nav'],
 			['took-tags', ADA, 'Viewer, Nav'],
+			['gave-admin', ADA, ''],
+			['took-admin', ADA, ''],
 			['linked', ADA, HOME],
 			['unlinked', ADA, HOME],
 			['deleted-tag', 'Nav', '']

@@ -20,6 +20,8 @@ test('deeds are told with the names people have now', () => {
 	expect(sentence(deed('took-tags', 'gone@x', 'Viewer, Walks'), profiles)).toBe(
 		'took the tags Viewer, Walks from gone@x'
 	);
+	expect(sentence(deed('gave-admin', 'ada@home'), profiles)).toBe('made Ada an admin');
+	expect(sentence(deed('took-admin', 'ada@x'), profiles)).toBe('removed Ada as an admin');
 	expect(sentence(deed('looked-up', ''), profiles)).toBe('looked up a support code');
 });
 

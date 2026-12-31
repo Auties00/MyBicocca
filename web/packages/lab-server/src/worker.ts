@@ -116,10 +116,11 @@ function barred({ rights }: Actor, needs: Needs | undefined): Response | null {
 
 const REFUSALS: Record<Refusal, [status: number, why: string]> = {
 	unknown: [404, 'no such person, login or tag'],
-	owner: [403, 'an owner may always do everything'],
+	admin: [403, 'only an admin can change that for an admin, or make someone one'],
+	fixed: [403, "the server's own settings make them an admin"],
 	own: [403, 'nobody changes what they may do themselves'],
 	beyond: [403, 'you can only give or take away what you may do yourself'],
-	taken: [409, 'another tag has that name'],
+	taken: [409, 'that name is taken'],
 	needed: [403, 'everyone new gets that tag'],
 	full: [409, 'there are too many tags']
 };
@@ -348,7 +349,9 @@ function parseArrangement(v: unknown): Arrangement | null {
 	const tags: Arrangement['tags'] = [];
 	for (const t of v.tags as unknown[]) {
 		if (!isRecord(t) || typeof t.email !== 'string' || !isWords(t.tags)) return null;
-		tags.push({ email: t.email.toLowerCase(), tags: t.tags });
+		const { admin } = t;
+		if (admin !== undefined && typeof admin !== 'boolean') return null;
+		tags.push({ email: t.email.toLowerCase(), tags: t.tags, admin });
 	}
 	return { order: v.order.map((email) => email.toLowerCase()), tags };
 }

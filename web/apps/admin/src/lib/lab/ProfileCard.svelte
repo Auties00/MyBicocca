@@ -57,7 +57,7 @@
 	);
 
 	const theirs = $derived(person ? tagsOf(person.tags, tags) : mine ? (me.tags ?? []) : []);
-	const owner = $derived((person ?? (mine ? me.person : undefined))?.owner);
+	const admin = $derived([person ?? (mine ? me.person : undefined)].find((p) => p?.admin));
 	/** What is still to come, or never will. */
 	const missing = $derived(failed ? "Didn't load" : people ? 'Not in the list' : '…');
 
@@ -111,11 +111,11 @@
 				<div>
 					<dt>Tags</dt>
 					<dd class="tags">
-						{#if owner}<TagChip />{/if}
+						{#if admin}<TagChip fixed={admin.fixed} />{/if}
 						{#each theirs as tag (tag.id)}
 							<TagChip {tag} />
 						{:else}
-							{#if !owner}{mine || person ? 'None' : missing}{/if}
+							{#if !admin}{mine || person ? 'None' : missing}{/if}
 						{/each}
 					</dd>
 				</div>

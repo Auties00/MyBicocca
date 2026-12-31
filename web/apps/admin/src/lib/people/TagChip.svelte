@@ -4,25 +4,33 @@
 
 <script lang="ts">
 	import type { Tag } from '@mybicocca/lab-server/protocol';
-	import IconLock from '~icons/ph/lock-simple-fill';
+	import IconAdmin from '~icons/ph/shield-star-fill';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { DEMO_TAGS } from './demo.ts';
 	import Self from './TagChip.svelte';
 
-	/** Without a tag it says that someone is an owner. */
-	let { tag }: { tag?: Pick<Tag, 'name' | 'hue'> } = $props();
+	interface Props {
+		/** Without one it says that someone is an admin. */
+		tag?: Pick<Tag, 'name' | 'hue'>;
+		/** An admin that nobody can change here. */
+		fixed?: boolean;
+	}
+
+	let { tag, fixed = false }: Props = $props();
 </script>
 
 {#if tag}
 	<span class="chip" style:--hue={tag.hue}>{tag.name}</span>
 {:else}
 	<span
-		class="chip owner"
+		class="chip admin"
 		{@attach tooltip(() => ({
-			text: "May always do everything. Owners are named in the server's own settings, so nobody can change it here"
+			text: fixed
+				? "May always do everything. Named in the server's own settings, so nobody can change it here"
+				: 'May always do everything, and choose the other admins'
 		}))}
 	>
-		<IconLock aria-hidden="true" />Owner
+		<IconAdmin aria-hidden="true" />Admin
 	</span>
 {/if}
 
@@ -48,13 +56,13 @@
 		white-space: nowrap;
 	}
 
-	.owner {
+	.admin {
 		background: var(--container);
 		color: var(--on-container);
 	}
 
 	.chip > :global(svg) {
-		inline-size: 11px;
-		block-size: 11px;
+		inline-size: 13px;
+		block-size: 13px;
 	}
 </style>

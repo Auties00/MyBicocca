@@ -52,9 +52,13 @@
 	/** Kept while the dialog fades. */
 	let named = $state.raw<Tag | null>(null);
 
-	const owners = $derived(people.filter((p) => p.owner));
+	const admins = $derived(people.filter((p) => p.admin));
 	const nameOf = (p: Person) => p.name ?? p.email;
-	const holding = (tag: Tag) => people.filter((p) => p.tags.includes(tag.id) && !p.owner);
+	/** Without the admins who only have it because they came in as someone new. */
+	const holding = (tag: Tag) =>
+		people.filter((p) => p.tags.includes(tag.id) && !(p.admin && tag.id === NEW_PEOPLE_TAG));
+	/** Those for whom it makes a difference: admins may do everything anyway. */
+	const relying = (tag: Tag) => holding(tag).filter((p) => !p.admin);
 	const rows = $derived(sees ? tags && (made ? [...tags, made] : tags) : undefined);
 
 	let asked = 0;
@@ -157,7 +161,11 @@
 			<p>
 				{#if sees}
 					A tag says what someone may do. With several tags they may do whatever any of them allows.
-					{#if manages}You give tags to people under People.{/if}
+					{#if me.person?.admin}
+						You give people tags, and choose the admins, under People.
+					{:else if manages}
+						You give tags to people under People.
+					{/if}
 				{:else}
 					Your tags don't let you see this page.
 				{/if}
@@ -198,7 +206,7 @@
 						{#each AREAS as area (area)}
 							<td class="area">{@render level(ALL_RIGHTS[area])}</td>
 						{/each}
-						<td class="who">{@render faces(owners)}</td>
+						<td class="who">{@render faces(admins)}</td>
 						{#if manages}<td class="act"></td>{/if}
 					</tr>
 					{#each rows as tag (tag.id)}
@@ -243,7 +251,7 @@
 										<TagEditor
 											{tag}
 											mine={me.rights}
-											holders={tag === made ? undefined : holding(tag).length}
+											holders={tag === made ? undefined : relying(tag).length}
 											onsave={save}
 											onclose={() => void close()}
 											ondelete={tag === made ? undefined : () => (deleting = named = tag)}
@@ -269,10 +277,11 @@
 	onconfirm={remove}
 >
 	{#if named}
-		{@const who = holding(named)}
+		{@const who = relying(named)}
+		{@const others = holding(named).length - who.length}
 		<p>
 			{#if who.length === 0}
-				Nobody has it.
+				{others > 0 ? 'Only admins have it, who may do everything anyway.' : 'Nobody has it.'}
 			{:else}
 				{who.map(nameOf).join(', ')}
 				{who.length === 1 ? 'loses' : 'lose'} it at once, and with it whatever their other tags don't

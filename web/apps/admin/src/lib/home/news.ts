@@ -146,7 +146,7 @@ export const newcomers = (people: readonly Person[], now = Date.now()): Person[]
 		.sort((a, b) => b.cameAtMs! - a.cameAtMs!);
 
 export function newsOfPeople(people: readonly Person[], now = Date.now()): News[] {
-	const stuck = newcomers(people, now).filter((p) => !p.owner && p.tags.length === 0);
+	const stuck = newcomers(people, now).filter((p) => !p.admin && p.tags.length === 0);
 	if (stuck.length === 0) return [];
 	return [
 		{

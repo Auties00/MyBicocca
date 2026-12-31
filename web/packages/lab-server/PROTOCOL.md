@@ -31,7 +31,7 @@ There are eight areas, each with the levels `none`, `view` and `edit` (`src/righ
 | `pulls`         | Pull requests, their checks and previews    |                                        |
 | `people`        | Who comes here and what their tags allow    | Names, logins, tags, and who has which |
 
-A new area belongs to nobody but the owners until someone puts it in a tag.
+A new area belongs to nobody but the admins until someone puts it in a tag.
 
 `recordings` and `phones` need `map: view`. A paired phone may change the map and send recordings, so
 `phones: edit` needs both of those too. The server adds whatever is missing. Backups, and bringing one
@@ -39,14 +39,19 @@ back, take `edit` on the map and the recordings.
 
 A **tag** is a named set of rights. Someone may do whatever any of their tags allows, and nothing
 without one. Anyone new whom Access lets in gets the tag `viewer`, which can be changed but not
-deleted. The people in `LAB_EDITORS` are owners: they may always do everything, so there is someone to
-start with.
+deleted.
+
+An **admin** may always do everything, also in areas that come later. Those in `LAB_EDITORS` are admins
+for good, so there is someone to start with (it kept its name from before there were tags). Admins
+choose the others: only an admin makes someone an admin, takes that back, or changes an admin's tags,
+which count again once they are no longer one. Nobody can step down by themselves, so one always stays.
 
 - `GET /lab/api/me` says who is asking, with their `rights`, `person` and `tags`.
 - `GET /lab/api/tags` lists the tags, `PUT /lab/api/tags/<id>` with `{"name", "hue", "rights"}` makes or
   changes one, and `DELETE` takes it from everyone.
 - `GET /lab/api/people` lists everyone who has signed in. `PUT` with
-  `{"order": [emails], "tags": [{"email", "tags": [ids]}]}` changes their order and tags, all or nothing.
+  `{"order": [emails], "tags": [{"email", "tags": [ids], "admin"}]}` changes their order, their tags and
+  who is an admin, all or nothing. Without `admin` that stays as it is.
 - Nobody changes their own tags, and nobody gives, takes or changes a right that they don't have. So
   managing people is no way to get at the rest.
 - Open pages hear of a change at once (`you`), and the connection of someone who may no longer see the
@@ -146,7 +151,7 @@ counts them by person and day.
 ## Running it here
 
 `npm run dev:admin` in `web/` starts the admin site together with this server, signed in as a test
-owner; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
+admin; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
 Node 22.19 or newer.
 
 Cloudflare and Google are played by `dev/elsewhere.ts` there and in the tests, with invented numbers and

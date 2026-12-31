@@ -221,8 +221,10 @@ export interface Person extends Known {
 	tags: string[];
 	/** What the tags allow together. */
 	rights: Rights;
-	/** One of their logins is in LAB_EDITORS, so they may do everything whatever anyone chooses here. */
-	owner: boolean;
+	/** They may do everything, also what comes later, and choose the other admins. */
+	admin: boolean;
+	/** One of their logins is in LAB_EDITORS, so they are an admin whatever anyone chooses here. */
+	fixed: boolean;
 	/** Null for someone who came before this was noted. */
 	cameAtMs: number | null;
 	seenAtMs: number;
@@ -240,8 +242,8 @@ export interface Me extends Actor {
 export interface Arrangement {
 	/** Emails; anyone left out comes after these. Empty to leave the order as it is. */
 	order: string[];
-	/** All the tags that someone has from now on. */
-	tags: { email: string; tags: string[] }[];
+	/** All the tags that someone has from now on. Only admins send `admin`, which stays without it. */
+	tags: { email: string; tags: string[]; admin?: boolean }[];
 }
 
 /** What the CI wrote for a pull request, next to its checks page. */
@@ -544,6 +546,8 @@ export interface Deed {
 		| 'deleted-tag'
 		| 'gave-tags'
 		| 'took-tags'
+		| 'gave-admin'
+		| 'took-admin'
 		| 'linked'
 		| 'unlinked'
 		| 'paired'

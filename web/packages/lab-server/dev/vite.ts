@@ -8,7 +8,7 @@ const PORT = 8788;
 export const DEV_USER = 'editor@example.org';
 
 /**
- * Runs the Lab server beside `vite dev`, signed in as a test owner, or as LAB_DEV_USER.
+ * Runs the Lab server beside `vite dev`, signed in as a test admin, or as LAB_DEV_USER.
  * Its data stays in `persistTo` between runs. What Cloudflare and Google know about the apps is made
  * up, so nothing that is announced here reaches a student.
  */

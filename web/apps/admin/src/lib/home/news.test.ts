@@ -103,7 +103,8 @@ test('someone new without a tag is news for a week', () => {
 		logins: [email],
 		tags,
 		rights: NO_RIGHTS,
-		owner: false,
+		admin: false,
+		fixed: false,
 		cameAtMs: days === null ? null : NOW - days * DAY,
 		seenAtMs: NOW
 	});

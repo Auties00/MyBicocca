@@ -7,6 +7,7 @@
 	import { covers } from '@mybicocca/lab-server/rights';
 	import IconTag from '~icons/ph/tag-bold';
 	import Button from '#lib/ui/Button.svelte';
+	import Confirm from '#lib/ui/Confirm.svelte';
 	import type { Crowd } from './crowd.ts';
 	import { demoCrowd, demoMembers, DEMO_TAGS } from './demo.ts';
 	import TagChip from './TagChip.svelte';
@@ -20,22 +21,43 @@
 		note?: string;
 		problem?: string;
 		onchange: (tags: string[]) => void;
+		/** Makes them an admin, or takes it back. Only for those who may. */
+		onadmin?: (admin: boolean) => void | Promise<void>;
 	}
 
-	/** Which tags someone has. Each change is saved at once. */
-	let { crowd, person, tags, note, problem, onchange }: Props = $props();
+	/** Which tags someone has, and whether they are an admin. Each change is saved at once. */
+	let { crowd, person, tags, note, problem, onchange, onadmin }: Props = $props();
 
 	const id = $props.id();
 	const name = $derived(person.name ?? person.email);
+	let raising = $state(false);
 </script>
 
 <Button
+	id="{id}-open"
 	variant="quiet"
 	icon={IconTag}
-	label="Change the tags of {name}"
+	label="Change what {name} may do"
 	popovertarget="{id}-tags"
 />
-<div id="{id}-tags" popover class="pops" role="group" aria-label="Tags of {name}">
+<div id="{id}-tags" popover class="pops" role="group" aria-label="What {name} may do">
+	{#if onadmin}
+		<label>
+			<input
+				type="checkbox"
+				checked={person.admin}
+				onchange={(e) => {
+					if (person.admin) return void onadmin(false);
+					// Only once they are sure.
+					e.currentTarget.checked = false;
+					raising = true;
+				}}
+			/>
+			<TagChip />
+			<small>Everything, always</small>
+		</label>
+		<hr />
+	{/if}
 	<ul role="list">
 		{#each tags as tag (tag.id)}
 			{@const beyond = !covers(crowd.me.rights, tag.rights)}
@@ -56,9 +78,30 @@
 			</li>
 		{/each}
 	</ul>
+	{#if person.admin}<p>Their tags count again once they are no longer an admin.</p>{/if}
 	{#if problem}<p class="problem" role="alert">{problem}.</p>{/if}
 	{#if note}<p>{note}</p>{/if}
 </div>
+{#if onadmin}
+	<Confirm
+		bind:open={
+			() => raising,
+			(open) => {
+				raising = open;
+				// The menu it was asked from is closed by now.
+				if (!open) document.getElementById(`${id}-open`)?.focus();
+			}
+		}
+		title="Make {name} an admin?"
+		action="Make admin"
+		onconfirm={() => onadmin(true)}
+	>
+		<p class="sure">
+			They may then do everything here: show announcements to everyone, delete recordings, and add
+			or remove admins{crowd.me.person?.fixed ? '' : ', you included'}.
+		</p>
+	</Confirm>
+{/if}
 
 {#snippet preview()}
 	{@const some = demoCrowd({ ...DEMO_TAGS[2].rights, people: 'edit' })}
@@ -70,6 +113,7 @@
 				tags={DEMO_TAGS}
 				note={i ? 'The phone they paired can still make changes.' : undefined}
 				onchange={() => undefined}
+				onadmin={i ? undefined : () => undefined}
 			/>
 		{/each}
 	</div>
@@ -117,6 +161,12 @@
 		opacity: 0.6;
 	}
 
+	hr {
+		margin: 4px 10px;
+		border: 0;
+		border-block-start: 1px solid var(--border);
+	}
+
 	small,
 	p {
 		color: var(--text-muted);
@@ -127,6 +177,12 @@
 		max-inline-size: 34ch;
 		margin: 6px 10px;
 		text-wrap: pretty;
+	}
+
+	.sure {
+		max-inline-size: none;
+		margin: 0;
+		font: var(--type-ui);
 	}
 
 	.problem {

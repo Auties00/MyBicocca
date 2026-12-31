@@ -16,7 +16,7 @@ export interface Env {
 	ACCESS_TEAM_DOMAIN?: string;
 	/** The Access application's audience tag. */
 	ACCESS_AUD?: string;
-	/** Emails of those who may always do everything, separated by commas; they choose the others. */
+	/** Emails of the admins there always are, separated by commas; they choose the others. */
 	LAB_EDITORS?: string;
 	/** Where the checks page and the previews of every pull request are. */
 	CI_PAGES?: string;
@@ -40,7 +40,7 @@ export const listed = (csv: string | undefined) =>
 		.filter(Boolean);
 
 export const buildings = (env: Env) => listed(env.LAB_BUILDINGS);
-export const owners = (env: Env) => listed(env.LAB_EDITORS).map((e) => e.toLowerCase());
+export const fixedAdmins = (env: Env) => listed(env.LAB_EDITORS).map((e) => e.toLowerCase());
 
 function placed<T extends Rpc.DurableObjectBranded | undefined>(
 	namespace: DurableObjectNamespace<T>,

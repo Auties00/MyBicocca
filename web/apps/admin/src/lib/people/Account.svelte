@@ -46,8 +46,8 @@
 		</div>
 	</div>
 	<div class="tags">
-		{#if me.person?.owner}
-			<TagChip />
+		{#if me.person?.admin}
+			<TagChip fixed={me.person.fixed} />
 		{:else}
 			{#each me.tags ?? [] as tag (tag.id)}<TagChip {tag} />{:else}<p>No tags yet</p>{/each}
 		{/if}

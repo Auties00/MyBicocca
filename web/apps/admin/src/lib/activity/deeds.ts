@@ -16,6 +16,10 @@ export function sentence({ what, to, detail }: Deed, profiles: Crowd['profiles']
 			return `gave ${person()} ${tags} ${detail}`;
 		case 'took-tags':
 			return `took ${tags} ${detail} from ${person()}`;
+		case 'gave-admin':
+			return `made ${person()} an admin`;
+		case 'took-admin':
+			return `removed ${person()} as an admin`;
 		case 'linked':
 			return `linked ${detail} to ${person()}`;
 		case 'unlinked':

@@ -116,14 +116,16 @@
 		problem = failed ?? problem;
 	}
 
-	/** The list shows it before the server has answered. */
-	async function give({ email }: Person, ids: string[]) {
+	/** The list shows it before the server has answered. Without `admin` that stays as it is. */
+	async function give({ email }: Person, ids: string[], admin?: false) {
 		refused = undefined;
 		const before = people;
-		people = people?.map((p) => (p.email === email ? { ...p, tags: ids } : p));
+		people = people?.map((p) =>
+			p.email === email ? { ...p, tags: ids, admin: admin ?? p.admin } : p
+		);
 		saving++;
 		try {
-			await account.arrange({ order: [], tags: [{ email, tags: ids }] });
+			await account.arrange({ order: [], tags: [{ email, tags: ids, admin }] });
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			people = before;
@@ -131,6 +133,20 @@
 		}
 		saving--;
 		await load();
+	}
+
+	/** The question it was asked with says so if it fails. */
+	async function raise({ email, tags }: Person) {
+		await account.arrange({ order: [], tags: [{ email, tags, admin: true }] });
+		await load();
+	}
+
+	/** Why nobody, or not this person, changes what someone may do. */
+	function barred({ email, admin, fixed }: Person): string | undefined {
+		if (fixed) return "The server's own settings make them an admin";
+		if (email === me.id) return 'Someone else has to change what you may do';
+		if (admin && !me.person?.admin) return 'Only an admin can change an admin';
+		return undefined;
 	}
 
 	/** Puts everyone back where they were. */
@@ -278,7 +294,8 @@
 </script>
 
 {#snippet tile(person: Person, inHand = false)}
-	{@const { email, name, logins, picture, owner, seenAtMs } = person}
+	{@const { email, name, logins, picture, admin, fixed, seenAtMs } = person}
+	{@const why = barred(person)}
 	{@const emails = name ? logins : logins.slice(1)}
 	{@const held = tagsOf(person.tags, tags)}
 	{#if editing}
@@ -310,12 +327,12 @@
 		{#if emails.length > 0}<p>{emails.join(', ')}</p>{/if}
 	</div>
 	<div class="tags">
-		{#if owner}<TagChip />{/if}
+		{#if admin}<TagChip {fixed} />{/if}
 		{#each held as tag (tag.id)}
-			<!-- An owner had to come in as someone new too. -->
-			{#if !owner || tag.id !== NEW_PEOPLE_TAG}<TagChip {tag} />{/if}
+			<!-- An admin had to come in as someone new too. -->
+			{#if !admin || tag.id !== NEW_PEOPLE_TAG}<TagChip {tag} />{/if}
 		{:else}
-			{#if !owner}<span class="none">No tags, so nothing to see</span>{/if}
+			{#if !admin}<span class="none">No tags, so nothing to see</span>{/if}
 		{/each}
 	</div>
 	<p class="seen">
@@ -327,15 +344,8 @@
 	</p>
 	{#if editing}
 		<div class="actions">
-			{#if email === me.id || owner}
-				<Button
-					variant="quiet"
-					icon={IconTag}
-					disabled
-					label={owner
-						? 'An owner may always do everything'
-						: 'Someone else has to change your tags'}
-				/>
+			{#if why}
+				<Button variant="quiet" icon={IconTag} disabled label={why} />
 			{:else if inHand}
 				<Button variant="quiet" icon={IconTag} label="Tags" />
 			{:else}
@@ -346,6 +356,9 @@
 					note={leftWith(person)}
 					problem={refused?.email === email ? refused.why : undefined}
 					onchange={(ids) => void give(person, ids)}
+					onadmin={me.person?.admin
+						? (on) => (on ? raise(person) : give(person, person.tags, false))
+						: undefined}
 				/>
 			{/if}
 			<Button
@@ -368,8 +381,9 @@
 					change.
 				{:else if manages}
 					Cloudflare decides who gets in. Someone new gets the tag
-					{tags.find((t) => t.id === NEW_PEOPLE_TAG)?.name ?? 'Viewer'}, and you give them others
-					under Edit. If someone signs in with two emails, link them there too.
+					{tags.find((t) => t.id === NEW_PEOPLE_TAG)?.name ?? 'Viewer'}, and under Edit you give
+					them others{me.person?.admin ? ' or make them an admin' : ''}. If someone signs in with
+					two emails, link them there too.
 				{:else}
 					Everyone who has signed in, and the tags that say what they may do.
 				{/if}

@@ -68,7 +68,7 @@
 			onclose();
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
-			if (e.status === 409 && e.message.includes('name')) badName = 'Another tag has that name';
+			if (e.status === 409 && e.message.includes('name')) badName = 'That name is taken';
 			else problem = `It wasn't saved: ${e.message}`;
 		} finally {
 			saving = false;

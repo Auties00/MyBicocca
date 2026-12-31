@@ -68,17 +68,20 @@ const person = (known: Known, ids: readonly string[], all: readonly Tag[]): Pers
 		...known,
 		tags: tags.map((t) => t.id),
 		rights: together(tags.map((t) => t.rights)),
-		owner: false,
+		admin: false,
+		fixed: false,
 		cameAtMs: null,
 		seenAtMs: Date.now()
 	};
 };
 
-/** The first one is whoever looks at the preview. */
-export const demoMembers = (): Person[] =>
+const ADMIN = { admin: true, rights: ALL_RIGHTS };
+
+/** The first one is whoever looks at the preview, an admin or with only the tag "Editor". */
+export const demoMembers = (admin = true): Person[] =>
 	DEMO_PROFILES.map((p, i) => ({
 		...person(p, HELD[i], DEMO_TAGS),
-		...(i === 2 ? { owner: true, rights: ALL_RIGHTS } : {}),
+		...(i === 0 && admin ? { ...ADMIN, fixed: true } : i === 2 ? ADMIN : {}),
 		cameAtMs: i === 3 ? Date.now() - 2 * DAY : null,
 		seenAtMs: Date.now() - i * 1.3 * DAY
 	}));
@@ -103,7 +106,7 @@ export function demoAccount({
 	const soon = () => new Promise((done) => setTimeout(done, 300));
 	const again = (p: Person, ids: readonly string[] = p.tags): Person => {
 		const { tags: held, rights } = person(p, ids, tags);
-		return { ...p, tags: held, rights: p.owner ? ALL_RIGHTS : rights };
+		return { ...p, tags: held, rights: p.admin ? ALL_RIGHTS : rights };
 	};
 	return {
 		devices: () => Promise.resolve(devices),
@@ -137,7 +140,10 @@ export function demoAccount({
 		arrange: async ({ order, tags: given }) => {
 			await soon();
 			const place = (p: Person) => (order.indexOf(p.email) + 1 || Infinity) - 1;
-			members = members.map((p) => again(p, given.find((g) => g.email === p.email)?.tags));
+			members = members.map((p) => {
+				const { admin = p.admin, tags: ids } = given.find((g) => g.email === p.email) ?? {};
+				return again({ ...p, admin }, ids);
+			});
 			if (order.length > 0) members = members.toSorted((a, b) => place(a) - place(b));
 			changed?.();
 		},
@@ -159,7 +165,7 @@ export function demoAccount({
 											...p,
 											name: p.name ?? from.name,
 											picture: p.picture ?? from.picture,
-											owner: p.owner || from.owner,
+											admin: p.admin || from.admin,
 											logins: [...p.logins, ...from.logins]
 										},
 										[...p.tags, ...from.tags]
@@ -205,7 +211,7 @@ export const demoMe = (rights = ALL_RIGHTS) => ({
 	name: 'editor@example.org',
 	rights,
 	buildings: ['Demo'],
-	person: { ...demoMembers()[0], rights },
+	person: { ...demoMembers(rights === ALL_RIGHTS)[0], rights },
 	tags: DEMO_TAGS.slice(0, 1)
 });
 
@@ -215,7 +221,7 @@ export function demoCrowd(rights = ALL_RIGHTS, options: DemoAccount = {}): Crowd
 	return {
 		me,
 		may: (area, level) => may(rights, area, level),
-		account: demoAccount(options),
+		account: demoAccount({ members: demoMembers(rights === ALL_RIGHTS), ...options }),
 		profiles: byLogin(options.members ?? DEMO_PROFILES)
 	};
 }

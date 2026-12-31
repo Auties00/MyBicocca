@@ -77,8 +77,8 @@
 	/** Why the server wouldn't let this person link those two, if so. */
 	function barredFrom(who: Person): string | null {
 		const to = people!.find((p) => p.email === person.email);
-		if (!to || me.person?.owner) return null;
-		if (who.owner !== to.owner) return 'Only an owner can link an owner';
+		if (!to || me.person?.admin) return null;
+		if (who.admin || to.admin) return 'Only an admin can link an admin';
 		return covers(me.rights, between(who.rights, to.rights))
 			? null
 			: 'It would give more than you may do yourself';
@@ -205,8 +205,8 @@
 			Only do this if both are the same person. With either login they are then
 			{to.name ?? who.name ?? to.email}, and what they did before shows under that name too.
 		</p>
-		{#if who.owner || to.owner}
-			<p>One of them is an owner, so both may then always do everything.</p>
+		{#if who.admin || to.admin}
+			<p>One of them is an admin, so both may then always do everything.</p>
 		{:else if !same(who.rights, to.rights)}
 			{@const theirs = tagsOf([...who.tags, ...to.tags], tags)}
 			<p>They then have the tags of both, whichever login they use:</p>
@@ -230,7 +230,7 @@
 >
 	<p>
 		It becomes a person of its own again, with its old name and picture. Each gets back the tags it
-		had before, or keeps those it was given while linked.
+		had before, or keeps those it was given while linked. The same goes for being an admin.
 	</p>
 </Confirm>
 

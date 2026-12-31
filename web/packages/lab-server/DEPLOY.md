@@ -43,7 +43,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    | -------------------- | ----------------------------------------------------------------- |
    | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end |
    | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust   |
-   | `LAB_EDITORS`        | your own email: always an owner, who can then choose the others   |
+   | `LAB_EDITORS`        | your own email: always an admin, who can then choose the others   |
 
 6. **Data.** Open <https://admin.mybicocca.it/lab>, sign in, and on Phones choose _Pair a phone_. Then,
    with labtools:
@@ -58,7 +58,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 
 App, Announcements, Support and the App tile on Home need two more keys. Each works alone, and until
 it is there its pages say that they aren't connected. Adding one takes effect at once, without a deploy.
-Only owners see these pages at first; under Permissions they can be added to a tag.
+Only admins see these pages at first; under Permissions they can be added to a tag.
 
 **Cloudflare**, for the services, the usage and the support codes:
 
