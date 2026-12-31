@@ -416,7 +416,7 @@ index 0000000..bf858f8
 + * block by the next siblings of its first element.
 + */
 +export const underThumb: Attachment<HTMLElement> = (bar) => {
-+	if (misplaced === false || typeof CSS === 'undefined') return;
++	if (misplaced === false || typeof CSS === 'undefined' || localStorage.getItem('labOff')) return;
 +	if (!CSS.supports?.('-moz-appearance', 'none')) return;
 +	const root = document.documentElement;
 +	/** The copy, while it holds the contents. */

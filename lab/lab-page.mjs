@@ -86,11 +86,16 @@ export function labBarSay(css: string): string {
 export function labBarTaps(): string {
 	return barTaps.splice(0).join(', ') || 'none';
 }
+export function labOff(off: string): string {
+	if (off) localStorage.setItem('labOff', '1');
+	else localStorage.removeItem('labOff');
+	return 'said';
+}
 `;
 // lab6 end
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labOff, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labOff,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
