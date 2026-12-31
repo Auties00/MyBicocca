@@ -18,6 +18,7 @@
 					"id": "devices-setup",
 					"label": "Devices' setup",
 					"jobs": [
+						"Firefox for iOS from the cache",
 						"Build Firefox for iOS",
 						"Build Firefox for iOS (again)",
 						"Show the run on the report page",

@@ -127,10 +127,13 @@ jobs:
       - name: Unpack Firefox for iOS
         if: matrix.kind == 'ios' && matrix.browser == 'firefox'
         run: |
-          if [ -f "$RUNNER_TEMP/Fennec.tgz" ]; then
-            tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
-            echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
+          if [ ! -f "$RUNNER_TEMP/Fennec.tgz" ]; then
+            # No Mac took its build, or it failed: nothing of the app's.
+            echo "MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: there is no Firefox for iOS, its build got no Mac or failed" >> "$GITHUB_ENV"
+            exit 1
           fi
+          tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
+          echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
 
       - name: Run the target
         if: matrix.kind != 'android'
