@@ -34,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,8 +56,10 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.COFFEECAPP_PRESET_TOPU
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppCard
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppPaymentSystem
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppUnclear
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.directory.SegmentedIconChip
 import it.attendance100.mybicocca.ui.component.directory.SegmentedTile
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppHomeMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
@@ -312,6 +313,7 @@ internal fun CoffeecAppTopUpPage(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(18.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        colors = accentFieldColors(),
                     )
 
                     val amountToCharge = resolvedMilliEuros

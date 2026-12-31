@@ -48,6 +48,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.remem
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDateTime
 
 private val LibraryCardShape = RoundedCornerShape(24.dp)
@@ -100,7 +101,7 @@ internal fun LibraryCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    val statusTint = if (isOpen) registryAccent(RegistryAccent.Success) else scheme.onSurfaceVariant
+                    val statusTint = if (isOpen) scheme.accentText(registryAccent(RegistryAccent.Success)) else scheme.onSurfaceVariant
                     val statusLabel = status?.statusText?.takeIf { it.isNotBlank() }
                         ?: when {
                             isOpen -> stringResource(R.string.library_open)

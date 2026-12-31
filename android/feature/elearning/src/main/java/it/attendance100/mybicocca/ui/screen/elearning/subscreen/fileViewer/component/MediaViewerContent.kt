@@ -53,6 +53,7 @@ import androidx.media3.ui.compose.state.rememberPresentationState
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.LocalPipController
 import it.attendance100.mybicocca.core.os.PipState
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * In-app video/audio player backed by a Media3 ExoPlayer. Remote resources play straight off
@@ -150,7 +151,7 @@ fun MediaViewerContent(
                     Icon(
                         imageVector = Icons.Outlined.MusicNote,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.accentMark(),
                         modifier = Modifier.size(96.dp),
                     )
                     Text(

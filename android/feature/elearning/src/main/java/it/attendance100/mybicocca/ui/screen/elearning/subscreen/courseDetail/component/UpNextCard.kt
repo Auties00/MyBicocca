@@ -76,7 +76,7 @@ fun UpNextCard(
             Column {
                 Text(
                     text = countdown,
-                    color = scheme.tertiary,
+                    color = scheme.onTertiaryContainer,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.6.sp,

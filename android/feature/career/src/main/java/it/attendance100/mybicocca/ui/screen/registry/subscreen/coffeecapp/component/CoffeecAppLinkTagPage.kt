@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.core.nfc.NfcTagReader
 import it.attendance100.mybicocca.core.nfc.openNfcSettingsPanel
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppTagUid
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.scanner.QrScannerManualEntry
 import it.attendance100.mybicocca.ui.component.scanner.QrScannerScreen
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTagError
@@ -330,6 +331,7 @@ internal fun CoffeecAppLinkTagPage(
                         .fillMaxWidth()
                         .focusRequester(codeFocus)
                         .testTag(CoffeecAppTestTags.TAG_INPUT),
+                    colors = accentFieldColors(),
                 )
                 // Refused codes are explained by the hero; only a failed request is said here.
                 if (state.tagError == CoffeecAppTagError.Failed) {

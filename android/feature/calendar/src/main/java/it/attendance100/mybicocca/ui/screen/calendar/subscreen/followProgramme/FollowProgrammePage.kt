@@ -43,6 +43,7 @@ import it.attendance100.mybicocca.domain.repository.OfferedProgramme
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.courseselection.CourseSelectionContent
@@ -315,6 +316,7 @@ private fun CoursesStep(state: FollowProgrammeState, actions: FollowProgrammeAct
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(FollowProgrammeTestTags.NAME),
+                colors = accentFieldColors(),
             )
             state.createError?.let {
                 Spacer(Modifier.height(8.dp))

@@ -136,6 +136,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.screen.elearning.theme.heroShapesFor
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.syllabusPartItemIndex
 import it.attendance100.mybicocca.domain.model.search.SyllabusPart
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -170,7 +172,7 @@ fun CourseDetailActions(
                 if (favourite) R.string.elearning_course_remove_from_favorites
                 else R.string.elearning_course_add_to_favorites
             ),
-            tint = if (favourite) scheme.tertiary else scheme.onSurface,
+            tint = if (favourite) scheme.accentMark(scheme.tertiary) else scheme.onSurface,
         )
     }
 }
@@ -943,12 +945,13 @@ private fun QuizProgressCard(done: Int, total: Int) {
                 Text(
                     text = stringResource(R.string.elearning_course_progress_fraction, done, total),
                     style = MaterialTheme.typography.labelLarge,
-                    color = scheme.primary,
+                    color = scheme.accentText(),
                     fontWeight = FontWeight.ExtraBold,
                 )
             }
             Spacer(Modifier.height(10.dp))
             LinearWavyProgressIndicator(
+                color = MaterialTheme.colorScheme.accentMark(),
                 progress = { if (total == 0) 0f else (done.toFloat() / total).coerceIn(0f, 1f) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -1118,7 +1121,7 @@ private fun ListLoadingRow(modifier: Modifier = Modifier) {
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark())
     }
 }
 

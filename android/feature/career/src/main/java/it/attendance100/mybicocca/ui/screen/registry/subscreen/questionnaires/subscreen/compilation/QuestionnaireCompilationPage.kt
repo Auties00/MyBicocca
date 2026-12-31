@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.registry.subscreen.questionnaires.subscreen.compilation
 
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
@@ -97,6 +98,7 @@ import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryBadgeTone
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -318,7 +320,7 @@ fun compilationWizardHeader(
  */
 @Composable
 private fun compilationStatusColor(satisfied: Boolean): Color =
-    if (satisfied) registryAccent(RegistryAccent.Success) else registryAccent(RegistryAccent.Warning)
+    MaterialTheme.colorScheme.accentText(if (satisfied) registryAccent(RegistryAccent.Success) else registryAccent(RegistryAccent.Warning))
 
 @Composable
 private fun PageContent(
@@ -361,7 +363,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.paragraphItems(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.accentText(),
                 modifier = Modifier.padding(start = 8.dp, top = 4.dp),
             )
         }
@@ -671,6 +673,7 @@ private fun FreeTextTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
+            colors = accentFieldColors(),
         )
     }
 }

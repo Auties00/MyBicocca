@@ -59,6 +59,7 @@ import it.attendance100.mybicocca.domain.model.search.SearchToggleId
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
 import it.attendance100.mybicocca.ui.component.shape.OrganicShapes
 import it.attendance100.mybicocca.ui.theme.LocalThemeReveal
+import it.attendance100.mybicocca.ui.theme.accentText
 import it.attendance100.mybicocca.ui.theme.prepareThemeReveal
 
 /**
@@ -181,7 +182,7 @@ fun SearchResultRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = highlightedTitle(title, query, scheme.primary),
+                            text = highlightedTitle(title, query, scheme.accentText()),
                             style = MaterialTheme.typography.bodyLarge,
                             color = scheme.onSurface,
                             maxLines = 2,
@@ -209,7 +210,7 @@ fun SearchResultRow(
                     }
                     if (subtitle != null) {
                         Text(
-                            text = highlightedTitle(subtitle, query, scheme.primary),
+                            text = highlightedTitle(subtitle, query, scheme.accentText()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             maxLines = 2,

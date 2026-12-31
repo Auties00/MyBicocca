@@ -33,7 +33,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,10 +53,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.elearning.forum.ForumGroup
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.state.ComposerTarget
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.state.PendingAttachment
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The shared composer page body: a subject field (new discussion / edit / reply), a multi-line
@@ -133,11 +135,13 @@ fun ForumComposer(
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,
+                focusedLabelColor = scheme.accentText(),
+                cursorColor = scheme.accentMark(),
             )
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = Color.Transparent,
-                border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) scheme.primary else scheme.outline),
+                border = BorderStroke(if (focused) 2.dp else 1.dp, if (focused) scheme.accentMark() else scheme.outline),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column {
@@ -239,7 +243,7 @@ private fun GroupSelector(groups: List<ForumGroup>, selectedGroupId: Int?, onSel
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(Icons.Outlined.Group, contentDescription = null, tint = scheme.primary, modifier = Modifier.size(20.dp))
+                Icon(Icons.Outlined.Group, contentDescription = null, tint = scheme.accentMark(), modifier = Modifier.size(20.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.elearning_forum_group), style = MaterialTheme.typography.labelSmall, color = scheme.onSurfaceVariant)
                     Text(selectedName, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface, fontWeight = FontWeight.SemiBold)
@@ -279,7 +283,7 @@ private fun PendingAttachmentRow(attachment: PendingAttachment, onRemove: () -> 
             Icon(
                 imageVector = Icons.Outlined.AttachFile,
                 contentDescription = null,
-                tint = scheme.primary,
+                tint = scheme.accentMark(),
                 modifier = Modifier.size(20.dp),
             )
             Text(

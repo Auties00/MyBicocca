@@ -79,6 +79,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.resol
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -184,7 +185,7 @@ internal fun LibraryInfoCard(
                         },
                     )
                     val statusColor = when (isOpen) {
-                        true -> registryAccent(RegistryAccent.Success)
+                        true -> scheme.accentText(registryAccent(RegistryAccent.Success))
                         false -> scheme.error
                         null -> scheme.onSurface
                     }

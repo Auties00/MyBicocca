@@ -53,7 +53,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -86,7 +85,9 @@ import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.data.local.settings.NotificationSettingsStore
 import it.attendance100.mybicocca.domain.model.settings.AppTheme
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.search.SearchScrollFocusBox
 import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
 import it.attendance100.mybicocca.ui.navigation.LocalAppNavigator
@@ -94,6 +95,7 @@ import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.route.SheetRoute
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 
 private enum class NotificationSettingsTab(val labelRes: Int, val titleRes: Int, val subtitleRes: Int) {
     TYPES(R.string.notification_tab_types, R.string.notifications_categories_title, R.string.notifications_categories_subtitle),
@@ -271,7 +273,7 @@ private fun NotificationTypesPanel(
                     Text(
                         text = stringResource(group.nameRes),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.accentText(),
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                     Card(
@@ -807,6 +809,7 @@ private fun AddReminderOffsetDialog(
                         duplicate -> ({ Text(stringResource(R.string.notification_reminder_duplicate)) })
                         else -> null
                     },
+                    colors = accentFieldColors(),
                 )
                 SegmentedSwitch(
                     options = ReminderOffsetUnit.entries,

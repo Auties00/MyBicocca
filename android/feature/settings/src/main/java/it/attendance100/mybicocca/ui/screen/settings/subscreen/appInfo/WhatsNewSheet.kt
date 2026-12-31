@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.ui.screen.settings.subscreen.appInfo
 
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.navigation.SearchFocusTargets
 import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.component.search.drawTitleSearchSquiggle
@@ -39,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember

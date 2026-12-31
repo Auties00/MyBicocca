@@ -75,7 +75,7 @@ fun DiscussionRow(
                         Icon(
                             imageVector = Icons.Outlined.PushPin,
                             contentDescription = stringResource(R.string.elearning_forum_pinned),
-                            tint = scheme.tertiary,
+                            tint = scheme.onTertiaryContainer,
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(4.dp))
@@ -101,7 +101,7 @@ fun DiscussionRow(
                     Text(
                         text = preview,
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (pinned) scheme.onTertiaryContainer.copy(alpha = 0.85f)
+                        color = if (pinned) scheme.onTertiaryContainer.copy(alpha = 0.9f)
                         else scheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -117,7 +117,7 @@ fun DiscussionRow(
 @Composable
 private fun MetaLine(discussion: Discussion, pinned: Boolean) {
     val scheme = MaterialTheme.colorScheme
-    val muted = if (pinned) scheme.onTertiaryContainer.copy(alpha = 0.7f) else scheme.onSurfaceVariant
+    val muted = if (pinned) scheme.onTertiaryContainer.copy(alpha = 0.9f) else scheme.onSurfaceVariant
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

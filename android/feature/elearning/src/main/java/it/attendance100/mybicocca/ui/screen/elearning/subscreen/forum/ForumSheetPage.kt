@@ -90,6 +90,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.forum.state.visi
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -468,7 +469,7 @@ private fun DiscussionsListBody(
                                 .padding(vertical = 18.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(26.dp))
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -650,7 +651,7 @@ private fun ListLoading(modifier: Modifier = Modifier) {
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark())
     }
 }
 

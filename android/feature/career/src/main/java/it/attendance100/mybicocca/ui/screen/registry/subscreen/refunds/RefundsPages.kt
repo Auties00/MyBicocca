@@ -109,6 +109,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewMo
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDate
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxFriendlyMessage
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.launch
 
 /** Filter tabs splitting the Rimborsi list between pending payouts and credited refunds. */
@@ -795,7 +796,7 @@ private fun RefundHeroCard(refund: Refund) {
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
-                            color = scheme.primary,
+                            color = scheme.accentText(),
                         )
                         Text(
                             text = refund.amount?.let { formatEuro(it) } ?: "—",

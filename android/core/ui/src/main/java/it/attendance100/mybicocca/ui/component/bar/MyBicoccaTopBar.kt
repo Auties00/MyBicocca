@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.brand.MyBicoccaWordmark
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -536,7 +537,7 @@ private fun SearchFieldContent(
                 if (it.text != query) onQueryChange(it.text)
             },
             singleLine = true,
-            cursorBrush = SolidColor(scheme.primary),
+            cursorBrush = SolidColor(scheme.accentMark()),
             textStyle = MaterialTheme.typography.titleMedium.copy(
                 color = scheme.onSurface,
                 fontSize = 16.sp,
@@ -577,7 +578,7 @@ private fun PageActionSlot(
         MorphIcon(
             imageVector = action.icon,
             contentDescription = stringResource(action.label),
-            tint = if (highlighted) scheme.primary else scheme.onSurface,
+            tint = if (highlighted) scheme.accentMark() else scheme.onSurface,
             alpha = fadeThroughCollapsed(p),
         )
     }
@@ -645,7 +646,7 @@ private fun TrailingSlot(
                         MorphIcon(
                             imageVector = Icons.Outlined.Mic,
                             contentDescription = if (searchQueryEmpty) stringResource(R.string.search_voice_title) else null,
-                            tint = if (dictating) scheme.primary else scheme.onSurface,
+                            tint = if (dictating) scheme.accentMark() else scheme.onSurface,
                             alpha = fadeThroughExpanded(p) * micAlpha,
                         )
                         MorphIcon(

@@ -118,6 +118,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.ExamResultFilter
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.examResults.state.groupByFilter
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -869,7 +870,7 @@ private fun PendingResultRow(
                     Text(
                         text = buildAnnotatedString {
                             append(stringResource(R.string.exam_results_decide_by) + " ")
-                            withStyle(SpanStyle(color = scheme.primary)) {
+                            withStyle(SpanStyle(color = scheme.accentText())) {
                                 append(deadlineLabel(daysLeft))
                             }
                         },

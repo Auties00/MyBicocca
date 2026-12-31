@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.lerp
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -318,7 +319,7 @@ private fun HeaderTexts(spec: SheetHeaderSpec, modifier: Modifier) {
                             Icon(
                                 imageVector = Icons.Outlined.KeyboardArrowDown,
                                 contentDescription = null,
-                                tint = scheme.primary,
+                                tint = scheme.accentMark(),
                                 modifier = Modifier.size(14.dp),
                             )
                         }

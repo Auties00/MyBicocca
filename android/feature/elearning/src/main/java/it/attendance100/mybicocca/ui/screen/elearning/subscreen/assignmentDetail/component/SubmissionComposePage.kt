@@ -39,6 +39,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.core.resources.R
@@ -46,6 +47,7 @@ import it.attendance100.mybicocca.domain.model.elearning.assignment.Assignment
 import it.attendance100.mybicocca.domain.model.elearning.assignment.SubmissionForm
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.assignmentDetail.state.PickedFile
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 import java.util.Locale
 
 /**
@@ -117,6 +119,7 @@ internal fun SubmissionComposePage(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                     placeholder = { Text(stringResource(R.string.elearning_assign_write_answer)) },
                     enabled = !submitting,
+                    colors = accentFieldColors(),
                 )
             }
 
@@ -210,7 +213,7 @@ private fun SubmissionActions(
                 ),
             ) {
                 if (submitting) {
-                    LoadingIndicator(modifier = Modifier.size(24.dp))
+                    LoadingIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(24.dp))
                 } else {
                     Text(stringResource(R.string.elearning_assign_save_draft), fontWeight = FontWeight.SemiBold)
                 }

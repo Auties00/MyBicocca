@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.adb.AdbGrantState
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.component.CoffeecAppAdbSetupSheet
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The tag emulation setup, shown only after the CoffeecApp sign-in: a Setup / Not now choice. The
@@ -113,7 +114,7 @@ internal fun CoffeecAppNfcStepPage(
                         } else {
                             MaterialTheme.typography.labelLarge
                         },
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.accentText(),
                     )
                 }
             }

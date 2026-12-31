@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.search.bodyMatchRanges
 import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.navigation.SearchDelayedAction
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -361,7 +362,7 @@ private val BRING_INTO_VIEW_MARGIN = 24.dp
 @Composable
 fun Modifier.drawTitleSearchSquiggle(
     textLayoutResult: TextLayoutResult?,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = MaterialTheme.colorScheme.accentMark(),
     verticalOffset: Dp = 2.5.dp,
 ): Modifier {
     val state = LocalSearchSquiggleState.current ?: return this
@@ -402,7 +403,7 @@ fun Modifier.drawTitleSearchSquiggle(
 fun Modifier.drawMatchedWordsSquiggle(
     text: String,
     textLayoutResult: TextLayoutResult?,
-    color: Color = MaterialTheme.colorScheme.primary,
+    color: Color = MaterialTheme.colorScheme.accentMark(),
 ): Modifier {
     val state = LocalSearchSquiggleState.current ?: return this
     val query = state.matchQuery ?: return this

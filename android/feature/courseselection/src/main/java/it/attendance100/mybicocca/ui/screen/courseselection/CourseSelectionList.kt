@@ -30,7 +30,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.shimmer.ShimmerBounds
 import it.attendance100.mybicocca.ui.component.shimmer.rememberShimmer
 import it.attendance100.mybicocca.ui.component.shimmer.shimmer
@@ -78,6 +78,8 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.itali
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 
 /**
@@ -250,7 +252,7 @@ private fun CourseYearHeader(year: CourseYear, containerColor: Color, onAddCours
             text = label,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = scheme.primary,
+            color = scheme.accentText(),
             modifier = Modifier.semantics { heading() },
         )
         if (year.academicYear > 0) {
@@ -335,7 +337,7 @@ private fun CourseTile(
                         Icon(
                             imageVector = Icons.Filled.CheckCircle,
                             contentDescription = null,
-                            tint = registryAccent(RegistryAccent.Success),
+                            tint = MaterialTheme.colorScheme.accentMark(registryAccent(RegistryAccent.Success)),
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(4.dp))

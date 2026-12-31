@@ -44,6 +44,7 @@ import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.input.SegmentedSwitch
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -220,8 +221,9 @@ private fun RegisterTabBody(session: SessionAttendance) {
  */
 @Composable
 private fun ClassroomAttendance.requirementColor(): Color =
-    if (requirementProgressPercentage >= 100.0) registryAccent(RegistryAccent.Success)
-    else registryAccent(RegistryAccent.Warning)
+    MaterialTheme.colorScheme.accentMark(
+        if (requirementProgressPercentage >= 100.0) registryAccent(RegistryAccent.Success) else registryAccent(RegistryAccent.Warning),
+    )
 
 /**
  * EasyStaff exposes no minimum-attendance field, but conseguimento is frequenza measured

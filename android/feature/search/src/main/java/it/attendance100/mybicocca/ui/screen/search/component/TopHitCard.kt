@@ -35,6 +35,7 @@ import it.attendance100.mybicocca.domain.model.career.CareerId
 import it.attendance100.mybicocca.domain.model.search.SearchPreview
 import it.attendance100.mybicocca.domain.model.search.SearchToggleId
 import it.attendance100.mybicocca.domain.model.settings.BadgeCardTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Hero treatment for a confident best match: bigger frame, expressive corner, colored icon bed,
@@ -107,10 +108,10 @@ fun TopHitCard(
                         text = stringResource(R.string.search_top_hit),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = scheme.primary,
+                        color = scheme.accentText(),
                     )
                     Text(
-                        text = highlightedTitle(title, query, scheme.primary),
+                        text = highlightedTitle(title, query, scheme.accentText()),
                         style = MaterialTheme.typography.titleMedium,
                         color = scheme.onSurface,
                         maxLines = 2,
@@ -118,7 +119,7 @@ fun TopHitCard(
                     )
                     if (subtitle != null) {
                         Text(
-                            text = highlightedTitle(subtitle, query, scheme.primary),
+                            text = highlightedTitle(subtitle, query, scheme.accentText()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = scheme.onSurfaceVariant,
                             maxLines = 2,

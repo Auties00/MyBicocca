@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.observability.Telemetry
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.delay
 import java.io.IOException
 import java.net.ConnectException
@@ -214,7 +215,7 @@ private fun AppSnackbarSurface(data: SnackbarData) {
         AppSnackbarSeverity.Error -> scheme.onErrorContainer
     }
     val accent = when (severity) {
-        AppSnackbarSeverity.Info -> scheme.primary
+        AppSnackbarSeverity.Info -> scheme.accentMark()
         AppSnackbarSeverity.Error -> scheme.error
     }
     val icon = when (severity) {

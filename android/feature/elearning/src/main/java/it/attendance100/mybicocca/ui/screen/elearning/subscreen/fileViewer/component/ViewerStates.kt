@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * Centered loading state shared by the viewers: the expressive loading indicator with an
@@ -29,7 +30,7 @@ import it.attendance100.mybicocca.ui.component.button.RetryButton
 fun ViewerLoading(modifier: Modifier = Modifier, label: String? = null) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            LoadingIndicator(modifier = Modifier.size(56.dp))
+            LoadingIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(56.dp))
             if (label != null) {
                 Text(
                     text = label,

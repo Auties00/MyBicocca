@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Renders teacher-authored Moodle HTML (assignment briefs, quiz questions, feedback,
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.sp
  *
  * @param style defaults to the 14sp/22sp body style; callers can pass a compact style
  * (e.g. labelSmall) to render a description preview inside a dense list row.
+ * @param linkColor on the container of an accent the text's own color, since links are underlined too.
  */
 @Composable
 fun HtmlBody(
@@ -37,14 +39,15 @@ fun HtmlBody(
     color: Color = Color.Unspecified,
     style: TextStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 22.sp),
     maxLines: Int = Int.MAX_VALUE,
+    linkColor: Color = MaterialTheme.colorScheme.accentText(),
 ) {
     val scheme = MaterialTheme.colorScheme
-    val annotated = remember(html, scheme.primary) {
+    val annotated = remember(html, linkColor) {
         AnnotatedString.fromHtml(
             htmlString = html,
             linkStyles = TextLinkStyles(
                 style = SpanStyle(
-                    color = scheme.primary,
+                    color = linkColor,
                     fontWeight = FontWeight.SemiBold,
                     textDecoration = TextDecoration.Underline,
                 ),

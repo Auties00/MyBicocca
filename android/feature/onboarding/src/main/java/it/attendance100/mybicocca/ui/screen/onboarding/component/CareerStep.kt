@@ -52,6 +52,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseLevel
 import it.attendance100.mybicocca.ui.screen.account.subscreen.accountSwitcher.component.LevelPip
 import it.attendance100.mybicocca.ui.screen.courseselection.courseYearLabel
 import it.attendance100.mybicocca.ui.screen.onboarding.OnboardingTestTags
+import it.attendance100.mybicocca.ui.theme.accentText
 
 private val GroupShape = RoundedCornerShape(28.dp)
 private val TileShape = RoundedCornerShape(18.dp)
@@ -133,7 +134,7 @@ private fun CareerGroup(
             text = title,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
-            color = scheme.primary,
+            color = scheme.accentText(),
             modifier = Modifier
                 .padding(horizontal = 4.dp, vertical = 10.dp)
                 .semantics { heading() },

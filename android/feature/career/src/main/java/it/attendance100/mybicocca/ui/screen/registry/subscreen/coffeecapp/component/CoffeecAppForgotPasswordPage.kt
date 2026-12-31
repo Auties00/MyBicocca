@@ -53,6 +53,7 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPho
 import it.attendance100.mybicocca.domain.model.phone.DialRegions
 import it.attendance100.mybicocca.ui.component.input.DialRegionButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 
@@ -156,6 +157,7 @@ fun CoffeecAppForgotPasswordPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CoffeecAppTestTags.FORGOT_PHONE),
+            colors = accentFieldColors(),
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -70,6 +70,7 @@ import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineSectionId
 import it.attendance100.mybicocca.ui.screen.registry.state.DeadlineUrgency
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryDeadline
 import it.attendance100.mybicocca.ui.screen.registry.state.groupDeadlineSections
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
@@ -92,7 +93,7 @@ private val NextFormat: DateTimeFormatter
  */
 @Composable
 fun deadlinesHeader(deadlines: List<RegistryDeadline>, loading: Boolean): SheetHeaderSpec {
-    val primary = MaterialTheme.colorScheme.primary
+    val primary = MaterialTheme.colorScheme.accentText()
     return SheetHeaderSpec(
         title = stringResource(R.string.deadlines_title),
         subtitle = if (loading) null else buildAnnotatedString {
@@ -328,7 +329,7 @@ private fun TimelineEvent(
     val haptic = rememberHapticManager()
     val accent = when (deadline.urgency) {
         DeadlineUrgency.Overdue -> scheme.error
-        DeadlineUrgency.Urgent -> scheme.primary
+        DeadlineUrgency.Urgent -> scheme.accentText()
         DeadlineUrgency.Upcoming -> scheme.onSurfaceVariant
     }
 

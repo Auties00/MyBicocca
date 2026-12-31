@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.theme.accentText
 
 private const val COMPASS_HOST = "unibicocca.compasscloud.it"
 private const val COMPASS_ORIGIN = "https://$COMPASS_HOST"
@@ -69,6 +70,7 @@ private class FormPalette(
     val container: String,
     val outline: String,
     val primary: String,
+    val primaryText: String,
     val onPrimary: String,
     val error: String,
 )
@@ -81,7 +83,7 @@ private fun themeCss(p: FormPalette): String =
     "html,body{background:${p.background}!important;color:${p.muted}!important;font-family:Roboto,system-ui,sans-serif!important}" +
         "label,.form-label{color:${p.text}!important;font-weight:500}" +
         "p,.text-center,.text-left{color:${p.muted}!important}" +
-        "a{color:${p.primary}!important}" +
+        "a{color:${p.primaryText}!important}" +
         ".form-control{background:${p.field}!important;color:${p.text}!important;border:1px solid ${p.outline}!important;" +
         "border-radius:14px!important;height:48px!important;box-shadow:none!important}" +
         ".form-control:focus{border:2px solid ${p.primary}!important}" +
@@ -92,9 +94,9 @@ private fun themeCss(p: FormPalette): String =
         ".input-group-addon{background:${p.container}!important;border:1px solid ${p.outline}!important;border-left:none!important;" +
         "border-radius:0 14px 14px 0!important}" +
         ".fa-check{color:${p.primary}!important}.fa-exclamation{color:${p.error}!important}" +
-        ".btn-link,.btn-link i{color:${p.primary}!important}.btn-link{border:none!important;background:none!important}" +
+        ".btn-link,.btn-link i{color:${p.primaryText}!important}.btn-link{border:none!important;background:none!important}" +
         ".bs-callout{background:${p.container}!important;border:none!important;border-left:6px solid ${p.primary}!important;border-radius:16px!important}" +
-        ".bs-callout h3{color:${p.primary}!important}" +
+        ".bs-callout h3{color:${p.primaryText}!important}" +
         ".btn-secondary{background:${p.container}!important;color:${p.text}!important;border:none!important;border-radius:12px!important}" +
         ".btn-info,.btn-primary,.btn-success{background:${p.primary}!important;color:${p.onPrimary}!important;border:none!important;" +
         "border-radius:999px!important;min-height:52px!important;font-weight:600!important}" +
@@ -158,6 +160,7 @@ internal fun MensaRegisterPage(
             container = scheme.surfaceContainerHigh.css(),
             outline = scheme.outline.css(),
             primary = scheme.primary.css(),
+            primaryText = scheme.accentText().css(),
             onPrimary = scheme.onPrimary.css(),
             error = scheme.error.css(),
         ),

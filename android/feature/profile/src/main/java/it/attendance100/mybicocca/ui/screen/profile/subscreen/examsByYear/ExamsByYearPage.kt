@@ -67,6 +67,7 @@ import it.attendance100.mybicocca.ui.navigation.LocalSearchFocusCoordinator
 import it.attendance100.mybicocca.ui.screen.profile.subscreen.courseDetail.CourseDetailPage
 import it.attendance100.mybicocca.ui.screen.registry.state.RegistryBadgeTone
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryBadgeTone
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.launch
 
 private val PassedGreen = Color(0xFF1FA84B)
@@ -345,7 +346,7 @@ private fun YearLabel(year: Int) {
         },
         style = MaterialTheme.typography.labelLarge,
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.accentText(),
         modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 4.dp),
     )
 }

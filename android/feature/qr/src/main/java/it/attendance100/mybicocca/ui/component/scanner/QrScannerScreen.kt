@@ -43,7 +43,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -79,6 +78,8 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.component.button.TextButton
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 
 /**
@@ -236,6 +237,7 @@ private fun ManualEntryDialog(
                     keyboardActions = KeyboardActions(
                         onDone = { if (value.isNotBlank()) onSubmit(value.trim()) },
                     ),
+                    colors = accentFieldColors(),
                 )
             }
         },

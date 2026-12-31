@@ -50,6 +50,7 @@ import it.attendance100.mybicocca.domain.model.appointment.AppointmentMonthAvail
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentSlot
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.button.RetryButton
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -312,7 +313,7 @@ private fun DayCell(
     val content = when {
         selected -> scheme.onPrimary
         !available -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
-        isToday -> scheme.primary
+        isToday -> scheme.accentText()
         else -> scheme.onSurface
     }
 
