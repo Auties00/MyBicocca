@@ -62,16 +62,17 @@ Only admins see these pages at first; under Permissions they can be added to a t
 
 **Cloudflare**, for the services, the usage and the support codes:
 
-1. <https://dash.cloudflare.com/profile/api-tokens> → Create Token → Create Custom Token → Get started.
-2. Name it `mybicocca-admin`. Permissions: _Account_, _Account Analytics_, _Read_, and nothing else.
-   Account Resources: _Include_, then the account that has the `mybicocca` Worker.
+1. <https://dash.cloudflare.com/profile/api-tokens> → Create Token. Name it `mybicocca-admin`. Under
+   Policies choose _Start from scratch_ → _Start with an Account policy_.
+2. Choose the account that has the `mybicocca` Worker, and of its permissions only _Account Analytics_,
+   _Read_. Leave the IP address filter empty, as the Worker's address changes.
 3. Continue to summary → Create Token, and keep the page open: the token is shown only once.
 4. Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, both of type _Secret_:
 
-   | Name                         | Value                                                 |
-   | ---------------------------- | ----------------------------------------------------- |
-   | `CLOUDFLARE_ANALYTICS_TOKEN` | the token                                             |
-   | `CLOUDFLARE_ACCOUNT_ID`      | the Account ID, shown on the right of Workers & Pages |
+   | Name                         | Value                                                                          |
+   | ---------------------------- | ------------------------------------------------------------------------------ |
+   | `CLOUDFLARE_ANALYTICS_TOKEN` | the token                                                                      |
+   | `CLOUDFLARE_ACCOUNT_ID`      | the Account ID: what follows `dash.cloudflare.com/` in the dashboard's address |
 
 **Google**, for the crashes and the announcements:
 
