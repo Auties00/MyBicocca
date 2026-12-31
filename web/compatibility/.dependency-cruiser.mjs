@@ -57,6 +57,20 @@ export default {
 		never('suite-any-device', 'The suite drives a Device, whatever it is, and says what happens without knowing who reports it.', '^src/suite/', {
 			path: `${platforms}|^src/(cli|pins|publish|report)/`
 		}),
+		{
+			name: 'suite-tests-by-fixtures',
+			comment: "The suite's tests take a platform's parts from its fixtures, so that its files can change without them.",
+			severity: 'error',
+			from: { path: '^src/suite/.*(\\.test\\.ts$|/fixtures/)' },
+			to: { path: platforms, pathNot: '/fixtures/' }
+		},
+		{
+			name: 'devices-tests-below-suite',
+			comment: "A device's tests do not need the suite either: what both do together is a test of the suite's.",
+			severity: 'error',
+			from: { path: '^src/devices/.*(\\.test\\.ts$|/fixtures/)' },
+			to: { path: '^src/suite/' }
+		},
 		never('report-below-publish', 'A report is written by the job, and read later by publish.', '^src/report/', {
 			path: `${platforms}|^src/(cli|pins|publish|suite)/`
 		}),

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import { targets } from '../../config/matrix.ts';
-import { lease } from '../../devices/desktop/lease.ts';
+import { onDesktop as lease } from '../../devices/fixtures/platforms.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, type Context } from '../context.ts';

@@ -4,7 +4,7 @@ import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { makeBuilds } from '../../site/sampleBuilds.ts';
 import { serveWith } from '../../site/server.ts';
-import { deviceFault } from '../../suite/context.ts';
+import { isDeviceFault } from '../device.ts';
 import { apiLevel } from './pins.ts';
 import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, reachSite, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, screenOn, threeButtonsOnPie, type Overlays } from './screen.ts';
 
@@ -193,9 +193,9 @@ test("a device that reaches the site on no port, or not at all, is the machine's
 		return { prod: 1000, demo: 2000, moves: 0, async move() { this.moves++; this.prod = ++next; } };
 	};
 	const full = site();
-	await assert.rejects(reachSite(device(() => true), full), (error: Error) => deviceFault(error) && /^The device had each of 5 ports for the site in use, last 2004: /.test(error.message));
+	await assert.rejects(reachSite(device(() => true), full), (error: Error) => isDeviceFault(error) && /^The device had each of 5 ports for the site in use, last 2004: /.test(error.message));
 	assert.equal(full.moves, 4);
 	const gone = site();
-	await assert.rejects(reachSite(device(() => true, 'adb: device offline'), gone), (error: Error) => deviceFault(error) && /does not reach the site's port 1000: adb: device offline$/.test(error.message));
+	await assert.rejects(reachSite(device(() => true, 'adb: device offline'), gone), (error: Error) => isDeviceFault(error) && /does not reach the site's port 1000: adb: device offline$/.test(error.message));
 	assert.equal(gone.moves, 0, 'another port does not help there');
 });

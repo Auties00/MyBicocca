@@ -2,8 +2,7 @@
 import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lease as onAndroid } from '../devices/android/lease.ts';
-import { lease as onDesktop } from '../devices/desktop/lease.ts';
+import { onAndroid, onDesktop } from '../devices/fixtures/platforms.ts';
 import type { Device } from '../devices/device.ts';
 import type { Site } from '../site/contract.ts';
 import { Skip } from './context.ts';
