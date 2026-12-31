@@ -7,7 +7,10 @@ import type { VideoProgress } from '../../video/progress.ts';
 const player = vi.hoisted(() => ({
 	fail: undefined as ((error: Error) => void) | undefined,
 	retry: undefined as (() => void) | undefined,
-	over: false
+	over: false,
+	/** The places saved, and whether each makes the lesson watched. */
+	places: [] as number[],
+	watched: [] as (boolean | undefined)[]
 }));
 
 vi.mock('#lib/ui/Button.svelte', () => ({
@@ -22,7 +25,13 @@ vi.mock('#lib/data/session.svelte.ts', () => ({ session: { current: {} } }));
 vi.mock('#lib/data/query.svelte.ts', () => ({ query: () => ({ data: '1_x' }) }));
 vi.mock('../../queries.ts', () => ({ kalturaEntryQuery: () => undefined }));
 vi.mock('../../video/completion.ts', () => ({ markWatched: async () => undefined }));
-vi.mock('../../video/progress.ts', () => ({ saveProgress: () => new Promise(() => undefined) }));
+vi.mock('../../video/progress.ts', () => ({
+	saveProgress: (_scope: unknown, saved: { position: number; completed?: boolean }) => {
+		player.places.push(saved.position);
+		player.watched.push(saved.completed);
+		return new Promise(() => undefined);
+	}
+}));
 vi.mock('../../video/stream.svelte.ts', () => ({
 	loadMaster: async () => ({}),
 	thumbnailUrl: () => undefined,
@@ -186,6 +195,37 @@ it.each([
 	retry();
 	await begins();
 	expect(media.currentTime).toBe(60);
+});
+
+it('saves the place where the stream broke off, for who loads the page again', async () => {
+	await open({ position: 254 });
+	stands(60);
+	/* As while hls.js starts the video again. */
+	stands(0);
+	player.places = [];
+	fails();
+	expect(player.places).toEqual([60]);
+});
+
+it('saves a jump made while the lesson is paused, once it is made', async () => {
+	await open({ position: 254 });
+	says('play');
+	stands(60);
+	player.places = [];
+	says('seeked');
+	expect(player.places).toEqual([]);
+	media.paused = true;
+	says('pause');
+	player.places = [];
+	player.watched = [];
+	/* To see how it ends, and back. */
+	for (const at of [600, 400]) {
+		stands(at);
+		says('seeked');
+		flushSync();
+	}
+	expect(player.places).toEqual([600, 400]);
+	expect(player.watched).toEqual([false, false]);
 });
 
 it('goes on in the first seconds too when tried again there', async () => {

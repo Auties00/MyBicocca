@@ -233,9 +233,11 @@
 	}
 
 	let lastSave = 0;
-	function save(recording = active, ended = false) {
+	function save(recording = active, watched?: boolean) {
 		const scope = session.current;
-		if (scope === undefined || recording === undefined || (currentTime <= 0 && !ended)) return;
+		/* The video says 0 while its stream is started again, and moves behind the notice that it failed. */
+		const at = phase === 'failed' ? place : currentTime || place;
+		if (scope === undefined || recording === undefined || (at <= 0 && !watched)) return;
 		lastSave = Date.now();
 		const length = Number.isFinite(duration) ? duration : 0;
 		void saveProgress(scope, {
@@ -245,9 +247,9 @@
 			sectionTitle: recording.sectionTitle,
 			courseTitle: recording.courseTitle,
 			entryId: recording.entryId,
-			position: ended ? length : currentTime,
+			position: watched ? length : at,
 			duration: length,
-			completed: ended || undefined
+			completed: watched
 		}).then(({ previous, saved: now }) => {
 			if (
 				now.completed &&
@@ -267,6 +269,14 @@
 	function timeupdate() {
 		stood();
 		if (!paused && Date.now() - lastSave > SAVE_EVERY_MS) save();
+	}
+
+	/*
+	 * Playing, the next save has the new place; paused, there is none: a reload would lose it. Looking
+	 * how a lesson ends is not watching it.
+	 */
+	function seeked() {
+		if (paused) save(active, false);
 	}
 
 	function ended() {
@@ -507,6 +517,7 @@
 		preload="metadata"
 		onloadedmetadata={loaded}
 		onseeking={stood}
+		onseeked={seeked}
 		ontimeupdate={timeupdate}
 		onpause={() => save()}
 		onended={ended}

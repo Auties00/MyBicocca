@@ -26,6 +26,7 @@ export interface VideoProgress {
 export type ProgressMap = Readonly<Record<string, VideoProgress>>;
 
 export type ProgressUpdate = Omit<VideoProgress, 'completed' | 'updatedAt'> & {
+	/** Whether this makes it watched, where the place alone does not tell: a jump does not. */
 	completed?: boolean;
 };
 
@@ -66,8 +67,7 @@ export function mergeProgress(
 		duration,
 		completed:
 			previous?.completed === true ||
-			update.completed === true ||
-			(duration > 0 && update.position >= COMPLETION_RATIO * duration),
+			(update.completed ?? (duration > 0 && update.position >= COMPLETION_RATIO * duration)),
 		entryId: update.entryId ?? previous?.entryId ?? null,
 		updatedAt: now
 	};
