@@ -208,8 +208,9 @@
 		padding-inline: 3px;
 	}
 
+	/* Never under 11px for that alone: a phone 300 px wide in an app's own web view showed them at 10.8. */
 	:global(html[data-large-text]) .captioned .caption {
-		font-size: min(0.6875rem, 3.6vw, calc((100vw - 42px) / 20.7));
+		font-size: min(0.6875rem, max(11px, 3.6vw), calc((100vw - 42px) / 20.7));
 	}
 
 	/* The segment's own padding would break "Settimana", which fits its third without it. */

@@ -113,6 +113,22 @@ it('the cards of the releases are as wide as the page, not as their words', () =
 	);
 });
 
+it('the captions of the calendar’s views are 11px on a phone 300 px wide with larger text', () => {
+	const [, vw, room, letters] =
+		/:global\(html\[data-large-text\]\) \.captioned \.caption \{ font-size: min\(0\.6875rem, max\(11px, ([\d.]+)vw\), calc\(\(100vw - (\d+)px\) \/ ([\d.]+)\)\);/.exec(
+			css('ui/SegmentedControl.svelte')
+		)!;
+	const size = (width: number) =>
+		Math.min(
+			11 * 1.0667,
+			Math.max(11, (width * Number(vw)) / 100),
+			(width - Number(room)) / Number(letters)
+		);
+	expect(size(300)).toBeGreaterThanOrEqual(11);
+	// "Settimana", 6.5 times as wide, still stands whole in its third of a page zoomed far in.
+	expect(size(200)).toBeLessThan(8);
+});
+
 it('the title of the deadlines’ card stays whole in enlarged text, on the smallest phones too', () => {
 	const rules = css('features/services/components/DeadlinesCard.svelte');
 	expect(rules).toMatch(

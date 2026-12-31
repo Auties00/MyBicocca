@@ -8,7 +8,7 @@
 	import { shellHref } from '#lib/shell/nav.ts';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import type { DeadlinesQuery } from '../deadlines.svelte.ts';
-	import { staleLine, streamList, summaryParts } from '../labels.ts';
+	import { staleLine, streamList, summaryParts, summaryRoom } from '../labels.ts';
 
 	interface Props {
 		deadlines: DeadlinesQuery;
@@ -50,6 +50,13 @@
 	const Glyph = $derived(failed ? IconCloudWarning : urgent ? IconBellRinging : IconBell);
 </script>
 
+{#snippet phrases(of: string[])}
+	{#each of as part, index (index)}
+		{#if index > 0}<span class="separator" aria-hidden="true">&nbsp;·</span>{/if}
+		<span class="part">{part}</span>
+	{/each}
+{/snippet}
+
 <a
 	class={['card', variant, { current, urgent }]}
 	href={shellHref('services/deadlines')}
@@ -67,11 +74,16 @@
 				</span>
 			{/if}
 		</span>
-		<span class="line" aria-live="polite">
-			{#each parts as part, index (index)}
-				{#if index > 0}<span class="separator" aria-hidden="true">&nbsp;·</span>{/if}
-				<span class="part">{part}</span>
-			{/each}
+		<span class="lines">
+			<span class="line" aria-live="polite">{@render phrases(parts)}</span>
+			<!--
+				The place of the summary while it loads. In a phone's large text it took four lines where
+				"Caricamento…" had one, and pushed the services down by 85 px as it came.
+			-->
+			{#if deadlines.status === 'pending'}
+				<span class="line room" aria-hidden="true">{@render phrases(summaryRoom(now.current))}</span
+				>
+			{/if}
 		</span>
 	</span>
 	{#if variant === 'banner'}
@@ -182,6 +194,20 @@
 		block-size: 14px;
 	}
 
+	/* Both in one cell: it is as high as the taller. */
+	.lines {
+		display: grid;
+	}
+
+	.lines > .line {
+		grid-area: 1 / 1;
+		min-inline-size: 0;
+	}
+
+	.room {
+		visibility: hidden;
+	}
+
 	.line {
 		font: var(--type-ui);
 		font-variant-numeric: tabular-nums;
@@ -285,7 +311,7 @@
 		padding-inline: 4px;
 	}
 
-	/* Two lines at most, kept from the start, so the list below doesn't move as the summary loads. */
+	/* Two lines at most. */
 	.nav .line {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
