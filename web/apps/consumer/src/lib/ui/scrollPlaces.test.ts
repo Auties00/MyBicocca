@@ -463,6 +463,56 @@ describe('where the page stood, after the phone was turned', () => {
 		places.stop();
 	});
 
+	describe('scrolled back by Safari long after the turn', () => {
+		/* A page at 189 of 500, which the turn put at 428, back in its place for a second. */
+		const turned = () => {
+			const page = new Area(640, 1400);
+			let holding = false;
+			const places = keepScrollPlaces(() => holding);
+			page.scrollTop = 189;
+			pass(500);
+			holding = true;
+			page.scrollTop = 428;
+			pass(1500);
+			holding = false;
+			places.restore();
+			pass(1072);
+			expect(page.scrollTop).toBe(189);
+			return { page, places };
+		};
+
+		it('puts the page back in its place', () => {
+			const { page, places } = turned();
+			page.scrollTop = 428;
+			pass(100);
+			expect(page.scrollTop).toBe(189);
+			places.stop();
+		});
+
+		it.each([
+			['the person has touched the page', () => tell('touchstart'), 428],
+			['it went elsewhere', () => {}, 700],
+			['it comes later than a turn takes', () => pass(1500), 428]
+		])('leaves it where %s', (_why, before, to) => {
+			const { page, places } = turned();
+			before();
+			page.scrollTop = to;
+			pass(2000);
+			expect(page.scrollTop).toBe(to);
+			places.stop();
+		});
+
+		it('leaves who goes there twice', () => {
+			const { page, places } = turned();
+			page.scrollTop = 428;
+			pass(100);
+			page.scrollTop = 428;
+			pass(100);
+			expect(page.scrollTop).toBe(428);
+			places.stop();
+		});
+	});
+
 	it('keeps where the person goes while the places are put back', () => {
 		const list = new Area(500, 3000);
 		let holding = false;
@@ -487,6 +537,35 @@ describe('where the page stood, after the phone was turned', () => {
 		turn();
 		pass(2000);
 		expect(list.scrollTop).toBe(300);
+		places.stop();
+	});
+
+	it('keeps the place of another page that stands where the turn had put this one', () => {
+		const page = new Area(640, 1400);
+		vi.stubGlobal('document', { ...document, scrollingElement: page });
+		let holding = false;
+		const places = keepScrollPlaces(() => holding);
+		const turn = (astray: number) => {
+			holding = true;
+			places.hold();
+			page.scrollTop = astray;
+			pass(1500);
+			holding = false;
+			places.restore();
+		};
+		page.scrollTop = 189;
+		pass(500);
+		turn(428);
+		pass(1072);
+		expect(page.scrollTop).toBe(189);
+		/* Android's Back, or iOS's swipe from the edge: the page hears of no finger. */
+		vi.stubGlobal('location', { href: '/other' });
+		page.scrollTop = 428;
+		pass(4000);
+		expect(page.scrollTop).toBe(428);
+		turn(300);
+		pass(1500);
+		expect(page.scrollTop).toBe(428);
 		places.stop();
 	});
 });
