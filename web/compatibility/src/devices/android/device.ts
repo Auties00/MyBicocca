@@ -72,6 +72,7 @@ import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, open
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { Covered, fingerScroll, Moved, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
+import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
 import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
@@ -1834,7 +1835,17 @@ export class AndroidDevice implements Device {
 			this.#schemeRead = true;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
 			await this.#followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
-			await this.#reaches('prefers-color-scheme', (a) => a.dark === wanted);
+			// Firefox may keep the old mode, its own bar too (keptScheme.ts): only then it is started again.
+			const missed = await schemeSeen({
+				sees: () => this.#sees((a) => a.dark === wanted),
+				kept: async () => this.#app?.name === 'firefox' && keptScheme(await e.sh(['dumpsys', 'activity', 'top'], 30_000).catch(() => ''), this.#pkg(), wanted),
+				startAgain: async () => this.reopen(await this.call('url', [], { again: true })),
+				note: (line) => {
+					console.log(`::notice title=Colour scheme kept::${this.info.browser} on ${this.info.system}: ${line}`);
+					this.#actionNotes.push(line);
+				}
+			});
+			if (missed) throw unseen('prefers-color-scheme', missed);
 		}
 		if (settings.reducedMotion !== undefined && settings.reducedMotion !== s.reducedMotion) {
 			// Android's "remove animations": browsers report prefers-reduced-motion from it.
@@ -1894,7 +1905,7 @@ export class AndroidDevice implements Device {
 	/** Waits until the page sees a system setting (the browser passes it on a moment later). */
 	async #reaches(what: string, test: (appearance: Appearance) => boolean, when = '') {
 		const missed = await this.#sees(test);
-		if (missed) throw Error(`The page did not see the new ${what}${when ? ' ' + when : ''}: ${JSON.stringify(missed)}`);
+		if (missed) throw unseen(when ? `${what} ${when}` : what, missed);
 	}
 
 	/** Nothing once the page sees what `test` asks, within 10 s; else what it saw last. A page that fails to answer throws. */
@@ -2509,6 +2520,9 @@ export class AndroidDevice implements Device {
 		return resolved.includes('/') ? resolved : this.#setup.target.browser === 'webview' ? TEST_APP.webview : `${pkg}/${this.#app!.activity}`;
 	}
 }
+
+/** A setting of the system the page did not see in time, with what it saw last. */
+const unseen = (what: string, seen: Appearance) => Error(`The page did not see the new ${what}: ${JSON.stringify(seen)}`);
 
 /**
  * The text of one of the browser's own pages (`chrome://version`, `chrome://policy`), shadow roots
