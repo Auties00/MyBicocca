@@ -3,7 +3,7 @@
 	import { page } from '$app/state';
 	import IconAndroid from '~icons/material-symbols/android';
 	import IconOut from '~icons/material-symbols/open-in-new';
-	import IconLanding from '~icons/material-symbols/web-asset';
+	import IconLanding from '~icons/material-symbols/web';
 	import IconOpen from '~icons/material-symbols/keyboard-arrow-down';
 	import IconWeb from '~icons/material-symbols/language';
 	import Fold from '#lib/ui/Fold.svelte';
@@ -64,32 +64,6 @@
 			{runs ? inWords(runs) : 'Asking GitHub about its checks…'}{#if missing > 0}. {missing}
 				{missing === 1 ? 'screenshot is' : 'screenshots are'} missing{/if}
 		</p>
-		{#if found && found.links.length > 0}
-			<ul role="list" class="links" aria-label="Try out #{pull.number}">
-				{#each found.links as link (link.what)}
-					{@const [name, Icon] = LINKS[link.what]}
-					{@const older = link.sha !== pull.sha}
-					<li>
-						<a
-							href={link.url}
-							target="_blank"
-							rel="external noreferrer"
-							class={{ older }}
-							{@attach tooltip(() =>
-								older
-									? { text: `Built from an earlier commit, ${link.sha.slice(0, 7)}` }
-									: undefined
-							)}
-						>
-							<Icon aria-hidden="true" />
-							{name}
-							{#if link.size}<span class="size figures">{link.size}</span>{/if}
-							{#if older}<span class="size">earlier</span>{/if}
-						</a>
-					</li>
-				{/each}
-			</ul>
-		{/if}
 	</div>
 	<div class="more">
 		{#if found?.page}
@@ -108,6 +82,29 @@
 			</button>
 		{/if}
 	</div>
+	{#if found && found.links.length > 0}
+		<ul role="list" class="links" aria-label="Try out #{pull.number}">
+			{#each found.links as link (link.what)}
+				{@const [name, Icon] = LINKS[link.what]}
+				{@const older = link.sha !== pull.sha}
+				<li>
+					<a
+						href={link.url}
+						target="_blank"
+						rel="external noreferrer"
+						{@attach tooltip(() =>
+							older ? { text: `Built from an earlier commit, ${link.sha.slice(0, 7)}` } : undefined
+						)}
+					>
+						<Icon aria-hidden="true" />
+						{name}
+						{#if link.size}<span class="size figures">{link.size}</span>{/if}
+						{#if older}<span class="size">earlier</span>{/if}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	{/if}
 	<div class="fold">
 		<Fold {open} id="{id}-checks">
 			<div class="told"><Checks runs={runs ?? []} page={found} /></div>
@@ -184,6 +181,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 6px;
+		grid-column: 2 / -1;
 		margin-block-start: 10px;
 	}
 
@@ -195,7 +193,6 @@
 		min-block-size: 32px;
 		padding-inline: 11px 13px;
 		border-radius: 10px;
-		background: var(--surface-sunken);
 		color: var(--text);
 		font: var(--type-meta-strong, var(--type-meta));
 		text-decoration: none;
@@ -214,8 +211,7 @@
 		block-size: 18px;
 	}
 
-	.links .older {
-		background: none;
+	.links a {
 		box-shadow: inset 0 0 0 1px var(--border);
 	}
 
@@ -227,10 +223,6 @@
 		display: flex;
 		align-items: start;
 		gap: 6px;
-	}
-
-	.page {
-		background: none;
 	}
 
 	button {
