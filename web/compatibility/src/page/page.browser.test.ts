@@ -1676,6 +1676,18 @@ for (const browserName of browsers)
 			assert.deepEqual(await under(), [], 'a line no higher than its letters');
 			await lastIn('width: 1px; height: 1px');
 			assert.deepEqual(await under(), [], 'a text for screen readers');
+			// Hours with events placed among them: the lowest is the end, not the one that comes last.
+			const hours = (free: number) =>
+				browser.execute((free: number) => {
+					const event = (at: string, text: string) => `<p style="position: absolute; margin: 0; ${at}; font: 14px/20px sans-serif">${text}</p>`;
+					document.querySelector('.list')!.innerHTML =
+						`<div style="position: relative; height: 300vh">${event(`bottom: ${free}px`, 'Evening')}${event('top: 0', 'Night')}</div>`;
+					document.querySelector('main')!.style.paddingBottom = '0';
+				}, free);
+			await hours(80);
+			assert.deepEqual(await under(), [], 'the last event is the first of the day');
+			await hours(0);
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: p "Evening"/);
 		});
 
 		test('the audit finds a page that ends before its content', async () => {

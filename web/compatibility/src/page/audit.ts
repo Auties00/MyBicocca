@@ -596,6 +596,25 @@ function barOver(e: Element): Element | undefined {
 }
 
 /**
+ * The text at the page's end: the last one, but in a box that scrolls and places its texts itself, the lowest of
+ * them. The calendar's week ended with a deadline at 00:59, at the top of the hours: at their end it was
+ * "cut off by its box" (iOS 15.5 and 17.5 with large text, CI run 52878852159).
+ */
+function lastOf(texts: Element[]): Element | undefined {
+	const last = texts[texts.length - 1];
+	let placed = false;
+	for (let a: Element | null = last ?? null; a && a !== document.body; a = a.parentElement) {
+		if (placed && a !== last && /auto|scroll/.test(styleOf(a).overflowY)) {
+			const box = a;
+			const bottom = (e: Element) => e.getBoundingClientRect().bottom;
+			return texts.filter((e) => box.contains(e)).reduce((lowest, e) => (bottom(e) > bottom(lowest) ? e : lowest), last);
+		}
+		placed ||= styleOf(a).position === 'absolute';
+	}
+	return last;
+}
+
+/**
  * Whether the page's text can be scrolled to: the last one clear of the phone's tab bar, and the lowest
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
  * it stood in, whose last rows then stayed under the window with nothing left to scroll.
@@ -619,7 +638,7 @@ function* endOutOfReach(): Generator<string> {
 			!e.closest('dialog,[popover],.maplibregl-map')
 	);
 	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
-	const last = texts.filter((e) => !inBar(e)).pop();
+	const last = lastOf(texts.filter((e) => !inBar(e)));
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
