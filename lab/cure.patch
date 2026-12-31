@@ -333,27 +333,42 @@ index 35124d2..504dbee 100644
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
-index ab57803..a37f5ad 100644
+index ab57803..ab966cc 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte
 +++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
-@@ -371,7 +371,6 @@
- 		display: flex;
- 		opacity: 1;
- 		transform: none;
--		will-change: transform;
- 		transition-duration: var(--dur-base);
- 		transition-timing-function: var(--ease-out-expo);
+@@ -448,6 +448,7 @@
+ 		flex: 1 1 auto;
+ 		min-block-size: 0;
+ 		overflow: auto;
++		will-change: transform;
+ 		/*
+ 		 * Its own, beside the dialog's and the page's (modal.svelte.ts): Firefox for Android asks only the
+ 		 * scroller under the finger, and a swipe down reloaded the app and lost what was typed. One that
+@@ -499,6 +500,7 @@
+ 		/* As the body's. */
+ 		overscroll-behavior: contain;
+ 		overflow: auto;
++		will-change: transform;
  	}
+ 
+ 	/* What scrolls as a whole stays a flex column, its parts at their full height: why, in Overlay. */
+@@ -528,6 +530,7 @@
+ 			var(--visible-height, var(--vv-height, 100dvh)) - 8px - 2 * var(--safe-top)
+ 		);
+ 		overflow: auto;
++		will-change: transform;
+ 	}
+ 
+ 	.dialog:global([data-tiny]) .content {
 diff --git a/web/apps/consumer/src/lib/ui/Overlay.svelte b/web/apps/consumer/src/lib/ui/Overlay.svelte
-index 066c9f1..3cb0626 100644
+index 066c9f1..d45402d 100644
 --- a/web/apps/consumer/src/lib/ui/Overlay.svelte
 +++ b/web/apps/consumer/src/lib/ui/Overlay.svelte
-@@ -541,7 +541,7 @@
- 		 */
- 		@supports (-moz-appearance: none) {
- 			.overlay[open] {
--				will-change: transform;
-+				will-change: auto;
- 			}
- 		}
- 
+@@ -468,6 +468,7 @@
+ 		flex: 1 1 auto;
+ 		min-block-size: 0;
+ 		overflow: auto;
++		will-change: transform;
+ 		/* As in Dialog: Firefox's pull-to-refresh asks only the scroller under the finger. */
+ 		overscroll-behavior: contain;
+ 		padding: 4px 24px 24px;
