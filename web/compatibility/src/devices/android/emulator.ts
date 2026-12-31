@@ -13,13 +13,14 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CheckedTarget } from '../../config/schema.ts';
 import type { AndroidTarget } from './browsers.ts';
+import { drawing } from './drawing.ts';
 
 /**
- * The emulator's own options. No window, audio or boot animation; software rendering (the hosted
- * runners have no GPU); no back camera; and no snapshot, loaded or saved, so each boot is cold and
- * the same.
+ * The emulator's own options. No window, audio or boot animation; no back camera; and no snapshot, loaded
+ * or saved, so each boot is cold and the same. How it draws comes from drawing.ts: the hosted runners
+ * have no GPU.
  */
-const EMULATOR_OPTIONS = '-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot';
+const EMULATOR_OPTIONS = '-no-window -noaudio -no-boot-anim -camera-back none -no-snapshot';
 
 interface RunnerInputs {
 	'api-level': string;
@@ -48,7 +49,7 @@ export function runnerInputs(target: AndroidTarget): RunnerInputs {
 		'ram-size': '4096M',
 		'disk-size': '8192M',
 		'avd-name': 'ci',
-		'emulator-options': EMULATOR_OPTIONS,
+		'emulator-options': `${EMULATOR_OPTIONS} -gpu ${drawing(target)}`,
 		'disable-animations': 'false',
 		'disable-spellchecker': 'true',
 		'emulator-boot-timeout': '900'

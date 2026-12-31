@@ -159,7 +159,9 @@ export function commandLine(flags: string[]): string {
  * (geckodriver, which writes the same file). Offers turned off: saving and generating passwords,
  * address and card autofill, Relay, translations. The emulator's GPU stand-in stops painting sooner or
  * later and takes the screen with it, so Firefox draws in software; its video decoder needs the host's
- * GPU, so lessons decode in software as on a phone without one.
+ * GPU, so lessons decode in software as on a phone without one. Tried again on the tablets of Android 12
+ * and 12L, where software leaves parts of a page blank: the screen stopped answering after 13 minutes and
+ * after 90 seconds (run 53019795675). The emulator's own drawing is drawing.ts.
  */
 export const FIREFOX_PREFS: Record<string, string | number | boolean> = {
 	'gfx.webrender.software': true,
