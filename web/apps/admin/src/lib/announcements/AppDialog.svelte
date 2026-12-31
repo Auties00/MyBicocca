@@ -8,21 +8,23 @@
 
 <script lang="ts">
 	import Self from './AppDialog.svelte';
-	/** The demo's calendar, from android/tools/screenshots. */
-	import calendar from './calendar.webp';
+	import Phone from './Phone.svelte';
 
 	interface Props {
 		title: string;
+		/** Plain text. */
 		message: string;
+		/** Only measures it. */
+		hidden?: boolean;
 		/** Smaller phones than this one have no room for the end of the text. */
 		cut?: boolean;
 	}
 
 	/**
-	 * How the Android app shows an announcement (MainShell.kt), on a phone 411 wide and 891 tall,
-	 * with the measures of Material's AlertDialog. As there, a long text doesn't scroll.
+	 * How versions of the Android app from before there was a sheet show an announcement, with the
+	 * measures of Material's AlertDialog. As there, a long text doesn't scroll.
 	 */
-	let { title, message, cut = $bindable(false) }: Props = $props();
+	let { title, message, hidden = false, cut = $bindable(false) }: Props = $props();
 
 	let dialog: HTMLElement;
 	let text: HTMLElement;
@@ -33,53 +35,38 @@
 	});
 </script>
 
-<div class="phone" aria-label="How it looks in the app" role="group">
-	<div class="screen" style:--behind="url({calendar})">
-		<div class="dialog" bind:this={dialog}>
-			<h3 class={{ empty: !title }}>{title || 'Title'}</h3>
-			<p class={{ empty: !message }} bind:this={text}>{message || 'Text'}</p>
-			<span class="ok">OK</span>
-		</div>
+<div class={['scrim', { hidden }]} aria-hidden={hidden || undefined}>
+	<div class="dialog" bind:this={dialog}>
+		<h3 class={{ empty: !title }}>{title || 'Title'}</h3>
+		<p class={{ empty: !message }} bind:this={text}>{message || 'Text'}</p>
+		<span class="ok">OK</span>
 	</div>
 </div>
 
 {#snippet preview()}
 	{@const sorry = 'The timetable is not there. We told them, and look at it again tomorrow.'}
-	<div style="--phone: 700px; display: flex; flex-wrap: wrap; gap: 20px">
-		<Self title="" message="" />
-		<Self title="EasyStaff is down" message={sorry} />
-		<Self
-			title="The exam session of January opens later than planned"
-			message={Array(14).fill(sorry).join(' ').slice(0, 1000)}
-		/>
-		<Self title="Too long for a phone" message={Array(24).fill('One line').join('\n\n')} />
+	<div style="--phone: 640px; display: flex; flex-wrap: wrap; gap: 20px">
+		{#each [['', ''], ['EasyStaff is down', sorry], ['The exam session of January opens later than planned', Array(14)
+					.fill(sorry)
+					.join(' ')], ['Too long for a phone', Array(24)
+					.fill('One line')
+					.join('\n\n')]] as const as [head, body] (head)}
+			<Phone><Self title={head} message={body} /></Phone>
+		{/each}
 	</div>
 {/snippet}
 
 <style>
-	.phone {
-		inline-size: fit-content;
-		padding: 7px;
-		border-radius: 40px;
-		background: #000;
-		box-shadow: 0 0 0 1px var(--border-strong);
+	.scrim {
+		display: grid;
+		background: #0009;
 	}
 
-	.screen {
-		container-type: size;
-		display: grid;
-		block-size: calc(var(--phone) - 14px);
-		aspect-ratio: 411 / 891;
-		border-radius: 33px;
-		background:
-			linear-gradient(#0009, #0009),
-			var(--behind) center / cover;
-		overflow: clip;
+	.hidden {
+		visibility: hidden;
 	}
 
 	.dialog {
-		/* What the app calls 1 dp, in the size this phone is drawn at. */
-		--dp: calc(100cqw / 411);
 		display: flex;
 		flex-direction: column;
 		place-self: center;

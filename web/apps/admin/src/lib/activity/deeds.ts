@@ -1,4 +1,5 @@
 import type { Deed, Edited, Kind } from '@mybicocca/lab-server/protocol';
+import { whomIn } from '#lib/announcements/audiences.ts';
 import { nameIn, type Crowd } from '#lib/people/crowd.ts';
 
 /** What someone did, in words that follow their name. */
@@ -31,11 +32,11 @@ export function sentence({ what, to, detail }: Deed, profiles: Crowd['profiles']
 		case 'deleted-recording':
 			return `deleted the recording “${to}”`;
 		case 'announced':
-			return `showed “${to}” to everyone`;
+			return `showed “${to}” to ${whomIn(detail)}`;
 		case 'changed-announcement':
-			return `changed the text of “${to}”`;
+			return `changed the text of “${to}” for ${whomIn(detail)}`;
 		case 'ended-announcement':
-			return `stopped showing “${to}”`;
+			return `stopped showing ${to ? `“${to}”` : 'an announcement'} to ${whomIn(detail)}`;
 		case 'looked-up':
 			return 'looked up a support code';
 	}

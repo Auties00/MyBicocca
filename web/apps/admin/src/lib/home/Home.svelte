@@ -29,7 +29,8 @@
 	import IconQuiet from '~icons/material-symbols/sensors-off';
 	import IconPerson from '~icons/material-symbols/person-add-outline';
 	import { ApiError, buildingApi } from '#lib/api.ts';
-	import { demoApi, demoInsights } from '#lib/app/demo.ts';
+	import { live, whomOf } from '#lib/announcements/audiences.ts';
+	import { DEMO_AIMED, demoApi, demoInsights } from '#lib/app/demo.ts';
 	import { byHealth } from '#lib/app/health.ts';
 	import HealthIcon from '#lib/app/HealthIcon.svelte';
 	import { Source, watching as asking, type Insights } from '#lib/app/source.svelte.ts';
@@ -123,7 +124,7 @@
 	$effect(() => (sees.app ? asking(services, crashes, usage) : undefined));
 	$effect(() => (sees.announcements ? asking(announcement) : undefined));
 	const health = $derived(byHealth(services.found ?? []));
-	const message = $derived(announcement.found?.announcement);
+	const messages = $derived(announcement.found ? live(announcement.found) : []);
 
 	const open = $derived(pulls.list ?? []);
 	const news = $derived([
@@ -323,12 +324,19 @@
 				</section>
 			{/if}
 
-			{#if sees.announcements && message?.shown}
+			{#if sees.announcements && messages.length > 0}
+				{@const [first, ...more] = messages}
 				<a class="sheet message" href={resolve('/(site)/announcements')}>
 					<IconAnnouncement aria-hidden="true" />
 					<span class="text">
-						<b>{message.title}</b>
-						<span>The Android app shows this to everyone</span>
+						<b>{first.announcement!.title}</b>
+						<span>
+							{first.to === 'everyone'
+								? 'Shown to everyone'
+								: `Shown only to ${whomOf(first)}`}{more.length
+								? `, and ${more.length} more for some phones`
+								: ''}
+						</span>
 					</span>
 					<span class="go"><IconGo aria-hidden="true" /></span>
 				</a>
@@ -405,7 +413,6 @@
 </div>
 
 {#snippet preview()}
-	{@const quiet: Announced = { announcement: null, version: '1', split: false }}
 	{@const { api: busy } = demoServer({ items: crowdedItems(), clashes: DEMO_CLASHES })}
 	{@const { api: calm } = demoServer({ clashes: [] })}
 	{#each [[demoSite(), busy, demoPulls()], [demoSite( { ...VIEWER_RIGHTS, insights: 'view' } ), calm, demoPulls()], [demoSite( { ...NO_RIGHTS, pulls: 'view' } ), calm, demoPulls( { none: true } )], [demoSite(NO_RIGHTS), calm, demoPulls()]] as const as [who, server, some], i (i)}
@@ -414,7 +421,7 @@
 				site={who}
 				pulls={some}
 				insights={demoInsights(i === 1 ? 'broken' : undefined)}
-				announced={i === 0 ? demoApi().announced : () => Promise.resolve(quiet)}
+				announced={demoApi(undefined, { announced: i === 0 ? DEMO_AIMED : undefined }).announced}
 				api={() => server}
 			/>
 		</div>

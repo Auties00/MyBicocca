@@ -23,6 +23,15 @@ test('deeds are told with the names people have now', () => {
 	expect(sentence(deed('gave-admin', 'ada@home'), profiles)).toBe('made Ada an admin');
 	expect(sentence(deed('took-admin', 'ada@x'), profiles)).toBe('removed Ada as an admin');
 	expect(sentence(deed('looked-up', ''), profiles)).toBe('looked up a support code');
+	expect(sentence(deed('announced', 'Hi', 'nightly'), profiles)).toBe(
+		'showed “Hi” to Android nightlies'
+	);
+	expect(sentence(deed('ended-announcement', 'Hi', '1.2.0'), profiles)).toBe(
+		'stopped showing “Hi” to Android 1.2.0'
+	);
+	expect(sentence(deed('changed-announcement', 'Hi'), profiles)).toBe(
+		'changed the text of “Hi” for everyone'
+	);
 });
 
 test("one person's changes to a map in a day are one entry, among the deeds by time", () => {

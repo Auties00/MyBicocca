@@ -2,6 +2,7 @@ import {
 	API,
 	type Announced,
 	type AnnouncementChange,
+	type AnnouncementImage,
 	type AppCrashes,
 	type Arrangement,
 	type Batch,
@@ -29,6 +30,7 @@ import {
 	type Tag,
 	type Trail,
 	type Usage,
+	type UsedVersion,
 	type WebError
 } from '@mybicocca/lab-server/protocol';
 
@@ -115,7 +117,14 @@ export const app = {
 	/** The code isn't in the address, where it could end up in logs and the history. */
 	trail: (code: string) => send<Trail>('POST', 'support', { code }),
 	announced: () => get<Announced>('announcements'),
-	announce: (change: AnnouncementChange) => send<Announced>('PUT', 'announcements', change)
+	announce: (change: AnnouncementChange) => send<Announced>('PUT', 'announcements', change),
+	/** Send an image before the text that shows it. */
+	sendImage: async (image: Blob) =>
+		(
+			await call('POST', 'announcement-images', image, image.type)
+		).json() as Promise<AnnouncementImage>,
+	/** Of the Android app, the most used first. */
+	usedVersions: () => get<UsedVersion[]>('announcement-versions')
 };
 
 export type AppApi = typeof app;
