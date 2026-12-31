@@ -20,7 +20,7 @@ import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
-import { steadily } from '../../setup/steadily.ts';
+import { APPIUM_HOME, installAppium } from '../../setup/appium.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
@@ -110,7 +110,6 @@ function host<T>(token: Token | undefined, what: string, command: () => Promise<
 	return command();
 }
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const appiumHome = () => process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 
 /** The site's options for every iOS target: no WebGL, so the map shows its fallback (config/ios.ts IOS_DRAWS_MAP). */
 export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
@@ -130,7 +129,7 @@ async function provisionOnce(target: IosTarget): Promise<Provisioned> {
 	console.log(await run('xcodebuild', ['-version']));
 	// The Mac's own search index takes one of its 3 cores for the first minutes, just as the simulator boots.
 	if (process.env.CI === 'true') await run('sudo', ['mdutil', '-a', '-i', 'off']).catch((error: unknown) => console.log(`The search index stays on: ${messageOf(error)}`));
-	await installAppium();
+	await installAppium('ios');
 	await ensureRuntime(target.version);
 	const wda = await buildWda();
 	const app = await browserApp(target);
@@ -230,17 +229,6 @@ export function crashSummary(text: string): string {
 	}
 }
 
-/** Appium and the XCUITest driver at their pins. */
-async function installAppium() {
-	const version = (await run('appium', ['--version']).catch(() => '')).trim();
-	if (version !== PINS.appium) await steadily('npm', ['install', '-g', `appium@${PINS.appium}`]);
-	const listed = await run('appium', ['driver', 'list', '--installed', '--json']).catch(() => '{}');
-	const installed = (JSON.parse(listed || '{}') as Record<string, { version?: string }>).xcuitest?.version;
-	if (installed === PINS.xcuitest) return;
-	if (installed) await run('appium', ['driver', 'uninstall', 'xcuitest'], { timeout: 5 * 60000 });
-	await steadily('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`]);
-}
-
 interface Runtime {
 	identifier: string;
 	version: string;
@@ -309,10 +297,10 @@ async function installPackage(version: string, url: string, size: number) {
 async function buildWda(): Promise<string> {
 	const wda = join(temp(), 'wda');
 	if (existsSync(join(wda, 'Build/Products/Debug-iphonesimulator/WebDriverAgentRunner-Runner.app'))) return wda;
-	const driver = join(appiumHome(), 'node_modules/appium-xcuitest-driver');
+	const driver = join(APPIUM_HOME, 'node_modules/appium-xcuitest-driver');
 	const project = [
 		join(driver, 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj'),
-		join(appiumHome(), 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj')
+		join(APPIUM_HOME, 'node_modules/appium-webdriveragent/WebDriverAgent.xcodeproj')
 	].find((path) => existsSync(path));
 	if (!project) throw Error(`WebDriverAgent.xcodeproj is not where the XCUITest driver keeps it (${driver})`);
 	await run(

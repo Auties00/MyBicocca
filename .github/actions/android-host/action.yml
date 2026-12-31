@@ -6,12 +6,6 @@ inputs:
   system-image:
     description: The emulator's system image, as sdkmanager names it.
     required: true
-  appium:
-    description: The Appium version.
-    required: true
-  uiautomator2:
-    description: The UiAutomator2 driver version.
-    required: true
   test-app:
     description: >-
       'true' for a job that builds the suite's own test app (the WebView and Custom Tabs targets and
@@ -59,13 +53,9 @@ runs:
     # answered 403 for noble's InRelease, exit code 100).
     - name: Install Appium
       shell: bash
-      env:
-        APPIUM: ${{ inputs.appium }}
-        UIAUTOMATOR2: ${{ inputs.uiautomator2 }}
       run: |
+        node web/compatibility/src/setup/appium.ts android
         steadily() { node web/compatibility/src/setup/steadily.ts "$@"; }
-        steadily npm install -g "appium@$APPIUM"
-        steadily appium driver install "uiautomator2@$UIAUTOMATOR2"
         for list in /etc/apt/sources.list /etc/apt/sources.list.d/ubuntu.sources; do
           [ -f "$list" ] || continue
           steadily sudo apt-get update -qq -o Dir::Etc::sourcelist="$list" -o Dir::Etc::sourceparts=/dev/null -o APT::Get::List-Cleanup=0

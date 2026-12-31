@@ -6,10 +6,8 @@ import type { WindowMode } from '../device.ts';
 
 export type IosTarget = TargetOf<'ios'>;
 
-/** Pins, kept together here. Appium and its XCUITest driver. */
+/** Pins, kept together here (Appium's and its driver's: appium/, src/setup/appium.ts). */
 export const PINS = {
-	appium: '4.1.0',
-	xcuitest: '13.11.1',
 	/** Firefox for iOS, built from this tag on the runner (firefox.sh). */
 	firefox: 'firefox-v162.1.1',
 	/** The Xcode that tag builds with (its README's badge). */

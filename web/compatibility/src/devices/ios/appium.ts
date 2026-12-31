@@ -1,7 +1,8 @@
 // One Appium server per screen process, on a free loopback port, logging to the results.
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { freePort } from '../../net.ts';
+import { startAppium } from '../../setup/appium.ts';
 import { exited } from '../../time.ts';
 import { until } from './shell.ts';
 
@@ -32,9 +33,7 @@ export class Appium {
 		await this.stop();
 		this.port = await freePort();
 		const log = createWriteStream(this.log, { flags: 'a' });
-		const child = spawn('appium', ['--address', '127.0.0.1', '--port', String(this.port), '--log-no-colors', '--log-timestamp'], {
-			stdio: ['ignore', 'pipe', 'pipe']
-		});
+		const child = startAppium(['--address', '127.0.0.1', '--port', String(this.port), '--log-no-colors', '--log-timestamp']);
 		child.stdout?.pipe(log);
 		child.stderr?.pipe(log);
 		let failed: Error | undefined;
