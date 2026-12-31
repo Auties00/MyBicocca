@@ -1,5 +1,7 @@
 import { createContext } from 'svelte';
-import type { AccountApi, BuildingApi, Me } from './api.ts';
+import type { Me } from '@mybicocca/lab-server/protocol';
+import type { AccountApi, BuildingApi } from '#lib/api.ts';
+import type { Crowd } from '#lib/people/crowd.ts';
 import type { Editor } from './editor.svelte.ts';
 import type { WalkableAreas } from './plan.svelte.ts';
 import type { Venue } from './venue.svelte.ts';
@@ -10,7 +12,9 @@ export interface Lab {
 	/** Opens another building, one of `me.buildings`. */
 	choose: (building: string) => void;
 	me: Me;
-	/** True for viewers, who may look but not change anything. */
+	/** Whether this person's tags allow something. */
+	may: Crowd['may'];
+	/** True for those who may look at the map but not change it. */
 	readonly: boolean;
 	api: BuildingApi;
 	account: AccountApi;
@@ -20,5 +24,15 @@ export interface Lab {
 	/** Shows who someone is, by one of their emails. */
 	showProfile: (who: string) => void;
 }
+
+/** The same people for the parts that aren't only the Lab's. */
+export const crowdOf = (lab: Lab): Crowd => ({
+	me: lab.me,
+	may: lab.may,
+	account: lab.account,
+	get profiles() {
+		return lab.venue.profiles;
+	}
+});
 
 export const [getLab, setLab] = createContext<() => Lab>();

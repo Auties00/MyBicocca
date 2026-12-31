@@ -5,19 +5,23 @@
 </script>
 
 <script lang="ts">
-	import type { Person } from '@mybicocca/lab-server/protocol';
+	import type { Person, Tag } from '@mybicocca/lab-server/protocol';
 	import { untrack } from 'svelte';
 	import IconFind from '~icons/ph/crosshair-bold';
+	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import { tagsOf } from '#lib/people/crowd.ts';
+	import TagChip from '#lib/people/TagChip.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Online from '#lib/ui/Online.svelte';
-	import { ApiError } from './api.ts';
-	import { DEMO_PROFILES, demoLab } from './demo.ts';
+	import { ApiError } from '#lib/api.ts';
+	import { DEMO_PROFILES } from '#lib/people/demo.ts';
+	import { demoLab } from './demo.ts';
 	import Face from './Face.svelte';
 	import type { Lab } from './lab.ts';
 	import { whereabouts } from './others.ts';
 	import Self from './ProfileCard.svelte';
-	import { lastSeen } from './when.ts';
+	import { lastSeen } from '#lib/when.ts';
 
 	interface Props {
 		lab: Lab;
@@ -25,17 +29,21 @@
 		who: string | null;
 		/** Opens the map, if another page is open. */
 		onmap?: () => void;
+		/** Changes the profile of the person with this email. */
+		onchange?: (who: string) => void;
 	}
 
-	/** Who someone is. Changing it is done under People. */
-	let { lab, who = $bindable(), onmap }: Props = $props();
+	/** Who someone is. */
+	let { lab, who = $bindable(), onmap, onchange }: Props = $props();
 
-	const { venue, account, editor, me, readonly } = $derived(lab);
+	const { venue, account, editor, me } = $derived(lab);
+	const seesPeople = $derived(lab.may('people', 'view'));
 
 	/** Stays while the dialog fades. */
 	let shown = $state('');
-	/** Everyone with their role, which only editors get to know. */
+	/** Everyone and what they may do, for those who get to know. */
 	let people = $state.raw<Person[]>();
+	let tags = $state.raw<Tag[]>([]);
 	let failed = $state(false);
 
 	const known = $derived(
@@ -48,7 +56,8 @@
 		venue.link === 'live' ? venue.people.find((p) => known.logins.includes(p.id)) : undefined
 	);
 
-	const role = $derived(mine ? me.role : person?.role);
+	const theirs = $derived(person ? tagsOf(person.tags, tags) : mine ? (me.tags ?? []) : []);
+	const owner = $derived((person ?? (mine ? me.person : undefined))?.owner);
 	/** What is still to come, or never will. */
 	const missing = $derived(failed ? "Didn't load" : people ? 'Not in the list' : '…');
 
@@ -63,10 +72,10 @@
 	async function load() {
 		const now = ++asked;
 		failed = false;
-		if (readonly) return;
+		if (!seesPeople) return;
 		try {
-			const all = await account.people();
-			if (now === asked) people = all;
+			const all = await Promise.all([account.people(), account.tags()]);
+			if (now === asked) [people, tags] = all;
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			if (now === asked) failed = true;
@@ -96,12 +105,19 @@
 		</div>
 	{/snippet}
 
-	{#if role || here || !readonly}
+	{#if mine || here || seesPeople}
 		<dl>
-			{#if role || !readonly}
+			{#if mine || seesPeople}
 				<div>
-					<dt>Role</dt>
-					<dd>{role ? { editor: 'Editor', viewer: 'Viewer' }[role] : missing}</dd>
+					<dt>Tags</dt>
+					<dd class="tags">
+						{#if owner}<TagChip />{/if}
+						{#each theirs as tag (tag.id)}
+							<TagChip {tag} />
+						{:else}
+							{#if !owner}{mine || person ? 'None' : missing}{/if}
+						{/each}
+					</dd>
 				</div>
 			{/if}
 			{#if here}
@@ -109,7 +125,7 @@
 					<dt class="now">Here now</dt>
 					<dd>{whereabouts(venue, here.at)}</dd>
 				</div>
-			{:else if !readonly}
+			{:else if seesPeople}
 				<div>
 					<dt>Last seen</dt>
 					<dd>{person ? lastSeen(person.seenAtMs) : missing}</dd>
@@ -121,6 +137,17 @@
 		{#if here?.at && !mine}
 			<Button icon={IconFind} onclick={visit}>Show on the map</Button>
 		{/if}
+		{#if onchange && (mine || lab.may('people', 'edit'))}
+			<Button
+				icon={IconEdit}
+				onclick={() => {
+					who = null;
+					onchange(known.email);
+				}}
+			>
+				Change
+			</Button>
+		{/if}
 		<Button variant="quiet" onclick={() => (who = null)}>Close</Button>
 	</div>
 </Dialog>
@@ -131,7 +158,7 @@
 			<Button onclick={() => (sample.who = one.email)}>{one.name ?? one.email}</Button>
 		{/each}
 	</div>
-	<Self lab={demoLab()} bind:who={sample.who} />
+	<Self lab={demoLab()} bind:who={sample.who} onchange={() => undefined} />
 {/snippet}
 
 <style>
@@ -207,8 +234,16 @@
 		overflow-wrap: anywhere;
 	}
 
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: 4px;
+	}
+
 	.actions {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: 8px;
 		margin-block-start: 2px;

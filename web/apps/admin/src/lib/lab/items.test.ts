@@ -1,7 +1,7 @@
 import type { Item, Reading } from '@mybicocca/lab-server/protocol';
 import { expect, it } from 'vitest';
 import { sorted, type Sort } from './items.ts';
-import { briefly } from './when.ts';
+import { briefly } from '#lib/when.ts';
 
 const NOW = Date.now();
 const DAY = 86_400_000;

@@ -8,7 +8,7 @@
 	import { demoLab } from '../demo.ts';
 	import { printOf } from '../items.ts';
 	import type { Lab } from '../lab.ts';
-	import { briefly } from '../when.ts';
+	import { briefly } from '#lib/when.ts';
 	import BeaconFigure from './BeaconFigure.svelte';
 	import { HERO, type Flights } from './flight.svelte.ts';
 	import Slots from './Slots.svelte';

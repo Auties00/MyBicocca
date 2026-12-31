@@ -1,6 +1,7 @@
 import type { AnyItem, Batch, BatchResult, LiveMessage } from '@mybicocca/lab-server/protocol';
+import { ALL_RIGHTS } from '@mybicocca/lab-server/rights';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { ApiError, type BuildingApi } from './api.ts';
+import { ApiError, type BuildingApi } from '#lib/api.ts';
 import { demoApi } from './demo.ts';
 import { Venue } from './venue.svelte.ts';
 
@@ -77,6 +78,18 @@ test('a refused edit is taken back and explained', async () => {
 	expect(venue.notice).toContain('must be a number');
 });
 
+test('it is known when a change was lost because the person may no longer edit', async () => {
+	answer = () => Promise.reject(new ApiError(400, 'checkpoint.x must be a number'));
+	venue.edit([...move('c0', 5)]);
+	await vi.advanceTimersByTimeAsync(10);
+	expect(venue.refused).toBe(false);
+	answer = () => Promise.reject(new ApiError(403, "your tags don't let you change the map"));
+	venue.edit([...move('c0', 5)]);
+	await vi.advanceTimersByTimeAsync(10);
+	expect(venue.waiting).toBe(0);
+	expect(venue.refused).toBe(true);
+});
+
 test("someone else's change arrives without undoing an edit still being sent", async () => {
 	let finish: () => void = () => undefined;
 	answer = (batch) =>
@@ -137,7 +150,7 @@ test('moving over the map is told once it settles, and again after a lost connec
 	await vi.advanceTimersByTimeAsync(1000);
 	expect(told()).toHaveLength(1);
 
-	say({ type: 'hello', rev: 7, people: [], id: 'editor@example.org', role: 'editor' });
+	say({ type: 'hello', rev: 7, people: [], id: 'editor@example.org', rights: ALL_RIGHTS });
 	expect(told()).toHaveLength(2);
 	venue.moveTo(null);
 	await vi.advanceTimersByTimeAsync(1000);
@@ -151,12 +164,12 @@ test('someone is known by each of their logins', () => {
 });
 
 test('the server tells whose page this is now, and unsent edits stay', async () => {
-	expect(venue.you).toMatchObject({ id: 'editor@example.org', role: 'editor' });
+	expect(venue.you).toMatchObject({ id: 'editor@example.org', rights: ALL_RIGHTS });
 	answer = () => Promise.reject(new ApiError(0, 'offline'));
 	venue.edit([...move('c0', 5)]);
 	await vi.advanceTimersByTimeAsync(10);
-	say({ type: 'you', id: 'ada@example.org', role: 'editor' });
-	expect(venue.you).toMatchObject({ id: 'ada@example.org', role: 'editor' });
+	say({ type: 'you', id: 'ada@example.org', rights: ALL_RIGHTS });
+	expect(venue.you).toMatchObject({ id: 'ada@example.org', rights: ALL_RIGHTS });
 	expect(venue.waiting).toBe(1);
 });
 

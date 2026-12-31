@@ -18,23 +18,25 @@
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import Input from '#lib/ui/Input.svelte';
-	import { ApiError } from './api.ts';
+	import { ApiError } from '#lib/api.ts';
 	import { atZoom, closer, cutOut, moved, wholeOf, zoomOf, type Crop } from './crop.ts';
-	import { demoLab } from './demo.ts';
-	import type { Lab } from './lab.ts';
+	import type { Crowd } from './crowd.ts';
+	import { DEMO_PROFILES, demoCrowd } from './demo.ts';
 	import Logins from './Logins.svelte';
-	import { shaOf } from './photo.ts';
+	import { shaOf } from '#lib/lab/photo.ts';
 	import Self from './Profile.svelte';
 
 	interface Props {
-		lab: Lab;
+		crowd: Crowd;
 		/** The email of the person to change; null while the dialog is closed. */
 		who: string | null;
+		/** Told of a new name or picture, or of logins linked or unlinked. */
+		onchanged?: () => void;
 	}
 
-	let { lab, who = $bindable() }: Props = $props();
+	let { crowd, who = $bindable(), onchanged }: Props = $props();
 
-	const { venue, account, api, me } = $derived(lab);
+	const { account, me } = $derived(crowd);
 	const id = $props.id();
 	const touch = new MediaQuery('(pointer: coarse)');
 
@@ -52,9 +54,9 @@
 	let chooser = $state<HTMLInputElement>();
 
 	const known = $derived(
-		venue.profiles.get(email) ?? { email, name: null, picture: null, logins: [email] }
+		crowd.profiles.get(email) ?? { email, name: null, picture: null, logins: [email] }
 	);
-	const old = $derived(known.picture ? api.pictureUrl(known.picture) : undefined);
+	const old = $derived(known.picture ? account.pictureUrl(known.picture) : undefined);
 	/** What the person changed, so that nothing else is overwritten. */
 	let nameBefore = $state('');
 	const changed = $derived(
@@ -201,6 +203,7 @@
 				picture: sha
 			});
 			who = null;
+			onchanged?.();
 		} catch (e) {
 			problem = `It wasn't saved: ${e instanceof Error ? e.message : String(e)}.`;
 		} finally {
@@ -434,7 +437,7 @@
 		{/if}
 
 		<Input label="Name" maxlength={MAX_NAME} placeholder={known.email} bind:value={name} />
-		<Logins {lab} person={known} />
+		<Logins {crowd} person={known} {onchanged} />
 
 		{#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 		<div class="actions">
@@ -458,13 +461,12 @@
 </Confirm>
 
 {#snippet preview()}
-	{@const demo = demoLab()}
 	<div style="display: flex; gap: 8px">
-		{#each ['editor@example.org', 'ada@example.org', 'someone.with.a.very.long.address@example.org'] as one (one)}
+		{#each DEMO_PROFILES as { email: one } (one)}
 			<Button onclick={() => (sample.who = one)}>{one}</Button>
 		{/each}
 	</div>
-	<Self lab={demo} bind:who={sample.who} />
+	<Self crowd={demoCrowd()} bind:who={sample.who} />
 {/snippet}
 
 <style>

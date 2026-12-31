@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { AnyItem, Item, Kind } from '@mybicocca/lab-server/protocol';
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import IconTiles from '~icons/material-symbols/grid-view-rounded';
 	import IconSort from '~icons/material-symbols/sort-rounded';
 	import IconNext from '~icons/ph/caret-right-bold';
@@ -40,9 +40,11 @@
 		lab: Lab;
 		/** Takes a beacon from its row to its details and back. */
 		flights?: Flights;
+		/** Starts with the beacons to check. */
+		checks?: boolean;
 	}
 
-	let { lab, flights }: Props = $props();
+	let { lab, flights, checks = false }: Props = $props();
 
 	const { venue, editor, readonly } = $derived(lab);
 	const id = $props.id();
@@ -60,7 +62,7 @@
 	let query = $state('');
 	let tab = $state<Tab>('beacon');
 	/** Shows only the beacons with something to check. */
-	let checking = $state(false);
+	let checking = $state(untrack(() => checks));
 	let list = $state<HTMLElement>();
 
 	const concerns = $derived(attention(venue.items.beacon.values(), venue.readings));

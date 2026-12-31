@@ -1,7 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the plain maps are bookkeeping nothing renders */
 import { SvelteMap } from 'svelte/reactivity';
 import type { AnyItem, Grid, Item, Kind } from '@mybicocca/lab-server/protocol';
-import type { BuildingApi } from './api.ts';
+import type { BuildingApi } from '#lib/api.ts';
 import type { FloorPlan, Walkable } from './walkable/rasterise.ts';
 import type { Done, Job } from './walkable/worker.ts';
 import type { Venue } from './venue.svelte.ts';

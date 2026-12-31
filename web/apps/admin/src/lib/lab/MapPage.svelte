@@ -20,10 +20,19 @@
 	import Selected from './Selected.svelte';
 	import Toolbar from './Toolbar.svelte';
 
-	let { lab }: { lab: Lab } = $props();
+	interface Props {
+		lab: Lab;
+		/** Where the address points: `#floor-2` to a floor, `#check` to the beacons to check. */
+		at?: string;
+	}
+
+	let { lab, at = '' }: Props = $props();
 
 	const { editor, venue, readonly } = $derived(lab);
 	const flights = new Flights();
+	const floor = $derived(
+		[...venue.items.floor.keys()].find((f) => at === `#floor-${encodeURIComponent(f)}`)
+	);
 
 	const only = $derived(
 		editor.selection.size === 1 ? venue.find([...editor.selection][0]) : undefined
@@ -69,7 +78,7 @@
 
 <div class="page">
 	<div class="stage" onpointerdowncapture={() => (flights.way = 'mark')}>
-		<MapView {lab} {flights} cover={covering} />
+		<MapView {lab} {flights} {floor} cover={covering} />
 		{#if !readonly}<Toolbar {lab} />{/if}
 	</div>
 	<aside
@@ -88,7 +97,9 @@
 		<Clashes {lab} />
 		<div class="panel">
 			<!-- Kept while details are open, so its tab, search and scroll are as they were. -->
-			<div class={['list', { behind: !listed }]} inert={!listed}><Browser {lab} {flights} /></div>
+			<div class={['list', { behind: !listed }]} inert={!listed}>
+				<Browser {lab} {flights} checks={at === '#check'} />
+			</div>
 			{#if only}
 				{#key open}
 					<div class="details" transition:fade={{ duration: still() ? 0 : 160 }}>

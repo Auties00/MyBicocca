@@ -6,7 +6,8 @@
 	import type { Present } from '@mybicocca/lab-server/protocol';
 	import { MediaQuery } from 'svelte/reactivity';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
-	import { DEMO_PEOPLE, DEMO_PROFILES, demoLab } from './demo.ts';
+	import { DEMO_PROFILES } from '#lib/people/demo.ts';
+	import { DEMO_PEOPLE, demoLab } from './demo.ts';
 	import Face from './Face.svelte';
 	import Self from './Here.svelte';
 	import type { Lab } from './lab.ts';

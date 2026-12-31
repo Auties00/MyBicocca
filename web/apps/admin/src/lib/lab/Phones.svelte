@@ -16,7 +16,7 @@
 	import Online from '#lib/ui/Online.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import { still } from '#lib/ui/still.ts';
-	import { ApiError } from './api.ts';
+	import { ApiError } from '#lib/api.ts';
 	import CodeBoxes from './CodeBoxes.svelte';
 	import Computer from './Computer.svelte';
 	import { demoLab } from './demo.ts';
@@ -24,11 +24,13 @@
 	import type { Lab } from './lab.ts';
 	import { lookOf } from './phones/phones.ts';
 	import Self from './Phones.svelte';
-	import { dayOf, lastSeen } from './when.ts';
+	import { dayOf, lastSeen } from '#lib/when.ts';
 
 	let { lab }: { lab: Lab } = $props();
 
-	const { readonly, account, venue, me } = $derived(lab);
+	const { account, venue, me } = $derived(lab);
+	const sees = $derived(lab.may('phones', 'view'));
+	const pairs = $derived(lab.may('phones', 'edit'));
 	const id = $props.id();
 
 	let devices = $state.raw<Device[]>();
@@ -91,7 +93,7 @@
 		// A device came or went.
 		void connected;
 		void venue.link;
-		if (!readonly) void load();
+		if (sees) void load();
 	});
 
 	$effect(() => {
@@ -134,15 +136,18 @@
 		<div>
 			<h2>Phones</h2>
 			<p>
-				{#if readonly}
-					Only editors can see and pair phones.
+				{#if !sees}
+					Your tags don't let you see the phones.
+				{:else if !pairs}
+					These phones get every change made here and send their own. Your tags let you see them,
+					not pair or remove them.
 				{:else}
 					A paired phone gets every change made here and sends its own. Pair a computer the same way
 					to use it with labtools.
 				{/if}
 			</p>
 		</div>
-		{#if !readonly && !code}
+		{#if pairs && !code}
 			<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
 				Pair a phone
 			</Button>
@@ -239,12 +244,14 @@
 							{online ? 'Connected now' : `Last seen ${lastSeen(device.seenAtMs)}`}
 						</p>
 					</div>
-					<Button
-						variant="quiet"
-						icon={IconTrash}
-						label="Remove {device.name}"
-						onclick={() => (removing = named = device)}
-					/>
+					{#if pairs}
+						<Button
+							variant="quiet"
+							icon={IconTrash}
+							label="Remove {device.name}"
+							onclick={() => (removing = named = device)}
+						/>
+					{/if}
 				</li>
 			{/each}
 		</ul>
@@ -256,7 +263,7 @@
 				them.
 			</p>
 		</div>
-	{:else if !readonly && !problem}
+	{:else if sees && !problem}
 		<ul role="list" aria-busy="true" aria-label="Loading the phones">
 			{#each [1, 2, 3] as i (i)}<li class="ghost"></li>{/each}
 		</ul>

@@ -1,0 +1,175 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import '#lib/ui/theme.css';
+	import { ApiError } from '#lib/api.ts';
+	import Account from '#lib/people/Account.svelte';
+	import { LiveSite, setSite } from '#lib/people/site.svelte.ts';
+	import Brand from '#lib/ui/Brand.svelte';
+	import Button from '#lib/ui/Button.svelte';
+	import Tooltip from '#lib/ui/Tooltip.svelte';
+
+	let { children }: { children: Snippet } = $props();
+
+	let site = $state.raw<LiveSite>();
+	let problem = $state<string>();
+
+	setSite(() => site!);
+
+	async function start() {
+		problem = undefined;
+		try {
+			site = await LiveSite.open();
+		} catch (e) {
+			if (!(e instanceof ApiError)) throw e;
+			problem = `This page didn't open: ${e.message}.`;
+		}
+	}
+
+	onMount(() => void start());
+	$effect(() => site?.follow());
+
+	const PAGES = [
+		['/(site)', 'Home', null],
+		['/lab', 'Labs', 'map'],
+		['/(site)/pulls', 'Pull requests', 'pulls'],
+		['/(site)/people', 'People', 'people'],
+		['/(site)/permissions', 'Permissions', 'people']
+	] as const;
+	const pages = $derived(PAGES.filter(([, , area]) => !area || site?.may(area, 'view')));
+	const title = $derived(PAGES.find(([route]) => page.route.id === route)?.[1]);
+</script>
+
+<svelte:head>
+	<title>{title && title !== 'Home' ? `${title} · ` : ''}MyBicocca Admin</title>
+</svelte:head>
+
+<div class="site lab-theme" data-page-fill="viewport">
+	<header>
+		<a class="brand" href={resolve('/(site)')}><Brand /></a>
+		<nav aria-label="Pages">
+			{#each pages as [route, name] (route)}
+				<a href={resolve(route)} aria-current={page.route.id === route ? 'page' : undefined}>
+					{name}
+				</a>
+			{/each}
+		</nav>
+		{#if site}<div class="account"><Account {site} /></div>{/if}
+	</header>
+	{#if site}
+		<main>{@render children()}</main>
+		{#if site.stale}<p class="stale" role="status">This may be out of date: {site.stale}.</p>{/if}
+	{:else if problem}
+		<div class="problem">
+			<p>{problem}</p>
+			<Button variant="primary" onclick={start}>Try again</Button>
+		</div>
+	{/if}
+	<Tooltip />
+</div>
+
+<style>
+	.site {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr);
+		block-size: 100dvh;
+	}
+
+	header {
+		display: flex;
+		align-items: center;
+		gap: 4px 20px;
+		min-block-size: 55px;
+		padding-inline: 20px 14px;
+		border-block-end: 1px solid var(--border);
+		background: var(--surface);
+	}
+
+	.brand {
+		display: grid;
+		border-radius: 8px;
+	}
+
+	nav {
+		display: flex;
+		gap: 2px;
+	}
+
+	nav a {
+		display: grid;
+		align-items: center;
+		min-block-size: 36px;
+		padding-inline: 13px;
+		border-radius: 12px;
+		color: var(--text-muted);
+		font: var(--type-ui-strong);
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	nav a:hover {
+		background: var(--surface-hover);
+		color: var(--text);
+	}
+
+	nav a[aria-current] {
+		background: var(--container);
+		color: var(--on-container);
+	}
+
+	.account {
+		margin-inline-start: auto;
+	}
+
+	main {
+		overflow-y: auto;
+		padding: 28px 24px 48px;
+	}
+
+	.stale {
+		position: fixed;
+		inset-block-end: 20px;
+		inset-inline: 16px;
+		z-index: var(--z-band);
+		inline-size: fit-content;
+		margin-inline: auto;
+		padding: 12px 18px;
+		border-radius: var(--r-md);
+		background: var(--surface-raised);
+		box-shadow: var(--elev-overlay);
+	}
+
+	.problem {
+		display: grid;
+		justify-items: center;
+		align-content: center;
+		gap: 16px;
+		padding: 24px;
+	}
+
+	@media (max-width: 760px) {
+		header {
+			flex-wrap: wrap;
+			padding: 6px 8px 6px 16px;
+		}
+
+		nav {
+			order: 1;
+			flex-basis: 100%;
+			margin-inline-start: -8px;
+			overflow-x: auto;
+			scrollbar-width: none;
+		}
+
+		nav a {
+			min-block-size: 44px;
+			padding-inline: 11px;
+		}
+
+		main {
+			padding: 20px 16px 40px;
+		}
+	}
+</style>

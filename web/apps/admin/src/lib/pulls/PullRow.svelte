@@ -1,0 +1,294 @@
+<script lang="ts">
+	import type { PullPage } from '@mybicocca/lab-server/protocol';
+	import { page } from '$app/state';
+	import IconAndroid from '~icons/ph/android-logo-fill';
+	import IconOut from '~icons/ph/arrow-square-out-bold';
+	import IconLanding from '~icons/ph/browser-bold';
+	import IconOpen from '~icons/ph/caret-down-bold';
+	import IconWeb from '~icons/ph/globe-simple-bold';
+	import Fold from '#lib/ui/Fold.svelte';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import { fullDate, when } from '#lib/when.ts';
+	import Checks from './Checks.svelte';
+	import { stateOf, type Pull, type Run } from './github.ts';
+	import StateIcon from './StateIcon.svelte';
+	import { below, inWords } from './words.ts';
+
+	interface Props {
+		pull: Pull;
+		/** All that are open, to tell what it builds on. */
+		all: readonly Pull[];
+		runs: readonly Run[] | undefined;
+		found: PullPage | undefined;
+		open?: boolean;
+	}
+
+	let { pull, all, runs, found, open = $bindable(false) }: Props = $props();
+
+	const id = $props.id();
+	const base = $derived(below(pull, all));
+	const state = $derived(runs && stateOf(runs));
+	const missing = $derived(found ? found.missing.android.length + found.missing.web.length : 0);
+
+	const LINKS = {
+		web: ['Web app', IconWeb],
+		'web-demo': ['Web demo', IconWeb],
+		android: ['Android', IconAndroid],
+		'android-demo': ['Android demo', IconAndroid],
+		landing: ['Landing page', IconLanding]
+	} as const;
+</script>
+
+<li id="pull-{pull.number}" class={{ aimed: page.url.hash === `#pull-${pull.number}` }}>
+	<div class="state">
+		<StateIcon {state} size={22} silent />
+	</div>
+	<div class="main">
+		<h3>
+			<a href={pull.url} target="_blank" rel="external noreferrer">
+				{pull.title} <span class="number figures">#{pull.number}</span>
+			</a>
+		</h3>
+		<p class="about">
+			<span>{pull.author}</span>
+			{#if base}
+				<span>on top of <a href="#pull-{base.number}">#{base.number}</a></span>
+			{:else if pull.base !== 'main'}
+				<span>into {pull.base}</span>
+			{/if}
+			<span {@attach tooltip(() => ({ text: fullDate(pull.updatedAtMs) }))}>
+				changed {when(pull.updatedAtMs)}
+			</span>
+		</p>
+		<p class={['checks', state]}>
+			{runs ? inWords(runs) : 'Asking GitHub about its checks…'}{#if missing > 0}. {missing}
+				{missing === 1 ? 'screenshot is' : 'screenshots are'} missing{/if}
+		</p>
+		{#if found && found.links.length > 0}
+			<ul role="list" class="links" aria-label="Try out #{pull.number}">
+				{#each found.links as link (link.what)}
+					{@const [name, Icon] = LINKS[link.what]}
+					{@const older = link.sha !== pull.sha}
+					<li>
+						<a
+							href={link.url}
+							target="_blank"
+							rel="external noreferrer"
+							class={{ older }}
+							{@attach tooltip(() =>
+								older
+									? { text: `Built from an earlier commit, ${link.sha.slice(0, 7)}` }
+									: undefined
+							)}
+						>
+							<Icon aria-hidden="true" />
+							{name}
+							{#if link.size}<span class="size figures">{link.size}</span>{/if}
+							{#if older}<span class="size">earlier</span>{/if}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+	<div class="more">
+		{#if found?.page}
+			<a class="page" href={found.page} target="_blank" rel="external noreferrer">
+				Checks page <IconOut aria-hidden="true" />
+			</a>
+		{/if}
+		{#if runs && runs.length > 0}
+			<button
+				aria-expanded={open}
+				aria-controls="{id}-checks"
+				aria-label="What the checks of #{pull.number} found"
+				onclick={() => (open = !open)}
+			>
+				<IconOpen aria-hidden="true" />
+			</button>
+		{/if}
+	</div>
+	<div class="fold">
+		<Fold {open} id="{id}-checks">
+			<div class="told"><Checks runs={runs ?? []} page={found} /></div>
+		</Fold>
+	</div>
+</li>
+
+<style>
+	li[id] {
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr) auto;
+		gap: 0 14px;
+		padding: 14px 10px 14px 16px;
+		scroll-margin-block: 24px;
+	}
+
+	li.aimed {
+		border-radius: var(--r-md);
+		background: var(--surface-hover);
+	}
+
+	.main {
+		min-inline-size: 0;
+	}
+
+	h3 {
+		font: var(--type-ui-strong);
+		overflow-wrap: anywhere;
+		text-wrap: pretty;
+	}
+
+	h3 a {
+		color: var(--text);
+		text-decoration: none;
+	}
+
+	h3 a:hover {
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	.number {
+		color: var(--text-muted);
+		font-weight: 500;
+	}
+
+	p {
+		color: var(--text-muted);
+		font: var(--type-ui);
+	}
+
+	.about {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 14px;
+		margin-block-start: 2px;
+	}
+
+	.about a {
+		color: var(--text);
+		text-underline-offset: 3px;
+	}
+
+	.checks {
+		margin-block-start: 6px;
+		color: var(--text);
+	}
+
+	.checks.failed {
+		color: var(--danger);
+	}
+
+	.links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-block-start: 10px;
+	}
+
+	.links a,
+	.page {
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+		min-block-size: 32px;
+		padding-inline: 11px 13px;
+		border-radius: 10px;
+		background: var(--surface-sunken);
+		color: var(--text);
+		font: var(--type-meta-strong, var(--type-meta));
+		text-decoration: none;
+		white-space: nowrap;
+		transition: background-color 150ms;
+	}
+
+	.links a:hover,
+	.page:hover {
+		background: var(--surface-hover);
+	}
+
+	.links a > :global(svg),
+	.page > :global(svg) {
+		inline-size: 16px;
+		block-size: 16px;
+	}
+
+	.links .older {
+		background: none;
+		box-shadow: inset 0 0 0 1px var(--border);
+	}
+
+	.size {
+		color: var(--text-muted);
+	}
+
+	.more {
+		display: flex;
+		align-items: start;
+		gap: 6px;
+	}
+
+	.page {
+		background: none;
+	}
+
+	button {
+		display: grid;
+		place-items: center;
+		inline-size: 32px;
+		block-size: 32px;
+		border-radius: 10px;
+		color: var(--text-muted);
+	}
+
+	button:hover {
+		background: var(--surface-hover);
+		color: var(--text);
+	}
+
+	button > :global(svg) {
+		inline-size: 16px;
+		block-size: 16px;
+		transition: rotate 200ms;
+	}
+
+	[aria-expanded='true'] > :global(svg) {
+		rotate: 180deg;
+	}
+
+	.fold {
+		grid-column: 2 / -1;
+	}
+
+	.told {
+		padding-block: 16px 4px;
+	}
+
+	@media (max-width: 760px) {
+		li[id] {
+			grid-template-columns: 22px minmax(0, 1fr) 40px;
+			gap: 0 10px;
+			padding-inline: 12px 6px;
+		}
+
+		.links a {
+			min-block-size: 40px;
+		}
+
+		.page {
+			display: none;
+		}
+
+		button {
+			inline-size: 40px;
+			block-size: 40px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		button > :global(svg) {
+			transition: none;
+		}
+	}
+</style>

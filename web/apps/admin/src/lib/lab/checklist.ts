@@ -2,7 +2,7 @@ import type { Item } from '@mybicocca/lab-server/protocol';
 import type { attention, Concern } from './attention.ts';
 import { titleOf } from './items.ts';
 import type { Venue } from './venue.svelte.ts';
-import { fullDay } from './when.ts';
+import { fullDay } from '#lib/when.ts';
 
 export type Entry = ReturnType<typeof attention>[number];
 

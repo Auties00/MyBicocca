@@ -1,6 +1,6 @@
 import type { Recording } from '@mybicocca/lab-server/protocol';
 import { lookOf } from './phones/phones.ts';
-import { fullDate } from './when.ts';
+import { fullDate } from '#lib/when.ts';
 
 /** A value of the manifest as text; null if it isn't there or says nothing. */
 function said(part: Record<string, unknown>, key: string): string | null {
