@@ -9,7 +9,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { mayShift, SafariShift, withoutShift } from '../safariShift.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
-import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
+import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -60,6 +60,14 @@ async function drawnSize(d: Device, css: string) {
 }
 
 /**
+ * Opera on Android goes by no text size but its own page zoom: with the system's text at twice the size the
+ * page is the same to the pixel, also after Opera starts again (105, the newest there is, on Android 11, CI
+ * run 52878852159). Said of the page only where nothing of it changed; any change is judged as everywhere.
+ */
+const OPERA_KEEPS = "Opera on Android does not follow the system's text size: nothing of the page changed with it";
+const operaOnAndroid = (d: Device) => d.info.platform === 'android' && d.info.browser === 'opera';
+
+/**
  * Text measured before and after a setting, on one page: it must grow by `least` times at least. On
  * Android it may stay at the app's own limit instead (a page of less than 320 px, fitted to its screen),
  * if it is exactly there: `note` is told so.
@@ -86,6 +94,7 @@ async function grows(d: Device, site: Site, css: string, settings: Partial<Setti
 	await apply(d, settings);
 	const after = await measure();
 	if (after.high >= before.high * least) return;
+	if (operaOnAndroid(d) && untouched(before, after)) skip(OPERA_KEEPS);
 	const zoomed = (t: Text) => (t.zooms ? `, the zoom ${t.zooms.map((z) => z.toFixed(3)).join(' then ')} around it` : '');
 	const short = `its text is drawn ${after.high.toFixed(1)} screen px high${zoomed(after)}, ${before.high.toFixed(1)} before${zoomed(before)}`;
 	const wrong = note && d.info.platform === 'android' ? notHeldAtLimit(before, after, least) : 'it must grow';
@@ -182,6 +191,8 @@ area(() => {
 		if (max !== undefined) t.diagnostic(`The image takes text up to ${Math.round(max * 100)}%: measured at ${factors.map((f) => `${Math.round(f * 100)}%`).join(', ')}, not 100%, 150%, 200%`);
 		/** The row's icon on the screen at each size, for each pixel it was designed with. */
 		const drawn: number[] = [];
+		/** How many times as large as normal the app measures the text, at each size. */
+		const measured: number[] = [];
 		const CHIP: Record<string, number> = { sm: 16, md: 20, lg: 24 };
 		const chips: string[] = [];
 		for (const factor of factors) {
@@ -202,7 +213,10 @@ area(() => {
 				}
 				const size = tab ?? CHIP[icon.chip!];
 				if (!tab) chips.push(`${factor}: ${icon.chip}`);
-				if (most > 1) drawn.push(icon.drawn / size);
+				if (most > 1) {
+					drawn.push(icon.drawn / size);
+					measured.push(icon.text);
+				}
 				if (desktop && Math.abs(icon.text - factor) > 0.1)
 					problems.push(`text set ${factor} times as large is ${icon.text} times as large to the app`);
 				const expected = size * Math.min(Math.max(icon.text, 1), most);
@@ -211,6 +225,8 @@ area(() => {
 			}
 		}
 		t.diagnostic(`The row icon measured, by text size: ${chips.join(', ')} (IconChip's chip)`);
+		const same = (values: number[]) => values.length === 3 && Math.max(...values) - Math.min(...values) < 0.005 * Math.max(...values);
+		if (operaOnAndroid(d) && !problems.length && same(drawn) && same(measured)) skip(OPERA_KEEPS);
 		// Whatever the app measured: a wrong measure would make every size above look right.
 		if (drawn.length === 3) {
 			const growth = drawn[2] / drawn[0];

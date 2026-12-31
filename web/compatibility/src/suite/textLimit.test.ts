@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { bodyFactor } from '../devices/ios/versions.ts';
-import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, steadyRead, widthGrowth, type Text } from './textLimit.ts';
+import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, steadyRead, untouched, widthGrowth, type Text } from './textLimit.ts';
 
 test("the limit is the app's own (app.html)", () => {
 	const app = readFileSync(new URL('../../../apps/consumer/src/app.html', import.meta.url), 'utf8');
@@ -69,6 +69,13 @@ test('the same page fitted anew may draw its text smaller on the screen, by that
 	assert.match(notHeldAtLimit(before, page(164.7 * 0.85, 4.8 * 0.85, 12.48), 1.3)!, /the page zoomed 0\.850 times as much/);
 	// And the setting that never came stays red first.
 	assert.match(notHeldAtLimit(before, page(153.8, 4.5, 9.6), 1.3)!, /the setting did not reach the page/);
+});
+
+test('a page is untouched by a text size only where nothing of it changed', () => {
+	const at100: Text = { root: 16, widths: { Servizi: 90, Esami: 60 }, high: 48, ratio: 2.625, scale: 1, wide: 411 };
+	assert.ok(untouched(at100, structuredClone(at100)));
+	for (const change of [{ root: 18 }, { high: 49 }, { widths: { Servizi: 92, Esami: 62 } }, { ratio: 3 }, { scale: 1.1 }, { wide: 400 }, { widths: {} }] as Partial<Text>[])
+		assert.ok(!untouched(at100, { ...at100, ...change }), JSON.stringify(change));
 });
 
 test('the height is read again while the zoom moves around it, and the zoom read before and after is kept', async () => {

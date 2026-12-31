@@ -1793,9 +1793,10 @@ export class AndroidDevice implements Device {
 
 	/**
 	 * Text size, as each browser takes it:
-	 * - Chrome, Opera and the WebView scale text by the system font size (their own text
-	 *   scaling follows it unless changed in their settings, which provisioning never does): the
-	 *   system's `font_scale` is their text size.
+	 * - Chrome and the WebView scale text by the system font size (their own text scaling follows it
+	 *   unless changed in their settings, which provisioning never does): the system's `font_scale` is
+	 *   their text size.
+	 * - Opera's own buttons and sheets follow it, its pages do not (suite/areas/text.ts `OPERA_KEEPS`).
 	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
 	 *   accessibility settings and turned on if off.
 	 */

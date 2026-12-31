@@ -358,22 +358,43 @@ export const NO_NIGHT_MODE_OFFER = `<?xml version='1.0' encoding='utf-8' standal
  * already, the offer is closed when it comes.
  */
 export async function declineNightMode(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string): Promise<void> {
-	const [data, folder, ready] = [`/data/data/${pkg}`, `/data/data/${pkg}/shared_prefs`, '/data/local/tmp/opera-night-mode.xml'];
+	await preset(emulator, pkg, { top: 'shared_prefs', name: 'night_mode.xml', from: 'opera-night-mode.xml', text: NO_NIGHT_MODE_OFFER }).catch((error: unknown) =>
+		console.log(`::warning title=Popups::Opera may offer its night mode, which is closed then: ${messageOf(error)}`)
+	);
+}
+
+/** Opera's page engine's preferences with its password manager off, as a student who saves none has it. */
+export const NO_PASSWORDS = JSON.stringify({ credentials_enable_service: false, credentials_enable_autosignin: false });
+
+/**
+ * Keeps Opera from asking whether to save a password, and from offering one of its own for a new account: Chrome
+ * is told so by policy (policies.ts), Opera has none. Its question slides up over the page after a sign-in and
+ * takes the Back key, and its offer's window lets no picture of the screen be taken (Android 11, CI run
+ * 52878852159, android-30-phone-opera-1). Written before its first start, as the night mode's is.
+ */
+export async function declinePasswords(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string): Promise<void> {
+	await preset(emulator, pkg, { top: 'app_opera', inner: 'Default', name: 'Preferences', from: 'opera-preferences.json', text: NO_PASSWORDS }).catch((error: unknown) =>
+		console.log(`::warning title=Popups::Opera may ask to save a password: ${messageOf(error)}`)
+	);
+}
+
+/** Writes a file of the app's own before its first start; one that is there already stays as it is. */
+async function preset(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string, file: { top: string; inner?: string; name: string; from: string; text: string }) {
+	const data = `/data/data/${pkg}`;
+	const top = `${data}/${file.top}`;
+	const folder = file.inner ? `${top}/${file.inner}` : top;
+	const ready = `/data/local/tmp/${file.from}`;
 	const root = (...args: string[]) => emulator.sh(['su', '0', ...args]);
-	try {
-		if ((await root('ls', folder).catch(() => '')).includes('night_mode.xml')) return;
-		const owner = (await root('stat', '-c', '%u:%g', data)).trim();
-		if (!/^\d+:\d+$/.test(owner)) throw Error(`the owner of ${data} reads "${owner}"`);
-		await emulator.write(ready, NO_NIGHT_MODE_OFFER);
-		await root('mkdir', '-p', folder);
-		await root('cp', ready, `${folder}/night_mode.xml`);
-		await root('chown', '-R', owner, folder);
-		await root('chmod', '771', folder);
-		await root('chmod', '660', `${folder}/night_mode.xml`);
-		await root('restorecon', '-R', folder);
-	} catch (error) {
-		console.log(`::warning title=Popups::Opera may offer its night mode, which is closed then: ${messageOf(error)}`);
-	}
+	if ((await root('ls', folder).catch(() => '')).split(/\s+/).includes(file.name)) return;
+	const owner = (await root('stat', '-c', '%u:%g', data)).trim();
+	if (!/^\d+:\d+$/.test(owner)) throw Error(`the owner of ${data} reads "${owner}"`);
+	await emulator.write(ready, file.text);
+	await root('mkdir', '-p', folder);
+	await root('cp', ready, `${folder}/${file.name}`);
+	await root('chown', '-R', owner, top);
+	await root('chmod', '771', top);
+	await root('chmod', '660', `${folder}/${file.name}`);
+	await root('restorecon', '-R', top);
 }
 
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
@@ -443,7 +464,10 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);
 	}
-	if (app.name === 'opera') await declineNightMode(emulator, app.package);
+	if (app.name === 'opera') {
+		await declineNightMode(emulator, app.package);
+		await declinePasswords(emulator, app.package);
+	}
 	// geckodriver writes the same prefs into its own config file when it starts Firefox.
 	if (app.name === 'firefox' && driving(target) === 'geckodriver') log('Firefox will be started by geckodriver');
 	await emulator.sh(['am', 'force-stop', app.package]);
