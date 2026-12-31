@@ -16,17 +16,43 @@ function block(opens: string): string {
 }
 const px = (pattern: RegExp, from: string) => Number(pattern.exec(from)![1]);
 
+/** Where the time bar begins on a stage this high. */
+function barTop(stage: number): number {
+	const controls = block('.controls { position: absolute;');
+	const [, gap, foot] = /gap: (\d+)px; padding: \d+px \d+px (\d+)px;/.exec(controls)!.map(Number);
+	const row = px(/block-size: (\d+)px;/, block(' .control {'));
+	const bar = block(' .scrub { --track');
+	const aside = px(/margin: -(\d+)px 0;/, bar);
+	// The bar reaches no further than the gap above its row of buttons.
+	expect(aside).toBeLessThanOrEqual(gap);
+	return stage - foot - row - gap - px(/block-size: (\d+)px;/, bar) + aside;
+}
+
 /*
  * An Android tablet on its side with its text twice as large: Firefox's window is 330 px high. The bar
  * kept 20 px there, with the round play button 20 px away.
  */
-it('gives the time bar a finger’s 24 px on a wide stage, however low the window', () => {
-	const at = css.indexOf('@container (width >= 480px) { .scrub {');
+it('gives the time bar a finger’s 24 px on every stage, however low the window', () => {
+	const at = css.indexOf(' .scrub { --track');
 	expect(at).toBeGreaterThan(0);
 	const before = css.slice(0, at);
-	// In no other query: as many blocks closed before it as opened.
+	// In no query: as many blocks closed before it as opened.
 	expect(before.split('{').length).toBe(before.split('}').length);
-	expect(px(/^ block-size: (\d+)px;/, block('@container (width >= 480px) { .scrub {'))).toBe(24);
+	expect(px(/ block-size: (\d+)px;/, block(' .scrub { --track'))).toBe(24);
+});
+
+/* A phone 300 px wide (Android 12L, the largest display size): play's circle reached under the bar. */
+it('keeps play clear of the bar on a phone’s stage', () => {
+	const narrow = block('@container (width < 480px) { .big {');
+	const play = px(/ block-size: (\d+)px;/, narrow);
+	const up = px(
+		/@container \(width < 480px\) \{ \.big \{.*?\.center \{ margin-block-start: -(\d+)px;/,
+		css
+	);
+	for (let width = 300; width < 480; width++) {
+		const stage = (width * 9) / 16;
+		expect(stage / 2 - up + play / 2, `${width} px`).toBeLessThanOrEqual(barTop(stage));
+	}
 });
 
 it('keeps play and the bar one above the other on the lowest stage', () => {
@@ -34,15 +60,7 @@ it('keeps play and the bar one above the other on the lowest stage', () => {
 	const stage = px(/min-block-size: max\((\d+)px,/, low);
 	const play = px(/\.big \{ inline-size: \d+px; block-size: (\d+)px;/, low);
 	const up = px(/\.center \{ margin-block-start: -(\d+)px;/, low);
-	const controls = block('.controls { position: absolute;');
-	const [, gap, foot] = /gap: (\d+)px; padding: \d+px \d+px (\d+)px;/.exec(controls)!.map(Number);
-	const row = px(/block-size: (\d+)px;/, block(' .control {'));
-	const bar = block('@container (width >= 480px) { .scrub {');
-	const aside = px(/margin: -(\d+)px 0;/, bar);
-	const top = stage - foot - row - gap - px(/block-size: (\d+)px;/, bar) + aside;
-	expect(stage / 2 - up + play / 2).toBeLessThanOrEqual(top);
-	// The bar reaches no further than the gap above its row of buttons.
-	expect(aside).toBeLessThanOrEqual(gap);
+	expect(stage / 2 - up + play / 2).toBeLessThanOrEqual(barTop(stage));
 });
 
 /*

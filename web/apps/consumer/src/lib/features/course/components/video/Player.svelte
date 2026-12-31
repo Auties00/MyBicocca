@@ -858,8 +858,9 @@
 			block-size: 18px;
 		}
 
+		/* Clear of the bar from 300 px on, a phone's narrowest at Android's largest display size. */
 		.center {
-			margin-block-start: -12px;
+			margin-block-start: -16px;
 		}
 	}
 
@@ -1045,27 +1046,19 @@
 		}
 	}
 
+	/* A finger's 24 px across the bar, 2 px of it in the gaps above and below, so that nothing else moves and
+	   the track and its thumb stay where they were (WCAG 2.5.8; axe on a tablet and on a phone 300 px wide, the
+	   round button 20 px away). In a low window too, as a tablet's on its side with the text enlarged is
+	   (330 px): its stage above is never lower than play and this bar need one above the other. */
 	.scrub {
 		--track: oklch(100% 0 0 / 0.25);
 		--fill: var(--course-bar, var(--accent));
 		inline-size: 100%;
-		block-size: 20px;
-		margin: 0;
+		block-size: 24px;
+		margin: -2px 0;
 		background: transparent;
 		cursor: pointer;
 		appearance: none;
-	}
-
-	/* Wider than a phone's stage: a finger's 24 px across the bar, 2 px of it in the gaps above and below, so
-	   that nothing else moves and the track and its thumb stay where they were (WCAG 2.5.8; axe on a tablet,
-	   the round button 20 px away). In a low window too, as a tablet's on its side with the text enlarged is
-	   (330 px): its stage above is never lower than play and this bar need one above the other. Not on a
-	   phone's stage, where play's circle already reaches under the bar. */
-	@container (width >= 480px) {
-		.scrub {
-			block-size: 24px;
-			margin: -2px 0;
-		}
 	}
 
 	.scrub::-webkit-slider-runnable-track {
