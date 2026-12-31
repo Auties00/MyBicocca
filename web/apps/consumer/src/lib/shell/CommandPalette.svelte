@@ -17,6 +17,7 @@
 	import { compact } from '#lib/ui/media.ts';
 	import { modal } from '#lib/ui/modal.svelte.ts';
 	import { onDrag } from '#lib/ui/onDrag.ts';
+	import { whetherScrolls } from '#lib/ui/scrollStop.ts';
 	import { externalHref, internalHref } from '#lib/ui/types.ts';
 	import { onViewportChange, pinchScale, shownHeight } from '#lib/ui/viewport.ts';
 	import { catalogItems } from './catalog.ts';
@@ -257,6 +258,9 @@
 	 */
 	const hideKeyboardOnDrag = (pane: HTMLElement) => onDrag(pane, hideKeyboard);
 
+	let resultsScroll = $state(true);
+	const followResults = whetherScrolls((scrolling) => (resultsScroll = scrolling));
+
 	function keydown(event: KeyboardEvent) {
 		if (event.isComposing) return;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -401,7 +405,13 @@
 		{/each}
 	{/if}
 
-	<div class="results" tabindex="-1" bind:this={scroller} {@attach hideKeyboardOnDrag}>
+	<div
+		class={['results', { still: !resultsScroll }]}
+		tabindex="-1"
+		bind:this={scroller}
+		{@attach hideKeyboardOnDrag}
+		{@attach followResults}
+	>
 		{#if text && hits.length === 0}
 			<div class={['empty', { pending: !settled }]}>
 				{#if loading}
@@ -805,6 +815,12 @@
 		overscroll-behavior: contain;
 		padding: 6px 8px 8px;
 		scrollbar-width: thin;
+	}
+
+	/* As in Dialog: results that scrolled over the keyboard and fit again reloaded the app in Firefox. */
+	.palette:not(:global([data-tiny])),
+	.palette:not(:global([data-tiny])) .results.still {
+		touch-action: var(--touch-still);
 	}
 
 	/* Focused only to put the on-screen keyboard away: the rows show where the student is. */

@@ -315,7 +315,7 @@
 	</header>
 	{#if subheader && filled}<div class="subheader">{@render subheader()}</div>{/if}
 	<div
-		class={['body', { 'over-foot': footer }]}
+		class={['body', { 'over-foot': footer, still: !scrolling }]}
 		{@attach scrollStop(
 			() => `${id}-title`,
 			(now) => (scrolling = now)
@@ -479,6 +479,11 @@
 		 * fixed inside it is in the top layer (menus, dialogs) or moved out (the popover polyfill).
 		 */
 		contain: paint;
+	}
+
+	/* As in Dialog: Firefox's pull-to-refresh over what scrolled once and has nothing to scroll now. */
+	.overlay:not([data-short]) .still {
+		touch-action: var(--touch-still);
 	}
 
 	/* Its own Tab stop while it scrolls with only text in it (scrollStop). */
