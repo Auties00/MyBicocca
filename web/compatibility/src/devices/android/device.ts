@@ -226,6 +226,8 @@ export class AndroidDevice implements Device {
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
+	/** The browser is being started in a free window (`#setWindow`). */
+	#free = false;
 	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
 	#mainHandle?: string;
 	#currentHandle?: string;
@@ -470,8 +472,14 @@ export class AndroidDevice implements Device {
 		return this.#app?.package ?? TEST_APP.package;
 	}
 
-	/** The intent that shows an address: in the browser, the Custom Tab, or the WebView. */
+	/** The intent that shows an address (`#shows`), in a window of its own size when `#free` says so. */
 	#intent(url: string, fresh: boolean): string[] {
+		const [am, start, ...rest] = this.#shows(url, fresh);
+		return this.#free ? [am!, start!, '--windowingMode', '5', ...rest] : [am!, start!, ...rest];
+	}
+
+	/** In the browser, the Custom Tab, or the WebView. */
+	#shows(url: string, fresh: boolean): string[] {
 		const target = this.#setup.target;
 		if (target.browser === 'webview') return ['am', 'start', '-W', ...(fresh ? ['-S'] : []), '-n', TEST_APP.webview, '-d', url];
 		if (target.browser === 'customtabs')
@@ -2404,13 +2412,24 @@ export class AndroidDevice implements Device {
 			this.#window = 'full';
 			return;
 		}
-		const task = await this.#task();
+		let task = await this.#task();
 		if (mode === 'split-half') {
 			// The other half: the Settings app, which any image has.
 			await e.sh(['am', 'start', '-W', '-a', 'android.settings.SETTINGS']);
 			await e.sh(['dumpsys', 'activity', 'service', 'SystemUIService', 'WMShell', 'splitscreen', 'moveToSideStage', String(task.id), '1']);
 		} else if (mode === 'freeform') {
 			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
+			await this.#sleep(1000);
+			task = await this.#task();
+			if (!/freeform/.test(task.mode)) {
+				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
+				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
+				this.#free = true;
+				await this.reopen(this.#blank()).finally(() => (this.#free = false));
+				// The start left a turned tablet upright.
+				if ((await orientation(this.#hinge)) !== (this.#turned ? 'landscape' : 'portrait')) await this.#turn(this.#turned);
+				task = await this.#task();
+			}
 			const { width, height } = await display(this.#e);
 			await e.sh(['am', 'task', 'resize', String(task.id), ...[0.1 * width, 0.1 * height, 0.75 * width, 0.85 * height].map((n) => String(Math.round(n)))]);
 		} else if (mode === 'desktop-windowing') {
