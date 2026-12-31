@@ -53,6 +53,7 @@ import { toIsoDate } from '#lib/format/days.ts';
 import { MoodleSignIn } from './moodleSignIn.ts';
 import { settleTaken } from './moodleHandoffStore.ts';
 import { dropReturn } from './signInDocument.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 
 export type OnboardingMode = 'first_launch' | 'add_account';
 
@@ -965,6 +966,8 @@ export class OnboardingController {
 
 	/** Opens the library's sign-in: its link is sent only from there, on the student's word. */
 	openAffluencesModal(): void {
+		// Opened again meanwhile, it isn't closed for the time before.
+		this.#affluencesClosing = undefined;
 		this.shownService = 'affluences';
 		this.affluencesError = null;
 		this.affluencesNoBookingsEmail = null;
@@ -989,24 +992,40 @@ export class OnboardingController {
 		this.coffeecAppModalOpen = true;
 	}
 
+	/** Linked: its window says so for a moment, then goes and its row says it, but not from under a press. */
+	closeAffluencesModalSoon(): void {
+		const closing = (this.#affluencesClosing = {});
+		setTimeout(async () => {
+			await pressOver();
+			if (this.#affluencesClosing === closing) this.affluencesModalOpen = false;
+		}, 900);
+	}
+	#affluencesClosing: object | undefined;
+
 	async sendAffluencesLink(emailOverride?: string): Promise<boolean> {
 		const email = (emailOverride ?? this.effectiveAffluencesEmail).trim();
-		if (!email || this.affluencesStatus === 'loading') return false;
+		// Linked, though a press may still keep that from the window: nothing more is asked.
+		if (!email || this.affluencesStatus === 'loading' || this.affluencesLinked) return false;
 		this.affluencesEmail = email === this.normalizedEmail ? '' : email;
 		this.affluencesStatus = 'loading';
 		this.affluencesError = null;
 		this.affluencesNoBookingsEmail = null;
 		this.affluencesNotOpened = false;
+		const account = this.#accountId;
+		// An answer to a student who gave way to another is for nobody, nor is one once it is linked.
+		const late = () => this.#accountId !== account || this.affluencesLinked !== null;
 		try {
 			const clients = deviceClients(await deviceTransport());
 			const res = await libraryLinks.asDevice(clients.affluences, (auth) =>
 				clients.affluences.account.requestEmailValidation({ email }, auth)
 			);
+			if (late()) return false;
 			this.affluencesUuid = res.requestUuid;
 			this.affluencesEditingEmail = false;
 			this.affluencesStatus = 'awaiting_action';
 			return true;
 		} catch (err) {
+			if (late()) return false;
 			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
 				this.affluencesNoBookingsEmail = email;
 				this.affluencesEditingEmail = false;
@@ -1019,10 +1038,12 @@ export class OnboardingController {
 		}
 	}
 
+	/** Whether the emailed link was opened. `silent` where nobody asked: the window then changes only between presses. */
 	async verifyAffluencesLink(silent = false): Promise<boolean> {
 		const email = this.effectiveAffluencesEmail;
 		const uuid = this.affluencesUuid;
 		if (!email || !uuid) return false;
+		const account = this.#accountId;
 		if (!silent) {
 			this.affluencesStatus = 'loading';
 			this.affluencesError = null;
@@ -1032,27 +1053,34 @@ export class OnboardingController {
 			const clients = deviceClients(await deviceTransport());
 			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
 			const poll = await clients.affluences.account.pollEmailValidation(uuid, deviceAuth);
+			// Of the student who signed in before: never the library account of the one who did since.
+			if (this.#accountId !== account) return false;
 			if (poll.authToken) {
-				this.affluencesLinked = { email, authToken: poll.authToken };
+				const linked = { email, authToken: poll.authToken };
+				this.affluencesLinked = linked;
 				this.affluencesUuid = null;
+				if (silent) await pressOver();
+				// Another student signed in meanwhile, or whoever asked was told already.
+				if (this.affluencesLinked !== linked) return false;
 				this.affluencesStatus = 'connected';
 				this.affluencesNotOpened = false;
 				return true;
 			}
-			if (!silent) {
+			if (!silent && !this.affluencesLinked) {
 				this.affluencesStatus = 'awaiting_action';
 				this.affluencesNotOpened = true;
 			}
 			return false;
 		} catch (err) {
+			if (this.#accountId !== account) return false;
 			if (err instanceof AffluencesError && err.code === AffluencesError.NotValidatedYet) {
-				if (!silent) {
+				if (!silent && !this.affluencesLinked) {
 					this.affluencesStatus = 'awaiting_action';
 					this.affluencesNotOpened = true;
 				}
 				return false;
 			}
-			if (!silent) {
+			if (!silent && !this.affluencesLinked) {
 				this.affluencesStatus = 'awaiting_action';
 				this.affluencesError = linkErrorText(err);
 			}

@@ -51,6 +51,12 @@ const career = (
 });
 
 /* Node has no IndexedDB: the app's stores run in memory, which here stands for the browser's. */
+/** Settles as the press a test holds is over. */
+const press = vi.hoisted(() => ({ over: Promise.resolve() }));
+vi.mock('#lib/ui/steady.svelte.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver: () => press.over
+}));
 vi.mock('#lib/data/idb.ts', async (importOriginal) => ({
 	...(await importOriginal<typeof import('#lib/data/idb.ts')>()),
 	idbVolatile: async () => false
@@ -1197,8 +1203,9 @@ describe('linking a service', () => {
 
 	describe('the library', () => {
 		const refusal = (status: number) => new AffluencesError(new ApiFailure(status, undefined, 'x'));
+		/** No two alike: the browser keeps its key from one test to the next. */
+		let keys = 0;
 		const affluences = () => {
-			let keys = 0;
 			return {
 				checkIn: vi
 					.spyOn(AffluencesAccountApi.prototype, 'checkIn')
@@ -1209,7 +1216,116 @@ describe('linking a service', () => {
 		};
 		const sent = { requestUuid: 'u' } as never;
 
-		afterEach(() => vi.restoreAllMocks());
+		/** A press begins; the function given back ends it. */
+		const holds = () => {
+			let lift!: () => void;
+			press.over = new Promise((resolve) => (lift = resolve));
+			return lift;
+		};
+		/** The window as the link was sent and the student opens it elsewhere. */
+		const awaiting = async () => {
+			const asked = affluences();
+			asked.ask.mockResolvedValue(sent);
+			asked.poll.mockResolvedValue({ authToken: 'made-up' } as never);
+			const flow = new OnboardingController('first_launch');
+			await flow.sendAffluencesLink('m.rossi@campus.unimib.it');
+			flow.affluencesModalOpen = true;
+			return { flow, ...asked };
+		};
+
+		afterEach(() => {
+			press.over = Promise.resolve();
+			vi.useRealTimers();
+			vi.restoreAllMocks();
+		});
+
+		it('says that it is linked, and closes its window, only once no press is under way', async () => {
+			const { flow, ask, poll } = await awaiting();
+			let lift = holds();
+			const told = flow.verifyAffluencesLink(true);
+			await vi.waitFor(() => expect(flow.affluencesLinked).not.toBeNull());
+			expect(flow.affluencesStatus).toBe('awaiting_action');
+			// That press asks for nothing more.
+			expect(await flow.sendAffluencesLink()).toBe(false);
+			expect(await flow.verifyAffluencesLink()).toBe(false);
+			expect([ask.mock.calls.length, poll.mock.calls.length]).toEqual([1, 1]);
+			expect(flow.affluencesStatus).toBe('awaiting_action');
+			lift();
+			expect(await told).toBe(true);
+			expect(flow.affluencesStatus).toBe('connected');
+
+			vi.useFakeTimers();
+			lift = holds();
+			flow.closeAffluencesModalSoon();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(flow.affluencesModalOpen).toBe(true);
+			lift();
+			await vi.advanceTimersByTimeAsync(0);
+			expect(flow.affluencesModalOpen).toBe(false);
+		});
+
+		it('is not closed for the time before once it is opened again', async () => {
+			const { flow } = await awaiting();
+			await flow.verifyAffluencesLink();
+			vi.useFakeTimers();
+			flow.closeAffluencesModalSoon();
+			flow.affluencesModalOpen = false;
+			flow.openAffluencesModal();
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(flow.affluencesModalOpen).toBe(true);
+		});
+
+		it.each([
+			{ what: 'the check', call: 'poll', answer: { authToken: 'made-up' } },
+			{ what: 'the check, refused', call: 'poll', answer: refusal(429) },
+			{ what: 'the request', call: 'ask', answer: { requestUuid: 'of another' } },
+			{ what: 'the request, refused', call: 'ask', answer: refusal(429) }
+		] as const)(
+			'gives another student nothing of a late answer to $what',
+			async ({ call, answer }) => {
+				const { flow, ...asked } = await awaiting();
+				flow.useEsse3(signedIn([bachelor]));
+				let come!: () => void;
+				asked[call].mockReturnValue(
+					new Promise((resolve, reject) => {
+						come = () => (answer instanceof Error ? reject(answer) : resolve(answer));
+					}) as never
+				);
+				const late = call === 'poll' ? flow.verifyAffluencesLink() : flow.sendAffluencesLink();
+				await vi.waitFor(() => expect(asked[call].mock.calls.length).toBe(call === 'poll' ? 1 : 2));
+				const other = { ...signedIn([bachelor]), username: 'g.verdi@campus.unimib.it' };
+				vi.spyOn(session, 'verifyEsse3').mockResolvedValue({ ok: true, session: other });
+				flow.esse3Email = other.username;
+				flow.esse3Password = 'password';
+				await flow.submitEsse3();
+				come();
+				expect(await late).toBe(false);
+				expect(flow).toMatchObject({
+					affluencesLinked: null,
+					affluencesUuid: null,
+					affluencesStatus: 'idle',
+					affluencesError: null
+				});
+			}
+		);
+
+		it('says at once to who asked that it is linked', async () => {
+			const { flow } = await awaiting();
+			holds();
+			expect(await flow.verifyAffluencesLink()).toBe(true);
+			expect(flow.affluencesStatus).toBe('connected');
+		});
+
+		it('stays linked where another link was being sent just then', async () => {
+			const { flow, ask } = await awaiting();
+			let answer!: (sent: never) => void;
+			ask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+			const again = flow.sendAffluencesLink();
+			expect(await flow.verifyAffluencesLink(true)).toBe(true);
+			answer(sent);
+			expect(await again).toBe(false);
+			expect(flow.affluencesStatus).toBe('connected');
+		});
 
 		it('gets the link with a new key where this browser’s is refused, once', async () => {
 			const { ask, checkIn } = affluences();

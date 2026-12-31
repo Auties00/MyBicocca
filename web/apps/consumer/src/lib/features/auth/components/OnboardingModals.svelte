@@ -66,11 +66,6 @@
 		flow.esse3Failure !== null && flow.esse3Failure !== 'bad_credentials' ? flow.esse3Failure : null
 	);
 
-	/** Linked: said for a moment, then the window goes and its row says it. */
-	function closeLinked() {
-		setTimeout(() => (flow.affluencesModalOpen = false), 900);
-	}
-
 	// Poll Affluences every 4s while modal is open and awaiting link click.
 	let pollTimer: ReturnType<typeof setInterval> | undefined;
 	$effect(() => {
@@ -83,7 +78,7 @@
 			pollTimer = setInterval(() => {
 				if (document.visibilityState === 'visible' && network.online) {
 					void flow.verifyAffluencesLink(true).then((ok) => {
-						if (ok) closeLinked();
+						if (ok) flow.closeAffluencesModalSoon();
 					});
 				}
 			}, 4_000);
@@ -117,7 +112,7 @@
 			flow.affluencesUuid
 		) {
 			void flow.verifyAffluencesLink(true).then((ok) => {
-				if (ok) closeLinked();
+				if (ok) flow.closeAffluencesModalSoon();
 			});
 		}
 	}
@@ -470,7 +465,7 @@
 				icon={IconEnvelopeSimple}
 				onclick={async () => {
 					const ok = await flow.verifyAffluencesLink(false);
-					if (ok) closeLinked();
+					if (ok) flow.closeAffluencesModalSoon();
 				}}
 			>
 				{m.onboarding_affluences_verify_cta()}
