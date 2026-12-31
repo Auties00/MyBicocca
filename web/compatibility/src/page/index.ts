@@ -34,6 +34,7 @@ import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
+	attach,
 	appearance,
 	blur,
 	canvasDrawn,
@@ -124,6 +125,7 @@ export const api = {
 	keepToast,
 	letToastGo,
 	written,
+	attach,
 	focused,
 	focusObscured,
 	focusPlace,

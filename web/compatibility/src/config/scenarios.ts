@@ -91,6 +91,25 @@ const toServices = [
 	title('Servizi aggiuntivi')
 ];
 const toProtection = [...toServices, next('Continua'), title('Bloccare MyBicocca?')];
+/** The whole sign-in on the production build, from the sign-in page to the calendar. */
+export const toCalendar: readonly Step[] = [
+	...toEsse3Signed,
+	next('Accedi con UniMiB'),
+	toSignIn,
+	fill('input[name=j_username]', USERNAME),
+	fill('input[name=j_password]', PASSWORD),
+	press('button', 'Accedi'),
+	// Back in the onboarding (the tab closed, or the page came back), E-Learning signed in: its
+	// courses' step shows only once it is (toServices' first title).
+	tab('page'),
+	...toProtection,
+	next('Non ora'),
+	title('Configurazione completata'),
+	next("Entra nell'app"),
+	at('^/calendar'),
+	// The calendar's own control: the production build keeps the real date, and a Sunday has no lessons.
+	see('main button', 'Vedi calendari')
+];
 /**
  * Where the onboarding's layers start: the demo's tour on its palette step, the latest an address can
  * name (the app's stepUrl.svelte.ts resumes only the language and theme steps; the ones after Esse3
@@ -640,27 +659,8 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 		prod: true,
 		route: 'login',
 		steps: [
-			...toEsse3,
-			fill(DIALOG + ' input[name=username]', USERNAME),
-			fill(DIALOG + ' input[name=password]', PASSWORD),
-			press(DIALOG + ' button[type=submit]'),
-			...toElearning,
-			next('Accedi con UniMiB'),
-			toSignIn,
-			fill('input[name=j_username]', USERNAME),
-			fill('input[name=j_password]', PASSWORD),
-			press('button', 'Accedi'),
-			// Back in the onboarding (the tab closed, or the page came back), E-Learning signed in: its
-			// courses' step shows only once it is (toServices' first title).
-			tab('page'),
-			...toProtection,
-			next('Non ora'),
-			title('Configurazione completata'),
-			next("Entra nell'app"),
-			at('^/calendar'),
-			// The calendar's own control (the production build keeps the real date: a Sunday has no lessons),
-			// then the account's services, read from the university.
-			see('main button', 'Vedi calendari'),
+			...toCalendar,
+			// Then the account's services, read from the university.
 			press('nav a', 'Servizi'),
 			at('^/services'),
 			see('main h1', 'Servizi'),

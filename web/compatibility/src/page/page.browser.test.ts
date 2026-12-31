@@ -1933,6 +1933,7 @@ for (const browserName of browsers)
 
 		test('error and empty states, hover-only controls and Italian words', async () => {
 			await open('checks');
+			await browser.execute(() => document.body.append(Object.assign(document.createElement('span'), { className: 'empty', textContent: '29' })));
 			const states = await call('states');
 			assert.equal(states.errors.length, 1);
 			assert.match(states.errors[0], /Could not load the exams/);
@@ -3145,6 +3146,23 @@ for (const browserName of browsers)
 			assert.equal(await call('drawn', 300), false);
 			await browser.execute(() => delete (performance as Partial<Performance>).now);
 			await browser.execute(() => (window.requestAnimationFrame = (window as unknown as { ownFrames: typeof requestAnimationFrame }).ownFrames));
+		});
+
+		test('attach gives a file field a file and says so to the page, and nothing to another field', async () => {
+			await open('checks');
+			await browser.execute(() => {
+				const form = Object.assign(document.createElement('form'), { id: 'files' });
+				form.innerHTML = '<input type="file" hidden><input type="text"><input type="file" class="off" disabled>';
+				form.addEventListener('change', (event) => {
+					const [file] = (event.target as HTMLInputElement).files ?? [];
+					void file.text().then((text) => (form.title = `${file.name} ${file.type} ${text}`));
+				});
+				document.body.append(form);
+			});
+			assert.equal(await call('attach', '#files input', 'relazione.pdf', 'application/pdf', '%PDF'), true);
+			await browser.waitUntil(() => browser.execute(() => document.querySelector<HTMLElement>('#files')!.title === 'relazione.pdf application/pdf %PDF'));
+			for (const css of ['#files input[type=text]', '#files .off', '#files .missing']) assert.equal(await call('attach', css, 'a', 'b', 'c'), false, css);
+			await browser.execute(() => document.querySelector('#files')!.remove());
 		});
 
 		test('holdToast gives a message\u2019s own button the focus, and nothing else', async () => {

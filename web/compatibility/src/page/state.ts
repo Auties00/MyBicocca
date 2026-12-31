@@ -123,6 +123,20 @@ export function written(css: string): string | null {
 	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : null;
 }
 
+/**
+ * Gives a file field a small text file, as the system's chooser does once a file is picked there: no driver
+ * reaches that chooser on every browser, so whether it opens is not checked. False without such a field.
+ */
+export function attach(css: string, name: string, type: string, text: string): boolean {
+	const field = document.querySelector<HTMLInputElement>(css);
+	if (field?.type !== 'file' || field.disabled) return false;
+	const picked = new DataTransfer();
+	picked.items.add(new File([text], name, { type }));
+	field.files = picked.files;
+	for (const event of ['input', 'change']) field.dispatchEvent(new Event(event, { bubbles: true }));
+	return true;
+}
+
 /** Whether the focus is in the element, or the element is in it. */
 export const focused = (css: string) =>
 	!!document.activeElement?.closest(css) ||

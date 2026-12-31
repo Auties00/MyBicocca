@@ -184,5 +184,23 @@ export const OWN_WORDS: readonly string[] = [
 	'services/coffeecapp?view=account'
 ];
 
+/**
+ * The pages the production build is walked through, signed in (suite/signedIn.ts): those whose data the
+ * university stand-in answers. Not the services it leaves down, nor the settings (the same without a
+ * university), nor two pages that only the demo has: a lesson, played with a session of Moodle's web pages, and
+ * the demo's own appointment (bookings are kept on the device, where the production build starts with none).
+ */
+export const signedInPages: readonly Page[] = pages.filter(
+	(route) => !/^(login|settings)\b|^services\/(library|mensa|coffeecapp)\b|\/video\//.test(route) && route !== 'services/appointments/BK-48213'
+);
+
+/** What such a page says instead of data, as the stand-in has none for it: an error, by its words, or its own words alone. */
+export const SIGNED_IN_WITHOUT: Readonly<Record<string, string>> = {
+	// The course's programme is on Moodle's web pages, which the stand-in leaves down (site/university.ts).
+	'elearning/5101': 'Impossibile caricare il programma',
+	'elearning/5101/assignments': 'Nessun compito in questo corso',
+	'services/appointments': 'Nessun appuntamento'
+};
+
 /** Whether a page shows the app's own words alone: one of the above, and all of the settings. */
 export const ownWords = (route: string) => OWN_WORDS.includes(route) || /^settings\b/.test(route);

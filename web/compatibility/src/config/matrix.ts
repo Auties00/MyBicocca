@@ -43,6 +43,12 @@ export const BY_HAND: readonly { id: string; label: string; system: string; why:
 ];
 /** The desktops, one of each engine, that also look whether each page is drawn at its narrowest size (suite/areas/pages.ts). */
 export const DRAWN_NARROW: readonly string[] = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari'];
+/**
+ * The targets that use the production build signed in too, past the onboarding: a desktop of each engine and one
+ * phone (suite/signedIn.ts). It differs from the demo in how it asks the university, not in its pages, which every
+ * target tests on the demo.
+ */
+export const SIGNED_IN: readonly string[] = ['ubuntu-24.04-chrome', 'ubuntu-24.04-firefox', 'macos-15-safari', 'android-37.0-phone-chrome-1'];
 /** Firefox on Windows for ARM takes four times as long as on the other Windows: 241 minutes (CI run 51320866412). */
 const desktopParts = (desktop: Desktop, browser: string) => (desktop === 'windows-11-arm' && browser === 'firefox' ? 2 : 1);
 for (const desktop of Object.keys(DESKTOP) as Desktop[]) {
