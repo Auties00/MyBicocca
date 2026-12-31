@@ -138,6 +138,14 @@ export function summaryParts({ status, complete, deadlines }: SummaryInput): str
 	].slice(0, 2);
 }
 
+/**
+ * What the summary of a student with something due reads like: the room kept for it while the deadlines load,
+ * on as many lines as it will take, so that the page under the banner stays where it is.
+ */
+export function summaryRoom(today: Date): string[] {
+	return [m.services_summary_soon({ count: 3 }), m.services_summary_next(onDay(today))];
+}
+
 /** The banner's line on one row, owning up to the sources it lacks. */
 export function summaryLine(input: SummaryInput): string {
 	const parts = summaryParts(input);
