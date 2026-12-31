@@ -15,12 +15,29 @@ export function lab(css: string, text: string, over: string): string {
 	const f = o?.getBoundingClientRect();
 	const name = (at: Element | null) => (at ? (e.contains(at) || at.contains(e) && at === e ? 'control' : at.tagName.toLowerCase() + '.' + String(at.getAttribute('class')).split(' ')[0]) : 'nothing');
 	const hits = [r.top + 3, (r.top + r.bottom) / 2, r.bottom - 3].map((y) => name(document.elementFromPoint(r.left + 16, y)) + '/' + name(document.elementFromPoint(r.left + r.width / 2, y)));
-	return said + ', control ' + n(r.top) + ' to ' + n(r.bottom) + ', over it ' + (f ? n(f.top) + ' to ' + n(f.bottom) : 'none') + ', meets ' + hits.join(' ');
+	return said + ', wide ' + innerWidth + ', control ' + n(r.top) + ' to ' + n(r.bottom) + ', over it ' + (f ? n(f.top) + ' to ' + n(f.bottom) : 'none') + ', meets ' + hits.join(' ');
+}
+const taps: string[] = [];
+export function labWatch(variant: string): string {
+	taps.length = 0;
+	for (const kind of ['pointerdown', 'click'])
+		addEventListener(kind, (e) => {
+			const at = e.target as Element, b = at.closest('button');
+			taps.push(kind + ' ' + Math.round((e as MouseEvent).clientY) + ' ' + (b ? 'button ' + (b.textContent ?? '').trim().slice(0, 14) : at.tagName.toLowerCase() + '.' + at.getAttribute('class')));
+		}, true);
+	const dock = document.querySelector<HTMLElement>('main .dock-wrap') ?? document.querySelector<HTMLElement>('.dock-wrap')!;
+	const root = document.documentElement;
+	if (variant === 'fixed') dock.style.cssText = 'position:fixed;inset-inline:0;inset-block-end:0;margin:0;padding-inline:16px';
+	if (variant.startsWith('offset')) addEventListener('resize', () => { dock.style.insetBlockEnd = Math.min(0, root.clientHeight - innerHeight) + 'px'; if (variant === 'offset kept') dock.style.willChange = 'transform'; });
+	return 'watching';
+}
+export function labTaps(): string {
+	return taps.join(', ') || 'none';
 }
 `;
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);

@@ -153,6 +153,153 @@ index 385c76e..e426062 100644
  	});
  
  	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
+diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
+index 25a27ae..a9f306a 100644
+--- a/web/compatibility/src/devices/android/device.ts
++++ b/web/compatibility/src/devices/android/device.ts
+@@ -105,6 +105,8 @@ const META_SHIFT = 0x1 | 0x40;
+ const MOVE_END = 123;
+ /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
+ const GUEST_SETTLED = 8;
++/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
++const DRAWN_BACK = [0.4, 0.6] as const;
+ const DEL = 67;
+ 
+ /**
+@@ -222,6 +224,8 @@ export class AndroidDevice implements Device {
+ 	#posture?: 'closed' | 'half' | 'open';
+ 	#placed?: 'top' | 'bottom' | 'compact';
+ 	#window: WindowMode = 'full';
++	/** The browser is being started in a free window (`#setWindow`). */
++	#free = false;
+ 	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
+ 	#mainHandle?: string;
+ 	#currentHandle?: string;
+@@ -466,8 +470,14 @@ export class AndroidDevice implements Device {
+ 		return this.#app?.package ?? TEST_APP.package;
+ 	}
+ 
+-	/** The intent that shows an address: in the browser, the Custom Tab, or the WebView. */
++	/** The intent that shows an address (`#shows`), in a window of its own size when `#free` says so. */
+ 	#intent(url: string, fresh: boolean): string[] {
++		const [am, start, ...rest] = this.#shows(url, fresh);
++		return this.#free ? [am!, start!, '--windowingMode', '5', ...rest] : [am!, start!, ...rest];
++	}
++
++	/** In the browser, the Custom Tab, or the WebView. */
++	#shows(url: string, fresh: boolean): string[] {
+ 		const target = this.#setup.target;
+ 		if (target.browser === 'webview') return ['am', 'start', '-W', ...(fresh ? ['-S'] : []), '-n', TEST_APP.webview, '-d', url];
+ 		if (target.browser === 'customtabs')
+@@ -1568,7 +1578,12 @@ export class AndroidDevice implements Device {
+ 				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
+ 				return Math.max(innerHeight, visual.height);
+ 			},
+-			swipe: () => this.#foldBars()
++			swipe: () => this.#foldBars(),
++			back: async () => {
++				// Not from near the top: there a finger drawn down has Firefox load the page again.
++				const { scrollY, visual } = await this.call('viewport', [], { again: true });
++				if (scrollY > visual.height * (DRAWN_BACK[1] - DRAWN_BACK[0])) await this.#foldBars(DRAWN_BACK);
++			}
+ 		});
+ 	}
+ 
+@@ -2218,7 +2233,8 @@ export class AndroidDevice implements Device {
+ 		return { top: view.top, bottom: height - view.bottom };
+ 	}
+ 
+-	async #foldBars(): Promise<boolean> {
++	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
++	async #foldBars([from, to]: readonly [number, number] = [0.7, 0.35]): Promise<boolean> {
+ 		const { view, kept } = await this.#pageViewOrKept(true);
+ 		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
+ 		const { height: screen } = await display(this.#e);
+@@ -2231,7 +2247,7 @@ export class AndroidDevice implements Device {
+ 			return Math.max(innerHeight, visual.height);
+ 		};
+ 		const was = kept ? await shown() : 0;
+-		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.35, 450);
++		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
+ 		await this.#sleep(900);
+ 		if (kept) return (await shown()) > was + 4;
+ 		const after = await this.#measureBars();
+@@ -2389,13 +2405,22 @@ export class AndroidDevice implements Device {
+ 			this.#window = 'full';
+ 			return;
+ 		}
+-		const task = await this.#task();
++		let task = await this.#task();
+ 		if (mode === 'split-half') {
+ 			// The other half: the Settings app, which any image has.
+ 			await e.sh(['am', 'start', '-W', '-a', 'android.settings.SETTINGS']);
+ 			await e.sh(['dumpsys', 'activity', 'service', 'SystemUIService', 'WMShell', 'splitscreen', 'moveToSideStage', String(task.id), '1']);
+ 		} else if (mode === 'freeform') {
+ 			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
++			await this.#sleep(1000);
++			task = await this.#task();
++			if (!/freeform/.test(task.mode)) {
++				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
++				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
++				this.#free = true;
++				await this.reopen(this.#blank()).finally(() => (this.#free = false));
++				task = await this.#task();
++			}
+ 			const { width, height } = await display(this.#e);
+ 			await e.sh(['am', 'task', 'resize', String(task.id), ...[0.1 * width, 0.1 * height, 0.75 * width, 0.85 * height].map((n) => String(Math.round(n)))]);
+ 		} else if (mode === 'desktop-windowing') {
+diff --git a/web/compatibility/src/devices/android/fingerScroll.test.ts b/web/compatibility/src/devices/android/fingerScroll.test.ts
+index 15f8453..82e36a3 100644
+--- a/web/compatibility/src/devices/android/fingerScroll.test.ts
++++ b/web/compatibility/src/devices/android/fingerScroll.test.ts
+@@ -80,9 +80,21 @@ test('a device that dies at the second look is told in its own words alone', asy
+ test('a finger scrolls until the page has grown, three times at most', async () => {
+ 	const scrolled = async (...heights: number[]) => {
+ 		let swipes = 0;
+-		return fingerScroll({ height: async () => heights[Math.min(swipes, heights.length - 1)]!, swipe: async () => void swipes++ });
++		return fingerScroll({ height: async () => heights[Math.min(swipes, heights.length - 1)]!, swipe: async () => void swipes++, back: async () => {} });
+ 	};
+ 	assert.deepEqual(await scrolled(566, 634), { grew: true, said: '1 swipe, the page 566 px high, then 634' });
+ 	assert.deepEqual(await scrolled(566, 568, 634), { grew: true, said: '2 swipes, the page 566 px high, then 634' });
+ 	assert.deepEqual(await scrolled(566), { grew: false, said: '3 swipes, the page 566 px high, then 566' });
+ });
++
++test("where a swipe at the page's end leaves the toolbar in, the page goes back a little before the next", async () => {
++	const did: string[] = [];
++	const scrolled = await fingerScroll({
++		// At its end the page gives the toolbar no way; come from further up, it does.
++		height: async () => (did.join(' ').endsWith('back on') ? 634 : 566),
++		swipe: async () => did.push('on'),
++		back: async () => did.push('back')
++	});
++	assert.deepEqual(did, ['on', 'back', 'on']);
++	assert.deepEqual(scrolled, { grew: true, said: '2 swipes, the page 566 px high, then 634' });
++});
+diff --git a/web/compatibility/src/devices/android/fingerScroll.ts b/web/compatibility/src/devices/android/fingerScroll.ts
+index 5e5068e..7f17da3 100644
+--- a/web/compatibility/src/devices/android/fingerScroll.ts
++++ b/web/compatibility/src/devices/android/fingerScroll.ts
+@@ -29,13 +29,18 @@ export interface Scrolled {
+ /**
+  * Scrolls with a finger until the page has the toolbar's room, three times at most. On a page at its end one
+  * swipe may slide the toolbar only half away, and Firefox then slides it back (the emulator above, in the
+- * career step). The page says it: the bars measured on the screen stayed the same there.
++ * career step), or it stays there, and no further swipe moves it: three left a booking's "Cancella
++ * prenotazione" under the tab bar (CI run 52878852159, 162 on Android 9; 115 the same, run 52915526355). Only a
++ * script stops at the end with the toolbar out, a student's finger folds it on the way: before each further
++ * swipe the page goes `back` a little, and the finger has that way again. The page says it: the bars measured
++ * on the screen stayed the same there.
+  */
+-export async function fingerScroll(o: { height: () => Promise<number>; swipe: () => Promise<unknown> }): Promise<Scrolled> {
++export async function fingerScroll(o: { height: () => Promise<number>; swipe: () => Promise<unknown>; back: () => Promise<unknown> }): Promise<Scrolled> {
+ 	const before = await o.height();
+ 	let after = before;
+ 	let swipes = 0;
+ 	while (swipes < 3 && after <= before + 4) {
++		if (swipes) await o.back();
+ 		await o.swipe();
+ 		swipes++;
+ 		after = await o.height();
 diff --git a/web/compatibility/src/page/audit.ts b/web/compatibility/src/page/audit.ts
 index 29ca9d8..a1fa4aa 100644
 --- a/web/compatibility/src/page/audit.ts

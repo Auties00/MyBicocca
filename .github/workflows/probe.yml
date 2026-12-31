@@ -50,9 +50,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-28-phone-firefox-1, labs: 'lab2', only: '' }
-          - { id: android-31-phone-firefox-1, labs: 'lab2', only: '' }
-          - { id: android-30-tablet-firefox-2, labs: 'lab2 lab3', only: '' }
+          - { id: android-31-phone-firefox-1, labs: 'lab4', only: '^(layer appointment-qr|axe layer appointment-qr|layer library-cancel|layer pin-create)$' }
+          - { id: android-28-phone-firefox-1, labs: '', only: '^(axe layer library-cancel|layer library-cancel|layer pin-create)$' }
+          - { id: android-30-tablet-firefox-2, labs: '', only: '^(window freeform|page zoom 125%|page zoom 150%)$' }
+          - { id: android-35-phone-firefox-1, labs: 'lab4', only: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
