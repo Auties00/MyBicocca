@@ -143,13 +143,21 @@ export class Emulator {
 		return unfitOff(png, displayShape(size, rotation));
 	}
 
-	async #capture(): Promise<Buffer> {
+	async #capture(again = false): Promise<Buffer> {
 		const display = this.#severalDisplays ? await this.#shownDisplay() : undefined;
 		const out = await screencap(this.adb.executable.path, this.serial, 60_000, display);
-		if (isPng(out)) return out;
+		if (isPng(out)) {
+			if (isWhole(out)) return out;
+			// adb ended well with the picture's end missing (android-30-tablet-chrome-1, CI run 52878852159: one of
+			// some thousand): what was on the screen is not known, so it is taken once more, and said.
+			const cut = `screencap gave a picture cut short, ${out.length} bytes of it`;
+			if (again) throw Error(`${cut}, twice`);
+			console.log(`::warning title=Picture cut short::${this.serial}: ${cut}: taken again`);
+			return this.#capture(true);
+		}
 		if (!display && severalDisplays(out)) {
 			this.#severalDisplays = true;
-			return this.#capture();
+			return this.#capture(again);
 		}
 		const text = out.subarray(0, 300).toString('latin1').replace(/[^\x20-\x7e\n]/g, '.').trim();
 		throw Error(`screencap${display ? ` -d ${display}` : ''} gave no PNG (${out.length} bytes)${text ? `: ${text}` : ''}`);
@@ -432,6 +440,12 @@ export function commandOutput(error: unknown): string {
 
 /** Whether the bytes start with PNG's signature. */
 const isPng = (data: Buffer) => data.length >= 24 && data.readUInt32BE(0) === 0x89504e47 && data.readUInt32BE(4) === 0x0d0a1a0a;
+
+/** PNG's last chunk: empty, `IEND`, its checksum. */
+const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
+
+/** Whether a PNG holds its last chunk. One cut short ends anywhere, and its reader says only "read requests waitng on finished stream". */
+export const isWhole = (png: Buffer) => png.subarray(-64).includes(PNG_END);
 
 /** `adb exec-out screencap -p [-d display]`, killed with SIGKILL after `timeout` ms. */
 function screencap(adb: string, serial: string, timeout: number, display?: string): Promise<Buffer> {

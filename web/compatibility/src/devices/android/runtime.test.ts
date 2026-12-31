@@ -8,7 +8,7 @@ import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
 import { Abandoned, type Device } from '../device.ts';
 import { findMarkers } from '../native.ts';
-import { commandOutput, inputText, installArgs, quote } from './adb.ts';
+import { commandOutput, inputText, installArgs, isWhole, quote } from './adb.ts';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -161,6 +161,16 @@ test('pixel work off the main thread: the viewport crop and the drawing check', 
 	const black = new PNG({ width: 200, height: 200 });
 	for (let i = 3; i < black.data.length; i += 4) black.data[i] = 255;
 	assert.equal(await drawingOff(PNG.sync.write(black)), false);
+});
+
+test('a screenshot cut short is told from a whole one, before its reader fails on it', async () => {
+	const png = screen(1080, 2340, []);
+	assert.equal(isWhole(png), true);
+	for (const at of [30, png.length >> 1, png.length - 1]) {
+		const cut = Buffer.from(png.subarray(0, at));
+		assert.equal(isWhole(cut), false, `cut at ${at}`);
+		assert.throws(() => PNG.sync.read(cut));
+	}
 });
 
 test("a picture of the panel gives a control's place on the display drawn on it (Android 9, wm size)", async () => {
