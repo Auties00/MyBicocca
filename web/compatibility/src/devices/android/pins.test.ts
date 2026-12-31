@@ -122,14 +122,14 @@ test('Chrome: the stable one, and 138 on Android 9', () => {
 	assert.equal(apiLevel('37.0'), 37);
 });
 
-test('chromedriver 136 for Chrome 138 on Android 9, where 137 to 139 find no installed browser', () => {
+test('chromedriver 150 for Chrome 138 on Android 9, where 137 to 139 find no installed browser', () => {
 	assert.equal(chromedriverPinFor(target({ chrome: 'pinned', api: '28' })), CHROMEDRIVER_FOR_CHROME_138);
 	assert.equal(chromedriverPinFor(target({ browser: 'customtabs', host: 'chrome', api: '28' })), CHROMEDRIVER_FOR_CHROME_138);
 	assert.equal(chromedriverPinFor(target({ chrome: 'image', api: '28' })), undefined);
 	assert.equal(chromedriverPinFor(target({ chrome: 'pinned', api: '29' })), undefined);
-	assert.equal(CHROMEDRIVER_FOR_CHROME_138.version.split('.')[0], '136');
+	assert.equal(CHROMEDRIVER_FOR_CHROME_138.version.split('.')[0], '150');
 	assert.match(CHROMEDRIVER_FOR_CHROME_138.sha256, /^[0-9a-f]{64}$/);
-	assert.ok(CHROMEDRIVER_FOR_CHROME_138.url.startsWith('https://storage.googleapis.com/chrome-for-testing-public/136.'));
+	assert.ok(CHROMEDRIVER_FOR_CHROME_138.url.startsWith('https://storage.googleapis.com/chrome-for-testing-public/150.'));
 	assert.equal(CHROMEDRIVER_FOR_CHROME_138.disableBuildCheck, true);
 });
 
