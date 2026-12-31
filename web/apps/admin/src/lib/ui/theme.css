@@ -97,7 +97,10 @@ body {
 	--focus: var(--app-on-primary-container);
 	--track: var(--app-outline-variant);
 
-	/* The palette has no colours for good and bad. These keep apart from the crimson of what is chosen. */
+	/*
+	 * The scheme has no colours for good and bad. The app's own (RegistryStatusColors.kt) have a red for
+	 * errors that is hard to tell from what is chosen here, so bad is orange.
+	 */
 	--danger: #ffb59a;
 	--danger-solid: #c2410c;
 	--danger-container: #54200f;
