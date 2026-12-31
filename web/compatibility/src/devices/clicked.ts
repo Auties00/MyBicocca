@@ -52,6 +52,28 @@ export const STILL_BEFORE = 500;
  */
 export class ClickedElsewhere extends Error {}
 
+/** Failures of a second press, a finger having been down before (`pressedAgain`). */
+const FINGER_DOWN = new WeakSet<Error>();
+
+/**
+ * A second press, made after `first`: whatever fails in it says so, and that the first one had been made. A
+ * control gone by then may be gone through that first tap, so its step waits for it no more (`fingerWasDown`).
+ */
+export async function pressedAgain<T>(first: string, press: () => Promise<T>): Promise<T> {
+	try {
+		return await press();
+	} catch (error) {
+		if (error instanceof Error && !FINGER_DOWN.has(error)) {
+			error.message = `${first}; pressed once more: ${error.message}`;
+			FINGER_DOWN.add(error);
+		}
+		throw error;
+	}
+}
+
+/** Whether a press failed that way: no wait for the control and no further press may follow. */
+export const fingerWasDown = (error: unknown) => error instanceof Error && FINGER_DOWN.has(error);
+
 /**
  * A press no finger of which reached the page, while the browser did something of its own with the tap
  * (`away` in `clicked`): Safari on an iPhone takes a tap near the bottom edge, its bars folded, to bring

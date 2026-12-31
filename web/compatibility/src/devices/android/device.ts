@@ -39,7 +39,7 @@ import {
 	type Settings,
 	type WindowMode
 } from '../device.ts';
-import { armClick, clicked, ClickedElsewhere } from '../clicked.ts';
+import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers } from '../native.ts';
@@ -1747,7 +1747,7 @@ export class AndroidDevice implements Device {
 			const line = `${error.message}: pressed once more when the page held still`;
 			console.log(line);
 			this.#actionNotes.push(line);
-			await this.press(what, true);
+			await pressedAgain(error.message, () => this.press(what, true));
 			return undefined;
 		});
 		if (note) console.log(`${describeControl(what)}: ${note}`);
