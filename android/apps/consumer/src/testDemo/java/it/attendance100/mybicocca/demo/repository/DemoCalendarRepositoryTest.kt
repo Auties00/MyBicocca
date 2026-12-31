@@ -1,6 +1,7 @@
 package it.attendance100.mybicocca.demo.repository
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.mockk
 import it.attendance100.mybicocca.core.state.valueOrNull
 import it.attendance100.mybicocca.core.time.AppClock
 import it.attendance100.mybicocca.demo.DemoClock
@@ -45,7 +46,7 @@ class DemoCalendarRepositoryTest {
     @Test
     fun `the month holds the career's lessons, the external calendars' lessons and exam dates, and an account deadline`() = runBlocking<Unit> {
         val externalCalendars = DemoExternalCalendarRepository()
-        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository())
+        val repository = DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository(mockk(relaxed = true)))
 
         val events = repository.observeMonth(DemoStudent.accountId, YearMonth.from(today)).first().valueOrNull().orEmpty()
 

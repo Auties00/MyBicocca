@@ -1,5 +1,6 @@
 package it.attendance100.mybicocca.demo.capture
 
+import io.mockk.mockk
 import it.attendance100.mybicocca.demo.repository.DemoMensaRepository
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
@@ -97,7 +98,7 @@ class ScreenshotCatalogTest {
         ).buildings.map { it.code }.toSet()
         val externalCalendars = DemoExternalCalendarRepository()
         val calendarEvents = (
-            DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository())
+            DemoCalendarRepository(DemoCourseSelectionRepository(), externalCalendars, DemoMensaRepository(mockk(relaxed = true)))
                 .observeMonth(DemoStudent.accountId, YearMonth.from(DemoClock.now))
                 .first() as Loadable.Loaded
             ).value.map { it.id.value }.toSet()

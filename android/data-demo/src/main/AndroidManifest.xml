@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <application>
+    <!-- A provider, as it starts before the application and with it every client. -->
+    <provider
+        android:name="it.attendance100.mybicocca.demo.DemoOfflineProvider"
+        android:authorities="${applicationId}.demo.offline"
+        android:exported="false" />
+  </application>
+
+</manifest>
