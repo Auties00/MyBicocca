@@ -218,6 +218,38 @@ for (const browserName of browsers)
 			assert.ok(marks[0]!.y < marks[1]!.y && marks[1]!.y < marks[2]!.y, 'top to bottom');
 		}
 
+		test("a catalogue row's button of other editions stands 12 px and more from the middle of the programme's link above it", async () => {
+			await open('checks');
+			const styles = await Promise.all([
+				...['tokens.css', 'base.css'].map((file) => readFile(join(WEB, 'packages/styles/src', file), 'utf8')),
+				...['ui/Pieces.svelte', 'features/elearning/components/catalog/SearchResults.svelte'].map(styleOf)
+			]);
+			const near: string[] = [];
+			for (const text of [100, 112.5, 130, 200]) {
+				const found = await browser.execute(
+					async (html: string) => {
+						const frame = document.createElement('iframe');
+						frame.style.cssText = 'position: fixed; inset: 0 auto auto 0; border: 0; width: 320px; height: 300px';
+						frame.srcdoc = html;
+						await new Promise((loaded) => {
+							frame.onload = loaded;
+							document.body.append(frame);
+						});
+						const box = (css: string) => frame.contentDocument!.querySelector(css)!.getBoundingClientRect();
+						const [link, button] = [box('.programme'), box('.editions-toggle')];
+						frame.remove();
+						return { below: button.top - (link.top + link.height / 2), under: button.left < link.right && button.bottom > link.bottom, high: button.height };
+					},
+					`<!doctype html><html style="font-size: ${text}%"><style>${styles.join('\n')}</style><body>
+					<div class="texts" style="width: 150px"><span class="facts apart"><span class="pieces"><span class="run">
+					<span class="piece"><span><a class="programme" href="#p">Informatica</a></span> </span>
+					<span class="piece"><button type="button" class="editions-toggle">+1 altra edizione</button> </span></span></span></span></div>`
+				);
+				if (!found.under || found.below < 12 || found.high < 24) near.push(`text at ${text}%: ${JSON.stringify(found)}`);
+			}
+			assert.deepEqual(near, []);
+		});
+
 		test('the quiz’s bar shows its saving sign and its time whole beside a long name', async () => {
 			await open('short');
 			const styles = await Promise.all([
@@ -2469,6 +2501,26 @@ for (const browserName of browsers)
 			}
 		});
 
+		test("axe judges a card in a box that scrolls by itself by the part a person can scroll clear of the box's head", async () => {
+			await open('bars');
+			const place = (css: string) =>
+				browser.execute((css) => {
+					const box = document.querySelector(css)!.closest('.box')!;
+					box.scrollIntoView({ block: 'center' });
+					box.scrollTop = 40;
+					return { window: scrollY, box: box.scrollTop, under: document.querySelector(css)!.getBoundingClientRect().top - box.getBoundingClientRect().top };
+				}, css);
+			const sized = async (scope: string) => (await call('axe', scope)).violations.find((v) => v.rule === 'target-size');
+			const before = await place('#boxed');
+			assert.equal(before.under, 40, "the card's top, 24 px of it to press, is under the head");
+			assert.equal(await sized('#boxed-pile'), undefined, 'its 24 px show whole with the box scrolled back');
+			const after = await browser.execute(() => ({ window: scrollY, box: document.querySelector('#boxed')!.closest('.box')!.scrollTop }));
+			assert.deepEqual(after, { window: before.window, box: before.box }, 'the box and the page scrolled back as they were');
+			await place('#boxed-sliver');
+			const found = await sized('#boxed-sliver-pile');
+			assert.ok(found?.nodes.some((n) => n.target === '#boxed-sliver'), '12 px stay too little: ' + JSON.stringify(found));
+		});
+
 		test('axe fails a target under a fixed bar wherever the page is scrolled', async () => {
 			await open('bars');
 			const sized = (await call('axe', '#pinned-row')).violations.find((v) => v.rule === 'target-size');
@@ -3044,6 +3096,22 @@ for (const browserName of browsers)
 			marks.forEach((mark, i) => assert.ok(mark && mark.y / scale > 0 && mark.y / scale < t.viewport.innerHeight, `marker ${i} in the window`));
 			await call('erase');
 			assert.equal(await call('aimed'), null);
+		});
+
+		test('a control a few pixels of whose edge are under a bar is scrolled clear: its mark there would be cut', async () => {
+			await open('bars');
+			const place = (top: number) =>
+				browser.execute((top) => {
+					scrollBy(0, document.querySelector('#good')!.getBoundingClientRect().top - top);
+					return document.querySelector('#good')!.getBoundingClientRect().top;
+				}, top);
+			// The bar is 80 px high; the upper mark's middle is 4 px in, and 6 px high.
+			await place(77);
+			assert.equal(await call('seek', { css: '#good' }), 'found');
+			assert.ok((await call('target'))!.rect.y >= 80, 'clear of the bar');
+			const stands = await place(80);
+			assert.equal(await call('seek', { css: '#good' }), 'found');
+			assert.equal((await call('target'))!.rect.y, stands, 'one right below the bar stays where it is');
 		});
 
 		test('a control whose lower edge is under a floating bar is scrolled clear, not taken where it is', async () => {
