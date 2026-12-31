@@ -187,4 +187,9 @@
 	.notice {
 		padding-block: var(--sp-2) 0;
 	}
+
+	/* A storage that may only be slow (ErrorState): nothing to say yet. */
+	.notice:empty {
+		display: none;
+	}
 </style>

@@ -1,3 +1,16 @@
+<script module lang="ts">
+	/**
+	 * How long a notice above data that is there leaves a storage without an answer (data/idb.ts) before it
+	 * asks to close tabs and the browser. The page reads again by itself once it answers
+	 * (data/storageReload.ts), and a busy device only takes long: an iPad's simulator at the end of its
+	 * strength answered 11.5 s after the read was given up on, the calendar whole meanwhile (iOS 18.6, CI
+	 * run 52878852159, 31 December 2026).
+	 */
+	export const MAY_ANSWER_MS = 15_000;
+	/** Given once more where the device slept over the wait: the answer may be here, behind the timer. */
+	const AFTER_SLEEP_MS = 500;
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
@@ -8,6 +21,7 @@
 	import { formatRelative } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from './Button.svelte';
+	import { pressOver } from './steady.svelte.ts';
 
 	interface Props {
 		/** What failed, in a full sentence ("Non è stato possibile caricare gli esami."). */
@@ -22,9 +36,15 @@
 		/**
 		 * page: nothing to show, the error replaces the content.
 		 * stale: data from a previous load stays visible; this is a slim notice above it. Offline,
-		 * where the shell's band already says so and a retry can't work, it only dates the data.
+		 * where the shell's band already says so and a retry can't work, it only dates the data. That
+		 * the storage gives no answer is said only once it lasts (`MAY_ANSWER_MS`).
 		 */
 		variant?: 'page' | 'stale';
+		/**
+		 * stale: what failed answers a press, and nothing asks for it again by itself, as a query does:
+		 * whatever it is, it is said at once.
+		 */
+		asked?: boolean;
 		/** When the visible (stale) data was last loaded: "updated 3 h ago". */
 		updatedAt?: Date;
 		/** page: the error is the whole page, centred in it, as `EmptyState size="page"`. */
@@ -38,6 +58,7 @@
 		retrying = false,
 		action,
 		variant = 'page',
+		asked = false,
 		updatedAt,
 		size = 'section'
 	}: Props = $props();
@@ -46,6 +67,31 @@
 		updatedAt ? m.ui_updated_ago({ time: formatRelative(updatedAt) }) : undefined
 	);
 	const two = $derived(!!onretry && !!action);
+
+	/* Only what is said waits, here: the error itself is known at once to whoever decides by it. */
+	const mayAnswer = $derived(
+		variant === 'stale' && !asked && message === m.common_error_storage_not_answering()
+	);
+	let waited = $state(false);
+	$effect(() => {
+		if (!mayAnswer) return;
+		let gone = false;
+		let timer: ReturnType<typeof setTimeout>;
+		const wait = (ms: number) => {
+			const due = Date.now() + ms;
+			timer = setTimeout(async () => {
+				if (Date.now() - due > AFTER_SLEEP_MS) return wait(AFTER_SLEEP_MS);
+				await pressOver();
+				if (!gone) waited = true;
+			}, ms);
+		};
+		wait(MAY_ANSWER_MS);
+		return () => {
+			gone = true;
+			waited = false;
+			clearTimeout(timer);
+		};
+	});
 </script>
 
 {#snippet staleRetry()}
@@ -62,7 +108,7 @@
 				{m.ui_offline_data_from({ time: formatRelative(updatedAt) })}
 			</p>
 		{/if}
-	{:else}
+	{:else if !mayAnswer || waited}
 		<div class={['stale', { two }]} role="status">
 			<IconWarning class="stale-glyph" aria-hidden="true" />
 			<p class="stale-text">

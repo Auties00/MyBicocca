@@ -46,4 +46,9 @@
 		padding: 0 var(--calendar-inline-end, var(--gutter)) var(--sp-3)
 			var(--calendar-inline-start, var(--gutter));
 	}
+
+	/* A storage that may only be slow (ErrorState), or offline with no date to give: nothing to say. */
+	.stale:empty {
+		display: none;
+	}
 </style>

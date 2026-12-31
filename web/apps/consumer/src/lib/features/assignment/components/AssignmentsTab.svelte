@@ -256,6 +256,11 @@
 		margin-block-end: var(--sp-5);
 	}
 
+	/* A storage that may only be slow (ErrorState): nothing to say yet. */
+	.notice:empty {
+		display: none;
+	}
+
 	.layout {
 		display: grid;
 		gap: var(--sp-5);

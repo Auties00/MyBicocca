@@ -268,6 +268,11 @@
 		margin-block-end: var(--sp-5);
 	}
 
+	/* A storage that may only be slow (ErrorState): nothing to say yet. */
+	.notice:empty {
+		display: none;
+	}
+
 	.content {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);

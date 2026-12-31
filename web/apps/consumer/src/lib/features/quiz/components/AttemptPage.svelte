@@ -641,6 +641,7 @@
 				{#if pageFailure.current}
 					<ErrorState
 						variant="stale"
+						asked
 						message={quizErrorMessage(pageFailure.current)}
 						onretry={() => void attempt.load(current)}
 						retrying={attempt.loading}
