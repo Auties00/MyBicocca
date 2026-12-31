@@ -84,6 +84,10 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
 	await step(steps, 'call a promise', async () => {
 		if ((await device.call('frame', [])) !== true) throw Error('frame() did not resolve to true');
 	});
+	// As the suite does before each scenario: Opera lays notes of its own over the page in an installation's first
+	// starts (what it blocked, its translation), and they take the press.
+	if (device.popups)
+		await step(steps, "close the browser's own offers", async () => (await device.popups!.answer()).join('; ') || 'none');
 	await step(steps, 'press a link natively (markers proven)', async () => {
 		await device.press({ css: 'a#next' });
 		return expectPath(device, '/prototype-2.html');
@@ -114,7 +118,8 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
 		return expectPath(device, '/prototype-3.html');
 	});
 	const app = appOf(target);
-	if (device.inspect && app?.flagsFile)
+	// Opera reads none of its flags (browsers.ts), and the suite's start area skips it too.
+	if (device.inspect && app?.flagsFile && app.name !== 'opera')
 		await step(steps, 'flags read (chrome://version)', async () => {
 			const text = await device.inspect!('chrome://version');
 			const missing = chromiumFlags(app.name).filter((f) => !text.includes(f.split('=')[0]));
