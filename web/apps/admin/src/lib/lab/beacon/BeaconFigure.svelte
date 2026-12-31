@@ -76,24 +76,20 @@
 
 {#snippet preview()}
 	{@const words = { name: 'B12', below: 'Demo - Floor 1' }}
-	{#each ['light', 'dark'] as theme (theme)}
-		<div
-			class="lab-theme"
-			style:color-scheme={theme}
-			style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 20px; background: var(--surface)"
-		>
-			<Self id="b1" print={words} size={40} />
-			<Self id="b2" print={words} size={40} />
-			<Self id="b1" print={words} size={64} />
-			<Self id="b2" print={words} size={96} />
-			<Self id="b1" print={words} size={96} chosen />
-			<Self id="b1" print={words} size={96} off />
-			<Self id="b1" print={words} size={96} waiting />
-			<Self id="b1" print={words} size={96} quiet />
-			<Self id="b1" print={words} size={160} turn={1} chosen />
-			<Self id="b1" print={words} size={160} turn={0.5} chosen />
-		</div>
-	{/each}
+	<div
+		style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 20px; background: var(--surface)"
+	>
+		<Self id="b1" print={words} size={40} />
+		<Self id="b2" print={words} size={40} />
+		<Self id="b1" print={words} size={64} />
+		<Self id="b2" print={words} size={96} />
+		<Self id="b1" print={words} size={96} chosen />
+		<Self id="b1" print={words} size={96} off />
+		<Self id="b1" print={words} size={96} waiting />
+		<Self id="b1" print={words} size={96} quiet />
+		<Self id="b1" print={words} size={160} turn={1} chosen />
+		<Self id="b1" print={words} size={160} turn={0.5} chosen />
+	</div>
 {/snippet}
 
 <style>

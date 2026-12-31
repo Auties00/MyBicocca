@@ -32,7 +32,7 @@
 	class={['avatar', { device }]}
 	style:--size="{size}px"
 	style:--ground={device ? 'none' : avatarColour(hueOf(id))}
-	style:--ink={device ? 'var(--on-container)' : AVATAR_INK}
+	style:--ink={device ? 'var(--on-label)' : AVATAR_INK}
 	aria-hidden="true"
 >
 	{#if device}
@@ -84,7 +84,7 @@
 	}
 
 	.device {
-		--shape: var(--container);
+		--shape: var(--label);
 		overflow: visible;
 	}
 

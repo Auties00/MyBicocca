@@ -548,8 +548,8 @@
 		flex: none;
 		padding: 2px 7px;
 		border-radius: 7px;
-		background: var(--container);
-		color: var(--on-container);
+		background: var(--label);
+		color: var(--on-label);
 		font: 700 0.75rem / 1.42 var(--font-ui);
 	}
 

@@ -207,7 +207,7 @@
 		inline-size: 20px;
 		block-size: 20px;
 		border-radius: 50%;
-		background: light-dark(oklch(60% 0.12 var(--hue)), oklch(72% 0.11 var(--hue)));
+		background: oklch(72% 0.11 var(--hue));
 	}
 
 	input:checked + .hue {

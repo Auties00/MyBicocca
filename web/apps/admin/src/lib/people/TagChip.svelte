@@ -50,8 +50,8 @@
 		min-block-size: 22px;
 		padding-inline: 8px;
 		border-radius: 8px;
-		background: light-dark(oklch(91% 0.045 var(--hue)), oklch(31% 0.05 var(--hue)));
-		color: light-dark(oklch(34% 0.09 var(--hue)), oklch(88% 0.065 var(--hue)));
+		background: oklch(31% 0.05 var(--hue));
+		color: oklch(88% 0.065 var(--hue));
 		font: var(--type-label);
 		white-space: nowrap;
 	}

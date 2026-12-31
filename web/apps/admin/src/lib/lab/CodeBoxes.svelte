@@ -135,8 +135,8 @@
 	.code {
 		--box: var(--surface-hover);
 		/* On the same side of the letters as the boxes, or these would vanish half way. */
-		--flash: light-dark(#f2b4c4, #7a3345);
-		--on-flash: light-dark(#5c0a22, #ffd9df);
+		--flash: var(--app-primary-container);
+		--on-flash: var(--app-on-primary-container);
 		display: grid;
 		gap: 10px;
 		container-type: inline-size;

@@ -596,8 +596,8 @@
 		margin-inline-start: 8px;
 		padding: 1px 8px;
 		border-radius: 8px;
-		background: var(--container);
-		color: var(--on-container);
+		background: var(--label);
+		color: var(--on-label);
 		font: var(--type-label);
 	}
 

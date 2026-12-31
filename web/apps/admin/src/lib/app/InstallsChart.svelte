@@ -147,9 +147,9 @@
 <style>
 	.chart {
 		position: relative;
-		--android: light-dark(#2f9b79, #40e3b1);
-		--ios: light-dark(#2953a5, #3d7efc);
-		--web: light-dark(#9b4900, #ca6719);
+		--android: #40e3b1;
+		--ios: #3d7efc;
+		--web: #ca6719;
 	}
 
 	svg {

@@ -270,7 +270,7 @@
 	.meter > i {
 		display: block;
 		block-size: 100%;
-		background: var(--container);
+		background: var(--accent);
 	}
 
 	.worse {
@@ -314,7 +314,7 @@
 		block-size: 6px;
 		border-start-end-radius: 3px;
 		border-end-end-radius: 3px;
-		background: var(--container);
+		background: var(--accent);
 	}
 
 	@media (max-width: 560px) {

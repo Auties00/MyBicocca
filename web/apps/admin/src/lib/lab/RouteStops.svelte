@@ -127,6 +127,6 @@
 	}
 
 	button.name:hover {
-		background: var(--state-hover);
+		background: var(--surface-hover);
 	}
 </style>

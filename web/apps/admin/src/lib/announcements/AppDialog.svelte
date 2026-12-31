@@ -5,7 +5,7 @@
 <script lang="ts">
 	import Self from './AppDialog.svelte';
 
-	/** About what the dialog looks like that the Android app shows (MainShell.kt). */
+	/** About what the dialog looks like that the Android app shows in its dark theme (MainShell.kt). */
 	let { title, message }: { title: string; message: string } = $props();
 </script>
 
@@ -33,9 +33,9 @@
 		align-items: center;
 		min-block-size: 340px;
 		padding: 28px 22px;
-		border: 7px solid light-dark(#1d1517, #000000);
+		border: 7px solid #000;
 		border-radius: 38px;
-		background: light-dark(#8b8184, #0e0a0b);
+		background: var(--app-surface);
 	}
 
 	.dialog {
@@ -44,8 +44,8 @@
 		min-inline-size: 0;
 		padding: 24px;
 		border-radius: 28px;
-		background: light-dark(#f4e9ea, #2b2123);
-		color: light-dark(#22191b, #f0dee0);
+		background: var(--app-surface-container-high);
+		color: var(--app-on-surface);
 	}
 
 	h3 {
@@ -56,7 +56,7 @@
 	p {
 		max-block-size: 260px;
 		overflow-y: auto;
-		color: light-dark(#524345, #d6c2c4);
+		color: var(--app-on-surface-variant);
 		font: 400 0.875rem / 1.25rem var(--font-ui);
 		overflow-wrap: anywhere;
 		white-space: pre-wrap;
@@ -69,7 +69,7 @@
 	.ok {
 		justify-self: end;
 		padding: 10px 12px 0;
-		color: light-dark(#8c1d3a, #ffb1be);
+		color: var(--app-primary);
 		font: 500 0.875rem / 1.25rem var(--font-ui);
 	}
 </style>

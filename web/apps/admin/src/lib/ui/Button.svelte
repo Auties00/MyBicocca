@@ -150,6 +150,12 @@
 		cursor: not-allowed;
 	}
 
+	/* A dimmed crimson would look like something chosen. */
+	.primary:disabled {
+		--bg: color-mix(in srgb, var(--text) 16%, transparent);
+		--fg: var(--text);
+	}
+
 	@media (pointer: coarse) {
 		.button {
 			min-block-size: 44px;

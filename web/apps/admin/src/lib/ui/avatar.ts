@@ -20,6 +20,5 @@ export function hueOf(id: string): number {
 	return HUES[h % HUES.length];
 }
 
-export const avatarColour = (hue: number) =>
-	`light-dark(oklch(44% 0.085 ${hue}), oklch(82% 0.075 ${hue}))`;
-export const AVATAR_INK = 'light-dark(#ffffff, #1a0d10)';
+export const avatarColour = (hue: number) => `oklch(82% 0.075 ${hue})`;
+export const AVATAR_INK = 'var(--app-surface-container)';
