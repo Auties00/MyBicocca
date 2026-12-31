@@ -476,6 +476,18 @@ for (const browser of ['msedge', 'firefox'] as const)
 				await assert.rejects(first.call('url', []));
 			});
 
+			it('presses what closes its own tab, and goes on in the page that opened it', async () => {
+				await device.open(site.url('/opener'));
+				await device.press({ css: 'button' });
+				const tab = await device.opened!();
+				await tab.press({ css: 'button' });
+				for (const end = Date.now() + 5000; (await tab.alive()) && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
+				assert.equal(await tab.alive(), false);
+				await device.press({ css: 'button' });
+				assert.equal((await state(device)).clicks, 2);
+				await device.reset();
+			});
+
 			it('types into a control in a frame with Element Send Keys (as for Safari)', async () => {
 				await device.open(site.url('/framed'));
 				await call(device, 'markFramed');

@@ -158,15 +158,12 @@ async function tap(w: InputWindow, x: number, y: number) {
 		const open = await s.getWindowHandles();
 		return open.length > 0 && !open.includes(w.handle);
 	};
-	let closed = false;
-	const place = async () => {
-		closed = await gone();
-		return closed ? 'nowhere: its tab closed' : s.getUrl();
-	};
+	const place = async () => ((await gone()) ? 'nowhere: its tab closed' : s.getUrl());
 	await s.performActions([
 		{
 			type: 'pointer',
-			id: 'press',
+			// Each kind of its own: a source not released keeps its kind, and one asked for another is refused.
+			id: `press-${pointer(w)}`,
 			parameters: { pointerType: pointer(w) },
 			actions: [
 				{ type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x), y: Math.round(y) },
@@ -177,23 +174,15 @@ async function tap(w: InputWindow, x: number, y: number) {
 		}
 	]).catch(async (error: unknown) => {
 		// Firefox 140's driver is still at the press as the tab it closes goes (CI run 52150353281).
-		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) {
-			closed = true;
-			return;
-		}
+		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) return;
 		if (from === undefined || !unanswered(error)) throw error;
 		const to = await movedFrom(place, from, 10_000);
 		if (to === undefined) throw error;
 		console.log(`The press: safaridriver said "unknown error", and the page went from ${from} to ${to}`);
 	});
-	if (closed) return;
-	try {
-		await s.releaseActions();
-	} catch (error) {
-		// A tab the page opened may close itself on the press (a sign-in handing back its session).
-		if (w.isWindowOfOwner && /no such window|window already closed/i.test(String(error))) return;
-		if (!unanswered(error) || !(await gone().catch(() => false))) throw error;
-	}
+	// Not in a tab the page opened: it may have closed itself on the press (a sign-in handing back its session), and
+	// Chrome 133's driver is gone after a release there (CI run 52878852159). The pointer is up already.
+	if (!w.isWindowOfOwner) await s.releaseActions();
 }
 
 /** How long a page may go on scrolling before it is pressed as it is. */

@@ -124,6 +124,10 @@ addEventListener('click', function (e) { if (e.isTrusted) window.trusted = (wind
 addEventListener('keydown', function (e) { window.keys = (window.keys || []).concat(e.key); }, true);
 </script>`,
 	'/next': `<!doctype html><title>Next</title>${CI}`,
+	'/opener': `<!doctype html><title>Opener</title>${CI}
+<button onclick="window.clicks = (window.clicks || 0) + 1; window.open('/closing', '_blank')">Apri</button>`,
+	'/closing': `<!doctype html><title>Closing</title>${CI}
+<button onclick="window.close()">Chiudi</button>`,
 	// Its first script comes late, as behind another page's requests: until then it has no __ci.
 	'/late': `<!doctype html><title>Late</title><script src="/late.js"></script>${CI}`,
 	// A field in a same-origin frame, as a mirrored sign-in page has it.

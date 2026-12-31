@@ -112,7 +112,7 @@ describe('a swipe in screen pixels on a window', () => {
 
 describe('a press that safaridriver answers with "unknown error"', () => {
 	/** A press in Safari, in the page's own window or in a tab it opened, and what is there afterwards. */
-	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; closing?: string[] }) => {
+	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; releaseFails?: boolean }) => {
 		const { w } = window();
 		let done = false;
 		let released = 0;
@@ -122,14 +122,14 @@ describe('a press that safaridriver answers with "unknown error"', () => {
 				if (after.url === undefined) throw Error('WebDriverError: no such window');
 				return after.url;
 			},
-			getWindowHandles: async () => (released ? (after.closing ?? after.handles) : after.handles),
+			getWindowHandles: async () => after.handles,
 			performActions: async () => {
 				done = true;
 				throw Error('WebDriverError: unknown error when running "/actions" with method "POST"');
 			},
 			releaseActions: async () => {
 				released++;
-				if (after.closing) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
+				if (after.releaseFails) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
 			}
 		};
 		await press({ ...w, engine: 'safari', headless: true, isWindowOfOwner: tab, handle: tab ? 'tab' : 'page', on: async () => session as never }, { css: 'button' });
@@ -140,15 +140,13 @@ describe('a press that safaridriver answers with "unknown error"', () => {
 		assert.equal(await pressed(true, { handles: ['page'] }), 0);
 	});
 
-	it('is done where it took the page or the tab elsewhere', async () => {
-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 1);
+	it('is done where it took the page or the tab elsewhere, and releases nothing in the tab', async () => {
+		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 0);
 		assert.equal(await pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b' }), 1);
 	});
 
-	it('is done where the tab went elsewhere and closed as the press was released, and fails where it did not', async () => {
-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page'] }), 1);
-		await assert.rejects(pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page', 'tab'] }), /DELETE/);
-		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', closing: [] }), /DELETE/);
+	it('fails where the release in the page itself does', async () => {
+		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', releaseFails: true }), /DELETE/);
 	});
 
 	it('fails where the page stayed, where its own window is gone, and where no window is left', { timeout: 60_000 }, async () => {
