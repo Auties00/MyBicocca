@@ -12,13 +12,14 @@
 //   running writes its report (marked interrupted), closes its browser and ends; the job ends with 143.
 // - So does a cancelled desktop job, started as the workflow starts it and signalled as GitHub does: its film is finished first.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { validate } from 'ctrf';
 import { targets } from '../config/matrix.ts';
 import type { Target } from '../config/schema.ts';
@@ -71,7 +72,7 @@ function job(which: string, extra: NodeJS.ProcessEnv = {}, target: Target = andr
 	const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []);
 	const screen = (n: number) => (target.kind === 'android' ? join(results, target.id, `screen-${n}`) : join(results, target.id));
 	const report = (n: number) => JSON.parse(readFileSync(join(screen(n), 'ctrf.json'), 'utf8'));
-	return { child, exited, lines, screen, report, output: () => output };
+	return { child, exited, lines, results, screen, report, output: () => output };
 }
 
 const status = (report: { results: { tests: { name: string; status: string }[] } }, name: string) =>
@@ -174,4 +175,29 @@ test("a cancelled desktop job finishes its film and its report before it ends, w
 	assert.equal(code, 130, output());
 	assert.match(JSON.stringify(report(1)), /interrupted \(SIGINT\)/);
 	assert.deepEqual(lines().slice(-4), [`${desktop.id} film finished`, `${desktop.id} closed`, `${desktop.id} left over ended`, 'job left over ended']);
+});
+
+// As on macOS and Linux after GitHub's 10 s: cli/run.ts is gone, cli/screen.ts still finishes its film.
+const goesAlong = process.platform === 'win32' && 'Windows ends cli/screen.ts with cli/run.ts';
+test("a cancelled job's results step first waits for the suite that still runs", { timeout: 300_000, skip: goesAlong }, async () => {
+	const steps = readFileSync(here('../../../../.github/actions/compatibility-results/action.yml'), 'utf8').split('\n    - name: ').slice(1);
+	const [name, ...step] = steps[0].split('\n').map((l) => l.trim());
+	assert.equal(name, 'Wait for the stopped suite', 'before every step that reads the results');
+	assert.ok(step.includes('if: cancelled()'), 'a job that was not cancelled waits for nothing');
+	const command = step.find((l) => l.startsWith('run: node '))!.slice('run: node '.length).split(' ');
+
+	const { child, exited, lines, results, report, output } = job('hang', { MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
+	for (let i = 0; !lines().includes(`${desktop.id} open hanging`); i++) {
+		if (i > 600) assert.fail(`The hanging scenario never started: ${output()}`);
+		await delay(200);
+	}
+	child.send({ stop: 'SIGTERM' });
+	while (!output().includes('the browser and the site closed')) await delay(20);
+	child.kill('SIGKILL');
+	await exited;
+	assert.ok(!lines().includes(`${desktop.id} film finished`), 'the film is not finished yet');
+	const { stdout } = await promisify(execFile)(process.execPath, command.map((word) => (word === 'results' ? results : word)), { cwd: here('../..') });
+	assert.match(stdout, /The suite has ended/);
+	assert.deepEqual(lines().slice(-3), [`${desktop.id} film finished`, `${desktop.id} closed`, `${desktop.id} left over ended`]);
+	assert.match(JSON.stringify(report(1)), /interrupted \(SIGTERM\)/);
 });

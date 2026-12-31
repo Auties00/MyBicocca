@@ -35,6 +35,7 @@ import { serve } from '../site/server.ts';
 import { begin, MAX_RESTARTS, saveRestarts, type Context } from '../suite/context.ts';
 import { ScreenEnv } from '../config/env.ts';
 import { findTarget, resultsFor, screenOf } from './common.ts';
+import { markRunning } from './running.ts';
 import { messageOf } from '../errors.ts';
 
 type Env = ReturnType<typeof ScreenEnv.parse>;
@@ -115,6 +116,7 @@ async function main() {
 	const screen = screenOf(target, index);
 	const results = resolve(values.results ?? resultsFor(env.MYBICOCCA_RESULTS, target, index));
 	mkdirSync(results, { recursive: true });
+	markRunning(results);
 
 	const site = await serve(await siteOptions(target, env));
 	const context: Context = {
