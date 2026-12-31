@@ -546,6 +546,8 @@ test('the system\'s "isn\'t responding" dialog: another app closed; the browser,
 	const italian = (app: string) =>
 		ANR(app).replace(`${app} isn't responding`, `L'app ${app} non risponde`).replace('"Close app"', '"Chiudi app"').replace('"Wait"', '"Attendi"');
 	assert.equal(notResponding(parseHierarchy(italian('UI sistema')), ['firefox'])?.node.text, 'Attendi');
+	// The Pixel Launcher's name on Android 15 (CI run 53030168855).
+	assert.equal(notResponding(parseHierarchy(italian('Avvio app Pixel')), ['firefox'])?.node.text, 'Attendi');
 	assert.equal(notResponding(parseHierarchy(italian('Gmail')), ['firefox'])?.node.text, 'Chiudi app');
 });
 
@@ -784,6 +786,8 @@ test('a system dialog that keeps coming back ends the start, named', () => {
 	assert.equal(repeatedDialog([wait, 'firefox\'s welcome: "Next"', wait]), null);
 	// The third time: the start's failure, with the dialog's words.
 	assert.equal(repeatedDialog([wait, wait, wait]), "Pixel Launcher isn't responding");
+	const attendi = 'android: "Attendi" to "L\'app Avvio app Pixel non risponde"';
+	assert.equal(repeatedDialog([attendi, attendi, attendi]), "L'app Avvio app Pixel non risponde");
 	// Different dialogs are counted apart.
 	assert.equal(repeatedDialog([wait, 'android: "Wait" to "System UI isn\'t responding"', wait]), null);
 });
