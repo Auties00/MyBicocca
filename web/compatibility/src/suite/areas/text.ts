@@ -12,7 +12,7 @@ import { mayShift, SafariShift } from '../safariShift.ts';
 import { Problems } from '../problems.ts';
 import { audit, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
-import { bodyFactor } from '../../devices/ios/versions.ts';
+import { bodyFactor } from '../../config/iosText.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';

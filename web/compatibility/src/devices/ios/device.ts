@@ -20,6 +20,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { timed, wait as delay, writeTiming } from './timing.ts';
 import { remote } from 'webdriverio';
 import { IOS_DRAWS_MAP } from '../../config/ios.ts';
+import { keepsKeyboardMark } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import { machineWork } from '../../core/errors.ts';
@@ -101,7 +102,6 @@ import {
 	answersWithin,
 	describeScreen,
 	isTablet,
-	keepsKeyboardMark,
 	parseVersion,
 	safariStarts,
 	startUntilListed,

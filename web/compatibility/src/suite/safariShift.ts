@@ -9,7 +9,7 @@
 // `visit` and every scenario's start find Safari started afresh (Device.openUnmarked).
 import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
-import { keepsKeyboardMark } from '../devices/ios/versions.ts';
+import { keepsKeyboardMark } from '../config/ios.ts';
 import { messageOf } from '../errors.ts';
 import { ADRIFT, BARE_TOO } from '../page/options.ts';
 import type { PageApi } from '../page/index.ts';

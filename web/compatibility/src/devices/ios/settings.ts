@@ -11,7 +11,7 @@ import { USER_AGENT, type Sees } from './scripts.ts';
 import { run, until } from './shell.ts';
 import { Env } from '../../config/env.ts';
 import * as ui from './ui.ts';
-import { bodySize, contentSize } from './versions.ts';
+import { bodySize, contentSize } from '../../config/iosText.ts';
 
 /** What settings need of the device: its session's state, simctl, the page's scripts and documents. */
 type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;

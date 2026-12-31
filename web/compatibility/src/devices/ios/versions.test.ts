@@ -9,8 +9,6 @@ import {
 	defaultsEqual,
 	stageManager,
 	windowFits,
-	bodySize,
-	contentSize,
 	defaultsArgs,
 	describeScreen,
 	answersWithin,
@@ -26,6 +24,7 @@ import {
 	FIREFOX_PREVENT,
 	type IosTarget
 } from './versions.ts';
+import { bodySize, contentSize } from '../../config/iosText.ts';
 import { dividerDrag, noStageManager } from './ui.ts';
 import { FIREFOX_ARGUMENTS } from './capabilities.ts';
 

@@ -1,6 +1,6 @@
 // The iOS targets: each release's iPhones and iPads in one screen configuration each, Firefox for iOS
 // and the in-app views, and the release below the oldest supported Safari.
-import { ipadWithoutLayouts, type Listed, type Screen } from './schema.ts';
+import { ipadWithoutLayouts, type Listed, type Screen, type TargetOf } from './schema.ts';
 import { inParts } from './parts.ts';
 import { type Needs, seed } from './runners.ts';
 import { lowest } from './support.ts';
@@ -10,6 +10,15 @@ const raw: Listed[] = [];
 /** Content size categories as factors of the default: Large, Extra Extra Extra Large, Accessibility Medium. */
 export const IOS_TEXT = [1, 23 / 17, 28 / 17] as const;
 const major = (version: string) => parseInt(version);
+/**
+ * Whether a keyboard leaves its mark on the browser until it ends: an iPhone's Safari on 26.0. Once one was opened
+ * and closed, Safari takes 24 px less of its window for visible, 68 with its bar at the top, and draws what is fixed
+ * too high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779). On the iPad with 26.0, and on 26.5
+ * and 27.2, it was never seen.
+ */
+export const keepsKeyboardMark = (target: Pick<TargetOf<'ios'>, 'browser' | 'family' | 'version'>) =>
+	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
+
 /** Whether version `a` comes before `b` (`15.4` before `15.5`, `9` before `15`). */
 export const below = (a: string, b: string) => {
 	const [x, y] = [a, b].map((v) => v.split('.').map(Number));

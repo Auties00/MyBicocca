@@ -1,4 +1,4 @@
-// The mark a keyboard leaves on Safari 26.0 until it ends (versions.ts `keepsKeyboardMark`): the next page is
+// The mark a keyboard leaves on Safari 26.0 until it ends (config/ios.ts `keepsKeyboardMark`): the next page is
 // opened in Safari started anew; and the iPad's keyboard minimized to its bar, which is no keyboard to the driver.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -7,7 +7,8 @@ import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
 import { Token } from './lease.ts';
 import { BLUR, FIELD_COVER } from './scripts.ts';
-import { keepsKeyboardMark, type IosTarget } from './versions.ts';
+import { keepsKeyboardMark } from '../../config/ios.ts';
+import type { IosTarget } from './versions.ts';
 
 /** A device over a page; `keys`: whether the driver sees a keyboard, `missing`: the px of the page out of sight. */
 function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean; missing?: number }) {

@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { DeviceDied, DeviceFault } from '../device.ts';
 import { tellsOfACrash, tellsOfTheBrowser } from './provision.ts';
 import { forgetSites, restore } from './settings.ts';
-import { CAMERA_DENIED_SQL, CAMERA_READ_SQL, SITE_TABLES_SQL, bodySize, forgetSitesSql } from './versions.ts';
+import { CAMERA_DENIED_SQL, CAMERA_READ_SQL, SITE_TABLES_SQL, forgetSitesSql } from './versions.ts';
+import { bodySize } from '../../config/iosText.ts';
 
 const ORIGIN = 'http://127.0.0.1:4000';
 

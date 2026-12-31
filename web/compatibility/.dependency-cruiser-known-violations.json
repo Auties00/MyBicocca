@@ -739,20 +739,6 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/suite/areas/text.ts",
-		"to": "src/devices/ios/versions.ts",
-		"unresolvedTo": "../../devices/ios/versions.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "suite-any-device"
-		}
-	},
-	{
-		"type": "dependency",
 		"from": "src/suite/drawn.ts",
 		"to": "src/devices/ios/geometry.ts",
 		"unresolvedTo": "../devices/ios/geometry.ts",
@@ -784,20 +770,6 @@
 		"from": "src/suite/context.ts",
 		"to": "src/report/kind.ts",
 		"unresolvedTo": "../report/kind.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "suite-any-device"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/suite/safariShift.ts",
-		"to": "src/devices/ios/versions.ts",
-		"unresolvedTo": "../devices/ios/versions.ts",
 		"dependencyTypes": [
 			"local",
 			"import"

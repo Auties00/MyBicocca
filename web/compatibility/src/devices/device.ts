@@ -165,7 +165,7 @@ export interface Device {
 	open(url: string): Promise<void>;
 	/**
 	 * The same, in a browser started anew where a keyboard opened in it earlier left a mark that lasts until it
-	 * ends (Safari on iOS 26.0, ios/versions.ts `keepsKeyboardMark`). Absent where no browser keeps one.
+	 * ends (Safari on iOS 26.0, config/ios.ts `keepsKeyboardMark`). Absent where no browser keeps one.
 	 */
 	openUnmarked?: (url: string) => Promise<void>;
 	back(): Promise<void>;
