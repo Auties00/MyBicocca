@@ -135,6 +135,19 @@ test("a machine that never gets ready is tried once by the job, and marked: its 
 	assert.equal(start.extra.kind, 'infrastructure');
 });
 
+test("a simulator that gives no answer before the browser is opened is the machine's fault, a browser that does not open is not", { timeout: 300_000 }, async () => {
+	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined]] as const) {
+		const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+		const { exited, lines, report, output } = job(which, { CI: 'true', GITHUB_ENV: marks, MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
+		assert.equal(await exited, 1, output());
+		assert.equal(lines().filter((l) => l.startsWith(step)).length, 2, 'tried twice');
+		assert.equal(existsSync(marks) && readFileSync(marks, 'utf8'), asked !== undefined && `MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: The simulator gave no answer before the browser was opened: simctl ${asked}\n`);
+		const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
+		assert.equal(start.status, 'failed');
+		assert.equal(start.extra.kind === 'infrastructure', asked !== undefined, start.extra.kind);
+	}
+});
+
 test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
 	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
 	const code = await exited;

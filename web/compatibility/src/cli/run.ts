@@ -29,6 +29,7 @@ import { Env } from '../config/env.ts';
 import { configurations, findTarget, resultsFor } from './common.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { SetupStopped, markStopped } from '../setup/steadily.ts';
+import { SimulatorStill } from '../devices/device.ts';
 
 type Environment = ReturnType<typeof Env.parse>;
 
@@ -154,11 +155,12 @@ async function main(): Promise<number> {
 			failure = undefined;
 			break;
 		} catch (error) {
-			failure = firstLine(error);
+			// Tried twice, and the next wave has another machine for the target.
+			const stopped = error instanceof SimulatorStill && attempt === 2 ? new SetupStopped(error.message) : error;
+			failure = firstLine(stopped);
 			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
-			// Tried twice already, and the next wave has another machine for the target.
-			if (error instanceof SetupStopped) {
-				markStopped(error);
+			if (stopped instanceof SetupStopped) {
+				markStopped(stopped);
 				break;
 			}
 			if (attempt === 2 && env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);

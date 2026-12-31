@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Screen, Target } from '../../config/schema.ts';
-import { DeviceDied, type Device } from '../../devices/device.ts';
+import { DeviceDied, SimulatorStill, type Device } from '../../devices/device.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import { onExit } from '../../devices/desktop/processes.ts';
 import { SetupStopped } from '../../setup/steadily.ts';
@@ -76,6 +76,7 @@ export class FakeDevice {
 export async function provision(target: Target): Promise<Record<string, string>> {
 	log(`provisioned ${target.id}`);
 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'setup-stopped') throw new SetupStopped('`apt-get update` brought nothing for 3 minutes, twice');
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'still-at-boot') throw new SimulatorStill('The simulator gave no answer before the browser was opened: simctl boot', 120);
 	// As a virtual screen started while provisioning (devices/desktop/processes.ts).
 	if (isDesktop) onExit(() => log('job left over ended'));
 	return { MYBICOCCA_FIXTURE_PROVISIONED: target.id };
@@ -83,6 +84,9 @@ export async function provision(target: Target): Promise<Record<string, string>>
 
 export async function launch(target: Target, _screen: Screen | undefined, _site: Site, results: string): Promise<Device> {
 	if (process.env.MYBICOCCA_FIXTURE_PROVISIONED !== target.id) throw Error('provisioning did not hand its environment over');
+	log('launching');
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'still') throw new SimulatorStill('The simulator gave no answer before the browser was opened: simctl appinfo', 120);
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'hangs') throw Error('Safari did not open');
 	const device = new FakeDevice(target, results);
 	device.note('launched');
 	return device as unknown as Device;

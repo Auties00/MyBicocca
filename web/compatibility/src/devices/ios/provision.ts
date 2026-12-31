@@ -24,7 +24,7 @@ import { steadily } from '../../setup/steadily.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { run, simctl, until, xcrun } from './shell.ts';
+import { beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
 import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
@@ -123,7 +123,9 @@ export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
  * runner on its runtime (config/ios.ts, IOS_LEFT_OUT). A WDA that does not attach fails the session
  * loudly.
  */
-export async function provision(target: IosTarget): Promise<Provisioned> {
+export const provision = (target: IosTarget): Promise<Provisioned> => beforeBrowser(() => provisionOnce(target));
+
+async function provisionOnce(target: IosTarget): Promise<Provisioned> {
 	console.log(await run('xcodebuild', ['-version']));
 	await installAppium();
 	await ensureRuntime(target.version);
