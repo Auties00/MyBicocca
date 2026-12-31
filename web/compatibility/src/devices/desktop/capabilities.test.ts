@@ -6,9 +6,9 @@ import {
 	engineOf,
 	geckodriverAllowsSystemAccess,
 	geckodriverVersionIn,
-	usesBidi,
 	type LaunchPlan
 } from './capabilities.ts';
+import { usesBidi } from '../bidi.ts';
 import { effectiveFontSize } from './prefs.ts';
 
 const base: LaunchPlan = {

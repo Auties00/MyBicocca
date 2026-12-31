@@ -4,7 +4,8 @@
 // then relaunches for. A window on a screen grows to show a viewport larger than its page whole.
 import { setTimeout as delay } from 'node:timers/promises';
 import { HOME_TIME_ZONE, Unsupported, type Settings } from '../device.ts';
-import { usesBidi, type Engine } from './capabilities.ts';
+import { usesBidi } from '../bidi.ts';
+import type { Engine } from './capabilities.ts';
 import { barsOf, frameOf, sizeText, windowFor, type Bars } from './display.ts';
 import { isUnsupported } from './errors.ts';
 import { effectiveFontSize, fixedFontSize } from './prefs.ts';

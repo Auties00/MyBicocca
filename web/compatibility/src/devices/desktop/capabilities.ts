@@ -1,5 +1,6 @@
 // The WebDriver capabilities of one desktop browser start, built from a plan with nothing read from
 // the machine, so that every browser, release and setting is covered by unit tests.
+import { usesBidi } from '../bidi.ts';
 import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS } from '../../config/camera.ts';
 import type { Browser, Settings } from '../device.ts';
 import { chromiumPrefs, firefoxPrefs, firefoxSettingPrefs } from './prefs.ts';
@@ -14,15 +15,6 @@ export function engineOf(browser: Browser): Engine {
 	if (browser === 'safari') return 'safari';
 	if (['chrome', 'msedge', 'brave', 'vivaldi', 'opera'].includes(browser)) return 'chromium';
 	throw Error(`${browser} is not a desktop browser`);
-}
-
-/**
- * Whether the session speaks WebDriver BiDi. Firefox from 128 does (its viewport, emulation and
- * screenshots); before 128 it lacks the network events WebdriverIO waits for on every navigation.
- * Chromium is driven through CDP, which every release has, and Safari speaks classic WebDriver.
- */
-export function usesBidi(engine: Engine, major?: number): boolean {
-	return engine === 'firefox' && (major === undefined || major >= 128);
 }
 
 /** Everything a start depends on. */

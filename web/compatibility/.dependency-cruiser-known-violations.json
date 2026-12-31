@@ -598,20 +598,6 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/devices/android/capabilities.ts",
-		"to": "src/devices/desktop/capabilities.ts",
-		"unresolvedTo": "../desktop/capabilities.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "platforms-apart"
-		}
-	},
-	{
-		"type": "dependency",
 		"from": "src/report/build.ts",
 		"to": "src/suite/context.ts",
 		"unresolvedTo": "../suite/context.ts",
