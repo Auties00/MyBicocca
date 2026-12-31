@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closeTabs, TabStuck, type TabDriver } from './closeTabs.ts';
+import { closeTabs, inNoTab, numbersTabs, TabStuck, type TabDriver } from './closeTabs.ts';
+import { afterRebuild } from './page.ts';
 
 const DIED = 'session deleted';
 const dead = (error: unknown) => error instanceof Error && error.message === DIED;
@@ -72,10 +73,50 @@ test('a second close that answers but leaves the tab listed is stuck too', async
 	);
 });
 
+test('a page that is seen to be in no tab only after its close failed is left alone, and noted', async () => {
+	const unanswered = 'unknown error: failed to close window in 20 seconds';
+	const { fake, attempts } = driver(['main', 'kept'], () => Error(unanswered));
+	const asked: string[] = [];
+	const own: TabDriver = { ...fake, noTab: async (h) => h === 'kept', address: async (h) => (asked.push(h), h) };
+	assert.deepEqual(await closeTabs(own, ['kept'], dead), [`A page of the browser's own, in no tab, does not close and is left alone: closing kept: ${unanswered}`]);
+	assert.equal(attempts.get('kept'), 1);
+	// A tab that gives no answer stays a failure, and its address, which hangs as well, is not asked for.
+	await assert.rejects(closeTabs({ ...own, noTab: async () => false }, ['kept'], dead), (error: unknown) => error instanceof TabStuck && /main main, kept not asked, its close got no answer/.test(error.message));
+	assert.deepEqual(asked, ['main']);
+});
+
 test('a browser that died says so at once, and an unread list leaves the tab for stuck', async () => {
 	const { fake } = driver(['main', 'a'], () => Error(DIED));
 	await assert.rejects(closeTabs(fake, ['a'], dead), (error: unknown) => error instanceof Error && error.message === DIED);
 	const { fake: other } = driver(['main', 'a'], () => Error(REMOVED));
 	const unread: TabDriver = { ...other, handles: async () => Promise.reject(Error('no such window')) };
 	await assert.rejects(closeTabs(unread, ['a'], dead), (error: unknown) => error instanceof TabStuck && /answered unread \(no such window\) at once/.test(error.message));
+});
+
+test("a page Chrome keeps in no tab is not taken for a tab a scenario opened", () => {
+	// As Chrome 159 listed them on the Android 14 foldable, 85 min after its start: its own tab, a tab a scenario
+	// opened, the page in no tab, and the service worker, by its target's id as well.
+	const [main, opened, kept, worker] = ['2D583416711892F07C0CFAF815B736BC', '6B0C6B5B1E0F4C0FA0F3C3B8E1E9A001', '1F454468E58F27428D08821CCFDDC66A', 'D50813369DFAF0D83067F5BFC94ACA65'];
+	const page = (id: string, url: string) => ({ id, type: 'page', url });
+	const list = [page('0', 'http://127.0.0.1/services'), page('3', 'about:blank'), page(kept, ''), { id: worker, type: 'service_worker', url: '' }];
+	assert.deepEqual(inNoTab(list, main, [opened, kept]), [kept]);
+	assert.deepEqual(inNoTab(list, main, [opened]), []);
+	// Once it is a tab it has a number, and is closed like any other.
+	assert.deepEqual(inNoTab([page('0', ''), page('4', '')], main, [kept]), []);
+	// A browser that lists its tabs by their targets' ids, or by nothing known, tells nothing: all are tabs.
+	assert.deepEqual(inNoTab([page(main, ''), page(kept, '')], main, [kept]), []);
+	assert.deepEqual(inNoTab([page(kept, '')], main, [kept]), []);
+	for (const unread of [undefined, null, {}, 'no answer', [null]]) assert.deepEqual(inNoTab(unread, main, [kept], true), []);
+});
+
+test('a page in no tab is not followed for the tab the browser builds again, also while it is alone', () => {
+	const [main, next, kept] = ['2D583416711892F07C0CFAF815B736BC', '6B0C6B5B1E0F4C0FA0F3C3B8E1E9A001', '1F454468E58F27428D08821CCFDDC66A'];
+	const page = (id: string) => ({ id, type: 'page', url: '' });
+	const numbered = numbersTabs([page('0'), page(kept)], main);
+	assert.equal(numbered, true, 'known before the change');
+	const tabs = (list: unknown, handles: string[]) => handles.filter((h) => !inNoTab(list, main, handles, numbered).includes(h));
+	assert.equal(afterRebuild(main, tabs([page(kept)], [kept])), 'wait', 'the old tab gone, the new one not there yet');
+	assert.deepEqual(afterRebuild(main, tabs([page('0'), page(kept)], [next, kept])), { follow: next });
+	assert.equal(numbersTabs([page(main), page(kept)], main), false);
+	assert.equal(numbersTabs(undefined, main), false);
 });
