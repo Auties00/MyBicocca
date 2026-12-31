@@ -275,10 +275,10 @@ index 73419d9..1bfb272 100644
  		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..d13b348
+index 0000000..b731cf9
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,279 @@
+@@ -0,0 +1,297 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -295,7 +295,15 @@ index 0000000..d13b348
 +/** How often it set its own writes aside. */
 +let taken = 0;
 +/** The page's height, how far it is scrolled, and where this browser takes a bar at the foot to be. */
-+let page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0 };
++let page = {
++	height: 1008,
++	scrolled: 0,
++	misplaces: true,
++	gap: 0,
++	sticks: 'sticky',
++	more: 0,
++	from: 0
++};
 +let window: { innerHeight: number };
 +let document: Document;
 +
@@ -321,7 +329,7 @@ index 0000000..d13b348
 +beforeEach(() => {
 +	vi.resetModules();
 +	for (const heard of [news.resize, news.scroll, marked]) heard.clear();
-+	page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0 };
++	page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0, from: 0 };
 +	document = parseHTML(
 +		`<!doctype html><html><body><main><div class="page"><p>text</p><div class="bar"><button>on</button></div><!--end--></div><dialog></dialog></main></body></html>`
 +	).document as unknown as Document;
@@ -349,7 +357,7 @@ index 0000000..d13b348
 +				return {
 +					left: 0,
 +					width: 320,
-+					bottom: position(this) === 'sticky' ? Math.min(own, foot) : own
++					bottom: position(this) === 'sticky' ? Math.min(own, Math.max(foot, page.from)) : own
 +				};
 +			}
 +		}
@@ -496,6 +504,16 @@ index 0000000..d13b348
 +	}
 +);
 +
++it('is not judged where what it stands in starts below the foot', async () => {
++	page.from = 600;
++	await attach();
++	fold();
++	expect(holder()).toBe(find('.page > .bar'));
++	page.from = 0;
++	scrollTo(100);
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++});
++
 +it('knows its own buttons in the copy too', async () => {
 +	const { inBar } = await import('./underThumb.ts');
 +	const stop = await attach();
@@ -560,7 +578,7 @@ index 0000000..d13b348
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..965dc5b
+index 0000000..d0a0468
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
 @@ -0,0 +1,195 @@
@@ -678,6 +696,7 @@ index 0000000..965dc5b
 +	};
 +
 +	const heights = () => `${windowHeight()}/${root.clientHeight}/${window.innerHeight}`;
++	const tallest = () => Math.max(windowHeight(), window.innerHeight);
 +	/** The heights it was last placed by. */
 +	let followed = '';
 +
@@ -687,7 +706,7 @@ index 0000000..965dc5b
 +	 * laid out by the lower height (Firefox 128, 7 rounds of 10, run 53019433575).
 +	 */
 +	const asked = () => {
-+		const folded = Math.max(windowHeight(), window.innerHeight) - root.clientHeight;
++		const folded = tallest() - root.clientHeight;
 +		if (folded < BROWSERS_BAR || folded > KEYBOARD_OCCLUSION_THRESHOLD_PX || keyboard())
 +			return false;
 +		return heights() !== soundAt;
@@ -700,11 +719,10 @@ index 0000000..965dc5b
 +		bar.style.position = 'static';
 +		const own = bar.getBoundingClientRect().bottom;
 +		bar.style.removeProperty('position');
-+		const before = root.clientHeight - end + 2;
-+		// In its own place it says nothing.
-+		if (own <= before) return;
-+		if (bottom <= before) misplaced = true;
-+		else soundAt = heights();
++		// In its own place it says nothing, nor where what it stands in starts below the foot.
++		const foot = (height: number) => bottom < own - 2 && bottom <= height - end + 2;
++		if (foot(root.clientHeight)) misplaced = true;
++		else if (foot(tallest())) soundAt = heights();
 +	};
 +
 +	const free = () => {

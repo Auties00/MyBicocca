@@ -53,7 +53,7 @@ jobs:
           - { id: android-31-phone-firefox-1, labs: 'lab13 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
           - { id: android-31-tablet-firefox-1, labs: 'lab12', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
           - { id: android-33-phone-firefox-1, labs: 'lab13 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
-          - { id: android-35-phone-firefox-1, labs: 'lab14 lab6 lab13', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
+          - { id: android-35-phone-firefox-1, labs: 'lab14 lab6', only: '^((axe )?layer (quiz-leave|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
