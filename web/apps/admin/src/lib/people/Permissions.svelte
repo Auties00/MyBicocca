@@ -199,7 +199,7 @@
 					<tr>
 						<th scope="row">
 							<TagChip />
-							<small>Always everything</small>
+							<small class="summary">Everything</small>
 						</th>
 						{#each AREAS as area (area)}
 							<td class="area">{@render level(ALL_RIGHTS[area])}</td>
@@ -213,7 +213,6 @@
 							<tr class={{ open }}>
 								<th scope="row">
 									<TagChip {tag} />
-									{#if tag.id === NEW_PEOPLE_TAG}<small>Everyone new gets it</small>{/if}
 									<small class="summary">{summary(tag.rights)}</small>
 								</th>
 								{#each AREAS as area (area)}
