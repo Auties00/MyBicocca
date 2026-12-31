@@ -168,12 +168,15 @@ index a3a3f83..0000000
 -};
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..c25763e
+index 0000000..9f2f53c
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,199 @@
+@@ -0,0 +1,215 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++// Loaded once here: on a busy PC the first took longer than a test may.
++await import('./underThumb.ts');
 +
 +/** As measured in Firefox 115 on a phone 320 px wide: 400 px of page beside its bar, 449 without it. */
 +const LOW = 400;
@@ -305,6 +308,19 @@ index 0000000..c25763e
 +	expect(holder().parentElement!.tagName).toBe('MAIN');
 +});
 +
++it('stands over the keyboard, behind which Firefox leaves what is fixed', async () => {
++	page.gap = 10;
++	await attach();
++	fold();
++	page.more = 200;
++	window.innerHeight = FULL - 200;
++	tell('resize');
++	expect(holder().getAttribute('style')).toContain('auto auto 210px 0px');
++	page.more = 0;
++	fold();
++	expect(holder().getAttribute('style')).toContain('auto auto 10px 0px');
++});
++
 +it('stands at the page’s end while all of the page fits the window', async () => {
 +	page.height = 441;
 +	await attach();
@@ -373,13 +389,13 @@ index 0000000..c25763e
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..9a3fae1
+index 0000000..bf858f8
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,151 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
-+import { pinchScale, windowHeight } from './viewport.ts';
++import { KEYBOARD_OCCLUSION_THRESHOLD_PX, pinchScale, windowHeight } from './viewport.ts';
 +
 +/** More than a scrollbar takes, less than any browser's own bar. */
 +const BROWSERS_BAR = 30;
@@ -455,18 +471,28 @@ index 0000000..9a3fae1
 +		bar.style.blockSize = `${copy.offsetHeight}px`;
 +	};
 +
++	/**
++	 * What the keyboard covers of the window for what is fixed: with its own bar folded away Firefox 115
++	 * makes the page's window lower for it and leaves what is fixed behind it (Android 12, a tablet).
++	 */
++	const keyboard = () => {
++		const covered = windowHeight() - window.innerHeight;
++		return covered > KEYBOARD_OCCLUSION_THRESHOLD_PX ? covered : 0;
++	};
++
 +	/** By where the bar's own place in the page is. */
 +	const place = () => {
 +		if (gap === undefined || pinchScale() > 1) return;
 +		const own = bar.getBoundingClientRect();
 +		// At the end of a page its place and the foot are the same, but for a part of a pixel.
-+		if (own.bottom <= windowHeight() - gap - 1) back();
-+		else away(own.left, own.width, gap);
++		const end = gap + keyboard();
++		if (own.bottom <= windowHeight() - end - 1) back();
++		else away(own.left, own.width, end);
 +	};
 +
 +	/** Sticks it to the foot of the window as it was before the browser's bar went? */
 +	const judge = (end: number) => {
-+		if (windowHeight() - root.clientHeight < BROWSERS_BAR) return;
++		if (windowHeight() - root.clientHeight < BROWSERS_BAR || keyboard()) return;
 +		const { bottom } = bar.getBoundingClientRect();
 +		bar.style.position = 'static';
 +		const own = bar.getBoundingClientRect().bottom;

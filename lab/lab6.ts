@@ -102,6 +102,18 @@ area(() => {
 				await page('labBarWatch', css);
 				await delay(500);
 				await course(name, css);
+				if (name === 'assignment') {
+					await up();
+					await delay(1500);
+					await down().catch(() => {});
+					await up();
+					await delay(1000);
+					await runSteps(d, [{ do: 'press', css: 'main [contenteditable]' }] as never);
+					await delay(3000);
+					const s = await say(css);
+					writeFileSync(`${out}/typing.png`, await d.screenshot('screen'));
+					console.log(`LAB typing | ${JSON.stringify(s)}`);
+				}
 			} catch (error) { console.log(`LAB ${name} | failed: ${String(error).slice(0, 200)}`); }
 		}
 	});
