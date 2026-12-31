@@ -37,18 +37,18 @@
 		place-items: center;
 		inline-size: calc(77.6 * var(--mm));
 		block-size: var(--phone);
-		border-radius: calc(8.4 * var(--mm));
-		background: linear-gradient(100deg, #b9b7b3, #77767a 12%, #5b5b60 50%, #77767a 88%, #b9b7b3);
+		border-radius: calc(5.6 * var(--mm));
+		background: linear-gradient(160deg, #c9c6c0, #a3a09b 45%, #8a8783);
 		box-shadow:
-			inset 0 0 0 calc(0.14 * var(--mm)) #d6d4cf59,
+			inset 0 0 0 calc(0.2 * var(--mm)) #5f5d5a,
 			0 calc(3 * var(--mm)) calc(9 * var(--mm)) #0008;
 	}
 
 	/* The black edge around the screen, inside the titanium. */
 	.phone::before {
 		position: absolute;
-		inset: calc(0.75 * var(--mm));
-		border-radius: calc(7.65 * var(--mm));
+		inset: calc(1 * var(--mm));
+		border-radius: calc(4.6 * var(--mm));
 		background: #000;
 		content: '';
 	}
@@ -58,17 +58,17 @@
 		inset-inline-start: 100%;
 		inline-size: calc(0.55 * var(--mm));
 		border-radius: 0 calc(0.4 * var(--mm)) calc(0.4 * var(--mm)) 0;
-		background: linear-gradient(90deg, #4c4c50, #8d8c8e);
+		background: linear-gradient(90deg, #55534f, #a3a09b);
 	}
 
 	.volume {
-		inset-block-start: calc(33 * var(--mm));
-		block-size: calc(19 * var(--mm));
+		inset-block-start: calc(30.7 * var(--mm));
+		block-size: calc(21.4 * var(--mm));
 	}
 
 	.power {
-		inset-block-start: calc(60 * var(--mm));
-		block-size: calc(10.5 * var(--mm));
+		inset-block-start: calc(61.7 * var(--mm));
+		block-size: calc(11.6 * var(--mm));
 	}
 
 	.screen {
@@ -77,7 +77,7 @@
 		display: grid;
 		inline-size: calc(73.4 * var(--mm));
 		aspect-ratio: 411 / 891;
-		border-radius: calc(6.3 * var(--mm));
+		border-radius: calc(3.5 * var(--mm));
 		background: var(--behind) center / cover;
 		overflow: clip;
 	}
@@ -86,7 +86,7 @@
 	.camera {
 		position: absolute;
 		inset-block-start: calc(3.8 * var(--mm));
-		inline-size: calc(3.7 * var(--mm));
+		inline-size: calc(3.3 * var(--mm));
 		aspect-ratio: 1;
 		border-radius: 50%;
 		background: radial-gradient(#1d2430, #05070a 45%, #000 60%);
