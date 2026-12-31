@@ -1,5 +1,67 @@
+diff --git a/web/compatibility/src/devices/android/barOverPage.test.ts b/web/compatibility/src/devices/android/barOverPage.test.ts
+index 72f76fa..7e35c22 100644
+--- a/web/compatibility/src/devices/android/barOverPage.test.ts
++++ b/web/compatibility/src/devices/android/barOverPage.test.ts
+@@ -38,10 +38,13 @@ test("a press's failure says the bar over the page with a layer open, once, and
+ 	for (const wait of ['busy', 'disabled', 'missing']) assert.equal((withBarOver(Error(`main button: ${wait}`), sign) as Error).message, `main button: ${wait}`, 'the steps wait on by its end');
+ });
+ 
++const ended0 = ['look', 'tall', 'scroll', 'look', 'blank', 'look'];
++
+ test('between two scenarios a bar over the page is ended on a tall page, the blank one opened again; one that lies right is left', async () => {
+-	const between = async (...over: (number | undefined)[]) => {
++	const at = async (foot: boolean, ...over: (number | undefined)[]) => {
+ 		const did: string[] = [];
+ 		const said = await barBetweenPages({
++			foot,
+ 			over: async () => (did.push('look'), over.shift()),
+ 			tall: async () => void did.push('tall'),
+ 			scroll: async () => void did.push('scroll'),
+@@ -49,9 +52,13 @@ test('between two scenarios a bar over the page is ended on a tall page, the bla
+ 		});
+ 		return { said, did };
+ 	};
++	const between = (...over: (number | undefined)[]) => at(false, ...over);
++	const foot = await at(true, 112, undefined, undefined);
++	assert.deepEqual(foot.did, ended0);
++	assert.match(foot.said!, /bar was left folded \(112 px\) at the foot between two scenarios \(Firefox up to 132, animations off\); on a tall page a finger's scroll ended it$/);
+ 	assert.deepEqual(await between(undefined), { said: undefined, did: ['look'] });
+ 	const ended = await between(112, undefined, undefined);
+-	assert.deepEqual(ended.did, ['look', 'tall', 'scroll', 'look', 'blank', 'look']);
++	assert.deepEqual(ended.did, ended0);
+ 	assert.match(ended.said!, /lay 112 px over the page between two scenarios .*; on a tall page a finger's scroll ended it$/);
+ 	assert.match((await between(112, 112, undefined, undefined)).said!, /; on a tall page 2 scrolls of a finger ended it$/);
+ 	assert.match((await between(112, 112, 112, 112, 112)).said!, /4 scrolls of a finger left it so \(112 px\)$/);
+diff --git a/web/compatibility/src/devices/android/barOverPage.ts b/web/compatibility/src/devices/android/barOverPage.ts
+index 23c59c8..02b4298 100644
+--- a/web/compatibility/src/devices/android/barOverPage.ts
++++ b/web/compatibility/src/devices/android/barOverPage.ts
+@@ -47,15 +47,21 @@ export const scrolledSaid = ({ still, scrolls }: { still: number | undefined; sc
+  * the bar folded and brought back by a finger there, and the blank page opened again. What the report says;
+  * undefined where the bar lies right. A page the app itself opens under a folded bar is still met as a student
+  * meets it.
++ *
++ * With the bar at the foot (`foot`) the page after it is drawn a bar's height low, and a click lands that much
++ * below the finger: "Condividi" in the calendars' sheet ticked "Lezioni" under it, and "Continua" lay under the bar
++ * (Firefox 115 on Android 12, CI runs 53017330283 and 53040989748). Neither view nor page shows it there, so it is
++ * ended wherever the page before was left with the bar folded; `over` then says whether the bar still is.
+  */
+-export async function barBetweenPages(does: { over: () => Promise<number | undefined>; tall: () => Promise<void>; scroll: () => Promise<void>; blank: () => Promise<void> }): Promise<string | undefined> {
++export async function barBetweenPages(does: { foot?: boolean; over: () => Promise<number | undefined>; tall: () => Promise<void>; scroll: () => Promise<void>; blank: () => Promise<void> }): Promise<string | undefined> {
+ 	const over = await does.over();
+ 	if (over === undefined) return undefined;
+ 	await does.tall();
+ 	const { still: onTall, scrolls } = await scrolledOff(does.over, does.scroll);
+ 	await does.blank();
+ 	const still = onTall ?? (await does.over());
+-	return `Setup: Firefox's address bar lay ${over} px over the page between two scenarios (Firefox up to ${LAST_FIREFOX}, bar on top, animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
++	const lay = does.foot ? `was left folded (${over} px) at the foot` : `lay ${over} px over the page`;
++	return `Setup: Firefox's address bar ${lay} between two scenarios (Firefox up to ${LAST_FIREFOX}, ${does.foot ? '' : 'bar on top, '}animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
+ }
+ 
+ /**
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index a3f1b92..62d09a8 100644
+index a3f1b92..0c06771 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -113,6 +113,12 @@ const MOVE_END = 123;
@@ -15,7 +77,30 @@ index a3f1b92..62d09a8 100644
  /** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
  const DRAWN_BACK = [0.4, 0.6] as const;
  const DEL = 67;
-@@ -1493,6 +1499,7 @@ export class AndroidDevice implements Device {
+@@ -1269,10 +1275,20 @@ export class AndroidDevice implements Device {
+ 	// ----- Pages ----------------------------------------------------------------------------------
+ 
+ 	async open(url: string): Promise<void> {
++		const between = new URL(url).pathname === '/__ci/blank';
++		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
++		const folded = between && (await this.#barFoldedAtFoot());
+ 		await this.#goTo(url);
+-		if (new URL(url).pathname !== '/__ci/blank' || !this.#barCanLie()) return;
++		if (!between || !(folded || this.#barCanLie())) return;
++		let first = folded;
+ 		const said = await barBetweenPages({
+-			over: () => this.#barOver(),
++			foot: folded,
++			over: async () => {
++				if (!folded) return this.#barOver();
++				const over = first || (await this.#barFoldedAtFoot()) ? await this.#barHeight() : undefined;
++				first = false;
++				return over;
++			},
+ 			tall: () => this.#goTo(new URL('/__ci/plain', url).href),
+ 			scroll: () => this.#barMoved(),
+ 			blank: () => this.#goTo(url)
+@@ -1493,6 +1509,7 @@ export class AndroidDevice implements Device {
  				const line = `${name}: Firefox drew the page at ${two.pageTop} px and told it of ${two.scrollY} px; put together, as a touch does`;
  				console.log(`::notice title=Page at two places::${this.info.browser}: ${line}`);
  				this.#actionNotes.push(line);
@@ -23,19 +108,35 @@ index a3f1b92..62d09a8 100644
  			}
  		}
  		const look = async () => {
-@@ -1512,6 +1519,11 @@ export class AndroidDevice implements Device {
+@@ -1512,6 +1529,16 @@ export class AndroidDevice implements Device {
  			if (still) why += `, still so after ${ms} ms`;
  		}
  		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
 +		// Scrolled to the page's end by the look, and corrected by Firefox: judged where it then stands.
 +		if (this.#app?.engine === 'gecko') {
 +			const went = await this.call('onePlaceStill', []);
-+			if (went) console.log(`${name}: Firefox moved the page from ${went.from} to ${went.to} px after the scroll to it, in ${went.ms} ms${went.still ? '' : ', and not still since'}`);
++			if (went)
++				console.log(
++					went.still
++						? `${name}: Firefox moved the page from ${went.from} to ${went.to} px after the scroll to it, in ${went.ms} ms`
++						: `${name}: Firefox still had the page at two places after the scroll to it, told of ${went.to} px`
++				);
 +		}
  		const before = await this.call('target', []);
  		if (!before) throw Error(`${name}: nothing is marked`);
  		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
-@@ -1734,7 +1746,15 @@ export class AndroidDevice implements Device {
+@@ -1671,6 +1698,10 @@ export class AndroidDevice implements Device {
+ 		const off = await marksOff({
+ 			gone: async () => markersGoneOff(await this.#e.screenshot(), where),
+ 			over: async () => void (this.#app?.engine === 'gecko' && (await this.call('repaintOver', []))),
++			nudge: async () => {
++				if (this.#app?.engine !== 'gecko' || !(await this.call('nudgeAround', []))) return;
++				console.log(`${name}: the erased marks still on the screen; the box around them scrolled by a pixel and back`);
++			},
+ 			pause: (ms) => this.#sleep(ms),
+ 			now: () => Date.now()
+ 		});
+@@ -1734,7 +1765,15 @@ export class AndroidDevice implements Device {
  		});
  	}
  
@@ -51,7 +152,7 @@ index a3f1b92..62d09a8 100644
  		return fingerScroll({
  			height: async () => {
  				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
-@@ -1750,7 +1770,8 @@ export class AndroidDevice implements Device {
+@@ -1750,7 +1789,8 @@ export class AndroidDevice implements Device {
  			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
  			swipe: async () => {
  				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
@@ -61,7 +162,30 @@ index a3f1b92..62d09a8 100644
  			},
  			back: async () => {
  				const { scrollY, visual } = await this.call('viewport', [], { again: true });
-@@ -2509,7 +2530,7 @@ export class AndroidDevice implements Device {
+@@ -1788,8 +1828,20 @@ export class AndroidDevice implements Device {
+ 	}
+ 
+ 	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
+-	#barCanLie(): boolean {
+-		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === 'top' && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
++	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
++		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
++	}
++
++	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
++	async #barFoldedAtFoot(): Promise<boolean> {
++		if (!this.#barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
++		return (await this.#shownPart().catch(() => 0)) > 0.98;
++	}
++
++	/** The address bar's height on the screen, for what is said of it. */
++	async #barHeight(): Promise<number> {
++		const bar = addressBar(await this.#tree(), this.#pkg())?.bounds;
++		return bar ? bar.bottom - bar.top : 0;
+ 	}
+ 
+ 	async #barLies(): Promise<number | undefined> {
+@@ -2509,7 +2561,7 @@ export class AndroidDevice implements Device {
  	}
  
  	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
@@ -70,7 +194,7 @@ index a3f1b92..62d09a8 100644
  		const { view, kept } = await this.#pageViewOrKept(true);
  		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
  		const { height: screen } = await display(this.#e);
-@@ -2522,7 +2543,7 @@ export class AndroidDevice implements Device {
+@@ -2522,7 +2574,7 @@ export class AndroidDevice implements Device {
  			return Math.max(innerHeight, visual.height);
  		};
  		const was = kept ? await shown() : 0;
@@ -79,8 +203,64 @@ index a3f1b92..62d09a8 100644
  		await this.#sleep(900);
  		if (kept) return (await shown()) > was + 4;
  		const after = await this.#measureBars();
+diff --git a/web/compatibility/src/devices/android/samePicture.test.ts b/web/compatibility/src/devices/android/samePicture.test.ts
+index 23e1636..ef2614a 100644
+--- a/web/compatibility/src/devices/android/samePicture.test.ts
++++ b/web/compatibility/src/devices/android/samePicture.test.ts
+@@ -88,16 +88,18 @@ test('erased marks are waited for, painted over once, and fail where they stay',
+ 		let clock = 0;
+ 		let looks = 0;
+ 		let over = 0;
++		let nudged = 0;
+ 		const ms = await marksOff({
+ 			gone: async () => gone(++looks, over),
+ 			over: async () => void over++,
++			nudge: async () => void nudged++,
+ 			pause: async (ms) => void (clock += ms),
+ 			now: () => clock
+ 		});
+-		return { ms, looks, over };
++		return { ms, looks, over, nudged };
+ 	};
+-	assert.deepEqual(await run(() => true), { ms: 0, looks: 1, over: 0 });
+-	assert.deepEqual(await run((looks) => looks > 5), { ms: 6400, looks: 6, over: 1 }, 'the screen was behind');
+-	assert.deepEqual(await run((_, over) => over > 0), { ms: 3400, looks: 5, over: 1 }, 'left there until something else was drawn');
+-	assert.deepEqual(await run(() => false), { ms: null, looks: 9, over: 1 });
++	assert.deepEqual(await run(() => true), { ms: 0, looks: 1, over: 0, nudged: 0 });
++	assert.deepEqual(await run((looks) => looks > 5), { ms: 6400, looks: 6, over: 1, nudged: 0 }, 'the screen was behind');
++	assert.deepEqual(await run((_, over) => over > 0), { ms: 3400, looks: 5, over: 1, nudged: 0 }, 'left there until something else was drawn');
++	assert.deepEqual(await run(() => false), { ms: null, looks: 9, over: 1, nudged: 3 });
+ });
+diff --git a/web/compatibility/src/devices/android/samePicture.ts b/web/compatibility/src/devices/android/samePicture.ts
+index e8acce9..ca850d3 100644
+--- a/web/compatibility/src/devices/android/samePicture.ts
++++ b/web/compatibility/src/devices/android/samePicture.ts
+@@ -87,11 +87,14 @@ export async function seekMarkers(look: {
+ /**
+  * Waits until the erased marks are off the screen, at most `BEHIND_MS`: how long that took, or null where
+  * they stayed. After the fourth look the place is painted over once (`over`): Firefox on Android 12 took
+- * them out of the page and left one on the screen until something else was drawn there.
++ * them out of the page and left one on the screen until something else was drawn there. In a box that scrolls
++ * that did not do (Firefox 115 on Android 12, the eye in a sheet's password field: CI run 53040989748): from the
++ * sixth look on the box is scrolled by a pixel and back (`nudge`), as the next finger on it does.
+  */
+ export async function marksOff(look: {
+ 	gone: () => Promise<boolean>;
+ 	over: () => Promise<void>;
++	nudge: () => Promise<void>;
+ 	pause: (ms: number) => Promise<void>;
+ 	now: () => number;
+ }): Promise<number | null> {
+@@ -101,6 +104,7 @@ export async function marksOff(look: {
+ 		if (await look.gone()) return at;
+ 		if (at >= BEHIND_MS) return null;
+ 		if (tries === 4) await look.over();
++		if (tries >= 6) await look.nudge();
+ 		await look.pause(tries < 3 ? 200 : rest(tries - 2));
+ 	}
+ }
 diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
-index b92fab3..fa1be6f 100644
+index b92fab3..575828a 100644
 --- a/web/compatibility/src/page/index.ts
 +++ b/web/compatibility/src/page/index.ts
 @@ -30,7 +30,7 @@ import { hoverOnly } from './hover.ts';
@@ -88,26 +268,43 @@ index b92fab3..fa1be6f 100644
  import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
  import { focusObscured, focusPlace } from './obscured.ts';
 -import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
-+import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
++import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, nudgeAround, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
  import { historyMoves } from './history.ts';
  import { pressArm, pressSeen, sinceScroll } from './press.ts';
  import { layoutShift, layoutShiftReset } from './shift.ts';
-@@ -96,6 +96,7 @@ export const api = {
+@@ -95,7 +95,9 @@ export const api = {
+ 	fillWindow,
  	aimed,
  	liftFromBottom,
++	nudgeAround,
  	onePlace,
 +	onePlaceStill,
  	inReach,
  	panFrom,
  	url,
 diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
-index 0fc10a3..cadf94d 100644
+index 0fc10a3..8b352b2 100644
 --- a/web/compatibility/src/page/page.browser.test.ts
 +++ b/web/compatibility/src/page/page.browser.test.ts
-@@ -2959,6 +2959,34 @@ for (const browserName of browsers)
+@@ -2959,6 +2959,49 @@ for (const browserName of browsers)
  			}
  		});
  
++		test('nudgeAround scrolls the box around the marked control by a pixel and back, and says where there is none', async () => {
++			await open('clean');
++			await browser.execute(() => {
++				document.body.innerHTML = `<div id="box" style="height:100px;overflow-y:auto"><button id="in">Dentro</button><div style="height:300px"></div></div><button id="out">Fuori</button>`;
++				const box = document.getElementById('box')! as HTMLElement & { seen: number };
++				box.seen = 0;
++				box.addEventListener('scroll', () => box.seen++);
++			});
++			const box = () => browser.execute(() => [document.getElementById('box')!.scrollTop, (document.getElementById('box') as HTMLElement & { seen: number }).seen > 0]);
++			await call('seek', { css: '#out' });
++			assert.deepEqual([await call('nudgeAround'), await box()], [false, [0, false]]);
++			await call('seek', { css: '#in' });
++			assert.deepEqual([await call('nudgeAround'), await box()], [true, [0, true]]);
++		});
++
 +		test('onePlaceStill waits until Firefox has corrected a scroll to the page\'s end, and nowhere else', async () => {
 +			await open('sticky');
 +			// The end as a script reaches it, and the browser's own correction a moment later.
@@ -167,7 +364,7 @@ index b13fa81..b6597ca 100644
  	}
  	return null;
 diff --git a/web/compatibility/src/page/seek.ts b/web/compatibility/src/page/seek.ts
-index 35124d2..cdc42c0 100644
+index 35124d2..6e25bc2 100644
 --- a/web/compatibility/src/page/seek.ts
 +++ b/web/compatibility/src/page/seek.ts
 @@ -515,6 +515,40 @@ export function onePlace(): { scrollY: number; pageTop: number } | null {
@@ -211,3 +408,27 @@ index 35124d2..cdc42c0 100644
  function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
+@@ -798,6 +832,23 @@ export async function repaintOver(): Promise<void> {
+ 	await frames(2);
+ }
+ 
++/**
++ * Scrolls the box around the marked control by a pixel and back, two frames each, so that a browser that kept an
++ * old picture of it draws it anew. False where no box around it scrolls.
++ */
++export async function nudgeAround(): Promise<boolean> {
++	for (let p = marked()?.parentElement; p; p = p.parentElement) {
++		if (!/auto|scroll/.test(styleOf(p).overflowY) || p.scrollHeight <= p.clientHeight) continue;
++		const was = p.scrollTop;
++		p.scrollTop = was > 0 ? was - 1 : 1;
++		await frames(2);
++		p.scrollTop = was;
++		await frames(2);
++		return true;
++	}
++	return false;
++}
++
+ /** The box `fillWindow` lays over the page. */
+ let fill: HTMLElement | undefined;
+ 
