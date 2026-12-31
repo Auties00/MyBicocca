@@ -120,7 +120,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
 	const unfinished = configurations.some((c) => c.device?.ended === undefined) || configurations.length < expected;
 	if (unfinished) return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: 'stopped early' };
 	if (conclusion && conclusion !== 'success')
-		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: `the job ended in ${conclusion}` };
+		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: job && neverReady(job) ? 'its machine never got ready' : `the job ended in ${conclusion}` };
 	return { status: 'passed' };
 }
 

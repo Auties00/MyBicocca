@@ -20,6 +20,21 @@ area(() => {
 			await c.device.open('after');
 		});
 	}
+	// The device is lost in the second, in the first wave only.
+	if (process.env.MYBICOCCA_FIXTURE_CASE?.startsWith('lost')) {
+		scenario('told', async (_t, c) => {
+			await c.device.open('told');
+			throw Error('a fault of the app');
+		});
+		scenario('loses it', async (_t, c) => {
+			await c.device.open('loses it');
+			if (process.env.MYBICOCCA_FIXTURE_CASE === 'lost') (context().device as unknown as FakeDevice).dead = true;
+			await c.device.open('still there');
+		});
+		scenario('after', async (_t, c) => {
+			await c.device.open('after');
+		});
+	}
 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'cut') {
 		scenario('dies by itself', async (_t, c) => {
 			(context().device as unknown as FakeDevice).dead = true;

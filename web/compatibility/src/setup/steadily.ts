@@ -40,10 +40,13 @@ export class SetupStopped extends Error {
 	}
 }
 
-/** Tells the job's later steps, one of which ends it by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
-export function markStopped(error: SetupStopped) {
-	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `MYBICOCCA_SETUP_STOPPED=${error.message.replace(/\s+/g, ' ')}\n`);
+/** Tells the job's later steps, by a variable of theirs. */
+export function tellJob(name: string, words: string) {
+	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `${name}=${words.replace(/\s+/g, ' ')}\n`);
 }
+
+/** One of them ends the job by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
+export const markStopped = (error: SetupStopped) => tellJob('MYBICOCCA_SETUP_STOPPED', error.message);
 
 /**
  * The command made to tell its progress, where it can: apt each percent of a download and each package, npm each

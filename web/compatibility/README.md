@@ -49,7 +49,8 @@ and 90 other machines the Macs are through in about 6 and a half hours and all o
   GitHub's own word. The page shows those devices with the run their results are from.
 - **No machine.** GitHub cancels a job on a Mac that it finds none for, and any job after 24 hours in its queue.
   Nothing of the target ran then, so a later wave runs it (`src/cli/waves.ts`: one more for most targets, three for
-  the Macs). A target no wave ran fails the gate as not run.
+  the Macs). A target no wave ran fails the gate as not run. A job whose machine never got ready runs again in the same
+  way, and one that lost its device halfway leaves the checks it did not come to (`src/report/told.ts`).
 - **Known reds** (`src/config/known.ts`): a scenario known to fail for a reason that is not the app's, with that reason and
   an end date at most two weeks away, does not fail a pull request; the page lists it as known. It never counts
   for a release: main tests such a target itself. So while an entry's fault is there, every push to main fails its gate, and

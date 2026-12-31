@@ -17,6 +17,9 @@
 // ready (SetupStopped): the job ends there, for another machine to run the target. A Mac that stood still took 22
 // minutes to start the configuration that had nothing to run (CI run 52878852159).
 //
+// A job that lost its device halfway leaves its verdicts, and says how many checks are left (MYBICOCCA_DEVICE_LOST in
+// GITHUB_ENV): the next wave's job is given those results (MYBICOCCA_TOLD), runs the rest, and passes only if both did.
+//
 // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
 // MYBICOCCA_CACHE, MYBICOCCA_ONLY (a regular expression over scenario names), MYBICOCCA_HEADLESS, and
 // the device modules' own (MYBICOCCA_DRIVERS, MYBICOCCA_FIREFOX_APP, ANDROID_HOME, APPIUM_HOME...).
@@ -30,7 +33,8 @@ import { MAX_RESTARTS, RESTARTS_FILE } from '../suite/context.ts';
 import { Env } from '../config/env.ts';
 import { configurations, findTarget, resultsFor } from './common.ts';
 import { firstLine, messageOf } from '../errors.ts';
-import { SetupStopped, markStopped } from '../setup/steadily.ts';
+import { leftOver, takeTold, toldPassed } from '../report/told.ts';
+import { SetupStopped, markStopped, tellJob } from '../setup/steadily.ts';
 import { SimulatorStill } from '../devices/device.ts';
 
 type Environment = ReturnType<typeof Env.parse>;
@@ -145,6 +149,8 @@ async function main(): Promise<number> {
 	const target = findTarget(positionals[0]);
 	const root = values.results ?? env.MYBICOCCA_RESULTS;
 
+	if (env.MYBICOCCA_TOLD) for (let index = 0; index < configurations(target); index++) takeTold(resultsFor(env.MYBICOCCA_TOLD, target, index), resultsFor(root, target, index));
+
 	let provisioned: Provisioned = { env: {} };
 	let failure: string | undefined;
 	// Tried once more before any scenario runs, the first failure said: one failed `defaults write`
@@ -175,15 +181,17 @@ async function main(): Promise<number> {
 		for (let index = 0; index < configurations(target) && !stopped; index++) {
 			const results = resultsFor(root, target, index);
 			console.log(`Configuration ${index + 1} of ${configurations(target)}: ${results}`);
-			codes.push(
+			const code =
 				await configuration(target, index, results, {
 					...provisioned.env,
 					MYBICOCCA_RESTARTS_LEFT: String(left),
 					...(values.headless ? { MYBICOCCA_HEADLESS: '1' } : {}),
 					...(failure ? { MYBICOCCA_PROVISION_FAILED: failure } : {})
-				})
-			);
+				});
+			codes.push(code || (toldPassed(results) ? 0 : 1));
 			left = restartsLeft(results, left);
+			const lost = leftOver(results);
+			if (lost) tellJob('MYBICOCCA_DEVICE_LOST', lost);
 		}
 	} finally {
 		await provisioned.cleanup?.().catch((error: unknown) => process.stderr.write(`Cleaning up failed: ${messageOf(error)}\n`));

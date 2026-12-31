@@ -48,6 +48,7 @@ jobs:
     env:
       CI: 'true'
       MYBICOCCA_RESULTS: results
+      MYBICOCCA_TOLD: told
       # As web-app.yml has it: known reds (web/compatibility/src/config/known.ts) count in a pull request's run only.
       MYBICOCCA_KNOWN: ${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && '1' || '0' }}
       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
@@ -71,6 +72,17 @@ jobs:
       - name: The suite's deadline
         run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
       - uses: ./.github/actions/compatibility-setup
+      # An earlier wave's job lost its device halfway: its verdicts stand, and only the rest runs
+      # (web/compatibility/src/report/told.ts).
+      - id: told
+        if: matrix.told
+        uses: actions/download-artifact@v4
+        with:
+          name: report-${{ matrix.id }}
+          path: web/compatibility/told
+      # Running all of it again could turn a failure told before into a pass: the next wave tries again instead.
+      - if: failure() && steps.told.outcome == 'failure'
+        run: echo "MYBICOCCA_SETUP_STOPPED=The results of the wave before could not be downloaded" >> "$GITHUB_ENV"
 
       # Android: the emulator runner boots the image the target names; the run happens in its script.
       - name: The emulator the target needs
@@ -146,6 +158,13 @@ jobs:
         working-directory: .
         run: |
           echo "::error title=The machine's setup stopped::$MYBICOCCA_SETUP_STOPPED"
+          exit 1
+      # As above, halfway through the suite: the next wave runs the checks that are left.
+      - name: The device was lost
+        if: failure() && env.MYBICOCCA_DEVICE_LOST != ''
+        working-directory: .
+        run: |
+          echo "::error title=The device was lost::$MYBICOCCA_DEVICE_LOST"
           exit 1
       - if: always()
         uses: ./.github/actions/compatibility-results

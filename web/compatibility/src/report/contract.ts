@@ -43,6 +43,8 @@ export const ScenarioExtra = z.object({
 	/** `t.diagnostic` notes: axe contrast findings, measured bars, popups answered. */
 	notes: z.array(z.string()).default([]),
 	/** What kind of failure: the product, the infrastructure (lost runner, GPU, adb), or unknown. */
-	kind: z.enum(['product', 'infrastructure', 'unknown']).optional()
+	kind: z.enum(['product', 'infrastructure', 'unknown']).optional(),
+	/** The device was lost before it gave a verdict: the next wave runs it (told.ts). */
+	left: z.literal(true).optional()
 });
 export type ScenarioExtra = z.infer<typeof ScenarioExtra>;

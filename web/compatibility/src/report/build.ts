@@ -90,6 +90,7 @@ export function buildReport(
 			...(entry?.film ? { film: entry.film } : {}),
 			...(entry?.screenshot ? { screenshot: entry.screenshot } : {}),
 			notes: [...raw.notes, ...(entry?.notes ?? [])],
+			...(c.left?.has(raw.name) ? { left: true } : {}),
 			...(raw.status === 'failed'
 				? {
 						kind: classify(raw.message ?? '', {
