@@ -168,8 +168,9 @@ export const notDrawnYet = (why: string) => /\bopacity 0 on dialog\b|: pressable
  * Looks again, up to UNSEEN_LIMIT ms, at a control whose dialog is open and still at opacity 0. Firefox
  * draws no frames while the keyboard comes up, and the page's clock stands still with them: a dialog that
  * opens with the cursor in a field stayed at the start of its fade for up to 1.9 s (37 openings on a closed
- * foldable, API 36, run 51942641034). One that stays unseen for longer fails. Returns the last look, and
- * how long the dialog was seen to stay unseen.
+ * foldable, API 36, run 51942641034). Chrome can be as late on a slow emulator: 2.5 s after the press neither
+ * the dialog nor the pressed choice under it was drawn (a foldable, API 36, run 52878852159). One that stays
+ * unseen for longer fails. Returns the last look, and how long the dialog was seen to stay unseen.
  */
 export async function untilDrawn<Look extends { why: string }>(
 	first: Look,

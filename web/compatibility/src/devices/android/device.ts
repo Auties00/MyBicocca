@@ -1418,9 +1418,8 @@ export class AndroidDevice implements Device {
 			return { sought, why };
 		};
 		let { sought, why } = await look();
-		// Open and not drawn yet (seen in Firefox only): a person waits for the dialog to show. Said with its
-		// time, never silent.
-		if (this.#app?.engine === 'gecko' && notDrawnYet(why)) {
+		// Open and not drawn yet: a person waits for the dialog to show. Said with its time, never silent.
+		if (notDrawnYet(why)) {
 			const first = why;
 			const { last, ms } = await untilDrawn({ sought, why }, look, (time) => this.#sleep(time));
 			({ sought, why } = last);
