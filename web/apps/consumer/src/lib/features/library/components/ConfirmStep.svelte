@@ -370,6 +370,7 @@
 	}
 
 	.consent {
+		position: relative;
 		display: flex;
 		align-items: flex-start;
 		gap: var(--sp-3);
@@ -382,7 +383,15 @@
 		text-wrap: pretty;
 	}
 
+	/* The whole row ticks the box, also under it and beside a short line; a link keeps its own place. */
+	.consent-text::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.terms {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;

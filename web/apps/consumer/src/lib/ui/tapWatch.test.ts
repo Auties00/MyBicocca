@@ -32,6 +32,19 @@ describe('watchTaps', () => {
 		expect(await overAfter(0)).toBe(true);
 	});
 
+	it('waits for a mouse where it is told to', async () => {
+		const mouse = watchTaps(element, { mouse: true });
+		const run = vi.fn();
+		tell('pointerdown', 'mouse');
+		void mouse.over().then(run);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(run).not.toHaveBeenCalled();
+		tell('click', 'mouse');
+		await vi.advanceTimersByTimeAsync(0);
+		expect(run).toHaveBeenCalledOnce();
+		mouse.release();
+	});
+
 	it('waits past the lift, for the click', async () => {
 		const run = vi.fn();
 		tell('pointerdown');

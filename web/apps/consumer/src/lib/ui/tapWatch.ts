@@ -16,7 +16,8 @@ export interface TapWatch {
 	release(): void;
 }
 
-export function watchTaps(element: EventTarget): TapWatch {
+/** A finger's taps, and with `mouse` its clicks and a pen's as well. */
+export function watchTaps(element: EventTarget, { mouse = false } = {}): TapWatch {
 	let underWay = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: (() => void)[] = [];
@@ -33,7 +34,7 @@ export function watchTaps(element: EventTarget): TapWatch {
 		timer = setTimeout(end, ms);
 	};
 	const down = (event: Event) => {
-		if ((event as PointerEvent).pointerType !== 'touch') return;
+		if (!mouse && (event as PointerEvent).pointerType !== 'touch') return;
 		underWay = true;
 		endIn(REST_MS);
 	};

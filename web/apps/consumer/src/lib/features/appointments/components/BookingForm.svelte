@@ -158,6 +158,7 @@
 	}
 
 	.consent {
+		position: relative;
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		align-items: start;
@@ -171,7 +172,15 @@
 		cursor: pointer;
 	}
 
+	/* The whole row ticks the box, also under it and beside a short line; a link keeps its own place. */
+	.consent-text::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.consent-text a {
+		position: relative;
 		color: var(--accent-text);
 		font-weight: 600;
 		text-decoration: underline;

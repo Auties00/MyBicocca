@@ -98,7 +98,10 @@
 		:global(html[data-bars-unpinned] .shell.offline:not(.immersive, .own-offline-notice) #main) {
 			--shell-band: 0px;
 			--shell-inset-top: var(--bars-top);
-			padding-block-start: calc(var(--band-h) + 14px);
+		}
+
+		:global(html[data-bars-unpinned] .shell.band-room:not(.immersive, .own-offline-notice) #main) {
+			padding-block-start: calc(var(--band-room) + 14px);
 		}
 	}
 
