@@ -44,3 +44,23 @@ it('keeps play and the bar one above the other on the lowest stage', () => {
 	// The bar reaches no further than the gap above its row of buttons.
 	expect(aside).toBeLessThanOrEqual(gap);
 });
+
+/*
+ * Android phones 427 px wide with their text twice as large: beside six buttons the row had no room for
+ * "04:14 / 10:35", and the lesson's length was left out. Measured there, the time's letters take 6.2 times
+ * their size.
+ */
+it('leaves an enlarged time the room for the lesson’s length, whatever a phone’s width', () => {
+	const enlarged = css.split(':global(html[data-large-text]) .skip { display: none; }');
+	expect(enlarged.length).toBe(3);
+	const until = px(/@container \(width < (\d+)px\) \{ $/, enlarged[0]);
+	expect(enlarged[1]).toMatch(new RegExp(`@media \\(width < ${until + 40}px\\) \\{ $`));
+	const time = px(/\.time \{ font-size: min\(0\.75rem, (\d+)vw\);/, css) / 100;
+	// A button is 46 px there: its icon half as large again (iconGrowth.test.ts), 8 px at its sides.
+	const room = (width: number, buttons: number) =>
+		width - 2 * 12 - buttons * 46 - (buttons + 1) * 2 - 8;
+	for (let width = 360; width < 600; width++)
+		expect(room(width, width < until ? 4 : 6), `${width} px`).toBeGreaterThanOrEqual(
+			6.2 * time * width
+		);
+});

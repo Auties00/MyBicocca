@@ -1022,6 +1022,22 @@
 		}
 	}
 
+	/* Enlarged, the time needs the room of the 10 s buttons on the widest phones too: at 427 px the length was
+	   left out. Two taps on the picture's sides do the same. */
+	@container (width < 480px) {
+		:global(html[data-large-text]) .skip {
+			display: none;
+		}
+	}
+
+	@supports not (container-type: inline-size) {
+		@media (width < 520px) {
+			:global(html[data-large-text]) .skip {
+				display: none;
+			}
+		}
+	}
+
 	/* No room for more than the buttons. */
 	@media (width < 240px) {
 		.time {
