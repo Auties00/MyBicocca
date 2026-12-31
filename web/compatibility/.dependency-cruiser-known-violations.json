@@ -669,20 +669,6 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/report/trim.ts",
-		"to": "src/devices/ios/film.ts",
-		"unresolvedTo": "../devices/ios/film.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "report-below-publish"
-		}
-	},
-	{
-		"type": "dependency",
 		"from": "src/suite/areas/performance.ts",
 		"to": "src/devices/desktop/capabilities.ts",
 		"unresolvedTo": "../../devices/desktop/capabilities.ts",

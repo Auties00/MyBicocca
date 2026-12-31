@@ -22,3 +22,14 @@ export function smallFilm(turn = false, filled = false): string[] {
  * 6 to 15 minutes at the end of its job.
  */
 export const recordingStays = () => process.env.GITHUB_ACTIONS === 'true';
+
+/** The video's size from what `ffmpeg -i` says about its first video stream. */
+export function videoSize(said: string): { width: number; height: number } | undefined {
+	const match = /Stream #\S+.*Video:.*?\b(\d{2,5})x(\d{2,5})\b/.exec(said);
+	return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
+}
+
+/** Whether a film recorded while turned to landscape still has the portrait sensor's shape. */
+export function needsTurn(size: { width: number; height: number } | undefined, landscape: boolean) {
+	return landscape && !!size && size.height > size.width;
+}

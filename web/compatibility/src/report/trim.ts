@@ -15,8 +15,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import type { CTRFReport } from 'ctrf';
 import { firstLine } from '../errors.ts';
-import { ffmpegPath, smallFilm } from '../ffmpeg.ts';
-import { needsTurn, videoSize } from '../devices/ios/film.ts';
+import { ffmpegPath, needsTurn, smallFilm, videoSize } from '../ffmpeg.ts';
 import { type DeviceExtra, ScenarioExtra } from '../contracts/report.ts';
 import { REPORT_FILE, posix, slug } from './names.ts';
 

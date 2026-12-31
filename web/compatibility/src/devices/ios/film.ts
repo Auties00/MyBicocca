@@ -5,20 +5,9 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
 import { messageOf } from '../../errors.ts';
-import { ffmpegPath, recordingStays, smallFilm } from '../../ffmpeg.ts';
+import { ffmpegPath, needsTurn, recordingStays, smallFilm, videoSize } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
 import type { IosDevice } from './device.ts';
-
-/** The video's size from what `ffmpeg -i` says about its first video stream. */
-export function videoSize(said: string): { width: number; height: number } | undefined {
-	const match = /Stream #\S+.*Video:.*?\b(\d{2,5})x(\d{2,5})\b/.exec(said);
-	return match ? { width: Number(match[1]), height: Number(match[2]) } : undefined;
-}
-
-/** Whether a film recorded while turned to landscape still has the portrait sensor's shape. */
-export function needsTurn(size: { width: number; height: number } | undefined, landscape: boolean) {
-	return landscape && !!size && size.height > size.width;
-}
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
 	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
