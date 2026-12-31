@@ -60,6 +60,8 @@ jobs:
           java-version: '21'
 
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       # The journal of changes not undone yet, as the last run left it.
       - name: Restore the journal

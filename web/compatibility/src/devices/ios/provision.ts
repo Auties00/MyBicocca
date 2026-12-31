@@ -21,7 +21,6 @@ import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
 import { steadily } from '../../setup/steadily.ts';
-import { linkAppium } from '../appiumLink.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
@@ -230,11 +229,6 @@ export function crashSummary(text: string): string {
 async function installAppium() {
 	const version = (await run('appium', ['--version']).catch(() => '')).trim();
 	if (version !== PINS.appium) await steadily('npm', ['install', '-g', `appium@${PINS.appium}`]);
-	// A driver kept from another runner (CI's cache of ~/.appium) leads to that runner's Appium: led
-	// to this one's before Appium is asked anything (appiumLink.ts).
-	const global = (await run('npm', ['root', '-g'])).trim();
-	const linked = linkAppium(appiumHome(), join(global, 'appium'));
-	if (linked.length) console.log(`Appium linked into ${linked.join(', ')}`);
 	const listed = await run('appium', ['driver', 'list', '--installed', '--json']).catch(() => '{}');
 	const installed = (JSON.parse(listed || '{}') as Record<string, { version?: string }>).xcuitest?.version;
 	if (installed === PINS.xcuitest) return;

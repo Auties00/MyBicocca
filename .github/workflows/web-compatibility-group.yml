@@ -70,16 +70,7 @@ jobs:
       # cancelled job that loses everything not yet written.
       - name: The suite's deadline
         run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
-      # The key also hashes the system's own pins: Android's APKs on Linux, the virtual display's
-      # driver and tools on Windows.
       - uses: ./.github/actions/compatibility-setup
-        with:
-          pinned-files: |
-            web/compatibility/src/devices/desktop/releases.lock.json
-            ${{ runner.os == 'Linux' && 'web/compatibility/src/devices/android/pins.ts' || runner.os == 'Windows' && 'web/compatibility/src/devices/desktop/pins.ts' || '' }}
-          kind: ${{ matrix.kind }}
-          browser: ${{ matrix.browser }}
-          version: ${{ matrix.old || matrix.browserVersion || 'current' }}
 
       # Android: the emulator runner boots the image the target names; the run happens in its script.
       - name: The emulator the target needs
@@ -126,12 +117,6 @@ jobs:
           script: sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
 
       # iOS.
-      - name: Cache Appium
-        if: matrix.kind == 'ios'
-        uses: actions/cache@v4
-        with:
-          path: ~/.appium
-          key: appium-${{ inputs.appium }}-xcuitest-${{ inputs.xcuitest }}-${{ matrix.runner }}
       - name: Firefox for iOS
         if: matrix.kind == 'ios' && matrix.browser == 'firefox'
         continue-on-error: true

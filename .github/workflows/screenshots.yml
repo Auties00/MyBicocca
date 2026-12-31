@@ -188,6 +188,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Raise Gradle heap for CI
         run: |
@@ -262,8 +264,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
 
       - name: Verify Chrome
         run: google-chrome --version
@@ -333,8 +333,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: npm
-          cache-dependency-path: web/landing-page/package-lock.json
 
       - name: Install landing page dependencies
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'

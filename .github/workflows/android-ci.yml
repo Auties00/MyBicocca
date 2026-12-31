@@ -64,14 +64,16 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Raise Gradle heap for CI
         run: |
           mkdir -p "$HOME/.gradle"
           echo "org.gradle.jvmargs=-Xmx5g -Dfile.encoding=UTF-8" >> "$HOME/.gradle/gradle.properties"
 
-      - name: Cache Robolectric runtime jars
-        uses: actions/cache@v4
+      - name: Robolectric's runtime jars
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository
           key: robolectric-${{ runner.os }}-${{ hashFiles('android/gradle/libs.versions.toml', 'android/apps/consumer/build.gradle.kts') }}
@@ -313,6 +315,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
 
       - name: Raise Gradle heap for CI
         run: |

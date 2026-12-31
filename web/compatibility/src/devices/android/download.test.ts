@@ -7,14 +7,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { CheckedTarget } from '../../config/schema.ts';
 import { HttpError, backoffMs, isBusy, retryAfterMs } from '../../download.ts';
-import type { AndroidTarget } from './browsers.ts';
 import type { Play } from '../../pins/play/release.ts';
-import { CACHE_SLOTS, apkMirror, cachePath, cachePlan, fetchPin, fetchPinned, lastResponse, pinKey, pinPath, titleOf } from './download.ts';
-import { CHROME_LAST_ON_28, CHROME_STABLE, WEBVIEW, playFile, playPin } from './pins.ts';
+import { apkMirror, cachePath, fetchPin, fetchPinned, lastResponse, pinKey, pinPath, titleOf } from './download.ts';
+import { CHROME_LAST_ON_28, playFile, playPin } from './pins.ts';
 
 test('Retry-After in seconds or as a date; nothing when absent or unreadable', () => {
 	const now = Date.parse('2026-12-20T10:00:00Z');
@@ -134,33 +132,7 @@ test('APKMirror: a refusal that lasts fails with its status, Retry-After and the
 	}
 });
 
-/** A target as the matrix would write it (as pins.test.ts makes them). */
-const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
-	CheckedTarget.parse({
-		runner: 'ubuntu-24.04',
-		id: 'android-test',
-		device: 'pixel_5',
-		screens: [{ text: 1, dark: false, turned: false }],
-		...fields
-	}) as AndroidTarget;
-
-test('each pinned file is cached under its own SHA-256, shared by every target that installs it', () => {
-	const cache = '/home/runner/work/MyBicocca/MyBicocca/.cache/mybicocca';
-	const chrome = (api: string, family: AndroidTarget['family']) =>
-		cachePlan(target({ kind: 'android', browser: 'chrome', api, family, image: 'playstore', chrome: 'pinned' }), cache);
-	assert.deepEqual(chrome('28', 'phone').map((p) => p.key), [`android-pin-${CHROME_LAST_ON_28.sha256}`]);
-	assert.deepEqual(chrome('33', 'phone').map((p) => p.key), chrome('35', 'tablet').map((p) => p.key));
-	assert.equal(chrome('33', 'phone')[0].key, `android-pin-${pinKey(CHROME_STABLE)}`);
-	assert.equal(chrome('33', 'phone')[0].path, resolve(cachePath(CHROME_STABLE, cache)));
-	// The WebView's other signature too: which one installs is only found on the device.
-	const webview = cachePlan(target({ kind: 'android', browser: 'webview', api: '32', family: 'phone', image: 'google_apis', browserVersion: '158' }), cache);
-	assert.deepEqual(webview.map((p) => p.pin.sha256), [WEBVIEW['158'].sha256, WEBVIEW['158'].alternative!.sha256]);
-	assert.ok(webview.length <= CACHE_SLOTS);
-	// The image's own Chrome downloads nothing.
-	assert.deepEqual(cachePlan(target({ kind: 'android', browser: 'chrome', api: '28', family: 'phone', image: 'playstore', chrome: 'image' }), cache), []);
-});
-
-test("a Play pin's files share one cache entry: a folder named by a hash over theirs", () => {
+test("a Play pin's files are kept in one folder named by a hash over theirs", () => {
 	const cache = '/cache';
 	const files = (second: string) => [
 		{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('chrome', '1.0', 'base') },
