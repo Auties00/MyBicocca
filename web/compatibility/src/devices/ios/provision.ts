@@ -25,7 +25,7 @@ import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
 import { answered, beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
-import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
+import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
 	CAMERA_DENIED_SQL,
@@ -48,7 +48,6 @@ import {
 	runtimeId,
 	runtimeSource,
 	screenCommands,
-	parseVersion,
 	type IosTarget
 } from './versions.ts';
 
@@ -127,6 +126,8 @@ export const provision = (target: IosTarget): Promise<Provisioned> => beforeBrow
 
 async function provisionOnce(target: IosTarget): Promise<Provisioned> {
 	console.log(await run('xcodebuild', ['-version']));
+	// The Mac's own search index takes one of its 3 cores for the first minutes, just as the simulator boots.
+	if (process.env.CI === 'true') await run('sudo', ['mdutil', '-a', '-i', 'off']).catch((error: unknown) => console.log(`The search index stays on: ${messageOf(error)}`));
 	await installAppium();
 	await ensureRuntime(target.version);
 	const wda = await buildWda();
@@ -242,6 +243,7 @@ interface Runtime {
 	identifier: string;
 	version: string;
 	isAvailable: boolean;
+	runtimeRoot: string;
 }
 
 async function runtimes(): Promise<Runtime[]> {
@@ -370,27 +372,26 @@ async function createSimulator(target: IosTarget): Promise<string> {
  */
 export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000) {
 	const s = sim(udid, token);
-	const ios27 = parseVersion(target.version).major >= 27;
-	// iOS 27 on the xcode-27 image: no other simulator left and the machine settled before the boot.
-	const before = ios27 ? await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs) : undefined;
-	if (before) console.log(before);
+	const relieved = heavy(target.version);
+	// No other simulator left and the machine settled before the boot.
+	const lines = relieved
+		? [
+				switchOff(udid, (await runtimes()).find((r) => r.identifier === runtimeId(target.version))!.runtimeRoot),
+				await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs)
+			]
+		: [];
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	const started = Date.now();
 	await answered("The simulator's boot", bootMs, () => s.startBootMonitor({ timeout: bootMs, shouldPreboot: true }));
 	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
-	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
-	// the first page (loadOff.ts).
-	if (ios27) {
-		const lines = await takeLoadOff(
-			async () => (await s.spawnProcess(['launchctl', 'list'])).stdout,
-			(label) => s.spawnProcess(['launchctl', 'remove', label]),
-			() => settle(undefined, settleMs)
-		);
+	// The machine is let settle before Safari, WebDriverAgent and the first page (loadOff.ts).
+	if (relieved) {
+		lines.push(`The machine ${await settle(undefined, settleMs)}`);
 		for (const line of lines) console.log(line);
 		try {
-			writeLoadOff(target.id, before ? [before, ...lines] : lines);
+			writeLoadOff(target.id, lines);
 		} catch (error) {
 			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
 		}

@@ -1175,11 +1175,10 @@ return true;`,
 		return aboveFormBar(marks, downs, { bar, keys }, visual, frame.scale, (wide * frame.scale) / visual.width);
 	}
 
-	/** Said with the start: on iOS 27, that it is not filmed and what was taken off the machine (loadOff.ts). */
+	/** Said with the start: on iOS 27, that it is not filmed, and what was taken off the machine (loadOff.ts). */
 	startNotes() {
-		if (parseVersion(this.core.sim.version).major < 27) return [];
 		return [
-			'No film on iOS 27: recording the screen is load a hosted Mac of the xcode-27 image cannot spare; the pictures at a failure stay',
+			...(this.film ? [] : ['No film on iOS 27: recording the screen is load a hosted Mac of the xcode-27 image cannot spare; the pictures at a failure stay']),
 			...readLoadOff(this.core.target.id)
 		];
 	}

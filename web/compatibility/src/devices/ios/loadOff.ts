@@ -1,16 +1,18 @@
-// Load taken off a hosted Mac before the browser's first page: the services of a freshly booted
-// simulator that no test of a web page needs are stopped, and the machine is let settle. On the
-// xcode-27 image a booted iOS 27.0 simulator ran 241 processes and the load went from 31 to 487 on
-// 3 cores, with 0.07 of 7 GB free and no swap (CI run 51997336640's record); touches then went
-// minutes without an answer and GitHub lost the runner of 8 of 13 such jobs.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Load taken off a hosted Mac before the browser's first page: the services of the simulator that no test of a web
+// page needs are switched off before it first boots, and the machine is let settle. A Mac of GitHub's has 3 cores and
+// 7 GB. A fresh iOS 27.0 simulator starts every widget and some 230 processes at once: the load went to 900, the files
+// of its system no longer fitted into memory and were read again and again, and an hour later the Mac still gave no
+// answer to `ps` (runs 52899120316 and 52910089636); stopping the services after the boot came too late. An iOS 26.5
+// one ran 291, and GitHub lost 6 of 24 such jobs.
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { parseVersion } from './versions.ts';
 
 /**
  * Services of the simulator's own that no page test needs, by their launchd label: Siri and its suggestions, photos' and media's analysis, News, widgets and their timelines,
- * on-device learning (Biome, Duet, knowledge), Health, Game Center, the App Store's agents, Tips,
+ * on-device learning (Biome, Duet, knowledge), Health, Wallet, the App Store's agents, Tips,
  * Weather, Stocks, Home, Shortcuts' indexing. Never search's, the wallpaper's, Safari's, WebKit's, the
  * screen's, the keyboard's, XCTest's, the network's or the system's own.
  */
@@ -18,24 +20,39 @@ export const NOT_NEEDED = new RegExp(
 	[
 		'photoanalysis', 'mediaanalysis', 'newsd', '\\.news\\b',
 		'assistant', 'siri', 'chronod', 'widget', 'suggestd', 'parsec', 'duetexpert', 'coreduet', 'knowledge', 'biomed\\b', 'biomesyncd',
-		'healthd', 'routined', 'intelligence', 'proactive', 'feedbackd', 'appstore', 'gamed', 'tipsd', 'weather',
-		'stocks', 'homed', 'voiceshortcuts', 'shortcuts', 'avatar', 'translationd',
+		'health', 'routined', 'intelligence', 'proactive', 'feedbackd', 'appstore', 'tipsd', 'weather',
+		'stocks', 'homed', 'voiceshortcuts', 'shortcuts', 'avatar', 'translationd', 'passd\\b', 'financed', 'liveactivities',
 		'textunderstanding', 'inputanalytics', 'contextstore', 'familycircle', 'amsengagement', 'itunescloud'
 	].join('|'),
 	'i'
 );
 
+/** The releases whose simulator is more than a hosted Mac can carry. */
+export function heavy(version: string) {
+	const { major, minor } = parseVersion(version);
+	return major > 26 || (major === 26 && minor >= 5);
+}
+
 /** What must never be stopped, whatever its label also says. */
 // Search stays (Settings' own search finds its pages, ui.ts `throughSearch`), and the Home Screen's
-// wallpaper and posters, which installing a web app goes through.
-const KEEP = /spotlight|search|posterboard|wallpaper|biometric|webkit|safari|backboard|springboard|frontboard|runningboard|xctest|testmanager|keyboard|uikit|pasteboard|cfprefs|lsd\b|installd|containermanager|security|trust|nsurlsession|networkd|configd|mdnsresponder|launchd|logd|notifyd|accessibility|ax\w*server/i;
+// wallpaper and posters, which installing a web app goes through. Without assistantd the search leaks memory.
+const KEEP = /assistantd|spotlight|search|posterboard|wallpaper|biometric|webkit|safari|backboard|springboard|frontboard|runningboard|xctest|testmanager|keyboard|uikit|pasteboard|cfprefs|lsd\b|installd|containermanager|security|trust|nsurlsession|networkd|configd|mdnsresponder|launchd|logd|notifyd|accessibility|ax\w*server/i;
 
-/** The labels of `launchctl list`'s lines ("PID\tStatus\tLabel") that `NOT_NEEDED` names and `KEEP` does not. */
-export function notNeeded(listed: string): string[] {
-	return listed
-		.split('\n')
-		.map((line) => line.trim().split(/\s+/)[2])
-		.filter((label): label is string => !!label && label !== 'Label' && NOT_NEEDED.test(label) && !KEEP.test(label));
+/** The labels that `NOT_NEEDED` names and `KEEP` does not. */
+const notNeeded = (labels: readonly string[]) => labels.filter((label) => NOT_NEEDED.test(label) && !KEEP.test(label));
+
+/**
+ * Switches the services `notNeeded` names off for a simulator that has not booted yet: its launchd reads this file as
+ * it starts, and keeps it through every later boot (iOS 18.5 and newer). Told in one line.
+ */
+export function switchOff(udid: string, runtimeRoot: string, folder = `/private/var/tmp/com.apple.CoreSimulator.SimDevice.${udid}`): string {
+	const store = join(folder, 'disabled.plist');
+	if (existsSync(store)) return 'What no page test needs stays switched off';
+	const services = readdirSync(join(runtimeRoot, 'System/Library/LaunchDaemons')).map((file) => file.replace(/\.plist$/, ''));
+	const labels = notNeeded(services);
+	mkdirSync(folder, { recursive: true, mode: 0o700 });
+	writeFileSync(store, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${labels.map((label) => `<key>${label}</key><true/>`).join('')}</dict></plist>\n`);
+	return `Switched off before the first boot, as no page test needs them: ${labels.length} of ${services.length} services (${labels.join(', ')})`;
 }
 
 /** The machine now: its 1-minute load, its cores and its free memory in GB. */
@@ -81,31 +98,6 @@ export function writeLoadOff(targetId: string, lines: readonly string[], results
 export function readLoadOff(targetId: string, results?: string): string[] {
 	const file = loadOffFile(targetId, results);
 	return existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean) : [];
-}
-
-/**
- * Stops the services `notNeeded` names (`stop` each; one that cannot be stopped is said and passed),
- * then lets the machine settle; never throws: what was done and what was not are the lines it returns.
- */
-export async function takeLoadOff(list: () => Promise<string>, stop: (label: string) => Promise<unknown>, wait: () => Promise<string> = () => settle()): Promise<string[]> {
-	const lines: string[] = [];
-	let labels: string[] = [];
-	try {
-		labels = notNeeded(await list());
-	} catch (error) {
-		lines.push(`The simulator's services could not be listed, none stopped: ${error instanceof Error ? error.message.split('\n')[0] : String(error)}`);
-	}
-	const stopped: string[] = [];
-	const kept: string[] = [];
-	for (const label of labels)
-		await stop(label).then(
-			() => stopped.push(label),
-			() => kept.push(label)
-		);
-	if (labels.length || !lines.length)
-		lines.push(`The simulator's services no page test needs, stopped: ${stopped.length}${stopped.length ? ` (${stopped.join(', ')})` : ''}${kept.length ? `; not stopped: ${kept.join(', ')}` : ''}`);
-	lines.push(`The machine ${await wait().catch((error: unknown) => `was not let settle: ${error instanceof Error ? error.message : String(error)}`)}`);
-	return lines;
 }
 
 /**
