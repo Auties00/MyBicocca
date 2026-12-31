@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -76,20 +73,10 @@ class AdminMessageRepositoryImpl @Inject constructor(
         parseAndUpdate()
     }
 
-    /**
-     * Shows the announcement only when it is complete and marked `show`; anything else (blank,
-     * `{}`, `show: false`, a malformed payload) clears it. Never throws: it also runs from the
-     * Remote Config listener, where an exception would crash the app.
-     */
+    /** Never throws: it also runs from the Remote Config listener, where that would crash the app. */
     private fun parseAndUpdate() {
         remoteMessage.value = runCatching {
-            val element = Json.parseToJsonElement(Firebase.remoteConfig.getString("admin_announcement")).jsonObject
-            val show = element["show"]?.jsonPrimitive?.content?.toBoolean() ?: false
-            if (!show) return@runCatching null
-            val id = element["id"]?.jsonPrimitive?.content ?: return@runCatching null
-            val title = element["title"]?.jsonPrimitive?.content ?: return@runCatching null
-            val message = element["message"]?.jsonPrimitive?.content ?: return@runCatching null
-            AdminMessage(id, title, message)
+            AdminMessageParser.parse(Firebase.remoteConfig.getString("admin_announcement"))
         }.getOrNull()
     }
 }

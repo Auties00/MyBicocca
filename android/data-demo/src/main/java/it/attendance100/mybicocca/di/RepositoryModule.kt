@@ -7,6 +7,7 @@ import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import it.attendance100.mybicocca.demo.repository.DemoAccountRepository
+import it.attendance100.mybicocca.demo.repository.DemoAdminMessageRepository
 import it.attendance100.mybicocca.data.local.mensa.BundledMensaEligibilityProvider
 import it.attendance100.mybicocca.data.repository.AppLockRepositoryImpl
 import it.attendance100.mybicocca.data.repository.AppearanceSettingsRepositoryImpl
@@ -117,7 +118,7 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
-    abstract fun bindAdminMessageRepository(impl: it.attendance100.mybicocca.data.admin.AdminMessageRepositoryImpl): it.attendance100.mybicocca.domain.repository.admin.AdminMessageRepository
+    abstract fun bindAdminMessageRepository(impl: DemoAdminMessageRepository): it.attendance100.mybicocca.domain.repository.admin.AdminMessageRepository
 
     @Binds
     @Singleton
