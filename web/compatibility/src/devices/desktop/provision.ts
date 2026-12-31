@@ -179,6 +179,28 @@ function aptUpdate(...sources: string[]) {
 }
 
 /**
+ * What the pinned builds link to (releases.lock.json) and Ubuntu has: GitHub's image carries them all
+ * today, for the browsers of its own, and says so nowhere. From 24.04 some names end in `t64`; apt
+ * takes them as patterns.
+ */
+const BROWSER_LIBRARIES = [
+	'^libasound2(t64)?$',
+	'^libatk1[.]0-0(t64)?$',
+	'^libatk-bridge2[.]0-0(t64)?$',
+	'^libatspi2[.]0-0(t64)?$',
+	'^libcups2(t64)?$',
+	'^libgtk-3-0(t64)?$',
+	'libnspr4',
+	'libnss3',
+	'libxcomposite1',
+	'libxcursor1',
+	'libxdamage1',
+	'libxi6',
+	'libxkbcommon0',
+	'libxtst6'
+];
+
+/**
  * What a Linux runner needs for desktop browsers, the oldest included, once the apt lists are fresh.
  * `run` runs a command (a stand-in's in tests).
  */
@@ -195,10 +217,21 @@ export function linuxPackages(target: Pick<Target, 'id' | 'kind'>, run: typeof s
 		if (target.kind !== 'sweep') throw Error(missing);
 		console.warn(`${missing}: ${target.id} goes on without it, for it plays no lesson`);
 	}
-	run('apt-get', ['install', '-y', '-qq', 'xvfb', 'libdbus-glib-1-2', ...(codec ? [codec] : [])], {
-		root: true,
-		env: { DEBIAN_FRONTEND: 'noninteractive' }
-	});
+	// What the image has stays as it is.
+	run(
+		'apt-get',
+		[
+			'install',
+			'-y',
+			'--no-upgrade',
+			'-qq',
+			'xvfb',
+			'libdbus-glib-1-2',
+			...(codec ? [codec] : []),
+			...BROWSER_LIBRARIES
+		],
+		{ root: true, env: { DEBIAN_FRONTEND: 'noninteractive' } }
+	);
 	// Ubuntu forbids the sandbox of browsers it did not install.
 	try {
 		run('sysctl', ['-w', 'kernel.apparmor_restrict_unprivileged_userns=0'], { root: true });

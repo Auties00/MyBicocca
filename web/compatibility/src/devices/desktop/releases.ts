@@ -117,8 +117,9 @@ export function resolveChromedriver(lock: Lock, milestone: number, platform = 'l
  * snapshot where 109 branched draws oklch() and color-mix() and, through its field-trial testing
  * config, the popover attribute: Chrome 109 shipped with none of them, and neither does Debian's
  * 109.0.5414.119. Each comes with the packages of its own Debian release (bullseye) that it, its
- * chromedriver or those packages link to and Ubuntu 24.04 lacks, as `name=version`; all of them
- * are downloaded from snapshot.debian.org (src/pins/lock.ts).
+ * chromedriver or those packages link to and that neither the runner has nor provisioning installs
+ * (`linuxPackages`), as `name=version`; all of them are downloaded from snapshot.debian.org
+ * (src/pins/lock.ts). PulseAudio's are beside it, not installed: no other browser is to find them.
  */
 export const DEBIAN_CHROMIUM: Readonly<
 	Record<number, { version: string; libraries: readonly string[] }>
@@ -126,6 +127,7 @@ export const DEBIAN_CHROMIUM: Readonly<
 	109: {
 		version: '109.0.5414.119-1~deb11u1',
 		libraries: [
+			'libasyncns0=0.8-6+b2',
 			'libatomic1=10.2.1-6',
 			'libdouble-conversion3=3.1.5-6.1',
 			'libevent-2.1-7=2.1.12-stable-1',
@@ -133,19 +135,32 @@ export const DEBIAN_CHROMIUM: Readonly<
 			'libjpeg62-turbo=1:2.0.6-4',
 			'libjsoncpp24=1.9.4-4',
 			'libminizip1=1.1-8+deb11u1',
+			'libnsl2=1.3.0-2',
+			'libogg0=1.3.4-0.1',
 			'libopenjp2-7=2.4.0-3',
+			'libopus0=1.3.1-0.1',
+			'libpulse0=14.2-2',
 			'libre2-9=20210201+dfsg-1',
+			'libsndfile1=1.0.31-2+deb11u2',
+			'libtirpc3=1.3.1-1+deb11u1',
+			'libvorbis0a=1.3.7-1',
+			'libvorbisenc2=1.3.7-1',
 			'libwebp6=0.6.1-2.1+deb11u2',
 			'libwebpdemux2=0.6.1-2.1+deb11u2',
 			'libwoff1=1.0.2-1+b1',
+			'libwrap0=7.6.q-31',
 			'libxnvctrl0=470.239.06-1',
 			'libxslt1.1=1.1.34-4+deb11u1'
 		]
 	}
 };
 
-/** Where Debian's amd64 packages keep their libraries, inside the folder they are unpacked into. */
-export const DEBIAN_LIBRARY_PATH = ['usr/lib/x86_64-linux-gnu', 'lib/x86_64-linux-gnu'];
+/** Where Debian's amd64 packages keep their libraries (libpulse one of its own), inside the folder they are unpacked into. */
+export const DEBIAN_LIBRARY_PATH = [
+	'usr/lib/x86_64-linux-gnu',
+	'lib/x86_64-linux-gnu',
+	'usr/lib/x86_64-linux-gnu/pulseaudio'
+];
 
 /** The oldest Edge any published driver or image drives. */
 const OLDEST_EDGE = 104;
