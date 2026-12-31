@@ -16,6 +16,8 @@ interface FakeMap {
 	stands: { center: { lng: number; lat: number }; zoom: number; padding: object };
 	removed: number;
 	moving: boolean;
+	/** What the pins live in. */
+	holds: Element;
 	tell(name: string, event?: object): void;
 }
 
@@ -30,6 +32,7 @@ vi.mock('../basemap.ts', () => ({
 	createBasemap: async () => {
 		await slow.until;
 		const heard: [string, (event: object) => void][] = [];
+		const holds = document.createElement('div');
 		const canvas = { clientWidth: screen.width, clientHeight: 600 };
 		const map: FakeMap & Record<string, unknown> = {
 			calls: [],
@@ -37,13 +40,14 @@ vi.mock('../basemap.ts', () => ({
 			stands: { center: { lng: 0, lat: 0 }, zoom: 13, padding: { top: 0 } },
 			removed: 0,
 			moving: false,
+			holds,
 			isMoving: () => map.moving,
 			tell: (name, event = {}) =>
 				heard.filter(([to]) => to === name).forEach(([, run]) => run(event)),
 			on: (name: string, run: (event: object) => void) => void heard.push([name, run]),
 			once: (name: string, run: (event: object) => void) => void heard.push([name, run]),
 			getCanvas: () => canvas,
-			getCanvasContainer: () => document.createElement('div'),
+			getCanvasContainer: () => holds,
 			getCenter: () => map.stands.center,
 			getZoom: () => map.stands.zoom,
 			getPadding: () => map.stands.padding,
@@ -67,7 +71,12 @@ const failures: unknown[] = [];
 let dom: ReturnType<typeof parseHTML>;
 let component: object | undefined;
 /** What the map's page says while it runs. */
-let told = $state<{ selected: Building | undefined; bottom: number; framed: Building[] }>({
+let told = $state<{
+	selected: Building | undefined;
+	bottom: number;
+	framed: Building[];
+	underSheet?: boolean;
+}>({
 	selected: undefined,
 	bottom: 0,
 	framed: []
@@ -137,6 +146,9 @@ async function open(selected?: Building) {
 			},
 			get insets() {
 				return { top: 0, right: 0, bottom: told.bottom, left: 0 };
+			},
+			get underSheet() {
+				return told.underSheet;
 			},
 			onselect: () => undefined,
 			onhover: () => undefined,
@@ -394,4 +406,16 @@ it('makes no map after the student went on inside the app', async () => {
 	await page('pagehide', true);
 	await page('pageshow', true);
 	expect(maps).toHaveLength(1);
+});
+
+it('takes no press on a pin while the phone’s sheet is raised over the map', async () => {
+	await open();
+	const pins = () => maps[0].holds.querySelector<HTMLElement>('.pin-layer')!.inert;
+	expect(pins()).toBe(false);
+	told.underSheet = true;
+	flushSync();
+	expect(pins()).toBe(true);
+	told.underSheet = false;
+	flushSync();
+	expect(pins()).toBe(false);
 });
