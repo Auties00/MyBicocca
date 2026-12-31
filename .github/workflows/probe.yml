@@ -1,0 +1,108 @@
+name: Low windows
+# An experiment: pages a little longer than their window in Firefox on Android, in two states of the app.
+on:
+  push:
+    branches: [ci/low-window-probe]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    name: Build ${{ matrix.state }}
+    strategy:
+      matrix:
+        include:
+          - { state: new, ref: 4dfa9707b04870f29ca7f90fba4f5b7174b73ec2 }
+          - { state: old, ref: 7acb639b8a847f9907744ce7338ab3e2b7d4f7fc }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds-${{ matrix.state }}
+          path: |
+            web/apps/consumer/build
+            web/apps/consumer/build-demo-ci
+          include-hidden-files: true
+          retention-days: 3
+  target:
+    name: ${{ matrix.id }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        id: [android-31-phone-firefox-1, android-30-phone-firefox-1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: new, ref: 4dfa9707b04870f29ca7f90fba4f5b7174b73ec2 }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: old, ref: 7acb639b8a847f9907744ce7338ab3e2b7d4f7fc }
+      - run: cp -r new/.github .github && ln -s new/web web
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-new, path: new/web/apps/consumer }
+      - uses: actions/download-artifact@v4
+        with: { name: builds-old, path: old/web/apps/consumer }
+      - run: |
+          cp probe/lab/lab.html new/web/apps/consumer/build-demo-ci/
+          mkdir -p new/web/compatibility/src/suite/fixtures/lab && cp probe/lab/lab.ts new/web/compatibility/src/suite/fixtures/lab/
+          (cd new/web/compatibility && npm ci) && (cd old/web/compatibility && npm ci)
+      - id: versions
+        working-directory: new/web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: new/web/compatibility
+        run: |
+          node --input-type=module -e 'import { findTarget } from "./src/cli/common.ts"; console.log(JSON.stringify(findTarget(process.argv[1])));' "${{ matrix.id }}" > /tmp/target.json
+          node src/devices/android/emulator.ts "$(tail -1 /tmp/target.json)"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - name: Run the target on its emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: new/web/compatibility
+          script: bash "$GITHUB_WORKSPACE/probe/lab/run.sh" ${{ matrix.id }}
+
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "out-${{ matrix.id }}", path: out, retention-days: 3 }
