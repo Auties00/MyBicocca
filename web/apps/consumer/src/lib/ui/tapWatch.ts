@@ -10,6 +10,8 @@ const CLICK_MS = 400;
 const REST_MS = 1000;
 
 export interface TapWatch {
+	/** Whether a press is down or waits for its click: from its click on, nothing can be put under it. */
+	readonly pressing: boolean;
 	/** Settles at once, or when the tap under way has had its click. */
 	over(): Promise<void>;
 	/** Stops watching and lets go whoever waits. */
@@ -19,6 +21,7 @@ export interface TapWatch {
 /** A finger's taps, and with `mouse` its clicks and a pen's as well. */
 export function watchTaps(element: EventTarget, { mouse = false } = {}): TapWatch {
 	let underWay = false;
+	let answered = false;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let waiting: (() => void)[] = [];
 
@@ -36,6 +39,7 @@ export function watchTaps(element: EventTarget, { mouse = false } = {}): TapWatc
 	const down = (event: Event) => {
 		if (!mouse && (event as PointerEvent).pointerType !== 'touch') return;
 		underWay = true;
+		answered = false;
 		endIn(REST_MS);
 	};
 	const up = () => {
@@ -43,6 +47,7 @@ export function watchTaps(element: EventTarget, { mouse = false } = {}): TapWatc
 	};
 	/* After whatever else answers the same event. */
 	const done = () => {
+		answered = true;
 		if (underWay) endIn(0);
 	};
 
@@ -50,6 +55,9 @@ export function watchTaps(element: EventTarget, { mouse = false } = {}): TapWatc
 	const early = { capture: true };
 	for (const [type, run] of Object.entries(listeners)) element.addEventListener(type, run, early);
 	return {
+		get pressing() {
+			return underWay && !answered;
+		},
 		over: () => (underWay ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()),
 		release() {
 			for (const [type, run] of Object.entries(listeners))

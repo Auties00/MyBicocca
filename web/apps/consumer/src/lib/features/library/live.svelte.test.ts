@@ -8,6 +8,12 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb(),
 	storageAnswered: vi.fn()
 }));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
+}));
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: { current: { account: { id: 'a' } } } }));
 
 const { storageAnswered, StorageNotAnswering } = await import('#lib/data/idb.ts');
@@ -61,6 +67,17 @@ it('tells of one though a busy page hears from the storage late', async () => {
 	};
 	const told = page();
 	await vi.waitFor(() => expect(told()).toEqual(['R 1']), 7_000);
+});
+
+it('tells of one only once no press is under way', async () => {
+	let lift!: () => void;
+	pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+	const told = page();
+	await vi.waitFor(() => expect(pressOver).toHaveBeenCalled(), 3_000);
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	expect(told()).toEqual([]);
+	lift();
+	await vi.waitFor(() => expect(told()).toEqual(['R 1']), 3_000);
 });
 
 it('tells of one once storage that was given up on answers after all', async () => {

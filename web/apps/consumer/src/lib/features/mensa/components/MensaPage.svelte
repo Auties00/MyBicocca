@@ -67,6 +67,7 @@
 	import SectionHeader from '#lib/ui/SectionHeader.svelte';
 	import SegmentedControl from '#lib/ui/SegmentedControl.svelte';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+	import { pressOver } from '#lib/ui/steady.svelte.ts';
 	import Switch from '#lib/ui/Switch.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
@@ -268,6 +269,7 @@
 				data && updatedAt !== undefined
 					? await settleOrders(id, open, data, updatedAt, (raw) => dateKey(parseMensaDate(raw)))
 					: [];
+			await pressOver();
 			if (id !== scope?.account.id) return;
 			unclear = open.filter((sent) => !fates.some((fate) => fate.sent === sent));
 			for (const { sent, order } of fates) {

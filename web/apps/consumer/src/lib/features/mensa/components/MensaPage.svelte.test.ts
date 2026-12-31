@@ -5,7 +5,7 @@ import { DataFailure } from '#lib/data/errors.ts';
 import { stubPage } from '#lib/testing/page.ts';
 
 const DAY = '2027-01-11';
-const lists = vi.hoisted(() => ({ read: (name: string): unknown => name }));
+const lists = vi.hoisted(() => ({ read: (name: string): unknown => name, at: (): number => 1 }));
 const placeOrder = vi.hoisted(() => vi.fn());
 const unanswered = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
@@ -19,7 +19,9 @@ vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('#lib/data/session.svelte.ts', () => ({
 	session: { current: { account: { id: 'a' }, api: {} } }
 }));
-vi.mock('#lib/data/accountStore.ts', () => ({ accountStore: { secrets: async () => ({}) } }));
+vi.mock('#lib/data/accountStore.ts', () => ({
+	accountStore: { secrets: async () => ({ mensaAllergenIds: [1] }), updateSecrets: async () => {} }
+}));
 vi.mock('#lib/data/query.svelte.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/query.svelte.ts')>()),
 	invalidate: vi.fn(),
@@ -29,9 +31,17 @@ vi.mock('#lib/data/query.svelte.ts', async (original) => ({
 			return name && lists.read(name);
 		},
 		status: 'success',
-		updatedAt: 1,
+		get updatedAt() {
+			return lists.at();
+		},
 		refresh: async () => {}
 	})
+}));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
 }));
 vi.mock('../queries.ts', async (original) => ({
 	...(await original<typeof import('../queries.ts')>()),
@@ -90,6 +100,8 @@ const sent = {
 let page: Document;
 let shown: object;
 let services = $state.raw<object[]>([service]);
+let orders = $state.raw<object[]>([]);
+let readAt = $state(1);
 
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T09:00:00Z`) });
@@ -99,13 +111,17 @@ beforeEach(async () => {
 	Object.assign(dom, { screen, innerWidth: 1280, innerHeight: 800, matchMedia: () => query });
 	page = dom.document as unknown as Document;
 	services = [service];
+	orders = [];
+	readAt = 1;
+	unanswered.mockResolvedValue([]);
+	lists.at = () => readAt;
 	lists.read = (name) =>
 		({
 			menus: [{ id: 400, name: 'Menù Bicocca' }],
 			allergens: [],
 			account: { id: 1 },
 			services,
-			orders: [],
+			orders,
 			schedule: [
 				{
 					date: DAY,
@@ -178,4 +194,21 @@ it('still says that an order got no answer once the canteen no longer offers wha
 	press('Chiudi');
 	expect(told()).toBe(1);
 	expect(placeOrder).toHaveBeenCalledOnce();
+});
+
+it('says that an order got no answer only once no press is under way', async () => {
+	await settled();
+	let lift!: () => void;
+	pressOver.mockClear();
+	pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+	unanswered.mockResolvedValue([sent]);
+	readAt = 2;
+	flushSync();
+	await settled();
+	flushSync();
+	expect([pressOver.mock.calls.length, told()]).toEqual([1, 0]);
+	lift();
+	await settled();
+	flushSync();
+	expect(told()).toBe(1);
 });

@@ -2,6 +2,7 @@ import { network } from '#lib/data/network.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import type { Sent } from '#lib/data/sendOnce.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { libraryLinks } from './account.svelte.ts';
 import { bookings, isSettled, type BookedSeat } from './bookings.ts';
 import { keptReservationsQuery, myReservationsQuery } from './queries.ts';
@@ -51,7 +52,8 @@ export function unclearBookings(own: ReturnType<typeof linkedReservations>) {
 		let live = true;
 		void bookings
 			.unanswered(id)
-			.then((found) => {
+			.then(async (found) => {
+				await pressOver();
 				if (live) sent = found;
 			})
 			.catch(() => undefined);

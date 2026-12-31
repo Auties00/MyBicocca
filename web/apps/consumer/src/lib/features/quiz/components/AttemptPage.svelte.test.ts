@@ -1038,6 +1038,32 @@ describe('offline', () => {
 		expect(said).toBe(before ? '' : m.shell_online());
 	});
 
+	it('says that a save was refused only once the press under way has had its click', async () => {
+		let refuse!: () => void;
+		const moodle = new Moodle();
+		moodle.questions = [question];
+		const saveAttempt = vi.fn(
+			() =>
+				new Promise((_, reject) => {
+					const code = 'submissionoutofsequencefriendlymessage';
+					const failure = { kind: 'rejected', service: 'moodle', status: 200, code, message: code };
+					refuse = () => reject(new DataFailure(failure as never));
+				})
+		);
+		Object.assign(moodle.quiz, { saveAttempt });
+		await open(moodle, -500);
+		drawn.parts.QuestionCard.onanswer(...(['q9:1_answer', '0'] as never[]));
+		for (let i = 0; i < 90 && saveAttempt.mock.calls.length === 0; i++) await pass(1);
+		expect(saveAttempt).toHaveBeenCalledOnce();
+		dom.dispatchEvent(new dom.Event('pointerdown'));
+		refuse();
+		await pass(0.5);
+		expect(drawn.parts.ErrorState).toBeUndefined();
+		dom.dispatchEvent(new dom.Event('click'));
+		await pass(0.25);
+		expect(drawn.parts.ErrorState.message).toBe(m.quiz_error_out_of_sequence());
+	});
+
 	it.each(['idle', 'pending', 'saving', 'saved', 'error', 'offline'] as const)(
 		'comes before “%s”, which shows again once the connection is back',
 		async (state) => {

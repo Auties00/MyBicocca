@@ -21,6 +21,12 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb(),
 	storageAnswered: vi.fn(() => new Promise<void>(() => undefined))
 }));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
+}));
 
 const CARD = { uid: 'u1', cardId: 'card', walletId: 'wallet', amount: 5_000, locale: 'it' };
 const VERIFY = {
@@ -212,6 +218,29 @@ describe('a top-up by card', () => {
 		topUp.dismiss(scope);
 		void topUp.pay(scope, CARD);
 		await vi.waitFor(() => expect(pay).toHaveBeenCalledTimes(2));
+	});
+
+	it.each([
+		['is said only once that is over', false],
+		['is not said over the one that press starts', true]
+	])('never answered, with a press under way: %s', async (_, pays) => {
+		const first = topUpOf(scope).pay(scope, CARD);
+		await vi.waitFor(() => expect(pay).toHaveBeenCalledOnce());
+		fail(new NetworkError('gone'));
+		await first;
+
+		const topUp = await reloaded();
+		let lift!: () => void;
+		pressOver.mockClear();
+		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+		topUp.show(scope, 'u1');
+		await vi.waitFor(() => expect(pressOver).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(topUp.failure).toBe('');
+		if (pays) topUp.cardId = 'card';
+		lift();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(topUp.failure).toBe(pays ? '' : m.coffeecapp_top_up_unclear());
 	});
 
 	it('never answered, and not put away: no other goes out, and it is still said', async () => {

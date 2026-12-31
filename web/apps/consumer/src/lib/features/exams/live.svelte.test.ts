@@ -15,6 +15,12 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
 }));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
+}));
 
 const key = { courseOfStudyId: 1, activityId: 2, callId: 3 };
 const call = {
@@ -101,6 +107,19 @@ describe('an exam booking that got no answer', () => {
 		expect(next.titles()).toEqual([]);
 		await next.book();
 		expect(post).toHaveBeenCalledTimes(2);
+	});
+
+	it('is told of only once no press is under way', async () => {
+		await page().book();
+		let lift!: () => void;
+		pressOver.mockClear();
+		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+		const next = page();
+		await vi.waitFor(() => expect(pressOver).toHaveBeenCalled());
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(next.titles()).toEqual([]);
+		lift();
+		await vi.waitFor(() => expect(next.titles()).toEqual(['Reti']));
 	});
 
 	it('is told of to a page open before it was sent from another tab, instead of sending', async () => {

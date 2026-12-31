@@ -11,6 +11,12 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
 }));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
+}));
 
 const EMAIL = 'student@example.org';
 const account = { id: 'a' };
@@ -74,6 +80,19 @@ describe("the library's link", () => {
 		// Never sent again, nor from another tab.
 		expect(await (await another()).checkToken(account, affluences, auth)).toBe('ended');
 		expect(api.account.getMyReservations).toHaveBeenCalledTimes(2);
+	});
+
+	it('ends only once no press is under way, as the pages then say it above the bookings', async () => {
+		let lift!: () => void;
+		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+		api.account.getMyReservations.mockRejectedValue(refusal(401));
+		const links = await tab();
+		const checked = links.checkToken(account, affluences, auth);
+		await vi.waitFor(() => expect(pressOver).toHaveBeenCalled());
+		expect([links.of(account)?.expired, await stored()]).toMatchObject([false, { expired: false }]);
+		lift();
+		expect(await checked).toBe('ended');
+		expect(links.of(account)?.expired).toBe(true);
 	});
 
 	it.each([

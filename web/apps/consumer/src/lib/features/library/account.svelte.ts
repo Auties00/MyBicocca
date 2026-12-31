@@ -17,6 +17,7 @@ import { cache } from '#lib/data/query.svelte.ts';
 import { storageAnswered, visit } from '#lib/data/idb.ts';
 import { silent } from '#lib/data/silent.ts';
 import { vault } from '#lib/data/vault.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { LIBRARY_ROOT_ID } from './model.ts';
 
 type Owner = Pick<Account, 'id'>;
@@ -262,6 +263,8 @@ class LibraryLinks {
 			if (said !== 'refused') {
 				return checked(said === 'works', said === 'works' ? undefined : refusal);
 			}
+			// The pages say it in a row above the bookings.
+			await pressOver();
 			if (!(await keep({ expired: true, refusal: { ...refusal, tries: 2, ended: true } }))) {
 				return 'unclear';
 			}

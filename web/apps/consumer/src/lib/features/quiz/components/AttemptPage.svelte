@@ -24,6 +24,7 @@
 	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { steady } from '#lib/ui/steady.svelte.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { AttemptSession, shownSaveState, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
@@ -242,6 +243,9 @@
 	const loadCode = $derived(errorCode(attempt.loadError));
 	const saveCode = $derived(errorCode(attempt.saveError));
 	const outOfSequence = $derived(isOutOfSequence(attempt.saveError));
+	/* The rows above the questions: a save fails by itself, seconds after the answer. */
+	const pageFailure = steady(() => attempt.loadError);
+	const refusedSave = steady(() => outOfSequence);
 	const closed = $derived(
 		loadCode === 'attemptalreadyclosed' || saveCode === 'attemptalreadyclosed'
 	);
@@ -625,15 +629,15 @@
 					{/if}
 				</div>
 			{:else}
-				{#if attempt.loadError}
+				{#if pageFailure.current}
 					<ErrorState
 						variant="stale"
-						message={quizErrorMessage(attempt.loadError)}
+						message={quizErrorMessage(pageFailure.current)}
 						onretry={() => void attempt.load(current)}
 						retrying={attempt.loading}
 					/>
 				{/if}
-				{#if outOfSequence}
+				{#if refusedSave.current}
 					<ErrorState
 						variant="stale"
 						message={m.quiz_error_out_of_sequence()}

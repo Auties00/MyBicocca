@@ -1,6 +1,6 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- every map here is replaced whole, never changed in place */
 import { untrack } from 'svelte';
-import { cache, policies, type QueryOptions } from './query.svelte.ts';
+import { observe, reload, type QueryOptions } from './query.svelte.ts';
 import { keyString, type QuerySnapshot } from './queryCache.ts';
 
 const pending: QuerySnapshot<never> = {
@@ -34,7 +34,7 @@ export class QueryGroup<T> {
 				if (seen.has(key)) return [];
 				seen.add(key);
 				return [
-					cache.observe<T>(item.key, item.load, item.policy ?? policies.live, (snapshot) =>
+					observe<T>(item, (snapshot) =>
 						untrack(() => {
 							this.snapshots = new Map(this.snapshots).set(key, snapshot);
 						})
@@ -58,6 +58,6 @@ export class QueryGroup<T> {
 
 	/** Reloads every query of the list now, fresh or not. */
 	refresh = async (): Promise<void> => {
-		await Promise.all(this.#options().map((item) => cache.refresh(item.key)));
+		await Promise.all(this.#options().map((item) => reload(item.key)));
 	};
 }

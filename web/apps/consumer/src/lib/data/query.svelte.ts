@@ -1,6 +1,7 @@
 import { untrack } from 'svelte';
 import { telemetry, type Journey } from '#lib/telemetry/index.ts';
 import { onQuerySettle } from '#lib/telemetry/install.ts';
+import { pressOver, steadily } from '#lib/ui/steady.svelte.ts';
 import { DataFailure, toDataError, type DataError } from './errors.ts';
 import { whenBack } from './network.svelte.ts';
 import {
@@ -63,6 +64,36 @@ if (typeof document !== 'undefined') {
 	whenBack(() => cache.revalidate());
 }
 
+/**
+ * Observes `options`' query for what a page shows. The first snapshot comes at once, a later one never
+ * under a press ({@link steadily}), but for an account's data taken away, which goes at once. Returns
+ * the function that stops.
+ */
+export function observe<T>(
+	{ key, load, policy }: QueryOptions<T>,
+	listener: (snapshot: QuerySnapshot<T>) => void
+): () => void {
+	const shown = steadily(listener);
+	let first = true;
+	const stop = cache.observe<T>(key, load, policy ?? policies.live, (snapshot) => {
+		if (first || (snapshot.data === undefined && snapshot.status === 'pending')) {
+			first = false;
+			shown.drop();
+			listener(snapshot);
+		} else shown.tell(snapshot);
+	});
+	return () => {
+		stop();
+		shown.drop();
+	};
+}
+
+/** Reloads `key` now, fresh or not; its answer is on the page once this is done. */
+export async function reload(key: QueryKey): Promise<void> {
+	await cache.refresh(key);
+	await pressOver();
+}
+
 export interface QueryOptions<T> {
 	key: QueryKey;
 	load: () => Promise<T>;
@@ -97,7 +128,7 @@ class QueryState<T> implements Query<T> {
 	}
 
 	refresh = async (): Promise<void> => {
-		if (this.key !== undefined) await cache.refresh(this.key);
+		if (this.key !== undefined) await reload(this.key);
 	};
 }
 
@@ -134,12 +165,7 @@ export function query<T>(options: () => QueryOptions<T> | undefined | null | fal
 			});
 			return;
 		}
-		return cache.observe<T>(
-			current.key,
-			current.load,
-			current.policy ?? policies.live,
-			(snapshot) => state.apply(snapshot)
-		);
+		return observe<T>(current, (snapshot) => state.apply(snapshot));
 	});
 	return state;
 }
