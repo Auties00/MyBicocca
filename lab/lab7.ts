@@ -72,13 +72,14 @@ area(() => {
 			await look(`${name} back`, css);
 		};
 		const f = flows.find((x) => x.name === 'assignment')!;
-		for (const off of ['1', '', '1', '']) {
+		for (const off of ['', '', '1', '', '1']) {
 			await d.open(c.site.url('demo', '__ci/blank'));
 			await page('labOff', off);
-			await d.open(c.site.url('demo', f.route));
-			await runSteps(d, f.steps.slice(0, 3) as never);
+			await d.open(c.site.url('demo', shot ? f.route + '/submit' : f.route));
+			await runSteps(d, (shot ? f.steps.slice(2, 3) : f.steps.slice(0, 3)) as never);
 			await delay(1500);
-			await page('labBarWatch', '.bar');
+			if (shot < 6) await page('labBarWatch', '.bar');
+			console.log('LAB before ' + JSON.stringify(await say('.bar')));
 			await up();
 			await delay(1500);
 			await down();
@@ -87,6 +88,7 @@ area(() => {
 			await runSteps(d, [{ do: 'press', css: 'main [contenteditable]' }] as never);
 			await delay(2500);
 			execFileSync('adb', ['shell', 'input', 'text', 'ciao']);
+			if (shot % 4 === 0) { await delay(1500); for (let i = 0; i < 4; i++) execFileSync('adb', ['shell', 'input', 'keyevent', '67']); await delay(1500); }
 			const name = off ? 'without' : 'with';
 			for (const s of [1, 4]) {
 				await delay(s * 1000);
