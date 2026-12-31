@@ -774,6 +774,19 @@
 	}
 
 	/*
+	 * In a window lower than the calendar's least height (CalendarView), which is more with large text, the
+	 * page scrolls on from there.
+	 */
+	@media (height < 396px) {
+		.narrow .scroller {
+			overscroll-behavior-y: auto;
+		}
+	}
+	:global(html[data-large-text]) .narrow .scroller {
+		overscroll-behavior-y: auto;
+	}
+
+	/*
 	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
 	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
 	 */

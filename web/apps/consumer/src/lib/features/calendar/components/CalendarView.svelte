@@ -130,12 +130,13 @@
 
 	/*
 	 * Its least height fits, under the top bar, in the window of a small phone with the browser's
-	 * toolbar out (433 px high in Firefox on a screen of 640), and only the hours scroll. Where the page
+	 * toolbar out (433 px high in Firefox on a screen of 640, 400 with the system's three buttons), and
+	 * only the hours scroll. Where the page
 	 * is higher than its window by less than that toolbar, Firefox on Android folds the toolbar instead
 	 * of scrolling the page, and takes a scroll by script back.
 	 */
 	.compact {
-		--calendar-least: 360px;
+		--calendar-least: 340px;
 		--calendar-inline-start: var(--sp-4);
 		--calendar-inline-end: var(--sp-4);
 		min-block-size: var(--calendar-least);
