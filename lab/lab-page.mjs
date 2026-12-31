@@ -97,8 +97,8 @@ export function labCss(css: string): string {
 	document.head.append(style);
 	return 'said';
 }
-export function labTop(): string {
-	scrollTo(0, 0);
+export function labTop(y: string): string {
+	scrollTo(0, Number(y));
 	return 'said';
 }
 `;

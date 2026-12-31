@@ -546,10 +546,10 @@ index 0000000..85c6042
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..0e8196a
+index 0000000..f28db00
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,211 @@
+@@ -0,0 +1,191 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
 +import {
@@ -589,10 +589,7 @@ index 0000000..0e8196a
 + */
 +export const underThumb: Attachment<HTMLElement> = (bar) => {
 +	if (typeof CSS === 'undefined' || !CSS.supports?.('-moz-appearance', 'none')) return;
-+	const kind = localStorage.getItem('labOff');
-+	if (kind === '1') return;
 +	const root = document.documentElement;
-+	let renewed = false;
 +	/** The copy, while it holds the contents. */
 +	let copy: HTMLElement | undefined;
 +	/** How far over the foot it sticks; nothing where its style doesn't make it stick. */
@@ -630,8 +627,7 @@ index 0000000..0e8196a
 +			copy.removeAttribute('id');
 +			copies.set(bar, copy);
 +			const container = containersHoldFixed() ? outermostContainer(bar) : undefined;
-+			if (kind === 'body') document.body.append(copy);
-+			else (container ?? bar).after(copy);
++			(container ?? bar).after(copy);
 +			move(copy, bar);
 +			bar.style.visibility = 'hidden';
 +			// Its `bottom` stays to be read, for the page's scroll padding (roomAtEnd).
@@ -647,23 +643,7 @@ index 0000000..0e8196a
 +		style.margin = '0';
 +		const height = `${copy.offsetHeight}px`;
 +		// Asked at every step of a scroll, and roomAtEnd hears of each writing.
-+		if (bar.style.blockSize !== height) {
-+			bar.style.blockSize = height;
-+			const c = copy;
-+			if (kind === 'nudge')
-+				requestAnimationFrame(() => {
-+					c.style.transform = 'translateY(-1px)';
-+					requestAnimationFrame(() => requestAnimationFrame(() => c.style.removeProperty('transform')));
-+				});
-+			if (kind === 'anew' && !renewed) {
-+				renewed = true;
-+				back();
-+				away(left, width, end);
-+				renewed = false;
-+			}
-+		}
-+		if (kind === 'top' && copy)
-+			copy.style.inset = `${windowHeight() - end - copy.offsetHeight}px auto auto ${left}px`;
++		if (bar.style.blockSize !== height) bar.style.blockSize = height;
 +	};
 +
 +	/**
