@@ -476,9 +476,12 @@ describe('collection', () => {
 		await report({ stack: 'http://127.0.0.1:1/app.js:1:1' });
 		await report({ message: 'x is not defined' });
 		await report({ kind: 'console' });
-		assert.equal(site.errors.length, 4);
-		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0]]);
+		// Told by the page: its report can come long after, on a slow machine.
+		await report({ at: 10, thrown: before - 4000 });
+		assert.equal(site.errors.length, 5);
+		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0], site.errors[4]]);
 		assert.ok(site.sourceless[0].at >= before && site.sourceless[0].at <= Date.now());
+		assert.equal(site.sourceless[1].at, before - 4000);
 		site.reset();
 		assert.deepEqual(site.sourceless, []);
 	});

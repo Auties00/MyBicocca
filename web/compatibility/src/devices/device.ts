@@ -151,6 +151,14 @@ export interface Surroundings {
 	controls?: string[];
 }
 
+/** Whose script an error without a source came from (`Device.ownErrors`). */
+export interface Thrower {
+	/** A script of the browser's own. */
+	own?: string;
+	/** Of an error that is nobody's known: the console's errors about then, for the message. */
+	said?: string;
+}
+
 export interface Device {
 	readonly info: DeviceInfo;
 
@@ -375,10 +383,11 @@ export interface Device {
 	 */
 	collectCrashes?: (dir: string) => Promise<void>;
 	/**
-	 * For each page error without a source, the script of the browser's own that threw it, or undefined
-	 * where the browser's console names none (iOS Safari). Rejects where the console cannot be read.
+	 * For each page error without a source, the script of the browser's own that threw it, where the
+	 * browser's console names one (Safari and Firefox on iOS), else what the console said about then.
+	 * Rejects where the console cannot be read.
 	 */
-	ownErrors?: (errors: readonly { at: number }[]) => Promise<(string | undefined)[]>;
+	ownErrors?: (errors: readonly { at: number }[]) => Promise<Thrower[]>;
 	/**
 	 * Films the screen as the student sees it, bars included: ffmpeg on desktop, Appium's recorder on
 	 * Android (one file per scenario, under its 30-minute cap), simctl on iOS.

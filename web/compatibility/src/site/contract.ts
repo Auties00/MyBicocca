@@ -96,7 +96,7 @@ export interface Site {
 	readonly errors: string[];
 	/**
 	 * Those of `errors` a page heard of as "Script error." and no source: the browser keeps to itself
-	 * whose script threw. Each with when the site was told, by the real clock (`Device.ownErrors`).
+	 * whose script threw. Each with when it was thrown, by the real clock (`Device.ownErrors`).
 	 */
 	readonly sourceless: readonly SourcelessError[];
 	/** Every request served, in order. */
@@ -124,7 +124,10 @@ export interface Site {
 	close(): Promise<void>;
 }
 
-/** An error with neither words nor a source: its entry in `errors`, and when it arrived (`Date.now()`). */
+/**
+ * An error with neither words nor a source: its entry in `errors`, and when it was thrown, by the real clock
+ * (when it arrived, where the page cannot say).
+ */
 export interface SourcelessError {
 	entry: string;
 	at: number;

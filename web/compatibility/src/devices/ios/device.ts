@@ -71,7 +71,7 @@ import {
 import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { within } from '../../time.ts';
-import { ownLines, takeOwn } from './ownScripts.ts';
+import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
 import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import {
 	cameraDenied,
@@ -486,17 +486,22 @@ export class IosDevice implements Device {
 				}
 			});
 		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
-		if (keepsConsole(core.target, core.sim.version))
+		if (keepsConsole(core.target))
 			this.ownErrors = (errors) =>
 				this.guard('ownErrors', async () => {
 					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
-					const lines = ownLines(await logs.getLogs('safariConsole'), major);
+					const entries = await logs.getLogs('safariConsole');
+					const lines = ownLines(entries, major);
 					const names = takeOwn(errors, lines);
-					if (names.every(Boolean)) return names;
-					await delay(1000);
-					lines.push(...ownLines(await logs.getLogs('safariConsole'), major));
-					// Only those still without a name: a line already taken is gone from the list.
-					return errors.map((error, i) => names[i] ?? takeOwn([error], lines, errors)[0]);
+					if (!names.every(Boolean)) {
+						await delay(1000);
+						const later = await logs.getLogs('safariConsole');
+						entries.push(...later);
+						lines.push(...ownLines(later, major));
+						// Only those still without a name: a line already taken is gone from the list.
+						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
+					}
+					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
 				});
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}

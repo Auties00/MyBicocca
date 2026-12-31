@@ -11,15 +11,20 @@ const site = { errors: ['#2 console: Error: the app said so', ...sourceless.map(
 
 test("an error the browser's console names as its own is set aside, and noted", async () => {
 	const notes: string[] = [];
-	const left = await pageErrors(site, { ownErrors: async () => ["Safari's own", "Safari's own"] }, (line) => notes.push(line));
+	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, { own: "Safari's own" }] }, (line) => notes.push(line));
 	assert.deepEqual(left, ['#2 console: Error: the app said so']);
 	assert.deepEqual(notes, Array(2).fill("Not the page's: #2 exception: Script error. (/services, 279 ms) was thrown by Safari's own"));
 	assert.equal(site.errors.length, 3, 'the evidence keeps them all');
 });
 
 test('two errors and one name leave one failure', async () => {
-	const left = await pageErrors(site, { ownErrors: async () => ["Safari's own", undefined] }, () => {});
+	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, {}] }, () => {});
 	assert.equal(left.filter((e) => e.includes('Script error.')).length, 1);
+});
+
+test("an error nobody's known stays, with what the console said about then", async () => {
+	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, { said: 'the console: TypeError: x (app.js)' }] }, () => {});
+	assert.deepEqual(left, ['#2 console: Error: the app said so', entry('/services') + '\nthe console: TypeError: x (app.js)']);
 });
 
 test('no console, or one that cannot be read, leaves every error', async () => {

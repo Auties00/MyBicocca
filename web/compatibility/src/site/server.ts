@@ -461,7 +461,7 @@ class TestSite implements Site {
 		}
 		if (!report?.success)
 			return c.text('Expected one JSON ErrorReport {kind, page, message, stack?, at}', 400);
-		const { kind, page, message, stack, at, generation = this.#generation } = report.data;
+		const { kind, page, message, stack, at, thrown, generation = this.#generation } = report.data;
 		// A document of an earlier scenario, reporting as it goes: not this scenario's error.
 		if (generation < this.#generation) return c.body(null, 204);
 		if (kind === 'outside') {
@@ -472,7 +472,7 @@ class TestSite implements Site {
 			`#${generation} ${kind}: ${clip(message, 2000)} (${clip(page, 300)}, ${Math.round(at)} ms)` +
 			(stack ? '\n' + clip(stack, 4000) : '');
 		if (kind === 'exception' && message === 'Script error.' && stack === NO_SOURCE && this.sourceless.length < ERRORS_KEPT)
-			this.sourceless.push({ entry, at: Date.now() });
+			this.sourceless.push({ entry, at: thrown ?? Date.now() });
 		this.#error(entry);
 		return c.body(null, 204);
 	}
