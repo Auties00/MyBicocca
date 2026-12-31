@@ -1,14 +1,38 @@
-// Writes the compatibility matrix to $GITHUB_OUTPUT: the targets MYBICOCCA_SELECTION asks for
-// (config/selection.ts; all when it is not set) in their groups (`groups`, and
-// `groups-macos`), each with its own matrix and the slots it may use, and the day the small set was chosen on
-// (`day`, which the report and the gate are given as MYBICOCCA_SMALL_DAY); and warns of expired quarantine
-// entries and an old StatCounter snapshot.
+// Writes the compatibility matrix to $GITHUB_OUTPUT: every target in its group, each group with its own matrix and
+// how many of it may run at once, those that start first apart (`first`, `first-macos`; then
+// `groups`, `groups-macos`; config/plan.ts), less those an earlier run passed with the very same files, which `earlier`
+// names (publish/earlier.ts; the report and the gate are given it as MYBICOCCA_EARLIER). Where those cannot be looked
+// up, every target runs. Also warns of expired quarantine entries and an old StatCounter snapshot.
+//
+// Environment: GITHUB_OUTPUT; GH_TOKEN (`actions: read`), GITHUB_REPOSITORY, GITHUB_SHA and GITHUB_RUN_ID to look for
+// earlier runs, and MYBICOCCA_KNOWN, whether a target with a known red counts as passed (a pull request's run).
 import { appendFileSync } from 'node:fs';
+import { countsKnown, hasKnown } from '../config/known.ts';
 import { targets } from '../config/matrix.ts';
-import { minutesOf, outputs, plan, readDurations } from '../config/plan.ts';
+import { calls, minutesOf, outputs, readDurations } from '../config/plan.ts';
 import { expired, quarantine } from '../config/quarantine.ts';
-import { dayOf, leftOut, outOfDate, select, selectionOf } from '../config/selection.ts';
 import { snapshotAge } from '../config/support.ts';
+import { messageOf } from '../errors.ts';
+import { type Earlier, earlierRuns, untested } from '../publish/earlier.ts';
+import { gitHub } from '../publish/github.ts';
+
+async function lookedUp(): Promise<Earlier[]> {
+	const { GITHUB_SHA: sha, GITHUB_RUN_ID: run } = process.env;
+	const gh = gitHub(process.env);
+	if (!gh || !sha || !run) return [];
+	const known = countsKnown(process.env);
+	try {
+		const earlier = await earlierRuns(gh, { targets, sha, run, known });
+		for (const e of earlier) console.log(`::notice title=Tested before::${Object.keys(e.targets).length} jobs of run ${e.run} stand for this run’s: it tested the same files of the web app`);
+		// Said only where it is what makes main test a tested commit again.
+		const again = known || !earlier.length ? [] : targets.filter((t) => hasKnown(t));
+		if (again.length) console.log(`::notice title=Tested again::${again.map((t) => t.id).join(', ')}: a pull request passes their known reds (config/known.ts), a release does not`);
+		return earlier;
+	} catch (error) {
+		console.log(`::warning title=Tested before::Earlier runs could not be looked up, so every target runs: ${messageOf(error).slice(0, 300)}`);
+		return [];
+	}
+}
 
 if (import.meta.main) {
 	const output = process.env.GITHUB_OUTPUT;
@@ -30,25 +54,13 @@ if (import.meta.main) {
 			`::warning title=Support::The StatCounter snapshot (src/config/statcounter.json) is ${age} days old`
 		);
 	const durations = readDurations();
-	const selection = selectionOf(process.env);
-	const day = dayOf(process.env);
-	const { targets: own, left, total } = select(targets, selection, day);
-	if (left.length) console.log(`::notice title=Selection::${leftOut(left, total)}`);
-	// A device whose two weeks in the small set are over left it by itself: said, so the list is kept up.
-	if (selection === 'small')
-		for (const j of outOfDate(day))
-			console.log(`::notice title=Small set::${j.id} left the small set after ${j.until} (${j.fault}): remove it from JOINED in config/selection.ts, or renew it with a newer full set's fault`);
-	const plans = plan(own, durations);
-	for (const p of plans) {
-		if (!p.targets.length) {
-			console.error(`The group ${p.group} is empty, and GitHub refuses an empty matrix`);
-			process.exit(1);
-		}
+	const earlier = await lookedUp();
+	const own = untested(targets, earlier);
+	for (const p of Object.values(calls(own, durations)).flat()) {
 		const hours = p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0) / 60;
 		console.log(
 			`${p.group}: ${p.targets.length} jobs, ${p.maxParallel} at once, about ${hours.toFixed(0)} job-hours`
 		);
 	}
-	appendFileSync(output, outputs(plans) + `day=${day}\n`);
+	appendFileSync(output, `${outputs(own, durations)}earlier=${earlier.length ? JSON.stringify(earlier) : ''}\n`);
 }
-

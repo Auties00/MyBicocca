@@ -2,64 +2,42 @@
 // - Every target of the matrix (all of them, from src/config/matrix.ts) must have a job that
 //   succeeded, except report-only targets (Beta channels) and targets whose quarantine still holds by
 //   config's own rule (`expired`: it holds through its expiry day, UTC). An expired quarantine fails
-//   here, where the matrix only warns. A target with no job in the run fails, and a whole
-//   group (config/groups.ts) with no job is named: the gate never passes on what it did not see. A
+//   here, where the matrix only warns. A target with no job fails, and a whole
+//   group (config/groups.ts) with no job is named, and a job that passed without leaving its results
+//   (`reported`, artifacts.ts) does not count: the gate never passes on what it did not see. A
 //   target run in parts (config/parts.ts) needs a job of each that succeeded, and is counted once.
-// - A run of the small set (MYBICOCCA_SELECTION, config/selection.ts) is judged by its own
-//   targets, and the summary names every target it did not run. The small set is the one of the matrix's
-//   day (MYBICOCCA_SMALL_DAY), not the gate's: a device whose two weeks end meanwhile is still judged.
-// - The verdict, for a release of a full set with its failures named (src/publish/released.ts), goes to
-//   the file `verdict` names: the failing targets only when they are the gate's only problem.
+// - A target an earlier run passed with the very same files has its job there (MYBICOCCA_EARLIER,
+//   src/publish/earlier.ts); the summary says how many, and in which runs.
+// - The verdict, for a release with failures accepted (src/publish/released.ts), goes to
+//   the file `verdict` names: the failing targets, only when they are the gate's only problem, and in a pull request's run
+//   (MYBICOCCA_KNOWN) the targets with a known red (config/known.ts), which such a run passes in spite of it.
 // - A target's own result is its job's. The report job (src/publish/run.ts) judges nothing: when it
 //   fails, the pull request's page is not brought up to date, but the gate stands on the targets' jobs.
 //
 // Run by src/cli/gate.ts. Environment: GITHUB_REPOSITORY, GITHUB_RUN_ID and GH_TOKEN (the run's
-// jobs, `actions: read`, unless a jobs file is given), MYBICOCCA_SELECTION and MYBICOCCA_SMALL_DAY.
+// jobs and artifacts, `actions: read`, unless a jobs file is given), MYBICOCCA_EARLIER and MYBICOCCA_KNOWN.
 import { writeFileSync } from 'node:fs';
 import * as core from '@actions/core';
 import { GROUPS, groupOf, jobsByTarget } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
+import { countsKnown, hasKnown } from '../config/known.ts';
 import { targets as matrixTargets } from '../config/matrix.ts';
 import { wholes } from '../config/parts.ts';
-import { expired } from '../config/quarantine.ts';
 import type { Target } from '../config/schema.ts';
-import { dayOf, leftOut, select, selectionOf } from '../config/selection.ts';
+import { reported, reportArtifacts } from './artifacts.ts';
+import { earlierOf, untested, withEarlier } from './earlier.ts';
 import { type Job, gitHub, runJobs } from './github.ts';
 import { Jobs, readJson } from './load.ts';
+import { type Outcome, day, holds, verdict } from './verdict.ts';
 
-export type Outcome = 'passed' | 'failed' | 'quarantined' | 'report-only' | 'expired';
-
-export interface Verdict {
-	id: string;
-	/** The job's conclusion, or `missing` when the run has no job for the target. */
-	conclusion: string;
-	outcome: Outcome;
-	message: string;
-}
-
-/** `YYYY-MM-DD` in UTC. */
-export const day = (date: Date) => date.toISOString().slice(0, 10);
-
-/** Whether a target's quarantine holds on a day, by config's rule. */
-export const holds = (target: Pick<Target, 'quarantine'>, today: string) => !!target.quarantine && !expired(target.quarantine, today);
-
-/** How the gate counts a target whose job ended so. */
-export function verdict(target: Target, conclusion: string, today: string): Verdict {
-	const { id, quarantine } = target;
-	if (conclusion === 'success') return { id, conclusion, outcome: 'passed', message: `${id} passed` };
-	if (target.reportOnly) return { id, conclusion, outcome: 'report-only', message: `${id} ${conclusion}: report only, never fails the gate` };
-	if (quarantine && holds(target, today))
-		return { id, conclusion, outcome: 'quarantined', message: `${id} ${conclusion}: quarantined until ${quarantine.expires}: ${quarantine.reason} (${quarantine.issue})` };
-	if (quarantine) return { id, conclusion, outcome: 'expired', message: `${id} ${conclusion}: its quarantine expired on ${quarantine.expires} (${quarantine.issue})` };
-	return { id, conclusion, outcome: 'failed', message: `${id} ${conclusion}` };
-}
+export { day, holds, verdict };
 
 export function judge(targets: readonly Target[], jobs: Job[], today = day(new Date())) {
 	const byId = jobsByTarget(jobs);
 	const verdicts = targets.map((t) => {
 		const job = byId.get(t.id);
 		// Not run in any wave: no result, and so no pass.
-		if (job && provider.neverRan(job)) return verdict(t, 'not run (no runner took it)', today);
+		if (job && provider.neverRan(job)) return verdict(t, 'not run (no machine took it)', today);
 		return verdict(t, job ? (job.conclusion ?? job.status ?? 'unfinished') : 'missing', today);
 	});
 	// A group that never ran at all (the job calling it failed, or was not in the workflow).
@@ -72,7 +50,7 @@ export function judge(targets: readonly Target[], jobs: Job[], today = day(new D
 }
 
 export interface GateOptions {
-	/** The run's jobs as GitHub's API lists them; without it, they are asked of GitHub. */
+	/** The run's jobs as GitHub's API lists them, taken at their word; without it, they and their artifacts are asked of GitHub. */
 	jobs?: string;
 	targets?: readonly Target[];
 	env?: NodeJS.ProcessEnv;
@@ -82,22 +60,16 @@ export interface GateOptions {
 	verdict?: string;
 }
 
-/** The pull request on GitHub (PULL_REQUEST_URL), whose bot comment links its checks page; or none. */
-const pullRequest = (env: NodeJS.ProcessEnv) => {
-	const url = env.PULL_REQUEST_URL ?? '';
-	return /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/.test(url) ? url : undefined;
-};
-
 export async function gate(options: GateOptions = {}) {
 	const env = options.env ?? process.env;
 	const gh = gitHub(env, options.fetcher);
 	let jobs: Job[];
 	if (options.jobs) jobs = readJson(options.jobs, Jobs, 'The run’s jobs');
-	else if (gh && env.GITHUB_RUN_ID) jobs = await runJobs(gh, env.GITHUB_RUN_ID);
+	else if (gh && env.GITHUB_RUN_ID) jobs = reported(await runJobs(gh, env.GITHUB_RUN_ID), await reportArtifacts(gh, env.GITHUB_RUN_ID));
 	else throw Error('The run’s jobs were not given, and cannot be asked of GitHub without GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID');
-	const selection = selectionOf(env);
-	const { targets, left, total } = select(options.targets ?? matrixTargets, selection, dayOf(env));
-	const { passed, verdicts, failing, missingGroups } = judge(targets, jobs, options.today);
+	const targets = options.targets ?? matrixTargets;
+	const earlier = earlierOf(env);
+	const { passed, verdicts, failing, missingGroups } = judge(targets, withEarlier(jobs, earlier, targets), options.today);
 	const problems: string[] = [];
 	for (const v of verdicts) {
 		if (v.outcome === 'quarantined') core.warning(v.message, { title: 'Quarantined' });
@@ -113,10 +85,12 @@ export async function gate(options: GateOptions = {}) {
 	// The failing targets, only when they are all that is wrong: a release may name them, never anything else.
 	const others = problems.filter((p) => p !== targetsFailed);
 	const named = targetsFailed && !others.length ? wholes(failing) : [];
-	if (options.verdict) writeFileSync(options.verdict, JSON.stringify({ ok, selection, failing: named, problems }, null, '\t') + '\n');
+	const known = countsKnown(env) ? wholes(targets.filter((t) => hasKnown(t))) : [];
+	if (options.verdict) writeFileSync(options.verdict, JSON.stringify({ ok, failing: named, known, problems }, null, '\t') + '\n');
 	/** The targets of which a job ended so. */
 	const some = (...outcomes: Outcome[]) => wholes(verdicts.filter((v) => outcomes.includes(v.outcome))).length;
 	const all = wholes(verdicts).length;
+	const before = all - wholes(untested(targets, earlier)).length;
 	const lines = [
 		`### Compatibility gate: ${ok ? 'passed' : 'failed'}`,
 		'',
@@ -124,13 +98,12 @@ export async function gate(options: GateOptions = {}) {
 			` · ${some('quarantined')} quarantined` +
 			` · ${some('report-only')} report only`,
 		'',
-		// What the small set left out is the checks page's to list (its table); here one sentence, and the link.
-		...(left.length ? [`${leftOut(left, total)}${pullRequest(env) ? `: the checks page lists them, linked from [the pull request](${pullRequest(env)})` : ''}.`, ''] : []),
+		...(before ? [`${before} of them passed before, with the same files of the web app, and did not run again (${earlier.map((e) => `run ${e.run}`).join(', ')}).`, ''] : []),
 		...problems.map((p) => `- **${p.replace(/[<>]/g, '')}**`),
 		...verdicts.filter((v) => v.outcome !== 'passed').map((v) => `- ${v.outcome}: ${v.message.replace(/[<>]/g, '')}`)
 	];
 	if (env.GITHUB_STEP_SUMMARY) await core.summary.addRaw(lines.join('\n'), true).write();
 	if (!ok) core.setFailed(problems.join('\n'));
-	else core.info(`${left.length ? `${leftOut(left, total)}. ` : ''}Every target passed (or is quarantined or report only).`);
-	return { ok, problems, failing: named };
+	else core.info('Every target passed (or is quarantined or report only).');
+	return { ok, problems, failing: named, known };
 }

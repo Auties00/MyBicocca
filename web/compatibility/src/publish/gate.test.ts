@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { after, afterEach, describe, test } from 'node:test';
 import { groupOf, jobName } from '../config/groups.ts';
 import { targets as matrix } from '../config/matrix.ts';
+import { KNOWN } from '../config/known.ts';
 import { whole } from '../config/parts.ts';
+import { untested } from './earlier.ts';
 import { Target } from '../config/schema.ts';
-import { JOINED, select } from '../config/selection.ts';
 import { gate, holds, judge, verdict } from './gate.ts';
 import type { Job } from './github.ts';
 import { mockedGitHub } from './fixtures/mocks.ts';
@@ -66,33 +67,39 @@ describe('the gate’s run', () => {
 		process.exitCode = 0;
 	});
 
-	test('judges a small set by its own targets, and names those it left out; a full set by all', async () => {
-		const day = '2027-01-01';
-		const { targets: own, left } = select(matrix, 'small', day);
-		const jobs = join(dir, 'one-set.json');
-		const summary = join(dir, 'one-set.md');
-		const run = async (ran: readonly Target[], selection: string, env: NodeJS.ProcessEnv = {}) => {
+	test('judges every target of the matrix: those an earlier run passed by their jobs there, and says how many', async () => {
+		const jobs = join(dir, 'earlier.json');
+		const summary = join(dir, 'summary.md');
+		const isWindows = (t: Target) => groupOf(t) === 'Windows';
+		const earlier = [{ run: '7', attempt: '1', sha: 'before1', targets: Object.fromEntries(matrix.filter(isWindows).map((t) => [t.id, 'success'])) }];
+		const run = async (ran: readonly Target[], env: NodeJS.ProcessEnv = {}) => {
 			writeFileSync(jobs, JSON.stringify(ran.map((t) => ({ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: 'success' }))));
 			writeFileSync(summary, '');
 			process.env.GITHUB_STEP_SUMMARY = summary;
 			try {
-				return await gate({ jobs, targets: matrix, env: { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/main', GITHUB_STEP_SUMMARY: summary, MYBICOCCA_SELECTION: selection, MYBICOCCA_SMALL_DAY: day, ...env }, today: '2026-12-20' });
+				return await gate({ jobs, targets: matrix, env: { GITHUB_STEP_SUMMARY: summary, ...env }, today: '2026-12-20' });
 			} finally {
 				delete process.env.GITHUB_STEP_SUMMARY;
 			}
 		};
-		assert.equal((await run(own, 'small')).ok, true);
-		const said = readFileSync(summary, 'utf8');
-		// One sentence, and the link to the checks page that lists them: no paragraph of ids.
-		assert.match(said, /This run is the small set: \d+ of \d+ targets[^\n]*\.\n/);
-		assert.ok(!left.slice(0, 3).every((t) => said.includes(whole(t))), 'the left-out targets are not listed');
-		await run(own, 'small', { PULL_REQUEST_URL: 'https://github.com/o/r/pull/7' });
-		assert.match(readFileSync(summary, 'utf8'), /: the checks page lists them, linked from \[the pull request\]\(https:\/\/github\.com\/o\/r\/pull\/7\)\./);
-		await run(own, 'small', { PULL_REQUEST_URL: 'javascript:alert(1)' });
-		assert.doesNotMatch(readFileSync(summary, 'utf8'), /\]\(javascript/, 'only a pull request on GitHub');
-		assert.equal((await run(own.slice(1), 'small')).ok, false, 'one of its own missing');
-		assert.equal((await run(own, 'all')).ok, false);
-		assert.equal((await run(matrix, 'all')).ok, true);
+		assert.equal((await run(matrix)).ok, true);
+		assert.doesNotMatch(readFileSync(summary, 'utf8'), /did not run again/);
+		const others = untested(matrix, earlier);
+		assert.equal(others.length, matrix.filter((t) => !isWindows(t)).length);
+		const given = { MYBICOCCA_EARLIER: JSON.stringify(earlier) };
+		assert.equal((await run(others, given)).ok, true);
+		const windows = new Set(matrix.filter(isWindows).map(whole)).size;
+		assert.match(readFileSync(summary, 'utf8'), new RegExp(`\\n${windows} of them passed before, with the same files of the web app, and did not run again \\(run 7\\)\\.\\n`));
+		const alone = await run(others);
+		assert.ok(!alone.ok && alone.problems.includes('The group Windows has no job in this run'), 'not without the earlier run');
+		assert.equal((await run(others.slice(1), given)).ok, false, 'one of its own missing');
+	});
+
+	test('its own job of a target counts, not the earlier run’s', async () => {
+		const jobs = join(dir, 'own.json');
+		writeFileSync(jobs, JSON.stringify([job('a', 'failure')]));
+		const earlier = JSON.stringify([{ run: '7', attempt: '1', sha: 'x', targets: { a: 'success' } }]);
+		assert.equal((await gate({ jobs, targets: [desktop('a')], env: { MYBICOCCA_EARLIER: earlier }, today: '2026-12-20' })).ok, false);
 	});
 
 	test('a target run in parts passes only with each of its jobs, and is one target in the words', async () => {
@@ -100,7 +107,7 @@ describe('the gate’s run', () => {
 		const both = [job('a-part1', 'success'), job('a-part2', 'success')];
 		assert.equal(judge(parts, both, '2026-12-20').passed, true);
 		// The file the test above wrote to: core.summary keeps the first of the process.
-		const summary = join(dir, 'one-set.md');
+		const summary = join(dir, 'summary.md');
 		const file = join(dir, 'parts.json');
 		const said = async (jobs: Job[]) => {
 			writeFileSync(file, JSON.stringify([...jobs, job('b', 'success')]));
@@ -122,7 +129,7 @@ describe('the gate’s run', () => {
 	});
 
 	test('asks GitHub for the run’s jobs when no file is given', async () => {
-		const api = mockedGitHub({ '/repos/o/r/actions/runs/9/jobs': { total_count: 1, jobs: [job('a', 'success')] } });
+		const api = mockedGitHub({ '/repos/o/r/actions/runs/9/artifacts': { artifacts: [{ id: 1, name: 'report-a' }] }, '/repos/o/r/actions/runs/9/jobs': { total_count: 1, jobs: [job('a', 'success')] } });
 		const env = { GITHUB_REPOSITORY: 'o/r', GH_TOKEN: 't' };
 		const result = await gate({ targets: [desktop('a')], env: { ...env, GITHUB_RUN_ID: '9' }, fetcher: api.fetcher, today: '2026-12-20' });
 		assert.equal(result.ok, true);
@@ -130,7 +137,7 @@ describe('the gate’s run', () => {
 		await assert.rejects(gate({ targets: [desktop('a')], env, fetcher: api.fetcher }), /jobs were not given/);
 	});
 
-	// Each way a target's job can end without passing turns the gate red, in the small set and the full one.
+	// Each way a target's job can end without passing turns the gate red.
 	const endings: [string, (id: string) => Job | undefined][] = [
 		['failed', (id) => job(id, 'failure')],
 		['cancelled', (id) => ({ ...job(id, 'cancelled'), runner_name: 'GitHub Actions 1' })],
@@ -141,23 +148,37 @@ describe('the gate’s run', () => {
 		['missing', () => undefined],
 		['never taken by a runner', (id) => ({ ...job(id, 'cancelled'), runner_name: '' })]
 	];
-	for (const selection of ['small', 'all'])
-		for (const [how, ending] of endings)
-			test(`a target whose job ${how === 'missing' ? 'is missing' : `was ${how}`} turns the ${selection === 'all' ? 'full set’s' : 'small set’s'} gate red`, async () => {
-				const day = '2027-01-01';
-				const own = select(matrix, selection === 'all' ? 'all' : 'small', day).targets;
-				const target = own.find((t) => t.kind === 'desktop')!;
-				const jobs = own.flatMap((t) => (t === target ? [ending(jobName(groupOf(t), t.id).slice(groupOf(t).length + 3))].filter((j): j is Job => !!j).map((j) => ({ ...j, name: jobName(groupOf(t), t.id) })) : [{ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: 'success', runner_name: 'GitHub Actions 1' }]));
-				const file = join(dir, `endings-${selection}-${how.replace(/\W+/g, '-')}.json`);
-				writeFileSync(file, JSON.stringify(jobs));
-				const result = await gate({ jobs: file, targets: matrix, env: { MYBICOCCA_SELECTION: selection, MYBICOCCA_SMALL_DAY: day }, today: '2026-12-20' });
-				assert.equal(result.ok, false, how);
-				assert.equal(process.exitCode, 1, 'the job fails too');
-				assert.match(result.problems.join('\n'), new RegExp(`targets did not pass: .*${target.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), how);
+	for (const [how, ending] of endings)
+		test(`a target whose job ${how === 'missing' ? 'is missing' : `was ${how}`} turns the gate red`, async () => {
+			const target = matrix.find((t) => t.kind === 'desktop')!;
+			const named = (t: Target, own: Job) => ({ ...own, name: jobName(groupOf(t), t.id) });
+			const jobs = matrix.flatMap((t) => {
+				const own = t === target ? ending(t.id) : job(t.id, 'success');
+				return own ? [named(t, own)] : [];
 			});
+			const file = join(dir, `endings-${how.replace(/\W+/g, '-')}.json`);
+			writeFileSync(file, JSON.stringify(jobs));
+			const result = await gate({ jobs: file, targets: matrix, env: {}, today: '2026-12-20' });
+			assert.equal(result.ok, false, how);
+			assert.equal(process.exitCode, 1, 'the job fails too');
+			assert.match(result.problems.join('\n'), new RegExp(`targets did not pass: .*${target.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), how);
+		});
+	test('a job that passed without leaving its results is no pass, nor is one whose results are an earlier attempt’s', async () => {
+		const own = (id: string, started = '2026-12-20T10:00:00Z') => ({ ...job(id, 'success'), runner_name: 'GitHub Actions 1', started_at: started });
+		const judged = async (artifacts: { id: number; name: string; created_at: string }[], targets = [desktop('a'), desktop('b')]) => {
+			const { fetcher } = mockedGitHub({ '/repos/o/r/actions/runs/9/jobs': { total_count: 2, jobs: [own('a'), own('b')] }, '/repos/o/r/actions/runs/9/artifacts': { artifacts } });
+			return gate({ targets, env: { GITHUB_REPOSITORY: 'o/r', GITHUB_RUN_ID: '9', GH_TOKEN: 't' }, fetcher, today: '2026-12-20' });
+		};
+		const left = (id: number, name: string, at = '2026-12-20T10:30:00Z') => ({ id, name: `report-${name}`, created_at: at });
+		assert.equal((await judged([left(1, 'a'), left(2, 'b')])).ok, true);
+		const missing = await judged([left(1, 'a')]);
+		assert.deepEqual([missing.ok, missing.problems], [false, ['1 targets did not pass: b (success, but left no report)']]);
+		assert.equal((await judged([left(1, 'a'), left(2, 'b', '2026-12-20T09:59:59Z')])).ok, false);
+		assert.equal((await judged([left(1, 'a')], [desktop('a'), desktop('b', { reportOnly: true })])).ok, true, 'one that is only reported fails nothing');
+	});
 });
 
-describe('the gate’s verdict and the small set’s day', () => {
+describe('the gate’s verdict', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'gate-verdict-'));
 	after(() => rmSync(dir, { recursive: true, force: true }));
 	afterEach(() => {
@@ -169,14 +190,14 @@ describe('the gate’s verdict and the small set’s day', () => {
 		const verdict = join(dir, 'gate.json');
 		rmSync(verdict, { force: true });
 		const result = await gate({ jobs: join(dir, 'jobs.json'), targets, env: { ...push, ...env }, today: '2026-12-20', verdict });
-		return { ...result, written: JSON.parse(readFileSync(verdict, 'utf8')) as { ok: boolean; selection: string; failing: string[]; problems: string[] } };
+		return { ...result, written: JSON.parse(readFileSync(verdict, 'utf8')) as { ok: boolean; failing: string[]; known: string[]; problems: string[] } };
 	};
 
 	test('names every failing target when they are the gate’s only problem', async () => {
 		const result = await judged([desktop('a'), desktop('b-part1', { part: { index: 1, of: 2 } }), desktop('b-part2', { part: { index: 2, of: 2 } }), desktop('c')], [job('a', 'failure'), job('b-part1', 'success'), job('b-part2', 'cancelled'), job('c', 'success')]);
 		assert.equal(result.ok, false);
 		assert.deepEqual(result.failing, ['a', 'b']);
-		assert.deepEqual(result.written, { ok: false, selection: 'all', failing: ['a', 'b'], problems: result.problems });
+		assert.deepEqual(result.written, { ok: false, failing: ['a', 'b'], known: [], problems: result.problems });
 	});
 
 	test('names none when anything else is wrong too, or nothing is', async () => {
@@ -190,16 +211,12 @@ describe('the gate’s verdict and the small set’s day', () => {
 		assert.ok(passed.ok && !passed.failing.length && passed.written.ok);
 	});
 
-	test('judges the small set of the matrix’s day: a joined device that failed is judged after its last day', async () => {
-		const joined = JOINED.reduce((a, b) => (a.until <= b.until ? a : b));
-		const nextDay = new Date(Date.parse(joined.until) + 86_400_000).toISOString().slice(0, 10);
-		const ran = select(matrix, 'small', joined.until).targets;
-		const jobs = ran.map((t) => ({ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: t.id.startsWith(joined.id) ? 'failure' : 'success' }));
-		const result = await judged([...matrix], jobs, { MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: joined.until });
-		assert.equal(result.ok, false);
-		assert.deepEqual(result.failing, [joined.id]);
-		// The day after, the same run is judged without it: the day decides, not the gate's.
-		const later = await judged([...matrix], jobs, { MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: nextDay });
-		assert.ok(later.ok, later.problems.join('; '));
+	test('a pull request’s run names the targets it passes in spite of a known red, for a release to ask about them', async () => {
+		const jobs = matrix.map((t) => ({ name: jobName(groupOf(t), t.id), status: 'completed', conclusion: 'success' }));
+		const known = [...new Set(KNOWN.map((k) => k.target))].sort();
+		const pr = await judged([...matrix], jobs, { MYBICOCCA_KNOWN: '1' });
+		assert.ok(pr.ok);
+		assert.deepEqual([...pr.written.known].sort(), known);
+		assert.deepEqual((await judged([...matrix], jobs)).written.known, [], 'main’s run passes nothing as known');
 	});
 });

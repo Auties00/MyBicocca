@@ -2,8 +2,7 @@
 	"version": 1,
 	"notOnPullRequests": [
 		"Delete PR previews",
-		"Full set passed for this commit",
-		"Full set accepted for release",
+		"Failures accepted for release",
 		"Deploy & verify web.mybicocca.it",
 		"Deploy to mybicocca.it"
 	],
@@ -22,6 +21,7 @@
 						"Build Firefox for iOS",
 						"Build Firefox for iOS (again)",
 						"Show the run on the report page",
+						"Targets left for wave 2",
 						"macOS targets left for wave 2",
 						"macOS targets left for wave 3",
 						"macOS targets left for wave 4"

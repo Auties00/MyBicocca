@@ -10,7 +10,7 @@ const script = fileURLToPath(new URL('./matrix.ts', import.meta.url));
 
 test('it writes the outputs, or fails clearly without GITHUB_OUTPUT', () => {
 	const env = { ...process.env };
-	delete env.GITHUB_OUTPUT;
+	for (const key of ['GITHUB_OUTPUT', 'GH_TOKEN', 'GITHUB_TOKEN']) delete env[key];
 	const failed = spawnSync(process.execPath, [script], { env, encoding: 'utf8' });
 	assert.notEqual(failed.status, 0);
 	assert.match(failed.stderr, /GITHUB_OUTPUT is not set/);
@@ -25,8 +25,9 @@ test('it writes the outputs, or fails clearly without GITHUB_OUTPUT', () => {
 		});
 		assert.equal(done.status, 0, done.stderr);
 		const written = readFileSync(file, 'utf8');
-		for (const output of ['groups', 'groups-macos'])
+		for (const output of ['first', 'first-macos', 'groups', 'groups-macos'])
 			assert.match(written, new RegExp(`^${output}=\\{"include":\\[`, 'm'));
+		assert.match(written, /^earlier=$/m, 'nothing could be asked of GitHub: every target runs');
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

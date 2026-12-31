@@ -186,11 +186,9 @@
 	const ended = (r) => r.state === 'running' && ((!!r.started && Date.now() - r.started > 24 * 3600_000) || (live.sha === r.sha && live.data?.ended === true));
 	const STATE_WORD = { passed: 'Passed', failed: 'Failed', broken: 'Stopped', running: 'Running', waiting: 'Waiting', 'not run': 'Not run', cancelled: 'Cancelled', skipped: 'Skipped' };
 	const PSTATE = { new: 'New', again: 'Seen before', flaky: 'Flaky', known: 'Known' };
-	const CHECK_WORD = { passed: 'passed', failed: 'failed', known: 'known red', skipped: 'skipped', unchosen: 'not in the small set', 'not run': 'not run' };
-	/** The device list's order of states, and the filter each belongs to. */
+	const CHECK_WORD = { passed: 'passed', failed: 'failed', known: 'known red', skipped: 'skipped', 'not run': 'not run' };
+	/** The device list's order of states. */
 	const RANK = { failed: 0, broken: 0, running: 1, waiting: 2, passed: 3, 'not run': 4, cancelled: 4, skipped: 4 };
-	// A part skipped (its workflow did not need it this time) is not run, never failed.
-	const FILTER = { failed: 'failed', broken: 'failed', running: 'running', waiting: 'waiting', passed: 'passed', 'not run': 'not-run', cancelled: 'not-run', skipped: 'not-run' };
 	const FILTERS = [
 		['', 'All'],
 		['failed', 'Failed'],
@@ -199,13 +197,12 @@
 		['passed', 'Passed'],
 		['not-run', 'Not run'],
 		['known', 'Known'],
-		['not-in-run', 'Not in this run']
+		['exempt', 'Not counted']
 	];
-	/** The problems that are the run's to fix: not the known reds, nor the devices on which nothing ran. */
-	const open = (r) => r.problems.filter((p) => p.state !== 'known' && p.state !== 'not run').length + r.moreProblems;
 
 	// ---- The checks as they go, from GitHub's public API ----------------------------------------
 	const progress = window.ReportProgress;
+	const { CHIPS: FILTER, chipOf } = progress;
 	const live = { sha: undefined, followed: undefined, repo: undefined, data: undefined, why: undefined, timer: 0, due: 0, done: false };
 
 	/**
@@ -359,7 +356,7 @@
 		// Paced by what the next round will ask (the head, the runs, the jobs of at most JOBS_A_ROUND runs
 		// going), not by a first look's many: GitHub's remaining count still holds every answer, this tab's
 		// first look and other tabs' too.
-		// A run's jobs come a hundred a page: a full set's web run, about 480 jobs, asks five.
+		// A run's jobs come a hundred a page: the web app's run, about 480 jobs, asks five.
 		const pages = (live.data?.flows ?? []).filter((f) => f.status !== 'completed').map((f) => (f.open ? progress.pagesToAsk(f.open, f.pages).length : Math.max(1, Math.ceil((f.jobs?.length ?? 0) / 100))));
 		const nextRound = 2 + (pages.length ? pages.sort((x, y) => y - x).slice(0, JOBS_A_ROUND).reduce((n, k) => n + k, 0) : JOBS_A_ROUND);
 		const next = progress.afterAsk({ outcome, ...limit, perPoll: nextRound, now: Date.now() });
@@ -393,7 +390,8 @@
 	doc.addEventListener('visibilitychange', () => again());
 	window.addEventListener('online', () => again(live.why === 'unreachable'));
 	/** The run's devices for the commit whose checks go, as progress.js takes them. */
-	const deviceIds = (r) => (r && r.sha === live.sha ? r.devices.map((d) => ({ id: d.id, label: d.short || d.label })) : []);
+	// A device not run again (reused) has no job in this run: GitHub has nothing to say of it.
+	const deviceIds = (r) => (r && r.sha === live.sha ? r.devices.filter((d) => !d.reused).map((d) => ({ id: d.id, label: d.short || d.label })) : []);
 	/** What GitHub last said of the commit's checks. */
 	// Before GitHub's first answer, every part of checks.json waits (its preview's tile "Being built"), so
 	// that the page has its rows at once; the answers fill them in, and leave out what this pull request
@@ -442,7 +440,7 @@
 			// Right after a push, the report is the commit's before until this one's devices start: said so, and not counted.
 			const older = devices && state.head && r.sha !== state.head.sha ? r.sha : undefined;
 			// A part that sums up the others (the gate) is a problem of its own only where nothing else failed.
-			const others = parts.some((p) => !p.summary && p.state === 'failed') || (devices && !older && (open(r) > 0 || r.totals.devices.failed + r.totals.devices.broken > 0));
+			const others = parts.some((p) => !p.summary && p.state === 'failed') || (devices && !older && r.totals.devices.failed + r.totals.devices.broken > 0);
 			for (const p of parts) if (p.summary) p.unexplained = (p.state === 'failed' || p.state === 'cancelled') && !others;
 			if (parts.length || devices) out.push({ id: section.id, label: section.label, parts, devices, older });
 		}
@@ -521,8 +519,7 @@
 		if (r && ended(r)) return { cls: 'failed', title: failed ? `${failed} failed · ended early` : 'Ended early', line: 'Cancelled or stopped before its report: see the run on GitHub.' };
 		if (r?.state === 'running' && !live.sha) return { cls: 'running', title: 'Still running', line: 'This run had not ended when it was last written.' };
 		if (failed) return { cls: 'failed', title: `${failed} failed` };
-		const d = countedDevices(sections)?.totals.devices;
-		const notRun = (d ? d['not run'] + d.cancelled : 0) + parts.filter((p) => counted(p) && p.state === 'cancelled').length;
+		const notRun = standingOf(sections).notRun + parts.filter((p) => counted(p) && p.state === 'cancelled').length;
 		if (notRun) return { cls: 'failed', title: `${notRun} not run` };
 		// "All passed" only of something counted: with nothing at all, nothing has run yet.
 		if (!parts.some(counted) && !countedDevices(sections)?.devices.length) return { cls: 'running', title: 'Nothing has run yet', line: 'Nothing has run yet.' };
@@ -533,14 +530,17 @@
 	function rowStates(sections) {
 		const dev = countedDevices(sections);
 		const stateOf = dev ? deviceState(dev) : () => 'passed';
-		return [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => FILTER[stateOf(d)]) : [])];
+		return [...sections.flatMap((s) => s.parts.filter(counted).map((p) => FILTER[p.state] ?? 'failed')), ...(dev ? dev.devices.map((d) => chipOf(d, stateOf(d))) : [])];
 	}
 
 	/** How many parts and devices failed, as the chip "Failed" counts them. */
 	function failedRows(r, sections) {
+		return sections.flatMap((s) => s.parts).filter((p) => counted(p) && FILTER[p.state] === 'failed').length + standingOf(sections).failed;
+	}
+	/** How many of the counted devices failed or did not run. */
+	function standingOf(sections) {
 		const dev = countedDevices(sections);
-		const stateOf = dev ? deviceState(dev) : () => 'passed';
-		return sections.flatMap((s) => s.parts).filter((p) => counted(p) && FILTER[p.state] === 'failed').length + (dev ? dev.devices.filter((d) => FILTER[stateOf(d)] === 'failed').length : 0);
+		return progress.standing(dev?.devices ?? [], dev && deviceState(dev));
 	}
 
 	function render() {
@@ -559,7 +559,7 @@
 		const sha = live.sha ?? r?.sha ?? state.head?.sha;
 		// The time of what is shown: the newer push's, or the report's.
 		const time = live.sha && !live.data?.ended ? undefined : state.head && state.head.sha !== r?.sha ? state.head.at : (r?.published ?? r?.started ?? state.head?.at);
-		doc.getElementById('where').textContent = [pr !== undefined ? `#${pr}` : r?.selection === 'all' ? 'Full set' : 'Run', sha ? sha.slice(0, 7) : '', typeof time === 'number' ? ago(time) : ''].filter(Boolean).join(' · ');
+		doc.getElementById('where').textContent = [pr !== undefined ? `#${pr}` : 'Run', sha ? sha.slice(0, 7) : '', typeof time === 'number' ? ago(time) : ''].filter(Boolean).join(' · ');
 		const runLink = doc.getElementById('run-link');
 		const runUrl = r?.run?.url && outside(r.run.url, true);
 		runLink.hidden = !runUrl;
@@ -662,7 +662,8 @@
 				return undefined;
 			})
 			.filter(Boolean);
-		return shown.length ? h('section', { class: 'tiles', 'aria-label': 'Previews' }, shown) : undefined;
+		// The grid by their number (page.css: n1 to n5), so that rows come out even.
+		return shown.length ? h('section', { class: `tiles n${Math.min(shown.length, 5)}`, 'aria-label': 'Previews' }, shown) : undefined;
 	}
 
 	/** `31MiB` as `31 MB`. */
@@ -717,11 +718,10 @@
 		const dev = countedDevices(sections);
 		const stateOf = dev ? deviceState(dev) : () => 'passed';
 		// What the chips count: each part and each device that ran once; a part that sums up the others only
-		// where it is the one that failed; the devices not in this run and the known reds apart, never in "All".
+		// where it is the one that failed; the known reds apart, never in "All"; a device checked by hand in none.
 		const rows = rowStates(sections);
-		const left = dev ? leftOutOf(dev) : [];
 		const known = dev ? dev.devices.filter((d) => (d.counts?.known ?? 0) > 0).length : 0;
-		const count = (key) => (key === 'not-in-run' ? left.length : key === 'known' ? known : rows.filter((k) => k === key).length);
+		const count = (key) => (key === 'known' ? known : rows.filter((k) => k === key).length);
 		const search = h('input', { type: 'search', placeholder: 'Search checks and devices', 'aria-label': 'Search checks and devices', 'data-key': 'search', value: view.q || '' });
 		search.addEventListener('input', debounce(() => writeView({ q: search.value }), 250));
 		const filters = h(
@@ -737,10 +737,10 @@
 			)
 		);
 		const filtering = !!(view.q || view.state);
-		// Of what the chosen chip counts: the devices not in this run only with their own chip.
-		const found = dev ? deviceRows(dev, view) : { ran: [], left: [] };
-		const shownCount = sections.reduce((n, s) => n + s.parts.filter((p) => counted(p) && shown(view, `${s.label} ${p.label}`, FILTER[p.state])).length, 0) + found.ran.length + (view.state === 'not-in-run' ? found.left.length : 0);
-		const ofAll = view.state === 'not-in-run' ? left.length : view.state === 'known' ? known : rows.length;
+		// Of what the chosen chip counts; a device checked by hand is a row of its platform, counted by no chip.
+		const found = dev ? deviceRows(dev, view) : { ran: [] };
+		const shownCount = sections.reduce((n, s) => n + s.parts.filter((p) => counted(p) && shown(view, `${s.label} ${p.label}`, FILTER[p.state])).length, 0) + found.ran.length;
+		const ofAll = view.state === 'known' ? known : rows.length;
 		return h(
 			'section',
 			{ class: 'checks-view', 'aria-labelledby': 'checks-title' },
@@ -748,7 +748,7 @@
 			filters,
 			// Said only while it says something: with a search or a state chosen.
 			filtering
-				? h('p', { class: 'hint', role: 'status', text: `${shownCount} of ${ofAll} shown${view.q && !view.state && found.left.length ? `, and ${found.left.length} not in this run` : ''}` })
+				? h('p', { class: 'hint', role: 'status', text: `${shownCount} of ${ofAll} shown` })
 				: undefined,
 			[...sections].sort((a, b) => sectionRank(a, stateOf) - sectionRank(b, stateOf)).map((section) => sectionView(section, view, stateOf, filtering))
 		);
@@ -770,10 +770,12 @@
 		if (!parts.length && !devices.length) return undefined;
 		// The commit before's devices, right after a push: shown as they were, said so, and not counted.
 		const older = section.older && devices.length ? h('p', { class: 'hint older', text: `These are the devices of the commit before, ${section.older.slice(0, 7)}: this commit's have not started yet.` }) : undefined;
-		const all = [...section.parts.filter(counted).map((p) => p.state), ...(section.devices && !section.older ? section.devices.devices.map(stateOf) : [])];
-		const n = (key) => all.filter((s) => FILTER[s] === key).length;
+		// The heading counts the rows the section shows: its parts, the one that sums them up too, and its devices.
+		const all = [...section.parts.map((p) => p.state), ...(section.devices && !section.older ? section.devices.devices.map(stateOf) : [])];
+		const chips = [...section.parts.map((p) => FILTER[p.state]), ...(section.devices && !section.older ? section.devices.devices.map((d) => chipOf(d, stateOf(d))) : [])];
+		const n = (key) => chips.filter((c) => c === key).length;
 		// What the chips count, for this section alone.
-		const words = [n('failed') && `${n('failed')} failed`, n('running') && `${n('running')} running`, n('waiting') && `${n('waiting')} waiting`, n('passed') && `${n('passed')} passed`, n('not-run') && `${n('not-run')} not run`].filter(Boolean).join(' · ');
+		const words = [n('failed') && `${n('failed')} failed`, n('running') && `${n('running')} running`, n('waiting') && `${n('waiting')} waiting`, n('passed') && `${n('passed')} passed`, n('not-run') && `${n('not-run')} not run`, n('exempt') && `${n('exempt')} not counted`].filter(Boolean).join(' · ');
 		// A section with something to look at is open; one all green is one line, until opened.
 		const key = `section:${section.id}`;
 		const unfolded = state.open.get(key) ?? (filtering || all.some((s) => FILTER[s] !== 'passed' && s !== 'skipped'));
@@ -835,116 +837,77 @@
 	const shown = (view, words, stateKey) => (!view.state || stateKey === view.state) && (!view.q || words.toLowerCase().includes(view.q.toLowerCase()));
 
 	/**
-	 * The devices that are not in this run, as rows of the table: those a small set leaves to the full
-	 * set (`r.unchosen`), and those checked by hand elsewhere (`r.byHand`, with why), each with its
-	 * readable name and its platform.
+	 * The devices checked by hand elsewhere and in no run (`r.byHand`, with why), as rows of their
+	 * platform's group: a readable name, the state "Checked by hand", empty cells.
 	 */
-	function leftOutOf(r) {
-		const of = (list, left) =>
-			(Array.isArray(list) ? list : [])
-				.filter((d) => d && typeof d.id === 'string' && typeof d.label === 'string')
-				.map((d) => ({ id: d.id, label: d.label, what: typeof d.what === 'string' ? d.what : '', system: typeof d.system === 'string' && d.system ? d.system : 'Other', why: typeof d.why === 'string' ? d.why : '', left }));
-		return [...of(r.unchosen, 'full set'), ...of(r.byHand, 'by hand')];
+	function byHandOf(r) {
+		return (Array.isArray(r.byHand) ? r.byHand : [])
+			.filter((d) => d && typeof d.id === 'string' && typeof d.label === 'string')
+			.map((d) => ({ id: d.id, label: d.label, what: '', system: typeof d.system === 'string' && d.system ? d.system : 'Other', why: typeof d.why === 'string' ? d.why : '', byHand: true }));
 	}
-	const LEFT_WORD = { 'full set': 'Full set', 'by hand': 'Checked by hand' };
 
 	/**
-	 * The devices the search and the chip leave: those that ran, and those not in this run. "Known" is
-	 * the devices with a known red; "Not in this run" only the others; no chip, the devices that ran,
-	 * and of the others those a search finds.
+	 * The devices the search and the chip leave: those that ran ("Known", the devices with a known red),
+	 * and, with no chip chosen, those checked by hand that the search finds.
 	 */
 	function deviceRows(r, view) {
 		const stateOf = deviceState(r);
 		const q = (view.q || '').toLowerCase();
 		const finds = (d) => !q || `${d.label} ${d.what ?? ''} ${d.system} ${d.id}`.toLowerCase().includes(q);
-		const ran =
-			view.state === 'not-in-run'
-				? []
-				: r.devices.filter((d) => finds(d) && (view.state === 'known' ? (d.counts?.known ?? 0) > 0 : !view.state || FILTER[stateOf(d)] === view.state));
-		const left = !view.state || view.state === 'not-in-run' ? leftOutOf(r).filter(finds) : [];
-		return { ran, left, stateOf };
+		const ran = r.devices.filter((d) => finds(d) && (view.state === 'known' ? (d.counts?.known ?? 0) > 0 : !view.state || chipOf(d, stateOf(d)) === view.state));
+		const byHand = view.state ? [] : byHandOf(r).filter(finds);
+		return { ran, byHand, stateOf };
 	}
 
 	function devices(r, view) {
 		const going = liveDevices(r);
-		const { ran, left, stateOf } = deviceRows(r, view);
+		const { ran, byHand, stateOf } = deviceRows(r, view);
 		const q = (view.q || '').toLowerCase();
 		const wanted = view.state || '';
-		if (!ran.length && !left.length) return [];
-		// The devices not in this run are shown in place: with "Not in this run" chosen or a search, all
-		// those found; else behind one last row of their group, "+ N in the full set".
-		const leftOpen = (platform) => wanted === 'not-in-run' || !!q || state.open.get(`left:${platform}`) === true;
+		if (!ran.length && !byHand.length) return [];
 		const groups = new Map();
-		const group = (name) => groups.get(name) ?? groups.set(name, { ran: [], left: [] }).get(name);
+		const group = (name) => groups.get(name) ?? groups.set(name, { ran: [], byHand: [] }).get(name);
 		for (const d of ran) group(d.system || 'Other').ran.push(d);
-		for (const d of left) group(d.system).left.push(d);
+		for (const d of byHand) group(d.system).byHand.push(d);
 		const worst = (ds) => (ds.length ? Math.min(...ds.map((d) => RANK[stateOf(d)] ?? 5)) : 6);
 		const ordered = [...groups].sort((a, b) => worst(a[1].ran) - worst(b[1].ran) || platformRank(a[0]) - platformRank(b[0]) || a[0].localeCompare(b[0]));
 		const areas = r.areas;
 		const cellOf = (d, a) => {
-			const c = d.areas[a.id];
+			const c = d.areas?.[a.id];
 			if (!c) return stateOf(d) === 'running' || stateOf(d) === 'waiting' ? { cls: 'running', text: '…', label: STATE_WORD[stateOf(d)].toLowerCase() } : { cls: 'none', text: '–', label: 'nothing to check here' };
 			if (c[1]) return { cls: 'failed', text: String(c[1]), label: `${c[1]} failed` };
 			if (c[2] && !c[0]) return { cls: 'notrun', text: '○', label: `${c[2]} not run` };
 			return { cls: 'passed', text: '✓', label: `${c[0]} passed` };
 		};
 		const stateText = (d) => {
-			if (d.left) return h('span', { class: 'state-text left', text: LEFT_WORD[d.left] });
+			if (d.byHand) return h('span', { class: 'state-text by-hand', text: 'Checked by hand' });
 			const s = stateOf(d);
 			const minutes = going?.get(d.id)?.minutes ?? d.minutes;
-			return h('span', { class: `state-text ${s.replace(' ', '')}`, text: [STATE_WORD[s], d.counts.failed ? String(d.counts.failed) : '', minutes ? `${minutes} min` : ''].filter(Boolean).join(' · ') });
+			// A device not run again: its files were the same as in an earlier run, whose results stand.
+			return h('span', { class: `state-text ${s.replace(' ', '')}`, text: [STATE_WORD[s], d.counts?.failed ? String(d.counts.failed) : '', d.reused ? 'earlier run' : minutes ? `${minutes} min` : '', ...(chipOf(d, s) === 'exempt' ? d.tags : [])].filter(Boolean).join(' · ') });
 		};
 		const sorted = (ds) => [...ds].sort((a, b) => (RANK[stateOf(a)] ?? 5) - (RANK[stateOf(b)] ?? 5) || a.label.localeCompare(b.label, 'en', { numeric: true }));
-		const byName = (ds) => [...ds].sort((a, b) => a.left.localeCompare(b.left) || a.label.localeCompare(b.label, 'en', { numeric: true }));
-		const leftWords = (ds) => {
-			const kinds = new Set(ds.map((d) => d.left));
-			return kinds.size > 1 ? 'not in this run' : kinds.has('by hand') ? 'checked by hand' : 'in the full set';
-		};
 		const groupsShown = ordered.map(([platform, g]) => {
-			const n = (s) => g.ran.filter((d) => FILTER[stateOf(d)] === s).length;
+			const n = (s) => g.ran.filter((d) => chipOf(d, stateOf(d)) === s).length;
 			const words = [
 				n('failed') && `${n('failed')} failed`,
 				n('running') && `${n('running')} running`,
 				n('waiting') && `${n('waiting')} waiting`,
 				n('passed') && `${n('passed')} passed`,
 				n('not-run') && `${n('not-run')} not run`,
-				!g.ran.length && g.left.length && `${g.left.length} ${leftWords(g.left)}`
+				n('exempt') && `${n('exempt')} not counted`,
+				g.byHand.length && `${g.byHand.length} checked by hand`
 			]
 				.filter(Boolean)
 				.join(' · ');
-			// A group with something to look at is open; one all green, or with nothing that ran, is one line, until
-			// opened. With "Not in this run" chosen, hundreds of rows: every group closed, each opened on its own,
-			// and with a search those with a hit open.
-			const only = wanted === 'not-in-run';
-			const key = only ? `not-in-run:${platform}` : platform;
-			const open = state.open.get(key) ?? (only ? !!q : !!(q || wanted) || g.ran.some((d) => FILTER[stateOf(d)] !== 'passed'));
+			// A group with something to look at is open; one all green is one line, until opened.
+			const open = state.open.get(platform) ?? (!!(q || wanted) || g.ran.some((d) => FILTER[stateOf(d)] !== 'passed'));
 			const toggle = () => {
-				state.open.set(key, !open);
+				state.open.set(platform, !open);
 				render();
 			};
 			const head = (tag) => h(tag, { class: 'group-toggle', type: 'button', 'data-key': `group:${platform}`, 'aria-expanded': String(open), onclick: toggle }, h('span', { class: 'group-name', text: platform }), h('span', { class: 'hint', text: words }));
-			// A group of which nothing ran shows its devices once opened, without a second press.
-			const shownLeft = leftOpen(platform) || (!g.ran.length && state.open.get(`left:${platform}`) !== false);
-			const forced = wanted === 'not-in-run' || !!q;
-			const more =
-				g.left.length && !forced
-					? (tag) =>
-							h(
-								tag,
-								{
-									class: 'left-toggle',
-									type: 'button',
-									'data-key': `left:${platform}`,
-									'aria-expanded': String(shownLeft),
-									onclick: () => {
-										state.open.set(`left:${platform}`, !shownLeft);
-										render();
-									}
-								},
-								shownLeft ? `Hide the ${g.left.length} ${leftWords(g.left)}` : `+ ${g.left.length} ${leftWords(g.left)}`
-							)
-					: undefined;
-			return { platform, rows: [...sorted(g.ran), ...(shownLeft ? byName(g.left) : [])], open, head, more };
+			return { platform, rows: [...sorted(g.ran), ...g.byHand], open, head };
 		});
 		const nameCell = (d) => h('button', { class: 'row-button', 'data-key': `device:${d.id}`, onclick: () => writeView({ device: d.id }) }, h('span', { class: 'name', text: d.label }), d.what ? h('span', { class: 'what', text: d.what }) : undefined);
 		// One table for every platform: the areas named once, at the top, in the same columns for all.
@@ -954,7 +917,7 @@
 			h(
 				'table',
 				{ class: 'matrix' },
-				h('caption', { class: 'sr', text: 'Devices by platform and area. A number is how many checks failed; a dash, nothing to check there; an empty row, a device not in this run.' }),
+				h('caption', { class: 'sr', text: 'Devices by platform and area. A number is how many checks failed; a dash, nothing to check there; an empty row, a device checked by hand.' }),
 				h('thead', {}, h('tr', {}, h('th', { scope: 'col', text: 'Device' }), areas.map((a) => h('th', { scope: 'col', text: a.label })), h('th', { scope: 'col', text: 'State' }))),
 				groupsShown.map((g) =>
 					h(
@@ -962,22 +925,19 @@
 						{ class: 'group' },
 						h('tr', { class: 'group-row' }, h('th', { colspan: String(areas.length + 2), scope: 'rowgroup' }, g.head('button'))),
 						g.open
-							? [
-									...g.rows.map((d) =>
-										h(
-											'tr',
-											{ class: d.left ? 'left-row' : undefined },
-											h('th', { scope: 'row' }, nameCell(d)),
-											areas.map((a) => {
-												if (d.left) return h('td', {});
-												const c = cellOf(d, a);
-												return h('td', {}, h('span', { class: `cell ${c.cls}`, role: 'img', 'aria-label': `${a.label}: ${c.label}` }, c.text));
-											}),
-											h('td', { class: 'total' }, stateText(d))
-										)
-									),
-									g.more ? h('tr', { class: 'left-more' }, h('td', { colspan: String(areas.length + 2) }, g.more('button'))) : undefined
-								]
+							? g.rows.map((d) =>
+									h(
+										'tr',
+										{ class: d.byHand ? 'by-hand-row' : undefined },
+										h('th', { scope: 'row' }, nameCell(d)),
+										areas.map((a) => {
+											if (d.byHand) return h('td', {});
+											const c = cellOf(d, a);
+											return h('td', {}, h('span', { class: `cell ${c.cls}`, role: 'img', 'aria-label': `${a.label}: ${c.label}` }, c.text));
+										}),
+										h('td', { class: 'total' }, stateText(d))
+									)
+								)
 							: []
 					)
 				)
@@ -989,19 +949,16 @@
 			groupsShown.map((g) => [
 				g.head('button'),
 				g.open
-					? [
-							...g.rows.map((d) =>
-								h(
-									'button',
-									{ class: `device-card${d.left ? ' left-row' : ''}`, 'data-key': `device:${d.id}`, onclick: () => writeView({ device: d.id }) },
-									h('span', { class: 'name', text: d.label }),
-									stateText(d),
-									d.what ? h('span', { class: 'what', text: d.what }) : undefined,
-									d.left ? undefined : h('span', { class: 'bar', 'aria-hidden': 'true' }, areas.map((a) => h('span', { class: cellOf(d, a).cls, title: a.label })))
-								)
-							),
-							g.more ? g.more('button') : undefined
-						]
+					? g.rows.map((d) =>
+							h(
+								'button',
+								{ class: `device-card${d.byHand ? ' by-hand-row' : ''}`, 'data-key': `device:${d.id}`, onclick: () => writeView({ device: d.id }) },
+								h('span', { class: 'name', text: d.label }),
+								stateText(d),
+								d.what ? h('span', { class: 'what', text: d.what }) : undefined,
+								d.byHand ? undefined : h('span', { class: 'bar', 'aria-hidden': 'true' }, areas.map((a) => h('span', { class: cellOf(d, a).cls, title: a.label })))
+							)
+						)
 					: []
 			])
 		);
@@ -1051,23 +1008,24 @@
 		const r = state.report;
 		const d = r.devices.find((x) => x.id === id);
 		const body = doc.getElementById('sheet-body');
-		// A device not in this run: in the full set, or checked by hand elsewhere, and why.
-		const left = d ? undefined : leftOutOf(r).find((x) => x.id === id);
-		if (left) {
-			showSheet(id, left.label);
-			fillSheet(body, [
-				h('div', { class: 'sheet-intro' }, h('p', { class: 'hint', text: [left.what, LEFT_WORD[left.left]].filter(Boolean).join(' · ') })),
-				h('p', { text: left.left === 'by hand' ? left.why || 'Checked by hand, not in this run.' : 'Not in this run: it runs in the full set, started by hand before a release.' })
-			]);
+		// A device checked by hand elsewhere, in no run: why.
+		const byHand = d ? undefined : byHandOf(r).find((x) => x.id === id);
+		if (byHand) {
+			showSheet(id, byHand.label);
+			fillSheet(body, [h('div', { class: 'sheet-intro' }, h('p', { class: 'hint', text: 'Checked by hand' })), h('p', { text: byHand.why || 'Checked by hand, in no run.' })]);
 			return;
 		}
 		if (!d) return;
 		showSheet(id, d.label);
 		const job = d.job && outside(d.job, true);
+		// Not run again: its files were the same as in an earlier run, whose results stand; that run's page.
+		const earlier = d.reused && /^\d+$/.test(String(d.reused.run)) && /^\d+$/.test(String(d.reused.attempt)) ? new URL(`../../runs/${d.reused.run}/${d.reused.attempt}/index.html#device=${encodeURIComponent(d.id)}`, state.here) : undefined;
 		const head = h(
 			'div',
 			{ class: 'sheet-intro' },
 			h('p', { class: 'hint' }, [d.what, STATE_WORD[d.state], d.why, d.minutes ? `${d.minutes} min` : '', ...d.tags, d.id].filter(Boolean).join(' · ')),
+			earlier ? h('p', {}, 'Not run again: its files were the same as in an earlier run, whose results stand. ', h('a', { href: earlier, text: 'That run’s checks' })) : undefined,
+			d.unread ? h('p', { class: 'note warn', text: `Its results could not be read when this report was made: it shows as its job ${d.reused ? 'there ' : ''}ended.` }) : undefined,
 			job ? h('p', {}, h('a', { href: job, rel: 'noopener', text: 'Job on GitHub' })) : undefined
 		);
 		let detail = state.details.get(d.file);
@@ -1109,7 +1067,7 @@
 		const toggle = h('button', { class: 'chip', 'aria-pressed': String(all), onclick: () => writeView({ checks: all ? '' : 'all' }) }, all ? 'Hide the other checks' : 'All checks');
 		fillSheet(body, [
 			head,
-			problems.length ? problems : h('p', { class: 'hint', text: d.state === 'running' ? 'Nothing failed so far.' : 'Nothing failed here.' }),
+			problems.length || d.unread ? problems : h('p', { class: 'hint', text: d.state === 'running' ? 'Nothing failed so far.' : 'Nothing failed here.' }),
 			notRun ? h('p', { class: 'hint', text: `${plural(notRun, 'check')} not run.` }) : undefined,
 			h('div', { class: 'check-filter' }, toggle),
 			...blocks,

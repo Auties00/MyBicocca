@@ -7,11 +7,11 @@
 // text (textContent), never as markup, and links only to the run's own files or to GitHub.
 import { createHash } from 'node:crypto';
 import { whole } from '../../config/parts.ts';
-import type { Target } from '../../config/schema.ts';
 import { KNOWN_RED } from '../../config/known.ts';
 import { androidSystem, browserLabel, readable, shorten, targetSystem } from '../../report/names.ts';
 import { placeOf, plainTitle } from './words.ts';
-import { holds } from '../gate.ts';
+import { exempt, holds } from '../verdict.ts';
+import type { Reused } from '../earlier.ts';
 import { type History, checkKey, stats } from '../history.ts';
 import { deviceLabel, jobBrowser, jobLabel, platform, problems } from '../jobs.ts';
 import { type Configuration, type JobResult, type Scenario, filmOf, isFailure } from '../load.ts';
@@ -39,8 +39,8 @@ export function areaOf(scenario: Pick<Scenario, 'test'>): string {
 	return AREAS.find((a) => a.files.includes(name))?.id ?? OTHER_AREA;
 }
 
-/** How a check ended, for people. `known`: a known red (config/known.ts); `unchosen`: not part of a small set's choice. */
-export type CheckState = 'passed' | 'failed' | 'known' | 'skipped' | 'unchosen' | 'not run';
+/** How a check ended, for people. `known`: a known red (config/known.ts). */
+export type CheckState = 'passed' | 'failed' | 'known' | 'skipped' | 'not run';
 
 /** One check's state. "Not run" is never "passed": a scenario the run did not reach says so. */
 export function checkState(s: Scenario): CheckState {
@@ -49,7 +49,6 @@ export function checkState(s: Scenario): CheckState {
 	if (message.startsWith(KNOWN_RED)) return 'known';
 	if (isFailure(s)) return message.startsWith('Not run') ? 'not run' : 'failed';
 	if (t.status === 'passed') return 'passed';
-	if (t.status === 'pending' && /^Not chosen/.test(message)) return 'unchosen';
 	if (t.status === 'skipped' || t.status === 'pending') return 'skipped';
 	return 'not run';
 }
@@ -98,6 +97,12 @@ export interface DeviceRow {
 	/** GitHub's page of the job. */
 	job?: string;
 	tags: string[];
+	/** Not run again: its files were the same as in an earlier run, whose results stand (src/publish/earlier.ts). */
+	reused?: Reused;
+	/** Its results could not be read: its state is how its job ended, as the gate takes it, and it has no checks to show. */
+	unread?: true;
+	/** Its failure fails nothing, as its tags say: counted apart (`totals.exempt`). */
+	exempt?: true;
 }
 
 export interface Place {
@@ -142,18 +147,15 @@ export interface Report {
 	state: 'running' | 'done' | 'cancelled';
 	started?: number;
 	published?: number;
-	/** first, second, all, or the pull request's small set. */
-	selection?: string;
 	devices: DeviceRow[];
 	problems: ProblemRow[];
 	/** Problems left out of `problems` (only the worst are listed whole). */
 	moreProblems: number;
 	areas: { id: string; label: string }[];
-	totals: { devices: Record<DeviceState, number>; checks: Counts };
+	/** The devices by state; `exempt`, apart from them, those that did not pass and fail nothing (DeviceRow). */
+	totals: { devices: Record<DeviceState, number>; exempt: number; checks: Counts };
 	/** The previous run of the same pull request, which "new" is measured against. */
 	previous?: { run: string; sha: string };
-	/** The devices a small set left to the full set, once each (a target's parts as one), named as the table names its own. */
-	unchosen?: { id: string; label: string; what?: string; system: string }[];
 	/** The devices checked by hand elsewhere, not in any run (config/matrix.ts, BY_HAND), with why. */
 	byHand?: { id: string; label: string; system: string; why: string }[];
 	notes: string[];
@@ -192,15 +194,12 @@ export interface ModelInput {
 	pr?: number;
 	state: Report['state'];
 	started?: number;
-	selection?: string;
 	history?: History;
 	/** The previous run's problem ids: what is not among them is new. */
 	previous?: { run: string; sha: string; problems: string[] };
 	/** Whether a file of the run's folder is there to be linked (uploaded, or on disk). */
 	has: (path: string) => boolean;
 	notes?: string[];
-	/** The targets a small set left out (config/selection.ts). */
-	unchosen?: readonly Target[];
 	byHand?: Report['byHand'];
 	today: string;
 	/** How many problems are listed whole. */
@@ -235,34 +234,6 @@ export function deviceWords(job: JobResult) {
 
 /** `Firefox 162 · Android 10 phone`; the job's id is said in the device's own view only. */
 export const deviceLabelOf = (job: JobResult) => [browserWords(job), deviceWords(job)].filter(Boolean).join(' · ');
-
-/** The targets a small set left out, each once, its parts as one, named and grouped as the table's devices. */
-function unchosenOf(targets: readonly Target[]) {
-	const seen = new Map<string, { id: string; label: string; what?: string; system: string }>();
-	for (const t of targets) {
-		const id = whole(t);
-		if (seen.has(id)) continue;
-		const job: JobResult = { id, target: { ...t, id, part: undefined }, configurations: [], status: 'not run' };
-		const what = targetWhat(t);
-		seen.set(id, { id, label: deviceLabelOf(job), ...(what ? { what } : {}), system: systemOf(job) });
-	}
-	return [...seen.values()];
-}
-
-/**
- * What tells a target that has not run from another of the same name, from the matrix alone: a phone's
- * or tablet's model, text size and dark screen; a desktop's channel and zoom.
- */
-function targetWhat(t: Target) {
-	const words: string[] = [];
-	if ('device' in t && typeof t.device === 'string') words.push(t.device);
-	const screen = 'screen' in t && t.screen && typeof t.screen === 'object' ? (t.screen as { text?: number; dark?: boolean }) : undefined;
-	if (screen?.text && screen.text !== 1) words.push(`text ${Math.round(screen.text * 100)}%`);
-	if (screen?.dark) words.push('dark');
-	if ('channel' in t && typeof t.channel === 'string' && t.channel !== 'stable') words.push(t.channel);
-	if ('scale' in t && typeof t.scale === 'number' && t.scale !== 1) words.push(`zoom ${Math.round(t.scale * 100)}%`);
-	return words.join(', ');
-}
 
 /** A phone's or tablet's model and screen without sizes (`Pixel 5, gestures, text 130%, dark`); nothing for a desktop. */
 function whatOf(job: JobResult) {
@@ -302,15 +273,11 @@ export const problemId = (check: string, message: string) => {
 };
 
 function deviceState(job: JobResult, runState: Report['state']): DeviceState {
-	if (job.job?.status && job.job.status !== 'completed') return 'running';
+	// In a report of the run's end, a job without one is no pass, whatever its results so far say.
+	if (job.job?.status && job.job.status !== 'completed') return runState === 'running' ? 'running' : 'not run';
 	// While the run goes, a target without a job or results yet has not ended.
 	if (runState === 'running' && job.status === 'not run' && !job.job?.conclusion) return 'running';
 	return job.status;
-}
-
-function systemOf(job: JobResult) {
-	const p = platform(job);
-	return p;
 }
 
 function versionOf(job: JobResult) {
@@ -333,7 +300,7 @@ function place(input: ModelInput, job: JobResult, c: Configuration, s: Scenario)
 export function buildModel(input: ModelInput): { report: Report; details: Map<string, DeviceDetail> } {
 	const details = new Map<string, DeviceDetail>();
 	const devices: DeviceRow[] = [];
-	const totals = { devices: { passed: 0, failed: 0, running: 0, 'not run': 0, cancelled: 0, broken: 0 } as Record<DeviceState, number>, checks: zero() };
+	const totals = { devices: { passed: 0, failed: 0, running: 0, 'not run': 0, cancelled: 0, broken: 0 } as Record<DeviceState, number>, exempt: 0, checks: zero() };
 	const named: { check: DeviceDetail['configurations'][number]['checks'][number]; scenario: Scenario }[] = [];
 	for (const job of input.jobs) {
 		const counts = zero();
@@ -374,7 +341,9 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			if (input.has(`${c.dir}/ctrf.json`)) detail.files.push(`${c.dir}/ctrf.json`);
 		}
 		const state = deviceState(job, input.state);
-		totals.devices[state]++;
+		const fails = !job.target || !exempt(job.target, input.today);
+		if (fails || state === 'passed' || state === 'running') totals.devices[state]++;
+		else totals.exempt++;
 		for (const k of Object.keys(counts) as (keyof Counts)[]) totals.checks[k] += counts[k];
 		// The browser is named too, but not Safari on an iPhone or iPad: there is no other.
 		const label = deviceLabelOf(job);
@@ -390,7 +359,7 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			label,
 			short: label,
 			what: whatOf(job),
-			system: systemOf(job),
+			system: platform(job),
 			browser: jobBrowser(job).replace(/ \d.*$/, '') || browserLabel(job.target?.browser, undefined),
 			version: versionOf(job),
 			state,
@@ -400,7 +369,11 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 			...(started && ended ? { minutes: Math.round((ended - started) / 60000) } : {}),
 			file: deviceFile(job.id),
 			...(job.job?.html_url ? { job: job.job.html_url } : {}),
-			tags
+			tags,
+			...(job.reused ? { reused: job.reused } : {}),
+			// While the run goes, nobody has looked for them yet.
+			...(job.unread && input.state !== 'running' ? { unread: true as const } : {}),
+			...(fails ? {} : { exempt: true as const })
 		});
 		details.set(job.id, detail);
 	}
@@ -467,14 +440,12 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 		state: input.state,
 		...(input.started ? { started: input.started } : {}),
 		...(input.state !== 'running' ? { published: Date.now() } : {}),
-		...(input.selection ? { selection: input.selection } : {}),
 		devices,
 		problems: rows.slice(0, maxProblems),
 		moreProblems: Math.max(0, rows.length - maxProblems),
 		areas: [...AREAS.map(({ id, label }) => ({ id, label })), { id: OTHER_AREA, label: 'Other' }].filter((a) => devices.some((d) => d.areas[a.id])),
 		totals,
 		...(input.previous ? { previous: { run: input.previous.run, sha: input.previous.sha } } : {}),
-		...(input.unchosen?.length ? { unchosen: unchosenOf(input.unchosen) } : {}),
 		...(input.byHand?.length ? { byHand: input.byHand.map((d) => ({ ...d })) } : {}),
 		notes: (input.notes ?? []).slice(0, 20)
 	};

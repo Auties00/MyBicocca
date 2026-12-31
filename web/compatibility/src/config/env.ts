@@ -53,6 +53,8 @@ export const Env = z.object({
 	 * Runs that set the Mac's time zone must not share it with another (the zone is the Mac's own).
 	 */
 	MYBICOCCA_IOS_SLOT: z.coerce.number().int().min(0).max(49).optional(),
+	/** `1` in a pull request's run: its known reds (config/known.ts) fail no job. */
+	MYBICOCCA_KNOWN: z.enum(['0', '1']).optional(),
 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */
 	MYBICOCCA_TEST_DEVICES: z.string().optional(),
 	/** Tests only: the suite's files to run instead of the target's areas, separated by `;`. */

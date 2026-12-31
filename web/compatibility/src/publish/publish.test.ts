@@ -12,7 +12,6 @@ import { addresses, qrFile, qrSvg } from './page/qr.ts';
 import { PAGE_FILES, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
 import { Durations } from '../config/schema.ts';
-import { NOT_CHOSEN } from '../config/selection.ts';
 import { summaryText } from './comment.ts';
 import { LINK_TEXT, MARKER } from './github.ts';
 import { buildModel, problemId } from './page/model.ts';
@@ -99,7 +98,8 @@ describe('the report page’s data', () => {
 				['android-30-opera-tablet', 'not run']
 			]
 		);
-		assert.deepEqual(report.totals.devices, { passed: 0, failed: 2, running: 0, 'not run': 1, cancelled: 1, broken: 3 });
+		assert.deepEqual(report.totals.devices, { passed: 0, failed: 2, running: 0, 'not run': 1, cancelled: 1, broken: 1 });
+		assert.equal(report.totals.exempt, 2, 'one report only and one quarantined: neither failed');
 		for (const d of report.devices) assert.equal(d.file, `devices/${d.id}.json`);
 		assert.equal(details.get('android-35-chrome-phone')!.configurations.length, 2);
 		assert.equal(model(load(), { state: 'running' }).report.devices.find((d) => d.id === 'android-30-opera-tablet')!.state, 'running', 'while the run goes');
@@ -130,18 +130,17 @@ describe('the report page’s data', () => {
 		assert.match(row.title, /: button under the bar is covered$/);
 	});
 
-	test('keeps the known reds apart, with their reason and end date, and counts the small set’s unchosen as not passed', () => {
+	test('keeps the known reds apart, with their reason and end date', () => {
 		const jobs = load();
-		const c = jobs.flatMap((j) => j.configurations).find((c) => c.scenarios.filter((s) => s.test.status === 'passed').length >= 3)!;
-		const [known, ...unchosen] = c.scenarios.filter((s) => s.test.status === 'passed').slice(0, 3);
+		const c = jobs.flatMap((j) => j.configurations).find((c) => c.scenarios.some((s) => s.test.status === 'passed'))!;
+		const known = c.scenarios.find((s) => s.test.status === 'passed')!;
 		const passedBefore = model(jobs).report.totals.checks.passed;
 		Object.assign(known.test, { status: 'pending', message: 'Known red until 2027-01-12: the driver loses the keyboard (run 5; config/known.ts) (failed: Timed out after 20 s)' });
-		for (const s of unchosen) Object.assign(s.test, { status: 'pending', message: NOT_CHOSEN, duration: 0 });
 		const { report } = model(jobs);
 		const row = report.problems.find((p) => p.state === 'known')!;
 		assert.deepEqual(row.known, { reason: 'the driver loses the keyboard', until: '2027-01-12' });
 		assert.match(row.title, /: Timed out after 20 s$/);
-		assert.equal(report.totals.checks.passed, passedBefore - 3);
+		assert.equal(report.totals.checks.passed, passedBefore - 1);
 		assert.equal(report.totals.checks.known, 1);
 	});
 
@@ -159,7 +158,7 @@ describe('the report page’s data', () => {
 		const jobs = load();
 		jobs[0].configurations[0].scenarios.find((s) => s.test.status === 'failed')!.test.message = 'a [link](https://x) and <b>bold</b> | pipe';
 		const text = summaryText(model(jobs).report, 'https://r2.example/web-compatibility/pr/7/index.html');
-		assert.match(text, /^### Compatibility: 5 of 7 devices failed\n/);
+		assert.match(text, /^### Compatibility: 3 of 7 devices failed\n/);
 		assert.doesNotMatch(text, /<b>|\]\(https:\/\/x|\|/);
 		assert.ok(text.endsWith('[The report page](https://r2.example/web-compatibility/pr/7/index.html)'));
 	});
@@ -514,6 +513,49 @@ describe('the report page', () => {
 		assert.match(page('page.js'), /const first = \(wait\) =>\n\t\tload\(\)\.then\(render, \(\) => \{[\s\S]{0,240}setTimeout\(\(\) => first\(60_000\), wait\);\n\t\t\}\);\n\tfirst\(5_000\);/);
 	});
 
+	test('one full set on every pull request: no word of a small set; a device not run again is not waited for', () => {
+		const js = page('page.js');
+		for (const gone of [/not-in-run/, /Not in this run/, /small set/i, /in the full set/, /\bunchosen\b/, /selection === 'all'/]) assert.doesNotMatch(js, gone, String(gone));
+		assert.doesNotMatch(page('page.css'), /\.left-|unchosen/);
+		// A device whose results are an earlier run's (reused) has no job in this run: GitHub is not asked of it.
+		assert.match(js, /const deviceIds = \(r\) => \(r && r\.sha === live\.sha \? r\.devices\.filter\(\(d\) => !d\.reused\)/);
+		assert.match(js, /'Not run again: its files were the same as in an earlier run, whose results stand\. '/);
+		const p = progressOf();
+		// The progress counts only the devices GitHub has a job of: a reused one is not "waiting".
+		const devices = [{ id: 'ubuntu-24.04-chrome', label: 'Chrome' }];
+		const summary = p.summarize([runOf(1, 'Linux / ubuntu-24.04-chrome', 'in_progress')], registry, devices, Date.now(), { ended: false, going: new Set(['web-app.yml']) });
+		assert.deepEqual([summary.devices.total, summary.devices.waiting], [1, 0]);
+		// The hand-checked device stays a row of its platform, in no chip.
+		assert.match(js, /const byHand = view\.state \? \[\] : byHandOf\(r\)\.filter\(finds\);/);
+	});
+
+	test('a preview’s commit is said only when older than the commit the page shows; tiles come out even; headings count the rows', async () => {
+		const p = progressOf();
+		const here = new URL('https://r2.example/web-compatibility/pr/9/');
+		const newer = 'c'.repeat(40);
+		const older = 'd'.repeat(40);
+		const files: Record<string, unknown> = {
+			'links/head.json': { sha: newer, pr: 9, at: 2 },
+			'links/landing.json': { url: 'https://pr-9-landing.example/', sha: newer },
+			'links/android.json': { demo: { url: 'https://r2.example/a.apk' }, sha: older },
+			'checks.json': JSON.parse(page('checks.json'))
+		};
+		const get = async (url: URL) => {
+			const key = Object.keys(files).find((k) => new URL(k, here).href === url.href);
+			return key ? JSON.parse(JSON.stringify(files[key])) : undefined;
+		};
+		// The report in hand is the commit before's (a push since): the landing page built for the newest is not "older".
+		files['latest.json'] = { folder: '../../runs/7/1/' };
+		files['../../runs/7/1/report.json'] = { version: 1, sha: older, state: 'done', devices: [] };
+		const read = await p.readBeside({ here, get, runFolder: (f: string) => /^\.\.\/\.\.\/runs\/\d+\/\d+\/$/.test(f) });
+		assert.deepEqual([read.links.landing.older, read.links.android.older], [false, true]);
+		const css = page('page.css');
+		for (const n of [2, 3, 4, 5]) assert.match(css, new RegExp(`\\.tiles\\.n${n} \\{ grid-template-columns: repeat\\(${n}, 1fr\\); \\}`));
+		assert.match(css, /\.tiles \.tile:last-child:nth-child\(odd\) \{ grid-column: 1 \/ -1; \}/, 'on a phone an odd last tile over the full width');
+		assert.match(page('page.js'), /class: `tiles n\$\{Math\.min\(shown\.length, 5\)\}`/);
+		assert.match(page('page.js'), /const all = \[\.\.\.section\.parts\.map\(\(p\) => p\.state\)/, 'a section’s heading counts every row it shows');
+	});
+
 	test('never says all passed without the list of checks', () => {
 		const js = page('page.js');
 		assert.match(page('progress.js'), /registryMissing: !whole/);
@@ -756,26 +798,40 @@ describe('publishing a pull request (mocked S3 and GitHub)', () => {
 		}
 	});
 
-	test('says that a run is only the small set, and names what it did not run', async () => {
-		const result = await publish({ root, env: { ...env(root), MYBICOCCA_SELECTION: 'small', MYBICOCCA_SMALL_DAY: '2027-01-01' }, store: mockedS3().store, fetcher: github().fetcher, targets: fullMatrix, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.ok(!result.report.notes.some((n) => /small set|Not in this run/.test(n)), 'what the small set left out is rows of the table, not notes');
-		const said = (result.report.unchosen ?? []).map((d) => d.id);
-		assert.ok(said.includes('chrome-141') && !said.includes('chrome-91'), said.join(', '));
-		assert.equal(new Set(said).size, said.length, 'a target of several parts once');
-		const one = result.report.unchosen!.find((d) => d.id === 'chrome-141')!;
-		assert.ok(one.label && !/part \d/.test(one.label) && one.system, JSON.stringify(one));
-		const phones = result.report.unchosen!.filter((d) => d.system === 'iPhone');
-		assert.ok(phones.length > 1 && phones.every((d) => d.what), 'an iPhone told from another by its model and screen');
-	});
-
-	test('a run of the full set, though dispatched for a pull request, leaves the small set’s page and comment alone', async () => {
-		const gh = github();
-		const s3 = mockedS3();
-		const dispatched = event(root, { pull_request: undefined, inputs: { pr: '7' } });
-		const result = await publish({ root, post: true, env: { ...env(root), GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_EVENT_PATH: dispatched, GITHUB_SHA: 'head1234567', MYBICOCCA_SELECTION: 'all' }, store: s3.store, fetcher: gh.fetcher, targets, today: TODAY, durationsFile: join(root, 'none.json') });
-		assert.equal(result.posted, false);
-		assert.ok(![...s3.objects.keys()].some((k) => k.startsWith('web-compatibility/pr/')));
-		assert.ok(!gh.asked.some((p) => p.includes('/comments') || p.includes('/pulls')), gh.asked.join(', '));
+	test('a device an earlier run passed with the same files: its results are read from that run, and its row says so', async () => {
+		const own = copy('earlier-');
+		try {
+			rmSync(join(own, 'report-ubuntu-24.04-chrome'), { recursive: true, force: true });
+			const jobs = (JSON.parse(readFileSync(join(fixtures, 'jobs.json'), 'utf8')) as { id: number }[]).filter((j) => j.id !== 101);
+			writeFileSync(join(own, 'jobs.json'), JSON.stringify(jobs));
+			const names = readdirSync(fixtures).filter((n) => n.startsWith('report-'));
+			const answers = github().fetcher;
+			const read: string[] = [];
+			const fetcher = (async (input: string | URL | Request) => {
+				const path = new URL(String(input)).pathname;
+				const zip = /artifacts\/(\d+)\/zip$/.exec(path)?.[1];
+				if (zip) return (read.push(names[Number(zip)]!), new Response(names[Number(zip)]));
+				// The earlier run has every device's results: only those that count there are taken.
+				if (path.endsWith('/runs/4/artifacts')) return Response.json({ artifacts: names.map((name, i) => ({ id: i, name, created_at: '2026-12-19T08:00:00Z' })) });
+				if (path.endsWith('/artifacts')) return Response.json({ artifacts: [] });
+				return answers(input);
+			}) as typeof fetch;
+			const earlier = [{ run: '4', attempt: '1', sha: 'before1', targets: { 'ubuntu-24.04-chrome': 'success' } }];
+			const s3 = mockedS3();
+			const result = await publish({
+				root: own, env: { ...env(own), MYBICOCCA_EARLIER: JSON.stringify(earlier) }, store: s3.store, fetcher, targets, today: TODAY, durationsFile: join(own, 'none.json'),
+				download: { unpack: async (archive, into) => cpSync(join(fixtures, readFileSync(archive, 'utf8')), into, { recursive: true }) }
+			});
+			assert.deepEqual(read, ['report-ubuntu-24.04-chrome']);
+			const rows = result.report.devices as { id: string; reused?: unknown; job?: string; counts: { passed: number } }[];
+			const chrome = rows.find((d) => d.id === 'ubuntu-24.04-chrome')!;
+			assert.deepEqual(chrome.reused, { run: '4', attempt: '1', sha: 'before1' });
+			assert.ok(chrome.counts.passed > 0 && chrome.job?.endsWith('/actions/runs/4/attempts/1'), JSON.stringify(chrome));
+			assert.equal(rows.filter((d) => d.reused).length, 1);
+			assert.ok([...s3.objects.keys()].some((k) => k.startsWith('web-compatibility/runs/9/2/report-ubuntu-24.04-chrome/')), 'its files kept in this run’s folder');
+		} finally {
+			rmSync(own, { recursive: true, force: true });
+		}
 	});
 
 	test('the page of an older run that ends after a newer one stays in the list only', async () => {

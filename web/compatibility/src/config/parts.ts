@@ -1,6 +1,6 @@
 // Targets that run as several jobs, each a part of the scenarios, so that none comes near the 295
 // minutes the suite may start scenarios in (web-compatibility-group.yml): what a job has not started by
-// then fails as "Not run". The parts are one target: they are in one set, the gate wants them all,
+// then fails as "Not run". The parts are one target: the gate wants them all,
 // and the report counts them once.
 import type { Target } from './schema.ts';
 

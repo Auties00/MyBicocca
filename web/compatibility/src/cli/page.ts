@@ -8,7 +8,6 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { whole } from '../config/parts.ts';
 import { Jobs, collect, readJson } from '../publish/load.ts';
 import { buildModel } from '../publish/page/model.ts';
 import { addresses, qrFile, qrSvg } from '../publish/page/qr.ts';
@@ -42,8 +41,6 @@ const { report, details } = buildModel({
 	state: values.running ? 'running' : 'done',
 	started: jobList?.map((j) => (j.started_at ? Date.parse(j.started_at) : Infinity)).reduce((a, b) => Math.min(a, b), Infinity),
 	has,
-	// The matrix's targets no job of the run was of: a small set's, left to the full set.
-	unchosen: targets.filter((t) => !all.some((j) => j.target && whole(j.target) === whole(t))),
 	byHand: [...BY_HAND],
 	today: day(new Date())
 });

@@ -1,16 +1,14 @@
-// The order jobs start in and the slots each group's matrix takes, from the durations the publish step
-// last measured (durations.json), and the lines the workflow reads them from.
+// The order jobs start in, from the durations the publish step last measured (durations.json), how many of a group
+// may run at once, and the lines the workflow reads them from.
 import { existsSync, readFileSync } from 'node:fs';
 import { imageChromeBelow } from './android.ts';
 import { DURATIONS_FILE } from './files.ts';
+import { FIRST_SHARE, isFirst } from './first.ts';
 import { GROUPS, type Group, groupOf, MAC_GROUPS } from './groups.ts';
 import { IOS_UNSUPPORTED } from './ios.ts';
 import { targets } from './matrix.ts';
-import { provider } from './runners.ts';
+import { type Machines, provider } from './runners.ts';
 import { Durations, type Target } from './schema.ts';
-
-/** Every this many jobs of a group, the shortest left goes next. */
-export const INTERLEAVE = 4;
 
 /**
  * Minutes of a whole iOS target by its release's major, from CI run 51320866412: its passing scenarios
@@ -21,19 +19,8 @@ const IOS_MINUTES: Readonly<Record<string, number>> = { '15': 210, '17': 300, '1
 /** The in-app views run fewer scenarios than Safari: their share of its minutes. */
 const IN_APP: Readonly<Record<string, number>> = { sfsafariviewcontroller: 0.55, wkwebview: 0.75 };
 
-/**
- * The share of its minutes a target takes with only its chosen scenarios (`only`, the small set's phones and
- * tablets): 26 to 47 % on the targets of wave 52150353281.
- */
-export const CHOSEN_SHARE = 0.35;
-
 /** Minutes a job is expected to take before it has been measured. */
 export function estimate(target: Target): number {
-	return target.only ? all(target) * CHOSEN_SHARE : all(target);
-}
-
-/** Minutes of a job with all its scenarios. */
-function all(target: Target): number {
 	switch (target.kind) {
 		case 'ios':
 			// Below app.html's gate only the notice is checked.
@@ -71,20 +58,43 @@ export const RISKY =
 	/^android-.*(-phone-firefox|-foldable|-opera)|^ios-26\.5-|^(opera|vivaldi|chrome-141|windows-2025-firefox-125)$/;
 
 /**
- * The order jobs start in: the RISKY ones, then longest first, so the long ones end early, except that every
- * `INTERLEAVE`th is the shortest left, so quick jobs (desktop, sweeps) give results early instead of
- * all waiting behind the simulators. Equal ones keep the written order.
+ * The order jobs start in: of the first devices the quickest first, for a first answer of each kind of browser; of the
+ * others the RISKY ones and then the longest, with which the whole ends soonest. Equal ones keep the written order.
  */
 export function ordered(list: readonly Target[], durations?: Durations): Target[] {
-	const sorted = list
-		.map((t, i) => ({ t, i, m: minutesOf(t, durations), risky: Number(RISKY.test(t.id)) }))
-		.sort((a, b) => b.risky - a.risky || b.m - a.m || a.i - b.i)
-		.map(({ t }) => t);
-	const out: Target[] = [];
-	let lo = 0;
-	let hi = sorted.length - 1;
-	while (lo <= hi) out.push((out.length + 1) % INTERLEAVE === 0 ? sorted[hi--] : sorted[lo++]);
-	return out;
+	const minutes = (t: Target) => minutesOf(t, durations);
+	const first = list.filter((t) => isFirst(t)).sort((a, b) => minutes(a) - minutes(b));
+	const others = list.filter((t) => !isFirst(t)).sort((a, b) => Number(RISKY.test(b.id)) - Number(RISKY.test(a.id)) || minutes(b) - minutes(a));
+	return [...first, ...others];
+}
+
+/** When the last of the jobs ends, in minutes, each in turn on the machine free first. */
+export function lasts(jobs: readonly Target[], machines: number, durations?: Durations): number {
+	const free = Array<number>(machines).fill(0);
+	for (const job of jobs) free[free.indexOf(Math.min(...free))] += minutesOf(job, durations);
+	return Math.max(...free);
+}
+
+/**
+ * The machines of each group, together no more than given: one each, and every further one for the group that would
+ * end last. So none waits for another, and all end at about the same time.
+ */
+export function shares(list: readonly Target[], machines: Machines, durations?: Durations): Map<Group, number> {
+	const given = new Map<Group, number>();
+	for (const mac of [true, false]) {
+		const groups = GROUPS.filter((g) => MAC_GROUPS.includes(g) === mac)
+			.map((group) => ({ group, jobs: ordered(list.filter((t) => groupOf(t) === group), durations), machines: 1, ends: 0 }))
+			.filter((g) => g.jobs.length);
+		for (const g of groups) g.ends = lasts(g.jobs, 1, durations);
+		for (let left = (mac ? machines.macos : machines.others) - groups.length; left > 0; left--) {
+			const open = groups.filter((g) => g.machines < g.jobs.length);
+			if (!open.length) break;
+			const last = open.reduce((a, b) => (b.ends > a.ends ? b : a));
+			last.ends = lasts(last.jobs, ++last.machines, durations);
+		}
+		for (const g of groups) given.set(g.group, g.machines);
+	}
+	return given;
 }
 
 export interface Plan {
@@ -94,69 +104,43 @@ export interface Plan {
 }
 
 /**
- * Splits slots between groups so that the last to finish ends as early as possible: one each, then
- * each slot left to the group with the most time per slot. A group never gets more than its jobs.
+ * One matrix per group with targets in the list (GitHub refuses an empty one), with how many of its jobs may run at
+ * once: of a run's share (provider.share), what FIRST_SHARE keeps for the first devices, or the rest. A group's
+ * machines are those it gets with the whole matrix, however few of its targets are left: the same in every run, so
+ * that the next run takes over a group's machines as they are (web-app.yml).
  */
-export function share(groups: readonly { minutes: number; jobs: number }[], slots: number): number[] {
-	if (slots < groups.length) throw Error(`${slots} slots cannot serve ${groups.length} groups`);
-	const given = groups.map(() => 1);
-	for (let left = slots - groups.length; left > 0; left--) {
-		let next = -1;
-		for (const [i, g] of groups.entries())
-			if (given[i] < g.jobs && (next < 0 || g.minutes / given[i] > groups[next].minutes / given[next]))
-				next = i;
-		if (next < 0) break;
-		given[next]++;
-	}
-	return given;
-}
-
-/**
- * One matrix per group with targets in the list, each with its slots: the macOS groups share the Macs, the
- * others the rest (provider.slots, runners.ts). A group the list has nothing of (the small set's) gets none: GitHub refuses an empty matrix.
- */
-export function plan(list: readonly Target[] = targets, durations = readDurations(), slots = provider.slots): Plan[] {
-	const plans = GROUPS.map((group) => ({
-		group,
-		targets: ordered(
+export function plan(list: readonly Target[] = targets, durations = readDurations(), { first = false } = {}): Plan[] {
+	const { share } = provider;
+	const machines = first ? FIRST_SHARE : { macos: share.macos - FIRST_SHARE.macos, others: share.others - FIRST_SHARE.others };
+	const given = shares(targets.filter((t) => isFirst(t) === first), machines, durations);
+	return GROUPS.flatMap((group) => {
+		const own = ordered(
 			list.filter((t) => groupOf(t) === group),
 			durations
-		),
-		maxParallel: 0
-	})).filter((p) => p.targets.length > 0);
-	const mac = plans.filter((p) => MAC_GROUPS.includes(p.group));
-	const rest = plans.filter((p) => !MAC_GROUPS.includes(p.group));
-	for (const [own, free] of [
-		[mac, slots.macos],
-		[rest, slots.total - slots.reserved - slots.macos]
-	] as const) {
-		const given = share(
-			own.map((p) => ({
-				minutes: p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0),
-				jobs: p.targets.length
-			})),
-			free
 		);
-		for (const [i, p] of own.entries()) p.maxParallel = given[i];
-	}
-	return plans;
+		return own.length ? [{ group, targets: own, maxParallel: Math.min(own.length, given.get(group) ?? 1) }] : [];
+	});
 }
 
+/** Groups as the matrix of the workflow's calls, each with its own of targets, as text; '' for none, which GitHub refuses. */
+export const matrixOf = (plans: readonly Plan[]) =>
+	plans.length ? JSON.stringify({ include: plans.map((p) => ({ group: p.group, 'max-parallel': p.maxParallel, targets: JSON.stringify({ include: p.targets }) })) }) : '';
+
+/** A run's calls: the devices that start first (first.ts), and all the others behind them. */
+export const calls = (list: readonly Target[], durations = readDurations()) => ({
+	first: plan(list.filter((t) => isFirst(t)), durations, { first: true }),
+	groups: plan(list.filter((t) => !isFirst(t)), durations)
+});
+
 /**
- * The lines for $GITHUB_OUTPUT: the matrix of the groups the workflow calls, those on macOS apart
- * (they wait for Firefox for iOS). Each group carries its own matrix of targets, as text.
+ * The lines for $GITHUB_OUTPUT: the matrices of the groups the workflow calls, those on macOS apart (they have waves
+ * of their own). A line is empty where nothing is left to run.
  */
-export function outputs(plans: readonly Plan[]): string {
-	const matrix = (own: readonly Plan[]) =>
-		JSON.stringify({
-			include: own.map((p) => ({
-				group: p.group,
-				'max-parallel': p.maxParallel,
-				targets: JSON.stringify({ include: p.targets })
-			}))
-		});
-	return (
-		`groups=${matrix(plans.filter((p) => !MAC_GROUPS.includes(p.group)))}\n` +
-		`groups-macos=${matrix(plans.filter((p) => MAC_GROUPS.includes(p.group)))}\n`
-	);
+export function outputs(list: readonly Target[], durations = readDurations()): string {
+	return Object.entries(calls(list, durations))
+		.map(([name, plans]) => {
+			const matrix = (mac: boolean) => matrixOf(plans.filter((p) => MAC_GROUPS.includes(p.group) === mac));
+			return `${name}=${matrix(false)}\n${name}-macos=${matrix(true)}\n`;
+		})
+		.join('');
 }

@@ -7,11 +7,13 @@ import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeBelow, mayTurn, noSystemDark } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
 import { partHas } from '../suite/context.ts';
+import { FIRST, isFirst, listedAs } from './first.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { DRAWN_NARROW, SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
-import { INTERLEAVE, minutesOf, ordered, outputs, plan, readDurations, RISKY, share } from './plan.ts';
+import { calls, lasts, ordered, outputs, plan, readDurations, RISKY, shares } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
+import { GIVEN, ITS_OWN } from './githubRunners.ts';
 import { provider, seed } from './runners.ts';
 import {
 	CheckedTarget,
@@ -520,7 +522,7 @@ test('every width sweep has each of its shards exactly once', () => {
 	}
 });
 
-// ── Order and slots ──────────────────────────────────────────────────────────────────────────────
+// ── Order and share ──────────────────────────────────────────────────────────────────────────────
 /** A durations.json exactly as the publish module writes it. */
 const durationsFile = (minutes: Record<string, number>) => {
 	const file = join(mkdtempSync(join(root, 'durations-')), 'durations.json');
@@ -533,34 +535,21 @@ const durationsFile = (minutes: Record<string, number>) => {
 	return file;
 };
 
-test('longest first, the shortest left every few, from measured durations', () => {
-	const jobs = desktop.slice(0, 9);
-	// Job i took 10 × (i + 1) minutes: the last is the longest.
-	const durations = readDurations(
-		durationsFile(Object.fromEntries(jobs.map((t, i) => [t.id, 10 * (i + 1)])))
-	)!;
-	assert.equal(INTERLEAVE, 4);
-	const order = ordered(jobs, durations).map((t) => jobs.findIndex((j) => j.id === t.id));
-	// Longest three, then the shortest, and so on until the two ends meet.
-	assert.deepEqual(order, [8, 7, 6, 0, 5, 4, 3, 1, 2]);
+test('the first devices start with the quickest, the others with the risky ones and then the longest, by measured durations', () => {
+	const jobs = desktop.filter((t) => !RISKY.test(t.id) && !isFirst(t)).slice(0, 5);
+	const durations = readDurations(durationsFile(Object.fromEntries(jobs.map((t, i) => [t.id, 10 * (i + 1)]))))!;
+	const risky = targets.find((t) => t.id === 'opera')!;
+	assert.deepEqual(ordered([...jobs, risky], { ...durations, minutes: { ...durations.minutes, opera: 1 } }), [risky, ...[...jobs].reverse()]);
+	const first = targets.filter((t) => isFirst(t)).slice(0, 3);
+	assert.deepEqual(ordered(first, { ...durations, minutes: { [first[0].id]: 3, [first[1].id]: 1, [first[2].id]: 2 } }), [first[1], first[2], first[0]]);
 	// A job not measured gets its estimate (75 minutes for a desktop): between 70 and 80.
 	const partial = { ...durations, minutes: { [jobs[0].id]: 80, [jobs[1].id]: 70 } };
-	assert.deepEqual(
-		ordered([jobs[1], jobs[2], jobs[0]], partial).map((t) => t.id),
-		[jobs[0].id, jobs[2].id, jobs[1].id]
-	);
-});
-
-test("the risky targets start first, each group's quick jobs still between them", () => {
+	assert.deepEqual(ordered([jobs[1], jobs[2], jobs[0]], partial), [jobs[0], jobs[2], jobs[1]]);
 	// Every name in the pattern still names a target.
 	for (const id of ['android-33-phone-firefox-3-part1', 'android-34-foldable-chrome-3-part2', 'android-30-phone-opera-3-part1', 'ios-26.5-phone-3-part1', 'opera', 'vivaldi', 'chrome-141', 'windows-2025-firefox-125'])
 		assert.ok(RISKY.test(id) && targets.some((t) => t.id === id), id);
 	for (const id of ['android-33-phone-chrome-2-part1', 'ios-27.2-phone-firefox', 'chrome-140', 'windows-2025-firefox'])
 		assert.ok(!RISKY.test(id), id);
-	for (const { group, targets: own } of plan(targets, undefined)) {
-		const inTurn = own.filter((_, i) => (i + 1) % INTERLEAVE).map((t) => RISKY.test(t.id));
-		assert.ok(!inTurn.slice(inTurn.indexOf(false)).includes(true), group);
-	}
 });
 
 test('a durations file in another format fails, and none means estimates', () => {
@@ -575,7 +564,7 @@ test('a durations file in another format fails, and none means estimates', () =>
 	assert.throws(() => readDurations(join(dir, 'neg.json')));
 });
 
-test('every target is in the group its system and kind say, on a runner whose slots it takes', () => {
+test('every target is in the group its system and kind say, on a runner whose share it takes', () => {
 	const group = (id: string) => groupOf(targets.find((t) => whole(t) === id)!);
 	assert.equal(group('android-33-phone-chrome-1'), 'Android 9 to 13');
 	assert.equal(group('android-34-phone-chrome-1'), 'Android 14 to 17');
@@ -594,61 +583,74 @@ test("a target is found by its job's name, and the run's other jobs are no targe
 		assert.equal(targetOfJob(name), undefined, name);
 });
 
-test('slots go where the time is, one at least to each group and none beyond its jobs', () => {
-	const group = (minutes: number, jobs = 100) => ({ minutes, jobs });
-	assert.deepEqual(share([group(600), group(300), group(10)], 6), [3, 2, 1]);
-	assert.deepEqual(share([group(600, 2), group(10)], 9), [2, 7]);
-	assert.deepEqual(share([group(600, 2), group(10, 1)], 9), [2, 1]);
-	assert.throws(() => share([group(1), group(1)], 1), /1 slots cannot serve 2 groups/);
-});
-
-test("one matrix per group within the free plan's slots, two kept free", () => {
-	const plans = plan(targets, undefined);
-	assert.deepEqual(
-		plans.map((p) => p.group),
-		[...GROUPS]
-	);
-	assert.equal(
-		plans.reduce((n, p) => n + p.targets.length, 0),
-		targets.length
-	);
+test('one matrix per group, each below what GitHub takes in one', () => {
+	const plans = plan(targets);
+	assert.deepEqual(plans.map((p) => p.group), [...GROUPS]);
+	assert.equal(plans.reduce((n, p) => n + p.targets.length, 0), targets.length);
 	for (const p of plans) {
-		assert.ok(p.targets.length > 0 && p.targets.length < provider.maxJobs, p.group);
-		assert.ok(p.maxParallel >= 1 && p.maxParallel <= p.targets.length, p.group);
+		assert.ok(p.targets.length > 0 && p.targets.length < provider.maxJobs, `${p.group}: ${p.targets.length} jobs`);
 		for (const t of p.targets) assert.equal(groupOf(t), p.group, t.id);
 	}
-	const slots = (own: typeof plans) => own.reduce((n, p) => n + p.maxParallel, 0);
-	assert.equal(slots(plans.filter((p) => MAC_GROUPS.includes(p.group))), provider.slots.macos);
-	assert.equal(slots(plans), provider.slots.total - provider.slots.reserved);
+	assert.deepEqual(plan([]), [], 'a group of nothing has no matrix: GitHub refuses an empty one');
 });
 
-test('grouping lengthens the run by no more than a fifth', () => {
-	const plans = plan(targets, undefined).filter((p) => !MAC_GROUPS.includes(p.group));
-	const minutes = (list: readonly Target[]) => list.reduce((sum, t) => sum + minutesOf(t), 0);
-	const slots = plans.reduce((n, p) => n + p.maxParallel, 0);
-	const together = minutes(plans.flatMap((p) => p.targets)) / slots;
-	const apart = Math.max(...plans.map((p) => minutes(p.targets) / p.maxParallel));
-	assert.ok(apart <= together * 1.2, `${Math.round(apart / 60)} h, not ${Math.round(together / 60)} h`);
+test("a run's share is all that GitHub gives, less what the run itself needs beside its devices", () => {
+	for (const kind of ['macos', 'others'] as const) assert.equal(provider.share[kind] + ITS_OWN[kind], GIVEN[kind], kind);
 });
 
-test("the outputs carry each group's matrix and slots, and parse back to the targets", () => {
-	const lines = Object.fromEntries(
-		outputs(plan(targets, undefined))
-			.trim()
-			.split('\n')
-			.map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)])
-	);
-	const groups = (output: string): { group: string; targets: string; 'max-parallel': number }[] =>
-		JSON.parse(lines[output]).include;
-	assert.deepEqual(groups('groups-macos').map((g) => g.group), [...MAC_GROUPS]);
-	const all = [...groups('groups'), ...groups('groups-macos')];
-	assert.deepEqual(all.map((g) => g.group), [...GROUPS]);
-	const ids: string[] = [];
-	for (const g of all) {
-		assert.ok(Number.isInteger(g['max-parallel']), g.group);
-		for (const t of JSON.parse(g.targets).include) ids.push(CheckedTarget.parse(t).id);
+test("all that a run has at once is its share, and no group waits for another's", () => {
+	const { first, groups } = calls(targets);
+	for (const mac of [true, false]) {
+		const own = [...first, ...groups].filter((p) => MAC_GROUPS.includes(p.group) === mac);
+		assert.equal(own.reduce((n, p) => n + p.maxParallel, 0), mac ? provider.share.macos : provider.share.others, 'the first devices and the others together, and none of it unused');
 	}
-	assert.deepEqual(ids.sort(), targets.map((t) => t.id).sort());
+	// A machine more for the group that ends last is one less for another, which would then end later than that.
+	const others = groups.filter((p) => !MAC_GROUPS.includes(p.group));
+	const end = Math.max(...others.map((p) => lasts(p.targets, p.maxParallel)));
+	for (const p of others) assert.ok(p.maxParallel === 1 || lasts(p.targets, p.maxParallel - 1) >= end * 0.99, `${p.group} could do with fewer`);
+	// The same machines however little is left to test, so that two runs of pull requests share no more than one's.
+	const few = groups.flatMap((p) => p.targets.slice(0, 30));
+	for (const p of calls(few).groups) assert.equal(p.maxParallel, Math.min(p.targets.length, groups.find((g) => g.group === p.group)!.maxParallel), p.group);
+	assert.deepEqual([...shares(few.slice(0, 2), { macos: 5, others: 5 }).values()], [2], 'no more machines than jobs');
+});
+
+test("the outputs carry each group's matrix, the first devices apart, and parse back to the targets", () => {
+	const read = (text: string) => Object.fromEntries(text.trim().split('\n').map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+	const lines = read(outputs(targets, undefined));
+	assert.deepEqual(Object.keys(lines), ['first', 'first-macos', 'groups', 'groups-macos']);
+	const groups = (output: string): { group: string; targets: string; 'max-parallel': number }[] => JSON.parse(lines[output]!).include;
+	const idsOf = (output: string) =>
+		groups(output).flatMap((g) => {
+			assert.ok(Number.isInteger(g['max-parallel']) && g['max-parallel'] > 0, g.group);
+			assert.equal(MAC_GROUPS.includes(g.group as (typeof GROUPS)[number]), output.endsWith('-macos'), g.group);
+			return (JSON.parse(g.targets) as { include: unknown[] }).include.map((t) => CheckedTarget.parse(t).id);
+		});
+	const all = Object.keys(lines).flatMap(idsOf);
+	assert.deepEqual([...all].sort(), targets.map((t) => t.id).sort(), 'every target once');
+	assert.deepEqual([...idsOf('first'), ...idsOf('first-macos')].sort(), targets.filter(isFirst).map((t) => t.id).sort());
+	// Nothing left to run, as for a commit whose files an earlier run passed: every line is empty.
+	assert.deepEqual(Object.values(read(outputs([], undefined))), ['', '', '', '']);
+	// GitHub keeps at most 1 MB of outputs for a job, counted in UTF-16.
+	assert.ok(outputs(targets, undefined).length * 2 < 2 ** 20 / 2);
+});
+
+test('the first devices: every name is of the matrix, all their parts and shards, and no Firefox for iOS, which they would wait for', () => {
+	const first = targets.filter(isFirst);
+	assert.deepEqual([...new Set(first.map(listedAs))].sort(), [...FIRST].sort());
+	assert.equal(new Set(FIRST).size, FIRST.length);
+	for (const id of ['widths-chrome', 'ios-27.2-phone-2']) assert.ok(first.filter((t) => listedAs(t) === id).length > 1, id);
+	assert.ok(!first.some((t) => t.kind === 'ios' && t.browser === 'firefox'));
+	const newest = (kind: 'android' | 'ios') =>
+		targets
+			.filter((t) => t.kind === kind && t.family === 'phone' && t.browser === (kind === 'android' ? 'chrome' : 'safari'))
+			.map((t) => (t.kind === 'android' ? t.api : t.kind === 'ios' ? t.version : ''))
+			.sort((a, b) => Number.parseFloat(b) - Number.parseFloat(a))[0];
+	assert.ok(first.some((t) => t.kind === 'android' && t.browser === 'chrome' && t.api === newest('android')), 'the current Android phone');
+	assert.ok(first.some((t) => t.kind === 'ios' && t.browser === 'safari' && t.version === newest('ios')), 'the current iPhone');
+	for (const browser of ['chrome', 'firefox']) {
+		const oldest = Math.min(...targets.flatMap((t) => (t.kind === 'old' && t.browser === browser ? [t.old] : [])));
+		assert.ok(first.some((t) => t.kind === 'old' && t.browser === browser && t.old === oldest), `the oldest ${browser}`);
+	}
 });
 
 test('an iOS target run in parts: one job each, the same screen, every scenario in exactly one', () => {

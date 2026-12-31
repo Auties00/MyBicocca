@@ -1,7 +1,6 @@
 name: Web App
-# A release of a full set by name (BY_HAND in web/compatibility/src/config/selection.ts): it is no pull
-# request's run. Else GitHub's own.
-run-name: "${{ inputs.release && 'Web App: release of a full set' || '' }}"
+# A release with failures accepted by name: it is no pull request's run. Else GitHub's own.
+run-name: "${{ inputs.release && 'Web App: release with failures accepted' || '' }}"
 
 on:
   push:
@@ -19,7 +18,6 @@ on:
       - 'android/feature/map/src/main/assets/map/**'
       - 'common/telemetry/**'
       - '.github/workflows/web-app.yml'
-      - '.github/workflows/web-compatibility-full.yml'
       - '.github/workflows/web-compatibility-group.yml'
       - '.github/workflows/web-compatibility-prototypes.yml'
       - '.github/actions/**'
@@ -39,47 +37,34 @@ on:
         default: ''
       # A short run: nothing is built or tested, the job `accepted` checks the run named and the release deploys its build.
       release:
-        description: On main - release this finished run of the full set (its run id), although its gate failed for the targets named in accepted; nothing else runs. Only an administrator of the repository may, while everyone with write access may start a full set
+        description: On main - release this finished run (its run id), although it failed for the targets named in accepted; nothing else runs. Only an administrator of the repository may, while everyone with write access may start it
         required: false
         default: ''
       accepted:
-        description: With release - the full set's failing targets whose failure is accepted (their ids, comma-separated); every one must be named
+        description: With release - that run's failing targets whose failure is accepted (their ids, comma-separated), and of a pull request's run those with a known red; every one must be named
         required: false
         default: ''
-  # The full set: "Full compatibility test" (web-compatibility-full.yml), which a person starts by hand; the
-  # first step of `changes` refuses any other caller. The workflow above has no input for it, so what a bot
-  # starts is the small set.
-  workflow_call:
-    inputs:
-      selection:
-        description: Which compatibility targets run (web/compatibility/src/config/selection.ts).
-        type: string
-        required: true
-      release-when-passed:
-        description: On main, whether the release follows once the gate passes.
-        type: boolean
-        required: true
 
 env:
-  # Pull requests and pushes to main run the small set, about two hours; only "Full compatibility test" gives another.
-  MYBICOCCA_SELECTION: ${{ inputs.selection || 'small' }}
+  # Known reds (web/compatibility/src/config/known.ts) count in a pull request's run only, never for a release.
+  MYBICOCCA_KNOWN: ${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && '1' || '0' }}
 
 permissions:
   contents: read
 
-# A run takes hours: one that started finishes, and the newest commit gets the next run. A closed pull
-# request's run stops, so its previews are deleted at once and stay deleted. The full set waits in the queue
-# of its own workflow, and here for nothing: the next commit doesn't wait for its end. It takes all but two of
-# the machines the plan gives at once (SLOTS in web/compatibility/src/config/githubRunners.ts), so a small set
-# started meanwhile takes longer. A release of a full set waits for no run of main's.
+# Every run has every target of the compatibility matrix that no earlier run passed with the same files. A new push
+# stops the run of the same pull request before it, and so does closing the pull request, whose previews are deleted
+# at once and stay deleted; what that run had passed stands where the files are the same
+# (web/compatibility/src/publish/earlier.ts). A run of main's is never stopped: the newest push waits for it. A release
+# with failures accepted waits for no run of main's.
 concurrency:
-  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || inputs.selection == 'all' && format('full-{0}', github.run_id) || github.event.pull_request.number || inputs.pr || github.ref }}
-  cancel-in-progress: ${{ github.event.action == 'closed' }}
+  group: web-app-${{ inputs.release && format('release-{0}', github.ref) || github.event.pull_request.number || inputs.pr || github.ref }}
+  cancel-in-progress: ${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && true || false }}
 
 jobs:
   changes:
     name: Web app touched
-    # Nothing runs in a release of a full set (`release`) but `accepted` and the release.
+    # Nothing runs in a release with failures accepted (`release`) but `accepted` and the release.
     if: github.event.action != 'closed' && !inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -96,20 +81,6 @@ jobs:
       firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
       firefox-runner: ${{ steps.versions.outputs.firefox-runner }}
     steps:
-      # The full set only for "Full compatibility test", started by a person: GitHub gives a called workflow its
-      # caller's file, event and people. A workflow's own token can start another workflow and run one again: its
-      # actor is a bot, and nobody can have a name with brackets. Every other job needs this one.
-      - name: The full set is started by a person, by hand
-        if: inputs.selection == 'all'
-        env:
-          CALLER: ${{ github.workflow_ref }}
-          ACTOR: ${{ github.actor }}
-          AGAIN: ${{ github.triggering_actor }}
-        run: |
-          if [[ "$CALLER" != "$GITHUB_REPOSITORY/.github/workflows/web-compatibility-full.yml@"* ]] || [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ -z "$ACTOR" ] || [ -z "$AGAIN" ] || [[ "$ACTOR$AGAIN" == *'['* ]]; then
-            echo "::error title=Not started::The full set is started by a person, by hand, with Full compatibility test (this is $CALLER, $GITHUB_EVENT_NAME, by $ACTOR, run by $AGAIN)"
-            exit 1
-          fi
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -123,7 +94,7 @@ jobs:
           if [ "$EVENT" != pull_request ]; then printf 'web=true\ncompat=true\n' >> "$GITHUB_OUTPUT"; exit 0; fi
           changed=$(git diff --name-only "$BASE...HEAD")
           # The same paths as `on.push.paths` above.
-          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(full|group|prototypes))\.yml$|\.github/actions/)'
+          paths='^(web/apps/|web/packages/|web/package\.json$|web/package-lock\.json$|web/tsconfig\.base\.json$|web/eslint\.config\.js$|web/prettier\.config\.js$|web/\.npmrc$|web/compatibility/|android/feature/map/src/main/assets/map/|common/telemetry/|\.github/workflows/(web-app|web-compatibility-(group|prototypes))\.yml$|\.github/actions/)'
           if grep -qE "$paths" <<< "$changed"; then
             echo web=true >> "$GITHUB_OUTPUT"
           else
@@ -147,12 +118,18 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     outputs:
+      first: ${{ steps.coverage.outputs.first }}
+      first-macos: ${{ steps.coverage.outputs.first-macos }}
       groups: ${{ steps.coverage.outputs.groups }}
       groups-macos: ${{ steps.coverage.outputs.groups-macos }}
-      # The day the small set was chosen on, by which the report and the gate judge it (MYBICOCCA_SMALL_DAY).
-      day: ${{ steps.coverage.outputs.day }}
+      # What earlier runs passed with the same files, for the report and the gate (MYBICOCCA_EARLIER); empty for none.
+      earlier: ${{ steps.coverage.outputs.earlier }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # actions: read, for the earlier runs.
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -188,9 +165,13 @@ jobs:
         timeout-minutes: 25
         run: npm run test:browsers
 
+      # Without it no wave below has a target: each goes by the groups left, not by what was touched.
       - name: Write the compatibility matrix
         id: coverage
+        if: needs.changes.outputs.compat == 'true'
         working-directory: web/compatibility
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node src/cli/matrix.ts
 
       - name: Install dependencies
@@ -377,15 +358,22 @@ jobs:
           overwrite: true
 
   # The groups the targets are listed in (src/config/groups.ts), one call each: GitHub folds a call's
-  # jobs under its name. Each has slots of its own (src/config/plan.ts), which together keep to the
-  # account's concurrent-job limit.
-  compatibility:
+  # jobs under its name. The devices of src/config/first.ts are put in GitHub's queue first, for the run's
+  # first answers, and all the others right behind them, once the report page shows the run (about a minute). All of
+  # them together may take every machine GitHub gives the account, less the few the run's own jobs need, and no more:
+  # it refuses jobs it has no Mac for (src/config/githubRunners.ts). Every other workflow waits meanwhile.
+  #
+  # Of several runs, main's too, a group waits until the same group of the run before is through (`concurrency`,
+  # whose `queue: max` keeps all that wait, not the last alone): two at once would take twice the share, and end the
+  # first later and the second no sooner. The first devices of every run start at once, and the later waves, of a few
+  # targets, wait for nothing either.
+  compatibility-first:
     name: ${{ matrix.group }}
     needs: [changes, check]
-    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.groups != ''
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.first != '' }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.check.outputs.groups) }}
+      matrix: ${{ fromJSON(needs.check.outputs.first) }}
     uses: ./.github/workflows/web-compatibility-group.yml
     with:
       targets: ${{ matrix.targets }}
@@ -394,14 +382,51 @@ jobs:
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
+  # None of the first devices runs Firefox for iOS, so none waits for its build.
+  compatibility-first-macos:
+    name: ${{ matrix.group }}
+    needs: [changes, check]
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.first-macos != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.first-macos) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  compatibility:
+    name: ${{ matrix.group }}
+    needs: [changes, check, report-start]
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.check.outputs.groups) }}
+    concurrency:
+      group: web-devices-${{ matrix.group }}
+      queue: max
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # Firefox for iOS failing to build fails only the jobs that run it, which say why.
   compatibility-macos:
     name: ${{ matrix.group }}
-    needs: [changes, check, firefox-ios, firefox-ios-again]
-    # Firefox for iOS failing to build fails only the jobs that run it, which say why.
+    needs: [changes, check, report-start, firefox-ios, firefox-ios-again]
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.check.outputs.groups-macos) }}
+    concurrency:
+      group: web-devices-${{ matrix.group }}
+      queue: max
     uses: ./.github/workflows/web-compatibility-group.yml
     with:
       targets: ${{ matrix.targets }}
@@ -410,14 +435,13 @@ jobs:
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
-  # Wave 2: the macOS targets no runner took in the waves before, or whose runner GitHub lost
-  # (src/cli/waves.ts), with their groups' slots. A Mac's queue is not ours to shorten: GitHub cancels a job no Mac takes within
-  # about an hour, whatever its place in the matrix (26 of 44 in CI run 51154186076, while as few as 2
-  # of the 5 slots ran). Nothing of such a target ran; a target no wave runs is reported as not run.
-  macos-wave-2:
-    name: macOS targets left for wave 2
-    needs: [check, compatibility-macos]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+  # A second wave, for the targets no machine took, or whose machine GitHub lost (src/cli/waves.ts). A job may wait
+  # 24 hours in GitHub's queue, then GitHub cancels it; nothing of such a target ran. A target no wave runs is
+  # reported as not run, and fails the gate.
+  wave-2:
+    name: Targets left for wave 2
+    needs: [check, compatibility-first, compatibility]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first != '' || needs.check.outputs.groups != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -426,7 +450,7 @@ jobs:
       checks: read
       contents: read
     outputs:
-      groups-macos: ${{ steps.next.outputs.groups-macos }}
+      groups: ${{ steps.next.outputs.groups }}
     defaults:
       run:
         working-directory: web/compatibility
@@ -442,9 +466,59 @@ jobs:
       - run: npm ci
       - id: next
         env:
-          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
           GH_TOKEN: ${{ github.token }}
-        run: node src/cli/waves.ts
+        run: node src/cli/waves.ts others
+
+  compatibility-2:
+    name: ${{ matrix.group }}
+    needs: [changes, check, wave-2]
+    if: ${{ !cancelled() && needs.wave-2.outputs.groups != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.wave-2.outputs.groups) }}
+    uses: ./.github/workflows/web-compatibility-group.yml
+    with:
+      targets: ${{ matrix.targets }}
+      max-parallel: ${{ matrix.max-parallel }}
+      appium: ${{ needs.changes.outputs.appium }}
+      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
+      xcuitest: ${{ needs.changes.outputs.xcuitest }}
+
+  # The same for the Macs, three times: of those GitHub has fewer than the plan says, and it cancels a job none
+  # takes from about 15 minutes on, whatever its place in the matrix (26 of 44 in CI run 51154186076). A wave
+  # after such a loss asks for no more at once than GitHub had for the run (src/cli/waves.ts).
+  macos-wave-2:
+    name: macOS targets left for wave 2
+    needs: [check, compatibility-first-macos, compatibility-macos]
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      # The annotations that tell a lost runner (src/cli/waves.ts).
+      checks: read
+      contents: read
+    outputs:
+      groups-macos: ${{ steps.next.outputs.groups }}
+    defaults:
+      run:
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/compatibility/package-lock.json
+      - run: npm ci
+      - id: next
+        env:
+          MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
+          GH_TOKEN: ${{ github.token }}
+        run: node src/cli/waves.ts macos
 
   compatibility-macos-2:
     name: ${{ matrix.group }}
@@ -465,7 +539,7 @@ jobs:
   macos-wave-3:
     name: macOS targets left for wave 3
     needs: [check, compatibility-macos-2]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -474,7 +548,7 @@ jobs:
       checks: read
       contents: read
     outputs:
-      groups-macos: ${{ steps.next.outputs.groups-macos }}
+      groups-macos: ${{ steps.next.outputs.groups }}
     defaults:
       run:
         working-directory: web/compatibility
@@ -490,9 +564,9 @@ jobs:
       - run: npm ci
       - id: next
         env:
-          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
           GH_TOKEN: ${{ github.token }}
-        run: node src/cli/waves.ts
+        run: node src/cli/waves.ts macos
 
   compatibility-macos-3:
     name: ${{ matrix.group }}
@@ -513,7 +587,7 @@ jobs:
   macos-wave-4:
     name: macOS targets left for wave 4
     needs: [check, compatibility-macos-3]
-    if: ${{ !cancelled() && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
+    if: ${{ !cancelled() && needs.check.result == 'success' && (needs.check.outputs.first-macos != '' || needs.check.outputs.groups-macos != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -522,7 +596,7 @@ jobs:
       checks: read
       contents: read
     outputs:
-      groups-macos: ${{ steps.next.outputs.groups-macos }}
+      groups-macos: ${{ steps.next.outputs.groups }}
     defaults:
       run:
         working-directory: web/compatibility
@@ -538,9 +612,9 @@ jobs:
       - run: npm ci
       - id: next
         env:
-          MACOS_GROUPS: ${{ needs.check.outputs.groups-macos }}
+          MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
           GH_TOKEN: ${{ github.token }}
-        run: node src/cli/waves.ts
+        run: node src/cli/waves.ts macos
 
   compatibility-macos-4:
     name: ${{ matrix.group }}
@@ -557,11 +631,11 @@ jobs:
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
-  # Not judged by the gate.
+  # Not judged by the gate, and not run where an earlier run had the same files.
   prototypes:
     name: Prototypes
     needs: [changes, check]
-    if: needs.changes.outputs.compat == 'true'
+    if: needs.changes.outputs.compat == 'true' && needs.check.outputs.earlier == ''
     uses: ./.github/workflows/web-compatibility-prototypes.yml
     with:
       appium: ${{ needs.changes.outputs.appium }}
@@ -580,7 +654,7 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
+      MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
     defaults:
       run:
         shell: bash
@@ -609,7 +683,7 @@ jobs:
   # failures on R2, and the bot's one comment. It judges nothing: the gate stands on the targets' jobs.
   report:
     name: Publish the compatibility report
-    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
+    needs: [changes, check, compatibility-first, compatibility-first-macos, compatibility, compatibility-macos, compatibility-2, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     # Not from a cancelled run: its tables would be partial (publish also checks the PR's head).
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' }}
     runs-on: ubuntu-latest
@@ -619,7 +693,7 @@ jobs:
       contents: read
       pull-requests: write
     env:
-      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
+      MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
     defaults:
       run:
         shell: bash
@@ -662,28 +736,22 @@ jobs:
 
   # The required check: the build and every target's job. The report does not hold it up.
   verified:
-    # The full set's has a name of its own, so that it never passes for a pull request's check; a release
-    # looks for it (FULL_GATE in web/compatibility/src/config/selection.ts).
-    name: Web compatibility gate${{ inputs.selection == 'all' && ' (full set)' || '' }}
+    # A release looks for it by its name too (GATE_JOB in web/compatibility/src/publish/released.ts).
+    name: Web compatibility gate
     if: always() && github.event.action != 'closed' && !inputs.release
-    needs: [changes, check, compatibility, compatibility-macos, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
+    needs: [changes, check, compatibility-first, compatibility-first-macos, compatibility, compatibility-macos, compatibility-2, compatibility-macos-2, compatibility-macos-3, compatibility-macos-4]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
       contents: read
     env:
-      MYBICOCCA_SMALL_DAY: ${{ needs.check.outputs.day }}
+      MYBICOCCA_EARLIER: ${{ needs.check.outputs.earlier }}
     defaults:
       run:
         shell: bash
         working-directory: web/compatibility
     steps:
-      # Running only the failed jobs again leaves out the first one, which asks who it was.
-      - name: Not run again by a bot
-        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
-        working-directory: .
-        run: exit 1
       # Without this, a failed first job would leave no step to run and the gate would pass.
       - name: Require the change check
         working-directory: .
@@ -710,15 +778,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           COMPAT: ${{ needs.changes.outputs.compat }}
-          # The pull request, whose bot comment links the checks page that lists what the small set left out.
-          PULL_REQUEST_URL: ${{ github.event.pull_request.html_url }}
         run: |
           test "${{ needs.check.result }}" = success
           if [ "$COMPAT" != true ]; then
             echo "Only the admin app changed, or the pull request is labelled nav: the compatibility matrix, which tests the student app, did not run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # The gate reads the run's jobs. Its verdict is kept for a release of the full set with failures named.
+          # The gate reads the run's jobs. Its verdict is kept for a release with failures accepted.
           node src/cli/gate.ts --verdict gate.json
       - name: Keep the gate's verdict
         if: always() && needs.changes.outputs.web == 'true'
@@ -903,7 +969,7 @@ jobs:
   # that test.
   results:
     name: Hand in the results
-    needs: [changes, check, preview, firefox-ios, firefox-ios-again, report-start, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
+    needs: [changes, check, preview, firefox-ios, firefox-ios-again, report-start, wave-2, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
     if: always() && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -926,7 +992,7 @@ jobs:
           results: |
             {"part":"web-checks","state":"${{ needs.check.result }}"}
             {"part":"web-preview","state":"${{ needs.preview.result }}"}
-            {"part":"devices-setup","state":"${{ needs.firefox-ios.result }} ${{ needs.firefox-ios-again.result }} ${{ needs.report-start.result }} ${{ needs.macos-wave-2.result }} ${{ needs.macos-wave-3.result }} ${{ needs.macos-wave-4.result }}"}
+            {"part":"devices-setup","state":"${{ needs.firefox-ios.result }} ${{ needs.firefox-ios-again.result }} ${{ needs.report-start.result }} ${{ needs.wave-2.result }} ${{ needs.macos-wave-2.result }} ${{ needs.macos-wave-3.result }} ${{ needs.macos-wave-4.result }}"}
             {"part":"prototypes","state":"${{ needs.prototypes.result }}"}
             {"part":"report","state":"${{ needs.report.result }}"}
             {"part":"gate","state":"${{ needs.verified.result }}"}
@@ -968,50 +1034,17 @@ jobs:
           npx wrangler preview delete --name "pr-${PR_NUMBER}" --skip-confirmation || true
           npx wrangler preview delete --name "pr-${PR_NUMBER}-demo" --skip-confirmation || true
 
-  # How a release goes. 1) A change is merged into main after its pull request's small set passed. 2) A
-  # push to main runs the small set again, and full-set looks for a run of the full set that passed for
-  # this commit or its tree: none, and the run ends with a notice, not released (not red). 3) Before a
-  # release someone starts "Full compatibility test" (web-compatibility-full.yml) by hand on main with
-  # "release" ticked, two to three days: its own gate passing releases that commit. 4) Failures that are known
-  # and not the app's do not hold a release forever: once the full set has finished, an administrator of the
-  # repository starts a short run by hand on main naming it (release, its run id) and the failures accepted
-  # (accepted). Its job accepted checks that the run is a full set for this commit or its tree, that its build,
-  # report and gate ran, that the gate failed for its targets only, and that every failing target is named; the
-  # release then deploys that run's build.
-  full-set:
-    name: Full set passed for this commit
-    needs: verified
-    if: ${{ !cancelled() && needs.verified.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      # Whether a full set passed for this commit or its tree; without one, nothing is released.
-      passed: ${{ steps.lookup.outputs.passed }}
-    permissions:
-      actions: read
-      contents: read
-    defaults:
-      run:
-        working-directory: web/compatibility
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
-      - run: npm ci --ignore-scripts
-      - name: A run of the full set passed its gate for this commit or its tree
-        id: lookup
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node src/cli/released.ts
-
+  # How a release goes. 1) A pull request's run tests every target. 2) Merged into main, the push's run looks for a run
+  # with the same files of the web app and tests only what none passed: nothing, for a pull request merged with its
+  # gate passed, but the targets with a known red, which a pull request passes and a release does not. 3) Its
+  # gate passed, main is released. 4) Failures that are not the app's do not hold a release forever: an administrator of
+  # the repository starts a short run by hand on main naming a finished run (release, its id) and the failures
+  # accepted (accepted). Its job `accepted` checks that the run had main's files, that its build, report and gate ran, that
+  # the gate failed for its targets only, and that every failing target is named; the release then deploys that
+  # run's build.
   accepted:
-    name: Full set accepted for release
-    # A run started by hand naming a finished full set (release) and the failures accepted: by an administrator, on main.
+    name: Failures accepted for release
+    # A run started by hand naming a finished run (release) and the failures accepted: by an administrator, on main.
     if: github.event_name == 'workflow_dispatch' && inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1032,13 +1065,13 @@ jobs:
           AGAIN: ${{ github.triggering_actor }}
         run: |
           if [ "$GITHUB_REF" != refs/heads/main ]; then
-            echo "::error title=Not released::A full set is released only from main (this is $GITHUB_REF)"
+            echo "::error title=Not released::A run is released only from main (this is $GITHUB_REF)"
             exit 1
           fi
           for who in "$ACTOR" "$AGAIN"; do
             role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$who/permission" --jq .permission)
             if [ "$role" != admin ]; then
-              echo "::error title=Not released::A full set is released with its failures accepted only by an administrator of the repository ($who has the role ${role:-none})"
+              echo "::error title=Not released::Failures are accepted only by an administrator of the repository ($who has the role ${role:-none})"
               exit 1
             fi
           done
@@ -1051,31 +1084,30 @@ jobs:
           cache: npm
           cache-dependency-path: web/compatibility/package-lock.json
       - run: npm ci --ignore-scripts
-      # None when the full set's gate failed before it judged a target: the next step refuses then.
-      - name: The full set's gate verdict
+      # None when that run's gate failed before it judged a target: the next step refuses then.
+      - name: The run's gate verdict
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
           name: gate
-          path: web/compatibility/full-set
+          path: web/compatibility/accepted
           run-id: ${{ inputs.release }}
           github-token: ${{ github.token }}
-      - name: The full set is this commit's, failed for its targets only, and every one is named
+      - name: The run had this commit's files, failed for its targets only, and every one is named
         env:
           GH_TOKEN: ${{ github.token }}
           ACCEPTED: ${{ inputs.accepted }}
           RUN: ${{ inputs.release }}
-        run: node src/cli/released.ts --run "$RUN" --verdict full-set/gate.json
+        run: node src/cli/released.ts --run "$RUN" --verdict accepted/gate.json
 
   release:
     name: Deploy & verify web.mybicocca.it
-    needs: [verified, full-set, accepted]
-    # Only main. A push, after its own small set's gate, when the full set passed for its commit or tree
-    # (full-set). The full set started by hand to release (release-when-passed), after its own gate. A release of
-    # a full set named by hand (release), after accepted. No other run releases.
+    needs: [verified, accepted]
+    # Only main: a push, after its own gate, which passes only when every target passed for these files; or a run
+    # started by hand naming one with its failures accepted (release), after `accepted`. No other run releases.
     # Without a status function here GitHub would skip it: a job skipped anywhere before the gate (the
-    # second build of Firefox for iOS, the later rounds of Macs) counts, though the gate itself passed.
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success' && needs.full-set.outputs.passed == 'true') || (github.event_name == 'workflow_dispatch' && inputs.selection == 'all' && inputs.release-when-passed && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
+    # second build of Firefox for iOS, the later waves) counts, though the gate itself passed.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.verified.result == 'success') || (github.event_name == 'workflow_dispatch' && inputs.release && needs.accepted.result == 'success')) }}
     # The rollback's too: neither runs into the other, and a rollback waits for no compatibility run.
     # Only one waits: a second rollback cancels a release still waiting for the first.
     concurrency:
@@ -1083,7 +1115,7 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # actions: read, for the build of the full set it releases (release), from that run.
+    # actions: read, for the build of the run it releases by hand (release), from that run.
     permissions:
       actions: read
       contents: read
@@ -1094,11 +1126,6 @@ jobs:
     env:
       HAS_TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET != '' }}
     steps:
-      # As in the gate: a full set's release run again alone asks who it was here only.
-      - name: Not run again by a bot
-        if: inputs.selection == 'all' && contains(github.triggering_actor, '[')
-        run: exit 1
-
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -1113,7 +1140,7 @@ jobs:
         working-directory: web
         run: npm ci
 
-      # The build the full set tested, when it releases one (release); else this run's.
+      # The build of the run named by hand (release); else this run's.
       - name: Download built app
         uses: actions/download-artifact@v4
         with:
