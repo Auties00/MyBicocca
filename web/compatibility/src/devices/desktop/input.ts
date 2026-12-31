@@ -1,7 +1,9 @@
 // Native input in a desktop browser's window: presses, keys, typing and swipes as WebDriver actions,
 // at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
 // can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
+import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../../page/index.ts';
+import { STILL_BEFORE } from '../clicked.ts';
 import { describeControl, type Point } from '../device.ts';
 import { findMarkers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
@@ -194,13 +196,31 @@ async function tap(w: InputWindow, x: number, y: number) {
 	}
 }
 
+/** How long a page may go on scrolling before it is pressed as it is. */
+const REST_LIMIT = 5000;
+
 /**
- * Presses the control at its centre. `beforeTap` runs once the control is sought and marked, just before the tap
+ * The control's centre once nothing in the page has scrolled for STILL_BEFORE ms: a person waits for the end of
+ * a glide to a part of the page. Two equal looks do not tell it: CoffeecApp's stood at 18 px for 273 ms without a
+ * frame, was at its end, 88 px, in the next, and the press went where the button had been (Chrome 109, CI run
+ * 52857195632). `scrollend` would, but came with Chrome 114.
+ */
+async function restingCentre(w: InputWindow, what: { css: string; text?: string }) {
+	for (const end = Date.now() + REST_LIMIT; ; ) {
+		const centre = await seekCentre(w, what);
+		const since = (await w.callPage('sinceScroll', []).catch(() => null)) as number | null;
+		if (since === null || since >= STILL_BEFORE || Date.now() >= end) return centre;
+		await delay(STILL_BEFORE - since);
+	}
+}
+
+/**
+ * Presses the control at its centre, the page at rest. `beforeTap` runs once the control is sought and marked, just before the tap
  * (the press's count is armed there, so that it knows the control and the seek's own scroll is behind it); its
  * answer is given back.
  */
 export async function press<T>(w: InputWindow, what: { css: string; text?: string }, beforeTap?: () => Promise<T>): Promise<T | undefined> {
-	const { x, y } = await seekCentre(w, what);
+	const { x, y } = await restingCentre(w, what);
 	checkpoint();
 	const before = beforeTap ? await beforeTap() : undefined;
 	await tap(w, x, y);
@@ -241,7 +261,7 @@ export async function keys(w: InputWindow, codes: string[]) {
 }
 
 export async function fill(w: InputWindow, what: { css: string }, text: string) {
-	const { x, y } = await seekCentre(w, what);
+	const { x, y } = await restingCentre(w, what);
 	checkpoint();
 	await tap(w, x, y);
 	checkpoint();

@@ -78,7 +78,38 @@ window.__ci = {
 };
 </script>`;
 
+/**
+ * A page whose glide goes on as a press is ordered less than 500 ms after its last scroll: the button is gone
+ * from under the pointer. It scrolled as it was first asked, or, with `on`, never stops. With stand-ins of the page's
+ * own count of a press (page/press.ts).
+ */
+const gliding = (on: boolean) => `<!doctype html><title>Gliding</title>${CI}
+<style>body { margin: 0; height: 100vh } button { position: absolute; top: 40px; left: 40px; width: 120px; height: 40px }</style>
+<button onclick="window.clicks = (window.clicks || 0) + 1">Vai</button>
+<script>
+(function () {
+	var seen, last;
+	window.__ci.sinceScroll = function () {
+		if (last === undefined || ${on}) last = performance.now();
+		return Math.round(performance.now() - last);
+	};
+	window.__ci.pressArm = function () {
+		var still = window.__ci.sinceScroll();
+		seen = { doc: 'one', held: 0, down: 'body', up: 'body', click: null, away: null, stillFor: still, movedAfter: null };
+		if (still < 500) document.querySelector('button').style.top = '240px';
+		return 'one';
+	};
+	window.__ci.pressSeen = function () { return seen; };
+	addEventListener('click', function (e) {
+		seen.click = 'something';
+		seen.away = e.target.closest && e.target.closest('button') ? null : 'body';
+	}, true);
+})();
+</script>`;
+
 const PAGES: Record<string, string> = {
+	'/gliding': gliding(false),
+	'/gliding-on': gliding(true),
 	'/blank': `<!doctype html><title>Blank</title>${CI}`,
 	'/page': `<!doctype html><html lang="it"><title>Pagina</title>${CI}
 <style>body { margin: 0; font: 16px sans-serif } button, input { display: block; margin: 20px; font-size: 20px }</style>

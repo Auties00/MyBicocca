@@ -321,9 +321,13 @@ for (const browserName of browsers)
 				scrollTo(0, 40);
 			});
 			await browser.pause(700);
+			const rested = await call('sinceScroll');
+			assert.ok(rested !== null && rested >= 500, 'no scroll for the pause: ' + rested);
 			await call('pressArm');
 			await browser.execute(() => scrollTo(0, 0));
 			await browser.pause(200);
+			const since = await call('sinceScroll');
+			assert.ok(since !== null && since < rested, 'the scroll after it is the last: ' + since);
 			const moved = await call('pressSeen');
 			assert.ok((moved?.stillFor ?? 0) >= 500, 'still for the pause before the press: ' + JSON.stringify(moved));
 			assert.ok(moved?.movedAfter !== null && (moved?.movedAfter ?? -1) >= 0, 'the scroll after it is seen: ' + JSON.stringify(moved));

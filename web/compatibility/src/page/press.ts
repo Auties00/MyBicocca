@@ -212,6 +212,12 @@ export function pressArm(): string {
 	return documentId();
 }
 
+/** How long ago the page last scrolled, in ms; null where no scroll was heard. */
+export function sinceScroll(): number | null {
+	for (const doc of documents()) listen(doc);
+	return lastMove === undefined ? null : Math.round(performance.now() - lastMove);
+}
+
 /** What came since `pressArm`, or null in a document where none was armed (a new one). */
 export function pressSeen(): PressSeen | null {
 	const seen = window.__ciPress;

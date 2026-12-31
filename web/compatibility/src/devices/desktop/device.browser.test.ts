@@ -149,6 +149,15 @@ for (const browser of ['msedge', 'firefox'] as const)
 				assert.ok(point.x > 0 && point.y > 0);
 			});
 
+			it('presses once a page that glides has come to rest, and one that never does as it is', async () => {
+				await device.open(site.url('/gliding'));
+				await device.press({ css: 'button' });
+				assert.equal((await state(device)).clicks, 1);
+				await device.open(site.url('/gliding-on'));
+				await assert.rejects(device.press({ css: 'button' }), /its click reached .*, not the control .*the page had moved \d+ ms before the press$/);
+				assert.equal((await state(device)).clicks, 0);
+			});
+
 			it('sizes the viewport smaller than a window can be, with its pixel ratio', async () => {
 				await device.open(site.url('/page'));
 				await device.window!.resize(390, 844, 2);

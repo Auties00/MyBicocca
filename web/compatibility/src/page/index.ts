@@ -31,7 +31,7 @@ import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.t
 import { focusObscured, focusPlace } from './obscured.ts';
 import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
-import { pressArm, pressSeen } from './press.ts';
+import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	attach,
@@ -83,6 +83,7 @@ export const api = {
 	seek,
 	pressArm,
 	pressSeen,
+	sinceScroll,
 	historyMoves,
 	addresses,
 	target,
