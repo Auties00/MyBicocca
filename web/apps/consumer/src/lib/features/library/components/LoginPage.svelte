@@ -17,6 +17,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import Spinner from '#lib/ui/Spinner.svelte';
+	import { pressOver } from '#lib/ui/steady.svelte.ts';
 	import { libraryLinks } from '../account.svelte.ts';
 	import { homeHref } from '../links.ts';
 	import { forgetSentLink, keepSentLink, readSentLink, type SentLink } from '../sentLink.ts';
@@ -47,6 +48,8 @@
 	let notOpened = $state(false);
 	let failure = $state<{ title: string; body: string }>();
 	let now = $state(Date.now());
+	/** The email is verified, though a press may still keep that from the page: nothing more is asked. */
+	let verified = false;
 
 	$effect(() => {
 		if (accountId && phase === 'idle' && sent === undefined) {
@@ -72,29 +75,31 @@
 	});
 
 	async function send() {
-		if (!scope || !email || phase === 'sending') return;
+		if (!scope || !email || phase === 'sending' || verified) return;
 		phase = 'sending';
 		failure = undefined;
 		notOpened = false;
 		try {
 			const uuid = await requestLink(scope, email);
+			if (verified) return;
 			sent = { uuid, email, sentAt: Date.now() };
 			now = sent.sentAt;
 			keepSentLink(scope.account.id, sent);
 			phase = 'waiting';
 		} catch (error) {
+			if (verified) return;
 			failure = linkFailure(error, email);
 			phase = sent ? 'waiting' : 'idle';
 		}
 	}
 
 	async function check(manual: boolean) {
-		if (!scope || !sent || checking || phase !== 'waiting') return;
+		if (!scope || !sent || checking || phase !== 'waiting' || verified) return;
 		checking = manual;
 		if (manual) failure = undefined;
 		try {
 			const linked = await pollLink(scope, sent.email, sent.uuid);
-			if (linked) return succeed(scope.account.id);
+			if (linked) return await succeed(scope.account.id, manual);
 			if (manual) notOpened = true;
 		} catch (error) {
 			if (manual) {
@@ -105,9 +110,12 @@
 		}
 	}
 
-	function succeed(accountId: string) {
-		phase = 'done';
+	/** Told at once to who asked, else once the press under way is over: the buttons go with it. */
+	async function succeed(accountId: string, asked: boolean) {
+		verified = true;
 		forgetSentLink(accountId);
+		if (!asked) await pressOver();
+		phase = 'done';
 	}
 
 	const leave = pageLeaver();

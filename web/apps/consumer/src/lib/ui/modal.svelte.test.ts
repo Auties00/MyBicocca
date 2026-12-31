@@ -1,7 +1,12 @@
 import { flushSync } from 'svelte';
 import { parseHTML } from 'linkedom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { curtain } from './curtain.svelte.ts';
 import { modal } from './modal.svelte.ts';
+
+const release = vi.hoisted(() => vi.fn());
+const ownPress = vi.hoisted(() => vi.fn<(element: Element) => () => void>(() => release));
+vi.mock('./ownPress.ts', () => ({ ownPress }));
 
 vi.mock('$app/state', () => ({
 	navigating: { to: null },
@@ -116,5 +121,29 @@ it('a sheet takes the focus itself, not for a field marked in a closed window in
 	});
 	flushSync();
 	expect(focused).toBe(sheet);
+	gone();
+});
+
+it('takes no press begun before it showed, which behind the lock is as the PIN is right', () => {
+	vi.clearAllMocks();
+	curtain.down = true;
+	let open = $state(true);
+	const gone = $effect.root(() => {
+		$effect(
+			() =>
+				modal({ open: () => open, dismissible: () => true, close: () => (open = false) })(sheet) ??
+				undefined
+		);
+	});
+	flushSync();
+	expect([sheet.open, ownPress.mock.calls.length]).toEqual([false, 0]);
+	curtain.down = false;
+	flushSync();
+	expect(sheet.open).toBe(true);
+	expect(ownPress).toHaveBeenCalledExactlyOnceWith(sheet);
+	expect(release).not.toHaveBeenCalled();
+	open = false;
+	flushSync();
+	expect(release).toHaveBeenCalledOnce();
 	gone();
 });

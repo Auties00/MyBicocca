@@ -7,6 +7,7 @@ import { firstFocus } from './firstFocus.ts';
 import { markModal } from './modalMark.ts';
 import { hideMenusUnder } from './menusUnderModal.ts';
 import { containOverscroll } from './overscroll.ts';
+import { ownPress } from './ownPress.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
 import {
@@ -69,6 +70,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		let releasePage: (() => void) | null = null;
 		/* Back closes it, as Escape does, where the browser doesn't by itself. */
 		let releaseBack: (() => void) | null = null;
+		/* A press that began before it showed, as on the page it came over by itself, is not for it. */
+		let releasePress: (() => void) | null = null;
 		const letGoOfPage = () => {
 			releasePage?.();
 			releasePage = null;
@@ -78,6 +81,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		const letGo = () => {
 			releaseTab?.();
 			releaseTab = null;
+			releasePress?.();
+			releasePress = null;
 			letGoOfPage();
 		};
 		const dismiss = () => {
@@ -141,6 +146,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				// The menu whose item opened it closes, as showModal does where popovers are native.
 				hideMenusUnder(dialog);
 				dialog.showModal();
+				releasePress ??= ownPress(dialog) ?? null;
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
 				releaseBack ??= windowOpened({

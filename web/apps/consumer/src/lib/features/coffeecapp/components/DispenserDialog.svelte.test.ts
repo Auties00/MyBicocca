@@ -1,8 +1,13 @@
 import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import { stubPage } from '#lib/testing/page.ts';
 
-const dialog = vi.hoisted(() => ({ props: {} as { open: boolean } }));
+const dialog = vi.hoisted(() => ({
+	props: {} as { open: boolean; footer: (anchor: unknown) => void }
+}));
+const ownPress = vi.hoisted(() => vi.fn());
+vi.mock('#lib/ui/ownPress.ts', () => ({ ownPress }));
 const session = vi.hoisted(() => ({
 	view: { kind: 'online', transactionId: 'tx-1', status: 'open' },
 	busy: false,
@@ -13,7 +18,11 @@ const session = vi.hoisted(() => ({
 	end: vi.fn()
 }));
 vi.mock('#lib/ui/Dialog.svelte', () => ({
-	default: (_: unknown, props: typeof dialog.props) => ((dialog.props = props), {})
+	default: (anchor: unknown, props: typeof dialog.props) => {
+		dialog.props = props;
+		props.footer(anchor);
+		return {};
+	}
 }));
 vi.mock('#lib/qr/QrScanner.svelte', () => ({ default: () => ({}) }));
 vi.mock('#lib/qr/camera.ts', () => ({ canScanQr: async () => false }));
@@ -67,4 +76,10 @@ it('asked for while the machine is just coming back, opens with that and leaves 
 it('stays closed where none is open', async () => {
 	await load(false);
 	expect(dialog.props.open).toBe(false);
+}, 60_000);
+
+it('comes with a button to end the session that takes no press begun before it was there', async () => {
+	await load(true);
+	expect(ownPress).toHaveBeenCalledOnce();
+	expect(ownPress.mock.calls[0][0].textContent.trim()).toBe(m.coffeecapp_dispenser_close());
 }, 60_000);
