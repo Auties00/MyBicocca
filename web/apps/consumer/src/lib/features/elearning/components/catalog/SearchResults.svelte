@@ -107,7 +107,9 @@
 						<span class="name" lang="it"
 							><Highlight text={hit.course.name} ranges={hit.nameRanges} /></span
 						>
-						<span class="facts"><Pieces parts={facts} /></span>
+						<span class={['facts', hit.programme && hit.editions.length > 0 && 'apart']}
+							><Pieces parts={facts} /></span
+						>
 					</div>
 					<span class="enrol">
 						<EnrolButton course={hit.course} enrolled={enrolled.has(hit.course.id)} {onenrol} />
@@ -235,6 +237,15 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		overflow-wrap: anywhere;
+	}
+
+	/*
+	 * Where these facts take a second line, the button of the other editions can stand right under the
+	 * programme's link: 12px from the link's middle at least, to press either (WCAG 2.5.8). Half a line
+	 * is 0.56rem, and the button reaches some 3px over its own.
+	 */
+	.apart :global(.run) {
+		row-gap: max(0px, 15.5px - 0.56rem);
 	}
 
 	.code,
