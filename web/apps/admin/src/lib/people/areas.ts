@@ -29,6 +29,28 @@ export const AREA_TEXTS: Record<Area, { name: string; levels: Partial<Record<Lev
 			edit: 'Pairs and removes them. A paired phone changes the map and sends walks, so this needs both'
 		}
 	},
+	insights: {
+		name: 'App',
+		levels: {
+			none: "Doesn't see how the app does",
+			view: "Sees how the university's services answer, what crashes and how much the app is used"
+		}
+	},
+	support: {
+		name: 'Support',
+		levels: {
+			none: "Can't look up support codes",
+			view: 'Sees what one app did before a problem, if someone gave its support code'
+		}
+	},
+	announcements: {
+		name: 'Announcements',
+		levels: {
+			none: "Doesn't see them",
+			view: 'Sees what the app shows to everyone',
+			edit: 'Shows a message to everyone with the Android app'
+		}
+	},
 	pulls: {
 		name: 'Pull requests',
 		levels: {

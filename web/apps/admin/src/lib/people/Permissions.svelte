@@ -9,7 +9,13 @@
 		type Person,
 		type Tag
 	} from '@mybicocca/lab-server/protocol';
-	import { AREAS, covers, NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
+	import {
+		ALL_RIGHTS,
+		AREAS,
+		covers,
+		NO_RIGHTS,
+		VIEWER_RIGHTS
+	} from '@mybicocca/lab-server/rights';
 	import { tick } from 'svelte';
 	import IconView from '~icons/ph/eye-bold';
 	import IconPlus from '~icons/ph/plus-bold';
@@ -190,7 +196,7 @@
 							<small>Always everything</small>
 						</th>
 						{#each AREAS as area (area)}
-							<td class="area">{@render level(area === 'pulls' ? 'view' : 'edit')}</td>
+							<td class="area">{@render level(ALL_RIGHTS[area])}</td>
 						{/each}
 						<td class="who">{@render faces(owners)}</td>
 						{#if manages}<td class="act"></td>{/if}

@@ -1,6 +1,7 @@
 import type { Device, Known, Person, Tag } from '@mybicocca/lab-server/protocol';
 import {
 	ALL_RIGHTS,
+	EDITOR_RIGHTS,
 	NO_RIGHTS,
 	VIEWER_RIGHTS,
 	complete,
@@ -43,7 +44,7 @@ export const DEMO_PROFILES: Known[] = [
 ];
 
 export const DEMO_TAGS: Tag[] = [
-	{ id: 'editor', name: 'Editor', hue: 28, rights: ALL_RIGHTS },
+	{ id: 'editor', name: 'Editor', hue: 28, rights: EDITOR_RIGHTS },
 	{ id: 'viewer', name: 'Viewer', hue: 232, rights: VIEWER_RIGHTS },
 	{
 		id: 'walks',
@@ -51,7 +52,12 @@ export const DEMO_TAGS: Tag[] = [
 		hue: 158,
 		rights: complete({ ...NO_RIGHTS, recordings: 'edit', phones: 'view' })
 	},
-	{ id: 'app', name: 'App team', hue: 268, rights: { ...NO_RIGHTS, pulls: 'view' } }
+	{
+		id: 'app',
+		name: 'App team',
+		hue: 268,
+		rights: { ...NO_RIGHTS, insights: 'view', support: 'view', pulls: 'view' }
+	}
 ];
 
 const HELD = [['editor'], ['viewer', 'walks', 'app'], ['viewer'], []];
