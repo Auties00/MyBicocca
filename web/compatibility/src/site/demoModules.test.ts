@@ -1,5 +1,6 @@
 // The demo's modules in one bundle (demoModules.ts): a small demo of its own, with what Node alone
-// cannot load, and one that does not build or load, which must be named.
+// cannot load, and one that does not build or load, which must be named. On a machine that is not in Rome.
+process.env.TZ = 'Asia/Tokyo';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,6 +22,7 @@ export const routes = [new Exam('Basi di Dati')];`,
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { state } from '../../state.ts';
 export const told = () => [typeof RelayHeader, getLocale(), state.count];`,
+	'dates.ts': 'export const due = new Date(2026, 11, 30, 23, 59);',
 	'fixtures/broken/syntax.ts': 'export const routes = [;',
 	'fixtures/broken/lost.ts': "import { gone } from './gone.ts';\nexport const routes = [gone];",
 	'fixtures/broken/throws.ts': "export const routes = [];\nthrow Error('no data');"
@@ -42,6 +44,11 @@ describe('the demo\u2019s modules', () => {
 		assert.equal(exams.routes[0].name, 'Basi di Dati');
 		exams.add();
 		assert.deepEqual(rooms.told(), ['object', 'it', 1]);
+	});
+
+	it('have their dates in Rome', async () => {
+		const { due } = (await loadDemo(['dates.ts'], demo)).get('dates.ts') as { due: Date };
+		assert.equal(due.toISOString(), '2026-12-30T22:59:00.000Z');
 	});
 
 	it('stop with the name of each that does not build', async () => {

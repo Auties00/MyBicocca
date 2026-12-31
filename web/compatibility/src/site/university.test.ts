@@ -1,3 +1,5 @@
+// The stand-in's machine is elsewhere, as GitHub's are: its dates must be Rome's all the same.
+process.env.TZ = 'UTC';
 import assert from 'node:assert/strict';
 import { before, describe, it } from 'node:test';
 import type { Fixture } from '../page/options.ts';
@@ -60,6 +62,38 @@ describe('the university stand-in', () => {
 		assert.equal(await discussions(), before + 1);
 		university.reset();
 		assert.equal(await discussions(), before);
+	});
+
+	it('has its dates in Rome: a deadline at the end of the day, and a booked time taken', async () => {
+		const send = async (method: string, target: string, body = '') => {
+			const [path, search = ''] = target.split('?');
+			const answer = await university.answer({ method, path: '/relay/' + path, search: search && '?' + search, headers: new Headers(), body }, 'normal');
+			assert.equal(answer?.status, 200, target);
+			return (await answer.json()) as any;
+		};
+		const inRome = (seconds: number) => new Date(seconds * 1000).toLocaleString('sv-SE', { timeZone: 'Europe/Rome' });
+		const moodle = 'elearning.unimib.it/webservice/rest/server.php?wsfunction=';
+		const { courses } = await send('POST', moodle + 'mod_assign_get_assignments', `wstoken=${WS_TOKEN}`);
+		const due = courses.flatMap((course: any) => course.assignments).map((one: any) => inRome(one.duedate).slice(11, 16));
+		assert.deepEqual([...new Set(due)], ['23:59']);
+
+		// The first free time of the first day the desk is open, booked as the app books it: at its instant in Rome.
+		const entry = 'gestioneorari.didattica.unimib.it/portaleplanningAPI/api/entry';
+		const today = Date.now();
+		const days = Array.from({ length: 14 }, (_, i) => inRome(today / 1000 + (i + 1) * 86_400).slice(0, 10));
+		const slots = async (day: string) => (await send('GET', `${entry}/62/schedule/${day}/11/10`)).schedule[day] as Record<string, { disponibili: number }>;
+		let day = '';
+		let time: string | undefined;
+		for (day of days) if ((time = Object.entries(await slots(day)).find(([, slot]) => slot.disponibili)?.[0])) break;
+		assert.ok(time, 'a free time in the next two weeks');
+		const start = [Date.parse(`${day}T${time.slice(0, 5)}:00+01:00`), Date.parse(`${day}T${time.slice(0, 5)}:00+02:00`)]
+			.map((at) => at / 1000)
+			.find((at) => inRome(at).startsWith(`${day} ${time.slice(0, 5)}`));
+		const booking = { start_time: start, end_time: start! + 600, durata: 600, entry_type: 62, area: 11, public_primary: USERNAME, utente: {} };
+		await send('POST', `${entry}/store`, JSON.stringify(booking));
+		assert.equal((await slots(day))[time].disponibili, 0, `${day} at ${time} is taken`);
+		university.reset();
+		assert.equal((await slots(day))[time].disponibili, 1, 'and free again for the next scenario');
 	});
 
 	it('gives and takes Moodle’s files for the token its sign-in hands over', async () => {

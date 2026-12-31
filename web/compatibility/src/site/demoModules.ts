@@ -7,7 +7,8 @@
 //
 // The suite installs its own folder alone (the device jobs never install the web workspace), so what
 // only that install or the app's build makes is given here: the workspace's own packages by name, from
-// `web/packages`, and the app's language, Italian as the university's data.
+// `web/packages`, and the app's language, Italian as the university's data. Their dates are Rome's on any
+// machine (romeDate.ts).
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,8 @@ import { messageOf } from '../errors.ts';
 
 /** The web app's demo. */
 const DEMO = appPath('src/lib/demo');
+/** The `Date` the bundle's modules get in place of the system's. */
+const ROME = fileURLToPath(new URL('./romeDate.ts', import.meta.url));
 /** The web workspace's packages. */
 const PACKAGES = fileURLToPath(new URL('../../../packages/', import.meta.url));
 
@@ -55,6 +58,7 @@ export async function loadDemo(paths: readonly string[], demo = DEMO): Promise<M
 		logLevel: 'silent',
 		// The app's own extends a file its install makes.
 		tsconfigRaw: {},
+		inject: [ROME],
 		plugins: [app]
 	}).catch((error: BuildFailure) => {
 		const why = error.errors?.map(({ text, location }) => (location ? `${location.file}:${location.line}: ` : '') + text);
