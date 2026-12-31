@@ -50,11 +50,7 @@ jobs:
       max-parallel: 3
       matrix:
         include:
-          - { id: android-29-tablet-firefox-1, labs: '', only: '^(axe layer questionnaire-leave|axe layer draft-discard|axe layer coffeecapp-tag)$' }
-          - { id: android-33-phone-firefox-1, labs: '', only: '^(axe layer onboarding-coffeecapp|layer onboarding-coffeecapp)$' }
-          - { id: android-34-foldable-firefox-2, labs: '', only: '^(reduced motion: flows 2 of 2)$' }
-          - { id: android-28-tablet-firefox-1, labs: '', only: '^(axe layer questionnaire-leave|axe layer draft-discard)$' }
-          - { id: android-30-tablet-firefox-2, labs: 'lab5', only: '' }
+          - { id: android-30-tablet-firefox-2, labs: 'lab5', only: '^(window freeform)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:

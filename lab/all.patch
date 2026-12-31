@@ -1,39 +1,40 @@
 diff --git a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
-index cd8ebca..9448fff 100644
+index cd8ebca..1393291 100644
 --- a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
 +++ b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
-@@ -87,10 +87,15 @@
+@@ -87,8 +87,9 @@
  		background: #fff;
  	}
  
-+	/* Stays as the sheet scrolls in a low window. */
++	/* Stays as the sheet scrolls in a low window (`sticky`, Firefox 115 drew it out of sight). */
  	.close {
 -		position: absolute;
--		inset-block-start: calc(var(--safe-top) + var(--sp-3));
--		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
-+		--top: calc(var(--safe-top) + var(--sp-3));
-+		position: sticky;
-+		inset-block-start: var(--top);
-+		grid-area: 1 / 1;
-+		place-self: start end;
-+		margin-block-start: var(--top);
-+		margin-inline-end: calc(var(--safe-right) + var(--sp-3));
++		position: fixed;
+ 		inset-block-start: calc(var(--safe-top) + var(--sp-3));
+ 		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
  		z-index: 1;
- 		color: #1a1414;
- 		--text: #1a1414;
-@@ -98,6 +103,7 @@
- 
- 	.sheet {
- 		display: grid;
-+		grid-area: 1 / 1;
- 		place-content: center;
- 		justify-items: center;
- 		gap: var(--sp-4);
 diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
-index f0d94d7..22d74a1 100644
+index f0d94d7..7a60698 100644
 --- a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
 +++ b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
-@@ -1822,6 +1822,15 @@
+@@ -74,6 +74,7 @@
+ 	import ServiceList from './ServiceList.svelte';
+ 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
+ 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
++	import { restAtEnd } from '#lib/ui/restAtEnd.ts';
+ 
+ 	interface Props {
+ 		mode: OnboardingMode;
+@@ -935,7 +936,7 @@
+ 							{/if}
+ 						</div>
+ 
+-						<div class="dock-wrap">
++						<div class="dock-wrap" {@attach restAtEnd}>
+ 							{#if isListStep}
+ 								{@render listDock()}
+ 							{:else if flow.step === 'friends'}
+@@ -1822,6 +1823,15 @@
  		}
  	}
  
@@ -49,7 +50,7 @@ index f0d94d7..22d74a1 100644
  	/* The step's actions stay on the screen while its words scroll under them. */
  	@media (height >= 480px) {
  		:global(html[data-large-text]) .onboarding:not(.is-split) .dock-wrap {
-@@ -1849,6 +1858,10 @@
+@@ -1849,6 +1859,10 @@
  			container: preview / size;
  			min-block-size: 0;
  		}
@@ -60,6 +61,19 @@ index f0d94d7..22d74a1 100644
  	}
  
  	@media (300px <= height < 640px) {
+@@ -1863,6 +1877,12 @@
+ 		}
+ 	}
+ 
++	/* The whole step in sight: the actions stand at its end (restAtEnd). */
++	:global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) {
++		position: relative;
++		inset-block-end: auto;
++	}
++
+ 	@container preview (height < 170px) {
+ 		.onboarding:not(.is-split) .showcase-canvas {
+ 			display: none;
 diff --git a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte b/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
 index 4daaf07..3a35f29 100644
 --- a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
@@ -99,10 +113,10 @@ index bc55fba..d841c7f 100644
  	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
  	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
 diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-index 842f7e4..c4f8a0e 100644
+index 842f7e4..d02bb3e 100644
 --- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 +++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-@@ -517,3 +517,29 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
+@@ -517,3 +517,31 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
  	expect(small).toContain(':global(html[data-large-text]) .short { display: inline; }');
  	expect(rules.indexOf(small)).toBeGreaterThan(rules.indexOf('@media (width >= 1024px) {'));
  });
@@ -121,17 +135,87 @@ index 842f7e4..c4f8a0e 100644
 +		)![0];
 +	expect(low).toContain(list);
 +	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
++	// Later than what makes the actions stick, and as strong.
++	const ends = rules.indexOf(
++		':global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) { position: relative;'
++	);
++	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
 +});
 +
 +/* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
 +it('the close button of the appointment’s code stays where it is as the code scrolls', () => {
-+	const rules = css('features/appointments/components/QrViewer.svelte');
-+	expect(rules).toMatch(
-+		/\.close \{[^}]* position: sticky; inset-block-start: var\(--top\); grid-area: 1 \/ 1;/
++	expect(css('features/appointments/components/QrViewer.svelte')).toMatch(
++		/\.close \{ position: fixed;/
 +	);
-+	// In one cell with it, as high as the sheet: it has the whole scroll to stay in.
-+	expect(rules).toMatch(/\.sheet \{ display: grid; grid-area: 1 \/ 1;/);
 +});
+diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.test.ts b/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
+new file mode 100644
+index 0000000..5028271
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
+@@ -0,0 +1,32 @@
++import { expect, it, vi } from 'vitest';
++import { restAtEnd } from './restAtEnd.ts';
++
++it('a bar stands at the page’s end while the page fits, and sticks while it is longer than the window', () => {
++	const page = { scrollHeight: 441 };
++	const resizes = new Set<() => void>();
++	const window = {
++		innerHeight: 400,
++		addEventListener: (_: string, run: () => void) => resizes.add(run),
++		removeEventListener: (_: string, run: () => void) => resizes.delete(run)
++	};
++	vi.stubGlobal('window', window);
++	vi.stubGlobal('document', { documentElement: page, body: {} });
++	vi.stubGlobal('ResizeObserver', undefined);
++	const marks = new Set<string>();
++	const bar = {
++		toggleAttribute: (name: string, on: boolean) => (on ? marks.add(name) : marks.delete(name))
++	} as unknown as HTMLElement;
++	const stop = restAtEnd(bar);
++	expect(marks.has('data-at-end')).toBe(false);
++	// Firefox's bar folds away: a window of 449.8 px is told as 449, and the page fills it.
++	Object.assign(window, { innerHeight: 449 });
++	page.scrollHeight = 450;
++	for (const run of resizes) run();
++	expect(marks.has('data-at-end')).toBe(true);
++	Object.assign(window, { innerHeight: 400 });
++	for (const run of resizes) run();
++	expect(marks.has('data-at-end')).toBe(false);
++	if (stop) stop();
++	expect(resizes.size).toBe(0);
++	vi.unstubAllGlobals();
++});
+diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.ts b/web/apps/consumer/src/lib/ui/restAtEnd.ts
+new file mode 100644
+index 0000000..a3a3f83
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/restAtEnd.ts
+@@ -0,0 +1,24 @@
++import type { Attachment } from 'svelte/attachments';
++
++/**
++ * Marks a bar that sticks to the window's foot `data-at-end` while all of the page fits the window: its
++ * style lets it stand at the page's end then, which is the same place. Firefox (115 does, 144 does not)
++ * draws a sticky bar lower once its own bar has folded away from such a page, but goes on taking taps for
++ * it where it stood: one on the foot of the row above pressed "Continua" (Android 12, run 52917302983).
++ */
++export const restAtEnd: Attachment<HTMLElement> = (bar) => {
++	const follow = () =>
++		// A pixel for a window that ends between two.
++		bar.toggleAttribute(
++			'data-at-end',
++			document.documentElement.scrollHeight <= window.innerHeight + 1
++		);
++	follow();
++	const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(follow);
++	resize?.observe(document.body);
++	window.addEventListener('resize', follow);
++	return () => {
++		resize?.disconnect();
++		window.removeEventListener('resize', follow);
++	};
++};
 diff --git a/web/apps/consumer/src/lib/ui/withoutHas.test.ts b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
 index 385c76e..e426062 100644
 --- a/web/apps/consumer/src/lib/ui/withoutHas.test.ts
@@ -154,7 +238,7 @@ index 385c76e..e426062 100644
  
  	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 25a27ae..5e1de6c 100644
+index 25a27ae..bb2ab4c 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -105,6 +105,8 @@ const META_SHIFT = 0x1 | 0x40;
@@ -225,7 +309,7 @@ index 25a27ae..5e1de6c 100644
  		await this.#sleep(900);
  		if (kept) return (await shown()) > was + 4;
  		const after = await this.#measureBars();
-@@ -2389,13 +2406,22 @@ export class AndroidDevice implements Device {
+@@ -2389,13 +2406,24 @@ export class AndroidDevice implements Device {
  			this.#window = 'full';
  			return;
  		}
@@ -244,6 +328,8 @@ index 25a27ae..5e1de6c 100644
 +				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
 +				this.#free = true;
 +				await this.reopen(this.#blank()).finally(() => (this.#free = false));
++				// The start left a turned tablet upright.
++				if ((await orientation(this.#hinge)) !== (this.#turned ? 'landscape' : 'portrait')) await this.#turn(this.#turned);
 +				task = await this.#task();
 +			}
  			const { width, height } = await display(this.#e);
