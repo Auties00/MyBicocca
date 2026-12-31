@@ -13,15 +13,17 @@ export const SAME_PICTURE_MS = 10_000;
  * to go. While a spinner turns, Firefox on a slow emulator goes on moving it in the old picture and draws
  * the page's new state seconds later: the onboarding's courses had come and "Continua" was marked, and the
  * screen still showed the placeholders, each picture another one, for 5 s and more (Android 11 to 14, CI
- * run 52878852159). The marks went as late: 5 s after they were erased.
+ * run 52878852159). The marks went as late: 5 s after they were erased. 20 s were too few: the screen was
+ * 16 to 30 s behind in twelve searches of three jobs, and one ended at 22 s with the page and its marks in the
+ * film's last picture (CI run 53017330283).
  */
-export const BEHIND_MS = 20_000;
+export const BEHIND_MS = 36_000;
 /**
  * How long to leave the screen alone after the `n`th picture of the page as it was (ms). The screenshots
  * themselves keep the slow emulator from drawing: looked at twice a second it showed the old page for
  * 15 s, whatever the wait, and the new one 2 s after the last look (each time, CI run 52911311849).
  */
-const rest = (n: number) => Math.min(n, 5) * 1000;
+const rest = (n: number) => Math.min(n, 8) * 1000;
 /** How many pictures a search looks at, new ones only while no mark is seen at all. */
 export const TRIES = 6;
 
