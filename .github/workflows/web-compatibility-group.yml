@@ -67,12 +67,12 @@ jobs:
           persist-credentials: false
       # The job's time limit is 340 minutes. The suite stops starting scenarios 295 minutes in
       # (MYBICOCCA_DEADLINE): the 45 left are the longest a scenario runs before it is given up (30) and
-      # the results' upload. What it did not start counts as failed, named in the report, instead of a
-      # cancelled job that loses everything not yet written.
+      # the results' upload. What it did not start is the next wave's, and counts as failed after the last one, named in
+      # the report, instead of a cancelled job that loses everything not yet written.
       - name: The suite's deadline
         run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
       - uses: ./.github/actions/compatibility-setup
-      # An earlier wave's job lost its device halfway: its verdicts stand, and only the rest runs
+      # An earlier wave's job lost its device halfway, or its time ran out: its verdicts stand, and only the rest runs
       # (web/compatibility/src/report/told.ts).
       - id: told
         if: matrix.told
@@ -167,11 +167,11 @@ jobs:
           echo "::error title=The machine's setup stopped::$WHY"
           exit 1
       # As above, halfway through the suite: the next wave runs the checks that are left.
-      - name: The device was lost
-        if: failure() && env.MYBICOCCA_DEVICE_LOST != ''
+      - name: Checks are left
+        if: failure() && env.MYBICOCCA_CHECKS_LEFT != ''
         working-directory: .
         run: |
-          echo "::error title=The device was lost::$MYBICOCCA_DEVICE_LOST"
+          echo "::error title=Checks are left::$MYBICOCCA_CHECKS_LEFT"
           exit 1
       - if: always()
         uses: ./.github/actions/compatibility-results

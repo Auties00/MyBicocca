@@ -17,7 +17,7 @@
 // ready (SetupStopped): the job ends there, for another machine to run the target. A Mac that stood still took 22
 // minutes to start the configuration that had nothing to run (CI run 52878852159).
 //
-// A job that lost its device halfway leaves its verdicts, and says how many checks are left (MYBICOCCA_DEVICE_LOST in
+// A job that lost its device halfway, or ran out of time, leaves its verdicts, and says how many checks are left (MYBICOCCA_CHECKS_LEFT in
 // GITHUB_ENV): the next wave's job is given those results (MYBICOCCA_TOLD), runs the rest, and passes only if both did.
 //
 // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
@@ -190,8 +190,8 @@ async function main(): Promise<number> {
 				});
 			codes.push(code || (toldPassed(results) ? 0 : 1));
 			left = restartsLeft(results, left);
-			const lost = leftOver(results);
-			if (lost) tellJob('MYBICOCCA_DEVICE_LOST', lost);
+			const checks = leftOver(results);
+			if (checks) tellJob('MYBICOCCA_CHECKS_LEFT', checks);
 		}
 	} finally {
 		await provisioned.cleanup?.().catch((error: unknown) => process.stderr.write(`Cleaning up failed: ${messageOf(error)}\n`));

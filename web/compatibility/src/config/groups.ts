@@ -41,14 +41,14 @@ export const SUITE_STEP = 'Run the target';
 /** The step that fails when the machine's setup stopped twice (setup/steadily.ts), before the suite or in its step. */
 export const SETUP_STOPPED_STEP = "The machine's setup stopped";
 
-/** The step that fails when the suite lost its device halfway: the checks left are the next wave's (report/told.ts). */
-export const DEVICE_LOST_STEP = 'The device was lost';
+/** The step that fails when the suite lost its device halfway or its time ran out: the checks left are the next wave's (report/told.ts). */
+export const CHECKS_LEFT_STEP = 'Checks are left';
 
 const failedAt = (step: string) => (job: { steps?: { name: string; conclusion?: string | null }[] }) => !!job.steps?.some((s) => s.name === step && s.conclusion === 'failure');
 /** Whether the job's machine never got ready: nothing of the app was judged, whatever the suite's step then said. */
 export const neverReady = failedAt(SETUP_STOPPED_STEP);
-/** Whether the job's device was lost halfway: what it told stands, and the rest is still to run. */
-export const lostDevice = failedAt(DEVICE_LOST_STEP);
+/** Whether the job came only so far: what it told stands, and the rest is still to run. */
+export const leftChecks = failedAt(CHECKS_LEFT_STEP);
 
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;

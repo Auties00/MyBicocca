@@ -158,7 +158,7 @@ test('a job that loses its device halfway keeps what it told, and the next wave 
 	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
 	const first = job('lost', { GITHUB_ENV: marks }, desktop);
 	assert.equal(await first.exited, 1, first.output());
-	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_DEVICE_LOST=2 of \d+ checks are left\. The browser could not be restarted after loses it: .*its window is gone\n$/);
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=2 of \d+ checks are left\. The browser could not be restarted after loses it: .*its window is gone\n$/);
 
 	const again = async (told: string) => {
 		const second = job('lost-before', { GITHUB_ENV: marks, MYBICOCCA_TOLD: told }, desktop);
@@ -182,8 +182,9 @@ test('a job that loses its device halfway keeps what it told, and the next wave 
 	assert.equal(readFileSync(marks, 'utf8'), lines, 'nothing is left any more');
 });
 
-test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
-	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
+test("a job past its deadline runs nothing more: every scenario left fails, named, is left to the next wave, and the job fails", { timeout: 300_000 }, async () => {
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const { exited, report, lines, output } = job('deadline', { GITHUB_ENV: marks, MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
 	const code = await exited;
 	assert.notEqual(code, 0, output());
 	assert.notEqual(code, 143, 'failed, not stopped');
@@ -194,7 +195,9 @@ test("a job past its deadline runs nothing more: every scenario left fails, name
 		const entry = r.results.tests.find((t: { name: string }) => t.name === name);
 		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
 		assert.match(entry.message, /Not run: the job's time ran out/);
+		assert.equal(entry.extra.left, true, name);
 	}
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=(\d+) of \d+ checks are left\. Not run: the job's time ran out/);
 	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');
 });
 

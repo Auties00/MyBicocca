@@ -87,7 +87,7 @@ export interface Context {
 	active?: Device;
 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
 	stopped?: string;
-	/** Once the device was lost for good: the scenarios left to the next wave's (report/told.ts). */
+	/** Once the device was lost for good, or the job's time was up: the scenarios left to the next wave's (report/told.ts). */
 	left?: Set<string>;
 	/** The scenarios an earlier wave gave a verdict on: not run again. */
 	told?: ReadonlySet<string>;
@@ -582,10 +582,12 @@ export function scenario(
 		// A second attempt can wait here past the test's own backstop: node:test has gone on to the next scenario,
 		// which must have the browser to itself.
 		if (t.signal.aborted) throw new GivenUp(`node:test cancelled the scenario while it waited for the restart: ${firstLine(t.signal.reason)}`);
-		// The job's time is up: not run, and failed, so the report names it and the job does not pass.
+		// The job's time is up: not run, and failed, so the report names it and the job does not pass; the next wave runs it.
 		const deadline = jobDeadline();
-		if (deadline !== undefined && Date.now() >= deadline)
+		if (deadline !== undefined && Date.now() >= deadline) {
+			(c.left ??= new Set()).add(name);
 			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
+		}
 		// A run that stopped (no browser, no restart left, a restart that failed) is not a skip: each
 		// scenario after it fails as not run, so the report and the gate count it (ios-26.5-tablet-1 on the
 		// rented Mac, 24 Dec 2026: 585 scenarios skipped after a restart that failed).

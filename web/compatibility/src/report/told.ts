@@ -1,4 +1,4 @@
-// What a target's jobs told before they lost their device. A check that gave a verdict there, passed or failed, keeps
+// What a target's jobs told before they lost their device or their time ran out. A check that gave a verdict there, passed or failed, keeps
 // it and is not run again; the next wave (src/cli/waves.ts) runs only those left. Each earlier wave's results stay in
 // a folder of their own beside this one's, as a second report of the same device.
 import { existsSync, globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -43,6 +43,6 @@ export function leftOver(results: string): string | undefined {
 	const file = join(results, REPORT_FILE);
 	if (!existsSync(file)) return undefined;
 	const { tests, errors } = read(file).results;
-	const left = tests.filter((t) => t.extra?.left).length;
-	return left && !tests[0].extra?.left ? `${left} of ${tests.length} checks are left. ${errors?.[0]?.message ?? ''}` : undefined;
+	const left = tests.filter((t) => t.extra?.left);
+	return left.length && !tests[0].extra?.left ? `${left.length} of ${tests.length} checks are left. ${errors?.[0]?.message ?? left[0].message}` : undefined;
 }
