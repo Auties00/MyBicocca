@@ -27,6 +27,9 @@ let said: Map<string, string>;
 let stop: () => void;
 /** What the page's root is marked with. */
 let marks: Set<string>;
+/** How high the page is laid out, and what tells that this changed. */
+let laidOut: number;
+let layoutChanged: () => void;
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -34,18 +37,32 @@ beforeEach(() => {
 	page = new Page();
 	said = new Map();
 	marks = new Set();
+	laidOut = 222;
 	const probe = {
 		isConnected: true,
 		style: {},
 		setAttribute() {},
 		remove() {},
-		getBoundingClientRect: () => ({ height: 222 })
+		getBoundingClientRect: () => ({ height: laidOut })
 	};
 	vi.stubGlobal(
 		'window',
 		Object.assign(page, { visualViewport: view, innerHeight: 222, scrollY: 0 })
 	);
 	vi.stubGlobal('navigator', { vendor: '' });
+	layoutChanged = () => {};
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			constructor(private tell: () => void) {}
+			observe(what: unknown) {
+				if (what === probe) layoutChanged = this.tell;
+			}
+			disconnect() {
+				layoutChanged = () => {};
+			}
+		}
+	);
 	vi.stubGlobal('HTMLElement', class {});
 	vi.stubGlobal('document', {
 		activeElement: null,
@@ -102,6 +119,20 @@ it('follows a height the browser changes before it tells of it', () => {
 	expect(said.get('--vv-height')).toBe('209px');
 	expect(said.get('--vv-bottom')).toBe('13px');
 	expect(said.get('--chrome-bottom')).toBe('13px');
+});
+
+it('follows a page laid out above the keyboard after the browser’s last event', () => {
+	// Firefox on iOS 27.2: its events come with the page still laid out over the whole window.
+	laidOut = 670;
+	view.height = 471;
+	view.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(20);
+	expect(said.get('--vv-bottom')).toBe('199px');
+	laidOut = 471;
+	layoutChanged();
+	vi.advanceTimersByTime(20);
+	expect(said.get('--vv-bottom')).toBe('0px');
+	expect(said.get('--vv-height')).toBe('471px');
 });
 
 it('follows one that changes 0.9 s after the field was left', () => {

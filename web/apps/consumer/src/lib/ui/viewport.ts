@@ -195,6 +195,7 @@ export function computeDialogBottomOcclusion(params: {
 const KEYBOARD_SETTLES_MS = 1200;
 
 let probeEl: HTMLDivElement | null = null;
+let probeSized: ResizeObserver | undefined;
 let rafId: number | undefined;
 let lastKey = '';
 const listeners = new Set<() => void>();
@@ -224,6 +225,7 @@ function ensureProbe(): HTMLDivElement | null {
 		probeEl.style.cssText =
 			'position:fixed;inset:0;pointer-events:none;visibility:hidden;z-index:-1;contain:strict;';
 		document.body.appendChild(probeEl);
+		probeSized?.observe(probeEl);
 	}
 	return probeEl;
 }
@@ -292,6 +294,10 @@ function scheduleSync(): void {
  */
 export function trackViewportMetrics(): () => void {
 	if (typeof window === 'undefined') return () => {};
+	// Firefox on iOS 27.2 lays the page out above the keyboard some time after the last event of the visible
+	// part: 471 px of what is fixed were still thought to be 670, the keyboard counted twice, and a dialog
+	// stood with its title and close button above the screen (CI run 52878852159). No event tells of it.
+	probeSized = new ResizeObserver(scheduleSync);
 	look();
 
 	const vv = window.visualViewport;
@@ -381,6 +387,8 @@ export function trackViewportMetrics(): () => void {
 		window.removeEventListener('orientationchange', onFocusChange);
 		window.removeEventListener('focusin', onFocusChange, true);
 		window.removeEventListener('focusout', onFocusChange, true);
+		probeSized?.disconnect();
+		probeSized = undefined;
 		probeEl?.remove();
 		probeEl = null;
 		lastKey = '';
