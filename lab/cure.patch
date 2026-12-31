@@ -168,10 +168,10 @@ index a3a3f83..0000000
 -};
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..da0601d
+index 0000000..c25763e
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,199 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -183,7 +183,7 @@ index 0000000..da0601d
 +const news = { resize: new Set<() => void>(), scroll: new Set<() => void>() };
 +const marked = new Set<() => void>();
 +/** The page's height, how far it is scrolled, and where this browser takes a bar at the foot to be. */
-+let page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky' };
++let page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0 };
 +let window: { innerHeight: number };
 +let document: Document;
 +
@@ -209,7 +209,7 @@ index 0000000..da0601d
 +beforeEach(() => {
 +	vi.resetModules();
 +	for (const heard of [news.resize, news.scroll, marked]) heard.clear();
-+	page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky' };
++	page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0 };
 +	document = parseHTML(
 +		`<!doctype html><html><body><main><div class="page"><p>text</p><div class="bar"><button>on</button></div><!--end--></div><dialog></dialog></main></body></html>`
 +	).document as unknown as Document;
@@ -228,7 +228,7 @@ index 0000000..da0601d
 +		getBoundingClientRect: {
 +			configurable: true,
 +			value(this: Element) {
-+				if (this.className !== 'bar') return { left: 100 };
++				if (this.className !== 'bar') return { left: 100, height: window.innerHeight + page.more };
 +				const own = page.height - page.scrolled;
 +				const foot = (page.misplaces ? LOW : window.innerHeight) - page.gap;
 +				return {
@@ -293,6 +293,18 @@ index 0000000..da0601d
 +	expect(holder().parentElement!.tagName).toBe('MAIN');
 +});
 +
++it('goes by where the foot is, not by the height Firefox tells', async () => {
++	// 481 told of 494 px, Firefox 128.
++	page.more = 13;
++	page.height = 1000;
++	await attach();
++	fold();
++	scrollTo(1000 - (FULL + 6));
++	expect(holder()).toBe(find('.page > .bar'));
++	scrollTo(1000 - (FULL + 13));
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++});
++
 +it('stands at the page’s end while all of the page fits the window', async () => {
 +	page.height = 441;
 +	await attach();
@@ -313,14 +325,14 @@ index 0000000..da0601d
 +
 +it('stays as it is where the browser takes the taps where the bar is seen', async () => {
 +	page.misplaces = false;
-+	const before = document.body.innerHTML;
++	const before = find('main').innerHTML;
 +	await attach();
 +	fold();
 +	// No more is asked, whatever the page does then.
 +	page.misplaces = true;
 +	fold();
 +	scrollTo(200);
-+	expect(document.body.innerHTML.replace(' style=""', '')).toBe(before);
++	expect(find('main').innerHTML.replace(' style=""', '')).toBe(before);
 +});
 +
 +it('is judged only while it sticks: at the page’s end it says nothing', async () => {
@@ -344,8 +356,14 @@ index 0000000..da0601d
 +
 +/* What sticks to the window's foot in the app: `pinIfRoom` brings it along, the setup's is not pinned by it. */
 +it.each([
-+	['lib/features/auth/components/OnboardingFlow.svelte', /class="dock-wrap" \{@attach underThumb\}/],
-+	['lib/features/auth/components/OnboardingFlow.svelte', /class="card-dock" \{@attach pinIfRoom\(\)\}/],
++	[
++		'lib/features/auth/components/OnboardingFlow.svelte',
++		/class="dock-wrap" \{@attach underThumb\}/
++	],
++	[
++		'lib/features/auth/components/OnboardingFlow.svelte',
++		/class="card-dock" \{@attach pinIfRoom\(\)\}/
++	],
 +	['lib/features/quiz/components/AttemptDock.svelte', /\{@attach pinIfRoom\(0, true\)\}/],
 +	['lib/ui/ActionBar.svelte', /\{@attach pinIfRoom\(GAP\)\}/],
 +	['lib/ui/pinIfRoom.ts', /underThumb\(bar\)/]
@@ -355,13 +373,13 @@ index 0000000..da0601d
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..d55a61a
+index 0000000..9a3fae1
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
 @@ -0,0 +1,141 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
-+import { pinchScale } from './viewport.ts';
++import { pinchScale, windowHeight } from './viewport.ts';
 +
 +/** More than a scrollbar takes, less than any browser's own bar. */
 +const BROWSERS_BAR = 30;
@@ -442,13 +460,13 @@ index 0000000..d55a61a
 +		if (gap === undefined || pinchScale() > 1) return;
 +		const own = bar.getBoundingClientRect();
 +		// At the end of a page its place and the foot are the same, but for a part of a pixel.
-+		if (own.bottom <= window.innerHeight - gap - 1) back();
++		if (own.bottom <= windowHeight() - gap - 1) back();
 +		else away(own.left, own.width, gap);
 +	};
 +
 +	/** Sticks it to the foot of the window as it was before the browser's bar went? */
 +	const judge = (end: number) => {
-+		if (window.innerHeight - root.clientHeight < BROWSERS_BAR) return;
++		if (windowHeight() - root.clientHeight < BROWSERS_BAR) return;
 +		const { bottom } = bar.getBoundingClientRect();
 +		bar.style.position = 'static';
 +		const own = bar.getBoundingClientRect().bottom;
@@ -457,7 +475,7 @@ index 0000000..d55a61a
 +		// In its own place it says nothing.
 +		if (own <= root.clientHeight - end + 2) return;
 +		if (at(root.clientHeight)) misplaced = true;
-+		else if (at(window.innerHeight)) misplaced = false;
++		else if (at(windowHeight())) misplaced = false;
 +	};
 +
 +	const free = () => {
@@ -500,3 +518,21 @@ index 0000000..d55a61a
 +		window.removeEventListener('scroll', place);
 +	};
 +};
+diff --git a/web/apps/consumer/src/lib/ui/viewport.ts b/web/apps/consumer/src/lib/ui/viewport.ts
+index 0ba8bad..9230312 100644
+--- a/web/apps/consumer/src/lib/ui/viewport.ts
++++ b/web/apps/consumer/src/lib/ui/viewport.ts
+@@ -228,6 +228,13 @@ function ensureProbe(): HTMLDivElement | null {
+ 	return probeEl;
+ }
+ 
++/**
++ * How high the window is for what is fixed in it. `innerHeight` may say less: 481 for 494 px in Firefox 128
++ * on a phone with its bar folded away (Android 13, run 52935843655).
++ */
++export const windowHeight = (): number =>
++	ensureProbe()?.getBoundingClientRect().height || window.innerHeight;
++
+ /** Only Firefox names no vendor. */
+ const isGecko = (): boolean => navigator.vendor === '';
+ 

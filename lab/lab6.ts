@@ -89,7 +89,7 @@ area(() => {
 			['assignment', flow('assignment').route, flow('assignment').steps.slice(0, 3), '.bar'],
 			['setup', layer('onboarding-coffeecapp').route, layer('onboarding-coffeecapp').open.slice(0, -1), '.dock-wrap'],
 			['check-in', 'services/library/bookings/9001', [], '.bar'],
-			['appointment', flow('appointment').route, [flow('appointment').steps[0], { do: 'press', css: 'main button', text: ':' }], '.bar'],
+			['appointment', flow('appointment').route, [flow('appointment').steps[0], { do: 'press', css: 'main button, main label', text: ':' }], '.bar'],
 			['questionnaire', layer('questionnaire-leave').route, layer('questionnaire-leave').open.slice(0, 2), '.bar'],
 			['study plan', 'services/study-plan/edit', [], '.bar']
 		] as const;
