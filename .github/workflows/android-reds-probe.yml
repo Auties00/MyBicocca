@@ -1,0 +1,125 @@
+name: Android reds, one emulator
+# The scenarios that failed, on this branch's app and suite.
+on:
+  push:
+    branches: [ci/android-kept-page]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: android-kept-page
+  cancel-in-progress: true
+jobs:
+  builds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci
+        working-directory: web
+      - working-directory: web
+        run: |
+          npm run build
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-build, path: web/apps/consumer/build, include-hidden-files: true, retention-days: 3 }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-demo-ci-build, path: web/apps/consumer/build-demo-ci, include-hidden-files: true, retention-days: 3 }
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm ci
+        working-directory: web/compatibility
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - if: always()
+        run: npm run test:browsers
+        working-directory: web/compatibility
+      - if: always()
+        run: rm ../../.github/workflows/android-reds-probe.yml && npm run typecheck && npm test
+        working-directory: web/compatibility
+      - if: always()
+        working-directory: web
+        run: npm ci && npm run lint && npm run check && npm test
+  probe:
+    name: ${{ matrix.target }} ${{ matrix.name }}
+    needs: builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { target: android-34-foldable-chrome-1, name: final form, only: '^(page services|service worker update.*|time in (Rome|New York|Tokyo)|fixture (empty|huge)|a pressed link.*|.*new tab.*)$' }
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      TARGET_ID: ${{ matrix.target }}
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/compatibility-setup
+      - id: versions
+        run: node src/cli/versions.ts
+      - id: target
+        run: |
+          node -e '
+            import("./src/cli/common.ts").then((m) => console.log("target=" + JSON.stringify(m.findTarget(process.env.TARGET_ID))));
+          ' >> "$GITHUB_OUTPUT"
+      - id: emulator
+        env:
+          TARGET: ${{ steps.target.outputs.target }}
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+          test-app: 'false'
+      - name: Only these scenarios
+        if: matrix.only != ''
+        env:
+          ONLY: ${{ matrix.only }}
+        run: echo "MYBICOCCA_ONLY=$ONLY" >> "$GITHUB_ENV"
+      - if: matrix.old == '1'
+        run: |
+          sed -i 's/if (!handles.length || !main) return handles;/return handles;/' src/devices/android/device.ts
+          git diff --stat | grep device.ts
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: node src/cli/run.ts ${{ matrix.target }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.target }} ${{ matrix.name }}
+          path: |
+            web/compatibility/results
+          retention-days: 7
