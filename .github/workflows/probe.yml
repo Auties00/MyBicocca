@@ -50,8 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-31-tablet-firefox-1, labs: 'lab8', only: '' }
-          - { id: android-31-phone-firefox-1, labs: 'lab6', only: '^((axe )?layer (quiz-leave|onboarding-coffeecapp|library-check-in|draft-discard)|flow (quiz|assignment|appointment|sign-in))$' }
+          - { id: android-31-tablet-firefox-1, labs: 'lab9', only: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
