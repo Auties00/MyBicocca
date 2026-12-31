@@ -571,7 +571,8 @@
 
 	/*
 	 * Only a mouse finds the side column's menus under the pointer: a touch screen (even one that
-	 * also says it hovers, as Firefox on Android tablets does) shows them, and so does focus.
+	 * also says it hovers, as Firefox on Android tablets does) shows them, and so does focus. A screen
+	 * that takes a finger beside its mouse shows them too: some tablets claim a mouse as well.
 	 */
 	@media (hover: hover) and (pointer: fine) {
 		.side .row .more {
@@ -589,7 +590,11 @@
 		}
 	}
 
-	@media (hover: none), (pointer: coarse), (pointer: none) {
+	@media (hover: none), (pointer: coarse), (pointer: none), (any-pointer: coarse) {
+		.side .row .more {
+			opacity: 1;
+		}
+
 		.count {
 			display: none;
 		}

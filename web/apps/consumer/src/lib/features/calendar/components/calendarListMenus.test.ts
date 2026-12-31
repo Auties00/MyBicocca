@@ -1,0 +1,44 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+
+const source = readFileSync(new URL('./CalendarList.svelte', import.meta.url), 'utf8');
+
+/** What the last rule for `selector` in use says of `property`, for a device that answers `device` to media queries. */
+function said(selector: string, property: string, device: readonly string[]) {
+	const css = source.slice(source.indexOf('<style>') + 7).replaceAll(/\/\*[^]*?\*\//g, '');
+	let value: string | undefined;
+	let holds = true;
+	for (const [whole, head, body] of css.matchAll(/([^{}]*)(?:\{([^{}]*)(?=\})\}|\{|\})/g)) {
+		if (body === undefined) {
+			/* A list of queries holds where one does, and that one where all its features do. */
+			holds =
+				!whole.endsWith('{') ||
+				head
+					.replace('@media', '')
+					.split(',')
+					.some((query) =>
+						query.split(' and ').every((feature) => device.includes(feature.trim()))
+					);
+			continue;
+		}
+		if (!holds || !head.split(',').some((one) => one.trim() === selector)) continue;
+		value = new RegExp(`(?:^|\\s)${property}: ([^;]+);`).exec(body)?.[1] ?? value;
+	}
+	return value;
+}
+
+const MOUSE = ['(hover: hover)', '(pointer: fine)', '(any-pointer: fine)'];
+
+it.each([
+	['a mouse alone', MOUSE, '0', undefined],
+	['a tablet that claims a mouse', [...MOUSE, '(any-pointer: coarse)'], '1', 'none'],
+	[
+		'a touch screen that says it hovers',
+		['(hover: hover)', '(pointer: coarse)', '(any-pointer: coarse)'],
+		'1',
+		'none'
+	]
+])("the side list's menus wait for the pointer only on %s", (_, device, opacity, count) => {
+	expect(said('.side .row .more', 'opacity', device)).toBe(opacity);
+	expect(said('.count', 'display', device)).toBe(count);
+});
