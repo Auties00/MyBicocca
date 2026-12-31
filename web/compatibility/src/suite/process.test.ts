@@ -126,17 +126,15 @@ test("a desktop's policy check runs on the browser itself, through the desktop m
 
 test("a machine that never gets ready is tried once by the job, and marked: its fault, not the app's", { timeout: 300_000 }, async () => {
 	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
-	const { exited, lines, report, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
+	const { exited, lines, results, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
 	assert.equal(await exited, 1, output());
 	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'its commands ran twice already');
 	assert.equal(readFileSync(marks, 'utf8'), "MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: `apt-get update` brought nothing for 3 minutes, twice\n");
-	const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
-	assert.equal(start.status, 'failed');
-	assert.equal(start.extra.kind, 'infrastructure');
+	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
 });
 
 test("a simulator that gives no answer before the browser is opened is the machine's fault, a browser that does not open is not", { timeout: 300_000 }, async () => {
-	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', undefined]] as const) {
+	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', undefined]] as const) {
 		const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
 		const { exited, lines, report, output } = job(which, { CI: 'true', GITHUB_ENV: marks, MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
 		assert.equal(await exited, 1, output());
@@ -146,6 +144,12 @@ test("a simulator that gives no answer before the browser is opened is the machi
 		assert.equal(start.status, 'failed');
 		assert.equal(start.extra.kind === 'infrastructure', asked !== undefined, start.extra.kind);
 	}
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const { exited, lines, results, output } = job('still-at-boot', { CI: 'true', GITHUB_ENV: marks });
+	assert.equal(await exited, 1, output());
+	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 2, 'tried twice');
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_SETUP_STOPPED=.*: simctl boot\n$/);
+	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
 });
 
 test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {

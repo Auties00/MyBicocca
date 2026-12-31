@@ -1,15 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { SimulatorStill } from '../device.ts';
-import { beforeBrowser, run } from './shell.ts';
+import { answered, beforeBrowser, run } from './shell.ts';
 
-test('a question the simulator did not answer in its time is its standing still; an app that did not start, or an error it told, is not', async () => {
-	const silent = (...args: string[]) => run(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)', 'simctl', ...args], { timeout: 500 });
-	await assert.rejects(beforeBrowser(() => silent('spawn', 'UDID', 'defaults')), (e) => e instanceof SimulatorStill && e.stillFor === 0.5 && e.message.includes('simctl spawn UDID'));
-	await assert.rejects(beforeBrowser(() => silent('launch', 'UDID', 'com.apple.mobilesafari')), (e) => !(e instanceof SimulatorStill));
-	await assert.rejects(beforeBrowser(() => run(process.execPath, ['-e', 'process.exit(3)', 'simctl', 'spawn'])), (e) => !(e instanceof SimulatorStill));
+test('a command that gave no answer in its time is the Mac’s standing still; an app that did not start, or an error it told, is not', async () => {
+	for (const stream of [false, true]) {
+		const command = (script: string, timeout?: number) => beforeBrowser(() => run(process.execPath, ['-e', script, 'xcodebuild'], { timeout, stream }));
+		await assert.rejects(command('setTimeout(() => {}, 20_000)', 500), (e) => e instanceof SimulatorStill && e.stillFor === 0.5 && e.message.includes('xcodebuild: timed out after 500ms'));
+		await assert.rejects(command('console.error("timed out after 500ms"); process.exitCode = 3'), (e) => !(e instanceof SimulatorStill) && /ended with 3|xcodebuild: timed out after 500ms/.test((e as Error).message));
+	}
+	// A boot that failed at once told why; one that used its whole time did not.
+	const boot = (after: number) => beforeBrowser(() => answered("The simulator's boot", 200, () => delay(after).then(() => Promise.reject(Error('no such runtime')))));
+	await assert.rejects(boot(0), (e) => !(e instanceof SimulatorStill) && (e as Error).message === 'no such runtime');
+	await assert.rejects(boot(250), (e) => e instanceof SimulatorStill && e.stillFor === 0.2);
 	// As node-simctl says it.
-	const theirs = Error("Command '/usr/bin/xcrun simctl appinfo UDID com.apple.mobilesafari' timed out after 120000ms");
-	await assert.rejects(beforeBrowser(() => Promise.reject(theirs)), (e) => e instanceof SimulatorStill && e.stillFor === 120);
+	const theirs = (command: string) => beforeBrowser(() => Promise.reject(Error(`Command '/usr/bin/xcrun simctl ${command} UDID com.apple.mobilesafari' timed out after 120000ms`)));
+	await assert.rejects(theirs('appinfo'), (e) => e instanceof SimulatorStill && e.stillFor === 120);
+	await assert.rejects(theirs('launch'), (e) => !(e instanceof SimulatorStill));
 	assert.equal(await beforeBrowser(async () => 'answer'), 'answer');
 });

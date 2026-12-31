@@ -41,6 +41,9 @@ export const SUITE_STEP = 'Run the target';
 /** The step that fails when the machine's setup stopped twice (setup/steadily.ts), before the suite or in its step. */
 export const SETUP_STOPPED_STEP = "The machine's setup stopped";
 
+/** Whether the job's machine never got ready: nothing of the app was judged, whatever the suite's step then said. */
+export const neverReady = (job: { steps?: { name: string; conclusion?: string | null }[] }) => !!job.steps?.some((s) => s.name === SETUP_STOPPED_STEP && s.conclusion === 'failure');
+
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;
 

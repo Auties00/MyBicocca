@@ -13,7 +13,9 @@
 // running is asked to stop, writes its report and closes its browser, and the job ends with 130 or 143.
 //
 // When provisioning fails, the configurations still run: their first scenario fails with the reason
-// and the rest fail as "Not run", so the job leaves a report that says what happened.
+// and the rest fail as "Not run", so the job leaves a report that says what happened. Not when the machine never got
+// ready (SetupStopped): the job ends there, for another machine to run the target. A Mac that stood still took 22
+// minutes to start the configuration that had nothing to run (CI run 52878852159).
 //
 // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
 // MYBICOCCA_CACHE, MYBICOCCA_ONLY (a regular expression over scenario names), MYBICOCCA_HEADLESS, and
@@ -161,7 +163,7 @@ async function main(): Promise<number> {
 			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
 			if (stopped instanceof SetupStopped) {
 				markStopped(stopped);
-				break;
+				return 1;
 			}
 			if (attempt === 2 && env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
 		}

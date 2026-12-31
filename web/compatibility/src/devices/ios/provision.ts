@@ -24,7 +24,7 @@ import { steadily } from '../../setup/steadily.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
+import { answered, beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
 import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
@@ -378,7 +378,7 @@ export async function boot(udid: string, target: IosTarget, token?: Token, settl
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	const started = Date.now();
-	await s.startBootMonitor({ timeout: bootMs, shouldPreboot: true });
+	await answered("The simulator's boot", bootMs, () => s.startBootMonitor({ timeout: bootMs, shouldPreboot: true }));
 	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
 	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
 	// the first page (loadOff.ts).

@@ -19,7 +19,7 @@
 // the targets the run has no jobs for (publish/earlier.ts).
 import { appendFileSync } from 'node:fs';
 import { z } from 'zod';
-import { type Group, MAC_GROUPS, SETUP_STOPPED_STEP, SUITE_STEP, jobName, jobsByTarget, targetOfJob } from '../config/groups.ts';
+import { type Group, MAC_GROUPS, SUITE_STEP, jobName, jobsByTarget, neverReady, targetOfJob } from '../config/groups.ts';
 import { targets } from '../config/matrix.ts';
 import { type Plan, matrixOf, plan } from '../config/plan.ts';
 import { provider } from '../config/runners.ts';
@@ -65,8 +65,7 @@ const Annotations = z.array(z.object({ message: z.string().nullable().optional()
 export async function withLost(gh: Pick<GitHub, 'get' | 'repository'>, jobs: readonly Job[]): Promise<(Job & { lost?: boolean })[]> {
 	return Promise.all(
 		jobs.map(async (job) => {
-			// The machine never got ready, whatever the suite's step then said: nothing of the app was judged.
-			if (job.steps?.some((s) => s.name === SETUP_STOPPED_STEP && s.conclusion === 'failure')) return { ...job, lost: true };
+			if (neverReady(job)) return { ...job, lost: true };
 			// Its suite ended before the runner was lost: that verdict stands. The other kind of target's step is
 			// "skipped" in every job, which is no verdict.
 			if (job.steps?.some((s) => s.name.startsWith(SUITE_STEP) && (s.conclusion === 'success' || s.conclusion === 'failure'))) return job;
