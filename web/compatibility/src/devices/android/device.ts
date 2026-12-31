@@ -74,7 +74,7 @@ import { setTimeZone } from './provision.ts';
 import { prepare, unsupported, type Physical } from './screen.ts';
 import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
-import { closeTabs, TabStuck } from './closeTabs.ts';
+import { closeTabs, inNoTab, TabStuck } from './closeTabs.ts';
 import { barOverLayer, barOverPage, LAST_FIREFOX, withBarOver } from './barOverPage.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
@@ -228,6 +228,8 @@ export class AndroidDevice implements Device {
 	#startHandles = new Set<string>();
 	/** Every tab known not to be a new one: those at start and those `opened` already returned. */
 	#known = new Set<string>();
+	/** Pages the browser keeps in no tab that were named in the log (`#tabsOf`). */
+	readonly #noTabs = new Set<string>();
 	/** The probe: the documents bound to this browser's devices (this one's, and its opened tabs'). */
 	readonly #claims = new Claims();
 	/** When the last action that may open a tab began (a press, a key, a navigation). */
@@ -1024,6 +1026,22 @@ export class AndroidDevice implements Device {
 		return found;
 	}
 
+	/**
+	 * Those of the driver's handles that are tabs, without the pages the browser keeps for itself (`inNoTab`).
+	 * Asked each time there is one, and never remembered: such a page may become a tab later.
+	 */
+	async #tabsOf(handles: string[], main = this.#mainHandle): Promise<string[]> {
+		if (!handles.length || !main || !this.#socket) return handles;
+		const list = await this.#e.devtools(this.#socket, '/json/list').catch(() => undefined);
+		const own = inNoTab(list, main, handles);
+		for (const handle of own)
+			if (!this.#noTabs.has(handle)) {
+				this.#noTabs.add(handle);
+				console.log(`${this.info.browser} keeps a page of its own that is in no tab (${handle}): left alone`);
+			}
+		return handles.filter((h) => !own.includes(h));
+	}
+
 	async #opened(expect?: RegExp): Promise<Device> {
 		if (this.#setup.target.browser === 'webview') throw Error(ONE_WINDOW);
 		const page = this.#channel();
@@ -1032,7 +1050,7 @@ export class AndroidDevice implements Device {
 			let chosen: NewTab | undefined;
 			for (;;) {
 				const all = await this.#web((b) => b.getWindowHandles());
-				const fresh = all.filter((h) => !this.#known.has(h));
+				const fresh = await this.#tabsOf(all.filter((h) => !this.#known.has(h)));
 				// Several new tabs are told apart by their addresses, against the path the step expects.
 				chosen = fresh.length > 1 ? pickOpened(await this.#addresses(fresh), expect) : fresh.length ? { id: fresh[0] } : undefined;
 				if (chosen) break;
@@ -1073,7 +1091,7 @@ export class AndroidDevice implements Device {
 		const page = this.#page;
 		if (page instanceof WebDriverChannel && this.#mainHandle) {
 			const main = this.#mainHandle;
-			const extra = (await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h));
+			const extra = await this.#tabsOf((await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h)));
 			// What the driver says when one would not close tells a tab closed under it (Chrome building its
 			// tab again after a setting) from one that stays (closeTabs.ts).
 			const notes = await closeTabs(
@@ -2261,11 +2279,15 @@ export class AndroidDevice implements Device {
 		this.#mainHandle = undefined;
 		try {
 			const end = Date.now() + 15_000;
-			let listed = await this.#web((b) => b.getWindowHandles());
+			const tabsListed = async () => {
+				const all = await this.#web((b) => b.getWindowHandles());
+				return all.length > 1 ? this.#tabsOf(all, before) : all;
+			};
+			let listed = await tabsListed();
 			let next = afterRebuild(before, listed, rebuilds);
 			while (next === 'wait' && Date.now() < end) {
 				await this.#sleep(500);
-				listed = await this.#web((b) => b.getWindowHandles());
+				listed = await tabsListed();
 				next = afterRebuild(before, listed, rebuilds);
 			}
 			// Built again for certain, yet the old view stayed listed all along: said, and kept.

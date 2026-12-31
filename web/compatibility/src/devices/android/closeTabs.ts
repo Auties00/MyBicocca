@@ -13,6 +13,23 @@ export interface TabDriver {
 /** A tab that stayed open: the browser is taken for dead, with what the driver said. */
 export class TabStuck extends Error {}
 
+/**
+ * Those of `handles` that are no tabs: pages Chrome keeps for itself. Chrome 159 on Android 14 makes one when it has
+ * run for an hour or more, a hidden about:blank that its tab counter does not count. The driver lists it like a tab,
+ * but cannot close it ("failed to close window in 20 seconds"), and asking its address then hung for 240 s: one
+ * scenario failed on each of seven Chrome jobs (CI run 52878852159, looked at in run 52908811977).
+ * `list` is what the browser's DevTools socket answers on `/json/list`: a tab's page has its tab's number for an id
+ * there, a page that is in no tab its target's id, which is the driver's handle. Where the device's own tab (`main`)
+ * goes by its target's id too, or none by a number, that tells nothing, and every handle counts as a tab.
+ */
+export function inNoTab(list: unknown, main: string, handles: readonly string[]): string[] {
+	if (!Array.isArray(list)) return [];
+	const pages = list.map((t) => (t ?? {}) as Record<string, unknown>).filter((t) => t.type === 'page');
+	const ids = new Set(pages.map((t) => String(t.id)));
+	if (ids.has(main) || ![...ids].some((id) => /^\d+$/.test(id))) return [];
+	return handles.filter((h) => ids.has(h));
+}
+
 const listed = (list: string[] | string) => (typeof list === 'string' ? list : `[${list.join(', ')}]`);
 
 /**

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closeTabs, TabStuck, type TabDriver } from './closeTabs.ts';
+import { closeTabs, inNoTab, TabStuck, type TabDriver } from './closeTabs.ts';
 
 const DIED = 'session deleted';
 const dead = (error: unknown) => error instanceof Error && error.message === DIED;
@@ -78,4 +78,20 @@ test('a browser that died says so at once, and an unread list leaves the tab for
 	const { fake: other } = driver(['main', 'a'], () => Error(REMOVED));
 	const unread: TabDriver = { ...other, handles: async () => Promise.reject(Error('no such window')) };
 	await assert.rejects(closeTabs(unread, ['a'], dead), (error: unknown) => error instanceof TabStuck && /answered unread \(no such window\) at once/.test(error.message));
+});
+
+test("a page Chrome keeps in no tab is not taken for a tab a scenario opened", () => {
+	// As Chrome 159 listed them on the Android 14 foldable, 85 min after its start: its own tab, a tab a scenario
+	// opened, the page in no tab, and the service worker, by its target's id as well.
+	const [main, opened, kept, worker] = ['2D583416711892F07C0CFAF815B736BC', '6B0C6B5B1E0F4C0FA0F3C3B8E1E9A001', '1F454468E58F27428D08821CCFDDC66A', 'D50813369DFAF0D83067F5BFC94ACA65'];
+	const page = (id: string, url: string) => ({ id, type: 'page', url });
+	const list = [page('0', 'http://127.0.0.1/services'), page('3', 'about:blank'), page(kept, ''), { id: worker, type: 'service_worker', url: '' }];
+	assert.deepEqual(inNoTab(list, main, [opened, kept]), [kept]);
+	assert.deepEqual(inNoTab(list, main, [opened]), []);
+	// Once it is a tab it has a number, and is closed like any other.
+	assert.deepEqual(inNoTab([page('0', ''), page('4', '')], main, [kept]), []);
+	// A browser that lists its tabs by their targets' ids, or by nothing known, tells nothing: all are tabs.
+	assert.deepEqual(inNoTab([page(main, ''), page(kept, '')], main, [kept]), []);
+	assert.deepEqual(inNoTab([page(kept, '')], main, [kept]), []);
+	for (const unread of [undefined, null, {}, 'no answer', [null]]) assert.deepEqual(inNoTab(unread, main, [kept]), []);
 });
