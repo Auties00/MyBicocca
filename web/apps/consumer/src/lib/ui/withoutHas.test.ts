@@ -39,6 +39,15 @@ it('the side navigation is never higher than the window, whatever Chrome says 10
 	);
 });
 
+it('a course’s side column ends in the window with a tablet browser’s bar out too', () => {
+	const start = says(
+		'features/course/components/overview/Overview.svelte',
+		'.wide .side',
+		'inset-block-start'
+	);
+	expect(start).toContain('var(--fixed-height, 100vh) - var(--side-h, 0px) - 16px');
+});
+
 describe('in a browser without :has()', () => {
 	it('shows a message above the tab bar, not over it', () => {
 		const bar = 'html[data-tab-bar]:not([data-bars-unpinned])';
