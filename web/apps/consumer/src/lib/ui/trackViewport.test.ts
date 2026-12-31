@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { onViewportChange, pinched, trackViewportMetrics } from './viewport.ts';
+import { movesDown, onViewportChange, pinched, trackViewportMetrics } from './viewport.ts';
 
 /** A phone on its side in Firefox 136: 222 px, of which the keyboard leaves 27. */
 const KEYBOARD = 27;
@@ -67,6 +67,7 @@ beforeEach(() => {
 	vi.stubGlobal('document', {
 		activeElement: null,
 		body: { appendChild() {} },
+		querySelector: () => null,
 		createElement: () => probe,
 		documentElement: {
 			clientWidth: 700,
@@ -106,6 +107,26 @@ it('says while two fingers have enlarged the page, and no longer', () => {
 	Object.assign(view, { scale: 2, width: 350 });
 	expect([pinched(), marks.has('data-pinched')]).toEqual([true, false]);
 	Object.assign(view, { scale: 1, width: 700 });
+});
+
+it('leaves the finger to a page of which the browser shows only a part by itself', () => {
+	/** What Firefox tells of its desktop site: laid out 700 px wide here, at a scale of 1. */
+	const shown = (width: number, scale = 1) => {
+		Object.assign(view, { scale, width });
+		view.dispatchEvent(new Event('scroll'));
+		vi.advanceTimersByTime(20);
+		return [pinched(), marks.has('data-pinched')];
+	};
+	expect(shown(604)).toEqual([true, true]);
+	expect(shown(604, 0.9)).toEqual([true, true]);
+	// A pull refreshes from the page's top, and elsewhere brings what is above.
+	expect(movesDown()).toBe(false);
+	view.offsetTop = 93;
+	expect(movesDown()).toBe(true);
+	view.offsetTop = 0;
+	// All of it, and all but the room of a scrollbar.
+	expect(shown(700, 0.86)).toEqual([false, false]);
+	expect(shown(685)).toEqual([false, false]);
 });
 
 it('follows a height the browser changes before it tells of it', () => {

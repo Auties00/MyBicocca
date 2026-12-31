@@ -15,10 +15,10 @@ it.each([
 	['../features/course/components/CourseLayout.svelte', 'swipeTabs'],
 	['./Overlay.svelte', 'pointerdown'],
 	['./ToastHost.svelte', 'swipeStart'],
-	['./PullToRefresh.svelte', 'atTop']
-])('in %s, %s asks before it takes a finger', (file, gesture) => {
+	['./PullToRefresh.svelte', 'atTop', 'movesDown']
+])('in %s, %s asks before it takes a finger', (file, gesture, asked = 'pinched') => {
 	const from = read(file).split(`function ${gesture}(`)[1];
-	expect(from.slice(0, from.search(/\n\t\}/))).toMatch(/\bpinched\(\)/);
+	expect(from.slice(0, from.search(/\n\t\}/))).toMatch(new RegExp(`\\b${asked}\\(\\)`));
 });
 
 it('where the app has a swipe or a grip, an enlarged page is the browser’s to move', () => {

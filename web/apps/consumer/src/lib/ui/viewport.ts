@@ -91,15 +91,31 @@ export function pageZoom(): number {
 
 const PINCHED = 'data-pinched';
 
+/** Whether part of the page's width is out of sight: enlarged, or laid out wider than the screen. */
+function partAside(): boolean {
+	const vv = window.visualViewport;
+	if (!vv || vv.width <= 0) return false;
+	return pinchScale() > 1 || document.documentElement.clientWidth - vv.width >= LEAST_ASIDE_PX;
+}
+
 /**
- * Whether two fingers have enlarged the page. One finger then moves over it, any way, and no gesture of
- * the app's may take that: a swipe that changed the month left half of it out of reach. What listens to
- * a finger asks here as it comes down, and the styles leave it to the browser (`--touch-swipe`,
- * base.css). The mark is set as the visual viewport changes (`look`), a frame after the browser tells of
- * it: a finger that comes down before is asked of the viewport itself.
+ * Whether two fingers have enlarged the page, or the browser shows only a part of its width by itself:
+ * Firefox does with its desktop site, on an upright tablet, and on an unfolded foldable after a field was
+ * typed in (the calendar held the finger there, and the side bar stayed out of reach). One finger then
+ * moves over the page, any way, and no gesture of the app may take that: a swipe that changed the month
+ * left half of it out of reach. What listens to a finger asks here as it comes down, and the styles leave
+ * it to the browser (`--touch-swipe`, base.css). The mark is set as the visual viewport changes (`look`),
+ * a frame after the browser tells of it: a finger that comes down before is asked of the viewport itself.
  */
-export const pinched = (): boolean =>
-	document.documentElement.hasAttribute(PINCHED) || pinchScale() > 1;
+export const pinched = (): boolean => document.documentElement.hasAttribute(PINCHED) || partAside();
+
+/**
+ * Whether a finger drawn down moves the page itself: one enlarged with two fingers, or one shown only in
+ * part (`pinched`) and not from its top. From its top there is nothing above to come to, and a pull
+ * still refreshes: an upright tablet's pages have no button for it.
+ */
+export const movesDown = (): boolean =>
+	pinchScale() > 1 || (pinched() && (window.visualViewport?.offsetTop ?? 0) > 1);
 
 /** The part of the page on screen, by the names `visualViewport` has for it. */
 export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
@@ -212,7 +228,7 @@ export function onViewportChange(listener: () => void): () => void {
 
 /** Syncs the variables, then tells the listeners. */
 function look(): void {
-	document.documentElement.toggleAttribute(PINCHED, pinchScale() > 1);
+	document.documentElement.toggleAttribute(PINCHED, partAside());
 	syncViewportMetrics();
 	for (const listener of listeners) listener();
 }
