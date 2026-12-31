@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: b0acb625d5c582f7e7d11b28e3ce02790a60d0f7
+  REF: 15e541b3dae956b73ea9ac9c3b69064a850e748b
 jobs:
   build:
     name: Build
@@ -43,12 +43,15 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 5
+      max-parallel: 6
       matrix:
         include:
-          - { id: ios-26.0-phone-3, runner: macos-26, n: c, only: '^(the desktop site|page elearning/5101/forum/7501/new|page services/(mensa|fees/6003|exams/10001-25104-1|attendance/E3101Q106)|page zoom (200|300)%|text spacing.*|reduced motion: (layers|flows 2 of 2))$', hw: '', old: '' }
-          - { id: ios-26.0-phone-1, runner: macos-26, n: c, only: '^(the desktop site|page elearning/5101/forum/7501/new|page settings/(security|privacy)|page services/fees/6003|layer onboarding-mensa|text size 1.3 times.*|page zoom (50|200|300)%|bars at the top)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-2, runner: macos-26, n: c, only: '^(the desktop site|layer search|flow sign-in|text spacing.*|page zoom (200|300)%|bars at the compact)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-3, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-2, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-1, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-3, runner: macos-26, n: without, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '1' }
+          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low1, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low2, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:

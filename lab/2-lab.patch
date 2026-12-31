@@ -1,8 +1,8 @@
 diff --git a/web/compatibility/src/devices/ios/capabilities.ts b/web/compatibility/src/devices/ios/capabilities.ts
-index 78af835b6..b0aff1084 100644
+index 66ca7dedd..ee2b3e63f 100644
 --- a/web/compatibility/src/devices/ios/capabilities.ts
 +++ b/web/compatibility/src/devices/ios/capabilities.ts
-@@ -93,8 +93,8 @@ export function capabilities(
+@@ -96,8 +96,8 @@ export function capabilities(
  		'appium:isHeadless': true,
  		'appium:simulatorStartupTimeout': 420000,
  		// Typing goes through the software keyboard, as a student's does.
@@ -13,21 +13,22 @@ index 78af835b6..b0aff1084 100644
  		// Compiled once per runner, outside the session's startup budget.
  		'appium:usePrebuiltWDA': true,
  		'appium:derivedDataPath': inputs.wda,
-diff --git a/web/compatibility/src/suite/steps.ts b/web/compatibility/src/suite/steps.ts
-index 440e1b61e..de4c039c7 100644
---- a/web/compatibility/src/suite/steps.ts
-+++ b/web/compatibility/src/suite/steps.ts
-@@ -554,7 +554,12 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
- 	else await notTurnedAway(d, route);
- 	// A field that takes the focus raises a phone's keyboard, or a tablet's shortcut bar alone; the page's own
- 	// layout is what is checked.
--	if (d.keyboard && ((await d.keyboard.shown()) || (await d.keyboard.minimized?.()))) await d.keyboard.hide();
-+	if (d.keyboard) {
-+		const [up, bar, w] = [await d.keyboard.shown(), await d.keyboard.minimized?.(), await d.call('windowShown', [])];
-+		noteInReport(`LAB ${route}: keyboard ${up}, bar ${bar}, window ${JSON.stringify(w)}`);
-+		if (up || (bar && !process.env.LAB_OLD)) await d.keyboard.hide();
-+		noteInReport(`LAB after: window ${JSON.stringify(await d.call('windowShown', []))}`);
-+	}
- }
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 60da8d8e4..01c570e33 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -1521,11 +1521,14 @@ return true;`,
+ 	 * 2026). Made here, it is no press of a scenario and none of the few that may be made again in a job.
+ 	 */
+ 	private async emptyTap() {
++		if (process.env.LAB_OLD) return;
++		const from = Date.now();
+ 		const { webView } = await this.screenPoints();
+ 		if (!webView) return;
+ 		await this.driver.execute('mobile: tap', { x: Math.round(webView.x + webView.width / 2), y: Math.round(webView.y + webView.height / 2) });
+ 		// A lost touch is ended about 0.17 s after its tap.
+ 		await delay(500);
++		console.log(`LAB empty tap lost: ${await touchLog(this.sim().udid, from).then((log) => fingerLost(log, from, Date.now()), String)}`);
+ 	}
  
- /**
+ 	private async driverSeesKeys(): Promise<boolean> {
