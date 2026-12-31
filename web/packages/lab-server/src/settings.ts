@@ -166,6 +166,13 @@ function letVersionsWin(template: Rec, apps: readonly string[], changed: Audienc
 				.find(([a, b]) => hides(a, b) && [a.to, b.to].includes(changed as never)) ?? [];
 		if (!first || !later) return;
 		const [to, from] = [all.indexOf(first), all.indexOf(later)];
+		// Someone may have added a condition for the same version above, as asked below.
+		const twin = all.slice(0, to).find((c) => c.to === later.to);
+		if (twin) {
+			if (!Object.hasOwn(values, twin.name)) values[twin.name] = values[later.name];
+			delete values[later.name];
+			continue;
+		}
 		const harmed = harmedBy(template, later, all.slice(to, from));
 		if (harmed)
 			throw new SourceError(

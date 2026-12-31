@@ -196,11 +196,17 @@ describe('changing one audience', () => {
 			}
 			const all = withOther(clash);
 			(all.conditions as unknown[]).unshift({ ...EXACT, name: 'By hand' });
-			aim(all, APPS, OLD, text('v'));
+			const other = given(all, OLD, 'other');
 			aim(all, APPS, 'nightly', text('n'));
+			expect(ours(all).conditionalValues).toEqual({
+				'By hand': value('old'),
+				Nightly: value('n')
+			});
+			expect(given(all, OLD)).toEqual(value('old'));
+			expect(given(all, '1.1.0-nightly.1')).toEqual(value('n'));
+			expect(given(all, OLD, 'other')).toEqual(other);
+			aim(all, APPS, OLD, text('v'));
 			expect(given(all, OLD)).toEqual(value('v'));
-			expect(given(all, OLD, 'other')).toEqual({ value: 'n' });
-			expect(ours(all).conditionalValues).not.toHaveProperty('Old one');
 		});
 
 		test('it goes ahead where that makes no difference', () => {
