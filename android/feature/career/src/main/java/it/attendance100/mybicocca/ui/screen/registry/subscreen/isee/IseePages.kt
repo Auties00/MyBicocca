@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.TaxesViewMo
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatEuro
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.taxFriendlyMessage
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 
 /**
@@ -605,7 +606,7 @@ private fun IseeHeroCard(declaration: IseeDeclaration) {
                             fontSize = 10.sp,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 0.8.sp,
-                            color = scheme.primary,
+                            color = scheme.accentText(),
                         )
                         Text(
                             text = isee?.let { formatEuro(it) } ?: "—",

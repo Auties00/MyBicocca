@@ -28,6 +28,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -44,7 +46,14 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseStaffRole
 import it.attendance100.mybicocca.domain.model.elearning.course.courseCode
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.state.ContinuePlayable
 import it.attendance100.mybicocca.ui.screen.elearning.theme.HeroShapeTriple
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
+import it.attendance100.mybicocca.ui.theme.readableOn
 import kotlin.math.floor
+
+private const val LargeShapeAlpha = 0.22f
+private const val MediumShapeAlpha = 0.18f
+private const val SmallShapeAlpha = 0.28f
 
 /**
  * Expanded header of the course detail page: year/period label, the course title set as an
@@ -92,7 +101,7 @@ fun CourseHero(
                 .size(240.dp)
                 .graphicsLayer {
                     val sf = scrollFraction()
-                    alpha = 0.22f * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
+                    alpha = LargeShapeAlpha * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
                     rotationZ = rotationLarge + sf * 40f
                     translationY += sf * 500f
                 }
@@ -105,7 +114,7 @@ fun CourseHero(
                 .size(160.dp)
                 .graphicsLayer {
                     val sf = scrollFraction()
-                    alpha = 0.18f * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
+                    alpha = MediumShapeAlpha * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
                     rotationZ = rotationMedium + sf * -55f
                     translationY += sf * 420f
                 }
@@ -118,7 +127,7 @@ fun CourseHero(
                 .size(74.dp)
                 .graphicsLayer {
                     val sf = scrollFraction()
-                    alpha = 0.28f * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
+                    alpha = SmallShapeAlpha * (0.7f + 0.3f * (1 - sf.coerceIn(0f, 1f)))
                     rotationZ = rotationSmall + sf * 75f
                     translationY += sf * 570f
                 }
@@ -131,7 +140,7 @@ fun CourseHero(
                 if (!yearLabel.isNullOrBlank()) {
                     Text(
                         text = yearLabel,
-                        color = scheme.tertiary,
+                        color = scheme.accentText(scheme.tertiary),
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 1.2.sp,
@@ -215,12 +224,20 @@ private fun rememberShapeRotation(
     return rotation.value
 }
 
+/** The accent of the large title, which can also be read where it runs over one of the shapes. */
+private fun ColorScheme.titleAccent(): Color =
+    listOf(tertiary to LargeShapeAlpha, primary to MediumShapeAlpha, secondary to SmallShapeAlpha)
+        .fold(accentMark()) { accent, (shape, alpha) ->
+            accent.readableOn(shape.copy(alpha = alpha).compositeOver(surfaceContainer), contrast = 3f)
+        }
+
 private fun splitTitle(title: String, scheme: ColorScheme): AnnotatedString {
+    val accent = scheme.titleAccent()
     val trimmed = title.trim()
     val splitIndex = trimmed.lastIndexOf(' ')
     return if (splitIndex <= 0) {
         buildAnnotatedString {
-            withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Black)) {
+            withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Black)) {
                 append(trimmed)
             }
         }
@@ -238,7 +255,7 @@ private fun splitTitle(title: String, scheme: ColorScheme): AnnotatedString {
                 append(head)
             }
             append('\n')
-            withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Black)) {
+            withStyle(SpanStyle(color = accent, fontWeight = FontWeight.Black)) {
                 append(tail)
             }
         }

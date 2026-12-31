@@ -28,7 +28,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPairDefaults
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.permission.rememberPermissionRequest
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.coffeecapp.CoffeecAppTransactionStatus
@@ -59,6 +59,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.Coffee
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppUiState
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /** Connect to an online machine by sticker, or run the offline BLE handshake from its JSON QR. */
 @Composable
@@ -396,7 +397,7 @@ private fun DispenserError(
                     if (unclear || error.kind == CoffeecAppDispenserError.LowBalance) Icons.Outlined.WarningAmber
                     else Icons.Outlined.ErrorOutline,
                     contentDescription = null,
-                    tint = if (unclear) registryAccent(RegistryAccent.Warning) else LocalContentColor.current,
+                    tint = if (unclear) scheme.accentMark(registryAccent(RegistryAccent.Warning), tint = 0.16f) else LocalContentColor.current,
                     modifier = Modifier.size(20.dp),
                 )
                 Text(text = title, style = MaterialTheme.typography.bodyMedium)

@@ -71,6 +71,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPr
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.durationLabel
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
@@ -429,7 +430,7 @@ private fun DayCell(
     val content = when {
         selected -> scheme.onPrimary
         !available -> scheme.onSurfaceVariant.copy(alpha = 0.45f)
-        isToday -> scheme.primary
+        isToday -> scheme.accentText()
         else -> scheme.onSurface
     }
 

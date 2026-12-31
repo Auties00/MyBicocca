@@ -26,6 +26,7 @@ import it.attendance100.mybicocca.domain.model.library.openRangeAt
 import it.attendance100.mybicocca.domain.model.library.shortSeatName
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
+import it.attendance100.mybicocca.ui.theme.accentMark
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -49,8 +50,8 @@ private val LeadingStatusPrefixRegex = Regex(
 /** Theme-aligned green / amber / red accent for a qualitative crowding tier. */
 @Composable
 internal fun occupancyAccentColor(level: LibraryOccupancyLevel): Color = when (level) {
-    LibraryOccupancyLevel.Low -> registryAccent(RegistryAccent.Success)
-    LibraryOccupancyLevel.Moderate -> registryAccent(RegistryAccent.Warning)
+    LibraryOccupancyLevel.Low -> MaterialTheme.colorScheme.accentMark(registryAccent(RegistryAccent.Success))
+    LibraryOccupancyLevel.Moderate -> MaterialTheme.colorScheme.accentMark(registryAccent(RegistryAccent.Warning))
     LibraryOccupancyLevel.High -> MaterialTheme.colorScheme.error
 }
 

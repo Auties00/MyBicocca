@@ -66,6 +66,7 @@ import it.attendance100.mybicocca.domain.model.courseselection.CourseSearchResul
 import it.attendance100.mybicocca.domain.model.courseselection.ElearningSpace
 import it.attendance100.mybicocca.domain.model.courseselection.OfferedCourse
 import it.attendance100.mybicocca.domain.model.courseselection.SplitChoice
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.modal.ModalSheetController
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AccountProtectionStepPage
 import it.attendance100.mybicocca.ui.screen.onboarding.component.AffluencesLoginModalSheet
@@ -105,7 +106,6 @@ import it.attendance100.mybicocca.core.os.rememberReducedMotion
 import it.attendance100.mybicocca.core.resources.R
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import it.attendance100.mybicocca.ui.screen.onboarding.component.home
 import it.attendance100.mybicocca.ui.screen.onboarding.component.phone3d.WelcomePhone3DHero

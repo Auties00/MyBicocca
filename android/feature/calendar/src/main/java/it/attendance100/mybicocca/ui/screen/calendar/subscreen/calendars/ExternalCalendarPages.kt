@@ -31,8 +31,10 @@ import it.attendance100.mybicocca.domain.model.calendar.CalendarLayer
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendar
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarDefinition
 import it.attendance100.mybicocca.domain.model.calendar.SystemCalendar
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.calendar.theme.LocalEventPalette
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /** Header of a source's page: the source over the calendar group it is in. */
 @Composable
@@ -63,7 +65,7 @@ fun LayerEditorPage(
         Text(
             text = stringResource(R.string.calendars_editor_color),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.accentText(),
         )
         Spacer(Modifier.height(12.dp))
         if (recolorable) {
@@ -128,6 +130,7 @@ fun ExternalCalendarRenamePage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(CalendarsTestTags.NAME_FIELD),
+                colors = accentFieldColors(),
             )
             if (showLabel) {
                 Spacer(Modifier.height(12.dp))
@@ -141,6 +144,7 @@ fun ExternalCalendarRenamePage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(CalendarsTestTags.LABEL_FIELD),
+                    colors = accentFieldColors(),
                 )
             }
         }

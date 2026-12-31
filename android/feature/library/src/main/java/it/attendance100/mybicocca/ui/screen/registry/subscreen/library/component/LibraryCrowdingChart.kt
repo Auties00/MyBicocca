@@ -73,6 +73,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryPr
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.LibraryTestTags
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.library.ext.occupancyLevelLabel
 import it.attendance100.mybicocca.ui.theme.PreviewBgDark
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -231,7 +232,7 @@ internal fun LibraryCrowdingChart(
                                     Text(
                                         text = page.weekday.localizedFullName(locale),
                                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        color = if (selected) scheme.primary else scheme.onSurface,
+                                        color = if (selected) scheme.accentText() else scheme.onSurface,
                                     )
                                 },
                                 onClick = {
@@ -430,7 +431,7 @@ private fun CrowdingBarsPlot(
                             text = firstLine,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (isShowingLive) scheme.primary else scheme.onSurface,
+                            color = if (isShowingLive) scheme.accentText() else scheme.onSurface,
                             maxLines = 1,
                             softWrap = false,
                         )

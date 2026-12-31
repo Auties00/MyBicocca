@@ -36,9 +36,11 @@ import it.attendance100.mybicocca.ui.component.button.ConnectedButtonPair
 import it.attendance100.mybicocca.ui.component.button.PairButtonLabel
 import it.attendance100.mybicocca.ui.component.directory.segmentedShape
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.LocalFixedHeightSheet
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendarShare.externalCalendarCourseDetail
+import it.attendance100.mybicocca.ui.theme.accentText
 
 object CalendarImportTestTags {
     const val ROOT = "calendar_import_root"
@@ -124,6 +126,7 @@ fun CalendarImportPage(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(CalendarImportTestTags.NAME),
+                colors = accentFieldColors(),
             )
             if (onLabelChange != null) {
                 Spacer(Modifier.height(10.dp))
@@ -136,6 +139,7 @@ fun CalendarImportPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag(CalendarImportTestTags.LABEL),
+                    colors = accentFieldColors(),
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -148,7 +152,7 @@ fun CalendarImportPage(
                 text = stringResource(R.string.calendar_import_courses, calendar.courses.size),
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = scheme.primary,
+                color = scheme.accentText(),
                 modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
             )
             calendar.courses.forEachIndexed { index, course ->
@@ -231,12 +235,12 @@ private fun CourseRow(
                 CourseFit.AlreadyThere -> Text(
                     stringResource(R.string.calendar_import_already),
                     style = MaterialTheme.typography.labelMedium,
-                    color = scheme.primary,
+                    color = scheme.accentText(),
                 )
                 is CourseFit.Overlaps -> Text(
                     stringResource(R.string.calendar_import_overlaps, fit.title),
                     style = MaterialTheme.typography.labelMedium,
-                    color = scheme.tertiary,
+                    color = scheme.accentText(scheme.tertiary),
                 )
                 null -> Unit
             }

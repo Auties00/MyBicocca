@@ -920,7 +920,7 @@ private fun SearchDrawableBadge(
             painter = painterResource(drawableRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
-            colorFilter = if (tintWithPrimary) ColorFilter.tint(scheme.primary) else null,
+            colorFilter = if (tintWithPrimary) ColorFilter.tint(scheme.onPrimaryContainer) else null,
             modifier = Modifier.size(34.dp),
         )
     }

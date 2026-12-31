@@ -40,6 +40,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.taxes.formatTaxDa
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 
 /**
@@ -242,7 +243,7 @@ private fun TaxInvoice.statusLabel(): String = stringResource(
 
 @Composable
 private fun TaxInvoice.statusColor(): Color = when (status) {
-    TaxStatus.PAID -> registryAccent(RegistryAccent.Success)
+    TaxStatus.PAID -> MaterialTheme.colorScheme.accentText(registryAccent(RegistryAccent.Success), tint = 0.12f)
     TaxStatus.PENDING, TaxStatus.EXPIRED -> MaterialTheme.colorScheme.error
     TaxStatus.CANCELED -> MaterialTheme.colorScheme.onSurfaceVariant
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * A drill-down category inside an area: neutral grouped-list surface with an accent-tinted
@@ -66,7 +67,7 @@ fun CategoryRow(
                 Icon(
                     imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
-                    tint = accent,
+                    tint = scheme.accentMark(accent, tint = 0.16f),
                     modifier = Modifier.size(20.dp),
                 )
             }

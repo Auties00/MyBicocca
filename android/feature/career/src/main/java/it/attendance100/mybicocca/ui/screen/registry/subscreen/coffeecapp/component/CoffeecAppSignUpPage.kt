@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -59,9 +58,11 @@ import it.attendance100.mybicocca.domain.model.coffeecapp.coffeecAppTermsUrl
 import it.attendance100.mybicocca.domain.model.coffeecapp.isValidCoffeecAppEmail
 import it.attendance100.mybicocca.domain.model.coffeecapp.normalizeCoffeecAppPhone
 import it.attendance100.mybicocca.domain.model.phone.DialRegions
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionButton
 import it.attendance100.mybicocca.ui.component.input.DialRegionPickerSheet
 import it.attendance100.mybicocca.ui.component.input.PasswordTextField
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.input.rememberDeviceDialRegion
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.coffeecapp.CoffeecAppTestTags
 import java.util.Locale
@@ -145,6 +146,7 @@ fun CoffeecAppSignUpPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CoffeecAppTestTags.SIGNUP_PHONE),
+            colors = accentFieldColors(),
         )
 
         OutlinedTextField(
@@ -165,6 +167,7 @@ fun CoffeecAppSignUpPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CoffeecAppTestTags.SIGNUP_EMAIL),
+            colors = accentFieldColors(),
         )
 
         PasswordTextField(

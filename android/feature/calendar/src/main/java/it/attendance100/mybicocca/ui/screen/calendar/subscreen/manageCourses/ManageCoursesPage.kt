@@ -62,6 +62,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.appelli.ext.itali
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentText
 
 object ManageCoursesTestTags {
     const val ROOT = "manage_courses_root"
@@ -172,7 +173,7 @@ private fun manageCoursesHeader(state: ManageCoursesUiState): SheetHeaderSpec {
         } else {
             val count = pluralStringResource(R.plurals.manage_courses_subtitle, state.selectedCount, state.selectedCount)
             buildAnnotatedString {
-                withStyle(SpanStyle(color = scheme.primary, fontWeight = FontWeight.Bold)) { append(count) }
+                withStyle(SpanStyle(color = scheme.accentText(), fontWeight = FontWeight.Bold)) { append(count) }
                 if (career != null) append(" · $career")
             }
         },

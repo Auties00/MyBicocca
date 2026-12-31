@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.domain.model.mensa.hiddenBy
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.component.modal.SheetMessage
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.MensaTestTags
@@ -322,6 +323,7 @@ private fun CatalogGrid(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
+                    colors = accentFieldColors(),
                 )
 
                 val allLabel = stringResource(R.string.mensa_course_all)

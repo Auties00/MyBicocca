@@ -21,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.resources.R
+import it.attendance100.mybicocca.ui.theme.accentMark
 import java.util.Locale
 
 /**
@@ -48,7 +49,7 @@ fun UnknownFileContent(
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.InsertDriveFile,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = MaterialTheme.colorScheme.accentMark(MaterialTheme.colorScheme.secondary),
                 modifier = Modifier.size(72.dp),
             )
             Text(

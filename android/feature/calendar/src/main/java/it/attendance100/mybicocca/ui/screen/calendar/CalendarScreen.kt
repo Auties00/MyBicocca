@@ -1,6 +1,7 @@
 ﻿package it.attendance100.mybicocca.ui.screen.calendar
 
 import it.attendance100.mybicocca.domain.model.account.AccountService
+import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.button.collapseFabOnTouch
 import it.attendance100.mybicocca.ui.component.button.fabTouchBounds
 import it.attendance100.mybicocca.ui.component.button.rememberFabExpansion
@@ -30,7 +31,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberDatePickerState
@@ -68,6 +68,7 @@ import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.button.RetryButton
 import it.attendance100.mybicocca.ui.component.feedback.EmptyState
 import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
+import it.attendance100.mybicocca.ui.component.input.accentDatePickerColors
 import it.attendance100.mybicocca.ui.component.screen.LoadAfterSignIn
 import it.attendance100.mybicocca.ui.component.screen.TrackScreenContent
 import it.attendance100.mybicocca.ui.screen.calendar.component.CalendarSegmentedControl
@@ -245,7 +246,7 @@ fun CalendarScreen(
                 }
             }
         ) {
-            DatePicker(state = datePickerState)
+            DatePicker(state = datePickerState, colors = accentDatePickerColors())
         }
     }
 

@@ -74,6 +74,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.sta
 import it.attendance100.mybicocca.ui.screen.elearning.theme.CourseDetailTheme
 import it.attendance100.mybicocca.ui.screen.elearning.theme.ProvideCourseAccentPalette
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.Month
 import java.time.format.TextStyle.FULL
 
@@ -568,7 +570,7 @@ private fun ExtendedProgrammeList(parts: List<ProgrammeSection>) {
                     Column {
                         Text(
                             text = stringResource(R.string.elearning_course_part_prefix),
-                            color = scheme.tertiary,
+                            color = scheme.accentText(scheme.tertiary),
                             fontWeight = FontWeight.Bold,
                             fontSize = 9.sp,
                             letterSpacing = 1.6.sp,
@@ -577,7 +579,7 @@ private fun ExtendedProgrammeList(parts: List<ProgrammeSection>) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = (index + 1).toString().padStart(2, '0'),
-                            color = scheme.primary,
+                            color = scheme.accentMark(),
                             fontWeight = FontWeight.Black,
                             fontSize = 54.sp,
                             lineHeight = 48.sp,
@@ -778,7 +780,7 @@ private fun StaffGridTile(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = roleLabel(member.role).uppercase(),
-                    color = scheme.tertiary,
+                    color = scheme.accentText(scheme.tertiary),
                     fontWeight = FontWeight.Bold,
                     fontSize = 9.sp,
                     letterSpacing = 1.4.sp,

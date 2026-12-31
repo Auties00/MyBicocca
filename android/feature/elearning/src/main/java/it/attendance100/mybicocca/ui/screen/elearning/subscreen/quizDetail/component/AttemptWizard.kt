@@ -77,6 +77,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.L
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.ext.parseQuestion
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.quizDetail.state.AttemptUiState
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.CancellationException
 import java.time.Duration
 import java.time.Instant
@@ -154,6 +155,7 @@ internal fun AttemptWizard(
                 if (!showDots) {
                     if (showTimer) Spacer(Modifier.height(10.dp))
                     LinearWavyProgressIndicator(
+                        color = MaterialTheme.colorScheme.accentMark(),
                         progress = {
                             if (totalPages == null || totalPages == 0) 0f
                             else ((pageIndex + 1).toFloat() / totalPages).coerceIn(0f, 1f)

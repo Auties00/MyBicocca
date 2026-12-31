@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +35,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.notification.NotificationChannelId
 import it.attendance100.mybicocca.data.local.notification.NotificationHistoryEntity
+import it.attendance100.mybicocca.ui.component.button.TextButton
+import it.attendance100.mybicocca.ui.theme.accentText
 
 @Composable
 fun NotificationHistoryPage(
@@ -133,7 +134,7 @@ fun NotificationHistoryPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        group?.let { Text(stringResource(it.nameRes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+                        group?.let { Text(stringResource(it.nameRes), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.accentText()) }
                         (entry.text ?: entry.bigText)?.let {
                             Text(
                                 text = it,

@@ -53,6 +53,7 @@ import it.attendance100.mybicocca.ui.component.modal.SheetLoadingIndicator
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.CalendarChip
 import it.attendance100.mybicocca.ui.screen.calendar.subscreen.calendars.displayName
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
@@ -327,7 +328,7 @@ private fun EditorSectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.colorScheme.accentText(),
         modifier = Modifier
             .padding(start = 24.dp, end = 24.dp, top = 20.dp, bottom = 10.dp)
             .semantics { heading() },

@@ -32,13 +32,14 @@ import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.domain.model.attendance.CourseAttendance
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.ext.label
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.ext.tone
+import it.attendance100.mybicocca.ui.theme.readableOn
 import kotlin.math.roundToInt
 
 /**
  * One segment of the connected course stack: glanceable status only — the full breakdown
  * lives in the detail page opened on tap. The leading badge carries the attendance
  * percentage on a fill that ramps red -> orange -> green as it grows ("?" when nothing has
- * been recorded yet); saturated ramp fills always carry white text, in dark mode too.
+ * been recorded yet); the ramp fills always carry white text, in dark mode too.
  */
 @Composable
 fun AttendanceCourseCard(
@@ -124,13 +125,14 @@ private fun CourseAttendance.attendancePercent(): Int? =
         ?: sessionAttendance.firstOrNull { it.recordedPercentage != null }
             ?.recordedPercentage?.roundToInt()
 
-/** Continuous red -> orange -> green ramp following the percentage. */
+/** Continuous red -> orange -> green ramp following the percentage, as dark as white text needs it. */
 private fun percentRampColor(fraction: Float): Color {
     val f = fraction.coerceIn(0f, 1f)
     val low = Color(0xFFD93025)
     val mid = Color(0xFFE8710A)
     val high = Color(0xFF1E8E3E)
-    return if (f < 0.5f) lerp(low, mid, f / 0.5f) else lerp(mid, high, (f - 0.5f) / 0.5f)
+    val ramp = if (f < 0.5f) lerp(low, mid, f / 0.5f) else lerp(mid, high, (f - 0.5f) / 0.5f)
+    return ramp.readableOn(Color.White)
 }
 
 @Composable

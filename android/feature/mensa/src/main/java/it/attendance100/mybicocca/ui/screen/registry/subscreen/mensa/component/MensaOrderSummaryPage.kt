@@ -54,6 +54,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.Men
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.mensa.artwork.mensaDishDrawable
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import androidx.compose.material.icons.outlined.Delete
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The order as it stands, before pickup is chosen. It needs no account: the dishes can be
@@ -209,7 +210,7 @@ internal fun MensaOrderSummaryPage(
                                     text = "${pricing.currencySymbol} ${"%.2f".format(pricing.total)}",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = scheme.primary,
+                                    color = scheme.accentText(),
                                 )
                             }
                         }

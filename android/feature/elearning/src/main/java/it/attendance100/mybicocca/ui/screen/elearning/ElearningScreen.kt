@@ -79,6 +79,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.state.InitialFetchState
 import it.attendance100.mybicocca.ui.screen.elearning.theme.LocalCourseAccentPalette
 import it.attendance100.mybicocca.ui.screen.elearning.theme.ProvideCourseAccentPalette
 import it.attendance100.mybicocca.ui.screen.elearning.theme.accentFor
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -408,7 +409,7 @@ private fun ElearningLoadingState(modifier: Modifier = Modifier) {
             .fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark())
     }
 }
 

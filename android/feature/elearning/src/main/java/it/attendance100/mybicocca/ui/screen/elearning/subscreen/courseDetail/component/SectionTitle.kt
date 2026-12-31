@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * Decorative list-section heading: a tertiary-tinted, letter-spaced uppercase label led by a
@@ -32,7 +33,7 @@ fun SectionTitle(
     ) {
         Text(
             text = "$mark ${title.uppercase()}",
-            color = scheme.tertiary,
+            color = scheme.accentText(scheme.tertiary),
             fontWeight = FontWeight.Bold,
             fontSize = 11.sp,
             letterSpacing = 1.4.sp,

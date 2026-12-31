@@ -66,6 +66,7 @@ import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 import it.attendance100.mybicocca.ui.component.modal.sheetBodyWeight
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.component.modal.fillSheetState
+import it.attendance100.mybicocca.ui.theme.accentMark
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -272,7 +273,7 @@ private fun LoadingBox(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.fillSheetState(),
         contentAlignment = Alignment.Center,
-    ) { CircularProgressIndicator() }
+    ) { CircularProgressIndicator(color = MaterialTheme.colorScheme.accentMark()) }
 }
 
 /**

@@ -65,6 +65,7 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.launc
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.launchPlayStore
 import it.attendance100.mybicocca.ui.component.file.OfficeApp
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.fileViewer.state.FileViewerOneShotEvent
+import it.attendance100.mybicocca.ui.theme.accentMark
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -248,7 +249,7 @@ fun OfficeOpenPage(
                 ),
             ) {
                 if (downloading) {
-                    LoadingIndicator(modifier = Modifier.size(24.dp))
+                    LoadingIndicator(color = MaterialTheme.colorScheme.accentMark(), modifier = Modifier.size(24.dp))
                 } else {
                     Icon(
                         imageVector = Icons.Outlined.Apps,

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.domain.model.calendar.ExternalCalendarLinkCodec
+import it.attendance100.mybicocca.ui.component.input.accentFieldColors
 import it.attendance100.mybicocca.ui.component.modal.SheetHeaderSpec
 import it.attendance100.mybicocca.ui.component.modal.fillSheetPage
 import it.attendance100.mybicocca.ui.theme.BicoccaTheme
@@ -113,6 +114,7 @@ fun CalendarImportLinkPage(onOpen: (String) -> Unit, onScan: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(CalendarImportLinkTestTags.FIELD),
+            colors = accentFieldColors(),
         )
         FilledTonalButton(
             onClick = { haptic.tap(); onScan() },

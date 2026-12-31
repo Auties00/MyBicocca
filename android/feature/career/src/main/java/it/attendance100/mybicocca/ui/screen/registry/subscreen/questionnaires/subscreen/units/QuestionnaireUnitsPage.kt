@@ -49,6 +49,7 @@ import it.attendance100.mybicocca.ui.component.modal.fillSheetState
 import it.attendance100.mybicocca.ui.component.modal.sheetScrollClip
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * In-sheet page listing the compilable questionnaires of one activity, one row per
@@ -182,7 +183,7 @@ private fun UnitsList(
                                 enabled = false,
                                 border = BorderStroke(1.dp, scheme.primary),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    disabledContentColor = scheme.primary,
+                                    disabledContentColor = scheme.accentText(),
                                 ),
                             ) {
                                 Text(stringResource(R.string.questionnaire_unit_compiled))

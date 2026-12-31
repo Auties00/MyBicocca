@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.state.CourseTab
+import it.attendance100.mybicocca.ui.theme.accentText
 import kotlin.math.abs
 
 /**
@@ -71,7 +72,7 @@ fun CourseTabBar(
     val selectionColor = scheme.primary
     val inactiveLabel = scheme.onSurfaceVariant
     val activeLabelOnPill = scheme.onPrimary
-    val activeLabelPinned = scheme.primary
+    val activeLabelPinned = scheme.accentText()
 
     val typography = MaterialTheme.typography
     val labelStyle = remember(typography) {
@@ -125,7 +126,7 @@ fun CourseTabBar(
                     val width = lerp(cellWidth, indicatorWidth, p)
                     val height = lerp(size.height, indicatorHeightPx, p)
                     drawRoundRect(
-                        color = selectionColor,
+                        color = lerp(selectionColor, activeLabelPinned, p),
                         topLeft = Offset(left, top),
                         size = Size(width, height),
                         cornerRadius = CornerRadius(lerp(size.height / 2f, height / 2f, p)),

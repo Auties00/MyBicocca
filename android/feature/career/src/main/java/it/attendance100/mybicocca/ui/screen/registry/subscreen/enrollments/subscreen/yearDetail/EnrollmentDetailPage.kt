@@ -86,6 +86,7 @@ import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.ext.s
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.ext.toEnrollmentDateLabel
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.enrollments.ext.typeLabel
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryBadgeTone
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -630,7 +631,7 @@ private fun EnrollmentMetricsRow(enrollment: AnnualEnrollment) {
                     Text(
                         text = credits.toString(),
                         style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = scheme.primary,
+                        color = scheme.accentText(),
                         maxLines = 1,
                     )
                     Text(

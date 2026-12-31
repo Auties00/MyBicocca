@@ -39,6 +39,7 @@ import it.attendance100.mybicocca.ui.component.feedback.friendlyMessage
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
 import it.attendance100.mybicocca.ui.screen.registry.theme.registryAccent
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
+import it.attendance100.mybicocca.ui.theme.accentMark
 
 /**
  * Terminal result page for an in-sheet action: the same cookie-icon empty-state visual as
@@ -90,7 +91,7 @@ fun SheetResultPage(
         is SheetOutcome.Unclear -> {
             icon = Icons.Outlined.WarningAmber
             container = registryAccent(RegistryAccent.Warning).copy(alpha = 0.16f)
-            onContainer = registryAccent(RegistryAccent.Warning)
+            onContainer = scheme.accentMark(registryAccent(RegistryAccent.Warning), tint = 0.16f)
         }
         is SheetOutcome.Error -> {
             icon = Icons.Outlined.ErrorOutline

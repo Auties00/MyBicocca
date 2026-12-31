@@ -88,6 +88,8 @@ import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.ext
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.ext.htmlToPlainText
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.ext.stripCopySuffix
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.state.ContentBlock
+import it.attendance100.mybicocca.ui.theme.accentMark
+import it.attendance100.mybicocca.ui.theme.accentText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -318,7 +320,7 @@ private fun HtmlCallout(
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = null,
-                tint = scheme.secondary,
+                tint = scheme.accentMark(scheme.secondary),
                 modifier = Modifier
                     .padding(top = 2.dp)
                     .size(16.dp),
@@ -587,7 +589,7 @@ private fun ModuleRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = when {
                         locked -> scheme.onSurfaceVariant
-                        watched -> scheme.primary
+                        watched -> scheme.accentText()
                         else -> scheme.onSurfaceVariant
                     },
                     maxLines = 2,
@@ -607,6 +609,7 @@ private fun ModuleRow(
                 if (watchingFraction != null) {
                     if (isLastSeen) {
                         LinearWavyProgressIndicator(
+                            color = MaterialTheme.colorScheme.accentMark(),
                             progress = { watchingFraction },
                             stopSize = 0.dp,
                             modifier = Modifier
@@ -622,7 +625,7 @@ private fun ModuleRow(
                                 .padding(top = 6.dp)
                                 .height(4.dp)
                                 .clip(RoundedCornerShape(2.dp)),
-                            color = scheme.primary,
+                            color = scheme.accentMark(),
                             trackColor = scheme.surfaceContainerHigh,
                             drawStopIndicator = {},
                         )

@@ -16,6 +16,7 @@ import androidx.core.net.toUri
 import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.ui.component.input.ConsentCheckboxCard
 import it.attendance100.mybicocca.domain.model.appointment.AppointmentFormField
+import it.attendance100.mybicocca.ui.theme.accentText
 
 /**
  * The GDPR consent, as the app's other consents ([ConsentCheckboxCard]): a card that ticks its
@@ -34,7 +35,7 @@ internal fun ConsentSwitchRow(
 ) {
     val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val linkStyles = TextLinkStyles(SpanStyle(color = scheme.primary, fontWeight = FontWeight.SemiBold))
+    val linkStyles = TextLinkStyles(SpanStyle(color = scheme.accentText(), fontWeight = FontWeight.SemiBold))
     val openPolicy: (String) -> Unit = { url ->
         CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, url.toUri())
     }
