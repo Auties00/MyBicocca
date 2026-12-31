@@ -462,6 +462,33 @@ describe('presses', () => {
 		}
 	});
 
+	it('wait again for a control that went before the finger was down, and say so; the press is made once', async () => {
+		const said: string[] = [];
+		const log = console.log;
+		console.log = (line: string) => void said.push(line);
+		try {
+			for (const gone of ['window.__ci.paint threw in the page: Nothing is marked: seek a control first', '#go: nothing is marked', '#go: the control moved before the press: it is gone']) {
+				const page = fake('page', 'http://127.0.0.1/');
+				const { press: pressed } = page.device;
+				let presses = 0;
+				page.device.press = async (what) => (presses++ ? pressed(what) : Promise.reject(Error(gone)));
+				said.length = 0;
+				await runSteps(page.device, [press('#go')]);
+				assert.deepEqual(page.log, ['page press #go'], gone);
+				assert.match(said.join('\n'), /#go went before it could be pressed: waited for again/);
+			}
+			// One that never comes back fails the step, within its time.
+			const page = fake('page', 'http://127.0.0.1/');
+			page.device.press = async () => {
+				page.seek['#go'] = 'missing';
+				throw Error('window.__ci.paint threw in the page: Nothing is marked: seek a control first');
+			};
+			await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), /to hold still/);
+		} finally {
+			console.log = log;
+		}
+	});
+
 	it('say a control is busy, not missing, when it stays busy', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		page.seek['#go'] = 'busy';
