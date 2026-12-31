@@ -53,7 +53,10 @@ function isPng(image: Buffer) {
 
 const cacheDir = resolve('results/wdio-cache');
 
-/** Where each system keeps the browser, to skip on a machine without it. */
+/**
+ * Where each system keeps the browser: a person's machine without it skips its tests. On CI nothing is
+ * skipped: without Edge its start fails, and a missing Firefox is downloaded by WebdriverIO.
+ */
 const INSTALLED: Record<'msedge' | 'firefox', Partial<Record<NodeJS.Platform, string[]>>> = {
 	msedge: {
 		win32: [
@@ -69,18 +72,22 @@ const INSTALLED: Record<'msedge' | 'firefox', Partial<Record<NodeJS.Platform, st
 		darwin: ['/Applications/Firefox.app']
 	}
 };
-const installed = (browser: 'msedge' | 'firefox') =>
-	(INSTALLED[browser][process.platform] ?? []).some((path) => existsSync(path));
+const missing = (browser: 'msedge' | 'firefox') =>
+	!process.env.CI &&
+	!(INSTALLED[browser][process.platform] ?? []).some((path) => existsSync(path));
 
 for (const browser of ['msedge', 'firefox'] as const)
 	describe(
 		browser,
 		{
 			concurrency: false,
-			timeout: 600_000,
-			skip: !installed(browser) && `${browser} is not installed here`
+			timeout: 600_000
 		},
 		() => {
+			// As a test of its own: `node --test` leaves a skipped `describe` out of its count.
+			if (missing(browser))
+				return void it('takes the device tests', { skip: `${browser} is not installed here` });
+
 			let site: TestSite;
 			let device: DesktopDevice;
 			const target: DesktopTarget = {
@@ -274,8 +281,10 @@ for (const browser of ['msedge', 'firefox'] as const)
 			});
 
 			if (browser === 'msedge') {
-				it('ends the driver of a start that fails', async () => {
+				it('ends the driver of a start that fails', async (t) => {
 					const before = new Set(childDrivers());
+					// Kept out of the log, where they would read as a browser that did not start.
+					const warned = t.mock.method(console, 'warn', () => {});
 					await assert.rejects(
 						launch(
 							{ ...target, id: `${target.id}-broken` },
@@ -283,7 +292,12 @@ for (const browser of ['msedge', 'firefox'] as const)
 								...local(),
 								installed: { binary: 'C:\\no-such-folder\\msedge.exe' }
 							}
-						)
+						),
+						/session not created/
+					);
+					assert.deepEqual(
+						warned.mock.calls.map((call) => String(call.arguments[0]).split(':')[0]),
+						[1, 2, 3].map((attempt) => `msedge did not start, attempt ${attempt}`)
 					);
 					assert.deepEqual(
 						childDrivers().filter((pid) => !before.has(pid)),
