@@ -95,18 +95,24 @@ index 4daaf07..3a35f29 100644
  		--calendar-inline-end: var(--sp-4);
  		min-block-size: var(--calendar-least);
 diff --git a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
-index bc55fba..d841c7f 100644
+index bc55fba..17579cb 100644
 --- a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
 +++ b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
-@@ -773,6 +773,13 @@
+@@ -773,6 +773,19 @@
  		display: none;
  	}
  
-+	/* In a window lower than the calendar's least height (CalendarView) the page scrolls on from there. */
++	/*
++	 * In a window lower than the calendar's least height (CalendarView), which is more with large text, the
++	 * page scrolls on from there.
++	 */
 +	@media (height < 396px) {
 +		.narrow .scroller {
 +			overscroll-behavior-y: auto;
 +		}
++	}
++	:global(html[data-large-text]) .narrow .scroller {
++		overscroll-behavior-y: auto;
 +	}
 +
  	/*
@@ -217,10 +223,10 @@ index 0000000..a3a3f83
 +	};
 +};
 diff --git a/web/apps/consumer/src/lib/ui/withoutHas.test.ts b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
-index 385c76e..e426062 100644
+index 385c76e..bdac7a6 100644
 --- a/web/apps/consumer/src/lib/ui/withoutHas.test.ts
 +++ b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
-@@ -97,8 +97,14 @@ describe('in a browser without :has()', () => {
+@@ -97,8 +97,17 @@ describe('in a browser without :has()', () => {
  		const bar = /--topbar-h: (\d+)px/.exec(readFileSync(fileURLToPath(tokens), 'utf8'))?.[1];
  		const least = says(calendar, '.compact', '--calendar-least');
  		expect(least).toMatch(/^\d+px$/);
@@ -230,7 +236,10 @@ index 385c76e..e426062 100644
 +		const fits = Number(bar) + parseInt(least!);
 +		expect(fits).toBeLessThanOrEqual(400);
 +		// In a lower one the page scrolls too, and a finger on the hours takes it on.
-+		const timeline = sourceOf('features/calendar/components/Timeline.svelte');
++		const hours = 'features/calendar/components/Timeline.svelte';
++		const large = 'html[data-large-text] .narrow .scroller';
++		expect(says(hours, large, 'overscroll-behavior-y')).toBe('auto');
++		const timeline = sourceOf(hours);
 +		expect(timeline.replaceAll(/\s+/g, ' ')).toContain(
 +			`@media (height < ${fits}px) { .narrow .scroller { overscroll-behavior-y: auto; } }`
 +		);
@@ -238,19 +247,21 @@ index 385c76e..e426062 100644
  
  	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 25a27ae..bb2ab4c 100644
+index 25a27ae..04cbbac 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
-@@ -105,6 +105,8 @@ const META_SHIFT = 0x1 | 0x40;
+@@ -105,6 +105,10 @@ const META_SHIFT = 0x1 | 0x40;
  const MOVE_END = 123;
  /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
  const GUEST_SETTLED = 8;
++/** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
++const SWIPED = [0.7, 0.35] as const;
 +/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
 +const DRAWN_BACK = [0.4, 0.6] as const;
  const DEL = 67;
  
  /**
-@@ -222,6 +224,8 @@ export class AndroidDevice implements Device {
+@@ -222,6 +226,8 @@ export class AndroidDevice implements Device {
  	#posture?: 'closed' | 'half' | 'open';
  	#placed?: 'top' | 'bottom' | 'compact';
  	#window: WindowMode = 'full';
@@ -259,7 +270,7 @@ index 25a27ae..bb2ab4c 100644
  	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
  	#mainHandle?: string;
  	#currentHandle?: string;
-@@ -466,8 +470,14 @@ export class AndroidDevice implements Device {
+@@ -466,8 +472,14 @@ export class AndroidDevice implements Device {
  		return this.#app?.package ?? TEST_APP.package;
  	}
  
@@ -275,12 +286,16 @@ index 25a27ae..bb2ab4c 100644
  		const target = this.#setup.target;
  		if (target.browser === 'webview') return ['am', 'start', '-W', ...(fresh ? ['-S'] : []), '-n', TEST_APP.webview, '-d', url];
  		if (target.browser === 'customtabs')
-@@ -1568,7 +1578,13 @@ export class AndroidDevice implements Device {
+@@ -1568,7 +1580,17 @@ export class AndroidDevice implements Device {
  				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
  				return Math.max(innerHeight, visual.height);
  			},
 -			swipe: () => this.#foldBars()
-+			swipe: () => this.#foldBars(),
++			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
++			swipe: async () => {
++				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
++				return this.#foldBars([from, from - SWIPED[0] + SWIPED[1]]);
++			},
 +			back: async () => {
 +				const { scrollY, visual } = await this.call('viewport', [], { again: true });
 +				if (scrollY > visual.height * (DRAWN_BACK[1] - DRAWN_BACK[0])) await this.#foldBars(DRAWN_BACK);
@@ -290,17 +305,17 @@ index 25a27ae..bb2ab4c 100644
  		});
  	}
  
-@@ -2218,7 +2234,8 @@ export class AndroidDevice implements Device {
+@@ -2218,7 +2240,8 @@ export class AndroidDevice implements Device {
  		return { top: view.top, bottom: height - view.bottom };
  	}
  
 -	async #foldBars(): Promise<boolean> {
 +	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
-+	async #foldBars([from, to]: readonly [number, number] = [0.7, 0.35]): Promise<boolean> {
++	async #foldBars([from, to]: readonly [number, number] = SWIPED): Promise<boolean> {
  		const { view, kept } = await this.#pageViewOrKept(true);
  		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
  		const { height: screen } = await display(this.#e);
-@@ -2231,7 +2248,7 @@ export class AndroidDevice implements Device {
+@@ -2231,7 +2254,7 @@ export class AndroidDevice implements Device {
  			return Math.max(innerHeight, visual.height);
  		};
  		const was = kept ? await shown() : 0;
@@ -309,7 +324,7 @@ index 25a27ae..bb2ab4c 100644
  		await this.#sleep(900);
  		if (kept) return (await shown()) > was + 4;
  		const after = await this.#measureBars();
-@@ -2389,13 +2406,24 @@ export class AndroidDevice implements Device {
+@@ -2389,13 +2412,24 @@ export class AndroidDevice implements Device {
  			this.#window = 'full';
  			return;
  		}
@@ -457,8 +472,28 @@ index 29ca9d8..a1fa4aa 100644
  	scrollWindow({ top: home });
  	return false;
  }
+diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
+index 3b58d40..3131118 100644
+--- a/web/compatibility/src/page/index.ts
++++ b/web/compatibility/src/page/index.ts
+@@ -4,6 +4,7 @@
+ import type { PageCore } from './contract.ts';
+ import { addresses } from './addresses.ts';
+ import { audit } from './audit.ts';
++import { pageGrip } from './pageGrip.ts';
+ import { drawn, still, viewport, windowShown } from './dom.ts';
+ import { axe } from './axe.ts';
+ import { decodesClip, playerFailed } from './video.ts';
+@@ -117,6 +118,7 @@ export const api = {
+ 	pressMeets,
+ 	fieldKept,
+ 	scrollPlace,
++	pageGrip,
+ 	pending,
+ 	exists,
+ 	fullScreen,
 diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
-index 46ec58b..9a83b05 100644
+index 46ec58b..98980f3 100644
 --- a/web/compatibility/src/page/page.browser.test.ts
 +++ b/web/compatibility/src/page/page.browser.test.ts
 @@ -1318,6 +1318,26 @@ for (const browserName of browsers)
@@ -504,6 +539,60 @@ index 46ec58b..9a83b05 100644
  		});
  
  		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {
+@@ -2945,6 +2974,25 @@ for (const browserName of browsers)
+ 			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
+ 		});
+ 
++		test('pageGrip: a finger that is to scroll the page starts above a box that scrolls and beside no bar', async () => {
++			const grip = async (top: number, bar: number) => {
++				await open('clean');
++				await browser.execute((top: number, bar: number) => {
++					document.body.style.margin = '0';
++					document.body.innerHTML = `<div style="height:150vh"><div style="height:${top}vh">Days</div>
++						<div style="height:${100 - top}vh;overflow-y:auto"><div style="height:200vh">Hours</div></div></div>
++						<nav style="position:fixed;left:0;right:0;bottom:0;height:${bar}vh">Bar</nav>`;
++				}, top, bar);
++				return call('pageGrip', 0.7);
++			};
++			assert.equal(await grip(90, 10), 0.7, 'nothing in the way');
++			const above = await grip(52, 10);
++			assert.ok(above !== null && above > 0.4 && above < 0.52, `above the hours: ${above}`);
++			const over = await grip(90, 35);
++			assert.ok(over !== null && over > 0.55 && over < 0.65, `above the bar: ${over}`);
++			assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
++		});
++
+ 		test('focusOn puts the focus on a control where it stands, and says when it cannot', async () => {
+ 			await open('checks');
+ 			await browser.execute(() => {
+diff --git a/web/compatibility/src/page/pageGrip.ts b/web/compatibility/src/page/pageGrip.ts
+new file mode 100644
+index 0000000..bd763fd
+--- /dev/null
++++ b/web/compatibility/src/page/pageGrip.ts
+@@ -0,0 +1,22 @@
++import { styleOf } from './dom.ts';
++
++/** Whether a finger drawn up from `at` moves something other than the page: a box that scrolls, or what stays in place. */
++function heldBack(at: Element): boolean {
++	for (let e: Element | null = at; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
++		const { position, overflowY } = styleOf(e);
++		if (position === 'fixed' || (e.scrollHeight > e.clientHeight + 1 && /^(auto|scroll)$/.test(overflowY))) return true;
++	}
++	return false;
++}
++
++/**
++ * From where in the window's middle, in parts of its height, a finger drawn up scrolls the page itself: as low as
++ * there is such a place, `from` at most. Null where there is none, or too near the top for a swipe.
++ */
++export function pageGrip(from: number): number | null {
++	for (let at = from; at >= 0.4; at -= 0.05) {
++		const met = document.elementFromPoint(innerWidth / 2, innerHeight * at);
++		if (met && !heldBack(met)) return at;
++	}
++	return null;
++}
 diff --git a/web/compatibility/src/page/seek.ts b/web/compatibility/src/page/seek.ts
 index 214e4d8..f27932c 100644
 --- a/web/compatibility/src/page/seek.ts

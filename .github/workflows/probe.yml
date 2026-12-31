@@ -47,10 +47,13 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         include:
-          - { id: android-30-tablet-firefox-2, labs: 'lab5', only: '^(window freeform)$' }
+          - { id: android-36-foldable-firefox-3, labs: '', only: '^(layer event|focus in event|layer onboarding-coffeecapp)$' }
+          - { id: android-31-phone-firefox-1, labs: '', only: '^(layer event|focus in event|layer library-cancel|layer appointment-qr|page calendar.*)$' }
+          - { id: android-28-phone-firefox-1, labs: '', only: '^(axe layer library-cancel|layer library-cancel)$' }
+          - { id: android-29-tablet-firefox-1, labs: '', only: '^(axe layer questionnaire-leave|axe layer draft-discard|axe layer coffeecapp-tag)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
