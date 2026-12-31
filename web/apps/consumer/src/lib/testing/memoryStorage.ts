@@ -59,6 +59,12 @@ export function memoryIdb() {
 		idbPut: async (store: StoreName, key: string, value: unknown) => {
 			(await step('put', store)).set(key, value);
 		},
+		idbReplace: async (store: StoreName, key: string, value: unknown) => {
+			const records = await step('put', store);
+			const found = records.has(key);
+			if (found) records.set(key, value);
+			return found;
+		},
 		idbDelete: async (store: StoreName, key: string) => {
 			(await step('delete', store)).delete(key);
 		},

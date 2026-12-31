@@ -527,6 +527,25 @@ const under = (prefix: string) =>
 		key.startsWith(prefix)
 	);
 
+describe('a write over a record', () => {
+	it('is made while the record is there, and gives way as the page is left', async () => {
+		const page = browser.start();
+		const idb = await import('./idb.ts');
+		await within(idb.idbPut('meta', 'x', 'old'));
+		expect(await within(idb.idbReplace('meta', 'x', 'new'))).toBe(true);
+		expect(await within(idb.idbReplace('meta', 'y', 'new'))).toBe(false);
+		expect(database.stores.meta).toEqual(new Map([['x', 'new']]));
+
+		const late = idb.idbReplace('meta', 'x', 'late');
+		late.catch(() => undefined);
+		browser.leave(page);
+		browser.start();
+		expect(await within((await import('./idb.ts')).idbGet('meta', 'x'))).toBe('new');
+		browser.back(page);
+		expect(await within(late)).toEqual({ failed: 'StorageNotAnswering' });
+	});
+});
+
 describe('an account signed out while the page was put aside', () => {
 	it('is not brought back by anything the page still does once shown again', async () => {
 		await seed('a', 'b');

@@ -464,7 +464,7 @@ class Session {
 			pagesRefusal: undefined,
 			keyChecked: undefined
 		}));
-		await accountStore.saveJar(accountId, 'moodleWeb', []);
+		await accountStore.emptyJar(accountId, 'moodleWeb');
 		const updated = await this.#change(accountId, {
 			learning: verified.session.learning,
 			lastUsedAt: Date.now()
@@ -598,7 +598,8 @@ class Session {
 		await this.load();
 		const account = this.accounts.find((item) => item.id === accountId);
 		if (account === undefined) throw new Error(`No account ${accountId}`);
-		await this.#change(accountId, { lastUsedAt: Date.now() });
+		if ((await this.#change(accountId, { lastUsedAt: Date.now() })) === undefined)
+			throw new Error(`Signed out meanwhile: ${accountId}`);
 		await this.#open(accountId);
 		await this.#setMeta(accountId);
 		this.#broadcast();
@@ -911,20 +912,27 @@ class Session {
 		if (account === undefined || this.#leaving.has(id)) return undefined;
 		const changed = { ...account, ...changes };
 		try {
-			await this.#save(changed);
+			// Another tab signed it out, and this one is yet to hear of it.
+			if (!(await accountStore.changeAccount(changed))) return undefined;
 		} catch (error) {
 			// Perhaps made later: shown then as it is stored.
 			if (silent(error)) void storageAnswered().then(() => this.#checkAccounts());
 			throw error;
 		}
+		this.#show(changed);
 		return changed;
 	}
 
-	/** Stores the account and shows it. One signed out, or being signed out, is never written back. */
+	/** Stores an account signed in just now, and shows it. */
 	async #save(account: Account): Promise<void> {
-		const id = account.id;
-		if (this.#leaving.has(id)) return;
+		if (this.#leaving.has(account.id)) return;
 		await accountStore.saveAccount(account);
+		this.#show(account);
+	}
+
+	/** Shows the account as stored; not one signed out, or being signed out, meanwhile. */
+	#show(account: Account): void {
+		const { id } = account;
 		if (this.#leaving.has(id)) return;
 		this.accounts = byLastUse([...this.accounts.filter((item) => item.id !== id), account]);
 	}

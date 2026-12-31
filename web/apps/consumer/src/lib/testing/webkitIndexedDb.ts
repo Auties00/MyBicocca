@@ -60,7 +60,8 @@ export function webkitDatabase() {
 			pumping = false;
 			const [first] = queue;
 			if (!first || silent || (writesHeld && first.mode === 'readwrite')) return;
-			for (const request of first.requests.splice(0)) request();
+			// An answer the page hears of may ask for more.
+			while (first.requests.length) for (const request of first.requests.splice(0)) request();
 			// It ends with its requests only when told to, or once its page has heard of them.
 			if (!first.committed && first.page.aside) return;
 			queue.shift();
@@ -86,8 +87,11 @@ export function webkitDatabase() {
 				const matching = (range: { from: string; to: string }) =>
 					[...records.keys()].filter((key) => key >= range.from && key <= range.to).sort();
 				const ask = <T>(run: () => T) => {
-					const request: { result?: T } = {};
-					transaction.requests.push(() => (request.result = run()));
+					const request: { result?: T; onsuccess?: () => void } = {};
+					transaction.requests.push(() => {
+						request.result = run();
+						if (request.onsuccess) tell(page, request.onsuccess);
+					});
 					return request;
 				};
 				const transaction: Transaction = {
@@ -101,7 +105,9 @@ export function webkitDatabase() {
 					onerror: null,
 					error: null,
 					objectStore: () => ({
+						transaction,
 						get: (key: string) => ask(() => records.get(key)),
+						getKey: (key: string) => ask(() => (records.has(key) ? key : undefined)),
 						getAllKeys: (range: { from: string; to: string }) => ask(() => matching(range)),
 						getAll: (range: { from: string; to: string }) =>
 							ask(() => matching(range).map((key) => records.get(key))),

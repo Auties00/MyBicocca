@@ -85,6 +85,8 @@ class PutAside extends Error {}
 interface Backend {
 	get<T>(store: StoreName, key: string): Promise<T | undefined>;
 	put(store: StoreName, key: string, value: unknown): Promise<void>;
+	/** Writes over the record at `key`, looked for in the same transaction: whether there was one. */
+	replace(store: StoreName, key: string, value: unknown): Promise<boolean>;
 	delete(store: StoreName, key: string): Promise<void>;
 	deletePrefix(store: StoreName, prefix: string): Promise<void>;
 	entries<T>(store: StoreName, prefix: string): Promise<Array<[string, T]>>;
@@ -328,17 +330,18 @@ function openDatabase(): Promise<IDBDatabase> {
 function idbBackend(db: IDBDatabase): Backend {
 	/**
 	 * One transaction: `ask` makes every request of it, and gives back how to read their answers. A write is
-	 * told to end with them, a read is ended when the page is left (this file's head).
+	 * told to end with them; a read, or a write that reads first, is ended when the page is left (this
+	 * file's head).
 	 */
 	const run = <T>(
 		store: StoreName,
 		mode: IDBTransactionMode,
-		ask: (objects: IDBObjectStore) => () => T
+		ask: (objects: IDBObjectStore) => () => T,
+		reads = mode === 'readonly'
 	) =>
 		new Promise<T>((resolve, reject) => {
 			const transaction = db.transaction(store, mode);
 			const read = ask(transaction.objectStore(store));
-			const reads = mode === 'readonly';
 			if (reads) running.add(transaction);
 			else transaction.commit?.();
 			const answered = awaitAnswer(reject, reads);
@@ -367,6 +370,25 @@ function idbBackend(db: IDBDatabase): Backend {
 				objects.put(value, key);
 				return nothing;
 			}),
+		replace: (store, key, value) =>
+			run(
+				store,
+				'readwrite',
+				(objects) => {
+					const found = objects.getKey(key);
+					found.onsuccess = () => {
+						if (found.result !== undefined) objects.put(value, key);
+						try {
+							// All is asked now: it needs no more of the page.
+							objects.transaction.commit();
+						} catch {
+							// A browser that can't be told, or takes it badly: it ends by itself.
+						}
+					};
+					return () => found.result !== undefined;
+				},
+				true
+			),
 		delete: (store, key) =>
 			run(store, 'readwrite', (objects) => {
 				objects.delete(key);
@@ -403,6 +425,11 @@ function memoryBackend(): Backend {
 		get: async <T>(store: StoreName, key: string) => objects(store).get(key) as T | undefined,
 		put: async (store, key, value) => {
 			objects(store).set(key, value);
+		},
+		replace: async (store, key, value) => {
+			const found = objects(store).has(key);
+			if (found) objects(store).set(key, value);
+			return found;
 		},
 		delete: async (store, key) => {
 			objects(store).delete(key);
@@ -551,10 +578,7 @@ async function reading<T>(operation: (stores: Backend) => Promise<T>): Promise<T
  * begin; one that ended without being made (the browser ended it, a disk failed) counts as not
  * answered (this file's head). No room, or a value that can't be kept, is said as it is.
  */
-async function writing(
-	operation: (stores: Backend) => Promise<void>,
-	since: number
-): Promise<void> {
+async function writing<T>(operation: (stores: Backend) => Promise<T>, since: number): Promise<T> {
 	const attempt = async () => {
 		if (shown || unseen) await inView();
 		const used = backend();
@@ -591,6 +615,19 @@ export function idbPut(
 	since = visit()
 ): Promise<void> {
 	return writing((stores) => stores.put(store, key, value), since);
+}
+
+/**
+ * Writes `value` over the record at `key`, and nothing where there is none: another tab may have removed
+ * it just now. Whether there was one.
+ */
+export function idbReplace(
+	store: StoreName,
+	key: string,
+	value: unknown,
+	since = visit()
+): Promise<boolean> {
+	return writing((stores) => stores.replace(store, key, value), since);
 }
 
 export function idbDelete(store: StoreName, key: string, since = visit()): Promise<void> {

@@ -1,7 +1,15 @@
 import { deserialize, serialize } from './codec.ts';
 import { guarded } from './accountWrites.ts';
 import { silent as unanswered } from './silent.ts';
-import { idbDelete, idbDeletePrefix, idbEntries, idbGet, idbPut, visit } from './idb.ts';
+import {
+	idbDelete,
+	idbDeletePrefix,
+	idbEntries,
+	idbGet,
+	idbPut,
+	idbReplace,
+	visit
+} from './idb.ts';
 
 /** A value encrypted with the vault key. */
 export interface Sealed {
@@ -65,6 +73,11 @@ export const vault = {
 	 */
 	set(key: string, value: unknown, since = visit()): Promise<void> {
 		return guarded(key, async () => idbPut('vault', key, await seal(value), since), undefined);
+	},
+
+	/** As `set`, but over a record that is there: whether it was (another tab may have signed the account out). */
+	replace(key: string, value: unknown, since = visit()): Promise<boolean> {
+		return guarded(key, async () => idbReplace('vault', key, await seal(value), since), false);
 	},
 
 	delete(key: string): Promise<void> {
