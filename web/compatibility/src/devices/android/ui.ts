@@ -498,6 +498,13 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
  * android-30-phone-opera-3-part1, 124 failures; fixtures/opera-105-night-mode-sheet.xml).
  */
 const OFFERS = /^(try night mode|prova modalità notte)$/i;
+/**
+ * Its points for being the default browser, answered with the sheet's own button ("Ho capito", `answerable`).
+ * At a large text size the text fills the screen and the button is pushed off its foot, where nothing
+ * scrolls to it: 119 scenarios found no page view (CI run 52878852159, android-30-phone-opera-2;
+ * fixtures/opera-105-points-sheet-large.xml). Only then is it put away as an offer.
+ */
+const POINTS = /^hai guadagnato punti!$/i;
 
 /**
  * The title of such an offer, when one lies over the page: a person puts it away with Back. A sheet
@@ -508,7 +515,9 @@ export function offerSheet(nodes: UiNode[], pkg: string): string | null {
 	const sheet = nodes.find((n) => own(n, 'design_bottom_sheet'));
 	if (!sheet || !nodes.some((n) => own(n, 'touch_outside'))) return null;
 	const title = nodes.find((n) => own(n, 'title') && n.bounds.top >= sheet.bounds.top && n.bounds.bottom <= sheet.bounds.bottom);
-	return title && OFFERS.test(title.text.trim()) ? title.text.trim() : null;
+	if (!title) return null;
+	const buttonless = () => !nodes.some((n) => n.clickable && !n.inPage && n.pkg === pkg && area(n.bounds) > 0 && n.id !== `${pkg}:id/touch_outside`);
+	return OFFERS.test(title.text.trim()) || (POINTS.test(title.text.trim()) && buttonless()) ? title.text.trim() : null;
 }
 
 /**
@@ -705,10 +714,17 @@ const SHEET = /:id\/(message_banner|bottom_sheet|bottomsheet|infobar\w*|snackbar
  * account picker's bottom sheet, still counts.
  */
 const TOOLBAR = /:id\/signin_button$/;
+/**
+ * Where the browser puts its snackbars. Opera 105's own is there from its start and lies over the page's
+ * whole view with nothing in it (CI run 52878852159, android-30-phone-opera-1): it counts once it holds something.
+ */
+const HOLDER = /:id\/snackbar_container$/;
 
 export function sheets(nodes: UiNode[], pkg: string): string[] {
+	const holds = (n: UiNode) => nodes.some((child) => nodes[child.parent ?? -1] === n && area(child.bounds) > 0);
 	return nodes
 		.filter((n) => !n.inPage && n.pkg === pkg && SHEET.test(n.id) && !TOOLBAR.test(n.id) && area(n.bounds) > 0)
+		.filter((n) => !HOLDER.test(n.id) || holds(n))
 		.map((n) => n.id.replace(/^.*:id\//, `${pkg} `));
 }
 

@@ -48,6 +48,19 @@ export interface Text {
 	zooms?: [number, number];
 }
 
+/** Whether nothing of a page's text changed at all from one text size to the other: not its 1rem, its letters, its lines or its window. */
+export function untouched(before: Text, after: Text): boolean {
+	const same = (a: number, b: number) => Math.abs(a / b - 1) < 0.005;
+	const grown = widthGrowth(before.widths, after.widths);
+	return after.root === before.root && grown !== undefined && same(grown, 1) && same(after.high, before.high) && same(after.ratio, before.ratio) && same(after.scale, before.scale) && after.wide === before.wide;
+}
+
+/** Whether every reading is there and all are the same, to half a percent. */
+export function unchanged(values: readonly (number | null)[]): boolean {
+	const read = values.filter((v) => v !== null);
+	return read.length > 0 && read.length === values.length && Math.max(...read) - Math.min(...read) < 0.005 * Math.max(...read);
+}
+
 /** How wide the app lays out a page that would be narrower, for the browser to fit it to the screen. */
 const FITTED = 320;
 /**

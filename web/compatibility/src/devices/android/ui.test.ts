@@ -177,6 +177,17 @@ test('a card over the page that is not known is left there, for the scenario to 
 	assert.equal(offerSheet(parseHierarchy(captured('opera-105-points-sheet.xml')), OPERA_PKG), null);
 });
 
+test("Opera's sheet about points is put away with Back only where its buttons are pushed off its foot", async () => {
+	const large = captured('opera-105-points-sheet-large.xml');
+	const nodes = parseHierarchy(large);
+	assert.equal(pageView(nodes, OPERA_PKG), null);
+	assert.equal(answerable(nodes, [OPERA_PKG, 'android']), null, 'no button of it shows');
+	assert.equal(offerSheet(nodes, OPERA_PKG), 'Hai guadagnato punti!');
+	const { ui, keys } = operaShowing(captured('opera-105-page-bar-top.xml'));
+	assert.equal(await closeOffer(ui, nodes, new Map()), 'opera: its offer "Hai guadagnato punti!" closed with Back');
+	assert.deepEqual(keys, [4]);
+});
+
 test('an offer that Back does not close, or that comes a fourth time, is not taken for closed', async () => {
 	const night = nightCard();
 	const stays = operaShowing(night);
@@ -246,6 +257,12 @@ test('windows other than the page, and sheets inside the browser', () => {
 		'com.google.android.permissioncontroller [0,1600][1080,2340]'
 	]);
 	assert.deepEqual(sheets(parseHierarchy(CHROME), 'com.android.chrome'), ['com.android.chrome message_banner']);
+	// Opera's place for snackbars is there from its start, empty: a window once it holds one.
+	const bar = (inside: string) =>
+		parseHierarchy(`<hierarchy><node class="android.view.ViewGroup" resource-id="com.opera.browser:id/snackbar_container" package="com.opera.browser" bounds="[0,145][720,1184]">${inside}</node></hierarchy>`);
+	assert.deepEqual(sheets(bar(''), 'com.opera.browser'), []);
+	const said = '<node class="android.widget.TextView" text="Scheda chiusa" package="com.opera.browser" bounds="[0,1100][720,1184]"/>';
+	assert.deepEqual(sheets(bar(said), 'com.opera.browser'), ['com.opera.browser snackbar_container']);
 	// A tablet's toolbar has its sign-in button on every page: no sheet. The picker it opens is one.
 	const tablet = (id: string) =>
 		parseHierarchy(`<hierarchy><node class="android.widget.ImageButton" resource-id="com.android.chrome:id/${id}" package="com.android.chrome" bounds="[1630,140][1715,225]"/></hierarchy>`);

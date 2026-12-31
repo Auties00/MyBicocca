@@ -27,7 +27,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, declineNightMode, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, NO_PASSWORDS, declineNightMode, declinePasswords, setTimeZone, staticLibraries } from './provision.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 
 after(stopMarkers);
@@ -647,6 +647,25 @@ test('Opera is told before its first start not to offer its night mode, by its o
 	// Opera has one already (an emulator used before): left as it is.
 	const used = await run(() => 'night_mode.xml\nother.xml\n');
 	assert.deepEqual([used.commands, used.written], [[`su 0 ls ${prefs}`], []]);
+	// Its password manager is off the same way, in its page engine's preferences.
+	const passwords: string[] = [];
+	const files: [string, string][] = [];
+	const answer = (line: string) => (line.startsWith('su 0 stat') ? '10154:10154\n' : '');
+	await declinePasswords(
+		{ sh: async (args: string[]) => (passwords.push(args.join(' ')), answer(args.join(' '))), write: async (path: string, text: string) => void files.push([path, text]) },
+		'com.opera.browser'
+	);
+	const engine = '/data/data/com.opera.browser/app_opera';
+	assert.deepEqual(files, [['/data/local/tmp/opera-preferences.json', NO_PASSWORDS]]);
+	assert.equal((JSON.parse(NO_PASSWORDS) as Record<string, unknown>).credentials_enable_service, false);
+	assert.deepEqual(passwords.slice(2), [
+		`su 0 mkdir -p ${engine}`,
+		`su 0 cp /data/local/tmp/opera-preferences.json ${engine}/prefs.json`,
+		`su 0 chown -R 10154:10154 ${engine}`,
+		`su 0 chmod 771 ${engine}`,
+		`su 0 chmod 660 ${engine}/prefs.json`,
+		`su 0 restorecon -R ${engine}`
+	]);
 	// An image without root: the offer is closed when it comes, and provisioning goes on.
 	const rootless = await run(() => {
 		throw Error('/system/bin/sh: su: inaccessible or not found');
