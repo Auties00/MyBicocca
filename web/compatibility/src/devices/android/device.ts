@@ -1619,6 +1619,13 @@ export class AndroidDevice implements Device {
 				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
 				return Math.max(innerHeight, visual.height);
 			},
+			room: async () => {
+				const nodes = await this.#tree();
+				const [view, bar] = [pageView(nodes, this.#pkg()), addressBar(nodes, this.#pkg())?.bounds];
+				if (!view || !bar) return undefined;
+				const { visual } = await this.call('viewport', [], { again: true });
+				return ((bar.bottom - bar.top) * visual.width) / (view.right - view.left);
+			},
 			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
 			swipe: async () => {
 				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];

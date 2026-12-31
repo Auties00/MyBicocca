@@ -34,16 +34,32 @@ export interface Scrolled {
  * script stops at the end with the toolbar out, a student's finger folds it on the way: before each further
  * swipe the page goes `back` a little, and the finger has that way again. The page says it: the bars measured
  * on the screen stayed the same there.
+ *
+ * Nor is it done where the page got only a part of that room: the toolbar gone, a blank strip over the page and
+ * 445 of 468 px said, for as long as it was looked at, and the page was thrown back once more (run 52935789431,
+ * Firefox 122 on Android 12L; once in 86 such scrolls). It is swiped again then, within the same three; what it
+ * has at the end counts as before. `room` is the toolbar's height in CSS px, undefined where it is not known; from
+ * Firefox 144 on the address box's, less than the toolbar's: a part larger than the box still counts as the whole.
  */
-export async function fingerScroll(o: { height: () => Promise<number>; swipe: () => Promise<unknown>; back: () => Promise<unknown> }): Promise<Scrolled> {
+export async function fingerScroll(o: {
+	height: () => Promise<number>;
+	room?: () => Promise<number | undefined>;
+	swipe: () => Promise<unknown>;
+	back: () => Promise<unknown>;
+}): Promise<Scrolled> {
+	const room = Math.max(4, ((await o.room?.().catch(() => undefined)) ?? 0) - 4);
 	const before = await o.height();
 	let after = before;
 	let swipes = 0;
-	while (swipes < 3 && after <= before + 4) {
+	let same = false;
+	// The same part of the room twice is all there is: the toolbar was already half away before the first.
+	while (swipes < 3 && after <= before + room && !(same && after > before + 4)) {
 		if (swipes) await o.back();
 		await o.swipe();
 		swipes++;
-		after = await o.height();
+		const now = await o.height();
+		same = Math.abs(now - after) <= 1;
+		after = now;
 	}
 	return { grew: after > before + 4, said: `${swipes} swipe${swipes === 1 ? '' : 's'}, the page ${Math.round(before)} px high, then ${Math.round(after)}` };
 }
