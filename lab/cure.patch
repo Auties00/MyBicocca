@@ -275,10 +275,10 @@ index 73419d9..1bfb272 100644
  		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..b731cf9
+index 0000000..befd1a4
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,297 @@
+@@ -0,0 +1,344 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -514,6 +514,53 @@ index 0000000..b731cf9
 +	expect(holder().parentElement!.tagName).toBe('MAIN');
 +});
 +
++it('hears of the fault another bar has shown', async () => {
++	const first = find('.bar');
++	const second = first.cloneNode(true) as HTMLElement;
++	// At its page's end as the browser's bar goes: it says nothing.
++	let end = LOW;
++	find('main').append(second);
++	Object.defineProperty(second, 'getBoundingClientRect', {
++		value: () => ({
++			left: 0,
++			width: 320,
++			bottom: styleOf(second).position ? end : Math.min(end, LOW)
++		})
++	});
++	const { underThumb } = await import('./underThumb.ts');
++	underThumb(second);
++	underThumb(first);
++	fold();
++	expect(first.querySelector('button')).toBeNull();
++	end = 1008;
++	scrollTo(50);
++	expect(second.querySelector('button')).toBeNull();
++});
++
++it('is asked no more where it was found sound, though the height is told too small', async () => {
++	page.gap = 10;
++	const bar = find('.bar');
++	let asked = 0;
++	Object.defineProperty(bar, 'getBoundingClientRect', {
++		value: () => {
++			asked++;
++			const own = page.height - page.scrolled;
++			return {
++				left: 0,
++				width: 320,
++				bottom: styleOf(bar).position ? own : Math.min(own, FULL + 12 - 10)
++			};
++		}
++	});
++	await attach();
++	page.more = LOW - FULL;
++	fold();
++	asked = 0;
++	for (let step = 1; step <= 20; step++) scrollTo(step);
++	expect(holder()).toBe(bar);
++	expect(asked).toBe(0);
++});
++
 +it('knows its own buttons in the copy too', async () => {
 +	const { inBar } = await import('./underThumb.ts');
 +	const stop = await attach();
@@ -578,10 +625,10 @@ index 0000000..b731cf9
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..d0a0468
+index 0000000..e88824c
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,195 @@
+@@ -0,0 +1,202 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
 +import {
@@ -697,8 +744,9 @@ index 0000000..d0a0468
 +
 +	const heights = () => `${windowHeight()}/${root.clientHeight}/${window.innerHeight}`;
 +	const tallest = () => Math.max(windowHeight(), window.innerHeight);
-+	/** The heights it was last placed by. */
++	/** What it was last placed by; another bar may have shown the fault since. */
 +	let followed = '';
++	const now = () => `${heights()} ${misplaced}`;
 +
 +	/**
 +	 * The browser's bar is away and no keyboard is there, nor on its way: then a bar can be judged. Where it
@@ -716,13 +764,19 @@ index 0000000..d0a0468
 +	const judge = (end: number) => {
 +		if (!asked()) return;
 +		const { bottom } = bar.getBoundingClientRect();
++		const low = Math.abs(bottom - (root.clientHeight - end)) < 2;
++		// Told up to 13 px too small, too.
++		const over = bottom - (tallest() - end);
++		const full = over > -2 && over < BROWSERS_BAR;
++		// Asked at every step of a scroll: only at a foot is it worth laying the page out for.
++		if (!low && !full) return;
 +		bar.style.position = 'static';
 +		const own = bar.getBoundingClientRect().bottom;
 +		bar.style.removeProperty('position');
-+		// In its own place it says nothing, nor where what it stands in starts below the foot.
-+		const foot = (height: number) => bottom < own - 2 && bottom <= height - end + 2;
-+		if (foot(root.clientHeight)) misplaced = true;
-+		else if (foot(tallest())) soundAt = heights();
++		// In its own place it says nothing.
++		if (own < bottom + 2) return;
++		if (low) misplaced = true;
++		else soundAt = heights();
 +	};
 +
 +	const free = () => {
@@ -732,7 +786,6 @@ index 0000000..d0a0468
 +
 +	const follow = () => {
 +		if (pinchScale() > 1) return;
-+		followed = heights();
 +		// As its style says, which changes with the window and the bar's marks.
 +		free();
 +		const { position, bottom } = getComputedStyle(bar);
@@ -741,6 +794,7 @@ index 0000000..d0a0468
 +			if (!misplaced) judge(parseFloat(bottom));
 +			if (misplaced) gap = parseFloat(bottom);
 +		}
++		followed = now();
 +		if (gap === undefined) {
 +			back();
 +			free();
@@ -754,7 +808,7 @@ index 0000000..d0a0468
 +
 +	/** The heights may settle after the last resize, as a keyboard goes: asked again until it has shown. */
 +	const look = () => {
-+		if (heights() !== followed || (gap === undefined && !misplaced && asked())) follow();
++		if (now() !== followed || (gap === undefined && !misplaced && asked())) follow();
 +		else place();
 +	};
 +
