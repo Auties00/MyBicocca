@@ -1,11 +1,17 @@
 import { parseHTML } from 'linkedom';
-import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { phoneTurned } from './turnedPhone.svelte.ts';
 
 vi.mock('./modal.svelte.ts', () => ({ modal: () => () => {} }));
 vi.mock('./noticeInSight.ts', () => ({ noticeInSight: () => {} }));
-vi.mock('./scrollStop.ts', () => ({ scrollStop: () => () => {} }));
+/** What each scrolling part is told by scrollStop, as its content no longer fits or fits again. */
+const told = vi.hoisted(() => new Map<Element, (scrolling: boolean) => void>());
+vi.mock('./scrollStop.ts', () => ({
+	scrollStop: (_label: unknown, onscrolls: (scrolling: boolean) => void) => (area: Element) => {
+		told.set(area, onscrolls);
+	}
+}));
 vi.mock('./turnedPhone.svelte.ts', () => {
 	let holding = $state(false);
 	return {
@@ -284,4 +290,26 @@ it('brings the field back in sight as it is focused once more', () => {
 	again.initEvent('focusin', true, false);
 	field.dispatchEvent(again);
 	expect(inSight()).toBe(true);
+});
+
+it('takes no finger’s drag over what has nothing to scroll, which Firefox would reload the app by', async () => {
+	await unmount(shown);
+	const line = createRawSnippet(() => ({ render: () => '<p>Da 4 a 8 cifre</p>' }));
+	show({ children: line });
+	const part = (name: string) => dialog().querySelector(`.${name}`)!;
+	const still = () => ['content', 'body'].map((name) => part(name).classList.contains('still'));
+	const tell = (name: string, scrolling: boolean) => {
+		told.get(part(name))!(scrolling);
+		flushSync();
+	};
+	expect(still()).toEqual([true, true]);
+	/* The keyboard comes, and the form no longer fits. */
+	tell('body', true);
+	expect(still()).toEqual([true, false]);
+	tell('body', false);
+	/* Or title and form scroll together: a finger on the form scrolls them too. */
+	tell('content', true);
+	expect(still()).toEqual([false, false]);
+	tell('content', false);
+	expect(still()).toEqual([true, true]);
 });

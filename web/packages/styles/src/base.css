@@ -97,15 +97,18 @@
 			var(--sp-6);
 		-webkit-tap-highlight-color: transparent;
 		interpolate-size: allow-keywords;
-		/* What a finger may do by itself where the app has a sideways swipe, and where it has a grip. */
+		/* What a finger may do by itself where the app has a sideways swipe, where it has a grip, and
+		   where nothing scrolls: two may still enlarge the page there. */
 		--touch-swipe: pan-y;
 		--touch-grip: none;
+		--touch-still: pinch-zoom;
 	}
 
 	/* A page enlarged with two fingers moves under one, any way (`pinched`, viewport.ts). */
 	html[data-pinched] {
 		--touch-swipe: manipulation;
 		--touch-grip: manipulation;
+		--touch-still: manipulation;
 	}
 
 	/* Typing with the bars stepped aside (AppShell `data-bars-aside`): no room is kept for them. */
