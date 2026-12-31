@@ -249,9 +249,12 @@ function scrollBox(box: Element, by: number): number {
  * `under` takes what covers it once nothing that stays put does: the button may hide a card stacked over it.
  */
 function scrolledClear(target: Element, square: number[][], under: (Element | null)[] = []): boolean {
+	const boxes = scrollableAround(target);
 	const stays = (hit: Element | null) => {
 		for (let a = hit; a; a = a.parentElement) if (/fixed|sticky/.test(styleOf(a).position)) return !a.contains(target);
-		return false;
+		// Outside the box the control scrolls in, it stays put as that box scrolls: the calendar's header over the
+		// week, once a card's middle was scrolled as far up as it (Android 9, a page of 196 px, run 53050759109).
+		return !!hit && !!boxes[0] && !boxes[0].contains(hit);
 	};
 	if (!square.some(([x, y]) => stays(document.elementFromPoint(x, y)))) return false;
 	const home = scrollY;
@@ -262,7 +265,6 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 	const v = view();
 	const tops: number[] = [];
 	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
-	const boxes = scrollableAround(target);
 	const homes = boxes.map((box) => box.scrollTop);
 	const byBoxes = (top: number) => {
 		let by = target.getBoundingClientRect().top + above - top;
