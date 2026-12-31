@@ -35,10 +35,6 @@ export interface Known {
 }
 
 /** Firefox 122 on the Android 12L phone (720x1280, text at 130 %): what the screen shows of the suite's marks. */
-const FIREFOX_12L_MARKS =
-	'Firefox 122 on the Android 12L phone draws only the lowest of the three marks on the sign-in\u2019s username field, though ' +
-	'the field is whole and nothing lies over it in the pictures and films; drawn again in a layer of their own and painted ' +
-	'over it shows the same. A student sees the field. The cause is open.';
 const NOT_REDRAWN =
 	'Firefox 122 on the Android 12L phone keeps an old picture on the screen: without the marks while they are up, or with ' +
 	'them after they were erased, though the page is right and the suite waits for the screen. The cause is open.';
@@ -47,29 +43,10 @@ const SAME_PICTURE =
 /** Firefox's bar over the page (devices/android/barOverPage.ts), where no scroll brings what it covers out. */
 const BAR_OVER_TOP =
 	'Firefox up to 132 with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back. What the app has in its top row is then covered, for a student as for the suite, and with a sheet open or on the university\u2019s sign-in page, which has nothing to scroll, no swipe ends it: Android\u2019s Back still leaves both. The page can neither see nor move the bar.';
-const RUN = '52456123524';
 const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';
 
 export const KNOWN: readonly Known[] = [
-	...[
-		'flow sign-in',
-		'flow sign-in-refused',
-		'flow sign-in-given-up',
-		'flow sign-in-same-tab',
-		'flow sign-in-same-tab-abandoned',
-		'flow sign-in-same-tab-failed',
-		'flow sign-in-same-tab-pages',
-		'flow sign-in-same-tab-forward'
-	].map((scenario) => ({
-		target: 'android-32-phone-firefox-1',
-		scenario,
-		says: '^Step "fill dialog\\[open\\] input\\[name=username\\] [^"]*": dialog\\[open\\] input\\[name=username\\]: partly covered: 1 of the 3 marker colours seen',
-		reason: FIREFOX_12L_MARKS,
-		run: RUN,
-		added: ADDED,
-		until: UNTIL
-	})),
 	// The suite now waits up to 20 s for the marks: they come, and then the screen keeps them (device run 52942218264).
 	{
 		target: 'android-32-phone-firefox-1',
