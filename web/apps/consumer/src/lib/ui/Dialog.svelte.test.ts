@@ -157,6 +157,31 @@ it('keeps following Firefox’s zoom once a turned phone is upright again', () =
 	clock.mockRestore();
 });
 
+it('measures its title afresh just after a turn, once, and keeps what it made of it later', () => {
+	const heading = page.querySelector('.heading')!;
+	const title = (height: number) => {
+		Object.defineProperty(heading, 'offsetHeight', { value: height, configurable: true });
+		sees({});
+		return dialog().hasAttribute('data-head-scrolls');
+	};
+	expect(title(80)).toBe(false);
+	turn(true);
+	turn(false);
+	/* Firefox on iOS 27.2: the title still laid out as before the turn, the size already the new one. */
+	expect(title(300)).toBe(true);
+	expect(title(80)).toBe(false);
+	/* A scrollbar that makes the title higher and lower in turn does not go on for ever. */
+	expect(title(300)).toBe(true);
+	expect(title(80)).toBe(true);
+	/* Nor is it looked at so long after a turn. */
+	title(300);
+	turn(true);
+	turn(false);
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 2500);
+	expect(title(80)).toBe(true);
+	clock.mockRestore();
+});
+
 it('leaves a zoom made with two fingers alone', () => {
 	sees({ scale: 0.9, width: 160, height: 280, offsetLeft: 74, offsetTop: 70 });
 	expect(dialog().hasAttribute('data-zoomed')).toBe(false);

@@ -135,6 +135,11 @@
 		let followed: number | undefined;
 		/** Until when every zoom counts as Firefox's: it settles its own for 0.4 s after a turn. */
 		let settling = 0;
+		/**
+		 * Until when a title is measured afresh at a size seen before: just upright again, Firefox on iOS 27.2
+		 * gives the new size with the title still laid out as before, and what that made of it stayed.
+		 */
+		let turning = 0;
 		let size = '';
 		const update = () => {
 			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
@@ -169,12 +174,15 @@
 			// is wider and shorter then, and would take it away again, for ever.
 			const now = `${width} ${height}`;
 			const same = now === size;
-			const kept = same && dialog.hasAttribute('data-head-scrolls');
+			const had = same && dialog.hasAttribute('data-head-scrolls');
+			const kept = had && performance.now() >= turning;
 			size = now;
-			dialog.toggleAttribute(
+			const scrolls = dialog.toggleAttribute(
 				'data-head-scrolls',
 				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
 			);
+			// Once, for the reason above.
+			if (had && !scrolls) turning = 0;
 			// Only ends while a field is typed in, and at that size after it: the press on an action takes the
 			// focus, the keyboard goes a moment later, and the action must not move from under the finger.
 			typed = typing() || (same && typed);
@@ -193,8 +201,14 @@
 		const stopFollowing = onViewportChange(update);
 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
 		viewport.addEventListener('resize', update);
+		let held = false;
 		$effect(() => {
-			if (phoneTurned.holding) return;
+			if (phoneTurned.holding) {
+				held = true;
+				return;
+			}
+			if (held) turning = performance.now() + 2000;
+			held = false;
 			// Upright again, Firefox shows the page about as enlarged as before.
 			if (dialog.hasAttribute('data-zoomed')) settling = performance.now() + 1000;
 			untrack(update);
