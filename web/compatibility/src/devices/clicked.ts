@@ -3,6 +3,7 @@
 // device's `press` arms the page's count before its tap and waits here after it.
 import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, describeControl, type Device } from './device.ts';
+import type { PressSeen } from '../page/press.ts';
 
 /** How long the click may take once the finger is up on an idle page: Firefox's came 4 to 16 ms after it. */
 export const CLICK_WAIT = 5000;
@@ -39,6 +40,13 @@ export class NoClick extends Error {
 		this.mouseBeforeUp = mouseBeforeUp;
 	}
 }
+
+/** How long the finger was down and what the mouse's events did: 3 ms and none of them, once, on an iPad with iOS 18.6 (CI run 52878852159). */
+const heldWords = (seen: Pick<PressSeen, 'heldFor' | 'mouse' | 'mouseBeforeUp' | 'changedSinceMouseUp'>) =>
+	seen.heldFor == null
+		? ''
+		: `, down for ${seen.heldFor} ms, ${!seen.mouse ? "none of the mouse's events" : seen.mouseBeforeUp ? `the mouse's events before the lift, the page ${seen.changedSinceMouseUp ? 'changed' : 'the same'} since` : "the mouse's events after the lift"}`;
+
 /** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
 export const STILL_BEFORE = 500;
 
@@ -172,7 +180,7 @@ export async function clicked(
 		idleSince = idle ? (idleSince ?? Date.now()) : undefined;
 		if (upAt !== undefined && idleSince !== undefined && Date.now() - Math.max(upAt, idleSince) > wait)
 			throw new NoClick(
-				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`,
+				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where}${heldWords(seen)})`,
 				seen.down,
 				seen.up,
 				seen.downOnControl ?? null,

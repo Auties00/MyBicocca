@@ -475,6 +475,31 @@ for (const browserName of browsers)
 				await browser.pause(100);
 				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, true, change);
 			}
+			// Put in and taken out at once, as the app measures its text size after each touch: nothing of it is left.
+			for (const at of ['head', 'body', 'moved', 'own'] as const) {
+				await call('pressArm');
+				await browser.execute(() => {
+					const button = document.querySelector('#save')!;
+					button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+					button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+					button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+				});
+				await browser.execute((where: string) => {
+					// The page's own element, moved and then taken out: the page lost it.
+					const own = where === 'own' ? document.querySelector('#save')! : null;
+					const probe = own ?? document.createElement('div');
+					if (own) Object.assign(window, { taken: own });
+					const parent = where === 'head' ? document.head : document.body;
+					parent.appendChild(probe);
+					probe.getBoundingClientRect();
+					parent.removeChild(probe);
+					// One that stays counts, wherever it stood in between.
+					if (where === 'moved') document.head.appendChild(probe);
+				}, at);
+				await browser.pause(100);
+				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, at === 'moved' || at === 'own', at);
+				await browser.execute(() => void document.body.append(...[(window as { taken?: Element }).taken ?? []].flat()));
+			}
 			// The usual order, the mouse's events after the lift: no such sign.
 			await call('pressArm');
 			await browser.execute(() => {
@@ -492,7 +517,7 @@ for (const browserName of browsers)
 			const armed = await call('pressSeen');
 			assert.deepEqual(
 				{ ...armed, held: 0, stillFor: 0 },
-				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, mouseBeforeUp: false, held: 0 }
+				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, mouseBeforeUp: false, heldFor: null, mouse: false, held: 0 }
 			);
 			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
 			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.
@@ -504,6 +529,10 @@ for (const browserName of browsers)
 			assert.match(seen?.down ?? '', /Save/);
 			assert.match(seen?.up ?? '', /Save/);
 			assert.equal(seen?.click, null, 'no click yet');
+			assert.equal(typeof seen?.heldFor, 'number', 'how long the finger was down, measured');
+			assert.equal(seen?.mouse, false, 'no mouse event yet');
+			await browser.execute(() => document.querySelector('#save')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+			assert.equal((await call('pressSeen'))?.mouse, true);
 			await browser.execute(() => document.querySelector<HTMLElement>('#save')!.click());
 			seen = await call('pressSeen');
 			assert.match(seen?.click ?? '', /Save/, 'the late click counted');
