@@ -72,7 +72,7 @@ area(() => {
 			await look(`${name} back`, css);
 		};
 		const f = flows.find((x) => x.name === 'assignment')!;
-		for (let round = 1; round <= 5; round++) {
+		for (let round = 1; round <= 10; round++) {
 			try {
 				await d.open(c.site.url('demo', '__ci/blank'));
 				await d.open(c.site.url('demo', round > 1 ? f.route + '/submit' : f.route));
@@ -85,6 +85,7 @@ area(() => {
 				await d.swipe({ x: W * 0.8, y: H * 0.4 }, { x: W * 0.8, y: H * 0.2 }, 450);
 				await delay(1500);
 				console.log('LAB ' + round + ' typing ' + JSON.stringify(await say('.bar')));
+				await page('labHeights');
 				execFileSync('adb', ['shell', 'input', 'keyevent', '4']);
 				await delay(2500);
 				const s = await say('.bar');
@@ -93,7 +94,7 @@ area(() => {
 				await page('labBarTaps');
 				tap(top + (from! - 12) * (W / s.wide), 0.2);
 				await delay(900);
-				console.log('LAB ' + round + ' gone ' + JSON.stringify(s) + ' drawn ' + from + '-' + to + ' over: ' + (await page('labBarTaps')));
+				console.log('LAB ' + round + ' gone ' + JSON.stringify(s) + ' drawn ' + from + '-' + to + ' over: ' + (await page('labBarTaps')) + '\\n LAB   heights ' + (await page('labHeightsSaid')));
 			} catch (error) { console.log('LAB ' + round + ' failed ' + String(error).slice(0, 200)); }
 		}
 		void course; void layers; void shot;

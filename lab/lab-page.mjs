@@ -109,3 +109,23 @@ let i = readFileSync(F, 'utf8');
 i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
+
+let labLogged: string[] = [], labLast = '';
+/** What the heights are, each time one changes, and the events between. */
+export function labHeights(): string {
+	const t0 = Date.now(), root = document.documentElement;
+	labLogged = []; labLast = '';
+	const probe = document.createElement('div');
+	probe.style.cssText = 'position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1';
+	document.body.append(probe);
+	const at = () => {
+		const now = innerHeight + '/' + root.clientHeight + '/' + Math.round(probe.getBoundingClientRect().height) + '/' + Math.round(visualViewport!.height) + ' ' + (labBarAt('.bar') ? getComputedStyle(labBarAt('.bar')!).position : 'none');
+		if (now !== labLast) labLogged.push(Date.now() - t0 + ':' + now);
+		labLast = now;
+	};
+	const said = (name: string) => () => labLogged.push(Date.now() - t0 + ' ' + name);
+	addEventListener('resize', said('resize')); addEventListener('scroll', said('scroll')); visualViewport!.addEventListener('resize', said('vv'));
+	setInterval(at, 40);
+	return 'set';
+}
+export function labHeightsSaid(): string { return labLogged.join(' | '); }

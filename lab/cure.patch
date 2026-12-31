@@ -547,7 +547,7 @@ index 0000000..9ba6d33
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..0a55533
+index 0000000..535d7f2
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
 @@ -0,0 +1,187 @@
@@ -585,8 +585,8 @@ index 0000000..0a55533
 + *
 + * So there, and only once the bar itself has shown the fault, what is in the bar goes into a copy of it
 + * that is fixed at the foot, while the bar keeps its place in the page unseen. Where that place comes into
-+ * sight (the end of a page), or while one writes, the contents are back in it. The bar's element never leaves: Svelte removes a
-+ * block by the next siblings of its first element.
++ * sight (the end of a page), and while the keyboard is there, the contents are back in it. The bar's
++ * element never leaves: Svelte removes a block by the next siblings of its first element.
 + */
 +export const underThumb: Attachment<HTMLElement> = (bar) => {
 +	if (typeof CSS === 'undefined' || !CSS.supports?.('-moz-appearance', 'none') || localStorage.getItem('labOff')) return;
