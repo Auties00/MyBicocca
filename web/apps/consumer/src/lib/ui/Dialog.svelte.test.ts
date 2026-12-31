@@ -188,6 +188,22 @@ it('measures its title afresh just after a turn, once, and keeps what it made of
 	clock.mockRestore();
 });
 
+it('follows the zoom a turned tablet comes with, the focus being elsewhere', () => {
+	/* Upright it shows a part of the desktop site, not enlarged; on its side the same part, larger. */
+	sees({ scale: 0.45, width: 206, height: 330, offsetLeft: 74 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	sees({ scale: 0.72, width: 206, height: 88 });
+	expect(room()).toBe('88px');
+	/* A zoom made with two fingers later is the person's, and so it is after the next turn. */
+	const later = performance.now() + 1500;
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+	sees({ scale: 0.9, width: 165, height: 70 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	sees({ scale: 0.7, width: 132, height: 210 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	clock.mockRestore();
+});
+
 it('leaves a zoom made with two fingers alone', () => {
 	sees({ scale: 0.9, width: 160, height: 280, offsetLeft: 74, offsetTop: 70 });
 	expect(dialog().hasAttribute('data-zoomed')).toBe(false);

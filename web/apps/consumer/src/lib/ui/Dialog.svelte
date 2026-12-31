@@ -140,6 +140,10 @@
 		 * gives the new size with the title still laid out as before, and what that made of it stayed.
 		 */
 		let turning = 0;
+		/** How wide the screen was, in px of a page not enlarged: a turn changes it, no zoom does. */
+		let screenWidth = 0;
+		/** The zoom is the user's own: a turn leaves it so. */
+		let left = false;
 		let size = '';
 		const update = () => {
 			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
@@ -149,9 +153,15 @@
 			// once the focus has gone. Any other zoom is the user's own: the dialog stops
 			// following and stays as the whole window has room for it.
 			const zoomed = zoomOverFit() > 1;
+			// Turned on its side, a tablet goes on showing the part of the desktop site it showed upright, now
+			// enlarged, whether or not the focus is still in here: the actions were below the screen.
+			const across = viewport.width * viewport.scale;
+			if (screenWidth && !left && Math.abs(across / screenWidth - 1) > 0.05)
+				settling = performance.now() + 1000;
+			screenWidth = across;
 			if (dialog.contains(document.activeElement) || performance.now() < settling)
 				followed = viewport.scale;
-			const left = zoomed && viewport.scale !== followed;
+			left = zoomed && viewport.scale !== followed;
 			if (zoomed && !left) {
 				dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
 				dialog.style.setProperty('--visible-width', viewport.width + 'px');
