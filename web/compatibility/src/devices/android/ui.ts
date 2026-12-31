@@ -146,8 +146,10 @@ function isContentView(nodes: UiNode[], n: UiNode): boolean {
 	if (!parent || !/:id\/compositor_view_holder$/.test(parent.id) || !/FrameLayout$/.test(n.cls) || area(n.bounds) === 0) return false;
 	// Custom Tabs once listed it without its description, holding only the page's drawing surface, while a
 	// layer of the page's was open (37.0-phone-customtabs-1, CI run 51842647471: "No page view on screen").
+	// Chrome 159 lists that surface as a plain View, as large as the content view (Android 10, CI run 52878852159).
 	const at = nodes.indexOf(n);
-	return n.desc !== '' || nodes.some((m) => m.parent === at && /\.SurfaceView$/.test(m.cls) && area(m.bounds) > 0);
+	const surface = (m: UiNode) => /\.SurfaceView$/.test(m.cls) || (m.cls === 'android.view.View' && area(m.bounds) === area(n.bounds));
+	return n.desc !== '' || nodes.some((m) => m.parent === at && surface(m) && area(m.bounds) > 0);
 }
 
 /**

@@ -13,29 +13,18 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-import { closedByEscape, escapeReaches, focusBack, heard, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
+import { alike, closedByEscape, escapeReaches, focusBack, heard, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
 
 /** The focus once it has stopped moving (an opening animation, a field taking it): two readings agree. */
 async function focusSettled(d: Device): Promise<Focus> {
-	let last = '';
-	let state: Focus | undefined;
-	await until(
-		async () => {
-			state = await d.call('focusState', [], { again: true });
-			const now = JSON.stringify([state.layer, state.active, state.inside]);
-			const same = now === last;
-			last = now;
-			return same;
-		},
-		(same) => same,
-		'the focus to settle',
-		5000,
-		200
+	return alike(
+		() => d.call('focusState', [], { again: true }),
+		(state) => JSON.stringify([state.layer, state.active, state.inside]),
+		'the focus to settle'
 	);
-	return state!;
 }
 
 /** Presses a Tab and waits until the page has had it: where the focus went is asked after. */
@@ -129,14 +118,17 @@ area((c) => {
 			const open = await d.call('depth', []);
 			const away = await keyboardAway(d, (text) => t.diagnostic(text));
 			if (away) throw Error([...problems, away].join(' | '));
-			// The first one empties a search box.
+			// The first one empties a search box, unless the browser takes it for Back: that closes the box, and
+			// another would leave the page.
+			let gone = false;
 			if (layer.fill) {
-				await escape(d, key, open, (text) => t.diagnostic(text));
+				gone = await escape(d, key, open, (text) => t.diagnostic(text));
+				if (gone) t.diagnostic('The browser took the first Escape for Back: the box closed with its text in it, and the page had no key');
 				const again = await keyboardAway(d, (text) => t.diagnostic(text));
 				if (again) throw Error([...problems, again].join(' | '));
 			}
 			const safariOnMac = c.target.browser === 'safari' && desktop;
-			let closed = await closedByEscape(
+			let closed = gone || (await closedByEscape(
 				{
 					press: () => escape(d, key, open, (text) => t.diagnostic(text)),
 					closed: (what, ms) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms),
@@ -146,7 +138,7 @@ area((c) => {
 			).then(
 				(said) => (said && t.diagnostic(said), true),
 				(e: unknown) => (problems.push(messageOf(e)), false)
-			);
+			));
 			// A control may open more than one layer (a dialog, and the camera's scanner over it): each
 			// Escape closes the top one, and the focus is back with the control once all it opened are.
 			for (let more = 0; closed && more < 3; more++) {

@@ -103,7 +103,11 @@ test("Chrome's content view is the page's view when Chrome lists no WebView, les
   <android.widget.FrameLayout package="com.android.chrome" class="android.widget.FrameLayout" bounds="[0,74][720,1184]">${inner}</android.widget.FrameLayout>
 </android.widget.FrameLayout></hierarchy>`;
 	assert.deepEqual(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), { left: 0, top: 74, right: 720, bottom: 1184 });
-	assert.equal(pageView(parseHierarchy(bare('<android.view.View package="com.android.chrome" class="android.view.View" bounds="[0,74][720,1184]"/>')), 'com.android.chrome'), null);
+	// Android 10 lists that surface as a plain view of the whole size (CI run 52878852159); a smaller one is something else.
+	const plain = (bounds: string) => pageView(parseHierarchy(bare(`<android.view.View package="com.android.chrome" class="android.view.View" bounds="${bounds}"/>`)), 'com.android.chrome');
+	assert.deepEqual(plain('[0,74][720,1184]'), { left: 0, top: 74, right: 720, bottom: 1184 });
+	assert.equal(plain('[0,74][720,300]'), null);
+	assert.equal(pageView(parseHierarchy(bare('')), 'com.android.chrome'), null);
 	assert.equal(pageView(parseHierarchy(bare('<android.view.SurfaceView package="com.android.chrome" class="android.view.SurfaceView" bounds="[0,74][0,74]"/>')), 'com.android.chrome'), null);
 	// A WebView, when listed, is still the page's view (Chrome 138 on API 28).
 	assert.deepEqual(pageView(parseHierarchy(CHROME), 'com.android.chrome'), { left: 0, top: 280, right: 1080, bottom: 2200 });
