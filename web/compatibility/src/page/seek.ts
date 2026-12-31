@@ -798,6 +798,25 @@ export async function repaintOver(): Promise<void> {
 	await frames(2);
 }
 
+/** The box `fillWindow` lays over the page. */
+let fill: HTMLElement | undefined;
+
+/**
+ * Lays one colour over the whole window, two frames later drawn, or with null takes it away again: for a
+ * device to see that the screen still shows what the page draws (devices/android/windowDraws.ts). On the
+ * suite's blank page only: an open dialog would lie over it.
+ */
+export async function fillWindow(colour: string | null): Promise<void> {
+	fill?.remove();
+	fill = undefined;
+	if (colour === null) return;
+	fill = document.createElement('span');
+	fill.setAttribute('aria-hidden', 'true');
+	fill.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;z-index:2147483647;pointer-events:none;background:' + colour;
+	document.body.appendChild(fill);
+	await frames(2);
+}
+
 /** Removes every mark and gives back the style attribute `paint` changed. Safe to call twice. */
 export function erase(): void {
 	for (const doc of documents()) eraseIn(doc);

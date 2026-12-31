@@ -64,10 +64,11 @@ import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
 import { closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
-import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
+import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
+import { drawsOrStartsAgain, FILL, windowDraws } from './windowDraws.ts';
 import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { Covered, fingerScroll, Moved, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
@@ -230,6 +231,8 @@ export class AndroidDevice implements Device {
 	 */
 	#desktopDefault = false;
 	#turned: boolean;
+	/** Whether a search for marks ended on a screen that showed one picture all along (`#prove`): looked into at the next reset. */
+	#stoodStill = false;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
 	#window: WindowMode = 'full';
@@ -556,7 +559,11 @@ export class AndroidDevice implements Device {
 		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
-		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) await this.#turn(screen.turned);
+		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) {
+			await this.#turn(screen.turned);
+			const stood = await this.#drawsAgain('after the turn that follows its start');
+			if (stood) this.#startNotes.push(stood);
+		}
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
@@ -1623,6 +1630,7 @@ export class AndroidDevice implements Device {
 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
+			if (frozen !== undefined) this.#stoodStill = true;
 			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#around()}`;
 			if (now && wentWithPage(before, now)) throw new Moved(how);
 			throw 'covered' in markers ? new Covered(how) : Error(how);
@@ -2043,7 +2051,29 @@ export class AndroidDevice implements Device {
 			const after = await orientation(this.#hinge);
 			if (after !== wanted) throw new DeviceDied(`The screen stays ${after}: it did not turn back to ${wanted}, as its configuration is`);
 		}
+		// The last scenario looked for its marks on a screen that did not change: whether the window draws at all.
+		if (this.#stoodStill) {
+			this.#stoodStill = false;
+			const stood = await this.#drawsAgain('since the last scenario');
+			if (stood) this.#resetNotes.push(stood);
+		}
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
+	}
+
+	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
+	async #drawsAgain(when: string): Promise<string | undefined> {
+		if (this.#setup.driving === 'native') return undefined;
+		const draws = () =>
+			windowDraws({
+				fill: (colour) => this.call('fillWindow', [colour]),
+				shot: () => this.#e.screenshot(),
+				filled: (png) => filledOff(png, FILL),
+				pause: () => this.#sleep(500),
+				now: () => Date.now()
+			});
+		const line = await drawsOrStartsAgain(when, draws, () => this.reopen(this.#blank()), () => this.#keepScreen('stood-still').catch(() => ''));
+		if (line) console.log(`::warning title=Window stood still::${this.info.browser} on ${this.info.system}: ${line}`);
+		return line;
 	}
 
 	lease(): Device & { abandon(): void } {

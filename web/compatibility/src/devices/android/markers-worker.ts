@@ -4,7 +4,7 @@
 import { parentPort } from 'node:worker_threads';
 import type { Point } from '../device.ts';
 import { look, markersGone } from '../native.ts';
-import { crop, drawing, unfit } from './pixels.ts';
+import { crop, drawing, filled, unfit } from './pixels.ts';
 import type { Bounds } from './ui.ts';
 import { messageOf } from '../../errors.ts';
 
@@ -12,6 +12,7 @@ export type Request =
 	| { id: number; op: 'find' | 'gone'; png: Uint8Array; near?: { at: Point; radius: number } }
 	| { id: number; op: 'crop'; png: Uint8Array; box: Bounds }
 	| { id: number; op: 'unfit'; png: Uint8Array; screen: { width: number; height: number } }
+	| { id: number; op: 'filled'; png: Uint8Array; colour: string }
 	| { id: number; op: 'drawing'; png: Uint8Array };
 
 parentPort!.on('message', (request: Request) => {
@@ -25,7 +26,7 @@ parentPort!.on('message', (request: Request) => {
 			const copy = new Uint8Array(out);
 			parentPort!.postMessage({ id: request.id, value: copy }, [copy.buffer]);
 			return;
-		} else value = drawing(png);
+		} else value = request.op === 'filled' ? filled(png, request.colour) : drawing(png);
 		parentPort!.postMessage({ id: request.id, value });
 	} catch (error) {
 		parentPort!.postMessage({ id: request.id, error: messageOf(error) });

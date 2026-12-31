@@ -1006,6 +1006,18 @@ for (const browserName of browsers)
 			await browser.execute(() => document.getElementById('repaint-dialog')!.remove());
 		});
 
+		test('fillWindow lays one colour over the whole window and leaves nothing behind', async () => {
+			await open('controls');
+			const page = () => browser.execute(() => document.body.outerHTML);
+			const untouched = await page();
+			await call('fillWindow', '#00ff00');
+			const { data, width, height } = PNG.sync.read(await screenshot());
+			const green = (x: number, y: number) => data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3).join() === '0,255,0';
+			for (const [x, y] of [[2, 2], [width >> 1, height >> 1], [2, height - 3]]) assert.ok(green(x, y), `${x},${y}`);
+			await call('fillWindow', null);
+			assert.equal(await page(), untouched);
+		});
+
 		test('paint puts a field’s marks in its parent, over the field', async () => {
 			await open('controls');
 			assert.equal(await call('seek', { css: '#name' }), 'found');
