@@ -244,7 +244,9 @@ export async function clearDesktop(screen: Region, look = 3000): Promise<void> {
 	// Not a reason to stop: a window that comes all the same fails the proof (`provenOnScreen`), named.
 	const wsl = await powershell(wslScript(), 60_000).catch((error: unknown) => `::warning title=Windows::WSL's window could not be kept from opening: ${firstLine(error)}`);
 	if (wsl.trim()) console.log(wsl.trim());
-	const until = Date.now() + 90_000;
+	// A look takes 20 s on the Arm runners. The image's "System Properties" shows only once the page and the Start menu
+	// are gone: with 90 s for it all it was left, and lay over each browser started again (CI run 52878852159).
+	const until = Date.now() + 5 * 60_000;
 	for (let free = 0; free < 2 && Date.now() < until; ) {
 		const seen = parseWindows(await powershell(windowsScript(screen), 60_000));
 		const [over, own] = [toEnd(seen), toMinimize(seen)];
