@@ -11,8 +11,9 @@ import { FIRST, isFirst, listedAs } from './first.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { DRAWN_NARROW, SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
-import { INTERLEAVE, ordered, outputs, plan, readDurations, RISKY } from './plan.ts';
+import { calls, lasts, ordered, outputs, plan, readDurations, RISKY, shares } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
+import { GIVEN, ITS_OWN } from './githubRunners.ts';
 import { provider, seed } from './runners.ts';
 import {
 	CheckedTarget,
@@ -521,7 +522,7 @@ test('every width sweep has each of its shards exactly once', () => {
 	}
 });
 
-// ── Order and slots ──────────────────────────────────────────────────────────────────────────────
+// ── Order and share ──────────────────────────────────────────────────────────────────────────────
 /** A durations.json exactly as the publish module writes it. */
 const durationsFile = (minutes: Record<string, number>) => {
 	const file = join(mkdtempSync(join(root, 'durations-')), 'durations.json');
@@ -534,34 +535,21 @@ const durationsFile = (minutes: Record<string, number>) => {
 	return file;
 };
 
-test('longest first, the shortest left every few, from measured durations', () => {
-	const jobs = desktop.slice(0, 9);
-	// Job i took 10 × (i + 1) minutes: the last is the longest.
-	const durations = readDurations(
-		durationsFile(Object.fromEntries(jobs.map((t, i) => [t.id, 10 * (i + 1)])))
-	)!;
-	assert.equal(INTERLEAVE, 4);
-	const order = ordered(jobs, durations).map((t) => jobs.findIndex((j) => j.id === t.id));
-	// Longest three, then the shortest, and so on until the two ends meet.
-	assert.deepEqual(order, [8, 7, 6, 0, 5, 4, 3, 1, 2]);
+test('the first devices start with the quickest, the others with the risky ones and then the longest, by measured durations', () => {
+	const jobs = desktop.filter((t) => !RISKY.test(t.id) && !isFirst(t)).slice(0, 5);
+	const durations = readDurations(durationsFile(Object.fromEntries(jobs.map((t, i) => [t.id, 10 * (i + 1)]))))!;
+	const risky = targets.find((t) => t.id === 'opera')!;
+	assert.deepEqual(ordered([...jobs, risky], { ...durations, minutes: { ...durations.minutes, opera: 1 } }), [risky, ...[...jobs].reverse()]);
+	const first = targets.filter((t) => isFirst(t)).slice(0, 3);
+	assert.deepEqual(ordered(first, { ...durations, minutes: { [first[0].id]: 3, [first[1].id]: 1, [first[2].id]: 2 } }), [first[1], first[2], first[0]]);
 	// A job not measured gets its estimate (75 minutes for a desktop): between 70 and 80.
 	const partial = { ...durations, minutes: { [jobs[0].id]: 80, [jobs[1].id]: 70 } };
-	assert.deepEqual(
-		ordered([jobs[1], jobs[2], jobs[0]], partial).map((t) => t.id),
-		[jobs[0].id, jobs[2].id, jobs[1].id]
-	);
-});
-
-test("the risky targets start first, each group's quick jobs still between them", () => {
+	assert.deepEqual(ordered([jobs[1], jobs[2], jobs[0]], partial), [jobs[0], jobs[2], jobs[1]]);
 	// Every name in the pattern still names a target.
 	for (const id of ['android-33-phone-firefox-3-part1', 'android-34-foldable-chrome-3-part2', 'android-30-phone-opera-3-part1', 'ios-26.5-phone-3-part1', 'opera', 'vivaldi', 'chrome-141', 'windows-2025-firefox-125'])
 		assert.ok(RISKY.test(id) && targets.some((t) => t.id === id), id);
 	for (const id of ['android-33-phone-chrome-2-part1', 'ios-27.2-phone-firefox', 'chrome-140', 'windows-2025-firefox'])
 		assert.ok(!RISKY.test(id), id);
-	for (const { group, targets: own } of plan(targets, undefined)) {
-		const inTurn = own.filter((_, i) => (i + 1) % INTERLEAVE).map((t) => RISKY.test(t.id));
-		assert.ok(!inTurn.slice(inTurn.indexOf(false)).includes(true), group);
-	}
 });
 
 test('a durations file in another format fails, and none means estimates', () => {
@@ -576,7 +564,7 @@ test('a durations file in another format fails, and none means estimates', () =>
 	assert.throws(() => readDurations(join(dir, 'neg.json')));
 });
 
-test('every target is in the group its system and kind say, on a runner whose slots it takes', () => {
+test('every target is in the group its system and kind say, on a runner whose share it takes', () => {
 	const group = (id: string) => groupOf(targets.find((t) => whole(t) === id)!);
 	assert.equal(group('android-33-phone-chrome-1'), 'Android 9 to 13');
 	assert.equal(group('android-34-phone-chrome-1'), 'Android 14 to 17');
@@ -595,19 +583,35 @@ test("a target is found by its job's name, and the run's other jobs are no targe
 		assert.equal(targetOfJob(name), undefined, name);
 });
 
-test('one matrix per group, each below what GitHub takes in one, with as many jobs at once as the plan runs', () => {
-	const plans = plan(targets, undefined);
+test('one matrix per group, each below what GitHub takes in one', () => {
+	const plans = plan(targets);
 	assert.deepEqual(plans.map((p) => p.group), [...GROUPS]);
 	assert.equal(plans.reduce((n, p) => n + p.targets.length, 0), targets.length);
 	for (const p of plans) {
 		assert.ok(p.targets.length > 0 && p.targets.length < provider.maxJobs, `${p.group}: ${p.targets.length} jobs`);
 		for (const t of p.targets) assert.equal(groupOf(t), p.group, t.id);
-		// No limit of the suite's own: the Macs' is the plan's, and the others fit in it whole.
-		assert.equal(p.maxParallel, MAC_GROUPS.includes(p.group) ? Math.min(provider.slots.macos, p.targets.length) : p.targets.length, p.group);
 	}
-	const others = plans.filter((p) => !MAC_GROUPS.includes(p.group)).reduce((n, p) => n + p.maxParallel, 0);
-	assert.ok(others + provider.slots.macos <= provider.slots.total, `${others} jobs beside the Macs: more than the plan runs at once`);
-	assert.deepEqual(plan([], undefined), [], 'a group of nothing has no matrix: GitHub refuses an empty one');
+	assert.deepEqual(plan([]), [], 'a group of nothing has no matrix: GitHub refuses an empty one');
+});
+
+test("a run's share is all that GitHub gives, less what the run itself needs beside its devices", () => {
+	for (const kind of ['macos', 'others'] as const) assert.equal(provider.share[kind] + ITS_OWN[kind], GIVEN[kind], kind);
+});
+
+test("all that a run has at once is its share, and no group waits for another's", () => {
+	const { first, groups } = calls(targets);
+	for (const mac of [true, false]) {
+		const own = [...first, ...groups].filter((p) => MAC_GROUPS.includes(p.group) === mac);
+		assert.equal(own.reduce((n, p) => n + p.maxParallel, 0), mac ? provider.share.macos : provider.share.others, 'the first devices and the others together, and none of it unused');
+	}
+	// A machine more for the group that ends last is one less for another, which would then end later than that.
+	const others = groups.filter((p) => !MAC_GROUPS.includes(p.group));
+	const end = Math.max(...others.map((p) => lasts(p.targets, p.maxParallel)));
+	for (const p of others) assert.ok(p.maxParallel === 1 || lasts(p.targets, p.maxParallel - 1) >= end * 0.99, `${p.group} could do with fewer`);
+	// The same machines however little is left to test, so that two runs of pull requests share no more than one's.
+	const few = groups.flatMap((p) => p.targets.slice(0, 30));
+	for (const p of calls(few).groups) assert.equal(p.maxParallel, Math.min(p.targets.length, groups.find((g) => g.group === p.group)!.maxParallel), p.group);
+	assert.deepEqual([...shares(few.slice(0, 2), { macos: 5, others: 5 }).values()], [2], 'no more machines than jobs');
 });
 
 test("the outputs carry each group's matrix, the first devices apart, and parse back to the targets", () => {

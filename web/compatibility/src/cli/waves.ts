@@ -10,7 +10,7 @@
 // A job whose runner GitHub lost (config/githubRunners.ts) left no log and no result: no verdict on the
 // app either, so it runs again too. A job that ran and failed never does.
 //
-// The first wave asks for as many machines as the plan has. Where GitHub had none for some of its jobs, the
+// The first wave asks for the run's share of machines (config/plan.ts). Where GitHub had none for some of its jobs, the
 // next asks for no more than it did give at once: those wait for their turn in the matrix, not in GitHub's
 // queue, where they would end the same way.
 //

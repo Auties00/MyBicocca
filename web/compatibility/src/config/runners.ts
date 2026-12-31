@@ -25,6 +25,12 @@ export interface Ended {
 	runner_name?: string | null;
 }
 
+/** Numbers of machines: Macs, of which there are far fewer, and all others. */
+export interface Machines {
+	readonly macos: number;
+	readonly others: number;
+}
+
 export interface Provider {
 	/** The label of the one kind of machine that has what is needed (the job's `runs-on`); throws where none or several do. */
 	runsOn(needs: Needs): string;
@@ -32,8 +38,8 @@ export interface Provider {
 	system(label: string): System;
 	systemName(label: string): string;
 	readonly labels: readonly string[];
-	/** Jobs at once: in all, and on Macs. */
-	readonly slots: { readonly total: number; readonly macos: number };
+	/** The jobs one run may have at once, whatever their groups and however they are called. */
+	readonly share: Machines;
 	/** A matrix must have fewer jobs. */
 	readonly maxJobs: number;
 	/** Whether a job ended before any machine took it. */

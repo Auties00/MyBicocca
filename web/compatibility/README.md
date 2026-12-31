@@ -29,12 +29,18 @@ desktop browsers draw the map.
 
 Every pull request and every push to main that touches the web app runs the whole matrix: 278 targets in 482 jobs,
 about 1,000 machine hours, 250 of them on Macs (measured in runs 51976516744 and 52150353281, the rest estimated).
-How long that takes is up to the machines GitHub gives: about 8 hours with the 50 Macs and 500 jobs of the plan
-(`SLOTS`, `src/config/githubRunners.ts`), 13 with 25 Macs, 23 with 12. The suite sets no limit of its own.
+A run may use every machine GitHub gives the account, less the few its own jobs need (`GIVEN` and `ITS_OWN`,
+`src/config/githubRunners.ts`: raise the first as GitHub gives more); every other workflow waits meanwhile. With 50 Macs
+and 90 other machines the Macs are through in about 6 and a half hours and all of it in 9 and a half to 11.
 
-- **The first answers.** The devices of `src/config/first.ts` go into GitHub's queue before all the others: the
+- **The first answers.** The devices of `src/config/first.ts` start before all the others, on machines kept for them: the
   current and the oldest browsers, the page widths, and the phones and tablets that found the most faults. The
-  desktops answer about an hour and a half after the push, the phones within three hours, the iPads within four.
+  page widths answer a quarter of an hour after they start, one of every system within two hours, the last iPad and
+  Android phone after about four.
+- **Several runs.** All but the first devices wait, group by group, until those of the run before are through: up to 11
+  hours for each run before it. A push to main waits in the same line, and with it its release; whoever releases can
+  cancel a pull request's run by hand to go first. The first devices of every run ask for machines at once, up to 8 Macs and 10
+  others a run, for the up to 4 hours they take; what GitHub has no Mac for runs in a later wave.
 - **A new push** stops the run of its pull request before it. A run of main's is never stopped: the next push waits,
   and of several that wait only the newest runs.
 - **Nothing is tested twice.** A target that an earlier run passed with the very same files of the web app

@@ -66,6 +66,12 @@ test('a new push stops the run of its pull request; no run of main’s is stoppe
 	assert.equal(stops, "${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && true || false }}");
 });
 
+test("a run's devices wait for those of the run before, main's in the same line and none thrown out of it; the first devices and the later waves wait for none", () => {
+	const line = '\n    concurrency:\n      group: web-devices-${{ matrix.group }}\n      queue: max\n';
+	assert.deepEqual(calls.filter((job) => blockOf(job).includes(line)), ['compatibility', 'compatibility-macos']);
+	assert.deepEqual(calls.filter((job) => blockOf(job).includes('concurrency:')), ['compatibility', 'compatibility-macos']);
+});
+
 test('the gate runs however the others ended, and it and the report wait for every call of the targets', () => {
 	assert.equal(ofJob('verified', 'if'), "always() && github.event.action != 'closed' && !inputs.release");
 	assert.equal(ofJob('verified', 'continue-on-error'), undefined, 'a red gate would count as passed');

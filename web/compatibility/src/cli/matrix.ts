@@ -9,7 +9,7 @@
 import { appendFileSync } from 'node:fs';
 import { countsKnown, hasKnown } from '../config/known.ts';
 import { targets } from '../config/matrix.ts';
-import { minutesOf, outputs, plan, readDurations } from '../config/plan.ts';
+import { calls, minutesOf, outputs, readDurations } from '../config/plan.ts';
 import { expired, quarantine } from '../config/quarantine.ts';
 import { snapshotAge } from '../config/support.ts';
 import { messageOf } from '../errors.ts';
@@ -56,7 +56,7 @@ if (import.meta.main) {
 	const durations = readDurations();
 	const earlier = await lookedUp();
 	const own = untested(targets, earlier);
-	for (const p of plan(own, durations)) {
+	for (const p of Object.values(calls(own, durations)).flat()) {
 		const hours = p.targets.reduce((sum, t) => sum + minutesOf(t, durations), 0) / 60;
 		console.log(
 			`${p.group}: ${p.targets.length} jobs, ${p.maxParallel} at once, about ${hours.toFixed(0)} job-hours`

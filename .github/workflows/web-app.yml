@@ -359,8 +359,14 @@ jobs:
 
   # The groups the targets are listed in (src/config/groups.ts), one call each: GitHub folds a call's
   # jobs under its name. The devices of src/config/first.ts are put in GitHub's queue first, for the run's
-  # first answers, and all the others right behind them, once the report page shows the run (about a minute). No
-  # limit of the suite's own holds any back: GitHub takes as many at once as the plan has, and queues the rest.
+  # first answers, and all the others right behind them, once the report page shows the run (about a minute). All of
+  # them together may take every machine GitHub gives the account, less the few the run's own jobs need, and no more:
+  # it refuses jobs it has no Mac for (src/config/githubRunners.ts). Every other workflow waits meanwhile.
+  #
+  # Of several runs, main's too, a group waits until the same group of the run before is through (`concurrency`,
+  # whose `queue: max` keeps all that wait, not the last alone): two at once would take twice the share, and end the
+  # first later and the second no sooner. The first devices of every run start at once, and the later waves, of a few
+  # targets, wait for nothing either.
   compatibility-first:
     name: ${{ matrix.group }}
     needs: [changes, check]
@@ -399,6 +405,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.check.outputs.groups) }}
+    concurrency:
+      group: web-devices-${{ matrix.group }}
+      queue: max
     uses: ./.github/workflows/web-compatibility-group.yml
     with:
       targets: ${{ matrix.targets }}
@@ -415,6 +424,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.check.outputs.groups-macos) }}
+    concurrency:
+      group: web-devices-${{ matrix.group }}
+      queue: max
     uses: ./.github/workflows/web-compatibility-group.yml
     with:
       targets: ${{ matrix.targets }}

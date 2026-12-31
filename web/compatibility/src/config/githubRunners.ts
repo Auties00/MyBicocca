@@ -1,9 +1,15 @@
 // GitHub's hosted runners: its images and their labels, the limits of its plan, and how a job looks that never
 // got a machine or lost it. Everything of the suite that holds for GitHub's machines alone is asked here.
-import type { Ended, Needs, Provider, System } from './runners.ts';
+import type { Ended, Machines, Needs, Provider, System } from './runners.ts';
 
-/** The jobs GitHub runs at once for the account, on its Enterprise plan: 500 in all, of which 50 on macOS. */
-const SLOTS = { total: 500, macos: 50 };
+/**
+ * The jobs GitHub runs at once for the account: the plan says 500, of which 50 on macOS, and a new account comes to
+ * that over days (30 Dec 2026: 144). Raised here as GitHub gives more.
+ */
+export const GIVEN: Machines = { macos: 50, others: 95 };
+
+/** What a run needs of it for its own jobs beside the devices, at most at once: three prototypes, the preview and the list of a next wave. */
+export const ITS_OWN: Machines = { macos: 0, others: 5 };
 
 /**
  * The images the matrix may use, by label, and what each brings along of what a target can need. `xcode-27` is
@@ -38,14 +44,14 @@ export const GITHUB: Provider = {
 	system: (label): System => image(label).system,
 	systemName: (label) => image(label).name,
 	labels: Object.keys(IMAGES),
-	slots: SLOTS,
+	share: { macos: GIVEN.macos - ITS_OWN.macos, others: GIVEN.others - ITS_OWN.others },
 	/** GitHub refuses a matrix of more than 256. */
 	maxJobs: 256,
 	/**
 	 * GitHub cancels a job that none of its machines takes ("The job was not acquired by Runner of type hosted even
 	 * after multiple attempts"): macOS jobs, when it has no Mac to give, from about 15 minutes after the job entered
 	 * its queue on, whether or not the plan's Macs are all in use (runs 51976516744 to 52553481303; 26 of 44 in run
-	 * 51154186076). So no more jobs than the plan runs at once are put in the queue, and a wave after such a loss no
+	 * 51154186076). So a run puts no more jobs in the queue than its share, and a wave after such a loss no
 	 * more than GitHub had Macs for (cli/waves.ts). A job of any system ends so too after 24 hours in the queue,
 	 * GitHub's limit. Nothing of the target ran: it is not a result, and a later wave runs the target again.
 	 */
