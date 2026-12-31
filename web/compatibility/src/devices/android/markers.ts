@@ -3,7 +3,7 @@
 // worker per process, started when needed, never keeping the process alive, ended by `stopMarkers`.
 import { Worker } from 'node:worker_threads';
 import type { Point } from '../device.ts';
-import type { Markers } from '../native.ts';
+import type { Seen } from '../native.ts';
 import type { Bounds } from './ui.ts';
 
 let worker: Worker | undefined;
@@ -48,8 +48,8 @@ function ask<T>(message: Record<string, unknown>, png: Buffer): Promise<T> {
 	});
 }
 
-/** The marker search; the screenshot is consumed. */
-export const findMarkersOff = (png: Buffer, near?: { at: Point; radius: number }) => ask<Markers>({ op: 'find', near }, png);
+/** The marker search, and whether the screenshot shows the page as it is now (native.ts `look`); the screenshot is consumed. */
+export const findMarkersOff = (png: Buffer, near?: { at: Point; radius: number }) => ask<Seen>({ op: 'find', near }, png);
 /** Whether the markers are gone (near where they were); the screenshot is consumed. */
 export const markersGoneOff = (png: Buffer, near?: { at: Point; radius: number }) => ask<boolean>({ op: 'gone', near }, png);
 /** A part of the screenshot, as PNG; the screenshot is consumed. */

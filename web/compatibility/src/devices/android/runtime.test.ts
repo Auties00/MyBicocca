@@ -53,8 +53,8 @@ function screen(width: number, height: number, sets: Array<[number, number]>) {
 test('the marker search runs in a worker and answers as on the main thread', async () => {
 	const png = screen(1080, 2340, [[400, 1200]]);
 	// A screenshot sent to the worker is moved there: each call gets its own copy here.
-	assert.deepEqual(await findMarkersOff(Buffer.from(png)), findMarkers(png));
-	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { found: { x: 400, y: 1200 } });
+	assert.deepEqual(await findMarkersOff(Buffer.from(png)), { markers: findMarkers(png), current: true });
+	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { markers: { found: { x: 400, y: 1200 } }, current: true });
 	assert.equal(await markersGoneOff(Buffer.from(png), { at: { x: 400, y: 1200 }, radius: 140 }), false);
 	// A copy elsewhere says nothing about whether this control's markers are gone.
 	assert.equal(await markersGoneOff(screen(1080, 2340, [[400, 300]]), { at: { x: 400, y: 1800 }, radius: 140 }), true);
@@ -167,8 +167,8 @@ test("a picture of the panel gives a control's place on the display drawn on it 
 	// 1440x3200 fitted into 1080x2340: drawn at 0.73125, with 13.5 px of black at each side. A control
 	// at 1200,800 stands at 891,585 of the panel, where a tap would land 308 px short of it.
 	const png = screen(1080, 2340, [[891, 585]]);
-	assert.deepEqual((await findMarkersOff(Buffer.from(png)) as { found: Point }).found, { x: 891, y: 585 });
-	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))) as { found: Point };
+	assert.deepEqual((await findMarkersOff(Buffer.from(png))).markers, { found: { x: 891, y: 585 } });
+	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))).markers as { found: Point };
 	assert.ok(Math.abs(found.x - 1200) <= 2 && Math.abs(found.y - 800) <= 2, JSON.stringify(found));
 	const own = screen(720, 1280, []);
 	assert.deepEqual(await unfitOff(Buffer.from(own), { width: 720, height: 1280 }), own);

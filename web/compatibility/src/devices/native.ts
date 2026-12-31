@@ -9,7 +9,7 @@
 // the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
 // something (a bar, the keyboard, another layer) and does not count.
 import { PNG } from 'pngjs';
-import { MARKERS, type Rect, type Viewport } from '../page/contract.ts';
+import { LINE, MARKERS, type Rect, type Viewport } from '../page/contract.ts';
 import type { Point } from './device.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
@@ -20,6 +20,12 @@ export type Markers =
 	| { covered: true; seen: number }
 	/** More than one set: the screenshot holds two copies of the control. */
 	| { ambiguous: true; count: number };
+
+/** What one screenshot shows: the marks, and whether it is of the page as it is now. */
+export interface Seen {
+	markers: Markers;
+	current: boolean;
+}
 
 /** Why a search found no control to press, for the step's error message. */
 export function explainMarkers(markers: Markers): string {
@@ -202,7 +208,11 @@ const LEAST_BRIGHT = 217;
 /** The top and bottom blobs must each have at least this share of the largest blob's pixels. */
 const WHOLE = 0.6;
 
-const COLOURS = MARKERS.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const COLOURS = MARKERS.map(channels);
+const LINE_COLOUR = channels(LINE);
+/** How many pixels of the line `paint` draws must show one under the other: no icon's edge is taken for it. */
+const LINE_LEAST = 24;
 
 interface Blob {
 	colour: number;
@@ -226,7 +236,31 @@ interface Box {
  * little beyond decoding the PNG.
  */
 export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
+	return findIn(PNG.sync.read(png), near);
+}
+
+/**
+ * The same search, and whether the screenshot shows the page the marks were drawn in: any mark says
+ * so, and where none shows, the line `paint` draws in the same frame (`caughtUp`).
+ */
+export function look(png: Buffer, near?: { at: Point; radius: number }): Seen {
 	const image = PNG.sync.read(png);
+	const markers = findIn(image, near);
+	return { markers, current: !('missing' in markers) || caughtUp(image) };
+}
+
+/** Whether the line `paint` draws with the marks shows anywhere: enough of its pixels one under the other. */
+function caughtUp({ data, width, height }: PNG): boolean {
+	for (let x = 0; x < width; x++)
+		for (let y = 0, run = 0; y < height; y++) {
+			const i = 4 * (y * width + x);
+			run = like(data, i, litAt(data, i), LINE_COLOUR) ? run + 1 : 0;
+			if (run === LINE_LEAST) return true;
+		}
+	return false;
+}
+
+function findIn(image: PNG, near?: { at: Point; radius: number }): Markers {
 	if (near) {
 		const box = around(near, image);
 		if (box) {
@@ -302,23 +336,26 @@ function clamp(value: number, low: number, high: number) {
 	return Math.min(high, Math.max(low, value));
 }
 
-/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none, a little shade counts for nothing. */
+/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. */
 function colourAt(data: Buffer, i: number): number {
-	if (data[i + 3] < 128) return -1;
-	// Each marker has a channel at 255: what the brightest is short of it is shade, over all three alike.
-	const bright = Math.max(data[i], data[i + 1], data[i + 2]);
-	if (bright < LEAST_BRIGHT) return -1;
-	const lit = 255 / bright;
-	for (let c = 0; c < COLOURS.length; c++) {
-		const [r, g, b] = COLOURS[c];
-		if (
-			Math.abs(data[i] * lit - r) <= TOLERANCE &&
-			Math.abs(data[i + 1] * lit - g) <= TOLERANCE &&
-			Math.abs(data[i + 2] * lit - b) <= TOLERANCE
-		)
-			return c;
-	}
+	const lit = litAt(data, i);
+	if (lit) for (let c = 0; c < COLOURS.length; c++) if (like(data, i, lit, COLOURS[c])) return c;
 	return -1;
+}
+
+/**
+ * What the shade over the pixel at byte offset `i` is made up with; 0 for one too dark, or transparent. Each
+ * colour looked for has a channel at 255: what the brightest is short of it is shade, over all three alike.
+ */
+function litAt(data: Buffer, i: number): number {
+	const bright = Math.max(data[i], data[i + 1], data[i + 2]);
+	return data[i + 3] < 128 || bright < LEAST_BRIGHT ? 0 : 255 / bright;
+}
+
+function like(data: Buffer, i: number, lit: number, [r, g, b]: number[]): boolean {
+	return (
+		Math.abs(data[i] * lit - r) <= TOLERANCE && Math.abs(data[i + 1] * lit - g) <= TOLERANCE && Math.abs(data[i + 2] * lit - b) <= TOLERANCE
+	);
 }
 
 /** Connected blobs (8 neighbours) of each marker colour inside the box; only the box is classified. */

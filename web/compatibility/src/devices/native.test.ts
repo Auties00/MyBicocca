@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
-import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, marksStayed, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { LINE, MARKERS } from '../page/contract.ts';
+import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -65,6 +65,20 @@ test('finds markers at a fractional pixel ratio, with blended edges', () => {
 test('missing: no marker anywhere, with the screen size for the message', () => {
 	const png = picture(720, 1280, [control(100, 500, 400, 120)]);
 	assert.deepEqual(findMarkers(png), { missing: true, screen: { width: 720, height: 1280 } });
+});
+
+test('a screenshot without the marks is of the page as it is now only where it shows the line drawn with them', () => {
+	const shapes = [control(100, 500, 400, 120)];
+	const line = { x: 0, y: 0, w: 6, h: 1280, colour: LINE };
+	assert.equal(look(picture(720, 1280, shapes)).current, false, 'neither the marks nor the line: the picture before');
+	const hidden = look(picture(720, 1280, [...shapes, line]));
+	assert.deepEqual(hidden, { markers: { missing: true, screen: { width: 720, height: 1280 } }, current: true }, 'the line alone: the control is hidden');
+	// What lies over most of the line (the keyboard, a sheet) leaves enough of it; a bit of its colour is no line.
+	assert.equal(look(picture(720, 1280, [line, { x: 0, y: 60, w: 720, h: 1220, colour: '#222222' }])).current, true);
+	assert.equal(look(picture(720, 1280, [{ x: 40, y: 40, w: 20, h: 20, colour: LINE }])).current, false);
+	// Any mark was drawn in the same frame, and the line is no mark.
+	assert.equal(look(picture(720, 1280, [...shapes, ...markers(300, 510, 610).slice(0, 1)])).current, true);
+	assert.equal(markersGone(picture(720, 1280, [line])), true);
 });
 
 test('covered: the bottom marker under a bar', () => {

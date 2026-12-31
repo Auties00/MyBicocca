@@ -65,7 +65,7 @@ import { AppiumFilm } from './films.ts';
 import { closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
-import { seekMarkers } from './samePicture.ts';
+import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
 import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
@@ -209,7 +209,7 @@ export class AndroidDevice implements Device {
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
 	#redraws = 0;
-	/** How many of those sets were also painted over (`repaintOver`), the browser having left them unpainted. */
+	/** How often such a set was also painted over (`repaintOver`), the browser having left them unpainted. */
 	#paintedOver = 0;
 	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
 	#schemeRead = false;
@@ -1469,20 +1469,29 @@ export class AndroidDevice implements Device {
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
 		let frozen: number | undefined;
 		// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
-		// on a page just drawn: a picture that is the last one again is no try (`seekMarkers`).
+		// on a page just drawn: a picture that is the last one again is no try, nor one without the line
+		// drawn with the marks (`seekMarkers`). Said, with the time.
+		const late = (what: string, ms: number) => {
+			if (ms < 2000) return;
+			const line = `${name}: ${what} ${(ms / 1000).toFixed(1)} s after the marks were ${what.includes('erased') ? 'erased' : 'drawn'}`;
+			console.log(`::notice title=Screen behind the page::${this.info.browser}: ${line}`);
+			this.#actionNotes.push(line);
+		};
 		// `over`: with a box of the suite's own laid over the control for two frames once the marks are up
 		// (`repaintOver`), so that a browser that did not paint them there paints that place anew.
 		const search = async (fresh: boolean, over = false) => {
-			await this.call('paint', fresh ? [false, true] : []);
+			await this.call('paint', [false, fresh, true]);
 			try {
 				if (over) await this.call('repaintOver', []);
-				return await seekMarkers({
+				const seen = await seekMarkers({
 					shot: () => this.#e.screenshot(),
 					find: (png) => findMarkersOff(png, near),
-					pause: () => this.#sleep(300),
+					pause: (ms) => this.#sleep(ms),
 					now: () => Date.now(),
 					checked: () => checkLease('Looking for the markers')
 				});
+				if (seen.behind) late('the screen still showed the page as it was', seen.behind);
+				return seen;
 			} finally {
 				await this.call('erase', []).catch((error) => {
 					if (isDead(error)) throw error;
@@ -1503,8 +1512,12 @@ export class AndroidDevice implements Device {
 				// field in full view while the lowest showed, at every look and in the films (Android 12L, 720x1280,
 				// CI runs 51976516744, 52122564327, 52150353281). Painted over, as erased marks it leaves are
 				// (`repaintOver`), and looked for once more; only a whole set is taken, and a real cover stays.
-				this.#paintedOver++;
-				const over = await search(true, true);
+				// Not each time is enough (a menu on Android 12L, CI run 52916731956): three at most.
+				let over = fresh;
+				for (let times = 0; times < 3 && 'covered' in over.markers; times++) {
+					this.#paintedOver++;
+					over = await search(true, true);
+				}
 				const paintedOver = { layer: explainMarkers(fresh.markers), then: explainMarkers(over.markers) };
 				return { ...('found' in over.markers ? over : fresh), paintedOver };
 			};
@@ -1585,11 +1598,14 @@ export class AndroidDevice implements Device {
 		const found = markers.found;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
 		const where = { at: found, radius: near.radius + 48 };
-		for (let attempt = 0; ; attempt++) {
-			if (await markersGoneOff(await this.#e.screenshot(), where)) break;
-			if (attempt === 5) throw Error(`${name}: the markers stayed on screen after they were erased`);
-			await this.#sleep(200);
-		}
+		const off = await marksOff({
+			gone: async () => markersGoneOff(await this.#e.screenshot(), where),
+			over: async () => void (this.#app?.engine === 'gecko' && (await this.call('repaintOver', []))),
+			pause: (ms) => this.#sleep(ms),
+			now: () => Date.now()
+		});
+		if (off === null) throw Error(`${name}: the markers stayed on screen after they were erased, ${BEHIND_MS / 1000} s`);
+		late('the erased markers went off the screen', off);
 		const after = await this.call('target', []);
 		// The page view itself can move on the screen with the control's box unchanged (Firefox's toolbar
 		// sliding away or back after a scroll): the visual viewport says so.

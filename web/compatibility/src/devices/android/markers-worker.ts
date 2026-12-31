@@ -3,7 +3,7 @@
 // screenshot takes long enough to stall the site this process serves to the emulator.
 import { parentPort } from 'node:worker_threads';
 import type { Point } from '../device.ts';
-import { findMarkers, markersGone } from '../native.ts';
+import { look, markersGone } from '../native.ts';
 import { crop, drawing, unfit } from './pixels.ts';
 import type { Bounds } from './ui.ts';
 import { messageOf } from '../../errors.ts';
@@ -18,7 +18,7 @@ parentPort!.on('message', (request: Request) => {
 	try {
 		const png = Buffer.from(request.png.buffer, request.png.byteOffset, request.png.byteLength);
 		let value: unknown;
-		if (request.op === 'find') value = findMarkers(png, request.near);
+		if (request.op === 'find') value = look(png, request.near);
 		else if (request.op === 'gone') value = markersGone(png, request.near);
 		else if (request.op === 'crop' || request.op === 'unfit') {
 			const out = request.op === 'crop' ? crop(png, request.box) : unfit(png, request.screen);

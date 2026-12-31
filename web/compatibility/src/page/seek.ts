@@ -1,5 +1,5 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
-import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
+import { LINE, MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, scrollWindow, styleOf, viewport, type Control } from './dom.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 
@@ -632,9 +632,13 @@ export function target(): { rect: Rect; viewport: Viewport } | null {
  * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
  * that its clipping and the top layer apply to them too. `fresh`: in a layer of their own, for a second
  * look where a screen showed part of a set with nothing known over it (devices/native.ts
- * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart.
+ * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart. `line`: with a thin
+ * line down the window's left side, drawn in the same frame as the marks: a screenshot that shows it shows
+ * the page as it is now (devices/native.ts `caughtUp`). It is part of the marks' box, so nothing else of the
+ * page is touched; where a part of the page around the control holds what is fixed (a transform, a
+ * filter), it stands down that part's left side.
  */
-export async function paint(whole: boolean | Band = false, fresh = false): Promise<number[]> {
+export async function paint(whole: boolean | Band = false, fresh = false, line = false): Promise<number[]> {
 	const control = marked();
 	if (!control) throw Error('Nothing is marked: seek a control first');
 	erase();
@@ -703,10 +707,18 @@ export async function paint(whole: boolean | Band = false, fresh = false): Promi
 			color;
 		sheet.appendChild(mark);
 	});
+	const marks = [...sheet.children];
+	if (line) {
+		const edge = holder.ownerDocument.createElement('span');
+		edge.setAttribute(MARKER, '');
+		edge.style.cssText =
+			'display:block;position:fixed;top:0;bottom:0;left:0;width:3px;pointer-events:none;margin:0;padding:0;border:0;opacity:1;filter:none;background:' + LINE;
+		sheet.appendChild(edge);
+	}
 	holder.appendChild(sheet);
 	await frames(2);
 	const down = frameOffset(control).y;
-	return [...sheet.querySelectorAll<HTMLElement>('[' + MARKER + ']')].map((mark) => {
+	return marks.map((mark) => {
 		const r = mark.getBoundingClientRect();
 		return down + r.top + r.height / 2;
 	});

@@ -24,6 +24,7 @@ import { bundle } from '../site/bundle.ts';
 import { walkDialog } from '../suite/focusWalk.ts';
 import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
+import { look } from '../devices/native.ts';
 import { MARKERS, type Rect } from './contract.ts';
 import type { PageApi } from './index.ts';
 import {
@@ -856,6 +857,32 @@ for (const browserName of browsers)
 				await call('erase');
 				await browser.execute(() => document.getElementById('mark-cover')?.remove());
 			}
+		});
+
+		test('paint draws its line with the marks where asked, down the window’s side, and erase takes it away', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			const plain = await call('paint');
+			assert.equal(look(await screenshot()).current, true, 'the marks say so');
+			await call('erase');
+			const untouched = await browser.execute(() => document.body.outerHTML);
+			assert.deepEqual(await call('paint', false, false, true), plain, 'the marks in the same places');
+			const found = await call('target');
+			assert.ok(found);
+			assertMarks(await screenshot(), found.rect, found.rect.x + found.rect.width / 2, found.viewport.devicePixelRatio);
+			// The control hidden whole by a bar of the page's: the line alone says that the picture is of now.
+			await browser.execute((r: { y: number; height: number }) => {
+				const bar = Object.assign(document.createElement('div'), { id: 'mark-cover' });
+				bar.style.cssText = `position:fixed;left:0;right:0;top:${r.y - 4}px;height:${r.height + 8}px;background:#800;z-index:2147483647`;
+				document.body.append(bar);
+			}, found.rect);
+			const hidden = look(await screenshot());
+			assert.ok('missing' in hidden.markers && hidden.current, JSON.stringify(hidden));
+			await browser.execute(() => document.getElementById('mark-cover')?.remove());
+			await call('erase');
+			assert.equal(await call('marksLeft'), 0);
+			assert.equal(look(await screenshot()).current, false);
+			assert.equal(await browser.execute(() => document.body.outerHTML), untouched);
 		});
 
 		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
