@@ -13,7 +13,7 @@
 		.map(([path, m]) => [path.replace(/^.*\/|\.svelte$/g, ''), m.preview!] as const);
 
 	/** `/previews#Inspector` shows that one alone. */
-	const only = $derived(page.url.hash.slice(1).replace('all', ''));
+	const only = $derived(page.url.hash === '#all' ? '' : page.url.hash.slice(1));
 	const shown = $derived(all.filter(([name]) => !only || name === only));
 </script>
 

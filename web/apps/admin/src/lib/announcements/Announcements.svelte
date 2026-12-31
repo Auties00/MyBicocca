@@ -210,7 +210,7 @@
 								<p id="{id}-hint">
 									{#if cut}
 										<span class="bad" role="status">
-											Too long: a phone cuts off the end, and it can't be scrolled.
+											Too long: smaller phones cut off the end, and it can't be scrolled.
 										</span>
 									{:else}
 										<span>In both languages if it matters: everyone sees the same text.</span>
@@ -466,7 +466,8 @@
 
 	@media (max-width: 760px) {
 		.write {
-			--phone: 700px;
+			/* As wide as the window at most. */
+			--phone: min(700px, (100vw - 46px) * 891 / 411 + 14px);
 			grid-template-columns: minmax(0, 1fr);
 		}
 

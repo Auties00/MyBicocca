@@ -1,5 +1,9 @@
 <script lang="ts" module>
 	export { preview };
+
+	const WIDTH = 411;
+	/** What a dialog can have on a common smaller phone, 780 tall, between its bars. */
+	const SMALLER = 714;
 </script>
 
 <script lang="ts">
@@ -10,7 +14,7 @@
 	interface Props {
 		title: string;
 		message: string;
-		/** The text is longer than the screen of this phone, and loses its end. */
+		/** Smaller phones than this one have no room for the end of the text. */
 		cut?: boolean;
 	}
 
@@ -20,16 +24,18 @@
 	 */
 	let { title, message, cut = $bindable(false) }: Props = $props();
 
+	let dialog: HTMLElement;
 	let text: HTMLElement;
 	$effect(() => {
 		void [title, message];
-		cut = text.scrollHeight > text.clientHeight + 1;
+		const all = dialog.offsetHeight - text.clientHeight + text.scrollHeight;
+		cut = (all * WIDTH) / dialog.parentElement!.clientWidth > SMALLER;
 	});
 </script>
 
 <div class="phone" aria-label="How it looks in the app" role="group">
 	<div class="screen" style:--behind="url({calendar})">
-		<div class="dialog">
+		<div class="dialog" bind:this={dialog}>
 			<h3 class={{ empty: !title }}>{title || 'Title'}</h3>
 			<p class={{ empty: !message }} bind:this={text}>{message || 'Text'}</p>
 			<span class="ok">OK</span>

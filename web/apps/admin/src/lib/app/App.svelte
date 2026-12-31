@@ -1,9 +1,9 @@
 <script lang="ts" module>
 	export { preview };
 
-	const MOST_SERVICES = 10;
+	const MOST_SERVICES = 12;
 	const MOST_BROKEN = 3;
-	const MOST_ACTIONS = 5;
+	const MOST_ACTIONS = 8;
 	const MOST_BARS = 3;
 </script>
 
@@ -113,7 +113,7 @@
 							</ul>
 							<p class="key">
 								{#if health.length > MOST_SERVICES}
-									And {health.length - MOST_SERVICES} more that work.
+									And {health.length - MOST_SERVICES} more.
 								{/if}
 								Requests that failed in the last 24 hours, hour by hour.
 							</p>
