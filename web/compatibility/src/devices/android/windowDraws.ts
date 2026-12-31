@@ -3,7 +3,6 @@
 // it on a screen of 1920, for 54 minutes: the page went on beneath, Android's clock beside it too, and
 // 65 scenarios that press or look at the screen failed, each for itself. Nothing the page or the system
 // says tells of it, only the screen does.
-import { DeviceDied } from '../device.ts';
 
 /** How long the screen may take to show the page's new colour (samePicture.ts: an emulator lags by seconds). */
 export const DRAWS_WITHIN_MS = 10_000;
@@ -34,14 +33,35 @@ export async function windowDraws(look: {
 
 /**
  * A browser whose window stands still is started again, as a person would, and looked at once more: what was
- * done, for the log and the report, or nothing where the window draws. One that stands still after that too
- * is lost. Only between scenarios: the one it stood still in keeps its failure. `keep` keeps what the screen
- * showed each time and says where: a dialog of Android's over the browser hides the colour as well.
+ * done, for the log and the report, or nothing where the window draws. Only between scenarios: the one it
+ * stood still in keeps its failure. `keep` keeps what the screen showed each time and says where.
+ *
+ * A dialog of Android's over the browser hides the colour as well ("Pixel Launcher isn't responding" greyed
+ * the page twice, android-35-foldable-firefox-2-part2, CI run 53017330283): `answer` puts such dialogs away
+ * and names them, and the window is looked at again before anything is started.
+ *
+ * One that still shows no colour in the end is said (`draws` false) and the scenarios run: a picture that is
+ * truly stuck fails those that need the screen, and this look, which finds nothing out about the app, costs
+ * none of them.
  */
-export async function drawsOrStartsAgain(when: string, draws: () => Promise<boolean>, startAgain: () => Promise<void>, keep: () => Promise<string>): Promise<string | undefined> {
+export async function drawsOrStartsAgain(
+	when: string,
+	window: { draws: () => Promise<boolean>; answer: () => Promise<string[]>; startAgain: () => Promise<void>; keep: () => Promise<string> }
+): Promise<{ said: string; draws: boolean } | undefined> {
+	const { draws, answer, startAgain, keep } = window;
 	if (await draws()) return undefined;
-	const stood = `The browser's window stood still ${when}: ${DRAWS_WITHIN_MS / 1000} s without the page's new colour on the screen${await keep()}`;
+	let said = `The browser's window stood still ${when}: ${DRAWS_WITHIN_MS / 1000} s without the page's new colour on the screen${await keep()}`;
+	/** Whether a dialog lay over it, and it draws with that put away. */
+	const uncovered = async () => {
+		const answered = await answer();
+		if (!answered.length) return false;
+		said += `; answered ${answered.join(', ')}`;
+		return draws();
+	};
+	if (await uncovered()) return { said: `${said}: it draws`, draws: true };
 	await startAgain();
-	if (!(await draws())) throw new DeviceDied(`${stood}, and again after the browser was started anew${await keep()}`);
-	return `${stood}; started anew, it draws`;
+	if (await draws()) return { said: `${said}; started anew, it draws`, draws: true };
+	said += `, and again after the browser was started anew${await keep()}`;
+	if (await uncovered()) return { said: `${said}: it draws`, draws: true };
+	return { said: `${said}; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks`, draws: false };
 }
