@@ -537,8 +537,11 @@ describe('a phone that turns and turns back', () => {
 			await vi.advanceTimersByTimeAsync(5000);
 			expect(page.now().covered).toBe(true);
 			tell('orientationchange', { ...up, win: [450, 236] });
-			await vi.advanceTimersByTimeAsync(5000);
-			expect(page.now()).toMatchObject({ covered: false, held: true });
+			await vi.advanceTimersByTimeAsync(690);
+			tell('resize', up);
+			expect(page.now()).toMatchObject({ covered: false });
+			await drawn();
+			expect(page.now()).toMatchObject({ covered: false, held: false });
 			page.stop();
 		});
 
@@ -550,17 +553,68 @@ describe('a phone that turns and turns back', () => {
 			page.stop();
 		});
 
-		it('believes no window that is only on its way back', async () => {
-			const page = await start(pixel);
-			tell('resize', { screen: [585, 270], angle: 90, win: [654, 209] });
-			tell('orientationchange', { ...pixel, win: [654, 209] });
-			await vi.advanceTimersByTimeAsync(5000);
-			expect(page.now()).toEqual({ ...covered(320), covered: false });
-			tell('resize', pixel);
-			await drawn();
-			expect(page.now()).toEqual(FREE);
-			page.stop();
-		});
+		/* As recorded on Android 14 (CI run 52899434703): its last event came 0.5 s after the video closed. */
+		it.each<[string, number, Size[]]>([
+			[
+				'by Back',
+				187,
+				[
+					[360, 499],
+					[360, 555]
+				]
+			],
+			['by its button', 163, [[360, 499]]]
+		])(
+			'136: covers once a video left full screen %s, the screen upright all along',
+			async (_, ms, stands) => {
+				/* Too short for the page to be drawn twice, as there. */
+				vi.stubGlobal('requestAnimationFrame', (draw: () => void) => setTimeout(draw, 100));
+				const up: Look = { screen: [360, 640], angle: 0, win: [360, 499] };
+				const page = await start(up);
+				tell('resize', { ...up, win: [360, 603] });
+				tell('resize', { ...up, win: [603, 360] });
+				await vi.advanceTimersByTimeAsync(5000);
+				for (const win of stands) {
+					tell('resize', { ...up, win });
+					await vi.advanceTimersByTimeAsync(ms / stands.length);
+				}
+				tell('resize', { ...up, win: [603, 360] });
+				await vi.advanceTimersByTimeAsync(60);
+				tell('resize', { ...up, win: [555, 280] });
+				await vi.advanceTimersByTimeAsync(256);
+				tell('resize', { ...up, win: [555, 280] });
+				await vi.advanceTimersByTimeAsync(700);
+				expect(page.now()).toEqual(covered(360));
+				await vi.advanceTimersByTimeAsync(60_000);
+				expect(page.now()).toEqual(covered(360));
+
+				tell('resize', up);
+				expect(page.now().covered).toBe(false);
+				await vi.advanceTimersByTimeAsync(200);
+				expect(page.now()).toEqual(FREE);
+				page.stop();
+			}
+		);
+
+		it.each([200, 690, 3200])(
+			'lets the page go as soon as the window follows the screen back, after %i ms',
+			async (later) => {
+				const page = await start(pixel);
+				tell('resize', { screen: [585, 270], angle: 90, win: [654, 209] });
+				await vi.advanceTimersByTimeAsync(5000);
+				tell('orientationchange', { ...pixel, win: [654, 209] });
+				await vi.advanceTimersByTimeAsync(later);
+				expect(page.now()).toEqual(covered(320));
+				tell('resize', pixel);
+				expect(page.now().covered).toBe(false);
+				await drawn();
+				expect(page.now()).toEqual(FREE);
+				await vi.advanceTimersByTimeAsync(5000);
+				expect(page.now()).toEqual(FREE);
+				expect(page.seen).not.toContain(false);
+				page.stop();
+			}
+		);
 
 		it.each<[string, Look, Look]>([
 			['the keyboard', { ...pixel, win: [320, 287] }, { ...pixel, win: [320, 100] }],

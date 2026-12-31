@@ -62,7 +62,9 @@ class TurnedPhone {
 		if (typeof window === 'undefined') return 'upright';
 		const facts = screenFacts();
 		if (isPhoneTurned(facts)) return 'turned';
-		if (this.#onlyWindowLies(facts)) return this.#believed ? 'turned' : 'early';
+		const lies = liesByWindow(facts);
+		if (lies && this.#believed) return 'turned';
+		if (lies && this.#turnedWidth === 0) return 'early';
 		if (!isPhone(facts)) return 'upright';
 		if (this.#turnedWidth > 0) return 'returning';
 		return this.#early ? 'early' : 'upright';
@@ -90,13 +92,14 @@ class TurnedPhone {
 		return Math.max(shortSide(facts), NARROWEST, this.#width) + NOT_TURNED_PX;
 	}
 
-	/** Not after a turn the screen did tell: as it says upright again, the window is about to follow. */
-	#onlyWindowLies(facts: ScreenFacts): boolean {
-		return (this.#believed || this.#turnedWidth === 0) && liesByWindow(facts);
-	}
-
+	/**
+	 * Counts from when a window lies and the screen says upright, after a turn as well: one turned back
+	 * follows within that time. A video that leaves full screen on a phone still on its side makes
+	 * Firefox's window stand for 0.1 to 0.2 s, and then lie again: that is no turn back.
+	 */
 	#watchWindow() {
-		if (!this.#onlyWindowLies(screenFacts())) {
+		const facts = screenFacts();
+		if (isPhoneTurned(facts) || !liesByWindow(facts)) {
 			clearTimeout(this.#believeTimer);
 			this.#believeTimer = undefined;
 			this.#believed = false;
