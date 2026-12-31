@@ -23,13 +23,13 @@ import {
 	workerVersion,
 	asksDesktop
 } from './features.ts';
-import { focusState, focusTooltip, markOpener, markTrigger, openerPressed } from './focus.ts';
+import { focusState, focusTooltip, keysSeen, markOpener, markTrigger, openerPressed } from './focus.ts';
 import { placeMarks, textBoxes } from './drawn.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, inReach, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -92,6 +92,8 @@ export const api = {
 	repaintOver,
 	aimed,
 	liftFromBottom,
+	onePlace,
+	inReach,
 	url,
 	// Why `seek` found nothing to press, for a failure's message.
 	unseen,
@@ -127,6 +129,7 @@ export const api = {
 	written,
 	attach,
 	focused,
+	keysSeen,
 	focusObscured,
 	focusPlace,
 	focusTooltip,

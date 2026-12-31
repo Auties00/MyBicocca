@@ -271,6 +271,12 @@ function onTrigger(opener: Element | null, active: Element) {
 	return closed && (!opener || !shown(opener));
 }
 
+let keys = 0;
+addEventListener('keydown', () => void keys++, { capture: true, passive: true });
+
+/** How many keys this document has had, for a suite that asks where the focus went after one (focusWalk.ts `heard`). */
+export const keysSeen = (): number => keys;
+
 /**
  * The focus as the layer checks see it: the top layer, the focused element, whether it is inside the
  * layer, on the opener `markOpener` remembered, or on the trigger of the closed menu that opener was

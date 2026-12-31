@@ -288,8 +288,8 @@ export async function onceFree<T>(act: () => Promise<T>, timeout = 20_000): Prom
 }
 
 /**
- * The control of a press with one to take `instead` (config/schema.ts): its own where a finger reaches it (its
- * middle shows, `reachable`), else the other, said in the report; where neither is in reach the step fails,
+ * The control of a press with one to take `instead` (config/schema.ts): its own where a finger reaches it (enough of
+ * it for a press, `inReach`), else the other, said in the report; where neither is in reach the step fails,
  * naming both. Its own waited for first, as every press waits for its control.
  */
 export async function eitherInReach(
@@ -300,13 +300,13 @@ export async function eitherInReach(
 	if (!step.instead) return first;
 	await steady(d, first, step.timeout);
 	for (const what of [first, step.instead]) {
-		if (!(await d.call('reachable', [what.css], { again: true }))) continue;
+		if (!(await d.call('inReach', [what.css], { again: true }))) continue;
 		const line = `Pressed ${describeControl(what)}${what === first ? '' : `, ${describeControl(first)} not being in reach`}`;
 		console.log(line);
 		noteInReport(line);
 		return what;
 	}
-	throw Error(`Neither ${describeControl(first)} nor ${describeControl(step.instead)} is in reach: something lies over the middle of each`);
+	throw Error(`Neither ${describeControl(first)} nor ${describeControl(step.instead)} is in reach: something lies over each`);
 }
 
 /**

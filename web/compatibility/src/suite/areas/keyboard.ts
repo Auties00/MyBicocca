@@ -13,7 +13,7 @@ import { DESKTOP, fits, resize } from '../boxes.ts';
 import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../layers.ts';
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
-import { closedByEscape, focusBack, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
+import { closedByEscape, escapeReaches, focusBack, heard, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -37,6 +37,18 @@ async function focusSettled(d: Device): Promise<Focus> {
 	);
 	return state!;
 }
+
+/** Presses a Tab and waits until the page has had it: where the focus went is asked after. */
+const tab = (d: Device, key: NonNullable<Device['key']>, name: string) => heard(() => key(name), () => d.call('keysSeen', [], { again: true }));
+
+/** Presses Escape for the layer at `depth` (`escapeReaches`). */
+const escape = (d: Device, key: NonNullable<Device['key']>, depth: number, note: (text: string) => void) =>
+	escapeReaches(!!d.keyboard, {
+		press: () => key('Escape'),
+		seen: () => d.call('keysSeen', [], { again: true }),
+		open: async () => (await d.call('depth', [], { again: true })) >= depth,
+		note
+	});
 
 /** Needs keys to press, and a keyboard's focus rather than touch. */
 function keys(d: Device): NonNullable<Device['key']> {
@@ -119,14 +131,14 @@ area((c) => {
 			if (away) throw Error([...problems, away].join(' | '));
 			// The first one empties a search box.
 			if (layer.fill) {
-				await key('Escape');
+				await escape(d, key, open, (text) => t.diagnostic(text));
 				const again = await keyboardAway(d, (text) => t.diagnostic(text));
 				if (again) throw Error([...problems, again].join(' | '));
 			}
 			const safariOnMac = c.target.browser === 'safari' && desktop;
 			let closed = await closedByEscape(
 				{
-					press: () => key('Escape'),
+					press: () => escape(d, key, open, (text) => t.diagnostic(text)),
 					closed: (what, ms) => until(() => d.call('depth', [], { again: true }), (depth) => depth < open, what, ms),
 					wait: (ms) => delay(ms)
 				},
@@ -175,7 +187,7 @@ area((c) => {
 			const start = await openAgain();
 			const depth = await d.call('depth', []);
 			if (start.layer === 'dialog') {
-				const walker = { key: (k: 'Tab' | 'Shift+Tab') => key(k), focus: () => focusSettled(d) };
+				const walker = { key: async (k: 'Tab' | 'Shift+Tab') => void (await tab(d, key, k)), focus: () => focusSettled(d) };
 				const walked = await walkDialog(walker, start, passesLinks(c.target.browser));
 				problems.push(...walked.problems);
 				const said = passedOver(walked.passed);
@@ -186,7 +198,7 @@ area((c) => {
 					const depthNow = () => d.call('depth', [], { again: true });
 					const away = await keyboardAway(d, (text) => t.diagnostic(text));
 					if (away) throw Error([...problems, away].join(' | '));
-					await key('Escape');
+					await escape(d, key, depth, (text) => t.diagnostic(text));
 					const shut = await until(depthNow, (now) => now < depth, 'Escape to close the dialog after the walk', 3000).then(
 						() => true,
 						() => false
@@ -194,7 +206,7 @@ area((c) => {
 					if (!shut) {
 						const again = await keyboardAway(d, (text) => t.diagnostic(text));
 						if (again) throw Error([...problems, again].join(' | '));
-						await key('Escape');
+						await escape(d, key, depth, (text) => t.diagnostic(text));
 						await until(depthNow, (now) => now < depth, 'Escape, pressed twice, to close the dialog after the walk', 8000).then(
 							() => t.diagnostic(`The first Escape after the walk did not close the dialog (${secondEscape(safariOnMac, start) ?? 'it emptied a field'}); the second did`),
 							(e: unknown) => problems.push(messageOf(e))
@@ -205,7 +217,7 @@ area((c) => {
 				let ring: boolean | undefined;
 				const links = new Set(start.links);
 				for (let i = 0; i < Math.max(1, start.stops) + 1; i++) {
-					await key('Tab');
+					await tab(d, key, 'Tab');
 					const state = await focusSettled(d);
 					if (state.inside) {
 						if (state.stop !== null) links.delete(state.stop);
@@ -228,7 +240,7 @@ area((c) => {
 					const plain = await openAgain();
 					let stops = 0;
 					for (let i = 0; i < Math.max(1, plain.stops) + 1; i++) {
-						await key('Plain Tab');
+						await tab(d, key, 'Plain Tab');
 						const state = await focusSettled(d);
 						if (state.inside) {
 							stops++;

@@ -14,6 +14,29 @@
  */
 export const barOverLayer = (over: number, layer: string) => `Firefox's address bar lay ${over} px over the page, a ${layer} being open`;
 
+/** The same without a layer, where a scroll did not end it: the page has too little to scroll for the bar to move. */
+export const barOverStill = (over: number) => `Firefox's address bar lay ${over} px over the page, and a finger's scroll left it so`;
+
+/**
+ * Ends it between two scenarios, on the suite's blank page and before the address the next one opens. The suite
+ * made it itself: it leaves the bar folded away and goes to another address, where a student has the bar in sight
+ * to type one. From there on it stayed from page to page, for as long as none had enough to scroll (CI run
+ * 52878852159: Firefox 128 on Android 13, every click in the sign-in window a bar's height low, 8 flows and 6
+ * layers; Firefox 115 on Android 12, the menu of the calendar under the one pressed). A page tall enough is opened,
+ * the bar folded and brought back by a finger there, and the blank page opened again. What the report says;
+ * undefined where the bar lies right. A page the app itself opens under a folded bar is still met as a student
+ * meets it.
+ */
+export async function barBetweenPages(does: { over: () => Promise<number | undefined>; tall: () => Promise<void>; scroll: () => Promise<void>; blank: () => Promise<void> }): Promise<string | undefined> {
+	const over = await does.over();
+	if (over === undefined) return undefined;
+	await does.tall();
+	await does.scroll();
+	await does.blank();
+	const still = await does.over();
+	return `Setup: Firefox's address bar lay ${over} px over the page between two scenarios (Firefox up to ${LAST_FIREFOX}, bar on top, animations off); a finger's scroll on a tall page ${still === undefined ? 'ended it' : `left it so (${still} px)`}`;
+}
+
 /** The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. */
 export function withBarOver(error: unknown, sign: string | undefined): unknown {
 	if (sign && error instanceof Error && !error.message.endsWith(sign)) error.message += `; ${sign}`;
