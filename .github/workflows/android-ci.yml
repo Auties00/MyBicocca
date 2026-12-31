@@ -54,6 +54,11 @@ jobs:
           # Explicit: v3's default also asked for `tools`, which sdkmanager no longer serves.
           packages: platform-tools
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Install the compileSdk platform
         run: |
           node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
@@ -304,6 +309,11 @@ jobs:
         uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
       - name: Install the compileSdk platform
         run: |

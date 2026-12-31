@@ -91,7 +91,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Resolve platforms and target screenshots
         id: resolve
@@ -178,6 +178,11 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
       - name: Install the compileSdk platform
         run: |
           node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
@@ -263,7 +268,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Verify Chrome
         run: google-chrome --version
@@ -332,7 +337,7 @@ jobs:
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Install landing page dependencies
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'

@@ -146,6 +146,9 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - run: |
           node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
           platforms="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms"

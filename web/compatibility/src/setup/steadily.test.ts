@@ -156,3 +156,25 @@ test('no job sets its machine up from the network in another way', () => {
 	);
 	assert.deepEqual(found, []);
 });
+
+test('every job sets up Node 24 before it runs a script of ours: from 23.6 to 24.2 Node does nothing with one, and says so to nobody', () => {
+	const root = new URL('../../../../.github/', import.meta.url);
+	const lines = (file: string) => readFileSync(new URL(file, root), 'utf8').split(/\r?\n/).map((line) => line.trim()).filter((line) => !line.startsWith('#'));
+	let checked = 0;
+	const walk = (file: string, job: string[], node = 0): number => {
+		for (const line of job) {
+			node = Number(/^node-version: ['"]?(\d+)/.exec(line)?.[1] ?? node);
+			const action = /\buses: \.\/\.github\/(actions\/[\w-]+)/.exec(line)?.[1];
+			if (action) node = walk(`${file} > ${action}`, lines(`${action}/action.yml`), node);
+			if (!/(?:^|[^\w-])node \S+\.ts\b/.test(line)) continue;
+			checked++;
+			assert.ok(node >= 24, `${file}: ${node ? `Node ${node}` : 'whatever Node the machine has'} runs \`${line}\``);
+		}
+		return node;
+	};
+	for (const file of readdirSync(new URL('workflows/', root))) {
+		const jobs = readFileSync(new URL(`workflows/${file}`, root), 'utf8').replaceAll('\r\n', '\n').split('\njobs:\n')[1] ?? '';
+		for (const job of jobs.split(/\n(?=  [\w-]+:\n)/)) walk(file, job.split('\n').map((line) => line.trim()).filter((line) => !line.startsWith('#')));
+	}
+	assert.ok(checked > 40, `only ${checked} found`);
+});
