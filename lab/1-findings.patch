@@ -330,6 +330,38 @@ index ebf9b56dc..60da8d8e4 100644
  		};
  		if (core.target.browser === 'safari') {
  			const starts = await startUntilListed(
+diff --git a/web/compatibility/src/devices/ios/homeScreen.test.ts b/web/compatibility/src/devices/ios/homeScreen.test.ts
+index b23c3cf6e..03b6cdb40 100644
+--- a/web/compatibility/src/devices/ios/homeScreen.test.ts
++++ b/web/compatibility/src/devices/ios/homeScreen.test.ts
+@@ -95,3 +95,27 @@ for (const late of [0, 2000])
+ 		assert.deepEqual(done, ['Share', 'View More', 'Add to Home Screen', 'Add', 'MyBicocca']);
+ 		assert.equal(swipes, 1);
+ 	});
++
++test('an iPad whose Share button opened no sheet has it pressed once more, before anything is swiped', { timeout: 60_000 }, async () => {
++	const done: string[] = [];
++	const shares = () => done.filter((d) => d === 'Share').length;
++	const browser = {
++		execute: async (command: string) => assert.ok(!command.startsWith('mobile: drag') || shares() > 1, 'the page was swiped'),
++		updateSettings: async () => {},
++		findElements: async (_using: string, predicate: string) => {
++			const there = shares() > 1;
++			if (predicate.includes('XCUIElementTypePopover')) return there ? [{ ELEMENT: 'sheet' }] : [];
++			if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
++			const found = ['Share', 'Add to Home Screen', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
++			return found && (there || found !== 'Add to Home Screen') ? [{ ELEMENT: found }] : [];
++		},
++		isElementDisplayed: async () => true,
++		getElementRect: async () => ({ x: 426, y: 100, width: 375, height: 1050 }),
++		getElementAttribute: async () => 'MyBicocca',
++		elementClear: async () => {},
++		elementSendKeys: async () => {},
++		elementClick: async (id: string) => void done.push(id)
++	} as unknown as WebdriverIO.Browser;
++	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca');
++	assert.deepEqual(done, ['Share', 'Share', 'Add to Home Screen', 'Add', 'MyBicocca']);
++});
 diff --git a/web/compatibility/src/devices/ios/keyboardMark.test.ts b/web/compatibility/src/devices/ios/keyboardMark.test.ts
 new file mode 100644
 index 000000000..118b0cd9c
@@ -435,6 +467,45 @@ index 000000000..118b0cd9c
 +	assert.deepEqual(whole.did, []);
 +	assert.equal(session({}, { keys: false }).device.keyboard!.minimized, undefined);
 +});
+diff --git a/web/compatibility/src/devices/ios/pageMenu.test.ts b/web/compatibility/src/devices/ios/pageMenu.test.ts
+index a3327fcdc..4537025c8 100644
+--- a/web/compatibility/src/devices/ios/pageMenu.test.ts
++++ b/web/compatibility/src/devices/ios/pageMenu.test.ts
+@@ -440,7 +440,7 @@ test('an item that never comes into sight is an error, and the low menu is close
+  * iOS 27's menu on an iPhone with the address at the top (440 by 956): the rows of fixtures/ios-27-page-menu.xml in a
+  * list that shows from 120 to 610, its site item below that. A finger that starts outside the list closes the menu.
+  */
+-function hangingMenu(site: string) {
++function hangingMenu(site: string, closes = 0) {
+ 	const state = { open: false, scrolled: 0, flicks: [] as string[], clicks: [] as string[] };
+ 	const rows = ['Add to Bookmarks', 'Find on Page', 'Page Zoom', 'Notify Me', 'Hide Distracting Items', 'Describe Extension', 'Tab Actions', 'Privacy & Security', 'Clear', 'Listen', site, 'Hide Toolbar'];
+ 	const [from, to] = [120, 610];
+@@ -467,7 +467,7 @@ function hangingMenu(site: string) {
+ 		execute: async (name: string, { fromX, fromY, toY }: { fromX: number; fromY: number; toY: number }) => {
+ 			assert.equal(name, 'mobile: dragFromToWithVelocity');
+ 			state.flicks.push(`${fromY} to ${toY}`);
+-			if (fromX < 24 || fromX > 394 || fromY < from || fromY > to) state.open = false;
++			if (closes-- > 0 || fromX < 24 || fromX > 394 || fromY < from || fromY > to) state.open = false;
+ 			else state.scrolled = Math.max(0, Math.min(68 * rows.length + 20 - (to - from), state.scrolled + 1.5 * (fromY - toY)));
+ 		}
+ 	};
+@@ -493,6 +493,16 @@ test('iOS 27, the address at the top: a site that already is as asked leaves the
+ 	assert.equal(state.open, false);
+ });
+ 
++test('a menu that closes as it is flicked is opened once more, and flicked over less of it', { timeout: 30_000 }, async () => {
++	const { ui, state } = hangingMenu('Request Mobile Website', 1);
++	await desktopSite(ui, false);
++	assert.deepEqual(state.clicks, ['MoreMenuButton', 'MoreMenuButton', 'Request Mobile Website']);
++	const [first, second] = state.flicks.map((f) => f.split(' to ').map(Number)).map(([a, b]) => a - b);
++	assert.ok(second < first && second > 0, state.flicks.join('; '));
++	const again = hangingMenu('Request Mobile Website', 2);
++	await assert.rejects(desktopSite(again.ui, false), (error: Error) => error instanceof Untouched && /offers neither/.test(error.message));
++});
++
+ /**
+  * iPadOS 18.6: the menu without a site item, and the sheet its "More" opens, `label` its page's site item.
+  * `done`: whether the sheet shows its button.
 diff --git a/web/compatibility/src/devices/ios/scripts.ts b/web/compatibility/src/devices/ios/scripts.ts
 index 61227a3b8..77528f3a0 100644
 --- a/web/compatibility/src/devices/ios/scripts.ts
@@ -449,11 +520,100 @@ index 61227a3b8..77528f3a0 100644
  export const USER_AGENT = 'return navigator.userAgent';
  /**
   * Keeps the window the page opens next, as `window.open` gives it, passed on untouched to the page:
+diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
+index e4bb8dbcc..2eafedeb3 100644
+--- a/web/compatibility/src/devices/ios/ui.ts
++++ b/web/compatibility/src/devices/ios/ui.ts
+@@ -646,9 +646,10 @@ const WHOLE_SITE = 'RequestDesktopSitePreferenceSwitchCell';
+ /**
+  * An item of the open page menu, scrolled into sight if it stands below the menu's fold: on a turned
+  * iPhone SE Safari 17.5 shows 283 points of a menu 592 high, the site item in its hidden part (rented Mac,
+- * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by.
++ * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by. `short`: flicked over the
++ * middle half of the list alone.
+  */
+-async function menuItem(ui: Native, label: string, or = ''): Promise<string | undefined> {
++async function menuItem(ui: Native, label: string, or = '', short = false): Promise<string | undefined> {
+ 	const wanted = `(label == ${quote(label)} ${or}) AND name != ${quote(WHOLE_SITE)}`;
+ 	let list: { top: number; end: number } | undefined;
+ 	for (let flicks = 0; ; flicks++) {
+@@ -670,7 +671,9 @@ async function menuItem(ui: Native, label: string, or = ''): Promise<string | un
+ 			return undefined;
+ 		}
+ 		const below = r.y + r.height / 2 > list.end;
+-		await flick(ui, { x, y: below ? list.end : list.top }, { x, y: below ? list.top : list.end }, 400);
++		const inset = short ? (list.end - list.top) / 4 : 0;
++		const [upper, lower] = [list.top + inset, list.end - inset];
++		await flick(ui, { x, y: below ? lower : upper }, { x, y: below ? upper : lower }, 400);
+ 		await delay(700);
+ 	}
+ }
+@@ -725,13 +728,21 @@ export async function desktopSite(ui: Native, desktop: boolean) {
+ 	await openPageMenu(ui);
+ 	const wanted = desktop ? 'Request Desktop Website' : 'Request Mobile Website';
+ 	const other = desktop ? 'Request Mobile Website' : 'Request Desktop Website';
+-	const item = await menuItem(ui, wanted);
++	let item = await menuItem(ui, wanted);
++	let already = !item && (await menuItem(ui, other)) !== undefined;
++	// The flick to an item below the fold now and then closes an iPad's menu instead of scrolling it (iPadOS 27.0
++	// and 27.2, CI runs 52878852159 and 53017330283): opened once more, and flicked over less of it.
++	if (!item && !already && !(await menuOpen(ui))) {
++		console.log("Safari's page menu closed as it was scrolled: opened once more");
++		await openPageMenu(ui);
++		item = await menuItem(ui, wanted, '', true);
++		already = !item && (await menuItem(ui, other, '', true)) !== undefined;
++	}
+ 	if (item) {
+ 		await ui.browser.elementClick(item);
+ 		await delay(1500);
+ 		return;
+ 	}
+-	const already = (await menuItem(ui, other)) !== undefined;
+ 	const shows = already ? '' : await contents(ui);
+ 	if (!already && (await siteBehindMore(ui, wanted, other))) return;
+ 	await closePageMenu(ui);
+@@ -1002,6 +1013,9 @@ export async function windowCards(ui: Native): Promise<string[]> {
+ 	return find(ui, '-ios predicate string', `name BEGINSWITH ${quote(`card:${ui.bundle}:`)}`);
+ }
+ 
++/** An iPad's share sheet: a popover, and the region beside it that closes it. */
++const SHARE_SHEET = 'type == "XCUIElementTypePopover" OR name == "PopoverDismissRegion"';
++
+ /**
+  * Adds the page to the Home Screen as a web app (Share, Add to Home Screen, a name, Add), and opens it
+  * from its icon, found by that name.
+@@ -1015,9 +1029,23 @@ export async function addToHomeScreen(ui: Native, name: string) {
+ 	const more = `label == "View More"`;
+ 	// The sheet slides in too: looked for before anything is swiped, or the swipe meets the page and closes it.
+ 	// Neither shows where the entry is further down an open list: that is swiped to, below.
+-	await appear(ui, `${item} OR ${more}`, 'The share sheet shows neither', 5000).catch((error: unknown) => {
+-		if (!(error instanceof DeviceFault)) throw error;
+-	});
++	const entries = () =>
++		appear(ui, `${item} OR ${more}`, 'The share sheet shows neither', 5000).then(
++			() => true,
++			(error: unknown) => {
++				if (!(error instanceof DeviceFault)) throw error;
++				return false;
++			}
++		);
++	// No sheet at all is told by its own name: the press opened nothing, 12 s after it, on an iPad with iPadOS 26.0,
++	// and ten swipes then moved the page (CI run 53017330283). Pressed once more, and that is said.
++	// On an iPhone the sheet has no such name, and a second press would close it.
++	const screen = await ui.window();
++	if (!(await entries()) && Math.min(screen.width, screen.height) >= 700 && !(await displayed(ui, SHARE_SHEET)).length) {
++		console.log("Safari's Share button opened no share sheet: pressed once more");
++		await press(ui, share, "Safari's Share button");
++		await entries();
++	}
+ 	if (!(await displayed(ui, item)).length && (await displayed(ui, more)).length) await press(ui, more, '"View More" in the share sheet');
+ 	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
+ 	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
 diff --git a/web/compatibility/src/devices/ios/versions.ts b/web/compatibility/src/devices/ios/versions.ts
-index 4243dc133..16b093e99 100644
+index d3d3457f5..3421740ac 100644
 --- a/web/compatibility/src/devices/ios/versions.ts
 +++ b/web/compatibility/src/devices/ios/versions.ts
-@@ -121,6 +121,15 @@ export function contentSize(factor: number): ContentSize {
+@@ -119,6 +119,15 @@ export function contentSize(factor: number): ContentSize {
  	return best;
  }
  
@@ -470,10 +630,10 @@ index 4243dc133..16b093e99 100644
  	return target.family === 'tablet' || target.device.startsWith('iPad');
  }
 diff --git a/web/compatibility/src/suite/areas/text.ts b/web/compatibility/src/suite/areas/text.ts
-index e15db9de4..88acb898e 100644
+index ea9684882..3253e2f89 100644
 --- a/web/compatibility/src/suite/areas/text.ts
 +++ b/web/compatibility/src/suite/areas/text.ts
-@@ -7,7 +7,7 @@ import type { Site } from '../../site/contract.ts';
+@@ -8,7 +8,7 @@ import type { Site } from '../../site/contract.ts';
  import { area, scenario, skip } from '../context.ts';
  import { DESKTOP, fits, resize } from '../boxes.ts';
  import { apply } from '../settings.ts';
@@ -482,7 +642,7 @@ index e15db9de4..88acb898e 100644
  import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
  import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
  import { bodyFactor } from '../../devices/ios/versions.ts';
-@@ -275,8 +275,6 @@ area(() => {
+@@ -282,8 +282,6 @@ area(() => {
  		scenario(`page zoom ${zoom}%`, async (_t, c) => {
  			const d = c.device;
  			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
@@ -491,6 +651,83 @@ index e15db9de4..88acb898e 100644
  			await visit(d, c.site, 'services');
  			const before = (await d.call('viewport', [], { again: true })).innerWidth;
  			await apply(d, { zoom });
+diff --git a/web/compatibility/src/suite/areas/turning.ts b/web/compatibility/src/suite/areas/turning.ts
+index f94cd6abc..1b9bf9165 100644
+--- a/web/compatibility/src/suite/areas/turning.ts
++++ b/web/compatibility/src/suite/areas/turning.ts
+@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
+ import type { Device } from '../../devices/device.ts';
+ import type { Target } from '../../config/schema.ts';
+ import type { Viewport } from '../../page/contract.ts';
+-import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
++import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
+ import { barsAstray, withTheWindow } from '../otherBar.ts';
+ import { area, scenario, skip, undo } from '../context.ts';
+ import { fits, PHONE, resize, type Box } from '../boxes.ts';
+@@ -239,7 +239,8 @@ area(() => {
+ 		const within = other ? part : undefined;
+ 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
+ 		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
+-		const same = restored(picture, pictureAfter, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
++		const how = { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, anyHeight: bar !== undefined };
++		const same = onTheScreen && shift ? restoredNear(picture, pictureAfter, shift, how) : restored(picture, pictureAfter, { ...how, shift });
+ 		if (!same.same) {
+ 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
+ 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
+diff --git a/web/compatibility/src/suite/pixels.test.ts b/web/compatibility/src/suite/pixels.test.ts
+index b3e8e1320..e2ecbc400 100644
+--- a/web/compatibility/src/suite/pixels.test.ts
++++ b/web/compatibility/src/suite/pixels.test.ts
+@@ -1,7 +1,7 @@
+ import assert from 'node:assert/strict';
+ import { describe, test } from 'node:test';
+ import { PNG } from 'pngjs';
+-import { asWide, movedAside, movedBehind, pictured, restored } from './pixels.ts';
++import { asWide, movedAside, movedBehind, pictured, restored, restoredNear } from './pixels.ts';
+ 
+ const png = (width: number, height: number, mark = 0) => {
+ 	const p = new PNG({ width, height });
+@@ -98,6 +98,14 @@ describe('restored after turning (pixelmatch)', () => {
+ 		assert.equal(restored(before, squares([41, 38, 19]), { within, shift: { x: 1, y: -2 } }).same, false);
+ 	});
+ 
++	test('a part whose place is known to a pixel is compared a pixel higher and lower too, and no further', () => {
++		const within = { left: 20, top: 20, width: 60, height: 60, corner: 0 };
++		const before = squares([40, 40, 20]);
++		const near = (top: number, size = 20) => restoredNear(before, squares([40, top, size]), { x: 0, y: -2 }, { within }).same;
++		assert.deepEqual([36, 37, 38, 39, 40].map((top) => near(top)), [false, true, true, true, false]);
++		assert.equal(near(38, 18), false);
++	});
++
+ 	test('iOS 15: an edge drawn again a pixel aside does not count, with `redrawn` only', () => {
+ 		const before = squares([40, 40, 20], [10, 10, 6]);
+ 		const after = squares([41, 40, 20], [10, 10, 6]);
+diff --git a/web/compatibility/src/suite/pixels.ts b/web/compatibility/src/suite/pixels.ts
+index 3a0cc679b..6b359dddd 100644
+--- a/web/compatibility/src/suite/pixels.ts
++++ b/web/compatibility/src/suite/pixels.ts
+@@ -120,6 +120,21 @@ export function restored(
+ 	return { same: share < (options.noticeable ?? NOTICEABLE), share, otherSize: false, picture: PNG.sync.write(out) };
+ }
+ 
++/**
++ * `restored`, for a part whose place on the screen is known to a pixel only: also compared one pixel higher and
++ * lower than `shift`, and the best of the three counts. The page's start is found by its marks each time, and a dialog
++ * 14.5 pixels up was compared 13 up, 0.92% of it; 14 or 15 up it is the same (27.0-phone-2, CI run 53017330283).
++ */
++export function restoredNear(before: Buffer, after: Buffer, shift: { x: number; y: number }, options: Omit<Parameters<typeof restored>[2] & object, 'shift'>): Restored {
++	let best = restored(before, after, { ...options, shift });
++	for (const by of [-1, 1]) {
++		if (best.same) break;
++		const next = restored(before, after, { ...options, shift: { x: shift.x, y: shift.y + by } });
++		if (next.share < best.share) best = next;
++	}
++	return best;
++}
++
+ /** The share of pixels one move of a part may leave unexplained: what it uncovers at its rounded edge. */
+ const UNCOVERED = 0.0005;
+ 
 diff --git a/web/compatibility/src/suite/safariShift.test.ts b/web/compatibility/src/suite/safariShift.test.ts
 index 02a51704f..02b701621 100644
 --- a/web/compatibility/src/suite/safariShift.test.ts
@@ -562,10 +799,22 @@ index 481dc109d..b95a29c6d 100644
  /** Whether exactly Safari's 24 points are missing, with no keyboard open. `zoom` is the page zoom in percent. */
  export function short(look: Look, zoom: number) {
 diff --git a/web/compatibility/src/suite/steps.ts b/web/compatibility/src/suite/steps.ts
-index 3c5940264..59929035a 100644
+index 3c5940264..9c74ac670 100644
 --- a/web/compatibility/src/suite/steps.ts
 +++ b/web/compatibility/src/suite/steps.ts
-@@ -557,7 +557,8 @@ export async function notTurnedAway(d: Device, route: string) {
+@@ -532,7 +532,10 @@ interface VisitOptions {
+ 	timeout?: number;
+ 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
+ 	redirect?: boolean;
+-	/** The page's lesson player need not have settled: the caller waits for its controls itself. */
++	/**
++	 * The page's lesson player need not have settled: the caller waits for its controls itself, or for its failure
++	 * notice, which on a slow machine is there before this looks (17.5-phone-1, CI run 53017330283).
++	 */
+ 	player?: false;
+ }
+ 
+@@ -557,16 +560,18 @@ export async function notTurnedAway(d: Device, route: string) {
   */
  export async function visit(d: Device, site: Site, route: string, options: VisitOptions = {}) {
  	const build = options.build ?? 'demo';
@@ -575,7 +824,8 @@ index 3c5940264..59929035a 100644
  	await d.call('forget', []);
  	await d.open(site.url(build, route));
  	await shown(d, route, options.timeout, options.player);
-@@ -565,8 +566,9 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
+-	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : undefined;
++	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : options.player === false ? PLAYER_FAILED : undefined;
  	if (!options.redirect) await arrived(d, site, route, { build });
  	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
  	else await notTurnedAway(d, route);
@@ -587,3 +837,14 @@ index 3c5940264..59929035a 100644
  }
  
  /**
+@@ -748,7 +753,9 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
+ 	let problems: string[] = [];
+ 	const end = Date.now() + patience(d);
+ 	for (;;) {
+-		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: 60_000 });
++		// Its own reading of every control: 21 s on an iPhone and 63 s on an iPad for the deadlines of the huge
++		// account, on Macs that took 15 to 50 s for a flick (iOS 27.0, CI run 53017330283).
++		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: 110_000 });
+ 		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
+ 		if (!problems.length || Date.now() > end) break;
+ 		await delay(400);

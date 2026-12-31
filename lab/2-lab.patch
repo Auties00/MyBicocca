@@ -1,18 +1,3 @@
-diff --git a/web/compatibility/src/devices/ios/capabilities.ts b/web/compatibility/src/devices/ios/capabilities.ts
-index 66ca7dedd..ee2b3e63f 100644
---- a/web/compatibility/src/devices/ios/capabilities.ts
-+++ b/web/compatibility/src/devices/ios/capabilities.ts
-@@ -96,8 +96,8 @@ export function capabilities(
- 		'appium:isHeadless': true,
- 		'appium:simulatorStartupTimeout': 420000,
- 		// Typing goes through the software keyboard, as a student's does.
--		'appium:forceSimulatorSoftwareKeyboardPresence': true,
--		'appium:connectHardwareKeyboard': false,
-+		'appium:forceSimulatorSoftwareKeyboardPresence': !process.env.LAB_HW,
-+		'appium:connectHardwareKeyboard': !!process.env.LAB_HW,
- 		// Compiled once per runner, outside the session's startup budget.
- 		'appium:usePrebuiltWDA': true,
- 		'appium:derivedDataPath': inputs.wda,
 diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
 index 60da8d8e4..01c570e33 100644
 --- a/web/compatibility/src/devices/ios/device.ts
@@ -32,3 +17,54 @@ index 60da8d8e4..01c570e33 100644
  	}
  
  	private async driverSeesKeys(): Promise<boolean> {
+diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
+index 2eafedeb3..76995f914 100644
+--- a/web/compatibility/src/devices/ios/ui.ts
++++ b/web/compatibility/src/devices/ios/ui.ts
+@@ -4,6 +4,7 @@
+ // Apple's wording is known, by place where it is not (the multitasking control is the button at the
+ // top middle of the browser's own window). Every helper throws, naming what it did not find; the
+ // device then checks that what was asked for happened.
++import { writeFileSync } from 'node:fs';
+ import { setTimeout as delay } from 'node:timers/promises';
+ import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
+ import { IDLE_WAIT } from './capabilities.ts';
+@@ -649,6 +650,7 @@ const WHOLE_SITE = 'RequestDesktopSitePreferenceSwitchCell';
+  * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by. `short`: flicked over the
+  * middle half of the list alone.
+  */
++let shots = 0;
+ async function menuItem(ui: Native, label: string, or = '', short = false): Promise<string | undefined> {
+ 	const wanted = `(label == ${quote(label)} ${or}) AND name != ${quote(WHOLE_SITE)}`;
+ 	let list: { top: number; end: number } | undefined;
+@@ -671,10 +673,16 @@ async function menuItem(ui: Native, label: string, or = '', short = false): Prom
+ 			return undefined;
+ 		}
+ 		const below = r.y + r.height / 2 > list.end;
++		const shot = async (when: string) => writeFileSync(`lab-menu-${++shots}-${when}.png`, Buffer.from(await ui.browser.takeScreenshot(), 'base64'));
++		await shot('before');
++		console.log(`LAB menu list ${JSON.stringify(list)} row ${JSON.stringify(r)} short ${short}`);
++		setTimeout(() => {}, 0);
+ 		const inset = short ? (list.end - list.top) / 4 : 0;
+ 		const [upper, lower] = [list.top + inset, list.end - inset];
+ 		await flick(ui, { x, y: below ? lower : upper }, { x, y: below ? upper : lower }, 400);
++		await shot('after');
+ 		await delay(700);
++		await shot('later');
+ 	}
+ }
+ 
+diff --git a/web/compatibility/src/devices/ios/windows.ts b/web/compatibility/src/devices/ios/windows.ts
+index 60aacaa1a..04f25b789 100644
+--- a/web/compatibility/src/devices/ios/windows.ts
++++ b/web/compatibility/src/devices/ios/windows.ts
+@@ -173,6 +173,9 @@ export async function resize(d: View, width: number, height: number, ratio?: num
+ 			drag: async (dx, dy) => {
+ 				const card = await ui.resizeWindow(d.native, dx, dy, screen, () => keysAway(d));
+ 				forget();
++				const seen = await d.viewport();
++				const at = await d.screenPoints();
++				console.log(`LAB drag ${Math.round(dx)},${Math.round(dy)}: card ${JSON.stringify(card)} page ${seen.innerWidth}x${seen.innerHeight} web ${JSON.stringify(at.webView)} bars ${JSON.stringify(at.bars)}`);
+ 				return card;
+ 			},
+ 			move: async (dx, dy) => {

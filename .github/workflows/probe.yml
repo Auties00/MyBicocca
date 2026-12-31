@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: 15e541b3dae956b73ea9ac9c3b69064a850e748b
+  REF: 4eda6cc98f0c6da8e1f41d8a4169b1e4159a90a2
 jobs:
   build:
     name: Build
@@ -43,11 +43,14 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: 2
       matrix:
         include:
-          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low1, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
-          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: low2, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: log, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
+          - { id: ios-27.0-tablet-1, runner: xcode-27, n: menu, only: '^(the mobile site on an iPad|installed app)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-3, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-3, runner: macos-26, n: without, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '1' }
+          - { id: ios-26.0-phone-2, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -90,5 +93,5 @@ jobs:
           name: "out-${{ matrix.id }}-${{ matrix.n }}"
           path: |
             web/compatibility/results
-            web/compatibility/lab-*.txt
+            web/compatibility/lab-*.*
           retention-days: 3
