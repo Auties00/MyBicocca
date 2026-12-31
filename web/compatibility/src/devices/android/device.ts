@@ -105,6 +105,10 @@ const META_SHIFT = 0x1 | 0x40;
 const MOVE_END = 123;
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
+/** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
+const SWIPED = [0.7, 0.35] as const;
+/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
+const DRAWN_BACK = [0.4, 0.6] as const;
 const DEL = 67;
 
 /**
@@ -1568,7 +1572,17 @@ export class AndroidDevice implements Device {
 				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
 				return Math.max(innerHeight, visual.height);
 			},
-			swipe: () => this.#foldBars()
+			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
+			swipe: async () => {
+				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
+				return this.#foldBars([from, from - SWIPED[0] + SWIPED[1]]);
+			},
+			back: async () => {
+				const { scrollY, visual } = await this.call('viewport', [], { again: true });
+				if (scrollY > visual.height * (DRAWN_BACK[1] - DRAWN_BACK[0])) await this.#foldBars(DRAWN_BACK);
+				// Near the top a finger drawn down has Firefox load the page again: put there, where a student begins.
+				else await this.call('scrollPlace', [0]);
+			}
 		});
 	}
 
@@ -2218,7 +2232,8 @@ export class AndroidDevice implements Device {
 		return { top: view.top, bottom: height - view.bottom };
 	}
 
-	async #foldBars(): Promise<boolean> {
+	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
+	async #foldBars([from, to]: readonly [number, number] = SWIPED): Promise<boolean> {
 		const { view, kept } = await this.#pageViewOrKept(true);
 		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
@@ -2231,7 +2246,7 @@ export class AndroidDevice implements Device {
 			return Math.max(innerHeight, visual.height);
 		};
 		const was = kept ? await shown() : 0;
-		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.35, 450);
+		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
 		await this.#sleep(900);
 		if (kept) return (await shown()) > was + 4;
 		const after = await this.#measureBars();

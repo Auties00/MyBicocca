@@ -2994,6 +2994,26 @@ for (const browserName of browsers)
 			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
 		});
 
+		test('pageGrip: a finger that is to scroll the page starts above a box that scrolls and beside no bar', async () => {
+			const grip = async (top: number, bar: number) => {
+				await open('clean');
+				await browser.execute((top: number, bar: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div style="height:150vh"><div style="height:${top}vh">Days</div>
+						<div style="height:${100 - top}vh;overflow-y:auto"><div style="height:200vh">Hours</div></div></div>
+						<nav style="position:fixed;left:0;right:0;bottom:0;height:${bar}vh">Bar</nav>`;
+				}, top, bar);
+				return call('pageGrip', 0.7);
+			};
+			assert.equal(await grip(90, 10), 0.7, 'nothing in the way');
+			const above = await grip(52, 10);
+			assert.ok(above !== null && above > 0.4 && above < 0.52, `above the hours: ${above}`);
+			assert.equal(await grip(42, 10), 0.4, 'the highest place');
+			const over = await grip(90, 35);
+			assert.ok(over !== null && over > 0.55 && over < 0.65, `above the bar: ${over}`);
+			assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
+		});
+
 		test('focusOn puts the focus on a control where it stands, and says when it cannot', async () => {
 			await open('checks');
 			await browser.execute(() => {

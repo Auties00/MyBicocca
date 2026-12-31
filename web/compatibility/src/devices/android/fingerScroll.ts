@@ -29,13 +29,18 @@ export interface Scrolled {
 /**
  * Scrolls with a finger until the page has the toolbar's room, three times at most. On a page at its end one
  * swipe may slide the toolbar only half away, and Firefox then slides it back (the emulator above, in the
- * career step). The page says it: the bars measured on the screen stayed the same there.
+ * career step), or it stays there, and no further swipe moves it: three left a booking's "Cancella
+ * prenotazione" under the tab bar (CI run 52878852159, 162 on Android 9; 115 the same, run 52915526355). Only a
+ * script stops at the end with the toolbar out, a student's finger folds it on the way: before each further
+ * swipe the page goes `back` a little, and the finger has that way again. The page says it: the bars measured
+ * on the screen stayed the same there.
  */
-export async function fingerScroll(o: { height: () => Promise<number>; swipe: () => Promise<unknown> }): Promise<Scrolled> {
+export async function fingerScroll(o: { height: () => Promise<number>; swipe: () => Promise<unknown>; back: () => Promise<unknown> }): Promise<Scrolled> {
 	const before = await o.height();
 	let after = before;
 	let swipes = 0;
 	while (swipes < 3 && after <= before + 4) {
+		if (swipes) await o.back();
 		await o.swipe();
 		swipes++;
 		after = await o.height();

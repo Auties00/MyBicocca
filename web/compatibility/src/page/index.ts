@@ -4,6 +4,7 @@
 import type { PageCore } from './contract.ts';
 import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
+import { pageGrip } from './pageGrip.ts';
 import { drawn, still, viewport, windowShown } from './dom.ts';
 import { axe } from './axe.ts';
 import { decodesClip, playerFailed } from './video.ts';
@@ -118,6 +119,7 @@ export const api = {
 	pressMeets,
 	fieldKept,
 	scrollPlace,
+	pageGrip,
 	pending,
 	exists,
 	fullScreen,
