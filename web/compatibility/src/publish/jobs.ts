@@ -23,14 +23,15 @@ const PLATFORMS: [string, (t: Target) => boolean][] = [
 	['Every width', (t) => t.kind === 'sweep']
 ];
 /** The platforms in the order they are listed. */
-export const ORDER = [...PLATFORMS.map(([name]) => name), 'iOS', 'Android', 'Other'];
+export const ORDER = [...PLATFORMS.map(([name]) => name), 'Android', 'Other'];
 
 /** The platform a job's table is under; from its device when the matrix did not say. */
 export function platform(job: JobResult) {
 	if (job.target) return PLATFORMS.find(([, test]) => test(job.target!))?.[0] ?? 'Other';
 	const d = job.configurations.find((c) => c.device)?.device;
 	if (!d) return 'Other';
-	if (d.platform === 'ios') return 'iOS';
+	// Without a target, the device's own name tells an iPad from an iPhone.
+	if (d.platform === 'ios') return /ipad/i.test(d.device) ? 'iPad' : 'iPhone';
 	if (d.platform === 'android') return 'Android';
 	return /windows/i.test(d.system) ? 'Windows' : /mac/i.test(d.system) ? 'macOS' : 'Linux';
 }

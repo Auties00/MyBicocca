@@ -98,6 +98,9 @@ runs:
         # The page's icons, made from the app's own one (icons.mjs), never a copy of it.
         node "$PAGE/icons.mjs" "$GITHUB_WORKSPACE/web/apps/consumer/static/favicon.svg" "$out/icons"
         for f in icon.svg icon-passed.svg icon-failed.svg icon-running.svg; do put "$f" "$out/icons/$f" image/svg+xml; done
+        # The web app's two faces, from its own fonts (write.ts names them).
+        put instrument-sans.woff2 "$GITHUB_WORKSPACE/web/apps/consumer/static/fonts/instrument-sans-latin.woff2" font/woff2
+        put newsreader.woff2 "$GITHUB_WORKSPACE/web/apps/consumer/static/fonts/newsreader-latin.woff2" font/woff2
         # The previews' QR codes at once (qr.mjs), after the page and links are up: a decoration, so a
         # failure here only warns. uqr as package-lock.json pins it, its tarball checked against the
         # lock's integrity before it is unpacked, run without the step's environment (no token).

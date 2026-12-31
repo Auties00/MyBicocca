@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { LINK_TEXT, MARKER, REPLACED } from './github.ts';
-import { PAGE_FILES } from './page/write.ts';
+import { FONTS, PAGE_FILES } from './page/write.ts';
 
 const repo = (path: string) => readFileSync(fileURLToPath(new URL(`../../../../${path}`, import.meta.url)), 'utf8').replaceAll('\r\n', '\n');
 const workflows = fileURLToPath(new URL('../../../../.github/workflows/', import.meta.url));
@@ -79,7 +79,8 @@ test('the action writes the same comment as publish, and deletes only the bot’
 	for (const other of ['<!-- someone-else -->', '<!-- mybicocca-other-preview -->']) assert.doesNotMatch(other, pattern, other);
 	const action = repo('.github/actions/pr-page/action.yml');
 	// The page's files as they are, its icons made from the app's own (icons.mjs), as publish makes them.
-	for (const file of PAGE_FILES.filter((f) => !f.startsWith('icon'))) assert.ok(action.includes(`put ${file} "$PAGE/${file}"`), file);
+	for (const file of PAGE_FILES.filter((f) => !f.startsWith('icon') && !(f in FONTS))) assert.ok(action.includes(`put ${file} "$PAGE/${file}"`), file);
+	for (const [file, app] of Object.entries(FONTS)) assert.ok(action.includes(`put ${file} "$GITHUB_WORKSPACE/web/apps/consumer/static/fonts/${app}" font/woff2`), file);
 	assert.ok(action.includes('node "$PAGE/icons.mjs" "$GITHUB_WORKSPACE/web/apps/consumer/static/favicon.svg" "$out/icons"'));
 	assert.ok(action.includes(`for f in ${PAGE_FILES.filter((f) => f.startsWith('icon')).join(' ')}; do put "$f" "$out/icons/$f" image/svg+xml; done`));
 	// Every sparse checkout that hands the page in takes the app's icon along.
