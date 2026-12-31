@@ -85,8 +85,9 @@ body {
 	--on-accent: #ffffff;
 	/* The primary itself is too dark for small text, so this is its light counterpart. */
 	--accent-text: var(--app-inverse-primary-light);
-	--brand: var(--app-primary);
-	--brand-deep: var(--app-primary-container);
+	/* The logo's own colours, from design/logo. Only the logo wears them. */
+	--brand: #9c0c35;
+	--brand-deep: #600528;
 	--text: var(--app-on-surface);
 	--text-muted: var(--app-on-surface-variant);
 	--text-subtle: var(--text-muted);

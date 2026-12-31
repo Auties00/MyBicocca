@@ -184,7 +184,7 @@
 				href={resolve('/(site)')}
 				{@attach tooltip(() => ({ text: 'All of MyBicocca Admin', side: 'bottom' }))}
 			>
-				<Brand name="labs" /><span class="sr-only">. Go to all of MyBicocca Admin</span>
+				<Brand name="lab" /><span class="sr-only">. Go to all of MyBicocca Admin</span>
 			</a>
 		</h1>
 		<nav aria-label="Lab">
