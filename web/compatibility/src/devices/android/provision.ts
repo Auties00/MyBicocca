@@ -15,7 +15,7 @@
 // - the system in Italian, as our students have it (SYSTEM_LOCALE).
 import { execFile } from 'node:child_process';
 import { access, mkdtemp, readdir } from 'node:fs/promises';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -37,6 +37,7 @@ import {
 } from './browsers.ts';
 import { fetchPin } from './download.ts';
 import { messageOf } from '../../errors.ts';
+import { APPIUM_HOME } from '../../setup/appium.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 import { pinsFor, type Pin } from './pins.ts';
 import { applyPolicies } from './policies.ts';
@@ -108,12 +109,11 @@ export async function applyDeviceSettings(emulator: Emulator, target: AndroidTar
  */
 export const SYSTEM_LOCALE = { language: 'it', country: 'IT' } as const;
 
-/** Appium Settings, which UiAutomator2 installs: its APK where `appium driver install` put it. */
+/** Appium Settings, which UiAutomator2 installs: its APK in or beside the driver. */
 async function settingsApk(): Promise<string> {
-	const home = process.env.APPIUM_HOME ?? join(homedir(), '.appium');
 	const tried = [
-		join(home, 'node_modules', 'appium-uiautomator2-driver', 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk'),
-		join(home, 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk')
+		join(APPIUM_HOME, 'node_modules', 'appium-uiautomator2-driver', 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk'),
+		join(APPIUM_HOME, 'node_modules', 'io.appium.settings', 'apks', 'settings_apk-debug.apk')
 	];
 	for (const file of tried) if (await access(file).then(() => true, () => false)) return file;
 	throw Error(`No Appium Settings APK to set the system's language with: looked at ${tried.join(', ')}`);

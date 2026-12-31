@@ -65,15 +65,20 @@ const TOLD = /^(dlstatus|pmstatus|pmconffile):|^npm http |^\[[= ]*\] *\d+%/;
 /** What fails and is tried again: apt's `Ign:` and `Err:` (a mirror that does not answer gives one every half minute) and npm's attempts. */
 const FAILING = /^(Ign|Err):|^[WE]: |\battempt \d+ failed\b/;
 
-/** What apt, npm and sdkmanager say when the network brought them nothing: no fault of what was asked for. */
-const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) network |^Failed to (download package archive|connect to remote repository)/;
+/** What apt, npm and sdkmanager say when the network brought them nothing: no fault of what was asked for. A 404 is the registry's too: every package is asked for as a lockfile has it. */
+const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) (network |code E[45]\d\d\b)|^Failed to (download package archive|connect to remote repository)/;
 
 /** What a line says, without the time left (in brackets) and parts of a percent, or nothing if it says no progress. */
 export function progress(line: string): string {
 	return FAILING.test(line) ? '' : line.replace(/\([^)]*\)/g, '').replace(/(\d)\.\d+/g, '$1').trim();
 }
 
+/** npm's words round a failure that say nothing of it: the line before them does. */
+const ROUND = /^npm (ERR!|error) (A complete log of this run|\d+\b|$)/;
+
 export interface SteadyOptions {
+	/** Where it runs, if not here. */
+	cwd?: string;
 	quiet?: number;
 	longest?: number;
 	/** The wait before a command that failed runs once more. */
@@ -123,12 +128,12 @@ async function end(root: number) {
 	}
 }
 
-function once(words: readonly string[], { quiet, longest, log }: Required<Omit<SteadyOptions, 'pause'>>): Promise<End> {
+function once(words: readonly string[], { quiet, longest, log, cwd }: Required<Omit<SteadyOptions, 'pause' | 'cwd'>> & Pick<SteadyOptions, 'cwd'>): Promise<End> {
 	return new Promise((resolve, reject) => {
 		const [command, ...args] = talking(words);
 		const stdio: ['inherit', 'pipe', 'pipe'] = ['inherit', 'pipe', 'pipe'];
 		// npm is a command file on Windows, which only a shell runs.
-		const child = process.platform === 'win32' && command === 'npm' ? spawn([command, ...args].join(' '), { stdio, shell: true }) : spawn(command, args, { stdio });
+		const child = process.platform === 'win32' && command === 'npm' ? spawn([command, ...args].join(' '), { stdio, cwd, shell: true }) : spawn(command, args, { stdio, cwd });
 		const said = new Set<string>();
 		let last = '';
 		let stopped = '';
@@ -155,7 +160,7 @@ function once(words: readonly string[], { quiet, longest, log }: Required<Omit<S
 			const line = (text: string) => {
 				if (!text.trim()) return;
 				// What it says on being ended is not what it stood at.
-				if (!stopped) last = text.trim();
+				if (!stopped && !(last && ROUND.test(text.trim()))) last = text.trim();
 				unreached ||= UNREACHED.test(text);
 				if (!TOLD.test(text)) log(text);
 				const news = progress(text);
@@ -182,11 +187,11 @@ function once(words: readonly string[], { quiet, longest, log }: Required<Omit<S
 const minutes = (ms: number) => (ms < 60_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} minutes`);
 
 /** Runs the command to its end, once more after a stop or a failure. Throws SetupStopped when it was ended (`quiet`, `longest`) or reached no server, else what the second failure was. */
-export async function steadily(command: string, args: readonly string[], { quiet = quietFor(command), longest = LONGEST, pause = 30_000, log = console.log }: SteadyOptions = {}) {
+export async function steadily(command: string, args: readonly string[], { quiet = quietFor(command), longest = LONGEST, pause = 30_000, log = console.log, cwd }: SteadyOptions = {}) {
 	const words = [command, ...args];
 	const name = words.join(' ').slice(0, 160);
 	const why = ({ code, stopped, last }: End) => `${stopped || `ended with ${code}`} (last: ${last.slice(-200) || 'not a word'})`;
-	const first = await once(words, { quiet, longest, log });
+	const first = await once(words, { quiet, longest, log, cwd });
 	if (first.code === 0) return;
 	log(`::warning title=Setup::\`${name}\` ${why(first)}: it runs once more`);
 	if (!first.stopped) await delay(pause);
@@ -202,7 +207,7 @@ export async function steadily(command: string, args: readonly string[], { quiet
 		// connects and never answers holds each file for minutes, so the second try goes to the next.
 		also('sed', '-i', '/priority:1$/d', '/etc/apt/apt-mirrors.txt');
 	}
-	const second = await once(words, { quiet, longest, log });
+	const second = await once(words, { quiet, longest, log, cwd });
 	if (second.code === 0) return;
 	if (first.stopped || second.stopped || second.unreached) throw new SetupStopped(`\`${name}\` ${why(first)}, then once more ${why(second)}`);
 	throw Error(`\`${name}\` ${why(second)}, twice`);

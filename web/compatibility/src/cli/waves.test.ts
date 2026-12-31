@@ -137,8 +137,9 @@ test('the workflow names the steps that run the suite as the verdict of a lost m
 	assert.equal(steps.length, 2, 'the emulator’s and the others’');
 	for (const step of steps) assert.ok(step.startsWith(`name: ${SUITE_STEP}`), step.split('\n')[0]);
 	const after = group.slice(group.lastIndexOf('node src/cli/run.ts '));
-	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))\n`), 'and the one that says the machine never got ready, after them');
+	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || steps.setup.outcome == 'failure' || steps.host.outcome == 'failure' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))\n`), 'and the one that says the machine never got ready, after them');
 	assert.ok(after.includes(`- name: ${CHECKS_LEFT_STEP}\n        if: failure() && env.MYBICOCCA_CHECKS_LEFT != ''\n`), 'and the one that says checks are left');
+	for (const [id, action] of [['setup', 'compatibility-setup'], ['host', 'android-host']]) assert.match(group, new RegExp(`\\n      - id: ${id}\\n(        if: .*\\n)?        uses: \\./\\.github/actions/${action}\\n`), 'what readies the machine is no part of the suite');
 	const [told] = group.slice(group.indexOf('- id: told\n')).split('\n\n');
 	assert.ok(!told.includes('continue-on-error'), 'nothing runs without what an earlier wave told');
 	assert.match(told, /if: failure\(\) && steps\.told\.outcome == 'failure'\n +run: echo "MYBICOCCA_SETUP_STOPPED=/);

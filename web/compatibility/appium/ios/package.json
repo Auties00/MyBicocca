@@ -1,0 +1,7 @@
+{
+	"name": "mybicocca-appium-ios",
+	"private": true,
+	"dependencies": {
+		"appium-xcuitest-driver": "13.11.1"
+	}
+}

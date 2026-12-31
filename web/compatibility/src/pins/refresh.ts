@@ -5,7 +5,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { DURATIONS_FILE, STATCOUNTER_FILE } from '../config/files.ts';
-import { FIREFOX_CURRENT, UIAUTOMATOR2 } from '../config/pins.ts';
+import { FIREFOX_CURRENT } from '../config/pins.ts';
 import { Durations } from '../config/schema.ts';
 import { Snapshot } from '../config/support.ts';
 import {
@@ -19,6 +19,7 @@ import {
 import { readLock, type Lock, type Release } from '../devices/desktop/releases.ts';
 import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
 import { messageOf } from '../errors.ts';
+import { appiumPin, driverPin } from '../setup/appium.ts';
 import { ANDROID_SOURCE, GRADLE_SOURCE, GRADLE_WRAPPER, IOS_SOURCE, parseProperties } from './collect.ts';
 import { byVersion } from './lock.ts';
 import { json, realNet, text, type Net } from './net.ts';
@@ -30,6 +31,8 @@ import { chromeChannels, newerSnapshot } from './statcounter.ts';
  */
 const LOCK_SCRIPT = fileURLToPath(new URL('../cli/lock.ts', import.meta.url));
 const CONFIG_PINS_SOURCE = 'config/pins.ts';
+/** Its lockfile goes with it (setup/appium.ts says how). */
+const APPIUM_SOURCE = 'appium/';
 
 // ---------------------------------------------------------------------------------------------
 // The desktop lockfile
@@ -173,10 +176,10 @@ function watched(): Watched[] {
 			where: `${ANDROID_SOURCE}, devices/desktop/releases.ts`,
 			latest: (net) => githubLatest(net, 'mozilla/geckodriver')
 		},
-		{ what: 'Appium UiAutomator2 driver', pinned: UIAUTOMATOR2, where: CONFIG_PINS_SOURCE, latest: npmLatest('appium-uiautomator2-driver') },
+		{ what: 'Appium UiAutomator2 driver', pinned: driverPin('android'), where: APPIUM_SOURCE, latest: npmLatest('appium-uiautomator2-driver') },
 		{ what: 'Firefox for iOS (tag)', pinned: IOS_PINS.firefox, where: IOS_SOURCE, latest: (net) => githubLatest(net, 'mozilla-mobile/firefox-ios') },
-		{ what: 'Appium', pinned: IOS_PINS.appium, where: IOS_SOURCE, latest: npmLatest('appium') },
-		{ what: 'Appium XCUITest driver', pinned: IOS_PINS.xcuitest, where: IOS_SOURCE, latest: npmLatest('appium-xcuitest-driver') },
+		{ what: 'Appium', pinned: appiumPin(), where: APPIUM_SOURCE, latest: npmLatest('appium') },
+		{ what: 'Appium XCUITest driver', pinned: driverPin('ios'), where: APPIUM_SOURCE, latest: npmLatest('appium-xcuitest-driver') },
 		{
 			what: 'Gradle (in-app test apps)',
 			pinned: gradle.match(/gradle-([\d.]+)-/)?.[1] ?? gradle,

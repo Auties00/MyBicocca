@@ -18,15 +18,6 @@ on:
         description: How many of its jobs may run at once.
         type: number
         required: true
-      appium:
-        type: string
-        required: true
-      uiautomator2:
-        type: string
-        required: true
-      xcuitest:
-        type: string
-        required: true
 
 permissions:
   contents: read
@@ -71,7 +62,8 @@ jobs:
       # the report, instead of a cancelled job that loses everything not yet written.
       - name: The suite's deadline
         run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
-      - uses: ./.github/actions/compatibility-setup
+      - id: setup
+        uses: ./.github/actions/compatibility-setup
       # An earlier wave's job lost its device halfway, or its time ran out: its verdicts stand, and only the rest runs
       # (web/compatibility/src/report/told.ts).
       - id: told
@@ -91,12 +83,11 @@ jobs:
         env:
           TARGET: ${{ toJSON(matrix) }}
         run: node src/devices/android/emulator.ts "$TARGET"
-      - if: matrix.kind == 'android'
+      - id: host
+        if: matrix.kind == 'android'
         uses: ./.github/actions/android-host
         with:
           system-image: ${{ steps.emulator.outputs.system-image }}
-          appium: ${{ inputs.appium }}
-          uiautomator2: ${{ inputs.uiautomator2 }}
           test-app: ${{ matrix.browser == 'webview' || matrix.browser == 'customtabs' }}
       # Where src/devices/android/apps/build.ts looks before building it; without it the job builds it.
       - name: The suite's test app
@@ -155,14 +146,15 @@ jobs:
         # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
         run: exec node src/cli/run.ts ${{ matrix.id }}
       # The machine never got ready (src/setup/steadily.ts), before the suite or in its step: no verdict on the app,
-      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts). So it is when the
+      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts). So it is when a step
+      # that readies the machine failed in whatever way (CI run 53017330283: npm's registry had no plist 6.0.5), or the
       # emulator's step failed before its script began: the action asks Google's index even for packages that are
       # there, and then waits for the boot. No hashFiles() here: where it fails, GitHub counts this step as failed.
       - name: The machine's setup stopped
-        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))
+        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || steps.setup.outcome == 'failure' || steps.host.outcome == 'failure' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))
         working-directory: .
         env:
-          WHY: ${{ env.MYBICOCCA_SETUP_STOPPED || 'The emulator did not start' }}
+          WHY: ${{ env.MYBICOCCA_SETUP_STOPPED || (steps.on-emulator.outcome == 'failure' && 'The emulator did not start') || 'The step that failed above says why' }}
         run: |
           echo "::error title=The machine's setup stopped::$WHY"
           exit 1

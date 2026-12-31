@@ -97,9 +97,21 @@ test('one that fails runs once more too, and its second failure is its own, not 
 });
 
 test('one that reaches no server is the machine’s', { timeout: 60_000 }, async () => {
-	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT'], ['sdkmanager-cut', 'Failed to download package archive for system-images/android-36/google_apis/x86_64: closed'], ['sdkmanager', 'Failed to connect to remote repository']]) {
+	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT'], ['npm-404', 'npm error code E404'], ['npm-503', 'npm error code E503'], ['sdkmanager-cut', 'Failed to download package archive for system-images/android-36/google_apis/x86_64: closed'], ['sdkmanager', 'Failed to connect to remote repository']]) {
 		const { args } = command(`no-network-${name}`, `console.error(${JSON.stringify(words)}); console.error('the end'); process.exitCode = 1;`);
 		await assert.rejects(steadily(process.execPath, args, options([], LONG)), SetupStopped);
+	}
+});
+
+test('the reason has npm’s code, not where its log is', { timeout: 60_000 }, async () => {
+	const { args } = command('npm-words', `console.error('npm error code E404\\nnpm error 404 Not Found - GET https://registry.npmjs.org/x.tgz\\nnpm error 404\\nnpm error A complete log of this run can be found in: x.log'); process.exitCode = 1;`);
+	await assert.rejects(steadily(process.execPath, args, options([], LONG)), /\(last: npm error code E404\), then once more ended with 1 \(last: npm error code E404\)$/);
+});
+
+test('npm’s own faults stay ours: a lockfile that does not fit, or a package that is not the one it names', { timeout: 60_000 }, async () => {
+	for (const code of ['EUSAGE', 'EINTEGRITY']) {
+		const { args } = command(`npm-${code}`, `console.error('npm error code ${code}'); process.exitCode = 1;`);
+		await assert.rejects(steadily(process.execPath, args, options([], LONG)), (error: Error) => !(error instanceof SetupStopped));
 	}
 });
 
@@ -155,6 +167,21 @@ test('no job sets its machine up from the network in another way', () => {
 			.filter(({ line }) => !line.startsWith('#') && /\b(npm (ci|install|i)|apt(-get)? (update|install)|sdkmanager"? +--|appium driver install|brew install|docker pull|pip3? install)\b/.test(line) && !/\bsteadily\b/.test(line))
 	);
 	assert.deepEqual(found, []);
+});
+
+test('what is installed has every package below it from a lockfile, and is not asked for by name', () => {
+	const root = new URL('../../../../.github/', import.meta.url);
+	const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((file) => /\.(ya?ml|sh)$/.test(file) && !file.includes('node_modules'));
+	const byName = /\bnpx\s+(-\S+\s+)*(-y|--yes)\b|\bnpx\s+(-\S+\s+)*@?[\w/-]+@|\bnpm\s+(-\S+\s+)*(install|i|exec)\b(?!.*--package-lock-only)|\bappium\s+(driver|plugin)\s+install\b|\bpip3?\s+install\b/;
+	const found = files.flatMap((file) =>
+		readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8')
+			.split(/\r?\n/)
+			.filter((line) => !line.trim().startsWith('#') && byName.test(line))
+			.map((line) => `${file}: ${line.trim()}`)
+	);
+	assert.deepEqual(found, []);
+	for (const words of ['npx --yes wrangler@4 r2', 'npx wrangler@4', 'npm install -g "appium@$APPIUM"', 'npm --loglevel=http i x', 'appium driver install uiautomator2']) assert.match(words, byName);
+	for (const words of ['npx wrangler deploy', 'npm ci', 'npx tsc -p packages/data-api']) assert.doesNotMatch(words, byName);
 });
 
 test('every emulator’s system image is there before the action that starts it, which asks for it only once', () => {

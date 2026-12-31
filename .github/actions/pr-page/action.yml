@@ -52,6 +52,10 @@ inputs:
 runs:
   using: composite
   steps:
+    # Before the step that has the token.
+    - name: Install wrangler
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/wrangler.sh"
     - name: Put the links on the pull request's page
       shell: bash
       env:
@@ -79,7 +83,7 @@ runs:
         [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a commit: $SHA"; exit 1; }
         jq -c --arg sha "$SHA" --arg repo "$REPO" --argjson pr "$PR" --argjson at "$(date +%s)000" '. + { sha: $sha, repository: $repo, pr: $pr, at: $at }' <<<"$LINKS" > "$out/links.json"
         put() {
-          npx --yes wrangler@4 r2 object put "${BUCKET}/web-compatibility/pr/${PR}/$1" \
+          "$GITHUB_ACTION_PATH/node_modules/.bin/wrangler" r2 object put "${BUCKET}/web-compatibility/pr/${PR}/$1" \
             --file "$2" --remote --content-type "$3" --cache-control "no-cache"
         }
         if [ "$NAME" = results ]; then

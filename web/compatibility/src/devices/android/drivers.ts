@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { freePort } from '../../net.ts';
+import { installAppium, startAppium } from '../../setup/appium.ts';
 import { installArtifact, readLock, resolveChromedriver } from '../desktop/releases.ts';
 import { fetchPinned } from './download.ts';
 import { CHROMEDRIVER_FOR_CHROME_138, GECKODRIVER } from './pins.ts';
@@ -28,18 +29,15 @@ async function answers(url: string): Promise<boolean> {
 export const APPIUM_LOG = join(tmpdir(), 'appium.log');
 
 /**
- * Makes sure an Appium server answers, starting one (the `appium` on PATH) when none does, as the
- * workflow would: chromedriver downloads allowed, so each browser's Chromium gets its own driver.
+ * Makes sure an Appium server answers, starting one (src/setup/appium.ts, installed first where
+ * it is missing) when none does: chromedriver downloads allowed, so each browser's Chromium gets its own driver.
  * Returns the process it started, if any, for `close` to end.
  */
 export async function ensureAppium(log = APPIUM_LOG): Promise<ChildProcess | undefined> {
 	const status = `http://${APPIUM.host}:${APPIUM.port}/status`;
+	await installAppium('android');
 	if (await answers(status)) return undefined;
-	const server = spawn(
-		'appium',
-		['--address', APPIUM.host, '--port', String(APPIUM.port), '--allow-insecure', 'uiautomator2:chromedriver_autodownload'],
-		{ stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' }
-	);
+	const server = startAppium(['--address', APPIUM.host, '--port', String(APPIUM.port), '--allow-insecure', 'uiautomator2:chromedriver_autodownload']);
 	const file = createWriteStream(log, { flags: 'a' });
 	server.stdout?.pipe(file);
 	server.stderr?.pipe(file);

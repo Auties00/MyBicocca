@@ -22,7 +22,7 @@
 //
 // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
 // MYBICOCCA_CACHE, MYBICOCCA_ONLY (a regular expression over scenario names), MYBICOCCA_HEADLESS, and
-// the device modules' own (MYBICOCCA_DRIVERS, MYBICOCCA_FIREFOX_APP, ANDROID_HOME, APPIUM_HOME...).
+// the device modules' own (MYBICOCCA_DRIVERS, MYBICOCCA_FIREFOX_APP, ANDROID_HOME...).
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

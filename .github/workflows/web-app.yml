@@ -74,9 +74,6 @@ jobs:
       compat: ${{ steps.diff.outputs.compat }}
       # The pinned tool versions, from the suite's TypeScript pins. Emitted here, not by `check`, so
       # the Firefox for iOS build need not wait for the checks.
-      appium: ${{ steps.versions.outputs.appium }}
-      uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
-      xcuitest: ${{ steps.versions.outputs.xcuitest }}
       firefox-tag: ${{ steps.versions.outputs.firefox-tag }}
       firefox-xcode: ${{ steps.versions.outputs.firefox-xcode }}
       firefox-runner: ${{ steps.versions.outputs.firefox-runner }}
@@ -352,9 +349,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # None of the first devices runs Firefox for iOS, so none waits for its build.
   compatibility-first-macos:
@@ -368,9 +362,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   compatibility:
     name: ${{ matrix.group }}
@@ -386,9 +377,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # Without Firefox for iOS the jobs that run it stop at once, and the next wave runs them.
   compatibility-macos:
@@ -405,9 +393,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # A second wave, for the targets no machine took, or whose machine GitHub lost (src/cli/waves.ts). A job may wait
   # 24 hours in GitHub's queue, then GitHub cancels it; nothing of such a target ran. A target no wave runs is
@@ -453,9 +438,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # The same for the Macs, three times: of those GitHub has fewer than the plan says, and it cancels a job none
   # takes from about 15 minutes on, whatever its place in the matrix (26 of 44 in CI run 51154186076). A wave
@@ -529,9 +511,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # Wave 3: as wave 2, for what no runner took in waves 1 to 2.
   macos-wave-3:
@@ -575,9 +554,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # Wave 4: as wave 2, for what no runner took in waves 1 to 3.
   macos-wave-4:
@@ -621,9 +597,6 @@ jobs:
     with:
       targets: ${{ matrix.targets }}
       max-parallel: ${{ matrix.max-parallel }}
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
-      xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
   # Not judged by the gate, and not run where an earlier run had the same files.
   prototypes:
@@ -631,9 +604,6 @@ jobs:
     needs: [changes, check]
     if: needs.changes.outputs.compat == 'true' && needs.check.outputs.earlier == ''
     uses: ./.github/workflows/web-compatibility-prototypes.yml
-    with:
-      appium: ${{ needs.changes.outputs.appium }}
-      uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
 
   # The pull request's report page shows the new run at once, every device still running, and the
   # bot's one comment links it (src/publish/start.ts). A fork's run has no secrets: it writes nothing

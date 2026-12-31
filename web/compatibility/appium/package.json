@@ -1,0 +1,11 @@
+{
+	"name": "mybicocca-appium",
+	"private": true,
+	"workspaces": [
+		"android",
+		"ios"
+	],
+	"dependencies": {
+		"appium": "4.1.0"
+	}
+}
