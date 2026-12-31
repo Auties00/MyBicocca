@@ -71,6 +71,7 @@
 	import Switch from '#lib/ui/Switch.svelte';
 	import Tabs from '#lib/ui/Tabs.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
+	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { signInMensa, signOutMensa } from '../api.ts';
 	import {
 		allergenIconUrl,
@@ -974,17 +975,6 @@
 		});
 	}
 
-	let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-	function flashNotice(message: string, autoHide = true) {
-		clearTimeout(noticeTimer);
-		notice = message;
-		if (autoHide) {
-			noticeTimer = setTimeout(() => {
-				notice = '';
-			}, 2600);
-		}
-	}
-
 	async function login(event: SubmitEvent) {
 		event.preventDefault();
 		if (!scope) return;
@@ -1054,10 +1044,7 @@
 			mensaAllergenIds: nextIds,
 			mensaHideAllergenDishes: nextHide
 		});
-		if (saved && showToast) {
-			placedOrderId = null;
-			flashNotice(m.mensa_saved());
-		}
+		if (saved && showToast) toast.success(m.mensa_saved());
 	}
 
 	function toggleAllergenId(id: number) {
@@ -1121,7 +1108,7 @@
 			orderOpen = false;
 			unclearShown = false;
 		}
-		flashNotice(m.mensa_order_sent(), false);
+		notice = m.mensa_order_sent();
 	}
 
 	/** How long the student waits for the list once an order got no answer. */
@@ -1267,7 +1254,8 @@
 			activeOrderDetailId = null;
 		}
 		placedOrderId = null;
-		flashNotice(m.mensa_cancelled());
+		notice = '';
+		toast.success(m.mensa_cancelled());
 	}
 
 	function openReservationDetail(order: CompassTakeawayReservation) {

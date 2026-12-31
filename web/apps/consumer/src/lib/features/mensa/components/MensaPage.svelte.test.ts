@@ -66,7 +66,14 @@ vi.mock('../order.ts', () => ({
 vi.mock('./CatalogView.svelte', () => ({ default: () => ({}) }));
 vi.mock('./SignUpDialog.svelte', () => ({ default: () => ({}) }));
 vi.mock('./AccountManageDialog.svelte', () => ({ default: () => ({}) }));
-vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({ default: () => ({}) }));
+/** What each question does once it is answered with yes, by its title. */
+const confirmed = vi.hoisted(() => new Map<string, () => Promise<void>>());
+vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({
+	default: (_: unknown, props: { title: string; onconfirm: () => Promise<void> }) => {
+		confirmed.set(props.title, props.onconfirm);
+		return {};
+	}
+}));
 /** An open dialog's text and buttons stand in the page. */
 vi.mock('#lib/ui/Dialog.svelte', async () => ({
 	default: (await import('#lib/testing/OpenDialog.svelte')).default
@@ -211,4 +218,23 @@ it('says that an order got no answer only once no press is under way', async () 
 	await settled();
 	flushSync();
 	expect(told()).toBe(1);
+});
+
+/* A row above the menu would go by itself moments later, and move what a finger is on. */
+it('says over the page, not in it, that something was saved or cancelled', async () => {
+	const { toast } = await import('#lib/ui/toast.svelte.ts');
+	press(m.mensa_preferences());
+	press(m.mensa_allergens_clear());
+	await settled();
+	flushSync();
+	expect(toast.items.map((item) => item.message)).toEqual([m.mensa_saved()]);
+
+	orders = [{ id: 3, status: { active: true, deletable: true }, dishes: [] }];
+	press(m.mensa_orders());
+	press(m.mensa_cancel());
+	await confirmed.get(m.mensa_cancel_title())!();
+	flushSync();
+	expect(toast.items.map((item) => item.message)).toEqual([m.mensa_cancelled(), m.mensa_saved()]);
+	for (const words of [m.mensa_saved(), m.mensa_cancelled()])
+		expect(page.body.textContent).not.toContain(words);
 });
