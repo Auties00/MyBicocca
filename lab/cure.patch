@@ -275,10 +275,10 @@ index 73419d9..1bfb272 100644
  		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..ccfa43f
+index 0000000..85c6042
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,248 @@
+@@ -0,0 +1,265 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -332,7 +332,10 @@ index 0000000..ccfa43f
 +			removeEventListener: (what: 'resize' | 'scroll', run: () => void) => news[what].delete(run)
 +		}
 +	);
-+	Object.defineProperty(document.documentElement, 'clientHeight', { value: LOW });
++	Object.defineProperty(document.documentElement, 'clientHeight', {
++		configurable: true,
++		value: LOW
++	});
 +	const position = (element: Element) => styleOf(element).position || page.sticks;
 +	const Element = document.body.constructor;
 +	Object.defineProperties(Object.getPrototypeOf(Element.prototype), {
@@ -465,6 +468,20 @@ index 0000000..ccfa43f
 +	expect(taken).toBeGreaterThan(before);
 +});
 +
++it('is judged once the heights have settled, not as a keyboard goes', async () => {
++	await attach();
++	// The window is told full again while the page is still laid out over the keyboard.
++	Object.defineProperty(document.documentElement, 'clientHeight', { value: 179 });
++	page.misplaces = false;
++	fold();
++	expect(holder()).toBe(find('.page > .bar'));
++	Object.defineProperty(document.documentElement, 'clientHeight', { value: LOW });
++	page.misplaces = true;
++	// No resize follows.
++	scrollTo(100);
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++});
++
 +it('knows its own buttons in the copy too', async () => {
 +	const { inBar } = await import('./underThumb.ts');
 +	const stop = await attach();
@@ -529,19 +546,27 @@ index 0000000..ccfa43f
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..5393a00
+index 0000000..0e8196a
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,211 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
-+import { KEYBOARD_OCCLUSION_THRESHOLD_PX, pinchScale, windowHeight } from './viewport.ts';
++import {
++	KEYBOARD_OCCLUSION_THRESHOLD_PX,
++	onViewportChange,
++	pinchScale,
++	windowHeight
++} from './viewport.ts';
 +
 +/** More than a scrollbar takes, less than any browser's own bar. */
 +const BROWSERS_BAR = 30;
 +
 +/** Whether this browser misplaces the taps, once a bar has shown it. */
-+let misplaced: boolean | undefined;
++let misplaced = false;
++
++/** The window's two heights at which a bar was last found where it is seen. */
++let soundAt = '';
 +
 +/** The copies that hold a bar's contents, by the bar. */
 +const copies = new WeakMap<HTMLElement, HTMLElement>();
@@ -563,9 +588,11 @@ index 0000000..5393a00
 + * block by the next siblings of its first element.
 + */
 +export const underThumb: Attachment<HTMLElement> = (bar) => {
-+	if (misplaced === false || typeof CSS === 'undefined' || localStorage.getItem('labOff')) return;
-+	if (!CSS.supports?.('-moz-appearance', 'none')) return;
++	if (typeof CSS === 'undefined' || !CSS.supports?.('-moz-appearance', 'none')) return;
++	const kind = localStorage.getItem('labOff');
++	if (kind === '1') return;
 +	const root = document.documentElement;
++	let renewed = false;
 +	/** The copy, while it holds the contents. */
 +	let copy: HTMLElement | undefined;
 +	/** How far over the foot it sticks; nothing where its style doesn't make it stick. */
@@ -603,7 +630,8 @@ index 0000000..5393a00
 +			copy.removeAttribute('id');
 +			copies.set(bar, copy);
 +			const container = containersHoldFixed() ? outermostContainer(bar) : undefined;
-+			(container ?? bar).after(copy);
++			if (kind === 'body') document.body.append(copy);
++			else (container ?? bar).after(copy);
 +			move(copy, bar);
 +			bar.style.visibility = 'hidden';
 +			// Its `bottom` stays to be read, for the page's scroll padding (roomAtEnd).
@@ -619,7 +647,23 @@ index 0000000..5393a00
 +		style.margin = '0';
 +		const height = `${copy.offsetHeight}px`;
 +		// Asked at every step of a scroll, and roomAtEnd hears of each writing.
-+		if (bar.style.blockSize !== height) bar.style.blockSize = height;
++		if (bar.style.blockSize !== height) {
++			bar.style.blockSize = height;
++			const c = copy;
++			if (kind === 'nudge')
++				requestAnimationFrame(() => {
++					c.style.transform = 'translateY(-1px)';
++					requestAnimationFrame(() => requestAnimationFrame(() => c.style.removeProperty('transform')));
++				});
++			if (kind === 'anew' && !renewed) {
++				renewed = true;
++				back();
++				away(left, width, end);
++				renewed = false;
++			}
++		}
++		if (kind === 'top' && copy)
++			copy.style.inset = `${windowHeight() - end - copy.offsetHeight}px auto auto ${left}px`;
 +	};
 +
 +	/**
@@ -643,9 +687,18 @@ index 0000000..5393a00
 +		marks.takeRecords();
 +	};
 +
++	const heights = () => `${windowHeight()}/${root.clientHeight}`;
++	/** The browser's bar is away and no keyboard is there, nor on its way: then a bar can be judged. */
++	const asked = () => {
++		const folded = windowHeight() - root.clientHeight;
++		if (folded < BROWSERS_BAR || folded > KEYBOARD_OCCLUSION_THRESHOLD_PX || keyboard())
++			return false;
++		return heights() !== soundAt;
++	};
++
 +	/** Sticks it to the foot of the window as it was before the browser's bar went? */
 +	const judge = (end: number) => {
-+		if (windowHeight() - root.clientHeight < BROWSERS_BAR || keyboard()) return;
++		if (!asked()) return;
 +		const { bottom } = bar.getBoundingClientRect();
 +		bar.style.position = 'static';
 +		const own = bar.getBoundingClientRect().bottom;
@@ -654,7 +707,7 @@ index 0000000..5393a00
 +		// In its own place it says nothing.
 +		if (own <= root.clientHeight - end + 2) return;
 +		if (at(root.clientHeight)) misplaced = true;
-+		else if (at(windowHeight())) misplaced = false;
++		else if (at(windowHeight())) soundAt = heights();
 +	};
 +
 +	const free = () => {
@@ -663,13 +716,13 @@ index 0000000..5393a00
 +	};
 +
 +	const follow = () => {
-+		if (misplaced === false || pinchScale() > 1) return;
++		if (pinchScale() > 1) return;
 +		// As its style says, which changes with the window and the bar's marks.
 +		free();
 +		const { position, bottom } = getComputedStyle(bar);
 +		gap = undefined;
 +		if (position === 'sticky') {
-+			if (misplaced === undefined) judge(parseFloat(bottom));
++			if (!misplaced) judge(parseFloat(bottom));
 +			if (misplaced) gap = parseFloat(bottom);
 +		}
 +		if (gap === undefined) {
@@ -683,13 +736,20 @@ index 0000000..5393a00
 +		place();
 +	};
 +
++	/** The heights may settle after the last resize, as a keyboard goes: asked again until it has shown. */
++	const look = () => {
++		if (gap !== undefined) place();
++		else if (misplaced || asked()) follow();
++	};
++
 +	const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
 +	sizes?.observe(bar);
 +	const marks: MutationObserver = new MutationObserver(follow);
 +	// Its style too: what of the quiz's row stays in sight is written there.
 +	marks.observe(bar, { attributeFilter: ['class', 'data-unpinned', 'style'] });
 +	window.addEventListener('resize', follow);
-+	window.addEventListener('scroll', place, { passive: true });
++	window.addEventListener('scroll', look, { passive: true });
++	const stopLooks = onViewportChange(look);
 +	follow();
 +	return () => {
 +		back();
@@ -697,7 +757,8 @@ index 0000000..5393a00
 +		sizes?.disconnect();
 +		marks.disconnect();
 +		window.removeEventListener('resize', follow);
-+		window.removeEventListener('scroll', place);
++		window.removeEventListener('scroll', look);
++		stopLooks();
 +	};
 +};
 diff --git a/web/apps/consumer/src/lib/ui/viewport.ts b/web/apps/consumer/src/lib/ui/viewport.ts
