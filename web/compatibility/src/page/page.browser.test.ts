@@ -2959,6 +2959,34 @@ for (const browserName of browsers)
 			}
 		});
 
+		test('onePlaceStill waits until Firefox has corrected a scroll to the page\'s end, and nowhere else', async () => {
+			await open('sticky');
+			// The end as a script reaches it, and the browser's own correction a moment later.
+			const scrolled = (back: number, top?: number) =>
+				browser.execute(
+					(back: number, top?: number) => {
+						scrollTo(0, top ?? document.documentElement.scrollHeight);
+						const from = Math.round(scrollY);
+						setTimeout(() => scrollTo(0, from - back), 200);
+						return from;
+					},
+					back,
+					top
+				);
+			const from = await scrolled(57);
+			const went = await call('onePlaceStill');
+			if (browserName !== 'firefox') assert.equal(went, null);
+			else {
+				assert.deepEqual([went?.from, went?.to, went?.still], [from, from - 57, true]);
+				assert.ok(went!.ms > 0 && went!.ms < 2000, `${went!.ms} ms`);
+			}
+			await browser.pause(300);
+			await scrolled(0);
+			assert.equal(await call('onePlaceStill'), null, 'the end, and it stays');
+			await scrolled(0, 20);
+			assert.equal(await call('onePlaceStill'), null, 'not at the end');
+		});
+
 		test('keysSeen counts the keys the page has had, whoever stops them', async () => {
 			await open('controls');
 			const before = await call('keysSeen');

@@ -113,6 +113,14 @@ const MOVE_END = 123;
 const GUEST_SETTLED = 8;
 /** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
 const SWIPED = [0.7, 0.35] as const;
+/**
+ * How long that finger takes; the second and third of one scroll take twice and three times as long
+ * (`#fingerScroll`): on a slow emulator the page went 115 px under one and the toolbar stayed out, three times
+ * running (Firefox 162 on Android 9, CI run 53017330283).
+ */
+const SWIPE_MS = 450;
+/** The most, in CSS px, Firefox takes a page back at its end for its toolbar: 41 to 75 in 176 of them (runs 53044480963 to 53051495981). */
+const TOOLBAR_MOST = 80;
 /** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
 const DRAWN_BACK = [0.4, 0.6] as const;
 const DEL = 67;
@@ -1269,10 +1277,20 @@ export class AndroidDevice implements Device {
 	// ----- Pages ----------------------------------------------------------------------------------
 
 	async open(url: string): Promise<void> {
+		const between = new URL(url).pathname === '/__ci/blank';
+		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
+		const folded = between && (await this.#barFoldedAtFoot());
 		await this.#goTo(url);
-		if (new URL(url).pathname !== '/__ci/blank' || !this.#barCanLie()) return;
+		if (!between || !(folded || this.#barCanLie())) return;
+		let first = folded;
 		const said = await barBetweenPages({
-			over: () => this.#barOver(),
+			foot: folded,
+			over: async () => {
+				if (!folded) return this.#barOver();
+				const over = first || (await this.#barFoldedAtFoot()) ? await this.#barHeight() : undefined;
+				first = false;
+				return over;
+			},
 			tall: () => this.#goTo(new URL('/__ci/plain', url).href),
 			scroll: () => this.#barMoved(),
 			blank: () => this.#goTo(url)
@@ -1493,6 +1511,7 @@ export class AndroidDevice implements Device {
 				const line = `${name}: Firefox drew the page at ${two.pageTop} px and told it of ${two.scrollY} px; put together, as a touch does`;
 				console.log(`::notice title=Page at two places::${this.info.browser}: ${line}`);
 				this.#actionNotes.push(line);
+				await this.call('onePlaceStill', []);
 			}
 		}
 		const look = async () => {
@@ -1512,6 +1531,22 @@ export class AndroidDevice implements Device {
 			if (still) why += `, still so after ${ms} ms`;
 		}
 		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
+		// Scrolled to the page's end by the look, and corrected by Firefox: judged where it then stands.
+		if (this.#app?.engine === 'gecko') {
+			const went = await this.call('onePlaceStill', []);
+			if (went) {
+				const line = went.still
+					? `${name}: the page went from ${went.from} to ${went.to} px after the scroll to it, in ${went.ms} ms`
+					: `${name}: Firefox still had the page at two places after the scroll to it, told of ${went.to} px`;
+				// Up by a toolbar at most is Firefox's own; anything else may be the app's, and is told in the report.
+				const back = went.from - went.to;
+				if (went.still && back >= 0 && back <= TOOLBAR_MOST) console.log(line);
+				else {
+					console.log(`::warning title=Page moved at its end::${this.info.browser}: ${line}`);
+					this.#actionNotes.push(line);
+				}
+			}
+		}
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
 		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
@@ -1734,7 +1769,15 @@ export class AndroidDevice implements Device {
 		});
 	}
 
+	/** How much of the page's view on the screen the page shows itself in (Firefox's toolbar at the foot lies over the rest); undefined with no view there. */
+	async #shownPart(): Promise<number | undefined> {
+		const view = pageView(await this.#tree(), this.#pkg());
+		const { devicePixelRatio, visual } = await this.call('viewport', [], { again: true });
+		return view ? Math.min(1, (visual.height * devicePixelRatio * visual.scale) / (view.bottom - view.top)) : undefined;
+	}
+
 	#fingerScroll(): Promise<Scrolled> {
+		let swipes = 0;
 		return fingerScroll({
 			height: async () => {
 				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
@@ -1750,7 +1793,8 @@ export class AndroidDevice implements Device {
 			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
 			swipe: async () => {
 				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
-				return this.#foldBars([from, from - SWIPED[0] + SWIPED[1]]);
+				const part = (await this.#shownPart()) ?? 1;
+				return this.#foldBars([from * part, (from - SWIPED[0] + SWIPED[1]) * part], SWIPE_MS * ++swipes);
 			},
 			back: async () => {
 				const { scrollY, visual } = await this.call('viewport', [], { again: true });
@@ -1788,8 +1832,20 @@ export class AndroidDevice implements Device {
 	}
 
 	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
-	#barCanLie(): boolean {
-		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === 'top' && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
+	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
+		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
+	}
+
+	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
+	async #barFoldedAtFoot(): Promise<boolean> {
+		if (!this.#barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
+		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
+	}
+
+	/** The address bar's height on the screen, for what is said of it. */
+	async #barHeight(): Promise<number> {
+		const bar = addressBar(await this.#tree(), this.#pkg())?.bounds;
+		return bar ? bar.bottom - bar.top : 0;
 	}
 
 	async #barLies(): Promise<number | undefined> {
@@ -2509,7 +2565,7 @@ export class AndroidDevice implements Device {
 	}
 
 	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
-	async #foldBars([from, to]: readonly [number, number] = SWIPED): Promise<boolean> {
+	async #foldBars([from, to]: readonly [number, number] = SWIPED, ms = SWIPE_MS): Promise<boolean> {
 		const { view, kept } = await this.#pageViewOrKept(true);
 		if (!view) throw Error(`No page view on screen to swipe${await this.#keepScreen('no-page-view')}`);
 		const { height: screen } = await display(this.#e);
@@ -2522,7 +2578,7 @@ export class AndroidDevice implements Device {
 			return Math.max(innerHeight, visual.height);
 		};
 		const was = kept ? await shown() : 0;
-		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
+		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, ms);
 		await this.#sleep(900);
 		if (kept) return (await shown()) > was + 4;
 		const after = await this.#measureBars();
