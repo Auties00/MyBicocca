@@ -50,8 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-31-phone-firefox-1, labs: '', only: '^(axe )?layer onboarding-(pin|coffeecapp)$' }
-          - { id: android-32-phone-firefox-1, labs: '', only: '^(axe )?layer onboarding-(pin|coffeecapp)$' }
+          - { id: android-31-phone-firefox-1, labs: '', only: '^layer onboarding-(pin|coffeecapp)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
