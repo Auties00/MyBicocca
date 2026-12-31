@@ -1,4 +1,5 @@
 import { updated } from '$app/state';
+import { reached } from '#lib/api/reach.ts';
 
 export type UpdateState =
 	| { state: 'idle' }
@@ -19,11 +20,11 @@ class UpdateCheck {
 
 	async run(): Promise<void> {
 		if (this.status.state === 'checking') return;
-		if (!navigator.onLine) {
+		this.status = { state: 'checking' };
+		if (!(await reached())) {
 			this.status = { state: 'offline' };
 			return;
 		}
-		this.status = { state: 'checking' };
 		const [found] = await Promise.all([
 			updated.check(),
 			// Long enough to read as a check rather than a flicker.

@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CookieJar } from './cookies.ts';
-import { NetworkError, RelayError } from './errors.ts';
+import { NetworkError, RelayError, wasUnsent } from './errors.ts';
 import { createFetch } from './transport.ts';
 
 interface Sent {
@@ -287,6 +287,57 @@ describe('createFetch', () => {
 		await expect(
 			createFetch({ fetch: offline })('https://s3w.si.unimib.it/x')
 		).rejects.toBeInstanceOf(NetworkError);
+	});
+
+	describe('in a browser that says it is offline', () => {
+		const url = 'https://s3w.si.unimib.it/x';
+		const book = { method: 'POST', body: '{}' };
+		const lost = async () => {
+			throw new TypeError('Failed to fetch');
+		};
+		/** This app's own server answers, or no request gets through. */
+		function own(answers: boolean) {
+			const asked = vi.fn(answers ? async () => new Response() : lost);
+			vi.stubGlobal('navigator', { onLine: false });
+			vi.stubGlobal('fetch', asked);
+			return asked;
+		}
+		afterEach(() => vi.unstubAllGlobals());
+
+		it('sends what may change something once, where our own server answers', async () => {
+			const asked = own(true);
+			const { fetch, sent } = relay(() => ({ body: 'booked' }));
+			expect(await (await createFetch({ fetch })(url, book)).text()).toBe('booked');
+			expect(sent).toHaveLength(1);
+			expect(asked.mock.calls).toEqual([
+				['/_app/version.json', expect.objectContaining({ method: 'HEAD', cache: 'no-store' })]
+			]);
+		});
+
+		it('sends nothing without a connection, and says so', async () => {
+			own(false);
+			const { fetch, sent } = relay(() => ({}));
+			const error = await createFetch({ fetch })(url, book).catch((error: unknown) => error);
+			expect(error).toMatchObject({ name: 'NetworkError', offline: true });
+			expect(wasUnsent(error)).toBe(true);
+			expect(sent).toEqual([]);
+		});
+
+		it('says nothing certain of one whose answer was lost', async () => {
+			own(true);
+			const error = await createFetch({ fetch: lost })(url, book).catch((error: unknown) => error);
+			expect(error).toMatchObject({ name: 'NetworkError', offline: false });
+			expect(wasUnsent(error)).toBe(false);
+		});
+
+		it('reads at once, and looks for the connection only where that fails', async () => {
+			const asked = own(false);
+			const { fetch, sent } = relay(() => ({}));
+			await createFetch({ fetch })(url);
+			expect(sent).toHaveLength(1);
+			expect(asked).not.toHaveBeenCalled();
+			await expect(createFetch({ fetch: lost })(url)).rejects.toMatchObject({ offline: true });
+		});
 	});
 
 	it("stops a request when the transport's signal aborts", async () => {

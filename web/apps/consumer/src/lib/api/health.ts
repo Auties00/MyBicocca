@@ -5,7 +5,7 @@ import {
 	type MoodleHealth,
 	type MoodleHealthResponse
 } from '@mybicocca/relay/protocol';
-import { NetworkError } from './errors.ts';
+import { networkError } from './reach.ts';
 import { deadline } from './signals.ts';
 
 /** `unknown`: the service answers, but the check itself isn't answered, which says nothing about it. */
@@ -42,9 +42,7 @@ export async function askHealth(service: CheckedService): Promise<HealthReport> 
 	try {
 		return await (service === 'esse3' ? esse3() : moodle());
 	} catch (error) {
-		if (error instanceof TypeError) {
-			throw new NetworkError(error.message, { cause: error, offline: navigator.onLine === false });
-		}
+		if (error instanceof TypeError) throw await networkError(error);
 		// It took too long, or is no JSON.
 		return { health: 'unknown', age: 0 };
 	}

@@ -1,5 +1,6 @@
 import { AffluencesError, type AffluencesReservationResult } from '@mybicocca/data-api/affluences';
 import { LocalDate, LocalTime } from '@mybicocca/data-api/runtime';
+import { wasUnsent } from '#lib/api/errors.ts';
 import { errorMessage } from '#lib/data/errorMessage.ts';
 import { DataFailure, toDataError, type DataError } from '#lib/data/errors.ts';
 import { mutate } from '#lib/data/query.svelte.ts';
@@ -121,7 +122,7 @@ export async function bookSeat(
 		if (auth && toDataError(error).kind === 'auth') {
 			throw await libraryLinks.refused(scope.account, scope.api.affluences, auth, error);
 		}
-		if (refusedBooking(toDataError(error))) throw error;
+		if (wasUnsent(error) || refusedBooking(toDataError(error))) throw error;
 		return { state: 'unclear', email, linked };
 	}
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import IconWifiSlash from '~icons/ph/wifi-slash';
+	import { network, whenBack } from '#lib/data/network.svelte.ts';
 	import { personName } from '#lib/format/names.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -17,7 +18,7 @@
 	const id = $props.id();
 	const finePointer = matchMedia('(pointer: fine)').matches;
 
-	let online = $state(navigator.onLine);
+	$effect(() => whenBack(reauth.reconnected));
 
 	const account = $derived(reauth.shown);
 	const name = $derived.by(() => {
@@ -57,7 +58,13 @@
 	}
 </script>
 
-<svelte:window bind:online ononline={reauth.reconnected} />
+{#snippet problem()}
+	{#if !network.online}
+		<Banner tone="warning" icon={IconWifiSlash} message={m.common_error_offline()} role="status" />
+	{:else if failureMessage}
+		<Banner tone="danger" message={failureMessage} role="alert" />
+	{/if}
+{/snippet}
 
 <Overlay
 	open={reauth.account !== undefined}
@@ -87,18 +94,9 @@
 						<Spinner size={24} />
 						<span>{m.onboarding_elearning_completing()}</span>
 					</div>
-				{:else if online}
-					{#if failureMessage}
-						<Banner tone="danger" message={failureMessage} role="alert" />
-					{/if}
-					<MoodleAuthFlow onauthenticated={reauth.completeMoodle} />
 				{:else}
-					<Banner
-						tone="warning"
-						icon={IconWifiSlash}
-						message={m.common_error_offline()}
-						role="status"
-					/>
+					{@render problem()}
+					<MoodleAuthFlow onauthenticated={reauth.completeMoodle} />
 				{/if}
 			{:else}
 				<p class="message">{m.auth_reauth_body()}</p>
@@ -130,16 +128,7 @@
 						/>
 						<ForgotPassword />
 					</div>
-					{#if !online}
-						<Banner
-							tone="warning"
-							icon={IconWifiSlash}
-							message={m.common_error_offline()}
-							role="status"
-						/>
-					{:else if failureMessage}
-						<Banner tone="danger" message={failureMessage} role="alert" />
-					{/if}
+					{@render problem()}
 				</form>
 			{/if}
 		</div>
@@ -155,7 +144,7 @@
 				form="{id}-form"
 				variant="solid"
 				loading={reauth.pending}
-				disabled={!online || (!reauth.pending && !reauth.canSubmit)}
+				disabled={!reauth.pending && !reauth.canSubmit}
 			>
 				{m.auth_sign_in_button()}
 			</Button>

@@ -8,7 +8,6 @@
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import BookingPane from '#lib/features/services/components/BookingPane.svelte';
@@ -250,7 +249,6 @@
 							<ListRow
 								title={m.appointments_pdf()}
 								icon={IconFilePdf}
-								disabled={!network.online}
 								onclick={openReminder}
 								trailing={downloading ? waiting : undefined}
 							/>
@@ -280,16 +278,8 @@
 					<section class="cancel" aria-labelledby="{ids}-cancel">
 						<div class="cancel-text">
 							<h2 class="cancel-title" id="{ids}-cancel">{m.appointments_cancel_heading()}</h2>
-							{#if !network.online}
-								<p class="cancel-body">{m.common_offline_action()}</p>
-							{/if}
 						</div>
-						<Button
-							variant="outline"
-							icon={IconCalendarSlash}
-							disabled={!network.online}
-							onclick={() => (confirming = true)}
-						>
+						<Button variant="outline" icon={IconCalendarSlash} onclick={() => (confirming = true)}>
 							{m.appointments_cancel_action()}
 						</Button>
 					</section>
@@ -355,11 +345,5 @@
 	.cancel-title {
 		font: var(--type-title-s);
 		letter-spacing: var(--track-title-s);
-	}
-
-	.cancel-body {
-		color: var(--text-muted);
-		font: var(--type-meta);
-		text-wrap: pretty;
 	}
 </style>

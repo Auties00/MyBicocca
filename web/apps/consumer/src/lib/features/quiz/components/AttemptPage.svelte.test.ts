@@ -14,6 +14,7 @@ const drawn = vi.hoisted(() => ({
 	url: new URL('https://app.test/quiz?page=0'),
 	session: { current: undefined as object | undefined },
 	network: { online: true },
+	back: new Set<() => void>(),
 	/** How many parts of the page keep the shell's offline note away. */
 	notices: 0
 }));
@@ -26,7 +27,10 @@ vi.mock('$app/navigation', () => ({
 }));
 vi.mock('$app/state', () => ({ page: { url: drawn.url, state: {} } }));
 vi.mock('#lib/data/session.svelte.ts', () => ({ session: drawn.session }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: drawn.network }));
+vi.mock('#lib/data/network.svelte.ts', () => ({
+	network: drawn.network,
+	whenBack: (run: () => void) => (drawn.back.add(run), () => void drawn.back.delete(run))
+}));
 vi.mock('#lib/ui/pageChrome.svelte.ts', () => ({
 	hasPageChrome: () => true,
 	getPageChrome: () => ({
@@ -314,7 +318,7 @@ const wakeAt = (seconds: number) => vi.setSystemTime((END + seconds) * 1000);
 
 const back = {
 	'to the tab': () => dom.document.dispatchEvent(new dom.Event('visibilitychange')),
-	online: () => dom.window.dispatchEvent(new dom.Event('online'))
+	online: () => drawn.back.forEach((run) => run())
 };
 const ways = Object.keys(back) as (keyof typeof back)[];
 
@@ -998,7 +1002,8 @@ describe('offline', () => {
 			expect(drawn.parts[name].saveState, name).toBe('offline');
 		}
 		expect(drawn.parts.QuestionCard.unsaved).toBe('offline');
-		expect(drawn.parts.AttemptBar.finishDisabled).toBe(true);
+		// Only trying tells whether there really is no connection.
+		expect(drawn.parts.AttemptBar.finishDisabled).toBe(false);
 		// The hand-in and the way out go by what really is saved.
 		expect(drawn.parts.SubmitDialog.saveState).toBe('idle');
 		await unmount(component!);
@@ -1021,7 +1026,6 @@ describe('offline', () => {
 		moodle.questions = [question];
 		if (before) moodle.failing.add('questions');
 		await open(moodle, -500, true);
-		dom.window.dispatchEvent(new dom.Event('offline'));
 		back.online();
 		await pass(1);
 		if (before) {

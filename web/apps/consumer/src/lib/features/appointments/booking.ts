@@ -3,6 +3,7 @@ import type {
 	EasyStaffPlanningReservationResult
 } from '@mybicocca/data-api/easystaff';
 import type { JsonValue } from '@mybicocca/data-api/runtime';
+import { wasUnsent } from '#lib/api/errors.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import type { IsoDate } from '#lib/format/days.ts';
 import { romeInstant } from '#lib/format/rome.ts';
@@ -197,12 +198,12 @@ export function isRefusal(error: unknown): boolean {
 	return kind === 'rejected' || kind === 'forbidden' || kind === 'not_found';
 }
 
-/** The confirmation surely didn't go through: the portal said no, or nothing reached it. */
+/** The confirmation surely didn't go through: the portal said no, or it was never sent. */
 function isUnconfirmed(cause: unknown): boolean {
 	const error = toDataError(cause);
 	// 408 and 499 only say that nobody waited longer.
 	if (error.kind === 'rejected') return error.status !== 408 && error.status !== 499;
-	return isRefusal(cause) || error.kind === 'auth' || error.kind === 'relay';
+	return wasUnsent(cause) || isRefusal(cause) || error.kind === 'auth' || error.kind === 'relay';
 }
 
 /** What a failed booking leaves the student with, for the page to tell. */

@@ -1,3 +1,4 @@
+import { network } from '#lib/data/network.svelte.ts';
 import { query } from '#lib/data/query.svelte.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import type { Sent } from '#lib/data/sendOnce.ts';
@@ -9,7 +10,7 @@ import { keptReservationsQuery, myReservationsQuery } from './queries.ts';
 export function refreshWhileVisible(refresh: () => unknown, everyMs = 60_000): void {
 	$effect(() => {
 		const timer = setInterval(() => {
-			if (document.visibilityState === 'visible' && navigator.onLine) void refresh();
+			if (document.visibilityState === 'visible' && network.online) void refresh();
 		}, everyMs);
 		return () => clearInterval(timer);
 	});

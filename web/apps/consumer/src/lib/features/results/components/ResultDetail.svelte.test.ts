@@ -14,7 +14,10 @@ vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({
 	default: (_: unknown, props: Props) => (dialogs.set(props.title, props), {})
 }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
+vi.mock('#lib/data/network.svelte.ts', () => ({
+	network: { online: true },
+	whenBack: () => () => undefined
+}));
 vi.mock('../studyPlan.svelte.ts', () => ({ studyPlanExamHref: () => () => '/plan' }));
 vi.mock('../decide.ts', () => ({ decide, decisionFailure: () => '' }));
 vi.mock('../results.svelte.ts', async () => {

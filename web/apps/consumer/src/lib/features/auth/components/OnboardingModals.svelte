@@ -6,6 +6,7 @@
 	import IconEnvelopeSimple from '~icons/ph/envelope-simple';
 	import IconPaperPlaneTilt from '~icons/ph/paper-plane-tilt';
 	import IconShieldWarning from '~icons/ph/shield-warning';
+	import { network } from '#lib/data/network.svelte.ts';
 	import PhoneField from '#lib/features/coffeecapp/components/PhoneField.svelte';
 	import SignUpDialog from '#lib/features/mensa/components/SignUpDialog.svelte';
 	import { resetRefusalText } from '#lib/features/mensa/errorText.ts';
@@ -80,7 +81,7 @@
 			flow.affluencesUuid
 		) {
 			pollTimer = setInterval(() => {
-				if (document.visibilityState === 'visible' && navigator.onLine) {
+				if (document.visibilityState === 'visible' && network.online) {
 					void flow.verifyAffluencesLink(true).then((ok) => {
 						if (ok) closeLinked();
 					});

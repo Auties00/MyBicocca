@@ -2,6 +2,7 @@ import { untrack } from 'svelte';
 import { telemetry, type Journey } from '#lib/telemetry/index.ts';
 import { onQuerySettle } from '#lib/telemetry/install.ts';
 import { DataFailure, toDataError, type DataError } from './errors.ts';
+import { whenBack } from './network.svelte.ts';
 import {
 	QueryCache,
 	type QueryKey,
@@ -59,7 +60,7 @@ if (typeof document !== 'undefined') {
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState === 'visible') cache.revalidate();
 	});
-	window.addEventListener('online', () => cache.revalidate());
+	whenBack(() => cache.revalidate());
 }
 
 export interface QueryOptions<T> {

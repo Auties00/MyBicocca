@@ -6,7 +6,7 @@ import {
 	type CoffeecAppBearerAuth,
 	type CoffeecAppPaymentSystem
 } from '@mybicocca/data-api/coffeecapp';
-import { NetworkError } from '#lib/api/errors.ts';
+import { wasUnsent } from '#lib/api/errors.ts';
 import { isRefusal, toDataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import {
@@ -107,14 +107,12 @@ export class PaymentUnclearError extends Error {
 	override readonly name = 'PaymentUnclearError';
 }
 
-/** Sends a payment: only an answer that surely refuses it, or a device known offline, leaves it unpaid. */
+/** Sends a payment: only an answer that surely refuses it, or one that never left, leaves it unpaid. */
 async function paying<T>(send: () => Promise<T>): Promise<T> {
-	if (typeof navigator !== 'undefined' && navigator.onLine === false)
-		throw new NetworkError('Offline', { offline: true });
 	try {
 		return await send();
 	} catch (error) {
-		if (isUnauthorized(error) || isRefusal(toDataError(error))) throw error;
+		if (isUnauthorized(error) || wasUnsent(error) || isRefusal(toDataError(error))) throw error;
 		throw new PaymentUnclearError('No clear answer to a payment', { cause: error });
 	}
 }

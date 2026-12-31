@@ -9,7 +9,6 @@
 	import IconTimer from '~icons/ph/timer';
 	import { now as minute } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import TeacherHtml from '#lib/features/course/components/TeacherHtml.svelte';
@@ -226,9 +225,6 @@
 	const ready = $derived(answered || shownFor === quizId);
 	const gate = new LoadingGate(() => (quiz === undefined ? quizzes.status !== 'error' : !ready));
 	const back = $derived({ href: quizzesPath(course.id), label: m.quiz_back_quizzes() });
-	const failure = $derived(quizzes.error ?? attempts.error);
-	/* The browser may claim a connection that Moodle can't reach: the last failure says so too. */
-	const online = $derived(network.online && failure?.kind !== 'offline');
 	/* Data kept from before a failed refresh; a grade or attempts that never loaded say so themselves. */
 	const stale = $derived([quizzes, attempts, best].filter((answer) => answer.data && answer.error));
 	const staleFailure = $derived(stale[0]?.error);
@@ -378,7 +374,6 @@
 											access={access.data}
 											attemptAccess={attemptAccess.data}
 											courseId={course.id}
-											{online}
 											{now}
 										/>
 									{:else}
@@ -405,7 +400,6 @@
 										attempts={own}
 										courseId={course.id}
 										reviewable={access.data?.canReviewMyAttempts !== false}
-										{online}
 									/>
 								</div>
 							{/if}

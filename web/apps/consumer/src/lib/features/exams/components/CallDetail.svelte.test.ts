@@ -12,7 +12,10 @@ const bookCall = vi.hoisted(() => vi.fn());
 vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({
 	default: (_: unknown, props: typeof dialog.props) => ((dialog.props = props), {})
 }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
+vi.mock('#lib/data/network.svelte.ts', () => ({
+	network: { online: true },
+	whenBack: () => () => undefined
+}));
 vi.mock('#lib/data/query.svelte.ts', () => ({ query: () => ({ data: undefined }) }));
 vi.mock('../queries.ts', () => ({ enrolledCountQuery: () => undefined }));
 vi.mock('../writes.ts', () => ({

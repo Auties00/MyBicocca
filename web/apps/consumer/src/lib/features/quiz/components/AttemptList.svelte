@@ -16,17 +16,16 @@
 		/** Moodle lets the student review finished attempts. */
 		reviewable: boolean;
 		/** Opening an attempt or a review needs the network. */
-		online: boolean;
 	}
 
-	let { quiz, attempts, courseId, reviewable, online }: Props = $props();
+	let { quiz, attempts, courseId, reviewable }: Props = $props();
 
 	const rows = $derived(
 		ownAttempts(attempts).toSorted((a, b) => (b.attempt ?? 0) - (a.attempt ?? 0))
 	);
 
 	function href(attempt: MoodleQuizAttempt) {
-		if (!online || attempt.id === null) return undefined;
+		if (attempt.id === null) return undefined;
 		if (isOpenAttempt(attempt)) {
 			return attemptPath(courseId, quiz.id, attempt.id, attempt.currentPage ?? 0);
 		}

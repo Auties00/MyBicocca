@@ -1,4 +1,5 @@
 import type { AffluencesMyReservation } from '@mybicocca/data-api/affluences';
+import { wasUnsent } from '#lib/api/errors.ts';
 import { atMost } from '#lib/data/accountWrites.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { SendOnce, type Sent } from '#lib/data/sendOnce.ts';
@@ -51,7 +52,9 @@ export function bookOnce(
 			refused: (error) => {
 				const failure = toDataError(error);
 				return (
-					refusedBooking(failure) || (failure.kind === 'unavailable' && failure.status === 401)
+					wasUnsent(error) ||
+					refusedBooking(failure) ||
+					(failure.kind === 'unavailable' && failure.status === 401)
 				);
 			}
 		}

@@ -5,12 +5,9 @@
 	import IconDotsNine from '~icons/ph/dots-nine';
 	import IconLink from '~icons/ph/link';
 	import IconScan from '~icons/ph/scan';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { openScope } from '#lib/features/careers/scope.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { canScanQr } from '#lib/qr/camera.ts';
-	import Banner from '#lib/ui/Banner.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import DetailHeader from '#lib/ui/DetailHeader.svelte';
 	import IconChip from '#lib/ui/IconChip.svelte';
@@ -35,8 +32,6 @@
 
 	void canScanQr().then((supported) => (canScan = supported));
 
-	const offline = $derived(!network.online);
-
 	/*
 	 * Arriving to check in, the student has the lesson code in front of them: its field takes the
 	 * focus the shell gives the page's title. Beside the list the form is the page's default pane,
@@ -53,7 +48,7 @@
 
 	function submit(flow: CheckInFlow, source: CheckInSource) {
 		const scope = openScope();
-		if (scope === undefined || offline) return;
+		if (scope === undefined) return;
 		void flow.submit(scope, source);
 	}
 
@@ -105,9 +100,6 @@
 {/snippet}
 
 {#snippet forms(flow: CheckInFlow)}
-	{#if offline}
-		<Banner tone="warning" icon={IconWifiSlash} message={m.common_offline_action()} role="status" />
-	{/if}
 	<div class="methods">
 		<section class="method" aria-labelledby="{headingId}-lesson">
 			{@render method(
@@ -133,13 +125,7 @@
 					spellcheck={false}
 					enterkeyhint="send"
 				/>
-				<Button
-					type="submit"
-					variant="solid"
-					size="lg"
-					full
-					disabled={flow.code.trim() === '' || offline}
-				>
+				<Button type="submit" variant="solid" size="lg" full disabled={flow.code.trim() === ''}>
 					{m.attendance_record()}
 				</Button>
 			</form>
@@ -154,14 +140,7 @@
 				`${headingId}-elearning`
 			)}
 			{#if canScan}
-				<Button
-					variant="tonal"
-					size="lg"
-					full
-					icon={IconScan}
-					onclick={() => (scanning = true)}
-					disabled={offline}
-				>
+				<Button variant="tonal" size="lg" full icon={IconScan} onclick={() => (scanning = true)}>
 					{m.attendance_scan_qr()}
 				</Button>
 			{/if}
@@ -184,13 +163,7 @@
 					inputmode="url"
 					enterkeyhint="send"
 				/>
-				<Button
-					type="submit"
-					variant="tonal"
-					size="lg"
-					full
-					disabled={flow.link.trim() === '' || offline}
-				>
+				<Button type="submit" variant="tonal" size="lg" full disabled={flow.link.trim() === ''}>
 					{m.attendance_record()}
 				</Button>
 			</form>

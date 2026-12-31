@@ -3,8 +3,6 @@
 	import IconArrowsClockwise from '~icons/ph/arrows-clockwise';
 	import IconFilePdf from '~icons/ph/file-pdf';
 	import IconReceipt from '~icons/ph/receipt';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
 	import { formatCurrency } from '#lib/format/numbers.ts';
@@ -31,7 +29,6 @@
 
 	const available = $derived(invoiceActions(invoice));
 	const any = $derived(available.pay || available.notice || available.receipt || available.status);
-	const online = $derived(network.online);
 
 	let confirming = $state(false);
 	/** The checkout opened in another tab: the next step is checking how it went. */
@@ -55,7 +52,7 @@
 	letterKey({
 		key: 'p',
 		label: m.payments_pay,
-		when: () => available.pay && online,
+		when: () => available.pay,
 		run: () => (confirming = true)
 	});
 
@@ -172,7 +169,6 @@
 					size="lg"
 					full
 					trailingIcon={IconArrowSquareOut}
-					disabled={!online}
 					aria-describedby="{headingId}-pay"
 					aria-keyshortcuts="P"
 					onclick={() => (confirming = true)}
@@ -192,7 +188,6 @@
 							full
 							icon={IconFilePdf}
 							loading={busy === 'notice'}
-							disabled={!online}
 							aria-describedby="{headingId}-notice"
 							onclick={notice}
 						>
@@ -203,13 +198,7 @@
 				{/if}
 				{#if available.receipt}
 					<div class="action">
-						<Button
-							full
-							icon={IconReceipt}
-							loading={busy === 'receipt'}
-							disabled={!online}
-							onclick={receipt}
-						>
+						<Button full icon={IconReceipt} loading={busy === 'receipt'} onclick={receipt}>
 							{m.payments_receipt()}
 						</Button>
 					</div>
@@ -228,10 +217,6 @@
 					</div>
 				{/if}
 			</div>
-		{/if}
-
-		{#if !online}
-			<p class="offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
 		{/if}
 
 		<!-- The way on takes the focus, which reads it out with its reason; the region would say it again. -->
@@ -344,21 +329,6 @@
 		color: var(--text-muted);
 		font: var(--type-meta);
 		text-wrap: pretty;
-	}
-
-	.offline {
-		display: flex;
-		align-items: flex-start;
-		gap: var(--sp-2);
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	.offline :global(svg) {
-		flex: none;
-		inline-size: 16px;
-		block-size: 16px;
-		margin-block-start: 1px;
 	}
 
 	.feedback {

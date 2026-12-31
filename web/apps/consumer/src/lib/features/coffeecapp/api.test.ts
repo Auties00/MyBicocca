@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CoffeecAppError } from '@mybicocca/data-api/coffeecapp';
 import { ApiFailure, DecodeError } from '@mybicocca/data-api/runtime';
-import { NetworkError } from '#lib/api/errors.ts';
+import { beforeSent, NetworkError } from '#lib/api/errors.ts';
 import { accountStore } from '#lib/data/accountStore.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -240,10 +240,10 @@ describe('a payment without a clear answer', () => {
 		await expect(pay()).rejects.toBe(refused);
 	});
 
-	it.each(ways)('%s: nothing is sent from a device known offline', async (_way, pay, name) => {
-		vi.stubGlobal('navigator', { onLine: false });
-		await expect(pay()).rejects.toMatchObject({ offline: true });
-		expect(payments[name]).not.toHaveBeenCalled();
+	it.each(ways)('%s: one that never left is not paid', async (_way, pay, name) => {
+		const never = beforeSent(new NetworkError('Offline', { offline: true }));
+		payments[name].mockRejectedValue(never);
+		await expect(pay()).rejects.toBe(never);
 	});
 
 	it('refused as expired, and not renewed for an outage: it was not paid', async () => {

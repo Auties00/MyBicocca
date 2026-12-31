@@ -2,9 +2,7 @@
 	import IconChalkboardTeacher from '~icons/ph/chalkboard-teacher';
 	import IconCheckCircle from '~icons/ph/check-circle-fill';
 	import IconClipboard from '~icons/ph/clipboard-text-duotone';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -82,7 +80,6 @@
 			variant="solid"
 			size="sm"
 			href={compileHref(id, unit.index)}
-			disabled={!network.online}
 			unavailable={view.questionnaires.closed ? m.common_career_closed_action() : undefined}
 			label={m.questionnaires_unit_compile_label({ name: unitTitle(unit) })}
 			onclick={(event) => startOnArrival(unit, event)}
@@ -164,9 +161,6 @@
 					<Banner tone="warning" message={m.questionnaires_misconfigured()} />
 				{:else if !open && waiting.length > 0}
 					<Banner tone="info" message={m.questionnaires_window_closed()} />
-				{/if}
-				{#if open && waiting.length > 0 && !network.online}
-					<Banner tone="neutral" icon={IconWifiSlash} message={m.common_offline_action()} />
 				{/if}
 
 				{#if data.units.length === 0}

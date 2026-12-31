@@ -19,6 +19,7 @@
 	import { prewarmRemoteMoodleBrowser } from '#lib/api/auth/moodleAuth.ts';
 	import { academicYearLabel } from '#lib/data/academicYear.ts';
 	import { careerShortLabels, isOpenCareer } from '#lib/data/careers.ts';
+	import { network } from '#lib/data/network.svelte.ts';
 	import ImportPane from '#lib/features/calendar/components/ImportPane.svelte';
 	import { colorKeySwatch } from '#lib/features/calendars/colors.ts';
 	import { linkFragment } from '#lib/features/calendars/link.ts';
@@ -206,8 +207,6 @@
 	}
 	onDestroy(() => flow.dispose());
 
-	let online = $state(typeof navigator === 'undefined' ? true : navigator.onLine);
-
 	let handoffActive = $state(false);
 	/* The sign-in this page came back from ended in another tab, with the setup: that tab has the app. */
 	let finishedElsewhere = $state(false);
@@ -264,7 +263,7 @@
 				flow.step === 'career' ||
 				flow.step === 'courses' ||
 				flow.step === 'elearning');
-		if (online && needsElearning && !__DEMO__) {
+		if (network.online && needsElearning && !__DEMO__) {
 			prewarmRemoteMoodleBrowser();
 		}
 	});
@@ -426,7 +425,7 @@
 	});
 </script>
 
-<svelte:window bind:online onpopstate={stepNav.traversed} />
+<svelte:window onpopstate={stepNav.traversed} />
 
 {#snippet topBar(embedded: boolean)}
 	<OnboardingChrome
@@ -719,7 +718,7 @@
 						<h1 class="step-title" tabindex="-1">{m.onboarding_elearning_title()}</h1>
 						<p class="step-body">{m.onboarding_elearning_body()}</p>
 					</header>
-					{#if !online}
+					{#if !network.online}
 						<Banner tone="warning" message={m.common_error_offline()} />
 					{/if}
 					<OnboardingChrome
@@ -727,7 +726,6 @@
 						dock={{
 							primaryLabel: m.onboarding_elearning_cta(),
 							primaryTrailingIcon: IconArrowRight,
-							primaryDisabled: !online,
 							primaryLoading: flow.elearningStatus === 'loading',
 							onprimary: () => flow.openMoodleAuth()
 						}}
@@ -902,7 +900,7 @@
 							{:else if flow.step === 'elearning'}
 								<h1 class="step-title" tabindex="-1">{m.onboarding_elearning_title()}</h1>
 								<p class="step-body">{m.onboarding_elearning_body()}</p>
-								{#if !online}
+								{#if !network.online}
 									<Banner tone="warning" message={m.common_error_offline()} />
 								{/if}
 							{:else if flow.step === 'protection'}
@@ -988,7 +986,6 @@
 									dock={{
 										primaryLabel: m.onboarding_elearning_cta(),
 										primaryTrailingIcon: IconArrowRight,
-										primaryDisabled: !online,
 										primaryLoading: flow.elearningStatus === 'loading',
 										onprimary: () => flow.openMoodleAuth()
 									}}

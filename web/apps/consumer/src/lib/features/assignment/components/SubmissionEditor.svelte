@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { online } from 'svelte/reactivity/window';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { backClosesWindow } from '#lib/ui/backClosesWindow.ts';
 	import type { ResolvedPathname } from '$app/types';
@@ -155,7 +154,6 @@
 	const schedule = $derived(model.schedule);
 	const config = $derived(model.config);
 	const rules = $derived(config?.files ?? null);
-	const isOnline = $derived(online.current !== false);
 	const editable = $derived(submission !== undefined && submission.canEdit && submittable(config));
 	const phase = $derived(schedule && phaseOf(schedule, clock.now, submission?.canEdit));
 	const limit = $derived(timeLimitOf(config, submission));
@@ -203,17 +201,15 @@
 	let confirmError = $state<string | null>(null);
 	let accepted = $state(false);
 
-	const canSaveDraft = $derived(isOnline && !busy && dirty && plan.hasContent && !overLimit);
+	const canSaveDraft = $derived(!busy && dirty && plan.hasContent && !overLimit);
 	const canHandIn = $derived(
-		isOnline &&
-			!busy &&
+		!busy &&
 			plan.hasContent &&
 			!overLimit &&
 			(dirty || (drafts && submission?.state === 'draft' && submission.canSubmit))
 	);
 	const blocker = $derived.by(() => {
 		if (!started || busy) return null;
-		if (!isOnline) return m.common_offline_action();
 		if (!plan.hasContent) {
 			if (!edit.filesEnabled) return m.assignment_editor_empty_text_hint();
 			return edit.textEnabled
@@ -505,12 +501,7 @@
 				body={m.assignment_begin_note({ span: formatSpan(limit) })}
 			>
 				{#snippet action()}
-					<Button
-						variant="solid"
-						icon={IconTimer}
-						disabled={!isOnline}
-						onclick={() => (starting = true)}
-					>
+					<Button variant="solid" icon={IconTimer} onclick={() => (starting = true)}>
 						{m.assignment_begin()}
 					</Button>
 				{/snippet}
@@ -714,7 +705,6 @@
 		statement={config.statement}
 		{progress}
 		error={confirmError}
-		online={isOnline}
 		onconfirm={(accept) => void run(drafts ? { acceptStatement: accept } : null)}
 		onclose={() => (confirming = false)}
 	/>

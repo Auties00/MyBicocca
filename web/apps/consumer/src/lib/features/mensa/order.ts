@@ -2,6 +2,7 @@ import type {
 	CompassTakeawayReservation,
 	CompassTakeawaySendData
 } from '@mybicocca/data-api/compass';
+import { wasUnsent } from '#lib/api/errors.ts';
 import { atMost } from '#lib/data/accountWrites.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import { SendOnce, SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
@@ -58,11 +59,8 @@ export async function placeOrder(
 	summary: OrderSummary,
 	told: readonly Sent<OrderSummary>[] = []
 ): Promise<OrderOutcome> {
-	if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-		throw new DataFailure({ kind: 'offline' });
-	}
 	let left = false;
-	const refused = (error: unknown) => !left || saysNo(error);
+	const refused = (error: unknown) => !left || wasUnsent(error) || saysNo(error);
 	try {
 		const outcome = await orders.send(
 			scope.account.id,

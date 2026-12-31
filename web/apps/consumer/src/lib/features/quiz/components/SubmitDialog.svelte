@@ -16,12 +16,11 @@
 		check: SubmitCheck;
 		/** Takes the student to a question left unanswered or flagged. */
 		onvisit: (item: NavItem) => void;
-		online: boolean;
 		/** Whether the answers are saved, to say so when the check fails on saving them. */
 		saveState: SaveState;
 	}
 
-	let { check, onvisit, online, saveState }: Props = $props();
+	let { check, onvisit, saveState }: Props = $props();
 
 	const checkFailure = $derived.by(() => {
 		if (check.failure === undefined) return undefined;
@@ -136,7 +135,7 @@
 			variant="solid"
 			icon={IconPaperPlane}
 			loading={check.submitting}
-			disabled={check.checking || !online}
+			disabled={check.checking}
 			onclick={() => void check.confirm()}
 		>
 			{m.quiz_submit_confirm()}

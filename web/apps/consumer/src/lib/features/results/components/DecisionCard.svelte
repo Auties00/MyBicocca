@@ -1,10 +1,8 @@
 <script lang="ts">
 	import IconCheck from '~icons/ph/check-bold';
 	import IconHourglass from '~icons/ph/hourglass-medium-fill';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import IconX from '~icons/ph/x-bold';
 	import { dueLabel, dueTone } from '#lib/format/due.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { decideHint } from '../format.ts';
@@ -37,13 +35,6 @@
 	</div>
 	{#if result.deadline}<p class="hint">{decideHint(result.deadline)}</p>{/if}
 
-	{#if !network.online}
-		<p class="offline" role="status">
-			<IconWifiSlash aria-hidden="true" />
-			{m.common_offline_action()}
-		</p>
-	{/if}
-
 	<!-- The safe choice is the wider one; the irreversible loss sits apart, on the leading side. -->
 	<div class="actions">
 		<Button
@@ -51,7 +42,6 @@
 			size="lg"
 			icon={IconX}
 			full
-			disabled={!network.online}
 			{unavailable}
 			onclick={() => onchoose('rejected')}
 		>
@@ -62,7 +52,6 @@
 			size="lg"
 			icon={IconCheck}
 			full
-			disabled={!network.online}
 			{unavailable}
 			onclick={() => onchoose('accepted')}
 		>
@@ -129,20 +118,6 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 		text-wrap: pretty;
-	}
-
-	.offline {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		color: var(--on-warning-container);
-		font: var(--type-ui);
-	}
-
-	.offline :global(svg) {
-		flex: none;
-		inline-size: 18px;
-		block-size: 18px;
 	}
 
 	.actions {

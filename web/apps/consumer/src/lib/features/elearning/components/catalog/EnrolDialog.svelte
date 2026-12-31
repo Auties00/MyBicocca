@@ -15,11 +15,10 @@
 
 	interface Props {
 		scope: SessionScope;
-		offline: boolean;
 		onenrolled: (course: CatalogCourse) => void;
 	}
 
-	let { scope, offline, onenrolled }: Props = $props();
+	let { scope, onenrolled }: Props = $props();
 
 	const enrol = $derived(enrolMutation(scope));
 	let open = $state(false);
@@ -42,7 +41,7 @@
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (!course || enrol.pending || offline) return;
+		if (!course || enrol.pending) return;
 		const result = await enrol.run(course.id, key.trim());
 		if (result.ok) {
 			open = false;
@@ -105,22 +104,13 @@
 			{#if failure && !wantsKey}
 				<Banner tone="danger" role="alert" message={failure} title={m.elearning_enrol_failed()} />
 			{/if}
-			{#if offline}
-				<Banner tone="warning" message={m.common_offline_action()} />
-			{/if}
 		</form>
 	{/if}
 	{#snippet footer()}
 		<Button variant="ghost" disabled={enrol.pending} onclick={() => (open = false)}>
 			{m.ui_cancel()}
 		</Button>
-		<Button
-			variant="solid"
-			type="submit"
-			form="enrol-form"
-			loading={enrol.pending}
-			disabled={offline}
-		>
+		<Button variant="solid" type="submit" form="enrol-form" loading={enrol.pending}>
 			{m.elearning_enrol()}
 		</Button>
 	{/snippet}

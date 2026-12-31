@@ -8,7 +8,6 @@
 	import IconStorefront from '~icons/ph/storefront-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { monthOf } from '#lib/format/days.ts';
 	import { sanitizeHtml } from '#lib/format/html.ts';
@@ -244,7 +243,7 @@
 			focusField(first.field.code);
 			return;
 		}
-		if (network.online) confirming = true;
+		confirming = true;
 	}
 
 	async function run(onStep: (step: BookingStep) => void) {
@@ -442,16 +441,7 @@
 			{:else if checked && problems.length > 0}
 				<p class="form-problem" role="alert">{m.appointments_form_invalid()}</p>
 			{/if}
-			{#if !network.online}
-				<Banner tone="warning" message={m.common_offline_action()} />
-			{/if}
-			<Button
-				variant="solid"
-				type="submit"
-				icon={IconCalendarCheck}
-				full
-				disabled={!network.online}
-			>
+			<Button variant="solid" type="submit" icon={IconCalendarCheck} full>
 				{m.appointments_book_submit()}
 			</Button>
 		</form>

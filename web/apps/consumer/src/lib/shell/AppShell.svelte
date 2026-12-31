@@ -6,6 +6,7 @@
 	import IconSidebar from '~icons/ph/sidebar-simple';
 	import IconKeyboard from '~icons/ph/keyboard';
 	import IconUserPlus from '~icons/ph/user-plus';
+	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationId } from '#lib/ui/destinations.ts';
 	import { PageChrome, setPageChrome, topbarHeight } from '#lib/ui/pageChrome.svelte.ts';
@@ -155,7 +156,7 @@
 		return () => document.documentElement.removeAttribute('data-tab-bar');
 	});
 
-	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
+	let band = $state<BandStatus>(network.online ? 'online' : 'offline');
 	let bandHeight = $state(0);
 	/* From then on the page glides out of the band's way and back: the connection may come and go. */
 	let wasOffline = $state(false);

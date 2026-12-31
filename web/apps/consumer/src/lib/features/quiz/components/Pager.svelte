@@ -17,21 +17,18 @@
 		ready: boolean;
 		/** Saving, loading or submitting. */
 		busy: boolean;
-		online: boolean;
 		onprevious: () => void;
 		onnext: () => void;
 		onfinish: () => void;
 	}
 
-	let { size, back, last, ready, busy, online, onprevious, onnext, onfinish }: Props = $props();
-
-	const disabled = $derived(busy || !online);
+	let { size, back, last, ready, busy, onprevious, onnext, onfinish }: Props = $props();
 </script>
 
 {#if size === 'md'}<span class="spacer"></span>{/if}
 {#if back}
 	{#if size === 'lg'}
-		<Button variant="tonal" size="lg" icon={IconArrowLeft} {disabled} onclick={onprevious}>
+		<Button variant="tonal" size="lg" icon={IconArrowLeft} disabled={busy} onclick={onprevious}>
 			{m.quiz_previous()}
 		</Button>
 	{:else}
@@ -40,14 +37,14 @@
 			icon={IconArrowLeft}
 			label={m.quiz_previous()}
 			hideTooltip
-			{disabled}
+			disabled={busy}
 			onclick={onprevious}
 		/>
 	{/if}
 {/if}
 {#if size === 'lg'}<span class="spacer"></span>{/if}
 {#if last}
-	<Button variant="solid" {size} icon={IconPaperPlane} {disabled} onclick={onfinish}>
+	<Button variant="solid" {size} icon={IconPaperPlane} disabled={busy} onclick={onfinish}>
 		{m.quiz_finish()}
 	</Button>
 {:else if ready}
@@ -55,7 +52,7 @@
 		variant="solid"
 		{size}
 		trailingIcon={IconArrowRight}
-		{disabled}
+		disabled={busy}
 		loading={busy}
 		onclick={onnext}
 	>

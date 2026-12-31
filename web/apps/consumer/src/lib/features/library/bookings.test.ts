@@ -5,7 +5,7 @@
 import { AffluencesError, type AffluencesMyReservation } from '@mybicocca/data-api/affluences';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { NetworkError } from '#lib/api/errors.ts';
+import { beforeSent, NetworkError } from '#lib/api/errors.ts';
 import { forgetSent } from '#lib/data/sendOnce.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { romeInstant } from '#lib/format/rome.ts';
@@ -102,6 +102,16 @@ describe('booking a seat', () => {
 		const told = await bookings.unanswered('a');
 		expect(told[0]!.until).toBe(romeInstant(seat().end));
 		expect(await bookOnce(scope, link, request, seat(), told)).toMatchObject({ state: 'booked' });
+	});
+
+	it('keeps nothing of one that never left: it can be sent again at once', async () => {
+		const never = beforeSent(new NetworkError('Offline', { offline: true }));
+		createReservation.mockRejectedValueOnce(never).mockResolvedValue(answer());
+		await expect(bookOnce(scope, link, request, seat())).rejects.toMatchObject({
+			error: { kind: 'offline' }
+		});
+		expect(await open()).toEqual([]);
+		expect(await bookOnce(scope, link, request, seat())).toMatchObject({ state: 'booked' });
 	});
 
 	it('is booked though its answer was lost, once the list has that seat at that time', async () => {

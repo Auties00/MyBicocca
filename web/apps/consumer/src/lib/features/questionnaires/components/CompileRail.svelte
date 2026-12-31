@@ -9,12 +9,11 @@
 
 	interface Props {
 		compilation: Compilation;
-		online: boolean;
 		/** Back to an earlier page, through Esse3 one page at a time. */
 		onrevisit: (index: number) => void;
 	}
 
-	let { compilation, online, onrevisit }: Props = $props();
+	let { compilation, onrevisit }: Props = $props();
 
 	const step = $derived(compilation.step);
 	const onSummary = $derived(step.kind === 'summary');
@@ -43,7 +42,7 @@
 			};
 		});
 	});
-	const locked = $derived(compilation.working !== null || !online);
+	const locked = $derived(compilation.working !== null);
 </script>
 
 <aside class="rail" aria-labelledby="questionnaire-progress">

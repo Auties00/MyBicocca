@@ -7,7 +7,7 @@
 	import IconLockKey from '~icons/ph/lock-key-duotone';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import type { DataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
+	import { network, whenBack } from '#lib/data/network.svelte.ts';
 	import { query, type QueryOptions } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { displayName } from '#lib/features/course/content.ts';
@@ -473,7 +473,7 @@
 		quiz ? moodleAttemptUrl(attemptId, quiz.courseModule, current) : undefined
 	);
 	const navItems = $derived(attempt.navItems);
-	const canFinish = $derived(network.online && !busy && !over);
+	const canFinish = $derived(!busy && !over);
 	const showQuestions = $derived(!over && attempt.questions.length > 0);
 
 	/*
@@ -489,22 +489,24 @@
 	);
 	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
 	let restored = $state(false);
+	$effect(() => {
+		if (!network.online) restored = false;
+	});
+	$effect(() =>
+		whenBack(() => {
+			// Elsewhere the shell says it, and it would be said again as the questions come.
+			restored = showQuestions;
+			if (handInAgain()) return;
+			if (attempt.dirty) void attempt.flush().catch(() => undefined);
+			else askClock();
+		})
+	);
 </script>
 
 <svelte:head>
 	<title>{name ?? m.quiz_title()} · {course.title ?? m.course_loading()} · {m.app_name()}</title>
 </svelte:head>
 
-<svelte:window
-	onoffline={() => (restored = false)}
-	ononline={() => {
-		// Elsewhere the shell says it, and it would be said again as the questions come.
-		restored = showQuestions;
-		if (handInAgain()) return;
-		if (attempt.dirty) void attempt.flush().catch(() => undefined);
-		else askClock();
-	}}
-/>
 <svelte:document
 	onvisibilitychange={() => {
 		if (document.visibilityState !== 'hidden') {
@@ -594,7 +596,6 @@
 				<OverdueNotice
 					deadline={submitUntil}
 					number={record?.attempt ?? null}
-					online={network.online}
 					onsubmit={() => ending.submitOverdue()}
 				/>
 			{:else if attempt.loadError && attempt.questions.length === 0}
@@ -662,7 +663,6 @@
 						{last}
 						ready={attempt.data !== undefined}
 						{busy}
-						online={network.online}
 						onprevious={() => goToPage(current - 1)}
 						onnext={() => goToPage(attempt.data?.nextPage ?? current + 1)}
 						onfinish={() => submitCheck.show()}
@@ -698,7 +698,6 @@
 				{last}
 				ready={attempt.data !== undefined}
 				{busy}
-				online={network.online}
 				onprevious={() => goToPage(current - 1)}
 				onnext={() => goToPage(attempt.data?.nextPage ?? current + 1)}
 				onfinish={() => submitCheck.show()}
@@ -727,12 +726,7 @@
 	{/snippet}
 </Overlay>
 
-<SubmitDialog
-	check={submitCheck}
-	onvisit={visit}
-	online={network.online}
-	saveState={attempt.saveState}
-/>
+<SubmitDialog check={submitCheck} onvisit={visit} saveState={attempt.saveState} />
 
 <ConfirmDialog
 	bind:open={guard.open}

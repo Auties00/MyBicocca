@@ -25,7 +25,10 @@ vi.mock('#lib/data/clock.svelte.ts', () => ({
 		now = new Date(2027, 0, 10);
 	}
 }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
+vi.mock('#lib/data/network.svelte.ts', () => ({
+	network: { online: true },
+	whenBack: () => () => undefined
+}));
 vi.mock('#lib/data/session.svelte.ts', () => ({
 	session: { current: { account: { id: 'a' }, api: {} } }
 }));

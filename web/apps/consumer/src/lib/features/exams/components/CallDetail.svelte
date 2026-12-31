@@ -5,7 +5,6 @@
 	import IconHourglass from '~icons/ph/hourglass-medium';
 	import IconNotePencil from '~icons/ph/note-pencil';
 	import IconUsers from '~icons/ph/users-three';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { SentAlreadyError } from '#lib/data/sendOnce.ts';
 	import type { CareerScope } from '#lib/data/session.svelte.ts';
@@ -134,12 +133,7 @@
 		}
 	}
 
-	pageKey(
-		() =>
-			bookable &&
-			network.online &&
-			!submitting && { key: 'p', label: m.exams_book_confirm(), run: ask }
-	);
+	pageKey(() => bookable && !submitting && { key: 'p', label: m.exams_book_confirm(), run: ask });
 
 	/* The field appears because the student asked for it: they type straight away. */
 	function focusField(node: HTMLElement) {
@@ -208,13 +202,11 @@
 						variant="solid"
 						size="lg"
 						icon={IconCalendarCheck}
-						disabled={!network.online}
 						loading={submitting}
 						onclick={ask}
 					>
 						{m.exams_book_cta()}
 					</Button>
-					{#if !network.online}<p class="offline" role="status">{m.common_offline_action()}</p>{/if}
 				</div>
 				{#if !noting}
 					<div class="add-note">
@@ -361,7 +353,6 @@
 		gap: var(--sp-3);
 	}
 
-	.offline,
 	.unavailable {
 		color: var(--text-muted);
 		font: var(--type-meta);
