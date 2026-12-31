@@ -52,7 +52,7 @@ export const AREA_TEXTS: Record<Area, { name: string; levels: Partial<Record<Lev
 		}
 	},
 	pulls: {
-		name: 'Pull requests',
+		name: 'PRs',
 		levels: {
 			none: "Doesn't see them",
 			view: 'Sees the pull requests with their checks and previews, and the links to other services'

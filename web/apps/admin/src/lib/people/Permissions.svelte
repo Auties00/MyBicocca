@@ -340,7 +340,7 @@
 	}
 
 	.sheet {
-		padding: 6px;
+		padding-inline: 6px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
@@ -372,7 +372,7 @@
 	}
 
 	thead th {
-		padding-block: 10px 8px;
+		padding-block: 12px;
 		color: var(--text-muted);
 		font: var(--type-meta);
 	}
