@@ -94,6 +94,7 @@ jobs:
       - if: matrix.kind == 'android'
         uses: ./.github/actions/android-host
         with:
+          system-image: ${{ steps.emulator.outputs.system-image }}
           appium: ${{ inputs.appium }}
           uiautomator2: ${{ inputs.uiautomator2 }}
           test-app: ${{ matrix.browser == 'webview' || matrix.browser == 'customtabs' }}
@@ -107,6 +108,7 @@ jobs:
           path: web/compatibility/src/devices/android/apps/app/build/outputs/apk/debug
       - name: Run the target on its emulator
         if: matrix.kind == 'android'
+        id: on-emulator
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ steps.emulator.outputs.api-level }}
@@ -122,11 +124,12 @@ jobs:
           disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
           emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
           working-directory: web/compatibility
-          # One line: the runner stops at a script line that fails. The emulator is ended after a red suite
+          # One line: the runner stops at a script line that fails. First it tells the job's later steps that an
+          # emulator came up. The emulator is ended after a red suite
           # too, and the suite's exit code is the step's (src/devices/android/end-emulator.sh). Beside the
           # suite, the host's memory and the emulator's process each minute, and at the end the kernel's word
           # on a killed or faulted process, into the report (src/devices/android/host-record.sh).
-          script: sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
+          script: echo MYBICOCCA_EMULATOR_UP=1 >> "$GITHUB_ENV"; sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
 
       # iOS.
       - name: Firefox for iOS
@@ -152,12 +155,16 @@ jobs:
         # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
         run: exec node src/cli/run.ts ${{ matrix.id }}
       # The machine never got ready (src/setup/steadily.ts), before the suite or in its step: no verdict on the app,
-      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts).
+      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts). So it is when the
+      # emulator's step failed before its script began: the action asks Google's index even for packages that are
+      # there, and then waits for the boot. No hashFiles() here: where it fails, GitHub counts this step as failed.
       - name: The machine's setup stopped
-        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''
+        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))
         working-directory: .
+        env:
+          WHY: ${{ env.MYBICOCCA_SETUP_STOPPED || 'The emulator did not start' }}
         run: |
-          echo "::error title=The machine's setup stopped::$MYBICOCCA_SETUP_STOPPED"
+          echo "::error title=The machine's setup stopped::$WHY"
           exit 1
       # As above, halfway through the suite: the next wave runs the checks that are left.
       - name: The device was lost

@@ -1,8 +1,11 @@
 name: Android host
 description: >-
-  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, Appium with its
-  UiAutomator2 driver, ffmpeg and the JDK the driver needs.
+  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, the emulator and its
+  system image, Appium with its UiAutomator2 driver, ffmpeg and the JDK the driver needs.
 inputs:
+  system-image:
+    description: The emulator's system image, as sdkmanager names it.
+    required: true
   appium:
     description: The Appium version.
     required: true
@@ -38,6 +41,17 @@ runs:
         sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
         devices=$("$sdk/cmdline-tools/latest/bin/avdmanager" list device -c)
         grep -qx pixel_fold <<<"$devices" || { echo "avdmanager has no pixel_fold: $devices" >&2; exit 1; }
+    # All that android-emulator-runner installs: it asks for each package once, with no limit, and the job
+    # it fails counts as the suite's verdict. Here a download that was cut off is tried again, and the next
+    # wave takes the target when that fails too (CI run 52860278744, Android 16's image after 79 s: "Failed
+    # to download package archive ... closed"). The runner then finds them there.
+    - name: The emulator and its system image
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.system-image }}
+      run: |
+        api=${IMAGE#system-images;android-}
+        node web/compatibility/src/setup/steadily.ts "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-${api%%;*}" "$IMAGE"
     # ffmpeg on PATH: the driver's screen recorder joins its 3-minute pieces with it (films longer
     # than 3 minutes fail without it). It comes from Ubuntu's archive, so only Ubuntu's own sources
     # are refreshed (`sources.list` up to 22.04, `ubuntu.sources` from 24.04): a third-party source

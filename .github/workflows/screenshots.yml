@@ -232,6 +232,10 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The emulator's action asks for each of these only once, and a cut download would fail the job.
+      - name: Install the emulator and its system image
+        run: node web/compatibility/src/setup/steadily.ts sdkmanager --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-34" "system-images;android-34;google_apis;x86_64"
+
       # The committed images are 1440x3120, which is the Pixel 7 Pro; the same profile keeps a rerun
       # from differing in size and so from rewriting every file.
       - name: Capture screenshots on an emulator
