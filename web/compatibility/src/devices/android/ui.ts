@@ -631,7 +631,7 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
 /** The system's home and bars: waited on when they stop answering, never closed (`notResponding`). */
-const SYSTEM_SHELL = /launcher|system ui|ui sistema|interfaccia di sistema/i;
+const SYSTEM_SHELL = /launcher|avvio app|system ui|ui sistema|interfaccia di sistema/i;
 
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string } | null {
 	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|continua a interrompersi|si .? interrott/i.test(n.text));
@@ -653,7 +653,7 @@ export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode;
 export function repeatedDialog(answered: string[], limit = 3): string | null {
 	const counts = new Map<string, number>();
 	for (const answer of answered) {
-		const dialog = /"([^"]*(?:isn.t|is not) responding)"/i.exec(answer)?.[1];
+		const dialog = /"([^"]*(?:(?:isn.t|is not) responding|non risponde))"/i.exec(answer)?.[1];
 		if (!dialog) continue;
 		counts.set(dialog, (counts.get(dialog) ?? 0) + 1);
 		if (counts.get(dialog)! >= limit) return dialog;
