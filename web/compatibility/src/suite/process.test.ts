@@ -136,7 +136,7 @@ test("a machine that never gets ready is tried once by the job, and marked: its 
 });
 
 test("a simulator that gives no answer before the browser is opened is the machine's fault, a browser that does not open is not", { timeout: 300_000 }, async () => {
-	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined]] as const) {
+	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', undefined]] as const) {
 		const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
 		const { exited, lines, report, output } = job(which, { CI: 'true', GITHUB_ENV: marks, MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
 		assert.equal(await exited, 1, output());
