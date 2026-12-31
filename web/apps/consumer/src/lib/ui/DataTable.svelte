@@ -252,6 +252,16 @@
 		text-wrap: pretty;
 	}
 
+	/*
+	 * A word longer than the room the other columns leave breaks, or it would push the last of them, an
+	 * amount, off the page. Only in the title, or in the column that wraps in its place: a second one
+	 * beside it would break its only word to give the title more room.
+	 */
+	.title.wrap,
+	.title:not(.wrap) ~ .wrap {
+		overflow-wrap: anywhere;
+	}
+
 	.code {
 		color: var(--text-muted);
 		font-variant-numeric: tabular-nums slashed-zero;
