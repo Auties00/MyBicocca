@@ -35,9 +35,62 @@ export function labTaps(): string {
 	return taps.join(', ') || 'none';
 }
 `;
+// lab6 begin
+t += `
+const barTaps: string[] = [];
+/** The first css that is drawn, painted so that a picture shows where it is drawn. */
+function labBarAt(css: string): HTMLElement | undefined {
+	return [...document.querySelectorAll<HTMLElement>(css)].find((b) => b.getClientRects().length);
+}
+export function labBarMake(length: string, end: string): string {
+	if (!document.querySelector('meta[name=viewport]')) {
+		const meta = document.createElement('meta');
+		meta.name = 'viewport';
+		meta.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
+		document.head.append(meta);
+	}
+	document.documentElement.style.cssText = 'margin:0';
+	document.body.style.cssText = 'margin:0;display:block';
+	document.body.innerHTML = '';
+	const rows = document.createElement('div');
+	const bar = document.createElement('div');
+	bar.className = 'made-bar';
+	bar.style.cssText = 'position:sticky;bottom:' + end + 'px;height:60px;box-sizing:border-box;margin:0 10px';
+	rows.style.cssText = 'height:' + (Number(length) - 60) + 'px;background:repeating-linear-gradient(#fff 0 40px,#dde 40px 80px)';
+	document.body.append(rows, bar);
+	return labBarSay('.made-bar');
+}
+export function labBarWatch(css: string): string {
+	barTaps.length = 0;
+	const bar = labBarAt(css);
+	if (!bar) return 'no bar';
+	bar.style.background = '#ff00ff';
+	bar.style.backdropFilter = 'none';
+	for (const inside of bar.querySelectorAll<HTMLElement>('*')) inside.style.background = '#ff00ff';
+	for (const kind of ['pointerdown', 'click'])
+		addEventListener(kind, (e) => {
+			const at = e.target as Element;
+			const b = at.closest('button, a, label');
+			barTaps.push(kind + ' ' + Math.round((e as MouseEvent).clientY) + (labBarAt(css)?.contains(at) ? ' BAR ' : ' page ') + (b ? b.tagName.toLowerCase() + ' ' + (b.textContent ?? '').trim().slice(0, 18) : at.tagName.toLowerCase()));
+			if (kind === 'click') { e.preventDefault(); e.stopImmediatePropagation(); }
+		}, true);
+	return labBarSay(css);
+}
+export function labBarSay(css: string): string {
+	const bar = labBarAt(css);
+	if (!bar) return JSON.stringify({ none: true });
+	const n = (v: number) => Math.round(v * 10) / 10;
+	const r = bar.getBoundingClientRect(), root = document.documentElement, s = getComputedStyle(bar);
+	return JSON.stringify({ y: n(scrollY), window: innerHeight, client: root.clientHeight, page: root.scrollHeight, wide: innerWidth, top: n(r.top), bottom: n(r.bottom), position: s.position, end: s.bottom, marks: bar.getAttributeNames().filter((a) => a.startsWith('data-')).join(' ') });
+}
+export function labBarTaps(): string {
+	return barTaps.splice(0).join(', ') || 'none';
+}
+`;
+// lab6 end
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);

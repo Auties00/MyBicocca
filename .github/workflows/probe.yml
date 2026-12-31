@@ -50,10 +50,11 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-36-foldable-firefox-3, labs: '', only: '^(layer event|focus in event|layer onboarding-coffeecapp)$' }
-          - { id: android-31-phone-firefox-1, labs: '', only: '^(layer event|focus in event|layer library-cancel|layer appointment-qr|page calendar.*)$' }
-          - { id: android-28-phone-firefox-1, labs: '', only: '^(axe layer library-cancel|layer library-cancel)$' }
-          - { id: android-29-tablet-firefox-1, labs: '', only: '^(axe layer questionnaire-leave|axe layer draft-discard|axe layer coffeecapp-tag)$' }
+          - { id: android-31-phone-firefox-1, labs: 'lab6', only: '' }
+          - { id: android-29-tablet-firefox-1, labs: '', only: '^(axe layer (coffeecapp-delete|coffeecapp-unlink|coffeecapp-tag))$' }
+          - { id: android-29-tablet-firefox-2, labs: '', only: '^(axe layer coffeecapp-card|layer coffeecapp-card)$' }
+          - { id: android-32-phone-firefox-1, labs: '', only: '^((axe )?layer (onboarding-coffeecapp|event|appointment-qr))$' }
+          - { id: android-37.0-phone-firefox-1, labs: '', only: '^((axe )?layer library-cancel)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:

@@ -1,5 +1,178 @@
+diff --git a/.github/actions/android-host/action.yml b/.github/actions/android-host/action.yml
+index 5ae9c2580..44dc657bc 100644
+--- a/.github/actions/android-host/action.yml
++++ b/.github/actions/android-host/action.yml
+@@ -1,8 +1,11 @@
+ name: Android host
+ description: >-
+-  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, Appium with its
+-  UiAutomator2 driver, ffmpeg and the JDK the driver needs.
++  Prepares a Linux runner to drive an Android emulator: KVM for the emulator, the emulator and its
++  system image, Appium with its UiAutomator2 driver, ffmpeg and the JDK the driver needs.
+ inputs:
++  system-image:
++    description: The emulator's system image, as sdkmanager names it.
++    required: true
+   appium:
+     description: The Appium version.
+     required: true
+@@ -38,6 +41,17 @@ runs:
+         sudo mv "$sdk/cmdline-tools/24.0" "$sdk/cmdline-tools/latest"
+         devices=$("$sdk/cmdline-tools/latest/bin/avdmanager" list device -c)
+         grep -qx pixel_fold <<<"$devices" || { echo "avdmanager has no pixel_fold: $devices" >&2; exit 1; }
++    # All that android-emulator-runner installs: it asks for each package once, with no limit, and the job
++    # it fails counts as the suite's verdict. Here a download that was cut off is tried again, and the next
++    # wave takes the target when that fails too (CI run 52860278744, Android 16's image after 79 s: "Failed
++    # to download package archive ... closed"). The runner then finds them there.
++    - name: The emulator and its system image
++      shell: bash
++      env:
++        IMAGE: ${{ inputs.system-image }}
++      run: |
++        api=${IMAGE#system-images;android-}
++        node web/compatibility/src/setup/steadily.ts "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager" --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-${api%%;*}" "$IMAGE"
+     # ffmpeg on PATH: the driver's screen recorder joins its 3-minute pieces with it (films longer
+     # than 3 minutes fail without it). It comes from Ubuntu's archive, so only Ubuntu's own sources
+     # are refreshed (`sources.list` up to 22.04, `ubuntu.sources` from 24.04): a third-party source
+diff --git a/.github/workflows/android-ci.yml b/.github/workflows/android-ci.yml
+index 9caefb97c..0d159d42f 100644
+--- a/.github/workflows/android-ci.yml
++++ b/.github/workflows/android-ci.yml
+@@ -355,6 +355,10 @@ jobs:
+           sudo udevadm control --reload-rules
+           sudo udevadm trigger --name-match=kvm
+ 
++      # The emulator's action asks for each of these only once, and a cut download would fail the job.
++      - name: Install the emulator and its system image
++        run: node web/compatibility/src/setup/steadily.ts sdkmanager --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-34" "system-images;android-34;google_apis;x86_64"
++
+       - name: Run instrumented UI tests on emulator
+         uses: reactivecircus/android-emulator-runner@v2
+         with:
+diff --git a/.github/workflows/screenshots.yml b/.github/workflows/screenshots.yml
+index 2a9ef10d3..d31e54cda 100644
+--- a/.github/workflows/screenshots.yml
++++ b/.github/workflows/screenshots.yml
+@@ -232,6 +232,10 @@ jobs:
+           sudo udevadm control --reload-rules
+           sudo udevadm trigger --name-match=kvm
+ 
++      # The emulator's action asks for each of these only once, and a cut download would fail the job.
++      - name: Install the emulator and its system image
++        run: node web/compatibility/src/setup/steadily.ts sdkmanager --install emulator platform-tools 'build-tools;37.0.0' "platforms;android-34" "system-images;android-34;google_apis;x86_64"
++
+       # The committed images are 1440x3120, which is the Pixel 7 Pro; the same profile keeps a rerun
+       # from differing in size and so from rewriting every file.
+       - name: Capture screenshots on an emulator
+diff --git a/.github/workflows/web-compatibility-group.yml b/.github/workflows/web-compatibility-group.yml
+index 82859e661..9482080da 100644
+--- a/.github/workflows/web-compatibility-group.yml
++++ b/.github/workflows/web-compatibility-group.yml
+@@ -48,6 +48,7 @@ jobs:
+     env:
+       CI: 'true'
+       MYBICOCCA_RESULTS: results
++      MYBICOCCA_TOLD: told
+       # As web-app.yml has it: known reds (web/compatibility/src/config/known.ts) count in a pull request's run only.
+       MYBICOCCA_KNOWN: ${{ (github.event_name == 'pull_request' || github.event.inputs.pr) && '1' || '0' }}
+       MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+@@ -66,11 +67,22 @@ jobs:
+           persist-credentials: false
+       # The job's time limit is 340 minutes. The suite stops starting scenarios 295 minutes in
+       # (MYBICOCCA_DEADLINE): the 45 left are the longest a scenario runs before it is given up (30) and
+-      # the results' upload. What it did not start counts as failed, named in the report, instead of a
+-      # cancelled job that loses everything not yet written.
++      # the results' upload. What it did not start is the next wave's, and counts as failed after the last one, named in
++      # the report, instead of a cancelled job that loses everything not yet written.
+       - name: The suite's deadline
+         run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 295 * 60000).toISOString())')" >> "$GITHUB_ENV"
+       - uses: ./.github/actions/compatibility-setup
++      # An earlier wave's job lost its device halfway, or its time ran out: its verdicts stand, and only the rest runs
++      # (web/compatibility/src/report/told.ts).
++      - id: told
++        if: matrix.told
++        uses: actions/download-artifact@v4
++        with:
++          name: report-${{ matrix.id }}
++          path: web/compatibility/told
++      # Running all of it again could turn a failure told before into a pass: the next wave tries again instead.
++      - if: failure() && steps.told.outcome == 'failure'
++        run: echo "MYBICOCCA_SETUP_STOPPED=The results of the wave before could not be downloaded" >> "$GITHUB_ENV"
+ 
+       # Android: the emulator runner boots the image the target names; the run happens in its script.
+       - name: The emulator the target needs
+@@ -82,6 +94,7 @@ jobs:
+       - if: matrix.kind == 'android'
+         uses: ./.github/actions/android-host
+         with:
++          system-image: ${{ steps.emulator.outputs.system-image }}
+           appium: ${{ inputs.appium }}
+           uiautomator2: ${{ inputs.uiautomator2 }}
+           test-app: ${{ matrix.browser == 'webview' || matrix.browser == 'customtabs' }}
+@@ -95,6 +108,7 @@ jobs:
+           path: web/compatibility/src/devices/android/apps/app/build/outputs/apk/debug
+       - name: Run the target on its emulator
+         if: matrix.kind == 'android'
++        id: on-emulator
+         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+         with:
+           api-level: ${{ steps.emulator.outputs.api-level }}
+@@ -110,11 +124,12 @@ jobs:
+           disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+           emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+           working-directory: web/compatibility
+-          # One line: the runner stops at a script line that fails. The emulator is ended after a red suite
++          # One line: the runner stops at a script line that fails. First it tells the job's later steps that an
++          # emulator came up. The emulator is ended after a red suite
+           # too, and the suite's exit code is the step's (src/devices/android/end-emulator.sh). Beside the
+           # suite, the host's memory and the emulator's process each minute, and at the end the kernel's word
+           # on a killed or faulted process, into the report (src/devices/android/host-record.sh).
+-          script: sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
++          script: echo MYBICOCCA_EMULATOR_UP=1 >> "$GITHUB_ENV"; sh src/devices/android/host-record.sh record "results/host-${{ matrix.id }}" "${{ steps.emulator.outputs.avd-name }}" >/dev/null 2>&1 & record=$!; node src/cli/run.ts ${{ matrix.id }}; status=$?; kill $record; sh src/devices/android/host-record.sh end "results/host-${{ matrix.id }}"; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
+ 
+       # iOS.
+       - name: Firefox for iOS
+@@ -140,12 +155,23 @@ jobs:
+         # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
+         run: exec node src/cli/run.ts ${{ matrix.id }}
+       # The machine never got ready (src/setup/steadily.ts), before the suite or in its step: no verdict on the app,
+-      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts).
++      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts). So it is when the
++      # emulator's step failed before its script began: the action asks Google's index even for packages that are
++      # there, and then waits for the boot. No hashFiles() here: where it fails, GitHub counts this step as failed.
+       - name: The machine's setup stopped
+-        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''
++        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))
++        working-directory: .
++        env:
++          WHY: ${{ env.MYBICOCCA_SETUP_STOPPED || 'The emulator did not start' }}
++        run: |
++          echo "::error title=The machine's setup stopped::$WHY"
++          exit 1
++      # As above, halfway through the suite: the next wave runs the checks that are left.
++      - name: Checks are left
++        if: failure() && env.MYBICOCCA_CHECKS_LEFT != ''
+         working-directory: .
+         run: |
+-          echo "::error title=The machine's setup stopped::$MYBICOCCA_SETUP_STOPPED"
++          echo "::error title=Checks are left::$MYBICOCCA_CHECKS_LEFT"
+           exit 1
+       - if: always()
+         uses: ./.github/actions/compatibility-results
+diff --git a/.github/workflows/web-compatibility-prototypes.yml b/.github/workflows/web-compatibility-prototypes.yml
+index 863a2b53f..84fa23974 100644
+--- a/.github/workflows/web-compatibility-prototypes.yml
++++ b/.github/workflows/web-compatibility-prototypes.yml
+@@ -52,6 +52,7 @@ jobs:
+       - uses: ./.github/actions/compatibility-setup
+       - uses: ./.github/actions/android-host
+         with:
++          system-image: system-images;android-${{ matrix.api }};${{ matrix.image }};x86_64
+           appium: ${{ inputs.appium }}
+           uiautomator2: ${{ inputs.uiautomator2 }}
+           test-app: ${{ startsWith(matrix.name, 'webview') || startsWith(matrix.name, 'customtabs') }}
 diff --git a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
-index cd8ebca..1393291 100644
+index cd8ebca95..1393291fa 100644
 --- a/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
 +++ b/web/apps/consumer/src/lib/features/appointments/components/QrViewer.svelte
 @@ -87,8 +87,9 @@
@@ -13,8 +186,40 @@ index cd8ebca..1393291 100644
  		inset-block-start: calc(var(--safe-top) + var(--sp-3));
  		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
  		z-index: 1;
+diff --git a/web/apps/consumer/src/lib/features/assignment/components/AssignmentPage.svelte b/web/apps/consumer/src/lib/features/assignment/components/AssignmentPage.svelte
+index 663d80e7d..f7e5fee51 100644
+--- a/web/apps/consumer/src/lib/features/assignment/components/AssignmentPage.svelte
++++ b/web/apps/consumer/src/lib/features/assignment/components/AssignmentPage.svelte
+@@ -446,6 +446,11 @@
+ 		margin-block-end: calc(-1 * var(--sp-2));
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.layout {
+ 		display: grid;
+ 		gap: var(--sp-6);
+diff --git a/web/apps/consumer/src/lib/features/assignment/components/AssignmentsTab.svelte b/web/apps/consumer/src/lib/features/assignment/components/AssignmentsTab.svelte
+index c386ade7b..8fa0ab374 100644
+--- a/web/apps/consumer/src/lib/features/assignment/components/AssignmentsTab.svelte
++++ b/web/apps/consumer/src/lib/features/assignment/components/AssignmentsTab.svelte
+@@ -256,6 +256,11 @@
+ 		margin-block-end: var(--sp-5);
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.layout {
+ 		display: grid;
+ 		gap: var(--sp-5);
 diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
-index f0d94d7..7a60698 100644
+index f0d94d75e..7a6069892 100644
 --- a/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
 +++ b/web/apps/consumer/src/lib/features/auth/components/OnboardingFlow.svelte
 @@ -74,6 +74,7 @@
@@ -74,8 +279,312 @@ index f0d94d7..7a60698 100644
  	@container preview (height < 170px) {
  		.onboarding:not(.is-split) .showcase-canvas {
  			display: none;
+diff --git a/web/apps/consumer/src/lib/features/auth/components/OnboardingModals.svelte b/web/apps/consumer/src/lib/features/auth/components/OnboardingModals.svelte
+index c36c00c7f..7214c28ea 100644
+--- a/web/apps/consumer/src/lib/features/auth/components/OnboardingModals.svelte
++++ b/web/apps/consumer/src/lib/features/auth/components/OnboardingModals.svelte
+@@ -66,11 +66,6 @@
+ 		flow.esse3Failure !== null && flow.esse3Failure !== 'bad_credentials' ? flow.esse3Failure : null
+ 	);
+ 
+-	/** Linked: said for a moment, then the window goes and its row says it. */
+-	function closeLinked() {
+-		setTimeout(() => (flow.affluencesModalOpen = false), 900);
+-	}
+-
+ 	// Poll Affluences every 4s while modal is open and awaiting link click.
+ 	let pollTimer: ReturnType<typeof setInterval> | undefined;
+ 	$effect(() => {
+@@ -83,7 +78,7 @@
+ 			pollTimer = setInterval(() => {
+ 				if (document.visibilityState === 'visible' && network.online) {
+ 					void flow.verifyAffluencesLink(true).then((ok) => {
+-						if (ok) closeLinked();
++						if (ok) flow.closeAffluencesModalSoon();
+ 					});
+ 				}
+ 			}, 4_000);
+@@ -117,7 +112,7 @@
+ 			flow.affluencesUuid
+ 		) {
+ 			void flow.verifyAffluencesLink(true).then((ok) => {
+-				if (ok) closeLinked();
++				if (ok) flow.closeAffluencesModalSoon();
+ 			});
+ 		}
+ 	}
+@@ -470,7 +465,7 @@
+ 				icon={IconEnvelopeSimple}
+ 				onclick={async () => {
+ 					const ok = await flow.verifyAffluencesLink(false);
+-					if (ok) closeLinked();
++					if (ok) flow.closeAffluencesModalSoon();
+ 				}}
+ 			>
+ 				{m.onboarding_affluences_verify_cta()}
+diff --git a/web/apps/consumer/src/lib/features/auth/onboarding.svelte.ts b/web/apps/consumer/src/lib/features/auth/onboarding.svelte.ts
+index 0c3f30e28..73f4a6cb8 100644
+--- a/web/apps/consumer/src/lib/features/auth/onboarding.svelte.ts
++++ b/web/apps/consumer/src/lib/features/auth/onboarding.svelte.ts
+@@ -53,6 +53,7 @@ import { toIsoDate } from '#lib/format/days.ts';
+ import { MoodleSignIn } from './moodleSignIn.ts';
+ import { settleTaken } from './moodleHandoffStore.ts';
+ import { dropReturn } from './signInDocument.ts';
++import { pressOver } from '#lib/ui/steady.svelte.ts';
+ 
+ export type OnboardingMode = 'first_launch' | 'add_account';
+ 
+@@ -965,6 +966,8 @@ export class OnboardingController {
+ 
+ 	/** Opens the library's sign-in: its link is sent only from there, on the student's word. */
+ 	openAffluencesModal(): void {
++		// Opened again meanwhile, it isn't closed for the time before.
++		this.#affluencesClosing = undefined;
+ 		this.shownService = 'affluences';
+ 		this.affluencesError = null;
+ 		this.affluencesNoBookingsEmail = null;
+@@ -989,24 +992,40 @@ export class OnboardingController {
+ 		this.coffeecAppModalOpen = true;
+ 	}
+ 
++	/** Linked: its window says so for a moment, then goes and its row says it, but not from under a press. */
++	closeAffluencesModalSoon(): void {
++		const closing = (this.#affluencesClosing = {});
++		setTimeout(async () => {
++			await pressOver();
++			if (this.#affluencesClosing === closing) this.affluencesModalOpen = false;
++		}, 900);
++	}
++	#affluencesClosing: object | undefined;
++
+ 	async sendAffluencesLink(emailOverride?: string): Promise<boolean> {
+ 		const email = (emailOverride ?? this.effectiveAffluencesEmail).trim();
+-		if (!email || this.affluencesStatus === 'loading') return false;
++		// Linked, though a press may still keep that from the window: nothing more is asked.
++		if (!email || this.affluencesStatus === 'loading' || this.affluencesLinked) return false;
+ 		this.affluencesEmail = email === this.normalizedEmail ? '' : email;
+ 		this.affluencesStatus = 'loading';
+ 		this.affluencesError = null;
+ 		this.affluencesNoBookingsEmail = null;
+ 		this.affluencesNotOpened = false;
++		const account = this.#accountId;
++		// An answer to a student who gave way to another is for nobody, nor is one once it is linked.
++		const late = () => this.#accountId !== account || this.affluencesLinked !== null;
+ 		try {
+ 			const clients = deviceClients(await deviceTransport());
+ 			const res = await libraryLinks.asDevice(clients.affluences, (auth) =>
+ 				clients.affluences.account.requestEmailValidation({ email }, auth)
+ 			);
++			if (late()) return false;
+ 			this.affluencesUuid = res.requestUuid;
+ 			this.affluencesEditingEmail = false;
+ 			this.affluencesStatus = 'awaiting_action';
+ 			return true;
+ 		} catch (err) {
++			if (late()) return false;
+ 			if (err instanceof AffluencesError && err.code === AffluencesError.NotFound) {
+ 				this.affluencesNoBookingsEmail = email;
+ 				this.affluencesEditingEmail = false;
+@@ -1019,10 +1038,12 @@ export class OnboardingController {
+ 		}
+ 	}
+ 
++	/** Whether the emailed link was opened. `silent` where nobody asked: the window then changes only between presses. */
+ 	async verifyAffluencesLink(silent = false): Promise<boolean> {
+ 		const email = this.effectiveAffluencesEmail;
+ 		const uuid = this.affluencesUuid;
+ 		if (!email || !uuid) return false;
++		const account = this.#accountId;
+ 		if (!silent) {
+ 			this.affluencesStatus = 'loading';
+ 			this.affluencesError = null;
+@@ -1032,27 +1053,34 @@ export class OnboardingController {
+ 			const clients = deviceClients(await deviceTransport());
+ 			const deviceAuth = await libraryLinks.deviceAuth(clients.affluences);
+ 			const poll = await clients.affluences.account.pollEmailValidation(uuid, deviceAuth);
++			// Of the student who signed in before: never the library account of the one who did since.
++			if (this.#accountId !== account) return false;
+ 			if (poll.authToken) {
+-				this.affluencesLinked = { email, authToken: poll.authToken };
++				const linked = { email, authToken: poll.authToken };
++				this.affluencesLinked = linked;
+ 				this.affluencesUuid = null;
++				if (silent) await pressOver();
++				// Another student signed in meanwhile, or whoever asked was told already.
++				if (this.affluencesLinked !== linked) return false;
+ 				this.affluencesStatus = 'connected';
+ 				this.affluencesNotOpened = false;
+ 				return true;
+ 			}
+-			if (!silent) {
++			if (!silent && !this.affluencesLinked) {
+ 				this.affluencesStatus = 'awaiting_action';
+ 				this.affluencesNotOpened = true;
+ 			}
+ 			return false;
+ 		} catch (err) {
++			if (this.#accountId !== account) return false;
+ 			if (err instanceof AffluencesError && err.code === AffluencesError.NotValidatedYet) {
+-				if (!silent) {
++				if (!silent && !this.affluencesLinked) {
+ 					this.affluencesStatus = 'awaiting_action';
+ 					this.affluencesNotOpened = true;
+ 				}
+ 				return false;
+ 			}
+-			if (!silent) {
++			if (!silent && !this.affluencesLinked) {
+ 				this.affluencesStatus = 'awaiting_action';
+ 				this.affluencesError = linkErrorText(err);
+ 			}
+diff --git a/web/apps/consumer/src/lib/features/auth/onboarding.test.ts b/web/apps/consumer/src/lib/features/auth/onboarding.test.ts
+index 351dc2baf..e51c5d959 100644
+--- a/web/apps/consumer/src/lib/features/auth/onboarding.test.ts
++++ b/web/apps/consumer/src/lib/features/auth/onboarding.test.ts
+@@ -51,6 +51,12 @@ const career = (
+ });
+ 
+ /* Node has no IndexedDB: the app's stores run in memory, which here stands for the browser's. */
++/** Settles as the press a test holds is over. */
++const press = vi.hoisted(() => ({ over: Promise.resolve() }));
++vi.mock('#lib/ui/steady.svelte.ts', async (importOriginal) => ({
++	...(await importOriginal<typeof import('#lib/ui/steady.svelte.ts')>()),
++	pressOver: () => press.over
++}));
+ vi.mock('#lib/data/idb.ts', async (importOriginal) => ({
+ 	...(await importOriginal<typeof import('#lib/data/idb.ts')>()),
+ 	idbVolatile: async () => false
+@@ -1197,8 +1203,9 @@ describe('linking a service', () => {
+ 
+ 	describe('the library', () => {
+ 		const refusal = (status: number) => new AffluencesError(new ApiFailure(status, undefined, 'x'));
++		/** No two alike: the browser keeps its key from one test to the next. */
++		let keys = 0;
+ 		const affluences = () => {
+-			let keys = 0;
+ 			return {
+ 				checkIn: vi
+ 					.spyOn(AffluencesAccountApi.prototype, 'checkIn')
+@@ -1209,7 +1216,116 @@ describe('linking a service', () => {
+ 		};
+ 		const sent = { requestUuid: 'u' } as never;
+ 
+-		afterEach(() => vi.restoreAllMocks());
++		/** A press begins; the function given back ends it. */
++		const holds = () => {
++			let lift!: () => void;
++			press.over = new Promise((resolve) => (lift = resolve));
++			return lift;
++		};
++		/** The window as the link was sent and the student opens it elsewhere. */
++		const awaiting = async () => {
++			const asked = affluences();
++			asked.ask.mockResolvedValue(sent);
++			asked.poll.mockResolvedValue({ authToken: 'made-up' } as never);
++			const flow = new OnboardingController('first_launch');
++			await flow.sendAffluencesLink('m.rossi@campus.unimib.it');
++			flow.affluencesModalOpen = true;
++			return { flow, ...asked };
++		};
++
++		afterEach(() => {
++			press.over = Promise.resolve();
++			vi.useRealTimers();
++			vi.restoreAllMocks();
++		});
++
++		it('says that it is linked, and closes its window, only once no press is under way', async () => {
++			const { flow, ask, poll } = await awaiting();
++			let lift = holds();
++			const told = flow.verifyAffluencesLink(true);
++			await vi.waitFor(() => expect(flow.affluencesLinked).not.toBeNull());
++			expect(flow.affluencesStatus).toBe('awaiting_action');
++			// That press asks for nothing more.
++			expect(await flow.sendAffluencesLink()).toBe(false);
++			expect(await flow.verifyAffluencesLink()).toBe(false);
++			expect([ask.mock.calls.length, poll.mock.calls.length]).toEqual([1, 1]);
++			expect(flow.affluencesStatus).toBe('awaiting_action');
++			lift();
++			expect(await told).toBe(true);
++			expect(flow.affluencesStatus).toBe('connected');
++
++			vi.useFakeTimers();
++			lift = holds();
++			flow.closeAffluencesModalSoon();
++			await vi.advanceTimersByTimeAsync(1000);
++			expect(flow.affluencesModalOpen).toBe(true);
++			lift();
++			await vi.advanceTimersByTimeAsync(0);
++			expect(flow.affluencesModalOpen).toBe(false);
++		});
++
++		it('is not closed for the time before once it is opened again', async () => {
++			const { flow } = await awaiting();
++			await flow.verifyAffluencesLink();
++			vi.useFakeTimers();
++			flow.closeAffluencesModalSoon();
++			flow.affluencesModalOpen = false;
++			flow.openAffluencesModal();
++			await vi.advanceTimersByTimeAsync(1000);
++			expect(flow.affluencesModalOpen).toBe(true);
++		});
++
++		it.each([
++			{ what: 'the check', call: 'poll', answer: { authToken: 'made-up' } },
++			{ what: 'the check, refused', call: 'poll', answer: refusal(429) },
++			{ what: 'the request', call: 'ask', answer: { requestUuid: 'of another' } },
++			{ what: 'the request, refused', call: 'ask', answer: refusal(429) }
++		] as const)(
++			'gives another student nothing of a late answer to $what',
++			async ({ call, answer }) => {
++				const { flow, ...asked } = await awaiting();
++				flow.useEsse3(signedIn([bachelor]));
++				let come!: () => void;
++				asked[call].mockReturnValue(
++					new Promise((resolve, reject) => {
++						come = () => (answer instanceof Error ? reject(answer) : resolve(answer));
++					}) as never
++				);
++				const late = call === 'poll' ? flow.verifyAffluencesLink() : flow.sendAffluencesLink();
++				await vi.waitFor(() => expect(asked[call].mock.calls.length).toBe(call === 'poll' ? 1 : 2));
++				const other = { ...signedIn([bachelor]), username: 'g.verdi@campus.unimib.it' };
++				vi.spyOn(session, 'verifyEsse3').mockResolvedValue({ ok: true, session: other });
++				flow.esse3Email = other.username;
++				flow.esse3Password = 'password';
++				await flow.submitEsse3();
++				come();
++				expect(await late).toBe(false);
++				expect(flow).toMatchObject({
++					affluencesLinked: null,
++					affluencesUuid: null,
++					affluencesStatus: 'idle',
++					affluencesError: null
++				});
++			}
++		);
++
++		it('says at once to who asked that it is linked', async () => {
++			const { flow } = await awaiting();
++			holds();
++			expect(await flow.verifyAffluencesLink()).toBe(true);
++			expect(flow.affluencesStatus).toBe('connected');
++		});
++
++		it('stays linked where another link was being sent just then', async () => {
++			const { flow, ask } = await awaiting();
++			let answer!: (sent: never) => void;
++			ask.mockReturnValue(new Promise((resolve) => (answer = resolve)));
++			const again = flow.sendAffluencesLink();
++			expect(await flow.verifyAffluencesLink(true)).toBe(true);
++			answer(sent);
++			expect(await again).toBe(false);
++			expect(flow.affluencesStatus).toBe('connected');
++		});
+ 
+ 		it('gets the link with a new key where this browser’s is refused, once', async () => {
+ 			const { ask, checkIn } = affluences();
 diff --git a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte b/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
-index 4daaf07..3a35f29 100644
+index 4daaf0751..3a35f2907 100644
 --- a/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
 +++ b/web/apps/consumer/src/lib/features/calendar/components/CalendarView.svelte
 @@ -130,12 +130,13 @@
@@ -94,8 +603,22 @@ index 4daaf07..3a35f29 100644
  		--calendar-inline-start: var(--sp-4);
  		--calendar-inline-end: var(--sp-4);
  		min-block-size: var(--calendar-least);
+diff --git a/web/apps/consumer/src/lib/features/calendar/components/SyncStatus.svelte b/web/apps/consumer/src/lib/features/calendar/components/SyncStatus.svelte
+index b5ecfe81d..20e44969b 100644
+--- a/web/apps/consumer/src/lib/features/calendar/components/SyncStatus.svelte
++++ b/web/apps/consumer/src/lib/features/calendar/components/SyncStatus.svelte
+@@ -46,4 +46,9 @@
+ 		padding: 0 var(--calendar-inline-end, var(--gutter)) var(--sp-3)
+ 			var(--calendar-inline-start, var(--gutter));
+ 	}
++
++	/* A storage that may only be slow (ErrorState), or offline with no date to give: nothing to say. */
++	.stale:empty {
++		display: none;
++	}
+ </style>
 diff --git a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
-index bc55fba..17579cb 100644
+index bc55fbaab..17579cb8c 100644
 --- a/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
 +++ b/web/apps/consumer/src/lib/features/calendar/components/Timeline.svelte
 @@ -773,6 +773,19 @@
@@ -118,8 +641,1361 @@ index bc55fba..17579cb 100644
  	/*
  	 * In a window too low for the shell's bars (AppShell): all of it but a strip, where a finger can
  	 * scroll the page on to the tab bar, and the days' names scroll away with the hours.
+diff --git a/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte b/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte
+index a6dc7b307..5b98b5374 100644
+--- a/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte
++++ b/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte
+@@ -20,6 +20,7 @@
+ 	import Button from '#lib/ui/Button.svelte';
+ 	import Dialog from '#lib/ui/Dialog.svelte';
+ 	import EmptyState from '#lib/ui/EmptyState.svelte';
++	import { ownPress } from '#lib/ui/ownPress.ts';
+ 	import Spinner from '#lib/ui/Spinner.svelte';
+ 	import TextField from '#lib/ui/TextField.svelte';
+ 	import type { OfflinePhase } from '../bluetooth.ts';
+@@ -254,7 +255,8 @@
+ 				<Button variant="ghost" onclick={again}>{m.coffeecapp_dispenser_another()}</Button>
+ 				<Button variant="solid" onclick={() => (open = false)}>{m.coffeecapp_done()}</Button>
+ 			{:else}
+-				<Button variant="tonal" onclick={() => (open = false)}
++				<!-- It ends the session, and can come under a finger in the dialog already open. -->
++				<Button variant="tonal" onclick={() => (open = false)} {@attach ownPress}
+ 					>{m.coffeecapp_dispenser_close()}</Button
+ 				>
+ 			{/if}
+diff --git a/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte.test.ts b/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte.test.ts
+index 3ec73f651..68f80a9c6 100644
+--- a/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte.test.ts
++++ b/web/apps/consumer/src/lib/features/coffeecapp/components/DispenserDialog.svelte.test.ts
+@@ -1,8 +1,13 @@
+ import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { m } from '#lib/paraglide/messages.js';
+ import { stubPage } from '#lib/testing/page.ts';
+ 
+-const dialog = vi.hoisted(() => ({ props: {} as { open: boolean } }));
++const dialog = vi.hoisted(() => ({
++	props: {} as { open: boolean; footer: (anchor: unknown) => void }
++}));
++const ownPress = vi.hoisted(() => vi.fn());
++vi.mock('#lib/ui/ownPress.ts', () => ({ ownPress }));
+ const session = vi.hoisted(() => ({
+ 	view: { kind: 'online', transactionId: 'tx-1', status: 'open' },
+ 	busy: false,
+@@ -13,7 +18,11 @@ const session = vi.hoisted(() => ({
+ 	end: vi.fn()
+ }));
+ vi.mock('#lib/ui/Dialog.svelte', () => ({
+-	default: (_: unknown, props: typeof dialog.props) => ((dialog.props = props), {})
++	default: (anchor: unknown, props: typeof dialog.props) => {
++		dialog.props = props;
++		props.footer(anchor);
++		return {};
++	}
+ }));
+ vi.mock('#lib/qr/QrScanner.svelte', () => ({ default: () => ({}) }));
+ vi.mock('#lib/qr/camera.ts', () => ({ canScanQr: async () => false }));
+@@ -68,3 +77,9 @@ it('stays closed where none is open', async () => {
+ 	await load(false);
+ 	expect(dialog.props.open).toBe(false);
+ }, 60_000);
++
++it('comes with a button to end the session that takes no press begun before it was there', async () => {
++	await load(true);
++	expect(ownPress).toHaveBeenCalledOnce();
++	expect(ownPress.mock.calls[0][0].textContent.trim()).toBe(m.coffeecapp_dispenser_close());
++}, 60_000);
+diff --git a/web/apps/consumer/src/lib/features/course/components/content/Content.svelte b/web/apps/consumer/src/lib/features/course/components/content/Content.svelte
+index 38dea4e4f..8131d5613 100644
+--- a/web/apps/consumer/src/lib/features/course/components/content/Content.svelte
++++ b/web/apps/consumer/src/lib/features/course/components/content/Content.svelte
+@@ -268,6 +268,11 @@
+ 		margin-block-end: var(--sp-5);
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.content {
+ 		display: grid;
+ 		grid-template-columns: minmax(0, 1fr);
+diff --git a/web/apps/consumer/src/lib/features/course/components/overview/Overview.svelte b/web/apps/consumer/src/lib/features/course/components/overview/Overview.svelte
+index c6b10b5c8..250454601 100644
+--- a/web/apps/consumer/src/lib/features/course/components/overview/Overview.svelte
++++ b/web/apps/consumer/src/lib/features/course/components/overview/Overview.svelte
+@@ -328,6 +328,11 @@
+ 		margin-block-end: var(--sp-5);
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.overview,
+ 	.placeholder {
+ 		display: grid;
+diff --git a/web/apps/consumer/src/lib/features/elearning/filing.svelte.test.ts b/web/apps/consumer/src/lib/features/elearning/filing.svelte.test.ts
+index e8c34cc80..d1e61e390 100644
+--- a/web/apps/consumer/src/lib/features/elearning/filing.svelte.test.ts
++++ b/web/apps/consumer/src/lib/features/elearning/filing.svelte.test.ts
+@@ -5,6 +5,10 @@ import { parseCourseCode } from './courseCode.ts';
+ import { ALL, coursesBeside, filterCourses, type EnrolledCourse } from './courses.ts';
+ import type { FiledList } from './filing.svelte.ts';
+ 
++/** The page's window: there before the modules are, which watch it from then on. */
++const view = vi.hoisted(
++	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
++);
+ const app = vi.hoisted(() => ({
+ 	session: {} as { current: unknown },
+ 	calendars: { settled: true, calendars: [], load: async () => undefined },
+@@ -198,6 +202,57 @@ describe('CourseFiling', () => {
+ 		expect(page(mounted(() => filing.list(() => true)).value)).toEqual(CHANGED_ORDER);
+ 	});
+ 
++	describe('under a press', () => {
++		const press = () => view.dispatchEvent(new Event('pointerdown'));
++		const click = async () => {
++			view.dispatchEvent(new Event('click'));
++			await settle();
++		};
++		afterEach(click);
++
++		it.each([
++			['the index', () => app.asked[0].answer(INDEX), ORDER],
++			['its failure', () => app.asked[0].fail(), MOODLE]
++		])('brings no courses with %s', async (_, come, order) => {
++			const { value: filing } = mounted(() => new CourseFiling());
++			const { value: list } = mounted(() => filing.list(() => true));
++			await settle();
++			press();
++			come();
++			await settle(100);
++			expect(page(list)).toBeUndefined();
++			await click();
++			expect(page(list)).toEqual(order);
++		});
++
++		it('brings no courses at the limit', async () => {
++			const { value: filing } = mounted(() => new CourseFiling());
++			const { value: list } = mounted(() => filing.list(() => true));
++			await settle(INDEX_WAIT_MS - 100);
++			press();
++			await settle(200);
++			expect(page(list)).toBeUndefined();
++			await click();
++			expect(page(list)).toEqual(MOODLE);
++		});
++
++		it('files none anew by the answer to a refresh', async () => {
++			const { value: filing } = mounted(() => new CourseFiling());
++			const { value: list } = mounted(() => filing.list(() => true));
++			await settle();
++			app.asked[0].fail();
++			await settle();
++			void list.refresh();
++			await settle();
++			press();
++			app.asked[1].answer(INDEX);
++			await settle(100);
++			expect(page(list)).toEqual(MOODLE);
++			await click();
++			expect(page(list)).toEqual(ORDER);
++		});
++	});
++
+ 	it('files the courses by the answer to a refresh, and says so until it comes', async () => {
+ 		const { value: filing } = mounted(() => new CourseFiling());
+ 		const { value: list } = mounted(() => filing.list(() => true));
+diff --git a/web/apps/consumer/src/lib/features/elearning/filing.svelte.ts b/web/apps/consumer/src/lib/features/elearning/filing.svelte.ts
+index 7b0c33ae6..25be4702d 100644
+--- a/web/apps/consumer/src/lib/features/elearning/filing.svelte.ts
++++ b/web/apps/consumer/src/lib/features/elearning/filing.svelte.ts
+@@ -1,6 +1,6 @@
+ import { createContext, untrack } from 'svelte';
+ import { leadCareer, orderedCareers } from '#lib/data/careers.ts';
+-import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
++import { cache, observe, reload, type QueryOptions } from '#lib/data/query.svelte.ts';
+ import type { QuerySnapshot } from '#lib/data/queryCache.ts';
+ import { session, type SessionScope } from '#lib/data/session.svelte.ts';
+ import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
+@@ -9,6 +9,7 @@ import {
+ 	invalidatePlans,
+ 	type CourseIndex
+ } from '#lib/features/courseSelection/courseIndex.ts';
++import { pressOver } from '#lib/ui/steady.svelte.ts';
+ import type { CourseShelves, EnrolledCourse } from './courses.ts';
+ import { courseOwners } from './owners.ts';
+ 
+@@ -58,14 +59,20 @@ class Visit {
+ 
+ 	/** Starts the wait. Returns the function that ends it. */
+ 	wait(): () => void {
+-		const timer = setTimeout(() => (this.#late = true), INDEX_WAIT_MS);
+-		return () => clearTimeout(timer);
++		let ended = false;
++		const timer = setTimeout(async () => {
++			await pressOver();
++			if (!ended) this.#late = true;
++		}, INDEX_WAIT_MS);
++		return () => {
++			ended = true;
++			clearTimeout(timer);
++		};
+ 	}
+ 
+ 	/** Loads the index, and keeps it fresh for the next visit. Returns the function that stops. */
+ 	follow(scope: SessionScope): () => void {
+-		const { key, load, policy } = indexQuery(scope);
+-		return cache.observe(key, load, policy ?? policies.live, (answer) => (this.#answer = answer));
++		return observe(indexQuery(scope), (answer) => (this.#answer = answer));
+ 	}
+ }
+ 
+@@ -155,7 +162,7 @@ export class CourseFiling {
+ 			const { key } = indexQuery(scope);
+ 			invalidatePlans(scope, this.careers);
+ 			refreshes++;
+-			await cache.refresh(key);
++			await reload(key);
+ 			refreshes--;
+ 			/* Without an answer, as while the calendars are read, a new visit would wait all over. */
+ 			if (!gone && visit === this.#visit && cache.peek(key).data !== undefined) this.#round++;
+diff --git a/web/apps/consumer/src/lib/features/forum/components/ForumsTab.svelte b/web/apps/consumer/src/lib/features/forum/components/ForumsTab.svelte
+index 431ac0d6b..2a99012cf 100644
+--- a/web/apps/consumer/src/lib/features/forum/components/ForumsTab.svelte
++++ b/web/apps/consumer/src/lib/features/forum/components/ForumsTab.svelte
+@@ -113,6 +113,11 @@
+ 		margin-block-end: var(--sp-5);
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.layout {
+ 		display: grid;
+ 		gap: var(--sp-6);
+diff --git a/web/apps/consumer/src/lib/features/library/account.svelte.test.ts b/web/apps/consumer/src/lib/features/library/account.svelte.test.ts
+index 76b886c8c..10cab1ae1 100644
+--- a/web/apps/consumer/src/lib/features/library/account.svelte.test.ts
++++ b/web/apps/consumer/src/lib/features/library/account.svelte.test.ts
+@@ -3,6 +3,10 @@ import { storageAnswered, StorageNotAnswering, visit } from '#lib/data/idb.ts';
+ import { vault } from '#lib/data/vault.ts';
+ import { libraryLinks } from './account.svelte.ts';
+ 
++/** The page's window: there before the module is, which watches it from then on. */
++const view = vi.hoisted(
++	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
++);
+ vi.mock('#lib/data/vault.ts', () => ({ vault: { get: vi.fn(), set: vi.fn() } }));
+ vi.mock('#lib/data/idb.ts', async (original) => ({
+ 	...(await original<typeof import('#lib/data/idb.ts')>()),
+@@ -99,6 +103,26 @@ describe('the link to the library account', () => {
+ 		});
+ 	});
+ 
++	it('is not said to be without an answer, nor read after that, under a press', async () => {
++		const account = { id: 'pressed' };
++		vi.mocked(storageAnswered).mockReturnValue(new Promise(() => undefined));
++		vi.mocked(vault.get).mockRejectedValue(new StorageNotAnswering());
++		view.dispatchEvent(new Event('pointerdown'));
++		await libraryLinks.ask(account);
++		expect(libraryLinks.unanswered(account)).toBeUndefined();
++		view.dispatchEvent(new Event('click'));
++		await vi.waitFor(() => expect(libraryLinks.unanswered(account)).toEqual({ asking: false }));
++
++		vi.mocked(vault.get).mockImplementation(storing());
++		view.dispatchEvent(new Event('pointerdown'));
++		await libraryLinks.ask(account);
++		expect(libraryLinks.of(account)).toBeUndefined();
++		expect(libraryLinks.unanswered(account)).toEqual({ asking: true });
++		view.dispatchEvent(new Event('click'));
++		await vi.waitFor(() => expect(libraryLinks.of(account)).toBeDefined());
++		expect(libraryLinks.unanswered(account)).toBeUndefined();
++	});
++
+ 	it('counts as none where the vault is full', async () => {
+ 		vi.mocked(vault.set).mockRejectedValue(new DOMException('full', 'QuotaExceededError'));
+ 		expect(await settled('full')).toEqual({ email: null, auth: undefined, expired: false });
+diff --git a/web/apps/consumer/src/lib/features/library/account.svelte.ts b/web/apps/consumer/src/lib/features/library/account.svelte.ts
+index eaeb8d0ba..75468ab93 100644
+--- a/web/apps/consumer/src/lib/features/library/account.svelte.ts
++++ b/web/apps/consumer/src/lib/features/library/account.svelte.ts
+@@ -17,7 +17,7 @@ import { cache } from '#lib/data/query.svelte.ts';
+ import { storageAnswered, visit } from '#lib/data/idb.ts';
+ import { silent } from '#lib/data/silent.ts';
+ import { vault } from '#lib/data/vault.ts';
+-import { pressOver } from '#lib/ui/steady.svelte.ts';
++import { steadily } from '#lib/ui/steady.svelte.ts';
+ import { LIBRARY_ROOT_ID } from './model.ts';
+ 
+ type Owner = Pick<Account, 'id'>;
+@@ -117,6 +117,9 @@ function remembered<T>(
+ 	return read;
+ }
+ 
++/** The link, or that the storage gives no answer about it, and whether it is being asked again. */
++type Told = LibraryLink | { asking: boolean };
++
+ class LibraryLinks {
+ 	readonly #views = new SvelteMap<string, LibraryLink>();
+ 	readonly #links = new Map<string, Promise<StoredLink>>();
+@@ -126,6 +129,11 @@ class LibraryLinks {
+ 	readonly #unanswered = new SvelteMap<string, { asking: boolean }>();
+ 	readonly #asking = new Map<string, Promise<void>>();
+ 
++	/** What the pages are told of each account's link, which moves them: only between presses. */
++	readonly #telling = new Map<string, ReturnType<typeof steadily<Told>>>();
++	/** The accounts whose link is known, though a press may still keep it from the pages. */
++	readonly #known = new Set<string>();
++
+ 	/** The account's link; undefined while it is read, which starts on first ask. */
+ 	of(account: Owner): LibraryLink | undefined {
+ 		const view = this.#views.get(account.id);
+@@ -133,6 +141,25 @@ class LibraryLinks {
+ 		return view;
+ 	}
+ 
++	/** `atOnce` for what the student did: it is on the page as the call that did it ends. */
++	#show(id: string, told: Told, atOnce = false): void {
++		if ('expired' in told) this.#known.add(id);
++		// A link that is known stands, also before the pages have it.
++		else if (this.#known.has(id)) return;
++		const show = (now: Told) => {
++			if ('expired' in now) {
++				this.#views.set(id, now);
++				this.#unanswered.delete(id);
++			} else this.#unanswered.set(id, now);
++		};
++		let telling = this.#telling.get(id);
++		if (telling === undefined) this.#telling.set(id, (telling = steadily<Told>(show)));
++		if (atOnce) {
++			telling.drop();
++			show(told);
++		} else telling.tell(told);
++	}
++
+ 	/**
+ 	 * Set while the storage gives no answer about the account's link: then nothing is known of it, and
+ 	 * a page says so rather than take the student for not linked.
+@@ -147,24 +174,20 @@ class LibraryLinks {
+ 		this.#listen();
+ 		let asking = this.#asking.get(id);
+ 		if (asking === undefined) {
+-			if (this.#unanswered.has(id)) this.#unanswered.set(id, { asking: true });
++			if (this.#unanswered.has(id)) this.#show(id, { asking: true }, true);
+ 			asking = this.#refreshView(account)
+-				.then(
+-					() => void this.#unanswered.delete(id),
+-					(error: unknown) => {
+-						if (silent(error)) {
+-							this.#unanswered.set(id, { asking: false });
+-							// A moment later: what gave no answer may be over already (a page left meanwhile).
+-							void storageAnswered().then(() =>
+-								setTimeout(() => void this.ask(account), ASK_AGAIN_MS)
+-							);
+-							return;
+-						}
+-						// A vault that can't be read or written: the pages wait for the link, so they go on without.
+-						if (!this.#views.has(id)) this.#views.set(id, NO_LINK);
+-						this.#unanswered.delete(id);
++				.catch((error: unknown) => {
++					if (silent(error)) {
++						this.#show(id, { asking: false });
++						// A moment later: what gave no answer may be over already (a page left meanwhile).
++						void storageAnswered().then(() =>
++							setTimeout(() => void this.ask(account), ASK_AGAIN_MS)
++						);
++						return;
+ 					}
+-				)
++					// A vault that can't be read or written: the pages wait for the link, so they go on without.
++					if (!this.#known.has(id)) this.#show(id, NO_LINK);
++				})
+ 				.finally(() => this.#asking.delete(id));
+ 			this.#asking.set(id, asking);
+ 		}
+@@ -195,14 +218,14 @@ class LibraryLinks {
+ 	async link(account: Owner, email: string, authToken: string): Promise<void> {
+ 		const stored = await this.#link(account);
+ 		if (stored.email !== email) await cache.remove(myReservationsKey(account));
+-		await linking(account, () => this.#write(account, { email, authToken, expired: false }));
++		await linking(account, () => this.#write(account, { email, authToken, expired: false }, true));
+ 		this.#tell(account);
+ 	}
+ 
+ 	/** Forgets the email, its token and its bookings; the device stays checked in. */
+ 	async unlink(account: Owner): Promise<void> {
+ 		await cache.remove(myReservationsKey(account));
+-		await linking(account, () => this.#write(account, UNLINKED));
++		await linking(account, () => this.#write(account, UNLINKED, true));
+ 		this.#tell(account);
+ 	}
+ 
+@@ -263,8 +286,6 @@ class LibraryLinks {
+ 			if (said !== 'refused') {
+ 				return checked(said === 'works', said === 'works' ? undefined : refusal);
+ 			}
+-			// The pages say it in a row above the bookings.
+-			await pressOver();
+ 			if (!(await keep({ expired: true, refusal: { ...refusal, tries: 2, ended: true } }))) {
+ 				return 'unclear';
+ 			}
+@@ -335,7 +356,7 @@ class LibraryLinks {
+ 		if (this.#channel || typeof BroadcastChannel === 'undefined') return;
+ 		this.#channel = new BroadcastChannel(CHANNEL);
+ 		this.#channel.onmessage = ({ data }) => {
+-			if (typeof data === 'string' && this.#views.has(data)) {
++			if (typeof data === 'string' && this.#known.has(data)) {
+ 				void this.#readAgain({ id: data }).catch(() => undefined);
+ 			}
+ 		};
+@@ -348,19 +369,16 @@ class LibraryLinks {
+ 		return this.#refreshView(account);
+ 	}
+ 
+-	async #refreshView(account: Owner): Promise<void> {
++	async #refreshView(account: Owner, atOnce = false): Promise<void> {
+ 		const [stored, device] = await Promise.all([this.#link(account), this.#device()]);
+-		this.#views.set(account.id, {
+-			email: stored.email,
+-			auth:
+-				device.apiKey && stored.authToken && !stored.expired
+-					? new AffluencesAccountAuth(device.apiKey, stored.authToken)
+-					: undefined,
+-			expired: stored.expired
+-		});
++		const auth =
++			device.apiKey && stored.authToken && !stored.expired
++				? new AffluencesAccountAuth(device.apiKey, stored.authToken)
++				: undefined;
++		this.#show(account.id, { email: stored.email, auth, expired: stored.expired }, atOnce);
+ 	}
+ 
+-	async #write(account: Owner, link: StoredLink): Promise<void> {
++	async #write(account: Owner, link: StoredLink, atOnce = false): Promise<void> {
+ 		// Not known to be written: read again when next asked for.
+ 		this.#links.delete(linkVaultKey(account));
+ 		try {
+@@ -371,7 +389,7 @@ class LibraryLinks {
+ 			throw error;
+ 		}
+ 		this.#links.set(linkVaultKey(account), Promise.resolve(link));
+-		await this.#refreshView(account);
++		await this.#refreshView(account, atOnce);
+ 	}
+ }
+ 
+diff --git a/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte b/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte
+index 8ebfc0c9a..caaea8997 100644
+--- a/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte
++++ b/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte
+@@ -17,6 +17,7 @@
+ 	import Page from '#lib/ui/Page.svelte';
+ 	import PageHeader from '#lib/ui/PageHeader.svelte';
+ 	import Spinner from '#lib/ui/Spinner.svelte';
++	import { pressOver } from '#lib/ui/steady.svelte.ts';
+ 	import { libraryLinks } from '../account.svelte.ts';
+ 	import { homeHref } from '../links.ts';
+ 	import { forgetSentLink, keepSentLink, readSentLink, type SentLink } from '../sentLink.ts';
+@@ -47,6 +48,8 @@
+ 	let notOpened = $state(false);
+ 	let failure = $state<{ title: string; body: string }>();
+ 	let now = $state(Date.now());
++	/** The email is verified, though a press may still keep that from the page: nothing more is asked. */
++	let verified = false;
+ 
+ 	$effect(() => {
+ 		if (accountId && phase === 'idle' && sent === undefined) {
+@@ -72,29 +75,31 @@
+ 	});
+ 
+ 	async function send() {
+-		if (!scope || !email || phase === 'sending') return;
++		if (!scope || !email || phase === 'sending' || verified) return;
+ 		phase = 'sending';
+ 		failure = undefined;
+ 		notOpened = false;
+ 		try {
+ 			const uuid = await requestLink(scope, email);
++			if (verified) return;
+ 			sent = { uuid, email, sentAt: Date.now() };
+ 			now = sent.sentAt;
+ 			keepSentLink(scope.account.id, sent);
+ 			phase = 'waiting';
+ 		} catch (error) {
++			if (verified) return;
+ 			failure = linkFailure(error, email);
+ 			phase = sent ? 'waiting' : 'idle';
+ 		}
+ 	}
+ 
+ 	async function check(manual: boolean) {
+-		if (!scope || !sent || checking || phase !== 'waiting') return;
++		if (!scope || !sent || checking || phase !== 'waiting' || verified) return;
+ 		checking = manual;
+ 		if (manual) failure = undefined;
+ 		try {
+ 			const linked = await pollLink(scope, sent.email, sent.uuid);
+-			if (linked) return succeed(scope.account.id);
++			if (linked) return await succeed(scope.account.id, manual);
+ 			if (manual) notOpened = true;
+ 		} catch (error) {
+ 			if (manual) {
+@@ -105,9 +110,12 @@
+ 		}
+ 	}
+ 
+-	function succeed(accountId: string) {
+-		phase = 'done';
++	/** Told at once to who asked, else once the press under way is over: the buttons go with it. */
++	async function succeed(accountId: string, asked: boolean) {
++		verified = true;
+ 		forgetSentLink(accountId);
++		if (!asked) await pressOver();
++		phase = 'done';
+ 	}
+ 
+ 	const leave = pageLeaver();
+diff --git a/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte.test.ts b/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte.test.ts
+new file mode 100644
+index 000000000..39dad938a
+--- /dev/null
++++ b/web/apps/consumer/src/lib/features/library/components/LoginPage.svelte.test.ts
+@@ -0,0 +1,118 @@
++/* The library's sign-in page as the email is confirmed elsewhere, with a finger on its buttons or not. */
++import { flushSync, mount, unmount } from 'svelte';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { m } from '#lib/paraglide/messages.js';
++import { stubPage } from '#lib/testing/page.ts';
++
++type Render = (anchor: unknown) => void;
++type Press = { variant: string; onclick: () => void };
++const drawn = vi.hoisted(() => ({
++	buttons: {} as Record<string, { onclick: () => void }>,
++	pollLink: vi.fn(),
++	requestLink: vi.fn(),
++	forgetSentLink: vi.fn(),
++	/** Settles as the press a test holds is over. */
++	over: Promise.resolve()
++}));
++const nothing = vi.hoisted(() => () => ({ default: () => ({}) }));
++vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
++vi.mock('#lib/data/session.svelte.ts', () => ({
++	session: { current: { account: { id: 'a', username: 'student@example.org' } } }
++}));
++vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
++vi.mock('#lib/ui/steady.svelte.ts', () => ({ pressOver: () => drawn.over }));
++vi.mock('#lib/ui/leavePage.ts', () => ({ pageLeaver: () => () => {} }));
++vi.mock('#lib/ui/Page.svelte', () => ({
++	default: (anchor: unknown, { children }: { children: Render }) => (children(anchor), {})
++}));
++vi.mock('#lib/ui/Button.svelte', () => ({
++	default: (_: unknown, props: Press) => ((drawn.buttons[props.variant] = props), {})
++}));
++vi.mock('#lib/ui/PageHeader.svelte', nothing);
++vi.mock('#lib/ui/Banner.svelte', nothing);
++vi.mock('#lib/ui/Spinner.svelte', nothing);
++vi.mock('./LinkUnanswered.svelte', nothing);
++vi.mock('../links.ts', () => ({ homeHref: () => '/library' }));
++vi.mock('../account.svelte.ts', () => ({ libraryLinks: { of: () => ({ expired: false }) } }));
++vi.mock('../sentLink.ts', () => ({
++	readSentLink: () => ({ uuid: 'made-up', email: 'student@example.org', sentAt: Date.now() }),
++	keepSentLink: () => {},
++	forgetSentLink: drawn.forgetSentLink
++}));
++vi.mock('../writes.ts', () => ({
++	pollLink: drawn.pollLink,
++	requestLink: drawn.requestLink,
++	linkFailure: () => ({ title: '', body: '' })
++}));
++
++const POLL_MS = 4_000;
++let page: Document;
++let shown: object;
++const confirmed = () => page.body.textContent.includes(m.library_login_success());
++const pass = async (ms: number) => {
++	await vi.advanceTimersByTimeAsync(ms);
++	flushSync();
++};
++/** A press begins; the function given back ends it. */
++function press() {
++	let lift!: () => void;
++	drawn.over = new Promise((resolve) => (lift = resolve));
++	return lift;
++}
++
++beforeEach(async () => {
++	page = stubPage().document as unknown as Document;
++	Object.defineProperty(page, 'visibilityState', { value: 'visible' });
++	const { default: LoginPage } = await import('./LoginPage.svelte');
++	vi.useFakeTimers();
++	vi.clearAllMocks();
++	drawn.over = Promise.resolve();
++	drawn.pollLink.mockResolvedValue(true);
++	shown = mount(LoginPage, { target: page.body });
++	flushSync();
++}, 60_000);
++afterEach(async () => {
++	await unmount(shown);
++	vi.useRealTimers();
++	vi.unstubAllGlobals();
++});
++
++it('changes at once where nothing is pressed', async () => {
++	await pass(POLL_MS);
++	expect(confirmed()).toBe(true);
++});
++
++it('keeps its buttons under a finger until the press is over, and asks for nothing more', async () => {
++	const lift = press();
++	await pass(POLL_MS);
++	expect(drawn.forgetSentLink).toHaveBeenCalledWith('a');
++	expect(confirmed()).toBe(false);
++	drawn.buttons.ghost.onclick();
++	drawn.buttons.solid.onclick();
++	expect(drawn.requestLink).not.toHaveBeenCalled();
++	expect(drawn.pollLink).toHaveBeenCalledOnce();
++	lift();
++	await pass(0);
++	expect(confirmed()).toBe(true);
++});
++
++it('says at once to who asked that the email is confirmed', async () => {
++	press();
++	drawn.buttons.solid.onclick();
++	await pass(0);
++	expect(confirmed()).toBe(true);
++});
++
++it('stays confirmed where another link was being sent just then', async () => {
++	let sent!: (uuid: string) => void;
++	let linked!: (now: boolean) => void;
++	drawn.requestLink.mockReturnValue(new Promise((resolve) => (sent = resolve)));
++	drawn.pollLink.mockReturnValue(new Promise((resolve) => (linked = resolve)));
++	await pass(POLL_MS);
++	drawn.buttons.ghost.onclick();
++	linked(true);
++	await pass(0);
++	sent('made-up-too');
++	await pass(0);
++	expect(confirmed()).toBe(true);
++});
+diff --git a/web/apps/consumer/src/lib/features/library/linkEnded.test.ts b/web/apps/consumer/src/lib/features/library/linkEnded.test.ts
+index a682c2e02..2109d42db 100644
+--- a/web/apps/consumer/src/lib/features/library/linkEnded.test.ts
++++ b/web/apps/consumer/src/lib/features/library/linkEnded.test.ts
+@@ -11,12 +11,20 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
+ 	...(await original<typeof import('#lib/data/idb.ts')>()),
+ 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
+ }));
+-/** Settles once no press is under way: at once, unless a test holds one. */
+-const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
++/** A press a test holds, and what waits for its end. */
++const press = vi.hoisted(() => ({ under: false, waiting: new Map<object, () => void>() }));
+ vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+ 	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+-	pressOver
++	steadily: <T>(show: (value: T) => void) => ({
++		tell: (value: T) => (press.under ? press.waiting.set(show, () => show(value)) : show(value)),
++		drop: () => press.waiting.delete(show)
++	})
+ }));
++function lift() {
++	press.under = false;
++	for (const show of press.waiting.values()) show();
++	press.waiting.clear();
++}
+ 
+ const EMAIL = 'student@example.org';
+ const account = { id: 'a' };
+@@ -50,6 +58,7 @@ beforeAll(() => Promise.all([import('./account.svelte.ts'), import('./writes.ts'
+ 
+ beforeEach(async () => {
+ 	resetMemoryStorage();
++	lift();
+ 	vi.resetModules();
+ 	({ vault } = await import('#lib/data/vault.ts'));
+ 	const { AffluencesError } = await import('@mybicocca/data-api/affluences');
+@@ -82,17 +91,26 @@ describe("the library's link", () => {
+ 		expect(api.account.getMyReservations).toHaveBeenCalledTimes(2);
+ 	});
+ 
+-	it('ends only once no press is under way, as the pages then say it above the bookings', async () => {
+-		let lift!: () => void;
+-		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
++	it('is said to have ended only once no press is under way, however late that began', async () => {
++		api.account.getMyReservations.mockRejectedValue(refusal(401));
++		const links = await tab();
++		press.under = true;
++		expect(await links.checkToken(account, affluences, auth)).toBe('ended');
++		expect(await stored()).toMatchObject({ expired: true });
++		expect(links.of(account)).toMatchObject({ expired: false });
++		lift();
++		expect(links.of(account)).toMatchObject({ auth: undefined, expired: true });
++	});
++
++	it('is on the page at once where the student unlinks it, whatever waits', async () => {
+ 		api.account.getMyReservations.mockRejectedValue(refusal(401));
+ 		const links = await tab();
+-		const checked = links.checkToken(account, affluences, auth);
+-		await vi.waitFor(() => expect(pressOver).toHaveBeenCalled());
+-		expect([links.of(account)?.expired, await stored()]).toMatchObject([false, { expired: false }]);
++		press.under = true;
++		await links.checkToken(account, affluences, auth);
++		await links.unlink(account);
++		expect(links.of(account)).toMatchObject({ email: null, expired: false });
+ 		lift();
+-		expect(await checked).toBe('ended');
+-		expect(links.of(account)?.expired).toBe(true);
++		expect(links.of(account)).toMatchObject({ email: null, expired: false });
+ 	});
+ 
+ 	it.each([
+@@ -130,6 +148,19 @@ describe("the library's link", () => {
+ 		await vi.waitFor(() => expect(here.of(account)?.auth?.authToken).toBe('made-up-new'));
+ 	});
+ 
++	it('is the one another tab linked during a press that kept the first from the page', async () => {
++		const there = await tab();
++		vi.resetModules();
++		const { libraryLinks: here } = await import('./account.svelte.ts');
++		press.under = true;
++		await here.ask(account);
++		await there.link(account, EMAIL, 'made-up-new');
++		// Past the word from the other tab, which nothing here tells of.
++		await new Promise((resolve) => setTimeout(resolve, 100));
++		lift();
++		await vi.waitFor(() => expect(here.of(account)?.auth?.authToken).toBe('made-up-new'));
++	});
++
+ 	it.each([
+ 		['linked again', { email: EMAIL, authToken: 'made-up-new', expired: false }],
+ 		['signed out of', undefined]
+diff --git a/web/apps/consumer/src/lib/features/map/components/BuildingDetail.svelte b/web/apps/consumer/src/lib/features/map/components/BuildingDetail.svelte
+index 52fd0cdba..cd61f34db 100644
+--- a/web/apps/consumer/src/lib/features/map/components/BuildingDetail.svelte
++++ b/web/apps/consumer/src/lib/features/map/components/BuildingDetail.svelte
+@@ -187,4 +187,9 @@
+ 	.notice {
+ 		padding-block: var(--sp-2) 0;
+ 	}
++
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
+ </style>
+diff --git a/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte b/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte
+index 47fea3b05..7d179bd0a 100644
+--- a/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte
++++ b/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte
+@@ -491,15 +491,24 @@
+ 	const saveState = $derived(
+ 		showQuestions ? shownSaveState(attempt.saveState, network.online) : attempt.saveState
+ 	);
+-	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
++	/*
++	 * The notice goes as the connection is back, for whoever sees it: a screen reader is told. Not where
++	 * the page never said it was gone, as when it goes and comes back within one press.
++	 */
+ 	let restored = $state(false);
++	let saidOffline = false;
+ 	$effect(() => {
+-		if (!network.online) restored = false;
++		if (!network.online) {
++			restored = false;
++			saidOffline = true;
++		} else if (saidOffline) {
++			saidOffline = false;
++			// Elsewhere the shell says it, and it would be said again as the questions come.
++			restored = untrack(() => showQuestions);
++		}
+ 	});
+ 	$effect(() =>
+ 		whenBack(() => {
+-			// Elsewhere the shell says it, and it would be said again as the questions come.
+-			restored = showQuestions;
+ 			if (handInAgain()) return;
+ 			if (attempt.dirty) void attempt.flush().catch(() => undefined);
+ 			else askClock();
+@@ -632,6 +641,7 @@
+ 				{#if pageFailure.current}
+ 					<ErrorState
+ 						variant="stale"
++						asked
+ 						message={quizErrorMessage(pageFailure.current)}
+ 						onretry={() => void attempt.load(current)}
+ 						retrying={attempt.loading}
+diff --git a/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte.test.ts b/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte.test.ts
+index 8a349f00d..f56a9cf2e 100644
+--- a/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte.test.ts
++++ b/web/apps/consumer/src/lib/features/quiz/components/AttemptPage.svelte.test.ts
+@@ -73,6 +73,10 @@ vi.mock('./QuestionCard.svelte', () => part('QuestionCard'));
+ vi.mock('./SubmitDialog.svelte', () => part('SubmitDialog'));
+ vi.mock('./TimeUpDialog.svelte', () => part('TimeUpDialog'));
+ 
++/** What the page is told of the connection. */
++let online = $state(true);
++Object.defineProperty(drawn.network, 'online', { get: () => online, set: (now) => (online = now) });
++
+ /** The one question of the quiz. */
+ const QUESTION = {
+ 	slot: 1,
+@@ -1025,7 +1029,9 @@ describe('offline', () => {
+ 		const moodle = new Moodle();
+ 		moodle.questions = [question];
+ 		if (before) moodle.failing.add('questions');
++		drawn.network.online = false;
+ 		await open(moodle, -500, true);
++		drawn.network.online = true;
+ 		back.online();
+ 		await pass(1);
+ 		if (before) {
+@@ -1038,6 +1044,16 @@ describe('offline', () => {
+ 		expect(said).toBe(before ? '' : m.shell_online());
+ 	});
+ 
++	it('says nothing of a connection back that it never said was gone', async () => {
++		const moodle = new Moodle();
++		moodle.questions = [question];
++		await open(moodle, -500);
++		back.online();
++		await pass(1);
++		expect(drawn.parts.QuestionCard).toBeDefined();
++		expect(dom.document.querySelector('p.sr-only[role=status]')?.textContent).toBe('');
++	});
++
+ 	it('says that a save was refused only once the press under way has had its click', async () => {
+ 		let refuse!: () => void;
+ 		const moodle = new Moodle();
+diff --git a/web/apps/consumer/src/lib/features/quiz/components/QuizzesTab.svelte b/web/apps/consumer/src/lib/features/quiz/components/QuizzesTab.svelte
+index 93b003c5f..ddc820a99 100644
+--- a/web/apps/consumer/src/lib/features/quiz/components/QuizzesTab.svelte
++++ b/web/apps/consumer/src/lib/features/quiz/components/QuizzesTab.svelte
+@@ -303,6 +303,11 @@
+ 		margin-block-end: var(--sp-5);
+ 	}
+ 
++	/* A storage that may only be slow (ErrorState): nothing to say yet. */
++	.notice:empty {
++		display: none;
++	}
++
+ 	.layout {
+ 		display: grid;
+ 		gap: var(--sp-7);
+diff --git a/web/apps/consumer/src/lib/features/search/index.svelte.test.ts b/web/apps/consumer/src/lib/features/search/index.svelte.test.ts
+new file mode 100644
+index 000000000..6735c1dc9
+--- /dev/null
++++ b/web/apps/consumer/src/lib/features/search/index.svelte.test.ts
+@@ -0,0 +1,88 @@
++/* The search index under a press: nothing it reads by itself moves the palette's rows. */
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import type { SessionScope } from '#lib/data/session.svelte.ts';
++
++/** The page's window: there before the modules are, which watch it from then on. */
++const view = vi.hoisted(() => {
++	const matchMedia = () => Object.assign(new EventTarget(), { matches: false });
++	const window = Object.assign(new EventTarget(), { matchMedia });
++	/** What Svelte looks for as the icons load: nothing is drawn here. */
++	class Node {
++		get firstChild() {
++			return null;
++		}
++		get nextSibling() {
++			return null;
++		}
++	}
++	const document = new EventTarget();
++	Object.assign(globalThis, { window, document, Node, Element: class {}, Text: class {} });
++	return window;
++});
++const load = vi.hoisted(() => ({ courses: vi.fn(), quiet: async () => [] as never[] }));
++const persisted = { staleMs: 0, persist: true } as const;
++vi.mock('#lib/features/elearning/queries.ts', () => ({
++	enrolledCoursesQuery: () => ({ key: ['acct', 'a', 'courses'], load: load.courses }),
++	courseDeadlinesQuery: () => ({ key: ['acct', 'a', 'deadlines'], load: load.quiet })
++}));
++vi.mock('#lib/features/map/queries.ts', () => ({
++	roomsCatalogQuery: () => ({ key: ['rooms'], load: load.quiet })
++}));
++vi.mock('#lib/features/services/sources.ts', async (original) => ({
++	...(await original<typeof import('#lib/features/services/sources.ts')>()),
++	invoicesQuery: () => ({ key: ['acct', 'a', 'invoices'], load: load.quiet, policy: persisted })
++}));
++
++const { cache } = await import('#lib/data/query.svelte.ts');
++const { SearchIndex } = await import('./index.svelte.ts');
++
++const scope = { account: { id: 'a', careers: [] } } as unknown as SessionScope;
++const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++const tell = (type: string) => view.dispatchEvent(new Event(type));
++let index: InstanceType<typeof SearchIndex>;
++
++beforeEach(() => {
++	vi.useFakeTimers();
++	index = new SearchIndex();
++});
++afterEach(async () => {
++	index.close();
++	tell('click');
++	await after(0);
++	await cache.remove([]);
++	vi.restoreAllMocks();
++	vi.useRealTimers();
++});
++
++it('takes what a query brings, or that it failed, only once the press has had its click', async () => {
++	let fail!: (error: Error) => void;
++	load.courses.mockReturnValue(new Promise((_, reject) => (fail = reject)));
++	index.open(scope);
++	await after(10);
++	expect(index.loading).toBe(true);
++	tell('pointerdown');
++	fail(new TypeError('refused'));
++	await after(100);
++	expect([index.loading, index.notice]).toEqual([true, undefined]);
++	tell('click');
++	await after(0);
++	expect(index.loading).toBe(false);
++	expect(index.notice).toBeDefined();
++});
++
++it('takes what is kept only once the press has had its click', async () => {
++	load.courses.mockResolvedValue([]);
++	let kept!: (value: unknown) => void;
++	vi.spyOn(cache, 'peekStored').mockReturnValue(
++		new Promise((resolve) => (kept = resolve)) as never
++	);
++	index.open(scope);
++	await after(10);
++	tell('pointerdown');
++	kept([]);
++	await after(100);
++	expect(index.loading).toBe(true);
++	tell('click');
++	await after(0);
++	expect(index.loading).toBe(false);
++});
+diff --git a/web/apps/consumer/src/lib/features/search/index.svelte.ts b/web/apps/consumer/src/lib/features/search/index.svelte.ts
+index 4799eb99d..5d17fa3fc 100644
+--- a/web/apps/consumer/src/lib/features/search/index.svelte.ts
++++ b/web/apps/consumer/src/lib/features/search/index.svelte.ts
+@@ -4,7 +4,13 @@ import { careerParam, careerShortLabels, openCareers } from '#lib/data/careers.t
+ import { today } from '#lib/data/clock.svelte.ts';
+ import type { DataError } from '#lib/data/errors.ts';
+ import { network } from '#lib/data/network.svelte.ts';
+-import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
++import {
++	cache,
++	observe,
++	policies,
++	type QueryOptions,
++	type QueryPolicy
++} from '#lib/data/query.svelte.ts';
+ import { careerScope, type CareerScope, type SessionScope } from '#lib/data/session.svelte.ts';
+ import { clock } from '#lib/features/calendar/clock.svelte.ts';
+ import { lessonsQuery } from '#lib/features/calendar/queries.ts';
+@@ -32,6 +38,7 @@ import { cached, intlLocale } from '#lib/format/locale.ts';
+ import { m } from '#lib/paraglide/messages.js';
+ import { getLocale } from '#lib/paraglide/runtime.js';
+ import { MAX_PER_GROUP, type PaletteItem, type PaletteNotice } from '#lib/shell/palette.svelte.ts';
++import { pressOver } from '#lib/ui/steady.svelte.ts';
+ import { category } from './categories.ts';
+ import { searchMemory, type HistoryEntry } from './history.ts';
+ import { prepareQuery } from './match.ts';
+@@ -83,17 +90,12 @@ class Source<T, S extends SessionScope = SessionScope> {
+ 		if (this.label === undefined) return this.#readStored(options);
+ 		if (this.#stop) return;
+ 		this.#key = options.key;
+-		this.#stop = cache.observe(
+-			options.key,
+-			options.load,
+-			options.policy ?? policies.live,
+-			(snapshot) => {
+-				if (snapshot.data !== undefined) this.data = snapshot.data;
+-				const missing = snapshot.data === undefined;
+-				this.waiting = missing && (snapshot.status === 'pending' || snapshot.refreshing);
+-				this.error = missing && !snapshot.refreshing ? snapshot.error : undefined;
+-			}
+-		);
++		this.#stop = observe(options, (snapshot) => {
++			if (snapshot.data !== undefined) this.data = snapshot.data;
++			const missing = snapshot.data === undefined;
++			this.waiting = missing && (snapshot.status === 'pending' || snapshot.refreshing);
++			this.error = missing && !snapshot.refreshing ? snapshot.error : undefined;
++		});
+ 	}
+ 
+ 	async #readStored(options: QueryOptions<T>): Promise<void> {
+@@ -101,6 +103,7 @@ class Source<T, S extends SessionScope = SessionScope> {
+ 		if (this.data !== undefined || policy.persist !== true) return;
+ 		const generation = this.#generation;
+ 		const stored = await cache.peekStored(options.key, policy);
++		await pressOver();
+ 		if (generation !== this.#generation) return;
+ 		if (stored !== undefined && this.data === undefined) this.data = stored;
+ 	}
+diff --git a/web/apps/consumer/src/lib/shell/palette.svelte.test.ts b/web/apps/consumer/src/lib/shell/palette.svelte.test.ts
+new file mode 100644
+index 000000000..029e50493
+--- /dev/null
++++ b/web/apps/consumer/src/lib/shell/palette.svelte.test.ts
+@@ -0,0 +1,25 @@
++/* The palette's list under a press (palette.svelte.ts). */
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { registerPaletteProvider, searchPalette } from './palette.svelte.ts';
++
++/** The page's window: there before the module is, which watches it from then on. */
++const view = vi.hoisted(
++	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
++);
++
++beforeEach(() => void vi.useFakeTimers());
++afterEach(() => void vi.useRealTimers());
++
++it('puts no other rows under a finger: they come once the press has had its click', async () => {
++	const row = { id: 'page:exams', title: 'Appelli', group: 'Servizi', score: 1 };
++	const stop = registerPaletteProvider({ id: 'test', search: () => [row] });
++	const come = vi.fn();
++	view.dispatchEvent(new Event('pointerdown'));
++	void searchPalette('app', new AbortController().signal).then(come);
++	await vi.advanceTimersByTimeAsync(100);
++	expect(come).not.toHaveBeenCalled();
++	view.dispatchEvent(new Event('click'));
++	await vi.advanceTimersByTimeAsync(0);
++	expect(come).toHaveBeenCalledExactlyOnceWith([row]);
++	stop();
++});
+diff --git a/web/apps/consumer/src/lib/shell/palette.svelte.ts b/web/apps/consumer/src/lib/shell/palette.svelte.ts
+index 3a28554b1..9e01d4f3a 100644
+--- a/web/apps/consumer/src/lib/shell/palette.svelte.ts
++++ b/web/apps/consumer/src/lib/shell/palette.svelte.ts
+@@ -1,4 +1,5 @@
+ import { untrack } from 'svelte';
++import { pressOver } from '#lib/ui/steady.svelte.ts';
+ import type { ChipTone, Href, Icon } from '#lib/ui/types.ts';
+ 
+ /** `[start, end)` over a row's title. */
+@@ -173,7 +174,8 @@ export function mergeResults(lists: readonly (readonly PaletteItem[])[]): Palett
+ 
+ /**
+  * Queries every provider and merges their answers, each row scored by the provider that rescores
+- * the others' when there is one; a provider that fails adds nothing.
++ * the others' when there is one; a provider that fails adds nothing. Never under a press: the row a
++ * finger is on stays under it, and is the one that opens.
+  */
+ export async function searchPalette(query: string, signal: AbortSignal): Promise<PaletteItem[]> {
+ 	const providers = untrack(() => paletteRegistry.providers);
+@@ -190,6 +192,7 @@ export async function searchPalette(query: string, signal: AbortSignal): Promise
+ 			}
+ 		})
+ 	);
++	await pressOver();
+ 	const scorer = providers.find((provider) => provider.rescore);
+ 	const rescored = (item: PaletteItem) => scorer?.rescore?.(item, query) ?? [];
+ 	return mergeResults(
+diff --git a/web/apps/consumer/src/lib/ui/ErrorState.svelte b/web/apps/consumer/src/lib/ui/ErrorState.svelte
+index fd78dfed9..4dcd04641 100644
+--- a/web/apps/consumer/src/lib/ui/ErrorState.svelte
++++ b/web/apps/consumer/src/lib/ui/ErrorState.svelte
+@@ -1,3 +1,16 @@
++<script module lang="ts">
++	/**
++	 * How long a notice above data that is there leaves a storage without an answer (data/idb.ts) before it
++	 * asks to close tabs and the browser. The page reads again by itself once it answers
++	 * (data/storageReload.ts), and a busy device only takes long: an iPad's simulator at the end of its
++	 * strength answered 11.5 s after the read was given up on, the calendar whole meanwhile (iOS 18.6, CI
++	 * run 52878852159, 31 December 2026).
++	 */
++	export const MAY_ANSWER_MS = 15_000;
++	/** Given once more where the device slept over the wait: the answer may be here, behind the timer. */
++	const AFTER_SLEEP_MS = 500;
++</script>
++
+ <script lang="ts">
+ 	import type { Snippet } from 'svelte';
+ 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
+@@ -8,6 +21,7 @@
+ 	import { formatRelative } from '#lib/format/dates.ts';
+ 	import { m } from '#lib/paraglide/messages.js';
+ 	import Button from './Button.svelte';
++	import { pressOver } from './steady.svelte.ts';
+ 
+ 	interface Props {
+ 		/** What failed, in a full sentence ("Non è stato possibile caricare gli esami."). */
+@@ -22,9 +36,15 @@
+ 		/**
+ 		 * page: nothing to show, the error replaces the content.
+ 		 * stale: data from a previous load stays visible; this is a slim notice above it. Offline,
+-		 * where the shell's band already says so and a retry can't work, it only dates the data.
++		 * where the shell's band already says so and a retry can't work, it only dates the data. That
++		 * the storage gives no answer is said only once it lasts (`MAY_ANSWER_MS`).
+ 		 */
+ 		variant?: 'page' | 'stale';
++		/**
++		 * stale: what failed answers a press, and nothing asks for it again by itself, as a query does:
++		 * whatever it is, it is said at once.
++		 */
++		asked?: boolean;
+ 		/** When the visible (stale) data was last loaded: "updated 3 h ago". */
+ 		updatedAt?: Date;
+ 		/** page: the error is the whole page, centred in it, as `EmptyState size="page"`. */
+@@ -38,6 +58,7 @@
+ 		retrying = false,
+ 		action,
+ 		variant = 'page',
++		asked = false,
+ 		updatedAt,
+ 		size = 'section'
+ 	}: Props = $props();
+@@ -46,6 +67,31 @@
+ 		updatedAt ? m.ui_updated_ago({ time: formatRelative(updatedAt) }) : undefined
+ 	);
+ 	const two = $derived(!!onretry && !!action);
++
++	/* Only what is said waits, here: the error itself is known at once to whoever decides by it. */
++	const mayAnswer = $derived(
++		variant === 'stale' && !asked && message === m.common_error_storage_not_answering()
++	);
++	let waited = $state(false);
++	$effect(() => {
++		if (!mayAnswer) return;
++		let gone = false;
++		let timer: ReturnType<typeof setTimeout>;
++		const wait = (ms: number) => {
++			const due = Date.now() + ms;
++			timer = setTimeout(async () => {
++				if (Date.now() - due > AFTER_SLEEP_MS) return wait(AFTER_SLEEP_MS);
++				await pressOver();
++				if (!gone) waited = true;
++			}, ms);
++		};
++		wait(MAY_ANSWER_MS);
++		return () => {
++			gone = true;
++			waited = false;
++			clearTimeout(timer);
++		};
++	});
+ </script>
+ 
+ {#snippet staleRetry()}
+@@ -62,7 +108,7 @@
+ 				{m.ui_offline_data_from({ time: formatRelative(updatedAt) })}
+ 			</p>
+ 		{/if}
+-	{:else}
++	{:else if !mayAnswer || waited}
+ 		<div class={['stale', { two }]} role="status">
+ 			<IconWarning class="stale-glyph" aria-hidden="true" />
+ 			<p class="stale-text">
+diff --git a/web/apps/consumer/src/lib/ui/ErrorState.svelte.test.ts b/web/apps/consumer/src/lib/ui/ErrorState.svelte.test.ts
+new file mode 100644
+index 000000000..ea9d640cd
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/ErrorState.svelte.test.ts
+@@ -0,0 +1,78 @@
++import { flushSync, mount, unmount } from 'svelte';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { toDataError } from '#lib/data/errors.ts';
++import { errorMessage } from '#lib/data/errorMessage.ts';
++import { StorageNotAnswering } from '#lib/data/idb.ts';
++import { m } from '#lib/paraglide/messages.js';
++import { stubPage } from '#lib/testing/page.ts';
++
++/** Settles as the press a test holds is over. */
++const press = vi.hoisted(() => ({ over: Promise.resolve() }));
++vi.mock('#lib/ui/steady.svelte.ts', () => ({ pressOver: () => press.over }));
++vi.mock('#lib/data/network.svelte.ts', () => ({
++	network: { online: true },
++	whenBack: () => () => undefined
++}));
++
++const silent = errorMessage(toDataError(new StorageNotAnswering()));
++let page: Document;
++let shown: object | undefined;
++let wait: number;
++
++/** What the page says of `message`, above data already there unless `props` say otherwise. */
++async function say(message: string, props: { variant?: 'page'; asked?: boolean } = {}) {
++	const { default: ErrorState, MAY_ANSWER_MS } = await import('./ErrorState.svelte');
++	wait = MAY_ANSWER_MS;
++	shown = mount(ErrorState, { target: page.body, props: { message, variant: 'stale', ...props } });
++	flushSync();
++	/* Nothing to say yet is no element at all: the box around it goes by `:empty`. */
++	if (page.body.textContent === '') expect(page.body.children).toHaveLength(0);
++	return () => {
++		flushSync();
++		return page.body.textContent?.includes(message) ?? false;
++	};
++}
++
++beforeEach(() => {
++	vi.useFakeTimers();
++	page = stubPage().document as unknown as Document;
++});
++afterEach(async () => {
++	if (shown) await unmount(shown);
++	shown = undefined;
++	press.over = Promise.resolve();
++	vi.useRealTimers();
++	vi.unstubAllGlobals();
++});
++
++it('says above the data that the storage gives no answer only once that lasts, between presses', async () => {
++	const said = await say(silent);
++	await vi.advanceTimersByTimeAsync(wait - 1);
++	expect(said()).toBe(false);
++	let lift!: () => void;
++	press.over = new Promise((resolve) => (lift = resolve));
++	await vi.advanceTimersByTimeAsync(1);
++	expect(said()).toBe(false);
++	lift();
++	await vi.advanceTimersByTimeAsync(0);
++	expect(said()).toBe(true);
++}, 60_000);
++
++it('says any other failure at once, and that one too where there is nothing else to show', async () => {
++	expect((await say(m.common_error_unavailable()))()).toBe(true);
++	await unmount(shown as object);
++	expect((await say(silent, { variant: 'page' }))()).toBe(true);
++}, 60_000);
++
++it('says at once what a press asked for and nothing asks for again', async () => {
++	expect((await say(silent, { asked: true }))()).toBe(true);
++}, 60_000);
++
++it('gives the storage a moment more where the device slept over the wait', async () => {
++	const said = await say(silent);
++	vi.setSystemTime(Date.now() + 3_600_000);
++	await vi.advanceTimersByTimeAsync(wait);
++	expect(said()).toBe(false);
++	await vi.advanceTimersByTimeAsync(500);
++	expect(said()).toBe(true);
++}, 60_000);
+diff --git a/web/apps/consumer/src/lib/ui/ErrorState.test.ts b/web/apps/consumer/src/lib/ui/ErrorState.test.ts
+new file mode 100644
+index 000000000..187d8ec25
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/ErrorState.test.ts
+@@ -0,0 +1,23 @@
++import { globSync, readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { expect, it } from 'vitest';
++
++it('says at once that a page of a quiz failed: the attempt itself loads it, not a query', () => {
++	const attempt = readFileSync(
++		new URL('../features/quiz/components/AttemptPage.svelte', import.meta.url),
++		'utf8'
++	);
++	expect(attempt).toMatch(/asked\s+message=\{quizErrorMessage\(pageFailure\.current\)\}/);
++});
++
++it('leaves no empty box where it has nothing to say yet', () => {
++	const features = fileURLToPath(new URL('../features/', import.meta.url));
++	const boxes = globSync('**/*.svelte', { cwd: features }).flatMap((file) => {
++		const text = readFileSync(features + file, 'utf8');
++		return [
++			...text.matchAll(/<div class="(\w+)">\s*<ErrorState\s+variant="stale"[^<]*\/>\s*<\/div>/g)
++		].map(([, name]) => ({ file, name, goes: text.includes(`.${name}:empty {`) }));
++	});
++	expect(boxes.length).toBeGreaterThan(7);
++	expect(boxes.filter((box) => !box.goes)).toEqual([]);
++});
+diff --git a/web/apps/consumer/src/lib/ui/modal.svelte.test.ts b/web/apps/consumer/src/lib/ui/modal.svelte.test.ts
+index fef67f569..edf5f565e 100644
+--- a/web/apps/consumer/src/lib/ui/modal.svelte.test.ts
++++ b/web/apps/consumer/src/lib/ui/modal.svelte.test.ts
+@@ -1,8 +1,13 @@
+ import { flushSync } from 'svelte';
+ import { parseHTML } from 'linkedom';
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { curtain } from './curtain.svelte.ts';
+ import { modal } from './modal.svelte.ts';
+ 
++const release = vi.hoisted(() => vi.fn());
++const ownPress = vi.hoisted(() => vi.fn<(element: Element) => () => void>(() => release));
++vi.mock('./ownPress.ts', () => ({ ownPress }));
++
+ vi.mock('$app/state', () => ({
+ 	navigating: { to: null },
+ 	page: { url: new URL('https://app.test/login') }
+@@ -118,3 +123,27 @@ it('a sheet takes the focus itself, not for a field marked in a closed window in
+ 	expect(focused).toBe(sheet);
+ 	gone();
+ });
++
++it('takes no press begun before it showed, which behind the lock is as the PIN is right', () => {
++	vi.clearAllMocks();
++	curtain.down = true;
++	let open = $state(true);
++	const gone = $effect.root(() => {
++		$effect(
++			() =>
++				modal({ open: () => open, dismissible: () => true, close: () => (open = false) })(sheet) ??
++				undefined
++		);
++	});
++	flushSync();
++	expect([sheet.open, ownPress.mock.calls.length]).toEqual([false, 0]);
++	curtain.down = false;
++	flushSync();
++	expect(sheet.open).toBe(true);
++	expect(ownPress).toHaveBeenCalledExactlyOnceWith(sheet);
++	expect(release).not.toHaveBeenCalled();
++	open = false;
++	flushSync();
++	expect(release).toHaveBeenCalledOnce();
++	gone();
++});
+diff --git a/web/apps/consumer/src/lib/ui/modal.svelte.ts b/web/apps/consumer/src/lib/ui/modal.svelte.ts
+index 0304b001c..e9ce7f03a 100644
+--- a/web/apps/consumer/src/lib/ui/modal.svelte.ts
++++ b/web/apps/consumer/src/lib/ui/modal.svelte.ts
+@@ -7,6 +7,7 @@ import { firstFocus } from './firstFocus.ts';
+ import { markModal } from './modalMark.ts';
+ import { hideMenusUnder } from './menusUnderModal.ts';
+ import { containOverscroll } from './overscroll.ts';
++import { ownPress } from './ownPress.ts';
+ import { keepPageScroll } from './pageScroll.ts';
+ import { keepTabInside } from './tabWrap.ts';
+ import {
+@@ -69,6 +70,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
+ 		let releasePage: (() => void) | null = null;
+ 		/* Back closes it, as Escape does, where the browser doesn't by itself. */
+ 		let releaseBack: (() => void) | null = null;
++		/* A press that began before it showed, as on the page it came over by itself, is not for it. */
++		let releasePress: (() => void) | null = null;
+ 		const letGoOfPage = () => {
+ 			releasePage?.();
+ 			releasePage = null;
+@@ -78,6 +81,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
+ 		const letGo = () => {
+ 			releaseTab?.();
+ 			releaseTab = null;
++			releasePress?.();
++			releasePress = null;
+ 			letGoOfPage();
+ 		};
+ 		const dismiss = () => {
+@@ -141,6 +146,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
+ 				// The menu whose item opened it closes, as showModal does where popovers are native.
+ 				hideMenusUnder(dialog);
+ 				dialog.showModal();
++				releasePress ??= ownPress(dialog) ?? null;
+ 				releasePage ??= markModal(dialog);
+ 				releaseTab ??= keepTabInside(dialog);
+ 				releaseBack ??= windowOpened({
 diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-index 842f7e4..d02bb3e 100644
+index 842f7e423..d02bb3ec5 100644
 --- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 +++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 @@ -517,3 +517,31 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small
@@ -154,9 +2030,157 @@ index 842f7e4..d02bb3e 100644
 +		/\.close \{ position: fixed;/
 +	);
 +});
+diff --git a/web/apps/consumer/src/lib/ui/ownPress.test.ts b/web/apps/consumer/src/lib/ui/ownPress.test.ts
+new file mode 100644
+index 000000000..58ba482e8
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/ownPress.test.ts
+@@ -0,0 +1,87 @@
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++import { ownPress } from './ownPress.ts';
++
++/** The page's window: there before the module is, which watches it from then on. */
++const view = vi.hoisted(
++	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
++);
++const after = (ms: number) => vi.advanceTimersByTimeAsync(ms);
++const tell = (type: string) => view.dispatchEvent(new Event(type));
++
++/** A button that comes now, and what it hears. */
++function comes() {
++	const button = new EventTarget() as HTMLElement;
++	const heard = vi.fn();
++	ownPress(button);
++	button.addEventListener('click', heard);
++	/** As in a browser, the window is told of the click before the button. */
++	const click = (detail = 1) => {
++		tell('click');
++		button.dispatchEvent(Object.assign(new Event('click', { cancelable: true }), { detail }));
++	};
++	return { heard, click };
++}
++
++beforeEach(() => void vi.useFakeTimers());
++afterEach(async () => {
++	tell('pointercancel');
++	await after(0);
++	vi.useRealTimers();
++});
++
++it.each([60, 5000])('does not hear a press of %i ms that began before it came', async (held) => {
++	tell('pointerdown');
++	const { heard, click } = comes();
++	await after(held);
++	tell('pointerup');
++	await after(300);
++	click();
++	expect(heard).not.toHaveBeenCalled();
++});
++
++it('hears the next press', async () => {
++	tell('pointerdown');
++	const { heard, click } = comes();
++	tell('pointerup');
++	click();
++	tell('pointerdown');
++	tell('pointerup');
++	click();
++	expect(heard).toHaveBeenCalledOnce();
++});
++
++it('come by a tap, hears the next one', async () => {
++	tell('pointerdown');
++	tell('pointerup');
++	tell('click');
++	const { heard, click } = comes();
++	await after(100);
++	tell('pointerdown');
++	tell('pointerup');
++	click();
++	expect(heard).toHaveBeenCalledOnce();
++});
++
++it('hears the keyboard though a press is under way', () => {
++	tell('pointerdown');
++	const { heard, click } = comes();
++	click(0);
++	expect(heard).toHaveBeenCalledOnce();
++});
++
++it('hears a screen reader, which clicks without a press, once the one before is over', async () => {
++	tell('pointerdown');
++	const { heard, click } = comes();
++	tell('pointerup');
++	await after(400);
++	click();
++	expect(heard).toHaveBeenCalledOnce();
++});
++
++it('hears everything where nothing was pressed as it came', () => {
++	const { heard, click } = comes();
++	tell('pointerdown');
++	tell('pointerup');
++	click();
++	expect(heard).toHaveBeenCalledOnce();
++});
+diff --git a/web/apps/consumer/src/lib/ui/ownPress.ts b/web/apps/consumer/src/lib/ui/ownPress.ts
+new file mode 100644
+index 000000000..9e20f84bb
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/ownPress.ts
+@@ -0,0 +1,49 @@
++/*
++ * What comes by itself while a finger is down can stand where the finger is: the click then goes to it,
++ * though it was meant for what stood there before. So a dialog, and a button that ends something, as an
++ * open machine's session, take no click of a press that began before they were there.
++ */
++import type { Attachment } from 'svelte/attachments';
++
++/** From the lift to its click: a click may be held back for a second tap. */
++const CLICK_MS = 400;
++
++/** The press under way, until its click, however long it rests: each is an object of its own. */
++let press: object | undefined;
++let timer: ReturnType<typeof setTimeout> | undefined;
++
++function endIn(ms: number) {
++	clearTimeout(timer);
++	timer = setTimeout(() => (press = undefined), ms);
++}
++
++if (typeof window !== 'undefined') {
++	const listeners = {
++		pointerdown() {
++			clearTimeout(timer);
++			press = {};
++		},
++		// Firefox for Android at times tells of the lift only after the click.
++		pointerup: () => endIn(CLICK_MS),
++		pointercancel: () => endIn(0),
++		// After whatever else answers the same click.
++		click: () => endIn(0)
++	};
++	for (const [type, run] of Object.entries(listeners)) window.addEventListener(type, run, true);
++}
++
++/**
++ * Called as `element` comes, it keeps from it and all in it the click of a press that began before. The
++ * keyboard and a screen reader click without a press, and are always heard.
++ */
++export const ownPress: Attachment<HTMLElement> = (element) => {
++	const before = press;
++	if (before === undefined) return;
++	const click = (event: MouseEvent) => {
++		if (press !== before || event.detail === 0) return;
++		event.preventDefault();
++		event.stopImmediatePropagation();
++	};
++	element.addEventListener('click', click, true);
++	return () => element.removeEventListener('click', click, true);
++};
 diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.test.ts b/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
 new file mode 100644
-index 0000000..5028271
+index 000000000..50282713d
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/restAtEnd.test.ts
 @@ -0,0 +1,32 @@
@@ -194,7 +2218,7 @@ index 0000000..5028271
 +});
 diff --git a/web/apps/consumer/src/lib/ui/restAtEnd.ts b/web/apps/consumer/src/lib/ui/restAtEnd.ts
 new file mode 100644
-index 0000000..a3a3f83
+index 000000000..a3a3f8309
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/restAtEnd.ts
 @@ -0,0 +1,24 @@
@@ -223,7 +2247,7 @@ index 0000000..a3a3f83
 +	};
 +};
 diff --git a/web/apps/consumer/src/lib/ui/withoutHas.test.ts b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
-index 385c76e..bdac7a6 100644
+index 385c76e89..bdac7a601 100644
 --- a/web/apps/consumer/src/lib/ui/withoutHas.test.ts
 +++ b/web/apps/consumer/src/lib/ui/withoutHas.test.ts
 @@ -97,8 +97,17 @@ describe('in a browser without :has()', () => {
@@ -246,8 +2270,295 @@ index 385c76e..bdac7a6 100644
  	});
  
  	it('leaves the hours’ place to the calendar as the days’ head grows', () => {
+diff --git a/web/compatibility/README.md b/web/compatibility/README.md
+index f457f055e..e7326d02e 100644
+--- a/web/compatibility/README.md
++++ b/web/compatibility/README.md
+@@ -49,7 +49,8 @@ and 90 other machines the Macs are through in about 6 and a half hours and all o
+   GitHub's own word. The page shows those devices with the run their results are from.
+ - **No machine.** GitHub cancels a job on a Mac that it finds none for, and any job after 24 hours in its queue.
+   Nothing of the target ran then, so a later wave runs it (`src/cli/waves.ts`: one more for most targets, three for
+-  the Macs). A target no wave ran fails the gate as not run.
++  the Macs). A target no wave ran fails the gate as not run. A job whose machine never got ready runs again in the same
++  way, and one that lost its device halfway, or ran out of time, leaves the checks it did not come to (`src/report/told.ts`).
+ - **Known reds** (`src/config/known.ts`): a scenario known to fail for a reason that is not the app's, with that reason and
+   an end date at most two weeks away, does not fail a pull request; the page lists it as known. It never counts
+   for a release: main tests such a target itself. So while an entry's fault is there, every push to main fails its gate, and
+@@ -95,11 +96,11 @@ then nothing else that touches the web app is merged: main would no longer have
+ 
+ ## Targets in two jobs
+ 
+-A job starts scenarios for 295 minutes, and what is left then fails as "Not run". One of GitHub's slower
++A job starts scenarios for 295 minutes, and what is left then is the next wave's; after the last wave it fails as "Not run". One of GitHub's slower
+ machines needs more than that for the whole suite on Android, where another takes 160. So every Android
+-target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 and
+-Chrome on Android 9 as three, iOS 15.4 and what only gets the "too old" notice as one), and each does every
+-second scenario, or every third (`src/config/parts.ts`). They are one target: counted once,
++target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iPhones on iOS 27, iPads on iPadOS 26 and 27.0 and
++Chrome on Android 9 as three, iPads on 27.2 as four, iOS 15.4 and what only gets the "too old" notice as one), and each does every
++second scenario, third or fourth (`src/config/parts.ts`). They are one target: counted once,
+ and passed only when every part has passed. With Chrome on Android 9 "fixture empty" runs as the very last
+ scenario of the last part: there the emulator's renderer crashes when its empty week page is photographed,
+ and a loss then costs that scenario alone.
+diff --git a/web/compatibility/src/cli/run.ts b/web/compatibility/src/cli/run.ts
+index d75ea19da..b6ed5fd02 100644
+--- a/web/compatibility/src/cli/run.ts
++++ b/web/compatibility/src/cli/run.ts
+@@ -13,7 +13,12 @@
+ // running is asked to stop, writes its report and closes its browser, and the job ends with 130 or 143.
+ //
+ // When provisioning fails, the configurations still run: their first scenario fails with the reason
+-// and the rest fail as "Not run", so the job leaves a report that says what happened.
++// and the rest fail as "Not run", so the job leaves a report that says what happened. Not when the machine never got
++// ready (SetupStopped): the job ends there, for another machine to run the target. A Mac that stood still took 22
++// minutes to start the configuration that had nothing to run (CI run 52878852159).
++//
++// A job that lost its device halfway, or ran out of time, leaves its verdicts, and says how many checks are left (MYBICOCCA_CHECKS_LEFT in
++// GITHUB_ENV): the next wave's job is given those results (MYBICOCCA_TOLD), runs the rest, and passes only if both did.
+ //
+ // Environment (validated): CI (policies and system packages only when "true"), MYBICOCCA_RESULTS,
+ // MYBICOCCA_CACHE, MYBICOCCA_ONLY (a regular expression over scenario names), MYBICOCCA_HEADLESS, and
+@@ -28,7 +33,8 @@ import { MAX_RESTARTS, RESTARTS_FILE } from '../suite/context.ts';
+ import { Env } from '../config/env.ts';
+ import { configurations, findTarget, resultsFor } from './common.ts';
+ import { firstLine, messageOf } from '../errors.ts';
+-import { SetupStopped, markStopped } from '../setup/steadily.ts';
++import { leftOver, takeTold, toldPassed } from '../report/told.ts';
++import { SetupStopped, markStopped, tellJob } from '../setup/steadily.ts';
+ import { SimulatorStill } from '../devices/device.ts';
+ 
+ type Environment = ReturnType<typeof Env.parse>;
+@@ -143,6 +149,8 @@ async function main(): Promise<number> {
+ 	const target = findTarget(positionals[0]);
+ 	const root = values.results ?? env.MYBICOCCA_RESULTS;
+ 
++	if (env.MYBICOCCA_TOLD) for (let index = 0; index < configurations(target); index++) takeTold(resultsFor(env.MYBICOCCA_TOLD, target, index), resultsFor(root, target, index));
++
+ 	let provisioned: Provisioned = { env: {} };
+ 	let failure: string | undefined;
+ 	// Tried once more before any scenario runs, the first failure said: one failed `defaults write`
+@@ -161,7 +169,7 @@ async function main(): Promise<number> {
+ 			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
+ 			if (stopped instanceof SetupStopped) {
+ 				markStopped(stopped);
+-				break;
++				return 1;
+ 			}
+ 			if (attempt === 2 && env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
+ 		}
+@@ -173,15 +181,17 @@ async function main(): Promise<number> {
+ 		for (let index = 0; index < configurations(target) && !stopped; index++) {
+ 			const results = resultsFor(root, target, index);
+ 			console.log(`Configuration ${index + 1} of ${configurations(target)}: ${results}`);
+-			codes.push(
++			const code =
+ 				await configuration(target, index, results, {
+ 					...provisioned.env,
+ 					MYBICOCCA_RESTARTS_LEFT: String(left),
+ 					...(values.headless ? { MYBICOCCA_HEADLESS: '1' } : {}),
+ 					...(failure ? { MYBICOCCA_PROVISION_FAILED: failure } : {})
+-				})
+-			);
++				});
++			codes.push(code || (toldPassed(results) ? 0 : 1));
+ 			left = restartsLeft(results, left);
++			const checks = leftOver(results);
++			if (checks) tellJob('MYBICOCCA_CHECKS_LEFT', checks);
+ 		}
+ 	} finally {
+ 		await provisioned.cleanup?.().catch((error: unknown) => process.stderr.write(`Cleaning up failed: ${messageOf(error)}\n`));
+diff --git a/web/compatibility/src/cli/screen.ts b/web/compatibility/src/cli/screen.ts
+index c827aa4bf..bf62f933f 100644
+--- a/web/compatibility/src/cli/screen.ts
++++ b/web/compatibility/src/cli/screen.ts
+@@ -32,6 +32,7 @@ import { passed } from '../report/passed.ts';
+ import { reporter } from '../report/reporter.ts';
+ import type { Site, SiteOptions } from '../site/contract.ts';
+ import { serve } from '../site/server.ts';
++import { told } from '../report/told.ts';
+ import { begin, MAX_RESTARTS, saveRestarts, type Context } from '../suite/context.ts';
+ import { ScreenEnv } from '../config/env.ts';
+ import { findTarget, resultsFor, screenOf } from './common.ts';
+@@ -126,6 +127,7 @@ async function main() {
+ 		results,
+ 		restartsLeft: env.MYBICOCCA_RESTARTS_LEFT ?? MAX_RESTARTS,
+ 		unprevented: new Set(),
++		told: told(results),
+ 		launch: () => launch(target, screen, site, results, env)
+ 	};
+ 	saveRestarts(context);
+diff --git a/web/compatibility/src/cli/waves.test.ts b/web/compatibility/src/cli/waves.test.ts
+index 9bbb4556d..41c901f0e 100644
+--- a/web/compatibility/src/cli/waves.test.ts
++++ b/web/compatibility/src/cli/waves.test.ts
+@@ -1,7 +1,7 @@
+ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+ import { test } from 'node:test';
+-import { type Group, SETUP_STOPPED_STEP, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
++import { CHECKS_LEFT_STEP, type Group, SETUP_STOPPED_STEP, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
+ import type { Plan } from '../config/plan.ts';
+ import { provider } from '../config/runners.ts';
+ import { Target } from '../config/schema.ts';
+@@ -109,6 +109,15 @@ test('a job whose machine never got ready runs again, whether the suite’s step
+ 	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-a', 'ios-b'], 2]]);
+ });
+ 
++test('a job that left checks runs again, told of the others, whatever became of a later wave’s', async () => {
++	const gh = { repository: 'o/r', get: (async () => assert.fail('GitHub’s list of the steps says it')) as never };
++	const failed = (id: number, target: string, step: string) => ({ ...ran(`iOS and macOS / ${target}`), id, steps: [{ name: SUITE_STEP, conclusion: 'failure' }, { name: step, conclusion: 'failure' }] });
++	const jobs = await withLost(gh, [failed(1, 'ios-a', CHECKS_LEFT_STEP), failed(2, 'ios-b', SETUP_STOPPED_STEP), failed(3, 'ios-a', SETUP_STOPPED_STEP), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]);
++	const [{ targets: again }] = nextWave(groups, jobs);
++	assert.deepEqual(again.map((t) => [t.id, 'told' in t]), [['ios-a', true], ['ios-b', false]]);
++	assert.deepEqual(nextWave(groups, [...jobs, { ...ran('iOS and macOS / ios-a'), id: 4 }, { ...ran('iOS and macOS / ios-b'), id: 5 }]), []);
++});
++
+ test('after Macs GitHub had none of, a wave asks for no more at once than ran together; after a lost one alone, for as many as the plan has', () => {
+ 	const at = (minutes: number) => new Date(Date.UTC(2026, 11, 30) + minutes * 60_000).toISOString();
+ 	const many = Array.from({ length: 40 }, (_, i) => `ios-${i}`);
+@@ -128,5 +137,12 @@ test('the workflow names the steps that run the suite as the verdict of a lost m
+ 	assert.equal(steps.length, 2, 'the emulator’s and the others’');
+ 	for (const step of steps) assert.ok(step.startsWith(`name: ${SUITE_STEP}`), step.split('\n')[0]);
+ 	const after = group.slice(group.lastIndexOf('node src/cli/run.ts '));
+-	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''\n`), 'and the one that says the machine never got ready, after them');
++	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))\n`), 'and the one that says the machine never got ready, after them');
++	assert.ok(after.includes(`- name: ${CHECKS_LEFT_STEP}\n        if: failure() && env.MYBICOCCA_CHECKS_LEFT != ''\n`), 'and the one that says checks are left');
++	const [told] = group.slice(group.indexOf('- id: told\n')).split('\n\n');
++	assert.ok(!told.includes('continue-on-error'), 'nothing runs without what an earlier wave told');
++	assert.match(told, /if: failure\(\) && steps\.told\.outcome == 'failure'\n +run: echo "MYBICOCCA_SETUP_STOPPED=/);
++	const emulator = steps.find((step) => step.includes('android-emulator-runner@'))!;
++	assert.match(emulator, /\n        id: on-emulator\n/);
++	assert.match(emulator, /\n          script: echo MYBICOCCA_EMULATOR_UP=1 >> "\$GITHUB_ENV"; sh /, 'its script says first of all that it began, before anything can fail');
+ });
+diff --git a/web/compatibility/src/cli/waves.ts b/web/compatibility/src/cli/waves.ts
+index 32967a539..03c8e3adf 100644
+--- a/web/compatibility/src/cli/waves.ts
++++ b/web/compatibility/src/cli/waves.ts
+@@ -19,7 +19,7 @@
+ // the targets the run has no jobs for (publish/earlier.ts).
+ import { appendFileSync } from 'node:fs';
+ import { z } from 'zod';
+-import { type Group, MAC_GROUPS, SETUP_STOPPED_STEP, SUITE_STEP, jobName, jobsByTarget, targetOfJob } from '../config/groups.ts';
++import { type Group, MAC_GROUPS, SUITE_STEP, jobName, jobsByTarget, leftChecks, neverReady, targetOfJob } from '../config/groups.ts';
+ import { targets } from '../config/matrix.ts';
+ import { type Plan, matrixOf, plan } from '../config/plan.ts';
+ import { provider } from '../config/runners.ts';
+@@ -42,9 +42,11 @@ export function atOnce(group: Group, jobs: readonly Job[]): number {
+ 	return changes.reduce((most, change) => Math.max(most, (now += change.by)), 0);
+ }
+ 
+-/** The groups with only the targets that no job of the run has run yet; none when all have. */
++/** The groups with only the targets that no job of the run has run yet, or not to the end; none when all have. */
+ export function nextWave(plans: readonly Plan[], jobs: readonly (Job & { lost?: boolean })[]): Plan[] {
+ 	const byTarget = jobsByTarget(jobs);
++	/** Those an earlier wave's job told something of: the next is given its results. */
++	const told = new Set(jobs.filter(leftChecks).map((job) => targetOfJob(job.name)));
+ 	return plans.flatMap(({ group, targets: own, maxParallel }) => {
+ 		const left = own.filter((t) => {
+ 			const job = byTarget.get(t.id);
+@@ -52,7 +54,7 @@ export function nextWave(plans: readonly Plan[], jobs: readonly (Job & { lost?:
+ 		});
+ 		if (!left.length) return [];
+ 		const refused = left.some((t) => byTarget.has(t.id) && provider.neverRan(byTarget.get(t.id)!));
+-		return [{ group, targets: left, maxParallel: Math.min(refused ? Math.max(LEAST, atOnce(group, jobs)) : maxParallel, left.length) }];
++		return [{ group, targets: left.map((t) => (told.has(t.id) ? { ...t, told: true } : t)), maxParallel: Math.min(refused ? Math.max(LEAST, atOnce(group, jobs)) : maxParallel, left.length) }];
+ 	});
+ }
+ 
+@@ -65,8 +67,7 @@ const Annotations = z.array(z.object({ message: z.string().nullable().optional()
+ export async function withLost(gh: Pick<GitHub, 'get' | 'repository'>, jobs: readonly Job[]): Promise<(Job & { lost?: boolean })[]> {
+ 	return Promise.all(
+ 		jobs.map(async (job) => {
+-			// The machine never got ready, whatever the suite's step then said: nothing of the app was judged.
+-			if (job.steps?.some((s) => s.name === SETUP_STOPPED_STEP && s.conclusion === 'failure')) return { ...job, lost: true };
++			if (neverReady(job) || leftChecks(job)) return { ...job, lost: true };
+ 			// Its suite ended before the runner was lost: that verdict stands. The other kind of target's step is
+ 			// "skipped" in every job, which is no verdict.
+ 			if (job.steps?.some((s) => s.name.startsWith(SUITE_STEP) && (s.conclusion === 'success' || s.conclusion === 'failure'))) return job;
+diff --git a/web/compatibility/src/config/env.ts b/web/compatibility/src/config/env.ts
+index 6dd51b950..c3dd5ec7f 100644
+--- a/web/compatibility/src/config/env.ts
++++ b/web/compatibility/src/config/env.ts
+@@ -53,6 +53,8 @@ export const Env = z.object({
+ 	 * Runs that set the Mac's time zone must not share it with another (the zone is the Mac's own).
+ 	 */
+ 	MYBICOCCA_IOS_SLOT: z.coerce.number().int().min(0).max(49).optional(),
++	/** Where the results an earlier wave left of this target are, if any (report/told.ts). */
++	MYBICOCCA_TOLD: z.string().optional(),
+ 	/** `1` in a pull request's run: its known reds (config/known.ts) fail no job. */
+ 	MYBICOCCA_KNOWN: z.enum(['0', '1']).optional(),
+ 	/** Tests only (src/suite/process.test.ts): a module standing in for the device modules. */
+diff --git a/web/compatibility/src/config/groups.ts b/web/compatibility/src/config/groups.ts
+index d06a1cfb7..9748caea2 100644
+--- a/web/compatibility/src/config/groups.ts
++++ b/web/compatibility/src/config/groups.ts
+@@ -41,6 +41,15 @@ export const SUITE_STEP = 'Run the target';
+ /** The step that fails when the machine's setup stopped twice (setup/steadily.ts), before the suite or in its step. */
+ export const SETUP_STOPPED_STEP = "The machine's setup stopped";
+ 
++/** The step that fails when the suite lost its device halfway or its time ran out: the checks left are the next wave's (report/told.ts). */
++export const CHECKS_LEFT_STEP = 'Checks are left';
++
++const failedAt = (step: string) => (job: { steps?: { name: string; conclusion?: string | null }[] }) => !!job.steps?.some((s) => s.name === step && s.conclusion === 'failure');
++/** Whether the job's machine never got ready: nothing of the app was judged, whatever the suite's step then said. */
++export const neverReady = failedAt(SETUP_STOPPED_STEP);
++/** Whether the job came only so far: what it told stands, and the rest is still to run. */
++export const leftChecks = failedAt(CHECKS_LEFT_STEP);
++
+ /** A target's job as GitHub names it: the calling job's name, then the called one's. */
+ export const jobName = (group: Group, id: string) => `${group} / ${id}`;
+ 
+diff --git a/web/compatibility/src/config/ios.ts b/web/compatibility/src/config/ios.ts
+index d1391134f..a11ab16d2 100644
+--- a/web/compatibility/src/config/ios.ts
++++ b/web/compatibility/src/config/ios.ts
+@@ -44,10 +44,20 @@ export const IOS_DRAWS_MAP = false;
+  * never got through, is taken to be as slow. iOS 18.6, 26.0 and 26.5 took 260 to 344 minutes with most
+  * scenarios failing early (CI run 51320866412), and on 17.5 the ones that passed took twice as long as
+  * on 15.5, where the iPad's 764 scenarios took 192 minutes (the suite has 830 by now). Each part starts
+- * the simulator and the browser again: about 12 minutes of a Mac more, 30 on 27.2's first boot. To
++ * the simulator and the browser again: about 12 minutes of a Mac more, 30 on 27.2's first boot. An iPad's scenarios take
++ * longer: of 26.0, 26.5 and 27.2 a job came to its limit with 27 to 127 left (run 52878852159: some 730, 800 and 850
++ * minutes for all of an iPad's), so the iPads of these run in one part more. To
+  * come down once the savings of the suite's own time are proven (owner's decision: 27.2 in 2 parts then).
+  */
+-export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 };
++export const IOS_PARTS: Readonly<Record<string, Record<'phone' | 'tablet', number>>> = {
++	'27.2': { phone: 3, tablet: 4 },
++	'27.0': { phone: 3, tablet: 3 },
++	'26.5': { phone: 2, tablet: 3 },
++	'26.0': { phone: 2, tablet: 3 },
++	'18.6': { phone: 2, tablet: 2 },
++	'17.5': { phone: 2, tablet: 2 },
++	'15.5': { phone: 2, tablet: 2 }
++};
+ 
+ /**
+  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
+@@ -79,7 +89,7 @@ function ios(
+ 	bars?: Screen['bars']
+ ) {
+ 	const id = `ios-${target.version}-${target.family}-${name}`;
+-	raw.push(...inParts({ ...target, needs: iosNeeds(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
++	raw.push(...inParts({ ...target, needs: iosNeeds(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version]?.[target.family] ?? 1));
+ }
+ 
+ /**
+diff --git a/web/compatibility/src/config/matrix.test.ts b/web/compatibility/src/config/matrix.test.ts
+index 80e66cdc8..8fa4fd715 100644
+--- a/web/compatibility/src/config/matrix.test.ts
++++ b/web/compatibility/src/config/matrix.test.ts
+@@ -668,7 +668,5 @@ test('an iOS target run in parts: one job each, the same screen, every scenario
+ 	assert.deepEqual(inParts(target, 1), [target]);
+ 	assert.ok(partHas(7, undefined));
+ 	// The versions measured near the limit run in parts; every other target is one job.
+-	assert.deepEqual(IOS_PARTS, { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 });
+-	const counts: Readonly<Record<string, number>> = IOS_PARTS;
+-	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, counts[t.version], t.id);
++	for (const t of targets) if (t.kind === 'ios') assert.equal(t.part?.of, IOS_PARTS[t.version]?.[t.family], t.id);
+ });
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 25a27ae..04cbbac 100644
+index 25a27aecc..04cbbac82 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -105,6 +105,10 @@ const META_SHIFT = 0x1 | 0x40;
@@ -351,7 +2662,7 @@ index 25a27ae..04cbbac 100644
  			await e.sh(['am', 'task', 'resize', String(task.id), ...[0.1 * width, 0.1 * height, 0.75 * width, 0.85 * height].map((n) => String(Math.round(n)))]);
  		} else if (mode === 'desktop-windowing') {
 diff --git a/web/compatibility/src/devices/android/fingerScroll.test.ts b/web/compatibility/src/devices/android/fingerScroll.test.ts
-index 15f8453..82e36a3 100644
+index 15f8453ae..82e36a3cd 100644
 --- a/web/compatibility/src/devices/android/fingerScroll.test.ts
 +++ b/web/compatibility/src/devices/android/fingerScroll.test.ts
 @@ -80,9 +80,21 @@ test('a device that dies at the second look is told in its own words alone', asy
@@ -378,7 +2689,7 @@ index 15f8453..82e36a3 100644
 +	assert.deepEqual(scrolled, { grew: true, said: '2 swipes, the page 566 px high, then 634' });
 +});
 diff --git a/web/compatibility/src/devices/android/fingerScroll.ts b/web/compatibility/src/devices/android/fingerScroll.ts
-index 5e5068e..7f17da3 100644
+index 5e5068e85..7f17da3ca 100644
 --- a/web/compatibility/src/devices/android/fingerScroll.ts
 +++ b/web/compatibility/src/devices/android/fingerScroll.ts
 @@ -29,13 +29,18 @@ export interface Scrolled {
@@ -402,8 +2713,519 @@ index 5e5068e..7f17da3 100644
  		await o.swipe();
  		swipes++;
  		after = await o.height();
+diff --git a/web/compatibility/src/devices/android/prototype.ts b/web/compatibility/src/devices/android/prototype.ts
+index ed52d725b..0fb6860c7 100644
+--- a/web/compatibility/src/devices/android/prototype.ts
++++ b/web/compatibility/src/devices/android/prototype.ts
+@@ -84,6 +84,10 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
+ 	await step(steps, 'call a promise', async () => {
+ 		if ((await device.call('frame', [])) !== true) throw Error('frame() did not resolve to true');
+ 	});
++	// As the suite does before each scenario: Opera lays notes of its own over the page in an installation's first
++	// starts (what it blocked, its translation), and they take the press.
++	if (device.popups)
++		await step(steps, "close the browser's own offers", async () => (await device.popups!.answer()).join('; ') || 'none');
+ 	await step(steps, 'press a link natively (markers proven)', async () => {
+ 		await device.press({ css: 'a#next' });
+ 		return expectPath(device, '/prototype-2.html');
+@@ -114,7 +118,8 @@ async function exercise(steps: Step[], device: Device, url: (n: number) => strin
+ 		return expectPath(device, '/prototype-3.html');
+ 	});
+ 	const app = appOf(target);
+-	if (device.inspect && app?.flagsFile)
++	// Opera reads none of its flags (browsers.ts), and the suite's start area skips it too.
++	if (device.inspect && app?.flagsFile && app.name !== 'opera')
+ 		await step(steps, 'flags read (chrome://version)', async () => {
+ 			const text = await device.inspect!('chrome://version');
+ 			const missing = chromiumFlags(app.name).filter((f) => !text.includes(f.split('=')[0]));
+diff --git a/web/compatibility/src/devices/desktop/desktop.ts b/web/compatibility/src/devices/desktop/desktop.ts
+index e988b8187..e766ca622 100644
+--- a/web/compatibility/src/devices/desktop/desktop.ts
++++ b/web/compatibility/src/devices/desktop/desktop.ts
+@@ -244,7 +244,9 @@ export async function clearDesktop(screen: Region, look = 3000): Promise<void> {
+ 	// Not a reason to stop: a window that comes all the same fails the proof (`provenOnScreen`), named.
+ 	const wsl = await powershell(wslScript(), 60_000).catch((error: unknown) => `::warning title=Windows::WSL's window could not be kept from opening: ${firstLine(error)}`);
+ 	if (wsl.trim()) console.log(wsl.trim());
+-	const until = Date.now() + 90_000;
++	// A look takes 20 s on the Arm runners. The image's "System Properties" shows only once the page and the Start menu
++	// are gone: with 90 s for it all it was left, and lay over each browser started again (CI run 52878852159).
++	const until = Date.now() + 5 * 60_000;
+ 	for (let free = 0; free < 2 && Date.now() < until; ) {
+ 		const seen = parseWindows(await powershell(windowsScript(screen), 60_000));
+ 		const [over, own] = [toEnd(seen), toMinimize(seen)];
+diff --git a/web/compatibility/src/devices/desktop/device.browser.test.ts b/web/compatibility/src/devices/desktop/device.browser.test.ts
+index c59ef1f3f..8108c605e 100644
+--- a/web/compatibility/src/devices/desktop/device.browser.test.ts
++++ b/web/compatibility/src/devices/desktop/device.browser.test.ts
+@@ -149,6 +149,15 @@ for (const browser of ['msedge', 'firefox'] as const)
+ 				assert.ok(point.x > 0 && point.y > 0);
+ 			});
+ 
++			it('presses once a page that glides has come to rest, and one that never does as it is', async () => {
++				await device.open(site.url('/gliding'));
++				await device.press({ css: 'button' });
++				assert.equal((await state(device)).clicks, 1);
++				await device.open(site.url('/gliding-on'));
++				await assert.rejects(device.press({ css: 'button' }), /its click reached .*, not the control .*the page had moved \d+ ms before the press$/);
++				assert.equal((await state(device)).clicks, 0);
++			});
++
+ 			it('sizes the viewport smaller than a window can be, with its pixel ratio', async () => {
+ 				await device.open(site.url('/page'));
+ 				await device.window!.resize(390, 844, 2);
+@@ -467,6 +476,18 @@ for (const browser of ['msedge', 'firefox'] as const)
+ 				await assert.rejects(first.call('url', []));
+ 			});
+ 
++			it('presses what closes its own tab, and goes on in the page that opened it', async () => {
++				await device.open(site.url('/opener'));
++				await device.press({ css: 'button' });
++				const tab = await device.opened!();
++				await tab.press({ css: 'button' });
++				for (const end = Date.now() + 5000; (await tab.alive()) && Date.now() < end; ) await new Promise((done) => setTimeout(done, 100));
++				assert.equal(await tab.alive(), false);
++				await device.press({ css: 'button' });
++				assert.equal((await state(device)).clicks, 2);
++				await device.reset();
++			});
++
+ 			it('types into a control in a frame with Element Send Keys (as for Safari)', async () => {
+ 				await device.open(site.url('/framed'));
+ 				await call(device, 'markFramed');
+diff --git a/web/compatibility/src/devices/desktop/fixtures/site.ts b/web/compatibility/src/devices/desktop/fixtures/site.ts
+index 1e6f179c5..97a1f3aba 100644
+--- a/web/compatibility/src/devices/desktop/fixtures/site.ts
++++ b/web/compatibility/src/devices/desktop/fixtures/site.ts
+@@ -78,7 +78,38 @@ window.__ci = {
+ };
+ </script>`;
+ 
++/**
++ * A page whose glide goes on as a press is ordered less than 500 ms after its last scroll: the button is gone
++ * from under the pointer. It scrolled as it was first asked, or, with `on`, never stops. With stand-ins of the page's
++ * own count of a press (page/press.ts).
++ */
++const gliding = (on: boolean) => `<!doctype html><title>Gliding</title>${CI}
++<style>body { margin: 0; height: 100vh } button { position: absolute; top: 40px; left: 40px; width: 120px; height: 40px }</style>
++<button onclick="window.clicks = (window.clicks || 0) + 1">Vai</button>
++<script>
++(function () {
++	var seen, last;
++	window.__ci.sinceScroll = function () {
++		if (last === undefined || ${on}) last = performance.now();
++		return Math.round(performance.now() - last);
++	};
++	window.__ci.pressArm = function () {
++		var still = window.__ci.sinceScroll();
++		seen = { doc: 'one', held: 0, down: 'body', up: 'body', click: null, away: null, stillFor: still, movedAfter: null };
++		if (still < 500) document.querySelector('button').style.top = '240px';
++		return 'one';
++	};
++	window.__ci.pressSeen = function () { return seen; };
++	addEventListener('click', function (e) {
++		seen.click = 'something';
++		seen.away = e.target.closest && e.target.closest('button') ? null : 'body';
++	}, true);
++})();
++</script>`;
++
+ const PAGES: Record<string, string> = {
++	'/gliding': gliding(false),
++	'/gliding-on': gliding(true),
+ 	'/blank': `<!doctype html><title>Blank</title>${CI}`,
+ 	'/page': `<!doctype html><html lang="it"><title>Pagina</title>${CI}
+ <style>body { margin: 0; font: 16px sans-serif } button, input { display: block; margin: 20px; font-size: 20px }</style>
+@@ -93,6 +124,10 @@ addEventListener('click', function (e) { if (e.isTrusted) window.trusted = (wind
+ addEventListener('keydown', function (e) { window.keys = (window.keys || []).concat(e.key); }, true);
+ </script>`,
+ 	'/next': `<!doctype html><title>Next</title>${CI}`,
++	'/opener': `<!doctype html><title>Opener</title>${CI}
++<button onclick="window.clicks = (window.clicks || 0) + 1; window.open('/closing', '_blank')">Apri</button>`,
++	'/closing': `<!doctype html><title>Closing</title>${CI}
++<button onclick="window.close()">Chiudi</button>`,
+ 	// Its first script comes late, as behind another page's requests: until then it has no __ci.
+ 	'/late': `<!doctype html><title>Late</title><script src="/late.js"></script>${CI}`,
+ 	// A field in a same-origin frame, as a mirrored sign-in page has it.
+diff --git a/web/compatibility/src/devices/desktop/input.test.ts b/web/compatibility/src/devices/desktop/input.test.ts
+index e0ae1cdbb..9776820fa 100644
+--- a/web/compatibility/src/devices/desktop/input.test.ts
++++ b/web/compatibility/src/devices/desktop/input.test.ts
+@@ -112,7 +112,7 @@ describe('a swipe in screen pixels on a window', () => {
+ 
+ describe('a press that safaridriver answers with "unknown error"', () => {
+ 	/** A press in Safari, in the page's own window or in a tab it opened, and what is there afterwards. */
+-	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; closing?: string[] }) => {
++	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; releaseFails?: boolean }) => {
+ 		const { w } = window();
+ 		let done = false;
+ 		let released = 0;
+@@ -122,14 +122,14 @@ describe('a press that safaridriver answers with "unknown error"', () => {
+ 				if (after.url === undefined) throw Error('WebDriverError: no such window');
+ 				return after.url;
+ 			},
+-			getWindowHandles: async () => (released ? (after.closing ?? after.handles) : after.handles),
++			getWindowHandles: async () => after.handles,
+ 			performActions: async () => {
+ 				done = true;
+ 				throw Error('WebDriverError: unknown error when running "/actions" with method "POST"');
+ 			},
+ 			releaseActions: async () => {
+ 				released++;
+-				if (after.closing) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
++				if (after.releaseFails) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
+ 			}
+ 		};
+ 		await press({ ...w, engine: 'safari', headless: true, isWindowOfOwner: tab, handle: tab ? 'tab' : 'page', on: async () => session as never }, { css: 'button' });
+@@ -140,15 +140,13 @@ describe('a press that safaridriver answers with "unknown error"', () => {
+ 		assert.equal(await pressed(true, { handles: ['page'] }), 0);
+ 	});
+ 
+-	it('is done where it took the page or the tab elsewhere', async () => {
+-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 1);
++	it('is done where it took the page or the tab elsewhere, and releases nothing in the tab', async () => {
++		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 0);
+ 		assert.equal(await pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b' }), 1);
+ 	});
+ 
+-	it('is done where the tab went elsewhere and closed as the press was released, and fails where it did not', async () => {
+-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page'] }), 1);
+-		await assert.rejects(pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page', 'tab'] }), /DELETE/);
+-		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', closing: [] }), /DELETE/);
++	it('fails where the release in the page itself does', async () => {
++		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', releaseFails: true }), /DELETE/);
+ 	});
+ 
+ 	it('fails where the page stayed, where its own window is gone, and where no window is left', { timeout: 60_000 }, async () => {
+@@ -190,6 +188,27 @@ describe('a control that the screen does not show', () => {
+ 		return w as typeof w & { overIt?(): Promise<string[]> };
+ 	};
+ 
++	it('is looked for again with the mouse in the corner when something lies over a part of it, and refused if it stays', async (t) => {
++		const said = t.mock.method(console, 'log', () => {});
++		const { w: plain, actions } = window();
++		const w = plain as typeof plain & { overIt?(): Promise<string[]> };
++		// The lowest marker under a link's address, which goes with the mouse.
++		const png = PNG.sync.read(still(57 + 120, 119 + 320));
++		png.data.fill(245, 4 * 1280 * (119 + 320 + 16));
++		const part = PNG.sync.write(png);
++		const { screenshot } = w;
++		w.screenshot = async () => (actions.length ? screenshot() : part);
++		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
++		assert.deepEqual(moves(actions), [[1, 1]]);
++		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Mouse moved away::button was covered \(\{"covered":true,"seen":2\}\), and drawn whole \d+ ms after/);
++		w.screenshot = async () => part;
++		w.overIt = async () => ['a window'];
++		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
++		w.on = async () => ({ performActions: () => Promise.reject(Error('unknown error')) }) as never;
++		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
++		assert.equal(said.mock.callCount(), 1);
++	});
++
+ 	it('is refused, with the window of another program that lies over the browser', async () => {
+ 		const w = covered();
+ 		w.overIt = async () => ['Setup "Choose privacy settings" (B, 2560×1600 at 0,0)'];
+diff --git a/web/compatibility/src/devices/desktop/input.ts b/web/compatibility/src/devices/desktop/input.ts
+index 773c5c966..15a98f8f7 100644
+--- a/web/compatibility/src/devices/desktop/input.ts
++++ b/web/compatibility/src/devices/desktop/input.ts
+@@ -1,9 +1,11 @@
+ // Native input in a desktop browser's window: presses, keys, typing and swipes as WebDriver actions,
+ // at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
+ // can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
++import { setTimeout as delay } from 'node:timers/promises';
+ import type { PageApi } from '../../page/index.ts';
++import { STILL_BEFORE } from '../clicked.ts';
+ import { describeControl, type Point } from '../device.ts';
+-import { findMarkers } from '../native.ts';
++import { findMarkers, type Markers } from '../native.ts';
+ import type { Engine } from './capabilities.ts';
+ import { sizeText } from './display.ts';
+ import { screenMayBeFilmed } from './film.ts';
+@@ -94,7 +96,17 @@ export async function locate(w: InputWindow, what: { css: string; text?: string
+ 	if (w.headless || !screenMayBeFilmed()) return predicted;
+ 	await w.callPage('paint', []);
+ 	try {
+-		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
++		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
++		let found = await look();
++		if ('covered' in found && pointer(w) === 'mouse') {
++			const from = Date.now();
++			const freed = await mouseAway(w, look).catch(() => found);
++			if ('found' in freed) {
++				// Said, since what covered it may have been the page's own and just leaving.
++				console.log(`::warning title=Mouse moved away::${describeControl(what)} was covered (${JSON.stringify(found)}), and drawn whole ${Date.now() - from} ms after the mouse left`);
++				found = freed;
++			}
++		}
+ 		if ('found' in found) {
+ 			placed.set(w, {
+ 				bars: w.viewportOffset,
+@@ -115,6 +127,27 @@ export async function locate(w: InputWindow, what: { css: string; text?: string
+ 	}
+ }
+ 
++/**
++ * What `look` finds with the mouse in the page's corner, where nothing is: a mouse still resting on a link, as the
++ * press before left it, has Firefox write the link's address over the page's bottom edge, and it lay over the lowest
++ * marker of a sheet's last button (Windows Server 2022, CI run 52878852159).
++ */
++async function mouseAway(w: InputWindow, look: () => Promise<Markers>): Promise<Markers> {
++	await (await w.on()).performActions([
++		{
++			type: 'pointer',
++			id: 'press-mouse',
++			parameters: { pointerType: 'mouse' },
++			actions: [{ type: 'pointerMove', duration: 0, origin: 'viewport', x: 1, y: 1 }]
++		}
++	]);
++	for (const end = Date.now() + 2000; ; ) {
++		await delay(200);
++		const found = await look();
++		if ('found' in found || Date.now() >= end) return found;
++	}
++}
++
+ /**
+  * Why the viewport is not all on the screen, when it is not: its window shows less of it below the
+  * bars than the page lays out, the screen's room too small for the window to grow to it (settings.ts).
+@@ -156,15 +189,12 @@ async function tap(w: InputWindow, x: number, y: number) {
+ 		const open = await s.getWindowHandles();
+ 		return open.length > 0 && !open.includes(w.handle);
+ 	};
+-	let closed = false;
+-	const place = async () => {
+-		closed = await gone();
+-		return closed ? 'nowhere: its tab closed' : s.getUrl();
+-	};
++	const place = async () => ((await gone()) ? 'nowhere: its tab closed' : s.getUrl());
+ 	await s.performActions([
+ 		{
+ 			type: 'pointer',
+-			id: 'press',
++			// Each kind of its own: a source not released keeps its kind, and one asked for another is refused.
++			id: `press-${pointer(w)}`,
+ 			parameters: { pointerType: pointer(w) },
+ 			actions: [
+ 				{ type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x), y: Math.round(y) },
+@@ -175,32 +205,42 @@ async function tap(w: InputWindow, x: number, y: number) {
+ 		}
+ 	]).catch(async (error: unknown) => {
+ 		// Firefox 140's driver is still at the press as the tab it closes goes (CI run 52150353281).
+-		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) {
+-			closed = true;
+-			return;
+-		}
++		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) return;
+ 		if (from === undefined || !unanswered(error)) throw error;
+ 		const to = await movedFrom(place, from, 10_000);
+ 		if (to === undefined) throw error;
+ 		console.log(`The press: safaridriver said "unknown error", and the page went from ${from} to ${to}`);
+ 	});
+-	if (closed) return;
+-	try {
+-		await s.releaseActions();
+-	} catch (error) {
+-		// A tab the page opened may close itself on the press (a sign-in handing back its session).
+-		if (w.isWindowOfOwner && /no such window|window already closed/i.test(String(error))) return;
+-		if (!unanswered(error) || !(await gone().catch(() => false))) throw error;
++	// Not in a tab the page opened: it may have closed itself on the press (a sign-in handing back its session), and
++	// Chrome 133's driver is gone after a release there (CI run 52878852159). The pointer is up already.
++	if (!w.isWindowOfOwner) await s.releaseActions();
++}
++
++/** How long a page may go on scrolling before it is pressed as it is. */
++const REST_LIMIT = 5000;
++
++/**
++ * The control's centre once nothing in the page has scrolled for STILL_BEFORE ms: a person waits for the end of
++ * a glide to a part of the page. Two equal looks do not tell it: CoffeecApp's stood at 18 px for 273 ms without a
++ * frame, was at its end, 88 px, in the next, and the press went where the button had been (Chrome 109, CI run
++ * 52857195632). `scrollend` would, but came with Chrome 114.
++ */
++async function restingCentre(w: InputWindow, what: { css: string; text?: string }) {
++	for (const end = Date.now() + REST_LIMIT; ; ) {
++		const centre = await seekCentre(w, what);
++		const since = (await w.callPage('sinceScroll', []).catch(() => null)) as number | null;
++		if (since === null || since >= STILL_BEFORE || Date.now() >= end) return centre;
++		await delay(STILL_BEFORE - since);
+ 	}
+ }
+ 
+ /**
+- * Presses the control at its centre. `beforeTap` runs once the control is sought and marked, just before the tap
++ * Presses the control at its centre, the page at rest. `beforeTap` runs once the control is sought and marked, just before the tap
+  * (the press's count is armed there, so that it knows the control and the seek's own scroll is behind it); its
+  * answer is given back.
+  */
+ export async function press<T>(w: InputWindow, what: { css: string; text?: string }, beforeTap?: () => Promise<T>): Promise<T | undefined> {
+-	const { x, y } = await seekCentre(w, what);
++	const { x, y } = await restingCentre(w, what);
+ 	checkpoint();
+ 	const before = beforeTap ? await beforeTap() : undefined;
+ 	await tap(w, x, y);
+@@ -241,7 +281,7 @@ export async function keys(w: InputWindow, codes: string[]) {
+ }
+ 
+ export async function fill(w: InputWindow, what: { css: string }, text: string) {
+-	const { x, y } = await seekCentre(w, what);
++	const { x, y } = await restingCentre(w, what);
+ 	checkpoint();
+ 	await tap(w, x, y);
+ 	checkpoint();
+diff --git a/web/compatibility/src/devices/ios/provision.ts b/web/compatibility/src/devices/ios/provision.ts
+index a9399f6ca..0faf8962e 100644
+--- a/web/compatibility/src/devices/ios/provision.ts
++++ b/web/compatibility/src/devices/ios/provision.ts
+@@ -24,7 +24,7 @@ import { steadily } from '../../setup/steadily.ts';
+ import { Abandoned } from '../device.ts';
+ import { bundleOf } from './capabilities.ts';
+ import { guarded, type Token } from './lease.ts';
+-import { beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
++import { answered, beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
+ import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
+ import {
+ 	APPS,
+@@ -378,7 +378,7 @@ export async function boot(udid: string, target: IosTarget, token?: Token, settl
+ 		if (!/current state: Booted/i.test(error.message)) throw error;
+ 	});
+ 	const started = Date.now();
+-	await s.startBootMonitor({ timeout: bootMs, shouldPreboot: true });
++	await answered("The simulator's boot", bootMs, () => s.startBootMonitor({ timeout: bootMs, shouldPreboot: true }));
+ 	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
+ 	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
+ 	// the first page (loadOff.ts).
+diff --git a/web/compatibility/src/devices/ios/shell.test.ts b/web/compatibility/src/devices/ios/shell.test.ts
+index 5b063444b..4945ce0fc 100644
+--- a/web/compatibility/src/devices/ios/shell.test.ts
++++ b/web/compatibility/src/devices/ios/shell.test.ts
+@@ -1,15 +1,22 @@
+ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
++import { setTimeout as delay } from 'node:timers/promises';
+ import { SimulatorStill } from '../device.ts';
+-import { beforeBrowser, run } from './shell.ts';
++import { answered, beforeBrowser, run } from './shell.ts';
+ 
+-test('a question the simulator did not answer in its time is its standing still; an app that did not start, or an error it told, is not', async () => {
+-	const silent = (...args: string[]) => run(process.execPath, ['-e', 'setTimeout(() => {}, 20_000)', 'simctl', ...args], { timeout: 500 });
+-	await assert.rejects(beforeBrowser(() => silent('spawn', 'UDID', 'defaults')), (e) => e instanceof SimulatorStill && e.stillFor === 0.5 && e.message.includes('simctl spawn UDID'));
+-	await assert.rejects(beforeBrowser(() => silent('launch', 'UDID', 'com.apple.mobilesafari')), (e) => !(e instanceof SimulatorStill));
+-	await assert.rejects(beforeBrowser(() => run(process.execPath, ['-e', 'process.exit(3)', 'simctl', 'spawn'])), (e) => !(e instanceof SimulatorStill));
++test('a command that gave no answer in its time is the Mac’s standing still; an app that did not start, or an error it told, is not', async () => {
++	for (const stream of [false, true]) {
++		const command = (script: string, timeout?: number) => beforeBrowser(() => run(process.execPath, ['-e', script, 'xcodebuild'], { timeout, stream }));
++		await assert.rejects(command('setTimeout(() => {}, 20_000)', 500), (e) => e instanceof SimulatorStill && e.stillFor === 0.5 && e.message.includes('xcodebuild: timed out after 500ms'));
++		await assert.rejects(command('console.error("timed out after 500ms"); process.exitCode = 3'), (e) => !(e instanceof SimulatorStill) && /ended with 3|xcodebuild: timed out after 500ms/.test((e as Error).message));
++	}
++	// A boot that failed at once told why; one that used its whole time did not.
++	const boot = (after: number) => beforeBrowser(() => answered("The simulator's boot", 200, () => delay(after).then(() => Promise.reject(Error('no such runtime')))));
++	await assert.rejects(boot(0), (e) => !(e instanceof SimulatorStill) && (e as Error).message === 'no such runtime');
++	await assert.rejects(boot(250), (e) => e instanceof SimulatorStill && e.stillFor === 0.2);
+ 	// As node-simctl says it.
+-	const theirs = Error("Command '/usr/bin/xcrun simctl appinfo UDID com.apple.mobilesafari' timed out after 120000ms");
+-	await assert.rejects(beforeBrowser(() => Promise.reject(theirs)), (e) => e instanceof SimulatorStill && e.stillFor === 120);
++	const theirs = (command: string) => beforeBrowser(() => Promise.reject(Error(`Command '/usr/bin/xcrun simctl ${command} UDID com.apple.mobilesafari' timed out after 120000ms`)));
++	await assert.rejects(theirs('appinfo'), (e) => e instanceof SimulatorStill && e.stillFor === 120);
++	await assert.rejects(theirs('launch'), (e) => !(e instanceof SimulatorStill));
+ 	assert.equal(await beforeBrowser(async () => 'answer'), 'answer');
+ });
+diff --git a/web/compatibility/src/devices/ios/shell.ts b/web/compatibility/src/devices/ios/shell.ts
+index da79b6a08..48046238d 100644
+--- a/web/compatibility/src/devices/ios/shell.ts
++++ b/web/compatibility/src/devices/ios/shell.ts
+@@ -25,9 +25,21 @@ class CommandFailed extends Error {
+ 	}
+ }
+ 
+-/** Runs a program and returns its standard output; throws with the end of its errors. */
++/** A command that was ended because it had not answered in its time. */
++export class NoAnswer extends Error {
++	override name = 'NoAnswer';
++	/** How long it was given, in ms. */
++	readonly after: number;
++	constructor(what: string, after: number) {
++		super(`${what}: timed out after ${after}ms`);
++		this.after = after;
++	}
++}
++
++/** Runs a program and returns its standard output; throws NoAnswer when its time was up, else with the end of its errors. */
+ export function run(program: string, args: string[], options: RunOptions = {}): Promise<string> {
+ 	const timeout = options.timeout ?? 120000;
++	const words = `${program} ${args.join(' ')}`;
+ 	if (options.stream)
+ 		return new Promise((resolve, reject) => {
+ 			const child = spawn(program, args, {
+@@ -37,7 +49,11 @@ export function run(program: string, args: string[], options: RunOptions = {}):
+ 			});
+ 			let out = '';
+ 			let err = '';
+-			const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
++			let late = false;
++			const timer = setTimeout(() => {
++				late = true;
++				child.kill('SIGKILL');
++			}, timeout);
+ 			child.stdout.on('data', (chunk: Buffer) => {
+ 				process.stdout.write(chunk);
+ 				out = (out + chunk.toString()).slice(-1_000_000);
+@@ -50,7 +66,7 @@ export function run(program: string, args: string[], options: RunOptions = {}):
+ 			child.on('close', (code, signal) => {
+ 				clearTimeout(timer);
+ 				if (code === 0) resolve(out);
+-				else reject(new CommandFailed(`${program} ${args.join(' ')} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
++				else reject(late ? new NoAnswer(words, timeout) : new CommandFailed(`${words} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
+ 			});
+ 		});
+ 	return new Promise((resolve, reject) =>
+@@ -66,9 +82,8 @@ export function run(program: string, args: string[], options: RunOptions = {}):
+ 				cwd: options.cwd
+ 			},
+ 			(error, stdout, stderr) => {
+-				if (error)
+-					reject(new CommandFailed(`${program} ${args.join(' ')}: ${(error.killed ? `timed out after ${timeout}ms` : stderr || error.message).slice(-2000)}`, stdout, stderr));
+-				else resolve(stdout);
++				if (!error) resolve(stdout);
++				else reject(error.killed ? new NoAnswer(words, timeout) : new CommandFailed(`${words}: ${(stderr || error.message).slice(-2000)}`, stdout, stderr));
+ 			}
+ 		)
+ 	);
+@@ -120,19 +135,28 @@ export function simctl(udid: string | null = null) {
+ 	return new Simctl({ udid, execTimeout: 120000, logErrors: true });
+ }
+ 
+-/** A simctl command given up on. Not those that start an app: they wait for the app too. */
++/** What node-simctl says of a command it gave up on. Not those that start an app: they wait for the app too. */
+ const GIVEN_UP = /\bsimctl (?!launch\b|openurl\b)[a-z_]+\b.* timed out after (\d+)ms/;
+ 
++/** Waits for what gives up by itself after `ms`: one that did gave no answer, one that failed before did. */
++export async function answered<T>(what: string, ms: number, ask: () => Promise<T>): Promise<T> {
++	const started = Date.now();
++	return ask().catch((error: unknown) => {
++		throw Date.now() - started < ms ? error : new NoAnswer(`${what} (${messageOf(error)})`, ms);
++	});
++}
++
+ /**
+- * What is asked of the simulator before the browser is opened. Where it gives no answer, it stood still, and with
+- * it the machine under it (iOS 27.0 with a load of 456 on 3 cores, 30 Dec 2026): the browser had no part in it.
++ * What is asked of the Mac and its simulator before the browser is opened. Where a command gives no answer, the
++ * machine stood still (iOS 27.0 with a load of 456 on 3 cores, 30 Dec 2026; `xcodebuild -version` for 120 s, CI run
++ * 52878852159): the browser had no part in it. A command that answers with an error stays that error.
+  */
+ export async function beforeBrowser<T>(ask: () => Promise<T>): Promise<T> {
+ 	try {
+ 		return await ask();
+ 	} catch (error) {
+-		const [, ms] = GIVEN_UP.exec(messageOf(error)) ?? [];
++		const ms = error instanceof NoAnswer ? error.after : Number(GIVEN_UP.exec(messageOf(error))?.[1]);
+ 		if (!ms) throw error;
+-		throw new SimulatorStill(`The simulator gave no answer before the browser was opened: ${firstLine(error)}`, Number(ms) / 1000);
++		throw new SimulatorStill(`The Mac gave no answer before the browser was opened: ${firstLine(error)}`, ms / 1000);
+ 	}
+ }
 diff --git a/web/compatibility/src/page/audit.ts b/web/compatibility/src/page/audit.ts
-index 29ca9d8..a1fa4aa 100644
+index 29ca9d81d..a1fa4aa3d 100644
 --- a/web/compatibility/src/page/audit.ts
 +++ b/web/compatibility/src/page/audit.ts
 @@ -197,11 +197,33 @@ function insideCorners(target: Element, points: number[][]): number[][] {
@@ -473,7 +3295,7 @@ index 29ca9d8..a1fa4aa 100644
  	return false;
  }
 diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
-index 3b58d40..3131118 100644
+index 3b58d4019..ce4adbec8 100644
 --- a/web/compatibility/src/page/index.ts
 +++ b/web/compatibility/src/page/index.ts
 @@ -4,6 +4,7 @@
@@ -484,7 +3306,24 @@ index 3b58d40..3131118 100644
  import { drawn, still, viewport, windowShown } from './dom.ts';
  import { axe } from './axe.ts';
  import { decodesClip, playerFailed } from './video.ts';
-@@ -117,6 +118,7 @@ export const api = {
+@@ -31,7 +32,7 @@ import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.t
+ import { focusObscured, focusPlace } from './obscured.ts';
+ import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+ import { historyMoves } from './history.ts';
+-import { pressArm, pressSeen } from './press.ts';
++import { pressArm, pressSeen, sinceScroll } from './press.ts';
+ import { layoutShift, layoutShiftReset } from './shift.ts';
+ import {
+ 	attach,
+@@ -83,6 +84,7 @@ export const api = {
+ 	seek,
+ 	pressArm,
+ 	pressSeen,
++	sinceScroll,
+ 	historyMoves,
+ 	addresses,
+ 	target,
+@@ -117,6 +119,7 @@ export const api = {
  	pressMeets,
  	fieldKept,
  	scrollPlace,
@@ -493,10 +3332,47 @@ index 3b58d40..3131118 100644
  	exists,
  	fullScreen,
 diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
-index 46ec58b..98980f3 100644
+index 46ec58b9b..a7e72800d 100644
 --- a/web/compatibility/src/page/page.browser.test.ts
 +++ b/web/compatibility/src/page/page.browser.test.ts
-@@ -1318,6 +1318,26 @@ for (const browserName of browsers)
+@@ -280,6 +280,22 @@ for (const browserName of browsers)
+ 			const far = await call('target');
+ 			assert.ok(far);
+ 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
++			// So is one whose middle is inside the window by less than a pixel.
++			await browser.execute(() => {
++				document.body.style.minHeight = '300vh';
++				scrollTo(0, 0);
++				const edge = Object.assign(document.createElement('button'), { id: 'edge', textContent: 'Edge' });
++				edge.style.cssText = `position:absolute;box-sizing:border-box;z-index:9;left:0;height:40px;margin:0;top:${innerHeight - 20.4}px`;
++				document.documentElement.append(edge);
++			});
++			assert.equal(await call('seek', { css: '#edge' }), 'found');
++			const edge = await call('target');
++			assert.ok(edge && edge.rect.y + edge.rect.height / 2 + 1 < edge.viewport.innerHeight, 'its middle in the window: ' + JSON.stringify(edge));
++			await browser.execute(() => {
++				document.getElementById('edge')!.remove();
++				document.body.style.minHeight = '';
++				scrollTo(0, 0);
++			});
+ 		});
+ 
+ 		test('pressArm says where a click went that is not the marked control: the page moved under the finger', async () => {
+@@ -321,9 +337,13 @@ for (const browserName of browsers)
+ 				scrollTo(0, 40);
+ 			});
+ 			await browser.pause(700);
++			const rested = await call('sinceScroll');
++			assert.ok(rested !== null && rested >= 500, 'no scroll for the pause: ' + rested);
+ 			await call('pressArm');
+ 			await browser.execute(() => scrollTo(0, 0));
+ 			await browser.pause(200);
++			const since = await call('sinceScroll');
++			assert.ok(since !== null && since < rested, 'the scroll after it is the last: ' + since);
+ 			const moved = await call('pressSeen');
+ 			assert.ok((moved?.stillFor ?? 0) >= 500, 'still for the pause before the press: ' + JSON.stringify(moved));
+ 			assert.ok(moved?.movedAfter !== null && (moved?.movedAfter ?? -1) >= 0, 'the scroll after it is seen: ' + JSON.stringify(moved));
+@@ -1318,6 +1338,26 @@ for (const browserName of browsers)
  			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
  		});
  
@@ -523,7 +3399,7 @@ index 46ec58b..98980f3 100644
  		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
  			await open('clean');
  			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
-@@ -2924,6 +2944,15 @@ for (const browserName of browsers)
+@@ -2924,6 +2964,15 @@ for (const browserName of browsers)
  			const barTop = shown.viewport.visual.height - 80;
  			assert.ok(shown.rect.y + shown.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(shown.rect)}`);
  			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
@@ -539,7 +3415,7 @@ index 46ec58b..98980f3 100644
  		});
  
  		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {
-@@ -2945,6 +2974,25 @@ for (const browserName of browsers)
+@@ -2945,6 +2994,26 @@ for (const browserName of browsers)
  			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
  		});
  
@@ -557,6 +3433,7 @@ index 46ec58b..98980f3 100644
 +			assert.equal(await grip(90, 10), 0.7, 'nothing in the way');
 +			const above = await grip(52, 10);
 +			assert.ok(above !== null && above > 0.4 && above < 0.52, `above the hours: ${above}`);
++			assert.equal(await grip(42, 10), 0.4, 'the highest place');
 +			const over = await grip(90, 35);
 +			assert.ok(over !== null && over > 0.55 && over < 0.65, `above the bar: ${over}`);
 +			assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
@@ -567,10 +3444,10 @@ index 46ec58b..98980f3 100644
  			await browser.execute(() => {
 diff --git a/web/compatibility/src/page/pageGrip.ts b/web/compatibility/src/page/pageGrip.ts
 new file mode 100644
-index 0000000..bd763fd
+index 000000000..f5e01eea8
 --- /dev/null
 +++ b/web/compatibility/src/page/pageGrip.ts
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +import { styleOf } from './dom.ts';
 +
 +/** Whether a finger drawn up from `at` moves something other than the page: a box that scrolls, or what stays in place. */
@@ -587,17 +3464,35 @@ index 0000000..bd763fd
 + * there is such a place, `from` at most. Null where there is none, or too near the top for a swipe.
 + */
 +export function pageGrip(from: number): number | null {
-+	for (let at = from; at >= 0.4; at -= 0.05) {
++	// Rounded: by steps of 0.05 alone 0.4 comes out as less, and was never tried.
++	for (let at = from; at >= 0.4; at = Math.round((at - 0.05) * 100) / 100) {
 +		const met = document.elementFromPoint(innerWidth / 2, innerHeight * at);
 +		if (met && !heldBack(met)) return at;
 +	}
 +	return null;
 +}
+diff --git a/web/compatibility/src/page/press.ts b/web/compatibility/src/page/press.ts
+index e42dd047b..5852983d3 100644
+--- a/web/compatibility/src/page/press.ts
++++ b/web/compatibility/src/page/press.ts
+@@ -212,6 +212,12 @@ export function pressArm(): string {
+ 	return documentId();
+ }
+ 
++/** How long ago the page last scrolled, in ms; null where no scroll was heard. */
++export function sinceScroll(): number | null {
++	for (const doc of documents()) listen(doc);
++	return lastMove === undefined ? null : Math.round(performance.now() - lastMove);
++}
++
+ /** What came since `pressArm`, or null in a document where none was armed (a new one). */
+ export function pressSeen(): PressSeen | null {
+ 	const seen = window.__ciPress;
 diff --git a/web/compatibility/src/page/seek.ts b/web/compatibility/src/page/seek.ts
-index 214e4d8..f27932c 100644
+index 214e4d817..50f2babb8 100644
 --- a/web/compatibility/src/page/seek.ts
 +++ b/web/compatibility/src/page/seek.ts
-@@ -171,9 +171,16 @@ function reaches(control: HTMLElement, x: number, y: number) {
+@@ -171,15 +171,27 @@ function reaches(control: HTMLElement, x: number, y: number) {
  	return inView(control, x, y) && unclipped(control, y) && belongs(hitAt(control.ownerDocument, x, y), control);
  }
  
@@ -615,4 +3510,621 @@ index 214e4d8..f27932c 100644
 +	return points.every(([x, y]) => reaches(control, x, y - half) && reaches(control, x, y) && reaches(control, x, y + half));
  }
  
- /** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
+-/** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
++/**
++ * Whether a finger at the control's middle reaches it: inside the window, a pixel to spare, and the control's own.
++ * On a window 390.4 px high at 125% a field's middle at 390.1 was in view, and its press, at 390, met nothing: the
++ * screen's own pixels had ended there (Firefox 125 on Windows, CI run 52909872263).
++ */
+ function middleReached(control: HTMLElement) {
+ 	const r = control.getBoundingClientRect();
+-	return reaches(control, r.left + r.width / 2, r.top + r.height / 2);
++	const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
++	return reaches(control, x, y) && inView(control, x + 1, y + 1);
+ }
+ 
+ /**
+diff --git a/web/compatibility/src/publish/load.ts b/web/compatibility/src/publish/load.ts
+index e023d7429..122ac7b3d 100644
+--- a/web/compatibility/src/publish/load.ts
++++ b/web/compatibility/src/publish/load.ts
+@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
+ import { join, relative } from 'node:path';
+ import { type CTRFReport, type Test, parse } from 'ctrf';
+ import { z } from 'zod';
+-import { jobsByTarget } from '../config/groups.ts';
++import { jobsByTarget, neverReady } from '../config/groups.ts';
+ import { provider } from '../config/runners.ts';
+ import { Target } from '../config/schema.ts';
+ import { firstLine, messageOf } from '../errors.ts';
+@@ -109,6 +109,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
+ 		if (conclusion === 'cancelled') return { status: 'cancelled', why: 'cancelled before any check' };
+ 		if (!job || !conclusion || conclusion === 'skipped')
+ 			return { status: 'not run', why: job?.status && job.status !== 'completed' ? job.status.replace('_', ' ') : 'did not run' };
++		if (job && neverReady(job)) return { status: 'broken', why: 'its machine never got ready' };
+ 		return { status: 'broken', why: conclusion === 'success' ? 'left no report' : `stopped before any check (${conclusion})` };
+ 	}
+ 	if (configurations.some((c) => failedScenarios(c).length)) return { status: 'failed' };
+@@ -119,7 +120,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
+ 	const unfinished = configurations.some((c) => c.device?.ended === undefined) || configurations.length < expected;
+ 	if (unfinished) return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: 'stopped early' };
+ 	if (conclusion && conclusion !== 'success')
+-		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: `the job ended in ${conclusion}` };
++		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: job && neverReady(job) ? 'its machine never got ready' : `the job ended in ${conclusion}` };
+ 	return { status: 'passed' };
+ }
+ 
+diff --git a/web/compatibility/src/publish/publish.test.ts b/web/compatibility/src/publish/publish.test.ts
+index a6b741854..097f67529 100644
+--- a/web/compatibility/src/publish/publish.test.ts
++++ b/web/compatibility/src/publish/publish.test.ts
+@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
+ import { runInNewContext } from 'node:vm';
+ import { createRequire } from 'node:module';
+ import { encode } from 'uqr';
+-import { GROUPS, groupOf, jobName } from '../config/groups.ts';
++import { GROUPS, SETUP_STOPPED_STEP, groupOf, jobName } from '../config/groups.ts';
+ import { addresses, qrFile, qrSvg } from './page/qr.ts';
+ import { PAGE_FILES, writePage } from './page/write.ts';
+ import { targets as fullMatrix } from '../config/matrix.ts';
+@@ -53,6 +53,12 @@ describe('reading a run', () => {
+ 		assert.equal(byId(jobs, 'windows-2025-msedge').why, 'stopped before any check (failure)');
+ 	});
+ 
++	test('a device whose machine never got ready is said to be that, and did not pass', () => {
++		const jobs = readJson(join(fixtures, 'jobs.json'), Jobs, 'jobs').map((job) => ({ ...job, steps: [{ name: SETUP_STOPPED_STEP, conclusion: 'failure' }] }));
++		const { status, why } = byId(collect(fixtures, { jobs, matrix: targets }), 'windows-2025-msedge');
++		assert.deepEqual([status, why], ['broken', 'its machine never got ready']);
++	});
++
+ 	test('counts a test cancelled in an older report as failed, never passed', () => {
+ 		const root = copy('other-');
+ 		try {
+diff --git a/web/compatibility/src/report/build.ts b/web/compatibility/src/report/build.ts
+index ea1e3ae76..16d519201 100644
+--- a/web/compatibility/src/report/build.ts
++++ b/web/compatibility/src/report/build.ts
+@@ -90,6 +90,7 @@ export function buildReport(
+ 			...(entry?.film ? { film: entry.film } : {}),
+ 			...(entry?.screenshot ? { screenshot: entry.screenshot } : {}),
+ 			notes: [...raw.notes, ...(entry?.notes ?? [])],
++			...(c.left?.has(raw.name) ? { left: true } : {}),
+ 			...(raw.status === 'failed'
+ 				? {
+ 						kind: classify(raw.message ?? '', {
+diff --git a/web/compatibility/src/report/contract.ts b/web/compatibility/src/report/contract.ts
+index 865455aef..67f0ecdcf 100644
+--- a/web/compatibility/src/report/contract.ts
++++ b/web/compatibility/src/report/contract.ts
+@@ -43,6 +43,8 @@ export const ScenarioExtra = z.object({
+ 	/** `t.diagnostic` notes: axe contrast findings, measured bars, popups answered. */
+ 	notes: z.array(z.string()).default([]),
+ 	/** What kind of failure: the product, the infrastructure (lost runner, GPU, adb), or unknown. */
+-	kind: z.enum(['product', 'infrastructure', 'unknown']).optional()
++	kind: z.enum(['product', 'infrastructure', 'unknown']).optional(),
++	/** The device was lost, or the job's time was up, before it gave a verdict: the next wave runs it (told.ts). */
++	left: z.literal(true).optional()
+ });
+ export type ScenarioExtra = z.infer<typeof ScenarioExtra>;
+diff --git a/web/compatibility/src/report/told.test.ts b/web/compatibility/src/report/told.test.ts
+new file mode 100644
+index 000000000..e9c632111
+--- /dev/null
++++ b/web/compatibility/src/report/told.test.ts
+@@ -0,0 +1,43 @@
++import assert from 'node:assert/strict';
++import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { after, test } from 'node:test';
++import { leftOver, takeTold, told, toldPassed } from './told.ts';
++
++const dir = mkdtempSync(join(tmpdir(), 'told-'));
++after(() => rmSync(dir, { recursive: true, force: true }));
++
++/** A wave's results: its checks by name, passed (true), failed (false) or left (undefined). */
++function wave(name: string, checks: Record<string, boolean | undefined>, from?: string) {
++	const results = join(dir, name);
++	if (from) takeTold(from, results);
++	mkdirSync(results, { recursive: true });
++	const tests = Object.entries(checks).map(([name, passed]) => ({ name, status: passed ? 'passed' : 'failed', duration: 1, extra: passed === undefined ? { left: true } : {} }));
++	const failed = tests.filter((t) => t.status === 'failed').length;
++	writeFileSync(join(results, 'ctrf.json'), JSON.stringify({ results: { summary: { tests: tests.length, passed: tests.length - failed, failed, other: 0, start: 1, stop: 2 }, tests, errors: [{ message: 'why' }], environment: { extra: { ended: 2, screen: 'Light' } } } }));
++	return results;
++}
++
++test('what each wave told is kept through the next ones, and what it left is not', () => {
++	const first = wave('first', { a: true, b: undefined, c: undefined, d: undefined });
++	assert.equal(leftOver(first), '3 of 4 checks are left. why');
++	const second = wave('second', { b: true, c: undefined, d: undefined }, first);
++	assert.deepEqual([[...told(second)], toldPassed(second)], [['a'], true]);
++	// The third wave's browser never started: it leaves what it was given.
++	const third = wave('third', { start: undefined, c: undefined, d: undefined }, second);
++	assert.equal(leftOver(third), undefined);
++	const fourth = join(dir, 'fourth');
++	takeTold(third, fourth);
++	assert.deepEqual([[...told(fourth)].sort(), toldPassed(fourth), leftOver(fourth)], [['a', 'b'], true, undefined]);
++	assert.deepEqual(readdirSync(fourth).sort(), ['wave-1', 'wave-2'], 'none for the third, which told nothing');
++	const kept = JSON.parse(readFileSync(join(fourth, 'wave-2/ctrf.json'), 'utf8')).results;
++	assert.deepEqual([kept.summary.failed, kept.errors, kept.environment.extra.screen], [0, undefined, 'Light, wave 2']);
++});
++
++test('a failure told by an earlier wave stays one; without earlier results there is nothing told', () => {
++	const next = wave('next', { b: true }, wave('red', { a: false, b: undefined }));
++	assert.deepEqual([[...told(next)], toldPassed(next), leftOver(next)], [['a'], false, undefined]);
++	const alone = wave('alone', { a: true }, join(dir, 'nothing'));
++	assert.deepEqual([[...told(alone)], toldPassed(alone)], [[], true]);
++});
+diff --git a/web/compatibility/src/report/told.ts b/web/compatibility/src/report/told.ts
+new file mode 100644
+index 000000000..5080e5095
+--- /dev/null
++++ b/web/compatibility/src/report/told.ts
+@@ -0,0 +1,48 @@
++// What a target's jobs told before they lost their device or their time ran out. A check that gave a verdict there, passed or failed, keeps
++// it and is not run again; the next wave (src/cli/waves.ts) runs only those left. Each earlier wave's results stay in
++// a folder of their own beside this one's, as a second report of the same device.
++import { existsSync, globSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { type CTRFReport, calculateSummary } from 'ctrf';
++import { REPORT_FILE } from './names.ts';
++import { passed } from './passed.ts';
++
++const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as CTRFReport;
++const waves = (results: string) => globSync(`wave-*/${REPORT_FILE}`, { cwd: results }).map((file) => join(results, file));
++
++/** Takes the results an earlier wave left in `from` into this one's, without the checks it left to run. */
++export function takeTold(from: string, results: string) {
++	const before = globSync('wave-*', { cwd: from });
++	if (!before.length && !existsSync(join(from, REPORT_FILE))) return;
++	mkdirSync(results, { recursive: true });
++	for (const wave of before) renameSync(join(from, wave), join(results, wave));
++	// None where that wave's machine never got ready.
++	if (!existsSync(join(from, REPORT_FILE))) return;
++	const report = read(join(from, REPORT_FILE));
++	const { results: told } = report;
++	told.tests = told.tests.filter((t) => !t.extra?.left);
++	if (!told.tests.length) return;
++	const wave = before.length + 1;
++	const into = join(results, `wave-${wave}`);
++	renameSync(from, into);
++	told.summary = calculateSummary(told.tests, { start: told.summary.start, stop: told.summary.stop });
++	delete told.errors;
++	const device = told.environment?.extra;
++	if (device) device.screen = [device.screen, `wave ${wave}`].filter(Boolean).join(', ');
++	writeFileSync(join(into, REPORT_FILE), JSON.stringify(report, null, '\t'));
++}
++
++/** The checks earlier waves gave a verdict on. */
++export const told = (results: string) => new Set(waves(results).flatMap((file) => read(file).results.tests.map((t) => t.name)));
++
++/** Whether nothing failed that an earlier wave told. */
++export const toldPassed = (results: string) => waves(results).every(passed);
++
++/** The checks this report leaves to the next wave, and why; nothing when the browser's start, the first of them, is left too: that machine never got ready. */
++export function leftOver(results: string): string | undefined {
++	const file = join(results, REPORT_FILE);
++	if (!existsSync(file)) return undefined;
++	const { tests, errors } = read(file).results;
++	const left = tests.filter((t) => t.extra?.left);
++	return left.length && !tests[0].extra?.left ? `${left.length} of ${tests.length} checks are left. ${errors?.[0]?.message ?? left[0].message}` : undefined;
++}
+diff --git a/web/compatibility/src/setup/steadily.test.ts b/web/compatibility/src/setup/steadily.test.ts
+index 2109c55db..1cc91904c 100644
+--- a/web/compatibility/src/setup/steadily.test.ts
++++ b/web/compatibility/src/setup/steadily.test.ts
+@@ -97,7 +97,7 @@ test('one that fails runs once more too, and its second failure is its own, not
+ });
+ 
+ test('one that reaches no server is the machine’s', { timeout: 60_000 }, async () => {
+-	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT']]) {
++	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT'], ['sdkmanager-cut', 'Failed to download package archive for system-images/android-36/google_apis/x86_64: closed'], ['sdkmanager', 'Failed to connect to remote repository']]) {
+ 		const { args } = command(`no-network-${name}`, `console.error(${JSON.stringify(words)}); console.error('the end'); process.exitCode = 1;`);
+ 		await assert.rejects(steadily(process.execPath, args, options([], LONG)), SetupStopped);
+ 	}
+@@ -131,7 +131,7 @@ test('code that waits for its commands gets the same errors', { timeout: 60_000
+ });
+ 
+ test('one that never tells its progress has only the limit in all', () => {
+-	assert.deepEqual(['sudo', 'npm', 'docker', 'brew', 'winget'].map(quietFor), [QUIET, QUIET, QUIET, LONGEST, LONGEST]);
++	assert.deepEqual(['sudo', 'npm', 'docker', 'brew', 'winget', '/sdk/bin/sdkmanager'].map(quietFor), [QUIET, QUIET, QUIET, LONGEST, LONGEST, LONGEST]);
+ });
+ 
+ test('apt and npm are asked to tell their progress, and apt to wait for a lock', () => {
+@@ -157,6 +157,23 @@ test('no job sets its machine up from the network in another way', () => {
+ 	assert.deepEqual(found, []);
+ });
+ 
++test('every emulator’s system image is there before the action that starts it, which asks for it only once', () => {
++	const root = new URL('../../../../.github/', import.meta.url);
++	const read = (file: string) => readFileSync(new URL(file, root), 'utf8').replaceAll('\r\n', '\n');
++	const fetched = /steadily\.ts \S*sdkmanager"? --install emulator .*("\$IMAGE"|"system-images;android-)/;
++	assert.match(read('actions/android-host/action.yml'), fetched);
++	let started = 0;
++	for (const file of readdirSync(new URL('workflows/', root)))
++		for (const job of read(`workflows/${file}`).split(/\n(?=  [\w-]+:\n)/)) {
++			const starts = job.indexOf('uses: reactivecircus/android-emulator-runner@');
++			if (starts < 0) continue;
++			started++;
++			const before = job.slice(0, starts);
++			assert.ok(fetched.test(before) || /uses: \.\/\.github\/actions\/android-host\n        with:\n          system-image: \S/.test(before), file);
++		}
++	assert.ok(started >= 4, String(started));
++});
++
+ test('every job sets up Node 24 before it runs a script of ours: from 23.6 to 24.2 Node does nothing with one, and says so to nobody', () => {
+ 	const root = new URL('../../../../.github/', import.meta.url);
+ 	const lines = (file: string) => readFileSync(new URL(file, root), 'utf8').split(/\r?\n/).map((line) => line.trim()).filter((line) => !line.startsWith('#'));
+diff --git a/web/compatibility/src/setup/steadily.ts b/web/compatibility/src/setup/steadily.ts
+index 062b806bf..93f81d7e1 100644
+--- a/web/compatibility/src/setup/steadily.ts
++++ b/web/compatibility/src/setup/steadily.ts
+@@ -23,11 +23,11 @@ export const QUIET = 3 * 60_000;
+  */
+ export const LONGEST = 5 * 60_000;
+ 
+-/** Those that say nothing while they download: well, brew was silent for 175 s and winget for 95. Only LONGEST holds for them. */
+-const SILENT = new Set(['brew', 'winget']);
++/** Those that say nothing while they download: well, brew was silent for 175 s, winget for 95 and sdkmanager for the 101 of an Android image. Only LONGEST holds for them. */
++const SILENT = new Set(['brew', 'winget', 'sdkmanager']);
+ 
+ /** How long this command may bring nothing. */
+-export const quietFor = (command: string) => (SILENT.has(command) ? LONGEST : QUIET);
++export const quietFor = (command: string) => (SILENT.has(command.split('/').at(-1)!) ? LONGEST : QUIET);
+ 
+ /** The first words of every such end: the reports and the workflow know it by them. */
+ export const SETUP_STOPPED = "The machine's setup stopped";
+@@ -40,11 +40,14 @@ export class SetupStopped extends Error {
+ 	}
+ }
+ 
+-/** Tells the job's later steps, one of which ends it by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
+-export function markStopped(error: SetupStopped) {
+-	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `MYBICOCCA_SETUP_STOPPED=${error.message.replace(/\s+/g, ' ')}\n`);
++/** Tells the job's later steps, by a variable of theirs. */
++export function tellJob(name: string, words: string) {
++	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `${name}=${words.replace(/\s+/g, ' ')}\n`);
+ }
+ 
++/** One of them ends the job by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
++export const markStopped = (error: SetupStopped) => tellJob('MYBICOCCA_SETUP_STOPPED', error.message);
++
+ /**
+  * The command made to tell its progress, where it can: apt each percent of a download and each package, npm each
+  * answer of the registry. apt also waits for a lock another process still holds, in place of failing.
+@@ -62,8 +65,8 @@ const TOLD = /^(dlstatus|pmstatus|pmconffile):|^npm http |^\[[= ]*\] *\d+%/;
+ /** What fails and is tried again: apt's `Ign:` and `Err:` (a mirror that does not answer gives one every half minute) and npm's attempts. */
+ const FAILING = /^(Ign|Err):|^[WE]: |\battempt \d+ failed\b/;
+ 
+-/** What apt and npm say when the network brought them nothing: no fault of what was asked for. */
+-const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) network /;
++/** What apt, npm and sdkmanager say when the network brought them nothing: no fault of what was asked for. */
++const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) network |^Failed to (download package archive|connect to remote repository)/;
+ 
+ /** What a line says, without the time left (in brackets) and parts of a percent, or nothing if it says no progress. */
+ export function progress(line: string): string {
+diff --git a/web/compatibility/src/suite/areas/performance.ts b/web/compatibility/src/suite/areas/performance.ts
+index 9360d3757..c84f1b740 100644
+--- a/web/compatibility/src/suite/areas/performance.ts
++++ b/web/compatibility/src/suite/areas/performance.ts
+@@ -111,7 +111,7 @@ area((c) => {
+ 					const major = chromiumMajor(c.device, installed?.major);
+ 					if (major !== undefined && major < LIGHTHOUSE_OLDEST_CHROMIUM)
+ 						skip(`Lighthouse drives Chromium ${LIGHTHOUSE_OLDEST_CHROMIUM} and later, not ${major}`);
+-					const { launch } = await import('chrome-launcher');
++					const { launch, Launcher } = await import('chrome-launcher');
+ 					const { default: lighthouse } = await import('lighthouse');
+ 					const { chromiumArgs } = await import('../../devices/desktop/capabilities.ts');
+ 					const { chromiumPrefs } = await import('../../devices/desktop/prefs.ts');
+@@ -131,10 +131,14 @@ area((c) => {
+ 						window: { width: 1350, height: 940 },
+ 						system: process.platform as 'linux' | 'darwin' | 'win32'
+ 					}).filter((flag) => !/^--(user-data-dir|window-size|window-position)=/.test(flag));
++					// chrome-launcher's own switches turn OptimizationHints off, which alone makes Chrome 151 crash as it
++					// starts (151.0.7922.138 on Ubuntu 24.04, CI run 52878852159; 150 and 152 start).
++					const launcherFlags = Launcher.defaultFlags().map((flag) => flag.replace(/(?<=^--disable-features=.*)\bOptimizationHints,?/, ''));
+ 					const chrome = await launch({
+ 						chromePath: found.binary,
+ 						userDataDir: profile,
+-						chromeFlags: flags,
++						ignoreDefaultFlags: true,
++						chromeFlags: [...launcherFlags, ...flags],
+ 						prefs: chromiumPrefs(text)
+ 					});
+ 					try {
+diff --git a/web/compatibility/src/suite/context.ts b/web/compatibility/src/suite/context.ts
+index 4b2bd991f..3211d98f5 100644
+--- a/web/compatibility/src/suite/context.ts
++++ b/web/compatibility/src/suite/context.ts
+@@ -19,7 +19,8 @@
+ //   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
+ //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
+ //   With none left, or a restart that fails, the remaining scenarios fail as "Not run", with the
+-//   reason: a run that stopped never looks like skips. A check that gave a verdict is never run
++//   reason: a run that stopped never looks like skips. The next wave runs those, and the one whose restart
++//   failed, on another machine (report/told.ts); after the last wave they stay failures. A check that gave a verdict is never run
+ //   twice; one whose iOS simulator stood still gave none, and runs once more (`ranAgainFor`).
+ // - on timeout: node:test gives up on a test without stopping its code. Each scenario therefore runs
+ //   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
+@@ -86,6 +87,10 @@ export interface Context {
+ 	active?: Device;
+ 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
+ 	stopped?: string;
++	/** Once the device was lost for good, or the job's time was up: the scenarios left to the next wave's (report/told.ts). */
++	left?: Set<string>;
++	/** The scenarios an earlier wave gave a verdict on: not run again. */
++	told?: ReadonlySet<string>;
+ 	/**
+ 	 * Restarts the job still allows, across its configurations. The parent passes it in
+ 	 * `MYBICOCCA_RESTARTS_LEFT`; the child writes what is left to `restarts-left` in its results.
+@@ -355,13 +360,15 @@ export function saveRestarts(c: Context) {
+ }
+ 
+ /**
+- * Restarts the browser after a scenario it failed in, charged to the job's restarts; the next scenario
+- * waits for it. With none left, or a restart that fails, the remaining scenarios fail as "Not run".
++ * Restarts the browser after the scenario `name`, which it failed in, charged to the job's restarts; the next
++ * scenario waits for it. With none left, or a restart that fails, the remaining scenarios fail as "Not run".
+  */
+-export function restart(c: Context, why: string, then: Restore[] = []): Promise<void> {
++export function restart(c: Context, name: string, reason: string, then: Restore[] = []): Promise<void> {
++	const why = `${name}: ${reason}`;
+ 	const device = c.device;
+ 	if (!device) return Promise.resolve();
+ 	if (c.restartsLeft <= 0) {
++		c.left ??= new Set();
+ 		c.stopped ??= `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})`;
+ 		return Promise.resolve();
+ 	}
+@@ -372,6 +379,7 @@ export function restart(c: Context, why: string, then: Restore[] = []): Promise<
+ 			for (const restore of then) await quietly(() => restore(device, c.site), 'undo');
+ 		})
+ 		.catch((error: unknown) => {
++			c.left ??= new Set([name]);
+ 			c.stopped ??= `The browser could not be restarted after ${why}: ${firstLine(error)}`;
+ 		})
+ 		.finally(() => {
+@@ -459,11 +467,9 @@ export function start(name = 'the browser starts') {
+ 				throw error;
+ 			}
+ 		};
+-		let opened = false;
+ 		try {
+ 			c.device = await once().catch(async (error: unknown) => {
+ 				if (/^Provisioning failed/.test(firstLine(error))) throw error;
+-				opened = !(error instanceof SimulatorStill);
+ 				const said = `The browser did not start, and was started once more: ${firstLine(error)}`;
+ 				t.diagnostic(said);
+ 				if (process.env.CI === 'true') console.log(`::warning title=${c.target.id} started on its second try::${firstLine(error)}`);
+@@ -471,9 +477,12 @@ export function start(name = 'the browser starts') {
+ 				return once();
+ 			});
+ 		} catch (failure) {
+-			// The browser was never opened, neither time: the next wave runs the target on another machine.
+-			const error = failure instanceof SimulatorStill && !opened ? new SetupStopped(failure.message) : failure;
+-			if (error instanceof SetupStopped) markStopped(error);
++			// The device was gone before the app was opened: the next wave runs the target on another machine.
++			const error = deviceFault(failure) ? new SetupStopped(messageOf(failure)) : failure;
++			if (error instanceof SetupStopped) {
++				markStopped(error);
++				c.left = new Set([name]);
++			}
+ 			c.stopped = `The browser did not start: ${firstLine(error)}`;
+ 			await quietly(() => hooks.start(name, c), 'start');
+ 			await quietly(() => hooks.failed(name, error, c), 'failed');
+@@ -507,6 +516,7 @@ export function scenario(
+ 	// Kept back to run last: in the target's last part, and dealt no turn, so that every other scenario keeps its part.
+ 	const last = options.last?.(c.target) ?? false;
+ 	if (!options.eachPart && !(last ? !c.target.part || c.target.part.index === c.target.part.of : partHas(dealt++, c.target.part))) return;
++	if (c.told?.has(name)) return;
+ 	const context: Context = c;
+ 	remember(name, callerLocation());
+ 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
+@@ -572,14 +582,19 @@ export function scenario(
+ 		// A second attempt can wait here past the test's own backstop: node:test has gone on to the next scenario,
+ 		// which must have the browser to itself.
+ 		if (t.signal.aborted) throw new GivenUp(`node:test cancelled the scenario while it waited for the restart: ${firstLine(t.signal.reason)}`);
+-		// The job's time is up: not run, and failed, so the report names it and the job does not pass.
++		// The job's time is up: not run, and failed, so the report names it and the job does not pass; the next wave runs it.
+ 		const deadline = jobDeadline();
+-		if (deadline !== undefined && Date.now() >= deadline)
++		if (deadline !== undefined && Date.now() >= deadline) {
++			(c.left ??= new Set()).add(name);
+ 			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
++		}
+ 		// A run that stopped (no browser, no restart left, a restart that failed) is not a skip: each
+ 		// scenario after it fails as not run, so the report and the gate count it (ios-26.5-tablet-1 on the
+ 		// rented Mac, 24 Dec 2026: 585 scenarios skipped after a restart that failed).
+-		if (c.stopped) throw Error(`Not run: ${c.stopped}`);
++		if (c.stopped) {
++			c.left?.add(name);
++			throw Error(`Not run: ${c.stopped}`);
++		}
+ 		if (!c.device) throw Error('Not run: the browser did not start');
+ 		if (c.cascade?.ended) throw Error(cascadeEnded(c.cascade));
+ 		const real = c.device;
+@@ -675,7 +690,7 @@ export function scenario(
+ 				live = false;
+ 				lease.abandon();
+ 				await quietly(() => hooks.failed(name, error, c), 'failed');
+-				restartFor = `${name}: ${error.message}`;
++				restartFor = error.message;
+ 				throw error;
+ 			}
+ 			await quietly(() => hooks.failed(name, error, c), 'failed');
+@@ -683,11 +698,11 @@ export function scenario(
+ 				isDeath(error) ||
+ 				(!(error instanceof Abandoned) &&
+ 					!(await within(() => real.alive(), ALIVE_TIMEOUT, 'Asking whether the browser lives').catch(() => false)));
+-			if (died) restartFor = `${name}: ${firstLine(error)}`;
++			if (died) restartFor = firstLine(error);
+ 			// The same failure of the browser's side in a row: the browser started again, once; then the
+ 			// rest is not run, and fails.
+ 			else if (noteCascade(c, name, error))
+-				restartFor = `${name}: the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
++				restartFor = `the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
+ 			throw error;
+ 		} finally {
+ 			live = false;
+@@ -699,7 +714,7 @@ export function scenario(
+ 			// Before the restart: the hook looks at the browser as the scenario left it.
+ 			await quietly(() => hooks.finished(name, c), 'finished');
+ 			c.active = undefined;
+-			if (restartFor) void restart(c, restartFor, restores);
++			if (restartFor) void restart(c, name, restartFor, restores);
+ 		}
+ 	}
+ }
+diff --git a/web/compatibility/src/suite/fixtures/area.ts b/web/compatibility/src/suite/fixtures/area.ts
+index 5a83ef6aa..cf3717e14 100644
+--- a/web/compatibility/src/suite/fixtures/area.ts
++++ b/web/compatibility/src/suite/fixtures/area.ts
+@@ -20,6 +20,21 @@ area(() => {
+ 			await c.device.open('after');
+ 		});
+ 	}
++	// The device is lost in the second, in the first wave only.
++	if (process.env.MYBICOCCA_FIXTURE_CASE?.startsWith('lost')) {
++		scenario('told', async (_t, c) => {
++			await c.device.open('told');
++			throw Error('a fault of the app');
++		});
++		scenario('loses it', async (_t, c) => {
++			await c.device.open('loses it');
++			if (process.env.MYBICOCCA_FIXTURE_CASE === 'lost') (context().device as unknown as FakeDevice).dead = true;
++			await c.device.open('still there');
++		});
++		scenario('after', async (_t, c) => {
++			await c.device.open('after');
++		});
++	}
+ 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'cut') {
+ 		scenario('dies by itself', async (_t, c) => {
+ 			(context().device as unknown as FakeDevice).dead = true;
+diff --git a/web/compatibility/src/suite/fixtures/devices.ts b/web/compatibility/src/suite/fixtures/devices.ts
+index 7e410c9bb..5e171165c 100644
+--- a/web/compatibility/src/suite/fixtures/devices.ts
++++ b/web/compatibility/src/suite/fixtures/devices.ts
+@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs';
+ import { basename } from 'node:path';
+ import { setTimeout as delay } from 'node:timers/promises';
+ import type { Screen, Target } from '../../config/schema.ts';
+-import { DeviceDied, SimulatorStill, type Device } from '../../devices/device.ts';
++import { DeviceDied, DeviceFault, SimulatorStill, type Device } from '../../devices/device.ts';
+ import { lease } from '../../devices/desktop/lease.ts';
+ import { onExit } from '../../devices/desktop/processes.ts';
+ import { SetupStopped } from '../../setup/steadily.ts';
+@@ -46,6 +46,7 @@ export class FakeDevice {
+ 	alive = async () => !this.dead;
+ 	restart = async () => {
+ 		await delay(100);
++		if (process.env.MYBICOCCA_FIXTURE_CASE === 'lost') throw Error('its window is gone');
+ 		this.dead = false;
+ 		this.note('restarted');
+ 	};
+@@ -89,6 +90,7 @@ export async function launch(target: Target, _screen: Screen | undefined, _site:
+ 	log('launching');
+ 	launches++;
+ 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'still' || (process.env.MYBICOCCA_FIXTURE_CASE === 'hangs-then-still' && launches === 2)) throw new SimulatorStill('The simulator gave no answer before the browser was opened: simctl appinfo', 120);
++	if (process.env.MYBICOCCA_FIXTURE_CASE === 'no-session') throw new DeviceFault('ECONNRESET');
+ 	if (process.env.MYBICOCCA_FIXTURE_CASE?.startsWith('hangs')) throw Error('Safari did not open');
+ 	const device = new FakeDevice(target, results);
+ 	device.note('launched');
+diff --git a/web/compatibility/src/suite/process.test.ts b/web/compatibility/src/suite/process.test.ts
+index 8fa0719b4..4d1309587 100644
+--- a/web/compatibility/src/suite/process.test.ts
++++ b/web/compatibility/src/suite/process.test.ts
+@@ -13,7 +13,7 @@
+ // - So does a cancelled desktop job, started as the workflow starts it and signalled as GitHub does: its film is finished first.
+ import assert from 'node:assert/strict';
+ import { execFile, spawn } from 'node:child_process';
+-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
++import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { setTimeout as delay } from 'node:timers/promises';
+@@ -126,30 +126,65 @@ test("a desktop's policy check runs on the browser itself, through the desktop m
+ 
+ test("a machine that never gets ready is tried once by the job, and marked: its fault, not the app's", { timeout: 300_000 }, async () => {
+ 	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+-	const { exited, lines, report, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
++	const { exited, lines, results, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
+ 	assert.equal(await exited, 1, output());
+ 	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'its commands ran twice already');
+ 	assert.equal(readFileSync(marks, 'utf8'), "MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: `apt-get update` brought nothing for 3 minutes, twice\n");
+-	const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
+-	assert.equal(start.status, 'failed');
+-	assert.equal(start.extra.kind, 'infrastructure');
++	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
+ });
+ 
+ test("a simulator that gives no answer before the browser is opened is the machine's fault, a browser that does not open is not", { timeout: 300_000 }, async () => {
+-	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', undefined]] as const) {
++	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', 'appinfo'], ['no-session', 'launching', undefined]] as const) {
+ 		const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+ 		const { exited, lines, report, output } = job(which, { CI: 'true', GITHUB_ENV: marks, MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
+ 		assert.equal(await exited, 1, output());
+ 		assert.equal(lines().filter((l) => l.startsWith(step)).length, 2, 'tried twice');
+-		assert.equal(existsSync(marks) && readFileSync(marks, 'utf8'), asked !== undefined && `MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: The simulator gave no answer before the browser was opened: simctl ${asked}\n`);
++		const said = which === 'no-session' ? 'ECONNRESET' : asked && `The simulator gave no answer before the browser was opened: simctl ${asked}`;
++		assert.equal(existsSync(marks) && readFileSync(marks, 'utf8'), said !== undefined && `MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: ${said}\n`);
+ 		const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
+ 		assert.equal(start.status, 'failed');
+-		assert.equal(start.extra.kind === 'infrastructure', asked !== undefined, start.extra.kind);
++		assert.equal(start.extra.kind === 'infrastructure', said !== undefined, start.extra.kind);
++		assert.equal(report(1).results.tests.every((t: { extra: { left?: true } }) => t.extra.left), said !== undefined, 'all of it is left to the next wave');
+ 	}
++	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
++	const { exited, lines, results, output } = job('still-at-boot', { CI: 'true', GITHUB_ENV: marks });
++	assert.equal(await exited, 1, output());
++	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 2, 'tried twice');
++	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_SETUP_STOPPED=.*: simctl boot\n$/);
++	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
++});
++
++test('a job that loses its device halfway keeps what it told, and the next wave runs only the rest', { timeout: 300_000 }, async () => {
++	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
++	const first = job('lost', { GITHUB_ENV: marks }, desktop);
++	assert.equal(await first.exited, 1, first.output());
++	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=2 of \d+ checks are left\. The browser could not be restarted after loses it: .*its window is gone\n$/);
++
++	const again = async (told: string) => {
++		const second = job('lost-before', { GITHUB_ENV: marks, MYBICOCCA_TOLD: told }, desktop);
++		const code = await second.exited;
++		assert.deepEqual(second.lines().filter((l) => / open /.test(l)).map((l) => l.replace(/.* open /, '')), ['loses it', 'still there', 'after'], second.output());
++		assert.equal(status(second.report(1), 'told'), undefined);
++		assert.equal(status(second.report(1), 'after'), 'passed');
++		const kept = JSON.parse(readFileSync(join(second.screen(1), 'wave-1/ctrf.json'), 'utf8'));
++		assert.equal(status(kept, 'loses it') ?? status(kept, 'after'), undefined);
++		return { code, told: status(kept, 'told') };
++	};
++	const passing = join(mkdtempSync(join(tmpdir(), 'suite-told-')), 'results');
++	cpSync(first.results, passing, { recursive: true });
++	const file = join(passing, desktop.id, 'ctrf.json');
++	const report = JSON.parse(readFileSync(file, 'utf8'));
++	for (const t of report.results.tests) if (t.name === 'told') t.status = 'passed';
++	writeFileSync(file, JSON.stringify(report));
++	const lines = readFileSync(marks, 'utf8');
++	assert.deepEqual(await again(first.results), { code: 1, told: 'failed' }, 'a failure told before stays one');
++	assert.deepEqual(await again(passing), { code: 0, told: 'passed' });
++	assert.equal(readFileSync(marks, 'utf8'), lines, 'nothing is left any more');
+ });
+ 
+-test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
+-	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
++test("a job past its deadline runs nothing more: every scenario left fails, named, is left to the next wave, and the job fails", { timeout: 300_000 }, async () => {
++	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
++	const { exited, report, lines, output } = job('deadline', { GITHUB_ENV: marks, MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
+ 	const code = await exited;
+ 	assert.notEqual(code, 0, output());
+ 	assert.notEqual(code, 143, 'failed, not stopped');
+@@ -160,7 +195,9 @@ test("a job past its deadline runs nothing more: every scenario left fails, name
+ 		const entry = r.results.tests.find((t: { name: string }) => t.name === name);
+ 		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
+ 		assert.match(entry.message, /Not run: the job's time ran out/);
++		assert.equal(entry.extra.left, true, name);
+ 	}
++	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=(\d+) of \d+ checks are left\. Not run: the job's time ran out/);
+ 	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');
+ });
+ 
