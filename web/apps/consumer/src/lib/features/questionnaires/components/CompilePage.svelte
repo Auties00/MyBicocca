@@ -15,6 +15,7 @@
 	import Page from '#lib/ui/Page.svelte';
 	import PageHeader from '#lib/ui/PageHeader.svelte';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
+	import Skeleton from '#lib/ui/Skeleton.svelte';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import {
 		Compilation,
@@ -418,10 +419,14 @@
 				{title}
 				subtitle={about || undefined}
 				back={{ href: backHref, label: info?.name ?? m.questionnaires_back_to_units() }}
-				loading={headerLoading && { title: 1 }}
+				loading={headerLoading && { eyebrow: false, title: 1 }}
 			/>
-			<!-- On phones a header has its title alone. -->
-			{#if about}<p class="about">{about}</p>{/if}
+			<!-- On phones a header has its title alone. Its line's place is kept, or the text would move the page as it comes. -->
+			{#if headerLoading}
+				<div class="about"><Skeleton variant="text" width="60%" /></div>
+			{:else if about}
+				<p class="about">{about}</p>
+			{/if}
 			{@render steps()}
 		</div>
 
