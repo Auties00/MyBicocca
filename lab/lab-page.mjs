@@ -101,14 +101,6 @@ export function labTop(y: string): string {
 	scrollTo(0, Number(y));
 	return 'said';
 }
-`;
-// lab6 end
-writeFileSync(D + 'turnMessage.ts', t);
-const F = D + 'index.ts';
-let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
-if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
-writeFileSync(F, i);
 
 let labLogged: string[] = [], labLast = '';
 /** What the heights are, each time one changes, and the events between. */
@@ -129,3 +121,12 @@ export function labHeights(): string {
 	return 'set';
 }
 export function labHeightsSaid(): string { return labLogged.join(' | '); }
+`;
+// lab6 end
+writeFileSync(D + 'turnMessage.ts', t);
+const F = D + 'index.ts';
+let i = readFileSync(F, 'utf8');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
+writeFileSync(F, i);
+
