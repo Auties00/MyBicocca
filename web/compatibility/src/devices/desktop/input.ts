@@ -98,6 +98,12 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	try {
 		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
 		let found = await look();
+		if ('missing' in found) {
+			const from = Date.now();
+			const later = await lookAgain(look, 1000);
+			if ('found' in later) console.log(`::warning title=Drawn late::${describeControl(what)} was not on the screen at the first look, and was ${Date.now() - from} ms later`);
+			found = later;
+		}
 		if ('covered' in found && pointer(w) === 'mouse') {
 			const from = Date.now();
 			const freed = await mouseAway(w, look).catch(() => found);
@@ -141,7 +147,15 @@ async function mouseAway(w: InputWindow, look: () => Promise<Markers>): Promise<
 			actions: [{ type: 'pointerMove', duration: 0, origin: 'viewport', x: 1, y: 1 }]
 		}
 	]);
-	for (const end = Date.now() + 2000; ; ) {
+	return lookAgain(look, 2000);
+}
+
+/**
+ * Looks until the markers are found, for `ms` at most. A screen can show late what the page has drawn: Firefox on
+ * macOS 15 had a dialog's button marked, and the one still taken right then showed it without (CI run 52878852159).
+ */
+async function lookAgain(look: () => Promise<Markers>, ms: number): Promise<Markers> {
+	for (const end = Date.now() + ms; ; ) {
 		await delay(200);
 		const found = await look();
 		if ('found' in found || Date.now() >= end) return found;
