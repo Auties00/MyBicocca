@@ -2223,6 +2223,9 @@ export class AndroidDevice implements Device {
 			await mkdir(this.#setup.results, { recursive: true });
 			await writeFile(join(this.#setup.results, `${label}-${n}-crash.log`), crashes);
 			await writeFile(join(this.#setup.results, `${label}-${n}-processes.log`), processes);
+			// The driver's own last words: chromedriver's log goes to Appium's.
+			const appium = await readFile(APPIUM_LOG, 'utf8').catch((error: unknown) => `Appium's log unread: ${messageOf(error)}`);
+			await writeFile(join(this.#setup.results, `${label}-${n}-appium.log`), appium.split('\n').slice(-400).join('\n'));
 		} else
 			console.log(
 				`::warning title=Logs lost::No results folder for ${label}-${n}-crash.log and processes.log: pass \`results\` to launch (or set MYBICOCCA_RESULTS)\n${crashes.slice(-4000)}\n${processes.slice(-4000)}`
