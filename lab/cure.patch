@@ -275,10 +275,10 @@ index 73419d9..1bfb272 100644
  		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..9ba6d33
+index 0000000..295f4fc
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,284 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -483,6 +483,24 @@ index 0000000..9ba6d33
 +	expect(holder().parentElement!.tagName).toBe('MAIN');
 +});
 +
++it('is fixed while the bar of Firefox is not quite away, and judged once it is', async () => {
++	await attach();
++	// What is fixed is still laid out by the lower height.
++	page.more = LOW - FULL;
++	fold();
++	expect(holder().parentElement!.tagName).toBe('MAIN');
++	page.more = 0;
++	page.misplaces = false;
++	// No resize follows.
++	scrollTo(1);
++	expect(holder()).toBe(find('.page > .bar'));
++	expect(styleOf(holder()).position).toBeFalsy();
++	// Known to be sound, it is left alone there too.
++	page.more = LOW - FULL;
++	tell('resize');
++	expect(holder()).toBe(find('.page > .bar'));
++});
++
 +it('knows its own buttons in the copy too', async () => {
 +	const { inBar } = await import('./underThumb.ts');
 +	const stop = await attach();
@@ -547,10 +565,10 @@ index 0000000..9ba6d33
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..535d7f2
+index 0000000..376abce
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,201 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
 +import {
@@ -664,7 +682,20 @@ index 0000000..535d7f2
 +		marks.takeRecords();
 +	};
 +
-+	const heights = () => `${windowHeight()}/${root.clientHeight}`;
++	const heights = () => `${windowHeight()}/${root.clientHeight}/${window.innerHeight}`;
++	/** The heights it was last placed by. */
++	let followed = '';
++	/**
++	 * The browser's bar stopped just short of away, as after writing: the window is told taller, and the
++	 * page and what is fixed are still laid out by the lower one (481 and 444 px in Firefox 128, a few
++	 * pixels of its bar left; 7 rounds of 10, run 53019433575). A bar is not to be judged there, for a
++	 * sound Firefox lays it out the same: unless known to be sound, it is fixed for as long as that lasts.
++	 */
++	const partly = () =>
++		soundAt === '' &&
++		windowHeight() - root.clientHeight < BROWSERS_BAR &&
++		window.innerHeight - root.clientHeight >= BROWSERS_BAR;
++
 +	/** The browser's bar is away and no keyboard is there, nor on its way: then a bar can be judged. */
 +	const asked = () => {
 +		const folded = windowHeight() - root.clientHeight;
@@ -694,13 +725,14 @@ index 0000000..535d7f2
 +
 +	const follow = () => {
 +		if (pinchScale() > 1) return;
++		followed = heights();
 +		// As its style says, which changes with the window and the bar's marks.
 +		free();
 +		const { position, bottom } = getComputedStyle(bar);
 +		gap = undefined;
 +		if (position === 'sticky') {
 +			if (!misplaced) judge(parseFloat(bottom));
-+			if (misplaced) gap = parseFloat(bottom);
++			if (misplaced || partly()) gap = parseFloat(bottom);
 +		}
 +		if (gap === undefined) {
 +			back();
@@ -715,8 +747,8 @@ index 0000000..535d7f2
 +
 +	/** The heights may settle after the last resize, as a keyboard goes: asked again until it has shown. */
 +	const look = () => {
-+		if (gap !== undefined) place();
-+		else if (misplaced || asked()) follow();
++		if (heights() !== followed || (gap === undefined && !misplaced && asked())) follow();
++		else place();
 +	};
 +
 +	const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
