@@ -123,16 +123,14 @@
 </script>
 
 {#snippet level(value: Level)}
-	{#if value === 'none'}
-		<span class="none"><span class="sr-only">None</span></span>
-	{:else}
-		<span class={['level', value]}>
-			{#if value === 'edit'}<IconEdit aria-hidden="true" />{:else}<IconView
-					aria-hidden="true"
-				/>{/if}
-			{LEVEL_NAMES[value]}
-		</span>
-	{/if}
+	<span class={['level', value]} {@attach tooltip(() => ({ text: LEVEL_NAMES[value] }))}>
+		{#if value === 'edit'}
+			<IconEdit aria-hidden="true" />
+		{:else if value === 'view'}
+			<IconView aria-hidden="true" />
+		{/if}
+		<span class="sr-only">{LEVEL_NAMES[value]}</span>
+	</span>
 {/snippet}
 
 {#snippet faces(who: Person[])}
@@ -403,12 +401,19 @@
 		display: none;
 	}
 
+	thead th:first-child {
+		inline-size: 176px;
+	}
+
 	.area {
-		inline-size: 104px;
+		inline-size: 88px;
+		padding-inline: 4px;
+		text-align: center;
 	}
 
 	.who {
-		inline-size: 150px;
+		inline-size: 132px;
+		padding-inline-start: 18px;
 	}
 
 	.act {
@@ -416,29 +421,29 @@
 	}
 
 	.level {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
+		display: inline-grid;
+		place-items: center;
+		inline-size: 34px;
+		block-size: 34px;
+		border-radius: var(--r-xs);
 		color: var(--text-muted);
+		vertical-align: middle;
 	}
 
 	.level.edit {
 		color: var(--text);
-		font: var(--type-ui-strong);
 	}
 
 	.level > :global(svg) {
-		inline-size: 15px;
-		block-size: 15px;
+		inline-size: 19px;
+		block-size: 19px;
 	}
 
-	.none::before {
-		display: inline-block;
+	.level.none::before {
 		inline-size: 10px;
 		block-size: 1.5px;
 		border-radius: 1px;
 		background: var(--border-strong);
-		vertical-align: middle;
 		content: '';
 	}
 

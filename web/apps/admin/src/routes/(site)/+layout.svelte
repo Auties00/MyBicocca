@@ -108,7 +108,7 @@
 
 	nav {
 		display: flex;
-		gap: 2px;
+		gap: 10px;
 		min-inline-size: 0;
 	}
 
