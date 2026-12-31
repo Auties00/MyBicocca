@@ -697,7 +697,7 @@ describe('eitherInReach', () => {
 			call: async (fn: string, args: unknown[]) => {
 				if (fn === 'seek') return 'found';
 				if (fn === 'target') return { rect: { x: 16, y: 483, width: 288, height: 75 }, viewport: {} };
-				if (fn === 'reachable') return reached.includes(args[0] as string);
+				if (fn === 'inReach') return reached.includes(args[0] as string);
 				throw Error(`no ${fn}`);
 			}
 		}) as unknown as Device;

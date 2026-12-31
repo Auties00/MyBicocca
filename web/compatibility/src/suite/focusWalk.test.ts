@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { closedByEscape, focusBack, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
+import { closedByEscape, escapeReaches, focusBack, heard, OFFER_WAIT, passedOver, passesLinks, secondEscape, walkDialog, type Focus, type Walker } from './focusWalk.ts';
 
 // A dialog as the walk sees it: its stops by name, and what each press does from each place. A place is a
 // stop's index, or a name for what else holds the focus (a scroller, a date's part, the page behind).
@@ -33,6 +33,53 @@ function dialog(moves: { tab: (at: Place) => Place; shiftTab: (at: Place) => Pla
 	};
 	return { walker, start: focus(), pressed };
 }
+
+test('a page that has its Tab late is asked for the focus once it had it, and no stop is passed over', async () => {
+	/* The page as it was on Android 12: each key reaches it only some readings after it was pressed. */
+	const late = dialog(round);
+	let seen = 0;
+	let waiting: (() => Promise<void>) | undefined;
+	let asked = 0;
+	const count = async () => {
+		if (waiting && ++asked > 3) {
+			await waiting();
+			waiting = undefined;
+			seen++;
+		}
+		return seen;
+	};
+	const press = async (key: 'Tab' | 'Shift+Tab') => {
+		asked = 0;
+		waiting = () => late.walker.key(key);
+	};
+	const walker: Walker = { key: async (key) => void (await heard(() => press(key), count, { poll: 1 })), focus: late.walker.focus };
+	assert.deepEqual(await walkDialog(walker, late.start), { problems: [], inside: true, passed: [] });
+	assert.deepEqual(late.pressed, ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']);
+});
+
+test('an Escape a phone\u2019s keyboard took is pressed once more, one the page had never is, nor one of a desktop', async () => {
+	/** `had`: how many of the presses the page has; `open`: whether the layer still is after them. */
+	const pressed = async (keyboard: boolean, had: number, open = true) => {
+		const notes: string[] = [];
+		let presses = 0;
+		await escapeReaches(
+			keyboard,
+			{ press: async () => void presses++, seen: async () => Math.max(0, presses - (1 - had)), open: async () => open, note: (text) => void notes.push(text) },
+			{ wait: 20, poll: 5 }
+		);
+		return [presses, notes.length];
+	};
+	assert.deepEqual(await pressed(true, 0), [2, 1], 'the keyboard took the first');
+	assert.deepEqual(await pressed(true, 1), [1, 0], 'the page had it: a dialog that stays open then is at fault');
+	assert.deepEqual(await pressed(true, 0, false), [1, 0], 'the layer has gone all the same');
+	assert.deepEqual(await pressed(false, 0), [1, 0], 'no such keyboard');
+});
+
+test('a key the page never has is waited for no longer than its time, and another document counts as having had it', async () => {
+	assert.equal(await heard(async () => {}, async () => 4, { wait: 30, poll: 5 }), false);
+	let seen = 4;
+	assert.equal(await heard(async () => void (seen = 0), async () => seen, { wait: 30, poll: 5 }), true);
+});
 
 /** Round inside, as the ARIA dialog pattern has it. */
 const round = {

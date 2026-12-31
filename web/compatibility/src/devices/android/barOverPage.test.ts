@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { barOverLayer, barOverPage, withBarOver } from './barOverPage.ts';
+import { barBetweenPages, barOverLayer, barOverPage, barOverStill, withBarOver } from './barOverPage.ts';
 
 // Device run 52489492203, Firefox 122 on Android 12L, 720x1280: the page says 320x418 CSS px.
 const fresh = { left: 0, top: 244, right: 720, bottom: 1184 };
@@ -29,4 +29,26 @@ test("a press's failure says the bar over the page with a layer open, once, and 
 	assert.equal((withBarOver(withBarOver(missed(), sign), sign) as Error).message, `${missed().message}; ${sign}`, 'once');
 	assert.equal((withBarOver(missed(), undefined) as Error).message, missed().message, 'no bar over the page: as it was');
 	assert.equal(withBarOver('gone', sign), 'gone');
+});
+
+test('between two scenarios a bar over the page is ended on a tall page, the blank one opened again; one that lies right is left', async () => {
+	const between = async (...over: (number | undefined)[]) => {
+		const did: string[] = [];
+		const said = await barBetweenPages({
+			over: async () => (did.push('look'), over.shift()),
+			tall: async () => void did.push('tall'),
+			scroll: async () => void did.push('scroll'),
+			blank: async () => void did.push('blank')
+		});
+		return { said, did };
+	};
+	assert.deepEqual(await between(undefined), { said: undefined, did: ['look'] });
+	const ended = await between(112, undefined);
+	assert.deepEqual(ended.did, ['look', 'tall', 'scroll', 'blank', 'look']);
+	assert.match(ended.said!, /lay 112 px over the page between two scenarios .* ended it$/);
+	assert.match((await between(112, 112)).said!, /left it so \(112 px\)$/);
+});
+
+test('a miss on a page the scroll left under the bar says so, in other words than with a layer open', () => {
+	assert.equal(barOverStill(154), "Firefox's address bar lay 154 px over the page, and a finger's scroll left it so");
 });
