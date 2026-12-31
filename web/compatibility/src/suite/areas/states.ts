@@ -24,9 +24,10 @@ const ROUTES = [
 const FIXTURES: Fixture[] = ['empty', 'huge', 'long-names'];
 
 /**
- * Where "fixture empty" runs last: with Chrome on Android 9 the emulator's renderer crashes (segfault in
- * RenderThread) when the empty week page is photographed, and the emulator goes with it (CI runs 51976516744
- * and 52051706632). Last of the target's last part, a loss there costs that scenario alone, which fails by name.
+ * Where "fixture empty" runs last: with Chrome on Android 9 the emulator's renderer crashed (segfault in
+ * RenderThread) when the empty week page was photographed, and the emulator went with it (CI runs 51976516744
+ * and 52051706632), before it drew through ANGLE there (devices/android/drawing.ts). Last of the target's last
+ * part, a loss there costs that scenario alone, which fails by name.
  */
 export const emptyLast = (target: Target) => target.kind === 'android' && target.api === '28' && target.browser === 'chrome';
 
