@@ -29,7 +29,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -253,7 +252,7 @@ private fun SaveBar(state: ManageCoursesUiState, onSave: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Kept while the row collapses after the error is cleared.

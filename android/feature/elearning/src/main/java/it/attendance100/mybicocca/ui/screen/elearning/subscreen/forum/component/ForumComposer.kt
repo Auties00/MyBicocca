@@ -88,7 +88,7 @@ fun ForumComposer(
     val scheme = MaterialTheme.colorScheme
     val dark = LocalDarkTheme.current
     val brandBg = if (dark) scheme.primaryContainer else scheme.primary
-    val brandFg = if (dark) scheme.onPrimaryContainer else Color.White
+    val brandFg = if (dark) scheme.onPrimaryContainer else scheme.onPrimary
 
     val canAttach = when (target) {
         is ComposerTarget.NewDiscussion -> target.canAttach

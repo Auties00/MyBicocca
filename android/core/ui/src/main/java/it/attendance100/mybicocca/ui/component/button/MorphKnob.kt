@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
@@ -33,7 +32,7 @@ import androidx.graphics.shapes.toPath
 
 /**
  * The app's selection knob (Piano di Studi language): a circle that morphs into the sunny shape
- * when checked, washing to the brand red with explicit white content.
+ * when checked, washing to the accent color.
  *
  * [uncheckedIcon] = null leaves the resting circle empty — radio-like, for single-choice
  * pickers where "+" would wrongly read as "add".
@@ -71,7 +70,7 @@ fun MorphKnob(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (checked) Color.White else scheme.onSurfaceVariant,
+                tint = if (checked) scheme.onPrimary else scheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
         }

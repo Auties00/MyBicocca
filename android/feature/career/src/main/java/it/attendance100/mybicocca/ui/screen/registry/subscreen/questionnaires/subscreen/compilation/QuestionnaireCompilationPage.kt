@@ -625,7 +625,7 @@ private fun ScaleTile(
                             text = option.text,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (selected) Color.White else scheme.onSurfaceVariant,
+                            color = if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
                         )
                     }
                 }

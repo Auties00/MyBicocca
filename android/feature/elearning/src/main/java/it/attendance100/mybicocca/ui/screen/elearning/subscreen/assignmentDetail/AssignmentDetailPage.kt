@@ -32,7 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -364,11 +363,11 @@ private fun ConfirmSubmitPage(
                 shape = ButtonGroupDefaults.connectedTrailingButtonShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = scheme.primary,
-                    contentColor = Color.White,
+                    contentColor = scheme.onPrimary,
                 ),
             ) {
                 if (submitting) {
-                    LoadingIndicator(modifier = Modifier.size(24.dp), color = Color.White)
+                    LoadingIndicator(modifier = Modifier.size(24.dp), color = scheme.onPrimary)
                 } else {
                     Text(stringResource(R.string.elearning_assign_submit_text), fontWeight = FontWeight.SemiBold)
                 }

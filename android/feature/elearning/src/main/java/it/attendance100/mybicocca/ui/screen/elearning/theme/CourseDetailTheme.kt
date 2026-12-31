@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.luminance
 import it.attendance100.mybicocca.domain.model.elearning.course.CourseId
 import it.attendance100.mybicocca.ui.component.shape.OrganicShapes
 import it.attendance100.mybicocca.ui.theme.LocalDarkTheme
@@ -26,35 +25,34 @@ fun CourseDetailTheme(
     content: @Composable () -> Unit,
 ) {
     val base = MaterialTheme.colorScheme
-    val triple = LocalCourseAccentPalette.current.tripleFor(courseId)
-    val scheme = remember(base, triple, dark) {
-        base.withCourseAccents(triple.primary, triple.secondary, triple.tertiary, dark)
+    val palette = LocalCourseAccentPalette.current
+    val triple = palette.tripleFor(courseId)
+    val scheme = remember(base, palette, triple, dark) {
+        base.withCourseAccents(palette, triple.primary, triple.secondary, triple.tertiary, dark)
     }
     MaterialExpressiveTheme(colorScheme = scheme, content = content)
 }
 
 private fun ColorScheme.withCourseAccents(
+    palette: CourseAccentPalette,
     primary: Color,
     secondary: Color,
     tertiary: Color,
     dark: Boolean,
 ): ColorScheme = copy(
     primary = primary,
-    onPrimary = primary.onColor(),
+    onPrimary = palette.onAccentFor(primary),
     primaryContainer = primary.containerOver(surfaceContainer, dark),
     onPrimaryContainer = primary.onContainer(dark),
     secondary = secondary,
-    onSecondary = secondary.onColor(),
+    onSecondary = palette.onAccentFor(secondary),
     secondaryContainer = secondary.containerOver(surfaceContainer, dark),
     onSecondaryContainer = secondary.onContainer(dark),
     tertiary = tertiary,
-    onTertiary = tertiary.onColor(),
+    onTertiary = palette.onAccentFor(tertiary),
     tertiaryContainer = tertiary.containerOver(surfaceContainer, dark),
     onTertiaryContainer = tertiary.onContainer(dark),
 )
-
-private fun Color.onColor(): Color =
-    if (luminance() > 0.55f) Color(0xFF1A1A1A) else Color.White
 
 private fun Color.containerOver(surface: Color, dark: Boolean): Color {
     val alpha = if (dark) 0.32f else 0.22f

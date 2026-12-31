@@ -32,6 +32,8 @@ import it.attendance100.mybicocca.core.resources.R
 import it.attendance100.mybicocca.core.os.rememberHapticManager
 import it.attendance100.mybicocca.ui.component.button.MorphKnob
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.addCourse.state.EnrolmentStatus
+import it.attendance100.mybicocca.ui.screen.elearning.theme.LocalCourseAccentPalette
+import it.attendance100.mybicocca.ui.screen.elearning.theme.onAccentFor
 import it.attendance100.mybicocca.ui.theme.LocalIsOnline
 
 /**
@@ -80,6 +82,7 @@ fun CourseEnrolButton(
 private fun StatusCircle(state: EnrolmentStatus, accent: Color) {
     val scheme = MaterialTheme.colorScheme
     val container = if (state == EnrolmentStatus.Failed) scheme.errorContainer else accent
+    val onAccent = LocalCourseAccentPalette.current.onAccentFor(accent)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -91,14 +94,14 @@ private fun StatusCircle(state: EnrolmentStatus, accent: Color) {
             EnrolmentStatus.Idle -> Icon(
                 imageVector = Icons.Outlined.Add,
                 contentDescription = stringResource(R.string.elearning_enrol),
-                tint = Color.White,
+                tint = onAccent,
                 modifier = Modifier.size(20.dp),
             )
 
             EnrolmentStatus.InProgress -> CircularProgressIndicator(
                 modifier = Modifier.size(18.dp),
                 strokeWidth = 2.dp,
-                color = Color.White,
+                color = onAccent,
             )
 
             EnrolmentStatus.Failed -> Icon(

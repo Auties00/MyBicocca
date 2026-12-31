@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -584,7 +583,7 @@ private fun SaveFooter(draft: CalendarEditDraft, onSave: () -> Unit) {
         shapes = ButtonDefaults.shapes(),
         colors = ButtonDefaults.buttonColors(
             containerColor = if (dark) scheme.primaryContainer else scheme.primary,
-            contentColor = if (dark) scheme.onPrimaryContainer else Color.White,
+            contentColor = if (dark) scheme.onPrimaryContainer else scheme.onPrimary,
         ),
         modifier = Modifier
             .fillMaxWidth()

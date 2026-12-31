@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -285,8 +284,7 @@ private fun CallDateCell(
 }
 
 /**
- * Tiny exam-mode tag in the date cell; brand-filled on open cells, tonal otherwise. Content
- * on the brand red fill is explicit white — onPrimary flips dark in dark mode.
+ * Tiny exam-mode tag in the date cell; brand-filled on open cells, tonal otherwise.
  */
 @Composable
 private fun ExamTypeTag(type: ExamType, status: WindowStatus) {
@@ -295,7 +293,7 @@ private fun ExamTypeTag(type: ExamType, status: WindowStatus) {
     Surface(
         color = if (open) scheme.primary else scheme.surfaceContainerHighest,
         contentColor = when {
-            open -> Color.White
+            open -> scheme.onPrimary
             status == WindowStatus.Closed -> scheme.onSurfaceVariant.copy(alpha = 0.55f)
             else -> scheme.onSurfaceVariant
         },

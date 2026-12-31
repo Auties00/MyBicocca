@@ -187,7 +187,7 @@ private fun UnreadDot(count: Int) {
 }
 
 /**
- * Avatar substitute used across the forum: the author's initials in white on an organic shape
+ * Avatar substitute used across the forum: the author's initials on an organic shape
  * filled with a per-author accent.
  */
 @Composable
@@ -196,7 +196,15 @@ fun AuthorAvatar(
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val (color, shape) = rememberAuthorStyle(name, scheme.primary, scheme.secondary, scheme.tertiary)
+    val (colors, shape) = authorStyle(
+        name,
+        listOf(
+            scheme.primary to scheme.onPrimary,
+            scheme.secondary to scheme.onSecondary,
+            scheme.tertiary to scheme.onTertiary,
+        ),
+    )
+    val (color, onColor) = colors
     Box(
         modifier = modifier
             .size(42.dp)
@@ -206,7 +214,7 @@ fun AuthorAvatar(
     ) {
         Text(
             text = initialsOf(name),
-            color = Color.White,
+            color = onColor,
             fontWeight = FontWeight.Black,
             fontSize = 13.sp,
         )
@@ -217,24 +225,15 @@ fun AuthorAvatar(
  * Stable per-author accent + organic shape derived from the name's hash, so the same
  * teacher/student reads consistently across rows without real profile pictures.
  */
-private fun rememberAuthorStyle(
-    name: String,
-    primary: Color,
-    secondary: Color,
-    tertiary: Color,
-): Pair<Color, Shape> {
+private fun authorStyle(name: String, accents: List<Pair<Color, Color>>): Pair<Pair<Color, Color>, Shape> {
     val hash = name.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }
-    val color = when (hash % 3) {
-        0 -> primary
-        1 -> secondary
-        else -> tertiary
-    }
+    val colors = accents[hash % accents.size]
     val shape = when ((hash / 3) % 3) {
         0 -> OrganicShapes.Burst
         1 -> OrganicShapes.Puffy
         else -> OrganicShapes.SmoothCookie6
     }
-    return color to shape
+    return colors to shape
 }
 
 private fun initialsOf(name: String): String =
