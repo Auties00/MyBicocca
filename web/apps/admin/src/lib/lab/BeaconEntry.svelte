@@ -17,7 +17,7 @@
 	import { printOf } from './items.ts';
 	import type { Lab } from './lab.ts';
 	import There from './There.svelte';
-	import { briefly } from './when.ts';
+	import { briefly } from '#lib/when.ts';
 
 	interface Props {
 		lab: Lab;

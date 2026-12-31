@@ -10,6 +10,9 @@ export const PHONES = 'https://lab-api.example.org';
 export const EDITOR = 'editor@example.org';
 export const OTHER_EDITOR = 'other@example.org';
 export const VIEWER = 'viewer@example.org';
+export const CI = 'https://ci.example.com/checks';
+export const COMMIT = 'c0'.repeat(20);
+export const RUNS = 'https://github.com/example/app/actions/runs';
 
 const keys = await generateKeyPair('RS256', { extractable: true });
 const jwk = { ...(await exportJWK(keys.publicKey)), kid: 'k1', alg: 'RS256', use: 'sig' };
@@ -31,6 +34,81 @@ function elsewhere(url: string): MfResponse {
 			return picture('<svg/>', 'image/svg+xml');
 		case 'https://pictures.example.com/huge.jpg':
 			return picture('x'.repeat(11 * 1024 * 1024), 'image/jpeg');
+		case `${CI}/pr/7/links/head.json`:
+			return MfResponse.json({ sha: 'b2', pr: 7 });
+		case `${CI}/pr/7/links/web.json`:
+			return MfResponse.json({
+				live: 'https://pr-7.example.com',
+				demo: 'javascript:alert(1)',
+				sha: 'a1'
+			});
+		case `${CI}/pr/7/links/android.json`:
+			return MfResponse.json({
+				demo: { url: 'https://ci.example.com/demo.apk', size: '109MiB' },
+				dev: { url: 'https://ci.example.com/dev.apk', size: '110MiB' },
+				sha: 'b2'
+			});
+		case `${CI}/pr/7/links/web-screenshots.json`:
+			return MfResponse.json({ missing: ['map', 'exams'], sha: COMMIT });
+		case `${CI}/pr/7/links/android-screenshots.json`:
+			return MfResponse.json({ missing: ['home'], sha: 'an older one' });
+		case `${CI}/pr/7/checks.json`:
+			return MfResponse.json({
+				sections: [
+					{ parts: [{ id: 'unit', label: 'Unit tests' }, { id: 'apks' }] },
+					{
+						parts: [
+							{ id: '../head', label: 'Elsewhere' },
+							{ id: 'bad' },
+							{ id: 'waiting' },
+							{ id: 'all', summary: true }
+						]
+					}
+				]
+			});
+		case `${CI}/pr/7/results/${COMMIT}/unit.json`:
+			return MfResponse.json({
+				state: 'failed',
+				run: `${RUNS}/1`,
+				tests: 40,
+				failed: 9,
+				failures: Array.from({ length: 7 }, (_, i) => ({
+					cause: `Cause ${i}`,
+					count: 9 - i,
+					tests: [{ name: `test ${i}` }, { name: 'another' }]
+				}))
+			});
+		case `${CI}/pr/7/results/${COMMIT}/apks.json`:
+			return MfResponse.json({ state: 'passed', run: `${RUNS}/1` });
+		case `${CI}/pr/7/results/${COMMIT}/bad.json`:
+			return MfResponse.json({ state: 'passed', run: 'https://elsewhere.example.com/1' });
+		case `${CI}/pr/7/results/${COMMIT}/all.json`:
+			return MfResponse.json({ state: 'failed', run: `${RUNS}/1` });
+		case `${CI}/pr/7/latest.json`:
+			return MfResponse.json({ sha: COMMIT, folder: '../../runs/12/1/' });
+		case `${CI}/runs/12/1/report.json`:
+			return MfResponse.json({
+				state: 'done',
+				run: { url: `${RUNS}/12` },
+				totals: { devices: { passed: 5, failed: 2, 'not run': 1 }, exempt: 1 },
+				problems: [
+					{ title: 'A page is too wide', devices: 2, state: 'new' },
+					{ title: 'Known since long', devices: 3, state: 'known' }
+				],
+				moreProblems: 4
+			});
+		case `${CI}/pr/10/links/head.json`:
+			return MfResponse.json({ sha: COMMIT, pr: 10 });
+		case `${CI}/pr/10/latest.json`:
+			return MfResponse.json({ sha: COMMIT, folder: '../../runs/13/1/' });
+		case `${CI}/runs/13/1/report.json`:
+			return MfResponse.json({
+				state: 'running',
+				run: { url: `${RUNS}/13` },
+				totals: { devices: { passed: 1, running: 400 } }
+			});
+		case `${CI}/pr/8/links/head.json`:
+			return new MfResponse('<h1>not JSON</h1>');
 		default:
 			return new MfResponse('nothing here', { status: 404 });
 	}
@@ -63,32 +141,34 @@ export class Server {
 
 	/** Its data is gone once stopped, unless kept in `persistTo`. */
 	static async start(bindings: Record<string, string> = {}, persistTo?: string): Promise<Server> {
-		return new Server(
-			new Miniflare(
-				convertV4MiniflareOptions({
-					modules: true,
-					script: await (script ??= bundleWorker()),
-					compatibilityDate: '2026-10-01',
-					durableObjects: {
-						BUILDINGS: { className: 'LabBuilding', useSQLite: true },
-						REGISTRY: { className: 'LabRegistry', useSQLite: true }
-					},
-					r2Buckets: ['FILES'],
-					...(persistTo ? { resourcePersistencePath: persistTo } : {}),
-					serviceBindings: { ASSETS: () => new MfResponse('<h1>web Lab</h1>') },
-					bindings: {
-						ADMIN_HOST: 'admin.example.org',
-						API_HOST: 'lab-api.example.org',
-						LAB_BUILDINGS: 'U14,U7',
-						ACCESS_TEAM_DOMAIN: TEAM,
-						ACCESS_AUD: AUD,
-						LAB_EDITORS: `${EDITOR}, ${OTHER_EDITOR.toUpperCase()}`,
-						...bindings
-					},
-					outboundService: (request: Request) => elsewhere(request.url)
-				})
-			)
+		const mf = new Miniflare(
+			convertV4MiniflareOptions({
+				modules: true,
+				script: await (script ??= bundleWorker()),
+				compatibilityDate: '2026-10-01',
+				durableObjects: {
+					BUILDINGS: { className: 'LabBuilding', useSQLite: true },
+					REGISTRY: { className: 'LabRegistry', useSQLite: true }
+				},
+				r2Buckets: ['FILES'],
+				...(persistTo ? { resourcePersistencePath: persistTo } : {}),
+				serviceBindings: { ASSETS: () => new MfResponse('<h1>web Lab</h1>') },
+				bindings: {
+					ADMIN_HOST: 'admin.example.org',
+					API_HOST: 'lab-api.example.org',
+					LAB_BUILDINGS: 'U14,U7',
+					ACCESS_TEAM_DOMAIN: TEAM,
+					ACCESS_AUD: AUD,
+					CI_PAGES: CI,
+					LAB_EDITORS: `${EDITOR}, ${OTHER_EDITOR.toUpperCase()}`,
+					...bindings
+				},
+				outboundService: (request: Request) => elsewhere(request.url)
+			})
 		);
+		// Or the first test would wait for it, and may run out of time.
+		await mf.ready;
+		return new Server(mf);
 	}
 
 	raw(url: string, init: Record<string, unknown> = {}) {

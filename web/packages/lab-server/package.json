@@ -5,6 +5,7 @@
 	"type": "module",
 	"exports": {
 		"./protocol": "./src/protocol.ts",
+		"./rights": "./src/rights.ts",
 		"./schema": "./src/schema.ts",
 		"./vite": "./dev/vite.ts"
 	},

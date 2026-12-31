@@ -19,8 +19,8 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 3. **Who gets in.** Zero Trust → Access controls → Applications → Create new application →
    Self-hosted and private.
    - Public hostname: subdomain `admin`, domain `mybicocca.it`, no path.
-   - Policy: action _Allow_, include _Emails_, and list everyone who may see the data, editors and
-     viewers alike.
+   - Policy: action _Allow_, include _Emails_, and list everyone who may come in, whatever
+     they may do there.
    - Login methods: turn off _Accept all available identity providers_ and pick the ones from step 2.
      Instant authentication skips the choice between them, so leave it off unless there is only one.
 4. **First deploy**, from a computer with Node 22.19 or newer, in the `web/` of the checkout that has
@@ -43,7 +43,7 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    | -------------------- | ----------------------------------------------------------------- |
    | `ACCESS_TEAM_DOMAIN` | `https://<team>.cloudflareaccess.com`, without a slash at the end |
    | `ACCESS_AUD`         | the application's Audience (AUD) tag, shown on it in Zero Trust   |
-   | `LAB_EDITORS`        | your own email: always an editor, who can then choose the others  |
+   | `LAB_EDITORS`        | your own email: always an owner, who can then choose the others   |
 
 6. **Data.** Open <https://admin.mybicocca.it/lab>, sign in, and on Phones choose _Pair a phone_. Then,
    with labtools:
@@ -59,11 +59,12 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
 - **Deploying again** happens by itself when a change reaches `main` (`web-admin.yml`). If it says the API
   token lacks a permission, that token needs _Workers Scripts: Edit_ and _Workers R2 Storage: Edit_ on
   the account, and _Workers Routes: Edit_ on the zone.
-- **Letting someone in** takes the Access policy. They can only look, until an editor makes them one on
-  the web Lab's People page, where they show up after their first visit. Someone with two emails needs
-  both in the policy, and becomes one person under Edit → their pencil → _Link another login_.
-- **Taking someone out:** make them a viewer on People, and remove the phones and computers they paired
-  on Phones, as those don't go through Access. Then remove all their emails from the policy, and revoke their
+- **Letting someone in** takes the Access policy. After their first visit they show up on the People
+  page with the tag _Viewer_, and get other tags there. What each tag allows is chosen on Permissions.
+  Someone with two emails needs both in the policy, and becomes one person under Edit → their pencil →
+  _Link another login_.
+- **Taking someone out:** take all their tags away on People, and remove the phones and computers they
+  paired on the Lab's Phones page, as those don't go through Access. Then remove all their emails from the policy, and revoke their
   session under Zero Trust → Team & Resources → Users.
 - **A lost phone:** Remove on the Phones page cuts it off at once.
 - **Backups** are written to the bucket every day something changed, under `backups/`. The last 30 days

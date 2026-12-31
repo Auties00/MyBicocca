@@ -40,7 +40,7 @@
 	import Photo from './Photo.svelte';
 	import RouteStops from './RouteStops.svelte';
 	import { lateUnsaved } from './unsaved.svelte.ts';
-	import { fullDay, when } from './when.ts';
+	import { fullDay, when } from '#lib/when.ts';
 
 	interface Props {
 		lab: Lab;

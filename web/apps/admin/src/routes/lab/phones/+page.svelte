@@ -5,9 +5,9 @@
 	const lab = $derived(getLab()());
 </script>
 
-<!-- Someone who becomes a viewer or an editor starts with a fresh page. -->
+<!-- Someone who may do more or less than before starts with a fresh page. -->
 <main>
-	{#key lab.readonly}<Phones {lab} />{/key}
+	{#key lab.me.rights.phones}<Phones {lab} />{/key}
 </main>
 
 <style>

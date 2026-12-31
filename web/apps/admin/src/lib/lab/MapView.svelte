@@ -74,13 +74,15 @@
 
 	interface Props {
 		lab: Lab;
+		/** The floor to look at first, rather than the whole building. */
+		floor?: string;
 		/** How much of the map's right side something else lies over, in pixels. */
 		cover?: number;
 		/** Told where a beacon's mark is, so that it can fly from there. */
 		flights?: Flights;
 	}
 
-	let { lab, cover = 0, flights }: Props = $props();
+	let { lab, floor, cover = 0, flights }: Props = $props();
 
 	const { venue, editor, walkable, readonly } = $derived(lab);
 
@@ -174,7 +176,7 @@
 						id,
 						initials: initials(venue.nameOf(id)),
 						colour: palette!.faces.get(hueOf(id))!,
-						picture: sha ? pictures.get(lab.api.pictureUrl(sha)) : undefined
+						picture: sha ? pictures.get(lab.account.pictureUrl(sha)) : undefined
 					};
 				})
 			);
@@ -401,8 +403,9 @@
 	let aimed = '';
 
 	$effect(() => {
-		if (!looked && strips.length > 0 && size.width > 0)
-			camera = framing(extent(strips), size, margin);
+		if (looked || strips.length === 0 || size.width === 0) return;
+		const first = strips.filter((s) => s.floor === floor);
+		camera = framing(extent(first.length > 0 ? first : strips), size, margin);
 	});
 
 	let framed: { size: typeof size; margin: Margin; middle: Point } | null = null;

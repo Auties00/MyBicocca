@@ -14,7 +14,7 @@
 	import Fold from '#lib/ui/Fold.svelte';
 	import Input from '#lib/ui/Input.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
-	import { ApiError } from './api.ts';
+	import { ApiError } from '#lib/api.ts';
 	import { demoLab, demoRecordings } from './demo.ts';
 	import type { Lab } from './lab.ts';
 	import {
@@ -32,11 +32,12 @@
 		visitsOf
 	} from './recordings.ts';
 	import Self from './Recordings.svelte';
-	import { clockTime, fullDate } from './when.ts';
+	import { clockTime, fullDate } from '#lib/when.ts';
 
 	let { lab }: { lab: Lab } = $props();
 
-	const { api, venue, readonly } = $derived(lab);
+	const { api, venue } = $derived(lab);
+	const keeps = $derived(lab.may('recordings', 'edit'));
 	const id = $props.id();
 
 	let recordings = $state.raw<Recording[]>();
@@ -224,7 +225,7 @@
 											</span>
 										</span>
 									</button>
-									{#if !readonly}
+									{#if keeps}
 										<div class="actions">
 											<Button
 												icon={IconDownload}
@@ -272,7 +273,7 @@
 												)}
 											</div>
 										{/if}
-										{#if !readonly}
+										{#if keeps}
 											<div class="delete">
 												<Button variant="danger" icon={IconTrash} onclick={() => ask(r)}>
 													Delete

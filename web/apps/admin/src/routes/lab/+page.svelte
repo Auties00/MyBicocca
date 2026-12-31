@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { getLab } from '#lib/lab/lab.ts';
 	import MapPage from '#lib/lab/MapPage.svelte';
 
@@ -6,7 +7,7 @@
 </script>
 
 <main>
-	{#key lab.building}<MapPage {lab} />{/key}
+	{#key lab.building}<MapPage {lab} at={page.url.hash} />{/key}
 </main>
 
 <style>

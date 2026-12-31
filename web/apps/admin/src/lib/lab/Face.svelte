@@ -17,14 +17,14 @@
 
 	let { lab, who, size }: Props = $props();
 
-	const { venue, api } = $derived(lab);
+	const { venue, account } = $derived(lab);
 	const picture = $derived(who.kind === 'person' ? venue.profiles.get(who.id)?.picture : null);
 </script>
 
 <Avatar
 	id={who.id}
 	name={who.kind === 'person' ? venue.nameOf(who.id) : who.name}
-	picture={picture ? api.pictureUrl(picture) : undefined}
+	picture={picture ? account.pictureUrl(picture) : undefined}
 	device={who.kind === 'device'}
 	{size}
 />

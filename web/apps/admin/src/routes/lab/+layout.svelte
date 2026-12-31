@@ -1,23 +1,27 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { onMount, untrack } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import type { Actor } from '@mybicocca/lab-server/protocol';
+	import type { Actor, Me } from '@mybicocca/lab-server/protocol';
+	import { may } from '@mybicocca/lab-server/rights';
 	import IconX from '~icons/ph/x-bold';
 	import '#lib/ui/theme.css';
-	import { account, ApiError, buildingApi, me, type Me } from '#lib/lab/api.ts';
+	import { account, ApiError, buildingApi, me } from '#lib/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
 	import Here from '#lib/lab/Here.svelte';
-	import { setLab, type Lab } from '#lib/lab/lab.ts';
+	import { crowdOf, setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
 	import ProfileCard from '#lib/lab/ProfileCard.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
+	import Profile from '#lib/people/Profile.svelte';
 	import Brand from '#lib/ui/Brand.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import Confirm from '#lib/ui/Confirm.svelte';
 	import Tooltip from '#lib/ui/Tooltip.svelte';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 
 	let { children }: { children: Snippet } = $props();
 
@@ -25,13 +29,19 @@
 	let problem = $state<string>();
 	/** Whose profile is open. */
 	let seen = $state<string | null>(null);
+	/** Whose profile is being changed. */
+	let changing = $state<string | null>(null);
+
+	const NO_ACCESS = "Your tags don't let you see the Lab. Ask someone who manages people here";
 
 	setLab(() => lab!);
 
 	async function start() {
 		problem = undefined;
 		try {
-			lab = open(await me());
+			const who = await me();
+			if (may(who.rights, 'map', 'view')) lab = open(who);
+			else problem = `${NO_ACCESS}.`;
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			problem =
@@ -44,7 +54,7 @@
 	function open(who: Me, building = who.buildings[0]): Lab {
 		const api = buildingApi(building);
 		const venue = new Venue(api);
-		const readonly = who.role !== 'editor';
+		const readonly = !may(who.rights, 'map', 'edit');
 		const walkable = new WalkableAreas(venue, api, !readonly);
 		// Everything is new while loading; only what changes after that needs working out again.
 		venue.onchange = (changes) => {
@@ -56,6 +66,7 @@
 			building,
 			choose,
 			me: who,
+			may: (area, level) => may(who.rights, area, level),
 			readonly,
 			api,
 			account,
@@ -86,31 +97,46 @@
 		return close;
 	});
 
-	/** An editor changed what this person may do, or linked their login to someone or unlinked it. */
-	function follow(before: Lab, { id, role }: Pick<Actor, 'id' | 'role'>) {
-		const who = { ...before.me, id, role };
-		if (role === before.me.role) {
-			lab = { ...before, me: who };
-			// The names don't know of an unlinked login yet.
-			lab.venue.notice =
-				id === who.name
-					? `${id} is a person of its own again.`
-					: `You are ${lab.venue.nameOf(id)} here now.`;
+	/** Said when the Lab closes or stops taking changes; the server may have refused some already. */
+	const lossIn = ({ waiting, refused }: Lab['venue']) =>
+		waiting > 0 || refused ? ' Your last changes were not saved.' : '';
+
+	/** Someone changed what this person may do, or linked their login to someone or unlinked it. */
+	function follow(before: Lab, { id, rights }: Pick<Actor, 'id' | 'rights'>) {
+		const who = { ...before.me, id, rights };
+		if (!may(rights, 'map', 'view')) return shut(before);
+		if (may(rights, 'map', 'edit') === before.readonly) {
+			close();
+			lab = open(who, before.building);
+			lab.venue.notice = before.readonly
+				? 'You can edit now.'
+				: `You can only look now.${lossIn(before.venue)}`;
 			return;
 		}
-		const unsent = before.venue.waiting;
-		close();
-		lab = open(who, before.building);
+		lab = { ...before, me: who, may: (area, level) => may(rights, area, level) };
+		if (id === before.me.id) return;
+		// The names don't know of an unlinked login yet.
 		lab.venue.notice =
-			role === 'editor'
-				? 'You can edit now.'
-				: `You can only look now.${unsent > 0 ? ' Your last changes were not saved.' : ''}`;
+			id === who.name
+				? `${id} is a person of its own again.`
+				: `You are ${lab.venue.nameOf(id)} here now.`;
+	}
+
+	function shut(before: Lab): void {
+		close();
+		lab = undefined;
+		problem = `${NO_ACCESS}.${lossIn(before.venue)}`;
 	}
 
 	$effect(() => {
 		const you = lab?.venue.you;
-		if (lab && you && (you.role !== lab.me.role || you.id !== lab.me.id))
+		if (!lab || !you) return;
+		if (you.id !== lab.me.id || JSON.stringify(you.rights) !== JSON.stringify(lab.me.rights))
 			untrack(() => follow(lab!, you));
+	});
+
+	$effect(() => {
+		if (lab?.venue.link === 'barred') untrack(() => shut(lab!));
 	});
 
 	$effect(() => {
@@ -123,11 +149,23 @@
 	let width = $state(0);
 
 	const PAGES = [
-		['/lab', 'Map'],
-		['/lab/recordings', 'Recordings'],
-		['/lab/phones', 'Phones'],
-		['/lab/people', 'People']
+		['/lab', 'Map', 'map'],
+		['/lab/recordings', 'Recordings', 'recordings'],
+		['/lab/phones', 'Phones', 'phones']
 	] as const;
+
+	const pages = $derived(PAGES.filter(([, , area]) => (lab ? lab.may(area, 'view') : !problem)));
+
+	/** Where the person wants to go although some changes haven't been saved. */
+	let leaving = $state.raw<string | null>(null);
+	let sure = false;
+
+	beforeNavigate(({ to, willUnload, cancel }) => {
+		// The browser asks by itself before it leaves the site.
+		if (willUnload || sure || !lab?.venue.waiting || to?.route.id?.startsWith('/lab')) return;
+		cancel();
+		leaving = to?.url.href ?? null;
+	});
 </script>
 
 <svelte:head><title>{lab ? `${lab.building} · MyBicocca Lab` : 'MyBicocca Lab'}</title></svelte:head
@@ -141,9 +179,16 @@
 
 <div class="lab lab-theme" data-page-fill="viewport">
 	<header bind:clientWidth={width}>
-		<h1><Brand /></h1>
+		<h1>
+			<a
+				href={resolve('/(site)')}
+				{@attach tooltip(() => ({ text: 'All of MyBicocca Admin', side: 'bottom' }))}
+			>
+				<Brand name="labs" /><span class="sr-only">. Go to all of MyBicocca Admin</span>
+			</a>
+		</h1>
 		<nav aria-label="Lab">
-			{#each PAGES as [path, name] (path)}
+			{#each pages as [path, name] (path)}
 				<a
 					href={resolve(path)}
 					aria-current={page.url.pathname === resolve(path) ? 'page' : undefined}
@@ -166,7 +211,30 @@
 
 	{#if lab}
 		{@render children()}
-		<ProfileCard {lab} bind:who={seen} onmap={() => void goto(resolve('/lab'))} />
+		<ProfileCard
+			{lab}
+			bind:who={seen}
+			onmap={() => void goto(resolve('/lab'))}
+			onchange={(who) => (changing = who)}
+		/>
+		<Profile crowd={crowdOf(lab)} bind:who={changing} />
+		<Confirm
+			bind:open={() => leaving !== null, (open) => !open && (leaving = null)}
+			title="Leave before everything is saved?"
+			action="Leave anyway"
+			cancel="Stay"
+			danger
+			onconfirm={() => {
+				sure = true;
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- it is where the click was going
+				if (leaving) void goto(leaving);
+			}}
+		>
+			<p>
+				Your last changes haven't reached the server yet, and would be lost. They are sent by
+				themselves once it answers.
+			</p>
+		</Confirm>
 		{#if lab.venue.notice}
 			<div class="notice" role="status">
 				{lab.venue.notice}
@@ -206,6 +274,11 @@
 
 	h1 {
 		display: grid;
+	}
+
+	h1 a {
+		display: grid;
+		border-radius: 8px;
 	}
 
 	nav {

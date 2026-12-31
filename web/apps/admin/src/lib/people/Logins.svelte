@@ -3,7 +3,8 @@
 </script>
 
 <script lang="ts">
-	import type { Known, Person } from '@mybicocca/lab-server/protocol';
+	import type { Known, Person, Rights, Tag } from '@mybicocca/lab-server/protocol';
+	import { between, covers, NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
 	import { tick } from 'svelte';
 	import IconLink from '~icons/ph/link-simple-bold';
 	import IconUnlink from '~icons/ph/link-simple-break-bold';
@@ -12,24 +13,29 @@
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
 	import { still } from '#lib/ui/still.ts';
-	import { ApiError } from './api.ts';
-	import { DEMO_PROFILES, demoLab } from './demo.ts';
-	import type { Lab } from './lab.ts';
+	import { ApiError } from '#lib/api.ts';
+	import { tagsOf, type Crowd } from './crowd.ts';
+	import { DEMO_PROFILES, demoCrowd } from './demo.ts';
 	import Self from './Logins.svelte';
+	import TagChip from './TagChip.svelte';
 
 	interface Props {
-		lab: Lab;
+		crowd: Crowd;
 		person: Known;
+		/** Told of a login that was linked or unlinked. */
+		onchanged?: () => void;
 	}
 
-	let { lab, person }: Props = $props();
+	let { crowd, person, onchanged }: Props = $props();
 
-	const { me, readonly, account, api } = $derived(lab);
+	const { me, account } = $derived(crowd);
+	const manages = $derived(crowd.may('people', 'edit'));
 	const id = $props.id();
 
 	let picking = $state(false);
 	let picker = $state<HTMLElement>();
 	let people = $state.raw<Person[]>();
+	let tags = $state.raw<Tag[]>([]);
 	let problem = $state<string>();
 	let linking = $state(false);
 	let unlinking = $state(false);
@@ -52,7 +58,7 @@
 		if (!picking) return;
 		people = problem = undefined;
 		try {
-			people = await account.people();
+			[people, tags] = await Promise.all([account.people(), account.tags()]);
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			problem = `The others didn't load: ${e.message}.`;
@@ -66,12 +72,25 @@
 		linking = true;
 	}
 
+	const same = (a: Rights, b: Rights) => covers(NO_RIGHTS, between(a, b));
+
+	/** Why the server wouldn't let this person link those two, if so. */
+	function barredFrom(who: Person): string | null {
+		const to = people!.find((p) => p.email === person.email);
+		if (!to || me.person?.owner) return null;
+		if (who.owner !== to.owner) return 'Only an owner can link an owner';
+		return covers(me.rights, between(who.rights, to.rights))
+			? null
+			: 'It would give more than you may do yourself';
+	}
+
 	let done = false;
 
 	async function link(email: string, to: string | null) {
 		await account.link(email, to);
 		picking = false;
 		done = true;
+		onchanged?.();
 	}
 
 	/** The button that opened the question goes once it is done, and the keyboard's place with it. */
@@ -95,7 +114,7 @@
 						{#if login === me.name}<small>In use now</small>{/if}
 					{/if}
 				</p>
-				{#if !readonly && login !== person.email}
+				{#if manages && login !== person.email}
 					<Button
 						variant="quiet"
 						icon={IconUnlink}
@@ -109,7 +128,7 @@
 			</li>
 		{/each}
 	</ul>
-	{#if !readonly}
+	{#if manages}
 		<div class="add">
 			<Button
 				id="{id}-add"
@@ -137,16 +156,21 @@
 			{:else if others.length > 0}
 				<ul role="list" aria-label="Whose login to link">
 					{#each others as other (other.email)}
+						{@const barred = barredFrom(other)}
 						<li>
-							<button type="button" onclick={() => ask(other)}>
+							<button type="button" disabled={barred !== null} onclick={() => ask(other)}>
 								<Avatar
 									id={other.email}
 									name={called(other)}
-									picture={other.picture ? api.pictureUrl(other.picture) : undefined}
+									picture={other.picture ? account.pictureUrl(other.picture) : undefined}
 								/>
 								<span>
 									<b>{called(other)}</b>
-									{#if other.name}<small>{other.logins.join(', ')}</small>{/if}
+									{#if barred}
+										<small>{barred}</small>
+									{:else if other.name}
+										<small>{other.logins.join(', ')}</small>
+									{/if}
 								</span>
 							</button>
 						</li>
@@ -156,7 +180,7 @@
 			{#if others}
 				<p>
 					{others.length > 0 ? 'Not in the list?' : 'Nobody else has signed in yet.'} A login shows up
-					here once someone has opened the Lab with it.
+					here once someone has signed in with it.
 				</p>
 			{/if}
 		</div>
@@ -181,11 +205,13 @@
 			Only do this if both are the same person. With either login they are then
 			{to.name ?? who.name ?? to.email}, and what they did before shows under that name too.
 		</p>
-		{#if who.role !== to.role}
-			{@const viewer = who.role === 'viewer' ? who : to}
-			<p>
-				<strong>{viewer.logins.join(' and ')}</strong> could only look until now, and will be able to
-				change everything here.
+		{#if who.owner || to.owner}
+			<p>One of them is an owner, so both may then always do everything.</p>
+		{:else if !same(who.rights, to.rights)}
+			{@const theirs = tagsOf([...who.tags, ...to.tags], tags)}
+			<p>They then have the tags of both, whichever login they use:</p>
+			<p class="tags">
+				{#each theirs as tag (tag.id)}<TagChip {tag} />{/each}
 			</p>
 		{/if}
 	{/if}
@@ -203,23 +229,29 @@
 	onconfirm={() => link(leaving, null)}
 >
 	<p>
-		It becomes a person of its own again, with its old name and picture. Each gets back the role it
-		had before, or keeps the one it was given while linked.
+		It becomes a person of its own again, with its old name and picture. Each gets back the tags it
+		had before, or keeps those it was given while linked.
 	</p>
 </Confirm>
 
 {#snippet preview()}
-	{@const views = [demoLab(), demoLab([], { readonly: true })]}
+	{@const views = [demoCrowd(), demoCrowd(VIEWER_RIGHTS)]}
 	{#each views as one, i (i)}
 		<div style="display: flex; flex-wrap: wrap; gap: 32px">
 			{#each DEMO_PROFILES.slice(0, 2) as known (known.email)}
-				<div style="inline-size: 380px"><Self lab={one} person={known} /></div>
+				<div style="inline-size: 380px"><Self crowd={one} person={known} /></div>
 			{/each}
 		</div>
 	{/each}
 {/snippet}
 
 <style>
+	.tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+
 	section {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -305,8 +337,7 @@
 		overflow-wrap: anywhere;
 	}
 
-	b,
-	strong {
+	b {
 		color: var(--text);
 		font-weight: 500;
 	}

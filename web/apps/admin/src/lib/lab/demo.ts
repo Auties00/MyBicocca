@@ -6,14 +6,16 @@ import type {
 	Device,
 	Grid,
 	Item,
-	Known,
 	LiveMessage,
 	Person,
 	Present,
 	Reading,
-	Recording
+	Recording,
+	Rights
 } from '@mybicocca/lab-server/protocol';
-import { ApiError, type AccountApi, type BuildingApi } from './api.ts';
+import { ALL_RIGHTS, VIEWER_RIGHTS, may } from '@mybicocca/lab-server/rights';
+import type { AccountApi, BuildingApi } from '#lib/api.ts';
+import { demoAccount, demoMe, demoMembers } from '#lib/people/demo.ts';
 import { edited, keyOf, stepOf } from './edits.ts';
 import { Editor, type Tool } from './editor.svelte.ts';
 import type { Lab } from './lab.ts';
@@ -288,29 +290,6 @@ export function demoRecordings(visits: readonly number[] = [6, 3]): Recording[] 
 	return made;
 }
 
-const face = (skin: string, hair: string, ground: string) =>
-	`data:image/svg+xml,${encodeURIComponent(
-		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="${ground}" d="M0 0h64v64H0z"/><circle cx="32" cy="27" r="16" fill="${hair}"/><circle cx="32" cy="31" r="12" fill="${skin}"/><path fill="${hair}" d="M10 64a22 18 0 0 1 44 0z"/></svg>`
-	)}`;
-
-/** Drawn faces, by the hash that stands for each. */
-const DRAWN: Record<string, string> = {
-	ada: face('#e8b48f', '#3b2314', '#cfe3d4'),
-	grace: face('#a8714b', '#1b1512', '#f0d9a8')
-};
-
-export const DEMO_PROFILES: Known[] = [
-	{ email: 'editor@example.org', name: 'Edith', picture: null },
-	{
-		email: 'ada@example.org',
-		name: 'Ada',
-		picture: 'ada',
-		logins: ['ada@example.org', 'ada@home.example']
-	},
-	{ email: 'grace@example.org', name: 'Grace', picture: 'grace' },
-	{ email: 'someone.with.a.very.long.address@example.org', name: null, picture: null }
-].map((p) => ({ logins: [p.email], ...p }));
-
 export const DEMO_PEOPLE: Present[] = [
 	{
 		kind: 'person',
@@ -342,14 +321,6 @@ const demoDevices = (): Device[] =>
 		seenAtMs: Date.now() - seen * DAY
 	}));
 
-const demoMembers = (): Person[] =>
-	DEMO_PROFILES.map((p, i) => ({
-		...p,
-		role: i < 3 ? 'editor' : 'viewer',
-		always: i === 2,
-		seenAtMs: Date.now() - i * 1.3 * DAY
-	}));
-
 interface DemoOptions {
 	items?: AnyItem[];
 	clashes?: Clash[];
@@ -362,7 +333,8 @@ interface DemoOptions {
 	people?: Present[];
 	/** Never confirms a change, to show what waits to be saved. */
 	slow?: boolean;
-	readonly?: boolean;
+	/** What whoever looks at it may do. */
+	rights?: Rights;
 }
 
 /** A server in memory, holding the invented building and the invented people. */
@@ -375,25 +347,34 @@ export function demoServer({
 	members = demoMembers(),
 	people = DEMO_PEOPLE,
 	slow = false,
-	readonly = false
+	rights = ALL_RIGHTS
 }: DemoOptions = {}): { api: BuildingApi; account: AccountApi } {
-	const pictures = new Map(Object.entries(DRAWN));
 	const sockets = new Set<WebSocket>();
 	const tell = (message: LiveMessage) =>
 		sockets.forEach((s) =>
 			s.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(message) }))
 		);
 	const soon = () => new Promise((done) => setTimeout(done, 300));
+	const account = demoAccount({ members, devices, changed: () => tell({ type: 'profiles' }) });
 	const items = new Map(given.map((i) => [keyOf(i), i]));
 	const history: Change[] = [];
 	const grids = new Map<string, Grid>();
 	let rev = 7;
 	const api: BuildingApi = {
-		profiles: () =>
-			Promise.resolve(
-				members.map(({ email, name, picture, logins }) => ({ email, name, picture, logins }))
-			),
-		pictureUrl: (sha) => pictures.get(sha) ?? '',
+		profiles: account.profiles,
+		here: () => Promise.resolve(people),
+		some: (...kinds) =>
+			Promise.resolve({
+				building: 'Demo',
+				rev,
+				items: [...items.values()].filter((i) => kinds.includes(i.kind))
+			}),
+		walls: () =>
+			Promise.resolve({
+				building: 'Demo',
+				rev,
+				items: [...items.values()].filter((i) => i.kind === 'line' && i.fields.layer === 'walls')
+			}),
 		snapshot: () => Promise.resolve({ building: 'Demo', rev, items: [...items.values()] }),
 		change: ({ edits }: Batch) => {
 			if (slow) return new Promise(() => undefined);
@@ -444,78 +425,10 @@ export function demoServer({
 			socket.close = () => void sockets.delete(socket);
 			sockets.add(socket);
 			setTimeout(() => {
-				const [id, role] = ['editor@example.org', readonly ? 'viewer' : 'editor'] as const;
-				const hello: LiveMessage = { type: 'hello', rev, people, id, role };
+				const hello: LiveMessage = { type: 'hello', rev, people, id: 'editor@example.org', rights };
 				socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(hello) }));
 			});
 			return socket;
-		}
-	};
-	const account: AccountApi = {
-		devices: () => Promise.resolve(devices),
-		removeDevice: async (id) => {
-			await soon();
-			devices = devices.filter((d) => d.id !== id);
-		},
-		people: () => Promise.resolve(members),
-		arrange: async ({ order, roles }) => {
-			await soon();
-			const place = (p: Person) => (order.indexOf(p.email) + 1 || Infinity) - 1;
-			members = members
-				.map((p) => ({ ...p, role: roles.find((r) => r.email === p.email)?.role ?? p.role }))
-				.sort((a, b) => place(a) - place(b));
-			tell({ type: 'profiles' });
-		},
-		saveProfile: async (profile) => {
-			await soon();
-			members = members.map((p) => (p.email === profile.email ? { ...p, ...profile } : p));
-			tell({ type: 'profiles' });
-		},
-		link: async (email, person) => {
-			await soon();
-			const from = members.find((p) => p.logins.includes(email))!;
-			members = person
-				? members
-						.filter((p) => p !== from)
-						.map((p) =>
-							p.email === person
-								? {
-										...p,
-										name: p.name ?? from.name,
-										picture: p.picture ?? from.picture,
-										role: from.role === 'editor' ? 'editor' : p.role,
-										logins: [...p.logins, ...from.logins]
-									}
-								: p
-						)
-				: [
-						...members.map((p) =>
-							p === from ? { ...p, logins: p.logins.filter((l) => l !== email) } : p
-						),
-						{ ...from, email, name: null, picture: null, logins: [email], role: 'viewer' }
-					];
-			tell({ type: 'profiles' });
-		},
-		putPicture: (sha, picture) => {
-			pictures.set(sha, URL.createObjectURL(picture));
-			return Promise.resolve();
-		},
-		linkedPicture: async (url) => {
-			await soon();
-			if (!url.includes('ada')) throw new ApiError(422, 'that address has no picture');
-			return (await fetch(DRAWN.ada)).blob();
-		},
-		/** Some seconds later an invented phone uses it. */
-		pairingCode: () => {
-			const now = Date.now();
-			const phone = { id: `c${now}`, name: 'Phone C', model: 'SM-S918B', seenAtMs: now };
-			setTimeout(() => {
-				devices = [
-					{ ...phone, pairedBy: 'editor@example.org', pairedAtMs: Date.now() },
-					...devices
-				];
-			}, 9000);
-			return Promise.resolve({ code: 'K7QMW3XH', endsAtMs: now + 10 * MINUTE });
 		}
 	};
 	return { api, account };
@@ -526,27 +439,26 @@ export const demoApi = (clashes?: Clash[]) => demoServer({ clashes }).api;
 /** A web Lab on the invented building, for previews. */
 export function demoLab(
 	select: string[] = [],
-	{ readonly = false, tool = 'select', ...options }: { tool?: Tool } & DemoOptions = {}
+	{
+		readonly = false,
+		rights = readonly ? VIEWER_RIGHTS : ALL_RIGHTS,
+		tool = 'select',
+		...options
+	}: { tool?: Tool; readonly?: boolean } & DemoOptions = {}
 ): Lab {
-	const { api, account } = demoServer({ ...options, readonly });
+	const { api, account } = demoServer({ ...options, rights });
 	const venue = new Venue(api);
 	const editor = new Editor();
-	const walkable = new WalkableAreas(venue, api, !readonly);
+	const walkable = new WalkableAreas(venue, api, may(rights, 'map', 'edit'));
 	venue.open();
 	editor.pick(tool);
 	editor.select(...select);
-	const role = readonly ? 'viewer' : 'editor';
 	return {
 		building: 'Demo',
 		choose: () => undefined,
-		me: {
-			kind: 'person',
-			id: 'editor@example.org',
-			name: 'editor@example.org',
-			role,
-			buildings: ['Demo']
-		},
-		readonly,
+		me: demoMe(rights),
+		may: (area, level) => may(rights, area, level),
+		readonly: !may(rights, 'map', 'edit'),
 		api,
 		account,
 		venue,

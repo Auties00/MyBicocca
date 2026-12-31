@@ -6,7 +6,7 @@
 	import type { Item } from '@mybicocca/lab-server/protocol';
 	import IconCamera from '~icons/ph/camera-fill';
 	import Button from '#lib/ui/Button.svelte';
-	import { ApiError } from './api.ts';
+	import { ApiError } from '#lib/api.ts';
 	import { demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
 	import { shrink } from './photo.ts';

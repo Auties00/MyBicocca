@@ -35,6 +35,13 @@
 				text: 'Signed out',
 				more: 'Reload the page to sign in again.'
 			};
+		if (venue.link === 'barred')
+			return {
+				look: 'bad',
+				icon: IconOffline,
+				text: 'No access',
+				more: "Your tags don't let you see the map."
+			};
 		if (venue.link === 'offline')
 			return {
 				look: 'bad',
@@ -54,7 +61,7 @@
 				look: 'good',
 				icon: IconEye,
 				text: 'View only',
-				more: 'You can look but not edit. An editor can change that under People.'
+				more: 'You can look at the map but not change it. Whoever manages people here can allow it.'
 			};
 		return {
 			look: 'good',

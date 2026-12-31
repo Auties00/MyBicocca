@@ -6,7 +6,7 @@
 	import type { Change } from '@mybicocca/lab-server/protocol';
 	import Button from '#lib/ui/Button.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
-	import { ApiError } from './api.ts';
+	import { ApiError } from '#lib/api.ts';
 	import Self from './ChangeList.svelte';
 	import { demoLab } from './demo.ts';
 	import { KIND_NAMES } from './editor.svelte.ts';
@@ -14,7 +14,7 @@
 	import { fieldName, valueText } from './fields.ts';
 	import { countOf, titleOf } from './items.ts';
 	import type { Lab } from './lab.ts';
-	import { fullDate, when } from './when.ts';
+	import { fullDate, when } from '#lib/when.ts';
 
 	interface Props {
 		lab: Lab;

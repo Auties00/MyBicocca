@@ -11,7 +11,7 @@
 	import { fieldName, valueText } from './fields.ts';
 	import { titleOf } from './items.ts';
 	import type { Lab } from './lab.ts';
-	import { when } from './when.ts';
+	import { when } from '#lib/when.ts';
 
 	let { lab }: { lab: Lab } = $props();
 

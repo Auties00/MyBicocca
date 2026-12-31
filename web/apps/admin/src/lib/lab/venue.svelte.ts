@@ -17,12 +17,14 @@ import {
 	type Reading,
 	type Spot
 } from '@mybicocca/lab-server/protocol';
-import { ApiError, type BuildingApi } from './api.ts';
+import { ApiError, type BuildingApi } from '#lib/api.ts';
+import { byLogin, nameIn } from '#lib/people/crowd.ts';
 import { edited, keyOf, replay, reversed, stepOf, type Step } from './edits.ts';
 
 type Items = { readonly [K in Kind]: ReadonlyMap<string, Item<K>> };
 
-export type Link = 'loading' | 'live' | 'offline' | 'signed-out';
+/** `barred`: this person may not see the map. */
+export type Link = 'loading' | 'live' | 'offline' | 'signed-out' | 'barred';
 
 const KINDS: Kind[] = ['floor', 'line', 'area', 'room', 'beacon', 'checkpoint', 'route', 'phone'];
 const RETRY_MS = [1000, 2000, 5000, 10_000, 30_000];
@@ -31,10 +33,6 @@ const UNDO_STEPS = 200;
 /** Others see where this person went this much later, however fast the map moves. */
 const SPOT_MS = 400;
 const CHANGED_SINCE = 'Part of this has been changed again since, so that part was left alone.';
-
-/** Everyone, by each of the emails they sign in with. */
-const byLogin = (people: readonly Known[]) =>
-	new Map(people.flatMap((p) => p.logins.map((login) => [login, p] as const)));
 
 const nothing = () => Object.fromEntries(KINDS.map((k) => [k, new Map()])) as unknown as Items;
 
@@ -54,7 +52,7 @@ export class Venue {
 	/** Everyone by login. A new map whenever a profile, or the list of people, changed. */
 	profiles = $state.raw<ReadonlyMap<string, Known>>(new Map());
 	/** Who this person is to the server and what they may do; unknown until connected. */
-	you = $state.raw<Pick<Actor, 'id' | 'role'>>();
+	you = $state.raw<Pick<Actor, 'id' | 'rights'>>();
 	clashes = $state.raw<Clash[]>([]);
 	readings = $state.raw<ReadonlyMap<string, Reading>>(new Map());
 	grids = $state.raw<ReadonlyMap<string, Grid>>(new Map());
@@ -62,6 +60,8 @@ export class Venue {
 	recordings = $state(0);
 	/** Something the person should know, until they dismiss it. */
 	notice = $state<string>();
+	/** Whether a change was refused because this person may no longer make it. */
+	refused = false;
 	canUndo = $state(false);
 	canRedo = $state(false);
 	/** Told which items changed, by anyone. */
@@ -103,8 +103,7 @@ export class Venue {
 
 	/** What to call the person with this login; the names of phones stay as they are. */
 	nameOf(who: string): string {
-		const person = this.profiles.get(who);
-		return person?.name ?? person?.email ?? who;
+		return nameIn(this.profiles, who);
 	}
 
 	/** Lets the others see where on the map this person is; null while they are on another page. */
@@ -278,6 +277,7 @@ export class Venue {
 						return;
 					}
 					this.#pending.shift();
+					this.refused ||= e.status === 403;
 					this.notice = `A change was refused and taken back: ${e.message}.`;
 				}
 				this.#refresh(batch.edits.map(keyOf));
@@ -312,8 +312,8 @@ export class Venue {
 			this.clashes = clashes;
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
-			this.link = e.status === 401 ? 'signed-out' : 'offline';
-			if (e.status !== 401) this.#later(() => void this.#connect());
+			this.link = e.status === 401 ? 'signed-out' : e.status === 403 ? 'barred' : 'offline';
+			if (this.link === 'offline') this.#later(() => void this.#connect());
 			return;
 		}
 		if (this.#closed) return;

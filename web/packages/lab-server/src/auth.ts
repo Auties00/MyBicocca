@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { registryStub, type Env } from './env.ts';
 import { MAX_NAME, type Actor } from './protocol.ts';
+import { DEVICE_RIGHTS } from './rights.ts';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
@@ -49,7 +50,7 @@ async function fromToken(request: Request, env: Env): Promise<Actor | null> {
 	const token = /^Bearer (\S+)$/.exec(request.headers.get('Authorization') ?? '')?.[1];
 	if (!token) return null;
 	const device = await registryStub(env).deviceFor(token, modelOf(request));
-	return device && { kind: 'device', id: device.id, name: device.name, role: 'editor' };
+	return device && { kind: 'device', id: device.id, name: device.name, rights: DEVICE_RIGHTS };
 }
 
 /** Enough for the web Lab's own files, which are the same for everyone who may come in. */

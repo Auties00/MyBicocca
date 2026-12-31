@@ -6,9 +6,11 @@ import type {
 	BatchResult,
 	Change,
 	Clash,
+	Edit,
 	Grid,
 	Snapshot
 } from '../src/protocol.ts';
+import { DEVICE_RIGHTS } from '../src/rights.ts';
 import { EDITOR, OTHER_EDITOR, Server } from './server.ts';
 
 const examples = JSON.parse(readFileSync(new URL('./examples.json', import.meta.url), 'utf8'));
@@ -57,6 +59,33 @@ const change = (id: string, fields: Record<string, unknown>) => ({
 	fields
 });
 const fieldsOf = (s: Snapshot, id: string) => s.items.find((i) => i.id === id)?.fields;
+
+test('a snapshot can hold only some kinds', async () => {
+	await send([
+		checkpoint('some'),
+		{ op: 'set', kind: 'beacon', id: 'some-beacon', fields: { label: 'B', status: 'mounted' } }
+	]);
+	const { items } = await get<Snapshot>('/snapshot?kinds=beacon,floor');
+	expect(items).toContainEqual(expect.objectContaining({ id: 'some-beacon' }));
+	expect(items.filter((i) => i.kind !== 'beacon' && i.kind !== 'floor')).toEqual([]);
+	const wrong = await server.as(EDITOR, 'GET', `${DATA}/snapshot?kinds=beacon,secret`);
+	expect(wrong.status).toBe(400);
+});
+
+test('a small drawing gets only the walls', async () => {
+	const line = (id: string, layer: string): Edit => ({
+		op: 'set',
+		kind: 'line',
+		id,
+		fields: { floor: '1', layer, points: [0, 0, 1, 1] }
+	});
+	await send([line('some-wall', 'walls'), line('some-door', 'openings')]);
+	const { items } = await get<Snapshot>('/snapshot?kinds=line,beacon&layer=walls');
+	const ids = items.map((i) => i.id);
+	expect(ids).toContain('some-wall');
+	expect(ids).toContain('some-beacon');
+	expect(ids).not.toContain('some-door');
+});
 
 test('the examples in the protocol document are accepted as they are', async () => {
 	const fresh = await Server.start();
@@ -308,7 +337,7 @@ describe('live updates', () => {
 			rev: expect.any(Number),
 			people: [{ kind: 'device', id: phone.id, name: 'Phone A2', at: null }],
 			id: phone.id,
-			role: 'editor'
+			rights: DEVICE_RIGHTS
 		});
 		await send([checkpoint('after-removal')]);
 		await other.next('changes').toMatchObject({ items: [{ id: 'after-removal' }] });

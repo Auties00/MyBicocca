@@ -1,6 +1,5 @@
 import {
 	API,
-	type Actor,
 	type Arrangement,
 	type Batch,
 	type BatchResult,
@@ -12,14 +11,16 @@ import {
 	type Kind,
 	type Known,
 	type Link,
+	type Me,
 	type Person,
+	type Present,
 	type Profile,
+	type PullPage,
 	type Reading,
 	type Recording,
-	type Snapshot
+	type Snapshot,
+	type Tag
 } from '@mybicocca/lab-server/protocol';
-
-export type Me = Actor & { buildings: string[] };
 
 /** The server said no, in words that end a sentence. `status` 0 means it couldn't be reached. */
 export class ApiError extends Error {
@@ -69,7 +70,14 @@ export const account = {
 	devices: () => get<Device[]>('devices'),
 	removeDevice: (id: string) => send('DELETE', `devices/${id}`),
 	people: () => get<Person[]>('people'),
-	/** Changes the order and the given roles together, or nothing. */
+	/** Names and pictures: everyone's, or only one's own for those who see neither map nor people. */
+	profiles: () => get<Known[]>('profiles'),
+	pictureUrl: (sha: string) => `${API}/pictures/${sha}`,
+	tags: () => get<Tag[]>('tags'),
+	/** Makes a tag, or changes the one with its id for everyone who has it. */
+	saveTag: ({ id, name, hue, rights }: Tag) => send('PUT', `tags/${id}`, { name, hue, rights }),
+	deleteTag: (id: string) => send('DELETE', `tags/${id}`),
+	/** Changes the order and the given people's tags together, or nothing. */
 	arrange: (arrangement: Arrangement) => send('PUT', 'people', arrangement),
 	saveProfile: (profile: Profile) => send('PUT', 'profiles', profile),
 	/** Makes a login someone's, or with null a person of its own again. */
@@ -86,12 +94,21 @@ export const account = {
 
 export type AccountApi = typeof account;
 
+/** Where a pull request can be tried out, and what the CI found of its commit. */
+export const pullPage = (pull: number, commit: string) =>
+	get<PullPage>(`pulls/${pull}?commit=${commit}`);
+
 /** Everything about one building. */
 export function buildingApi(building: string) {
 	const at = (path: string) => `${building}/${path}`;
 	return {
-		profiles: () => get<Known[]>('profiles'),
-		pictureUrl: (sha: string) => `${API}/pictures/${sha}`,
+		profiles: account.profiles,
+		/** Who has the Lab open, and which phones are connected. */
+		here: () => get<Present[]>(at('here')),
+		/** Only the items of some kinds, without following later changes. */
+		some: (...kinds: Kind[]) => get<Snapshot>(at(`snapshot?kinds=${kinds.join()}`)),
+		/** Only the walls, for a small drawing: all lines together are four times as much. */
+		walls: () => get<Snapshot>(at('snapshot?kinds=line&layer=walls')),
 		snapshot: (since = 0) => get<Snapshot>(at(`snapshot?since=${since}`)),
 		change: (batch: Batch) => send<BatchResult>('POST', at('changes'), batch),
 		/** Newest first, up to `limit`, from before revision `before` on. */
