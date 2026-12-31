@@ -13,6 +13,7 @@
 // it asks for all of them.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../page/index.ts';
+import { Timeout } from '../time.ts';
 
 export type Focus = Awaited<ReturnType<PageApi['focusState']>>;
 
@@ -54,20 +55,53 @@ export async function heard(press: () => Promise<unknown>, seen: () => Promise<n
 }
 
 /**
+ * Reads until two readings in a row are alike, by `key`, and returns the last: for `wait` ms, and never fewer than
+ * `looks` readings. A busy phone took seconds over each one, and the 5 s were over after the first, which has none
+ * before it to be like (Android 12L's WebView, two scenarios of CI run 52878852159).
+ */
+export async function alike<T>(
+	read: () => Promise<T>,
+	key: (value: T) => string,
+	what: string,
+	{ wait = 5000, poll = 200, looks = 4 } = {},
+	now: () => number = Date.now
+): Promise<T> {
+	const start = now();
+	let last: string | undefined;
+	for (let look = 1; ; look++) {
+		const value = await read();
+		const seen = key(value);
+		if (seen === last) return value;
+		if (look >= looks && now() - start > wait) throw new Timeout(`Timed out after ${Math.round((now() - start) / 1000)} s waiting for ${what}: ${look} looks, no two in a row alike (last ${seen})`);
+		last = seen;
+		await delay(poll);
+	}
+}
+
+/**
  * Presses Escape where a phone's keyboard may stand between it and the page: one still coming up or going takes the
  * key to put itself away, and the page never has it (Firefox on Android 15, the search's keyboard back for half a
  * second, CI run 52878852159). A person presses again, and so does this, once, saying so: only where the page had no
  * key and the layer is still open. Without such a keyboard every Escape counts.
+ *
+ * Returns whether the browser took it for its own Back: the page had no key, and the layer is closed all the same.
+ * Chrome 159 does so in Custom Tabs: the search closed at the first Escape with its text in it, and the second,
+ * the search gone, closed the tab (Android 10, CI run 52878852159; measured in run 53008626591).
  */
 export async function escapeReaches(
 	keyboard: boolean,
 	does: { press: () => Promise<unknown>; seen: () => Promise<number>; open: () => Promise<boolean>; note: (text: string) => void },
 	times: { wait?: number; poll?: number } = {}
-): Promise<void> {
-	if (!keyboard) return void (await does.press());
-	if ((await heard(does.press, does.seen, times)) || !(await does.open())) return;
+): Promise<boolean> {
+	if (!keyboard) {
+		await does.press();
+		return false;
+	}
+	if (await heard(does.press, does.seen, times)) return false;
+	if (!(await does.open())) return true;
 	does.note('The on-screen keyboard took the Escape, and the page had none: pressed again');
 	await does.press();
+	return false;
 }
 
 /** Whether a browser's Tab passes over links by its own default. */

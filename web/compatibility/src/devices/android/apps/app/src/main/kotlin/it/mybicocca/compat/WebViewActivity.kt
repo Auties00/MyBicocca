@@ -39,7 +39,13 @@ class WebViewActivity : Activity() {
 				@Suppress("DEPRECATION")
 				view.setPadding(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, insets.systemWindowInsetBottom)
 			}
-			insets
+			// Taken here, and not handed on: the WebView has them for its page's safe area too, which then kept off
+			// the bars a second time, an empty strip above the page's own bar (Android 17, CI run 52878852159).
+			if (Build.VERSION.SDK_INT >= 30) WindowInsets.CONSUMED
+			else {
+				@Suppress("DEPRECATION")
+				insets.consumeSystemWindowInsets()
+			}
 		}
 		setContentView(frame)
 		if (Build.VERSION.SDK_INT >= 33)

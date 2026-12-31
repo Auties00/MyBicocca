@@ -30,6 +30,8 @@ export function isDead(error: unknown): boolean {
 
 /** Appium lists no web context for the browser any more: its DevTools socket closed with it. */
 const CONTEXT_GONE = /No such context found/i;
+/** Whether Appium lists no page for the browser (contextBack.ts waits for it). */
+export const contextGone = (error: unknown): boolean => CONTEXT_GONE.test(messageOf(error));
 /** The tab a command was for is gone (chromedriver's words, and its cause on Android). */
 const TAB_GONE = /no such window|target window already closed|web view not found/i;
 

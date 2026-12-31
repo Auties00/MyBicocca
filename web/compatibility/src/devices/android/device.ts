@@ -69,9 +69,11 @@ import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
 import { drawsOrStartsAgain, FILL, windowDraws } from './windowDraws.ts';
-import { addressOf, afterRebuild, Claims, classify, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { contextBack } from './contextBack.ts';
+import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
+import { addressOf, afterRebuild, Claims, classify, contextGone, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
-import { Covered, fingerScroll, Moved, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
+import { Covered, fingerScroll, Moved, OutsideView, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
@@ -413,9 +415,20 @@ export class AndroidDevice implements Device {
 				if (!session) throw new DeviceDied('The Appium session is gone');
 				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
 				if (!this.#inWeb) {
-					await session.switchAppiumContext(this.#webContext).catch((error: unknown) => {
+					const context = this.#webContext;
+					const away = await contextBack({
+						change: () => session.switchAppiumContext(context),
+						gone: contextGone,
+						running: () => this.#running(),
+						sleep: (ms) => this.#sleep(ms)
+					}).catch((error: unknown) => {
 						throw this.#lost(error, true);
 					});
+					if (away !== undefined) {
+						const line = `Appium listed no page for ${this.info.browser}, which was running, for ${away} ms`;
+						console.log(`::notice title=Page not listed::${this.info.system}: ${line}`);
+						this.#actionNotes.push(line);
+					}
 					// A switch that finishes after the session was replaced says nothing about the new one.
 					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
 					this.#inWeb = true;
@@ -1418,7 +1431,7 @@ export class AndroidDevice implements Device {
 				const message = firstLine(error);
 				if (/unknown (command|method)|not (yet )?implemented|unsupported|not a known command/i.test(message))
 					throw Error(`${what}: mobile: viewportElementRect is missing from this Appium driver (${message}): install uiautomator2 10.8 or later`);
-				throw Error(`${what}: mobile: viewportElementRect failed (${message}): the control is outside the page's view`, { cause: error });
+				throw new OutsideView(`${what}: mobile: viewportElementRect failed (${message}): the control is outside the page's view`, { cause: error });
 			}
 		}
 		const view = pageView(await this.#tree(), this.#pkg());
@@ -1499,7 +1512,19 @@ export class AndroidDevice implements Device {
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
 		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
-		const near = await this.#predict(name, before.rect, before.viewport);
+		let near: { at: Point; radius: number };
+		try {
+			near = await this.#predict(name, before.rect, before.viewport);
+		} catch (error) {
+			// Sought in view, and out of it a moment later: a sheet still below the screen as it opens, a page
+			// drawn late after its scroll (Custom Tabs on Android 10 and 17, CI run 52878852159). Sought once more
+			// where it holds still, as below, and said; one that stays outside fails.
+			if (retried || !(error instanceof OutsideView) || !(await this.#stillAgain())) throw error;
+			const line = `${name}: outside the page's view at the first look; looked for again once it held still`;
+			console.log(line);
+			this.#actionNotes.push(line);
+			return this.#prove(what, true, lifted);
+		}
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
 		let frozen: number | undefined;
@@ -1843,12 +1868,27 @@ export class AndroidDevice implements Device {
 		await this.#sleep(200);
 	}
 
+	/** Whether the field stands with a password's in one form, or in one dialog. */
+	#signInField(css: string): Promise<boolean> {
+		return this.#web((b) => b.execute<boolean, [string]>((field) => !!document.querySelector(field)?.closest('form, dialog')?.querySelector('input[type="password"]'), css));
+	}
+
 	async fill(what: { css: string }, text: string): Promise<void> {
 		await this.press(what);
-		const end = Date.now() + 20_000;
-		while (!(await this.#e.keyboardShown())) {
-			if (Date.now() > end) throw Error(`${describeControl(what)}: no keyboard came up for the field`);
-			await this.#sleep(250);
+		const again = await keyboardComes(
+			{
+				shown: () => this.#e.keyboardShown(),
+				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api)) && (await this.#signInField(what.css)),
+				tapAgain: () => this.press(what),
+				sleep: (ms) => this.#sleep(ms),
+				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
+			},
+			20_000
+		);
+		if (again) {
+			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
+			console.log(line);
+			this.#actionNotes.push(line);
 		}
 		// The keyboard's own animation, after which letters reach the field.
 		await this.#sleep(400);
@@ -1891,7 +1931,10 @@ export class AndroidDevice implements Device {
 	async screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {
 		if (of === 'screen') return this.#e.screenshot();
 		const page = this.#channel();
-		if (page instanceof WebDriverChannel) return Buffer.from(await this.#web((b) => b.takeScreenshot()), 'base64');
+		// The WebView lays the page out anew while its driver takes the picture, by halves: names 8 px above their
+		// place, ticks beside their circle, on a screen that showed all of it right (Android 12L, WebView 158, the
+		// colours' cards, run 53015408308). So there the screen's own picture is taken, as a person sees it.
+		if (page instanceof WebDriverChannel && this.#setup.target.browser !== 'webview') return Buffer.from(await this.#web((b) => b.takeScreenshot()), 'base64');
 		const view = pageView(await this.#tree(), this.#pkg());
 		if (!view) throw Error('No page view on screen to take the viewport from');
 		return cropOff(await this.#e.screenshot(), view);
