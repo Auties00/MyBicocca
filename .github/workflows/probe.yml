@@ -50,8 +50,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-31-phone-firefox-1, labs: '', only: '^((axe )?layer (onboarding-(pin|coffeecapp)|calendar-share)|reduced motion: layers 2 of 2)$' }
-          - { id: android-35-phone-firefox-3, labs: '', only: '^(layer coffeecapp-(delete|sign-out)|flow coffeecapp-sign-out)$' }
+          - { id: android-32-phone-firefox-1, labs: '', only: '^(axe )?layer onboarding-(mensa|pin|coffeecapp)$' }
+          - { id: android-34-foldable-firefox-3, labs: '', only: '^(axe )?layer onboarding-(mensa|pin)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
