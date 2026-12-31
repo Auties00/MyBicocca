@@ -2390,11 +2390,11 @@ export class AndroidDevice implements Device {
 		return what;
 	}
 
-	async #measureBars(): Promise<{ top: number; bottom: number }> {
+	async #measureBars(): Promise<{ top: number; bottom: number; left: number; right: number }> {
 		const view = await this.#pageView();
 		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#keepScreen('no-page-view')}`);
-		const { height } = await display(this.#e);
-		return { top: view.top, bottom: height - view.bottom };
+		const { width, height } = await display(this.#e);
+		return { top: view.top, bottom: height - view.bottom, left: view.left, right: width - view.right };
 	}
 
 	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */

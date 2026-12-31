@@ -70,11 +70,18 @@ export function viewportPlacement(png: Buffer, view: Viewport, desktop: boolean)
 
 /**
  * A screen picture's placement (the bars' pictures, a phone or tablet upright): the page spans the
- * screen's width, its top under the bars above it; only the rows between the bars show it, for a box
- * the page counts as in view can lie under a bar that slid over it.
+ * screen's width but for what the device says is beside it, its top under the bars above it; only the
+ * rows between the bars show it, for a box the page counts as in view can lie under a bar that slid over
+ * it. Taken for as wide as the screen, a page 1504 px wide on an upright tablet of 1600 had its lines
+ * looked for up to 90 px below where they were drawn (android-29-tablet-chrome-2, CI run 52878852159).
  */
-export function screenPlacement(picture: { width: number; height: number }, view: Viewport, bars: { top: number; bottom: number }): Placement {
-	return { left: 0, top: bars.top, scale: picture.width / view.visual.width, shownTop: bars.top, shownBottom: picture.height - bars.bottom };
+export function screenPlacement(
+	picture: { width: number; height: number },
+	view: Viewport,
+	bars: { top: number; bottom: number; left?: number; right?: number }
+): Placement {
+	const { left = 0, right = 0 } = bars;
+	return { left, top: bars.top, scale: (picture.width - left - right) / view.visual.width, shownTop: bars.top, shownBottom: picture.height - bars.bottom };
 }
 
 export function decode(png: Buffer): Picture {

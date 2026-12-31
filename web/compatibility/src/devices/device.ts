@@ -310,8 +310,11 @@ export interface Device {
 	};
 	/** The browser's own bars over the page. */
 	bars?: {
-		/** Screen pixels the browser's and system's bars take at the top and bottom. */
-		measure(): Promise<{ top: number; bottom: number }>;
+		/**
+		 * Screen pixels the browser's and system's bars take at the top and bottom, and what is beside the
+		 * page, where the device says so: Android 10 keeps 96 px of an upright Pixel Tablet for a bar.
+		 */
+		measure(): Promise<{ top: number; bottom: number; left?: number; right?: number }>;
 		/**
 		 * Swipes the page so that bars that fold, fold. Returns whether they did; with `check` false
 		 * the bars are not measured (where it is costly) and it returns true.

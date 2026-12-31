@@ -124,6 +124,19 @@ test("the bars' pictures: the page below the top bars, and a line under a bar no
 	assert.equal(judge(decode(blank), boxes, screenPlacement(decode(blank), v, bars), v).ok, false);
 });
 
+test("the bars' pictures: a page that does not span the screen is looked at where it is", () => {
+	// An upright Pixel Tablet with Android 10: 1600 by 2560 at 2, the right 96 pixels Android's.
+	const v = view(752, 1118, 2);
+	const boxes = lines(12, 40, 85, 200, 18);
+	const png = decode(picture(1600, 2560, LIGHT, { colour: [20, 20, 20], in: boxes, scale: 2, top: 288 }));
+	const bars = { top: 288, bottom: 36 };
+	assert.equal(judge(png, boxes, screenPlacement(png, v, { ...bars, left: 0, right: 96 }), v).drawn, 8);
+	const asWide = judge(png, boxes, screenPlacement(png, v, bars), v);
+	assert.ok(asWide.drawn < 8, 'taken for as wide as the screen, lines are missed');
+	const beside = screenPlacement(png, v, { ...bars, left: 60, right: 36 });
+	assert.deepEqual([beside.left, beside.scale], [60, 2]);
+});
+
 test('only the lines that stood still across the picture are judged; a page that changed as a whole fails, after three looks', async () => {
 	const v = view(1280, 800);
 	const boxes = lines(8);
