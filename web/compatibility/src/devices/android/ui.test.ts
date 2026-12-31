@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { MENU_LABEL, closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
+import { MENU_LABEL, barOnceShown, closeOffer, ownSelectors, swipeArea } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -591,6 +591,17 @@ test("Firefox's toolbar under its menu popup covers none of the menu's items; th
 	assert.equal(coveredBy(two, { left: 100, top: 100, right: 500, bottom: 200 }, 'p'), undefined);
 	// A box the dump does not list is judged against every window, as before: the toolbar covers it.
 	assert.equal(coveredBy(nodes, { left: 131, top: 200, right: 169, bottom: 470 }, firefox)?.id, toolbar?.id);
+});
+
+test("a browser's bar that does not show yet is waited for, and its place is not taken for another", async () => {
+	const watch = async (looks: ('top' | 'bottom' | undefined)[]) => {
+		let now = 0;
+		let i = 0;
+		return barOnceShown(async () => looks[Math.min(i++, looks.length - 1)], async (ms) => void (now += ms), () => now);
+	};
+	assert.deepEqual(await watch(['bottom']), { at: 'bottom', ms: 0 });
+	assert.deepEqual(await watch([undefined, undefined, 'top']), { at: 'top', ms: 1000 });
+	assert.deepEqual(await watch([undefined]), { at: undefined, ms: 15_000 });
 });
 
 // Kept by the start of android-28-phone-chrome-3, text at twice its size, CI run 52878852159: the tap on the menu

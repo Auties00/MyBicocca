@@ -427,6 +427,23 @@ async function barAt(ui: BrowserUi, pkg: string): Promise<'top' | 'bottom' | und
 	return barPosition(bar.bounds, (await display(ui.e)).height);
 }
 
+/** How long a browser just started may take to show its address bar, before its place is asked of its settings. */
+const BAR_SHOWS = 15_000;
+
+/**
+ * Where the bar is, waited for while the screen shows none: a browser just started has none yet. Undefined
+ * after `BAR_SHOWS`: scrolled away, or none at all.
+ */
+export async function barOnceShown(at: () => Promise<'top' | 'bottom' | undefined>, sleep: (ms: number) => Promise<void>, clock = () => Date.now()) {
+	const start = clock();
+	let now = await at();
+	while (now === undefined && clock() - start < BAR_SHOWS) {
+		await sleep(500);
+		now = await at();
+	}
+	return { at: now, ms: clock() - start };
+}
+
 /**
  * Moves the address bar or toolbar, through each browser's own setting, and checks where it ends
  * up: Chrome through its address bar's long-press menu (Chrome 135 on) or Settings › Address bar;
@@ -434,7 +451,11 @@ async function barAt(ui: BrowserUi, pkg: string): Promise<'top' | 'bottom' | und
  */
 export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | 'bottom' | 'compact'): Promise<void> {
 	if (where === 'compact') throw new Unsupported(`${ui.browser} has no compact bar`);
-	if ((await barAt(ui, app.package)) === where) return;
+	// Chrome 138 on Android 9 has its bar at the top and no setting for it: read before it showed, the bar was
+	// sought in the settings, twice, and the browser did not start (android-28-phone-chrome-3, probe run 53008234720).
+	const shows = await barOnceShown(() => barAt(ui, app.package), (ms) => ui.sleep(ms));
+	if (shows.ms > 3000) console.log(`${ui.browser}'s bar ${shows.at ? `showed at the ${shows.at}` : 'did not show'} after ${shows.ms} ms`);
+	if (shows.at === where) return;
 	const option = where === 'bottom' ? '(?i)^(bottom|show at bottom|at the bottom|in basso|bottom of screen)$' : '(?i)^(top|show at top|at the top|in alto|top of screen)$';
 	const settings = '(?i)^(settings|impostazioni)$';
 	const back = async (n: number) => {
