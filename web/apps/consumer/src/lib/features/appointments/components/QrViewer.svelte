@@ -87,8 +87,9 @@
 		background: #fff;
 	}
 
+	/* Stays as the sheet scrolls in a low window (`sticky`, Firefox 115 drew it out of sight). */
 	.close {
-		position: absolute;
+		position: fixed;
 		inset-block-start: calc(var(--safe-top) + var(--sp-3));
 		inset-inline-end: calc(var(--safe-right) + var(--sp-3));
 		z-index: 1;

@@ -538,3 +538,10 @@ it('where a step of the first start scrolls with the page, its list is no box th
 	);
 	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
 });
+
+/* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
+it('the close button of the appointment’s code stays where it is as the code scrolls', () => {
+	expect(css('features/appointments/components/QrViewer.svelte')).toMatch(
+		/\.close \{ position: fixed;/
+	);
+});
