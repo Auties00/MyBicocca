@@ -1,0 +1,74 @@
+name: Unfolded phone findings
+# An experiment: one scenario on an unfolded Android phone, with the suite and the app as they are about to be.
+on:
+  push:
+    branches: [ci/unfolded-findings]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+env:
+  REF: 670a1051bf8cc5f96bd93fff978c7e09a3385279
+  TARGET: '{"runner":"ubuntu-24.04","id":"android-35-foldable-chrome-2","reportOnly":false,"kind":"android","browser":"chrome","api":"35","family":"foldable","image":"playstore","device":"pixel_fold","chrome":"pinned","screens":[{"navigation":"gestural","text":2,"dark":false,"turned":false,"posture":"half"}]}'
+jobs:
+  target:
+    name: android-35-foldable-chrome-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_ONLY: '^(fixture huge|page zoom 200%|dialog after turning twice)$'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ env.REF }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/*.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - name: The builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download 52920259792 -R "$GITHUB_REPOSITORY" -n builds -D web/apps/consumer
+      - working-directory: web/compatibility
+        run: node src/setup/steadily.ts npm ci
+      - id: versions
+        working-directory: web/compatibility
+        run: node src/cli/versions.ts
+      - id: emulator
+        working-directory: web/compatibility
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - uses: ./.github/actions/android-host
+        with:
+          system-image: ${{ steps.emulator.outputs.system-image }}
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: node src/cli/run.ts android-35-foldable-chrome-2; status=$?; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: out-android
+          path: web/compatibility/results
+          retention-days: 3

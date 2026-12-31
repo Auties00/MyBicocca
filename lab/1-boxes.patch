@@ -1,0 +1,101 @@
+diff --git a/web/compatibility/src/page/audit.ts b/web/compatibility/src/page/audit.ts
+index 29ca9d8..a1fa4aa 100644
+--- a/web/compatibility/src/page/audit.ts
++++ b/web/compatibility/src/page/audit.ts
+@@ -197,11 +197,33 @@ function insideCorners(target: Element, points: number[][]): number[][] {
+ /** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
+ let stillClear: (() => boolean) | undefined;
+ 
+-/** How far the page is scrolled from one place tried to the next, in `scrolledClear`. */
++/** How far the page or a box is scrolled from one place tried to the next, in `scrolledClear`. */
+ const SCROLL_STEP = 8;
+ 
++/** The boxes `e` stands in that a finger can scroll up and down, the innermost first. */
++function scrollableAround(e: Element): Element[] {
++	const boxes: Element[] = [];
++	for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement)
++		if (a.scrollHeight > a.clientHeight + 1 && /^(auto|scroll)$/.test(styleOf(a).overflowY)) boxes.push(a);
++	return boxes;
++}
++
++/** Scrolls a box at once by so much; what of it the box could not go. */
++function scrollBox(box: Element, by: number): number {
++	const before = box.scrollTop;
++	try {
++		box.scrollTo({ top: before + by, behavior: 'instant' });
++	} catch {
++		box.scrollTop = before + by;
++	}
++	return by - (box.scrollTop - before);
++}
++
+ /**
+- * Whether scrolling the page brings every point of the square from under what stays put over it. All is
++ * Whether scrolling the page, or the boxes in it that scroll, brings every point of the square from under
++ * what stays put over it. The page first; then the boxes around the control, the page only for what they
++ * cannot go: the hours of the calendar's day scroll in a page that does not, and the day's last card was
++ * taken for lost under the button (433 and 444 px high, Firefox on Android 11 and 15, CI run 52878852159). All is
+  * looked at in the middle of the window first, and in a low one that is where the floating button
+  * stands: of a small phone on its side 208 px show, the button from 66 to 118 (Android 13, CI run
+  * 51780356296). Tried only under something fixed or sticky; what stays covered at every place is covered.
+@@ -219,8 +241,19 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
+ 	const above = Math.min(...points.map(([, y]) => y)),
+ 		below = Math.max(...points.map(([, y]) => y));
+ 	const v = view();
+-	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) {
+-		scrollWindow({ top: home + at.top + above - top });
++	const tops: number[] = [];
++	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
++	const boxes = scrollableAround(target);
++	const homes = boxes.map((box) => box.scrollTop);
++	const byBoxes = (top: number) => {
++		let by = target.getBoundingClientRect().top + above - top;
++		for (const box of boxes) if (Math.abs(by) >= 1) by = scrollBox(box, by);
++		if (Math.abs(by) >= 1) scrollWindow({ top: scrollY + by });
++	};
++	const places = tops.map((top) => () => scrollWindow({ top: home + at.top + above - top }));
++	if (boxes.length) places.push(() => scrollWindow({ top: home }), ...tops.map((top) => () => byBoxes(top)));
++	for (const go of places) {
++		go();
+ 		// Read again: at the page's ends it goes less far, and a control may stick.
+ 		const hits = () => {
+ 			const now = target.getBoundingClientRect();
+@@ -236,6 +269,7 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
+ 		}
+ 		if (!under.length && hits().every((hit) => hit && !stays(hit))) under.push(...hits());
+ 	}
++	boxes.forEach((box, i) => scrollBox(box, homes[i]! - box.scrollTop));
+ 	scrollWindow({ top: home });
+ 	return false;
+ }
+diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
+index 46ec58b..cf40a71 100644
+--- a/web/compatibility/src/page/page.browser.test.ts
++++ b/web/compatibility/src/page/page.browser.test.ts
+@@ -1318,6 +1318,26 @@ for (const browserName of browsers)
+ 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
+ 		});
+ 
++		test('the audit scrolls the box a control stands in from under a floating button, where the page does not scroll', async () => {
++			// The calendar's day in a low window: a box of hours, and a button floating over its middle.
++			const covered = async (end: number) => {
++				await open('clean');
++				await browser.execute((end: number) => {
++					document.body.style.margin = '0';
++					document.body.innerHTML = `<div id="hours" style="position:fixed;inset:0;overflow-y:auto">
++						<div style="position:relative;height:calc(100vh + ${end}px)"><button style="position:absolute;left:0;bottom:${end}px;width:200px;height:24px">Last of the day</button></div></div>
++						<button style="position:fixed;left:0;top:calc(50vh - 30px);width:200px;height:60px">Over it</button>
++						<button style="position:fixed;left:0;bottom:0;width:200px;height:calc(50vh - 40px)">Below it</button>`;
++				}, end);
++				assert.ok(await browser.execute(() => document.documentElement.scrollHeight <= innerHeight), 'the page does not scroll');
++				return (await call('audit')).filter((p) => p.startsWith('Covered: button "Last of the day"'));
++			};
++			// Room below it, so that it comes above the button; and none: it stays under the lower one.
++			const height = await browser.execute(() => innerHeight);
++			assert.deepEqual(await covered(height), [], 'scrolled above the button');
++			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
++		});
++
+ 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
+ 			await open('clean');
+ 			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
