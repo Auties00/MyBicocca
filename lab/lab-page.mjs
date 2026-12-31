@@ -87,7 +87,7 @@ export function labBarTaps(): string {
 	return barTaps.splice(0).join(', ') || 'none';
 }
 export function labOff(off: string): string {
-	if (off) localStorage.setItem('labOff', '1');
+	if (off) localStorage.setItem('labOff', off);
 	else localStorage.removeItem('labOff');
 	return 'said';
 }
