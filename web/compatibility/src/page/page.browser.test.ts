@@ -753,7 +753,7 @@ for (const browserName of browsers)
 			assert.deepEqual(site.errors.filter((e) => e.kind === 'setup'), []);
 		});
 
-		test('reachable: the sheet\'s foot button and title in the two recorded layouts of calendar-menu-beside, and neither under one menu over both', async () => {
+		test('inReach: the sheet\'s foot button and title in the two recorded layouts of calendar-menu-beside, and neither under one menu over both', async () => {
 			await open('clean');
 			// The layouts as recorded (CSS px of the window): Android 10 Firefox at 200 % text, 320 x 575, the menu over the
 			// title (first wave); the 17.5 iPhone SE with large text, 375 x 538, the menu over the foot's button (the rented Mac).
@@ -791,7 +791,7 @@ for (const browserName of browsers)
 				);
 			const button = 'dialog[open] footer button';
 			const title = 'dialog[open] h2';
-			const reach = async () => [await call('reachable', button), await call('reachable', title)];
+			const reach = async () => [await call('inReach', button), await call('inReach', title)];
 			// The middle a press aims at, outside the menu: the free one is pressed where the menu is not.
 			const outside = (css: string) =>
 				browser.execute((css: string) => {
@@ -806,6 +806,9 @@ for (const browserName of browsers)
 			await lay([81, 325, 354, 528], [16, 50, 160, 87], [16, 474, 359, 522]);
 			assert.deepEqual(await reach(), [false, true], 'the iPhone SE: the button under the menu, the title free');
 			assert.equal(await outside(title), true);
+			// Chrome on the foldable, CI run 52878852159: the menu over the button's upper third, its middle free.
+			await lay([345, 214, 563, 410], [44, 25, 124, 60], [386, 404, 578, 450]);
+			assert.deepEqual(await reach(), [false, true], 'the button partly under the menu: a press of it fails at its marks');
 			await lay([5, 30, 370, 530], [16, 50, 160, 87], [16, 474, 359, 522]);
 			assert.deepEqual(await reach(), [false, false], 'one menu over both: neither, and the step fails');
 			await browser.execute(() => (document.getElementById('menu')?.remove(), document.getElementById('sheet')?.remove()));
@@ -2694,6 +2697,86 @@ for (const browserName of browsers)
 			const late = await call('sweep', { route: '/fixtures/late-wide.html?halves', from: 480, to: 520 });
 			assert.ok('bad' in late, JSON.stringify(late));
 			assert.equal(late.bad[0]?.[0], 480, JSON.stringify(late));
+		});
+
+		test('seek scrolls a control out from under an open menu, and leaves in the middle one no place clears', async () => {
+			await open('sticky');
+			const lay = (menu: string, fixed: boolean) =>
+				browser.execute(
+					(menu: string, fixed: boolean) => {
+						document.getElementById('row')?.remove();
+						document.getElementById('menu')?.remove();
+						const row = Object.assign(document.createElement('button'), { id: 'row', textContent: 'Materiale' });
+						row.style.cssText = fixed ? 'position: fixed; top: 45vh; left: 20px' : 'position: absolute; top: 150vh; left: 20px';
+						const list = Object.assign(document.createElement('div'), { id: 'menu' });
+						list.style.cssText = 'position: fixed; left: 0; right: 0; z-index: 9; background: #fff; ' + menu;
+						document.body.append(row, list);
+						scrollTo(0, 0);
+					},
+					menu,
+					fixed
+				);
+			const at = () =>
+				browser.execute(() => {
+					const { top, bottom, left } = document.getElementById('row')!.getBoundingClientRect();
+					return { top, clear: document.elementFromPoint(left + 9, (top + bottom) / 2)?.id === 'row', scrolled: scrollY };
+				});
+			await lay('top: 40vh; height: 20vh', false);
+			assert.equal(await call('seek', { css: '#row' }), 'found');
+			const beside = await at();
+			assert.ok(beside.clear && beside.top >= 56, 'above the menu, clear of the bar: ' + JSON.stringify(beside));
+			await lay('top: 0; height: 100vh', false);
+			assert.equal(await call('seek', { css: '#row' }), 'found');
+			const under = await at();
+			await browser.execute(() => document.getElementById('row')!.scrollIntoView({ block: 'center' }));
+			assert.ok(!under.clear && Math.abs(under.top - (await at()).top) < 2, 'under one over all of the window, in the middle: ' + JSON.stringify(under));
+			await lay('top: 40vh; height: 20vh', true);
+			await call('seek', { css: '#row' });
+			assert.deepEqual([(await at()).clear, (await at()).scrolled], [false, 0], 'one the page does not carry stays, and so does the page');
+		});
+
+		test('onePlace puts together a page Firefox draws in one place and tells of in another, and no page with a keyboard or enlarged', async () => {
+			await open('sticky');
+			const stands = (pageTop: number, height = 0, width = 0) =>
+				browser.execute(
+					(pageTop: number, height: number, width: number) => {
+						scrollTo(0, 93);
+						const v = window.visualViewport!;
+						Object.defineProperties(v, {
+							pageTop: { configurable: true, get: () => pageTop },
+							height: { configurable: true, get: () => innerHeight - height },
+							width: { configurable: true, get: () => innerWidth - width }
+						});
+					},
+					pageTop,
+					height,
+					width
+				);
+			const place = () => browser.execute(() => Math.round(scrollY));
+			await stands(173);
+			assert.deepEqual([await call('onePlace'), await place()], browserName === 'firefox' ? [{ scrollY: 93, pageTop: 173 }, 173] : [null, 93]);
+			for (const [what, ...part] of [['the keyboard up', 173, 300], ['enlarged', 173, 0, 200], ['one place', 93]] as [string, number, number?, number?][]) {
+				await stands(...part);
+				assert.deepEqual([await call('onePlace'), await place()], [null, 93], what);
+			}
+		});
+
+		test('keysSeen counts the keys the page has had, whoever stops them', async () => {
+			await open('controls');
+			const before = await call('keysSeen');
+			await browser.execute(() => addEventListener('keydown', (e) => e.stopImmediatePropagation(), true));
+			await browser.keys(['Tab']);
+			await browser.keys(['Tab']);
+			assert.equal((await call('keysSeen')) - before, 2);
+			// One a frame has is the page's too, or an Escape it had would be pressed again.
+			await open('frames');
+			await browser.waitUntil(() => browser.execute(() => !!document.querySelector('iframe')?.contentWindow?.document.querySelector('button, input')));
+			const outside = await call('keysSeen');
+			await browser.execute(() => {
+				const view = document.querySelector('iframe')!.contentWindow! as Window & typeof globalThis;
+				view.document.querySelector('button, input')!.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			});
+			assert.equal((await call('keysSeen')) - outside, 1, 'in a frame');
 		});
 
 		test('source gives the page as HTML', async () => {

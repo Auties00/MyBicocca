@@ -11,6 +11,7 @@
 // to the page as `tabs_to_links`: vivaldi_content_browser_client_parts.cc, and https://vivaldi.com/blog/tips/desktop-tips/tip-473/).
 // There the walk holds for every other stop, and says which links it could not ask for; one link reached, and
 // it asks for all of them.
+import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../page/index.ts';
 
 export type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -31,6 +32,42 @@ export interface Walker {
 export async function focusBack(drawn: () => Promise<boolean>, settled: () => Promise<Focus>, note: (text: string) => void): Promise<Focus> {
 	if (!(await drawn())) note('The page drew no frame after the layer closed');
 	return settled();
+}
+
+/** How long a page may take to have a key, busy as a keyboard comes and goes. */
+const KEY_WAIT = 5000;
+
+/**
+ * Presses a key and waits until the page has had it (`seen`, its count of keys). A page laying itself out for a
+ * keyboard had a Tab 0.4 s after it was pressed: the focus asked for before stood where it was, and the next Tab
+ * was taken for one that passed over a button (Firefox on Android 12, CI run 52878852159; the page's own record has
+ * every stop in order). Whether the page had it: a key the browser keeps for itself never comes, and the walk goes
+ * on by where the focus is.
+ */
+export async function heard(press: () => Promise<unknown>, seen: () => Promise<number>, { wait = KEY_WAIT, poll = 50 } = {}): Promise<boolean> {
+	const before = await seen();
+	await press();
+	for (const end = Date.now() + wait; ; await delay(poll)) {
+		if ((await seen()) !== before) return true;
+		if (Date.now() > end) return false;
+	}
+}
+
+/**
+ * Presses Escape where a phone's keyboard may stand between it and the page: one still coming up or going takes the
+ * key to put itself away, and the page never has it (Firefox on Android 15, the search's keyboard back for half a
+ * second, CI run 52878852159). A person presses again, and so does this, once, saying so: only where the page had no
+ * key and the layer is still open. Without such a keyboard every Escape counts.
+ */
+export async function escapeReaches(
+	keyboard: boolean,
+	does: { press: () => Promise<unknown>; seen: () => Promise<number>; open: () => Promise<boolean>; note: (text: string) => void },
+	times: { wait?: number; poll?: number } = {}
+): Promise<void> {
+	if (!keyboard) return void (await does.press());
+	if ((await heard(does.press, does.seen, times)) || !(await does.open())) return;
+	does.note('The on-screen keyboard took the Escape, and the page had none: pressed again');
+	await does.press();
 }
 
 /** Whether a browser's Tab passes over links by its own default. */

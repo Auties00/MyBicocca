@@ -266,6 +266,8 @@ export interface Device {
 	restart(): Promise<void>;
 	/** Ends the browser and starts it fresh at an address (an offline start, a cold launch). */
 	reopen(url: string): Promise<void>;
+	/** Closes the tabs opened since the scenario began, back on the page's own: between the parts of a scenario that runs several flows. Android only. */
+	closeOpened?(): Promise<void>;
 	/**
 	 * Closes the page's tab while the browser goes on running, and opens the address in a new one: no
 	 * page cache keeps a page whose tab is closed. Absent on phones whose browser `reopen` ends with its

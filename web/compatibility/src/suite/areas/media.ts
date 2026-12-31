@@ -37,6 +37,7 @@ area((c) => {
 		// rest at the desktop's (a window that cannot be a phone's size, Safari's, leaves them out, said).
 		const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 		let phoneSized = false;
+		let ended = true;
 		const problems = await inTurn(t, its, async (flow, i) => {
 			const box = desktop && flow.phone && fits(d, PHONE) ? PHONE : undefined;
 			if (box && !phoneSized) await resize(d, box);
@@ -45,6 +46,11 @@ area((c) => {
 			c.site.noWindows = flow.noWindows ?? false;
 			c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 			c.site.faults = flow.faults;
+			// A flow that failed in the tab it opened left it in front, and the next ones loaded the app behind it, where
+			// Firefox does not start it: ten more reds for one (Firefox 122 on Android 12L, device run 52918596943). One that
+			// ended well and left a tab is a fault of its own, told below.
+			if (!ended) await d.closeOpened?.();
+			ended = false;
 			await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 			const seen = await d.call('appearance', []);
 			// A tab still in front of the page (one the last flow opened and left there): the flows after it
@@ -59,6 +65,7 @@ area((c) => {
 			const why = await leftOut(d, c.target, flow, box, true);
 			if (why) skip(why);
 			await runSteps(d, flow.steps);
+			ended = true;
 		});
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });

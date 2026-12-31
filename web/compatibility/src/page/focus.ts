@@ -1,7 +1,7 @@
 // The focus around layers: it moves into a layer as it opens, Tab keeps it inside, it returns to the
 // control that opened the layer when it closes, and wherever it is, its ring shows.
 import { TARGET } from './contract.ts';
-import { describe, drawnElsewhere, popped, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
+import { describe, documents, drawnElsewhere, popped, selectors, shown, styleOf, styleRules, topLayer } from './dom.ts';
 import { depth } from './state.ts';
 
 const OPENER = 'data-ci-opener';
@@ -269,6 +269,24 @@ function onTrigger(opener: Element | null, active: Element) {
 	const layer = document.querySelector('[' + OPENER_LAYER + ']');
 	const closed = !layer || !(popped(layer) || layer.matches('dialog[open]'));
 	return closed && (!opener || !shown(opener));
+}
+
+let keys = 0;
+const listened = new WeakSet<Document>();
+function listen(doc: Document) {
+	if (listened.has(doc)) return;
+	listened.add(doc);
+	(doc === document ? window : doc).addEventListener('keydown', () => void keys++, { capture: true, passive: true });
+}
+listen(document);
+
+/**
+ * How many keys this page has had, for a suite that asks where the focus went after one (focusWalk.ts `heard`). Those
+ * of its frames too, from the first ask on: a frame may run no script of ours (the sign-in page the relay mirrors).
+ */
+export function keysSeen(): number {
+	for (const doc of documents()) listen(doc);
+	return keys;
 }
 
 /**

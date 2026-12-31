@@ -1,6 +1,6 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
-import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
+import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, scrollWindow, styleOf, viewport, type Control } from './dom.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
@@ -464,6 +464,56 @@ export function unseen(what: { css: string; text?: string; within?: Within }): s
 	return matches ? `${matches} matching, ${why.join('; ')}` : '';
 }
 
+/**
+ * Whether a finger reaches enough of the element for a press as things stand, by `seek`'s own measure: its middle,
+ * and a whole column of marks. A menu over the upper third of a dialog's foot button left its middle free, and the
+ * press of it failed at the marks (Chrome on a foldable, CI run 52878852159).
+ */
+export function inReach(css: string): boolean {
+	const target = document.querySelector<HTMLElement>(css);
+	return !!target && middleReached(target) && reachableColumn(target) !== undefined;
+}
+
+/** How far apart, in CSS px, the places are that `scrolledClear` tries. */
+const CLEAR_STEP = 24;
+
+/**
+ * Scrolls a control the middle of the window leaves under something that stays (an open menu, drawn over the
+ * folder's row it was opened beside: text at 200 %, Firefox on Android 13, CI run 52878852159) to where a finger
+ * reaches it, from the top of the window down, as a person does. Back in the middle where no place is clear, or
+ * where the page does not carry it (a sheet's, a fixed bar's): the screen then shows it covered.
+ */
+function scrolledClear(control: HTMLElement, reach: (control: HTMLElement) => boolean): boolean {
+	if (control.ownerDocument !== document) return false;
+	const start = scrollY;
+	const { height } = control.getBoundingClientRect();
+	const { offsetTop, height: shows } = viewport().visual;
+	for (let to = offsetTop; to + height <= offsetTop + shows; to += CLEAR_STEP) {
+		const at = scrollY;
+		const { top } = control.getBoundingClientRect();
+		scrollWindow({ top: at + top - to });
+		if (Math.abs(control.getBoundingClientRect().top - top + (scrollY - at)) > 1) break;
+		if (reach(control)) return true;
+	}
+	scrollWindow({ top: start });
+	return false;
+}
+
+/**
+ * Puts Firefox's two places of one page together, as a finger's touch does, and says so. The keyboard gone, it can
+ * go on drawing the page where the visible part stood, and tell the page's scripts of another place until someone
+ * touches it: "Usa un distributore" by the page's word under the top bar, on the screen behind it, and the touch
+ * moved the page before the click (Firefox 144 on Android 15, 63 to 80 px, CI run 52878852159). Only where all of
+ * the page's width and height shows: a page enlarged, or over a keyboard, has two places by right.
+ */
+export function onePlace(): { scrollY: number; pageTop: number } | null {
+	const v = window.visualViewport;
+	if (!FIREFOX || !v || v.height < innerHeight - 1 || v.width < innerWidth - 1 || Math.abs(v.pageTop - scrollY) <= 1) return null;
+	const was = { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) };
+	scrollWindow({ top: v.pageTop });
+	return was;
+}
+
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
 	const going = keyboardGoing(missingHeight());
@@ -511,7 +561,7 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	const one = within || (found.length > 1 && found.find(scrolled)) || found[0];
 	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
 	// the scroll can come over a control scrolled to for nothing.
-	if (found.length === 1 && !within) scrolled(one);
+	if (found.length === 1 && !within && !scrolled(one)) scrolledClear(one, reach);
 	one.setAttribute(TARGET, '');
 	return 'found';
 }
