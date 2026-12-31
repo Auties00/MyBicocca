@@ -10,11 +10,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.ColorUtils
@@ -38,11 +44,15 @@ import it.attendance100.mybicocca.domain.model.studyplan.StudyYear
 import it.attendance100.mybicocca.ui.component.button.TextButton
 import it.attendance100.mybicocca.ui.component.input.accentDatePickerColors
 import it.attendance100.mybicocca.ui.component.input.accentFieldColors
+import it.attendance100.mybicocca.ui.component.shape.ShapeDecorations
 import it.attendance100.mybicocca.ui.component.text.HtmlBody
+import it.attendance100.mybicocca.ui.screen.elearning.component.CardEdition
+import it.attendance100.mybicocca.ui.screen.elearning.component.NotebookCard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.AnnouncementsCard
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.CourseHero
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.CourseTabBar
 import it.attendance100.mybicocca.ui.screen.elearning.subscreen.courseDetail.component.SectionTitle
+import it.attendance100.mybicocca.ui.screen.elearning.theme.LightCourseAccentPalette
 import it.attendance100.mybicocca.ui.screen.elearning.theme.heroShapesFor
 import it.attendance100.mybicocca.ui.screen.registry.subscreen.attendance.component.AttendanceCourseCard
 import it.attendance100.mybicocca.ui.screen.registry.theme.RegistryAccent
@@ -177,6 +187,52 @@ class AccentTextTest : DrawnContrastTest() {
     private fun AttendanceList() = Column {
         PERCENTAGES.forEach { AttendanceCourseCard(attendance(it), shape = RoundedCornerShape(16.dp), onClick = {}) }
     }
+
+    @Test
+    fun `the star of a course can be seen, and its shape tells a favourite`() {
+        var accent by mutableStateOf(LightCourseAccentPalette.accents.first())
+        val covered = listOf(ShapeDecorations.Placement(1f, 0.5f, 8f, 0f))
+        show {
+            Column {
+                listOf(emptyList(), covered).forEach { shapes ->
+                    listOf(true, false).forEach { CourseCard(accent, favourite = it, shapes) }
+                }
+            }
+        }
+        LightCourseAccentPalette.accents.forEachIndexed { id, color ->
+            accent = color
+            inEveryPalette { name ->
+                val picture = draw()
+                val stars = compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription), useUnmergedTree = true)
+                    .fetchSemanticsNodes().map { it.boundsInRoot }
+                assertThat(stars).hasSize(4)
+                val (middle, ground) = listOf<(Rect) -> Offset>(Rect::center, Rect::topLeft).map { at ->
+                    stars.map { star -> at(star).let { Color(picture.getPixel(it.x.toInt(), it.y.toInt())) } }
+                }
+                assertWithMessage("shapes behind the stars").that(ground[2]).isNotEqualTo(ground[0])
+                listOf(0, 2).forEach { assertReadable("$name, filled star $it, course $id", contrast(middle[it], ground[it]), atLeast = 3f) }
+                listOf(1, 3).forEach {
+                    assertWithMessage("$name, middle of empty star $it, course $id").that(middle[it]).isEqualTo(ground[it])
+                    assertReadable("$name, empty star $it, course $id", picture.contrastOf(stars[it]), atLeast = 3f)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CourseCard(accent: Color, favourite: Boolean, shapes: List<ShapeDecorations.Placement>) = NotebookCard(
+        title = TITLE,
+        code = null,
+        editions = listOf(CardEdition(CourseId(0), YEAR, accent, null)),
+        activeEditionId = CourseId(0),
+        isFavourite = favourite,
+        deadlines = emptyList(),
+        onClick = {},
+        onSelectEdition = {},
+        onToggleFavourite = {},
+        onDeadlineClick = {},
+        forcedHeroPlacements = shapes,
+    )
 
     /** What is drawn above are examples; this looks at all the places where an accent is taken. */
     @Test

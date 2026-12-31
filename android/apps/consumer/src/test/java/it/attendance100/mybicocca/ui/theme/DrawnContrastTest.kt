@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.ViewRootForTest
@@ -83,8 +84,9 @@ abstract class DrawnContrastTest {
     }
 
     /** The strongest contrast between the color around a text and the text's own pixels. */
-    protected fun Bitmap.contrastOf(node: SemanticsNode): Float {
-        val box = node.boundsInRoot
+    protected fun Bitmap.contrastOf(node: SemanticsNode): Float = contrastOf(node.boundsInRoot)
+
+    protected fun Bitmap.contrastOf(box: Rect): Float {
         val pixels = (box.left.toInt() until box.right.toInt()).flatMap { x ->
             (box.top.toInt() until box.bottom.toInt()).map { y -> getPixel(x, y) }
         }
