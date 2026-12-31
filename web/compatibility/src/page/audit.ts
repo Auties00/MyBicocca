@@ -872,7 +872,7 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 				// The map pans: its pins pass under the panels, which is how a map works.
 				if (e.closest('.maplibregl-map, .pin-layer')) continue;
 				// For the keyboard only: it waits above the page until it has the focus.
-				if (e.matches('.skip')) continue;
+				if (e.matches('a.skip')) continue;
 				// What a half-open sheet holds is reached by opening it, what it hides by closing it.
 				if (sheet && e !== handle && sheet.contains(e) !== expanded) continue;
 				// The fields a design draws itself are invisible: their label is what is pressed.
