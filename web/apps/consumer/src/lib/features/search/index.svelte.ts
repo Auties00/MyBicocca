@@ -4,7 +4,13 @@ import { careerParam, careerShortLabels, openCareers } from '#lib/data/careers.t
 import { today } from '#lib/data/clock.svelte.ts';
 import type { DataError } from '#lib/data/errors.ts';
 import { network } from '#lib/data/network.svelte.ts';
-import { cache, policies, type QueryOptions, type QueryPolicy } from '#lib/data/query.svelte.ts';
+import {
+	cache,
+	observe,
+	policies,
+	type QueryOptions,
+	type QueryPolicy
+} from '#lib/data/query.svelte.ts';
 import { careerScope, type CareerScope, type SessionScope } from '#lib/data/session.svelte.ts';
 import { clock } from '#lib/features/calendar/clock.svelte.ts';
 import { lessonsQuery } from '#lib/features/calendar/queries.ts';
@@ -32,6 +38,7 @@ import { cached, intlLocale } from '#lib/format/locale.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { MAX_PER_GROUP, type PaletteItem, type PaletteNotice } from '#lib/shell/palette.svelte.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { category } from './categories.ts';
 import { searchMemory, type HistoryEntry } from './history.ts';
 import { prepareQuery } from './match.ts';
@@ -83,17 +90,12 @@ class Source<T, S extends SessionScope = SessionScope> {
 		if (this.label === undefined) return this.#readStored(options);
 		if (this.#stop) return;
 		this.#key = options.key;
-		this.#stop = cache.observe(
-			options.key,
-			options.load,
-			options.policy ?? policies.live,
-			(snapshot) => {
-				if (snapshot.data !== undefined) this.data = snapshot.data;
-				const missing = snapshot.data === undefined;
-				this.waiting = missing && (snapshot.status === 'pending' || snapshot.refreshing);
-				this.error = missing && !snapshot.refreshing ? snapshot.error : undefined;
-			}
-		);
+		this.#stop = observe(options, (snapshot) => {
+			if (snapshot.data !== undefined) this.data = snapshot.data;
+			const missing = snapshot.data === undefined;
+			this.waiting = missing && (snapshot.status === 'pending' || snapshot.refreshing);
+			this.error = missing && !snapshot.refreshing ? snapshot.error : undefined;
+		});
 	}
 
 	async #readStored(options: QueryOptions<T>): Promise<void> {
@@ -101,6 +103,7 @@ class Source<T, S extends SessionScope = SessionScope> {
 		if (this.data !== undefined || policy.persist !== true) return;
 		const generation = this.#generation;
 		const stored = await cache.peekStored(options.key, policy);
+		await pressOver();
 		if (generation !== this.#generation) return;
 		if (stored !== undefined && this.data === undefined) this.data = stored;
 	}

@@ -73,6 +73,10 @@ vi.mock('./QuestionCard.svelte', () => part('QuestionCard'));
 vi.mock('./SubmitDialog.svelte', () => part('SubmitDialog'));
 vi.mock('./TimeUpDialog.svelte', () => part('TimeUpDialog'));
 
+/** What the page is told of the connection. */
+let online = $state(true);
+Object.defineProperty(drawn.network, 'online', { get: () => online, set: (now) => (online = now) });
+
 /** The one question of the quiz. */
 const QUESTION = {
 	slot: 1,
@@ -1025,7 +1029,9 @@ describe('offline', () => {
 		const moodle = new Moodle();
 		moodle.questions = [question];
 		if (before) moodle.failing.add('questions');
+		drawn.network.online = false;
 		await open(moodle, -500, true);
+		drawn.network.online = true;
 		back.online();
 		await pass(1);
 		if (before) {
@@ -1036,6 +1042,16 @@ describe('offline', () => {
 		expect(drawn.parts.QuestionCard).toBeDefined();
 		const said = dom.document.querySelector('p.sr-only[role=status]')?.textContent;
 		expect(said).toBe(before ? '' : m.shell_online());
+	});
+
+	it('says nothing of a connection back that it never said was gone', async () => {
+		const moodle = new Moodle();
+		moodle.questions = [question];
+		await open(moodle, -500);
+		back.online();
+		await pass(1);
+		expect(drawn.parts.QuestionCard).toBeDefined();
+		expect(dom.document.querySelector('p.sr-only[role=status]')?.textContent).toBe('');
 	});
 
 	it('says that a save was refused only once the press under way has had its click', async () => {

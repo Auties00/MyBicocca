@@ -491,15 +491,24 @@
 	const saveState = $derived(
 		showQuestions ? shownSaveState(attempt.saveState, network.online) : attempt.saveState
 	);
-	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
+	/*
+	 * The notice goes as the connection is back, for whoever sees it: a screen reader is told. Not where
+	 * the page never said it was gone, as when it goes and comes back within one press.
+	 */
 	let restored = $state(false);
+	let saidOffline = false;
 	$effect(() => {
-		if (!network.online) restored = false;
+		if (!network.online) {
+			restored = false;
+			saidOffline = true;
+		} else if (saidOffline) {
+			saidOffline = false;
+			// Elsewhere the shell says it, and it would be said again as the questions come.
+			restored = untrack(() => showQuestions);
+		}
 	});
 	$effect(() =>
 		whenBack(() => {
-			// Elsewhere the shell says it, and it would be said again as the questions come.
-			restored = showQuestions;
 			if (handInAgain()) return;
 			if (attempt.dirty) void attempt.flush().catch(() => undefined);
 			else askClock();

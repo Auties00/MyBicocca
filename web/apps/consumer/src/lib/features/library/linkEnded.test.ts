@@ -11,12 +11,20 @@ vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
 	...(await import('#lib/testing/memoryStorage.ts')).memoryIdb()
 }));
-/** Settles once no press is under way: at once, unless a test holds one. */
-const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+/** A press a test holds, and what waits for its end. */
+const press = vi.hoisted(() => ({ under: false, waiting: new Map<object, () => void>() }));
 vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
 	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
-	pressOver
+	steadily: <T>(show: (value: T) => void) => ({
+		tell: (value: T) => (press.under ? press.waiting.set(show, () => show(value)) : show(value)),
+		drop: () => press.waiting.delete(show)
+	})
 }));
+function lift() {
+	press.under = false;
+	for (const show of press.waiting.values()) show();
+	press.waiting.clear();
+}
 
 const EMAIL = 'student@example.org';
 const account = { id: 'a' };
@@ -50,6 +58,7 @@ beforeAll(() => Promise.all([import('./account.svelte.ts'), import('./writes.ts'
 
 beforeEach(async () => {
 	resetMemoryStorage();
+	lift();
 	vi.resetModules();
 	({ vault } = await import('#lib/data/vault.ts'));
 	const { AffluencesError } = await import('@mybicocca/data-api/affluences');
@@ -82,17 +91,26 @@ describe("the library's link", () => {
 		expect(api.account.getMyReservations).toHaveBeenCalledTimes(2);
 	});
 
-	it('ends only once no press is under way, as the pages then say it above the bookings', async () => {
-		let lift!: () => void;
-		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+	it('is said to have ended only once no press is under way, however late that began', async () => {
 		api.account.getMyReservations.mockRejectedValue(refusal(401));
 		const links = await tab();
-		const checked = links.checkToken(account, affluences, auth);
-		await vi.waitFor(() => expect(pressOver).toHaveBeenCalled());
-		expect([links.of(account)?.expired, await stored()]).toMatchObject([false, { expired: false }]);
+		press.under = true;
+		expect(await links.checkToken(account, affluences, auth)).toBe('ended');
+		expect(await stored()).toMatchObject({ expired: true });
+		expect(links.of(account)).toMatchObject({ expired: false });
 		lift();
-		expect(await checked).toBe('ended');
-		expect(links.of(account)?.expired).toBe(true);
+		expect(links.of(account)).toMatchObject({ auth: undefined, expired: true });
+	});
+
+	it('is on the page at once where the student unlinks it, whatever waits', async () => {
+		api.account.getMyReservations.mockRejectedValue(refusal(401));
+		const links = await tab();
+		press.under = true;
+		await links.checkToken(account, affluences, auth);
+		await links.unlink(account);
+		expect(links.of(account)).toMatchObject({ email: null, expired: false });
+		lift();
+		expect(links.of(account)).toMatchObject({ email: null, expired: false });
 	});
 
 	it.each([
@@ -127,6 +145,19 @@ describe("the library's link", () => {
 		await there.link(account, EMAIL, 'made-up-new');
 		expect(await here.checkToken(account, affluences, auth)).toBe('unclear');
 		expect(api.account.getMyReservations).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(here.of(account)?.auth?.authToken).toBe('made-up-new'));
+	});
+
+	it('is the one another tab linked during a press that kept the first from the page', async () => {
+		const there = await tab();
+		vi.resetModules();
+		const { libraryLinks: here } = await import('./account.svelte.ts');
+		press.under = true;
+		await here.ask(account);
+		await there.link(account, EMAIL, 'made-up-new');
+		// Past the word from the other tab, which nothing here tells of.
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		lift();
 		await vi.waitFor(() => expect(here.of(account)?.auth?.authToken).toBe('made-up-new'));
 	});
 

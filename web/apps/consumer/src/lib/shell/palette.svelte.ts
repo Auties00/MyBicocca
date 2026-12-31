@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import type { ChipTone, Href, Icon } from '#lib/ui/types.ts';
 
 /** `[start, end)` over a row's title. */
@@ -173,7 +174,8 @@ export function mergeResults(lists: readonly (readonly PaletteItem[])[]): Palett
 
 /**
  * Queries every provider and merges their answers, each row scored by the provider that rescores
- * the others' when there is one; a provider that fails adds nothing.
+ * the others' when there is one; a provider that fails adds nothing. Never under a press: the row a
+ * finger is on stays under it, and is the one that opens.
  */
 export async function searchPalette(query: string, signal: AbortSignal): Promise<PaletteItem[]> {
 	const providers = untrack(() => paletteRegistry.providers);
@@ -190,6 +192,7 @@ export async function searchPalette(query: string, signal: AbortSignal): Promise
 			}
 		})
 	);
+	await pressOver();
 	const scorer = providers.find((provider) => provider.rescore);
 	const rescored = (item: PaletteItem) => scorer?.rescore?.(item, query) ?? [];
 	return mergeResults(

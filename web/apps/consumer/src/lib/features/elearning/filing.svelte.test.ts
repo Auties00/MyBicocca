@@ -5,6 +5,10 @@ import { parseCourseCode } from './courseCode.ts';
 import { ALL, coursesBeside, filterCourses, type EnrolledCourse } from './courses.ts';
 import type { FiledList } from './filing.svelte.ts';
 
+/** The page's window: there before the modules are, which watch it from then on. */
+const view = vi.hoisted(
+	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
+);
 const app = vi.hoisted(() => ({
 	session: {} as { current: unknown },
 	calendars: { settled: true, calendars: [], load: async () => undefined },
@@ -196,6 +200,57 @@ describe('CourseFiling', () => {
 		first.close();
 		const { value: filing } = mounted(() => new CourseFiling());
 		expect(page(mounted(() => filing.list(() => true)).value)).toEqual(CHANGED_ORDER);
+	});
+
+	describe('under a press', () => {
+		const press = () => view.dispatchEvent(new Event('pointerdown'));
+		const click = async () => {
+			view.dispatchEvent(new Event('click'));
+			await settle();
+		};
+		afterEach(click);
+
+		it.each([
+			['the index', () => app.asked[0].answer(INDEX), ORDER],
+			['its failure', () => app.asked[0].fail(), MOODLE]
+		])('brings no courses with %s', async (_, come, order) => {
+			const { value: filing } = mounted(() => new CourseFiling());
+			const { value: list } = mounted(() => filing.list(() => true));
+			await settle();
+			press();
+			come();
+			await settle(100);
+			expect(page(list)).toBeUndefined();
+			await click();
+			expect(page(list)).toEqual(order);
+		});
+
+		it('brings no courses at the limit', async () => {
+			const { value: filing } = mounted(() => new CourseFiling());
+			const { value: list } = mounted(() => filing.list(() => true));
+			await settle(INDEX_WAIT_MS - 100);
+			press();
+			await settle(200);
+			expect(page(list)).toBeUndefined();
+			await click();
+			expect(page(list)).toEqual(MOODLE);
+		});
+
+		it('files none anew by the answer to a refresh', async () => {
+			const { value: filing } = mounted(() => new CourseFiling());
+			const { value: list } = mounted(() => filing.list(() => true));
+			await settle();
+			app.asked[0].fail();
+			await settle();
+			void list.refresh();
+			await settle();
+			press();
+			app.asked[1].answer(INDEX);
+			await settle(100);
+			expect(page(list)).toEqual(MOODLE);
+			await click();
+			expect(page(list)).toEqual(ORDER);
+		});
 	});
 
 	it('files the courses by the answer to a refresh, and says so until it comes', async () => {

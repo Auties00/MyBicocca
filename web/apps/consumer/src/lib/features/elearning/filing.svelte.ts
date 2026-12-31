@@ -1,6 +1,6 @@
 import { createContext, untrack } from 'svelte';
 import { leadCareer, orderedCareers } from '#lib/data/careers.ts';
-import { cache, policies, type QueryOptions } from '#lib/data/query.svelte.ts';
+import { cache, observe, reload, type QueryOptions } from '#lib/data/query.svelte.ts';
 import type { QuerySnapshot } from '#lib/data/queryCache.ts';
 import { session, type SessionScope } from '#lib/data/session.svelte.ts';
 import { externalCalendarsStore } from '#lib/features/calendars/store.svelte.ts';
@@ -9,6 +9,7 @@ import {
 	invalidatePlans,
 	type CourseIndex
 } from '#lib/features/courseSelection/courseIndex.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import type { CourseShelves, EnrolledCourse } from './courses.ts';
 import { courseOwners } from './owners.ts';
 
@@ -58,14 +59,20 @@ class Visit {
 
 	/** Starts the wait. Returns the function that ends it. */
 	wait(): () => void {
-		const timer = setTimeout(() => (this.#late = true), INDEX_WAIT_MS);
-		return () => clearTimeout(timer);
+		let ended = false;
+		const timer = setTimeout(async () => {
+			await pressOver();
+			if (!ended) this.#late = true;
+		}, INDEX_WAIT_MS);
+		return () => {
+			ended = true;
+			clearTimeout(timer);
+		};
 	}
 
 	/** Loads the index, and keeps it fresh for the next visit. Returns the function that stops. */
 	follow(scope: SessionScope): () => void {
-		const { key, load, policy } = indexQuery(scope);
-		return cache.observe(key, load, policy ?? policies.live, (answer) => (this.#answer = answer));
+		return observe(indexQuery(scope), (answer) => (this.#answer = answer));
 	}
 }
 
@@ -155,7 +162,7 @@ export class CourseFiling {
 			const { key } = indexQuery(scope);
 			invalidatePlans(scope, this.careers);
 			refreshes++;
-			await cache.refresh(key);
+			await reload(key);
 			refreshes--;
 			/* Without an answer, as while the calendars are read, a new visit would wait all over. */
 			if (!gone && visit === this.#visit && cache.peek(key).data !== undefined) this.#round++;

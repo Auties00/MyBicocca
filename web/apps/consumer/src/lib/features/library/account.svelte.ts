@@ -17,7 +17,7 @@ import { cache } from '#lib/data/query.svelte.ts';
 import { storageAnswered, visit } from '#lib/data/idb.ts';
 import { silent } from '#lib/data/silent.ts';
 import { vault } from '#lib/data/vault.ts';
-import { pressOver } from '#lib/ui/steady.svelte.ts';
+import { steadily } from '#lib/ui/steady.svelte.ts';
 import { LIBRARY_ROOT_ID } from './model.ts';
 
 type Owner = Pick<Account, 'id'>;
@@ -117,6 +117,9 @@ function remembered<T>(
 	return read;
 }
 
+/** The link, or that the storage gives no answer about it, and whether it is being asked again. */
+type Told = LibraryLink | { asking: boolean };
+
 class LibraryLinks {
 	readonly #views = new SvelteMap<string, LibraryLink>();
 	readonly #links = new Map<string, Promise<StoredLink>>();
@@ -126,11 +129,35 @@ class LibraryLinks {
 	readonly #unanswered = new SvelteMap<string, { asking: boolean }>();
 	readonly #asking = new Map<string, Promise<void>>();
 
+	/** What the pages are told of each account's link, which moves them: only between presses. */
+	readonly #telling = new Map<string, ReturnType<typeof steadily<Told>>>();
+	/** The accounts whose link is known, though a press may still keep it from the pages. */
+	readonly #known = new Set<string>();
+
 	/** The account's link; undefined while it is read, which starts on first ask. */
 	of(account: Owner): LibraryLink | undefined {
 		const view = this.#views.get(account.id);
 		if (view === undefined && !this.#unanswered.has(account.id)) void this.ask(account);
 		return view;
+	}
+
+	/** `atOnce` for what the student did: it is on the page as the call that did it ends. */
+	#show(id: string, told: Told, atOnce = false): void {
+		if ('expired' in told) this.#known.add(id);
+		// A link that is known stands, also before the pages have it.
+		else if (this.#known.has(id)) return;
+		const show = (now: Told) => {
+			if ('expired' in now) {
+				this.#views.set(id, now);
+				this.#unanswered.delete(id);
+			} else this.#unanswered.set(id, now);
+		};
+		let telling = this.#telling.get(id);
+		if (telling === undefined) this.#telling.set(id, (telling = steadily<Told>(show)));
+		if (atOnce) {
+			telling.drop();
+			show(told);
+		} else telling.tell(told);
 	}
 
 	/**
@@ -147,24 +174,20 @@ class LibraryLinks {
 		this.#listen();
 		let asking = this.#asking.get(id);
 		if (asking === undefined) {
-			if (this.#unanswered.has(id)) this.#unanswered.set(id, { asking: true });
+			if (this.#unanswered.has(id)) this.#show(id, { asking: true }, true);
 			asking = this.#refreshView(account)
-				.then(
-					() => void this.#unanswered.delete(id),
-					(error: unknown) => {
-						if (silent(error)) {
-							this.#unanswered.set(id, { asking: false });
-							// A moment later: what gave no answer may be over already (a page left meanwhile).
-							void storageAnswered().then(() =>
-								setTimeout(() => void this.ask(account), ASK_AGAIN_MS)
-							);
-							return;
-						}
-						// A vault that can't be read or written: the pages wait for the link, so they go on without.
-						if (!this.#views.has(id)) this.#views.set(id, NO_LINK);
-						this.#unanswered.delete(id);
+				.catch((error: unknown) => {
+					if (silent(error)) {
+						this.#show(id, { asking: false });
+						// A moment later: what gave no answer may be over already (a page left meanwhile).
+						void storageAnswered().then(() =>
+							setTimeout(() => void this.ask(account), ASK_AGAIN_MS)
+						);
+						return;
 					}
-				)
+					// A vault that can't be read or written: the pages wait for the link, so they go on without.
+					if (!this.#known.has(id)) this.#show(id, NO_LINK);
+				})
 				.finally(() => this.#asking.delete(id));
 			this.#asking.set(id, asking);
 		}
@@ -195,14 +218,14 @@ class LibraryLinks {
 	async link(account: Owner, email: string, authToken: string): Promise<void> {
 		const stored = await this.#link(account);
 		if (stored.email !== email) await cache.remove(myReservationsKey(account));
-		await linking(account, () => this.#write(account, { email, authToken, expired: false }));
+		await linking(account, () => this.#write(account, { email, authToken, expired: false }, true));
 		this.#tell(account);
 	}
 
 	/** Forgets the email, its token and its bookings; the device stays checked in. */
 	async unlink(account: Owner): Promise<void> {
 		await cache.remove(myReservationsKey(account));
-		await linking(account, () => this.#write(account, UNLINKED));
+		await linking(account, () => this.#write(account, UNLINKED, true));
 		this.#tell(account);
 	}
 
@@ -263,8 +286,6 @@ class LibraryLinks {
 			if (said !== 'refused') {
 				return checked(said === 'works', said === 'works' ? undefined : refusal);
 			}
-			// The pages say it in a row above the bookings.
-			await pressOver();
 			if (!(await keep({ expired: true, refusal: { ...refusal, tries: 2, ended: true } }))) {
 				return 'unclear';
 			}
@@ -335,7 +356,7 @@ class LibraryLinks {
 		if (this.#channel || typeof BroadcastChannel === 'undefined') return;
 		this.#channel = new BroadcastChannel(CHANNEL);
 		this.#channel.onmessage = ({ data }) => {
-			if (typeof data === 'string' && this.#views.has(data)) {
+			if (typeof data === 'string' && this.#known.has(data)) {
 				void this.#readAgain({ id: data }).catch(() => undefined);
 			}
 		};
@@ -348,19 +369,16 @@ class LibraryLinks {
 		return this.#refreshView(account);
 	}
 
-	async #refreshView(account: Owner): Promise<void> {
+	async #refreshView(account: Owner, atOnce = false): Promise<void> {
 		const [stored, device] = await Promise.all([this.#link(account), this.#device()]);
-		this.#views.set(account.id, {
-			email: stored.email,
-			auth:
-				device.apiKey && stored.authToken && !stored.expired
-					? new AffluencesAccountAuth(device.apiKey, stored.authToken)
-					: undefined,
-			expired: stored.expired
-		});
+		const auth =
+			device.apiKey && stored.authToken && !stored.expired
+				? new AffluencesAccountAuth(device.apiKey, stored.authToken)
+				: undefined;
+		this.#show(account.id, { email: stored.email, auth, expired: stored.expired }, atOnce);
 	}
 
-	async #write(account: Owner, link: StoredLink): Promise<void> {
+	async #write(account: Owner, link: StoredLink, atOnce = false): Promise<void> {
 		// Not known to be written: read again when next asked for.
 		this.#links.delete(linkVaultKey(account));
 		try {
@@ -371,7 +389,7 @@ class LibraryLinks {
 			throw error;
 		}
 		this.#links.set(linkVaultKey(account), Promise.resolve(link));
-		await this.#refreshView(account);
+		await this.#refreshView(account, atOnce);
 	}
 }
 
