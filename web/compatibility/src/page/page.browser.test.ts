@@ -280,6 +280,22 @@ for (const browserName of browsers)
 			const far = await call('target');
 			assert.ok(far);
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
+			// So is one whose middle is inside the window by less than a pixel.
+			await browser.execute(() => {
+				document.body.style.minHeight = '300vh';
+				scrollTo(0, 0);
+				const edge = Object.assign(document.createElement('button'), { id: 'edge', textContent: 'Edge' });
+				edge.style.cssText = `position:absolute;box-sizing:border-box;z-index:9;left:0;height:40px;margin:0;top:${innerHeight - 20.4}px`;
+				document.documentElement.append(edge);
+			});
+			assert.equal(await call('seek', { css: '#edge' }), 'found');
+			const edge = await call('target');
+			assert.ok(edge && edge.rect.y + edge.rect.height / 2 + 1 < edge.viewport.innerHeight, 'its middle in the window: ' + JSON.stringify(edge));
+			await browser.execute(() => {
+				document.getElementById('edge')!.remove();
+				document.body.style.minHeight = '';
+				scrollTo(0, 0);
+			});
 		});
 
 		test('pressArm says where a click went that is not the marked control: the page moved under the finger', async () => {

@@ -176,10 +176,15 @@ function clearAt(control: HTMLElement, column: number) {
 	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
 }
 
-/** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
+/**
+ * Whether a finger at the control's middle reaches it: inside the window, a pixel to spare, and the control's own.
+ * On a window 390.4 px high at 125% a field's middle at 390.1 was in view, and its press, at 390, met nothing: the
+ * screen's own pixels had ended there (Firefox 125 on Windows, CI run 52909872263).
+ */
 function middleReached(control: HTMLElement) {
 	const r = control.getBoundingClientRect();
-	return reaches(control, r.left + r.width / 2, r.top + r.height / 2);
+	const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+	return reaches(control, x, y) && inView(control, x + 1, y + 1);
 }
 
 /**
