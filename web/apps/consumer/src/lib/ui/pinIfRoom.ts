@@ -2,6 +2,7 @@ import type { Attachment } from 'svelte/attachments';
 import { overKeys } from './overKeys.ts';
 import { isTypingTarget } from './platform.ts';
 import { barsCover, onBarsUnpinned } from './shellBars.ts';
+import { inBar, underThumb } from './underThumb.ts';
 import { onViewportChange, pinchScale, visiblePart } from './viewport.ts';
 
 /**
@@ -53,6 +54,7 @@ export function stayUnpinned(
  * in the middle of what the keyboard leaves, so as much as the bar covers under it is lost above it too.
  * Over the keyboard of iOS 26 it is raised besides, where there is room (`overKeys`): only there, for what
  * else may stand under a field (a word count, "missing answer") has not been looked at.
+ * Firefox before about 136 takes taps for it beside where it is seen: `underThumb`.
  */
 export function pinIfRoom(gap = 0, answers = false): Attachment<HTMLElement> {
 	return (bar) => attach(bar, gap, answers);
@@ -70,7 +72,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
 		const visible = visiblePart().height;
 		const unpinned = bar.hasAttribute('data-unpinned');
 		const active = document.activeElement;
-		if (!bar.contains(active)) typing = isTypingTarget(active);
+		if (!inBar(bar, active)) typing = isTypingTarget(active);
 		const times = answers && typing ? 2 : 1;
 		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight * times + gap);
 		if (next === unpinned) return;
@@ -82,11 +84,12 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
 	resize?.observe(bar);
 	const stop = onViewportChange(follow);
 	const stopKeys = answers ? overKeys(bar) : undefined;
+	const stopTaps = underThumb(bar);
 	const stopBars = onBarsUnpinned(follow);
 	window.addEventListener('resize', follow);
 	/** On its way into the bar the focus is nowhere for a moment. */
 	const left = ({ relatedTarget }: FocusEvent) => {
-		if (!bar.contains(relatedTarget as Node | null)) follow();
+		if (!inBar(bar, relatedTarget as Node | null)) follow();
 	};
 	if (answers) {
 		document.addEventListener('focusin', follow);
@@ -98,6 +101,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
 		resize?.disconnect();
 		stop();
 		stopKeys?.();
+		stopTaps?.();
 		stopBars();
 		around?.removeAttribute('data-bar-unpinned');
 		window.removeEventListener('resize', follow);

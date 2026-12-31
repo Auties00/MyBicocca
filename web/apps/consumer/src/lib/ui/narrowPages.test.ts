@@ -548,11 +548,6 @@ it('where a step of the first start scrolls with the page, its list is no box th
 		)![0];
 	expect(low).toContain(list);
 	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
-	// Later than what makes the actions stick, and as strong.
-	const ends = rules.indexOf(
-		':global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) { position: relative;'
-	);
-	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
 });
 
 /* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */

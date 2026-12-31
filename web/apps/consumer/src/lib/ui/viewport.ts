@@ -268,6 +268,13 @@ function ensureProbe(): HTMLDivElement | null {
 	return probeEl;
 }
 
+/**
+ * How high the window is for what is fixed in it. `innerHeight` may say less: 481 for 494 px in Firefox 128
+ * on a phone with its bar folded away (Android 13, run 52935843655).
+ */
+export const windowHeight = (): number =>
+	ensureProbe()?.getBoundingClientRect().height || window.innerHeight;
+
 /** Only Firefox names no vendor. */
 const isGecko = (): boolean => navigator.vendor === '';
 
