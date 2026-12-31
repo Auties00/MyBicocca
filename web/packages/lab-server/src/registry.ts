@@ -1,15 +1,27 @@
 import { DurableObject } from 'cloudflare:workers';
-import { editors, type Env } from './env.ts';
-import type {
-	Actor,
-	Arrangement,
-	Device,
-	Link,
-	Paired,
-	Person,
-	Profile,
-	Role
+import { owners, type Env } from './env.ts';
+import {
+	MAX_TAGS,
+	NEW_PEOPLE_TAG,
+	type Actor,
+	type Arrangement,
+	type Device,
+	type Link,
+	type Paired,
+	type Person,
+	type Profile,
+	type Tag
 } from './protocol.ts';
+import {
+	ALL_RIGHTS,
+	VIEWER_RIGHTS,
+	between,
+	covers,
+	may,
+	readRights,
+	together,
+	type Rights
+} from './rights.ts';
 
 const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
@@ -53,7 +65,7 @@ type DeviceRow = {
 /** One login. Someone's name, picture and place are those of their main one. */
 type LoginRow = {
 	email: string;
-	role: Role;
+	came_at_ms: number | null;
 	seen_at_ms: number;
 	name: string | null;
 	picture: string | null;
@@ -63,9 +75,27 @@ type LoginRow = {
 
 /** Columns that came after the tables were first put online. */
 const ADDED = {
-	people: { name: 'TEXT', picture: 'TEXT', place: 'INTEGER', same_as: 'TEXT' },
+	people: {
+		name: 'TEXT',
+		picture: 'TEXT',
+		place: 'INTEGER',
+		same_as: 'TEXT',
+		came_at_ms: 'INTEGER'
+	},
 	devices: { model: 'TEXT' }
 };
+
+/** What there is at first. Whoever was an editor before there were tags gets the first one. */
+const FIRST_TAGS: Tag[] = [
+	{ id: 'editor', name: 'Editor', hue: 28, rights: ALL_RIGHTS },
+	{ id: NEW_PEOPLE_TAG, name: 'Viewer', hue: 232, rights: VIEWER_RIGHTS }
+];
+
+/** What editors could do before there were tags. */
+const OLD_EDITOR: Rights = { ...ALL_RIGHTS, pulls: 'none' };
+
+/** `own`: it would take the asker's place among those who manage people. `beyond`: they lack part of it. */
+export type Refusal = 'unknown' | 'owner' | 'own' | 'beyond' | 'taken' | 'needed' | 'full';
 
 const toDevice = (r: DeviceRow): Device => ({
 	id: r.id,
@@ -108,24 +138,72 @@ export class LabRegistry extends DurableObject<Env> {
 				if (!known.includes(column))
 					this.#sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
 		}
+		this.#startTags();
 	}
 
-	/** Notes that someone signed in, and tells who they are. New people may only look. */
-	visit(email: string): Pick<Actor, 'id' | 'role'> {
+	/** Only once: a tag that is gone later was deleted, and someone without tags lost them. */
+	#startTags(): void {
+		if (this.#sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'tags'").toArray().length > 0)
+			return;
+		this.ctx.storage.transactionSync(() => {
+			this.#sql.exec(`
+				CREATE TABLE tags (
+					id TEXT PRIMARY KEY, name TEXT NOT NULL, hue INTEGER NOT NULL, rights TEXT NOT NULL,
+					place INTEGER NOT NULL
+				);
+				CREATE TABLE login_tags (
+					email TEXT NOT NULL, tag TEXT NOT NULL, PRIMARY KEY (email, tag)
+				) WITHOUT ROWID;
+				INSERT INTO login_tags (email, tag)
+					SELECT email, CASE role WHEN 'editor' THEN 'editor' ELSE '${NEW_PEOPLE_TAG}' END
+					FROM people;
+			`);
+			for (const tag of FIRST_TAGS) this.#putTag(tag);
+		});
+	}
+
+	#putTag({ id, name, hue, rights }: Tag): void {
+		this.#sql.exec(
+			`INSERT INTO tags (id, name, hue, rights, place)
+			 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(place), 0) + 1 FROM tags))
+			 ON CONFLICT (id) DO UPDATE
+			 SET name = excluded.name, hue = excluded.hue, rights = excluded.rights`,
+			id,
+			name,
+			hue,
+			JSON.stringify(rights)
+		);
+	}
+
+	/** In the order they were made. */
+	tags(): Tag[] {
+		return this.#sql
+			.exec<{ id: string; name: string; hue: number; rights: string }>(
+				'SELECT id, name, hue, rights FROM tags ORDER BY place'
+			)
+			.toArray()
+			.map((t) => ({ ...t, rights: readRights(t.rights) }));
+	}
+
+	/** Notes that someone signed in, and tells who they are. */
+	visit(email: string): Pick<Actor, 'id' | 'rights'> {
 		const now = Date.now();
 		const known = this.#sql
 			.exec<LoginRow>('SELECT * FROM people WHERE email = ?', email)
 			.toArray()[0];
 		if (!known)
-			this.#sql.exec(
-				"INSERT INTO people (email, role, seen_at_ms) VALUES (?, 'viewer', ?)",
-				email,
-				now
-			);
+			this.ctx.storage.transactionSync(() => {
+				this.#sql.exec(
+					"INSERT INTO people (email, role, came_at_ms, seen_at_ms) VALUES (?1, 'viewer', ?2, ?2)",
+					email,
+					now
+				);
+				this.#sql.exec('INSERT INTO login_tags (email, tag) VALUES (?, ?)', email, NEW_PEOPLE_TAG);
+			});
 		else if (now - known.seen_at_ms > SEEN_EVERY_MS)
 			this.#sql.exec('UPDATE people SET seen_at_ms = ? WHERE email = ?', now, email);
 		const id = known?.same_as ?? email;
-		return { id, role: this.#rights(this.#logins(id)).role };
+		return { id, rights: this.#can(this.#logins(id)).rights };
 	}
 
 	people(): Person[] {
@@ -137,17 +215,29 @@ export class LabRegistry extends DurableObject<Env> {
 			if (logins) logins.push(row);
 			else people.set(row.email, [row]);
 		}
-		return [...people.values()].map((logins) => {
-			const [{ email, name, picture }] = logins;
-			return {
-				email,
-				name,
-				picture,
-				logins: logins.map((l) => l.email),
-				...this.#rights(logins),
-				seenAtMs: Math.max(...logins.map((l) => l.seen_at_ms))
-			};
-		});
+		const tags = this.tags();
+		return [...people.values()].map((logins) => this.#toPerson(logins, tags));
+	}
+
+	/** The person with this login, and their tags. */
+	person(login: string): { person: Person; tags: Tag[] } {
+		const tags = this.tags();
+		const person = this.#toPerson(this.#loginsOf(login), tags);
+		return { person, tags: tags.filter((t) => person.tags.includes(t.id)) };
+	}
+
+	#toPerson(logins: readonly LoginRow[], tags: readonly Tag[]): Person {
+		const [{ email, name, picture }] = logins;
+		const came = logins.map((l) => l.came_at_ms);
+		return {
+			email,
+			name,
+			picture,
+			logins: logins.map((l) => l.email),
+			...this.#can(logins, tags),
+			cameAtMs: came.includes(null) ? null : Math.min(...(came as number[])),
+			seenAtMs: Math.max(...logins.map((l) => l.seen_at_ms))
+		};
 	}
 
 	/** Someone's logins, the main one first; none if `email` isn't a main login. */
@@ -161,51 +251,148 @@ export class LabRegistry extends DurableObject<Env> {
 		return logins[0]?.same_as === null ? logins : [];
 	}
 
-	/** Whoever may edit with one of their logins may with all of them. */
-	#rights(logins: readonly LoginRow[]): Pick<Person, 'role' | 'always'> {
-		const always = logins.some((l) => editors(this.env).includes(l.email));
+	/** The same, by any of the logins. */
+	#loginsOf(login: string): LoginRow[] {
+		const [row] = this.#sql.exec<LoginRow>('SELECT * FROM people WHERE email = ?', login);
+		return this.#logins(row?.same_as ?? login);
+	}
+
+	/** Whatever one of their logins has, all of them have. */
+	#can(
+		logins: readonly Pick<LoginRow, 'email'>[],
+		tags: readonly Tag[] = this.tags()
+	): Pick<Person, 'tags' | 'rights' | 'owner'> {
+		const held = new Set(
+			logins.flatMap((l) =>
+				this.#sql
+					.exec<{ tag: string }>('SELECT tag FROM login_tags WHERE email = ?', l.email)
+					.toArray()
+					.map((r) => r.tag)
+			)
+		);
+		const theirs = tags.filter((t) => held.has(t.id));
+		const owner = logins.some((l) => owners(this.env).includes(l.email));
 		return {
-			always,
-			role: always || logins.some((l) => l.role === 'editor') ? 'editor' : 'viewer'
+			tags: theirs.map((t) => t.id),
+			rights: owner ? ALL_RIGHTS : together(theirs.map((t) => t.rights)),
+			owner
 		};
 	}
 
+	/** Keeps what a version from before the tags reads, in case that one has to come back. */
+	#noteRoles(): void {
+		const tags = this.tags();
+		for (const { email } of this.#sql.exec<LoginRow>('SELECT * FROM people').toArray()) {
+			const { rights } = this.#can([{ email }], tags);
+			this.#sql.exec(
+				'UPDATE people SET role = ? WHERE email = ?',
+				covers(rights, OLD_EDITOR) ? 'editor' : 'viewer',
+				email
+			);
+		}
+	}
+
 	/**
-	 * Changes nothing if it names someone who isn't there, or changes the role of someone who is always
-	 * an editor. A code that a new viewer made before stops working.
+	 * Changes nothing if it names someone or something that isn't there, or if `asker`, the login of
+	 * whoever wants it, may not. Nobody changes their own tags, or gives or takes away what they lack.
 	 */
-	arrange({ order, roles }: Arrangement): 'done' | 'unknown' | 'always' {
-		if (![...order, ...roles.map((r) => r.email)].every((email) => this.#logins(email).length > 0))
-			return 'unknown';
-		if (roles.some((r) => this.#rights(this.#logins(r.email)).always)) return 'always';
+	arrange({ order, tags }: Arrangement, asker: string): 'done' | Refusal {
+		const known = this.tags();
+		const me = this.#loginsOf(asker);
+		const mine = this.#can(me, known).rights;
+		if (!order.every((email) => this.#logins(email).length > 0)) return 'unknown';
+		for (const { email, tags: wanted } of tags) {
+			const logins = this.#logins(email);
+			if (logins.length === 0 || !wanted.every((id) => known.some((t) => t.id === id)))
+				return 'unknown';
+			if (email === me[0]?.email) return 'own';
+			const now = this.#can(logins, known);
+			if (now.owner) return 'owner';
+			const changed = known.filter((t) => now.tags.includes(t.id) !== wanted.includes(t.id));
+			if (!changed.every((t) => covers(mine, t.rights))) return 'beyond';
+		}
 		this.ctx.storage.transactionSync(() => {
 			if (order.length > 0) this.#sql.exec('UPDATE people SET place = NULL');
 			order.forEach((email, place) =>
 				this.#sql.exec('UPDATE people SET place = ? WHERE email = ?', place, email)
 			);
-			for (const { email: person, role } of roles)
+			for (const { email: person, tags: wanted } of tags)
 				for (const { email } of this.#logins(person)) {
-					this.#sql.exec('UPDATE people SET role = ? WHERE email = ?', role, email);
-					if (role === 'viewer') this.#dropCodes(email);
+					this.#sql.exec('DELETE FROM login_tags WHERE email = ?', email);
+					for (const tag of new Set(wanted))
+						this.#sql.exec('INSERT INTO login_tags (email, tag) VALUES (?, ?)', email, tag);
 				}
+			this.#noteRoles();
 		});
 		return 'done';
 	}
 
-	#dropCodes(by: string): void {
-		this.#sql.exec('DELETE FROM codes WHERE made_by = ?', by);
+	/** Makes a tag, or changes the one with its id for everyone who has it. */
+	saveTag(tag: Tag, asker: string): 'done' | Refusal {
+		const known = this.tags();
+		const before = known.find((t) => t.id === tag.id);
+		if (!before && known.length >= MAX_TAGS) return 'full';
+		const called = (t: Tag) => t.name.toLowerCase();
+		if (known.some((t) => t !== before && called(t) === called(tag))) return 'taken';
+		const mine = this.#can(this.#loginsOf(asker), known).rights;
+		if (!covers(mine, together([tag.rights, ...(before ? [before.rights] : [])]))) return 'beyond';
+		if (
+			before &&
+			this.#leaves(
+				asker,
+				known.map((t) => (t === before ? tag : t))
+			)
+		)
+			return 'own';
+		this.ctx.storage.transactionSync(() => {
+			this.#putTag(tag);
+			this.#noteRoles();
+		});
+		return 'done';
+	}
+
+	deleteTag(id: string, asker: string): 'done' | Refusal {
+		const known = this.tags();
+		const tag = known.find((t) => t.id === id);
+		if (!tag) return 'unknown';
+		if (id === NEW_PEOPLE_TAG) return 'needed';
+		if (!covers(this.#can(this.#loginsOf(asker), known).rights, tag.rights)) return 'beyond';
+		if (
+			this.#leaves(
+				asker,
+				known.filter((t) => t !== tag)
+			)
+		)
+			return 'own';
+		this.ctx.storage.transactionSync(() => {
+			this.#sql.exec('DELETE FROM login_tags WHERE tag = ?', id);
+			this.#sql.exec('DELETE FROM tags WHERE id = ?', id);
+			this.#noteRoles();
+		});
+		return 'done';
+	}
+
+	/** Whether someone could no longer manage people if these were the tags. */
+	#leaves(asker: string, tags: readonly Tag[]): boolean {
+		return !may(this.#can(this.#loginsOf(asker), tags).rights, 'people', 'edit');
 	}
 
 	/**
-	 * Changes nothing if it names someone who isn't there, or would make a viewer of `asker`, the login
-	 * of whoever wants it.
+	 * Changes nothing if it names someone who isn't there, or if `asker`, the login of whoever wants
+	 * it, may not: what either side gets or loses has to be theirs to give.
 	 */
-	link({ email, person }: Link, asker: string): 'done' | 'unknown' | 'own' {
-		return this.ctx.storage.transactionSync(() => {
-			if (person !== null) {
-				const joining = this.#logins(email);
-				const [main] = this.#logins(person);
-				if (joining.length === 0 || !main || email === person) return 'unknown';
+	link({ email, person }: Link, asker: string): 'done' | Refusal {
+		const me = this.#can(this.#loginsOf(asker));
+		const mayTell = (one: readonly LoginRow[], other: readonly LoginRow[]) => {
+			const [a, b] = [this.#can(one), this.#can(other)];
+			return me.owner || (a.owner === b.owner && covers(me.rights, between(a.rights, b.rights)));
+		};
+		if (person !== null) {
+			const joining = this.#logins(email);
+			const staying = this.#logins(person);
+			if (joining.length === 0 || staying.length === 0 || email === person) return 'unknown';
+			if (!mayTell(joining, staying)) return 'beyond';
+			this.ctx.storage.transactionSync(() => {
 				this.#sql.exec(
 					'UPDATE people SET same_as = ?1 WHERE email = ?2 OR same_as = ?2',
 					person,
@@ -218,20 +405,18 @@ export class LabRegistry extends DurableObject<Env> {
 					joining[0].picture,
 					person
 				);
-				return 'done';
-			}
-			const [login] = this.#sql.exec<LoginRow>('SELECT * FROM people WHERE email = ?', email);
-			if (!login?.same_as) return 'unknown';
-			const alone = [login];
-			const staying = this.#logins(login.same_as).filter((l) => l.email !== email);
-			for (const logins of [alone, staying]) {
-				if (this.#rights(logins).role === 'editor') continue;
-				if (logins.some((l) => l.email === asker)) return 'own';
-				for (const l of logins) this.#dropCodes(l.email);
-			}
-			this.#sql.exec('UPDATE people SET same_as = NULL, place = NULL WHERE email = ?', email);
+			});
 			return 'done';
-		});
+		}
+		const [login] = this.#sql.exec<LoginRow>('SELECT * FROM people WHERE email = ?', email);
+		if (!login?.same_as) return 'unknown';
+		const alone = [login];
+		const staying = this.#logins(login.same_as).filter((l) => l.email !== email);
+		const mine = [alone, staying].find((logins) => logins.some((l) => l.email === asker));
+		if (mine && !may(this.#can(mine).rights, 'people', 'edit')) return 'own';
+		if (!mayTell(alone, staying)) return 'beyond';
+		this.#sql.exec('UPDATE people SET same_as = NULL, place = NULL WHERE email = ?', email);
+		return 'done';
 	}
 
 	/** Null if there is no such person; otherwise the picture that nobody uses any more, if any. */
@@ -275,7 +460,8 @@ export class LabRegistry extends DurableObject<Env> {
 				now
 			)
 			.toArray()[0];
-		if (!found) {
+		// Whoever made it may have lost the right to since.
+		if (!found || !may(this.#can(this.#loginsOf(found.made_by)).rights, 'phones', 'edit')) {
 			this.#sql.exec('INSERT INTO wrong_codes (at_ms) VALUES (?)', now);
 			return 'wrong';
 		}

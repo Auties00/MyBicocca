@@ -1,7 +1,8 @@
 # The Lab server
 
 Keeps the indoor navigation data of a building (plan, beacons, checkpoints, routes, recordings) for
-the web Lab, the Lab phones and `labtools`. MyBicocca itself never talks to it.
+the web Lab, the Lab phones and `labtools`, and says who may do what on `admin.mybicocca.it`. MyBicocca
+itself never talks to it.
 
 - `src/protocol.ts` has every message as a type, `src/schema.ts` says what is accepted, and
   `test/examples.json` has one of each. The tests send those examples to the server.
@@ -15,23 +16,53 @@ the web Lab, the Lab phones and `labtools`. MyBicocca itself never talks to it.
 | `admin.mybicocca.it`   | people             | Cloudflare Access, whose token the Worker checks again |
 | `lab-api.mybicocca.it` | phones, `labtools` | `Authorization: Bearer <token>`                        |
 
-Anyone new whom Access lets in is a viewer: they see the data and the list of recordings, but change
-and download nothing. `GET /lab/api/people` lists everyone who has signed in, and an editor changes
-their order and roles with `PUT` and `{"order": [emails], "roles": [{"email", "role"}]}`, all or
-nothing. The emails in `LAB_EDITORS` are always editors, so there is someone to start with.
+### What people may do
 
-Someone who signs in with two emails starts as two people. An editor makes them one with
-`PUT /lab/api/logins` and `{"email", "person"}`: the login `email`, and any linked to it, become logins
-of `person`. They are then known everywhere by that main email, and may edit if any of their logins
-may. What they do is still recorded under the login they used, which `logins` in the lists of people
-and profiles leads back to them, so `{"email", "person": null}` separates them again.
+There are five areas, each with the levels `none`, `view` and `edit` (`src/rights.ts`):
 
-`GET /lab/api/profiles` gives everyone's name and picture, to viewers too. Everyone changes their own,
-and editors anyone's, with `PUT` and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
+| Area         | `view`                                      | `edit`                                 |
+| ------------ | ------------------------------------------- | -------------------------------------- |
+| `map`        | The plan, its beacons and checkpoints, live | Change them                            |
+| `recordings` | The list of recordings                      | Download and delete them               |
+| `phones`     | The paired phones and computers             | Pair and remove them                   |
+| `pulls`      | Pull requests, their checks and previews    |                                        |
+| `people`     | Who comes here and what their tags allow    | Names, logins, tags, and who has which |
+
+`recordings` and `phones` need `map: view`. A paired phone may change the map and send recordings, so
+`phones: edit` needs both of those too. The server adds whatever is missing. Backups, and bringing one
+back, take `edit` on the map and the recordings.
+
+A **tag** is a named set of rights. Someone may do whatever any of their tags allows, and nothing
+without one. Anyone new whom Access lets in gets the tag `viewer`, which can be changed but not
+deleted. The people in `LAB_EDITORS` are owners: they may always do everything, so there is someone to
+start with.
+
+- `GET /lab/api/me` says who is asking, with their `rights`, `person` and `tags`.
+- `GET /lab/api/tags` lists the tags, `PUT /lab/api/tags/<id>` with `{"name", "hue", "rights"}` makes or
+  changes one, and `DELETE` takes it from everyone.
+- `GET /lab/api/people` lists everyone who has signed in. `PUT` with
+  `{"order": [emails], "tags": [{"email", "tags": [ids]}]}` changes their order and tags, all or nothing.
+- Nobody changes their own tags, and nobody gives, takes or changes a right that they don't have. So
+  managing people is no way to get at the rest.
+- Open pages hear of a change at once (`you`), and the connection of someone who may no longer see the
+  map ends with code 4403.
+
+Someone who signs in with two emails starts as two people. `PUT /lab/api/logins` with
+`{"email", "person"}` makes them one: the login `email`, and any linked to it, become logins of
+`person`. They are then known everywhere by that main email, and may do what any of their logins may.
+What they do is still recorded under the login they used, which `logins` in the lists of people and
+profiles leads back to them, so `{"email", "person": null}` separates them again. Whatever either side
+gets or loses by it has to be the asker's own to give.
+
+`GET /lab/api/profiles` gives everyone's name and picture to those who see the map or the people, and
+their own to the others. Everyone changes their own, and those who manage people anyone's, with `PUT`
+and `{"email", "name", "picture"}`, after sending the picture to `PUT /lab/api/pictures/<sha256>`
 (JPEG, PNG or WebP, up to 200 kB). `POST /lab/api/linked-picture` with `{"url"}` answers with a picture
 from another site, because browsers may not read those themselves.
 
-An editor makes a code in the web Lab (`POST /lab/api/codes`), valid once and for ten minutes. The
+### Phones and computers
+
+Whoever may pair phones makes a code (`POST /lab/api/codes`), valid once and for ten minutes. The
 phone trades it for its token with `POST /lab/api/pair` and `{"code", "name"}`. With every request a
 device may say what it is in `X-Lab-Model`: a phone its model code, labtools `computer`.
 
@@ -44,7 +75,8 @@ broadcast the same ID by mistake, so never look one up by it to change it.
 Every batch of edits makes a new **revision** of the building.
 
 - `GET snapshot` returns everything, `?since=<rev>` only what changed after it (deleted items are
-  marked), and `?at=<rev>` the data as it was then.
+  marked), `?kinds=beacon,floor` only those kinds, `&layer=walls` only the lines of that layer, and `?at=<rev>` the data as it was then.
+- `GET here` says who has the Lab open and which phones are connected.
 - `POST changes` applies a batch completely or not at all. Setting a field to null clears it.
   - Send the same batch again, with the same `id`, whenever the answer got lost. It is applied once.
   - `base` is the newest revision the client had when the edit was made. If someone else changed the
@@ -72,8 +104,17 @@ The night after a change, everything in the building's store is saved to R2 as
 one to `POST restore` of an empty building. Zips and photos are not inside. Cloudflare can also turn
 the store back to any minute of the last 30 days.
 
+## Pull requests
+
+`GET /lab/api/pulls/<number>?commit=<sha>` passes on what the CI wrote next to a pull request's checks
+page (`CI_PAGES`), because that site doesn't let a browser read its files: the previews, and for that
+commit the results of each part, of the devices, and the screens without a screenshot. The parts and
+their names are read from the page's own `checks.json`. The list of pull requests and their checks
+come straight from GitHub's public API to the browser: without a key GitHub counts requests by address,
+and this server shares its addresses with others.
+
 ## Running it here
 
-`npm run dev:admin` in `web/` starts the web Lab together with this server, signed in as a test
-editor. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
+`npm run dev:admin` in `web/` starts the admin site together with this server, signed in as a test
+owner; `LAB_DEV_USER=<another email>` signs in as someone else. The data stays in `apps/admin/.wrangler/lab`; delete that folder to start empty. It needs
 Node 22.19 or newer.

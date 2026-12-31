@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 import { fail, json, readJson } from './http.ts';
 import type { Actor, Grid, LiveMessage, Person, Present, RecordingInfo } from './protocol.ts';
+import { may } from './rights.ts';
 import { isId, isKind, isRecord, parseBatch, parsePageMessage, parseReadings } from './schema.ts';
 import { BuildingStore, Refused, type Backup } from './store.ts';
 
@@ -74,7 +75,10 @@ export class LabBuilding extends DurableObject<Env> {
 		switch (`${request.method} ${what}`) {
 			case 'GET snapshot': {
 				const at = number('at');
-				return json(at === undefined ? store.snapshot(number('since') ?? 0) : store.snapshotAt(at));
+				if (at !== undefined) return json(store.snapshotAt(at));
+				const kinds = url.searchParams.get('kinds')?.split(',') ?? [];
+				if (!kinds.every(isKind)) return fail(400, 'no such kind');
+				return json(store.snapshot(number('since') ?? 0, kinds, url.searchParams.get('layer')));
 			}
 			case 'POST changes': {
 				const batch = parseBatch(await readJson(request, MAX_BATCH_BYTES));
@@ -164,6 +168,8 @@ export class LabBuilding extends DurableObject<Env> {
 				store.restore((await request.json()) as Backup);
 				this.#tell({ type: 'refresh', rev: store.rev });
 				return json({ rev: store.rev });
+			case 'GET here':
+				return json(this.#people());
 			case 'GET live':
 				return this.#connect(request, actor, store);
 			default:
@@ -176,10 +182,10 @@ export class LabBuilding extends DurableObject<Env> {
 			return fail(426, 'expected a WebSocket');
 		const { 0: client, 1: server } = new WebSocketPair();
 		this.ctx.acceptWebSocket(server, [actor.id]);
-		const { kind, id, name, role } = actor;
+		const { kind, id, name, rights } = actor;
 		server.serializeAttachment({ kind, id, name, at: null, saidAtMs: 0 } satisfies Attached);
 		const people = this.#people();
-		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, id, role };
+		const hello: LiveMessage = { type: 'hello', rev: store.rev, people, id, rights };
 		server.send(JSON.stringify(hello));
 		this.#tell({ type: 'people', people });
 		return new Response(null, { status: 101, webSocket: client });
@@ -232,14 +238,18 @@ export class LabBuilding extends DurableObject<Env> {
 		for (const ws of this.ctx.getWebSockets(deviceId)) ws.close(4401, 'access removed');
 	}
 
-	/** Tells every open page whose it is now and what they may do, by the login it was opened with. */
+	/**
+	 * Tells every open page whose it is now and what they may do, by the login it was opened with. The
+	 * pages of those who may no longer see the map hear nothing more.
+	 */
 	tellPeople(people: Person[]): void {
 		for (const ws of this.ctx.getWebSockets()) {
 			const who = ws.deserializeAttachment() as Attached;
 			const now = people.find((p) => who.kind === 'person' && p.logins.includes(who.name));
 			if (!now) continue;
 			ws.serializeAttachment({ ...who, id: now.email } satisfies Attached);
-			this.#tell({ type: 'you', id: now.email, role: now.role }, [ws]);
+			this.#tell({ type: 'you', id: now.email, rights: now.rights }, [ws]);
+			if (!may(now.rights, 'map', 'view')) ws.close(4403, 'no access to the map');
 		}
 		this.#tell({ type: 'people', people: this.#people() });
 		this.tellProfiles();

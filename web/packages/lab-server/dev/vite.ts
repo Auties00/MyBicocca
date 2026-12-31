@@ -7,7 +7,7 @@ const PORT = 8788;
 export const DEV_USER = 'editor@example.org';
 
 /**
- * Runs the Lab server beside `vite dev`, signed in as a test editor (or as LAB_DEV_USER, a viewer).
+ * Runs the Lab server beside `vite dev`, signed in as a test owner, or as LAB_DEV_USER.
  * Its data stays in `persistTo` between runs.
  */
 export function labServer(persistTo: string): Plugin {
@@ -35,6 +35,7 @@ export function labServer(persistTo: string): Plugin {
 					resourcePersistencePath: persistTo,
 					bindings: {
 						LAB_BUILDINGS: 'U14',
+						CI_PAGES: 'https://pub-ee724e454d1e46b286c9af72466df74c.r2.dev/web-compatibility',
 						LAB_EDITORS: DEV_USER,
 						LAB_DEV_USER: process.env.LAB_DEV_USER ?? DEV_USER
 					}

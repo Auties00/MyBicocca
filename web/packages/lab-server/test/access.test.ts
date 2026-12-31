@@ -5,12 +5,16 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
-import type { Device, LiveMessage, Person, Profile } from '../src/protocol.ts';
+import type { Device, LiveMessage, Me, Person, Profile, PullPage, Tag } from '../src/protocol.ts';
+import { ALL_RIGHTS, DEVICE_RIGHTS, NO_RIGHTS, VIEWER_RIGHTS, type Rights } from '../src/rights.ts';
 import {
 	ADMIN,
+	CI,
+	COMMIT,
 	EDITOR,
 	OTHER_EDITOR,
 	PHONES,
+	RUNS,
 	Server,
 	TEAM,
 	VIEWER,
@@ -33,10 +37,17 @@ afterAll(() => server.stop());
 
 const status = async (response: Promise<{ status: number }>) => (await response).status;
 
-const role = async (email: string) =>
-	((await (await server.as(email, 'GET', '/lab/api/me')).json()) as { role: string }).role;
-const setRole = (by: string, email: unknown, to: unknown) =>
-	status(server.as(by, 'PUT', '/lab/api/people', { order: [], roles: [{ email, role: to }] }));
+const me = async (email: string) =>
+	(await (await server.as(email, 'GET', '/lab/api/me')).json()) as Me;
+const role = async (email: string) => {
+	const { rights } = await me(email);
+	return { [JSON.stringify(ALL_RIGHTS)]: 'editor', [JSON.stringify(VIEWER_RIGHTS)]: 'viewer' }[
+		JSON.stringify(rights)
+	];
+};
+const setTags = (by: string, email: unknown, ...tags: unknown[]) =>
+	status(server.as(by, 'PUT', '/lab/api/people', { order: [], tags: [{ email, tags }] }));
+const setRole = setTags;
 const listed = async () =>
 	(await (await server.as(EDITOR, 'GET', '/lab/api/people')).json()) as Person[];
 
@@ -133,7 +144,7 @@ describe('people', () => {
 	});
 });
 
-describe('choosing who edits', () => {
+describe('choosing who may do what', () => {
 	const ADA = 'ada@example.org';
 	const change = (id: string) => status(server.as(ADA, 'POST', `${DATA}/changes`, batch(id)));
 
@@ -145,8 +156,10 @@ describe('choosing who edits', () => {
 			name: null,
 			picture: null,
 			logins: [ADA],
-			role: 'viewer',
-			always: false,
+			tags: ['viewer'],
+			rights: VIEWER_RIGHTS,
+			owner: false,
+			cameAtMs: expect.any(Number),
 			seenAtMs: expect.any(Number)
 		});
 		expect(await change('ada-1')).toBe(403);
@@ -159,7 +172,7 @@ describe('choosing who edits', () => {
 		expect(await change('ada-3')).toBe(403);
 	});
 
-	test('nobody changes their own role, or that of someone in LAB_EDITORS', async () => {
+	test('nobody changes their own tags, or those of someone in LAB_EDITORS', async () => {
 		await role(OTHER_EDITOR);
 		await role(ADA);
 		await setRole(EDITOR, ADA, 'editor');
@@ -167,9 +180,10 @@ describe('choosing who edits', () => {
 		expect(await setRole(ADA, OTHER_EDITOR, 'viewer')).toBe(403);
 		expect(await role(OTHER_EDITOR)).toBe('editor');
 		expect(await listed()).toContainEqual(
-			expect.objectContaining({ email: OTHER_EDITOR, role: 'editor', always: true })
+			expect.objectContaining({ email: OTHER_EDITOR, rights: ALL_RIGHTS, owner: true })
 		);
-		expect(await setRole(EDITOR, ADA, 'owner')).toBe(400);
+		expect(await setRole(EDITOR, ADA, 'owner')).toBe(404);
+		expect(await setRole(EDITOR, ADA, 7)).toBe(400);
 		expect(await setRole(EDITOR, 7, 'viewer')).toBe(400);
 	});
 
@@ -209,11 +223,11 @@ describe('choosing who edits', () => {
 		await role(ADA);
 		await setRole(EDITOR, ADA, 'viewer');
 		const page = await listen(ADA);
-		await page.last('hello').toMatchObject({ role: 'viewer' });
+		await page.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await setRole(EDITOR, ADA, 'editor');
-		await page.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
+		await page.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
 		const again = await listen(ADA);
-		await again.last('hello').toMatchObject({ role: 'editor' });
+		await again.last('hello').toMatchObject({ rights: ALL_RIGHTS });
 		page.socket.close();
 		again.socket.close();
 	});
@@ -221,9 +235,10 @@ describe('choosing who edits', () => {
 	test('the order stays, with newcomers after it, and a bad one changes nothing', async () => {
 		await role(ADA);
 		await role(VIEWER);
+		await role(OTHER_EDITOR);
 		await setRole(EDITOR, ADA, 'viewer');
-		const arrange = (order: string[], roles: unknown[] = []) =>
-			status(server.as(EDITOR, 'PUT', '/lab/api/people', { order, roles }));
+		const arrange = (order: string[], tags: unknown[] = []) =>
+			status(server.as(EDITOR, 'PUT', '/lab/api/people', { order, tags }));
 		const first = async (n: number) => (await listed()).slice(0, n).map((p) => p.email);
 
 		expect(await arrange([VIEWER, 'Ada@example.org'])).toBe(200);
@@ -231,9 +246,9 @@ describe('choosing who edits', () => {
 		await role('aaa@example.org');
 		expect(await first(2)).toEqual([VIEWER, ADA]);
 
-		const promoted = [{ email: ADA, role: 'editor' }];
+		const promoted = [{ email: ADA, tags: ['editor'] }];
 		expect(await arrange([ADA, 'stranger@example.org'], promoted)).toBe(404);
-		expect(await arrange([ADA], [...promoted, { email: EDITOR, role: 'viewer' }])).toBe(403);
+		expect(await arrange([ADA], [...promoted, { email: OTHER_EDITOR, tags: [] }])).toBe(403);
 		expect(await first(2)).toEqual([VIEWER, ADA]);
 		expect(await role(ADA)).toBe('viewer');
 		expect(await arrange([ADA, VIEWER], promoted)).toBe(200);
@@ -296,7 +311,7 @@ describe('names and pictures', () => {
 		expect(own.status).toBe(200);
 		expect(await save('Viewer@example.org', 'Vera', own.sha, VIEWER)).toBe(200);
 		expect(await listed()).toContainEqual(
-			expect.objectContaining({ email: VIEWER, name: 'Vera', role: 'viewer' })
+			expect.objectContaining({ email: VIEWER, name: 'Vera', rights: VIEWER_RIGHTS })
 		);
 		const { token } = await server.pairPhone('Not a person');
 		const profile = { email: VIEWER, name: 'x', picture: null };
@@ -341,7 +356,6 @@ describe('several logins for one person', () => {
 	const WORK = 'ada@work.example';
 	const link = (email: unknown, person: unknown, by = EDITOR) =>
 		status(server.as(by, 'PUT', '/lab/api/logins', { email, person }));
-	const me = async (login: string) => (await server.as(login, 'GET', '/lab/api/me')).json();
 	const find = async (login: string) => (await listed()).find((p) => p.logins.includes(login))!;
 
 	/** Everyone apart, looking only and without a name. */
@@ -363,13 +377,14 @@ describe('several logins for one person', () => {
 		await setRole(EDITOR, HOME, 'editor');
 		await nameThem(HOME, 'Ada');
 		expect(await link('Ada@Home.example', ADA)).toBe(200);
-		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, role: 'editor' });
-		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, role: 'editor' });
+		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, rights: ALL_RIGHTS });
+		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, rights: ALL_RIGHTS });
 		expect(await find(HOME)).toMatchObject({
 			email: ADA,
 			name: 'Ada',
 			logins: [ADA, HOME],
-			role: 'editor'
+			tags: ['editor', 'viewer'],
+			rights: ALL_RIGHTS
 		});
 		expect((await listed()).filter((p) => p.email === HOME)).toEqual([]);
 
@@ -386,8 +401,8 @@ describe('several logins for one person', () => {
 		await nameThem(ADA, 'Ada');
 		await link(HOME, ADA);
 		expect(await link(HOME, null)).toBe(200);
-		expect(await find(ADA)).toMatchObject({ name: 'Ada', logins: [ADA], role: 'viewer' });
-		expect(await find(HOME)).toMatchObject({ name: 'Home', logins: [HOME], role: 'editor' });
+		expect(await find(ADA)).toMatchObject({ name: 'Ada', logins: [ADA], tags: ['viewer'] });
+		expect(await find(HOME)).toMatchObject({ name: 'Home', logins: [HOME], tags: ['editor'] });
 		expect(await link(HOME, null)).toBe(404);
 	});
 
@@ -405,10 +420,10 @@ describe('several logins for one person', () => {
 		expect(await status(server.raw(`${PHONES}/lab/api/pair`, { method: 'POST', body }))).toBe(403);
 	});
 
-	test('a login in LAB_EDITORS keeps the whole person an editor', async () => {
+	test('a login in LAB_EDITORS makes the whole person an owner', async () => {
 		await role(OTHER_EDITOR);
 		await link(OTHER_EDITOR, ADA);
-		expect(await find(ADA)).toMatchObject({ email: ADA, role: 'editor', always: true });
+		expect(await find(ADA)).toMatchObject({ email: ADA, rights: ALL_RIGHTS, owner: true });
 		expect(await setRole(EDITOR, ADA, 'viewer')).toBe(403);
 		expect(await link(OTHER_EDITOR, null)).toBe(200);
 		expect(await role(OTHER_EDITOR)).toBe('editor');
@@ -434,9 +449,9 @@ describe('several logins for one person', () => {
 	test('open pages learn who they are now, and count as one person', async () => {
 		await setRole(EDITOR, ADA, 'editor');
 		const [ada, home, viewer] = [await listen(ADA), await listen(HOME), await listen(VIEWER)];
-		await home.last('hello').toMatchObject({ id: HOME, role: 'viewer' });
+		await home.last('hello').toMatchObject({ id: HOME, rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await home.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
+		await home.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
 		const theirs = () => {
 			const people = viewer.messages.findLast((m) => m.type === 'people')!;
 			return people.people.map((p) => p.id).filter((id) => id === ADA || id === HOME);
@@ -446,11 +461,11 @@ describe('several logins for one person', () => {
 		home.socket.send(JSON.stringify({ type: 'at', at }));
 		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
 		const later = await listen(HOME);
-		await later.last('hello').toMatchObject({ id: ADA, role: 'editor' });
+		await later.last('hello').toMatchObject({ id: ADA, rights: ALL_RIGHTS });
 
 		await link(HOME, null);
-		await home.last('you').toEqual({ type: 'you', id: HOME, role: 'viewer' });
-		await ada.last('you').toEqual({ type: 'you', id: ADA, role: 'editor' });
+		await home.last('you').toEqual({ type: 'you', id: HOME, rights: VIEWER_RIGHTS });
+		await ada.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
 		await expect.poll(theirs).toEqual([ADA, HOME]);
 		for (const page of [ada, home, later, viewer]) page.socket.close();
 	});
@@ -458,11 +473,11 @@ describe('several logins for one person', () => {
 	test('the page of someone who may now edit hears so', async () => {
 		await setRole(EDITOR, HOME, 'editor');
 		const ada = await listen(ADA);
-		await ada.last('hello').toMatchObject({ role: 'viewer' });
+		await ada.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await ada.last('you').toMatchObject({ role: 'editor' });
+		await ada.last('you').toMatchObject({ rights: ALL_RIGHTS });
 		await link(HOME, null);
-		await ada.last('you').toMatchObject({ role: 'viewer' });
+		await ada.last('you').toMatchObject({ rights: VIEWER_RIGHTS });
 		ada.socket.close();
 	});
 
@@ -536,7 +551,7 @@ describe('where everyone is', () => {
 	});
 });
 
-test('a store from before names, order and models existed opens as it was', async () => {
+test('a store from before names, order, models and tags existed opens as it was', async () => {
 	const kept = await mkdtemp(join(tmpdir(), 'lab-server-'));
 	const using = async <T>(what: (own: Server) => Promise<T>) => {
 		const own = await Server.start({}, kept);
@@ -549,6 +564,7 @@ test('a store from before names, order and models existed opens as it was', asyn
 	try {
 		const { token } = await using(async (own) => {
 			await own.as(VIEWER, 'GET', '/lab/api/me');
+			await own.as('ada@example.org', 'GET', '/lab/api/me');
 			return own.pairPhone('Old phone');
 		});
 		let found = 0;
@@ -560,9 +576,12 @@ test('a store from before names, order and models existed opens as it was', asyn
 				['people', 'picture'],
 				['people', 'place'],
 				['people', 'same_as'],
+				['people', 'came_at_ms'],
 				['devices', 'model']
 			])
 				db.exec(`ALTER TABLE ${table} DROP COLUMN ${column}`);
+			db.exec("UPDATE people SET role = 'editor' WHERE email = 'ada@example.org'");
+			db.exec('DROP TABLE tags; DROP TABLE login_tags;');
 			db.close();
 			found++;
 		}
@@ -572,12 +591,279 @@ test('a store from before names, order and models existed opens as it was', asyn
 			expect(await status(own.phone(token, 'GET', `${DATA}/snapshot`))).toBe(200);
 			expect(await get('/lab/api/devices')).toMatchObject([{ name: 'Old phone', model: null }]);
 			expect(await get('/lab/api/people')).toContainEqual(
-				expect.objectContaining({ email: VIEWER, role: 'viewer', name: null, picture: null })
+				expect.objectContaining({
+					email: VIEWER,
+					name: null,
+					picture: null,
+					tags: ['viewer'],
+					rights: VIEWER_RIGHTS,
+					cameAtMs: null
+				})
 			);
+			expect(await get('/lab/api/people')).toContainEqual(
+				expect.objectContaining({ email: 'ada@example.org', tags: ['editor'], rights: ALL_RIGHTS })
+			);
+			const taken = { order: [], tags: [{ email: VIEWER, tags: [] }] };
+			expect(await status(own.as(EDITOR, 'PUT', '/lab/api/people', taken))).toBe(200);
+		});
+		// Opening it again gives nobody back what they lost.
+		await using(async (own) => {
+			const response = await own.as(VIEWER, 'GET', '/lab/api/me');
+			expect(await response.json()).toMatchObject({ rights: NO_RIGHTS, tags: [] });
 		});
 	} finally {
 		await rm(kept, { recursive: true, force: true, maxRetries: 5 });
 	}
+});
+
+describe('tags', () => {
+	const ADA = 'ada@example.org';
+	const BOB = 'bob@example.org';
+	const saveTag = (by: string, { id, ...tag }: Partial<Tag>) =>
+		status(server.as(by, 'PUT', `/lab/api/tags/${id}`, tag));
+	const deleteTag = (by: string, id: string) =>
+		status(server.as(by, 'DELETE', `/lab/api/tags/${id}`));
+	const tag = (id: string, rights: Partial<Rights>, name = id): Tag => ({
+		id,
+		name,
+		hue: 120,
+		rights: { ...NO_RIGHTS, ...rights }
+	});
+	const tags = async () =>
+		(await (await server.as(EDITOR, 'GET', '/lab/api/tags')).json()) as Tag[];
+
+	/** Ada manages people but only looks at the map, and Bob has nothing yet. */
+	beforeEach(async () => {
+		for (const who of [ADA, BOB]) await me(who);
+		await setTags(EDITOR, ADA);
+		await setTags(EDITOR, BOB);
+		for (const { id } of await tags())
+			if (!['editor', 'viewer'].includes(id)) await deleteTag(EDITOR, id);
+		await saveTag(EDITOR, tag('hosts', { people: 'edit', map: 'view', pulls: 'view' }));
+		await setTags(EDITOR, ADA, 'hosts');
+	});
+
+	test('someone may do what any of their tags allows, and nothing without one', async () => {
+		expect((await me(BOB)).rights).toEqual(NO_RIGHTS);
+		expect(await status(server.as(BOB, 'GET', `${DATA}/snapshot`))).toBe(403);
+		expect(await status(server.as(BOB, 'GET', `${DATA}/live`))).toBe(403);
+		await saveTag(EDITOR, tag('walks', { recordings: 'edit' }, 'Walks'));
+		await setTags(EDITOR, BOB, 'viewer', 'walks');
+		expect(await me(BOB)).toMatchObject({
+			rights: { ...NO_RIGHTS, map: 'view', recordings: 'edit' },
+			person: { email: BOB, tags: ['viewer', 'walks'] },
+			tags: [{ id: 'viewer' }, { id: 'walks', name: 'Walks' }]
+		});
+		expect(await status(server.as(BOB, 'GET', `${DATA}/recordings/x`))).toBe(404);
+		expect(await status(server.as(BOB, 'POST', `${DATA}/changes`, batch('bob')))).toBe(403);
+		expect(await status(server.as(BOB, 'POST', `${DATA}/backups`))).toBe(403);
+		expect(await status(server.as(BOB, 'GET', '/lab/api/devices'))).toBe(403);
+	});
+
+	test('each right opens its own requests and no others', async () => {
+		const asked: [area: keyof Rights, level: 'view' | 'edit', method: string, path: string][] = [
+			['map', 'view', 'GET', `${DATA}/readings`],
+			['map', 'edit', 'DELETE', `${DATA}/clashes/1`],
+			['recordings', 'view', 'GET', `${DATA}/recordings`],
+			['recordings', 'edit', 'DELETE', `${DATA}/recordings/x`],
+			['phones', 'view', 'GET', '/lab/api/devices'],
+			['phones', 'edit', 'DELETE', '/lab/api/devices/x'],
+			['pulls', 'view', 'GET', '/lab/api/pulls/7'],
+			['people', 'view', 'GET', '/lab/api/tags'],
+			['people', 'view', 'GET', '/lab/api/people'],
+			['people', 'edit', 'DELETE', '/lab/api/tags/x']
+		];
+		await setTags(EDITOR, BOB);
+		for (const [, , method, path] of asked)
+			expect([path, await status(server.as(BOB, method, path))]).toEqual([path, 403]);
+		for (const [area, level, method, path] of asked) {
+			await saveTag(EDITOR, tag('one', { [area]: level }));
+			await setTags(EDITOR, BOB, 'one');
+			expect([path, await status(server.as(BOB, method, path))]).not.toEqual([path, 403]);
+			if (level === 'view') continue;
+			await saveTag(EDITOR, tag('one', { [area]: 'view' }));
+			expect([path, await status(server.as(BOB, method, path))]).toEqual([path, 403]);
+		}
+	});
+
+	test('nobody gives, takes or changes more than they may do themselves', async () => {
+		expect(await setTags(ADA, ADA, 'hosts', 'editor')).toBe(403);
+		expect(await setTags(ADA, BOB, 'editor')).toBe(403);
+		await setTags(EDITOR, BOB, 'editor');
+		expect(await setTags(ADA, BOB)).toBe(403);
+		expect(await setTags(ADA, BOB, 'editor', 'hosts')).toBe(200);
+		expect(await saveTag(ADA, tag('hosts', { people: 'edit', map: 'edit' }))).toBe(403);
+		expect(await saveTag(ADA, tag('more', { recordings: 'view' }))).toBe(403);
+		expect(await saveTag(ADA, tag('editor', { map: 'view' }))).toBe(403);
+		expect(await deleteTag(ADA, 'editor')).toBe(403);
+		expect(await saveTag(ADA, tag('fewer', { map: 'view' }))).toBe(200);
+		expect(await setTags(EDITOR, BOB)).toBe(200);
+		expect(await setTags(ADA, BOB, 'fewer')).toBe(200);
+		expect((await me(ADA)).rights.map).toBe('view');
+	});
+
+	test('nobody becomes more by linking logins', async () => {
+		const link = (by: string, email: string, person: string | null) =>
+			status(server.as(by, 'PUT', '/lab/api/logins', { email, person }));
+		await me(OTHER_EDITOR);
+		await setTags(EDITOR, BOB, 'editor');
+		expect(await link(ADA, ADA, BOB)).toBe(403);
+		expect(await link(ADA, BOB, ADA)).toBe(403);
+		expect(await link(ADA, ADA, OTHER_EDITOR)).toBe(403);
+		// Someone who may do everything isn't an owner yet.
+		expect(await link(BOB, BOB, OTHER_EDITOR)).toBe(403);
+		expect(await link(BOB, OTHER_EDITOR, BOB)).toBe(403);
+
+		expect(await link(EDITOR, BOB, ADA)).toBe(200);
+		expect(await link(EDITOR, BOB, null)).toBe(200);
+		await me('cleo@example.org');
+		await setTags(EDITOR, 'cleo@example.org', 'editor');
+		expect(await link(EDITOR, 'cleo@example.org', BOB)).toBe(200);
+		await setTags(EDITOR, BOB);
+		expect(await link(EDITOR, 'cleo@example.org', null)).toBe(200);
+		expect((await me('cleo@example.org')).rights).toEqual(NO_RIGHTS);
+	});
+
+	test('nobody locks themselves out through a tag they have', async () => {
+		expect(await saveTag(ADA, tag('hosts', { people: 'view' }))).toBe(403);
+		expect(await deleteTag(ADA, 'hosts')).toBe(403);
+		expect(await saveTag(ADA, tag('hosts', { people: 'edit' }, 'Hosts'))).toBe(200);
+		expect((await me(ADA)).rights).toEqual({ ...NO_RIGHTS, people: 'edit' });
+		expect(await deleteTag(EDITOR, 'hosts')).toBe(200);
+		expect((await me(ADA)).person?.tags).toEqual([]);
+	});
+
+	test('pairing a phone takes the rights that the phone will have', async () => {
+		expect(await saveTag(EDITOR, tag('phones', { phones: 'edit' }))).toBe(200);
+		expect((await tags()).find((t) => t.id === 'phones')?.rights).toEqual({
+			...DEVICE_RIGHTS,
+			phones: 'edit'
+		});
+		await setTags(EDITOR, BOB, 'phones');
+		const { code } = (await (await server.as(BOB, 'POST', '/lab/api/codes')).json()) as {
+			code: string;
+		};
+		await saveTag(EDITOR, tag('phones', { phones: 'view' }));
+		const body = JSON.stringify({ code, name: 'x' });
+		expect(await status(server.raw(`${PHONES}/lab/api/pair`, { method: 'POST', body }))).toBe(403);
+	});
+
+	test('an open map page ends once its person may not see the map', async () => {
+		await setTags(EDITOR, BOB, 'viewer');
+		const page = await listen(BOB);
+		const other = await listen(EDITOR);
+		await page.last('hello').toBeTruthy();
+		await setTags(EDITOR, BOB);
+		await page.last('you').toEqual({ type: 'you', id: BOB, rights: NO_RIGHTS });
+		await other.last('people').toMatchObject({ people: [{ id: EDITOR }] });
+		const here = await (await server.as(EDITOR, 'GET', `${DATA}/here`)).json();
+		expect(here).toMatchObject([{ id: EDITOR }]);
+		await server.as(EDITOR, 'POST', `${DATA}/changes`, batch('after-bob'));
+		await other.last('changes').toMatchObject({ batch: 'after-bob' });
+		expect(page.messages.map((m) => m.type)).not.toContain('changes');
+		other.socket.close();
+	});
+
+	test('the tag for new people stays, and nonsense is refused', async () => {
+		expect(await deleteTag(EDITOR, 'viewer')).toBe(403);
+		expect(await deleteTag(EDITOR, 'nothing')).toBe(404);
+		expect(await saveTag(EDITOR, tag('x', {}, ' '))).toBe(400);
+		expect(await saveTag(EDITOR, tag('x', {}, 'x'.repeat(25)))).toBe(400);
+		expect(await saveTag(EDITOR, { ...tag('x', {}), hue: 360 })).toBe(400);
+		expect(await saveTag(EDITOR, { id: 'x', name: 'x', hue: 1 })).toBe(400);
+		expect(await saveTag(EDITOR, tag('x', { map: 'all' as 'edit' }))).toBe(400);
+		expect(await saveTag(EDITOR, tag('x', { pulls: 'edit' }))).toBe(400);
+		expect(await saveTag(EDITOR, tag('x', {}, 'viewer'))).toBe(409);
+		expect(await saveTag(EDITOR, tag('viewer', VIEWER_RIGHTS, 'Viewer'))).toBe(200);
+	});
+
+	test('names and emails of the others are for those who see the map or people', async () => {
+		const seen = async (who: string) => {
+			const all = (await (await server.as(who, 'GET', '/lab/api/profiles')).json()) as Profile[];
+			return all.map((p) => p.email);
+		};
+		expect(await seen(BOB)).toEqual([BOB]);
+		expect(await seen(ADA)).toEqual(expect.arrayContaining([ADA, BOB, EDITOR]));
+	});
+
+	test('an older version would read the same roles', async () => {
+		const kept = await mkdtemp(join(tmpdir(), 'lab-server-'));
+		const own = await Server.start({}, kept);
+		try {
+			for (const who of [ADA, BOB]) await own.as(who, 'GET', '/lab/api/me');
+			const given = { order: [], tags: [{ email: ADA, tags: ['editor'] }] };
+			await own.as(EDITOR, 'PUT', '/lab/api/people', given);
+		} finally {
+			await own.stop();
+		}
+		try {
+			for await (const file of glob('**/*LabRegistry*/*.sqlite', { cwd: kept })) {
+				if (file.includes('metadata')) continue;
+				const db = new DatabaseSync(join(kept, file), { readOnly: true });
+				const roles = db.prepare('SELECT email, role FROM people ORDER BY email').all();
+				db.close();
+				expect(roles).toEqual(
+					expect.arrayContaining([
+						expect.objectContaining({ email: ADA, role: 'editor' }),
+						expect.objectContaining({ email: BOB, role: 'viewer' })
+					])
+				);
+			}
+		} finally {
+			await rm(kept, { recursive: true, force: true, maxRetries: 5 });
+		}
+	});
+});
+
+describe('pull requests', () => {
+	const asked = async (pull: string) => server.as(EDITOR, 'GET', `/lab/api/pulls/${pull}`);
+	const page = async (pull: string) => (await (await asked(pull)).json()) as PullPage;
+	const NOTHING = { parts: [], devices: null, missing: { android: [], web: [] } };
+
+	test('their previews come from their checks page, and only safe addresses', async () => {
+		expect(await page('7')).toEqual({
+			page: `${CI}/pr/7/index.html`,
+			links: [
+				{ what: 'web', url: 'https://pr-7.example.com', sha: 'a1' },
+				{ what: 'android', url: 'https://ci.example.com/dev.apk', sha: 'b2', size: '110 MiB' },
+				{ what: 'android-demo', url: 'https://ci.example.com/demo.apk', sha: 'b2', size: '109 MiB' }
+			],
+			...NOTHING
+		});
+	});
+
+	test('what the checks of a commit found is told in short', async () => {
+		const { parts, devices, missing } = await page(`7?commit=${COMMIT}`);
+		expect(parts).toMatchObject([
+			{ name: 'Unit tests', state: 'failed', run: `${RUNS}/1`, tests: 40, failed: 9 },
+			{ name: 'apks', state: 'passed', run: `${RUNS}/1`, tests: 0, failed: 0, causes: [] }
+		]);
+		expect(parts[0].causes).toHaveLength(5);
+		expect(parts[0].causes[0]).toEqual({ cause: 'Cause 0', count: 9, test: 'test 0' });
+		expect(devices).toEqual({
+			run: `${RUNS}/12`,
+			all: 8,
+			passed: 5,
+			failed: 2,
+			problems: [{ title: 'A page is too wide', devices: 2 }],
+			more: 4
+		});
+		expect(missing).toEqual({ android: [], web: ['map', 'exams'] });
+	});
+
+	test('nothing is told of another commit, or of devices that are not done', async () => {
+		for (const other of ['d1'.repeat(20), 'main', '../head'])
+			expect(await page(`7?commit=${other}`)).toMatchObject(NOTHING);
+		expect(await page(`10?commit=${COMMIT}`)).toMatchObject(NOTHING);
+	});
+
+	test('one without a page has nothing, and only numbers are asked for', async () => {
+		for (const pull of ['8', '9'])
+			expect(await page(`${pull}?commit=${COMMIT}`)).toEqual({ page: null, links: [], ...NOTHING });
+		for (const wrong of ['0', '7x', '7.8', '12345678'])
+			expect([wrong, (await asked(wrong)).status]).toEqual([wrong, 400]);
+		expect((await asked('')).status).toBe(400);
+	});
 });
 
 describe('phones', () => {
@@ -621,7 +907,7 @@ describe('phones', () => {
 		expect(await status(server.phone(token, 'GET', '/lab/api/devices'))).toBe(403);
 		expect(await status(server.phone(token, 'POST', '/lab/api/codes'))).toBe(403);
 		expect(await status(server.phone(token, 'GET', '/lab/api/people'))).toBe(403);
-		const promote = { order: [], roles: [{ email: VIEWER, role: 'editor' }] };
+		const promote = { order: [], tags: [{ email: VIEWER, tags: ['editor'] }] };
 		expect(await status(server.phone(token, 'PUT', '/lab/api/people', promote))).toBe(403);
 		expect(await status(server.as(EDITOR, 'DELETE', `/lab/api/devices/${id}`))).toBe(200);
 		expect(await status(server.phone(token, 'GET', `${DATA}/snapshot`))).toBe(401);

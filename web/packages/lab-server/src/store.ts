@@ -134,11 +134,19 @@ export class BuildingStore {
 			.rev;
 	}
 
-	/** Everything, or with `since` only what changed after that revision, deletions included. */
-	snapshot(since = 0): Snapshot {
+	/**
+	 * Everything, or with `since` only what changed after that revision, deletions included. With `kinds`
+	 * only items of those kinds, and with `layer` only the lines of that layer.
+	 */
+	snapshot(since = 0, kinds: readonly Kind[] = [], layer: string | null = null): Snapshot {
 		const rows = this.#sql.exec<ItemRow>(
-			`SELECT * FROM items WHERE rev > ? ${since > 0 ? '' : 'AND deleted = 0'} ORDER BY rev, kind, id`,
-			since
+			`SELECT * FROM items WHERE rev > ? ${since > 0 ? '' : 'AND deleted = 0'}
+			 ${kinds.length > 0 ? `AND kind IN (${kinds.map(() => '?').join()})` : ''}
+			 ${layer === null ? '' : `AND (kind != 'line' OR json_extract(fields, '$.layer') = ?)`}
+			 ORDER BY rev, kind, id`,
+			since,
+			...kinds,
+			...(layer === null ? [] : [layer])
 		);
 		return { building: this.#building, rev: this.rev, items: [...rows].map(toItem) };
 	}

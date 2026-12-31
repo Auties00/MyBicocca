@@ -1,3 +1,7 @@
+import type { Rights } from './rights.ts';
+
+export type { Area, Level, Rights } from './rights.ts';
+
 /**
  * What the Lab server and its clients (the web Lab, the Lab phones and labtools) say to each other.
  * PROTOCOL.md explains it; `test/examples.json` holds one of each message.
@@ -175,16 +179,27 @@ export interface RecordingInfo {
 	manifest: string;
 }
 
-export type Role = 'editor' | 'viewer';
-
 export interface Actor {
 	kind: 'person' | 'device';
 	/** A person's main email, whichever they signed in with, or a device's id. */
 	id: string;
 	/** The email they signed in with, or a device's name. */
 	name: string;
-	role: Role;
+	rights: Rights;
 }
+
+/** A named set of rights to give to people, who may do whatever any of their tags allows. */
+export interface Tag {
+	/** Made by whoever creates it. */
+	id: string;
+	name: string;
+	/** Of its colour, in degrees. */
+	hue: number;
+	rights: Rights;
+}
+
+/** The tag that everyone new gets, which therefore can't be deleted. */
+export const NEW_PEOPLE_TAG = 'viewer';
 
 /** How someone is shown to the others; the email stands in for a missing name. */
 export interface Profile {
@@ -200,19 +215,75 @@ export interface Known extends Profile {
 	logins: string[];
 }
 
-/** Someone who has opened the web Lab at least once. */
+/** Someone who has signed in at least once. */
 export interface Person extends Known {
-	role: Role;
-	/** One of their logins is in LAB_EDITORS, so they are an editor whatever anyone chooses here. */
-	always: boolean;
+	/** The ids of their tags, in the order of the tags. */
+	tags: string[];
+	/** What the tags allow together. */
+	rights: Rights;
+	/** One of their logins is in LAB_EDITORS, so they may do everything whatever anyone chooses here. */
+	owner: boolean;
+	/** Null for someone who came before this was noted. */
+	cameAtMs: number | null;
 	seenAtMs: number;
 }
 
-/** Puts people in the given order and changes some roles, all or nothing. */
+/** Who is asking. A device has nothing but its rights. */
+export interface Me extends Actor {
+	buildings: string[];
+	person?: Person;
+	/** Those of `person`. */
+	tags?: Tag[];
+}
+
+/** Puts people in the given order and changes what some may do, all or nothing. */
 export interface Arrangement {
-	/** Emails; anyone left out comes after these. */
+	/** Emails; anyone left out comes after these. Empty to leave the order as it is. */
 	order: string[];
-	roles: { email: string; role: Role }[];
+	/** All the tags that someone has from now on. */
+	tags: { email: string; tags: string[] }[];
+}
+
+/** What the CI wrote for a pull request, next to its checks page. */
+export interface PullPage {
+	/** The page with every check and what they found; null if it has none. */
+	page: string | null;
+	/** Where it can be tried out. */
+	links: {
+		what: 'web' | 'web-demo' | 'android' | 'android-demo' | 'landing';
+		url: string;
+		/** Like "110 MiB", for files. */
+		size?: string;
+		/** The commit it was built from. */
+		sha: string;
+	}[];
+	/** The rest is of the commit that was asked for. */
+	parts: PullPart[];
+	/** Null until all devices are done. */
+	devices: {
+		run: string;
+		all: number;
+		passed: number;
+		failed: number;
+		problems: { title: string; devices: number }[];
+		/** Problems that are not in the list. */
+		more: number;
+	} | null;
+	/** Screens without a screenshot yet. */
+	missing: { android: string[]; web: string[] };
+}
+
+/** One part of the checks, once it is done. */
+export interface PullPart {
+	name: string;
+	state: 'passed' | 'failed' | 'cancelled' | 'skipped';
+	/** The page on GitHub of the workflow run it is a part of. */
+	run: string;
+	/** 0 if it has none or doesn't tell. */
+	tests: number;
+	failed: number;
+	/** Why tests failed, the most common first; not all of them. */
+	causes: { cause: string; count: number; test: string }[];
 }
 
 /** Makes a login one of someone's, along with any others linked to it, or a person of its own again. */
@@ -231,7 +302,7 @@ export interface Spot {
 	item: string | null;
 }
 
-/** Someone with the web Lab open, or a paired phone that is connected. */
+/** Someone with the Lab open, or a paired phone that is connected. */
 export interface Present extends Pick<Actor, 'kind' | 'id' | 'name'> {
 	/** Null while they aren't on the map; phones never say. */
 	at: Spot | null;
@@ -254,10 +325,10 @@ export interface Device {
 }
 
 export type LiveMessage =
-	/** `id` and `role` are the listener's own, which may have changed while they were away. */
-	| { type: 'hello'; rev: number; people: Present[]; id: string; role: Role }
-	/** The same, whenever an editor may have changed either. */
-	| { type: 'you'; id: string; role: Role }
+	/** `id` and `rights` are the listener's own, which may have changed while they were away. */
+	| { type: 'hello'; rev: number; people: Present[]; id: string; rights: Rights }
+	/** The same, whenever someone may have changed either. Without the map, the connection ends. */
+	| { type: 'you'; id: string; rights: Rights }
 	| { type: 'changes'; rev: number; batch: string; by: string; items: AnyItem[]; clashes: Clash[] }
 	/** Too many items to send: ask for a snapshot since the last revision you have. */
 	| { type: 'refresh'; rev: number }
@@ -293,3 +364,5 @@ export const MAX_RECORDING_BYTES = 95 * 1024 * 1024;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const MAX_PICTURE_BYTES = 200 * 1024;
 export const MAX_NAME = 60;
+export const MAX_TAG_NAME = 24;
+export const MAX_TAGS = 40;

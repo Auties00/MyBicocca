@@ -30,6 +30,7 @@
 		"ADMIN_HOST": "admin.mybicocca.it",
 		"API_HOST": "lab-api.mybicocca.it",
 		"LAB_BUILDINGS": "U14",
+		"CI_PAGES": "https://pub-ee724e454d1e46b286c9af72466df74c.r2.dev/web-compatibility",
 		"JURISDICTION": "eu"
 	}
 }

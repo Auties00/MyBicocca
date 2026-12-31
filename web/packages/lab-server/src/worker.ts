@@ -8,15 +8,20 @@ import {
 	MAX_PHOTO_BYTES,
 	MAX_PICTURE_BYTES,
 	MAX_RECORDING_BYTES,
+	MAX_TAG_NAME,
 	type Actor,
 	type Arrangement,
 	type BackupFile,
 	type Known,
 	type Link,
+	type Me,
 	type Profile,
 	type RecordingInfo,
-	type Role
+	type Tag
 } from './protocol.ts';
+import { pullPage } from './pulls.ts';
+import type { Refusal } from './registry.ts';
+import { may, parseRights, type Area, type Level } from './rights.ts';
 import { isId, isRecord } from './schema.ts';
 
 export { LabBuilding } from './building.ts';
@@ -29,7 +34,80 @@ const LINKED_TYPES = [...PHOTO_TYPES, 'image/gif', 'image/avif'];
 const MAX_LINKED_BYTES = 10 * 1024 * 1024;
 const LINK_WAIT_MS = 10_000;
 /** The account's own paths that have a second part; any other longer path is a building's. */
-const ACCOUNT_LISTS = ['devices', 'people', 'pictures'];
+const ACCOUNT_LISTS = ['devices', 'people', 'pictures', 'pulls', 'tags'];
+
+/** Everything a request must be allowed to do. */
+type Needs = [Area, Exclude<Level, 'none'>][];
+
+const MANAGE_PEOPLE: Needs = [['people', 'edit']];
+const PAIR: Needs = [['phones', 'edit']];
+
+/** What a person needs for each account request. Anything that isn't here doesn't exist. */
+const ACCOUNT_NEEDS: Record<string, Needs> = {
+	'GET profiles': [],
+	'PUT profiles': [],
+	'GET pictures': [],
+	'PUT pictures': [],
+	'POST linked-picture': [],
+	'GET people': [['people', 'view']],
+	'GET tags': [['people', 'view']],
+	'PUT people': MANAGE_PEOPLE,
+	'PUT logins': MANAGE_PEOPLE,
+	'PUT tags': MANAGE_PEOPLE,
+	'DELETE tags': MANAGE_PEOPLE,
+	'GET devices': [['phones', 'view']],
+	'POST codes': PAIR,
+	'DELETE devices': PAIR,
+	'GET pulls': [['pulls', 'view']]
+};
+
+const SEE_MAP: Needs = [['map', 'view']];
+const CHANGE_MAP: Needs = [['map', 'edit']];
+const KEEP_RECORDINGS: Needs = [['recordings', 'edit']];
+/** They hold the recordings' details too. */
+const BACK_UP: Needs = [...CHANGE_MAP, ...KEEP_RECORDINGS];
+
+/** The same for a building's requests, by people and devices. */
+const BUILDING_NEEDS: Record<string, Needs> = {
+	'GET snapshot': SEE_MAP,
+	'GET history': SEE_MAP,
+	'GET clashes': SEE_MAP,
+	'GET readings': SEE_MAP,
+	'GET grids': SEE_MAP,
+	'GET photos': SEE_MAP,
+	'GET here': SEE_MAP,
+	'GET live': SEE_MAP,
+	'POST changes': CHANGE_MAP,
+	'DELETE clashes': CHANGE_MAP,
+	'POST readings': CHANGE_MAP,
+	'PUT grids': CHANGE_MAP,
+	'PUT photos': CHANGE_MAP,
+	'GET recordings': [['recordings', 'view']],
+	'GET recordings/…': KEEP_RECORDINGS,
+	'PUT recordings/…': KEEP_RECORDINGS,
+	'DELETE recordings/…': KEEP_RECORDINGS,
+	'GET backups': BACK_UP,
+	'POST backups': BACK_UP,
+	'POST restore': BACK_UP
+};
+
+/** Null if `actor` may; otherwise what to answer. */
+function barred({ rights }: Actor, needs: Needs | undefined): Response | null {
+	if (!needs) return fail(404, 'nothing here');
+	return needs.every(([area, level]) => may(rights, area, level))
+		? null
+		: fail(403, "your tags don't allow that");
+}
+
+const REFUSALS: Record<Refusal, [status: number, why: string]> = {
+	unknown: [404, 'no such person, login or tag'],
+	owner: [403, 'an owner may always do everything'],
+	own: [403, 'nobody changes what they may do themselves'],
+	beyond: [403, 'you can only give or take away what you may do yourself'],
+	taken: [409, 'another tag has that name'],
+	needed: [403, 'everyone new gets that tag'],
+	full: [409, 'there are too many tags']
+};
 
 const recordingKey = (building: string, id: string) => `recordings/${building}/${id}.zip`;
 const photoKey = (building: string, sha: string) => `photos/${building}/${sha}`;
@@ -83,7 +161,13 @@ async function pair(request: Request, env: Env): Promise<Response> {
 	return json(paired);
 }
 
-/** Who is asking, who else comes here, and the paired devices. Only people manage these. */
+/** Who is asking, who else comes here and what they may do, and the paired devices. Only for people. */
+/** The commit that is asked about, if any. */
+function commitOf(request: Request): string | null {
+	const commit = new URL(request.url).searchParams.get('commit') ?? '';
+	return /^[0-9a-f]{40}$/.test(commit) ? commit : null;
+}
+
 async function account(
 	request: Request,
 	env: Env,
@@ -92,18 +176,33 @@ async function account(
 ): Promise<Response> {
 	const [list, id] = path;
 	const what = `${request.method} ${list}`;
-	if (what === 'GET me') return json({ ...actor, buildings: buildings(env) });
-	if (actor.kind !== 'person') return fail(403, 'people only');
 	const registry = registryStub(env);
-	if (what === 'GET profiles') {
-		const people = await registry.people();
-		return json(
-			people.map(({ email, name, picture, logins }): Known => ({ email, name, picture, logins }))
-		);
+	if (what === 'GET me') {
+		const about = actor.kind === 'person' ? await registry.person(actor.name) : {};
+		return json({ ...actor, buildings: buildings(env), ...about } satisfies Me);
 	}
+	if (actor.kind !== 'person') return fail(403, 'people only');
+	const no = barred(actor, ACCOUNT_NEEDS[what]);
+	if (no) return no;
 	const everywhere = (tell: (of: ReturnType<typeof buildingStub>) => Promise<unknown>) =>
 		Promise.all(buildings(env).map((b) => tell(buildingStub(env, b))));
+	/** What to answer to a change of who may do what, after telling every open page. */
+	const settled = async (done: 'done' | Refusal) => {
+		if (done !== 'done') return fail(...REFUSALS[done]);
+		const people = await registry.people();
+		await everywhere((b) => b.tellPeople(people));
+		return json({});
+	};
 	switch (what) {
+		case 'GET profiles': {
+			const people = await registry.people();
+			const others = may(actor.rights, 'map', 'view') || may(actor.rights, 'people', 'view');
+			return json(
+				people
+					.filter((p) => others || p.email === actor.id)
+					.map(({ email, name, picture, logins }): Known => ({ email, name, picture, logins }))
+			);
+		}
 		case 'GET pictures':
 		case 'PUT pictures':
 			return photo(request, env, pictureKey, id, MAX_PICTURE_BYTES);
@@ -112,8 +211,8 @@ async function account(
 		case 'PUT profiles': {
 			const profile = parseProfile(await readJson(request, 4096));
 			if (!profile) return fail(400, 'an email, a name and a picture are needed');
-			if (actor.role !== 'editor' && profile.email !== actor.id)
-				return fail(403, 'only editors change how others are shown');
+			if (profile.email !== actor.id && !may(actor.rights, 'people', 'edit'))
+				return fail(403, "your tags don't let you change how others are shown");
 			if (profile.picture !== null && !(await env.FILES.head(pictureKey(profile.picture))))
 				return fail(409, 'send the picture first');
 			const done = await registry.setProfile(profile);
@@ -122,14 +221,6 @@ async function account(
 			await everywhere((b) => b.tellProfiles());
 			return json({});
 		}
-	}
-	if (actor.role !== 'editor') return fail(403, 'editors only');
-	const tellPeople = async () => {
-		const people = await registry.people();
-		await everywhere((b) => b.tellPeople(people));
-		return json({});
-	};
-	switch (what) {
 		case 'POST codes':
 			return json(await registry.createCode(actor.name));
 		case 'GET devices':
@@ -143,39 +234,53 @@ async function account(
 			return json(await registry.people());
 		case 'PUT people': {
 			const wanted = parseArrangement(await readJson(request, 256 * 1024));
-			if (!wanted) return fail(400, 'an order and roles are needed');
-			if (wanted.roles.some((r) => r.email === actor.id))
-				return fail(403, 'another editor has to change your role');
-			const done = await registry.arrange(wanted);
-			if (done === 'always') return fail(403, 'always an editor, by LAB_EDITORS');
-			if (done === 'unknown') return fail(404, 'no such person');
-			return tellPeople();
+			if (!wanted) return fail(400, 'an order and tags are needed');
+			return settled(await registry.arrange(wanted, actor.name));
 		}
+		case 'GET tags':
+			return json(await registry.tags());
+		case 'PUT tags': {
+			const tag = parseTag(id, await readJson(request, 4096));
+			if (!tag) return fail(400, 'a name, a colour and rights are needed');
+			return settled(await registry.saveTag(tag, actor.name));
+		}
+		case 'DELETE tags':
+			return settled(await registry.deleteTag(id ?? '', actor.name));
 		case 'PUT logins': {
 			const wanted = parseLink(await readJson(request, 4096));
 			if (!wanted) return fail(400, 'a login and a person are needed');
-			const done = await registry.link(wanted, actor.name);
-			if (done === 'unknown') return fail(404, 'no such login or person');
-			if (done === 'own')
-				return fail(403, 'it would leave you a viewer, so another editor has to do it');
-			return tellPeople();
+			return settled(await registry.link(wanted, actor.name));
 		}
+		case 'GET pulls':
+			if (!/^[1-9]\d{0,6}$/.test(id ?? ''))
+				return fail(400, 'the number of a pull request is needed');
+			return json(await pullPage(env, id, commitOf(request)));
 		default:
 			return fail(404, 'nothing here');
 	}
 }
 
-const isRole = (v: unknown): v is Role => v === 'editor' || v === 'viewer';
+const isWords = (v: unknown): v is string[] =>
+	Array.isArray(v) && v.every((one) => typeof one === 'string');
 
 function parseArrangement(v: unknown): Arrangement | null {
-	if (!isRecord(v) || !Array.isArray(v.order) || !Array.isArray(v.roles)) return null;
-	if (!v.order.every((email) => typeof email === 'string')) return null;
-	const roles: Arrangement['roles'] = [];
-	for (const r of v.roles as unknown[]) {
-		if (!isRecord(r) || typeof r.email !== 'string' || !isRole(r.role)) return null;
-		roles.push({ email: r.email.toLowerCase(), role: r.role });
+	if (!isRecord(v) || !isWords(v.order) || !Array.isArray(v.tags)) return null;
+	const tags: Arrangement['tags'] = [];
+	for (const t of v.tags as unknown[]) {
+		if (!isRecord(t) || typeof t.email !== 'string' || !isWords(t.tags)) return null;
+		tags.push({ email: t.email.toLowerCase(), tags: t.tags });
 	}
-	return { order: v.order.map((email: string) => email.toLowerCase()), roles };
+	return { order: v.order.map((email) => email.toLowerCase()), tags };
+}
+
+function parseTag(id: string | undefined, v: unknown): Tag | null {
+	if (!isId(id) || !isRecord(v) || typeof v.name !== 'string') return null;
+	const name = v.name.trim().replaceAll(/\s+/g, ' ');
+	const rights = parseRights(v.rights);
+	const { hue } = v;
+	if (!name || name.length > MAX_TAG_NAME || !rights) return null;
+	if (typeof hue !== 'number' || !Number.isInteger(hue) || hue < 0 || hue > 359) return null;
+	return { id, name, hue, rights };
 }
 
 function parseLink(v: unknown): Link | null {
@@ -235,22 +340,21 @@ async function building(
 ): Promise<Response> {
 	const [name, what, id, part] = path;
 	const reads = request.method === 'GET';
-	if (!reads && actor.role !== 'editor') return fail(403, 'editors only');
+	const kind = what === 'recordings' && id !== undefined ? 'recordings/…' : what;
+	const no = barred(actor, BUILDING_NEEDS[`${request.method} ${kind}`]);
+	if (no) return no;
 	if (id !== undefined ? !isId(id) : request.method === 'DELETE') return fail(400, 'bad id');
 
 	if (what === 'photos')
 		return photo(request, env, (sha) => photoKey(name, sha), id, MAX_PHOTO_BYTES);
-	if (what === 'backups' && reads) {
-		if (actor.role !== 'editor') return fail(403, 'editors only');
+	if (what === 'backups' && reads)
 		return id === undefined ? listBackups(env, name) : backupFile(env, name, id);
-	}
 	if (what === 'restore') {
 		if (!request.body) return fail(400, 'expected a backup');
 		const unpacked = request.body.pipeThrough(new DecompressionStream('gzip'));
 		return forward(request, url, env, name, actor, unpacked);
 	}
 	if (what === 'recordings' && id !== undefined) {
-		if (actor.role !== 'editor') return fail(403, 'editors only');
 		const key = recordingKey(name, id);
 		if (part === 'zip') {
 			if (reads) return recordingZip(env, key);
