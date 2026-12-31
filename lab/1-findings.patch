@@ -1,0 +1,1249 @@
+diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
+index 58a545a99..a08c1a2fc 100644
+--- a/web/apps/consumer/src/lib/ui/Dialog.svelte
++++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
+@@ -135,6 +135,11 @@
+ 		let followed: number | undefined;
+ 		/** Until when every zoom counts as Firefox's: it settles its own for 0.4 s after a turn. */
+ 		let settling = 0;
++		/**
++		 * Until when a title is measured afresh at a size seen before: just upright again, Firefox on iOS 27.2
++		 * gives the new size with the title still laid out as before, and what that made of it stayed.
++		 */
++		let turning = 0;
+ 		let size = '';
+ 		const update = () => {
+ 			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
+@@ -169,12 +174,15 @@
+ 			// is wider and shorter then, and would take it away again, for ever.
+ 			const now = `${width} ${height}`;
+ 			const same = now === size;
+-			const kept = same && dialog.hasAttribute('data-head-scrolls');
++			const had = same && dialog.hasAttribute('data-head-scrolls');
++			const kept = had && performance.now() >= turning;
+ 			size = now;
+-			dialog.toggleAttribute(
++			const scrolls = dialog.toggleAttribute(
+ 				'data-head-scrolls',
+ 				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
+ 			);
++			// Once, for the reason above.
++			if (had && !scrolls) turning = 0;
+ 			// Only ends while a field is typed in, and at that size after it: the press on an action takes the
+ 			// focus, the keyboard goes a moment later, and the action must not move from under the finger.
+ 			typed = typing() || (same && typed);
+@@ -193,8 +201,14 @@
+ 		const stopFollowing = onViewportChange(update);
+ 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
+ 		viewport.addEventListener('resize', update);
++		let held = false;
+ 		$effect(() => {
+-			if (phoneTurned.holding) return;
++			if (phoneTurned.holding) {
++				held = true;
++				return;
++			}
++			if (held) turning = performance.now() + 2000;
++			held = false;
+ 			// Upright again, Firefox shows the page about as enlarged as before.
+ 			if (dialog.hasAttribute('data-zoomed')) settling = performance.now() + 1000;
+ 			untrack(update);
+diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts b/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
+index d225195a9..f1b554a57 100644
+--- a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
++++ b/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
+@@ -157,6 +157,29 @@ it('keeps following Firefox’s zoom once a turned phone is upright again', () =
+ 	clock.mockRestore();
+ });
+ 
++it('measures its title afresh just after a turn, once, and keeps what it made of it later', () => {
++	const heading = page.querySelector('.heading')!;
++	const title = (height: number) => {
++		Object.defineProperty(heading, 'offsetHeight', { value: height, configurable: true });
++		sees({});
++		return dialog().hasAttribute('data-head-scrolls');
++	};
++	expect(title(80)).toBe(false);
++	turn(true);
++	turn(false);
++	/* Firefox on iOS 27.2: the title still laid out as before the turn, the size already the new one. */
++	expect(title(300)).toBe(true);
++	expect(title(80)).toBe(false);
++	/* A scrollbar that makes the title higher and lower in turn does not go on for ever. */
++	expect(title(300)).toBe(true);
++	expect(title(80)).toBe(true);
++	turn(true);
++	turn(false);
++	const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 2500);
++	expect(title(80)).toBe(true);
++	clock.mockRestore();
++});
++
+ it('leaves a zoom made with two fingers alone', () => {
+ 	sees({ scale: 0.9, width: 160, height: 280, offsetLeft: 74, offsetTop: 70 });
+ 	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+diff --git a/web/apps/consumer/src/lib/ui/scrollPlaces.test.ts b/web/apps/consumer/src/lib/ui/scrollPlaces.test.ts
+index 1290a1527..954cc4d73 100644
+--- a/web/apps/consumer/src/lib/ui/scrollPlaces.test.ts
++++ b/web/apps/consumer/src/lib/ui/scrollPlaces.test.ts
+@@ -463,6 +463,56 @@ describe('where the page stood, after the phone was turned', () => {
+ 		places.stop();
+ 	});
+ 
++	describe('scrolled back by Safari long after the turn', () => {
++		/* A page at 189 of 500, which the turn put at 428, back in its place for a second. */
++		const turned = () => {
++			const page = new Area(640, 1400);
++			let holding = false;
++			const places = keepScrollPlaces(() => holding);
++			page.scrollTop = 189;
++			pass(500);
++			holding = true;
++			page.scrollTop = 428;
++			pass(1500);
++			holding = false;
++			places.restore();
++			pass(1072);
++			expect(page.scrollTop).toBe(189);
++			return { page, places };
++		};
++
++		it('puts the page back in its place', () => {
++			const { page, places } = turned();
++			page.scrollTop = 428;
++			pass(100);
++			expect(page.scrollTop).toBe(189);
++			places.stop();
++		});
++
++		it.each([
++			['the person has touched the page', () => tell('touchstart'), 428],
++			['it went elsewhere', () => {}, 700],
++			['it comes later than a turn takes', () => pass(1500), 428]
++		])('leaves it where %s', (_why, before, to) => {
++			const { page, places } = turned();
++			before();
++			page.scrollTop = to;
++			pass(2000);
++			expect(page.scrollTop).toBe(to);
++			places.stop();
++		});
++
++		it('leaves who goes there twice', () => {
++			const { page, places } = turned();
++			page.scrollTop = 428;
++			pass(100);
++			page.scrollTop = 428;
++			pass(100);
++			expect(page.scrollTop).toBe(428);
++			places.stop();
++		});
++	});
++
+ 	it('keeps where the person goes while the places are put back', () => {
+ 		const list = new Area(500, 3000);
+ 		let holding = false;
+diff --git a/web/apps/consumer/src/lib/ui/scrollPlaces.ts b/web/apps/consumer/src/lib/ui/scrollPlaces.ts
+index fc64e4a86..7324f72fc 100644
+--- a/web/apps/consumer/src/lib/ui/scrollPlaces.ts
++++ b/web/apps/consumer/src/lib/ui/scrollPlaces.ts
+@@ -12,6 +12,11 @@ import { visibleTop } from './visibleTop.ts';
+ const SETTLED = 150;
+ /** When to put them back: as the upright size lays out, and again once it has settled. */
+ const AFTER = [0, 60, 260, 520, 900];
++/**
++ * How long after the turn the browser may still scroll back to where the turn had put the page. Safari 27.2
++ * did 1.1 s after its window was upright, long after the page stood in its place again (189, then 428).
++ */
++const LATE = 2500;
+ /**
+  * How long before the app hears of a turn the page may have been laid out for it. The views iOS 27.2 opens
+  * inside other apps do so up to 0.5 s before, and scroll the page themselves then: the places are the ones
+@@ -57,6 +62,9 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 	let after: ReturnType<typeof setTimeout>[] = [];
+ 	let href = location.href;
+ 	let restoring = false;
++	/* Where the turn itself had put things, and until when a scroll to there is the browser's. */
++	let astray = new Map<Element, Set<string>>();
++	let astrayUntil = 0;
+ 	let wide = document.documentElement.clientWidth;
+ 	/* The places from before the page last grew wider, and when it did. */
+ 	let before: typeof places | undefined;
+@@ -109,10 +117,15 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 		wide = document.documentElement.clientWidth;
+ 		grewAt = -Infinity;
+ 	};
++	const spot = (area: Element) => `${area.scrollLeft} ${area.scrollTop}`;
++	/** Once for each place: who goes there a second time wants to be there. */
++	const wentAstray = (area: Element) =>
++		!restoring && Date.now() < astrayUntil && astray.get(area)?.delete(spot(area)) === true;
+ 	const scrolled = (event: Event) => {
+ 		const area = event.target === document ? document.scrollingElement : event.target;
+ 		if (!(area instanceof Element) || holding()) return;
+ 		lookAtWidth();
++		if (wentAstray(area)) return putBack(area);
+ 		fresh.set(area, placeOf(area));
+ 		clearTimeout(timer);
+ 		timer = setTimeout(settle, SETTLED);
+@@ -137,17 +150,19 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 		if (restoring && !holding()) standsUpright();
+ 		restoring = false;
+ 	};
++	const putBack = (area: Element) => {
++		const known = places.get(area);
++		if (!known || !area.isConnected || location.href !== href) return;
++		const { x, y, past } = known;
++		if (area.scrollLeft === x && area.scrollTop === y) return;
++		if (restoring) astray.set(area, (astray.get(area) ?? new Set()).add(spot(area)));
++		const { scrollLeft: left, scrollTop: top } = area;
++		const shown = !past && showsField(area);
++		area.scrollTo({ left: x, top: y, behavior: 'instant' });
++		if (shown && !showsField(area)) area.scrollTo({ left, top, behavior: 'instant' });
++	};
+ 	const place = () => {
+-		if (holding() || location.href !== href) return;
+-		for (const [area, known] of places) {
+-			if (!known || !area.isConnected) continue;
+-			const { x, y, past } = known;
+-			if (area.scrollLeft === x && area.scrollTop === y) continue;
+-			const { scrollLeft: left, scrollTop: top } = area;
+-			const shown = !past && showsField(area);
+-			area.scrollTo({ left: x, top: y, behavior: 'instant' });
+-			if (shown && !showsField(area)) area.scrollTo({ left, top, behavior: 'instant' });
+-		}
++		if (!holding()) for (const area of places.keys()) putBack(area);
+ 	};
+ 	/** From here on the places are the ones the person sees. */
+ 	const placed = () => {
+@@ -155,6 +170,10 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 		if (!holding()) for (const area of places.keys()) fresh.set(area, placeOf(area));
+ 		settle();
+ 	};
++	const personActs = () => {
++		astray.clear();
++		letGo();
++	};
+ 	const own = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
+ 	const options = { capture: true, passive: true };
+ 	/* It may never scroll before the first turn. */
+@@ -162,7 +181,7 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 	document.addEventListener('scroll', scrolled, options);
+ 	const windows = [window, window.visualViewport];
+ 	for (const one of windows) one?.addEventListener('resize', resized);
+-	for (const type of own) window.addEventListener(type, letGo, options);
++	for (const type of own) window.addEventListener(type, personActs, options);
+ 	return {
+ 		hold() {
+ 			lookAtWidth();
+@@ -174,6 +193,8 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 			letGo();
+ 			standsUpright();
+ 			restoring = true;
++			astray = new Map();
++			astrayUntil = Date.now() + LATE;
+ 			after = AFTER.map((delay) => setTimeout(place, delay));
+ 			after.push(setTimeout(placed, AFTER[AFTER.length - 1]));
+ 		},
+@@ -183,7 +204,7 @@ export function keepScrollPlaces(holding: () => boolean) {
+ 			clearTimeout(later);
+ 			document.removeEventListener('scroll', scrolled, options);
+ 			for (const one of windows) one?.removeEventListener('resize', resized);
+-			for (const type of own) window.removeEventListener(type, letGo, options);
++			for (const type of own) window.removeEventListener(type, personActs, options);
+ 		}
+ 	};
+ }
+diff --git a/web/apps/consumer/src/lib/ui/trackViewport.test.ts b/web/apps/consumer/src/lib/ui/trackViewport.test.ts
+index 93d4d66cc..dd6cf8e16 100644
+--- a/web/apps/consumer/src/lib/ui/trackViewport.test.ts
++++ b/web/apps/consumer/src/lib/ui/trackViewport.test.ts
+@@ -27,6 +27,9 @@ let said: Map<string, string>;
+ let stop: () => void;
+ /** What the page's root is marked with. */
+ let marks: Set<string>;
++/** How high the page is laid out, and what tells that this changed. */
++let laidOut: number;
++let layoutChanged: () => void;
+ 
+ beforeEach(() => {
+ 	vi.useFakeTimers();
+@@ -34,18 +37,32 @@ beforeEach(() => {
+ 	page = new Page();
+ 	said = new Map();
+ 	marks = new Set();
++	laidOut = 222;
+ 	const probe = {
+ 		isConnected: true,
+ 		style: {},
+ 		setAttribute() {},
+ 		remove() {},
+-		getBoundingClientRect: () => ({ height: 222 })
++		getBoundingClientRect: () => ({ height: laidOut })
+ 	};
+ 	vi.stubGlobal(
+ 		'window',
+ 		Object.assign(page, { visualViewport: view, innerHeight: 222, scrollY: 0 })
+ 	);
+ 	vi.stubGlobal('navigator', { vendor: '' });
++	layoutChanged = () => {};
++	vi.stubGlobal(
++		'ResizeObserver',
++		class {
++			constructor(private tell: () => void) {}
++			observe(what: unknown) {
++				if (what === probe) layoutChanged = this.tell;
++			}
++			disconnect() {
++				layoutChanged = () => {};
++			}
++		}
++	);
+ 	vi.stubGlobal('HTMLElement', class {});
+ 	vi.stubGlobal('document', {
+ 		activeElement: null,
+@@ -104,6 +121,20 @@ it('follows a height the browser changes before it tells of it', () => {
+ 	expect(said.get('--chrome-bottom')).toBe('13px');
+ });
+ 
++it('follows a page laid out above the keyboard after the browser’s last event', () => {
++	// Firefox on iOS 27.2: its events come with the page still laid out over the whole window.
++	laidOut = 670;
++	view.height = 471;
++	view.dispatchEvent(new Event('resize'));
++	vi.advanceTimersByTime(20);
++	expect(said.get('--vv-bottom')).toBe('199px');
++	laidOut = 471;
++	layoutChanged();
++	vi.advanceTimersByTime(20);
++	expect(said.get('--vv-bottom')).toBe('0px');
++	expect(said.get('--vv-height')).toBe('471px');
++});
++
+ it('follows one that changes 0.9 s after the field was left', () => {
+ 	page.dispatchEvent(new Event('focusout'));
+ 	vi.advanceTimersByTime(900);
+diff --git a/web/apps/consumer/src/lib/ui/viewport.ts b/web/apps/consumer/src/lib/ui/viewport.ts
+index 0ba8badcf..c56dd0d58 100644
+--- a/web/apps/consumer/src/lib/ui/viewport.ts
++++ b/web/apps/consumer/src/lib/ui/viewport.ts
+@@ -195,6 +195,7 @@ export function computeDialogBottomOcclusion(params: {
+ const KEYBOARD_SETTLES_MS = 1200;
+ 
+ let probeEl: HTMLDivElement | null = null;
++let probeSized: ResizeObserver | undefined;
+ let rafId: number | undefined;
+ let lastKey = '';
+ const listeners = new Set<() => void>();
+@@ -224,6 +225,7 @@ function ensureProbe(): HTMLDivElement | null {
+ 		probeEl.style.cssText =
+ 			'position:fixed;inset:0;pointer-events:none;visibility:hidden;z-index:-1;contain:strict;';
+ 		document.body.appendChild(probeEl);
++		probeSized?.observe(probeEl);
+ 	}
+ 	return probeEl;
+ }
+@@ -292,6 +294,10 @@ function scheduleSync(): void {
+  */
+ export function trackViewportMetrics(): () => void {
+ 	if (typeof window === 'undefined') return () => {};
++	// Firefox on iOS 27.2 lays the page out above the keyboard some time after the last event of the visible
++	// part: 471 px of what is fixed were still thought to be 670, the keyboard counted twice, and a dialog
++	// stood with its title and close button above the screen (CI run 52878852159). No event tells of it.
++	probeSized = new ResizeObserver(scheduleSync);
+ 	look();
+ 
+ 	const vv = window.visualViewport;
+@@ -381,6 +387,8 @@ export function trackViewportMetrics(): () => void {
+ 		window.removeEventListener('orientationchange', onFocusChange);
+ 		window.removeEventListener('focusin', onFocusChange, true);
+ 		window.removeEventListener('focusout', onFocusChange, true);
++		probeSized?.disconnect();
++		probeSized = undefined;
+ 		probeEl?.remove();
+ 		probeEl = null;
+ 		lastKey = '';
+diff --git a/web/compatibility/src/devices/device.ts b/web/compatibility/src/devices/device.ts
+index aa334b76d..8d286bd37 100644
+--- a/web/compatibility/src/devices/device.ts
++++ b/web/compatibility/src/devices/device.ts
+@@ -151,6 +151,14 @@ export interface Surroundings {
+ 	controls?: string[];
+ }
+ 
++/** Whose script an error without a source came from (`Device.ownErrors`). */
++export interface Thrower {
++	/** A script of the browser's own. */
++	own?: string;
++	/** Of an error that is nobody's known: the console's errors about then, for the message. */
++	said?: string;
++}
++
+ export interface Device {
+ 	readonly info: DeviceInfo;
+ 
+@@ -375,10 +383,11 @@ export interface Device {
+ 	 */
+ 	collectCrashes?: (dir: string) => Promise<void>;
+ 	/**
+-	 * For each page error without a source, the script of the browser's own that threw it, or undefined
+-	 * where the browser's console names none (iOS Safari). Rejects where the console cannot be read.
++	 * For each page error without a source, the script of the browser's own that threw it, where the
++	 * browser's console names one (Safari and Firefox on iOS), else what the console said about then.
++	 * Rejects where the console cannot be read.
+ 	 */
+-	ownErrors?: (errors: readonly { at: number }[]) => Promise<(string | undefined)[]>;
++	ownErrors?: (errors: readonly { at: number }[]) => Promise<Thrower[]>;
+ 	/**
+ 	 * Films the screen as the student sees it, bars included: ffmpeg on desktop, Appium's recorder on
+ 	 * Android (one file per scenario, under its 30-minute cap), simctl on iOS.
+diff --git a/web/compatibility/src/devices/ios/capabilities.test.ts b/web/compatibility/src/devices/ios/capabilities.test.ts
+index 29e796476..ce3d38c29 100644
+--- a/web/compatibility/src/devices/ios/capabilities.test.ts
++++ b/web/compatibility/src/devices/ios/capabilities.test.ts
+@@ -31,17 +31,14 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
+ 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
+ });
+ 
+-test("Safari's and Firefox's console is kept up to iOS 26, with nothing of the system log", () => {
++test("Safari's and Firefox's console is kept on every iOS, and the system log's stream does not start", () => {
+ 	for (const browser of ['safari', 'firefox'] as const) {
+-		for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5']) {
++		for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5', '27.2']) {
+ 			const caps = capabilities(target(browser), { ...inputs, version });
+ 			assert.equal(caps['appium:skipLogCapture'], false, `${browser} ${version}`);
+-			assert.equal(caps['appium:iosSimulatorLogsPredicate'], 'process == "none"', `${browser} ${version}`);
++			assert.equal(caps['appium:iosSimulatorLogsPredicate'], 'no system log is asked for', `${browser} ${version}`);
+ 			assert.equal(caps['appium:showSafariConsoleLog'], false, `${browser} ${version}`);
+ 		}
+-		const caps = capabilities(target(browser), { ...inputs, version: '27.2' });
+-		assert.equal(caps['appium:skipLogCapture'], true, browser);
+-		assert.equal(caps['appium:showSafariConsoleLog'], undefined, browser);
+ 	}
+ 	assert.equal(capabilities(target('wkwebview'), { ...inputs, version: '26.5' })['appium:skipLogCapture'], true);
+ });
+diff --git a/web/compatibility/src/devices/ios/capabilities.ts b/web/compatibility/src/devices/ios/capabilities.ts
+index d6fe1abfa..d49616f29 100644
+--- a/web/compatibility/src/devices/ios/capabilities.ts
++++ b/web/compatibility/src/devices/ios/capabilities.ts
+@@ -17,8 +17,11 @@ export const WEBVIEW_TIMEOUT = 600000;
+  */
+ export const SAFARI_CONNECT_RETRIES = WEBVIEW_TIMEOUT / 500;
+ 
+-/** Asks the simulator's log for no line at all. */
+-const NOTHING = 'process == "none"';
++/**
++ * What the simulator's `log stream` refuses, and ends at once. Appium keeps the web view's console only where
++ * it also streams the system log, but goes on without the stream when that does not start.
++ */
++const REFUSED = 'no system log is asked for';
+ 
+ /** Appium ends a session after this long without a command; longer than any run. */
+ const QUIET = 4 * 60 * 60;
+@@ -62,19 +65,14 @@ export const IDLE_WAIT = 1;
+ 
+ /**
+  * Whether Safari's and Firefox's console is kept, for the errors they throw in the page itself (ownScripts.ts): on every
+- * iOS the suite drives, 15.5 on. Not on iOS 27, whose simulator pays for the log session with half a core (see
+- * `skipLogCapture`): "Script error." is a failure there, whoever threw it.
++ * iOS the suite drives.
+  */
+-export function keepsConsole(target: IosTarget, version: string) {
+-	const { major } = parseVersion(version);
+-	return (target.browser === 'safari' || target.browser === 'firefox') && major < 27;
++export function keepsConsole(target: Pick<IosTarget, 'browser'>) {
++	return target.browser === 'safari' || target.browser === 'firefox';
+ }
+ 
+-/**
+- * Appium keeps the web view's console only in a log session, which streams the system log too: of that
+- * nothing is asked. `false` is Appium's own word for kept, but not printed.
+- */
+-const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': NOTHING, 'appium:showSafariConsoleLog': false };
++/** The web view's console and no system log (`REFUSED`). `false` is Appium's own word for kept, but not printed. */
++const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': REFUSED, 'appium:showSafariConsoleLog': false };
+ 
+ export function capabilities(
+ 	target: IosTarget,
+@@ -135,7 +133,7 @@ export function capabilities(
+ 				// first life (versions.ts, firstLife), and without this no session started there ("none of them
+ 				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
+ 				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
+-				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
++				...(keepsConsole(target) ? CONSOLE : {}),
+ 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
+ 				// only when every app's are; the device picks a page by its app's bundle id.
+ 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
+@@ -144,7 +142,7 @@ export function capabilities(
+ 			return {
+ 				...common,
+ 				'appium:bundleId': FENNEC,
+-				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
++				...(keepsConsole(target) ? CONSOLE : {}),
+ 				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
+ 				'appium:autoWebview': false
+ 			};
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 8621757bb..3cf4e1cef 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -38,7 +38,7 @@ import {
+ } from '../device.ts';
+ import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
+ import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
+-import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
++import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
+ import { Appium } from './appium.ts';
+ import { fold, place, prepareBars } from './bars.ts';
+ import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
+@@ -71,7 +71,7 @@ import {
+ import { Token, guarded } from './lease.ts';
+ import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
+ import { within } from '../../time.ts';
+-import { ownLines, takeOwn } from './ownScripts.ts';
++import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
+ import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
+ import {
+ 	cameraDenied,
+@@ -85,7 +85,7 @@ import {
+ 	reboot,
+ 	type Provisioned
+ } from './provision.ts';
+-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
++import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+ import { change, hostZone, restore } from './settings.ts';
+ import { SheetKeys } from './sheetKeys.ts';
+ import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
+@@ -486,17 +486,22 @@ export class IosDevice implements Device {
+ 				}
+ 			});
+ 		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+-		if (keepsConsole(core.target, core.sim.version))
++		if (keepsConsole(core.target))
+ 			this.ownErrors = (errors) =>
+ 				this.guard('ownErrors', async () => {
+ 					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+-					const lines = ownLines(await logs.getLogs('safariConsole'), major);
++					const entries = await logs.getLogs('safariConsole');
++					const lines = ownLines(entries, major);
+ 					const names = takeOwn(errors, lines);
+-					if (names.every(Boolean)) return names;
+-					await delay(1000);
+-					lines.push(...ownLines(await logs.getLogs('safariConsole'), major));
+-					// Only those still without a name: a line already taken is gone from the list.
+-					return errors.map((error, i) => names[i] ?? takeOwn([error], lines, errors)[0]);
++					if (!names.every(Boolean)) {
++						await delay(1000);
++						const later = await logs.getLogs('safariConsole');
++						entries.push(...later);
++						lines.push(...ownLines(later, major));
++						// Only those still without a name: a line already taken is gone from the list.
++						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
++					}
++					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
+ 				});
+ 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
+ 	}
+@@ -972,7 +977,7 @@ return true;`,
+ 	// ---- Native input ----------------------------------------------------------------------------
+ 
+ 	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
+-	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
++	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number; reach: number }> {
+ 		const name = describeControl(what);
+ 		let again = false,
+ 			lifted = false;
+@@ -1005,6 +1010,8 @@ return true;`,
+ 			});
+ 			if (!looked) continue;
+ 			let { result, scale } = looked;
++			// Half the control's height on the screen: its marks lie no farther from the middle.
++			const reach = (before.rect.height / 2) * (looked.across / before.viewport.visual.width);
+ 			// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
+ 			// the screen says which part shows, and the control is marked in that part (a search result
+ 			// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
+@@ -1044,7 +1051,7 @@ return true;`,
+ 				// be pressed, next to them (page `aimed`, as on Android).
+ 				const elsewhere = await this.call('aimed', []);
+ 				if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
+-				return { at: result.found, scale };
++				return { at: result.found, scale, reach };
+ 			}
+ 			// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS
+ 			// 17.5 turned, the page's visible part not shrunk by them: 14 fields in CI run 51154186076).
+@@ -1092,22 +1099,24 @@ return true;`,
+ 	}
+ 
+ 	/** Paints the marked control's marks (in `band`, where given) and looks for them on the screen. */
+-	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number }> {
++	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number; across: number }> {
+ 		await this.call('paint', band ? [band] : []);
+ 		let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
+ 		let scale = 1;
++		let across = 0;
+ 		try {
+ 			// Screenshots can lag the renderer by a few frames, after a turn above all.
+ 			for (let look = 0; look < 5 && 'missing' in result; look++) {
+ 				if (look) await delay(300);
+ 				const frame = await this.frame();
+ 				scale = frame.scale;
++				across = frame.size.width;
+ 					result = await timed('markers', () => findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale)));
+ 			}
+ 		} finally {
+ 			if (!this.token.abandoned) await this.call('erase', []);
+ 		}
+-		return { result, scale };
++		return { result, scale, across };
+ 	}
+ 
+ 	/**
+@@ -1185,8 +1194,10 @@ return true;`,
+ 			const firstTap = this.core.firstTap.take();
+ 			// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
+ 			let lost: { error: NoClick; armed: string } | undefined;
++			let near: { at: Point; radius: number };
+ 			for (let attempt = 0; ; attempt++) {
+-				const { at, scale } = await this.mark(what);
++				const { at, scale, reach } = await this.mark(what);
++				near = { at, radius: reach };
+ 				await this.snapshot();
+ 				// Before the arm: nothing runs between the arm and the tap.
+ 				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
+@@ -1256,6 +1267,12 @@ return true;`,
+ 					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
+ 						lost = { error: error as NoClick, armed };
+ 						continue;
++					} else if (await this.focusedAllTheSame(error)) {
++						this.core.lostClicks++;
++						const line = `${messageOf(error)}: Safari's engine gave the mouse's events before the finger's lift, then no click, but the field has the focus: pressed (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
++						console.log(line);
++						this.acted.push(line);
++						break;
+ 					} else throw error;
+ 				}
+ 				if (note instanceof ClickedElsewhere) {
+@@ -1269,9 +1286,9 @@ return true;`,
+ 				break;
+ 			}
+ 			await delay(300);
+-			// The markers were erased before the press: none may be left over the screen after it.
++			// The markers were erased before the press: none may be left on the screen after it.
+ 			const { png } = await this.frame();
+-			if (!(await timed('markers', () => markersGone(png)))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
++			if (await timed('markers', () => marksStayed(png, near))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
+ 		});
+ 	}
+ 
+@@ -1894,6 +1911,17 @@ return true;`,
+ 		return lostClick(error, armed, again);
+ 	}
+ 
++	/**
++	 * Whether a press with the same sign (`clickLost`) did what a press on a field is for: the field has the
++	 * focus. The keyboard that came with it has changed the page since, so it is not made again (Firefox on
++	 * iOS 27.2, the password after the e-mail address, CI run 52878852159).
++	 */
++	private async focusedAllTheSame(error: unknown): Promise<boolean> {
++		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
++		if (error.onControl !== true || !error.down || error.down !== error.up) return false;
++		return this.script<boolean>(MARKED_FOCUSED, true).catch(() => false);
++	}
++
+ 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */
+ 	private async firstTapLost(error: unknown): Promise<boolean> {
+ 		if (!(error instanceof NoClick)) return false;
+diff --git a/web/compatibility/src/devices/ios/lostClick.press.test.ts b/web/compatibility/src/devices/ios/lostClick.press.test.ts
+index 4cafc353b..aa374459c 100644
+--- a/web/compatibility/src/devices/ios/lostClick.press.test.ts
++++ b/web/compatibility/src/devices/ios/lostClick.press.test.ts
+@@ -1,6 +1,7 @@
+ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
+ import { IosDevice } from './device.ts';
++import { MARKED_FOCUSED } from './scripts.ts';
+ 
+ /** The real press(), its page and simulator stood in for; `page` keeps the record press.ts keeps. */
+ function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
+@@ -16,7 +17,7 @@ function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
+ 		core: { firstTap: { take: () => !!opts.firstTap }, lostClicks: opts.used ?? 0, lostFingers: 0, sim: { version: '26.0' } },
+ 		guard: (_: string, w: any) => w(), snapshot: async () => {}, viewport: async () => ({ visual: { height: 700 } }),
+ 		mark: async () => { marks++; opts.onMark?.(page, marks); return { at: { x: 1, y: 1 }, scale: 1 }; },
+-		script: async () => ({}), keyboardShown: async () => false, frame: async () => { throw Error('pressed'); },
++		script: async (source: string) => (source === MARKED_FOCUSED ? !!opts.focused : {}), keyboardShown: async () => false, frame: async () => { throw Error('pressed'); },
+ 		driver: { execute: async () => taps[Math.min(n, taps.length - 1)]!(page, ++n) },
+ 		call: async (f: string) => {
+ 			if (f === 'pressArm') { arm(); return 'd'; }
+@@ -51,6 +52,17 @@ test('the record cannot be read again: one tap', async () => {
+ 	setTimeout(() => (gone = true), 4900);
+ 	const r = await m.run(); assert.equal(m.taps(), 1, r);
+ });
++test('no click, but the field has the focus and its keyboard changed the page: pressed, one tap, said and counted', async () => {
++	const changed = (p: any) => { p.lost(); p.changed = true; };
++	const m = make([changed, click], { focused: true });
++	assert.equal(await m.run(), 'ok'); assert.deepEqual([m.taps(), m.d.core.lostClicks], [1, 1]);
++	assert.match(m.d.acted.join('\n'), /the field has the focus: pressed \(1 of/);
++	// Without the focus, without the sign, or past the count it stays red.
++	for (const [taps, opts] of [[changed, {}], [(p: any) => { changed(p); p.seen.mouseBeforeUp = false; }, { focused: true }], [changed, { focused: true, used: 3 }]] as const) {
++		const red = make([taps, click], opts);
++		assert.match(await red.run(), /no click reached/); assert.equal(red.taps(), 1);
++	}
++});
+ test('the first click comes while the control is marked again: no second tap, handled once, said and not counted', async () => {
+ 	const m = make([lost, click], { onMark: (p: any, k: number) => k === 2 && p.click() });
+ 	const r = await m.run();
+diff --git a/web/compatibility/src/devices/ios/ownScripts.test.ts b/web/compatibility/src/devices/ios/ownScripts.test.ts
+index 89a78efb1..fcbca738c 100644
+--- a/web/compatibility/src/devices/ios/ownScripts.test.ts
++++ b/web/compatibility/src/devices/ios/ownScripts.test.ts
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
+-import { ownLines, takeOwn } from './ownScripts.ts';
++import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
+ 
+ /** A console entry as Appium gave it on iOS 17.5 and 26.5. */
+ const line = (text: string, url: string, at: number) => ({
+@@ -70,6 +70,13 @@ test('any other line names nothing: another script of Safari\'s, the same words
+ 	assert.deepEqual(ownLines(others, 17), []);
+ });
+ 
++test('what the console said about an error nobody knows is told, the nearest first, and that it said nothing', () => {
++	const app = 'http://127.0.0.1:4000/_app/app.js';
++	const entries = [line('TypeError: far', app, T + 9000), line('TypeError: second', '', T + 900), line('TypeError: first', app, T - 200), { message: 'not JSON', timestamp: T }];
++	assert.equal(saidAbout({ at: T }, entries), `the browser's console about then: -200 ms: TypeError: first (${app}); 900 ms: TypeError: second (no address)`);
++	assert.match(saidAbout({ at: T + 60_000 }, entries), /says no error within 5 s of it \(4 lines\)/);
++});
++
+ test('two errors with one line leave one', () => {
+ 	const own = takeOwn([{ at: T + 300 }, { at: T + 20 }], ownLines([line(SCHEMA, '', T)], 17));
+ 	assert.equal(own.filter(Boolean).length, 1);
+diff --git a/web/compatibility/src/devices/ios/ownScripts.ts b/web/compatibility/src/devices/ios/ownScripts.ts
+index 21096cd18..52b246429 100644
+--- a/web/compatibility/src/devices/ios/ownScripts.ts
++++ b/web/compatibility/src/devices/ios/ownScripts.ts
+@@ -57,20 +57,47 @@ export interface OwnLine {
+ 	late?: true;
+ }
+ 
++/** An entry of the browser's console, as Appium gives it. */
++interface ConsoleEntry {
++	message?: unknown;
++	timestamp?: unknown;
++}
++
++/** What an entry says, the function that threw, and when it was written (`Date.now()`). */
++function read(entry: ConsoleEntry) {
++	let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown; stackTrace?: { callFrames?: { functionName?: unknown }[] } } | null;
++	try {
++		said = JSON.parse(String(entry.message)) as typeof said;
++	} catch {
++		return undefined;
++	}
++	if (!said) return undefined;
++	// WebKit's own time is in seconds; Appium's is when the line reached it.
++	const at = typeof said.timestamp === 'number' ? said.timestamp * 1000 : Number(entry.timestamp);
++	return { said, from: said.stackTrace?.callFrames?.[0]?.functionName, at };
++}
++
++/** How far around an error the console's errors are told with it, and how many. */
++const TOLD = { within: 5000, most: 3 };
++
++/** The console's errors nearest to a page error that none of the known lines names, for its message. */
++export function saidAbout(error: { at: number }, entries: readonly ConsoleEntry[]): string {
++	const near = entries
++		.flatMap((entry) => read(entry) ?? [])
++		.filter(({ said, at }) => said.level === 'error' && Math.abs(at - error.at) <= TOLD.within)
++		.sort((a, b) => Math.abs(a.at - error.at) - Math.abs(b.at - error.at))
++		.slice(0, TOLD.most)
++		.map(({ said, from, at }) => `${Math.round(at - error.at)} ms: ${String(said.text).slice(0, 300)} (${String(said.url || 'no address').slice(0, 200)}${from ? `, ${String(from)}` : ''})`);
++	return near.length ? `the browser's console about then: ${near.join('; ')}` : `the browser's console says no error within ${TOLD.within / 1000} s of it (${entries.length} lines)`;
++}
++
+ /** Those of the browser's console entries, as Appium gives them, that are one of the known lines of this iOS. */
+-export function ownLines(entries: readonly { message?: unknown; timestamp?: unknown }[], major: number): OwnLine[] {
++export function ownLines(entries: readonly ConsoleEntry[], major: number): OwnLine[] {
+ 	return entries.flatMap((entry) => {
+-		let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown; stackTrace?: { callFrames?: { functionName?: unknown }[] } } | null;
+-		try {
+-			said = JSON.parse(String(entry.message)) as typeof said;
+-		} catch {
+-			return [];
+-		}
+-		if (!said) return [];
+-		const from = said.stackTrace?.callFrames?.[0]?.functionName;
++		const line = read(entry);
++		if (!line) return [];
++		const { said, from, at } = line;
+ 		const own = said.level === 'error' && OWN.find((o) => same(o.text, said.text) && same(o.url, said.url ?? '') && (!o.from || o.from === from) && (!o.late || major < 17));
+-		// WebKit's own time is in seconds; Appium's is when the line reached it.
+-		const at = typeof said.timestamp === 'number' ? said.timestamp * 1000 : Number(entry.timestamp);
+ 		return own && Number.isFinite(at) ? [{ name: own.name, at, ...(own.late && { late: own.late }) }] : [];
+ 	});
+ }
+diff --git a/web/compatibility/src/devices/ios/scripts.ts b/web/compatibility/src/devices/ios/scripts.ts
+index 965b0b1cb..61227a3b8 100644
+--- a/web/compatibility/src/devices/ios/scripts.ts
++++ b/web/compatibility/src/devices/ios/scripts.ts
+@@ -2,6 +2,8 @@
+ // the document's state (address, readyState, viewport, media queries, the focused field's value). No
+ // function source is ever sent.
+ 
++import { TARGET } from '../../page/contract.ts';
++
+ /**
+  * Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. An error is
+  * given with its own words: Safari's stack does not hold them, as Chromium's does.
+@@ -38,9 +40,19 @@ return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: dev
+   scrollX: scrollX, scrollY: scrollY };`;
+ /**
+  * Whether the page lies on its side, whatever covers it: the keyboard makes innerHeight smaller on an iPad,
+- * and an upright page is then wider than it is high (810x781, iPadOS 15.5).
++ * and an upright page is then wider than it is high (810x781, iPadOS 15.5). Firefox on iOS 27.2 lays the page
++ * itself out above the keyboard, and the media query says "landscape" of an upright iPhone (402x324): a device
++ * that says it stands upright, with a page no wider than its short side (`screen` never turns on iOS), does.
+  */
+-export const LANDSCAPE = `return matchMedia('(orientation: landscape)').matches;`;
++export const LANDSCAPE = `if (!matchMedia('(orientation: landscape)').matches) return false;
++if (window.orientation % 180 !== 0) return true;
++var zoom = window.visualViewport ? Math.max(1, visualViewport.scale) : 1;
++return innerWidth * zoom > Math.min(screen.width, screen.height) + 1;`;
++/** Whether the control the press was aimed at is a field to type in and has the focus, a same-origin frame's too. */
++export const MARKED_FOCUSED = `var e = document.activeElement;
++while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
++if (!e || !e.hasAttribute('${TARGET}') || e.readOnly || e.disabled) return false;
++return e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && /^(text|search|url|tel|email|password|number)$/.test(e.type));`;
+ /** What the page sees of the settings, to prove them. */
+ export const SEES = `var text = document.createElement('span');
+ text.style.font = '-apple-system-body';
+diff --git a/web/compatibility/src/devices/ios/turn.test.ts b/web/compatibility/src/devices/ios/turn.test.ts
+index 24d73806c..4fd56eaf9 100644
+--- a/web/compatibility/src/devices/ios/turn.test.ts
++++ b/web/compatibility/src/devices/ios/turn.test.ts
+@@ -8,7 +8,7 @@ import { internals } from './device.ts';
+ import { Token } from './lease.ts';
+ import type { IosTarget } from './versions.ts';
+ 
+-type Page = { innerWidth: number; innerHeight: number; layout: [width: number, height: number] };
++type Page = { innerWidth: number; innerHeight: number; layout: [width: number, height: number]; orientation?: number; screen?: { width: number; height: number }; visualViewport?: { scale: number } };
+ 
+ const target: IosTarget = {
+ 	kind: 'ios',
+@@ -35,13 +35,15 @@ function ipad(pages: Page[]) {
+ 		execute: async (script: string) => {
+ 			const page = pages[Math.min(asked++, pages.length - 1)]!;
+ 			const [width, height] = page.layout;
+-			const window = vm.createContext({
++			const window: Record<string, unknown> = {
+ 				...page,
+ 				devicePixelRatio: 2,
+ 				scrollX: 0,
+ 				scrollY: 0,
+ 				matchMedia: (query: string) => ({ matches: query.includes('landscape') === width > height })
+-			});
++			};
++			window.window = window;
++			vm.createContext(window);
+ 			return vm.runInContext(`(function () {${script}\n})()`, window) as unknown;
+ 		}
+ 	} as unknown as WebdriverIO.Browser;
+@@ -68,3 +70,19 @@ test('a page that has not turned yet is waited for, both ways', async () => {
+ 	await over.device.turn('landscape');
+ 	assert.equal(over.asked(), 2);
+ });
++
++test('an upright iPhone whose page Firefox lays out above the keyboard has turned; one still as wide as on its side has not', async () => {
++	const phone = { screen: { width: 402, height: 874 }, visualViewport: { scale: 1 }, orientation: 0 };
++	const typing: Page = { ...phone, innerWidth: 402, innerHeight: 324, layout: [402, 324] };
++	const wide: Page = { ...phone, innerWidth: 874, innerHeight: 324, layout: [874, 324] };
++	const { device, asked } = ipad([wide, typing]);
++	await device.turn('portrait');
++	assert.equal(asked(), 2);
++	// Zoomed, its page counts fewer pixels; and on its side the device says so.
++	const zoomed = ipad([{ ...wide, innerWidth: 291, layout: [291, 108], visualViewport: { scale: 3 } }, typing]);
++	await zoomed.device.turn('portrait');
++	assert.equal(zoomed.asked(), 2);
++	const over = ipad([typing, { ...wide, orientation: 90 }]);
++	await over.device.turn('landscape');
++	assert.equal(over.asked(), 2);
++});
+diff --git a/web/compatibility/src/devices/native.test.ts b/web/compatibility/src/devices/native.test.ts
+index c727c2a29..ab634b532 100644
+--- a/web/compatibility/src/devices/native.test.ts
++++ b/web/compatibility/src/devices/native.test.ts
+@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
+ import { PNG } from 'pngjs';
+ import { MARKERS } from '../page/contract.ts';
+-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
++import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, marksStayed, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+ 
+ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+ 
+@@ -142,6 +142,27 @@ test('markersGone near the set looks only there', () => {
+ 	assert.equal(markersGone(picture(720, 1280, [{ x: 350, y: 880, w: 4, h: 4, colour: MARKERS[1] }]), { at: { x: 360, y: 900 }, radius: 100 }), false);
+ });
+ 
++test("after a press: any trace of a mark where the control was, a whole one anywhere, not the rim of Safari's glass", () => {
++	const near = { at: { x: 585, y: 917 }, radius: 65 };
++	const crimson = { x: 123, y: 1266, w: 924, h: 131, colour: '#a30031' };
++	/** The address pill's rim over the button, 2 pixels wide, in a colour that passes for the magenta mark's. */
++	const pill = (x: number, y: number, w: number, h: number) => {
++		const at = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, colour: '#f50fa0' });
++		return [at(x + 40, y, w - 80, 2), at(x + 40, y + h - 2, w - 80, 2), at(x, y + 40, 2, h - 80), at(x + w - 2, y + 40, 2, h - 80), at(x + 12, y + 12, 3, 3)];
++	};
++	const rim = [crimson, ...pill(457, 1267, 256, 94)];
++	assert.equal(markersGone(picture(1170, 2532, rim)), false, 'the rim has a mark\u2019s colour');
++	assert.equal(marksStayed(picture(1170, 2532, rim), near), false);
++	assert.equal(marksStayed(picture(1170, 2532, [crimson]), near), false);
++	// Left where it was, be it one pixel; the whole set; and one mark alone where the page scrolled it to.
++	assert.equal(marksStayed(picture(1170, 2532, [...rim, { x: 585, y: 930, w: 1, h: 1, colour: MARKERS[2] }]), near), true);
++	assert.equal(marksStayed(picture(1170, 2532, [...rim, ...markers(585, 864, 970)]), near), true);
++	for (const mark of markers(585, 264, 370)) assert.equal(marksStayed(picture(1170, 2532, [...rim, mark]), near), true);
++	// Half of one, the rest under a bar.
++	const [first] = markers(585, 264, 370);
++	assert.equal(marksStayed(picture(1170, 2532, [{ ...first!, h: first!.h / 2 }]), near), true);
++});
++
+ test('a control is sought again only when it left its place: a hidden one fails', () => {
+ 	const marked = { x: 16, y: 190, width: 288, height: 44 };
+ 	assert.equal(leftItsPlace(marked, { ...marked }), false, 'hidden where it stands');
+diff --git a/web/compatibility/src/devices/native.ts b/web/compatibility/src/devices/native.ts
+index 461f0bbad..dc8c449e5 100644
+--- a/web/compatibility/src/devices/native.ts
++++ b/web/compatibility/src/devices/native.ts
+@@ -253,13 +253,38 @@ export function markerBlobs(png: Buffer): { colour: number; x: number; y: number
+ export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
+ 	const image = PNG.sync.read(png);
+ 	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
+-	if (!box) return true;
+-	const { data, width } = image;
++	return !box || clean(image, box);
++}
++
++/** Whether no pixel in the box has a mark's colour. */
++function clean({ data, width }: PNG, box: Box): boolean {
+ 	for (let y = box.top; y < box.bottom; y++)
+ 		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
+ 	return true;
+ }
+ 
++/**
++ * The least a mark left on a phone's screen is wide, high and filled: drawn it is some 30 by 18 of its pixels,
++ * all of its colour (page `paint`). The rim of Safari's glass is a line of 1 to 3 pixels.
++ */
++const LEFT = { side: 5, filled: 0.6 };
++
++/**
++ * Whether a mark is still on the screen after its control was pressed: any pixel of a mark's colour where the
++ * set was (`near`), or a whole mark anywhere, as the page may have scrolled since. Not any such pixel anywhere:
++ * the address pill of Safari 26.5 lies over a crimson button once the keys are up, and the rim of its glass is
++ * drawn in magenta there (240, 20, 150), at moments within a mark's colour. "Marker pixels are still on the
++ * screen" came of it at every phone number typed (three jobs of CI run 52878852159).
++ */
++export function marksStayed(png: Buffer, near: { at: Point; radius: number }): boolean {
++	const image = PNG.sync.read(png);
++	const box = around(near, image);
++	if (box && !clean(image, box)) return true;
++	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }).some(
++		(b) => Math.min(b.width, b.height) >= LEFT.side && b.count >= LEFT.filled * b.width * b.height
++	);
++}
++
+ /** The box `radius` pixels around a point, cut to the image; null when nothing of it is on screen. */
+ function around(near: { at: Point; radius: number }, image: { width: number; height: number }): Box | null {
+ 	const r = Math.max(1, Math.round(near.radius));
+diff --git a/web/compatibility/src/page/options.ts b/web/compatibility/src/page/options.ts
+index 3b2f44474..c662244af 100644
+--- a/web/compatibility/src/page/options.ts
++++ b/web/compatibility/src/page/options.ts
+@@ -118,6 +118,8 @@ export interface ErrorReport {
+ 	stack?: string;
+ 	/** Milliseconds since the document started (`performance.now()`), rounded. */
+ 	at: number;
++	/** The same moment by the real clock (ms since 1970), where the browser says when the document started. */
++	thrown?: number;
+ 	/** `window.__ciSetup.generation` of the document that reported it, where the site sent one. */
+ 	generation?: number;
+ }
+diff --git a/web/compatibility/src/page/setup.ts b/web/compatibility/src/page/setup.ts
+index 1e8669526..6d61df051 100644
+--- a/web/compatibility/src/page/setup.ts
++++ b/web/compatibility/src/page/setup.ts
+@@ -40,6 +40,8 @@ function report(kind: ErrorReport['kind'], message: string, stack?: string) {
+ 		message: message.slice(0, 2000),
+ 		at: now()
+ 	};
++	// Not `Date`, which a scenario may have set (`clock`).
++	if (performance.timeOrigin) body.thrown = Math.round(performance.timeOrigin + performance.now());
+ 	if (stack) body.stack = stack.slice(0, 4000);
+ 	const generation = window.__ciSetup?.generation;
+ 	if (typeof generation === 'number') body.generation = generation;
+diff --git a/web/compatibility/src/site/contract.ts b/web/compatibility/src/site/contract.ts
+index 862066e64..c0cb608c6 100644
+--- a/web/compatibility/src/site/contract.ts
++++ b/web/compatibility/src/site/contract.ts
+@@ -96,7 +96,7 @@ export interface Site {
+ 	readonly errors: string[];
+ 	/**
+ 	 * Those of `errors` a page heard of as "Script error." and no source: the browser keeps to itself
+-	 * whose script threw. Each with when the site was told, by the real clock (`Device.ownErrors`).
++	 * whose script threw. Each with when it was thrown, by the real clock (`Device.ownErrors`).
+ 	 */
+ 	readonly sourceless: readonly SourcelessError[];
+ 	/** Every request served, in order. */
+@@ -124,7 +124,10 @@ export interface Site {
+ 	close(): Promise<void>;
+ }
+ 
+-/** An error with neither words nor a source: its entry in `errors`, and when it arrived (`Date.now()`). */
++/**
++ * An error with neither words nor a source: its entry in `errors`, and when it was thrown, by the real clock
++ * (when it arrived, where the page cannot say).
++ */
+ export interface SourcelessError {
+ 	entry: string;
+ 	at: number;
+diff --git a/web/compatibility/src/site/recording.ts b/web/compatibility/src/site/recording.ts
+index e75be936f..d0b6e150c 100644
+--- a/web/compatibility/src/site/recording.ts
++++ b/web/compatibility/src/site/recording.ts
+@@ -14,6 +14,7 @@ export const Report: z.ZodType<ErrorReport & { generation?: number }> = z.object
+ 	message: z.string(),
+ 	stack: z.string().optional(),
+ 	at: z.number(),
++	thrown: z.number().optional(),
+ 	generation: z.number().int().optional()
+ });
+ 
+diff --git a/web/compatibility/src/site/server.ts b/web/compatibility/src/site/server.ts
+index 5ed80c660..0bbbd732a 100644
+--- a/web/compatibility/src/site/server.ts
++++ b/web/compatibility/src/site/server.ts
+@@ -461,7 +461,7 @@ class TestSite implements Site {
+ 		}
+ 		if (!report?.success)
+ 			return c.text('Expected one JSON ErrorReport {kind, page, message, stack?, at}', 400);
+-		const { kind, page, message, stack, at, generation = this.#generation } = report.data;
++		const { kind, page, message, stack, at, thrown, generation = this.#generation } = report.data;
+ 		// A document of an earlier scenario, reporting as it goes: not this scenario's error.
+ 		if (generation < this.#generation) return c.body(null, 204);
+ 		if (kind === 'outside') {
+@@ -472,7 +472,7 @@ class TestSite implements Site {
+ 			`#${generation} ${kind}: ${clip(message, 2000)} (${clip(page, 300)}, ${Math.round(at)} ms)` +
+ 			(stack ? '\n' + clip(stack, 4000) : '');
+ 		if (kind === 'exception' && message === 'Script error.' && stack === NO_SOURCE && this.sourceless.length < ERRORS_KEPT)
+-			this.sourceless.push({ entry, at: Date.now() });
++			this.sourceless.push({ entry, at: thrown ?? Date.now() });
+ 		this.#error(entry);
+ 		return c.body(null, 204);
+ 	}
+@@ -692,7 +692,8 @@ class TestSite implements Site {
+ 			root: build.root,
+ 			onFound: (_path, c) => {
+ 				const path = c.req.path;
+-				c.header('Cache-Control', cacheControl(path));
++				// On a flaky network nothing is kept unasked: the scenario run again must meet the site once more.
++				c.header('Cache-Control', this.network === 'flaky' ? 'no-cache' : cacheControl(path));
+ 				// As the host: protocol buffers get no type from their extension.
+ 				if (/^\/map-assets\/[^/]+\/(tiles|glyphs)\//.test(path))
+ 					c.header('Content-Type', 'application/x-protobuf');
+diff --git a/web/compatibility/src/site/site.test.ts b/web/compatibility/src/site/site.test.ts
+index e1a269ba7..23342bd53 100644
+--- a/web/compatibility/src/site/site.test.ts
++++ b/web/compatibility/src/site/site.test.ts
+@@ -301,7 +301,8 @@ describe('the network', () => {
+ 		site.network = 'flaky';
+ 		const script = { headers: { 'sec-fetch-dest': 'script' } };
+ 		await assert.rejects(get('prod', '_app/immutable/entry/app.js', script));
+-		assert.equal((await get('prod', '_app/immutable/entry/app.js', script)).status, 200);
++		const again = await get('prod', '_app/immutable/entry/app.js', script);
++		assert.deepEqual([again.status, again.headers.get('cache-control')], [200, 'no-cache'], 'given, and asked for again the next time');
+ 		// The service worker precaching (no destination of its own) and other files are left alone.
+ 		const precache = { headers: { 'sec-fetch-dest': 'empty' } };
+ 		assert.equal((await get('demo', '_app/immutable/entry/app.js', precache)).status, 200);
+@@ -476,9 +477,12 @@ describe('collection', () => {
+ 		await report({ stack: 'http://127.0.0.1:1/app.js:1:1' });
+ 		await report({ message: 'x is not defined' });
+ 		await report({ kind: 'console' });
+-		assert.equal(site.errors.length, 4);
+-		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0]]);
++		// Told by the page: its report can come long after, on a slow machine.
++		await report({ at: 10, thrown: before - 4000 });
++		assert.equal(site.errors.length, 5);
++		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0], site.errors[4]]);
+ 		assert.ok(site.sourceless[0].at >= before && site.sourceless[0].at <= Date.now());
++		assert.equal(site.sourceless[1].at, before - 4000);
+ 		site.reset();
+ 		assert.deepEqual(site.sourceless, []);
+ 	});
+diff --git a/web/compatibility/src/suite/areas/network.ts b/web/compatibility/src/suite/areas/network.ts
+index c30b2f46b..3b1fe203b 100644
+--- a/web/compatibility/src/suite/areas/network.ts
++++ b/web/compatibility/src/suite/areas/network.ts
+@@ -41,6 +41,10 @@ area(() => {
+ 		c.site.network = 'flaky';
+ 		await d.open(c.site.url('demo', '__ci/blank'));
+ 		await d.call('forget', []);
++		// Run again after a simulator that stood still, it found the worker the first attempt had installed, which
++		// gave all of the code (ios-27.0-phone-2, CI run 52878852159). The browser's own copies the site asks to be
++		// checked each time (site/server.ts).
++		if (!workerless(d)) await d.call('dropWorker', []);
+ 		await d.open(c.site.url('demo', 'services'));
+ 		// The app reloads once when its start fails to load, and then shows the page.
+ 		await shown(d, 'services after its code was cut', 90_000);
+diff --git a/web/compatibility/src/suite/areas/turning.ts b/web/compatibility/src/suite/areas/turning.ts
+index f4cf9d99e..f94cd6abc 100644
+--- a/web/compatibility/src/suite/areas/turning.ts
++++ b/web/compatibility/src/suite/areas/turning.ts
+@@ -85,13 +85,29 @@ async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
+ 	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
+ }
+ 
++/**
++ * The whole screen and the dialog in it, the page found by its marks: on an iPhone with iOS 27 the page starts
++ * 8 pt below the status bar's end, where a picture of the viewport takes it to start, and the dialog compared
++ * by that lay 24 px off: a strip of the page above it counted as the dialog's (CI run 52878852159, 0.25%).
++ */
++async function onScreen(d: Device): Promise<[Buffer, Part] | undefined> {
++	const { rect } = await d.call('inspect', [PIN.dialog]);
++	const { visual } = await d.call('viewport', []);
++	const seen = await d.pagePlace?.();
++	return rect && seen?.place && [seen.png, partAt(rect, visual, seen.place.scale, seen.place)];
++}
++
+ /** The open dialog in a picture of what the screen shows, by its edges in the page. */
+-function dialogIn(picture: Buffer, [left, top, right, bottom]: number[], { visual, devicePixelRatio }: Viewport): Part {
+-	const scale = asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale;
++function dialogIn(picture: Buffer, rect: number[], { visual, devicePixelRatio }: Viewport): Part {
++	return partAt(rect, visual, asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale);
++}
++
++/** What has these edges in the page, in a picture where the page starts at `start`. */
++function partAt([left, top, right, bottom]: number[], visual: Viewport['visual'], scale: number, start = { left: 0, top: 0 }): Part {
+ 	const at = (n: number) => Math.round(n * scale);
+ 	return {
+-		left: at(left - visual.offsetLeft),
+-		top: at(top - visual.offsetTop),
++		left: Math.round(start.left + (left - visual.offsetLeft) * scale),
++		top: Math.round(start.top + (top - visual.offsetTop) * scale),
+ 		width: at(right - left),
+ 		height: at(bottom - top),
+ 		corner: at(ROUND)
+@@ -177,12 +193,14 @@ area(() => {
+ 		// Safari on an iPhone with iOS 27 may change the look of its bar, and the window's height with it (below).
+ 		const safari27 = upright && c.target.kind === 'ios' && /^27\./.test(c.target.version);
+ 		const stood = safari265 || safari27 ? await d.call('standing', []) : undefined;
++		const screenBefore = safari27 ? await onScreen(d) : undefined;
+ 		await turn(d, 'landscape');
+ 		if (upright) await messageShows(d, 'turned with the PIN dialog open');
+ 		else await inspect(d, PIN.submit);
+ 		await turn(d, 'portrait');
+ 		await delay(500);
+ 		const [after, moved, seenAfter, boxAfter] = await still(d);
++		const screenAfter = safari27 ? await onScreen(d) : undefined;
+ 		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
+ 		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
+ 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
+@@ -215,10 +233,13 @@ area(() => {
+ 		const other = elsewhere || bar !== undefined;
+ 		const at = (part: number[]) => part.map(Math.round).join(',');
+ 		if (elsewhere) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
+-		const within = other ? box : undefined;
++		// Safari's other bar: on the whole screen, where the page's place in the picture is known.
++		const onTheScreen = bar !== undefined && screenBefore && screenAfter;
++		const [[picture, part], [pictureAfter, partAfter]] = onTheScreen ? [screenBefore, screenAfter] : ([[before, box], [after, boxAfter]] as const);
++		const within = other ? part : undefined;
+ 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
+-		const shift = other ? { x: boxAfter.left - box.left, y: boxAfter.top - box.top } : undefined;
+-		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
++		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
++		const same = restored(picture, pictureAfter, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
+ 		if (!same.same) {
+ 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
+ 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
+@@ -248,8 +269,8 @@ area(() => {
+ 				}
+ 			}
+ 			await mkdir(join(c.results, 'turning'), { recursive: true });
+-			await writeFile(join(c.results, 'turning', 'before.png'), before);
+-			await writeFile(join(c.results, 'turning', 'after.png'), after);
++			await writeFile(join(c.results, 'turning', 'before.png'), picture);
++			await writeFile(join(c.results, 'turning', 'after.png'), pictureAfter);
+ 			if (same.picture) await writeFile(join(c.results, 'turning', 'difference.png'), same.picture);
+ 			throw Error(
+ 				same.otherSize
+diff --git a/web/compatibility/src/suite/pageErrors.test.ts b/web/compatibility/src/suite/pageErrors.test.ts
+index 7d9efc2e7..7ada31bab 100644
+--- a/web/compatibility/src/suite/pageErrors.test.ts
++++ b/web/compatibility/src/suite/pageErrors.test.ts
+@@ -11,17 +11,22 @@ const site = { errors: ['#2 console: Error: the app said so', ...sourceless.map(
+ 
+ test("an error the browser's console names as its own is set aside, and noted", async () => {
+ 	const notes: string[] = [];
+-	const left = await pageErrors(site, { ownErrors: async () => ["Safari's own", "Safari's own"] }, (line) => notes.push(line));
++	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, { own: "Safari's own" }] }, (line) => notes.push(line));
+ 	assert.deepEqual(left, ['#2 console: Error: the app said so']);
+ 	assert.deepEqual(notes, Array(2).fill("Not the page's: #2 exception: Script error. (/services, 279 ms) was thrown by Safari's own"));
+ 	assert.equal(site.errors.length, 3, 'the evidence keeps them all');
+ });
+ 
+ test('two errors and one name leave one failure', async () => {
+-	const left = await pageErrors(site, { ownErrors: async () => ["Safari's own", undefined] }, () => {});
++	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, {}] }, () => {});
+ 	assert.equal(left.filter((e) => e.includes('Script error.')).length, 1);
+ });
+ 
++test("an error nobody's known stays, with what the console said about then", async () => {
++	const left = await pageErrors(site, { ownErrors: async () => [{ own: "Safari's own" }, { said: 'the console: TypeError: x (app.js)' }] }, () => {});
++	assert.deepEqual(left, ['#2 console: Error: the app said so', entry('/services') + '\nthe console: TypeError: x (app.js)']);
++});
++
+ test('no console, or one that cannot be read, leaves every error', async () => {
+ 	assert.deepEqual(await pageErrors(site, {}, () => {}), site.errors);
+ 	const notes: string[] = [];
+diff --git a/web/compatibility/src/suite/pageErrors.ts b/web/compatibility/src/suite/pageErrors.ts
+index 87e3386ea..8b6de3630 100644
+--- a/web/compatibility/src/suite/pageErrors.ts
++++ b/web/compatibility/src/suite/pageErrors.ts
+@@ -1,12 +1,13 @@
+ // What the page's exceptions leave a scenario to answer for: all of them, but those the browser's own
+ // console names as a script of the browser's.
+-import type { Device } from '../devices/device.ts';
++import type { Device, Thrower } from '../devices/device.ts';
+ import { messageOf } from '../errors.ts';
+ import type { Site } from '../site/contract.ts';
+ 
+ /**
+  * The errors that fail the scenario. One without a source is set aside only where the device names the
+- * script of the browser's own that threw it, and each is noted; with no such answer it stays.
++ * script of the browser's own that threw it, and each is noted; with no such answer it stays, with what the
++ * browser's console said about then.
+  */
+ export async function pageErrors(
+ 	site: Pick<Site, 'errors' | 'sourceless'>,
+@@ -16,17 +17,20 @@ export async function pageErrors(
+ 	const left = [...site.errors];
+ 	if (!site.sourceless.length || !device.ownErrors) return left;
+ 	const errors = [...site.sourceless];
+-	let own: (string | undefined)[] = [];
++	let throwers: Thrower[] = [];
+ 	try {
+-		own = await device.ownErrors(errors);
++		throwers = await device.ownErrors(errors);
+ 	} catch (error) {
+ 		note(`The browser's console could not be read, so "Script error." stays the page's: ${messageOf(error)}`);
+ 	}
+ 	errors.forEach(({ entry }, i) => {
+-		const at = own[i] ? left.indexOf(entry) : -1;
++		const { own, said } = throwers[i] ?? {};
++		const at = left.indexOf(entry);
+ 		if (at < 0) return;
+-		left.splice(at, 1);
+-		note(`Not the page's: ${entry.split('\n')[0]} was thrown by ${own[i]}`);
++		if (own) {
++			left.splice(at, 1);
++			note(`Not the page's: ${entry.split('\n')[0]} was thrown by ${own}`);
++		} else if (said) left[at] = `${entry}\n${said}`;
+ 	});
+ 	return left;
+ }
