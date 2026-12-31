@@ -6,7 +6,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/ui/Button.svelte';
 	import { curtain } from '#lib/ui/curtain.svelte.ts';
-	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
+	import { focusBackIfFallen, movedByLayer, openerFor } from '#lib/ui/opener.ts';
 	import { markModal } from '#lib/ui/modalMark.ts';
 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
 	import { watchTaps, type TapWatch } from '#lib/ui/tapWatch.ts';
@@ -132,7 +132,7 @@
 				return;
 			}
 			opener = openerFor(dialog);
-			dialog.showModal();
+			movedByLayer(() => dialog.showModal());
 			releaseTab = keepTabInside(dialog);
 			releasePage = markModal(dialog);
 			taps = watchTaps(dialog);

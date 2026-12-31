@@ -1,7 +1,7 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import { windowOpened } from './backClosesWindow.ts';
-import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
+import { focusBackIfFallen, leaveFieldIn, movedByLayer, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
 import { firstFocus } from './firstFocus.ts';
 import { markModal } from './modalMark.ts';
@@ -145,7 +145,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				openedAt = page.url.href;
 				// The menu whose item opened it closes, as showModal does where popovers are native.
 				hideMenusUnder(dialog);
-				dialog.showModal();
+				movedByLayer(() => dialog.showModal());
 				releasePress ??= ownPress(dialog) ?? null;
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
@@ -155,7 +155,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 					dismiss
 				});
 				const target = firstFocus(dialog);
-				target.focus();
+				movedByLayer(() => target.focus());
 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
 				   took the focus under them. */
 				if (!target.matches('input, textarea, [contenteditable]')) dialog.scrollTop = 0;
