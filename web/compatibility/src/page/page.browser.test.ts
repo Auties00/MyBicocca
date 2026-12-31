@@ -2964,6 +2964,15 @@ for (const browserName of browsers)
 			const barTop = shown.viewport.visual.height - 80;
 			assert.ok(shown.rect.y + shown.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(shown.rect)}`);
 			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
+			// Its last 3 px under the bar: the middle of the lowest mark is free, its foot is not.
+			await call('erase');
+			await browser.execute(() => {
+				document.getElementById('edge')!.style.top = `${innerHeight - 137}px`;
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('seek', { css: '#edge' }), 'found');
+			const foot = await call('target');
+			assert.ok(foot && foot.rect.y + foot.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(foot?.rect)}`);
 		});
 
 		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {

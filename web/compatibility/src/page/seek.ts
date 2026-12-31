@@ -171,9 +171,16 @@ function reaches(control: HTMLElement, x: number, y: number) {
 	return inView(control, x, y) && unclipped(control, y) && belongs(hitAt(control.ownerDocument, x, y), control);
 }
 
-/** Whether a finger reaches the control at each mark of a column. */
+/**
+ * Whether a finger reaches the control at each mark of a column, over all of the mark's height (`paint`: 12
+ * px in a tall control, 6 in another). Asked for its middle alone, a row whose last 3 px were under the tab
+ * bar was left there, and the mark drawn over them was seen cut (a foldable, Firefox on Android 14, CI run
+ * 52878852159).
+ */
 function clearAt(control: HTMLElement, column: number) {
-	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
+	const { points, tall } = markPoints(control, column);
+	const half = tall ? 5.5 : 2.5;
+	return points.every(([x, y]) => reaches(control, x, y - half) && reaches(control, x, y) && reaches(control, x, y + half));
 }
 
 /**
