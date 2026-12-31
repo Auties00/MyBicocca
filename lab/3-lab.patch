@@ -1,0 +1,12 @@
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 3cf4e1cef..4e3f49926 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -501,6 +501,7 @@ export class IosDevice implements Device {
+ 						// Only those still without a name: a line already taken is gone from the list.
+ 						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
+ 					}
++					await (await import('node:fs/promises')).appendFile(join(core.results, 'lab-console.txt'), JSON.stringify({ asked: Date.now(), errors, names, count: entries.length, entries: entries.filter((e) => String(e.message).includes('\\"error')) || entries.slice(-3) }) + '\n');
+ 					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
+ 				});
+ 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
