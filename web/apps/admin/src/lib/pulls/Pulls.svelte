@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import IconAgain from '~icons/ph/arrow-clockwise-bold';
+	import IconAgain from '~icons/material-symbols/refresh';
 	import Button from '#lib/ui/Button.svelte';
 	import { when } from '#lib/when.ts';
 	import { demoPulls } from './demo.ts';

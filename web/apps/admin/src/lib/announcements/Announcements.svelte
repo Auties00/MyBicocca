@@ -36,8 +36,8 @@
 		type Deed
 	} from '@mybicocca/lab-server/protocol';
 	import { untrack } from 'svelte';
-	import IconShown from '~icons/ph/megaphone-fill';
-	import IconNone from '~icons/ph/megaphone-bold';
+	import IconShown from '~icons/material-symbols/campaign';
+	import IconNone from '~icons/material-symbols/campaign-outline';
 	import { ApiError, type AppApi } from '#lib/api.ts';
 	import { demoApi, demoDeeds, DEMO_ANNOUNCED } from '#lib/app/demo.ts';
 	import Found from '#lib/app/Found.svelte';

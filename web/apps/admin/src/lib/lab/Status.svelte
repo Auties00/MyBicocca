@@ -5,10 +5,10 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import type { SvelteHTMLElements } from 'svelte/elements';
-	import IconBusy from '~icons/ph/cloud-arrow-up-fill';
-	import IconSaved from '~icons/ph/cloud-check-fill';
-	import IconOffline from '~icons/ph/cloud-slash-fill';
-	import IconEye from '~icons/ph/eye-fill';
+	import IconBusy from '~icons/material-symbols/cloud-upload';
+	import IconSaved from '~icons/material-symbols/cloud-done';
+	import IconOffline from '~icons/material-symbols/cloud-off';
+	import IconEye from '~icons/material-symbols/visibility';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { demoLab } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -101,8 +101,8 @@
 	}
 
 	.status :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
 	.good :global(svg) {

@@ -17,9 +17,9 @@
 		VIEWER_RIGHTS
 	} from '@mybicocca/lab-server/rights';
 	import { tick } from 'svelte';
-	import IconView from '~icons/ph/eye-bold';
-	import IconPlus from '~icons/ph/plus-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconView from '~icons/material-symbols/visibility-outline';
+	import IconPlus from '~icons/material-symbols/add';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import { ApiError } from '#lib/api.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import { HUES } from '#lib/ui/avatar.ts';
@@ -434,8 +434,8 @@
 	}
 
 	.level > :global(svg) {
-		inline-size: 19px;
-		block-size: 19px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
 	.level.none::before {

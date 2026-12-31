@@ -7,7 +7,7 @@
 </script>
 
 <script lang="ts">
-	import IconPhone from '~icons/ph/device-mobile-bold';
+	import IconPhone from '~icons/material-symbols/smartphone-outline';
 	import { AVATAR_INK, avatarColour, hueOf, initials } from './avatar.ts';
 	import Self from './Avatar.svelte';
 	import Shape from './Shape.svelte';

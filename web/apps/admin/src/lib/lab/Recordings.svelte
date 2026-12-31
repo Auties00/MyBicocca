@@ -5,10 +5,10 @@
 <script lang="ts">
 	import type { Recording } from '@mybicocca/lab-server/protocol';
 	import { SvelteSet } from 'svelte/reactivity';
-	import IconDown from '~icons/ph/caret-down-bold';
-	import IconDownload from '~icons/ph/download-simple-bold';
-	import IconSearch from '~icons/ph/magnifying-glass-bold';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconDown from '~icons/material-symbols/keyboard-arrow-down';
+	import IconDownload from '~icons/material-symbols/download';
+	import IconSearch from '~icons/material-symbols/search';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
@@ -572,10 +572,11 @@
 
 	.test :global(.fold) {
 		flex: none;
-		inline-size: 11px;
-		block-size: 11px;
+		inline-size: 18px;
+		block-size: 18px;
 		color: var(--text-muted);
 		transition: rotate 260ms var(--ease-out);
+		margin-inline: -4px;
 	}
 
 	.open .test :global(.fold) {

@@ -10,9 +10,9 @@
 		type Step,
 		type Trail
 	} from '@mybicocca/lab-server/protocol';
-	import IconProblem from '~icons/ph/warning-fill';
-	import IconCode from '~icons/ph/identification-badge-bold';
-	import IconOut from '~icons/ph/arrow-square-out-bold';
+	import IconProblem from '~icons/material-symbols/warning';
+	import IconCode from '~icons/material-symbols/badge-outline';
+	import IconOut from '~icons/material-symbols/open-in-new';
 	import { ApiError, type AppApi } from '#lib/api.ts';
 	import { DEMO_CODE, demoApi } from '#lib/app/demo.ts';
 	import { count, CRASH_NAMES, PLATFORM_NAMES } from '#lib/app/words.ts';
@@ -371,8 +371,8 @@
 
 	.batch li > :global(svg) {
 		align-self: center;
-		inline-size: 15px;
-		block-size: 15px;
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
 	.what {

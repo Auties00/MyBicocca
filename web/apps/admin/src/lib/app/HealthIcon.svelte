@@ -3,10 +3,10 @@
 </script>
 
 <script lang="ts">
-	import IconWorks from '~icons/ph/check-circle-fill';
-	import IconQuiet from '~icons/ph/moon-fill';
-	import IconTroubled from '~icons/ph/warning-fill';
-	import IconDown from '~icons/ph/x-circle-fill';
+	import IconWorks from '~icons/material-symbols/check-circle';
+	import IconQuiet from '~icons/material-symbols/bedtime';
+	import IconTroubled from '~icons/material-symbols/warning';
+	import IconDown from '~icons/material-symbols/cancel';
 	import type { Health } from './health.ts';
 	import Self from './HealthIcon.svelte';
 

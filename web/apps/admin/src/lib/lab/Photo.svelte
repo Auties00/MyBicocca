@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Item } from '@mybicocca/lab-server/protocol';
-	import IconCamera from '~icons/ph/camera-fill';
+	import IconCamera from '~icons/material-symbols/photo-camera-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import { ApiError } from '#lib/api.ts';
 	import { demoLab } from './demo.ts';

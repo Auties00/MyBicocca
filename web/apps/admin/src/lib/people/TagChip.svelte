@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Tag } from '@mybicocca/lab-server/protocol';
-	import IconAdmin from '~icons/ph/shield-star-fill';
+	import IconAdmin from '~icons/material-symbols/shield-person';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { DEMO_TAGS } from './demo.ts';
 	import Self from './TagChip.svelte';
@@ -62,7 +62,7 @@
 	}
 
 	.chip > :global(svg) {
-		inline-size: 13px;
-		block-size: 13px;
+		inline-size: 15px;
+		block-size: 15px;
 	}
 </style>

@@ -4,8 +4,8 @@
 
 <script lang="ts">
 	import { VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
-	import IconLeave from '~icons/ph/sign-out-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconLeave from '~icons/material-symbols/logout';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';

@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import type { Actor, Me } from '@mybicocca/lab-server/protocol';
 	import { may } from '@mybicocca/lab-server/rights';
-	import IconX from '~icons/ph/x-bold';
+	import IconX from '~icons/material-symbols/close';
 	import '#lib/ui/theme.css';
 	import { account, ApiError, buildingApi, me } from '#lib/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';

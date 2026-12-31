@@ -8,7 +8,7 @@
 
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
-	import IconPlug from '~icons/ph/plugs-bold';
+	import IconPlug from '~icons/material-symbols/power-plug-off-outline';
 	import type { Source } from './source.svelte.ts';
 
 	interface Props {

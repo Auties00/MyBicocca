@@ -6,8 +6,8 @@
 	import type { Known, Person, Rights, Tag } from '@mybicocca/lab-server/protocol';
 	import { between, covers, NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
 	import { tick } from 'svelte';
-	import IconLink from '~icons/ph/link-simple-bold';
-	import IconUnlink from '~icons/ph/link-simple-break-bold';
+	import IconLink from '~icons/material-symbols/link';
+	import IconUnlink from '~icons/material-symbols/link-off';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';

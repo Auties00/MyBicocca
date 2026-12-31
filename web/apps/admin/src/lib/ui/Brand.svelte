@@ -11,7 +11,7 @@
 </script>
 
 <script lang="ts">
-	import IconFlask from '~icons/material-symbols/science-rounded';
+	import IconFlask from '~icons/material-symbols/science';
 	import Self from './Brand.svelte';
 
 	/** The whole site, or the Lab in it. */

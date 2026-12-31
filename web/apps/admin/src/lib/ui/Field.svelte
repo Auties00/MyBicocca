@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import { tick } from 'svelte';
-	import IconDown from '~icons/ph/caret-down-fill';
+	import IconDown from '~icons/material-symbols/arrow-drop-down';
 	import type { FieldSpec } from './field.ts';
 	import Self from './Field.svelte';
 
@@ -237,10 +237,10 @@
 
 	.box > :global(.arrow) {
 		position: absolute;
-		inset-inline-end: 10px;
+		inset-inline-end: 6px;
 		align-self: center;
-		inline-size: 12px;
-		block-size: 12px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--text-muted);
 		pointer-events: none;
 	}

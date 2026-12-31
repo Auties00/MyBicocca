@@ -4,10 +4,10 @@
 
 <script lang="ts">
 	import type { AnyItem, Edit, Item } from '@mybicocca/lab-server/protocol';
-	import IconBack from '~icons/ph/arrow-left-bold';
-	import IconFind from '~icons/ph/crosshair-bold';
-	import IconPin from '~icons/ph/map-pin-fill';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconBack from '~icons/material-symbols/arrow-back';
+	import IconFind from '~icons/material-symbols/my-location-outline';
+	import IconPin from '~icons/material-symbols/location-on-outline';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import Disclosure from '#lib/ui/Disclosure.svelte';
 	import Field from '#lib/ui/Field.svelte';

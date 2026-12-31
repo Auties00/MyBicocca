@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import IconCheck from '~icons/ph/check-bold';
+	import IconCheck from '~icons/material-symbols/check';
 	import { FAST_OUT_SLOW_IN, spring } from '#lib/ui/spring.ts';
 	import { CIRCLE, SUN } from '#lib/ui/sun.ts';
 	import Self from './CodeBoxes.svelte';

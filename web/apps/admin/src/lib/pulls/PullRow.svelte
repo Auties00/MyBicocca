@@ -1,11 +1,11 @@
 <script lang="ts">
 	import type { PullPage } from '@mybicocca/lab-server/protocol';
 	import { page } from '$app/state';
-	import IconAndroid from '~icons/ph/android-logo-fill';
-	import IconOut from '~icons/ph/arrow-square-out-bold';
-	import IconLanding from '~icons/ph/browser-bold';
-	import IconOpen from '~icons/ph/caret-down-bold';
-	import IconWeb from '~icons/ph/globe-simple-bold';
+	import IconAndroid from '~icons/material-symbols/android';
+	import IconOut from '~icons/material-symbols/open-in-new';
+	import IconLanding from '~icons/material-symbols/web-asset';
+	import IconOpen from '~icons/material-symbols/keyboard-arrow-down';
+	import IconWeb from '~icons/material-symbols/language';
 	import Fold from '#lib/ui/Fold.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { fullDate, when } from '#lib/when.ts';
@@ -210,8 +210,8 @@
 
 	.links a > :global(svg),
 	.page > :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
 	.links .older {
@@ -248,8 +248,8 @@
 	}
 
 	button > :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 22px;
+		block-size: 22px;
 		transition: rotate 200ms;
 	}
 

@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import IconDown from '~icons/ph/caret-down-bold';
+	import IconDown from '~icons/material-symbols/keyboard-arrow-down';
 	import Self from './Disclosure.svelte';
 	import Fold from './Fold.svelte';
 
@@ -55,8 +55,8 @@
 
 	button > :global(svg) {
 		flex: none;
-		inline-size: 13px;
-		block-size: 13px;
+		inline-size: 20px;
+		block-size: 20px;
 		transition: rotate 260ms var(--ease-out);
 	}
 

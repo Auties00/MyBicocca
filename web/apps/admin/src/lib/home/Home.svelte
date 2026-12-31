@@ -11,23 +11,23 @@
 	import type { Announced, Person } from '@mybicocca/lab-server/protocol';
 	import { NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
 	import { resolve } from '$app/paths';
-	import IconGo from '~icons/ph/arrow-right-bold';
-	import IconClash from '~icons/ph/arrows-merge-bold';
-	import IconBattery from '~icons/ph/battery-warning-bold';
-	import IconFine from '~icons/ph/check-circle-fill';
-	import IconCloudflare from '~icons/ph/cloud-fill';
-	import IconDoubled from '~icons/ph/copy-bold';
-	import IconFirebase from '~icons/ph/fire-fill';
-	import IconCrash from '~icons/ph/lightning-bold';
-	import IconAnnouncement from '~icons/ph/megaphone-fill';
-	import IconService from '~icons/ph/plugs-bold';
+	import IconGo from '~icons/material-symbols/arrow-forward';
+	import IconClash from '~icons/material-symbols/call-merge';
+	import IconBattery from '~icons/material-symbols/battery-alert-outline';
+	import IconFine from '~icons/material-symbols/check-circle';
+	import IconCloudflare from '~icons/material-symbols/cloud-outline';
+	import IconDoubled from '~icons/material-symbols/content-copy-outline';
+	import IconFirebase from '~icons/material-symbols/local-fire-department-outline';
+	import IconCrash from '~icons/material-symbols/bolt-outline';
+	import IconAnnouncement from '~icons/material-symbols/campaign-outline';
+	import IconService from '~icons/material-symbols/power-plug-off-outline';
 	import IconGitHub from '~icons/ph/github-logo-fill';
-	import IconPull from '~icons/ph/git-pull-request-bold';
+	import IconPull from '~icons/material-symbols/pull-request-outline';
 	import IconPlay from '~icons/ph/google-play-logo-fill';
-	import IconApproval from '~icons/ph/hand-palm-bold';
-	import IconUnknown from '~icons/ph/question-bold';
-	import IconQuiet from '~icons/ph/speaker-slash-bold';
-	import IconPerson from '~icons/ph/user-plus-bold';
+	import IconApproval from '~icons/material-symbols/back-hand-outline';
+	import IconUnknown from '~icons/material-symbols/question-mark';
+	import IconQuiet from '~icons/material-symbols/sensors-off';
+	import IconPerson from '~icons/material-symbols/person-add-outline';
 	import { ApiError, buildingApi } from '#lib/api.ts';
 	import { demoApi, demoInsights } from '#lib/app/demo.ts';
 	import { byHealth } from '#lib/app/health.ts';
@@ -463,8 +463,8 @@
 
 	h2 a > :global(svg),
 	.go > :global(svg) {
-		inline-size: 14px;
-		block-size: 14px;
+		inline-size: 18px;
+		block-size: 18px;
 		color: var(--text-muted);
 		transition: translate 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
 	}
@@ -738,8 +738,8 @@
 	}
 
 	.elsewhere a > :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--text-muted);
 	}
 

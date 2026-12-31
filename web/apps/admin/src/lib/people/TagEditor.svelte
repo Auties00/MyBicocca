@@ -11,7 +11,7 @@
 	} from '@mybicocca/lab-server/protocol';
 	import { AREAS, covers, withLevel } from '@mybicocca/lab-server/rights';
 	import { untrack } from 'svelte';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import { ApiError } from '#lib/api.ts';
 	import { HUES } from '#lib/ui/avatar.ts';
 	import Button from '#lib/ui/Button.svelte';

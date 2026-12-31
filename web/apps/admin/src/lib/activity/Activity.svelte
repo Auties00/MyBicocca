@@ -6,12 +6,12 @@
 
 <script lang="ts">
 	import type { Deed, Edited } from '@mybicocca/lab-server/protocol';
-	import IconSupport from '~icons/ph/identification-badge-bold';
-	import IconMap from '~icons/ph/map-trifold-bold';
-	import IconAnnouncement from '~icons/ph/megaphone-bold';
-	import IconPhone from '~icons/ph/device-mobile-bold';
-	import IconRecording from '~icons/ph/person-simple-walk-bold';
-	import IconPerson from '~icons/ph/users-bold';
+	import IconSupport from '~icons/material-symbols/badge-outline';
+	import IconMap from '~icons/material-symbols/map-outline';
+	import IconAnnouncement from '~icons/material-symbols/campaign-outline';
+	import IconPhone from '~icons/material-symbols/smartphone-outline';
+	import IconRecording from '~icons/material-symbols/directions-walk';
+	import IconPerson from '~icons/material-symbols/group-outline';
 	import { ApiError } from '#lib/api.ts';
 	import { demoDeeds } from '#lib/app/demo.ts';
 	import { nameIn, type Crowd } from '#lib/people/crowd.ts';
@@ -190,8 +190,8 @@
 	}
 
 	li > :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--text-muted);
 	}
 

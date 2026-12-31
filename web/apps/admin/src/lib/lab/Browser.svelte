@@ -5,12 +5,12 @@
 <script lang="ts">
 	import type { AnyItem, Item, Kind } from '@mybicocca/lab-server/protocol';
 	import { tick, untrack } from 'svelte';
-	import IconTiles from '~icons/material-symbols/grid-view-rounded';
-	import IconSort from '~icons/material-symbols/sort-rounded';
-	import IconNext from '~icons/ph/caret-right-bold';
-	import IconSearch from '~icons/ph/magnifying-glass-bold';
-	import IconPlus from '~icons/ph/plus-bold';
-	import IconWarning from '~icons/ph/warning-fill';
+	import IconTiles from '~icons/material-symbols/grid-view-outline';
+	import IconSort from '~icons/material-symbols/sort';
+	import IconNext from '~icons/material-symbols/chevron-right';
+	import IconSearch from '~icons/material-symbols/search';
+	import IconPlus from '~icons/material-symbols/add';
+	import IconWarning from '~icons/material-symbols/warning';
 	import Button from '#lib/ui/Button.svelte';
 	import { attention, isPressing } from './attention.ts';
 	import Attention from './Attention.svelte';
@@ -431,14 +431,14 @@
 
 	.concerns > :global(svg) {
 		flex: none;
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--warning-graphic);
 	}
 
 	.concerns > :global(.next) {
-		inline-size: 13px;
-		block-size: 13px;
+		inline-size: 20px;
+		block-size: 20px;
 		margin-inline-start: auto;
 		color: var(--text-muted);
 	}

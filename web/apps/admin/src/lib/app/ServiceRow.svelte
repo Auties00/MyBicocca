@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ServiceReport, Tally } from '@mybicocca/lab-server/protocol';
-	import IconOpen from '~icons/ph/caret-down-bold';
+	import IconOpen from '~icons/material-symbols/keyboard-arrow-down';
 	import Fold from '#lib/ui/Fold.svelte';
 	import { clockTime, dayOf, fullDate } from '#lib/when.ts';
 	import { everyDay, everyHour, lastDay, sum, type State } from './health.ts';
@@ -180,8 +180,8 @@
 	}
 
 	button > :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 22px;
+		block-size: 22px;
 		transition: rotate 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
 	}
 

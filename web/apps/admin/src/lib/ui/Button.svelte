@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Component, Snippet } from 'svelte';
 	import type { HTMLButtonAttributes, SvelteHTMLElements } from 'svelte/elements';
-	import IconPlus from '~icons/ph/plus';
+	import IconPlus from '~icons/material-symbols/add';
 	import Self from './Button.svelte';
 	import { keysOf, tooltip, type Tip } from './tooltip.svelte.ts';
 
@@ -99,8 +99,8 @@
 	}
 
 	.button :global(svg) {
-		inline-size: 18px;
-		block-size: 18px;
+		inline-size: 20px;
+		block-size: 20px;
 	}
 
 	.bare {

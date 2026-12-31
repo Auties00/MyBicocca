@@ -4,10 +4,10 @@
 
 <script lang="ts">
 	import { tick } from 'svelte';
-	import IconBack from '~icons/ph/arrow-left-bold';
-	import IconCheck from '~icons/ph/check-bold';
-	import IconCopy from '~icons/ph/copy-bold';
-	import IconPrint from '~icons/ph/printer-bold';
+	import IconBack from '~icons/material-symbols/arrow-back';
+	import IconCheck from '~icons/material-symbols/check';
+	import IconCopy from '~icons/material-symbols/content-copy-outline';
+	import IconPrint from '~icons/material-symbols/print-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import type { Concern } from './attention.ts';
 	import { attention, isPressing } from './attention.ts';

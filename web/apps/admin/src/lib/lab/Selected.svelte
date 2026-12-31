@@ -4,8 +4,8 @@
 
 <script lang="ts">
 	import type { LineLayer } from '@mybicocca/lab-server/protocol';
-	import IconBack from '~icons/ph/arrow-left-bold';
-	import IconTrash from '~icons/ph/trash-fill';
+	import IconBack from '~icons/material-symbols/arrow-back';
+	import IconTrash from '~icons/material-symbols/delete-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import { demoLab } from './demo.ts';
 	import { KIND_NAMES, LINE_LAYERS } from './editor.svelte.ts';

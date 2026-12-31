@@ -6,10 +6,10 @@
 	import type { Device } from '@mybicocca/lab-server/protocol';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
-	import IconCheck from '~icons/ph/check-circle-fill';
-	import IconPhone from '~icons/ph/device-mobile-bold';
-	import IconTrash from '~icons/ph/trash-fill';
-	import IconX from '~icons/ph/x-bold';
+	import IconCheck from '~icons/material-symbols/check-circle';
+	import IconPhone from '~icons/material-symbols/smartphone-outline';
+	import IconTrash from '~icons/material-symbols/delete-outline';
+	import IconX from '~icons/material-symbols/close';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';

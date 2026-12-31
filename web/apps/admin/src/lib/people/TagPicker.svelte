@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Person, Tag } from '@mybicocca/lab-server/protocol';
 	import { covers } from '@mybicocca/lab-server/rights';
-	import IconTag from '~icons/ph/tag-bold';
+	import IconTag from '~icons/material-symbols/sell-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import type { Crowd } from './crowd.ts';

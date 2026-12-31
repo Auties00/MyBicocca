@@ -7,8 +7,8 @@
 <script lang="ts">
 	import type { Person, Tag } from '@mybicocca/lab-server/protocol';
 	import { untrack } from 'svelte';
-	import IconFind from '~icons/ph/crosshair-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconFind from '~icons/material-symbols/my-location-outline';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import { tagsOf } from '#lib/people/crowd.ts';
 	import TagChip from '#lib/people/TagChip.svelte';
 	import Button from '#lib/ui/Button.svelte';

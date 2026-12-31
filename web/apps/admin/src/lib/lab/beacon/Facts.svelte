@@ -10,8 +10,8 @@
 </script>
 
 <script lang="ts">
-	import IconCheck from '~icons/ph/check-bold';
-	import IconCopy from '~icons/ph/copy-bold';
+	import IconCheck from '~icons/material-symbols/check';
+	import IconCopy from '~icons/material-symbols/content-copy-outline';
 	import Button from '#lib/ui/Button.svelte';
 	import Self from './Facts.svelte';
 

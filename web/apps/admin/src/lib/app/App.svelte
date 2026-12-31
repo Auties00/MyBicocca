@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import type { Platform } from '@mybicocca/lab-server/protocol';
-	import IconAgain from '~icons/ph/arrow-clockwise-bold';
+	import IconAgain from '~icons/material-symbols/refresh';
 	import Button from '#lib/ui/Button.svelte';
 	import { when } from '#lib/when.ts';
 	import Self from './App.svelte';

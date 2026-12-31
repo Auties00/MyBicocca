@@ -6,10 +6,10 @@
 
 <script lang="ts">
 	import type { CrashIssue, WebError } from '@mybicocca/lab-server/protocol';
-	import IconOut from '~icons/ph/arrow-square-out-bold';
-	import IconError from '~icons/ph/bandaids-fill';
-	import IconCrash from '~icons/ph/lightning-fill';
-	import IconFreeze from '~icons/ph/snowflake-bold';
+	import IconOut from '~icons/material-symbols/open-in-new';
+	import IconError from '~icons/material-symbols/healing-outline';
+	import IconCrash from '~icons/material-symbols/bolt-outline';
+	import IconFreeze from '~icons/material-symbols/ac-unit';
 	import Disclosure from '#lib/ui/Disclosure.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { when } from '#lib/when.ts';
@@ -215,8 +215,8 @@
 	}
 
 	.row > :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
+		inline-size: 18px;
+		block-size: 18px;
 	}
 
 	.icon {

@@ -4,12 +4,12 @@
 
 <script lang="ts">
 	import type { Item, Reading } from '@mybicocca/lab-server/protocol';
-	import Icon0 from '~icons/material-symbols/battery-0-bar-rounded';
-	import Icon2 from '~icons/material-symbols/battery-2-bar-rounded';
-	import Icon3 from '~icons/material-symbols/battery-3-bar-rounded';
-	import Icon5 from '~icons/material-symbols/battery-5-bar-rounded';
-	import Icon6 from '~icons/material-symbols/battery-6-bar-rounded';
-	import IconFull from '~icons/material-symbols/battery-full-rounded';
+	import Icon0 from '~icons/material-symbols/battery-0-bar';
+	import Icon2 from '~icons/material-symbols/battery-2-bar';
+	import Icon3 from '~icons/material-symbols/battery-3-bar';
+	import Icon5 from '~icons/material-symbols/battery-5-bar';
+	import Icon6 from '~icons/material-symbols/battery-6-bar';
+	import IconFull from '~icons/material-symbols/battery-full';
 	import { estimate, isFlat, type Level } from './battery.ts';
 	import Self from './Battery.svelte';
 

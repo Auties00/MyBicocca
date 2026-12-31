@@ -13,10 +13,10 @@
 	import { onDestroy, tick } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { on } from 'svelte/events';
-	import IconDone from '~icons/ph/check-bold';
-	import IconHandle from '~icons/ph/dots-six-vertical-bold';
-	import IconTag from '~icons/ph/tag-bold';
-	import IconEdit from '~icons/material-symbols/edit-rounded';
+	import IconDone from '~icons/material-symbols/check';
+	import IconHandle from '~icons/material-symbols/drag-indicator';
+	import IconTag from '~icons/material-symbols/sell-outline';
+	import IconEdit from '~icons/material-symbols/edit-outline';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Online from '#lib/ui/Online.svelte';

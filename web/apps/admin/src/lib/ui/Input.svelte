@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
 	import type { HTMLInputAttributes, SvelteHTMLElements } from 'svelte/elements';
-	import IconSearch from '~icons/ph/magnifying-glass-bold';
+	import IconSearch from '~icons/material-symbols/search';
 	import Self from './Input.svelte';
 
 	interface Props extends Omit<HTMLInputAttributes, 'class' | 'value' | 'size'> {
@@ -78,9 +78,9 @@
 
 	.box > :global(svg) {
 		position: absolute;
-		inset-inline-start: 14px;
-		inline-size: 16px;
-		block-size: 16px;
+		inset-inline-start: 12px;
+		inline-size: 20px;
+		block-size: 20px;
 		color: var(--text-muted);
 		pointer-events: none;
 	}
