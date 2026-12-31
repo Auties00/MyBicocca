@@ -6,9 +6,9 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Unsupported } from '../device.ts';
-import { byVersion, googleMd5 } from '../../pins/lock.ts';
-import { geckodriverFor } from '../geckodriver.ts';
+import { Unsupported } from './device.ts';
+import { byVersion, googleMd5 } from '../pins/lock.ts';
+import { geckodriverFor } from './geckodriver.ts';
 import { spawnSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
 import {
@@ -172,7 +172,7 @@ describe('releases', () => {
 
 describe('the lockfile and the matrix', () => {
 	it('pins every old release the matrix asks for', async () => {
-		const { targets } = await import('../../config/matrix.ts');
+		const { targets } = await import('../config/matrix.ts');
 		const checked = readLock();
 		const missing = targets
 			.filter((t) => t.kind === 'old')

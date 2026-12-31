@@ -31,10 +31,10 @@ import {
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { downloadPinned } from '../../download.ts';
+import { downloadPinned } from '../download.ts';
 import { z } from 'zod';
-import type { OldBrowser } from '../../config/support.ts';
-import { Unsupported } from '../device.ts';
+import type { OldBrowser } from '../config/support.ts';
+import { Unsupported } from './device.ts';
 
 /** A browser or driver that @puppeteer/browsers has the address of, and unpacks. */
 export const PuppeteerArtifact = z.object({
@@ -93,7 +93,7 @@ const Lock = z.record(
 );
 export type Lock = z.infer<typeof Lock>;
 
-export const LOCK_FILE = fileURLToPath(new URL('./releases.lock.json', import.meta.url));
+export const LOCK_FILE = fileURLToPath(new URL('./desktop/releases.lock.json', import.meta.url));
 
 /** The lockfile, checked: an entry of the wrong shape fails here, naming it. */
 export function readLock(file = LOCK_FILE): Lock {

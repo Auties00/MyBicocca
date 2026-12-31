@@ -16,7 +16,7 @@ import {
 	TESTDPC,
 	WEBVIEW
 } from '../devices/android/pins.ts';
-import { readLock, type Lock, type Release } from '../devices/desktop/releases.ts';
+import { readLock, type Lock, type Release } from '../devices/releases.ts';
 import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
 import { messageOf } from '../errors.ts';
 import { appiumPin, driverPin } from '../setup/appium.ts';
@@ -173,7 +173,7 @@ function watched(): Watched[] {
 		{
 			what: 'geckodriver',
 			pinned: Object.keys(GECKODRIVER).sort(byVersion).at(-1)!,
-			where: `${ANDROID_SOURCE}, devices/desktop/releases.ts`,
+			where: `${ANDROID_SOURCE}, devices/releases.ts`,
 			latest: (net) => githubLatest(net, 'mozilla/geckodriver')
 		},
 		{ what: 'Appium UiAutomator2 driver', pinned: driverPin('android'), where: APPIUM_SOURCE, latest: npmLatest('appium-uiautomator2-driver') },

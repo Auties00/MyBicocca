@@ -27,7 +27,7 @@ import { basename } from 'node:path';
 import { AREAS, suiteFiles } from '../../cli/common.ts';
 import { IMAGE_CHROME } from '../../config/android.ts';
 import { lowest } from '../../config/support.ts';
-import { readLock, resolveChromedriver } from '../desktop/releases.ts';
+import { readLock, resolveChromedriver } from '../releases.ts';
 import { runnerInputs, systemImage } from './emulator.ts';
 import { CHROMIUM_POLICIES, missingPolicies, ownerIn, POLICY_PREFS, policiesNotApplied, reachedTestDpc, restrictionsCommand, restrictionsSet } from './policies.ts';
 

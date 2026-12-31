@@ -17,7 +17,7 @@ import {
 	type Chromedriver,
 	type Lock,
 	type Release
-} from '../devices/desktop/releases.ts';
+} from '../devices/releases.ts';
 
 async function text(url: string): Promise<string> {
 	const response = await fetch(url);

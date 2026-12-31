@@ -458,20 +458,6 @@
 	{
 		"type": "dependency",
 		"from": "src/pins/collect.ts",
-		"to": "src/devices/desktop/releases.ts",
-		"unresolvedTo": "../devices/desktop/releases.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "pins-alone"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/pins/collect.ts",
 		"to": "src/devices/ios/versions.ts",
 		"unresolvedTo": "../devices/ios/versions.ts",
 		"dependencyTypes": [
@@ -485,9 +471,9 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/pins/lock.ts",
-		"to": "src/devices/desktop/releases.ts",
-		"unresolvedTo": "../devices/desktop/releases.ts",
+		"from": "src/pins/collect.ts",
+		"to": "src/devices/releases.ts",
+		"unresolvedTo": "../devices/releases.ts",
 		"dependencyTypes": [
 			"local",
 			"import"
@@ -502,6 +488,20 @@
 		"from": "src/pins/lock.ts",
 		"to": "src/devices/geckodriver.ts",
 		"unresolvedTo": "../devices/geckodriver.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "pins-alone"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/pins/lock.ts",
+		"to": "src/devices/releases.ts",
+		"unresolvedTo": "../devices/releases.ts",
 		"dependencyTypes": [
 			"local",
 			"import"
@@ -571,8 +571,8 @@
 	{
 		"type": "dependency",
 		"from": "src/pins/refresh.ts",
-		"to": "src/devices/desktop/releases.ts",
-		"unresolvedTo": "../devices/desktop/releases.ts",
+		"to": "src/devices/ios/versions.ts",
+		"unresolvedTo": "../devices/ios/versions.ts",
 		"dependencyTypes": [
 			"local",
 			"import"
@@ -585,8 +585,8 @@
 	{
 		"type": "dependency",
 		"from": "src/pins/refresh.ts",
-		"to": "src/devices/ios/versions.ts",
-		"unresolvedTo": "../devices/ios/versions.ts",
+		"to": "src/devices/releases.ts",
+		"unresolvedTo": "../devices/releases.ts",
 		"dependencyTypes": [
 			"local",
 			"import"
@@ -601,20 +601,6 @@
 		"from": "src/devices/android/capabilities.ts",
 		"to": "src/devices/desktop/capabilities.ts",
 		"unresolvedTo": "../desktop/capabilities.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "platforms-apart"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/devices/android/drivers.ts",
-		"to": "src/devices/desktop/releases.ts",
-		"unresolvedTo": "../desktop/releases.ts",
 		"dependencyTypes": [
 			"local",
 			"import"
@@ -795,20 +781,6 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/suite/safariShift.ts",
-		"to": "src/devices/ios/versions.ts",
-		"unresolvedTo": "../../devices/ios/versions.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "suite-any-device"
-		}
-	},
-	{
-		"type": "dependency",
 		"from": "src/suite/areas/unsupported.ts",
 		"to": "src/cli/common.ts",
 		"unresolvedTo": "../../cli/common.ts",
@@ -826,6 +798,20 @@
 		"from": "src/suite/context.ts",
 		"to": "src/report/kind.ts",
 		"unresolvedTo": "../report/kind.ts",
+		"dependencyTypes": [
+			"local",
+			"import"
+		],
+		"rule": {
+			"severity": "error",
+			"name": "suite-any-device"
+		}
+	},
+	{
+		"type": "dependency",
+		"from": "src/suite/safariShift.ts",
+		"to": "src/devices/ios/versions.ts",
+		"unresolvedTo": "../devices/ios/versions.ts",
 		"dependencyTypes": [
 			"local",
 			"import"

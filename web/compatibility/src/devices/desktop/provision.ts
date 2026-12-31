@@ -46,7 +46,7 @@ import {
 	readLock,
 	resolveChromedriver,
 	resolveRelease
-} from './releases.ts';
+} from '../releases.ts';
 
 /**
  * Gives a Windows runner a screen that holds, at the target's scaling and besides the taskbar, the
