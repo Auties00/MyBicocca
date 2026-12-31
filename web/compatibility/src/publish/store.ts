@@ -97,7 +97,8 @@ const TYPES: Record<string, string> = {
 	'.txt': 'text/plain; charset=utf-8',
 	'.log': 'text/plain; charset=utf-8',
 	'.pdf': 'application/pdf',
-	'.svg': 'image/svg+xml'
+	'.svg': 'image/svg+xml',
+	'.woff2': 'font/woff2'
 };
 export const contentType = (path: string) => TYPES[extname(path).toLowerCase()] ?? 'application/octet-stream';
 
