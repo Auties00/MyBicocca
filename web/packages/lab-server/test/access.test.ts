@@ -6,7 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { generateKeyPair } from 'jose';
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Device, LiveMessage, Me, Person, Profile, PullPage, Tag } from '../src/protocol.ts';
-import { ALL_RIGHTS, DEVICE_RIGHTS, NO_RIGHTS, VIEWER_RIGHTS, type Rights } from '../src/rights.ts';
+import {
+	ALL_RIGHTS,
+	DEVICE_RIGHTS,
+	EDITOR_RIGHTS,
+	NO_RIGHTS,
+	VIEWER_RIGHTS,
+	type Rights
+} from '../src/rights.ts';
 import {
 	ADMIN,
 	CI,
@@ -41,9 +48,11 @@ const me = async (email: string) =>
 	(await (await server.as(email, 'GET', '/lab/api/me')).json()) as Me;
 const role = async (email: string) => {
 	const { rights } = await me(email);
-	return { [JSON.stringify(ALL_RIGHTS)]: 'editor', [JSON.stringify(VIEWER_RIGHTS)]: 'viewer' }[
-		JSON.stringify(rights)
-	];
+	return {
+		[JSON.stringify(ALL_RIGHTS)]: 'editor',
+		[JSON.stringify(EDITOR_RIGHTS)]: 'editor',
+		[JSON.stringify(VIEWER_RIGHTS)]: 'viewer'
+	}[JSON.stringify(rights)];
 };
 const setTags = (by: string, email: unknown, ...tags: unknown[]) =>
 	status(server.as(by, 'PUT', '/lab/api/people', { order: [], tags: [{ email, tags }] }));
@@ -225,9 +234,9 @@ describe('choosing who may do what', () => {
 		const page = await listen(ADA);
 		await page.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await setRole(EDITOR, ADA, 'editor');
-		await page.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await page.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		const again = await listen(ADA);
-		await again.last('hello').toMatchObject({ rights: ALL_RIGHTS });
+		await again.last('hello').toMatchObject({ rights: EDITOR_RIGHTS });
 		page.socket.close();
 		again.socket.close();
 	});
@@ -377,14 +386,14 @@ describe('several logins for one person', () => {
 		await setRole(EDITOR, HOME, 'editor');
 		await nameThem(HOME, 'Ada');
 		expect(await link('Ada@Home.example', ADA)).toBe(200);
-		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, rights: ALL_RIGHTS });
-		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, rights: ALL_RIGHTS });
+		expect(await me(HOME)).toMatchObject({ id: ADA, name: HOME, rights: EDITOR_RIGHTS });
+		expect(await me(ADA)).toMatchObject({ id: ADA, name: ADA, rights: EDITOR_RIGHTS });
 		expect(await find(HOME)).toMatchObject({
 			email: ADA,
 			name: 'Ada',
 			logins: [ADA, HOME],
 			tags: ['editor', 'viewer'],
-			rights: ALL_RIGHTS
+			rights: EDITOR_RIGHTS
 		});
 		expect((await listed()).filter((p) => p.email === HOME)).toEqual([]);
 
@@ -451,7 +460,7 @@ describe('several logins for one person', () => {
 		const [ada, home, viewer] = [await listen(ADA), await listen(HOME), await listen(VIEWER)];
 		await home.last('hello').toMatchObject({ id: HOME, rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await home.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await home.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		const theirs = () => {
 			const people = viewer.messages.findLast((m) => m.type === 'people')!;
 			return people.people.map((p) => p.id).filter((id) => id === ADA || id === HOME);
@@ -461,11 +470,11 @@ describe('several logins for one person', () => {
 		home.socket.send(JSON.stringify({ type: 'at', at }));
 		await viewer.last('at').toEqual({ type: 'at', id: ADA, at });
 		const later = await listen(HOME);
-		await later.last('hello').toMatchObject({ id: ADA, rights: ALL_RIGHTS });
+		await later.last('hello').toMatchObject({ id: ADA, rights: EDITOR_RIGHTS });
 
 		await link(HOME, null);
 		await home.last('you').toEqual({ type: 'you', id: HOME, rights: VIEWER_RIGHTS });
-		await ada.last('you').toEqual({ type: 'you', id: ADA, rights: ALL_RIGHTS });
+		await ada.last('you').toEqual({ type: 'you', id: ADA, rights: EDITOR_RIGHTS });
 		await expect.poll(theirs).toEqual([ADA, HOME]);
 		for (const page of [ada, home, later, viewer]) page.socket.close();
 	});
@@ -475,7 +484,7 @@ describe('several logins for one person', () => {
 		const ada = await listen(ADA);
 		await ada.last('hello').toMatchObject({ rights: VIEWER_RIGHTS });
 		await link(HOME, ADA);
-		await ada.last('you').toMatchObject({ rights: ALL_RIGHTS });
+		await ada.last('you').toMatchObject({ rights: EDITOR_RIGHTS });
 		await link(HOME, null);
 		await ada.last('you').toMatchObject({ rights: VIEWER_RIGHTS });
 		ada.socket.close();
@@ -601,7 +610,11 @@ test('a store from before names, order, models and tags existed opens as it was'
 				})
 			);
 			expect(await get('/lab/api/people')).toContainEqual(
-				expect.objectContaining({ email: 'ada@example.org', tags: ['editor'], rights: ALL_RIGHTS })
+				expect.objectContaining({
+					email: 'ada@example.org',
+					tags: ['editor'],
+					rights: EDITOR_RIGHTS
+				})
 			);
 			const taken = { order: [], tags: [{ email: VIEWER, tags: [] }] };
 			expect(await status(own.as(EDITOR, 'PUT', '/lab/api/people', taken))).toBe(200);

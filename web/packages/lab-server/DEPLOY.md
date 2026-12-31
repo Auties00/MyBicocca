@@ -54,6 +54,39 @@ secrets below are set it refuses everyone, so nothing is exposed halfway through
    labtools push-venue <inventory.csv> --venue <venue> --assets <Lab assets> --send
    ```
 
+## The app's numbers
+
+App, Announcements, Support and the App tile on Home need two more keys. Each works alone, and until
+it is there its pages say that they aren't connected. Adding one takes effect at once, without a deploy.
+Only owners see these pages at first; under Permissions they can be added to a tag.
+
+**Cloudflare**, for the services, the usage and the support codes:
+
+1. <https://dash.cloudflare.com/profile/api-tokens> → Create Token → Create Custom Token → Get started.
+2. Name it `mybicocca-admin`. Permissions: _Account_, _Account Analytics_, _Read_, and nothing else.
+   Account Resources: _Include_, then the account that has the `mybicocca` Worker.
+3. Continue to summary → Create Token, and keep the page open: the token is shown only once.
+4. Workers & Pages → `mybicocca-admin` → Settings → Variables and Secrets → Add, both of type _Secret_:
+
+   | Name                         | Value                                                 |
+   | ---------------------------- | ----------------------------------------------------- |
+   | `CLOUDFLARE_ANALYTICS_TOKEN` | the token                                             |
+   | `CLOUDFLARE_ACCOUNT_ID`      | the Account ID, shown on the right of Workers & Pages |
+
+**Google**, for the crashes and the announcements:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/) choose the Firebase project, and
+   under APIs & Services → Library enable _Firebase Crashlytics API_ and _Firebase Remote Config API_.
+2. IAM & Admin → Service Accounts → Create service account. Name it `mybicocca-admin` and give it the
+   roles _Firebase Crashlytics Viewer_ and _Firebase Remote Config Admin_, and no others.
+3. Open it → Keys → Add key → Create new key → JSON. The browser downloads a file.
+4. Add it as a _Secret_ named `FIREBASE_KEY` to the `mybicocca-admin` Worker, as above: the value is
+   everything in the file. Then delete the file, also from the recycle bin.
+
+The second role may change every setting in Remote Config, not only the announcement, as Google has no
+smaller one. The server changes nothing else, and refuses if someone changed the settings meanwhile.
+To take a key back, delete the token at Cloudflare, or the key of the service account at Google.
+
 ## Later
 
 - **Deploying again** happens by itself when a change reaches `main` (`web-admin.yml`). If it says the API

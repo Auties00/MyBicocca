@@ -5,6 +5,7 @@ import {
 	NEW_PEOPLE_TAG,
 	type Actor,
 	type Arrangement,
+	type Deed,
 	type Device,
 	type Link,
 	type Paired,
@@ -14,18 +15,21 @@ import {
 } from './protocol.ts';
 import {
 	ALL_RIGHTS,
+	EDITOR_RIGHTS,
 	VIEWER_RIGHTS,
 	between,
 	covers,
 	may,
 	readRights,
 	together,
+	type Area,
 	type Rights
 } from './rights.ts';
 
 const CODE_LIFE_MS = 10 * 60_000;
 const MAX_WRONG_CODES = 10;
 const SEEN_EVERY_MS = 60 * 60_000;
+const MAX_DEEDS = 2000;
 /** No 0/O, 1/I/L or U: easy to read off one screen and type on another. */
 const CODE_LETTERS = '23456789ABCDEFGHJKMNPQRSTVWXYZ';
 const CODE_LENGTH = 8;
@@ -87,12 +91,12 @@ const ADDED = {
 
 /** What there is at first. Whoever was an editor before there were tags gets the first one. */
 const FIRST_TAGS: Tag[] = [
-	{ id: 'editor', name: 'Editor', hue: 28, rights: ALL_RIGHTS },
+	{ id: 'editor', name: 'Editor', hue: 28, rights: EDITOR_RIGHTS },
 	{ id: NEW_PEOPLE_TAG, name: 'Viewer', hue: 232, rights: VIEWER_RIGHTS }
 ];
 
 /** What editors could do before there were tags. */
-const OLD_EDITOR: Rights = { ...ALL_RIGHTS, pulls: 'none' };
+const OLD_EDITOR: Rights = { ...EDITOR_RIGHTS, pulls: 'none' };
 
 /** `own`: it would take the asker's place among those who manage people. `beyond`: they lack part of it. */
 export type Refusal = 'unknown' | 'owner' | 'own' | 'beyond' | 'taken' | 'needed' | 'full';
@@ -128,6 +132,10 @@ export class LabRegistry extends DurableObject<Env> {
 			CREATE TABLE IF NOT EXISTS people (
 				email TEXT PRIMARY KEY, role TEXT NOT NULL, seen_at_ms INTEGER NOT NULL
 			);
+			CREATE TABLE IF NOT EXISTS deeds (
+				n INTEGER PRIMARY KEY AUTOINCREMENT, at_ms INTEGER NOT NULL, by_login TEXT NOT NULL,
+				area TEXT NOT NULL, what TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL
+			);
 		`);
 		for (const [table, columns] of Object.entries(ADDED)) {
 			const known = this.#sql
@@ -160,6 +168,49 @@ export class LabRegistry extends DurableObject<Env> {
 			`);
 			for (const tag of FIRST_TAGS) this.#putTag(tag);
 		});
+	}
+
+	/** Notes what someone did, for the others to see. The oldest are forgotten. */
+	note({
+		by,
+		area,
+		what,
+		to,
+		detail = ''
+	}: Omit<Deed, 'atMs' | 'detail'> & { detail?: string }): void {
+		this.#sql.exec(
+			'INSERT INTO deeds (at_ms, by_login, area, what, target, detail) VALUES (?, ?, ?, ?, ?, ?)',
+			Date.now(),
+			by,
+			area,
+			what,
+			to,
+			detail
+		);
+		this.#sql.exec('DELETE FROM deeds WHERE n <= (SELECT MAX(n) FROM deeds) - ?', MAX_DEEDS);
+	}
+
+	/** The newest first, of these areas only. */
+	deeds(areas: readonly Area[]): Deed[] {
+		return this.#sql
+			.exec<{
+				at_ms: number;
+				by_login: string;
+				area: Area;
+				what: Deed['what'];
+				target: string;
+				detail: string;
+			}>('SELECT * FROM deeds ORDER BY n DESC')
+			.toArray()
+			.filter((d) => areas.includes(d.area))
+			.map((d) => ({
+				atMs: d.at_ms,
+				by: d.by_login,
+				area: d.area,
+				what: d.what,
+				to: d.target,
+				detail: d.detail
+			}));
 	}
 
 	#putTag({ id, name, hue, rights }: Tag): void {
@@ -311,17 +362,28 @@ export class LabRegistry extends DurableObject<Env> {
 			const changed = known.filter((t) => now.tags.includes(t.id) !== wanted.includes(t.id));
 			if (!changed.every((t) => covers(mine, t.rights))) return 'beyond';
 		}
+		const deed = (what: Deed['what'], to: string, some: readonly Tag[]) => {
+			const detail = some.map((t) => t.name).join(', ');
+			if (detail) this.note({ by: asker, area: 'people', what, to, detail });
+		};
 		this.ctx.storage.transactionSync(() => {
 			if (order.length > 0) this.#sql.exec('UPDATE people SET place = NULL');
 			order.forEach((email, place) =>
 				this.#sql.exec('UPDATE people SET place = ? WHERE email = ?', place, email)
 			);
-			for (const { email: person, tags: wanted } of tags)
-				for (const { email } of this.#logins(person)) {
+			for (const { email: person, tags: wanted } of tags) {
+				const logins = this.#logins(person);
+				const had = this.#can(logins, known).tags;
+				const only = (some: readonly string[], not: readonly string[]) =>
+					known.filter((t) => some.includes(t.id) && !not.includes(t.id));
+				deed('gave-tags', person, only(wanted, had));
+				deed('took-tags', person, only(had, wanted));
+				for (const { email } of logins) {
 					this.#sql.exec('DELETE FROM login_tags WHERE email = ?', email);
 					for (const tag of new Set(wanted))
 						this.#sql.exec('INSERT INTO login_tags (email, tag) VALUES (?, ?)', email, tag);
 				}
+			}
 			this.#noteRoles();
 		});
 		return 'done';
@@ -347,6 +409,12 @@ export class LabRegistry extends DurableObject<Env> {
 		this.ctx.storage.transactionSync(() => {
 			this.#putTag(tag);
 			this.#noteRoles();
+			this.note({
+				by: asker,
+				area: 'people',
+				what: before ? 'changed-tag' : 'made-tag',
+				to: tag.name
+			});
 		});
 		return 'done';
 	}
@@ -368,6 +436,7 @@ export class LabRegistry extends DurableObject<Env> {
 			this.#sql.exec('DELETE FROM login_tags WHERE tag = ?', id);
 			this.#sql.exec('DELETE FROM tags WHERE id = ?', id);
 			this.#noteRoles();
+			this.note({ by: asker, area: 'people', what: 'deleted-tag', to: tag.name });
 		});
 		return 'done';
 	}
@@ -405,6 +474,7 @@ export class LabRegistry extends DurableObject<Env> {
 					joining[0].picture,
 					person
 				);
+				this.note({ by: asker, area: 'people', what: 'linked', to: person, detail: email });
 			});
 			return 'done';
 		}
@@ -416,6 +486,7 @@ export class LabRegistry extends DurableObject<Env> {
 		if (mine && !may(this.#can(mine).rights, 'people', 'edit')) return 'own';
 		if (!mayTell(alone, staying)) return 'beyond';
 		this.#sql.exec('UPDATE people SET same_as = NULL, place = NULL WHERE email = ?', email);
+		this.note({ by: asker, area: 'people', what: 'unlinked', to: login.same_as, detail: email });
 		return 'done';
 	}
 
@@ -484,6 +555,7 @@ export class LabRegistry extends DurableObject<Env> {
 			row.paired_at_ms,
 			row.seen_at_ms
 		);
+		this.note({ by: row.paired_by, area: 'phones', what: 'paired', to: row.name });
 		return { token, device: toDevice(row) };
 	}
 
@@ -508,7 +580,12 @@ export class LabRegistry extends DurableObject<Env> {
 			.map(toDevice);
 	}
 
-	revoke(id: string): boolean {
-		return this.#sql.exec('DELETE FROM devices WHERE id = ? RETURNING id', id).toArray().length > 0;
+	/** False if there is no such device. */
+	revoke(id: string, asker: string): boolean {
+		const [gone] = this.#sql
+			.exec<{ name: string }>('DELETE FROM devices WHERE id = ? RETURNING name', id)
+			.toArray();
+		if (gone) this.note({ by: asker, area: 'phones', what: 'removed-device', to: gone.name });
+		return !!gone;
 	}
 }

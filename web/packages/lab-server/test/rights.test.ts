@@ -57,7 +57,12 @@ test('taking away what others need takes them down as far as needed', () => {
 		recordings: 'none',
 		phones: 'view'
 	});
-	expect(withLevel(ALL_RIGHTS, 'map', 'none')).toEqual(rights({ pulls: 'view', people: 'edit' }));
+	expect(withLevel(ALL_RIGHTS, 'map', 'none')).toEqual({
+		...ALL_RIGHTS,
+		map: 'none',
+		recordings: 'none',
+		phones: 'none'
+	});
 	for (const area of AREAS)
 		for (const level of ['none', 'view'] as const) {
 			const lower = withLevel(ALL_RIGHTS, area, level);

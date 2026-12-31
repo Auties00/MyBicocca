@@ -112,6 +112,8 @@ export class LabBuilding extends DurableObject<Env> {
 					})
 				);
 			}
+			case 'GET edited':
+				return json(store.edited());
 			case 'GET clashes':
 				return json(store.clashes());
 			case 'DELETE clashes':
@@ -155,11 +157,12 @@ export class LabBuilding extends DurableObject<Env> {
 				await this.#planBackup();
 				return json({});
 			}
-			case 'DELETE recordings':
-				store.removeRecording(id);
+			case 'DELETE recordings': {
+				const name = store.removeRecording(id);
 				this.#tell({ type: 'recordings' });
 				await this.#planBackup();
-				return json({});
+				return json({ name });
+			}
 			case 'POST backups': {
 				const name = await this.#backUp(store);
 				return json({ name });

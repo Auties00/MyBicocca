@@ -1,6 +1,7 @@
 import { actorOf, doorOf, fromOwnPage, isSignedIn, modelOf } from './auth.ts';
 import { ACTOR_HEADER, backupPrefix } from './building.ts';
 import { buildingStub, buildings, registryStub, type Env } from './env.ts';
+import { announce, announced, crashes, parseChange, reportsOf } from './firebase.ts';
 import { fail, json, readJson, readUpTo } from './http.ts';
 import {
 	API,
@@ -9,20 +10,27 @@ import {
 	MAX_PICTURE_BYTES,
 	MAX_RECORDING_BYTES,
 	MAX_TAG_NAME,
+	PLATFORMS,
+	diagnosticId,
 	type Actor,
 	type Arrangement,
 	type BackupFile,
+	type Deed,
 	type Known,
 	type Link,
 	type Me,
+	type Platform,
 	type Profile,
 	type RecordingInfo,
-	type Tag
+	type Tag,
+	type Trail
 } from './protocol.ts';
 import { pullPage } from './pulls.ts';
 import type { Refusal } from './registry.ts';
-import { may, parseRights, type Area, type Level } from './rights.ts';
+import { AREAS, may, parseRights, type Area, type Level } from './rights.ts';
 import { isId, isRecord } from './schema.ts';
+import { SourceError, answer } from './source.ts';
+import { services, steps, usage, webErrors } from './usage.ts';
 
 export { LabBuilding } from './building.ts';
 export { LabRegistry } from './registry.ts';
@@ -34,7 +42,7 @@ const LINKED_TYPES = [...PHOTO_TYPES, 'image/gif', 'image/avif'];
 const MAX_LINKED_BYTES = 10 * 1024 * 1024;
 const LINK_WAIT_MS = 10_000;
 /** The account's own paths that have a second part; any other longer path is a building's. */
-const ACCOUNT_LISTS = ['devices', 'people', 'pictures', 'pulls', 'tags'];
+const ACCOUNT_LISTS = ['devices', 'insights', 'people', 'pictures', 'pulls', 'tags'];
 
 /** Everything a request must be allowed to do. */
 type Needs = [Area, Exclude<Level, 'none'>][];
@@ -58,7 +66,13 @@ const ACCOUNT_NEEDS: Record<string, Needs> = {
 	'GET devices': [['phones', 'view']],
 	'POST codes': PAIR,
 	'DELETE devices': PAIR,
-	'GET pulls': [['pulls', 'view']]
+	'GET pulls': [['pulls', 'view']],
+	'GET insights': [['insights', 'view']],
+	'POST support': [['support', 'view']],
+	'GET announcements': [['announcements', 'view']],
+	'PUT announcements': [['announcements', 'edit']],
+	// Everyone hears only of the areas they may see.
+	'GET deeds': []
 };
 
 const SEE_MAP: Needs = [['map', 'view']];
@@ -71,6 +85,7 @@ const BACK_UP: Needs = [...CHANGE_MAP, ...KEEP_RECORDINGS];
 const BUILDING_NEEDS: Record<string, Needs> = {
 	'GET snapshot': SEE_MAP,
 	'GET history': SEE_MAP,
+	'GET edited': SEE_MAP,
 	'GET clashes': SEE_MAP,
 	'GET readings': SEE_MAP,
 	'GET grids': SEE_MAP,
@@ -161,13 +176,13 @@ async function pair(request: Request, env: Env): Promise<Response> {
 	return json(paired);
 }
 
-/** Who is asking, who else comes here and what they may do, and the paired devices. Only for people. */
 /** The commit that is asked about, if any. */
 function commitOf(request: Request): string | null {
 	const commit = new URL(request.url).searchParams.get('commit') ?? '';
 	return /^[0-9a-f]{40}$/.test(commit) ? commit : null;
 }
 
+/** Who is asking, and everything that isn't about one building. Only for people. */
 async function account(
 	request: Request,
 	env: Env,
@@ -226,7 +241,7 @@ async function account(
 		case 'GET devices':
 			return json(await registry.devices());
 		case 'DELETE devices': {
-			if (!isId(id) || !(await registry.revoke(id))) return fail(404, 'no such device');
+			if (!isId(id) || !(await registry.revoke(id, actor.name))) return fail(404, 'no such device');
 			await everywhere((b) => b.disconnect(id));
 			return json({});
 		}
@@ -255,8 +270,73 @@ async function account(
 			if (!/^[1-9]\d{0,6}$/.test(id ?? ''))
 				return fail(400, 'the number of a pull request is needed');
 			return json(await pullPage(env, id, commitOf(request)));
+		case 'GET deeds':
+			return json(await registry.deeds(AREAS.filter((area) => may(actor.rights, area, 'view'))));
+		case 'GET insights':
+		case 'POST support':
+		case 'GET announcements':
+		case 'PUT announcements':
+			try {
+				return await elsewhere(what, request, env, id, (deed) =>
+					registry.note({ by: actor.name, ...deed })
+				);
+			} catch (e) {
+				if (!(e instanceof SourceError)) throw e;
+				return fail(e.status, e.message);
+			}
 		default:
 			return fail(404, 'nothing here');
+	}
+}
+
+/** What other services know about the apps. `note` puts down what someone did there. */
+async function elsewhere(
+	what: string,
+	request: Request,
+	env: Env,
+	id: string | undefined,
+	note: (deed: Pick<Deed, 'area' | 'what' | 'to'>) => Promise<unknown>
+): Promise<Response> {
+	switch (what) {
+		case 'GET insights': {
+			const platform = new URL(request.url).searchParams.get('platform') as Platform | null;
+			if (id === 'services') return json(await services(env));
+			if (id === 'crashes') return json(await crashes(env));
+			if (id === 'web-errors') return json(await webErrors(env));
+			if (id !== 'usage') return fail(404, 'nothing here');
+			if (platform !== null && !PLATFORMS.includes(platform)) return fail(400, 'no such platform');
+			return json(await usage(env, platform));
+		}
+		case 'POST support': {
+			const body = await readJson(request, 1024);
+			const install = isRecord(body) && typeof body.code === 'string' && diagnosticId(body.code);
+			if (!install) return fail(400, 'a support code has ten letters and digits');
+			const code = `${install.slice(0, 5)}-${install.slice(5)}`;
+			// The code stays out of it: it would tell everyone whose data was looked at.
+			await note({ area: 'support', what: 'looked-up', to: '' });
+			const [sent, reported] = await Promise.all([
+				answer(steps(env, install)),
+				answer(reportsOf(env, code))
+			]);
+			return json({ code, steps: sent, crashes: reported } satisfies Trail);
+		}
+		case 'PUT announcements': {
+			const change = parseChange(await readJson(request, 16 * 1024));
+			if (!change) return fail(400, 'a title and a text are needed');
+			const { before, now } = await announce(env, change);
+			await note({
+				area: 'announcements',
+				what: !change.shown
+					? 'ended-announcement'
+					: before?.shown && !change.again
+						? 'changed-announcement'
+						: 'announced',
+				to: now.announcement?.title ?? ''
+			});
+			return json(now);
+		}
+		default:
+			return json(await announced(env));
 	}
 }
 
@@ -368,7 +448,19 @@ async function building(
 				return fail(409, 'send the zip first');
 			return forward(request, url, env, name, actor, JSON.stringify({ info, size: zip.size }));
 		}
-		if (request.method === 'DELETE') await env.FILES.delete(key);
+		if (request.method === 'DELETE') {
+			await env.FILES.delete(key);
+			const done = await forward(request, url, env, name, actor, null);
+			const gone = (await done.clone().json()) as { name?: string };
+			if (gone.name)
+				await registryStub(env).note({
+					by: actor.name,
+					area: 'recordings',
+					what: 'deleted-recording',
+					to: gone.name
+				});
+			return done;
+		}
 	}
 	return forward(request, url, env, name, actor, request.body);
 }

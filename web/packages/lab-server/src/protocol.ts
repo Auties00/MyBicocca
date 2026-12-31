@@ -1,4 +1,4 @@
-import type { Rights } from './rights.ts';
+import type { Area, Rights } from './rights.ts';
 
 export type { Area, Level, Rights } from './rights.ts';
 
@@ -366,3 +366,209 @@ export const MAX_PICTURE_BYTES = 200 * 1024;
 export const MAX_NAME = 60;
 export const MAX_TAG_NAME = 24;
 export const MAX_TAGS = 40;
+
+/** What a page shows of a source that may not answer: its answer, or why there is none. */
+export type Answer<T> = { found: T } | { problem: string };
+
+/** Requests of the apps to a service in an hour or a day. */
+export interface Tally {
+	/** When the hour started, in ms, or the day in Rome, like "2026-12-31". */
+	at: number | string;
+	all: number;
+	/** Those that failed through no fault of whoever asked. */
+	failed: number;
+	/** How many installs sent them, and how many of these saw one fail. */
+	installs: number;
+	hit: number;
+}
+
+/** How one of the university's services has answered the apps. */
+export interface ServiceReport {
+	/** As the usage data names it, like "esse3". */
+	service: string;
+	/** Hours and days without requests are left out; the oldest first. */
+	hours: Tally[];
+	days: Tally[];
+	/** Half of the answers of the last day took no longer; null if there were none. */
+	medianMs: number | null;
+	/** How requests failed in the last day, the most common first. */
+	faults: { outcome: string; count: number }[];
+}
+
+export const PLATFORMS = ['android', 'ios', 'web'] as const;
+export type Platform = (typeof PLATFORMS)[number];
+
+/** How often something was done in seven days, and how it went. */
+export interface Tried {
+	times: number;
+	ok: number;
+	cancelled: number;
+	/** Of those that worked: half took no longer, and three of four took no longer. */
+	medianMs: number | null;
+	slowMs: number | null;
+}
+
+/** What the installs that share usage data do; all but `days` and `installs` of the last seven days. */
+export interface Usage {
+	/** Installs that were used, by day in Rome; the oldest first. */
+	days: ({ day: string } & Record<Platform, number>)[];
+	/** Used in the last 24 hours, 7 days and 30 days. */
+	installs: { day: number; week: number; month: number };
+	versions: { platform: Platform; app: string; installs: number }[];
+	journeys: ({ name: string } & Tried & {
+			/** The same of the seven days before; null if nobody did it. */
+			before: Tried | null;
+			/** The most common way in which it failed. */
+			fault: string | null;
+		})[];
+	screens: { screen: string; opened: number; installs: number }[];
+}
+
+export interface CrashIssue {
+	id: string;
+	title: string;
+	subtitle: string;
+	/** `error`: one that the app survived. */
+	type: 'crash' | 'freeze' | 'error';
+	events: number;
+	installs: number;
+	firstVersion: string;
+	lastVersion: string;
+	lastSeenAtMs: number | null;
+	/** `new`: not seen before lately. `back`: it was closed. */
+	signals: ('new' | 'back' | 'early' | 'often')[];
+	/** Its page in Firebase; null if it gives none. */
+	url: string | null;
+}
+
+/** The last seven days of one app, from Firebase. */
+export interface AppCrashes {
+	platform: Platform;
+	/** How many of a hundred installs and sessions had no crash; null if Firebase doesn't tell. */
+	crashFree: { installs: number; sessions: number } | null;
+	issues: CrashIssue[];
+}
+
+/** An error in the web app that nothing caught, from the usage data. */
+export interface WebError {
+	name: string;
+	/** Files, lines and columns only. */
+	stack: string;
+	times: number;
+	installs: number;
+	lastSeenAtMs: number;
+}
+
+/** The id behind a support code as someone may type it, or null: Crockford's base32 has no I, L, O, U. */
+export function diagnosticId(code: string): string | null {
+	const id = code
+		.toUpperCase()
+		.replaceAll(/[\s-]/g, '')
+		.replaceAll('O', '0')
+		.replaceAll(/[IL]/g, '1');
+	return /^[0-9A-HJKMNP-TV-Z]{10}$/.test(id) ? id : null;
+}
+
+/** One thing that an install sent, by the names of the usage data. */
+export interface Step {
+	atMs: number;
+	type: string;
+	name: string;
+	platform: string;
+	app: string;
+	/** A duration in ms, or a vital's value; 0 for an event. */
+	value: number;
+	/** Only what it carries: outcome, source, service, screen… */
+	about: Record<string, string>;
+}
+
+export interface CrashReport {
+	atMs: number;
+	title: string;
+	subtitle: string;
+	type: CrashIssue['type'];
+	app: string;
+	device: string;
+	system: string;
+	url: string | null;
+}
+
+/** What the install with a support code sent, the newest first. */
+export interface Trail {
+	/** Like "ABCDE-12345". */
+	code: string;
+	steps: Answer<{ list: Step[]; more: boolean }>;
+	crashes: Answer<CrashReport[]>;
+}
+
+/** What the Android app shows in a dialog, once to everyone who hasn't closed it yet. */
+export interface Announcement {
+	/** The app remembers it once it is closed. */
+	id: string;
+	title: string;
+	message: string;
+	shown: boolean;
+}
+
+export interface Announced {
+	/** Null if there has never been one, or it can't be read. */
+	announcement: Announcement | null;
+	/** What to send back with a change, so that it doesn't undo someone else's. */
+	version: string;
+	/** Firebase holds other texts for some of the installs, so it can only be changed there. */
+	split: boolean;
+}
+
+export type AnnouncementChange =
+	| {
+			version: string;
+			shown: true;
+			title: string;
+			message: string;
+			/** Also to those who closed it before. */
+			again: boolean;
+	  }
+	/** Stops showing it, whatever it says. */
+	| { version: string; shown: false };
+
+/** Something that someone did here, except on the map, which has its own history. */
+export interface Deed {
+	atMs: number;
+	/** The login of whoever did it. */
+	by: string;
+	/** Only those who may see this area hear of it. */
+	area: Area;
+	what:
+		| 'made-tag'
+		| 'changed-tag'
+		| 'deleted-tag'
+		| 'gave-tags'
+		| 'took-tags'
+		| 'linked'
+		| 'unlinked'
+		| 'paired'
+		| 'removed-device'
+		| 'deleted-recording'
+		| 'announced'
+		| 'changed-announcement'
+		| 'ended-announcement'
+		| 'looked-up';
+	/** The name of the tag, device or recording, someone's email, or an announcement's title. */
+	to: string;
+	/** The names of the tags that were given or taken, or the login that was linked. */
+	detail: string;
+}
+
+/** What someone changed on the map in one day. */
+export interface Edited {
+	/** When they last did. */
+	atMs: number;
+	/** Their login, or a device's name. */
+	by: string;
+	kind: Kind;
+	/** How many different things of that kind. */
+	count: number;
+}
+
+export const MAX_ANNOUNCEMENT_TITLE = 80;
+export const MAX_ANNOUNCEMENT = 1000;

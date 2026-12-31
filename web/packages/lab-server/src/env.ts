@@ -20,13 +20,20 @@ export interface Env {
 	LAB_EDITORS?: string;
 	/** Where the checks page and the previews of every pull request are. */
 	CI_PAGES?: string;
+	/** Where the apps' usage data is, and a token that may only read it. */
+	CLOUDFLARE_ACCOUNT_ID?: string;
+	CLOUDFLARE_ANALYTICS_TOKEN?: string;
+	/** The JSON key of a Google service account that reads crashes and changes the announcement. */
+	FIREBASE_KEY?: string;
+	/** The ids of the apps in Firebase whose crashes are shown, separated by commas. */
+	FIREBASE_APPS?: string;
 	/** On localhost only: who is signed in, without Access. */
 	LAB_DEV_USER?: string;
 	/** Where the data is kept; unset where the local runtime can't place it. */
 	JURISDICTION?: string;
 }
 
-const listed = (csv: string | undefined) =>
+export const listed = (csv: string | undefined) =>
 	(csv ?? '')
 		.split(',')
 		.map((s) => s.trim())
