@@ -43,7 +43,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: web
-        run: npm ci
+        run: node compatibility/src/setup/steadily.ts npm ci
 
       - name: Roll back Cloudflare Worker
         id: rollback

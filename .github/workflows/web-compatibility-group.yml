@@ -151,6 +151,14 @@ jobs:
         if: matrix.kind != 'android'
         # `exec`: GitHub signals a cancelled step's own process only, and bash would not pass that on.
         run: exec node src/cli/run.ts ${{ matrix.id }}
+      # The machine never got ready (src/setup/steadily.ts), before the suite or in its step: no verdict on the app,
+      # so the next wave runs the target again. It knows this step by its name (src/cli/waves.ts).
+      - name: The machine's setup stopped
+        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''
+        working-directory: .
+        run: |
+          echo "::error title=The machine's setup stopped::$MYBICOCCA_SETUP_STOPPED"
+          exit 1
       - if: always()
         uses: ./.github/actions/compatibility-results
         with:

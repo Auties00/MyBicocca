@@ -366,6 +366,7 @@ describe('failure kinds', () => {
 	test('never from a check’s words alone', () => {
 		assert.ok(!fromMachinery(Error('connect ECONNREFUSED 127.0.0.1:9')));
 		assert.equal(classify('connect ECONNREFUSED 127.0.0.1:9', { machinery: false }), 'product');
+		assert.equal(classify("Provisioning failed, so the browser was not started: The machine's setup stopped: `apt-get update` brought nothing"), 'infrastructure');
 	});
 	test('unknown for deaths, timeouts and cancellations without those signs', () => {
 		assert.equal(classify('session deleted because of page crash', { died: true, machinery: true }), 'unknown');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { type Group, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
+import { type Group, SETUP_STOPPED_STEP, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
 import type { Plan } from '../config/plan.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
@@ -98,6 +98,17 @@ test('a job whose suite ended before its runner was lost keeps its verdict: neve
 	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-b', 'ios-c'], 2]]);
 });
 
+test('a job whose machine never got ready runs again, whether the suite’s step came to an end or not', async () => {
+	const gh = { repository: 'o/r', get: (async () => assert.fail('GitHub’s list of the steps says it')) as never };
+	const stopped = { name: SETUP_STOPPED_STEP, conclusion: 'failure' };
+	const within = { ...ran('iOS and macOS / ios-a'), id: 1, steps: [{ name: SUITE_STEP, conclusion: 'failure' }, stopped] };
+	const before = { ...ran('iOS and macOS / ios-b'), id: 2, steps: [{ name: SUITE_STEP, conclusion: 'skipped' }, stopped] };
+	const red = { ...ran('iOS and macOS / ios-c'), id: 3, steps: [{ name: SUITE_STEP, conclusion: 'failure' }, { ...stopped, conclusion: 'skipped' }] };
+	const jobs = await withLost(gh, [within, before, red]);
+	assert.deepEqual(jobs.map((j) => j.lost), [true, true, undefined]);
+	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-a', 'ios-b'], 2]]);
+});
+
 test('after Macs GitHub had none of, a wave asks for no more at once than ran together; after a lost one alone, for as many as the plan has', () => {
 	const at = (minutes: number) => new Date(Date.UTC(2026, 11, 30) + minutes * 60_000).toISOString();
 	const many = Array.from({ length: 40 }, (_, i) => `ios-${i}`);
@@ -116,4 +127,6 @@ test('the workflow names the steps that run the suite as the verdict of a lost m
 	const steps = group.split(/\n      - /).slice(1).filter((step) => step.includes('node src/cli/run.ts '));
 	assert.equal(steps.length, 2, 'the emulator’s and the others’');
 	for (const step of steps) assert.ok(step.startsWith(`name: ${SUITE_STEP}`), step.split('\n')[0]);
+	const after = group.slice(group.lastIndexOf('node src/cli/run.ts '));
+	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''\n`), 'and the one that says the machine never got ready, after them');
 });

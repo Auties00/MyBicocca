@@ -46,7 +46,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/compatibility/package-lock.json
 
-      - run: npm ci --ignore-scripts
+      - run: node src/setup/steadily.ts npm ci --ignore-scripts
 
       - name: Download the draft release's APKs
         env:

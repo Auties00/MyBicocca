@@ -180,7 +180,7 @@ jobs:
 
       - name: Install the compileSdk platform
         run: |
-          sdkmanager --channel=3 "platforms;android-37.0"
+          node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           if [ -d "$sdk_root/platforms/android-37.0" ] && [ ! -e "$sdk_root/platforms/android-37" ]; then
             ln -s android-37.0 "$sdk_root/platforms/android-37"
@@ -270,7 +270,7 @@ jobs:
 
       - name: Install dependencies
         working-directory: web
-        run: npm ci
+        run: node compatibility/src/setup/steadily.ts npm ci
 
       # Build the demo before starting Chrome so a compile error fails fast; capture then skips it.
       - name: Build the demo
@@ -339,7 +339,7 @@ jobs:
       - name: Install landing page dependencies
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'
         working-directory: web/landing-page
-        run: npm ci
+        run: node ../compatibility/src/setup/steadily.ts npm ci
 
       - name: Import landing page screenshots
         if: needs.plan.outputs.android == 'true' || needs.plan.outputs.web == 'true'

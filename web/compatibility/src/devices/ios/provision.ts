@@ -20,6 +20,7 @@ import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
+import { steadily } from '../../setup/steadily.ts';
 import { linkAppium } from '../appiumLink.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
@@ -228,7 +229,7 @@ export function crashSummary(text: string): string {
 /** Appium and the XCUITest driver at their pins. */
 async function installAppium() {
 	const version = (await run('appium', ['--version']).catch(() => '')).trim();
-	if (version !== PINS.appium) await run('npm', ['install', '-g', `appium@${PINS.appium}`], { timeout: 10 * 60000, stream: true });
+	if (version !== PINS.appium) await steadily('npm', ['install', '-g', `appium@${PINS.appium}`]);
 	// A driver kept from another runner (CI's cache of ~/.appium) leads to that runner's Appium: led
 	// to this one's before Appium is asked anything (appiumLink.ts).
 	const global = (await run('npm', ['root', '-g'])).trim();
@@ -238,7 +239,7 @@ async function installAppium() {
 	const installed = (JSON.parse(listed || '{}') as Record<string, { version?: string }>).xcuitest?.version;
 	if (installed === PINS.xcuitest) return;
 	if (installed) await run('appium', ['driver', 'uninstall', 'xcuitest'], { timeout: 5 * 60000 });
-	await run('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`], { timeout: 15 * 60000, stream: true });
+	await steadily('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`]);
 }
 
 interface Runtime {

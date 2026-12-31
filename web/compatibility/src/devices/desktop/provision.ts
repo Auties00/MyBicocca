@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Installed } from '../../config/env.ts';
 import type { OldBrowser } from '../../config/support.ts';
 import type { Target } from '../../config/schema.ts';
+import { steadilySync } from '../../setup/steadily.ts';
 import { Unsupported } from '../device.ts';
 import { policySteps, writePolicies, type System } from './policies.ts';
 import {
@@ -113,6 +114,9 @@ export interface ProvisionOptions {
 	system?: boolean;
 }
 
+/** What brings packages, images and keys from the network, and so is not waited for without end. */
+const NETWORK = new Set(['apt-get', 'docker', 'brew', 'winget', 'curl']);
+
 function sh(
 	command: string,
 	args: string[],
@@ -131,6 +135,10 @@ function sh(
 					]
 				]
 			: [command, args];
+	if (NETWORK.has(command)) {
+		steadilySync(program, all);
+		return '';
+	}
 	const done = spawnSync(program, all, {
 		encoding: 'utf8',
 		input: options.input,
@@ -409,7 +417,7 @@ export async function provision(
 			throw new Unsupported('Old Safari releases are out of scope (they need a bare-metal Mac)');
 		const release = resolveRelease(readLock(), target.browser as OldBrowser, target.old);
 		if ('image' in release) {
-			sh('docker', ['pull', '-q', release.image]);
+			sh('docker', ['pull', release.image]);
 			installed = { image: release.image, version: release.version, major: target.old };
 		} else
 			installed = {

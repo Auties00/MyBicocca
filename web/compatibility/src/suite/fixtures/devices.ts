@@ -8,6 +8,7 @@ import type { Screen, Target } from '../../config/schema.ts';
 import { DeviceDied, type Device } from '../../devices/device.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import { onExit } from '../../devices/desktop/processes.ts';
+import { SetupStopped } from '../../setup/steadily.ts';
 import type { Site } from '../../site/contract.ts';
 
 const isDesktop = process.env.MYBICOCCA_FIXTURE_PLATFORM === 'desktop';
@@ -74,6 +75,7 @@ export class FakeDevice {
 
 export async function provision(target: Target): Promise<Record<string, string>> {
 	log(`provisioned ${target.id}`);
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'setup-stopped') throw new SetupStopped('`apt-get update` brought nothing for 3 minutes, twice');
 	// As a virtual screen started while provisioning (devices/desktop/processes.ts).
 	if (isDesktop) onExit(() => log('job left over ended'));
 	return { MYBICOCCA_FIXTURE_PROVISIONED: target.id };

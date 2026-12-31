@@ -28,6 +28,7 @@ import { MAX_RESTARTS, RESTARTS_FILE } from '../suite/context.ts';
 import { Env } from '../config/env.ts';
 import { configurations, findTarget, resultsFor } from './common.ts';
 import { firstLine, messageOf } from '../errors.ts';
+import { SetupStopped, markStopped } from '../setup/steadily.ts';
 
 type Environment = ReturnType<typeof Env.parse>;
 
@@ -155,6 +156,11 @@ async function main(): Promise<number> {
 		} catch (error) {
 			failure = firstLine(error);
 			process.stderr.write(`Provisioning ${target.id} failed: ${(error as Error)?.stack ?? error}\n`);
+			// Tried twice already, and the next wave has another machine for the target.
+			if (error instanceof SetupStopped) {
+				markStopped(error);
+				break;
+			}
 			if (attempt === 2 && env.CI === 'true') console.log(`::error title=Provisioning ${target.id}::${failure}`);
 		}
 	}

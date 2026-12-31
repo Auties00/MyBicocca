@@ -124,6 +124,17 @@ test("a desktop's policy check runs on the browser itself, through the desktop m
 	assert.ok(lines().some((l) => l.endsWith(' policies checked')), lines().join('\n'));
 });
 
+test("a machine that never gets ready is tried once by the job, and marked: its fault, not the app's", { timeout: 300_000 }, async () => {
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const { exited, lines, report, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
+	assert.equal(await exited, 1, output());
+	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'its commands ran twice already');
+	assert.equal(readFileSync(marks, 'utf8'), "MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: `apt-get update` brought nothing for 3 minutes, twice\n");
+	const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
+	assert.equal(start.status, 'failed');
+	assert.equal(start.extra.kind, 'infrastructure');
+});
+
 test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
 	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
 	const code = await exited;

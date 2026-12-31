@@ -56,7 +56,7 @@ jobs:
 
       - name: Install the compileSdk platform
         run: |
-          sdkmanager --channel=3 "platforms;android-37.0"
+          node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           if [ -d "$sdk_root/platforms/android-37.0" ] && [ ! -e "$sdk_root/platforms/android-37" ]; then
             ln -s android-37.0 "$sdk_root/platforms/android-37"
@@ -305,7 +305,7 @@ jobs:
 
       - name: Install the compileSdk platform
         run: |
-          sdkmanager --channel=3 "platforms;android-37.0"
+          node web/compatibility/src/setup/steadily.ts sdkmanager --channel=3 "platforms;android-37.0"
           sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
           if [ -d "$sdk_root/platforms/android-37.0" ] && [ ! -e "$sdk_root/platforms/android-37" ]; then
             ln -s android-37.0 "$sdk_root/platforms/android-37"

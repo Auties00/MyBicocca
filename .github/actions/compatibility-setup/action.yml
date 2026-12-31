@@ -42,7 +42,7 @@ runs:
     # android-37.0-foldable-chrome-1-part2, CI run 51976516744). A second failure fails the job, as before.
     - shell: bash
       working-directory: web/compatibility
-      run: npm ci || { echo "::warning title=npm ci::npm ci failed once; it is run once more in 30 s"; sleep 30; npm ci; }
+      run: node src/setup/steadily.ts npm ci
     # Pinned browsers, drivers and APKs, checked against their hashes on every use.
     - if: inputs.pinned-files != ''
       uses: actions/cache@v4

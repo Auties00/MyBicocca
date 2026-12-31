@@ -10,6 +10,7 @@ import { pipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from './errors.ts';
+import { LONGEST, QUIET, SetupStopped } from './setup/steadily.ts';
 
 /** A browser's user agent, for the sites that refuse Node's own requests (APKMirror answers them with 403). */
 export const AGENT = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
@@ -71,11 +72,15 @@ export async function sha256Of(file: string): Promise<string> {
 	return hash.digest('hex');
 }
 
+/** A download that brought nothing for a while, or took too long in all. */
+class Stalled extends Error {}
+
 export interface DownloadOptions {
 	/** Attempts before the download fails. */
 	retries?: number;
-	/** How long one attempt of a plain download may take. */
-	timeout?: number;
+	/** How long an attempt of a plain download may bring nothing, and take in all. The second past either ends the setup (setup/steadily.ts). */
+	quiet?: number;
+	longest?: number;
 	log?: (line: string) => void;
 }
 
@@ -87,7 +92,7 @@ export async function downloadPinned(
 	source: string | ((to: string) => Promise<void>),
 	sha256: string,
 	dest: string,
-	{ retries = 3, timeout = 15 * 60_000, log = console.log }: DownloadOptions = {}
+	{ retries = 3, quiet = QUIET, longest = LONGEST, log = console.log }: DownloadOptions = {}
 ): Promise<string> {
 	const pinned = sha256.toLowerCase();
 	if (existsSync(dest)) {
@@ -97,7 +102,8 @@ export async function downloadPinned(
 	await mkdir(dirname(dest), { recursive: true });
 	const partial = dest + '.partial';
 	await rm(partial, { force: true });
-	const get = typeof source === 'string' ? (to: string) => fetchTo(source, to, timeout) : source;
+	const get = typeof source === 'string' ? (to: string) => fetchTo(source, to, { quiet, longest }) : source;
+	let stalled = 0;
 	for (let attempt = 1; ; attempt++) {
 		try {
 			log(`Downloading ${basename(dest)} (attempt ${attempt})`);
@@ -105,6 +111,7 @@ export async function downloadPinned(
 			break;
 		} catch (error) {
 			await rm(partial, { force: true });
+			if (error instanceof Stalled && ++stalled === 2) throw new SetupStopped(`${error.message}, twice`);
 			if (attempt >= retries) throw error;
 			const wait = backoffMs(error, attempt);
 			log(`${messageOf(error)}; trying again in ${Math.round(wait / 1000)} s`);
@@ -120,9 +127,23 @@ export async function downloadPinned(
 	return dest;
 }
 
-/** One file from an address into `to`; a refusal is an HttpError, with its Retry-After. */
-export async function fetchTo(url: string, to: string, timeout = 15 * 60_000) {
-	const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(timeout) });
-	if (!response.ok || !response.body) throw new HttpError(url, response.status, retryAfterMs(response.headers.get('retry-after')));
-	await pipeline(Readable.fromWeb(response.body as WebReadableStream<Uint8Array>), createWriteStream(to));
+/** One file from an address into `to`; a refusal is an HttpError, with its Retry-After. Given up when nothing comes for `quiet`, or it takes `longest`. */
+export async function fetchTo(url: string, to: string, { quiet = QUIET, longest = LONGEST }: Pick<DownloadOptions, 'quiet' | 'longest'> = {}) {
+	const stop = new AbortController();
+	const giveUp = (why: string, after: number) => setTimeout(() => stop.abort(new Stalled(`${url} ${why} ${Math.round(after / 1000)} s`)), after);
+	const still = giveUp('brought nothing for', quiet);
+	const whole = giveUp('was not through after', longest);
+	try {
+		const response = await fetch(url, { redirect: 'follow', signal: stop.signal });
+		if (!response.ok || !response.body) throw new HttpError(url, response.status, retryAfterMs(response.headers.get('retry-after')));
+		const body = Readable.fromWeb(response.body as WebReadableStream<Uint8Array>);
+		body.on('data', () => still.refresh());
+		await pipeline(body, createWriteStream(to));
+	} catch (error) {
+		// However the stream words its end.
+		throw stop.signal.aborted ? stop.signal.reason : error;
+	} finally {
+		clearTimeout(still);
+		clearTimeout(whole);
+	}
 }
