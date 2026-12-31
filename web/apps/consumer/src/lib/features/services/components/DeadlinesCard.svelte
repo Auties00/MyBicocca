@@ -79,6 +79,7 @@
 			<!--
 				The place of the summary while it loads. In a phone's large text it took four lines where
 				"Caricamento…" had one, and pushed the services down by 85 px as it came.
+				With nothing due it takes fewer lines, and the services move up instead: the rarer of the two.
 			-->
 			{#if deadlines.status === 'pending'}
 				<span class="line room" aria-hidden="true">{@render phrases(summaryRoom(now.current))}</span
