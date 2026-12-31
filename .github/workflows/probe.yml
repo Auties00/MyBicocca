@@ -1,0 +1,101 @@
+name: iPhone findings
+# An experiment: a few scenarios on iPhones, with the suite and the app as they are about to be.
+on:
+  push:
+    branches: [ci/iphone-findings-4]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+env:
+  REF: b0acb625d5c582f7e7d11b28e3ce02790a60d0f7
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ env.REF }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/*.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: |
+            web/apps/consumer/build
+            web/apps/consumer/build-demo-ci
+          include-hidden-files: true
+          retention-days: 3
+  target:
+    name: ${{ matrix.id }} ${{ matrix.n }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - { id: ios-26.0-phone-3, runner: macos-26, n: a, only: '^(page elearning/5101/forum/7501/new|page services/(mensa|fees/6003|exams/10001-25104-1|attendance/E3101Q106)|page zoom (200|300)%|text spacing.*|reduced motion: layers)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-1, runner: macos-26, n: a, only: '^(page elearning/5101/forum/7501/new|page settings/(security|privacy)|page services/fees/6003|layer onboarding-mensa|text size 1.3 times.*|page zoom (50|200|300)%|bars at the top)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-2, runner: macos-26, n: a, only: '^(layer search|flow sign-in|text spacing.*|page zoom (200|300)%|bars at the compact)$', hw: '', old: '' }
+          - { id: ios-18.6-tablet-1, runner: macos-26, n: a, only: '^(layer scanner|flow scanner.*|page services/attendance/check-in|axe layer scanner|back to a page that was left at once)$', hw: '', old: '' }
+          - { id: ios-18.6-tablet-1, runner: macos-26, n: bar-old, only: '^(page services/attendance/check-in|page elearning/5101/forum/7501/new|axe services/attendance/check-in)$', hw: '1', old: '1' }
+          - { id: ios-18.6-tablet-1, runner: macos-26, n: bar-new, only: '^(page services/attendance/check-in|page elearning/5101/forum/7501/new|axe services/attendance/check-in)$', hw: '1', old: '' }
+          - { id: ios-15.5-phone-wkwebview, runner: macos-26, n: a, only: '^(flow questionnaire|page services/questionnaires/25102/1|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-15.5-phone-sfsafariviewcontroller, runner: macos-26, n: a, only: '^(text spacing.*|page settings/security)$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: a, only: '^(no text under 11px|text size 2 times.*|page zoom 125%|default font size 20px|minimum font size 24px|layer scanner|flow search|windows 300 to 600 pixels high)$', hw: '', old: '' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      LAB_HW: ${{ matrix.hw }}
+      LAB_OLD: ${{ matrix.old }}
+      MYBICOCCA_ONLY: ${{ matrix.only }}
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ env.REF }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/*.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds, path: web/apps/consumer }
+      - working-directory: web/compatibility
+        run: node src/setup/steadily.ts npm ci
+      - name: Firefox for iOS
+        if: contains(matrix.id, 'firefox')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 52878852159 -R "$GITHUB_REPOSITORY" -n firefox-ios -D "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
+          echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
+      - working-directory: web/compatibility
+        run: |
+          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 120 * 60000).toISOString())')" >> "$GITHUB_ENV"
+          (while sleep 20; do ps -axo pid,etime,command | grep -E 'log stream|simctl spawn' | grep -v grep; done > lab-ps.txt 2>&1) &
+          node src/cli/run.ts ${{ matrix.id }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "out-${{ matrix.id }}-${{ matrix.n }}"
+          path: |
+            web/compatibility/results
+            web/compatibility/lab-*.txt
+          retention-days: 3

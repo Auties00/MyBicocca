@@ -1,0 +1,877 @@
+diff --git a/web/apps/consumer/src/lib/qr/QrScanner.svelte b/web/apps/consumer/src/lib/qr/QrScanner.svelte
+index fc4a80aa6..3584ee88d 100644
+--- a/web/apps/consumer/src/lib/qr/QrScanner.svelte
++++ b/web/apps/consumer/src/lib/qr/QrScanner.svelte
+@@ -6,7 +6,7 @@
+ 	import { m } from '#lib/paraglide/messages.js';
+ 	import Button from '#lib/ui/Button.svelte';
+ 	import { curtain } from '#lib/ui/curtain.svelte.ts';
+-	import { focusBackIfFallen, openerFor } from '#lib/ui/opener.ts';
++	import { focusBackIfFallen, movedByLayer, openerFor } from '#lib/ui/opener.ts';
+ 	import { markModal } from '#lib/ui/modalMark.ts';
+ 	import { keepTabInside } from '#lib/ui/tabWrap.ts';
+ 	import { watchTaps, type TapWatch } from '#lib/ui/tapWatch.ts';
+@@ -132,7 +132,7 @@
+ 				return;
+ 			}
+ 			opener = openerFor(dialog);
+-			dialog.showModal();
++			movedByLayer(() => dialog.showModal());
+ 			releaseTab = keepTabInside(dialog);
+ 			releasePage = markModal(dialog);
+ 			taps = watchTaps(dialog);
+diff --git a/web/apps/consumer/src/lib/ui/modal.svelte.ts b/web/apps/consumer/src/lib/ui/modal.svelte.ts
+index c6e11f51c..37a37e0c3 100644
+--- a/web/apps/consumer/src/lib/ui/modal.svelte.ts
++++ b/web/apps/consumer/src/lib/ui/modal.svelte.ts
+@@ -1,7 +1,7 @@
+ import { navigating, page } from '$app/state';
+ import type { Attachment } from 'svelte/attachments';
+ import { windowOpened } from './backClosesWindow.ts';
+-import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
++import { focusBackIfFallen, leaveFieldIn, movedByLayer, openerFor } from './opener.ts';
+ import { curtain } from './curtain.svelte.ts';
+ import { firstFocus } from './firstFocus.ts';
+ import { markModal } from './modalMark.ts';
+@@ -145,7 +145,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
+ 				openedAt = page.url.href;
+ 				// The menu whose item opened it closes, as showModal does where popovers are native.
+ 				hideMenusUnder(dialog);
+-				dialog.showModal();
++				movedByLayer(() => dialog.showModal());
+ 				releasePress ??= ownPress(dialog) ?? null;
+ 				releasePage ??= markModal(dialog);
+ 				releaseTab ??= keepTabInside(dialog);
+@@ -155,7 +155,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
+ 					dismiss
+ 				});
+ 				const target = firstFocus(dialog);
+-				target.focus();
++				movedByLayer(() => target.focus());
+ 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
+ 				   took the focus under them. */
+ 				if (!target.matches('input, textarea, [contenteditable]')) dialog.scrollTop = 0;
+diff --git a/web/apps/consumer/src/lib/ui/opener.ts b/web/apps/consumer/src/lib/ui/opener.ts
+index 98cb6bdd1..f04487f8e 100644
+--- a/web/apps/consumer/src/lib/ui/opener.ts
++++ b/web/apps/consumer/src/lib/ui/opener.ts
+@@ -24,8 +24,8 @@ let pressed: HTMLElement | null = null;
+ let pressing = false;
+ /* What moved last: a pointer, or the keyboard (a key, or a press it made, as Enter on a button). */
+ let pointer = false;
+-/* Whether `focusBack` is at it. */
+-let givingBack = false;
++/* Whether `movedByLayer` is at it. */
++let byLayer = false;
+ 
+ /** Whether a pointer (a finger, a mouse) was used last, not the keyboard. */
+ export function usedPointerLast(): boolean {
+@@ -114,14 +114,24 @@ export function focusFell(opener: Element, page: Document = document): boolean {
+  * say so.
+  */
+ export function focusBack(control: HTMLElement): void {
+-	givingBack = true;
+-	control.focus({ preventScroll: true, ...(pointer && { focusVisible: false }) } as FocusOptions);
+-	givingBack = false;
++	movedByLayer(() =>
++		control.focus({ preventScroll: true, ...(pointer && { focusVisible: false }) } as FocusOptions)
++	);
++}
++
++/** Runs `move`, in which a layer that opens or closes gives something the focus. */
++export function movedByLayer(move: () => void): void {
++	byLayer = true;
++	try {
++		move();
++	} finally {
++		byLayer = false;
++	}
+ }
+ 
+-/** In a `focus` event: whether a layer that closed gave the focus back to what opened it. */
+-export function isGivenBack(): boolean {
+-	return givingBack;
++/** In a `focus` event: whether a layer that opened or closed gave the focus, not the reader. */
++export function isMovedByLayer(): boolean {
++	return byLayer;
+ }
+ 
+ /**
+diff --git a/web/apps/consumer/src/lib/ui/tooltip.svelte.test.ts b/web/apps/consumer/src/lib/ui/tooltip.svelte.test.ts
+index 58f914966..3b4cf7451 100644
+--- a/web/apps/consumer/src/lib/ui/tooltip.svelte.test.ts
++++ b/web/apps/consumer/src/lib/ui/tooltip.svelte.test.ts
+@@ -1,5 +1,5 @@
+ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+-import { focusBack, installOpenerTracking } from './opener.ts';
++import { focusBack, installOpenerTracking, movedByLayer } from './opener.ts';
+ import { tooltip, tooltipState } from './tooltip.svelte.ts';
+ 
+ let page: EventTarget & { activeElement: unknown; elementFromPoint: () => unknown };
+@@ -105,6 +105,18 @@ it('stays away as a menu gives the focus back after a finger, and comes back aft
+ 	await Promise.resolve();
+ });
+ 
++it('stays away as a dialog opened by finger focuses its first button, and comes after a key', async () => {
++	const manual = button('Inserisci codice manualmente');
++	page.dispatchEvent(new Event('pointerdown'));
++	movedByLayer(() => manual.focus());
++	expect(shown()).toBeUndefined();
++	await manual.blur();
++	page.dispatchEvent(new Event('keydown'));
++	movedByLayer(() => manual.focus());
++	expect(shown()).toBe('Inserisci codice manualmente');
++	await manual.remove();
++});
++
+ it('comes with the focus on another button, though no key was heard since the finger', async () => {
+ 	const more = button('Altre azioni');
+ 	const share = button('Condividi');
+diff --git a/web/apps/consumer/src/lib/ui/tooltip.svelte.ts b/web/apps/consumer/src/lib/ui/tooltip.svelte.ts
+index 74105916b..b30c830a2 100644
+--- a/web/apps/consumer/src/lib/ui/tooltip.svelte.ts
++++ b/web/apps/consumer/src/lib/ui/tooltip.svelte.ts
+@@ -1,5 +1,5 @@
+ import type { Attachment } from 'svelte/attachments';
+-import { isGivenBack, usedPointerLast } from './opener.ts';
++import { isMovedByLayer, usedPointerLast } from './opener.ts';
+ import { ariaShortcut } from './platform.ts';
+ 
+ export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
+@@ -101,10 +101,11 @@ export function tooltip(
+ 		const focus = () => {
+ 			/* As Safari's own question closes (a download's), the page has its focus back; iOS 15.5 and
+ 			   17.5 then take the button last pressed by finger for one reached by keyboard. So does iOS
+-			   15.5 with the button that opened a menu, as an entry is chosen. */
+-			const back = (away || isGivenBack()) && usedPointerLast();
++			   15.5 with the button that opened a menu, as an entry is chosen; and iOS 18.6 with the first
++			   button of a dialog that opens while a field has the focus: over the scanner's close button. */
++			const unasked = (away || isMovedByLayer()) && usedPointerLast();
+ 			away = false;
+-			if (!back && node.matches(':focus-visible')) tooltipState.request(shown, true);
++			if (!unasked && node.matches(':focus-visible')) tooltipState.request(shown, true);
+ 		};
+ 		const leave = () => tooltipState.release(node);
+ 		/* A focused trigger taken off the page blurs inside the update that takes it: write after it. */
+diff --git a/web/compatibility/src/devices/clicked.ts b/web/compatibility/src/devices/clicked.ts
+index 0e9eb542a..a01cca81a 100644
+--- a/web/compatibility/src/devices/clicked.ts
++++ b/web/compatibility/src/devices/clicked.ts
+@@ -3,6 +3,7 @@
+ // device's `press` arms the page's count before its tap and waits here after it.
+ import { setTimeout as delay } from 'node:timers/promises';
+ import { Abandoned, DeviceDied, describeControl, type Device } from './device.ts';
++import type { PressSeen } from '../page/press.ts';
+ 
+ /** How long the click may take once the finger is up on an idle page: Firefox's came 4 to 16 ms after it. */
+ export const CLICK_WAIT = 5000;
+@@ -39,6 +40,13 @@ export class NoClick extends Error {
+ 		this.mouseBeforeUp = mouseBeforeUp;
+ 	}
+ }
++
++/** How long the finger was down and what the mouse's events did: 3 ms and none of them, once, on an iPad with iOS 18.6 (CI run 52878852159). */
++const heldWords = (seen: Pick<PressSeen, 'heldFor' | 'mouse' | 'mouseBeforeUp' | 'changedSinceMouseUp'>) =>
++	seen.heldFor == null
++		? ''
++		: `, down for ${seen.heldFor} ms, ${!seen.mouse ? "none of the mouse's events" : seen.mouseBeforeUp ? `the mouse's events before the lift, the page ${seen.changedSinceMouseUp ? 'changed' : 'the same'} since` : "the mouse's events after the lift"}`;
++
+ /** How long a page must have stood still before a press for a jump at the touch to be the page's, not the suite's. */
+ export const STILL_BEFORE = 500;
+ 
+@@ -150,7 +158,7 @@ export async function clicked(
+ 		idleSince = idle ? (idleSince ?? Date.now()) : undefined;
+ 		if (upAt !== undefined && idleSince !== undefined && Date.now() - Math.max(upAt, idleSince) > wait)
+ 			throw new NoClick(
+-				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where})`,
++				`${describeControl(what)}: no click reached the page in ${wait / 1000} s after the finger was up, the page idle (${where}${heldWords(seen)})`,
+ 				seen.down,
+ 				seen.up,
+ 				seen.downOnControl ?? null,
+diff --git a/web/compatibility/src/devices/desktop/lease.ts b/web/compatibility/src/devices/desktop/lease.ts
+index 3015021e3..721ca335b 100644
+--- a/web/compatibility/src/devices/desktop/lease.ts
++++ b/web/compatibility/src/devices/desktop/lease.ts
+@@ -64,6 +64,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
+ 			return d.info;
+ 		},
+ 		open: guard((url: string) => d.open(url)),
++		openUnmarked: optional(d.openUnmarked),
+ 		back: guard(() => d.back()),
+ 		forward: guard(() => d.forward()),
+ 		backKey: optional(d.backKey),
+diff --git a/web/compatibility/src/devices/device.ts b/web/compatibility/src/devices/device.ts
+index 21c6f0d6c..3ad67f088 100644
+--- a/web/compatibility/src/devices/device.ts
++++ b/web/compatibility/src/devices/device.ts
+@@ -164,6 +164,11 @@ export interface Device {
+ 
+ 	/** Loads an address in the browser's tab and waits until the document is interactive. */
+ 	open(url: string): Promise<void>;
++	/**
++	 * The same, in a browser started anew where a keyboard opened in it earlier left a mark that lasts until it
++	 * ends (Safari on iOS 26.0, ios/versions.ts `keepsKeyboardMark`). Absent where no browser keeps one.
++	 */
++	openUnmarked?: (url: string) => Promise<void>;
+ 	back(): Promise<void>;
+ 	/**
+ 	 * The system's Back key, pressed once, with no wait for where it goes: for what the page may hold back
+@@ -307,6 +312,8 @@ export interface Device {
+ 		 * buttons, as a person does. Returns what was pressed, or nothing where there is no such bar.
+ 		 */
+ 		raise?(): Promise<string | undefined>;
++		/** Tablets: whether a field has the focus and that shortcut bar takes the foot of the page; `hide` leaves the field. */
++		minimized?(): Promise<boolean>;
+ 	};
+ 	/** The browser's own bars over the page. */
+ 	bars?: {
+diff --git a/web/compatibility/src/devices/ios/capabilities.test.ts b/web/compatibility/src/devices/ios/capabilities.test.ts
+index ce3d38c29..bc1fa4b8a 100644
+--- a/web/compatibility/src/devices/ios/capabilities.test.ts
++++ b/web/compatibility/src/devices/ios/capabilities.test.ts
+@@ -31,8 +31,8 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
+ 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
+ });
+ 
+-test("Safari's and Firefox's console is kept on every iOS, and the system log's stream does not start", () => {
+-	for (const browser of ['safari', 'firefox'] as const) {
++test("every browser's console is kept on every iOS, and the system log's stream does not start", () => {
++	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const) {
+ 		for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5', '27.2']) {
+ 			const caps = capabilities(target(browser), { ...inputs, version });
+ 			assert.equal(caps['appium:skipLogCapture'], false, `${browser} ${version}`);
+@@ -40,12 +40,6 @@ test("Safari's and Firefox's console is kept on every iOS, and the system log's
+ 			assert.equal(caps['appium:showSafariConsoleLog'], false, `${browser} ${version}`);
+ 		}
+ 	}
+-	assert.equal(capabilities(target('wkwebview'), { ...inputs, version: '26.5' })['appium:skipLogCapture'], true);
+-});
+-
+-test('no other iOS session streams the simulator\'s system log', () => {
+-	for (const browser of ['wkwebview', 'sfsafariviewcontroller'] as const)
+-		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
+ });
+ 
+ test('no touch waits 10 s for an app that never says its animations are over', () => {
+@@ -78,6 +72,8 @@ test('the apps start with their page, Firefox with its onboarding skipped', () =
+ 	const firefox = capabilities(target('firefox'), inputs);
+ 	assert.equal(firefox['appium:bundleId'], 'org.mozilla.ios.Fennec');
+ 	assert.deepEqual(firefox['appium:processArguments'], { args: FIREFOX_ARGUMENTS });
++	// Its survey off, by the pair Mozilla's own picture tests start it with.
++	for (const argument of ['LOAD_EXPERIMENTdefaultEnabledOff', 'EXPERIMENT_FEATURE_NAMEmicrosurvey-feature']) assert.ok(FIREFOX_ARGUMENTS.includes(argument));
+ 	assert.equal(firefox.browserName, undefined);
+ 	const web = capabilities(target('wkwebview'), inputs);
+ 	assert.deepEqual(web['appium:processArguments'], { args: ['-url', inputs.blank] });
+diff --git a/web/compatibility/src/devices/ios/capabilities.ts b/web/compatibility/src/devices/ios/capabilities.ts
+index d49616f29..78af835b6 100644
+--- a/web/compatibility/src/devices/ios/capabilities.ts
++++ b/web/compatibility/src/devices/ios/capabilities.ts
+@@ -26,7 +26,12 @@ const REFUSED = 'no system log is asked for';
+ /** Appium ends a session after this long without a command; longer than any run. */
+ const QUIET = 4 * 60 * 60;
+ 
+-/** Firefox's own launch arguments that skip its onboarding and offers (LaunchArguments.swift). */
++/**
++ * Firefox's own launch arguments that skip its onboarding and offers (LaunchArguments.swift). The last two turn
++ * its survey off, as Mozilla's own picture tests do: "Help us make Firefox better" took 286 of the 525 points of
++ * an iPad's window from the page (CI run 52878852159). Only a developer's build shows it; in the Firefox a student
++ * has it is off (microsurveyFeature.yaml).
++ */
+ export const FIREFOX_ARGUMENTS = [
+ 	'FIREFOX_PERFORMANCE_TEST',
+ 	'FIREFOX_SKIP_INTRO',
+@@ -37,7 +42,9 @@ export const FIREFOX_ARGUMENTS = [
+ 	'FIREFOX_SKIP_TERMS_OF_USE',
+ 	'SKIP_DEFAULT_BROWSER_ONBOARDING',
+ 	'SKIP_APPLE_INTELLIGENCE',
+-	'DISABLE_ANIMATIONS'
++	'DISABLE_ANIMATIONS',
++	'LOAD_EXPERIMENTdefaultEnabledOff',
++	'EXPERIMENT_FEATURE_NAMEmicrosurvey-feature'
+ ];
+ 
+ interface SessionInputs {
+@@ -64,14 +71,9 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
+ export const IDLE_WAIT = 1;
+ 
+ /**
+- * Whether Safari's and Firefox's console is kept, for the errors they throw in the page itself (ownScripts.ts): on every
+- * iOS the suite drives.
++ * The web view's console, for the errors the browser throws in the page itself (ownScripts.ts), and no system log
++ * (`REFUSED`). `false` is Appium's own word for kept, but not printed.
+  */
+-export function keepsConsole(target: Pick<IosTarget, 'browser'>) {
+-	return target.browser === 'safari' || target.browser === 'firefox';
+-}
+-
+-/** The web view's console and no system log (`REFUSED`). `false` is Appium's own word for kept, but not printed. */
+ const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': REFUSED, 'appium:showSafariConsoleLog': false };
+ 
+ export function capabilities(
+@@ -109,7 +111,7 @@ export function capabilities(
+ 		// No stream of the simulator's system log for the session: nothing reads it (the evidence asks
+ 		// `log show` and the crash reports themselves, provision.ts), and on iOS 27.2 the stream and the
+ 		// log daemon serving it took 59% of a core of the host's 3 on average (CI run 51343538369).
+-		'appium:skipLogCapture': true,
++		...CONSOLE,
+ 		'appium:newCommandTimeout': QUIET,
+ 		'appium:webviewConnectTimeout': WEBVIEW_TIMEOUT,
+ 		// The final budget of any script in the page; Device.call keeps its own, shorter, timeouts.
+@@ -133,7 +135,6 @@ export function capabilities(
+ 				// first life (versions.ts, firstLife), and without this no session started there ("none of them
+ 				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
+ 				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
+-				...(keepsConsole(target) ? CONSOLE : {}),
+ 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
+ 				// only when every app's are; the device picks a page by its app's bundle id.
+ 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
+@@ -142,7 +143,6 @@ export function capabilities(
+ 			return {
+ 				...common,
+ 				'appium:bundleId': FENNEC,
+-				...(keepsConsole(target) ? CONSOLE : {}),
+ 				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
+ 				'appium:autoWebview': false
+ 			};
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 8da3d9e28..1affc7160 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -41,7 +41,7 @@ import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
+ import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
+ import { Appium } from './appium.ts';
+ import { fold, place, prepareBars } from './bars.ts';
+-import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
++import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl } from './capabilities.ts';
+ import { filmStart, filmStop, type Film } from './film.ts';
+ import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
+ import { readLoadOff } from './loadOff.ts';
+@@ -85,7 +85,7 @@ import {
+ 	reboot,
+ 	type Provisioned
+ } from './provision.ts';
+-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
++import { BLUR, DOC, FIELD_COVER, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+ import { change, hostZone, restore } from './settings.ts';
+ import { SheetKeys } from './sheetKeys.ts';
+ import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
+@@ -97,6 +97,7 @@ import {
+ 	answersWithin,
+ 	describeScreen,
+ 	isTablet,
++	keepsKeyboardMark,
+ 	parseVersion,
+ 	safariStarts,
+ 	startUntilListed,
+@@ -224,6 +225,8 @@ export class Core {
+ 	pageTimeZone?: string;
+ 	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
+ 	hostZone?: string;
++	/** Whether a keyboard was seen since the browser was started (`openUnmarked`). */
++	keyboardSeen = false;
+ 	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
+ 	keyboardEvidence = 0;
+ 	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
+@@ -380,6 +383,7 @@ export class IosDevice implements Device {
+ 	readonly opened: NonNullable<Device['opened']>;
+ 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
+ 	readonly ownErrors: Device['ownErrors'];
++	readonly openUnmarked: Device['openUnmarked'];
+ 	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
+ 	private readonly acted: string[] = [];
+ 	private calls = 0;
+@@ -426,8 +430,12 @@ export class IosDevice implements Device {
+ 		this.keyboard = {
+ 			shown: () => this.guard('keyboard', () => this.keyboardShown()),
+ 			hide: () => this.guard('keyboard', () => this.hideKeyboard()),
+-			raise: isTablet(core.target) ? () => this.guard('keyboard', () => this.raiseKeys()) : undefined
++			...(isTablet(core.target) && {
++				raise: () => this.guard('keyboard', () => this.raiseKeys()),
++				minimized: () => this.guard('keyboard', () => this.keyboardMinimized())
++			})
+ 		};
++		if (keepsKeyboardMark(core.target)) this.openUnmarked = (url) => this.guard('open unmarked', () => this.openWithoutMark(url));
+ 		if (core.target.family === 'phone') this.leaveVideo = () => this.guard('leave the video', () => ui.leaveVideo(this.native));
+ 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
+ 		this.bars = {
+@@ -486,23 +494,22 @@ export class IosDevice implements Device {
+ 				}
+ 			});
+ 		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
+-		if (keepsConsole(core.target))
+-			this.ownErrors = (errors) =>
+-				this.guard('ownErrors', async () => {
+-					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+-					const entries = await logs.getLogs('safariConsole');
+-					const lines = ownLines(entries, major);
+-					const names = takeOwn(errors, lines);
+-					if (!names.every(Boolean)) {
+-						await delay(1000);
+-						const later = await logs.getLogs('safariConsole');
+-						entries.push(...later);
+-						lines.push(...ownLines(later, major));
+-						// Only those still without a name: a line already taken is gone from the list.
+-						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
+-					}
+-					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
+-				});
++		this.ownErrors = (errors) =>
++			this.guard('ownErrors', async () => {
++				const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
++				const entries = await logs.getLogs('safariConsole');
++				const lines = ownLines(entries, major);
++				const names = takeOwn(errors, lines);
++				if (!names.every(Boolean)) {
++					await delay(1000);
++					const later = await logs.getLogs('safariConsole');
++					entries.push(...later);
++					lines.push(...ownLines(later, major));
++					// Only those still without a name: a line already taken is gone from the list.
++					errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
++				}
++				return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
++			});
+ 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
+ 	}
+ 
+@@ -1445,7 +1452,28 @@ return true;`,
+ 	}
+ 
+ 	async keyboardShown(): Promise<boolean> {
+-		return (await this.driverSeesKeys()) || this.pageHasKeys();
++		const shown = (await this.driverSeesKeys()) || (await this.pageHasKeys());
++		if (shown) this.core.keyboardSeen = true;
++		return shown;
++	}
++
++	/**
++	 * Whether the iPad's keyboard is minimized to its shortcut bar over the page's foot, a field in use: 69 of 777 px
++	 * on iPadOS 18.6, where the page was then moved up in its window and what is fixed with it (CI run 52878852159).
++	 */
++	private async keyboardMinimized(): Promise<boolean> {
++		if (await this.keyboardShown()) return false;
++		const { typing, missing } = await this.script<{ typing: boolean; missing: number }>(FIELD_COVER, true);
++		return typing && missing > 4;
++	}
++
++	/** `open`, in Safari started anew where a keyboard was seen in it (`keepsKeyboardMark`). An installed app has its own. */
++	private async openWithoutMark(url: string) {
++		if (!this.core.keyboardSeen || this.app !== this.core.bundle) return this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
++		const line = 'Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves part of its window missing until it ends';
++		console.log(line);
++		this.acted.push(line);
++		await this.reopenNow(url);
+ 	}
+ 
+ 	private async driverSeesKeys(): Promise<boolean> {
+@@ -1634,7 +1662,13 @@ return true;`,
+ 	}
+ 
+ 	async hideKeyboard() {
+-		if (!(await this.keyboardShown())) return;
++		if (!(await this.keyboardShown())) {
++			if (!isTablet(this.core.target) || !(await this.keyboardMinimized())) return;
++			await this.script(BLUR, false);
++			// Its bar slides out: what still covers the page then is for the page's own checks to tell.
++			for (const end = Date.now() + BAR_MENU; Date.now() < end && (await this.script<{ missing: number }>(FIELD_COVER, true)).missing > 4; ) await delay(200);
++			return;
++		}
+ 		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
+ 		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
+ 		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
+@@ -1778,7 +1812,8 @@ return true;`,
+ 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
+ 			await this.hideKeyboard();
+ 			await closeTabs(this);
+-			await this.open(core.blank);
++			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
++			else await this.open(core.blank);
+ 			// Without it presses start from an estimate; the markers still decide.
+ 			await this.calibrate().catch((error: Error) => {
+ 				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+@@ -1854,6 +1889,7 @@ return true;`,
+ 			console.log(`Restart: ${took.join(', ')}`);
+ 			core.installed = undefined;
+ 			core.scale = undefined;
++			core.keyboardSeen = false;
+ 			await reboot(core.sim.udid, core.configured, this.token);
+ 			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
+ 			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
+@@ -1940,6 +1976,7 @@ return true;`,
+ 			core.context = undefined;
+ 			core.expected = url;
+ 			core.mappings.clear();
++			core.keyboardSeen = false;
+ 		};
+ 		if (core.target.browser === 'safari') {
+ 			const starts = await startUntilListed(
+diff --git a/web/compatibility/src/devices/ios/keyboardMark.test.ts b/web/compatibility/src/devices/ios/keyboardMark.test.ts
+new file mode 100644
+index 000000000..d693d6536
+--- /dev/null
++++ b/web/compatibility/src/devices/ios/keyboardMark.test.ts
+@@ -0,0 +1,82 @@
++// The mark a keyboard leaves on Safari 26.0 until it ends (versions.ts `keepsKeyboardMark`): the next page is
++// opened in Safari started anew; and the iPad's keyboard minimized to its bar, which is no keyboard to the driver.
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import { targets } from '../../config/matrix.ts';
++import type { DeviceInfo } from '../device.ts';
++import { internals } from './device.ts';
++import { Token } from './lease.ts';
++import { BLUR, FIELD_COVER } from './scripts.ts';
++import { keepsKeyboardMark, type IosTarget } from './versions.ts';
++
++/** A device over a page; `keys`: whether the driver sees a keyboard, `missing`: the px of the page out of sight. */
++function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean; missing?: number }) {
++	const target = { kind: 'ios', id: 'x', browser: 'safari', version: '26.0', family: 'phone', device: 'iPhone 16e', screen: { text: 1, dark: false, turned: false }, ...of } as unknown as IosTarget;
++	const info: DeviceInfo = { platform: 'ios', browser: target.browser, browserVersion: target.version, system: `iOS ${target.version}`, device: target.device, screen: '', touch: true };
++	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: target.version, wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
++	const did: string[] = [];
++	core.browser = {
++		sessionId: 'S',
++		isKeyboardShown: async () => page.keys,
++		getAppiumContexts: async () => [],
++		switchAppiumContext: async () => {},
++		execute: async (source: string) => {
++			if (source === FIELD_COVER) return { typing: page.typing ?? false, missing: page.missing ?? 0 };
++			if (source !== BLUR) return null;
++			did.push('left the field');
++			Object.assign(page, { typing: false, missing: 0 });
++			return null;
++		}
++	} as unknown as WebdriverIO.Browser;
++	const make = (app: string) => {
++		const device = new internals.IosDevice(core, info, () => true, new Token(), app);
++		device.toWeb = async () => {};
++		Object.assign(device, {
++			navigate: async (_: string, _go: unknown, url: string) => void did.push(`opened ${url}`),
++			reopenNow: async (url: string) => {
++				did.push(`Safari afresh at ${url}`);
++				core.keyboardSeen = false;
++			}
++		});
++		return device;
++	};
++	return { core, did, page, device: make(core.bundle), app: make('com.apple.WebApp') };
++}
++
++test('only an iPhone\u2019s Safari on 26.0 keeps the mark', () => {
++	const ids = targets.filter((target) => target.kind === 'ios' && keepsKeyboardMark(target)).map((target) => target.id);
++	assert.ok(ids.length > 0);
++	for (const id of ids) assert.match(id, /^ios-26\.0-phone-\d/);
++	for (const other of [{ version: '26.5' }, { family: 'tablet', device: 'iPad (A16)' }, { browser: 'wkwebview' }] as const)
++		assert.equal(session(other, { keys: false }).device.openUnmarked, undefined, JSON.stringify(other));
++});
++
++test('the page after a keyboard is opened in Safari started anew, once, and the report says so', async () => {
++	const { device, did, page, app } = session({}, { keys: false });
++	assert.equal(await device.keyboard!.shown(), false);
++	await device.openUnmarked!('a');
++	page.keys = true;
++	assert.equal(await device.keyboard!.shown(), true);
++	page.keys = false;
++	// A web app installed runs outside Safari: that one's end would not help it.
++	await app.openUnmarked!('b');
++	await device.openUnmarked!('c');
++	await device.openUnmarked!('d');
++	assert.deepEqual(did, ['opened a', 'opened b', 'Safari afresh at c', 'opened d']);
++	assert.deepEqual(device.actionNotes!().map((note) => /^Safari was started afresh first/.test(note)), [true]);
++});
++
++test('the iPad\u2019s keyboard minimized to its bar is left as a keyboard is; a page shown whole keeps its field', async () => {
++	const ipad = { version: '18.6', family: 'tablet', device: 'iPad (10th generation)' } as const;
++	const bar = session(ipad, { keys: false, typing: true, missing: 69 });
++	assert.equal(await bar.device.keyboard!.shown(), false);
++	assert.equal(await bar.device.keyboard!.minimized!(), true);
++	await bar.device.keyboard!.hide();
++	assert.deepEqual(bar.did, ['left the field']);
++	for (const page of [{ keys: false, typing: true, missing: 0 }, { keys: false, typing: false, missing: 69 }, { keys: true, typing: true, missing: 300 }])
++		assert.equal(await session(ipad, page).device.keyboard!.minimized!(), false, JSON.stringify(page));
++	const whole = session(ipad, { keys: false, typing: true });
++	await whole.device.keyboard!.hide();
++	assert.deepEqual(whole.did, []);
++	assert.equal(session({}, { keys: false }).device.keyboard!.minimized, undefined);
++});
+diff --git a/web/compatibility/src/devices/ios/scripts.ts b/web/compatibility/src/devices/ios/scripts.ts
+index 61227a3b8..77528f3a0 100644
+--- a/web/compatibility/src/devices/ios/scripts.ts
++++ b/web/compatibility/src/devices/ios/scripts.ts
+@@ -92,6 +92,9 @@ var text = tag === 'textarea' || (tag === 'input' && /^(text|search|url|tel|emai
+ var v = window.visualViewport;
+ return { typing: text ? !e.readOnly && !e.disabled : !!e && !!e.isContentEditable,
+   width: v ? v.width * v.scale : innerWidth, height: v ? v.height * v.scale : innerHeight, ratio: devicePixelRatio };`;
++/** Whether a field has the focus (as TYPING_ROOM), and how much of the page's window is not to be seen, in its px. */
++export const FIELD_COVER = `var room = (function () { ${TYPING_ROOM} })();
++return { typing: room.typing, missing: innerHeight - room.height };`;
+ export const USER_AGENT = 'return navigator.userAgent';
+ /**
+  * Keeps the window the page opens next, as `window.open` gives it, passed on untouched to the page:
+diff --git a/web/compatibility/src/devices/ios/versions.ts b/web/compatibility/src/devices/ios/versions.ts
+index 947e7ad08..2e2568acd 100644
+--- a/web/compatibility/src/devices/ios/versions.ts
++++ b/web/compatibility/src/devices/ios/versions.ts
+@@ -121,6 +121,15 @@ export function contentSize(factor: number): ContentSize {
+ 	return best;
+ }
+ 
++/**
++ * Whether a keyboard leaves its mark on the browser until it ends: an iPhone's Safari on 26.0. Once one was opened
++ * and closed, Safari takes 24 px less of its window for visible, 68 with its bar at the top, and draws what is fixed
++ * too high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779). On the iPad with 26.0, and on 26.5
++ * and 27.2, it was never seen.
++ */
++export const keepsKeyboardMark = (target: Pick<IosTarget, 'browser' | 'family' | 'version'>) =>
++	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
++
+ export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
+ 	return target.family === 'tablet' || target.device.startsWith('iPad');
+ }
+diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
+index 64c4e4fea..738a6c185 100644
+--- a/web/compatibility/src/page/page.browser.test.ts
++++ b/web/compatibility/src/page/page.browser.test.ts
+@@ -442,6 +442,27 @@ for (const browserName of browsers)
+ 				await browser.pause(100);
+ 				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, true, change);
+ 			}
++			// Put in and taken out at once, as the app measures its text size after each touch: nothing of it is left.
++			for (const at of ['head', 'body', 'moved'] as const) {
++				await call('pressArm');
++				await browser.execute(() => {
++					const button = document.querySelector('#save')!;
++					button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
++					button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
++					button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
++				});
++				await browser.execute((where: string) => {
++					const probe = document.createElement('div');
++					const parent = where === 'head' ? document.head : document.body;
++					parent.appendChild(probe);
++					probe.getBoundingClientRect();
++					parent.removeChild(probe);
++					// One that stays counts, wherever it stood in between.
++					if (where === 'moved') document.head.appendChild(probe);
++				}, at);
++				await browser.pause(100);
++				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, at === 'moved', at);
++			}
+ 			// The usual order, the mouse's events after the lift: no such sign.
+ 			await call('pressArm');
+ 			await browser.execute(() => {
+diff --git a/web/compatibility/src/page/press.ts b/web/compatibility/src/page/press.ts
+index 5852983d3..188b55912 100644
+--- a/web/compatibility/src/page/press.ts
++++ b/web/compatibility/src/page/press.ts
+@@ -47,8 +47,14 @@ export interface PressSeen {
+ 	 * with it before had none (iPad 18.6 and 26.0, iPhone 27.2).
+ 	 */
+ 	mouseBeforeUp?: boolean;
+-	/** Anything of the page changed since that mouseup: its DOM in any of its documents, its address or a scroll. */
++	/**
++	 * Anything of the page changed since that mouseup: its DOM in any of its documents, its address or a scroll. Not
++	 * an element put in and taken out at once, as the app measures the iPhone's text size 0.4 s after every touch.
++	 */
+ 	changedSinceMouseUp?: boolean;
++	/** How long the finger was down, by the page's clock (ms), and whether any of the mouse's events came with it. */
++	heldFor?: number | null;
++	mouse?: boolean;
+ }
+ 
+ declare global {
+@@ -103,6 +109,7 @@ function listen(doc: Document) {
+ 		(event) => {
+ 			if (!window.__ciPress) return;
+ 			window.__ciPress.down = name(event.target);
++			downAt ??= event.timeStamp;
+ 			const control = marked();
+ 			const target = event.target as Node | null;
+ 			const element = target && target.nodeType === Node.ELEMENT_NODE ? (target as Element) : null;
+@@ -113,7 +120,16 @@ function listen(doc: Document) {
+ 	view.addEventListener(
+ 		'pointerup',
+ 		(event) => {
+-			if (window.__ciPress) window.__ciPress.up = name(event.target);
++			if (!window.__ciPress) return;
++			window.__ciPress.up = name(event.target);
++			if (downAt !== undefined) window.__ciPress.heldFor ??= Math.round(event.timeStamp - downAt);
++		},
++		options
++	);
++	view.addEventListener(
++		'mousedown',
++		() => {
++			if (window.__ciPress) window.__ciPress.mouse = true;
+ 		},
+ 		options
+ 	);
+@@ -182,22 +198,40 @@ function marked(): Element | null {
+ /** When the page last scrolled, and when the press was armed (performance.now()). */
+ let lastMove: number | undefined;
+ let armedAt = 0;
++/** When the finger came down (performance.now()). */
++let downAt: number | undefined;
+ /** Changes to the documents' DOM since the arm, counted; and where they stood at a mouseup before the lift. */
+ let changes = 0;
+ let mouseUp: { at: number; changes: number; href: string } | undefined;
+ let watching: MutationObserver | undefined;
+ 
++/**
++ * How many of the changes of one task are still to be seen after it. An element put in and taken out within it
++ * leaves nothing: app.html's probe of the text size counted as a change after every touch on iOS, so that no lost
++ * click was ever known for one (the close button of a sheet, ios-26.0-phone-1 in CI run 52878852159).
++ */
++function lasting(records: readonly MutationRecord[]): number {
++	const added = new Set(records.flatMap((record) => [...record.addedNodes]));
++	const removed = new Set(records.flatMap((record) => [...record.removedNodes]));
++	const passing = (node: Node) => added.has(node) && removed.has(node) && !node.isConnected;
++	return records.filter((record) => {
++		const nodes = [...record.addedNodes, ...record.removedNodes];
++		return !nodes.length || !nodes.every(passing);
++	}).length;
++}
++
+ /** Starts counting what the next press brings; this document's id, to tell it from the next one. */
+ export function pressArm(): string {
+ 	armedAt = performance.now();
+ 	const v = window.visualViewport;
+ 	const twoPlaces = v && Math.abs(v.pageTop - scrollY) > 1 ? { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) } : null;
+-	window.__ciPress = { down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false, mouseBeforeUp: false };
++	window.__ciPress = { down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: Math.round(armedAt - (lastMove ?? 0)), movedAfter: null, twoPlaces, prevented: false, mouseBeforeUp: false, heldFor: null, mouse: false };
++	downAt = undefined;
+ 	for (const doc of documents()) listen(doc);
+ 	changes = 0;
+ 	mouseUp = undefined;
+ 	watching?.disconnect();
+-	watching = new MutationObserver((records) => void (changes += records.length));
++	watching = new MutationObserver((records) => void (changes += lasting(records)));
+ 	for (const doc of documents()) watching.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+ 	held = 0;
+ 	ticked = performance.now();
+@@ -225,7 +259,7 @@ export function pressSeen(): PressSeen | null {
+ 	// What held the thread until now counts too: the ask itself may be the first task after it.
+ 	const answer: PressSeen = { ...seen, doc: documentId(), held: Math.round(Math.max(held, performance.now() - ticked - TICK)) };
+ 	if (seen.mouseBeforeUp) {
+-		changes += watching?.takeRecords().length ?? 0;
++		changes += lasting(watching?.takeRecords() ?? []);
+ 		answer.changedSinceMouseUp = !mouseUp || changes > mouseUp.changes || location.href !== mouseUp.href || (lastMove ?? 0) > mouseUp.at;
+ 	}
+ 	held = 0;
+diff --git a/web/compatibility/src/suite/areas/text.ts b/web/compatibility/src/suite/areas/text.ts
+index a5cc3ee5c..7b70c9a54 100644
+--- a/web/compatibility/src/suite/areas/text.ts
++++ b/web/compatibility/src/suite/areas/text.ts
+@@ -7,7 +7,7 @@ import type { Site } from '../../site/contract.ts';
+ import { area, scenario, skip } from '../context.ts';
+ import { DESKTOP, fits, resize } from '../boxes.ts';
+ import { apply } from '../settings.ts';
+-import { mayShift, SafariShift, withoutShift } from '../safariShift.ts';
++import { mayShift, SafariShift } from '../safariShift.ts';
+ import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
+ import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, widthGrowth, type Text } from '../textLimit.ts';
+ import { bodyFactor } from '../../devices/ios/versions.ts';
+@@ -257,8 +257,6 @@ area(() => {
+ 		scenario(`page zoom ${zoom}%`, async (_t, c) => {
+ 			const d = c.device;
+ 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+-			// At these two the missing strip hid the account's button and moved what is fixed (rented Mac, 27 Dec 2026).
+-			if (zoom === 50 || zoom === 300) await withoutShift(c.target, d, c.site);
+ 			await visit(d, c.site, 'services');
+ 			const before = (await d.call('viewport', [], { again: true })).innerWidth;
+ 			await apply(d, { zoom });
+diff --git a/web/compatibility/src/suite/safariShift.test.ts b/web/compatibility/src/suite/safariShift.test.ts
+index 02a51704f..02b701621 100644
+--- a/web/compatibility/src/suite/safariShift.test.ts
++++ b/web/compatibility/src/suite/safariShift.test.ts
+@@ -8,7 +8,7 @@ import type { Device } from '../devices/device.ts';
+ import { ADRIFT, BARE_TOO } from '../page/options.ts';
+ import { begin, type Context } from './context.ts';
+ import { audit } from './steps.ts';
+-import { mayShift, plainToo, SafariShift, short, withoutShift, type Look } from './safariShift.ts';
++import { mayShift, plainToo, SafariShift, short, type Look } from './safariShift.ts';
+ 
+ /** The study plan and the plain page as the iPhone with 26.0 gave them (rented Mac, 27 Dec 2026). */
+ const app: Look = { width: 393, inner: 739, shown: 715, top: null, keyboard: false };
+@@ -53,17 +53,6 @@ describe('the fault of Safari on iOS 26.0', () => {
+ 		for (const id of ids) assert.match(id, /^ios-26\.0-phone-\d/);
+ 	});
+ 
+-	it('is left behind by a fresh Safari on an iPhone with 26.0; no other browser is started again', async () => {
+-		const fresh: string[] = [];
+-		for (const target of targets) {
+-			const opened: string[] = [];
+-			await withoutShift(target, { reopen: async (url) => void opened.push(url) }, { url: (build, path) => `${build}/${path}` });
+-			if (opened.length) fresh.push(target.id);
+-			for (const url of opened) assert.equal(url, 'demo/__ci/blank');
+-		}
+-		assert.deepEqual(fresh, targets.filter(mayShift).map((target) => target.id));
+-	});
+-
+ 	it('is exactly 24 points, half a point either way, with no keyboard', () => {
+ 		assert.equal(short(app, 100), true);
+ 		assert.equal(short({ ...app, shown: 714.5 }, 100), true);
+diff --git a/web/compatibility/src/suite/safariShift.ts b/web/compatibility/src/suite/safariShift.ts
+index 481dc109d..b95a29c6d 100644
+--- a/web/compatibility/src/suite/safariShift.ts
++++ b/web/compatibility/src/suite/safariShift.ts
+@@ -5,9 +5,11 @@
+ // a scroll by script, which is the audit's line "Fixed to the page" (rented Mac, 27 Dec 2026). That line ends as
+ // a known limit only if a bare box moved along at the same moment, the window is short by those 24 px, and a
+ // page with nothing of the app's is short by them too, asked in the same browser each time. The scenario then
+-// ends as skipped, never as passed.
++// ends as skipped, never as passed. A scenario meets it only by a keyboard of its own: where one was seen before,
++// `visit` and every scenario's start find Safari started afresh (Device.openUnmarked).
+ import type { Target } from '../config/schema.ts';
+ import type { Device } from '../devices/device.ts';
++import { keepsKeyboardMark } from '../devices/ios/versions.ts';
+ import { messageOf } from '../errors.ts';
+ import { ADRIFT, BARE_TOO } from '../page/options.ts';
+ import type { PageApi } from '../page/index.ts';
+@@ -26,19 +28,8 @@ export interface Look extends ReturnType<PageApi['windowShown']> {
+ 	keyboard: boolean | undefined;
+ }
+ 
+-/** Only an iPhone's Safari on 26.0: on the iPad with 26.0, and on 26.5 and 27.2, the fault was never seen. */
+-export const mayShift = (target: Target) =>
+-	target.kind === 'ios' && target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
+-
+-/**
+- * Starts Safari afresh where a keyboard opened earlier may have left it with the fault, which lasts until
+- * Safari ends: what is tested next is the app, with every check as strict. Every other target goes on as it is.
+- */
+-export async function withoutShift(target: Target, device: Pick<Device, 'reopen'>, site: Pick<Site, 'url'>) {
+-	if (!mayShift(target)) return;
+-	await device.reopen(site.url('demo', '__ci/blank'));
+-	noteInReport('Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves 24 px of its window missing until it ends');
+-}
++/** Only an iPhone's Safari on 26.0 (devices/ios/versions.ts). */
++export const mayShift = (target: Target) => target.kind === 'ios' && keepsKeyboardMark(target);
+ 
+ /** Whether exactly Safari's 24 points are missing, with no keyboard open. `zoom` is the page zoom in percent. */
+ export function short(look: Look, zoom: number) {
+diff --git a/web/compatibility/src/suite/steps.ts b/web/compatibility/src/suite/steps.ts
+index d83e2d994..440e1b61e 100644
+--- a/web/compatibility/src/suite/steps.ts
++++ b/web/compatibility/src/suite/steps.ts
+@@ -543,7 +543,8 @@ export async function notTurnedAway(d: Device, route: string) {
+  */
+ export async function visit(d: Device, site: Site, route: string, options: VisitOptions = {}) {
+ 	const build = options.build ?? 'demo';
+-	await d.open(site.url(build, '__ci/blank'));
++	const blank = site.url(build, '__ci/blank');
++	await (d.openUnmarked ? d.openUnmarked(blank) : d.open(blank));
+ 	await d.call('forget', []);
+ 	await d.open(site.url(build, route));
+ 	await shown(d, route, options.timeout, options.player);
+@@ -551,8 +552,9 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
+ 	if (!options.redirect) await arrived(d, site, route, { build });
+ 	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
+ 	else await notTurnedAway(d, route);
+-	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
+-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
++	// A field that takes the focus raises a phone's keyboard, or a tablet's shortcut bar alone; the page's own
++	// layout is what is checked.
++	if (d.keyboard && ((await d.keyboard.shown()) || (await d.keyboard.minimized?.()))) await d.keyboard.hide();
+ }
+ 
+ /**
