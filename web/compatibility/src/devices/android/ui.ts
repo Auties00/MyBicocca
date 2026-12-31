@@ -255,9 +255,27 @@ function drawnUnder(nodes: UiNode[], a: UiNode, b: UiNode): boolean {
 
 const sameBounds = (a: Bounds, b: Bounds) => a.left === b.left && a.top === b.top && a.right === b.right && a.bottom === b.bottom;
 
-/** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`). */
+/**
+ * The notification of Android's over the middle of `item`, dropped down over the browser for some seconds
+ * or in the open shade: a tap meant for the item lands on it, and opens it (fixtures/android-28-notice-over-toolbar.xml).
+ */
+export function noticeOver(nodes: UiNode[], item: Bounds): UiNode | undefined {
+	const at = middle(item);
+	const stacks = nodes.flatMap((n, i) => (n.pkg === 'com.android.systemui' && /:id\/notification_stack_scroller$/.test(n.id) ? [i] : []));
+	return nodes.find(
+		(n) =>
+			n.clickable &&
+			n.bounds.left <= at.x &&
+			at.x < n.bounds.right &&
+			n.bounds.top <= at.y &&
+			at.y < n.bounds.bottom &&
+			stacks.some((stack) => inside(nodes, n, stack))
+	);
+}
+
+/** The browser's items named so (`named`) that a tap on their middle reaches: none covered (`coveredBy`, `noticeOver`). */
 export function reachable(nodes: UiNode[], label: RegExp, pkg: string): UiNode[] {
-	return named(nodes, label).filter((n) => ownedBy(n, pkg) && !coveredBy(nodes, n.bounds, pkg));
+	return named(nodes, label).filter((n) => ownedBy(n, pkg) && !coveredBy(nodes, n.bounds, pkg) && !noticeOver(nodes, n.bounds));
 }
 
 /**

@@ -60,7 +60,12 @@ const DEVICE_SETTINGS: ReadonlyArray<[namespace: 'system' | 'secure' | 'global',
 	// the crash or neither did it is not known (android-28-phone-firefox-1, first wave). No run shows the hint
 	// since, as a person's first full-screen video does. The turn scenarios say so in the report (turning.ts
 	// `answerFullScreenHint`).
-	['secure', 'immersive_mode_confirmations', 'confirmed']
+	['secure', 'immersive_mode_confirmations', 'confirmed'],
+	// Android's notifications wait in the status bar, and none drops down over the browser's bar for some seconds:
+	// Android 9's Chrome asks for newer Google Play services on every start ("Aggiorna Google Play Services"), at
+	// twice the text over the whole of its bar. The tap meant for its menu landed on that, the browser did not
+	// start, and 286 scenarios were not run (android-28-phone-chrome-3, CI run 52878852159).
+	['global', 'heads_up_notifications_enabled', '0']
 ];
 
 /** Tablets and foldables can show apps in free windows; set before any window opens. */

@@ -6,7 +6,7 @@ import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
-import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
+import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, noticeOver, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 
 const BACK = 4;
@@ -56,8 +56,8 @@ async function withMenuUpright<T>(ui: BrowserUi, attempt: () => Promise<T | unde
  * Taps the browser's control whose text (or description) matches a Java regular expression: on the
  * screen through UiAutomator's own search, else further down one of the browser's lists (scrollTo)
  * unless `scroll` is off (the toolbar's buttons: no list of the browser's is to be moved for them).
- * Never where another control covers it (ui.ts `coveredBy`): UiAutomator's click lands on the middle
- * of what it found, whatever is drawn there.
+ * Never where another control or a notification covers it (ui.ts `coveredBy`, `noticeOver`): UiAutomator's
+ * click lands on the middle of what it found, whatever is drawn there.
  */
 async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<boolean> {
 	const selectors = ownSelectors(pattern, ui.pkg);
@@ -75,7 +75,9 @@ async function tapText(ui: BrowserUi, pattern: string, scroll = true): Promise<b
 				return { id, bounds: { left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height } };
 			})
 			.catch(dead);
-		if (!found || coveredBy(await ui.tree(), found.bounds, ui.pkg)) continue;
+		if (!found) continue;
+		const nodes = await ui.tree();
+		if (coveredBy(nodes, found.bounds, ui.pkg) || noticeOver(nodes, found.bounds)) continue;
 		const clicked = await ui
 			.native(async (s) => {
 				await s.elementClick(found.id);
@@ -262,7 +264,8 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
  * Opens the browser's menu: its button found by its label, or else by its resource id, waited for
- * up to 10 s (a browser turned or just started lays its toolbar out again; a system "isn't
+ * up to 10 s (a browser turned or just started lays its toolbar out again; a notification that dropped down
+ * over it goes back up after some seconds; a system "isn't
  * responding" dialog over it answered first, the wait then starting again), and tapped once more
  * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
  * while the toolbar was still settling).
@@ -309,8 +312,9 @@ export async function menu(ui: BrowserUi, item: string): Promise<void> {
 }
 
 async function tapId(ui: BrowserUi, id: RegExp): Promise<boolean> {
-	const found = (await ui.tree()).find((n) => !n.inPage && ownedBy(n, ui.pkg) && id.test(n.id) && area(n.bounds) > 0);
-	if (!found) return false;
+	const nodes = await ui.tree();
+	const found = nodes.find((n) => !n.inPage && ownedBy(n, ui.pkg) && id.test(n.id) && area(n.bounds) > 0);
+	if (!found || noticeOver(nodes, found.bounds)) return false;
 	const at = middle(found.bounds);
 	await ui.e.tap(at.x, at.y);
 	await ui.sleep(700);

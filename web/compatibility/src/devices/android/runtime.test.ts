@@ -611,6 +611,14 @@ test("Android's full-screen hint is confirmed ahead on every target, phone or no
 	}
 });
 
+test("no notification of Android's drops down over the browser, on any target", async () => {
+	for (const [api, family] of [[28, 'phone'], [34, 'tablet'], [37, 'foldable']] as const) {
+		const one = settingsEmulator(api, true);
+		await applyDeviceSettings(one.emulator, { family } as Parameters<typeof applyDeviceSettings>[1]);
+		assert.ok(one.commands.includes('settings put global heads_up_notifications_enabled 0'), `API ${api} ${family}`);
+	}
+});
+
 test('API 37.0 gets three buttons first, before any other setting; other levels and a 37.0 already so do not', async () => {
 	const target = { family: 'phone' } as Parameters<typeof applyDeviceSettings>[1];
 	const gestures = settingsEmulator(37, false);

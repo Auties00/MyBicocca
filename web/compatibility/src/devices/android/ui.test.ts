@@ -20,6 +20,7 @@ import {
 	javaPattern,
 	lists,
 	named,
+	noticeOver,
 	notResponding,
 	offerSheet,
 	ownDialog,
@@ -590,6 +591,20 @@ test("Firefox's toolbar under its menu popup covers none of the menu's items; th
 	assert.equal(coveredBy(two, { left: 100, top: 100, right: 500, bottom: 200 }, 'p'), undefined);
 	// A box the dump does not list is judged against every window, as before: the toolbar covers it.
 	assert.equal(coveredBy(nodes, { left: 131, top: 200, right: 169, bottom: 470 }, firefox)?.id, toolbar?.id);
+});
+
+// Kept by the start of android-28-phone-chrome-3, text at twice its size, CI run 52878852159: the tap on the menu
+// button landed on the notification, and the browser counted as not started.
+test('a button of the browser under a notification of Android\'s is not reachable until that is gone', () => {
+	const nodes = parseHierarchy(captured('android-28-notice-over-toolbar.xml'));
+	const chrome = 'com.android.chrome';
+	const button = nodes.find((n) => n.id === `${chrome}:id/menu_button`)!;
+	assert.deepEqual(noticeOver(nodes, button.bounds)?.bounds, { left: 14, top: 108, right: 1426, bottom: 634 });
+	assert.deepEqual(reachable(nodes, javaPattern(MENU_LABEL), chrome), []);
+	// What the notification leaves free is reachable, and so is the button with only the status bar above it.
+	assert.equal(noticeOver(nodes, { left: 0, top: 700, right: 1440, bottom: 900 }), undefined);
+	const gone = nodes.map((n) => (n.id.endsWith(':id/notification_stack_scroller') ? { ...n, id: '' } : n));
+	assert.equal(reachable(gone, javaPattern(MENU_LABEL), chrome)[0]?.id, button.id);
 });
 
 test('the system\'s "keeps stopping" dialog: another app\'s closed, the browser\'s own left as its failure', () => {
