@@ -24,7 +24,7 @@
 //   `#3 demo 200 GET /path`; `cut` when the site cut it, `aborted` when the browser gave up on it, and
 //   `#2 late …` for one that ended after the scenario it began in. The newest 2,000 are kept.
 // - `errors`: same-origin answers of 4xx and 5xx; a page the browser gave up on with no other document
-//   asked for within 2 s after (a page that never loaded); and what the pages reported. Other aborts
+//   asked for within 2 s after, nor the same address answered since (a page that never loaded); and what the pages reported. Other aborts
 //   (scripts, styles, fetches, a player's segments, a map's tiles) are only in `requests`, as `aborted`,
 //   or `aborted by navigation` when a new document was asked for (on any build) within 2 s before, or
 //   within 1 s after: a script that matters fails visibly in the page, which reports it. Not either:
@@ -87,6 +87,7 @@ type Env = { Bindings: HttpBindings };
 /** How late each answer is on a slow network. */
 const SLOW = 400;
 const REQUESTS_KEPT = 2000;
+const PAGES_KEPT = 20;
 const ERRORS_KEPT = 1000;
 /** How long after a new document's request the aborts it causes may still end. */
 const NAVIGATION_WINDOW = 2000;
@@ -177,6 +178,8 @@ class TestSite implements Site {
 	readonly #navigations: number[] = [];
 	/** Requests the browser gave up on with no new document asked for yet, as `requests` has them. */
 	#aborted: { entry: string; ended: number }[] = [];
+	/** The newest pages answered whole. */
+	#answered: { what: string; ended: number }[] = [];
 	#answers = 0;
 	/** Documents served: each asks for its settings by its number (inject.ts). */
 	#documents = 0;
@@ -401,6 +404,8 @@ class TestSite implements Site {
 			const entry = `${tag} ${build} ${outcome} ${method} ${shown}`;
 			keep(this.requests, entry, REQUESTS_KEPT);
 			if (outcome === 'aborted') this.#aborted.push({ entry, ended });
+			const what = `${build} ${method} ${shown}`;
+			if (finished && status === 200 && String(outgoing.getHeader('content-type')).startsWith('text/html')) keep(this.#answered, { what, ended }, PAGES_KEPT);
 			const relay = url.pathname.startsWith(RELAY);
 			if (relay && finished) this.#answers++;
 			if (late || cut || navigated || relay || ICON_PROBE.test(url.pathname)) return;
@@ -409,7 +414,9 @@ class TestSite implements Site {
 			// told to, and gives one up (iOS 18.6, CI run 51976516744).
 			if (!finished && page && !url.pathname.startsWith('/__ci/'))
 				setTimeout(() => {
-					const followed = this.#navigations.some((at) => at > started);
+					// The app's worker asks for a slow page a second time and drops the one that loses (consumer's
+					// lib/offline/navigation.ts): the page came by the other (iPadOS 27.2, CI run 52878852159).
+					const followed = this.#navigations.some((at) => at > started) || this.#answered.some((one) => one.what === what && one.ended > started);
 					if (!followed && generation === this.#generation)
 						this.#error(`${tag} aborted request: ${build} ${method} ${shown}`);
 				}, NAVIGATION_WINDOW).unref();

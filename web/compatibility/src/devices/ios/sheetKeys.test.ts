@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import vm from 'node:vm';
-import type { DeviceInfo } from '../device.ts';
+import { DeviceDied, DeviceFault, isDeviceFault, type DeviceInfo } from '../device.ts';
 import { Token } from './lease.ts';
 import { BLUR, TYPING_ROOM, type TypingRoom } from './scripts.ts';
 import { SheetKeys } from './sheetKeys.ts';
@@ -169,6 +169,58 @@ test('a keyboard the driver sees is put away as in every other browser, whatever
 	const { device, did } = session('sfsafariviewcontroller', true, 60_000);
 	await device.hideKeyboard();
 	assert.deepEqual(did.filter((step) => step !== 'asked the page'), ['hidden by the driver']);
+});
+
+/** An iPad's Safari with an empty tab over the page, its address field with the focus: only a start of the browser takes it away. */
+function emptyTab(stays = false, typing = false) {
+	const kept = session('safari', true);
+	const { core, did } = kept;
+	const device = kept.device as unknown as { keysAway(): Promise<void>; inSight(): Promise<void>; covers(): Promise<string[]>; reopenNow(url: string): Promise<void> };
+	let over = true;
+	Object.assign(core.browser!, {
+		isKeyboardShown: async () => over,
+		hideKeyboard: async () => {},
+		execute: async (source: string) => (source === TYPING_ROOM ? { typing, width: 820, height: 1000, ratio: 2 } : null),
+		getElementAttribute: async () => 'Address',
+		findElements: async (_: string, value: string) => (value.includes('hasKeyboardFocus') ? [{ ELEMENT: 'address' }] : [])
+	});
+	device.covers = async () => [];
+	device.reopenNow = async (url) => {
+		did.push(`started again at ${url}`);
+		over = stays;
+	};
+	return { device, did, clear: () => (over = false), cover: (what: string) => (device.covers = async () => [what]) };
+}
+
+test('keys that do not go down before a scenario: it fails with what had the focus, and the browser is started again for the next', { timeout: 60_000 }, async () => {
+	const { device, did } = emptyTab();
+	await assert.rejects(device.keysAway(), (error: Error) => error instanceof DeviceFault && /20 s waiting for the keyboard to go down; the focus is on "Address": the browser was started again for the next/.test(error.message));
+	assert.deepEqual(did, ['started again at http://127.0.0.1:4000/__ci/blank']);
+	await device.keysAway();
+	assert.equal(did.length, 1);
+});
+
+test("a field of the page that keeps the focus is no fault of the device's: the page may have taken it back", { timeout: 60_000 }, async () => {
+	const { device, did } = emptyTab(false, true);
+	await assert.rejects(device.keysAway(), (error: Error) => !isDeviceFault(error) && /^a field of the page kept the focus: Timed out/.test(error.message));
+	assert.equal(did.length, 1);
+});
+
+test('keys still up with the browser started again are its death, which restarts the simulator', { timeout: 60_000 }, async () => {
+	await assert.rejects(emptyTab(true).device.keysAway(), (error: Error) => error instanceof DeviceDied && /nor with the browser started again/.test(error.message));
+});
+
+test('a browser that starts with something over the page, or its keyboard up, is started again before the first scenario', async () => {
+	const keys = emptyTab();
+	await keys.device.inSight();
+	assert.equal(keys.did.length, 1);
+	await keys.device.inSight();
+	assert.equal(keys.did.length, 1, 'once: the page is in sight now');
+	const sheet = emptyTab();
+	sheet.clear();
+	sheet.cover('something over the page, which takes no touch');
+	await sheet.device.inSight();
+	assert.equal(sheet.did.length, 1);
 });
 
 test("The camera question is declined by itself in Safari's in-app sheet and in Firefox alone, and left be where it does not stand there", async () => {

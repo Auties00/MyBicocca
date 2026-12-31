@@ -146,6 +146,32 @@ test("a height whose top comes to the screen's: the points lost on the way are g
 	assert.ok(drags.length <= 5, `${drags.length} drags`);
 });
 
+test("a foot let go 14 points above the screen's lower edge, which takes it each time: the whole height, and said so", async (t) => {
+	const log = t.mock.method(console, 'log', () => {});
+	// As the iPad Air on iPadOS 27.2 answered: 160 points up from the edge took 153, and 806 became 820.
+	let card: Card = { x: 0, y: 0, width: 1180, height: 820 };
+	let drags = 0;
+	const corner: Corner = {
+		card: async () => card,
+		page: async () => ({ width: card.width, height: card.height - 86 }),
+		drag: async (_dx, dy) => {
+			drags++;
+			const foot = card.height + dy + (dy < 0 ? 7 : 0);
+			card = { ...card, height: foot > 800 ? 820 : foot };
+			return card;
+		},
+		move: async () => card,
+		wait: async () => {},
+		closeSide: async () => {},
+		screen: { width: 1180, height: 820 },
+		pointsPerCss: 1,
+		limits: { width: { most: 1180 } }
+	};
+	assert.deepEqual(await sizeWindow(corner, { width: 1280, height: 720 }), { width: 1180, height: 734 });
+	assert.ok(drags <= 5, `${drags} drags`);
+	assert.match(String(log.mock.calls[0]?.arguments[0]), /asked 1280x720, the system gives 1180x734: .*the screen's whole height, 820 points, whose edge catches a corner so near/);
+});
+
 test("a window that does not stand at the screen's start: ends clear of the edge, which catches its corner as well", async () => {
 	const edge = { magnet: 17 };
 	const card = { x: 40, y: 76, width: 780, height: 482 };

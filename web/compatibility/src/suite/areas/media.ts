@@ -1,7 +1,7 @@
 // What the page is told about its user and screen: reduced motion (every layer and flow run with it),
 // hover and pointer (a touch screen's coarse pointer without hover on desktops), forced colours, and the
 // half-open posture of a foldable. Each first proves the page sees the setting.
-import { flowParts, layers } from '../../config/scenarios.ts';
+import { flowParts, layerParts } from '../../config/scenarios.ts';
 import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
@@ -13,7 +13,7 @@ import { messageOf } from '../../errors.ts';
 const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'settings/appearance'];
 
 area((c) => {
-	scenario('reduced motion: layers', async (t, c) => {
+	for (const [part, its] of layerParts.entries()) scenario(`reduced motion: layers ${part + 1} of ${layerParts.length}`, async (t, c) => {
 		const d = c.device;
 		// A desktop at its desktop size, as the focus checks are: the layers of the desktop layout open,
 		// the phone layout's (the canteen's dish, a side panel there) are the phone sizes' to check.
@@ -25,7 +25,7 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		// A layer of the other layout is another size's to check, said; so is one the browser cannot
 		// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
-		const problems = await layersInTurn(t, d, c.target, c.site, layers, box);
+		const problems = await layersInTurn(t, d, c.target, c.site, its, box);
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 

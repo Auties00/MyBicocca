@@ -62,9 +62,11 @@ const AWAY = 100;
 
 /**
  * The screen's edge catches a corner let go this near to it: 812 asked, the corner let go at 812 four
- * times, the window 820 wide each time (iPadOS 26.5). No window of such a size can be had.
+ * times, the window 820 wide each time (iPadOS 26.5); 806 of an iPad's 820 let go six times on 27.2, eighteen
+ * drags to and fro (1280x720 asked, CI run 52878852159). No window of such a size can be had. Only a side the edge
+ * has taken twice is given up on.
  */
-const CAUGHT = 12;
+const CAUGHT = 20;
 
 /**
  * A window that does not stand at the screen's start has to end this far from the other edge, which catches

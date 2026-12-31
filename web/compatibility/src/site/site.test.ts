@@ -383,6 +383,35 @@ describe('collection', () => {
 		site.reset();
 	});
 
+	it('does not count a page given up on that the app had by its second request for it', async () => {
+		const page = (route: string) => {
+			const controller = new AbortController();
+			const asked = get('demo', route, { signal: controller.signal, headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } });
+			return { asked, controller };
+		};
+		site.reset();
+		site.network = 'slow';
+		// Asked for before the first is given up on, or after; answered after either way.
+		for (const route of ['calendar?second', 'calendar?after']) {
+			const first = page(route);
+			await pause(50);
+			const second = route.endsWith('second') && get('demo', route);
+			first.controller.abort();
+			await assert.rejects(first.asked);
+			assert.equal((await (second || get('demo', route))).status, 200);
+		}
+		// Another address answered is not this one, nor is this one answered before.
+		assert.equal((await get('demo', 'calendar?lost')).status, 200);
+		const lost = page('calendar?lost');
+		await pause(50);
+		lost.controller.abort();
+		await assert.rejects(lost.asked);
+		assert.equal((await get('demo', 'calendar?other')).status, 200);
+		await pause(2200);
+		assert.deepEqual(untagged(site.errors), ['aborted request: demo GET /calendar?lost']);
+		site.reset();
+	});
+
 	it('takes aborts a navigation causes for what they are, not for errors', async () => {
 		site.reset();
 		site.network = 'slow';

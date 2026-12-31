@@ -28,6 +28,33 @@ test('the form that adds the web app is waited for, as it slides in, and its ico
 	assert.deepEqual(done.filter((d) => !d.startsWith('mobile: ')), ['Share', 'Add to Home Screen', 'field: MyBicocca', 'Add', 'com.apple.springboard 10 s', 'MyBicocca', `auto ${IDLE_WAIT} s`]);
 });
 
+test("Safari's own address is not taken for the name, and a form that takes 15 s to come is waited for", { timeout: 60_000 }, async () => {
+	const typed: string[] = [];
+	let pressed = Infinity;
+	const browser = {
+		execute: async () => {},
+		updateSettings: async () => {},
+		findElements: async (_using: string, predicate: string) => {
+			if (predicate.includes('XCUIElementTypeTextField')) {
+				const fields = [...(predicate.includes('name != "TabBarItemTitle"') ? [] : ['address']), ...(Date.now() - pressed > 15_000 ? ['name'] : [])];
+				return fields.map((ELEMENT) => ({ ELEMENT }));
+			}
+			const found = ['Share', 'Add to Home Screen', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
+			return found ? [{ ELEMENT: found }] : [];
+		},
+		isElementDisplayed: async () => true,
+		getElementRect: async () => ({ x: 10, y: 100, width: 100, height: 40 }),
+		getElementAttribute: async () => 'MyBicocca',
+		elementClear: async () => {},
+		elementSendKeys: async (id: string, text: string) => void typed.push(`${id}: ${text}`),
+		elementClick: async (id: string) => {
+			if (id === 'Add to Home Screen') pressed = Date.now();
+		}
+	} as unknown as WebdriverIO.Browser;
+	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 440, height: 956 }) }, 'MyBicocca');
+	assert.deepEqual(typed, ['name: MyBicocca']);
+});
+
 for (const late of [0, 2000])
 	test(`on an iPad the share sheet's folded list is opened, and swiped where the sheet hangs, ${late} ms after its button`, async () => {
 		const done: string[] = [];

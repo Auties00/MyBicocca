@@ -29,6 +29,7 @@ import type { Site } from '../../site/contract.ts';
 import {
 	Abandoned,
 	DeviceDied,
+	DeviceFault,
 	describeControl,
 	type CallOptions,
 	type Device,
@@ -41,10 +42,11 @@ import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl, wdaPort } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
 import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
+import { inFront, whileListed } from './inspectorWatch.ts';
 import { fingerLost, MOST_LOST, touchLog } from './lostFinger.ts';
 import {
 	crop,
@@ -70,7 +72,7 @@ import {
 } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
-import { within } from '../../time.ts';
+import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
 import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import {
@@ -135,6 +137,17 @@ const GPU_POLL_MS = 10000;
 const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
 /** How long the menu of the minimized keyboard's bar may take to open: 2 s on a slow Mac (CI run 52676678460). */
 const BAR_MENU = 5000;
+/** The keyboard did not go down when it was put away. */
+class KeysStayed extends Error {
+	override name = 'KeysStayed';
+}
+
+/**
+ * How long a script in the page may take, in ms. The page's functions answer at once or are asked again, and the
+ * slowest answer in CI run 52878852159 took 34 s; the ones that hung took 540, 732 and 818 s, up to the scenario's end.
+ */
+export const SCRIPT_LIMIT = 120_000;
+
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
 
@@ -202,6 +215,8 @@ export class Core {
 	before?: Set<string>;
 	/** Nothing of the browser's own was over the page as the last scenario ended (`windows`). */
 	clear = false;
+	/** The form of Add to Home Screen may still be open: the next `reset` starts the browser again (windows.ts `installWebApp`). */
+	formLeft = false;
 	/** The web views listed when the suite last chose its web context, or last saw it kept. */
 	listed = new Set<string>();
 	/** Tabs the page opened and `opened` followed: not the browser's main page. */
@@ -588,7 +603,19 @@ export class IosDevice implements Device {
 
 	/** What Appium lists; the web view in use is chosen again where reading the list left it (`severalApps`). */
 	async contexts(): Promise<WebContext[]> {
-		const answer = (await this.driver.getAppiumContexts()) as unknown as (string | WebContext)[];
+		const answer = (await whileListed(() => this.driver.getAppiumContexts(), {
+			app: this.app,
+			look: () => {
+				this.token.check('the app in front');
+				return inFront(wdaPort());
+			},
+			behind: async (other) => {
+				const line = `The web inspector gives no list of pages, and ${other} is in front of ${this.app}: it is brought back`;
+				console.log(line);
+				this.acted.push(line);
+				await this.sim().launchApp(this.app!);
+			}
+		})) as unknown as (string | WebContext)[];
 		const listed = answer.map((c) => (typeof c === 'string' ? { id: c } : c));
 		const { context } = this.core;
 		if (context && context !== NATIVE && severalApps(listed) && listed.some((c) => c.id === context)) await this.choose(context, listed);
@@ -754,9 +781,19 @@ export class IosDevice implements Device {
 		}
 	}
 
+	/** A script that has no answer in `SCRIPT_LIMIT` is not run again: the driver, which takes one command at a time, still waits for it. */
 	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
 		const run = this.through ? inOpened(source) : source;
-		return this.inWeb(() => this.driver.execute(run, ...args) as Promise<T>, rerun);
+		// The page's own functions are called by an id and their name.
+		const what = typeof args[1] === 'string' ? `"${args[1]}"` : 'a script';
+		return this.inWeb(
+			() =>
+				within(() => this.driver.execute(run, ...args) as Promise<T>, SCRIPT_LIMIT, what).catch((error: unknown) => {
+					if (!(error instanceof Timeout)) throw error;
+					throw new DeviceDied(`The page gave no answer to ${what} in ${SCRIPT_LIMIT / 1000} s: the page, its browser or the web inspector stands still`, { cause: error });
+				}),
+			rerun
+		);
 	}
 
 	doc() {
@@ -1322,7 +1359,8 @@ return true;`,
 				await delay(500);
 				value = await this.script<string | null>(FOCUSED_VALUE, true);
 				first ??= value;
-			} while (value !== text && value !== null && text.startsWith(value) && Date.now() - typed < 10_000);
+				// Until its next letter comes, a space at the end of a rich text is one that does not break.
+			} while (value !== text && value !== null && text.startsWith(value.replace(/\u00a0$/, ' ')) && Date.now() - typed < 10_000);
 			if (value !== text) throw Error(`${what.css} holds ${JSON.stringify(value)} after typing ${JSON.stringify(text)}`);
 			if (first !== text) this.acted.push(`late word: ${what.css} held ${JSON.stringify(first)} at first, all of ${JSON.stringify(text)} ${Date.now() - typed} ms after it was typed`);
 		});
@@ -1652,12 +1690,55 @@ return true;`,
 		// no form bar with Done over it (CI, iOS 15.5, the PIN field): the field is left, as a tap beside
 		// it would leave it.
 		if (await this.keyboardShown()) await this.script(BLUR, false);
-		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown()));
+		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown())).catch(async (error: unknown) => {
+			// The browser's lease or session is gone: that is told as it is.
+			if (error instanceof Abandoned || error instanceof DeviceDied || died(error)) throw error;
+			throw new KeysStayed(`${messageOf(error)}; ${await this.focus()}`, { cause: error });
+		});
+	}
+
+	/** What the system says has the keyboard's focus, in words. */
+	private async focus(): Promise<string> {
+		const [field] = await ui.find(this.native, '-ios predicate string', 'hasKeyboardFocus == true').catch(() => []);
+		const label = field && (await ui.labelOf(this.native, field).catch(() => ''));
+		return field ? `the focus is on "${label}"` : 'the system names no field with the focus';
+	}
+
+	/**
+	 * Before a scenario. Keys that do not go down are not the page's: from Safari's start an empty tab stood over the
+	 * page, its address field with the focus, and each of the job's 430 scenarios failed on it (iPadOS 26.0, CI run
+	 * 52878852159). The browser is started again, which this scenario does not hide: it fails, the next one has the page.
+	 * A page whose own field has the focus still took it back itself: that may be the app's fault, and is left unmarked.
+	 */
+	private async keysAway() {
+		const { core } = this;
+		try {
+			await this.hideKeyboard();
+		} catch (error) {
+			if (!(error instanceof KeysStayed)) throw error;
+			const pages = (await this.script<TypingRoom>(TYPING_ROOM, true).catch(() => undefined))?.typing;
+			console.log(`${error.message}: the browser is started again`);
+			await this.reopenNow(core.blank);
+			if (await this.keyboardShown()) throw new DeviceDied(`${error.message}, nor with the browser started again`, { cause: error });
+			const told = `${error.message}: the browser was started again for the next scenario`;
+			throw pages ? new KeysStayed(`a field of the page kept the focus: ${told}`, { cause: error }) : new DeviceFault(told, { cause: error });
+		}
+	}
+
+	/** At launch: the page is what the screen shows, and not behind a tab or a sheet of the browser's own. */
+	private async inSight() {
+		const { core } = this;
+		const over = await this.covers();
+		const keys = await this.keyboardShown();
+		if (!over.length && !keys) return;
+		console.log(`As the browser started, ${over.join('; ') || `the keyboard was up, ${await this.focus()}`}: it is started again`);
+		await this.reopenNow(core.blank);
 	}
 
 	/** At launch: the configuration's bar position exists here and took effect. */
 	async prepare() {
 		const { core } = this;
+		if (core.target.browser === 'safari') await this.inSight();
 		if (core.target.browser === 'safari' && !(await cameraIsDenied(core.sim.udid, this.token))) {
 			// Its database exists now that Safari loaded the blank page; written with Safari stopped.
 			await this.sim().terminateApp(SAFARI);
@@ -1768,15 +1849,20 @@ return true;`,
 			await writeTiming(core.results);
 			// A scenario that ended in failure may have left something of the browser's own over the page:
 			// closed first, so that one mistake costs one scenario, not every later one.
-			const left = core.clear ? [] : await this.uncover();
+			const left = core.formLeft || core.clear ? [] : await this.uncover();
 			core.clear = false;
+			if (core.formLeft) {
+				console.log('The form of Add to Home Screen was left: the browser starts again');
+				await this.reopenNow(core.blank);
+				core.formLeft = false;
+			}
 			if (left.length) console.log(`Over the page as the scenario began, closed: ${left.join('; ')}`);
 			if (core.installed && core.installed !== this) await core.installed.close();
 			if (this.windowing && core.state.window !== 'full') await setWindow(this, 'full');
 			await restore(this);
 			const turned = core.screen.turned ? 'landscape' : 'portrait';
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
-			await this.hideKeyboard();
+			await this.keysAway();
 			await closeTabs(this);
 			await this.open(core.blank);
 			// Without it presses start from an estimate; the markers still decide.

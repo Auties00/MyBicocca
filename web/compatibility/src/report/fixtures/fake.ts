@@ -27,6 +27,10 @@ export function fakeDevice(info: Partial<DeviceInfo> = {}, calls: Calls = { film
 			touch: false,
 			...info
 		},
+		/** The same device: what is asked of a lease is asked of it. */
+		lease(): Device & { abandon(): void } {
+			return Object.assign(Object.create(this) as Device, { abandon: () => {} });
+		},
 		async screenshot() {
 			calls.screenshots++;
 			return PNG.sync.write(png);

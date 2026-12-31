@@ -31,6 +31,8 @@ import {
 	CAMERA_DENIED_SQL,
 	CAMERA_READ_SQL,
 	CAMERA_SCHEMA_SQL,
+	SITE_TABLES_SQL,
+	forgetSitesSql,
 	FENNEC,
 	FIREFOX_GROUP,
 	FIREFOX_PREVENT,
@@ -503,6 +505,17 @@ export async function cameraDenied(udid: string, required: boolean, token?: Toke
 	return true;
 }
 
+/** Takes from Safari what it keeps for single sites (page zoom, desktop site). Safari must be stopped. Returns the tables emptied. */
+export async function forgetSitePreferences(udid: string, token?: Token): Promise<string[]> {
+	const emptied: string[] = [];
+	for (const db of await containerFiles(udid, 'PerSitePreferences.db', token)) {
+		const tables = (await host(token, 'sqlite3', () => run('sqlite3', [db, SITE_TABLES_SQL]))).split('\n').map((line) => line.trim()).filter(Boolean);
+		if (tables.length) await host(token, 'sqlite3', () => run('sqlite3', [db, forgetSitesSql(tables)]));
+		emptied.push(...tables);
+	}
+	return emptied;
+}
+
 /** Whether every PerSitePreferences.db already denies the camera (read only: Safari may run). */
 export async function cameraIsDenied(udid: string, token?: Token): Promise<boolean> {
 	const found = await containerFiles(udid, 'PerSitePreferences.db', token);
@@ -655,6 +668,19 @@ export async function gpuCrashSince(since: Date): Promise<string | undefined> {
 }
 
 /**
+ * Whether a crash report is of the browser, the driver, or what both stand on: with the simulator's own shell
+ * WebDriverAgent goes too (SpringBoard, iPadOS 27.0, CI run 52878852159, four times).
+ */
+export const tellsOfTheBrowser = (name: string) =>
+	/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat|springboard|backboardd|webdriveragent/i.test(name) || TEST_APP_REPORT.test(name);
+
+/**
+ * Whether a line of the simulator's log may tell of a browser's end. "Default" is no fault: XCTest writes hundreds of
+ * such lines a second, and they were all that the last 300 lines kept held (CI run 52878852159).
+ */
+export const tellsOfACrash = (line: string) => /crash|terminat|exceeded|jetsam|context lost|GPU process|\bfault/i.test(line);
+
+/**
  * What Safari, WebKit and the host's GPU stand-in left when a page killed them; without it a crash
  * is only a blank screen.
  */
@@ -664,7 +690,7 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 	await mkdir(out, { recursive: true });
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
 	for (const name of await readdir(reports).catch(() => [] as string[])) {
-		if (!/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat/i.test(name) && !TEST_APP_REPORT.test(name)) continue;
+		if (!tellsOfTheBrowser(name)) continue;
 		const file = join(reports, name);
 		const info = await stat(file).catch(() => undefined);
 		if (info?.isFile() && info.mtime >= since) await copyFile(file, join(out, basename(file))).catch(() => {});
@@ -680,7 +706,7 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 		join(out, 'webkit.log'),
 		guest
 			.split('\n')
-			.filter((line) => /crash|terminat|exceeded|jetsam|context lost|GPU process|fault/i.test(line))
+			.filter(tellsOfACrash)
 			.slice(-300)
 			.join('\n')
 	);

@@ -60,6 +60,9 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
 	return { 'appium:wdaLocalPort': 8200 + slot, 'appium:mjpegServerPort': 9200 + slot };
 }
 
+/** The port WebDriverAgent listens on: the driver's default, or the slot's. */
+export const wdaPort = (slot: number | undefined = Env.parse(process.env).MYBICOCCA_IOS_SLOT) => slotPorts(slot)['appium:wdaLocalPort'] ?? 8100;
+
 /** How long a touch waits for the browser's animations to end, in seconds (XCTest's own wait is 10). */
 export const IDLE_WAIT = 1;
 

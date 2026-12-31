@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IDLE_WAIT } from './capabilities.ts';
-import { atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
+import { appWindow, atDots, dotsDrawn, closePageMenu, displayed, gone, leaveVideo, moveWindow, named, resizeWindow, settings, SITE_ITEM, ZOOM_LARGER, ZOOM_SMALLER, type Native } from './ui.ts';
 
 function session(displayedOf: (id: string) => Promise<boolean>): Native {
 	const browser = {
@@ -260,3 +260,16 @@ for (const playing of [false, true])
 		await leaveVideo({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 390, height: 844 }) });
 		assert.deepEqual(done, playing ? ['touch 195,281', 'close'] : ['close']);
 	});
+
+test("the browser's window is waited for while the browser comes to the front", { timeout: 40_000 }, async () => {
+	let looks = 0;
+	const browser = {
+		updateSettings: async () => {},
+		findElements: async () => (++looks > 2 ? [{ ELEMENT: 'window' }] : []),
+		isElementDisplayed: async () => looks > 3,
+		getElementRect: async () => ({ x: 0, y: 0, width: 1180, height: 820 })
+	} as unknown as WebdriverIO.Browser;
+	const ui = { browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) };
+	assert.deepEqual(await appWindow(ui), { x: 0, y: 0, width: 1180, height: 820 });
+	assert.equal(looks, 4);
+});

@@ -2,10 +2,11 @@
 // simulator's defaults, the host Mac's own zone for the time zone, Safari's own menu for Page Zoom and the desktop
 // site) and then proven in the page: what the page does not see as asked for throws. `reset` puts
 // back only what a scenario changed (State), per-site settings on their site.
-import { Abandoned, DeviceDied, DeviceFault, Unsupported, type Settings } from '../device.ts';
+import { Abandoned, DeviceDied, DeviceFault, Unsupported, isDeviceFault, type Settings } from '../device.ts';
+import { firstLine } from '../../errors.ts';
 import { place } from './bars.ts';
 import type { IosDevice } from './device.ts';
-import { unwriteBars } from './provision.ts';
+import { forgetSitePreferences, unwriteBars } from './provision.ts';
 import { USER_AGENT, type Sees } from './scripts.ts';
 import { run, until } from './shell.ts';
 import { Env } from '../../config/env.ts';
@@ -176,7 +177,7 @@ export async function hostZone(d: Pick<View, 'core' | 'token'>, zone: string | u
 }
 
 /** Puts back what a scenario changed: per-site settings on their site, the rest anywhere. */
-export async function restore(d: View) {
+export async function restore(d: View, forget = forgetSitePreferences) {
 	const { core } = d;
 	const base = core.baseline();
 	const state = core.state;
@@ -196,6 +197,15 @@ export async function restore(d: View) {
 			if (await unwriteBars(core.sim.udid, core.configured, moved, d.token)) await d.reopenNow(core.blank);
 		}
 	}
+	await restoreSites(d).catch((error: unknown) => forgetSites(d, error, forget));
+	await change(d, { colorScheme: base.colorScheme, textScale: base.textScale, reducedMotion: base.reducedMotion });
+}
+
+/** Page zoom and the desktop site, by Safari's own menu, on the site they were set for. */
+async function restoreSites(d: View) {
+	const { core } = d;
+	const base = core.baseline();
+	const state = core.state;
 	for (const [key, origin] of [
 		['zoom', state.zoom.percent !== base.zoom.percent ? state.zoom.origin : undefined],
 		['desktopSite', state.desktopSite.on !== base.desktopSite.on ? state.desktopSite.origin : undefined]
@@ -216,5 +226,26 @@ export async function restore(d: View) {
 			state.desktopSite = { on: base.desktopSite.on };
 		}
 	}
-	await change(d, { colorScheme: base.colorScheme, textScale: base.textScale, reducedMotion: base.reducedMotion });
+}
+
+/**
+ * Where Safari's menu does not put them back, they are taken from what Safari keeps for its sites, and the page
+ * must show it. The scenario the menu failed in has its failure; tried by the same menu again and again, it
+ * became every later one's too, and the restart's (iPhone 16 Pro Max, iOS 18.6, CI run 52878852159: a menu that
+ * stayed open, and 583 scenarios not run).
+ */
+export async function forgetSites(d: View, error: unknown, forget = forgetSitePreferences) {
+	const { core } = d;
+	if (core.target.browser !== 'safari' || !isDeviceFault(error)) throw error;
+	const base = core.baseline();
+	await d.sim().terminateApp(core.bundle).catch(() => {});
+	const tables = await forget(core.sim.udid, d.token);
+	console.log(`Safari's menu did not put its settings for this site back (${firstLine(error)}): ${tables.length ? `taken from ${tables.join(', ')}` : 'Safari keeps none in its database'}`);
+	await d.reopenNow(core.blank);
+	const { webView } = await d.screenPoints();
+	if (!webView) throw new Error('Safari shows no web view after it forgot its settings for this site: its Page Zoom is not proven', { cause: error });
+	await proveZoom(d, webView.width, 100, base.zoom.percent);
+	await proveDesktopSite(d, base.desktopSite.on);
+	core.state.zoom = { percent: base.zoom.percent };
+	core.state.desktopSite = { on: base.desktopSite.on };
 }

@@ -163,7 +163,8 @@ test("iPadOS 26: a sidebar left open is shut as the browser's window changes its
 		state: { window: 'ipados-windows' as WindowMode, orientation: 'landscape', zoom: { percent: 100 } },
 		mappings: new Map()
 	};
-	const d = { core, native: {}, toWeb: async () => {}, screenPoints: async () => ({ screen }), script: async () => (open ? 340 : 0) };
+	const driver = { execute: async () => 4 };
+	const d = { core, driver, native: {}, toWeb: async () => {}, screenPoints: async () => ({ screen }), script: async () => (open ? 340 : 0) };
 	const hands = {
 		appWindow: async () => ({ x: 0, y: 0, ...screen }),
 		multitask: async () => void done.push('menu'),
@@ -177,4 +178,46 @@ test("iPadOS 26: a sidebar left open is shut as the browser's window changes its
 	await setWindow(d as unknown as Parameters<typeof setWindow>[0], 'full', hands as unknown as Parameters<typeof setWindow>[2]);
 	assert.equal(core.state.window, 'full');
 	assert.deepEqual(done, ['Full-Screen Apps', 'sidebar']);
+});
+
+test('iPadOS 26: a browser the system ended as its windows changed is started again, on the blank page', async (t) => {
+	const log = t.mock.method(console, 'log', () => {});
+	const screen = { width: 820, height: 1180 };
+	const done: string[] = [];
+	let runs = false;
+	const core = {
+		sim: { version: '26.5' },
+		target: { device: 'iPad Air 11-inch (M3)', browser: 'safari' },
+		blank: 'http://127.0.0.1:4000/__ci/blank',
+		state: { window: 'ipados-windows' as WindowMode, orientation: 'portrait', zoom: { percent: 100 } },
+		mappings: new Map()
+	};
+	const d = {
+		core,
+		driver: { execute: async (_: string, { bundleId }: { bundleId: string }) => (assert.equal(bundleId, 'com.apple.mobilesafari'), runs ? 4 : 1) },
+		native: { bundle: 'com.apple.mobilesafari' },
+		reopenNow: async (url: string) => {
+			runs = true;
+			done.push(url);
+		},
+		toWeb: async () => {},
+		screenPoints: async () => ({ screen }),
+		script: async () => 0
+	};
+	const hands = {
+		appWindow: async () => {
+			if (!runs) throw Error("The browser's window is not in the accessibility tree");
+			return { x: 0, y: 0, ...screen };
+		},
+		settings: async () => {}
+	};
+	const set = (mode: WindowMode) => setWindow(d as unknown as Parameters<typeof setWindow>[0], mode, hands as unknown as Parameters<typeof setWindow>[2]);
+	await set('full');
+	assert.equal(core.state.window, 'full');
+	assert.deepEqual(done, [core.blank]);
+	assert.match(String(log.mock.calls[0]?.arguments[0]), /^::warning title=Browser ended::The browser was gone as its windows became full/);
+	// One that runs is left alone.
+	core.state.window = 'ipados-windows';
+	await set('full');
+	assert.equal(done.length, 1);
 });

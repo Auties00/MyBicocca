@@ -1269,6 +1269,16 @@ export const flows: readonly Flow[] = listOf(Flow, 'Flows').parse([
 ]);
 
 /**
+ * The layers in two parts, in their order, about even in time (on a slow phone 16 and 15 minutes): all in one
+ * scenario did not get through its limit of 30 minutes, though nothing stood still (iOS 27.2, CI run 52878852159).
+ */
+export const layerParts = (() => {
+	const second = layers.findIndex((layer) => layer.name === 'onboarding-coffeecapp');
+	if (second < 1) throw Error('No layer "onboarding-coffeecapp" to start the second part with');
+	return [layers.slice(0, second), layers.slice(second)] as const;
+})();
+
+/**
  * The flows in two parts, in their order, about even in time (on an open foldable 11 and 13 of 24 minutes):
  * "reduced motion: flows" is a scenario for each, as a slow device does not get through all in one limit.
  */
