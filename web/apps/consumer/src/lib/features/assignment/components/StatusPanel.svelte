@@ -1,6 +1,5 @@
 <script lang="ts">
 	import type { MoodleAssignment } from '@mybicocca/data-api/elearning';
-	import { online } from 'svelte/reactivity/window';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconCalendarBlank from '~icons/ph/calendar-blank';
@@ -93,7 +92,6 @@
 	const editable = $derived(
 		submission !== undefined && submission.canEdit && phase !== 'upcoming' && canSubmitHere
 	);
-	const isOnline = $derived(online.current !== false);
 	const onMoodle = $derived(onMoodleOnly(config));
 	/* The action already leads to Moodle's page: no second link to it. */
 	const siteAction = $derived(submission !== undefined && onMoodle && !handedIn(submission.stage));
@@ -316,14 +314,7 @@
 					{#if editable}
 						{#if submission.state === 'draft'}
 							{#if submission.canSubmit}
-								<Button
-									variant="solid"
-									size="lg"
-									full
-									icon={IconPaperPlaneTilt}
-									disabled={!isOnline}
-									onclick={onsubmit}
-								>
+								<Button variant="solid" size="lg" full icon={IconPaperPlaneTilt} onclick={onsubmit}>
 									{m.assignment_submit_for_grading()}
 								</Button>
 							{/if}
@@ -332,31 +323,16 @@
 								size="lg"
 								full
 								icon={IconPencilSimple}
-								href={isOnline ? editorHref : undefined}
-								disabled={!isOnline}
+								href={editorHref}
 							>
 								{m.assignment_edit_draft()}
 							</Button>
 						{:else if submission.state === 'submitted'}
-							<Button
-								variant="tonal"
-								size="lg"
-								full
-								icon={IconPencilSimple}
-								href={isOnline ? editorHref : undefined}
-								disabled={!isOnline}
-							>
+							<Button variant="tonal" size="lg" full icon={IconPencilSimple} href={editorHref}>
 								{m.assignment_edit()}
 							</Button>
 						{:else if mustStart && limit !== null}
-							<Button
-								variant="solid"
-								size="lg"
-								full
-								icon={IconTimer}
-								disabled={!isOnline}
-								onclick={onstart}
-							>
+							<Button variant="solid" size="lg" full icon={IconTimer} onclick={onstart}>
 								{m.assignment_begin()}
 							</Button>
 							<p class="note">{m.assignment_begin_note({ span: formatSpan(limit) })}</p>
@@ -366,18 +342,16 @@
 								size="lg"
 								full
 								icon={phase === 'late' ? IconPaperPlaneTilt : IconPlus}
-								href={isOnline ? editorHref : undefined}
-								disabled={!isOnline}
+								href={editorHref}
 							>
 								{phase === 'late' ? m.assignment_add_late() : m.assignment_add()}
 							</Button>
 						{/if}
 						{#if submission.state !== 'new'}
-							<Button variant="ghost" icon={IconTrash} disabled={!isOnline} onclick={onremove}>
+							<Button variant="ghost" icon={IconTrash} onclick={onremove}>
 								{m.assignment_remove()}
 							</Button>
 						{/if}
-						{#if !isOnline}<p class="note">{m.common_offline_action()}</p>{/if}
 						{#if submission.state === 'draft'}<p class="note">{m.assignment_draft_note()}</p>{/if}
 					{:else if submission.stage === 'submitted'}
 						<p class="note">{m.assignment_locked_note()}</p>

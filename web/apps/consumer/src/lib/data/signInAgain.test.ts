@@ -171,6 +171,32 @@ describe('a typed password', () => {
 	});
 });
 
+describe('a typed password accepted as another tab signs the account out', () => {
+	it.each([
+		['its password', 1],
+		['its record', 2]
+	])('puts nothing of the account back, %s on its way', async (_, held) => {
+		await seed({ a: complete, b: complete });
+		// Not told in time what the other tab does.
+		vi.stubGlobal('BroadcastChannel', undefined);
+		const [one, other] = [await tab(), await tab()];
+		let writes = 0;
+		let go!: () => void;
+		const gate = new Promise<void>((done) => (go = done));
+		Object.defineProperty(storage.gate, 'put:vault', {
+			get: () => (++writes === held ? gate : undefined)
+		});
+		const signedIn = one.session.reauthenticate('a', 'new');
+		await vi.waitFor(() => expect(writes).toBe(held));
+		await other.session.signOut('a');
+		expect(keys('vault', 'acct/a/')).toEqual([]);
+		go();
+		expect((await signedIn).ok).toBe(false);
+		expect(keys('vault', 'acct/a/')).toEqual([]);
+		expect(keys('vault', 'acct/b/')).toHaveLength(2);
+	});
+});
+
 describe('a sign-in that ended', () => {
 	it('is told once for an account that is not the active one, however often it is found', async () => {
 		await seed({ a: complete, b: complete });

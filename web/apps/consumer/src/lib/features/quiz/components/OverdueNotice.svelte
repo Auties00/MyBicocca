@@ -13,12 +13,11 @@
 		deadline: number | null;
 		/** The attempt's number, for the confirmation. */
 		number: number | null;
-		online: boolean;
 		/** Submits the attempt; throws when Moodle refuses, for the confirmation to say why. */
 		onsubmit: () => Promise<void>;
 	}
 
-	let { deadline, number, online, onsubmit }: Props = $props();
+	let { deadline, number, onsubmit }: Props = $props();
 
 	let confirming = $state(false);
 </script>
@@ -33,13 +32,7 @@
 		: m.quiz_overdue_body({ deadline: formatInstant(new Date(deadline)) })}
 >
 	{#snippet action()}
-		<Button
-			variant="solid"
-			size="lg"
-			icon={IconPaperPlane}
-			disabled={!online}
-			onclick={() => (confirming = true)}
-		>
+		<Button variant="solid" size="lg" icon={IconPaperPlane} onclick={() => (confirming = true)}>
 			{m.quiz_submit_overdue()}
 		</Button>
 	{/snippet}

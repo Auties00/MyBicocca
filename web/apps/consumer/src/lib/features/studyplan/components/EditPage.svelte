@@ -10,7 +10,6 @@
 	import IconLock from '~icons/ph/lock-simple-duotone';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { mutate } from '#lib/data/query.svelte.ts';
 	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
 	import { formatDate } from '#lib/format/dates.ts';
@@ -103,18 +102,12 @@
 		if (rule) return isSatisfied(rule);
 		return editor.selectedSchemaId !== null && !deadEnd && !editor.loading;
 	});
-	const canSubmit = $derived(!!editor?.complete && network.online);
+	const canSubmit = $derived(!!editor?.complete);
 	/** The draft is the plan the student already has: sending it would only recreate it. */
 	const unchanged = $derived(!!editor && editor.request.planId > 0 && !editor.dirty);
 	/** Submit is the view's primary action once the plan can be sent and changes something. */
 	const sendable = $derived(canSubmit && !unchanged);
-	const hint = $derived(
-		!network.online
-			? m.common_offline_action()
-			: editor && !editor.complete
-				? m.studyplanedit_incomplete()
-				: undefined
-	);
+	const hint = $derived(editor && !editor.complete ? m.studyplanedit_incomplete() : undefined);
 
 	const subtitle = $derived(
 		loading

@@ -237,6 +237,31 @@ describe('the hooks', () => {
 		assert.equal(recorder.entries[1].died, true);
 	});
 
+	test('tell the scenario a stop cuts short from the ones that ended or failed before it', async () => {
+		const c = fakeContext('unused');
+		const recorder = new Recorder(c);
+		for (const name of ['ended', 'failed', 'running']) await recorder.start(name, c);
+		await recorder.finished('ended', c);
+		// Its evidence is still being taken when the stop comes.
+		recorder.entry('failed')!.error = 'The dialog overflows the viewport by 12 px';
+		assert.equal(recorder.cutShort('running'), false, 'nothing is cut short while no stop came');
+		recorder.stop('SIGTERM');
+		await recorder.start('after the stop', c);
+		assert.deepEqual(['ended', 'failed', 'running', 'after the stop'].map((name) => recorder.cutShort(name)), [false, false, true, true]);
+	});
+
+	test('take nothing of a browser that is being closed', async () => {
+		const calls = { films: [] as string[], stopped: 0, screenshots: 0 };
+		const c = fakeContext('unused', fakeDevice({}, calls));
+		const recorder = new Recorder(c);
+		await recorder.start('running', c);
+		c.device = await c.launch();
+		recorder.stop('SIGTERM');
+		await recorder.failed('running', Object.assign(Error('The browser is not running'), { name: 'DeviceDied' }), c);
+		await recorder.start('after the stop', c);
+		assert.deepEqual([calls.screenshots, calls.films, recorder.died], [0, [], []]);
+	});
+
 	test('start a new film part on a restarted device', async () => {
 		const folder = mkdtempSync(join(tmpdir(), 'parts-'));
 		try {
@@ -266,6 +291,34 @@ describe('the hooks', () => {
 		}
 	});
 
+});
+
+describe('a run GitHub cancels, with SIGINT and then SIGTERM', () => {
+	const first = ['first', 'passed', 'pass', null];
+	const interrupted = ['second', 'other', 'interrupted', 'Interrupted: the job was stopped (SIGINT) before this scenario ended'];
+	/** The report's scenarios after the first signal and after the second. */
+	const stopped = async (failed: 'before' | 'between' | 'never') => {
+		const folder = mkdtempSync(join(tmpdir(), 'stopped-'));
+		try {
+			const { stdout } = await run(process.execPath, [fileURLToPath(new URL('./fixtures/run-stopped.ts', import.meta.url)), folder, failed]);
+			return stdout.trim().split('\n').map((line) => JSON.parse(line) as unknown);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	};
+
+	test('has the scenario that ran as interrupted, though its own result never came', async () => {
+		assert.deepEqual(await stopped('never'), [[first, interrupted], [first, interrupted]]);
+	});
+
+	test('has it once when its own result came between the two signals', async () => {
+		assert.deepEqual(await stopped('between'), [[first, interrupted], [first, interrupted]]);
+	});
+
+	test('has a scenario that had failed before as failed, though its evidence was never whole', async () => {
+		const red = ['second', 'failed', 'fail', 'The dialog overflows the viewport by 12 px'];
+		assert.deepEqual(await stopped('before'), [[first, red], [first, red]]);
+	});
 });
 
 describe('saving', () => {
@@ -313,6 +366,7 @@ describe('failure kinds', () => {
 	test('never from a check’s words alone', () => {
 		assert.ok(!fromMachinery(Error('connect ECONNREFUSED 127.0.0.1:9')));
 		assert.equal(classify('connect ECONNREFUSED 127.0.0.1:9', { machinery: false }), 'product');
+		assert.equal(classify("Provisioning failed, so the browser was not started: The machine's setup stopped: `apt-get update` brought nothing"), 'infrastructure');
 	});
 	test('unknown for deaths, timeouts and cancellations without those signs', () => {
 		assert.equal(classify('session deleted because of page crash', { died: true, machinery: true }), 'unknown');

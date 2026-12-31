@@ -1,11 +1,48 @@
-import { online } from 'svelte/reactivity/window';
+import { onReach, reached } from '#lib/api/reach.ts';
+
+/** How often a connection that is gone is looked for: a browser that is wrong tells nobody it is back. */
+const LOOK_MS = 10_000;
+
+let down = $state(false);
+let timer: ReturnType<typeof setTimeout> | undefined;
+// Read by nobody but `back`: nothing on the screen depends on it.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const waiting = new Set<() => void>();
+
+function back(): void {
+	for (const run of [...waiting]) run();
+}
+
+onReach((ok) => {
+	if (ok && !down) return;
+	clearTimeout(timer);
+	down = !ok;
+	if (down) timer = setTimeout(() => void reached(), LOOK_MS);
+	else back();
+});
+
+if (typeof window !== 'undefined') {
+	window.addEventListener('offline', () => void reached());
+	window.addEventListener('online', () => {
+		if (down) void reached();
+		else back();
+	});
+	void reached();
+}
 
 /**
- * Whether the browser says it is online, as reactive state: writes (bookings, submissions, saves)
- * wait for it, and reading it in a template or a derived follows the online and offline events.
+ * Whether there is a connection, as reactive state: not what the browser says, which may be wrong, but
+ * what a request found ({@link reached}). It is for telling the student: no button waits for it, as only
+ * trying tells.
  */
 export const network = {
 	get online(): boolean {
-		return online.current !== false;
+		return !down;
 	}
 };
+
+/** Runs `run` whenever the connection is back, until the function it gives back is called. */
+export function whenBack(run: () => void): () => void {
+	waiting.add(run);
+	return () => void waiting.delete(run);
+}

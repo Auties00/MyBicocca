@@ -10,6 +10,7 @@
 // without those signs is `unknown` (a page can kill a browser), and so are timeouts and scenarios
 // cancelled before they ended. Every other failure is the product's: a check found something wrong.
 import type { ScenarioExtra } from './contract.ts';
+import { SETUP_STOPPED } from '../setup/steadily.ts';
 
 export type Kind = NonNullable<ScenarioExtra['kind']>;
 
@@ -67,6 +68,8 @@ export interface Facts {
 
 /** Sorts a failure by its message (with its causes) and where it came from. */
 export function classify(message: string, facts: Facts = {}): Kind {
+	// Its own words, which no check has.
+	if (message.includes(SETUP_STOPPED)) return 'infrastructure';
 	if (facts.machinery && INFRASTRUCTURE.some((sign) => sign.test(message))) return 'infrastructure';
 	if (facts.died || facts.timedOut || facts.cancelled) return 'unknown';
 	return 'product';

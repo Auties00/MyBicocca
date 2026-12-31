@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { online } from 'svelte/reactivity/window';
 	import type { MoodleForumPost } from '@mybicocca/data-api/elearning';
 	import IconArrowBendUpLeft from '~icons/ph/arrow-bend-up-left';
 	import IconCaretDown from '~icons/ph/caret-down';
@@ -156,13 +155,7 @@
 					</Button>
 				{/if}
 				{#if post.capabilities.delete}
-					<Button
-						size="sm"
-						variant="ghost"
-						icon={IconTrash}
-						disabled={online.current === false}
-						onclick={ondelete}
-					>
+					<Button size="sm" variant="ghost" icon={IconTrash} onclick={ondelete}>
 						{m.forum_delete()}
 					</Button>
 				{/if}

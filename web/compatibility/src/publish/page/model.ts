@@ -14,7 +14,7 @@ import { exempt, holds } from '../verdict.ts';
 import type { Reused } from '../earlier.ts';
 import { type History, checkKey, stats } from '../history.ts';
 import { deviceLabel, jobBrowser, jobLabel, platform, problems } from '../jobs.ts';
-import { type Configuration, type JobResult, type Scenario, filmOf, isFailure } from '../load.ts';
+import { type Configuration, type JobResult, type Scenario, filmOf, isFailure, isInterrupted } from '../load.ts';
 
 export const MODEL_VERSION = 1;
 
@@ -39,14 +39,15 @@ export function areaOf(scenario: Pick<Scenario, 'test'>): string {
 	return AREAS.find((a) => a.files.includes(name))?.id ?? OTHER_AREA;
 }
 
-/** How a check ended, for people. `known`: a known red (config/known.ts). */
-export type CheckState = 'passed' | 'failed' | 'known' | 'skipped' | 'not run';
+/** How a check ended, for people. `known`: a known red (config/known.ts); `interrupted`: cut short by the job's stop, counted as not run. */
+export type CheckState = 'passed' | 'failed' | 'known' | 'skipped' | 'interrupted' | 'not run';
 
 /** One check's state. "Not run" is never "passed": a scenario the run did not reach says so. */
 export function checkState(s: Scenario): CheckState {
 	const t = s.test;
 	const message = t.message ?? '';
 	if (message.startsWith(KNOWN_RED)) return 'known';
+	if (isInterrupted(s)) return 'interrupted';
 	if (isFailure(s)) return message.startsWith('Not run') ? 'not run' : 'failed';
 	if (t.status === 'passed') return 'passed';
 	if (t.status === 'skipped' || t.status === 'pending') return 'skipped';
@@ -68,7 +69,7 @@ function count(counts: Counts, state: CheckState) {
 	if (state === 'passed') counts.passed++;
 	else if (state === 'failed') counts.failed++;
 	else if (state === 'known') counts.known++;
-	else if (state === 'not run') counts.notRun++;
+	else if (state === 'not run' || state === 'interrupted') counts.notRun++;
 	else counts.skipped++;
 }
 
@@ -319,7 +320,7 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 					const cell = (areas[area] ??= [0, 0, 0]);
 					if (state === 'passed') cell[0]++;
 					else if (state === 'failed') cell[1]++;
-					else if (state === 'not run') cell[2]++;
+					else if (state === 'not run' || state === 'interrupted') cell[2]++;
 					const at = place(input, job, c, s);
 					const files = (s.test.attachments ?? []).map((a: { path: string }) => `${c.dir}/${a.path}`).filter((p: string) => input.has(p));
 					const check: DeviceDetail['configurations'][number]['checks'][number] = {
@@ -329,7 +330,8 @@ export function buildModel(input: ModelInput): { report: Report; details: Map<st
 						...(typeof s.test.duration === 'number' ? { ms: Math.round(s.test.duration) } : {}),
 						...(s.test.message && state !== 'passed' ? { message: shorten(s.test.message, 4000) } : {}),
 						...(at.picture ? { picture: at.picture } : {}),
-						...(at.film && (state === 'failed' || state === 'known') ? { film: at.film, at: at.at } : {}),
+						// The film of what failed, and of what the job's stop cut short: one wants to see where it stopped.
+						...(at.film && (state === 'failed' || state === 'known' || state === 'interrupted') ? { film: at.film, at: at.at } : {}),
 						...(s.extra.notes.length ? { notes: s.extra.notes.slice(0, 20).map((n) => shorten(n, 400)) } : {}),
 						...(files.length ? { files } : {})
 					};

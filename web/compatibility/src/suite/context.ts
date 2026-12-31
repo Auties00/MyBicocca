@@ -59,6 +59,7 @@ import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type
 import { firstLine, messageOf } from '../errors.ts';
 import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
+import { SetupStopped, markStopped } from '../setup/steadily.ts';
 import { within } from '../time.ts';
 import { callerLocation, remember } from './locations.ts';
 import { pageErrors } from './pageErrors.ts';
@@ -458,16 +459,21 @@ export function start(name = 'the browser starts') {
 				throw error;
 			}
 		};
+		let opened = false;
 		try {
 			c.device = await once().catch(async (error: unknown) => {
 				if (/^Provisioning failed/.test(firstLine(error))) throw error;
+				opened = !(error instanceof SimulatorStill);
 				const said = `The browser did not start, and was started once more: ${firstLine(error)}`;
 				t.diagnostic(said);
 				if (process.env.CI === 'true') console.log(`::warning title=${c.target.id} started on its second try::${firstLine(error)}`);
 				else console.warn(said);
 				return once();
 			});
-		} catch (error) {
+		} catch (failure) {
+			// The browser was never opened, neither time: the next wave runs the target on another machine.
+			const error = failure instanceof SimulatorStill && !opened ? new SetupStopped(failure.message) : failure;
+			if (error instanceof SetupStopped) markStopped(error);
 			c.stopped = `The browser did not start: ${firstLine(error)}`;
 			await quietly(() => hooks.start(name, c), 'start');
 			await quietly(() => hooks.failed(name, error, c), 'failed');

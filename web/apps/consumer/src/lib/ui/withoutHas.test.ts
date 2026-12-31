@@ -50,8 +50,8 @@ describe('in a browser without :has()', () => {
 			'max(var(--bars-top), var(--shell-band))'
 		);
 		const page = ':not(.own-offline-notice):not(.immersive):not(.fill-viewport)';
-		expect(says(shell, `.offline${page}`, '--shell-content-top')).toContain('--shell-band');
-		expect(says(shell, `.offline.tabs${page}`, '--shell-content-top')).toContain('--shell-band');
+		expect(says(shell, `.band-room${page}`, '--shell-content-top')).toContain('--band-room');
+		expect(says(shell, `.band-room.tabs${page}`, '--shell-content-top')).toContain('--band-room');
 	});
 
 	it('leaves the offline notice out where the page has its own', () => {

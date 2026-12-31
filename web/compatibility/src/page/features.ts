@@ -235,8 +235,7 @@ export function states(except?: string) {
 	const errors = [...document.querySelectorAll('[role="alert"], .stale[role="status"]')]
 		.filter((e) => shown(e) && text(e) && !(except && e.matches(except)))
 		.map((e) => describe(e) + ': ' + text(e));
-	const empties = [...document.querySelectorAll('.empty')]
-		.filter(shown)
-		.map((e) => text(e.querySelector('.title') ?? e));
+	// By its title: a date picker's days without a free time are `.empty` too.
+	const empties = [...document.querySelectorAll('.empty > .title')].filter(shown).map(text);
 	return { errors, empties };
 }

@@ -8,7 +8,6 @@
 	import IconMapPin from '~icons/ph/map-pin';
 	import { goto } from '$app/navigation';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -159,16 +158,8 @@
 		{#if !booking.cancellable}
 			<Banner tone="neutral" message={m.library_cancel_link_not_cancellable()} />
 		{:else}
-			{#if !network.online}
-				<Banner tone="warning" message={m.common_offline_action()} />
-			{/if}
 			<div class="actions">
-				<Button
-					variant="danger"
-					icon={IconCalendarSlash}
-					disabled={!network.online}
-					onclick={() => (confirming = true)}
-				>
+				<Button variant="danger" icon={IconCalendarSlash} onclick={() => (confirming = true)}>
 					{m.library_cancel()}
 				</Button>
 			</div>

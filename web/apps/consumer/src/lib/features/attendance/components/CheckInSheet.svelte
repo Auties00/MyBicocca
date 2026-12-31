@@ -5,8 +5,6 @@
 	import IconDotsNine from '~icons/ph/dots-nine';
 	import IconLink from '~icons/ph/link';
 	import IconScan from '~icons/ph/scan';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { openScope } from '#lib/features/careers/scope.svelte.ts';
 	import { overList } from '#lib/features/services/overList.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -48,7 +46,6 @@
 		ready = true;
 	});
 
-	const offline = $derived(!network.online);
 	const sending = $derived(flow.phase.name === 'sending' ? flow.phase.source : undefined);
 	const outcome = $derived(flow.phase.name === 'result' ? flow.phase.outcome : undefined);
 	/* A refusal stands over the form, which keeps what was typed. */
@@ -62,7 +59,7 @@
 
 	async function submit(source: CheckInSource) {
 		const scope = openScope();
-		if (scope === undefined || offline) return;
+		if (scope === undefined) return;
 		own = true;
 		await flow.submit(scope, source);
 		if (outcome && open && done(outcome) && flow.noticed()) {
@@ -110,14 +107,7 @@
 				onretry={() => flow.edit()}
 			/>
 		{/if}
-		{#if offline}
-			<Banner
-				tone="warning"
-				icon={IconWifiSlash}
-				message={m.common_offline_action()}
-				role="status"
-			/>
-		{:else if refusal}
+		{#if refusal}
 			<Banner
 				tone={refusal.tone}
 				icon={refusal.icon}
@@ -154,7 +144,7 @@
 				size="lg"
 				full
 				loading={sending === way}
-				disabled={!typed || offline || sending !== undefined}
+				disabled={!typed || sending !== undefined}
 			>
 				{m.attendance_record()}
 			</Button>
@@ -165,7 +155,7 @@
 					variant="tonal"
 					icon={IconScan}
 					loading={sending === 'scan'}
-					disabled={offline || sending !== undefined}
+					disabled={sending !== undefined}
 					onclick={() => (scanning = true)}
 				>
 					{m.attendance_scan_qr()}

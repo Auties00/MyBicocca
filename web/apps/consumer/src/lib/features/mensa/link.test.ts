@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CompassError } from '@mybicocca/data-api/compass';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
-import { NetworkError } from '#lib/api/errors.ts';
+import { beforeSent, NetworkError } from '#lib/api/errors.ts';
 import { accountStore, type Secrets } from '#lib/data/accountStore.ts';
 import { toDataError } from '#lib/data/errors.ts';
 import { storageAnswered, StorageNotAnswering } from '#lib/data/idb.ts';
@@ -354,13 +354,13 @@ describe('an order', () => {
 		);
 	});
 
-	it('is not sent offline', async () => {
-		Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+	it('that never left can be sent again at once', async () => {
+		const never = beforeSent(new NetworkError('Offline', { offline: true }));
+		submitTakeawayOrder.mockRejectedValueOnce(never);
 		await expect(placeOrder(scope, order, summary)).rejects.toSatisfy(
 			(error) => toDataError(error).kind === 'offline'
 		);
-		expect(submitTakeawayOrder).not.toHaveBeenCalled();
-		Reflect.deleteProperty(navigator, 'onLine');
+		expect(await orders.unanswered('a')).toEqual([]);
 	});
 
 	describe('in the list', () => {

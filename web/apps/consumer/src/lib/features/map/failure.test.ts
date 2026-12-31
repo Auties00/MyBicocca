@@ -11,13 +11,17 @@ it('only a browser without WebGL 2 is told that this device shows no map', () =>
 });
 
 describe('a map that could not start', () => {
-	const online = (network: EventTarget) => network.dispatchEvent(new Event('online'));
+	const online = (network: Set<() => void>) => network.forEach((run) => run());
+	const back = (network: Set<() => void>) => (run: () => void) => (
+		network.add(run),
+		() => void network.delete(run)
+	);
 	const settled = () => new Promise((done) => setTimeout(done));
 
 	it('starts again when the network is back, and no more once it has started', async () => {
-		const network = new EventTarget();
+		const network = new Set<() => void>();
 		const start = vi.fn(async () => start.mock.calls.length < 3);
-		startWithNetwork(start, network);
+		startWithNetwork(start, back(network));
 		await settled();
 		expect(start).toHaveBeenCalledTimes(1);
 		for (const calls of [2, 3, 3]) {
@@ -28,18 +32,18 @@ describe('a map that could not start', () => {
 	});
 
 	it('starts again also when the network came back before the start had failed', async () => {
-		const network = new EventTarget();
+		const network = new Set<() => void>();
 		const start = vi.fn(async () => start.mock.calls.length < 2);
-		startWithNetwork(start, network);
+		startWithNetwork(start, back(network));
 		online(network);
 		await settled();
 		expect(start).toHaveBeenCalledTimes(2);
 	});
 
 	it('waits no longer once its page has gone', async () => {
-		const network = new EventTarget();
+		const network = new Set<() => void>();
 		const start = vi.fn(async () => true);
-		const stop = startWithNetwork(start, network);
+		const stop = startWithNetwork(start, back(network));
 		await settled();
 		stop();
 		online(network);

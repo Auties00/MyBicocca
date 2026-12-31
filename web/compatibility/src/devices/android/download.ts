@@ -1,18 +1,13 @@
 // Pinned files for the Android jobs, downloaded once into the cache by hash (src/download.ts), and
 // APKMirror's signed links followed to the file.
 //
-// In CI each pinned APK is also cached across jobs under its own SHA-256 (.github/actions/android-host):
-// emulator.ts hands the target to the later steps (MYBICOCCA_TARGET), and before the emulator boots
-//   node src/devices/android/download.ts plan    →   $GITHUB_OUTPUT: key1/path1… for actions/cache
-//   node src/devices/android/download.ts fetch   →   the files the cache did not have, downloaded
-// so APKMirror is asked once per pin, not once per job. A Google Play pin's files (its base APK and
-// splits) are kept together, in one folder and one cache entry.
+// A Google Play pin's files (its base APK and splits) are kept together, in one folder.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { appendFile, mkdtemp, open, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, open, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { Env } from '../../config/env.ts';
@@ -20,9 +15,7 @@ import { AGENT, HttpError, backoffMs, downloadPinned, fetchTo, isBusy, retryAfte
 import { messageOf } from '../../errors.ts';
 import { downloadToFile } from '../../pins/play/http.ts';
 import { Play } from '../../pins/play/release.ts';
-import type { AndroidTarget } from './browsers.ts';
-import { parseTarget } from './emulator.ts';
-import { pinsFor, type Pin, type Source } from './pins.ts';
+import type { Pin, Source } from './pins.ts';
 
 /** Where a pin is kept in the cache: the name carries the hash, so a pin that changes never meets an old file. */
 export function pinPath(pin: { sha256: string; file: string }, cache: string): string {
@@ -35,7 +28,7 @@ export const mirrorKey = (sha256: string) => `android-apks/${sha256.toLowerCase(
 /** The mirror's public address of a pinned APK. */
 export const mirrorUrl = (mirror: string, sha256: string) => `${mirror.replace(/\/+$/, '')}/${mirrorKey(sha256)}`;
 
-/** The cache key of a pin: its SHA-256, or for a Play pin one over its files' in order. */
+/** What a pin is kept under: its SHA-256, or for a Play pin one over its files' in order. */
 export function pinKey(pin: Pick<Pin, 'sha256' | 'files'>): string {
 	if (!pin.files) return pin.sha256;
 	return createHash('sha256')
@@ -43,7 +36,7 @@ export function pinKey(pin: Pick<Pin, 'sha256' | 'files'>): string {
 		.digest('hex');
 }
 
-/** Where a pin is cached: its file, or the folder of a Play pin's files (named after its base APK). */
+/** Where a pin is kept: its file, or the folder of a Play pin's files (named after its base APK). */
 export function cachePath(pin: Pick<Pin, 'sha256' | 'file' | 'files'>, cache: string): string {
 	if (!pin.files) return pinPath(pin, cache);
 	return join(cache, 'pins', `${pinKey(pin).slice(0, 16)}-${pin.file.replace(/-base\.apk$|\.apk$/, '')}`);
@@ -256,58 +249,5 @@ async function head(file: string): Promise<string> {
 		return buffer.subarray(0, bytesRead).toString('utf8');
 	} finally {
 		await handle.close();
-	}
-}
-
-/**
- * Slots android-host has for the pins of one target: a WebView pin and its other signature need
- * two, a Trichrome library and its browser two. A Play pin's base APK and splits share one slot.
- */
-export const CACHE_SLOTS = 3;
-
-/**
- * The pins a target downloads, each with the actions/cache key it is kept under: the pin's SHA-256
- * (a Play pin's: over its files'), so every job that installs the same pin shares one entry, and the
- * path cached (its file, or the folder of a Play pin's files). A pin's other signature too: which
- * one installs is only found on the device. At most CACHE_SLOTS, more fails here rather than going
- * uncached.
- */
-export function cachePlan(target: AndroidTarget, cache: string): Array<{ key: string; path: string; pin: Pin }> {
-	const pins = pinsFor(target).flatMap((pin) => [pin, ...(pin.alternative ? [pin.alternative] : [])]);
-	if (pins.length > CACHE_SLOTS)
-		throw Error(`${target.id} downloads ${pins.length} pinned files; .github/actions/android-host caches ${CACHE_SLOTS}`);
-	return pins.map((pin) => ({ key: `android-pin-${pinKey(pin)}`, path: resolve(cachePath(pin, cache)), pin }));
-}
-
-if (import.meta.main) {
-	const command = process.argv[2];
-	const json = process.env.MYBICOCCA_TARGET;
-	const { MYBICOCCA_CACHE: cache } = Env.pick({ MYBICOCCA_CACHE: true }).parse(process.env);
-	// No target handed on (a job that runs no emulator.ts step): nothing to plan, nothing cached.
-	const plan = json ? cachePlan(parseTarget(json), cache) : [];
-	if (command === 'plan') {
-		const lines = plan.flatMap(({ key, path }, i) => [`key${i + 1}=${key}`, `path${i + 1}=${path}`]);
-		const text = [`count=${plan.length}`, ...lines].join('\n') + '\n';
-		if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);
-		else process.stdout.write(text);
-	} else if (command === 'fetch') {
-		// A file that cannot be had now is left to provisioning, which tries again and reports it in
-		// the target's results: this step never fails the job.
-		const have: string[] = [];
-		for (const [i, { pin }] of plan.entries()) {
-			try {
-				// Kept only when every file's hash is the pinned one (downloadPinned).
-				await fetchPin(pin, cache);
-				have.push(`have${i + 1}=true`);
-			} catch (error) {
-				console.log(`::warning title=Pinned download::${pin.what}: ${messageOf(error).replace(/\s+/g, ' ')} (provisioning tries again)`);
-			}
-		}
-		const text = have.join('\n') + (have.length ? '\n' : '');
-		if (process.env.GITHUB_OUTPUT) await appendFile(process.env.GITHUB_OUTPUT, text);
-		else process.stdout.write(text);
-	} else {
-		console.error('Usage: node src/devices/android/download.ts plan|fetch   (the target in MYBICOCCA_TARGET)');
-		process.exitCode = 2;
 	}
 }

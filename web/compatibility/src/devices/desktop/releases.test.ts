@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import https from 'node:https';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Unsupported } from '../device.ts';
 import { byVersion, googleMd5 } from '../../pins/lock.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { spawnSync } from 'node:child_process';
+import { crc32 } from 'node:zlib';
 import {
 	DEBIAN_CHROMIUM,
+	installArtifact,
 	isPuppeteer,
 	launcher,
 	readLock,
@@ -217,4 +222,59 @@ describe('the lockfile and the matrix', () => {
 			rmSync(root, { recursive: true, force: true });
 		}
 	});
+});
+
+/** A zip of one file, stored as it is. */
+function zipOf(name: string, text: string): Buffer {
+	const [path, data] = [Buffer.from(name), Buffer.from(text)];
+	// Version, flags, method, time, date, checksum, sizes, the name's length.
+	const about = Buffer.alloc(26);
+	about.writeUInt16LE(10, 0);
+	about.writeUInt32LE(crc32(data), 10);
+	about.writeUInt32LE(data.length, 14);
+	about.writeUInt32LE(data.length, 18);
+	about.writeUInt16LE(path.length, 22);
+	const local = Buffer.concat([Buffer.from('PK\x03\x04'), about, path, data]);
+	const central = Buffer.concat([Buffer.from('PK\x01\x02'), Buffer.alloc(2), about, Buffer.alloc(14), path]);
+	const end = Buffer.alloc(18);
+	end.writeUInt16LE(1, 4);
+	end.writeUInt16LE(1, 6);
+	end.writeUInt32LE(central.length, 8);
+	end.writeUInt32LE(local.length, 12);
+	return Buffer.concat([local, central, Buffer.from('PK\x05\x06'), end]);
+}
+
+it('a browser @puppeteer/browsers installs comes through the suite’s own download, with its limits', async (t) => {
+	const zip = zipOf('chromedriver-linux64/chromedriver', 'a driver');
+	const cache = mkdtempSync(join(tmpdir(), 'releases-'));
+	const asked: string[] = [];
+	const { request } = https;
+	https.request = () => {
+		throw Error('@puppeteer/browsers downloads by itself');
+	};
+	syncBuiltinESMExports();
+	t.mock.method(globalThis, 'fetch', async (url: string) => {
+		asked.push(url);
+		return new Response(new Uint8Array(zip));
+	});
+	t.mock.method(console, 'log', () => {});
+	t.mock.method(console, 'warn', () => {});
+	const artifact = (bytes: string | Buffer) => ({ source: 'chromedriver' as const, buildId: '120.0.1.2', sha256: createHash('sha256').update(bytes).digest('hex') });
+	try {
+		await assert.rejects(installArtifact(artifact('another file'), cache), /is pinned/);
+		const file = await installArtifact(artifact(zip), cache);
+		assert.equal(readFileSync(file, 'utf8'), 'a driver');
+		assert.equal(asked.length, 2);
+		assert.match(asked[1]!, /^https:\/\/storage\.googleapis\.com\/.*\/120\.0\.1\.2\/linux64\/chromedriver-linux64\.zip$/);
+		assert.deepEqual(readdirSync(join(cache, 'chromedriver')).filter((name) => name.endsWith('.zip')), [], 'the archive is not kept');
+		await installArtifact(artifact(zip), cache);
+		assert.equal(asked.length, 2, 'what is installed is not downloaded again');
+		writeFileSync(file, 'changed');
+		assert.equal(readFileSync(await installArtifact(artifact(zip), cache), 'utf8'), 'a driver');
+		assert.equal(asked.length, 3);
+	} finally {
+		https.request = request;
+		syncBuiltinESMExports();
+		rmSync(cache, { recursive: true, force: true });
+	}
 });

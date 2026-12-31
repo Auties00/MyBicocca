@@ -33,13 +33,15 @@ describe('sendAndCheck', () => {
 		expect(done).not.toHaveBeenCalled();
 	});
 
-	it('offline before it was sent, it was not done; offline since, nobody knows', async () => {
-		const gone = new NetworkError('gone', { offline: true });
+	it('without a connection before it was sent, it was not done; with one lost since, nobody knows', async () => {
+		// Whatever the browser says of the connection: it may be wrong.
 		vi.stubGlobal('navigator', { onLine: false });
-		await expect(sendAndCheck(fails(gone), async () => false)).rejects.toBe(gone);
-
-		vi.stubGlobal('navigator', { onLine: true });
-		await expect(sendAndCheck(fails(gone), async () => false)).rejects.toBeInstanceOf(UnclearWrite);
+		const gone = () => new NetworkError('gone', { offline: true });
+		const never = beforeSent(gone());
+		await expect(sendAndCheck(fails(never), async () => false)).rejects.toBe(never);
+		await expect(sendAndCheck(fails(gone()), async () => false)).rejects.toBeInstanceOf(
+			UnclearWrite
+		);
 	});
 
 	it('waits ten seconds at most for what the service holds', async () => {

@@ -103,7 +103,7 @@
 			<Button
 				variant="solid"
 				icon={IconPaperPlane}
-				disabled={!online || blocked || (working !== null && working !== 'send')}
+				disabled={blocked || (working !== null && working !== 'send')}
 				loading={working === 'send'}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={onprimary}
@@ -115,7 +115,7 @@
 				variant="solid"
 				icon={failure?.retry ? IconArrowClockwise : undefined}
 				trailingIcon={failure?.retry ? undefined : IconArrowRight}
-				disabled={!online || (working !== null && working !== 'next')}
+				disabled={working !== null && working !== 'next'}
 				loading={working === 'next'}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 				onclick={onprimary}

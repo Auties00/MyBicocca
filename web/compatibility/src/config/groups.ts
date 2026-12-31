@@ -38,6 +38,9 @@ export function groupOf(target: Target): Group {
 /** How the names of the steps that run the suite begin (web-compatibility-group.yml): once one ended, its verdict stands (cli/waves.ts). */
 export const SUITE_STEP = 'Run the target';
 
+/** The step that fails when the machine's setup stopped twice (setup/steadily.ts), before the suite or in its step. */
+export const SETUP_STOPPED_STEP = "The machine's setup stopped";
+
 /** A target's job as GitHub names it: the calling job's name, then the called one's. */
 export const jobName = (group: Group, id: string) => `${group} / ${id}`;
 

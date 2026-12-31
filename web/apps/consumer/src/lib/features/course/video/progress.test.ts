@@ -51,6 +51,15 @@ describe('mergeProgress', () => {
 		).toBe(true);
 	});
 
+	it('takes no jump near the end for watching it, nor one back for not having', () => {
+		const jumped = { ...recording, position: 950, duration: 1000, completed: false };
+		expect(mergeProgress(progress(1), jumped, 1)).toMatchObject({
+			position: 950,
+			completed: false
+		});
+		expect(mergeProgress(progress(1, { completed: true }), jumped, 1).completed).toBe(true);
+	});
+
 	it('keeps it watched whatever is watched after, and keeps a known length', () => {
 		const previous = progress(1, { completed: true, duration: 1000, entryId: '1_abc' });
 		const next = mergeProgress(previous, { ...recording, position: 5, duration: 0 }, 2);

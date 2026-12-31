@@ -7,9 +7,10 @@ import {
 } from '@mybicocca/relay/protocol';
 import { moodleAutologin } from './auth/moodleAutologin.ts';
 import { CookieJar } from './cookies.ts';
-import { NetworkError, RelayError } from './errors.ts';
+import { beforeSent, NetworkError, RelayError } from './errors.ts';
 import { askHealth, type CheckedService, type HealthReport } from './health.ts';
 import { RateBudget } from './rateBudget.ts';
+import { networkError, reached } from './reach.ts';
 import { routeOf } from './routes.ts';
 
 export interface TransportOptions {
@@ -135,8 +136,12 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 		);
 		/* The timeout starts once the request may leave: a wait for the quota isn't the server's. */
 		const attempt = () =>
-			admitted(url.hostname, anySignal(callerSignals), () =>
-				chain(
+			admitted(url.hostname, anySignal(callerSignals), async () => {
+				// What may change something goes out only where it is known to arrive: a browser that says it is
+				// offline could not tell afterwards whether it did.
+				if (method !== 'GET' && !(await reached()))
+					throw beforeSent(new NetworkError('Offline', { offline: true }));
+				return chain(
 					send,
 					url,
 					{ method, headers: new Headers(headers), body: init.body },
@@ -147,8 +152,8 @@ export function createFetch(options: TransportOptions = {}): typeof fetch {
 						lane: options.lane,
 						signal: anySignal(callerSignals, timeoutMs)
 					}
-				)
-			);
+				);
+			});
 
 		const response = await attempt();
 		if (method !== 'GET' || !RETRIED_STATUSES.has(response.status) || carriesPassword(headers))
@@ -337,9 +342,7 @@ async function network(run: () => Promise<Response>): Promise<Response> {
 	try {
 		return await run();
 	} catch (error) {
-		if (error instanceof TypeError) {
-			throw new NetworkError(error.message, { cause: error, offline: navigator.onLine === false });
-		}
+		if (error instanceof TypeError) throw await networkError(error);
 		throw error;
 	}
 }

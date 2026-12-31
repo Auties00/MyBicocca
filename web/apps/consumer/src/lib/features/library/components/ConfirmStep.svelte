@@ -11,7 +11,6 @@
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import type { ResolvedPathname } from '$app/types';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatTime } from '#lib/format/dates.ts';
 	import type { IsoDate } from '#lib/format/days.ts';
@@ -153,7 +152,7 @@
 			document.getElementById(`${id}-consent`)?.focus();
 			return;
 		}
-		if (!free || !email || !network.online || sent) return;
+		if (!free || !email || sent) return;
 		confirming = true;
 	}
 
@@ -162,11 +161,6 @@
 		if (!scope || booking || sent) return;
 		failure = undefined;
 		mustVerify = false;
-		if (!network.online) {
-			// Lost while the dialog was open: nothing was sent.
-			failure = m.common_offline_action();
-			return;
-		}
 		booking = true;
 		/* The page may load the seats again meanwhile, and this step be gone with them. */
 		const booked = onbooked;
@@ -332,17 +326,13 @@
 		<Banner tone="info" icon={IconEnvelope} message={m.library_confirm_verify_info({ email })} />
 	{/if}
 
-	{#if !network.online}
-		<Banner tone="warning" message={m.common_offline_action()} />
-	{/if}
-
 	<div class="actions">
 		<Button
 			type="submit"
 			variant="solid"
 			size="lg"
 			icon={IconArmchair}
-			disabled={!network.online || !free || !email || sent}
+			disabled={!free || !email || sent}
 		>
 			{m.library_book_ellipsis()}
 		</Button>
@@ -380,6 +370,7 @@
 	}
 
 	.consent {
+		position: relative;
 		display: flex;
 		align-items: flex-start;
 		gap: var(--sp-3);
@@ -392,7 +383,15 @@
 		text-wrap: pretty;
 	}
 
+	/* The whole row ticks the box, also under it and beside a short line; a link keeps its own place. */
+	.consent-text::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+	}
+
 	.terms {
+		position: relative;
 		display: inline-flex;
 		align-items: center;
 		gap: 4px;

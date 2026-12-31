@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { online } from 'svelte/reactivity/window';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconArrowBendUpLeft from '~icons/ph/arrow-bend-up-left';
 	import IconBell from '~icons/ph/bell';
@@ -8,7 +7,6 @@
 	import IconPushPin from '~icons/ph/push-pin-fill';
 	import IconStar from '~icons/ph/star';
 	import IconStarFill from '~icons/ph/star-fill';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import { getCourse } from '#lib/features/course/course.svelte.ts';
 	import { coursePath } from '#lib/features/course/links.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -64,12 +62,9 @@
 	const wide = $derived(forum.wide);
 	const summary = $derived(forum.discussion(discussionId));
 	const forumHref = $derived(coursePath(forum.courseId, 'forum', forum.id));
-	const offline = $derived(online.current === false);
 
 	/* Whether a line stands under the page's title: on a phone it holds the tools too. */
-	const lined = $derived(
-		compact.current || summary?.pinned || locked || replies > 0 || canReply || offline
-	);
+	const lined = $derived(compact.current || summary?.pinned || locked || replies > 0 || canReply);
 
 	/* The forum keeps its own order (pinned first, then by activity), which J and K follow too. */
 	const steps = $derived.by(() => {
@@ -104,7 +99,6 @@
 				pressed={summary.starred}
 				variant="outline"
 				shortcut={['s']}
-				disabled={offline}
 				onclick={onstar}
 			/>
 		{/if}
@@ -115,7 +109,6 @@
 				pressed={following === true}
 				variant="outline"
 				loading={followBusy}
-				disabled={offline}
 				onclick={onfollow}
 			/>
 		{/if}
@@ -150,11 +143,6 @@
 			</Button>
 		{/if}
 	</div>
-	{#if offline && starter && (summary?.canFavourite || forum.canFollow)}
-		<p class="offline" role="status">
-			<IconWifiSlash aria-hidden="true" />{m.common_offline_action()}
-		</p>
-	{/if}
 {/snippet}
 
 {#if wide}
@@ -239,20 +227,6 @@
 		.line > :global(.btn) {
 			margin-inline-start: auto;
 		}
-	}
-
-	.offline {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--text-muted);
-		font: var(--type-meta);
-	}
-
-	.offline :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
-		flex-shrink: 0;
 	}
 
 	.meta {

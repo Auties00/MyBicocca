@@ -36,10 +36,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-          cache: npm
-          cache-dependency-path: web/compatibility/package-lock.json
 
-      - run: npm ci
+      - run: node src/setup/steadily.ts npm ci
 
       # The report job of web-app.yml uploads them on main's runs, finished or not. The newest of the
       # last few that has the artifact; none (expired, or no run yet) leaves durations.json as it is.

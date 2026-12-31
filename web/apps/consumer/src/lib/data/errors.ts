@@ -32,7 +32,7 @@ export type Service =
 export type DataError =
 	/** The device is offline. */
 	| { kind: 'offline' }
-	/** No answer while online: DNS, TLS, a dropped connection. */
+	/** No answer though there is a connection: DNS, TLS, a dropped one. */
 	| { kind: 'network' }
 	| { kind: 'timeout' }
 	/** The relay refused the request itself; upstream never saw it. */
@@ -112,11 +112,11 @@ export function toDataError(error: unknown): DataError {
 		// The browser had sent it before and lost the answer: like any lost one, neither a yes nor a no.
 		if (error.code === 'upstream_timeout' || error.code === 'already_sent')
 			return { kind: 'timeout' };
-		if (error.code === 'upstream_unreachable') return offlineOr({ kind: 'network' });
+		if (error.code === 'upstream_unreachable') return { kind: 'network' };
 		return { kind: 'relay', code: error.code, status: error.status };
 	}
 	if (error instanceof NetworkError) {
-		return error.offline ? { kind: 'offline' } : offlineOr({ kind: 'network' });
+		return { kind: error.offline ? 'offline' : 'network' };
 	}
 	if (error instanceof DOMException && error.name === 'TimeoutError') return { kind: 'timeout' };
 	if (
@@ -224,8 +224,4 @@ function fromAffluences(error: AffluencesError): DataError {
 	if (error.code === AffluencesError.NotValidatedYet)
 		return { kind: 'not_found', service: 'affluences' };
 	return fromStatus('affluences', error);
-}
-
-function offlineOr(error: DataError): DataError {
-	return typeof navigator !== 'undefined' && !navigator.onLine ? { kind: 'offline' } : error;
 }

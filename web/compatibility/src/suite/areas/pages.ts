@@ -5,8 +5,9 @@
 // The sign-in page of the production build as well, and the month on a small phone with its longest
 // date. The Profile beside the navigation rail is a pane over the calendar at its own address (the app's
 // features/profile/pane.svelte.ts), a page elsewhere: either way its address stays, and it shows.
+// On a few targets the production build too, signed in: each page shows its data, and no error.
 import { DRAWN_NARROW } from '../../config/matrix.ts';
-import { ownWords, pages } from '../../config/pages.ts';
+import { ownWords, pages, SIGNED_IN_WITHOUT, signedInPages } from '../../config/pages.ts';
 import { area, scenario } from '../context.ts';
 import type { Device } from '../../devices/device.ts';
 import type { Site } from '../../site/contract.ts';
@@ -14,6 +15,7 @@ import { demoTexts, fromTheDemo } from '../../site/demoTexts.ts';
 import { boxes, fits, named, resize, type Box } from '../boxes.ts';
 import { drawnPicture, viewportLook } from '../drawn.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
+import { lessonDay, signedIn, signIn } from '../signedIn.ts';
 import { arrived, audit, fatal, shown, until, visit } from '../steps.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { messageOf } from '../../errors.ts';
@@ -61,8 +63,7 @@ async function profileShown(d: Device, site: Site, route: string) {
  * demo's own files, or on a page that shows none (config/pages.ts' ownWords) any text a person sees. A page
  * whose data never came, with its heading and no more, passed every other check: nothing of it lay wrong.
  */
-async function filled(d: Device, route: string) {
-	const own = ownWords(route);
+async function filled(d: Device, route: string, own = ownWords(route)) {
 	const texts = () => d.call('contentTexts', [!own], { again: true });
 	if (own) await until(texts, (all) => all.length > 0, `${route} to show something below its heading`);
 	else {
@@ -77,7 +78,7 @@ const LOW: Box[] = [
 	[360, 640]
 ];
 
-area(() => {
+area((c) => {
 	// "10 novembre": in Italian no date is wider in the heading's letters.
 	scenario('the month on a small phone, its longest date', async (_t, c) => {
 		const d = c.device;
@@ -153,4 +154,37 @@ area(() => {
 			if (shift) problems.push(...(await shift.judge()));
 			if (problems.length) throw Error(problems.join(' || '));
 		});
+
+	// The app as students have it: signed in as they do, and asking the university, not the demo in the page.
+	// The layout is the demo build's, checked above. One sign-in for all the pages, so a page that fails is
+	// named and the others still run.
+	if (signedIn(c.target))
+		scenario(
+			'signed in: every page',
+			async (_t, c) => {
+				const d = c.device;
+				await signIn(d, c.site);
+				const problems: string[] = [];
+				for (const route of signedInPages)
+					try {
+						await d.open(c.site.url('prod', route.startsWith('calendar') ? `${route}&date=${lessonDay()}` : route));
+						await shown(d, route);
+						if (route.startsWith('profile')) await profileShown(d, c.site, route);
+						else await arrived(d, c.site, route, { build: 'prod' });
+						const without = SIGNED_IN_WITHOUT[route];
+						await filled(d, route, ownWords(route) || without !== undefined);
+						const { errors, empties } = await d.call('states', [], { again: true });
+						const said = [...errors, ...empties];
+						if (without && !said.some((text) => text.includes(without))) problems.push(`${route} no longer says "${without}": take it from SIGNED_IN_WITHOUT (config/pages.ts)`);
+						// An empty state too: an answer missing from Esse3 (404) is nothing there to the app, not an error.
+						const wrong = said.filter((text) => !without || !text.includes(without));
+						if (wrong.length) problems.push(`${route} shows an error or nothing there: ${wrong.join(' | ')}`);
+					} catch (error) {
+						if (fatal(error)) throw error;
+						problems.push(`${route}: ${messageOf(error)}`);
+					}
+				if (problems.length) throw Error(problems.join(' || '));
+			},
+			{ timeout: 30 * 60_000 }
+		);
 });

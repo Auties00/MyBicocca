@@ -3,8 +3,8 @@
 import { execFile, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Simctl } from 'node-simctl';
-import { Abandoned, DeviceDied } from '../device.ts';
-import { messageOf } from '../../errors.ts';
+import { Abandoned, DeviceDied, SimulatorStill } from '../device.ts';
+import { firstLine, messageOf } from '../../errors.ts';
 
 export interface RunOptions {
 	timeout?: number;
@@ -67,7 +67,7 @@ export function run(program: string, args: string[], options: RunOptions = {}): 
 			},
 			(error, stdout, stderr) => {
 				if (error)
-					reject(new CommandFailed(`${program} ${args.join(' ')}: ${(stderr || error.message).slice(-2000)}`, stdout, stderr));
+					reject(new CommandFailed(`${program} ${args.join(' ')}: ${(error.killed ? `timed out after ${timeout}ms` : stderr || error.message).slice(-2000)}`, stdout, stderr));
 				else resolve(stdout);
 			}
 		)
@@ -118,4 +118,21 @@ export async function until(what: string, timeout: number, check: () => Promise<
 /** node-simctl for one simulator. */
 export function simctl(udid: string | null = null) {
 	return new Simctl({ udid, execTimeout: 120000, logErrors: true });
+}
+
+/** A simctl command given up on. Not those that start an app: they wait for the app too. */
+const GIVEN_UP = /\bsimctl (?!launch\b|openurl\b)[a-z_]+\b.* timed out after (\d+)ms/;
+
+/**
+ * What is asked of the simulator before the browser is opened. Where it gives no answer, it stood still, and with
+ * it the machine under it (iOS 27.0 with a load of 456 on 3 cores, 30 Dec 2026): the browser had no part in it.
+ */
+export async function beforeBrowser<T>(ask: () => Promise<T>): Promise<T> {
+	try {
+		return await ask();
+	} catch (error) {
+		const [, ms] = GIVEN_UP.exec(messageOf(error)) ?? [];
+		if (!ms) throw error;
+		throw new SimulatorStill(`The simulator gave no answer before the browser was opened: ${firstLine(error)}`, Number(ms) / 1000);
+	}
 }

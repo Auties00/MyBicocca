@@ -9,7 +9,7 @@ import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, I
 import { partHas } from '../suite/context.ts';
 import { FIRST, isFirst, listedAs } from './first.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
-import { DRAWN_NARROW, SWEEP_SHARDS, targets } from './matrix.ts';
+import { DRAWN_NARROW, SIGNED_IN, SWEEP_SHARDS, targets } from './matrix.ts';
 import { inParts, whole } from './parts.ts';
 import { calls, lasts, ordered, outputs, plan, readDurations, RISKY, shares } from './plan.ts';
 import { expired, quarantine, quarantined } from './quarantine.ts';
@@ -509,6 +509,11 @@ test('desktop: Safari once, Windows scaling, Beta report-only, old releases by r
 	const narrow = desktop.filter((t) => DRAWN_NARROW.includes(t.id));
 	assert.equal(narrow.length, DRAWN_NARROW.length, 'each is a target of the matrix');
 	assert.deepEqual(narrow.map((t) => t.browser).sort(), ['chrome', 'firefox', 'safari']);
+	// The production build signed in: the same desktops and one phone, on one screen.
+	const signedIn = targets.filter((t) => SIGNED_IN.includes(whole(t)));
+	assert.deepEqual([...new Set(signedIn.map(whole))].sort(), [...SIGNED_IN].sort(), 'each is a target of the matrix');
+	assert.deepEqual(SIGNED_IN.slice(0, 3), DRAWN_NARROW);
+	assert.ok(signedIn.slice(3).every((t) => t.kind === 'android' && t.family === 'phone' && t.screens.length === 1));
 });
 
 // Whether every page is swept exactly once is the suite's test: it owns how shards share the pages.

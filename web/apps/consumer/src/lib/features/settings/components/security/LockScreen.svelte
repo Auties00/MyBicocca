@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { formatTime } from '#lib/format/dates.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -19,6 +20,7 @@
 	let forgetting = $state(false);
 	let signingOut = $state(false);
 	let signOutFailed = $state(false);
+	let panel = $state<HTMLElement>();
 
 	const waitUntil = $derived(appLock.failures.until);
 	const waiting = $derived(waitUntil > now);
@@ -55,6 +57,16 @@
 		if (pin.length === length) void submit();
 	}
 
+	/** What was pressed goes with the view it stood in: the focus goes on in the one that takes its place. */
+	const focus = (node: HTMLElement) => node.focus({ preventScroll: true });
+
+	/** Back to the PIN; while that has to wait, to the first button that can be pressed. */
+	async function back() {
+		forgetting = false;
+		await tick();
+		panel?.querySelector<HTMLElement>('input:enabled, button:enabled')?.focus();
+	}
+
 	/**
 	 * Forgetting the PIN costs the accounts it protects: signing in again proves who you are. The
 	 * lock goes with the last account (see `AppLock`).
@@ -75,7 +87,7 @@
 </script>
 
 <div class="screen" role="group" aria-labelledby={titleId}>
-	<div class="panel">
+	<div class="panel" bind:this={panel}>
 		<span class="logo"><Wordmark variant="mark" size={44} /></span>
 		<h1 class="title" id={titleId}>{m.settings_lock_title()}</h1>
 		{#if name}
@@ -135,7 +147,7 @@
 				<p>{m.settings_lock_forgot_body()}</p>
 				<p class="message" role="alert">{signOutFailed ? m.ui_error_generic() : ''}</p>
 				<div class="actions">
-					<Button variant="ghost" disabled={signingOut} onclick={() => (forgetting = false)}>
+					<Button variant="ghost" disabled={signingOut} onclick={back} {@attach focus}>
 						{m.ui_back()}
 					</Button>
 					<Button variant="danger" loading={signingOut} onclick={signOutEverywhere}>

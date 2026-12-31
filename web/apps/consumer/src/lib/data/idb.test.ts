@@ -20,7 +20,9 @@ function failingIndexedDb(settle?: (request: { onerror: (() => void) | null }) =
 async function roundTrip(idb: Awaited<ReturnType<typeof load>>) {
 	await idb.idbPut('vault', 'acct/a/account', 1);
 	await idb.idbPut('vault', 'acct/a/secrets', 2);
-	await idb.idbPut('vault', 'acct/b/account', 3);
+	await idb.idbPut('vault', 'acct/b/account', 0);
+	expect(await idb.idbReplace('vault', 'acct/b/account', 3)).toBe(true);
+	expect(await idb.idbReplace('vault', 'acct/c/account', 4)).toBe(false);
 	expect(await idb.idbGet('vault', 'acct/a/secrets')).toBe(2);
 	expect(await idb.idbEntries('vault', 'acct/')).toEqual([
 		['acct/a/account', 1],

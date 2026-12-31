@@ -6,6 +6,7 @@
 	import IconSidebar from '~icons/ph/sidebar-simple';
 	import IconKeyboard from '~icons/ph/keyboard';
 	import IconUserPlus from '~icons/ph/user-plus';
+	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { DestinationId } from '#lib/ui/destinations.ts';
 	import { PageChrome, setPageChrome, topbarHeight } from '#lib/ui/pageChrome.svelte.ts';
@@ -16,6 +17,7 @@
 	import NavProgress from './NavProgress.svelte';
 	import NavSidebar from './NavSidebar.svelte';
 	import { shellHref } from './nav.ts';
+	import { followBandRoom, type BandRoomChange } from './bandRoom.ts';
 	import OfflineBand, { type BandStatus } from './OfflineBand.svelte';
 	import { onPageLeft } from './pageLeft.ts';
 	import { setupPageTransitions } from './pageTransitions.ts';
@@ -155,13 +157,22 @@
 		return () => document.documentElement.removeAttribute('data-tab-bar');
 	});
 
-	let band = $state<BandStatus>(navigator.onLine ? 'online' : 'offline');
+	let band = $state<BandStatus>(network.online ? 'online' : 'offline');
 	let bandHeight = $state(0);
-	/* From then on the page glides out of the band's way and back: the connection may come and go. */
-	let wasOffline = $state(false);
+	/* What the page makes of it, which waits for a press and for the page's top (`bandRoom`). */
+	let main = $state<HTMLElement>();
+	let bandRoom = $state.raw<BandRoomChange>({ over: band !== 'online', room: 0, glides: false });
+	const followed = followBandRoom(
+		() => main,
+		bandRoom.over,
+		(change) => (bandRoom = change)
+	);
+	$effect(() => () => followed.stop());
 	$effect(() => {
-		if (band !== 'online') wasOffline = true;
+		/* "Back online" keeps the room there was, whatever its own height. */
+		if (band !== 'restored') followed.band(band === 'offline', bandHeight);
 	});
+	afterNavigate(() => followed.opened());
 
 	const tabs = setupTabMemory(chrome);
 	const destinationHref = (id: DestinationId) => tabs.href(id);
@@ -286,8 +297,9 @@
 			immersive: chrome.immersive,
 			tabbar: tabBar,
 			unpinned,
-			offline: band !== 'online',
-			glides: wasOffline,
+			offline: bandRoom.over,
+			'band-room': bandRoom.room > 0,
+			glides: bandRoom.glides,
 			fill: chrome.fill !== undefined,
 			'fill-viewport': chrome.fill === 'viewport',
 			'own-offline-notice': chrome.ownOfflineNotice,
@@ -295,6 +307,7 @@
 		}
 	]}
 	style:--band-h="{bandHeight}px"
+	style:--band-room="{bandRoom.room}px"
 	style:--notice-h="{noticed ? noticeHeight : 0}px"
 >
 	{#if !compact.current && !chrome.immersive}
@@ -316,7 +329,7 @@
 				{destinationHref}
 			/>
 		{/if}
-		<main id="main" class="main" tabindex="-1">
+		<main id="main" class="main" tabindex="-1" bind:this={main}>
 			{#if noticed && !chrome.paneNavigation}{@render noticeBox()}{/if}
 			{@render children()}
 		</main>
@@ -424,12 +437,15 @@
 	}
 
 	/* The page starts below it. The map runs under it, and moves its panels itself. */
-	.offline:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
-		--shell-content-top: max(var(--sp-2), calc(var(--shell-band) - var(--page-padding-top)));
+	.band-room:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
+		--shell-content-top: max(
+			var(--sp-2),
+			calc(var(--band-top) + var(--band-room) + 6px - var(--page-padding-top))
+		);
 	}
 
-	.offline.tabs:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
-		--shell-content-top: calc(var(--shell-band) - var(--bars-top));
+	.band-room.tabs:not(.own-offline-notice):not(.immersive):not(.fill-viewport) {
+		--shell-content-top: calc(var(--band-top) + var(--band-room) + 6px - var(--bars-top));
 	}
 
 	.tabs,

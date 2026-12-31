@@ -7,6 +7,8 @@
 //   as the message, `todo` tests are `pending`.
 // - Failures keep their message and stack, and a kind (src/report/kind.ts). Nothing that failed is
 //   lost or counted twice:
+//   - a scenario that ran when the job was stopped is `interrupted`, whichever way it ended after that: the
+//     browser is being closed. One that had failed before the stop is failed, also when its own result never comes;
 //   - a suite whose body throws, or whose hook fails, is itself a failed entry;
 //   - tests cancelled with their parent (`cancelledByParent`) are failed, never passed;
 //   - a parent that failed only because a subtest did is not counted again, and a parent whose
@@ -29,7 +31,8 @@ import { validate } from 'ctrf';
 import { type Context, context as currentContext } from '../suite/context.ts';
 import { type Raw, buildReport, save, saveSync } from './build.ts';
 import { remembered } from '../suite/locations.ts';
-import { type Recorder, errorText, recorderFor } from './evidence.ts';
+import { INTERRUPTED } from './contract.ts';
+import { type Entry, type Recorder, errorText, recorderFor } from './evidence.ts';
 import { fromMachinery } from './kind.ts';
 import { REPORT_FILE } from './names.ts';
 import { github } from './summary.ts';
@@ -72,6 +75,14 @@ function line(raw: Raw) {
 	return `${raw.rawStatus} ${raw.name}${raw.message ? ': ' + raw.message : ''}\n`;
 }
 
+/** The scenario as the job's stop left it: neither passed nor failed; what it said, if it did, is kept. */
+const interruptedBy = (signal: NodeJS.Signals, raw: Raw): Raw => ({
+	...raw,
+	status: 'other',
+	rawStatus: INTERRUPTED,
+	message: [`Interrupted: the job was stopped (${signal}) before this scenario ended`, raw.message].filter(Boolean).join('\n')
+});
+
 /**
  * The reporter for one configuration. `get` gives its context (by default the suite's), read only
  * once the run has events, so the reporter can be made before `begin`.
@@ -91,6 +102,8 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		let trailing: NodeJS.Timeout | undefined;
 		let failedWrite = false;
 		let interrupted: string | undefined;
+		/** The scenario that had not ended when the job was stopped, until its own result comes, if it ever does. */
+		let atStop: Raw | undefined;
 		const ready = () => {
 			c ??= typeof get === 'function' ? get() : get;
 			recorder ??= recorderFor(c);
@@ -98,7 +111,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 		};
 		const build = (ended?: number) => {
 			const r = ready();
-			return buildReport(r.c, r.recorder, raws, {
+			return buildReport(r.c, r.recorder, atStop ? [...raws, atStop] : raws, {
 				ended,
 				locations: remembered(),
 				...(interrupted ? { errors: [`The run was interrupted (${interrupted}) before it ended`] } : {})
@@ -115,7 +128,28 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 				failedWrite = true;
 			}
 		};
+		/** A scenario without a result yet, as the report has it meanwhile: failed if it already had, else interrupted. */
+		const unfinished = ({ name, started, error, machinery }: Entry, signal: NodeJS.Signals): Raw => {
+			const raw: Raw = {
+				name,
+				suite: stack.slice(0, Math.max(0, stack.lastIndexOf(name))),
+				status: 'failed',
+				rawStatus: 'fail',
+				duration: now() - started,
+				reported: now(),
+				...(error === undefined ? {} : { message: error }),
+				machinery,
+				notes: []
+			};
+			return error === undefined ? interruptedBy(signal, raw) : raw;
+		};
 		const onSignal = async (signal: NodeJS.Signals) => {
+			// GitHub sends a second signal some seconds after the first: the stop is the first one's.
+			const { recorder: rec } = ready();
+			if (!rec.stopped) {
+				rec.stop(signal);
+				atStop = rec.atStop && unfinished(rec.atStop, signal);
+			}
 			interrupted = signal;
 			clearTimeout(trailing);
 			const saveNow = () => {
@@ -138,6 +172,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 			process.once('SIGINT', listener);
 		}
 		const record = (raw: Raw, nesting: number, place: { file?: string; line?: number; column?: number }) => {
+			if (raw.name === atStop?.name) atStop = undefined;
 			raws.push(raw);
 			last = { raw, nesting, ...place };
 		};
@@ -157,7 +192,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 						const hadSubtests = parents[data.nesting] === true;
 						parents[data.nesting] = false;
 						const { recorder: rec } = ready();
-						const raw: Raw = {
+						let raw: Raw = {
 							name: data.name,
 							suite: stack.slice(0, data.nesting),
 							file: data.file,
@@ -184,7 +219,7 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 								raw.status = 'pending';
 								raw.rawStatus = 'todo';
 								if (typeof data.todo === 'string') raw.message = data.todo;
-							}
+							} else if (rec.stopped && rec.cutShort(raw.name)) raw = interruptedBy(rec.stopped, raw);
 						} else {
 							const f = failure(details.error);
 							// Its subtests' failures are already counted.
@@ -214,7 +249,8 @@ export function reporter(get: Context | (() => Context) = currentContext, option
 								failureType: f.failureType,
 								machinery: f.machinery
 							});
-							if (f.errorName === 'DeviceDied') rec.declareDeath(raw.name, f.message);
+							if (rec.stopped && rec.cutShort(raw.name)) raw = interruptedBy(rec.stopped, raw);
+							else if (f.errorName === 'DeviceDied') rec.declareDeath(raw.name, f.message);
 						}
 						record(raw, data.nesting, place);
 						yield line(raw);

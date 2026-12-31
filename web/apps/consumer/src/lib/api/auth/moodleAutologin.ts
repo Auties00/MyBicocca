@@ -4,7 +4,8 @@ import {
 	type AutologinRequest,
 	type AutologinResponse
 } from '@mybicocca/relay/protocol';
-import { NetworkError, RelayError } from '../errors.ts';
+import { RelayError } from '../errors.ts';
+import { networkError } from '../reach.ts';
 
 /** Moodle enforces one autologin key per user every six minutes. */
 export const AUTOLOGIN_COOLDOWN_MS = 6 * 60_000;
@@ -64,9 +65,7 @@ export async function moodleAutologin(
 			signal: deadline(45_000)
 		});
 	} catch (error) {
-		if (error instanceof TypeError) {
-			throw new NetworkError(error.message, { cause: error, offline: navigator.onLine === false });
-		}
+		if (error instanceof TypeError) throw await networkError(error);
 		throw error;
 	}
 	if (response.ok) {

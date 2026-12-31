@@ -8,12 +8,11 @@
 	interface Props {
 		/** Undefined while the questionnaire loads: the screen is drawn, the start held back. */
 		anonymous: boolean | undefined;
-		online: boolean;
 		backHref: ResolvedPathname;
 		onstart: () => void;
 	}
 
-	let { anonymous, online, backHref, onstart }: Props = $props();
+	let { anonymous, backHref, onstart }: Props = $props();
 </script>
 
 <!-- Reached without "Fill in" (a reload, a link): nothing starts until the student says so. -->
@@ -29,15 +28,9 @@
 		<p class="body">{m.questionnaires_intro_body()}</p>
 	</div>
 	<BeforeYouStart {anonymous} bare />
-	{#if !online}<p class="offline">{m.common_offline_action()}</p>{/if}
 	<div class="actions">
 		<Button variant="ghost" href={backHref}>{m.questionnaires_back_to_units()}</Button>
-		<Button
-			variant="solid"
-			icon={IconPlay}
-			disabled={!online || anonymous === undefined}
-			onclick={onstart}
-		>
+		<Button variant="solid" icon={IconPlay} disabled={anonymous === undefined} onclick={onstart}>
 			{m.questionnaires_intro_start()}
 		</Button>
 	</div>
@@ -67,11 +60,6 @@
 	.body {
 		color: var(--text-muted);
 		text-wrap: pretty;
-	}
-
-	.offline {
-		color: var(--warning);
-		font: var(--type-ui);
 	}
 
 	.actions {

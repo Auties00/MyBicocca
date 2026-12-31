@@ -9,7 +9,6 @@
 	import IconArrowSquareOut from '~icons/ph/arrow-square-out';
 	import IconPaperPlane from '~icons/ph/paper-plane-tilt';
 	import IconPlay from '~icons/ph/play-fill';
-	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { DataFailure, toDataError } from '#lib/data/errors.ts';
 	import { mutation } from '#lib/data/query.svelte.ts';
@@ -43,11 +42,10 @@
 		/** Moodle's rules for the open attempt, else the last one. */
 		attemptAccess: AttemptAccess | undefined;
 		courseId: number;
-		online: boolean;
 		now: Date;
 	}
 
-	let { quiz, attempts, access, attemptAccess, courseId, online, now }: Props = $props();
+	let { quiz, attempts, access, attemptAccess, courseId, now }: Props = $props();
 
 	let confirming = $state(false);
 	/* `now` turns with the minute; while the window says how long the attempt lasts, seconds count. */
@@ -198,10 +196,7 @@
 			size="lg"
 			full
 			icon={overdue ? IconPaperPlane : IconPlay}
-			href={online
-				? attemptPath(courseId, quiz.id, action.attempt.id, action.attempt.currentPage ?? 0)
-				: undefined}
-			disabled={!online}
+			href={attemptPath(courseId, quiz.id, action.attempt.id, action.attempt.currentPage ?? 0)}
 		>
 			{label}
 		</Button>
@@ -211,7 +206,7 @@
 			size="lg"
 			full
 			trailingIcon={action.kind === 'start' ? IconArrowRight : undefined}
-			disabled={action.kind !== 'start' || !online}
+			disabled={action.kind !== 'start'}
 			onclick={() => {
 				clock.now = Date.now();
 				starting = false;
@@ -221,9 +216,7 @@
 			{label}
 		</Button>
 	{/if}
-	{#if !online && action.kind !== 'blocked'}
-		<p class="hint offline"><IconWifiSlash aria-hidden="true" />{m.common_offline_action()}</p>
-	{:else if hint}
+	{#if hint}
 		<p class="hint"><Pieces parts={hint} /></p>
 	{/if}
 	{#if action.kind === 'blocked' && action.reason === 'denied' && reasons.length > 0}
@@ -281,18 +274,5 @@
 		font: var(--type-meta);
 		letter-spacing: var(--track-meta);
 		text-wrap: pretty;
-	}
-
-	.offline {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		color: var(--warning);
-	}
-
-	.offline :global(svg) {
-		inline-size: 16px;
-		block-size: 16px;
-		flex-shrink: 0;
 	}
 </style>

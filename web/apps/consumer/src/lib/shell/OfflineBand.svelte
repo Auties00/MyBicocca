@@ -3,8 +3,10 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import IconWifiSlash from '~icons/ph/wifi-slash';
 	import IconWifiHigh from '~icons/ph/wifi-high';
+	import { network } from '#lib/data/network.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	interface Props {
@@ -35,12 +37,15 @@
 		timer = setTimeout(() => (status = 'online'), linger);
 	}
 
+	$effect(() => {
+		if (network.online) untrack(online);
+		else offline();
+	});
+
 	function measure(size: ResizeObserverSize[] | null | undefined) {
 		onheight?.(size?.[0].blockSize ?? 0);
 	}
 </script>
-
-<svelte:window onoffline={offline} ononline={online} />
 
 <!--
 	Sits under the top bar on phones and over the content column from 600 px. A page that says it is
@@ -93,7 +98,10 @@
 		:global(html[data-bars-unpinned] .shell.offline:not(.immersive, .own-offline-notice) #main) {
 			--shell-band: 0px;
 			--shell-inset-top: var(--bars-top);
-			padding-block-start: calc(var(--band-h) + 14px);
+		}
+
+		:global(html[data-bars-unpinned] .shell.band-room:not(.immersive, .own-offline-notice) #main) {
+			padding-block-start: calc(var(--band-room) + 14px);
 		}
 	}
 

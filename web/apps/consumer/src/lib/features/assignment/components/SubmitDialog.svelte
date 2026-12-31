@@ -23,7 +23,6 @@
 		progress: string | null;
 		/** Why the last attempt failed, shown in place. */
 		error: string | null;
-		online: boolean;
 		onconfirm: (acceptStatement: boolean) => void;
 		onclose: () => void;
 	}
@@ -38,13 +37,12 @@
 		accepted = $bindable(),
 		progress,
 		error,
-		online,
 		onconfirm,
 		onclose
 	}: Props = $props();
 
 	const busy = $derived(progress !== null);
-	const ready = $derived((statement === null || accepted) && online && !busy);
+	const ready = $derived((statement === null || accepted) && !busy);
 </script>
 
 <Dialog bind:open {title} size="sm" role="alertdialog" dismissible={!busy} {onclose}>
@@ -62,8 +60,6 @@
 		<div class="error">
 			<Banner tone="danger" title={m.assignment_submit_failed()} message={error} role="alert" />
 		</div>
-	{:else if !online}
-		<p class="hint">{m.common_offline_action()}</p>
 	{:else if statement !== null && !accepted}
 		<p class="hint">{m.assignment_statement_hint()}</p>
 	{/if}

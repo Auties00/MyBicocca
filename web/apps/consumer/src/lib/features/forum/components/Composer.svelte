@@ -208,7 +208,7 @@
 			return;
 		}
 		const scope = session.current;
-		if (scope === undefined || offline) return;
+		if (scope === undefined) return;
 		const current = mode;
 		const draft: Draft = {
 			subject: current.kind === 'reply' ? replySubject(current.parent) : subject,
@@ -386,7 +386,6 @@
 				type="submit"
 				variant="solid"
 				loading={submitting}
-				disabled={offline}
 				aria-keyshortcuts="Control+Enter Meta+Enter"
 			>
 				{submitLabel}

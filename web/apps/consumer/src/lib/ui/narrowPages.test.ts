@@ -73,6 +73,18 @@ it('the time of a quiz keeps its width in the bar, and the title gives way', () 
 	);
 });
 
+/*
+ * Chrome on an Android tablet, 960 px wide with text of 1.3: a word of 39 letters made a table of 832 px
+ * 937 px wide, and its amounts stood past the edge of the screen.
+ */
+it('a long word breaks in a table before it pushes the amounts off the page', () => {
+	const table = css('ui/DataTable.svelte');
+	expect(table).toMatch(/ td \{ white-space: nowrap; \}/);
+	expect(table).toMatch(
+		/\.title\.wrap, \.title:not\(\.wrap\) ~ \.wrap \{ overflow-wrap: anywhere; \}/
+	);
+});
+
 it('a menu fits the page, and keeps its 220 px where there is room', () => {
 	const [, least, beside] =
 		/min-inline-size: min\((\d+)px, calc\(var\(--room-wide, 100vw\) - (\d+)px\)\);/.exec(

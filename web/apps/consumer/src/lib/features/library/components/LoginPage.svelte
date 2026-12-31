@@ -66,7 +66,7 @@
 		if (!polling) return;
 		const timer = setInterval(() => {
 			now = Date.now();
-			if (document.visibilityState === 'visible' && navigator.onLine) void check(false);
+			if (document.visibilityState === 'visible' && network.online) void check(false);
 		}, POLL_MS);
 		return () => clearInterval(timer);
 	});
@@ -198,12 +198,11 @@
 						variant="solid"
 						icon={IconEnvelope}
 						loading={checking}
-						disabled={!network.online}
 						onclick={() => check(true)}
 					>
 						{m.library_link_opened()}
 					</Button>
-					<Button variant="ghost" icon={IconPaperPlane} disabled={!network.online} onclick={send}>
+					<Button variant="ghost" icon={IconPaperPlane} onclick={send}>
 						{m.library_resend()}
 					</Button>
 				</div>
@@ -214,7 +213,7 @@
 						variant="solid"
 						icon={IconPaperPlane}
 						loading={phase === 'sending'}
-						disabled={!email || !network.online}
+						disabled={!email}
 						onclick={send}
 					>
 						{m.library_send_link()}

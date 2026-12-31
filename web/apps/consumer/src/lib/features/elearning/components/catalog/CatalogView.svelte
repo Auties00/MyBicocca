@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { online } from 'svelte/reactivity/window';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -69,8 +68,6 @@
 			}
 	);
 	const enrolledQuery = query(() => session.current && enrolledCoursesQuery(session.current));
-
-	const offline = $derived(online.current === false);
 
 	/* Courses enrolled here before the course list has reloaded. */
 	const justEnrolled = new SvelteSet<number>();
@@ -315,7 +312,6 @@
 					hits={visible}
 					{tintOf}
 					{enrolled}
-					{offline}
 					onenrol={askEnrol}
 					label={m.elearning_results({ count: shown.total })}
 				/>
@@ -506,7 +502,6 @@
 													<EnrolButton
 														{course}
 														enrolled={enrolled.has(course.id)}
-														{offline}
 														onenrol={askEnrol}
 													/>
 												{/snippet}
@@ -568,7 +563,7 @@
 	{/if}
 
 	{#if session.current}
-		<EnrolDialog bind:this={dialog} scope={session.current} {offline} onenrolled={enrolledIn} />
+		<EnrolDialog bind:this={dialog} scope={session.current} onenrolled={enrolledIn} />
 	{/if}
 </div>
 

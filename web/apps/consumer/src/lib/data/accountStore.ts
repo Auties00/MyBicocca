@@ -97,6 +97,16 @@ async function readSingly(): Promise<{ entries: Array<[string, unknown]>; unread
 	};
 }
 
+/** Runs `write` for the account's secrets after what was begun before it. */
+function inTurn(accountId: string, write: () => Promise<unknown>): Promise<void> {
+	const run = (updates.get(accountId) ?? Promise.resolve()).then(async () => void (await write()));
+	updates.set(
+		accountId,
+		run.catch(() => undefined)
+	);
+	return run;
+}
+
 /** Accounts, their secrets and cookie jars, all under `acct/{id}/` so one prefix wipes an account. */
 export const accountStore = {
 	/**
@@ -142,6 +152,11 @@ export const accountStore = {
 		return vault.set(`${prefix(account.id)}${ACCOUNT}`, account);
 	},
 
+	/** As `saveAccount`, for an account that is here: whether it still is. Signed out meanwhile, in another tab too, it stays gone. */
+	changeAccount(account: Account): Promise<boolean> {
+		return vault.replace(`${prefix(account.id)}${ACCOUNT}`, account);
+	},
+
 	/** What is kept for the account; undefined for one that isn't here (any more). */
 	secrets(accountId: string): Promise<Secrets | undefined> {
 		return vault.get<Secrets>(`${prefix(accountId)}secrets`);
@@ -152,24 +167,25 @@ export const accountStore = {
 	 * renewals don't lose writes. Nothing is written for an account that isn't here (any more).
 	 */
 	updateSecrets(accountId: string, update: (secrets: Secrets) => Secrets): Promise<void> {
-		return this.signInSecrets(accountId, (current) => current && update(current));
+		return inTurn(accountId, async () => {
+			const since = visit();
+			const current = await this.secrets(accountId);
+			if (current === undefined) return;
+			// Gone by now, in another tab: it stays gone.
+			await vault.replace(`${prefix(accountId)}secrets`, update(current), since);
+		});
 	},
 
 	/** As `updateSecrets`, also for an account signing in for the first time, with nothing kept yet. */
 	signInSecrets(
 		accountId: string,
-		update: (secrets: Secrets | undefined) => Secrets | undefined
+		update: (secrets: Secrets | undefined) => Secrets
 	): Promise<void> {
-		const run = (updates.get(accountId) ?? Promise.resolve()).then(async () => {
+		return inTurn(accountId, async () => {
 			const since = visit();
 			const next = update(await this.secrets(accountId));
-			if (next !== undefined) await vault.set(`${prefix(accountId)}secrets`, next, since);
+			await vault.set(`${prefix(accountId)}secrets`, next, since);
 		});
-		updates.set(
-			accountId,
-			run.catch(() => undefined)
-		);
-		return run;
 	},
 
 	/** None where its record can't be read: the pages are signed in to again, and it is written anew. */
@@ -181,6 +197,11 @@ export const accountStore = {
 				return undefined;
 			});
 		return kept ?? [];
+	},
+
+	/** Empties a jar; one that isn't there stays so. */
+	async emptyJar(accountId: string, name: JarName): Promise<void> {
+		await vault.replace(`${prefix(accountId)}jar/${name}`, []);
 	},
 
 	saveJar(accountId: string, name: JarName, cookies: readonly Cookie[]): Promise<void> {

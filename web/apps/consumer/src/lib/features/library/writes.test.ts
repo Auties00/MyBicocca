@@ -5,7 +5,7 @@ import {
 } from '@mybicocca/data-api/affluences';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { describe, expect, it, vi } from 'vitest';
-import { NetworkError, RelayError } from '#lib/api/errors.ts';
+import { beforeSent, NetworkError, RelayError } from '#lib/api/errors.ts';
 import { DataFailure, toDataError } from '#lib/data/errors.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { libraryLinks, type LibraryLink } from './account.svelte.ts';
@@ -214,6 +214,15 @@ describe('bookSeat', () => {
 					state: 'unclear',
 					email: EMAIL,
 					linked: name === 'linked'
+				});
+			}
+		});
+
+		it('fails, not booked, when it never left', async () => {
+			const never = beforeSent(new NetworkError('Offline', { offline: true }));
+			for (const link of Object.values(links)) {
+				await expect(book(link, fails(never))).rejects.toMatchObject({
+					error: { kind: 'offline' }
 				});
 			}
 		});

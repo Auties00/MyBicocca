@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { online } from 'svelte/reactivity/window';
 	import { goto } from '$app/navigation';
 	import IconArrowClockwise from '~icons/ph/arrow-clockwise';
 	import IconClipboardText from '~icons/ph/clipboard-text-duotone';
@@ -409,7 +408,6 @@
 		statement={model.config.statement}
 		progress={submitProgress}
 		error={submitError}
-		online={online.current !== false}
 		onconfirm={(accept) => void submit(accept)}
 		onclose={() => (submitting = false)}
 	/>

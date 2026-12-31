@@ -426,7 +426,10 @@ function inputs() {
 		'cancel',
 		'close',
 		'scroll',
-		'resize'
+		'resize',
+		// The app's notice of either moves the page (a simulator said so of a busy Mac, CI run 52810014436).
+		'offline',
+		'online'
 	];
 	for (const type of types)
 		addEventListener(

@@ -1,13 +1,15 @@
 // Every task from one end to the other, the browser's own back, forward and reload among its steps:
 // on desktops at a phone's width and a desktop's (Safari: a desktop window), on phones and tablets in
 // their screen configuration. The sign-in flows run on the production build, the rest on the demo;
-// and the sign-in, opened with an address to come back to off the site, keeps the page on it.
+// and the sign-in, opened with an address to come back to off the site, keeps the page on it. On a few
+// targets, signed in on the production build, the tasks that write to the university.
 import { flows } from '../../config/scenarios.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import { area, scenario, skip } from '../context.ts';
 import { boxes, DESKTOP, named, PHONE, resize, type Box } from '../boxes.ts';
 import { layerFits, leftOut } from '../layers.ts';
 import { choosesTheme, restoreThemeAfter } from '../settings.ts';
+import { bookAndCancel, handIn, signedIn, signIn, writeInForum } from '../signedIn.ts';
 import { fatal, runSteps, until, visit } from '../steps.ts';
 
 /**
@@ -66,4 +68,15 @@ area((c) => {
 			15_000
 		);
 	});
+
+	if (signedIn(c.target))
+		for (const [name, task] of [
+			['an assignment handed in with a file', handIn],
+			['a discussion opened in a forum and answered', writeInForum],
+			['an appointment booked and cancelled', bookAndCancel]
+		] as const)
+			scenario(`signed in: ${name}`, async (_t, c) => {
+				await signIn(c.device, c.site);
+				await task(c.device, c.site);
+			});
 });

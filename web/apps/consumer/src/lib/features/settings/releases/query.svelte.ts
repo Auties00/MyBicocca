@@ -1,4 +1,4 @@
-import { NetworkError } from '#lib/api/errors.ts';
+import { networkError } from '#lib/api/reach.ts';
 import { publicKey } from '#lib/data/keys.ts';
 import { policies, type QueryOptions } from '#lib/data/query.svelte.ts';
 import { GithubRateLimitError, readReleases, RELEASES_URL, type Release } from './releases.ts';
@@ -17,9 +17,7 @@ async function send(): Promise<Response> {
 	try {
 		return await transport(RELEASES_URL, { headers: { accept: 'application/vnd.github+json' } });
 	} catch (error) {
-		if (error instanceof TypeError) {
-			throw new NetworkError(error.message, { cause: error, offline: !navigator.onLine });
-		}
+		if (error instanceof TypeError) throw await networkError(error);
 		throw error;
 	}
 }

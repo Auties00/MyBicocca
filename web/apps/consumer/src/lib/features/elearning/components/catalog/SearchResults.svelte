@@ -21,12 +21,11 @@
 		/** The accent of the area a row lies in. */
 		tintOf: (area: string) => AreaTint;
 		enrolled: ReadonlySet<number>;
-		offline: boolean;
 		onenrol: (course: CatalogCourse) => void;
 		label: string;
 	}
 
-	let { hits, tintOf, enrolled, offline, onenrol, label }: Props = $props();
+	let { hits, tintOf, enrolled, onenrol, label }: Props = $props();
 
 	const id = $props.id();
 	/** Courses whose other editions are listed, by course id. */
@@ -111,12 +110,7 @@
 						<span class="facts"><Pieces parts={facts} /></span>
 					</div>
 					<span class="enrol">
-						<EnrolButton
-							course={hit.course}
-							enrolled={enrolled.has(hit.course.id)}
-							{offline}
-							{onenrol}
-						/>
+						<EnrolButton course={hit.course} enrolled={enrolled.has(hit.course.id)} {onenrol} />
 					</span>
 				</div>
 				{#if hit.editions.length > 0}
@@ -135,7 +129,6 @@
 								<EnrolButton
 									course={edition.course}
 									enrolled={enrolled.has(edition.course.id)}
-									{offline}
 									{onenrol}
 									label={m.elearning_enrol_edition({ name: edition.course.name, period })}
 								/>

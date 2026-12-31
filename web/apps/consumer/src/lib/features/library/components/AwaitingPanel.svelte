@@ -3,7 +3,6 @@
 	import IconLink from '~icons/ph/link';
 	import IconWarning from '~icons/ph/warning';
 	import { goto } from '$app/navigation';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Banner from '#lib/ui/Banner.svelte';
@@ -80,13 +79,7 @@
 		{#if linked}
 			<Button variant="solid" href={bookingsHref()}>{m.library_go_to_bookings()}</Button>
 		{:else}
-			<Button
-				variant="solid"
-				icon={IconLink}
-				loading={sending}
-				disabled={!network.online}
-				onclick={link}
-			>
+			<Button variant="solid" icon={IconLink} loading={sending} onclick={link}>
 				{m.library_link_my_bookings()}
 			</Button>
 		{/if}

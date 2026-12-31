@@ -389,7 +389,7 @@ async function installed(emulator: Pick<Emulator, 'sh'>, pkg: string): Promise<b
 	return (await emulator.sh(['pm', 'path', pkg]).catch(() => '')).includes('package:');
 }
 
-/** `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE, which CI caches by pins.ts). */
+/** `cache`: where pinned files are kept between runs (MYBICOCCA_CACHE). */
 export async function provision(target: AndroidTarget, cache: string, emulator?: Emulator): Promise<void> {
 	emulator ??= await Emulator.connect();
 	const log = (line: string) => console.log(`[provision ${target.id}] ${line}`);

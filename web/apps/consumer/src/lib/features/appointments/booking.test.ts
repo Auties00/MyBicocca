@@ -8,6 +8,7 @@ import {
 } from '@mybicocca/data-api/easystaff';
 import { ApiFailure } from '@mybicocca/data-api/runtime';
 import { describe, expect, it } from 'vitest';
+import { beforeSent, NetworkError } from '#lib/api/errors.ts';
 import {
 	BookingRefused,
 	ConfirmationFailed,
@@ -306,6 +307,9 @@ describe('failureOutcome', () => {
 			retry: true
 		});
 		expect(failureOutcome(new ConfirmationFailed(taken, false), true).note).toBe('held');
+		// Never sent, it surely wasn't confirmed.
+		const never = beforeSent(new NetworkError('Offline', { offline: true }));
+		expect(failureOutcome(new ConfirmationFailed(never, false), true).note).toBe('held');
 	});
 
 	it.each([true, false])(

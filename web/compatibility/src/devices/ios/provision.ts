@@ -20,11 +20,11 @@ import { IOS_DRAWS_MAP } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import { messageOf } from '../../errors.ts';
 import type { SiteOptions } from '../../site/contract.ts';
-import { linkAppium } from '../appiumLink.ts';
+import { steadily } from '../../setup/steadily.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { run, simctl, until, xcrun } from './shell.ts';
+import { beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
 import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
@@ -123,7 +123,9 @@ export function siteOptions(_target: IosTarget): Pick<SiteOptions, 'noWebGL'> {
  * runner on its runtime (config/ios.ts, IOS_LEFT_OUT). A WDA that does not attach fails the session
  * loudly.
  */
-export async function provision(target: IosTarget): Promise<Provisioned> {
+export const provision = (target: IosTarget): Promise<Provisioned> => beforeBrowser(() => provisionOnce(target));
+
+async function provisionOnce(target: IosTarget): Promise<Provisioned> {
 	console.log(await run('xcodebuild', ['-version']));
 	await installAppium();
 	await ensureRuntime(target.version);
@@ -228,17 +230,12 @@ export function crashSummary(text: string): string {
 /** Appium and the XCUITest driver at their pins. */
 async function installAppium() {
 	const version = (await run('appium', ['--version']).catch(() => '')).trim();
-	if (version !== PINS.appium) await run('npm', ['install', '-g', `appium@${PINS.appium}`], { timeout: 10 * 60000, stream: true });
-	// A driver kept from another runner (CI's cache of ~/.appium) leads to that runner's Appium: led
-	// to this one's before Appium is asked anything (appiumLink.ts).
-	const global = (await run('npm', ['root', '-g'])).trim();
-	const linked = linkAppium(appiumHome(), join(global, 'appium'));
-	if (linked.length) console.log(`Appium linked into ${linked.join(', ')}`);
+	if (version !== PINS.appium) await steadily('npm', ['install', '-g', `appium@${PINS.appium}`]);
 	const listed = await run('appium', ['driver', 'list', '--installed', '--json']).catch(() => '{}');
 	const installed = (JSON.parse(listed || '{}') as Record<string, { version?: string }>).xcuitest?.version;
 	if (installed === PINS.xcuitest) return;
 	if (installed) await run('appium', ['driver', 'uninstall', 'xcuitest'], { timeout: 5 * 60000 });
-	await run('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`], { timeout: 15 * 60000, stream: true });
+	await steadily('appium', ['driver', 'install', `xcuitest@${PINS.xcuitest}`]);
 }
 
 interface Runtime {

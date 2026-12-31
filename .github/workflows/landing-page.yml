@@ -36,13 +36,11 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/landing-page/package-lock.json
+          node-version: '24'
 
       - name: Install dependencies
         working-directory: web/landing-page
-        run: npm ci
+        run: node ../compatibility/src/setup/steadily.ts npm ci
 
       - name: Type-check
         working-directory: web/landing-page
@@ -81,13 +79,11 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/landing-page/package-lock.json
+          node-version: '24'
 
       - name: Install dependencies
         working-directory: web/landing-page
-        run: npm ci
+        run: node ../compatibility/src/setup/steadily.ts npm ci
 
       - name: Download built site
         uses: actions/download-artifact@v4
@@ -159,13 +155,11 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/landing-page/package-lock.json
+          node-version: '24'
 
       - name: Install dependencies
         working-directory: web/landing-page
-        run: npm ci
+        run: node ../compatibility/src/setup/steadily.ts npm ci
 
       - name: Download built site
         uses: actions/download-artifact@v4

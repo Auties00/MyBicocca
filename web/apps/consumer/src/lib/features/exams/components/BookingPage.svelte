@@ -10,7 +10,6 @@
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { readAnew, readSince } from '#lib/data/doubts.svelte.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { query } from '#lib/data/query.svelte.ts';
 	import { UnclearWrite } from '#lib/data/unclear.ts';
 	import { flowScope } from '#lib/features/careers/scope.svelte.ts';
@@ -354,7 +353,7 @@
 						variant="solid"
 						icon={IconReceipt}
 						loading={downloading === 'receipt'}
-						disabled={booking.studentId === null || !network.online}
+						disabled={booking.studentId === null}
 						onclick={() => open('receipt')}
 					>
 						{m.exams_receipt()}
@@ -385,18 +384,9 @@
 								{m.exams_cancel_unavailable()}
 							{/if}
 						</p>
-						{#if !network.online && cancellable}
-							<p class="offline">{m.common_offline_action()}</p>
-						{/if}
 					</div>
 					{#if cancellable}
-						<Button
-							variant="outline"
-							icon={IconCalendarSlash}
-							disabled={!network.online}
-							loading={looking}
-							onclick={ask}
-						>
+						<Button variant="outline" icon={IconCalendarSlash} loading={looking} onclick={ask}>
 							{m.exams_cancel_action()}
 						</Button>
 					{/if}
@@ -422,7 +412,6 @@
 						<Button
 							icon={IconCertificate}
 							loading={downloading === 'presence'}
-							disabled={!network.online}
 							onclick={() => open('presence')}
 						>
 							{m.exams_presence()}
@@ -514,8 +503,7 @@
 		letter-spacing: var(--track-title-s);
 	}
 
-	.cancel-body,
-	.offline {
+	.cancel-body {
 		color: var(--text-muted);
 		font: var(--type-meta);
 		text-wrap: pretty;

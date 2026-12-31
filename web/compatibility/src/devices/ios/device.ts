@@ -88,7 +88,7 @@ import {
 import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { SheetKeys } from './sheetKeys.ts';
-import { retry, run, simctl, until, xcrun } from './shell.ts';
+import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
 import {
 	APPS,
@@ -348,7 +348,7 @@ function browserPage(target: IosTarget): Chooser {
 
 async function describe(core: Core): Promise<DeviceInfo> {
 	const { target, sim } = core;
-	const app = (await simctl(sim.udid).appInfo(core.bundle)) as unknown as Record<string, unknown>;
+	const app = (await beforeBrowser(() => simctl(sim.udid).appInfo(core.bundle))) as unknown as Record<string, unknown>;
 	const version = String(app.CFBundleShortVersionString ?? app.CFBundleVersion ?? sim.version);
 	return {
 		platform: 'ios',

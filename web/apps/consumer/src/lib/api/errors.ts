@@ -6,7 +6,7 @@ export type AuthService = 'esse3' | 'moodle' | 'moodleWeb';
 const unsent = new WeakSet<object>();
 
 /** Notes that `error` ended a request before it was sent, and gives it back: nothing of it was done. */
-export function beforeSent(error: unknown): unknown {
+export function beforeSent<T>(error: T): T {
 	if (typeof error === 'object' && error !== null) unsent.add(error);
 	return error;
 }
@@ -43,7 +43,7 @@ export class RelayError extends Error {
 /** No response arrived: the device is offline, or DNS, TLS or the connection failed. */
 export class NetworkError extends Error {
 	override readonly name = 'NetworkError';
-	/** Whether the device was offline when the request failed. */
+	/** There was no connection as it failed (`networkError`). */
 	readonly offline: boolean;
 
 	constructor(message: string, options: ErrorOptions & { offline?: boolean } = {}) {

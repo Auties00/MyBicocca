@@ -21,14 +21,11 @@ export async function sendAndCheck(
 	send: () => Promise<unknown>,
 	done: () => Promise<boolean>
 ): Promise<void> {
-	const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 	try {
 		await send();
 	} catch (cause) {
 		const error = toDataError(cause);
-		const unsent =
-			wasUnsent(cause) || beforeSending(error) || (offline && error.kind === 'offline');
-		if (isRefusal(error) || unsent) throw cause;
+		if (isRefusal(error) || wasUnsent(cause) || beforeSending(error)) throw cause;
 		if (!(await soon(done))) throw new UnclearWrite(error, { cause });
 	}
 }

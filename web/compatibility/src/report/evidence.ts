@@ -24,6 +24,7 @@ import { saveInitial } from './build.ts';
 import { firstLine } from '../errors.ts';
 import { type Chapter, embed, webvtt } from './chapters.ts';
 import { within } from '../time.ts';
+import { fromMachinery } from './kind.ts';
 import { slug } from './names.ts';
 
 /** How long one piece of evidence may take before it is given up on. */
@@ -57,6 +58,8 @@ export interface Entry {
 	source?: string;
 	notes: string[];
 	error?: string;
+	/** The error came from the device layer or a driver (src/report/kind.ts). */
+	machinery?: boolean;
 	/** Whether the browser died or was restarted after it. */
 	died?: boolean;
 }
@@ -102,6 +105,10 @@ export class Recorder {
 	private restarts: number;
 	/** Deaths declared by their error whose restart has not been seen yet. */
 	private declared = 0;
+	/** The signal that stopped the job, once one did. */
+	stopped?: NodeJS.Signals;
+	/** The scenario that had not ended when the job was stopped: with an `error` it had failed by then, its evidence still being taken. */
+	atStop?: Entry;
 	private grouped = false;
 	private closing?: Promise<void>;
 	private readonly now: () => number;
@@ -118,6 +125,20 @@ export class Recorder {
 	/** The configuration's film: its first part, once it started. */
 	get film() {
 		return this.parts[0]?.file;
+	}
+
+	/** The job is being stopped: the browser goes, and what a scenario says from here on says nothing about the app. */
+	stop(signal: NodeJS.Signals) {
+		if (this.stopped) return;
+		this.stopped = signal;
+		const last = this.entries.at(-1);
+		if (last && last.ended === undefined) this.atStop = last;
+	}
+
+	/** Whether a result that comes now is of a scenario the stop cut short, not of one that had ended or failed before it. */
+	cutShort(name: string) {
+		const entry = this.entry(name);
+		return !!this.stopped && (!entry || (entry === this.atStop && entry.error === undefined));
 	}
 
 	/** The latest run of a scenario by this name. */
@@ -163,6 +184,8 @@ export class Recorder {
 	}
 
 	async start(name: string, c: Context) {
+		// Nothing is filmed or kept of what begins on a browser that is being closed.
+		if (this.stopped) return;
 		const restarted = this.countRestarts();
 		if (this.grouped) core.endGroup();
 		this.grouped = false;
@@ -188,7 +211,7 @@ export class Recorder {
 				const part = this.parts.at(-1);
 				if (!part || restarted || part.device !== device) {
 					// A restarted browser (or a new device) films anew: the old film may have died with it.
-					if (part && !part.stopped) await this.stop(part);
+					if (part && !part.stopped) await this.stopFilm(part);
 					const file = this.parts.length ? `film-${this.parts.length + 1}.mp4` : 'film.mp4';
 					try {
 						await mkdir(c.results, { recursive: true });
@@ -212,9 +235,10 @@ export class Recorder {
 	}
 
 	async failed(name: string, error: unknown, c: Context) {
+		if (this.stopped) return;
 		const entry = this.entry(name);
 		const text = errorText(error) || 'failed';
-		if (entry) entry.error = text;
+		if (entry) Object.assign(entry, { error: text, machinery: fromMachinery(error) });
 		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
 		const device = c.active ?? c.device;
 		if (device && entry) await this.#evidence(name, entry, device, c);
@@ -289,7 +313,7 @@ export class Recorder {
 	async finished(name: string, c: Context) {
 		const entry = this.entry(name);
 		if (entry) {
-			await this.answer(c, entry, 'after');
+			if (!this.stopped) await this.answer(c, entry, 'after');
 			const device = c.device;
 			if (entry.film && entry.part === undefined && device?.film)
 				await within(() => device.film!.stop(), EVIDENCE_TIMEOUT, 'Stopping the film').catch((e: unknown) =>
@@ -318,7 +342,7 @@ export class Recorder {
 		}
 	}
 
-	private async stop(part: Part) {
+	private async stopFilm(part: Part) {
 		part.stopped = true;
 		await within(() => part.device.film!.stop(), filmStopLimit(this.now() - part.started), 'Stopping the film').catch((e: unknown) => {
 			process.stderr.write(`The film ${part.file} may be incomplete: ${firstLine(e)}\n`);
@@ -344,7 +368,7 @@ export class Recorder {
 		}
 		const ended = this.now();
 		for (const [i, part] of this.parts.entries()) {
-			if (!part.stopped) await this.stop(part);
+			if (!part.stopped) await this.stopFilm(part);
 			const chapters = this.chapters(i, ended);
 			if (!chapters.length) continue;
 			const vtt = part.file.replace(/\.mp4$/, '.vtt');

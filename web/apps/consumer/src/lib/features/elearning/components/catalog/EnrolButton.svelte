@@ -10,20 +10,17 @@
 	interface Props {
 		course: CatalogCourse;
 		enrolled: boolean;
-		offline: boolean;
 		onenrol: (course: CatalogCourse) => void;
 		/** What the button says to assistive tech; "Iscriviti a <name>" by default. */
 		label?: string;
 	}
 
-	let { course, enrolled, offline, onenrol, label }: Props = $props();
+	let { course, enrolled, onenrol, label }: Props = $props();
 
 	/* The check pops when this button turns into it, not whenever an enrolled row is drawn. */
 	const idleAtFirst = untrack(() => !enrolled);
 
-	const enrolLabel = $derived(
-		offline ? m.common_offline_action() : (label ?? m.elearning_enrol_course({ name: course.name }))
-	);
+	const enrolLabel = $derived(label ?? m.elearning_enrol_course({ name: course.name }));
 </script>
 
 {#if enrolled}
@@ -42,11 +39,8 @@
 		type="button"
 		class="knob"
 		aria-label={enrolLabel}
-		aria-disabled={offline}
-		{@attach tooltip(offline ? m.common_offline_action() : m.elearning_enrol())}
-		onclick={() => {
-			if (!offline) onenrol(course);
-		}}
+		{@attach tooltip(m.elearning_enrol())}
+		onclick={() => onenrol(course)}
 	>
 		<IconPlus aria-hidden="true" />
 	</button>
@@ -96,19 +90,14 @@
 		block-size: 18px;
 	}
 
-	.knob[aria-disabled='true'] {
-		opacity: 0.4;
-		cursor: not-allowed;
-	}
-
 	@media (hover: hover) {
-		.knob:hover:not([aria-disabled='true']) {
+		.knob:hover {
 			background: var(--fill-hover);
 			transition-duration: var(--dur-spring), 0s;
 		}
 	}
 
-	.knob:active:not([aria-disabled='true']) {
+	.knob:active {
 		transform: scale(0.9);
 		transition-duration: var(--dur-instant);
 	}

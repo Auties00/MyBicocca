@@ -88,7 +88,7 @@
 			});
 			compilation = created;
 			if (key !== undefined) keepCompilation(key, created);
-			if (autostart && network.online) void begin();
+			if (autostart) void begin();
 			autostart = false;
 		});
 	});
@@ -252,7 +252,7 @@
 
 	function primary() {
 		if (step?.kind === 'page') void advance();
-		else if (step?.kind === 'summary' && step.complete && network.online) sendOpen = true;
+		else if (step?.kind === 'summary' && step.complete) sendOpen = true;
 	}
 
 	async function send() {
@@ -384,7 +384,7 @@
 			</div>
 		{:else if loading}
 			{#if gate.visible}
-				<IntroStep anonymous={undefined} online={network.online} {backHref} onstart={() => {}} />
+				<IntroStep anonymous={undefined} {backHref} onstart={() => {}} />
 			{/if}
 		{:else if failed && query.error}
 			<ErrorState
@@ -405,12 +405,7 @@
 				{/snippet}
 			</EmptyState>
 		{:else}
-			<IntroStep
-				anonymous={data.anonymous}
-				online={network.online}
-				{backHref}
-				onstart={() => void begin()}
-			/>
+			<IntroStep anonymous={data.anonymous} {backHref} onstart={() => void begin()} />
 		{/if}
 	</div>
 {/snippet}
@@ -432,11 +427,7 @@
 
 		{#if answering && compilation}
 			<div class="rail">
-				<CompileRail
-					{compilation}
-					online={network.online}
-					onrevisit={(index) => void retreat(index)}
-				/>
+				<CompileRail {compilation} onrevisit={(index) => void retreat(index)} />
 			</div>
 		{/if}
 	</div>

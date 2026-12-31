@@ -13,7 +13,6 @@
 	import IconQrCode from '~icons/ph/qr-code';
 	import { Clock } from '#lib/data/clock.svelte.ts';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { systemEventIds, systemEventUid } from '#lib/features/calendars/model.ts';
 	import { findBuilding } from '#lib/features/map/catalog.ts';
@@ -384,7 +383,6 @@
 									icon={IconCalendarSlash}
 									iconTone="danger"
 									title={m.library_cancel()}
-									disabled={!network.online}
 									onclick={() => (confirming = true)}
 								/>
 							{/if}
@@ -394,8 +392,6 @@
 				{#if phase !== 'ended'}
 					{#if !reservation.cancellationToken}
 						<p class="hint">{m.library_cancel_unavailable()}</p>
-					{:else if !network.online}
-						<p class="hint">{m.common_offline_action()}</p>
 					{/if}
 				{/if}
 			</div>

@@ -23,7 +23,10 @@ vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({
 	default: (_: unknown, props: typeof dialog.props) => ((dialog.props = props), {})
 }));
 vi.mock('#lib/data/clock.svelte.ts', () => ({ now: { current: new Date(2027, 0, 10) } }));
-vi.mock('#lib/data/network.svelte.ts', () => ({ network: { online: true } }));
+vi.mock('#lib/data/network.svelte.ts', () => ({
+	network: { online: true },
+	whenBack: () => () => undefined
+}));
 vi.mock('#lib/features/careers/scope.svelte.ts', () => ({ flowScope: () => () => scope }));
 vi.mock('#lib/data/query.svelte.ts', () => ({
 	query: (options: () => unknown) => (options() === 'bookings' ? read.list : { data: undefined })

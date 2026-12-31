@@ -4,7 +4,6 @@
 	import type { EasyStaffPlanningService } from '@mybicocca/data-api/easystaff';
 	import { errorMessage } from '#lib/data/errorMessage.ts';
 	import { toDataError } from '#lib/data/errors.ts';
-	import { network } from '#lib/data/network.svelte.ts';
 	import { cache } from '#lib/data/query.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -104,20 +103,11 @@
 		/>
 		{#if failure}
 			<Banner tone="danger" message={failure} role="alert" />
-		{:else if !network.online}
-			<Banner tone="warning" message={m.common_offline_action()} role="status" />
 		{/if}
 	</form>
 	{#snippet footer()}
 		<Button variant="ghost" disabled={busy} onclick={() => (open = false)}>{m.ui_cancel()}</Button>
-		<Button
-			variant="solid"
-			type="submit"
-			form={formId}
-			icon={IconMagnifyingGlass}
-			loading={busy}
-			disabled={!network.online}
-		>
+		<Button variant="solid" type="submit" form={formId} icon={IconMagnifyingGlass} loading={busy}>
 			{m.appointments_add_submit()}
 		</Button>
 	{/snippet}
