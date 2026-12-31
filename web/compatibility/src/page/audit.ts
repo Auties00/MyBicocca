@@ -11,6 +11,7 @@ import {
 	CONTROLS,
 	couldNotRead,
 	describe,
+	drawn,
 	frames,
 	notRead,
 	overflow,
@@ -33,11 +34,16 @@ import { asksDesktop } from './features.ts';
 import { ADRIFT, BARE_TOO, DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
 import { brokenTitle, brokenWords } from './words.ts';
 
-/** The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. */
+/**
+ * The part of the page a person sees. Zoomed in, the rest is a pan away: the page's own window counts. So it
+ * does where the visible part is wider than the window: Firefox 115 on an Android tablet turned upright goes on
+ * saying 1109x631 of a window of 693x1047 (31-tablet-firefox-1 and -2, CI run 52878852159), while the screen
+ * shows the whole window.
+ */
 function view() {
 	const vv = window.visualViewport;
 	const offset = visibleOffset(vv, { x: scrollX, y: scrollY });
-	return vv && vv.width > innerWidth - 2
+	return vv && vv.width > innerWidth - 2 && vv.width < innerWidth + 40
 		? { left: offset.left, top: offset.top, width: vv.width, height: vv.height }
 		: { left: 0, top: 0, width: innerWidth, height: innerHeight };
 }
@@ -916,15 +922,19 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 			}
 		}
 		// A bar that follows the scroll learns of a jump a few frames late. What still covers a control
-		// once the page has caught up covers it.
+		// once the page has caught up covers it. Told by its frames, not by a clock: a page that has drawn none
+		// has not heard of the jump either, and what is found then says so. Waited for once: with many controls
+		// a page that draws nothing would use up the scenario's time.
+		let dead = false;
 		for (const [e, target] of later) {
 			try {
 				const block = sticks(target) ? 'nearest' : 'center';
 				look(e, target, false, block);
-				await frames(2);
+				const drew = await drawn(dead ? 1000 : undefined);
+				dead ||= !drew;
 				await pause(150);
 				const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
-				if (found) problems.push(found);
+				if (found) problems.push(drew ? found : found + ' (the page drew no frame meanwhile)');
 				if (stillClear) {
 					await frames(2);
 					await pause(150);
