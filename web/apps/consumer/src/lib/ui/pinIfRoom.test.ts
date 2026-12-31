@@ -124,6 +124,13 @@ beforeEach(() => {
 	page.scrollY = 0;
 });
 
+/** Firefox's copy of the bar, where its contents may be (underThumb.ts). */
+let copy: Element | undefined;
+vi.mock('./underThumb.ts', () => ({
+	underThumb: () => undefined,
+	inBar: (bar: Element, node: Node | null) => bar.contains(node) || !!copy?.contains(node)
+}));
+
 describe('pinIfRoom', () => {
 	it('keeps the library dock’s rule: 160 px of the page left in sight, or not pinned', () => {
 		expect(STICKY_ROOM).toBe(160);
@@ -204,6 +211,21 @@ describe('pinIfRoom', () => {
 			expect(quiz.unpinned()).toBe(true);
 			focus(null);
 			expect(quiz.unpinned()).toBe(false);
+		});
+
+		it('stays there too while its contents are in Firefox’s copy of it', () => {
+			viewport.height = 375;
+			const quiz = bar(117);
+			copy = document.createElement('div');
+			const retry = document.createElement('button');
+			copy.append(retry);
+			focus(field);
+			pinIfRoom(0, true)(quiz.element);
+			expect(quiz.unpinned()).toBe(true);
+			focus(retry, retry);
+			viewportChanged({});
+			expect(quiz.unpinned()).toBe(true);
+			copy = undefined;
 		});
 
 		it('changes once as the keyboard comes, and once as it goes', () => {

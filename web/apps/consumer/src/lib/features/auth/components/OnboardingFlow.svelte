@@ -74,7 +74,7 @@
 	import ServiceList from './ServiceList.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
-	import { restAtEnd } from '#lib/ui/restAtEnd.ts';
+	import { underThumb } from '#lib/ui/underThumb.ts';
 
 	interface Props {
 		mode: OnboardingMode;
@@ -936,7 +936,7 @@
 							{/if}
 						</div>
 
-						<div class="dock-wrap" {@attach restAtEnd}>
+						<div class="dock-wrap" {@attach underThumb}>
 							{#if isListStep}
 								{@render listDock()}
 							{:else if flow.step === 'friends'}
@@ -1875,12 +1875,6 @@
 			padding-block: 8px var(--dock-end);
 			background: var(--doodle-surface);
 		}
-	}
-
-	/* The whole step in sight: the actions stand at its end (restAtEnd). */
-	:global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) {
-		position: relative;
-		inset-block-end: auto;
 	}
 
 	@container preview (height < 170px) {
