@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, marksStayed, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -140,6 +140,27 @@ test('markersGone near the set looks only there', () => {
 	assert.equal(markersGone(png, { at: { x: 360, y: 900 }, radius: 100 }), true);
 	// ... one left where the set was does.
 	assert.equal(markersGone(picture(720, 1280, [{ x: 350, y: 880, w: 4, h: 4, colour: MARKERS[1] }]), { at: { x: 360, y: 900 }, radius: 100 }), false);
+});
+
+test("after a press: any trace of a mark where the control was, a whole one anywhere, not the rim of Safari's glass", () => {
+	const near = { at: { x: 585, y: 917 }, radius: 65 };
+	const crimson = { x: 123, y: 1266, w: 924, h: 131, colour: '#a30031' };
+	/** The address pill's rim over the button, 2 pixels wide, in a colour that passes for the magenta mark's. */
+	const pill = (x: number, y: number, w: number, h: number) => {
+		const at = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, colour: '#f50fa0' });
+		return [at(x + 40, y, w - 80, 2), at(x + 40, y + h - 2, w - 80, 2), at(x, y + 40, 2, h - 80), at(x + w - 2, y + 40, 2, h - 80), at(x + 12, y + 12, 3, 3)];
+	};
+	const rim = [crimson, ...pill(457, 1267, 256, 94)];
+	assert.equal(markersGone(picture(1170, 2532, rim)), false, 'the rim has a mark\u2019s colour');
+	assert.equal(marksStayed(picture(1170, 2532, rim), near), false);
+	assert.equal(marksStayed(picture(1170, 2532, [crimson]), near), false);
+	// Left where it was, be it one pixel; the whole set; and one mark alone where the page scrolled it to.
+	assert.equal(marksStayed(picture(1170, 2532, [...rim, { x: 585, y: 930, w: 1, h: 1, colour: MARKERS[2] }]), near), true);
+	assert.equal(marksStayed(picture(1170, 2532, [...rim, ...markers(585, 864, 970)]), near), true);
+	for (const mark of markers(585, 264, 370)) assert.equal(marksStayed(picture(1170, 2532, [...rim, mark]), near), true);
+	// Half of one, the rest under a bar.
+	const [first] = markers(585, 264, 370);
+	assert.equal(marksStayed(picture(1170, 2532, [{ ...first!, h: first!.h / 2 }]), near), true);
 });
 
 test('a control is sought again only when it left its place: a hidden one fails', () => {

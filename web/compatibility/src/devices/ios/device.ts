@@ -38,7 +38,7 @@ import {
 } from '../device.ts';
 import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
-import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, standing, viewText, type Markers } from '../native.ts';
+import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl } from './capabilities.ts';
@@ -85,7 +85,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { SheetKeys } from './sheetKeys.ts';
 import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
@@ -977,7 +977,7 @@ return true;`,
 	// ---- Native input ----------------------------------------------------------------------------
 
 	/** Finds the control, paints its markers and finds them on the screen. The markers decide. */
-	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number }> {
+	private async mark(what: { css: string; text?: string }): Promise<{ at: Point; scale: number; reach: number }> {
 		const name = describeControl(what);
 		let again = false,
 			lifted = false;
@@ -1010,6 +1010,8 @@ return true;`,
 			});
 			if (!looked) continue;
 			let { result, scale } = looked;
+			// Half the control's height on the screen: its marks lie no farther from the middle.
+			const reach = (before.rect.height / 2) * (looked.across / before.viewport.visual.width);
 			// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
 			// the screen says which part shows, and the control is marked in that part (a search result
 			// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
@@ -1049,7 +1051,7 @@ return true;`,
 				// be pressed, next to them (page `aimed`, as on Android).
 				const elsewhere = await this.call('aimed', []);
 				if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
-				return { at: result.found, scale };
+				return { at: result.found, scale, reach };
 			}
 			// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS
 			// 17.5 turned, the page's visible part not shrunk by them: 14 fields in CI run 51154186076).
@@ -1097,22 +1099,24 @@ return true;`,
 	}
 
 	/** Paints the marked control's marks (in `band`, where given) and looks for them on the screen. */
-	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number }> {
+	private async look(before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number; across: number }> {
 		await this.call('paint', band ? [band] : []);
 		let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		let scale = 1;
+		let across = 0;
 		try {
 			// Screenshots can lag the renderer by a few frames, after a turn above all.
 			for (let look = 0; look < 5 && 'missing' in result; look++) {
 				if (look) await delay(300);
 				const frame = await this.frame();
 				scale = frame.scale;
+				across = frame.size.width;
 					result = await timed('markers', () => findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale)));
 			}
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
 		}
-		return { result, scale };
+		return { result, scale, across };
 	}
 
 	/**
@@ -1190,8 +1194,10 @@ return true;`,
 			const firstTap = this.core.firstTap.take();
 			// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
 			let lost: { error: NoClick; armed: string } | undefined;
+			let near: { at: Point; radius: number };
 			for (let attempt = 0; ; attempt++) {
-				const { at, scale } = await this.mark(what);
+				const { at, scale, reach } = await this.mark(what);
+				near = { at, radius: reach };
 				await this.snapshot();
 				// Before the arm: nothing runs between the arm and the tap.
 				if (this.losesTabs && !this.through) await this.script(KEEP_OPENED, true);
@@ -1199,6 +1205,8 @@ return true;`,
 				// Safari's bars as they stand before the tap: Safari may take the tap to bring them back (`TapTaken`).
 				const shown = (await this.viewport()).visual.height;
 				this.core.sheetKeys?.beforeTap(await this.script<TypingRoom>(TYPING_ROOM, true));
+				// Not known counts as had: the focus then proves nothing of this press (`focusedAllTheSame`).
+				const had = await this.script<boolean>(MARKED_FOCUSED, true).catch(() => true);
 				// Marking again takes seconds: the first press's click may have come meanwhile, and the arm would
 				// forget it. Asked once more right before it; only then is the second press made, counted and said.
 				if (lost) {
@@ -1261,6 +1269,12 @@ return true;`,
 					} else if (attempt === 0 && armed !== null && (await this.clickLost(error, armed))) {
 						lost = { error: error as NoClick, armed };
 						continue;
+					} else if (!had && (await this.focusedAllTheSame(error))) {
+						this.core.lostClicks++;
+						const line = `${messageOf(error)}: Safari's engine gave the mouse's events before the finger's lift, then no click, but the field has the focus: pressed (${this.core.lostClicks} of at most ${MOST_LOST} in this job)`;
+						console.log(line);
+						this.acted.push(line);
+						break;
 					} else throw error;
 				}
 				if (note instanceof ClickedElsewhere) {
@@ -1274,9 +1288,9 @@ return true;`,
 				break;
 			}
 			await delay(300);
-			// The markers were erased before the press: none may be left over the screen after it.
+			// The markers were erased before the press: none may be left on the screen after it.
 			const { png } = await this.frame();
-			if (!(await timed('markers', () => markersGone(png)))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
+			if (await timed('markers', () => marksStayed(png, near))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
 		});
 	}
 
@@ -1897,6 +1911,17 @@ return true;`,
 		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
 		const again = await this.call('pressSeen', [], { timeout: 5000 }).catch(() => null);
 		return lostClick(error, armed, again);
+	}
+
+	/**
+	 * Whether a press with the same sign (`clickLost`) did what a press on a field is for: the field has the
+	 * focus, which it had not before. The keyboard that came with it has changed the page since, so it is not made again (Firefox on
+	 * iOS 27.2, the password after the e-mail address, CI run 52878852159).
+	 */
+	private async focusedAllTheSame(error: unknown): Promise<boolean> {
+		if (!(error instanceof NoClick) || !error.mouseBeforeUp || this.core.lostClicks >= MOST_LOST) return false;
+		if (error.onControl !== true || !error.down || error.down !== error.up) return false;
+		return this.script<boolean>(MARKED_FOCUSED, true).catch(() => false);
 	}
 
 	/** Whether an armed tap with no click is Safari 26's lost first tap (`lostFirstTap`), with the keyboard read now. */

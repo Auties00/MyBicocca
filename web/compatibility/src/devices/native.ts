@@ -253,11 +253,36 @@ export function markerBlobs(png: Buffer): { colour: number; x: number; y: number
 export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
 	const image = PNG.sync.read(png);
 	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
-	if (!box) return true;
-	const { data, width } = image;
+	return !box || clean(image, box);
+}
+
+/** Whether no pixel in the box has a mark's colour. */
+function clean({ data, width }: PNG, box: Box): boolean {
 	for (let y = box.top; y < box.bottom; y++)
 		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
 	return true;
+}
+
+/**
+ * The least a mark left on a phone's screen is wide, high and filled: drawn it is some 30 by 18 of its pixels,
+ * all of its colour (page `paint`). The rim of Safari's glass is a line of 1 to 3 pixels.
+ */
+const LEFT = { side: 5, filled: 0.6 };
+
+/**
+ * Whether a mark is still on the screen after its control was pressed: any pixel of a mark's colour where the
+ * set was (`near`), or a whole mark anywhere, as the page may have scrolled since. Not any such pixel anywhere:
+ * the address pill of Safari 26.5 lies over a crimson button once the keys are up, and the rim of its glass is
+ * drawn in magenta there (240, 20, 150), at moments within a mark's colour. "Marker pixels are still on the
+ * screen" came of it at every phone number typed (three jobs of CI run 52878852159).
+ */
+export function marksStayed(png: Buffer, near: { at: Point; radius: number }): boolean {
+	const image = PNG.sync.read(png);
+	const box = around(near, image);
+	if (box && !clean(image, box)) return true;
+	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }).some(
+		(b) => Math.min(b.width, b.height) >= LEFT.side && b.count >= LEFT.filled * b.width * b.height
+	);
 }
 
 /** The box `radius` pixels around a point, cut to the image; null when nothing of it is on screen. */
