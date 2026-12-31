@@ -1221,12 +1221,13 @@ for (const browserName of browsers)
 			await open('clean');
 			// The visible part as a phone reports it: a stand-in, the window's own being the whole window. `as`: the
 			// browser as the page sees it (its user agent, touch points), the width laid out and the viewport's width.
-			type As = { agent?: string; touch?: number; laid?: number; width?: string };
+			type As = { agent?: string; touch?: number; laid?: number; width?: string; ratio?: number };
 			const fake = (scale: number, asked: number, short: number, as: As = {}) =>
 				browser.execute(
 					(scale, asked, short, as: As) => {
 						if (as.agent) Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => as.agent });
 						if (as.touch !== undefined) Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => as.touch });
+						if (as.ratio) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => as.ratio });
 						if (as.laid) Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => as.laid });
 						let meta = document.querySelector('meta[name="viewport"]');
 						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
@@ -1278,8 +1279,18 @@ for (const browserName of browsers)
 			assert.deepEqual(await wider(), [], 'the desktop site zoomed by the browser');
 			const zoomed = (await call('audit')).filter((p) => p.startsWith(DESKTOP_SITE_ZOOMED));
 			assert.deepEqual(zoomed, [`${DESKTOP_SITE_ZOOMED}134 px a pan away, 980 px at scale 1.000, 846 shown at the scale asked (1)`]);
+			// Zoomed by the system's text size, that site is wider or narrower than 980 px: 85 % and 115 % on a phone, 85 % on
+			// an unfolded foldable (android-28-phone-firefox-1 and -3, android-35-foldable-firefox-2).
+			for (const [laid, short, ratio] of [[1143, 723, 60 / 35], [871, 487, 60 / 16], [1150, 322, 60 / 27]]) {
+				await fake(1, 1, short, { ...site, laid, ratio });
+				assert.deepEqual(await wider(), [], `the desktop site ${laid} px wide`);
+				// Another width at that pixel ratio, or that width at another one, is none Firefox lays out.
+				await fake(1, 1, short, { ...site, laid: laid + 12, ratio });
+				assert.equal((await wider()).length, 1, `${laid + 12} px`);
+			}
+			await fake(1, 1, 134, { ratio: 1 });
 			// The same numbers anywhere else are still the fault: no touch screen, a phone's agent, another width.
-			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }])
+			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }, { ...site, laid: 1143 }, { ...site, laid: 1960 }])
 				assert.match((await (await fake(1, 1, 134, as), wider())).join(' | '), /^The page is laid out \d+ px wider than the screen shows/, JSON.stringify(as));
 			// Skipped there, an open dialog and its buttons are judged against what the screen shows: whole inside, nothing
 			// said; reaching past its right side, the dialog and its button are.

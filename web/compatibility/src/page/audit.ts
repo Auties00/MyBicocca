@@ -62,8 +62,8 @@ function sideways(): string | undefined {
  * viewport's own initial-scale counts (31-phone-firefox-1 and 29-phone-chrome-1 in CI: "width=569,
  * initial-scale=0.975" with 450 pixels shown, and every press there found no marker).
  *
- * Not so the desktop site Firefox for Android asks for on its own on a large screen (a tablet, an unfolded
- * foldable): it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
+ * Not so the desktop site of Firefox for Android, which it asks for on its own on a large screen (a tablet, an
+ * unfolded foldable) and on a phone where the person does: it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
  * and zooms to a field the person types in, to scale 1 there, which the viewport asks for too (846 of 980
  * shown, android-35-foldable-firefox-3, CI run 51976516744). There an open dialog and its buttons are
  * judged against what the screen shows instead, and the zoom is said as a note (DESKTOP_SITE_ZOOMED).
@@ -85,15 +85,28 @@ function widerThanShown(): string[] {
 	return [`The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${numbers}`];
 }
 
-/** The width Firefox lays the desktop site out at, whatever the viewport asks. */
+/** The width Firefox lays the desktop site out at, whatever the viewport asks, before its zoom for the system's text size. */
 const DESKTOP_WIDTH = 980;
 
 /**
- * Whether this is the desktop site Firefox for Android asked for on its own: Firefox, a touch screen, a
- * user agent that names neither Android nor a phone, and the page laid out DESKTOP_WIDTH wide.
+ * Whether this is the desktop site of Firefox for Android: Firefox, a touch screen, a user agent that
+ * names neither Android nor a phone, and the page laid out as wide as Firefox lays that site out.
  */
 function desktopSite(laid: number): boolean {
-	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && laid === DESKTOP_WIDTH;
+	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && desktopWidth(laid);
+}
+
+/**
+ * Whether `laid` is DESKTOP_WIDTH divided by a zoom Firefox can have (its Document::GetViewportInfo): it zooms
+ * by the system's text size, and a screen pixel is a whole number of sixtieths of a CSS px with the zoom and
+ * without. So a phone's page is 1143 px wide with the text at 85 % (980 x 35/30, a pixel ratio of 60/35), 871
+ * at 115 % (980 x 16/18), an unfolded foldable's 1150 at 85 % (980 x 27/23; CI run 52878852159). The zoom
+ * is taken from 0.8 to 2.5: Android's text sizes go from 85 to 200 %, and the suite sets up to 230 %.
+ */
+function desktopWidth(laid: number): boolean {
+	const zoomed = Math.round(60 / devicePixelRatio);
+	const plain = Math.round((DESKTOP_WIDTH * zoomed) / laid);
+	return plain >= 0.8 * zoomed && plain <= 2.5 * zoomed && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
 }
 
 /**
