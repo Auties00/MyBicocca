@@ -301,7 +301,8 @@ describe('the network', () => {
 		site.network = 'flaky';
 		const script = { headers: { 'sec-fetch-dest': 'script' } };
 		await assert.rejects(get('prod', '_app/immutable/entry/app.js', script));
-		assert.equal((await get('prod', '_app/immutable/entry/app.js', script)).status, 200);
+		const again = await get('prod', '_app/immutable/entry/app.js', script);
+		assert.deepEqual([again.status, again.headers.get('cache-control')], [200, 'no-cache'], 'given, and asked for again the next time');
 		// The service worker precaching (no destination of its own) and other files are left alone.
 		const precache = { headers: { 'sec-fetch-dest': 'empty' } };
 		assert.equal((await get('demo', '_app/immutable/entry/app.js', precache)).status, 200);

@@ -41,6 +41,10 @@ area(() => {
 		c.site.network = 'flaky';
 		await d.open(c.site.url('demo', '__ci/blank'));
 		await d.call('forget', []);
+		// Run again after a simulator that stood still, it found the worker the first attempt had installed, which
+		// gave all of the code (ios-27.0-phone-2, CI run 52878852159). The browser's own copies the site asks to be
+		// checked each time (site/server.ts).
+		if (!workerless(d)) await d.call('dropWorker', []);
 		await d.open(c.site.url('demo', 'services'));
 		// The app reloads once when its start fails to load, and then shows the page.
 		await shown(d, 'services after its code was cut', 90_000);

@@ -692,7 +692,8 @@ class TestSite implements Site {
 			root: build.root,
 			onFound: (_path, c) => {
 				const path = c.req.path;
-				c.header('Cache-Control', cacheControl(path));
+				// On a flaky network nothing is kept unasked: the scenario run again must meet the site once more.
+				c.header('Cache-Control', this.network === 'flaky' ? 'no-cache' : cacheControl(path));
 				// As the host: protocol buffers get no type from their extension.
 				if (/^\/map-assets\/[^/]+\/(tiles|glyphs)\//.test(path))
 					c.header('Content-Type', 'application/x-protobuf');

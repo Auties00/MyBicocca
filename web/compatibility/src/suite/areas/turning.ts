@@ -85,13 +85,29 @@ async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
 }
 
+/**
+ * The whole screen and the dialog in it, the page found by its marks: on an iPhone with iOS 27 the page starts
+ * 8 pt below the status bar's end, where a picture of the viewport takes it to start, and the dialog compared
+ * by that lay 24 px off: a strip of the page above it counted as the dialog's (CI run 52878852159, 0.25%).
+ */
+async function onScreen(d: Device): Promise<[Buffer, Part] | undefined> {
+	const { rect } = await d.call('inspect', [PIN.dialog]);
+	const { visual } = await d.call('viewport', []);
+	const seen = await d.pagePlace?.();
+	return rect && seen?.place && [seen.png, partAt(rect, visual, seen.place.scale, seen.place)];
+}
+
 /** The open dialog in a picture of what the screen shows, by its edges in the page. */
-function dialogIn(picture: Buffer, [left, top, right, bottom]: number[], { visual, devicePixelRatio }: Viewport): Part {
-	const scale = asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale;
+function dialogIn(picture: Buffer, rect: number[], { visual, devicePixelRatio }: Viewport): Part {
+	return partAt(rect, visual, asWide(picture, visual.width * visual.scale, devicePixelRatio).scale * visual.scale);
+}
+
+/** What has these edges in the page, in a picture where the page starts at `start`. */
+function partAt([left, top, right, bottom]: number[], visual: Viewport['visual'], scale: number, start = { left: 0, top: 0 }): Part {
 	const at = (n: number) => Math.round(n * scale);
 	return {
-		left: at(left - visual.offsetLeft),
-		top: at(top - visual.offsetTop),
+		left: Math.round(start.left + (left - visual.offsetLeft) * scale),
+		top: Math.round(start.top + (top - visual.offsetTop) * scale),
 		width: at(right - left),
 		height: at(bottom - top),
 		corner: at(ROUND)
@@ -177,12 +193,14 @@ area(() => {
 		// Safari on an iPhone with iOS 27 may change the look of its bar, and the window's height with it (below).
 		const safari27 = upright && c.target.kind === 'ios' && /^27\./.test(c.target.version);
 		const stood = safari265 || safari27 ? await d.call('standing', []) : undefined;
+		const screenBefore = safari27 ? await onScreen(d) : undefined;
 		await turn(d, 'landscape');
 		if (upright) await messageShows(d, 'turned with the PIN dialog open');
 		else await inspect(d, PIN.submit);
 		await turn(d, 'portrait');
 		await delay(500);
 		const [after, moved, seenAfter, boxAfter] = await still(d);
+		const screenAfter = safari27 ? await onScreen(d) : undefined;
 		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
 		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
@@ -215,10 +233,13 @@ area(() => {
 		const other = elsewhere || bar !== undefined;
 		const at = (part: number[]) => part.map(Math.round).join(',');
 		if (elsewhere) t.diagnostic(`Firefox shows another part of the page than before the turns (from ${at(was)} to ${at(is)}, in pixels of the screen): the dialog alone was compared`);
-		const within = other ? box : undefined;
+		// Safari's other bar: on the whole screen, where the page's place in the picture is known.
+		const onTheScreen = bar !== undefined && screenBefore && screenAfter;
+		const [[picture, part], [pictureAfter, partAfter]] = onTheScreen ? [screenBefore, screenAfter] : ([[before, box], [after, boxAfter]] as const);
+		const within = other ? part : undefined;
 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
-		const shift = other ? { x: boxAfter.left - box.left, y: boxAfter.top - box.top } : undefined;
-		const same = restored(before, after, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
+		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
+		const same = restored(picture, pictureAfter, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window
@@ -248,8 +269,8 @@ area(() => {
 				}
 			}
 			await mkdir(join(c.results, 'turning'), { recursive: true });
-			await writeFile(join(c.results, 'turning', 'before.png'), before);
-			await writeFile(join(c.results, 'turning', 'after.png'), after);
+			await writeFile(join(c.results, 'turning', 'before.png'), picture);
+			await writeFile(join(c.results, 'turning', 'after.png'), pictureAfter);
 			if (same.picture) await writeFile(join(c.results, 'turning', 'difference.png'), same.picture);
 			throw Error(
 				same.otherSize
