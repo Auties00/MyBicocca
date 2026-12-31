@@ -62,15 +62,55 @@ index 0caabd0..cdde2a1 100644
  	let found: Element | undefined;
  	for (let e = node.parentElement; e; e = e.parentElement) {
  		const type = getComputedStyle(e).getPropertyValue('container-type');
+diff --git a/web/apps/consumer/src/lib/ui/pinIfRoom.test.ts b/web/apps/consumer/src/lib/ui/pinIfRoom.test.ts
+index 25c671b..4af05e7 100644
+--- a/web/apps/consumer/src/lib/ui/pinIfRoom.test.ts
++++ b/web/apps/consumer/src/lib/ui/pinIfRoom.test.ts
+@@ -124,6 +124,13 @@ beforeEach(() => {
+ 	page.scrollY = 0;
+ });
+ 
++/** Firefox's copy of the bar, where its contents may be (underThumb.ts). */
++let copy: Element | undefined;
++vi.mock('./underThumb.ts', () => ({
++	underThumb: () => undefined,
++	inBar: (bar: Element, node: Node | null) => bar.contains(node) || !!copy?.contains(node)
++}));
++
+ describe('pinIfRoom', () => {
+ 	it('keeps the library dock’s rule: 160 px of the page left in sight, or not pinned', () => {
+ 		expect(STICKY_ROOM).toBe(160);
+@@ -206,6 +213,21 @@ describe('pinIfRoom', () => {
+ 			expect(quiz.unpinned()).toBe(false);
+ 		});
+ 
++		it('stays there too while its contents are in Firefox’s copy of it', () => {
++			viewport.height = 375;
++			const quiz = bar(117);
++			copy = document.createElement('div');
++			const retry = document.createElement('button');
++			copy.append(retry);
++			focus(field);
++			pinIfRoom(0, true)(quiz.element);
++			expect(quiz.unpinned()).toBe(true);
++			focus(retry, retry);
++			viewportChanged({});
++			expect(quiz.unpinned()).toBe(true);
++			copy = undefined;
++		});
++
+ 		it('changes once as the keyboard comes, and once as it goes', () => {
+ 			// An iPhone SE at 200%: 553 px in sight, 300 over the keyboard, the quiz's row 97 px.
+ 			viewport.height = 553;
 diff --git a/web/apps/consumer/src/lib/ui/pinIfRoom.ts b/web/apps/consumer/src/lib/ui/pinIfRoom.ts
-index de7c4a6..907de72 100644
+index de7c4a6..847f2cd 100644
 --- a/web/apps/consumer/src/lib/ui/pinIfRoom.ts
 +++ b/web/apps/consumer/src/lib/ui/pinIfRoom.ts
 @@ -2,6 +2,7 @@ import type { Attachment } from 'svelte/attachments';
  import { overKeys } from './overKeys.ts';
  import { isTypingTarget } from './platform.ts';
  import { barsCover, onBarsUnpinned } from './shellBars.ts';
-+import { underThumb } from './underThumb.ts';
++import { inBar, underThumb } from './underThumb.ts';
  import { onViewportChange, pinchScale, visiblePart } from './viewport.ts';
  
  /**
@@ -82,7 +122,16 @@ index de7c4a6..907de72 100644
   */
  export function pinIfRoom(gap = 0, answers = false): Attachment<HTMLElement> {
  	return (bar) => attach(bar, gap, answers);
-@@ -82,6 +84,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
+@@ -70,7 +72,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
+ 		const visible = visiblePart().height;
+ 		const unpinned = bar.hasAttribute('data-unpinned');
+ 		const active = document.activeElement;
+-		if (!bar.contains(active)) typing = isTypingTarget(active);
++		if (!inBar(bar, active)) typing = isTypingTarget(active);
+ 		const times = answers && typing ? 2 : 1;
+ 		const next = stayUnpinned(unpinned, visible, barsCover(), bar.offsetHeight * times + gap);
+ 		if (next === unpinned) return;
+@@ -82,11 +84,12 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
  	resize?.observe(bar);
  	const stop = onViewportChange(follow);
  	const stopKeys = answers ? overKeys(bar) : undefined;
@@ -90,6 +139,12 @@ index de7c4a6..907de72 100644
  	const stopBars = onBarsUnpinned(follow);
  	window.addEventListener('resize', follow);
  	/** On its way into the bar the focus is nowhere for a moment. */
+ 	const left = ({ relatedTarget }: FocusEvent) => {
+-		if (!bar.contains(relatedTarget as Node | null)) follow();
++		if (!inBar(bar, relatedTarget as Node | null)) follow();
+ 	};
+ 	if (answers) {
+ 		document.addEventListener('focusin', follow);
 @@ -98,6 +101,7 @@ function attach(bar: HTMLElement, gap: number, answers: boolean) {
  		resize?.disconnect();
  		stop();
@@ -166,12 +221,64 @@ index a3a3f83..0000000
 -		window.removeEventListener('resize', follow);
 -	};
 -};
+diff --git a/web/apps/consumer/src/lib/ui/roomAtEnd.test.ts b/web/apps/consumer/src/lib/ui/roomAtEnd.test.ts
+index 4d640c2..50f88b7 100644
+--- a/web/apps/consumer/src/lib/ui/roomAtEnd.test.ts
++++ b/web/apps/consumer/src/lib/ui/roomAtEnd.test.ts
+@@ -3,11 +3,15 @@ import { roomAtEnd } from './roomAtEnd.ts';
+ 
+ // Node lays nothing out: the bar's height is the test's, and it runs the observers by hand.
+ const looks: (() => void)[] = [];
++/** The marks it is told of. */
++const heard: string[] = [];
+ class Observer {
+ 	constructor(run: () => void) {
+ 		looks.push(run);
+ 	}
+-	observe() {}
++	observe(_?: unknown, { attributeFilter = [] }: MutationObserverInit = {}) {
++		heard.push(...attributeFilter);
++	}
+ 	disconnect() {}
+ }
+ /** Tells the size it starts from too, as a browser's does. */
+@@ -44,6 +48,16 @@ describe('roomAtEnd', () => {
+ 	afterEach(() => {
+ 		vi.unstubAllGlobals();
+ 		looks.length = 0;
++		heard.length = 0;
++	});
++
++	it('hears of where the bar is put, which underThumb writes in its style', () => {
++		// At the page's end its `bottom` is 0, over the tab bar 84 px.
++		const { change } = bar(57);
++		expect(heard).toContain('style');
++		barStyle.bottom = '84px';
++		change();
++		expect(style.scrollPaddingBlockEnd).toBe('149px');
+ 	});
+ 
+ 	it('keeps the height of the bar free, follows it, and gives it back', () => {
+diff --git a/web/apps/consumer/src/lib/ui/roomAtEnd.ts b/web/apps/consumer/src/lib/ui/roomAtEnd.ts
+index 73419d9..1bfb272 100644
+--- a/web/apps/consumer/src/lib/ui/roomAtEnd.ts
++++ b/web/apps/consumer/src/lib/ui/roomAtEnd.ts
+@@ -25,7 +25,8 @@ export function roomAtEnd(more = 8): Attachment<HTMLElement> {
+ 		const size = new ResizeObserver(update);
+ 		size.observe(bar);
+ 		const pinned = new MutationObserver(update);
+-		pinned.observe(bar, { attributeFilter: ['data-unpinned'] });
++		// Its style too: where it stands is written there (underThumb), and how much of it stays (the quiz's).
++		pinned.observe(bar, { attributeFilter: ['data-unpinned', 'style'] });
+ 		const stopBars = onBarsUnpinned(update);
+ 		window.addEventListener('resize', update);
+ 		return () => {
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.test.ts b/web/apps/consumer/src/lib/ui/underThumb.test.ts
 new file mode 100644
-index 0000000..9f2f53c
+index 0000000..ccfa43f
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.test.ts
-@@ -0,0 +1,215 @@
+@@ -0,0 +1,248 @@
 +import { parseHTML } from 'linkedom';
 +import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 +
@@ -185,6 +292,8 @@ index 0000000..9f2f53c
 +
 +const news = { resize: new Set<() => void>(), scroll: new Set<() => void>() };
 +const marked = new Set<() => void>();
++/** How often it set its own writes aside. */
++let taken = 0;
 +/** The page's height, how far it is scrolled, and where this browser takes a bar at the foot to be. */
 +let page = { height: 1008, scrolled: 0, misplaces: true, gap: 0, sticks: 'sticky', more: 0 };
 +let window: { innerHeight: number };
@@ -258,6 +367,10 @@ index 0000000..9f2f53c
 +			constructor(readonly run: () => void) {}
 +			observe() {
 +				marked.add(this.run);
++			}
++			takeRecords() {
++				taken++;
++				return [];
 +			}
 +			disconnect() {
 +				marked.delete(this.run);
@@ -339,6 +452,33 @@ index 0000000..9f2f53c
 +	expect(document.querySelectorAll('.bar')).toHaveLength(1);
 +});
 +
++it('follows how much of it its style lets go, as Tab reaches the quiz’s row', async () => {
++	page.gap = -60;
++	await attach();
++	fold();
++	expect(holder().getAttribute('style')).toContain('auto auto -60px 0px');
++	page.gap = 0;
++	const before = taken;
++	marked.forEach((run) => run());
++	expect(holder().getAttribute('style')).toContain('auto auto 0px 0px');
++	// Else it would tell itself without end.
++	expect(taken).toBeGreaterThan(before);
++});
++
++it('knows its own buttons in the copy too', async () => {
++	const { inBar } = await import('./underThumb.ts');
++	const stop = await attach();
++	const bar = find('.page > .bar');
++	const button = find('button');
++	fold();
++	expect(bar.contains(button)).toBe(false);
++	expect(inBar(bar, button)).toBe(true);
++	expect(inBar(bar, find('p'))).toBe(false);
++	expect(inBar(bar, null)).toBe(false);
++	stop?.();
++	expect(inBar(bar, button)).toBe(true);
++});
++
 +it('stays as it is where the browser takes the taps where the bar is seen', async () => {
 +	page.misplaces = false;
 +	const before = find('main').innerHTML;
@@ -389,10 +529,10 @@ index 0000000..9f2f53c
 +});
 diff --git a/web/apps/consumer/src/lib/ui/underThumb.ts b/web/apps/consumer/src/lib/ui/underThumb.ts
 new file mode 100644
-index 0000000..bf858f8
+index 0000000..5393a00
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/underThumb.ts
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,167 @@
 +import type { Attachment } from 'svelte/attachments';
 +import { containersHoldFixed, outermostContainer } from './overPage.ts';
 +import { KEYBOARD_OCCLUSION_THRESHOLD_PX, pinchScale, windowHeight } from './viewport.ts';
@@ -402,6 +542,13 @@ index 0000000..bf858f8
 +
 +/** Whether this browser misplaces the taps, once a bar has shown it. */
 +let misplaced: boolean | undefined;
++
++/** The copies that hold a bar's contents, by the bar. */
++const copies = new WeakMap<HTMLElement, HTMLElement>();
++
++/** Whether `node` is one of the bar's own, wherever its contents are. */
++export const inBar = (bar: HTMLElement, node: Node | null): boolean =>
++	bar.contains(node) || !!copies.get(bar)?.contains(node);
 +
 +/**
 + * For a bar that sticks to the window's foot (`position: sticky`; part of `pinIfRoom`). Once Firefox on
@@ -438,6 +585,7 @@ index 0000000..bf858f8
 +		move(bar, copy);
 +		copy.remove();
 +		copy = undefined;
++		copies.delete(bar);
 +		bar.style.removeProperty('visibility');
 +		bar.style.removeProperty('block-size');
 +		stand();
@@ -453,6 +601,7 @@ index 0000000..bf858f8
 +		if (!copy) {
 +			copy = bar.cloneNode(false) as HTMLElement;
 +			copy.removeAttribute('id');
++			copies.set(bar, copy);
 +			const container = containersHoldFixed() ? outermostContainer(bar) : undefined;
 +			(container ?? bar).after(copy);
 +			move(copy, bar);
@@ -468,7 +617,9 @@ index 0000000..bf858f8
 +		style.inset = `auto auto ${end}px ${left}px`;
 +		style.inlineSize = `${width}px`;
 +		style.margin = '0';
-+		bar.style.blockSize = `${copy.offsetHeight}px`;
++		const height = `${copy.offsetHeight}px`;
++		// Asked at every step of a scroll, and roomAtEnd hears of each writing.
++		if (bar.style.blockSize !== height) bar.style.blockSize = height;
 +	};
 +
 +	/**
@@ -488,6 +639,8 @@ index 0000000..bf858f8
 +		const end = gap + keyboard();
 +		if (own.bottom <= windowHeight() - end - 1) back();
 +		else away(own.left, own.width, end);
++		// What it wrote itself is no news.
++		marks.takeRecords();
 +	};
 +
 +	/** Sticks it to the foot of the window as it was before the browser's bar went? */
@@ -521,7 +674,9 @@ index 0000000..bf858f8
 +		}
 +		if (gap === undefined) {
 +			back();
-+			return free();
++			free();
++			marks.takeRecords();
++			return;
 +		}
 +		if (copy) bar.style.position = 'static';
 +		else stand();
@@ -530,8 +685,9 @@ index 0000000..bf858f8
 +
 +	const sizes = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(place);
 +	sizes?.observe(bar);
-+	const marks = new MutationObserver(follow);
-+	marks.observe(bar, { attributeFilter: ['class', 'data-unpinned'] });
++	const marks: MutationObserver = new MutationObserver(follow);
++	// Its style too: what of the quiz's row stays in sight is written there.
++	marks.observe(bar, { attributeFilter: ['class', 'data-unpinned', 'style'] });
 +	window.addEventListener('resize', follow);
 +	window.addEventListener('scroll', place, { passive: true });
 +	follow();
