@@ -71,6 +71,7 @@ beforeEach(() => {
 		createElement: () => probe,
 		documentElement: {
 			clientWidth: 700,
+			clientHeight: 998,
 			hasAttribute: (name: string) => marks.has(name),
 			toggleAttribute: (name: string, on: boolean) => (on ? marks.add(name) : marks.delete(name)),
 			removeAttribute: (name: string) => marks.delete(name),
@@ -138,6 +139,32 @@ it('says how high the window is for what is fixed, as the browser’s bar folds 
 	expect(said.get('--vv-height')).toBe('27px');
 });
 
+it('does not believe a part wider than the window: Firefox 115 after a tablet was turned upright', () => {
+	const turned = () => {
+		Object.assign(window, { innerHeight: 1047, innerWidth: 700 });
+		laidOut = 998;
+		page.dispatchEvent(new Event('resize'));
+		vi.advanceTimersByTime(20);
+		return ['--vv-height', '--vv-bottom', '--chrome-bottom'].map((name) => said.get(name));
+	};
+	// Moved as well: what Safari does with a zoomed page is not looked for here.
+	Object.assign(view, { width: 1109, height: 631, offsetTop: 100 });
+	expect(turned()).toEqual(['998px', '0px', '0px']);
+	expect(said.get('--vv-top')).toBe('0px');
+	// The keyboard on the tablet's side: the window is smaller, the part and what is fixed are not.
+	Object.assign(view, { width: 700, height: 631, offsetTop: 0 });
+	Object.assign(document.documentElement, { clientHeight: 255 });
+	Object.assign(window, { innerHeight: 303 });
+	laidOut = 631;
+	page.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(20);
+	expect(['--vv-height', '--vv-bottom'].map((name) => said.get(name))).toEqual(['255px', '376px']);
+	Object.assign(document.documentElement, { clientHeight: 998 });
+	// As wide as the page again, a keyboard counts as ever.
+	Object.assign(view, { width: 700, offsetTop: 0 });
+	expect(turned()).toEqual(['631px', '367px', '0px']);
+});
+
 it('follows a height the browser changes before it tells of it', () => {
 	expect(said.get('--vv-height')).toBe('27px');
 	page.dispatchEvent(new Event('focusout'));
@@ -153,6 +180,7 @@ it('follows a height the browser changes before it tells of it', () => {
 
 it('follows a page laid out above the keyboard after the browser’s last event', () => {
 	// Firefox on iOS 27.2: its events come with the page still laid out over the whole window.
+	Object.assign(window, { innerHeight: 670 });
 	laidOut = 670;
 	view.height = 471;
 	view.dispatchEvent(new Event('resize'));
