@@ -37,6 +37,7 @@ class Fake {
 	readonly info = info;
 	dead = false;
 	restarts = 0;
+	tries = 0;
 	open = async (url: string) => {
 		if (this.dead) throw new DeviceDied('dead');
 		log(`open ${url}`);
@@ -63,7 +64,7 @@ class Fake {
 	restart = async () => {
 		log('restart begins');
 		await delay(400);
-		if (which === 'restart-fails') {
+		if (which === 'restart-fails' || (which === 'restart-fails-once' && this.tries++ === 0)) {
 			log('restart fails');
 			throw Error('the restart broke');
 		}
@@ -159,7 +160,7 @@ begin(context);
 
 start();
 
-if (which === 'death' || which === 'budget') {
+if (which === 'death' || which === 'budget' || which === 'restart-fails-once') {
 	scenario('dies', async (_t, c) => {
 		await c.device.open('a');
 		fake.dead = true;

@@ -18,7 +18,7 @@
 // - when the browser died (DeviceDied, or `alive()` false after any failure): the scenario fails and
 //   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
 //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
-//   With none left, or a restart that fails, the remaining scenarios fail as "Not run", with the
+//   A restart that fails is tried again while the job has one left. With none left, the remaining scenarios fail as "Not run", with the
 //   reason: a run that stopped never looks like skips. The next wave runs those, and the one whose restart
 //   failed, on another machine (report/told.ts); after the last wave they stay failures. A check that gave a verdict is never run
 //   twice; one whose iOS simulator stood still gave none, and runs once more (`ranAgainFor`).
@@ -261,7 +261,7 @@ export const RESTARTS_FILE = 'restarts-left';
 // Above the longest single wait a device may make (a cold Safari start: 600 s), so that wait ends in
 // its own error rather than the scenario's limit.
 export const DEFAULT_TIMEOUT = 15 * 60_000;
-/** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again). */
+/** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again), every try of it together. */
 export const RESTART_TIMEOUT = 20 * 60_000;
 /** The longest the browser may take to start (a cold simulator and WDA: several minutes). */
 export const LAUNCH_TIMEOUT = 30 * 60_000;
@@ -361,9 +361,11 @@ export function saveRestarts(c: Context) {
 
 /**
  * Restarts the browser after the scenario `name`, which it failed in, charged to the job's restarts; the next
- * scenario waits for it. With none left, or a restart that fails, the remaining scenarios fail as "Not run".
+ * scenario waits for it. One that fails is tried again, charged like it, while there is one left and `limit` is
+ * not over: iPadOS 26.5 had ended Safari again as the restart put its windows back, and 298 scenarios were not run
+ * (ios-26.5-tablet-1-part1, CI run 52878852159). With none left the remaining scenarios fail as "Not run".
  */
-export function restart(c: Context, name: string, reason: string, then: Restore[] = []): Promise<void> {
+export function restart(c: Context, name: string, reason: string, then: Restore[] = [], limit = RESTART_TIMEOUT): Promise<void> {
 	const why = `${name}: ${reason}`;
 	const device = c.device;
 	if (!device) return Promise.resolve();
@@ -372,9 +374,19 @@ export function restart(c: Context, name: string, reason: string, then: Restore[
 		c.stopped ??= `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})`;
 		return Promise.resolve();
 	}
-	c.restartsLeft--;
-	saveRestarts(c);
-	const restarting: Promise<void> = within(() => device.restart(), RESTART_TIMEOUT, 'The restart')
+	const end = Date.now() + limit;
+	const tries = async (): Promise<void> => {
+		c.restartsLeft--;
+		saveRestarts(c);
+		try {
+			await device.restart();
+		} catch (error) {
+			if (c.restartsLeft <= 0 || Date.now() >= end) throw error;
+			console.log(`::warning title=Restart tried again::${c.target.id}: the browser did not restart after ${why}: ${firstLine(error)}`);
+			await tries();
+		}
+	};
+	const restarting: Promise<void> = within(tries, limit, 'The restart')
 		.then(async () => {
 			for (const restore of then) await quietly(() => restore(device, c.site), 'undo');
 		})

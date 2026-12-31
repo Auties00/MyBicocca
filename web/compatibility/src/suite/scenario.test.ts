@@ -1,6 +1,6 @@
 // How `scenario()` (src/suite/context.ts) behaves, with a fake device: a dead browser fails its
-// scenario and is restarted within the job's budget, which is written back; with none left, or a
-// restart that fails, the rest fail as "Not run"; a scenario that runs over its time is given up, its lease abandoned and the browser
+// scenario and is restarted within the job's budget, which is written back, a restart that fails again within it;
+// with none left, the rest fail as "Not run"; a scenario that runs over its time is given up, its lease abandoned and the browser
 // restarted before the next begins; a browser that never started fails everything after as "Not run"; evidence
 // that fails never hides the real error; the page's exceptions fail; skips are skips; MYBICOCCA_ONLY
 // filters. Each case runs fixtures/scenarios.ts in a process of its own.
@@ -9,7 +9,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { restart, type Context } from './context.ts';
 import { KNOWN_LIMIT } from './safariShift.ts';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/scenarios.ts', import.meta.url));
@@ -90,10 +92,36 @@ test('with no restart left, the remaining scenarios fail as not run: the browser
 	assert.equal(left, 0);
 });
 
-test('a restart that fails ends the rest as failed "Not run", never as skipped', async () => {
-	const { by, results, lines } = await runCase('restart-fails');
-	for (let n = 1; n <= 5; n++) assert.match(by(`menu ${n}`)!.error!, /^Safari's page menu shows no Page Zoom/, `menu ${n}`);
+test('a restart that fails is tried again, charged to the job, and the rest runs', async () => {
+	const { by, lines, left } = await runCase('restart-fails-once');
+	assert.equal(by('dies')?.status, 'fail');
 	assert.ok(lines.includes('restart fails'), lines.join('\n'));
+	assert.ok(lines.includes('dies again starts after 1 restarts'), lines.join('\n'));
+	assert.equal(by('after')?.status, 'pass');
+	assert.equal(left, 0, 'two tries after the first death, one after the second');
+});
+
+test('a restart that fails after its time is over is not tried again: the rest is left to the next wave', async () => {
+	let tries = 0;
+	const failsLate = async () => {
+		tries++;
+		await delay(200);
+		throw Error('its window is gone');
+	};
+	const c = { target: { id: 'a target' }, device: { restart: failsLate }, results: mkdtempSync(join(tmpdir(), 'suite-late-')), restartsLeft: 3 } as unknown as Context;
+	await restart(c, 'dies', 'dead', [], 50);
+	await delay(400);
+	assert.equal(tries, 1);
+	assert.equal(readFileSync(join(c.results, 'restarts-left'), 'utf8'), '2');
+	assert.match(c.stopped!, /^The browser could not be restarted after dies: dead: The restart took longer than/);
+	assert.deepEqual([...c.left!], ['dies']);
+});
+
+test('a restart that fails to the last of the job\'s ends the rest as failed "Not run", never as skipped', async () => {
+	const { by, results, lines, left } = await runCase('restart-fails');
+	for (let n = 1; n <= 5; n++) assert.match(by(`menu ${n}`)!.error!, /^Safari's page menu shows no Page Zoom/, `menu ${n}`);
+	assert.equal(lines.filter((l) => l === 'restart fails').length, 3, lines.join('\n'));
+	assert.equal(left, 0);
 	for (const n of [6, 7, 8]) {
 		assert.equal(by(`menu ${n}`)?.status, 'fail', `menu ${n}`);
 		assert.match(by(`menu ${n}`)!.error!, /^Not run: The browser could not be restarted after menu 5: .*the restart broke/, `menu ${n}`);
