@@ -106,6 +106,10 @@ export function percent(part: number, whole: number): string {
 	return `${share.toLocaleString('en-GB', { maximumFractionDigits: share < 10 || share > 90 ? 1 : 0 })}%`;
 }
 
+/** "99.84%": where the hundredths matter. */
+export const fineShare = (n: number) =>
+	`${n.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
+
 /** "340 ms", "1.2 s". */
 export const duration = (ms: number) =>
 	ms < 1000

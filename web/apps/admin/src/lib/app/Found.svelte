@@ -15,7 +15,7 @@
 		source: Source<T>;
 		from: keyof typeof KEYS;
 		/** Shown once there is something to show. */
-		children: Snippet<[found: T]>;
+		children?: Snippet<[found: T]>;
 		/** Another way to the same, while this one is closed. */
 		instead?: Snippet;
 	}
@@ -43,7 +43,7 @@
 		</p>
 	{/if}
 	{#if source.found}
-		{@render children(source.found)}
+		{@render children?.(source.found)}
 	{:else if !source.problem}
 		<div class="ghost" aria-busy="true" aria-label="Loading"></div>
 	{/if}
@@ -90,7 +90,7 @@
 	.ghost {
 		block-size: 180px;
 		border-radius: var(--r-lg);
-		background: var(--surface);
+		background: var(--ghost, var(--surface));
 		animation: wait 1.2s ease-in-out infinite alternate;
 	}
 

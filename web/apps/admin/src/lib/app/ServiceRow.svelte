@@ -47,7 +47,7 @@
 <li>
 	<HealthIcon {health} size={22} />
 	<div class="name">
-		<h3>{name}</h3>
+		<h2>{name}</h2>
 		<p class={health}>{status}</p>
 	</div>
 	<div class="hours">
@@ -120,7 +120,7 @@
 		padding: 13px 10px 13px 16px;
 	}
 
-	h3 {
+	h2 {
 		font: var(--type-ui-strong);
 	}
 

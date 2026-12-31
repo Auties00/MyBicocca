@@ -17,7 +17,7 @@
 	import { demoInsights } from './demo.ts';
 	import Found from './Found.svelte';
 	import type { Insights } from './source.svelte.ts';
-	import { count, CRASH_NAMES, PLATFORM_NAMES, SIGNAL_TEXTS } from './words.ts';
+	import { count, CRASH_NAMES, fineShare, PLATFORM_NAMES, SIGNAL_TEXTS } from './words.ts';
 
 	interface Props {
 		crashes: Insights['crashes'];
@@ -28,8 +28,6 @@
 	let { crashes, webErrors }: Props = $props();
 
 	const ICONS = { crash: IconCrash, freeze: IconFreeze, error: IconError };
-	const share = (n: number) =>
-		`${n.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
 	/** "1.0.2 to 1.1.0", without the build numbers that Firebase adds. */
 	function versions({ firstVersion, lastVersion }: CrashIssue): string {
 		const [first, last] = [firstVersion, lastVersion].map((v) => v.replace(/ \(.*\)$/, ''));
@@ -83,11 +81,11 @@
 			]}
 			<div class="sheet">
 				<header>
-					<h3>{PLATFORM_NAMES[platform]}</h3>
+					<h2>{PLATFORM_NAMES[platform]}</h2>
 					{#if crashFree}
 						<p>
-							<b class="figures">{share(crashFree.installs)}</b> of installs and
-							<b class="figures">{share(crashFree.sessions)}</b> of sessions had no crash
+							<b class="figures">{fineShare(crashFree.installs)}</b> of installs and
+							<b class="figures">{fineShare(crashFree.sessions)}</b> of sessions had no crash
 						</p>
 					{/if}
 				</header>
@@ -116,7 +114,7 @@
 	<Found source={webErrors} from="usage">
 		{#snippet children(errors)}
 			<div class="sheet">
-				<header><h3>{PLATFORM_NAMES.web}</h3></header>
+				<header><h2>{PLATFORM_NAMES.web}</h2></header>
 				{#if errors.length > 0}
 					<ul role="list">
 						{#each errors as error, i (i)}
@@ -175,7 +173,7 @@
 		padding: 10px 14px 8px;
 	}
 
-	h3 {
+	h2 {
 		font: var(--type-title-s);
 	}
 

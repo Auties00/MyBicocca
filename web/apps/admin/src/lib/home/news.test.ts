@@ -145,7 +145,7 @@ test('a service in trouble is told with how bad it is', () => {
 	});
 	const news = newsOfServices([report('esse3', 1), report('mensa', 25), report('moodle', 80)], NOW);
 	expect(news.map((n) => n.text)).toEqual(["Moodle mostly doesn't work", 'Mensa often fails']);
-	expect(news[0]).toMatchObject({ page: '/(site)/app', hash: '#services' });
+	expect(news[0]).toMatchObject({ page: '/(site)/app/services' });
 	expect(news[0].detail).toMatch(/^80% of the app's requests to it, since /);
 });
 

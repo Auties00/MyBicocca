@@ -16,8 +16,8 @@
 		nameOf: (tally: Tally) => string;
 		/** What it shows, for those who can't see it. */
 		label: string;
-		/** What stands below its two ends. */
-		ends: readonly [string, string];
+		/** What stands below its two ends, unless something else tells. */
+		ends?: readonly [string, string];
 	}
 
 	/** How much failed in each hour or day: a full column is everything. */
@@ -44,7 +44,9 @@
 			</span>
 		{/each}
 	</div>
-	<figcaption aria-hidden="true"><span>{ends[0]}</span><span>{ends[1]}</span></figcaption>
+	{#if ends}
+		<figcaption aria-hidden="true"><span>{ends[0]}</span><span>{ends[1]}</span></figcaption>
+	{/if}
 </figure>
 
 {#snippet preview()}
@@ -68,7 +70,7 @@
 <style>
 	.strip {
 		display: flex;
-		block-size: 32px;
+		block-size: var(--strip, 32px);
 	}
 
 	/* Without gaps between them, so that the pointer always finds one. */

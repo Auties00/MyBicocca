@@ -46,7 +46,16 @@
 	const pages = $derived(
 		PAGES.filter(([, , areas]) => !areas || areas.some((area) => site?.may(area, 'view')))
 	);
-	const title = $derived(PAGES.find(([route]) => page.route.id === route)?.[1]);
+	/** Pages behind a page of the menu. */
+	const BEHIND: Record<string, string> = {
+		'/(site)/app/services': 'University services',
+		'/(site)/app/crashes': 'Crashes',
+		'/(site)/app/installs': 'Installs',
+		'/(site)/app/actions': 'What people do'
+	};
+	const title = $derived(
+		PAGES.find(([route]) => page.route.id === route)?.[1] ?? BEHIND[page.route.id ?? '']
+	);
 </script>
 
 <svelte:head>
@@ -59,11 +68,12 @@
 		<nav aria-label="Pages">
 			{#each pages as [route, name] (route)}
 				{@const current = page.route.id === route}
+				{@const behind = route !== '/(site)' && page.route.id?.startsWith(`${route}/`)}
 				<a
 					href={resolve(route)}
-					aria-current={current ? 'page' : undefined}
+					aria-current={current ? 'page' : behind ? 'true' : undefined}
 					{@attach (link) => {
-						if (current) link.scrollIntoView({ block: 'nearest', inline: 'center' });
+						if (current || behind) link.scrollIntoView({ block: 'nearest', inline: 'center' });
 					}}
 				>
 					{name}

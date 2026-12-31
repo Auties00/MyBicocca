@@ -13,7 +13,8 @@ export interface News {
 	about: Concern['what'] | 'clash' | 'service' | 'crash' | 'pull' | 'approval' | 'person';
 	text: string;
 	detail: string;
-	page: '/lab' | '/(site)/app' | '/(site)/pulls' | '/(site)/people';
+	page:
+		'/lab' | '/(site)/app/services' | '/(site)/app/crashes' | '/(site)/pulls' | '/(site)/people';
 	hash: string;
 }
 
@@ -107,8 +108,8 @@ export const newsOfServices = (reports: readonly ServiceReport[], now = Date.now
 				about: 'service',
 				text: health === 'down' ? `${name} mostly doesn't work` : `${name} often fails`,
 				detail: `${percent(recent.failed, recent.all)} of the app's requests to it, since ${since}`,
-				page: '/(site)/app',
-				hash: '#services'
+				page: '/(site)/app/services',
+				hash: ''
 			};
 		});
 
@@ -131,8 +132,8 @@ export const newsOfCrashes = (apps: readonly AppCrashes[]): News[] =>
 					fresh.length === 1
 						? `${first.title}, on ${count(first.installs, 'install')}`
 						: some(fresh.map((i) => i.title)),
-				page: '/(site)/app',
-				hash: '#crashes'
+				page: '/(site)/app/crashes',
+				hash: ''
 			}
 		];
 	});
