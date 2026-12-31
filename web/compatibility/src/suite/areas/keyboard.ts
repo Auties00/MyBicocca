@@ -5,6 +5,7 @@
 // and the on-screen keyboard covering part of the page (a real one on phones and tablets, the visual
 // viewport as real phones' keyboards leave it on desktops) never hides the dialog's field or buttons.
 import { setTimeout as delay } from 'node:timers/promises';
+import { chrome138 } from '../../config/android.ts';
 import { DIALOG, layers, toEsse3, USERNAME } from '../../config/scenarios.ts';
 import type { Device } from '../../devices/device.ts';
 import type { PageApi } from '../../page/index.ts';
@@ -126,6 +127,15 @@ area((c) => {
 				if (gone) t.diagnostic('The browser took the first Escape for Back: the box closed with its text in it, and the page had no key');
 				const again = await keyboardAway(d, (text) => t.diagnostic(text));
 				if (again) throw Error([...problems, again].join(' | '));
+				// Chrome 138 gives Android's Back as well as the key: the one Escape closes the layer too. A second
+				// would then leave the page itself.
+				if (!gone && c.target.kind === 'android' && chrome138(c.target)) {
+					gone = await until(() => d.call('depth', [], { again: true }), (depth) => depth < open, 'the first Escape to close the layer too', 3000).then(
+						() => true,
+						() => false
+					);
+					if (gone) t.diagnostic('One Escape emptied the field and closed the layer: Chrome 138 takes it as Back too');
+				}
 			}
 			const safariOnMac = c.target.browser === 'safari' && desktop;
 			let closed = gone || (await closedByEscape(

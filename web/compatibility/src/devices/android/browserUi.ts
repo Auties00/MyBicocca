@@ -362,6 +362,48 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 	if (!done) throw Error(`${ui.browser}'s menu has no desktop site item${instead}`);
 }
 
+/**
+ * Chrome's own theme, Settings › Theme, as a person chooses it: on Android 9 Chrome leaves the system's dark mode
+ * out of the page (config/android.ts `noSystemDark`), and this is the way there to a dark page. Whether the page
+ * sees it is asked of the page afterwards (device.ts `apply`).
+ */
+export async function chromeTheme(ui: BrowserUi, dark: boolean): Promise<void> {
+	await menu(ui, '(?i)^(settings|impostazioni)$');
+	await step(ui, '(?i)^(theme|tema)$', 'in its settings');
+	await step(ui, dark ? '(?i)^(dark|scuro)$' : '(?i)^(light|chiaro)$', 'for its theme');
+	// The page's own view, not the bar: the settings have a toolbar of their own.
+	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
+		await ui.e.keyevent(BACK);
+		await ui.sleep(700);
+	}
+}
+
+/** The steps of Chrome's own zoom, in per cent (HostZoomMap.AVAILABLE_ZOOM_FACTORS of Chrome 138). */
+const CHROME_ZOOMS = [50, 67, 75, 80, 90, 100, 110, 125, 133, 150, 175, 200, 250, 300];
+
+/** The step of Chrome's zoom nearest to how many times as large the text is wanted. */
+export const chromeZoomFor = (factor: number) =>
+	CHROME_ZOOMS.reduce((best, step) => (Math.abs(Math.log(step / 100 / factor)) < Math.abs(Math.log(best / 100 / factor)) ? step : best));
+
+/** Chrome's zoom of the site in front, set in its menu's Zoom bar a step at a time, as a person does. */
+export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> {
+	await menu(ui, '(?i)^zoom$');
+	const level = async () => {
+		const node = (await ui.tree()).find((n) => ownedBy(n, ui.pkg) && /:id\/page_zoom_current_zoom_level$/.test(n.id));
+		return node ? Number(/\d+/.exec(node.text)?.[0] ?? NaN) : NaN;
+	};
+	let now = await level();
+	for (let presses = 0; now !== percent && presses < CHROME_ZOOMS.length; presses++) {
+		if (Number.isNaN(now)) break;
+		if (!(await tapId(ui, now < percent ? /:id\/page_zoom_increase_zoom_button$/ : /:id\/page_zoom_decrease_zoom_button$/))) break;
+		now = await level();
+	}
+	const said = now === percent ? '' : await shown(ui, 'zoom');
+	await ui.e.keyevent(BACK);
+	await ui.sleep(700);
+	if (now !== percent) throw Error(`${ui.browser}'s zoom is at ${now}%, not ${percent}%${said}`);
+}
+
 /** The dark theme's switch in Android 10's display settings, by its name. */
 const DARK_THEME = /^(tema scuro|dark theme)$/i;
 

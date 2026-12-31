@@ -4,6 +4,7 @@
 // - desktops: `policyCheck` (devices/desktop), each expected policy's status on chrome://policy, and
 //   Firefox's through its policy service, run on the launched browser itself rather than a lease;
 // - Android: Chrome takes its policies from the device owner (TestDPC), which chrome://policy lists; `unreadFlags` (devices/android) reads chrome://version for the flags the browser ignored.
+import { chrome138 } from '../../config/android.ts';
 import { Env } from '../../config/env.ts';
 import { area, context, scenario, skip, start } from '../context.ts';
 import { schemeMismatch, schemeSkip } from '../scheme.ts';
@@ -34,11 +35,16 @@ area(() => {
 			if (app !== 'chrome') skip(`Only Chrome takes policies from the device owner (TestDPC); this is ${app}`);
 			if (!d.inspect) skip(`${browser} is not driven through chromedriver: chrome://policy cannot be read`);
 			const { CHROMIUM_POLICIES } = await import('../../devices/android/index.ts');
-			// Chrome 138 on Android 9 (the API 28 image, 24 Dec 2026) answers chrome://policy with
-			// ERR_FAILED, typed by hand into its address bar as well, while the device owner does deliver
-			// the restrictions (`dumpsys activity service com.afwsamples.testdpc get-app-restrictions`
-			// lists all eight for com.android.chrome). Whether Chrome applies them there is not shown.
 			const text = await d.inspect('chrome://policy');
+			// Chrome 138 on Android 9 answers chrome://policy with ERR_FAILED, typed by hand into its address bar as
+			// well. Its own list of its preferences names those a policy holds.
+			if (c.target.kind === 'android' && chrome138(c.target) && /ERR_FAILED/.test(text)) {
+				const { policiesNotApplied } = await import('../../devices/android/index.ts');
+				const not = policiesNotApplied(await d.inspect('chrome://prefs-internals'));
+				if (not.length) throw Error(`Chrome does not apply these policies, by chrome://prefs-internals: ${not.join(', ')}`);
+				t.diagnostic('Policies active, by chrome://prefs-internals: chrome://policy does not open in this Chrome');
+				return;
+			}
 			const absent = missing(text, Object.keys(CHROMIUM_POLICIES));
 			// What the page showed instead: no policies at all, or others, says which side failed.
 			if (absent.length)
