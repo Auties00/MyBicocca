@@ -63,6 +63,14 @@ describe('what a target keeps of its results', () => {
 		assert.equal(extra(notRun).film, undefined);
 	});
 
+	test('an interrupted scenario keeps its film, as what the stop cut into', async () => {
+		const dir = join(root, 'stopped');
+		put(join(dir, 'ctrf.json'), report([{ name: 'cut', status: 'other', duration: 5, message: 'Interrupted: the job was stopped (SIGINT)', extra: { film: 'films/001-cut.mp4', filmAt: 0 } }], undefined, false));
+		put(join(dir, 'films/001-cut.mp4'), Buffer.alloc(5000));
+		await trim(dir);
+		assert.equal(extra(read(join(dir, 'ctrf.json')).results.tests[0]).film, 'films/001-cut.mp4');
+	});
+
 	test('the first failures’ films are kept up to the limit, and the others say why theirs is not', async () => {
 		const dir = join(root, 'many');
 		put(join(dir, 'ctrf.json'), report([1, 2, 3].map((n) => ({ name: `s${n}`, status: 'failed', duration: 5, message: 'x', extra: { film: `films/${n}.mp4`, filmAt: 0 } }))));

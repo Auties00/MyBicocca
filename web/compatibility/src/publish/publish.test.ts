@@ -67,6 +67,28 @@ describe('reading a run', () => {
 		}
 	});
 
+	test('a scenario the job’s stop cut short is no failure of its own, and its device never passed', () => {
+		const root = copy('interrupted-');
+		try {
+			const file = join(root, 'report-ios-18.5-iphone-16/run/ctrf.json');
+			const report = JSON.parse(readFileSync(file, 'utf8'));
+			report.results.tests = [
+				{ name: 'fits', status: 'passed', duration: 5, extra: {} },
+				{ name: 'cut short', status: 'other', rawStatus: 'interrupted', duration: 5, message: 'Interrupted: the job was stopped (SIGINT) before this scenario ended', extra: {} }
+			];
+			// Even a report that says it ended, of a job that says it succeeded.
+			report.results.environment.extra.ended = report.results.environment.extra.started + 1000;
+			writeFileSync(file, JSON.stringify(report));
+			const [ios] = collect(root, { matrix: targets }).filter((j) => j.id === 'ios-18.5-iphone-16');
+			assert.deepEqual([ios.status, ios.why], ['cancelled', 'stopped while a check ran']);
+			const { report: model } = buildModel({ jobs: [ios], sha: '0123456789abcdef', state: 'cancelled', has: () => true, today: TODAY });
+			assert.deepEqual(model.problems.map((p) => [p.check, p.title, p.state]), [['the device', 'Cancelled: stopped while a check ran', 'not run']]);
+			assert.deepEqual([model.totals.checks.passed, model.totals.checks.failed, model.totals.checks.notRun], [1, 0, 1]);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	test('keeps a configuration whose report cannot be read, as broken', () => {
 		const root = copy('reports-');
 		try {

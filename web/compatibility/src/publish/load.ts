@@ -10,7 +10,7 @@ import { jobsByTarget } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
-import { DeviceExtra, ScenarioExtra } from '../report/contract.ts';
+import { DeviceExtra, INTERRUPTED, ScenarioExtra } from '../report/contract.ts';
 import { REPORT_FILE, clock, posix } from '../report/names.ts';
 import type { Reused } from './earlier.ts';
 import { Job } from './github.ts';
@@ -112,6 +112,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
 		return { status: 'broken', why: conclusion === 'success' ? 'left no report' : `stopped before any check (${conclusion})` };
 	}
 	if (configurations.some((c) => failedScenarios(c).length)) return { status: 'failed' };
+	if (configurations.some((c) => c.scenarios.some(isInterrupted))) return { status: 'cancelled', why: 'stopped while a check ran' };
 	const unreadable = configurations.find((c) => c.problem);
 	if (unreadable) return { status: 'broken', why: unreadable.problem };
 	const expected = target?.kind === 'android' ? target.screens.length : 1;
@@ -164,8 +165,10 @@ export function readJson<T>(file: string, schema: z.ZodType<T>, what: string): T
 	}
 }
 
-/** Whether a scenario failed: `other` is how older reports kept a test cancelled with its parent. */
-export const isFailure = (s: Scenario) => s.test.status === 'failed' || s.test.status === 'other';
+/** Whether the job's stop cut a scenario short: neither passed nor failed. */
+export const isInterrupted = (s: Scenario) => s.test.status === 'other' && s.test.rawStatus === INTERRUPTED;
+/** Whether a scenario failed: `other` without that word is how older reports kept a test cancelled with its parent. */
+export const isFailure = (s: Scenario) => s.test.status === 'failed' || (s.test.status === 'other' && !isInterrupted(s));
 export const failedScenarios = (c: Configuration) => c.scenarios.filter(isFailure);
 
 /**

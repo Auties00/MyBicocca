@@ -1,6 +1,6 @@
 // The process tests' suite (MYBICOCCA_TEST_SUITE, after the real start.test.ts): per
-// MYBICOCCA_FIXTURE_CASE, a browser that dies once per configuration, or a scenario that hangs until
-// the job is stopped.
+// MYBICOCCA_FIXTURE_CASE, a browser that dies once per configuration, a scenario that hangs until the job
+// is stopped, or one that goes on using the browser until the stop closes it.
 import { setTimeout as delay } from 'node:timers/promises';
 import { area, context, scenario } from '../context.ts';
 import type { FakeDevice } from './devices.ts';
@@ -18,6 +18,19 @@ area(() => {
 		});
 		scenario('after', async (_t, c) => {
 			await c.device.open('after');
+		});
+	}
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'cut') {
+		scenario('dies by itself', async (_t, c) => {
+			(context().device as unknown as FakeDevice).dead = true;
+			await c.device.open('after death');
+		});
+		scenario('cut short', async (_t, c) => {
+			await c.device.open('cut short');
+			for (;;) {
+				await c.device.call('url', []);
+				await delay(50);
+			}
 		});
 	}
 	if (process.env.MYBICOCCA_FIXTURE_CASE === 'policies')

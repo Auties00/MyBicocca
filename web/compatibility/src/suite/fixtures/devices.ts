@@ -49,7 +49,10 @@ export class FakeDevice {
 		this.note('restarted');
 	};
 	reopen = async () => {};
-	close = async () => this.note('closed');
+	close = async () => {
+		this.note('closed');
+		this.dead = true;
+	};
 	/** A desktop's film: like the real one it is ended with the process, and it takes a moment to finish. */
 	film = isDesktop
 		? {

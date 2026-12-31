@@ -4,7 +4,8 @@ import { z } from 'zod';
 
 const Finished = z.object({
 	results: z.object({
-		summary: z.object({ failed: z.literal(0) }),
+		/** `other`: a scenario the job's stop cut short. */
+		summary: z.object({ failed: z.literal(0), other: z.literal(0) }),
 		/** Written once the last scenario ended: a report without it is a run that stopped early, which the page shows as that. */
 		environment: z.object({ extra: z.object({ ended: z.number() }) })
 	})

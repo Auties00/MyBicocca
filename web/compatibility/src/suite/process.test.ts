@@ -154,6 +154,8 @@ test('a stopped job starts no further configuration; the one running reports, cl
 	const r = report(1);
 	assert.ok(validate(r).valid);
 	assert.match(JSON.stringify(r), /interrupted \(SIGTERM\)/);
+	const hung = r.results.tests.find((t: { name: string }) => t.name === 'hangs');
+	assert.deepEqual([hung?.status, hung?.rawStatus], ['other', 'interrupted'], 'the scenario that ran is there, neither passed nor failed');
 	assert.ok(lines().includes('screen-1 closed'), lines().join('\n'));
 	assert.ok(!existsSync(screen(2)), 'the second configuration never started');
 });
@@ -175,6 +177,24 @@ test("a cancelled desktop job finishes its film and its report before it ends, w
 	assert.equal(code, 130, output());
 	assert.match(JSON.stringify(report(1)), /interrupted \(SIGINT\)/);
 	assert.deepEqual(lines().slice(-4), [`${desktop.id} film finished`, `${desktop.id} closed`, `${desktop.id} left over ended`, 'job left over ended']);
+});
+
+test('the scenario a stop cuts short is interrupted; one whose browser had died by itself stays red', { timeout: 300_000 }, async () => {
+	const { child, exited, lines, report, output } = job('cut', { MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
+	for (let i = 0; !lines().includes(`${desktop.id} open cut short`); i++) {
+		if (i > 600) assert.fail(`The scenario never started: ${output()}`);
+		await delay(200);
+	}
+	child.send({ stop: 'SIGTERM' });
+	assert.equal(await exited, 143, output());
+	const r = report(1);
+	assert.ok(validate(r).valid);
+	assert.equal(status(r, 'dies by itself'), 'failed');
+	const cut = r.results.tests.filter((t: { name: string }) => t.name === 'cut short');
+	assert.deepEqual(cut.map((t: { status: string; rawStatus: string }) => [t.status, t.rawStatus]), [['other', 'interrupted']]);
+	assert.match(cut[0].message, /^Interrupted: the job was stopped \(SIGTERM\)/);
+	assert.doesNotMatch(output(), /FAILED cut short/);
+	assert.deepEqual(r.results.environment.extra.died, ['dies by itself: the fake browser died'], 'the closed browser is no death');
 });
 
 // As on macOS and Linux after GitHub's 10 s: cli/run.ts is gone, cli/screen.ts still finishes its film.

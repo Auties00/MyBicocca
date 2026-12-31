@@ -27,6 +27,12 @@ export const DeviceExtra = DeviceInfo.omit({ touch: true }).extend({
 });
 export type DeviceExtra = z.infer<typeof DeviceExtra>;
 
+/**
+ * The `rawStatus` of a scenario the job's stop cut short, its `status` being `other`: neither passed nor failed. Older
+ * reports kept a test cancelled with its parent as `other` too, without this word.
+ */
+export const INTERRUPTED = 'interrupted';
+
 /** `extra` of each test (scenario) in the CTRF report. */
 export const ScenarioExtra = z.object({
 	/** Milliseconds into the configuration's film (or into its own film, per scenario on Android). */
