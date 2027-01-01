@@ -168,8 +168,12 @@ export function clamp(value: number, low: number, high: number) {
 	return Math.min(high, Math.max(low, value));
 }
 
-/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. */
+/**
+ * The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Each colour has no red or no green: a pixel with
+ * more of both than the tolerance, as nearly all of a page's, is none of them, whatever shade lies over it.
+ */
 function colourAt(data: Buffer, i: number): number {
+	if (data[i] > TOLERANCE && data[i + 1] > TOLERANCE) return -1;
 	const lit = litAt(data, i);
 	if (lit) for (let c = 0; c < COLOURS.length; c++) if (like(data, i, lit, COLOURS[c])) return c;
 	return -1;
