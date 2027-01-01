@@ -36,9 +36,11 @@ export type Block =
 /** Gives the address under which an image is kept, or null to leave the image out. */
 export type ImageAddress = (src: string) => string | null;
 
+// A name is only tried as a whole: trying its parts as well takes forever on a very long one.
 const TOKENS =
-	/<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9]*)((?:"[^"]*"|'[^']*'|[^'"<>])*)>|[^<]+|</gi;
-const ATTRIBUTES = /([a-z][a-z-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
+	/<!--[\s\S]*?(?:-->|$)|<(\/?)([a-z][a-z0-9]*)(?![a-z0-9])((?:"[^"]*"|'[^']*'|[^'"<>])*)>|[^<]+|</gi;
+const ATTRIBUTES =
+	/(?<![a-z-])([a-z][a-z-]*)(?![a-z-])\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 const INLINE = ['a', 'b', 'em', 'font', 'i', 'ins', 'span', 'strong', 'u'];
 const BLOCKS = [
 	...['address', 'article', 'aside', 'blockquote', 'dd', 'div', 'dl', 'dt', 'figcaption', 'figure'],
@@ -52,6 +54,8 @@ const HIDDEN = [
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const MAX_ADDRESS = 2000;
 const MAX_SIDE = 10_000;
+/** Of elements in each other that change how text looks; only the innermost count beyond that. */
+const MAX_LOOKS = 100;
 
 const decoded = (text: string) =>
 	text.replaceAll(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z]+));/gi, (all, dec, hex, name) => {
@@ -96,7 +100,7 @@ function lookOf(tag: string, attributes: Record<string, string>): Look {
 	if (weight) look.strong = weight === 'bold' || Number(weight) >= 600;
 	const slant = /font-style:\s*(\w+)/i.exec(style)?.[1].toLowerCase();
 	if (slant) look.em = slant === 'italic';
-	if (tag !== 'a' && /text-decoration(?:-line)?:[^;]*underline/i.test(style)) look.u = true;
+	if (tag !== 'a' && /text-decoration(?:-line)?:[^;:]*underline/i.test(style)) look.u = true;
 	return look;
 }
 
@@ -105,6 +109,8 @@ class Reader {
 	readonly #address: ImageAddress;
 	#looks: Look[] = [];
 	#runs: Run[] = [];
+	/** The last letter of the runs, as finding it in a long text each time is slow. */
+	#last = '';
 	#heading = false;
 	#list: { kind: 'ul' | 'ol'; items: Run[][] } | null = null;
 	/** How many lists it is in; one inside another joins it. */
@@ -117,8 +123,10 @@ class Reader {
 	}
 
 	open(tag: string, attributes: Record<string, string>): void {
-		if (INLINE.includes(tag)) this.#looks.push(lookOf(tag, attributes));
-		else if (tag === 'br') this.#break();
+		if (INLINE.includes(tag)) {
+			this.#looks.push(lookOf(tag, attributes));
+			if (this.#looks.length > MAX_LOOKS) this.#looks.shift();
+		} else if (tag === 'br') this.#break();
 		else if (tag === 'img') this.#image(attributes);
 		else if (tag === 'td' || tag === 'th') this.text(' ');
 		else if (tag === 'li') this.#end();
@@ -144,7 +152,7 @@ class Reader {
 
 	text(written: string): void {
 		let text = oneLine(written);
-		if (/^$|[ \n]$/.test(this.#runs.at(-1)?.text ?? '')) text = text.trimStart();
+		if (' \n'.includes(this.#last)) text = text.trimStart();
 		if (text) this.#add(text);
 	}
 
@@ -162,30 +170,43 @@ class Reader {
 		const last = this.#runs.at(-1);
 		if (last && alike(last, run)) last.text += text;
 		else this.#runs.push(run);
+		this.#last = text.at(-1) ?? '';
+	}
+
+	#trimEnd(letters: string): void {
+		for (let run = this.#runs.at(-1); run && letters.includes(this.#last);) {
+			run.text = run.text.slice(0, -1);
+			if (!run.text) {
+				this.#runs.pop();
+				run = this.#runs.at(-1);
+			}
+			this.#last = run?.text.at(-1) ?? '';
+		}
 	}
 
 	/** Two in a row are how some people start a new paragraph. */
 	#break(): void {
-		trimEnd(this.#runs, / +$/);
-		const last = this.#runs.at(-1)?.text;
-		if (!last) return;
-		if (!last.endsWith('\n')) this.#add('\n');
+		this.#trimEnd(' ');
+		if (!this.#last) return;
+		if (this.#last !== '\n') this.#add('\n');
 		else if (!this.#list) this.#end();
 	}
 
 	/** Where a block starts or ends: in an item of a list that is only a new line. */
 	#edge(): void {
 		if (!this.#list) this.#end();
-		else if (!this.#runs.at(-1)?.text.endsWith('\n')) this.#break();
+		else if (this.#last !== '\n') this.#break();
 	}
 
 	#end(): void {
-		const runs = trimEnd(this.#runs, /[ \n]+$/);
+		this.#trimEnd(' \n');
+		const runs = this.#runs;
 		if (runs.length > 0) {
 			if (this.#list) this.#list.items.push(runs);
 			else this.blocks.push({ kind: this.#heading ? 'h3' : 'p', runs });
 		}
 		this.#runs = [];
+		this.#last = '';
 		this.#heading = false;
 	}
 
@@ -214,15 +235,6 @@ class Reader {
 
 const alike = (a: Run, b: Run) =>
 	a.strong === b.strong && a.em === b.em && a.u === b.u && a.href === b.href;
-
-function trimEnd(runs: Run[], what: RegExp): Run[] {
-	for (let last = runs.at(-1); last; last = runs.at(-1)) {
-		last.text = last.text.replace(what, '');
-		if (last.text) break;
-		runs.pop();
-	}
-	return runs;
-}
 
 /** Everything in `html` that an announcement may hold. */
 export function readHtml(html: string, address: ImageAddress): Block[] {

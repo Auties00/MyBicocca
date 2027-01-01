@@ -135,8 +135,20 @@ describe('what goes', () => {
 
 	test('a very long one that never closes anything is read at once', () => {
 		const started = Date.now();
-		for (const piece of ['<a href="', '<b ', '<!--', "<p '", '<ul><li>', '&#'])
+		for (const piece of [
+			'<a href="',
+			'<b ',
+			'<!--',
+			"<p '",
+			'<ul><li>',
+			'&#',
+			'<',
+			'<b>x',
+			'x<br>'
+		])
 			clean(piece.repeat(20_000));
+		const name = 'a'.repeat(100_000);
+		for (const long of [`<${name}`, `<b ${name}>`, `&${name}`]) clean(long);
 		expect(Date.now() - started).toBeLessThan(2000);
 	});
 });
