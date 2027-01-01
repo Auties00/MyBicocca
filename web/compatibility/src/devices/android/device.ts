@@ -220,6 +220,8 @@ export class AndroidDevice implements Device {
 	#keyboardGone = 0;
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
+	/** Whether the press under way has put the keyboard away for its control (`#prove`): once only. */
+	#keyboardAway = false;
 	#redraws = 0;
 	/** Whether the press under way has already moved a zoomed page to show its control (`#panTo`). */
 	#panned = false;
@@ -1647,7 +1649,8 @@ export class AndroidDevice implements Device {
 			// a page can lay itself out again after the keyboard, later than its window grows (the app lock's
 			// PIN dialog, its "Avanti" 84 px lower, Firefox on Android 10, probe run 52002289858). Said with
 			// the times, after the keyboard went: when the control last moved, and when it stood still.
-			if (!retried && (await this.#e.keyboardShown())) {
+			if (!retried && !this.#keyboardAway && (await this.#e.keyboardShown())) {
+				this.#keyboardAway = true;
 				await this.#hideKeyboard();
 				const start = Date.now();
 				const settled = await stillAfterKeyboard(() => this.call('target', []), (ms) => this.#sleep(ms));
@@ -1658,7 +1661,11 @@ export class AndroidDevice implements Device {
 					(settled.still ? `still ${after(settled.ms)}` : `not still ${after(settled.ms)}`);
 				console.log(line);
 				this.#actionNotes.push(line);
-				return this.#prove(what, true, lifted, resized);
+				// The looks after this one stay open to it, as they are to a press that had no keyboard to put away: a
+				// dialog lays itself out for the whole window late on a slow emulator. The sign-in's password stood still
+				// for 1 s, was proven 31 px too high, and had no second look left (Firefox through ANGLE on the tablets of
+				// Android 12 and 12L, CI runs 53037942519 and 53080337889).
+				return this.#prove(what, false, lifted, resized);
 			}
 			// A pan away by now: Firefox moves a zoomed page to what `seek` scrolled to up to 2 s later, here to
 			// another button, with this one's marks already up (an unfolded foldable, CI run 52932965744).
@@ -1765,6 +1772,7 @@ export class AndroidDevice implements Device {
 
 	/** Where to press; in Firefox at a page's end, once more after a finger's scroll (fingerScroll.ts). */
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
+		this.#keyboardAway = false;
 		this.#redrawn = false;
 		await this.#previewAway();
 		this.#panned = false;
