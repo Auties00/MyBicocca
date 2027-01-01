@@ -1,7 +1,7 @@
 import { parseReleaseNotes, type ReleaseBlock } from './notes.ts';
 
-export const REPOSITORY_URL = 'https://github.com/MyBicocca/MyBicocca';
-export const RELEASES_URL = 'https://api.github.com/repos/MyBicocca/MyBicocca/releases?per_page=30';
+export const REPOSITORY_URL = 'https://github.com/Unisfera/MyBicocca';
+export const RELEASES_URL = 'https://api.github.com/repos/Unisfera/MyBicocca/releases?per_page=30';
 
 /** The fields of GitHub's release object this page reads. */
 export interface GithubReleaseDto {
