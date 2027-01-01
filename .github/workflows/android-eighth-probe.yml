@@ -2,7 +2,7 @@ name: Android, the screen's word
 # Reds of the Android targets: only the scenarios that failed, and .github/probe/keys.ts.
 on:
   push:
-    branches: [ci/android-235-probe-4]
+    branches: [ci/android-235-probe-6]
 permissions:
   contents: read
 jobs:
@@ -42,7 +42,6 @@ jobs:
         include:
           - { target: android-29-tablet-firefox-1, n: 1, only: "^(the screen|probe keys)" }
           - { target: android-30-tablet-firefox-1, n: 2, only: "^(the screen|probe keys)" }
-          - { target: android-30-tablet-firefox-1, n: 3, only: "^(the screen|text size)" }
     defaults:
       run:
         shell: bash
@@ -84,7 +83,7 @@ jobs:
         env:
           PROBE_DIR: ${{ runner.temp }}/probe
           PROBE_MINUTES: 40
-          MYBICOCCA_TEST_SUITE: ${{ github.workspace }}/web/compatibility/src/suite/areas/start.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/text.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/pages.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/axe.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/layers.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/popups.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/flows.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/media.ts;${{ github.workspace }}/.github/probe/eighth.ts
+          MYBICOCCA_TEST_SUITE: ${{ github.workspace }}/web/compatibility/src/suite/areas/start.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/pages.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/axe.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/layers.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/popups.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/flows.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/media.ts;${{ github.workspace }}/.github/probe/eighth.ts
           MYBICOCCA_ONLY: ${{ matrix.only }}
         with:
           api-level: ${{ steps.emulator.outputs.api-level }}
