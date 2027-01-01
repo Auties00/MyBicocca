@@ -1,7 +1,7 @@
 // The order jobs start in, from the durations the publish step last measured (durations.json), how many of a group
 // may run at once, and the lines the workflow reads them from.
 import { existsSync, readFileSync } from 'node:fs';
-import { imageChromeBelow } from './android.ts';
+import { firefox12LTablet, imageChromeBelow } from './android.ts';
 import { DURATIONS_FILE } from './files.ts';
 import { FIRST_SHARE, isFirst } from './first.ts';
 import { GROUPS, type Group, groupOf, MAC_GROUPS } from './groups.ts';
@@ -28,8 +28,9 @@ export function estimate(target: Target): number {
 			return ((IOS_MINUTES[target.version.split('.')[0]] ?? 300) * (IN_APP[target.browser] ?? 1)) / (target.part?.of ?? 1) + (target.part ? 15 : 0);
 		case 'android':
 			// The image's own Chrome, older than the app's oldest, gets only its notice checked. The others
-			// took 160 to 310 minutes (CI runs 51320866412 and 51918258875), about 5 of them to start.
-			return (imageChromeBelow(target) ? 10 : target.api === '28' ? 270 : 220) * target.screens.length / (target.part?.of ?? 1) + (target.part ? 5 : 0);
+			// took 160 to 310 minutes (CI runs 51320866412 and 51918258875), about 5 of them to start; Firefox
+			// on the tablets of Android 12L takes 1.8 times as long as it did (FIREFOX_12L_PARTS).
+			return (imageChromeBelow(target) ? 10 : target.api === '28' ? 270 : firefox12LTablet(target) ? 480 : 220) * target.screens.length / (target.part?.of ?? 1) + (target.part ? 5 : 0);
 		case 'desktop':
 			// In parts: Firefox on Windows for ARM (matrix.ts).
 			return target.part ? 240 / target.part.of + 5 : 75;

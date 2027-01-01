@@ -6,7 +6,7 @@
 // its own emulator, always the usual way.
 import type { AndroidTarget } from './browsers.ts';
 
-type Drawn = Pick<AndroidTarget, 'api' | 'family' | 'browser' | 'chrome' | 'screens'>;
+type Drawn = Pick<AndroidTarget, 'api' | 'family' | 'browser' | 'chrome'>;
 
 /** The emulator's `-gpu`: SwiftShader behind the emulator's own GL, or behind ANGLE (`swangle`). */
 type Gpu = 'swiftshader_indirect' | 'swangle_indirect';
@@ -20,8 +20,6 @@ interface Row {
 	apis: readonly Drawn['api'][];
 	/** Every family where it is not given. */
 	families?: readonly Drawn['family'][];
-	/** Only the target with this screen; each where it is not given. */
-	size?: string;
 	/** The usual one where it is not given. */
 	gpu?: Gpu;
 	/** Firefox draws through the emulator's GPU: everywhere else in software, since that GPU stops painting for it sooner or later. */
@@ -49,13 +47,10 @@ export const ROWS: readonly Row[] = [
 		browser: 'firefox',
 		apis: ['32'],
 		families: ['tablet'],
-		// The larger tablet, android-32-tablet-firefox-2, has the same faults and no time for the cure: its part 1
-		// took 247 of a job's 295 minutes in software (run 52878852159), and scenarios take 1.8 times as long so drawn.
-		size: '1200x1920',
 		gpu: 'swangle_indirect',
 		firefoxOnGpu: true,
 		why: 'Firefox 122 in software left parts of a page blank or as they were, always the same ones: "no marker", "partly covered"',
-		proof: 'of android-32-tablet-firefox-1 alone: part 2 whole had 33 failures of 364 in software (run 52878852159), none so drawn (53037942519), and 24 of 40 pages had blank parts in software, none so drawn. Scenarios take 1.8 times as long. In software ANGLE did not help (11 failures, 14 of 40 pages), nor did the GPU behind SwiftShader: the screen stood still after 90 s. On Android 12 the same drawing ran out of time and failed six sign-ins; on the 12L phone software drew 40 of 40 pages whole'
+		proof: 'of android-32-tablet-firefox-1 alone: part 2 whole had 33 failures of 364 in software (run 52878852159), none so drawn (53037942519), and 24 of 40 pages had blank parts in software, none so drawn. Scenarios take 1.8 times as long, so these tablets run in more parts (config/android.ts). In software ANGLE did not help (11 failures, 14 of 40 pages), nor did the GPU behind SwiftShader: the screen stood still after 90 s. On Android 12 the same drawing ran out of time and failed six sign-ins; on the 12L phone software drew 40 of 40 pages whole'
 	},
 	{
 		browser: 'chrome',
@@ -70,7 +65,7 @@ export const ROWS: readonly Row[] = [
 
 /** Whether the row names this target. */
 export const named = (row: Row, t: Drawn) =>
-	row.browser === t.browser && (row.chrome ?? t.chrome) === t.chrome && row.apis.includes(t.api) && (row.families?.includes(t.family) ?? true) && (!row.size || t.screens[0].size === row.size);
+	row.browser === t.browser && (row.chrome ?? t.chrome) === t.chrome && row.apis.includes(t.api) && (row.families?.includes(t.family) ?? true);
 
 /** How this target's emulator draws. */
 export const drawing = (target: Drawn): Gpu => ROWS.find((row) => named(row, target))?.gpu ?? USUAL;
