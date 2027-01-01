@@ -28,32 +28,32 @@ area(() => {
 		const dispenser = flows.find((f) => f.name === 'coffeecapp-dispenser-scanner')!;
 		const pinSet = flows.find((f) => f.name === 'app-lock-pin')!;
 		const typed = async (name: string, css: string, text: string, drag = false) => {
-			if (!keys()) await tap(css);
-			for (let i = 0; i < 10 && !keys(); i++) await delay(500);
-			await delay(1200);
+			const n = Number(name.split('-').at(-1));
+			for (let i = 0; i < 8 && !keys(); i++) await delay(120);
+			if (!keys()) {
+				await tap(css);
+				for (let i = 0; i < 30 && !keys(); i++) await delay(120);
+			}
 			if (!keys()) throw Error('no keyboard');
-			adb('input', 'text', text);
-			await delay(1500);
-			writeFileSync(`${out}/${name}-a.png`, await d.screenshot('screen'));
-			const up = await say(css);
-			await d.swipe({ x: W * 0.8, y: 440 }, { x: W * 0.8, y: 250 }, 300);
-			await delay(900);
-			if (!drag && keys()) adb('input', 'keyevent', '4');
+			// Every other round something is typed, and the keyboard goes 0.1 to 0.9 s later.
+			if (n % 2 === 0) adb('input', 'text', text);
+			await delay(100 + ((n * 200) % 1000));
+			if (drag) await d.swipe({ x: W * 0.8, y: 440 }, { x: W * 0.8, y: 250 }, 300);
+			else adb('input', 'keyevent', '4');
 			for (let i = 0; i < 8 && keys(); i++) await delay(250);
-			await delay(1800);
+			await delay(1500);
 			writeFileSync(`${out}/${name}-b.png`, await d.screenshot('screen'));
 			await delay(3500);
 			writeFileSync(`${out}/${name}-c.png`, await d.screenshot('screen'));
-			console.log(`LAB ${name} | keyboard ${keys() ? 'still up' : 'gone'} | up: ${up} | gone: ${await say(css)}`);
+			console.log(`LAB ${name} | keyboard ${keys() ? 'still up' : 'gone'} | gone: ${await say(css)}`);
 		};
 		const scenes: [string, number, string, (name: string) => Promise<void>][] = [
-			['control', 6, 'settings/security', async (name) => {
+			['control', 12, 'settings/security', async (name) => {
 				await runSteps(d, [press('[name=app-lock]:not(:checked)')] as never);
-				await delay(800);
 				await page('labCss', '.dialog .body, .dialog .content { will-change: auto !important }');
 				await typed(name, 'dialog[open] input', '24');
 			}],
-			['palette', 8, 'services', async (name) => {
+			['palette', 12, 'services', async (name) => {
 				await runSteps(d, [press('button[aria-label^=Cerca], button.search', '')] as never);
 				await typed(name, 'dialog.palette input', 'basi');
 			}],
@@ -61,13 +61,12 @@ area(() => {
 				await runSteps(d, [press('button[aria-label^=Cerca], button.search', '')] as never);
 				await typed(name, 'dialog.palette input', 'basi', true);
 			}],
-			['code', 6, dispenser.route, async (name) => {
+			['code', 10, dispenser.route, async (name) => {
 				const linked = (await say('main input[type=tel]')).endsWith('no control');
 				await runSteps(d, dispenser.steps.slice(linked ? 3 : 0, dispenser.steps.findIndex((s) => 'text' in s && s.text === 'Scrivi il codice') + 1) as never);
-				await delay(800);
 				await typed(name, 'dialog[open] input', 'DEMO');
 			}],
-			['lock', 8, 'settings/security', async (name) => {
+			['lock', 12, 'settings/security', async (name) => {
 				await typed(name, 'dialog.gate input', '24');
 			}]
 		];
