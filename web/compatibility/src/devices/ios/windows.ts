@@ -113,7 +113,17 @@ export async function closeSide(d: Pick<View, 'core' | 'native' | 'script' | 'to
 	const beside = () => d.script<number>('return outerWidth - innerWidth * arguments[0]', true, core.state.zoom.percent / 100);
 	const taken = await beside();
 	if (taken <= 2) return;
-	await hands.shutSidebar(d.native);
+	try {
+		await hands.shutSidebar(d.native);
+	} catch (error) {
+		// A page slow to follow its window said the same for a moment: with no sidebar there was no button to shut one,
+		// and the page had its whole window by then (iPadOS 27.0 and 27.2, CI run 53017330283).
+		core.context = undefined;
+		await d.toWeb();
+		if ((await beside()) > 2) throw error;
+		console.log(`The page was ${Math.round(taken)} points narrower than its window for a while, with no sidebar beside it`);
+		return;
+	}
 	core.mappings.clear();
 	core.context = undefined;
 	await d.toWeb();
