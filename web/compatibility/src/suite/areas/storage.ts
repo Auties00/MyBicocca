@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { Problems } from '../problems.ts';
-import { audit, controlled, deployed, keptOffline, onceFree, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
+import { audit, controlled, deployed, keptOffline, onceFree, shown, uncontrolled, until, visit, workerless, workersNow } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { below } from '../../config/ios.ts';
 import { firefoxKeptOld } from '../firefoxWaiting.ts';
@@ -378,9 +378,8 @@ async function inCharge(t: TestContext, c: Running, update: Update) {
 		20_000,
 		500
 	).catch(async (error: unknown) => {
-		const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
+		const { states, told } = await workersNow(d);
 		const old = await ownWord().catch((e: unknown) => messageOf(e));
-		const states = typeof state === 'object' && state !== null && 'states' in state ? (state.states as string[]) : [];
 		keptOld = firefoxKeptOld({
 			target: c.target,
 			endedBrowser: !d.replaceTab,
@@ -392,7 +391,7 @@ async function inCharge(t: TestContext, c: Running, update: Update) {
 			installedAgain: opening().some((note) => / install$/.test(note))
 		});
 		if (!keptOld)
-			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}, in charge: version ${old || 'unknown'}, not ${version}; the app opened again is version ${reopenedAs || 'unknown'}; ${said()}`);
+			throw Error(`${messageOf(error)}: ${told}, in charge: version ${old || 'unknown'}, not ${version}; the app opened again is version ${reopenedAs || 'unknown'}; ${said()}`);
 	});
 	if (keptOld) return firefoxKnownLimit(t, c, update, opened);
 	c.site.hold = undefined;

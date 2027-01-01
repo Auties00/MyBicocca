@@ -1,4 +1,5 @@
 import type { Target } from '../config/schema.ts';
+import type { Workers } from '../page/features.ts';
 
 /**
  * Firefox drops a waiting service worker when it is ended (Mozilla bug 1426401) and installs the same
@@ -18,8 +19,8 @@ export function firefoxKeptOld(seen: {
 	page: string;
 	/** The version of the worker in charge of it. */
 	inCharge: string;
-	/** The registration's workers, as `workerState` gives them (`installing:- waiting:installed active:activated`). */
-	states: readonly string[];
+	/** The registrations' workers. */
+	states: readonly Workers[];
 	/** The worker noted an install since the app opened again. */
 	installedAgain: boolean;
 }): boolean {
@@ -29,7 +30,7 @@ export function firefoxKeptOld(seen: {
 		seen.endedBrowser &&
 		seen.page === seen.version &&
 		seen.inCharge === seen.before &&
-		seen.states.some((state) => /\bwaiting:installed\b/.test(state) && /\bactive:activated\b/.test(state)) &&
+		seen.states.some((state) => state.waiting === 'installed' && state.active === 'activated') &&
 		seen.installedAgain
 	);
 }

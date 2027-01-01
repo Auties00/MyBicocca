@@ -15,6 +15,7 @@ import { TimedOut } from '../core/errors.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
 import type { PageApi } from '../page/index.ts';
+import type { Workers } from '../page/features.ts';
 import { isNote, sentence, type AuditFinding } from '../page/findings.ts';
 import type { SafariShift } from './safariShift.ts';
 import type { Site } from '../site/contract.ts';
@@ -657,12 +658,19 @@ export async function uncontrolled(d: Device, site: Site, why: string) {
 			throw Error(`A service worker ran in ${d.info.browser}, which should run none (${why}): ${said().join(', ') || 'it controls the page'}`);
 }
 
+/** The registrations' workers as they are now, and all the page says of them in the words of a failure, or why it could not. */
+export async function workersNow(d: Device): Promise<{ states: readonly Workers[]; told: string }> {
+	const now = await d.call('workerState', [], { again: true }).catch((error: unknown) => messageOf(error));
+	if (typeof now === 'string' || !now.states) return { states: [], told: JSON.stringify(now) };
+	const words = (workers: Workers) => (['installing', 'waiting', 'active'] as const).map((which) => `${which}:${workers[which] ?? '-'}`).join(' ');
+	return { states: now.states, told: JSON.stringify({ ...now, states: now.states.map(words) }) };
+}
+
 /** Waits until a service worker controls the page; says what became of it when none does. */
 export async function controlled(d: Device, site: Site) {
 	await until(() => d.call('controlled', [], { again: true }), (yes) => yes, 'the service worker to control the page', 90_000, 500).catch(
 		async (error: unknown) => {
-			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
-			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; worker said ${site.worker.slice(-8).join(', ')}`);
+			throw Error(`${messageOf(error)}: ${(await workersNow(d)).told}; worker said ${site.worker.slice(-8).join(', ')}`);
 		}
 	);
 }
@@ -683,8 +691,7 @@ export async function keptOffline(d: Device, site: Site, build: 'prod' | 'demo')
 	const version = await deployed(site, build);
 	await until(() => d.call('keptOffline', [], { again: true }), (kept) => kept.includes(version), `the whole app (version ${version}) to be kept for offline use`, 120_000, 500).catch(
 		async (error: unknown) => {
-			const state = await d.call('workerState', [], { again: true }).catch((e: unknown) => messageOf(e));
-			throw Error(`${messageOf(error)}: ${JSON.stringify(state)}; worker said ${site.worker.slice(-8).join(', ')}`);
+			throw Error(`${messageOf(error)}: ${(await workersNow(d)).told}; worker said ${site.worker.slice(-8).join(', ')}`);
 		}
 	);
 }

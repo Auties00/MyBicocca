@@ -20,7 +20,7 @@ import { begin, Skip, type Context } from './context.ts';
 import type { AuditFinding } from '../page/findings.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
-import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying } from './steps.ts';
+import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying, workersNow } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -910,6 +910,18 @@ describe('unlikeAnApp', () => {
 	it('fails a page without bars that does not know it is an app, and one no window shows (headless)', () => {
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }, bare, tab).join(), /not standalone/);
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }).join(), /not standalone/);
+	});
+});
+
+describe('what became of the service worker', () => {
+	const answering = (answer: () => unknown) => ({ call: async () => answer() }) as unknown as Device;
+
+	it('is told in the words of a failure, and given as data', async () => {
+		const states = [{ installing: null, waiting: 'installed', active: 'activated' }];
+		const now = await workersNow(answering(() => ({ controlled: true, states, error: '', cached: { app: 3 } })));
+		assert.deepEqual(now, { states, told: '{"controlled":true,"states":["installing:- waiting:installed active:activated"],"error":"","cached":{"app":3}}' });
+		assert.deepEqual(await workersNow(answering(() => ({ error: 'no service worker in this browser' }))), { states: [], told: '{"error":"no service worker in this browser"}' });
+		assert.deepEqual(await workersNow(answering(() => { throw Error('no answer'); })), { states: [], told: '"no answer"' });
 	});
 });
 
