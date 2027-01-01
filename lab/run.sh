@@ -8,5 +8,7 @@ mkdir -p "$W/out"
 export LAB_OUT="$W/out/lab" LAB_TOP=136
 for l in $LABS; do MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/$l.ts" one new $l; done
 export MYBICOCCA_ONLY="$ONLY"
-[ -z "$ONLY" ] || for n in 1; do one new $n; done
+export MYBICOCCA_ONLY='^(offline after a warm visit|axe layer onboarding-coffeecapp)$'; one new 1
+export MYBICOCCA_ONLY='^(service worker update while a download hangs|axe layer onboarding-coffeecapp)$'; one new 2
+export MYBICOCCA_ONLY='^(storage that never answers|axe layer onboarding-coffeecapp)$'; one new 3
 exit $bad
