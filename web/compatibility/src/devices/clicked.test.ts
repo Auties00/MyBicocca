@@ -63,6 +63,16 @@ test('a tap the browser took for itself, no finger on the page, ends early as ta
 	assert.equal(pressed, 0, 'not asked while a finger was down');
 });
 
+test('a page that cannot be asked before a press costs it 5 s', async () => {
+	const limits: unknown[] = [];
+	const call = (async (_name: string, _args: unknown[], options: { timeout?: number }) => {
+		limits.push(options.timeout);
+		throw Error('no answer');
+	}) as never;
+	assert.equal(await armClick({ call }), null);
+	assert.deepEqual(limits, [5000]);
+});
+
 test('a press ends at its click, also one that comes late', async () => {
 	assert.equal(await clicked(device([{ ...up, click: 'BUTTON "Avanti"' }]), what, 'a'), undefined);
 	const late = device([up, up, up, { ...up, click: 'BUTTON "Avanti"' }]);
