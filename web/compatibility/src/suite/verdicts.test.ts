@@ -1,4 +1,4 @@
-// From what the page finds to the red scenario: src/page's side is tested in a browser (page.browser.test.ts),
+// From what the page finds to the red scenario: src/page's side is tested in a browser (its *.browser.test.ts files),
 // and what is made of its answers here, without one. Each verdict is given a sound page and one with a fault.
 // Without these a verdict that never fails left every check green that runs without a device.
 import assert from 'node:assert/strict';

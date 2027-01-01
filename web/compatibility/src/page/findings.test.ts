@@ -1,5 +1,5 @@
 // Each finding of the layout audit in the words people read and known reds match (config/known.ts). That the page gives
-// these findings is page.browser.test.ts's to hold, in the same words.
+// these findings is audit.browser.test.ts's to hold, in the same words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isButtonAside, isMenuCut, isNote, sentence, type AuditFinding } from './findings.ts';
