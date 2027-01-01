@@ -4,6 +4,7 @@
 // such a film is turned a quarter counter-clockwise.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
+import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
 import { ffmpegPath, needsTurn, recordingStays, smallFilm, videoSize } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
@@ -11,25 +12,6 @@ import type { IosDevice } from './device.ts';
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
 	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
-}
-
-/** Runs ffmpeg; resolves with what it said on stderr, or rejects with it. */
-function runFfmpeg(args: string[], timeout = 15 * 60000, allowFailure = false): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'] });
-		let said = '';
-		const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
-		child.stderr.on('data', (chunk: Buffer) => (said = (said + chunk.toString()).slice(-20000)));
-		child.on('error', (error) => {
-			clearTimeout(timer);
-			reject(error);
-		});
-		child.on('close', (code) => {
-			clearTimeout(timer);
-			if (code === 0 || allowFailure) resolve(said);
-			else reject(Error(`ffmpeg ended with ${code}: ${said.slice(-1000)}`));
-		});
-	});
 }
 
 /** A film being recorded: simctl's raw file, and the film it becomes. */
@@ -99,8 +81,9 @@ export async function filmStop(d: View) {
 	// that will not play, and the raw recording takes its place.
 	const making = `${film.out}.making.mp4`;
 	try {
-		const size = videoSize(await runFfmpeg(['-hide_banner', '-i', film.raw], 60000, true));
-		await runFfmpeg(encodeArgs(film.raw, making, needsTurn(size, film.landscape)));
+		// Asked about a film and given none to make, ffmpeg says its size and ends with 1.
+		const size = videoSize((await run(ffmpegPath(), ['-hide_banner', '-i', film.raw], { limit: 60_000, accept: [1] })).stderr);
+		await run(ffmpegPath(), encodeArgs(film.raw, making, needsTurn(size, film.landscape)), { limit: 15 * 60_000 });
 		await rename(making, film.out);
 		await rm(film.raw, { force: true });
 	} catch (error) {
