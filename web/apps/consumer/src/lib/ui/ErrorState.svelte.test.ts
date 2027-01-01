@@ -58,14 +58,31 @@ it('says above the data that the storage gives no answer only once that lasts, b
 	expect(said()).toBe(true);
 }, 60_000);
 
-it('says any other failure at once, and that one too where there is nothing else to show', async () => {
+it('says any other failure at once, above the data and in place of it', async () => {
 	expect((await say(m.common_error_unavailable()))()).toBe(true);
 	await unmount(shown as object);
-	expect((await say(silent, { variant: 'page' }))()).toBe(true);
+	expect((await say(m.common_error_unavailable(), { variant: 'page' }))()).toBe(true);
+}, 60_000);
+
+it('in place of the data it says that the storage is still read, and what to do only once that lasts', async () => {
+	for (const message of [silent, `${m.map_rooms_load_failed()} ${silent}`]) {
+		const said = await say(message, { variant: 'page' });
+		await vi.advanceTimersByTimeAsync(wait - 1);
+		expect(said()).toBe(false);
+		expect(page.body.textContent).toContain(m.common_error_storage_slow());
+		expect(page.querySelector('[role="alert"], button')).toBeNull();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(said()).toBe(true);
+		expect(page.body.textContent).not.toContain(m.common_error_storage_slow());
+		await unmount(shown as object);
+		shown = undefined;
+	}
 }, 60_000);
 
 it('says at once what a press asked for and nothing asks for again', async () => {
 	expect((await say(silent, { asked: true }))()).toBe(true);
+	await unmount(shown as object);
+	expect((await say(silent, { asked: true, variant: 'page' }))()).toBe(true);
 }, 60_000);
 
 it('gives the storage a moment more where the device slept over the wait', async () => {

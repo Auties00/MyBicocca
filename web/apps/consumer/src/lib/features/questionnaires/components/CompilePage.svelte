@@ -323,6 +323,7 @@
 		{:else if step?.kind === 'start-failed'}
 			<ErrorState
 				title={m.questionnaires_start_failed_title()}
+				asked
 				message={errorMessage(step.error)}
 				onretry={() => void begin()}
 			/>

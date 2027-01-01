@@ -13,6 +13,8 @@ export function pending(player = true): true | string {
 		return 'the app shows its error page. ' + (window.__ciTrace ?? []).join('; ');
 	if (!heading) return 'no heading yet: ' + soFar();
 	if (document.querySelector('.sk')) return 'still loading';
+	// The app's own words for a storage that takes long (its ErrorState.svelte): the page follows, or the error.
+	if (document.querySelector('[data-still-reading]')) return 'the saved data is still being read';
 	// A lesson player (Player.svelte) has settled once its bar or its failure notice is there: before
 	// that, axe and the layout checks would pass the page without the bar. `player` false: the caller
 	// waits for the player's controls itself, under its own limit.
