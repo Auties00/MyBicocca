@@ -186,8 +186,18 @@ export async function settings(ui: Native, page: string, option: string | readon
 	try {
 		await delay(1600);
 		const small = await smallWindow(ui);
-		if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
-		await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
+		const toPage = async () => {
+			if (!fromList || !(await scrolledTo(ui, row(page), SIDEBAR, small))) await throughSearch(ui, page);
+		};
+		await toPage();
+		if (!(await scrolledTo(ui, named(names), undefined, small))) {
+			// The press on the row was not taken: Settings stayed at "General" on two busy iPads with iPadOS 26.0 (CI run 53129632384).
+			// With no row to press the option is what is missing, and is said to be (windows.ts tells an iPad without Stage Manager by it).
+			if (!fromList || !(await displayed(ui, row(page))).length) throw new DeviceFault(`Settings' ${names.join(' or ')} is not on the screen`);
+			console.log(`Settings shows no ${names.join(' or ')} after the press on ${page}: pressed once more`);
+			await toPage();
+			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
+		}
 		if (!(await chosen(ui, named(names)))) {
 			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
 			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
@@ -1079,6 +1089,25 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
 	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
 	const box = sheet ? await rectOf(ui, sheet) : undefined;
+	// iPadOS 26.0 may show the sheet in its short form, two rows of buttons with a "More" at the end of each: with
+	// neither entry in it, ten swipes closed it (CI runs 53017330283 and 53129632384). The one of the actions opens the
+	// list; it is known by its name, as the apps' has another, and not by its place: the system gives what is in the
+	// sheet from the sheet's own corner there, x 274 in a sheet that begins at 786 (CI run 53173426485).
+	if (box && !(await displayed(ui, item)).length) {
+		const [actions] = await displayed(ui, 'name == "actionGroupCell" AND label == "More"');
+		if (actions) {
+			const r = await rectOf(ui, actions).catch(gone);
+			await ui.browser.elementClick(actions);
+			// Given from the screen, the button begins inside the sheet: the press was then at its place already.
+			const at = r && r.x < box.x ? { x: Math.round(box.x + r.x + r.width / 2), y: Math.round(box.y + r.y + r.height / 2) } : undefined;
+			const inSheet = at && at.x < box.x + box.width && at.y < box.y + box.height;
+			if (!(await entries()) && inSheet && (await displayed(ui, 'name == "actionGroupCell" AND label == "More"')).length) {
+				console.log('The press on "More" in the share sheet opened nothing: touched where the sheet shows it');
+				await ui.browser.execute('mobile: tap', at);
+				await entries();
+			}
+		}
+	}
 	await scrollTo(ui, item, 'Add to Home Screen', box ? box.x + box.width / 2 : undefined);
 	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026), and
 	// 12 to 20 s after the press on a busy one (iOS 27.0, CI run 52878852159). Safari's own address is a field too.
