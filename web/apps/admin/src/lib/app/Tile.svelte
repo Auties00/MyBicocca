@@ -86,6 +86,7 @@
 		content: '';
 		position: absolute;
 		inset: 0;
+		z-index: 1;
 		border-radius: inherit;
 	}
 

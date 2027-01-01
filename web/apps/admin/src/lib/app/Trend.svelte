@@ -19,6 +19,7 @@
 	/** Only whether something goes up or down; as large as the room it gets. */
 	let { values, label, ends }: Props = $props();
 
+	const id = $props.id();
 	let width = $state(300);
 	let height = $state(90);
 
@@ -35,7 +36,11 @@
 <figure>
 	<div bind:clientWidth={width} bind:clientHeight={height}>
 		<svg viewBox="0 0 {width} {height}" role="img" aria-label={label}>
-			<path class="below" d="M{EDGE},{height}L{line}V{height}Z" />
+			<linearGradient {id} x2="0" y2="1">
+				<stop class="top" />
+				<stop class="bottom" offset="1" />
+			</linearGradient>
+			<path fill="url(#{id})" d="M{EDGE},{height}L{line}V{height}Z" />
 			<path class="line" d="M{line}" />
 			{#if points.length > 0}
 				<circle cx={points.at(-1)![0]} cy={points.at(-1)![1]} r="4" />
@@ -64,7 +69,7 @@
 
 	div {
 		position: relative;
-		min-block-size: 80px;
+		min-block-size: var(--trend, 80px);
 	}
 
 	svg {
@@ -72,20 +77,30 @@
 		inset: 0;
 	}
 
-	.below {
-		fill: color-mix(in srgb, var(--accent) 16%, transparent);
+	stop {
+		stop-color: var(--accent);
+	}
+
+	.top {
+		stop-opacity: 0.34;
+	}
+
+	.bottom {
+		stop-opacity: 0;
 	}
 
 	.line {
 		fill: none;
 		stroke: var(--accent);
-		stroke-width: 2;
+		stroke-width: 2.5;
 		stroke-linejoin: round;
 		stroke-linecap: round;
 	}
 
 	circle {
-		fill: var(--accent);
+		fill: var(--on-container);
+		stroke: var(--accent);
+		stroke-width: 2;
 	}
 
 	figcaption {

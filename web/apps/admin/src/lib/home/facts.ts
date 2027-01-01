@@ -1,4 +1,4 @@
-import type { Clash, Item, Reading, Recording } from '@mybicocca/lab-server/protocol';
+import type { Clash, Grid, Item, Reading, Recording } from '@mybicocca/lab-server/protocol';
 import type { BuildingApi } from '#lib/api.ts';
 import type { Crowd } from '#lib/people/crowd.ts';
 
@@ -33,6 +33,33 @@ export async function factsOf(
 		clashes,
 		recordings: recordings && recordings.toSorted((a, b) => b.uploadedAtMs - a.uploadedAtMs)
 	};
+}
+
+/** "18.4 h", or "42 min" while it is less than an hour; null if no recording says how long it is. */
+export function recorded(recordings: readonly Recording[]): string | null {
+	const ms = recordings.reduce((sum, r) => sum + (r.durationMs ?? 0), 0);
+	if (ms === 0) return null;
+	const hours = ms / 3_600_000;
+	if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+	return `${hours.toLocaleString('en-GB', { maximumFractionDigits: hours < 100 ? 1 : 0 })} h`;
+}
+
+/** How the beacons do; `bad` if someone has to look at one. */
+export function mounting(
+	beacons: readonly Item<'beacon'>[],
+	toCheck: number
+): { text: string; bad: boolean } {
+	const up = beacons.filter((b) => b.fields.status === 'mounted').length;
+	const mounted = up === beacons.length ? 'All mounted' : `${up} mounted`;
+	return { text: `${mounted}, ${toCheck || 'none'} to check`, bad: toCheck > 0 };
+}
+
+/** Whether the walkable areas still fit the plan, which someone may have changed since. */
+export function walkable(grids: readonly Grid[]): string {
+	const old = grids.filter((g) => g.stale).map((g) => g.floor);
+	if (grids.length === 0) return 'No walkable areas yet';
+	if (old.length === 0) return 'Walkable areas up to date';
+	return `Walkable areas out of date on ${old.length === 1 ? `floor ${old[0]}` : `${old.length} floors`}`;
 }
 
 /** The walls of each floor as the data of an SVG path, in metres and with y upwards as on the plans. */
