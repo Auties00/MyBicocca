@@ -2,7 +2,9 @@
 // (android-29-tablet-chrome-1, CI run 52878852159) left its window as it was drawn half turned, 1200 px of
 // it on a screen of 1920, for 54 minutes: the page went on beneath, Android's clock beside it too, and
 // 65 scenarios that press or look at the screen failed, each for itself. Nothing the page or the system
-// says tells of it, only the screen does.
+// says tells of it, only the screen does. Nor does it take a turn: on an upright phone of Android 10 Chrome's
+// window stayed white from its start, its own toolbar without the address, while the page loaded and answered
+// (android-29-phone-chrome-1, the first scenario of runs 53069151992 and 53075682817).
 
 /** How long the screen may take to show the page's new colour (samePicture.ts: an emulator lags by seconds). */
 export const DRAWS_WITHIN_MS = 10_000;
@@ -58,7 +60,8 @@ export async function drawsOrStartsAgain(
 ): Promise<{ said: string; draws: boolean } | undefined> {
 	const { draws, answer, startAgain, keep } = window;
 	if (await draws()) return undefined;
-	let said = `The browser's window stood still ${when}: ${DRAWS_WITHIN_MS / 1000} s without the page's new colour on the screen${await keep()}`;
+	const stood = `The browser's window stood still ${when}: `;
+	let said = `${DRAWS_WITHIN_MS / 1000} s without the page's new colour on the screen${await keep()}`;
 	/** Whether a dialog lay over it, and it draws with that put away. */
 	const uncovered = async () => {
 		const answered = await answer();
@@ -66,10 +69,11 @@ export async function drawsOrStartsAgain(
 		said += `; answered ${answered.join(', ')}`;
 		return draws();
 	};
-	if (await uncovered()) return { said: `${said}: it draws`, draws: true };
+	// Nothing stood still: Opera's own sheet on its first start ("Hai guadagnato punti!", run 53096319378), or Android's.
+	if (await uncovered()) return { said: `Something lay over the browser's page ${when}: ${said}: it draws`, draws: true };
 	await startAgain();
-	if (await draws()) return { said: `${said}; started anew, it draws`, draws: true };
+	if (await draws()) return { said: `${stood}${said}; started anew, it draws`, draws: true };
 	said += `, and again after the browser was started anew${await keep()}`;
-	if (await uncovered()) return { said: `${said}: it draws`, draws: true };
-	return { said: `${said}; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks`, draws: false };
+	if (await uncovered()) return { said: `${stood}${said}: it draws`, draws: true };
+	return { said: `${stood}${said}; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks`, draws: false };
 }
