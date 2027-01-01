@@ -1176,13 +1176,24 @@ for (const browserName of browsers)
 		test('the audit finds a covered control and an overflow', async () => {
 			await open('audit');
 			const problems = await call('audit');
-			assert.ok(problems.some((p) => p.startsWith('Horizontal page overflow 3000 > ')), problems.join(' | '));
+			assert.ok(problems.some((p) => /^Horizontal page overflow 3000 > \d+ at div\.wide ""$/.test(p)), problems.join(' | '));
 			assert.ok(
-				problems.some((p) => /^Covered: button "Hidden behind" by div\.overlay/.test(p)),
+				problems.some((p) => /^Covered: button "Hidden behind" by div\.overlay "Overlay" \(at \d+ of \d+, scrolled \d+ of -?\d+, its top at 0\)$/.test(p)),
 				problems.join(' | ')
 			);
+			assert.deepEqual(await call('audit', '#nowhere'), ['Missing #nowhere']);
 			await open('clean');
 			assert.deepEqual(await call('audit'), []);
+			// One pushed out of every scroll's reach, and a word wider than the box that hides its end.
+			await browser.execute(() => {
+				document.querySelector('main')!.insertAdjacentHTML(
+					'beforeend',
+					'<button id="away" style="position:fixed;left:0;top:-400px;margin:0;min-width:0;width:100px;height:40px">Away</button><p class="short" style="overflow:hidden;width:60px;white-space:nowrap;font:20px sans-serif">Programmazione</p>'
+				);
+			});
+			const planted = await call('audit');
+			assert.ok(planted.some((p) => /^Cannot be scrolled into view: button "Away" \(at 0,-400 100x40; shown 0,0 \d+x\d+; scrolled to \d+\)$/.test(p)), planted.join(' | '));
+			assert.ok(planted.includes('Cut off text: p.short "Programmazione"'), planted.join(' | '));
 		});
 
 		test('the audit finds a word whose last letters stand on another line', async () => {
@@ -1438,8 +1449,8 @@ for (const browserName of browsers)
 			await place(760);
 			await fake(1, 1, 134, site);
 			const outside = await off();
-			assert.ok(outside.some((p) => /^A dialog off what the screen shows: /.test(p)), outside.join(' | '));
-			assert.ok(outside.some((p) => /^A button off what the screen shows: .*Chiudi/.test(p)), outside.join(' | '));
+			assert.ok(outside.some((p) => /^A dialog off what the screen shows: dialog "Chiudi" \(-?\d+ to -?\d+ across, -?\d+ to -?\d+ down of -?\d+ to -?\d+ across, -?\d+ to -?\d+ down shown\)$/.test(p)), outside.join(' | '));
+			assert.ok(outside.some((p) => /^A button off what the screen shows: button "Chiudi" \(-?\d+ to -?\d+ across, -?\d+ to -?\d+ down of -?\d+ to -?\d+ across, -?\d+ to -?\d+ down shown\)$/.test(p)), outside.join(' | '));
 			// An open popover (a menu) a pan away is said the same way; one whole inside is not.
 			const menu = (left: number) =>
 				browser.execute((left: number) => {
@@ -1458,7 +1469,7 @@ for (const browserName of browsers)
 			await menu(760);
 			await fake(1, 1, 134, site);
 			const away = await off();
-			assert.ok(away.some((p) => /^A popover off what the screen shows: /.test(p)), away.join(' | '));
+			assert.ok(away.some((p) => /^A popover off what the screen shows: div "Rinomina" \(-?\d+ to -?\d+ across, -?\d+ to -?\d+ down of -?\d+ to -?\d+ across, -?\d+ to -?\d+ down shown\)$/.test(p)), away.join(' | '));
 		});
 
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
@@ -1576,7 +1587,7 @@ for (const browserName of browsers)
 			const adrift = async (...asked: Parameters<PageApi['audit']>) => (await call('audit', ...asked)).filter((p) => p.startsWith('Fixed to the page'));
 			const problems = await adrift();
 			assert.equal(problems.length, 1, problems.join(' | '));
-			assert.match(problems[0]!, /button\.held "Book"/);
+			assert.match(problems[0]!, /^Fixed to the page, not to the window: button\.held "Book"$/);
 			assert.ok(!problems[0]!.endsWith(BARE_TOO), problems[0]);
 			// One look at the window, which scrolls nothing (suite/safariShift.ts).
 			const seen = await browser.execute(() => [innerWidth, innerHeight, scrollY, document.querySelector('.held')!.getBoundingClientRect().top]);
@@ -1752,7 +1763,7 @@ for (const browserName of browsers)
 			assert.deepEqual(await problems('1fr auto'), [], 'inside');
 			const off = await problems('190px auto');
 			assert.equal(off.length, 1, off.join(' | '));
-			assert.match(off[0]!, /^A button off the side of its sheet: button "Menu" \(190 to 234 of /);
+			assert.match(off[0]!, /^A button off the side of its sheet: button "Menu" \(190 to 234 of \d+\)$/);
 			assert.deepEqual(await problems('190px auto', 'overflow-x:auto'), [], 'in a row that is swept aside');
 			await browser.execute(() => document.querySelector('dialog')?.remove());
 		});
@@ -1909,7 +1920,7 @@ for (const browserName of browsers)
 			assert.deepEqual(await names(), [56, 106, -50]);
 			const stuck = (await call('audit')).filter((p) => p.startsWith('Sticks to a box'));
 			assert.equal(stuck.length, 1, stuck.join(' | '));
-			assert.match(stuck[0]!, /span\.name "Algorithms"/);
+			assert.match(stuck[0]!, /^Sticks to a box that does not scroll: span\.name "Algorithms"$/);
 		});
 
 		test('the audit finds the end of a page under the tab bar, not a list that scrolls above it', async () => {
