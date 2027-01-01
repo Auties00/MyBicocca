@@ -60,11 +60,11 @@ export const ROWS: readonly Row[] = [
 	{
 		browser: 'chrome',
 		chrome: 'pinned',
-		apis: ['32', '34'],
+		apis: ['29', '32', '34'],
 		families: ['tablet'],
 		softwarePaint: true,
 		why: 'Chrome drew no letter and no icon on a page and on those opened after it, while boxes and lines and its own toolbar stayed',
-		proof: 'three jobs of run 52878852159; on 34-tablet-chrome-1, five pages a round: 3 pages in 287 rounds (53018953060), ANGLE 27 in 269, one of them only in part (53032197451); painting in software 0 in 174 rounds with ANGLE and 0 in 240 without (53041969434), and four whole parts passed on both levels (53051404755). The cure is not proven on Android 12L: only the big run showed the fault there, 0 in 124 rounds of 53018953060'
+		proof: 'three jobs of run 52878852159; on 34-tablet-chrome-1, five pages a round: 3 pages in 287 rounds (53018953060), ANGLE 27 in 269, one of them only in part (53032197451); painting in software 0 in 174 rounds with ANGLE and 0 in 240 without (53041969434), and four whole parts passed on both levels (53051404755). The larger tablets, nearly always on the page of a place on the map: Android 10, 22 pages in 47 rounds and 0 in 75 in software (53074812478); 12L, 22 in 31 (53084664304) and 0 in 53 in software (53088673159). No page was lost in 32 to 48 rounds each on the larger tablets of Android 11, 12, 13, 15, 16 and 17 (53084664304), nor on a phone of Android 10 in 104 (53074812478)'
 	}
 ];
 
