@@ -49,6 +49,11 @@ const USUAL: Box[] = [
 area(() => {
 	scenario('dialog at every usual size and zoom', async (t, c) => {
 		const d = c.device;
+		// The window first, then the page: an iPad's first window of its own is chosen in Settings, and iPadOS 27.2
+		// had loaded the page again meanwhile. The dialog was gone, and every size was waited out without it, for
+		// 1661 s and over 30 minutes (CI run 53129632384).
+		const first = USUAL.find((box) => fits(d, box));
+		if (first) await d.window.resize(...first);
 		await openPin(d, c.site);
 		const problems = new Problems(' | ');
 		const skipped: string[] = [];
