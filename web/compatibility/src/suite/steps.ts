@@ -20,6 +20,8 @@ import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
 
+/** Waits until the sheet over the map stands at the top: only there does its list scroll, to an end of its own. */
+export const sheetUp = (d: Device) => until(() => d.call('sheetRaised', []), (up) => up, 'the sheet over the map to be raised', 10_000);
 
 /** Errors no poll may wait through. */
 export function fatal(error: unknown) {

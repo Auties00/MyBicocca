@@ -1,6 +1,6 @@
 // The page's state as steps and scenarios ask for it, and the few things they change in the page that
 // are not what is under test (a person's input always goes through the device).
-import { describe, documents, frames, popped, POPOVERS, reveal, topLayer, viewport, visibleOffset, within, type Control } from './dom.ts';
+import { describe, documents, frames, pause, popped, POPOVERS, reveal, topLayer, viewport, visibleOffset, within, type Control } from './dom.ts';
 import { THEME_KEY } from './options.ts';
 
 /**
@@ -112,6 +112,34 @@ export function openSheet(): boolean {
 
 export function closeSheet(): void {
 	document.querySelector<HTMLElement>('.sheet button.handle')?.click();
+}
+
+/**
+ * Whether the sheet over the map is raised to the top and has got there: on its way up its list's end is still
+ * below the window. A scroll of the box round it counts against it: Chrome kept one that showed a row of the
+ * lowered sheet, and the sheet seemed to stand at the top at once.
+ */
+export function sheetRaised(): boolean {
+	const sheet = document.querySelector('.sheet button.handle[aria-expanded="true"]')?.closest('.sheet');
+	const box = sheet?.parentElement;
+	return !!box && sheet!.getBoundingClientRect().bottom + box.scrollTop <= box.getBoundingClientRect().bottom + 1;
+}
+
+/**
+ * Draws the map's sheet down by its handle to its lowest place, as a finger does that rests before it lets go: a
+ * flick lowers it by one place only. The click it ends in counts for nothing.
+ */
+export async function lowerSheet(): Promise<void> {
+	const handle = document.querySelector<HTMLElement>('.sheet button.handle')!;
+	const { left, top } = handle.getBoundingClientRect();
+	const at = (type: string, clientY: number) =>
+		handle.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, isPrimary: true, clientX: left + 1, clientY }));
+	at('pointerdown', top);
+	at('pointermove', top + 2 * innerHeight);
+	await pause(60);
+	at('pointermove', top + 2 * innerHeight);
+	at('pointerup', top + 2 * innerHeight);
+	handle.click();
 }
 
 /** What a field holds, a text editor's words included; null when there is no such field. */

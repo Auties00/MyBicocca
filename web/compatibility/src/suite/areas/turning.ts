@@ -17,7 +17,7 @@ import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
-import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
@@ -306,6 +306,19 @@ area(() => {
 					}
 					await settled(d);
 					await audit(d, `${route}, turned ${to === 'landscape' ? 'to the side' : 'upright'}`).catch((e: unknown) => problems.push(messageOf(e)));
+					// The map's list ends in its sheet, which is lowered: in a low window the page scrolls too, and the
+					// end of both is to come clear of the tab bar. Raised in two steps, and lowered again for the next turn.
+					if (route === 'map' && (await d.call('exists', ['.sheet button.handle[aria-expanded="true"]']))) problems.push('map: the sheet over the map was up before it was opened');
+					else if (route === 'map' && to === 'landscape' && (await d.call('openSheet', []))) {
+						await delay(700);
+						await d.call('openSheet', []);
+						await sheetUp(d)
+							.then(() => audit(d, 'map, turned to the side, with the sheet raised'))
+							.catch((e: unknown) => problems.push(messageOf(e)));
+						await d.call('lowerSheet', []);
+						await delay(700);
+						if (!(await d.call('exists', ['.sheet.peek']))) problems.push('map: the sheet over the map is not lowered again');
+					}
 				}
 				t.diagnostic(`${route}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
 			}

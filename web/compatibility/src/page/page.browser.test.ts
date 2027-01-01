@@ -1721,6 +1721,87 @@ for (const browserName of browsers)
 			await browser.execute(() => document.querySelector('dialog')?.remove());
 		});
 
+		test('a sheet that is not raised keeps its list from being the end of the page, one that is does not', async () => {
+			await open('ends');
+			// The map on a tablet on its side: its bars let go, so the page scrolls, the bar at its end.
+			await browser.execute(() => {
+				const list = document.querySelector<HTMLElement>('.list')!;
+				list.style.overflow = 'hidden';
+				const sheet = document.createElement('div');
+				sheet.className = 'sheet';
+				sheet.style.height = '100%';
+				list.style.height = 'calc(100% - 50px)';
+				sheet.innerHTML = '<button class="handle" aria-expanded="false" style="width:60px;height:44px" aria-label="Raise"></button>';
+				list.replaceWith(sheet);
+				sheet.append(list);
+				sheet.insertAdjacentHTML('afterend', '<p style="position:absolute;top:0;margin:0">No map can be drawn here</p>');
+				document.querySelector('main')!.style.paddingBottom = '0';
+			});
+			const under = async () => (await call('audit')).filter((p) => p.startsWith('The end of the page'));
+			const raised = (is: boolean) => browser.execute((is) => document.querySelector('.handle')!.setAttribute('aria-expanded', String(is)), is);
+			assert.deepEqual(await under(), [], 'the last row waits for the sheet to be raised');
+			// The row the sheet happens to end at, whole and under the bar: the map half raised in Firefox.
+			await browser.execute(() => document.querySelectorAll<HTMLElement>('.list li').forEach((li) => (li.style.height = '20px')));
+			await browser.execute(() => {
+				document.querySelector<HTMLElement>('.sheet')!.style.position = 'relative';
+				document.querySelector<HTMLElement>('.list')!.style.cssText = 'overflow:hidden;position:absolute;inset:auto 0 0;height:100px';
+			});
+			assert.deepEqual(await under(), [], 'nor is the row the sheet is cut at the end');
+			await browser.execute(() => {
+				for (const li of document.querySelectorAll<HTMLElement>('.list li')) li.style.height = '';
+				document.querySelector<HTMLElement>('.list')!.style.cssText = 'overflow:hidden;height:calc(100% - 50px)';
+			});
+			assert.equal(await call('sheetRaised'), false, 'not raised');
+			await raised(true);
+			await browser.execute(() => (document.querySelector<HTMLElement>('.sheet')!.style.transform = 'translateY(40px)'));
+			assert.equal(await call('sheetRaised'), false, 'on its way up');
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.style.overflow = 'hidden';
+				main.scrollTop = 40;
+			});
+			assert.equal(await call('sheetRaised'), false, 'on its way up, the box round it scrolled');
+			await browser.execute(() => {
+				const main = document.querySelector('main')!;
+				main.scrollTop = 0;
+				main.style.overflow = '';
+			});
+			await browser.execute(() => (document.querySelector<HTMLElement>('.sheet')!.style.transform = ''));
+			assert.equal(await call('sheetRaised'), true);
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'raised, and nothing scrolls to it');
+			// One that shows all it has, under the bar, is said.
+			await raised(false);
+			await browser.execute(() => {
+				document.querySelector<HTMLElement>('.list')!.style.overflow = 'visible';
+				document.querySelector<HTMLElement>('.list')!.style.height = 'auto';
+			});
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'in sight under the bar');
+		});
+
+		test('the audit looks at the buttons of the map without scrolling the box round its lowered sheet', async () => {
+			await open('ends');
+			await browser.execute(() => {
+				document.querySelector('main')!.innerHTML =
+					'<div class="view" style="position:relative;overflow:hidden;height:300px"><button class="zoom" style="position:absolute;top:220px;width:60px;height:44px">Zoom</button>' +
+					'<div class="sheet" style="position:absolute;top:270px;width:100%;height:300px"><button class="handle" aria-expanded="false" style="width:60px;height:30px" aria-label="Raise"></button>' +
+					'<a href="#row" class="row" style="position:absolute;top:200px">Row</a></div></div>';
+				const box = document.querySelector<HTMLElement>('.view')!;
+				box.addEventListener('scroll', () => (box.dataset.scrolled = 'yes'));
+			});
+			const scrolled = () => browser.execute(async () => {
+				await new Promise((done) => setTimeout(done, 300));
+				const box = document.querySelector<HTMLElement>('.view')!;
+				return [box.scrollTop > 0, box.dataset.scrolled ?? 'no'];
+			});
+			await call('audit');
+			await call('center', '.zoom');
+			const [at] = await scrolled();
+			assert.equal(at, false, 'the box is where it was');
+			// A row of the sheet itself is still brought into sight as the browser does it: the app then raises the sheet.
+			await call('center', '.row');
+			assert.deepEqual(await scrolled(), [true, 'yes']);
+		});
+
 		test('on iOS the audit never asks for a place past the ends of the page, and still sees its end', async () => {
 			await open('ends');
 			// What it asks the browser for, and the browser taken for one of iOS where `ios` says so.
