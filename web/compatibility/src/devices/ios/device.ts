@@ -37,7 +37,7 @@ import { answer, covers, inSight, refuseCamera, uncover, windows } from './cover
 import { contexts, fresh, inspectorEvidence, keepPage, listed, toNative, toWeb } from './contexts.ts';
 import { onScreen, pagePlace, screenshot } from './pictures.ts';
 import { press } from './press.ts';
-import { openFirefox, prepare, reopenNow, restart } from './starts.ts';
+import { openBlank, openFirefox, prepare, reopenNow, restart } from './starts.ts';
 import { calibrate, frame, mapping, mappingKey, pixelScale, screenPoints } from './screen.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
@@ -651,6 +651,10 @@ export class IosDevice implements Device, View {
 		return keyboardMinimized(this);
 	}
 
+	private openBlank(): Promise<void> {
+		return openBlank(this);
+	}
+
 	private openWithoutMark(url: string) {
 		return openWithoutMark(this, url);
 	}
@@ -760,8 +764,7 @@ export class IosDevice implements Device, View {
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.keysAway();
 			await closeTabs(this);
-			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
-			else await this.open(core.blank);
+			await this.openBlank();
 			// Without it presses start from an estimate; the markers still decide.
 			await this.calibrate().catch((error: Error) => {
 				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;

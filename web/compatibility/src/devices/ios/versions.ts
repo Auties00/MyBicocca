@@ -84,6 +84,15 @@ export function runtimeSource(version: string): RuntimeSource {
 	return { kind: 'xcodebuild', args: major >= 26 ? [...args, '-architectureVariant', 'arm64'] : args };
 }
 
+/**
+ * From how many entries in its history on Safari is started afresh between two scenarios, where a long one slows it:
+ * 0.5 s an opening at first, 1 s after some hundred, 3 s after 300 and up to 13 s later in a job, on the iPhone with
+ * iOS 18.6 (lab run 53172875156). Empty pages without history, or the app's put in each other's place, stayed at 0.2
+ * to 0.4 s, and clearing the storage changed nothing. On 26.0 and 27.2 the same over a job; on 17.5 it was not seen.
+ */
+export const longHistory = (target: Pick<IosTarget, 'browser' | 'version'>) =>
+	target.browser === 'safari' && parseVersion(target.version).major >= 18 ? 60 : Infinity;
+
 export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
 	return target.family === 'tablet' || target.device.startsWith('iPad');
 }

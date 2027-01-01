@@ -3,21 +3,23 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { wait as delay } from './timing.ts';
+import { keepsKeyboardMark } from '../../config/ios.ts';
 import { checkpoint } from '../../core/lease.ts';
 import { messageOf } from '../../errors.ts';
-import { Abandoned } from '../device.ts';
+import { Abandoned, DeviceDied } from '../device.ts';
 import type { View } from './view.ts';
 import { show } from './session.ts';
 import { prepareBars } from './bars.ts';
 import { launchArguments, openUrl } from './capabilities.ts';
 import { filmStop } from './film.ts';
 import { NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
+import { openWithoutMark } from './keyboard.ts';
 import { wdaProcesses } from './touchBound.ts';
 import { within } from '../../time.ts';
 import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, reboot } from './provision.ts';
 import { run, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
-import { LISTED_WITHIN, SAFARI, parseVersion, safariStarts, startUntilListed } from './versions.ts';
+import { LISTED_WITHIN, SAFARI, longHistory, parseVersion, safariStarts, startUntilListed } from './versions.ts';
 
 /** At launch: the configuration's bar position exists here and took effect. */
 export async function prepare(d: View) {
@@ -97,6 +99,24 @@ export function restart(d: View) {
 		await d.reset();
 		await d.prepare();
 	});
+}
+
+/** The blank page a scenario starts from, in Safari started afresh where its history has grown long. */
+export async function openBlank(d: View): Promise<void> {
+	const { blank, bundle, keyboardSeen, target } = d.core;
+	// A keyboard seen on 26.0 restarts it anyway, and counts as such.
+	if (keepsKeyboardMark(target) && keyboardSeen && d.app === bundle) return openWithoutMark(d, blank);
+	const most = longHistory(target);
+	const entries = most === Infinity ? 0 : await d.script<number>('return history.length', true).catch((error: unknown) => {
+		if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+		return 0;
+	});
+	if (entries >= most) {
+		console.log(`Safari was started afresh: ${entries} entries in its history slow every opening`);
+		return d.reopenNow(blank);
+	}
+	if (keepsKeyboardMark(target)) return openWithoutMark(d, blank);
+	return d.open(blank);
 }
 
 /** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
