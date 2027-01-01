@@ -1309,6 +1309,10 @@ export class AndroidDevice implements Device {
 		}
 		const page = this.#channel();
 		if (page instanceof WebDriverChannel) {
+			// A person who types another address takes the focus out of the page's field first. Without that Opera 105
+			// gave the next pages no key for minutes, though they had the focus (android-30-phone-opera-2, CI run
+			// 53017330283: 15 scenarios; run 53057527966: 2 jobs of 2 without this, 0 of 2 with it).
+			if (this.#app?.name === 'opera') await page.call('blur', [], { timeout: 3000 }).catch(() => {});
 			await this.#web((b) => b.url(url)).catch((error) => {
 				throw classify(error, `Opening ${url}`);
 			});
@@ -2083,8 +2087,12 @@ export class AndroidDevice implements Device {
 		// page can be asked (driving 'native'), the state kept: nothing there switches it.
 		if (settings.desktopSite !== undefined) {
 			const now = this.#setup.driving === 'native' ? s.desktopSite : await this.call('asksDesktop', [], { again: true });
-			if (now !== settings.desktopSite) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
+			const asked = now !== settings.desktopSite;
+			if (asked) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
 			s.desktopSite = settings.desktopSite;
+			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
+			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
+			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#actionNotes.push(answer);
 		}
 	};
 
