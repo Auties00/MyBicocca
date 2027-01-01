@@ -8,6 +8,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
 import { audit, controlled, deployed, keptOffline, onceFree, shown, uncontrolled, until, visit, workerless } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
+import { apply } from '../settings.ts';
 import { below } from '../../config/ios.ts';
 import { firefoxKeptOld } from '../firefoxWaiting.ts';
 
@@ -84,11 +85,12 @@ area(() => {
 
 	// Offline once the worker keeps the whole app, which it says (the page itself may not have been
 	// loaded through it: the browser's own cache could hide what the worker lacks until then).
-	scenario('offline after a warm visit', async (t, c) => {
+	for (let round = 1; round <= 8; round++) scenario(`offline after a warm visit${round > 1 ? ` ${round}` : ''}`, async (t, c) => {
 		const d = c.device;
 		const login = c.site.url('prod', 'login');
 		// A fresh start with only this page: Safari may run a worker in an older, suspended process of
 		// the same site, whose install then never ends.
+		await apply(d, { textScale: round % 2 ? 1.3 : 1.15 });
 		await d.reopen(login);
 		// Without a worker (`workerless`) nothing is kept for offline: the app works, and says nothing
 		// wrong, without one.

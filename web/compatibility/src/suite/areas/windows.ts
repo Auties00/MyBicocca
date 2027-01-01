@@ -17,7 +17,7 @@ area((c) => {
 	const phone = (t.kind === 'ios' || t.kind === 'android') && t.family === 'phone';
 	if (!phone)
 		for (const mode of MODES)
-			scenario(`window ${mode}`, async (_t, c) => {
+			for (let round = 1; round <= (mode === 'freeform' ? 5 : 1); round++) scenario(`window ${mode}${round > 1 ? ` ${round}` : ''}`, async (_t, c) => {
 				const d = c.device;
 				if (!d.windowing) skip(`${d.info.browser} on ${d.info.system} has no window modes`);
 				if (!d.windowing.modes.includes(mode)) skip(`${d.info.system} on ${d.info.device} does not offer ${mode} (it offers ${d.windowing.modes.join(', ')})`);
