@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
+import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -904,8 +904,8 @@ test("UiAutomator's own search looks in the browser's windows alone", () => {
 });
 
 /** Chrome's own screens, one shown at a time: a tap on a name goes to the screen it leads to, Back up again. */
-function chromeScreens(screens: Record<string, Record<string, string>>) {
-	const at = ['page'];
+function chromeScreens(screens: Record<string, Record<string, string>>, first = 'page') {
+	const at = [first];
 	const taps: string[] = [];
 	const node = (text: string, i: number): UiNode => ({
 		cls: text === '(page)' ? 'android.webkit.WebView' : 'android.widget.TextView',
@@ -940,7 +940,7 @@ function chromeScreens(screens: Record<string, Record<string, string>>) {
 			keyevent: async () => void at.pop()
 		}
 	} as unknown as BrowserUi;
-	return { ui, taps, now: () => at.at(-1) };
+	return { ui, taps, now: () => at.at(-1), go: (to: string) => void at.push(to) };
 }
 
 test("Chrome's own theme is set in its settings, and the page is in front again", async () => {
@@ -959,6 +959,47 @@ test("Chrome's own theme is set in its settings, and the page is in front again"
 	assert.equal(light.taps.at(-1), 'Light');
 	const without = chromeScreens({ ...screens, settings: { Settings: '' } });
 	await assert.rejects(chromeTheme(without.ui, true), /shows no .*theme.* in its settings/);
+});
+
+test('the menu of a bar that was folded away: a finger brings the bar back first', async () => {
+	const screens = { folded: { '(page)': '' }, page: { 'More options': 'menu', '(page)': '' }, menu: { Reload: 'page' } };
+	const scrolled = (after: number) => {
+		const on = chromeScreens(screens, 'folded');
+		let times = 0;
+		on.ui.barBack = async () => {
+			if (on.now() !== 'folded') return false;
+			if (++times === after) on.go('page');
+			return true;
+		};
+		return { ...on, times: () => times };
+	};
+	for (const after of [1, 2]) {
+		const on = scrolled(after);
+		await menu(on.ui, 'Reload');
+		assert.deepEqual([on.taps, on.times()], [['More options', 'Reload'], after]);
+	}
+	// The first tap opens its menu late, its popup over the button: no finger over it.
+	const late = chromeScreens({ page: { 'More options': '', '(page)': '' }, menu: { Reload: 'page' } });
+	const tree = late.ui.tree;
+	let looks = 0;
+	late.ui.tree = () => {
+		// After three looks for the menu and one before the second tap.
+		if (late.taps.length === 1 && late.now() === 'page' && ++looks === 5) late.go('menu');
+		return tree();
+	};
+	late.ui.barBack = async () => assert.fail('the menu is open');
+	await menu(late.ui, 'Reload');
+	assert.deepEqual(late.taps, ['More options', 'Reload']);
+	// Nothing to scroll: no finger, and the failure as it was.
+	const clock = mock.method(Date, 'now', () => 1_000_000 + 1000 * clock.mock.callCount());
+	const still = chromeScreens(screens, 'folded');
+	still.ui.barBack = async () => false;
+	await assert.rejects(menu(still.ui, 'Reload'), /shows no menu button/);
+	clock.mock.restore();
+	const shown = chromeScreens(screens);
+	shown.ui.barBack = async () => assert.fail('the bar is there');
+	await menu(shown.ui, 'Reload');
+	assert.deepEqual(shown.taps, ['More options', 'Reload']);
 });
 
 test("Chrome's own zoom: the step nearest to the size asked", () => {

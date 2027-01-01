@@ -142,6 +142,7 @@ export class AndroidDevice implements Device {
 			sleep: (ms) => this.#sleep(ms),
 			keep: (label) => this.#evidence.keepScreen(label),
 			closeOffer: async () => !!(await this.#dialogs.closeOffer(await this.#sessions.tree(), true)),
+			barBack: () => this.#scroll.barBack(),
 			turned: () => this.#stance.turned,
 			upright: (work) => this.#stance.upright(work)
 		};
@@ -161,6 +162,7 @@ export class AndroidDevice implements Device {
 			tree: () => this.#sessions.tree(),
 			pageViewOrKept: (keep) => this.#view.pageViewOrKept(keep),
 			measureBars: () => this.#view.measureBars(),
+			channel: () => this.#sessions.channel(),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)
 		});
@@ -544,6 +546,7 @@ export class AndroidDevice implements Device {
 			this.#stance.turned = false;
 			this.#stance.posture = undefined;
 			this.#stance.placed = undefined;
+			this.#scroll.barSeen = undefined;
 			this.#windows.window = 'full';
 			this.#settings.state = this.#settings.defaults();
 			this.#settings.schemeRead = false;

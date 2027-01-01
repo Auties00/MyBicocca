@@ -710,6 +710,14 @@ inBrowsers(() => {
 		assert.equal(await call('reachable', '#far'), true);
 		await call('go', '/fixtures/clean.html');
 		await browser.waitUntil(async () => /\/fixtures\/clean\.html$/.test(await browser.getUrl()));
+		// Loaded again in place: another document, a reload by the browser's word, what the page kept for the entry there.
+		await browser.execute(() => {
+			history.replaceState({ kept: 7 }, '', '#part');
+			Object.assign(window, { old: true });
+		});
+		await call('loadAgain');
+		await browser.waitUntil(() => browser.execute(() => !('old' in window) && document.readyState === 'complete'));
+		assert.deepEqual(await browser.execute(() => [location.hash, (history.state as { kept: number }).kept, (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type]), ['#part', 7, 'reload']);
 	});
 
 	test('the service worker and the map say what became of them', async () => {

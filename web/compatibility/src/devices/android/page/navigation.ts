@@ -5,7 +5,7 @@ import type { BrowserApp } from '../browsers.ts';
 import { checkpoint } from '../../../core/lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { menu, type BrowserUi } from '../browserUi.ts';
-import { addressOf, classify, historyMovesOf, traversed, WebDriverChannel, type PageChannel } from '../page.ts';
+import { addressOf, classify, historyMovesOf, isDead, traversed, WebDriverChannel, type PageChannel } from '../page.ts';
 import { firstLine } from '../../../errors.ts';
 import { barBetweenPages } from '../barOverPage.ts';
 import type { Evidence } from '../evidence.ts';
@@ -29,7 +29,7 @@ export const BROWSER_PAGE_TEXT =
 interface NavigationNeeds {
 	readonly evidence: Pick<Evidence, 'keepScreen'>;
 	readonly tabs: Pick<Tabs, 'actionAt'>;
-	readonly scroll: Pick<Scroll, 'barCanLie' | 'barFoldedAtFoot' | 'barHeight' | 'barMoved' | 'barOver'>;
+	readonly scroll: Pick<Scroll, 'barCanLie' | 'barFoldedAtFoot' | 'barHeight' | 'barMoved' | 'barOver' | 'barStays'>;
 	readonly stance: Pick<Stance, 'hideKeyboard'>;
 	/** The browser's own UI, as browserUi.ts drives it. */
 	readonly ui: BrowserUi;
@@ -65,7 +65,7 @@ export class Navigation {
 		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
 		const folded = between && (await this.#d.scroll.barFoldedAtFoot());
 		await this.#goTo(url);
-		if (!between || !(folded || this.#d.scroll.barCanLie())) return;
+		if (!between || !(folded || (await this.#d.scroll.barCanLie()))) return;
 		let first = folded;
 		const said = await barBetweenPages({
 			foot: folded,
@@ -186,7 +186,16 @@ export class Navigation {
 			return;
 		}
 		const before = await page.document();
-		await menu(this.#d.ui, '(?i)^(reload|refresh|ricarica|aggiorna)$');
+		this.#d.scroll.barStays = false;
+		await menu(this.#d.ui, '(?i)^(reload|refresh|ricarica|aggiorna)$').catch(async (error: unknown) => {
+			// Folded away over a page that has nothing to scroll without it, the bar has no way back (/services/coffeecapp on
+			// android-33-tablet-firefox-2, CI run 53111288408): the page loads itself again, as that button would.
+			if (!this.#d.scroll.barStays || isDead(error)) throw error;
+			const line = 'the menu was out of reach, its bar folded away over a page with nothing to scroll: loaded again by the page itself';
+			console.log(`${this.info.browser}: ${line}`);
+			this.#notes.actionNotes.push(line);
+			await page.call('loadAgain', [], { timeout: 10_000 }).catch(() => {});
+		});
 		await page.next(before, 30_000);
 		checkpoint();
 	}

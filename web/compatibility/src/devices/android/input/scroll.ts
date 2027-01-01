@@ -6,8 +6,9 @@ import type { BrowserApp } from '../browsers.ts';
 import type { Common, Notes } from '../parts.ts';
 import { display } from '../posture.ts';
 import { fingerScroll, type Scrolled } from '../fingerScroll.ts';
-import { addressBar, pageView, type Bounds, type UiNode } from '../ui.ts';
-import { barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid } from '../barOverPage.ts';
+import { isDead, WebDriverChannel, type PageChannel } from '../page.ts';
+import { addressBar, barPosition, pageView, type Bounds, type UiNode } from '../ui.ts';
+import { backByFinger, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid } from '../barOverPage.ts';
 import type { Evidence } from '../evidence.ts';
 
 /** A finger's way up the page to fold the bars, in parts of its height (`foldBars`). */
@@ -31,6 +32,8 @@ interface ScrollNeeds {
 	tree(): Promise<UiNode[]>;
 	pageViewOrKept(keep: boolean): Promise<{ view: Bounds | null; kept: boolean }>;
 	measureBars(): Promise<{ top: number; bottom: number }>;
+	/** The channel of the tab a call is for. */
+	channel(): PageChannel;
 	sleep(ms: number): Promise<void>;
 	call: Device['call'];
 }
@@ -42,6 +45,10 @@ export class Scroll {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: ScrollNeeds;
+	/** Where the screen showed the bar, for a target that does not name it (`#bar`). */
+	barSeen?: 'top' | 'bottom';
+	/** Whether the bar was last found folded away over a page with nothing to scroll it back by (`barBack`). */
+	barStays = false;
 
 	constructor(common: Common, device: ScrollNeeds) {
 		this.#e = common.e;
@@ -94,7 +101,7 @@ export class Scroll {
 	 * the scroll ended it; the press is proven afterwards as ever.
 	 */
 	async barOffPage(name: string): Promise<string | undefined> {
-		if (!this.barCanLie()) return undefined;
+		if (!(await this.barCanLie())) return undefined;
 		const over = await this.barOver();
 		if (over === undefined) return undefined;
 		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
@@ -113,14 +120,53 @@ export class Scroll {
 		return did.still === undefined ? undefined : barOverStill(did.still);
 	}
 
+	/**
+	 * Where the bar is: as the target names it, or as the screen showed it. No target names it on a tablet, and there
+	 * the same Firefox 128 had it at the top in one job and at the foot in another (android-33-tablet-firefox-2, CI
+	 * runs 53017330283 and 53111288408). Undefined until it was seen.
+	 */
+	async #bar(): Promise<'top' | 'bottom' | 'compact' | undefined> {
+		const placed = this.#d.placed();
+		if (placed || this.barSeen) return placed ?? this.barSeen;
+		const bar = addressBar(await this.#d.tree(), this.#d.pkg())?.bounds;
+		if (bar) this.barSeen = barPosition(bar, (await display(this.#e)).height);
+		return this.barSeen;
+	}
+
+	/** Firefox's bar, folded away over the page, brought back by a finger (browserUi.ts `openMenu`). Whether a finger tried. */
+	async barBack(): Promise<boolean> {
+		this.barStays = false;
+		if (this.#app?.engine !== 'gecko' || (await this.#e.keyboardShown())) return false;
+		const nodes = await this.#d.tree();
+		if (!pageView(nodes, this.#d.pkg()) || addressBar(nodes, this.#d.pkg())) return false;
+		const page = this.#d.channel();
+		const before = page instanceof WebDriverChannel ? undefined : await page.document();
+		let silent = false;
+		const did = await backByFinger({
+			up: () => this.#barSwipe(0.7, 0.45, 700),
+			scrolled: async () => (await this.#d.call('viewport', [], { again: true })).scrollY,
+			down: () => this.#barSwipe(0.45, 0.7, 900)
+		}).catch((error: unknown) => {
+			if (isDead(error)) throw error;
+			silent = true;
+			return false;
+		});
+		const now = addressBar(await this.#d.tree(), this.#d.pkg());
+		const said = did ? `a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}` : `not brought back, since the page ${silent ? 'did not say where it stands' : 'has nothing to scroll'}`;
+		console.log(`${this.info.browser}'s bar was folded away as its menu was looked for; ${said}`);
+		this.barStays = !did && !silent;
+		if (before !== undefined && !(page instanceof WebDriverChannel) && (await page.document()) !== before) throw Error("The finger's scroll for the browser's bar loaded the page again, which nothing asked for");
+		return did;
+	}
+
 	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
-	barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
-		return !!this.#d.state().reducedMotion && this.#app?.engine === 'gecko' && this.#d.placed() === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
+	async barCanLie(placed: 'top' | 'bottom' = 'top'): Promise<boolean> {
+		return !!this.#d.state().reducedMotion && this.#app?.engine === 'gecko' && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX && (await this.#bar()) === placed;
 	}
 
 	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
 	async barFoldedAtFoot(): Promise<boolean> {
-		if (!this.barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
+		if (!(await this.barCanLie('bottom')) || (await this.#e.keyboardShown())) return false;
 		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
 	}
 
@@ -135,7 +181,7 @@ export class Scroll {
 		const view = pageView(nodes, this.#d.pkg());
 		const { visual } = await this.#d.call('viewport', [], { again: true });
 		const bar = addressBar(nodes, this.#d.pkg())?.bounds;
-		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#d.placed(), view, bar, visual }) : undefined;
+		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: await this.#bar(), view, bar, visual }) : undefined;
 	}
 
 	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
@@ -151,14 +197,18 @@ export class Scroll {
 
 	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
 	async barMoved(): Promise<void> {
+		await this.#barSwipe(0.7, 0.45, 700);
+		await this.#barSwipe(0.45, 0.7, 900);
+	}
+
+	/** A finger over the page, from and to in parts of its view's height, and a wait after it. */
+	async #barSwipe(from: number, to: number, wait: number): Promise<void> {
 		const view = pageView(await this.#d.tree(), this.#d.pkg());
 		if (!view) return;
 		const x = (view.left + view.right) / 2;
 		const height = view.bottom - view.top;
-		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.45, 450);
-		await this.#d.sleep(700);
-		await this.#e.swipe(x, view.top + height * 0.45, x, view.top + height * 0.7, 450);
-		await this.#d.sleep(900);
+		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
+		await this.#d.sleep(wait);
 	}
 
 	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */

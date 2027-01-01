@@ -34,6 +34,20 @@ export async function scrolledOff(over: () => Promise<number | undefined>, scrol
 	return { still, scrolls };
 }
 
+/** Less than this (CSS px) from its top a page counts as at it: a finger drawn down there has Firefox load it again. */
+const AT_TOP = 8;
+
+/**
+ * Brings a bar that was folded away back by a finger: up the page a little, and down again. Not down where the page
+ * then still stands at its top, for it has nothing to scroll. Firefox would load it again for that. Whether it did.
+ */
+export async function backByFinger(does: { up: () => Promise<void>; scrolled: () => Promise<number>; down: () => Promise<void> }): Promise<boolean> {
+	await does.up();
+	if ((await does.scrolled()) < AT_TOP) return false;
+	await does.down();
+	return true;
+}
+
 /** What the report says of it. */
 export const scrolledSaid = ({ still, scrolls }: { still: number | undefined; scrolls: number }) =>
 	`${scrolls === 1 ? "a finger's scroll" : `${scrolls} scrolls of a finger`} ${still === undefined ? 'ended it' : `left it so (${still} px)`}`;

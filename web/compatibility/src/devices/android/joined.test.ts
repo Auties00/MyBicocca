@@ -89,7 +89,7 @@ const node = (pkg: string, id: string, text: string, bounds: string, more = '') 
  * is, and what stands on the screen beside it, is for a test to change.
  */
 function phone(pkg: string, version: string) {
-	const state = { bar: 'top' as 'top' | 'bottom', listed: true, pageHeight: 680, painted: false, black: false, rotation: 0, mode: 'fullscreen', url: PAGE, rows: [] as string[], looks: 0, handles: ['tab-1'] };
+	const state = { bar: 'top' as 'top' | 'bottom', listed: true, folded: false, pageHeight: 680, painted: false, black: false, rotation: 0, mode: 'fullscreen', url: PAGE, rows: [] as string[], looks: 0, handles: ['tab-1'], started: () => {} };
 	android = new FakeAndroid(35);
 	android.packages.set(pkg, { version, running: false });
 	android.journal = appium.journal = asked;
@@ -105,7 +105,10 @@ function phone(pkg: string, version: string) {
 		if (line === 'cat /proc/net/unix') return '0: 2 0 10000 1 1 1 @com.opera.browser_devtools_remote\n';
 		if (line === 'dumpsys activity service SystemUIService WMShell help') return '  splitscreen\n  desktopmode\n';
 		const opened = /^am start .*-d (\S+)/.exec(line)?.[1];
-		if (opened) state.url = opened;
+		if (opened) {
+			state.url = opened;
+			state.started();
+		}
 		return undefined;
 	};
 	appium.answer = (request, body) => {
@@ -114,9 +117,9 @@ function phone(pkg: string, version: string) {
 		if (request === 'POST /url') state.url = (JSON.parse(body) as { url: string }).url;
 		if (request !== 'GET /source') return undefined;
 		const [bar, view] = state.bar === 'top' ? ['[0,24][400,80]', '[0,80][400,760]'] : ['[0,704][400,760]', '[0,24][400,704]'];
-		const own = node(pkg, gecko ? 'mozac_browser_toolbar' : 'url_bar', '127.0.0.1', bar) + `<node package="${pkg}" class="${gecko ? 'GeckoView' : 'android.webkit.WebView'}" bounds="${view}"/>`;
+		const own = (state.folded ? '' : node(pkg, gecko ? 'mozac_browser_toolbar' : 'url_bar', '127.0.0.1', bar)) + `<node package="${pkg}" class="${gecko ? 'GeckoView' : 'android.webkit.WebView'}" bounds="${view}"/>`;
 		// Firefox's settings as a start goes through them, all on one screen, which is another at every look.
-		const rows = gecko ? node(pkg, '', 'Altre opzioni', '[300,0][400,20]') + state.rows.filter((row) => row !== 'Avanti' || state.rotation % 2 === 0).map((row, i) => node(pkg, '', row, `[0,${760 + i * 9}][200,${769 + i * 9}]`, 'checkable="true" checked="true"')).join('') + node(pkg, '', `look ${++state.looks}`, '[0,0][9,9]') : '';
+		const rows = gecko ? (state.folded ? '' : node(pkg, '', 'Altre opzioni', '[300,0][400,20]')) + state.rows.filter((row) => row !== 'Avanti' || state.rotation % 2 === 0).map((row, i) => node(pkg, '', row, `[0,${760 + i * 9}][200,${769 + i * 9}]`, 'checkable="true" checked="true"')).join('') + (state.folded ? '' : node(pkg, '', `look ${++state.looks}`, '[0,0][9,9]')) : '';
 		return `<hierarchy rotation="0">${state.listed ? own + rows : node('com.android.systemui', '', '', '[0,0][400,24]')}</hierarchy>`;
 	};
 	appium.box = { x: 100, y: 350, width: 200, height: 100 };
@@ -145,26 +148,27 @@ const since = () => {
 };
 
 /** Firefox's page by the probe: its documents, and the limit each call is given. */
-function probed(page: Record<string, unknown>, state: { url: string }) {
+function probed(page: Record<string, unknown>, state: { url: string; started: () => void }) {
 	const documents = [{ id: 'own', url: PAGE, connectedAt: Date.now() }];
 	const limits: [name: string, ms: number, document: string][] = [];
 	const world = { generation: 0 };
+	const loaded = () => void documents.splice(0, documents.length, { id: `own-${++world.generation}`, url: state.url, connectedAt: Date.now() });
+	state.started = loaded;
 	const probe = {
 		get generation() {
 			return world.generation;
 		},
 		documents: () => [...documents],
 		next: async (than: number, ms: number) => {
-			if (world.generation === 0) world.generation = 1;
 			if (world.generation > than) return;
 			await timers.setTimeout(ms);
 			throw Error('no other document');
 		},
 		call: async (name: string, args: unknown[], ms: number, id: string) => {
 			limits.push([name, ms, id]);
-			if (name === 'go') {
-				state.url = String(args[0]);
-				documents.splice(0, documents.length, { id: `own-${++world.generation}`, url: state.url, connectedAt: Date.now() });
+			if (name === 'go' || name === 'loadAgain') {
+				if (name === 'go') state.url = String(args[0]);
+				loaded();
 			}
 			const answer = page[name];
 			return typeof answer === 'function' ? (answer as () => unknown)() : (answer ?? null);
@@ -250,6 +254,37 @@ test("where the browser's bar was moved to is known to what scrolls the page and
 	state.listed = false;
 	await assert.rejects(device.bars!.fold(), /No page view on screen to swipe/, 'where it stood with the bar at the top is not where it stands');
 	state.listed = true;
+	await device.close();
+});
+
+test("where no target names the bar's place, the screen does, and is asked again after a boot", async () => {
+	const { device, state } = await firefox('128.0.3');
+	await device.apply!({ reducedMotion: true });
+	state.pageHeight = 620;
+	let asks = since();
+	await device.open(PAGE);
+	assert.ok(asks(/input swipe/).length > 0, 'at the top it lies over the page');
+	state.black = true;
+	await device.restart();
+	assert.ok(asks(/^adb {6}reboot$/).length > 0);
+	state.bar = 'bottom';
+	await device.apply!({ reducedMotion: true });
+	asks = since();
+	await device.open(PAGE);
+	assert.deepEqual(asks(/input swipe/), [], 'at the foot it does not');
+	await device.close();
+});
+
+test('with the bar folded away over a page that has nothing to scroll, the page loads itself again', async () => {
+	const { device, state, through } = await firefox('128.0.3');
+	state.folded = true;
+	const asks = since();
+	await device.reload();
+	const swipes = asks(/input swipe/).map((said) => said.split(' ').slice(-5).map(Number));
+	assert.ok(swipes.length > 0);
+	assert.ok(swipes.every(([, from, , to]) => to! < from!), 'up alone: down from the top Firefox would load the page again');
+	assert.deepEqual(through.limits.filter(([name]) => name === 'loadAgain').map(([, ms]) => ms), [10_000]);
+	assert.match(device.actionNotes!().join(), /the menu was out of reach, its bar folded away/);
 	await device.close();
 });
 
