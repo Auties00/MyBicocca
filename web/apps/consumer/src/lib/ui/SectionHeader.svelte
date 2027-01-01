@@ -39,13 +39,21 @@
 	.section-header {
 		display: flex;
 		align-items: flex-end;
-		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: 12px;
 	}
 
+	/*
+	 * As wide as its longest word to begin with, and then all the room there is: what stands beside it goes
+	 * under it only where that word would break ("Syllabus" translated, beside "Espandi tutto", 300 px wide).
+	 * No grid: one counts a title that may shrink as no width at all.
+	 */
 	.titles {
-		display: grid;
+		display: flex;
+		flex-direction: column;
+		flex: 1 1 auto;
 		gap: 2px;
+		inline-size: min-content;
 		min-inline-size: 0;
 	}
 
@@ -100,8 +108,8 @@
 	}
 
 	/* What stands beside the title goes under it. */
-	:global(html[data-large-text]) .section-header {
-		flex-wrap: wrap;
+	:global(html[data-large-text]) .titles {
+		inline-size: auto;
 	}
 
 	:global(html[data-large-text]) .actions {

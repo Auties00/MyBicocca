@@ -25,6 +25,16 @@ it('the actions of a question are no wider than its dialog', () => {
 	);
 });
 
+/* The course page translated, 300 px wide: "Syllabussyll" broke in two beside "Espandi tutto". */
+it('what stands beside a section’s title goes under it before a word of the title breaks', () => {
+	const rules = css('ui/SectionHeader.svelte');
+	expect(rules).toMatch(/\.section-header \{[^}]* flex-wrap: wrap;/);
+	expect(rules).toMatch(
+		/ \.titles \{ display: flex; flex-direction: column; flex: 1 1 auto;[^}]* inline-size: min-content;/
+	);
+	expect(rules).toMatch(/html\[data-large-text\]\) \.titles \{ inline-size: auto; \}/);
+});
+
 /* Firefox on Android 10, text twice as large: "appuntamento" had no room beside the icon. */
 it('in a narrow page of large text a button puts a label too long for one line under its icon', () => {
 	expect(css('ui/Button.svelte')).toMatch(
