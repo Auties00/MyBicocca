@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: 4eda6cc98f0c6da8e1f41d8a4169b1e4159a90a2
+  REF: b456f554aefc7825d55ab7151cf7ee0e7c1d427b
 jobs:
   build:
     name: Build
@@ -46,11 +46,11 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: log, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
-          - { id: ios-27.0-tablet-1, runner: xcode-27, n: menu, only: '^(the mobile site on an iPad|installed app)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-3, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-3, runner: macos-26, n: without, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '1' }
-          - { id: ios-26.0-phone-2, runner: macos-26, n: tap, only: '^(flow sign-in|page elearning/5101/forum/7501/new|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: d, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-2, runner: xcode-27, n: d, only: '^(page zoom (50|125|300)%|the mobile site on an iPad|fixture huge|installed app|warm visit services/exams)$', hw: '', old: '' }
+          - { id: ios-18.6-phone-3, runner: macos-26, n: d, only: '^(page zoom (50|200)%|flow app-lock-pin)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-2, runner: macos-26, n: d, only: '^(flow sign-in|installed app|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
+          - { id: ios-27.0-phone-2, runner: xcode-27, n: d, only: '^(dialog after turning twice|page zoom 200%|the desktop site)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
