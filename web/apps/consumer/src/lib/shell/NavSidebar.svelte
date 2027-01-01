@@ -183,12 +183,8 @@
 	 * Not on a computer: `--fixed-height` comes a frame after the window changed, and a window drawn lower would
 	 * have a scrollbar for that frame.
 	 */
-	@media (pointer: coarse) {
-		@supports (-moz-appearance: none) {
-			.side {
-				block-size: var(--fixed-height, 100dvh);
-			}
-		}
+	:global(html[data-firefox-android]) .side {
+		block-size: var(--fixed-height, 100dvh);
 	}
 
 	.sidebar {

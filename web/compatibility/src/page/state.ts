@@ -579,3 +579,49 @@ export function reachable(css: string): boolean {
 	if (seen && (y < top || y > top + seen.height)) return false;
 	return within(target);
 }
+
+export function turnedState(): unknown {
+	const root = document.documentElement;
+	const size = (css: string) => { const e = document.createElement('div'); e.style.cssText = 'position:absolute;visibility:hidden;width:1px;' + css; document.body.append(e); const b = e.getBoundingClientRect(); e.remove(); return [Math.round(b.top * 10) / 10, Math.round(b.bottom * 10) / 10, Math.round(b.height * 10) / 10]; };
+	const box = (e: Element | null | undefined) => { if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.top), Math.round(b.right), Math.round(b.bottom)]; };
+	const vv = visualViewport!;
+	const fab = [...document.querySelectorAll<HTMLElement>('.fab:not(.secondary)')].pop();
+	const fs = fab && getComputedStyle(fab);
+	const fb = fab?.getBoundingClientRect();
+	const hit = fb && document.elementFromPoint((fb.left + fb.right) / 2, (fb.top + fb.bottom) / 2);
+	return { inner: [innerWidth, innerHeight], client: root.clientHeight, scroll: [Math.round(scrollY), root.scrollHeight], vv: [vv.width, vv.height, vv.offsetTop, vv.pageTop, vv.scale].map((n) => Math.round(n * 100) / 100), dvh: size('height:100dvh')[2], svh: size('height:100svh')[2], lvh: size('height:100lvh')[2], fixed: size('position:fixed;top:0;bottom:0'), dpr: devicePixelRatio, rail: box(document.querySelector('nav.side')), avatar: box(document.querySelector('nav.side')?.lastElementChild), fab: box(fab), fabStyle: fs && [fab!.className.replace(/svelte-\S+/g, ''), fs.opacity, fs.visibility, fs.transform, fs.bottom], hit: hit && hit.tagName + '.' + String(hit.className).slice(0, 30), vars: ['--fixed-height', '--vv-height', '--vv-bottom', '--chrome-bottom'].map((n) => root.style.getPropertyValue(n)) };
+}
+
+export function watchRail(): void {
+	const w = window as unknown as { __rail?: unknown[][]; __railStop?: boolean };
+	const seen: unknown[][] = (w.__rail = []);
+	const dvh = document.createElement('div');
+	dvh.style.cssText = 'position:absolute;visibility:hidden;width:1px;top:0;height:100dvh';
+	document.body.append(dvh);
+	const at = performance.now();
+	let last = '';
+	const look = () => {
+		if (w.__rail !== seen) return dvh.remove();
+		const b = document.querySelector('nav.side')?.getBoundingClientRect();
+		const now = [b && Math.round(b.top), b && Math.round(b.bottom), 'inner', innerHeight, 'vv', Math.round(visualViewport!.height), Math.round(visualViewport!.offsetTop), 'dvh', Math.round(dvh.getBoundingClientRect().height), 'fixed', document.documentElement.style.getPropertyValue('--fixed-height').slice(0, 6), 'y', Math.round(scrollY)];
+		if (String(now) !== last) seen.push([Math.round(performance.now() - at), ...now]);
+		last = String(now);
+		requestAnimationFrame(look);
+	};
+	look();
+}
+export function railSeen(): unknown {
+	const w = window as unknown as { __rail?: unknown[][] };
+	const seen = w.__rail;
+	w.__rail = undefined;
+	return seen;
+}
+export async function scriptEnd(): Promise<unknown> {
+	const from = scrollY;
+	window.scrollTo(0, 99999);
+	await new Promise((r) => setTimeout(r, 600));
+	const end = [scrollY, visualViewport!.pageTop, document.documentElement.scrollHeight, innerHeight];
+	window.scrollTo(0, from);
+	await new Promise((r) => setTimeout(r, 600));
+	return end;
+}

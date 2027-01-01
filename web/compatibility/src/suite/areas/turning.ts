@@ -325,6 +325,114 @@ area(() => {
 			if (problems.length) throw Error(problems.join(' || '));
 		});
 
+	scenario('probe rail', async (_t, c) => {
+		const d = c.device;
+		const { mkdir, writeFile } = await import('node:fs/promises');
+		const folder = c.results + '/turned';
+		await mkdir(folder, { recursive: true });
+		let n = 0;
+		const look = async (what: string) => {
+			const name = String(++n).padStart(2, '0') + '-' + what.replace(/\W+/g, '-');
+			console.log('PROBE', name, JSON.stringify(await d.call('turnedState', [], { again: true }).catch((e: unknown) => String(e))));
+			await writeFile(folder + '/' + name + '.png', await d.screenshot('screen')).catch((e: unknown) => console.log('PROBE no picture', String(e)));
+		};
+		const swipe = async (share: number) => {
+			const png = await d.screenshot('screen');
+			const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+			await d.swipe({ x: w * 0.55, y: h * (0.5 + share / 2) }, { x: w * 0.55, y: h * (0.5 - share / 2) }, 500).catch((e: unknown) => console.log('PROBE no swipe', String(e)));
+			await delay(1500);
+		};
+		const part = async (name: string, run: () => Promise<void>) => {
+			try {
+				await run();
+				console.log('PROBE part done', name);
+			} catch (e) {
+				if (fatal(e)) throw e;
+				console.log('PROBE part threw', name, messageOf(e));
+			}
+		};
+		const uprightFolded = async (route: string) => {
+			await turn(d, 'portrait', [800, 1120]);
+			await visit(d, c.site, route);
+			await turn(d, 'landscape', [1210, 640]);
+			const high = async () => ((await d.call('turnedState', [], { again: true })) as { inner: number[] }).inner[1]!;
+			const before = await high();
+			for (let i = 0; i < 4 && (await high()) <= before; i++) await swipe(0.4);
+			await look(route + ' side');
+			await turn(d, 'portrait', [800, 1120]);
+			await delay(1500);
+		};
+		const keys = async (name: string) => {
+			const field = 'main input:not([type=radio]):not([type=checkbox])';
+			await d.call('watchRail', []);
+			await keyboardUp(d, field);
+			await delay(2500);
+			console.log('PROBE', name, 'keys coming', JSON.stringify(await d.call('railSeen', [])).slice(0, 1400));
+			await look(name + ' keys up');
+			await d.call('watchRail', []);
+			await d.keyboard!.hide();
+			await delay(2500);
+			console.log('PROBE', name, 'keys going', JSON.stringify(await d.call('railSeen', [])).slice(0, 1400));
+			await look(name + ' keys gone');
+		};
+		await part('pointer', async () => {
+			await visit(d, c.site, 'elearning');
+			const asked = ['(pointer: coarse)', '(pointer: fine)', '(pointer: none)', '(any-pointer: coarse)', '(any-pointer: fine)', '(hover: hover)', '(any-hover: hover)'];
+			for (const query of asked) console.log('PROBE media', query, await d.call('media', [query]));
+			console.log('PROBE mark', await d.call('exists', ['html[data-firefox-android]']));
+			const { execFileSync } = await import('node:child_process');
+			const said = execFileSync('adb', ['shell', 'dumpsys', 'input'], { encoding: 'utf8', timeout: 30_000, maxBuffer: 1 << 26 });
+			console.log('PROBE devices', JSON.stringify(said.split('\n').filter((l) => /^\s+(Device )?-?\d+: |Sources: |Classes: /.test(l)).map((l) => l.trim()).slice(0, 60)));
+		});
+		await part('rail', async () => {
+			for (const route of ['elearning', 'settings']) {
+				await uprightFolded(route);
+				await look(route + ' turned');
+				await swipe(0.4);
+				await look(route + ' finger up');
+				console.log('PROBE', route, 'script end', JSON.stringify(await d.call('scriptEnd', [], { timeout: 20_000 })));
+				await look(route + ' after the script');
+				await swipe(-0.4);
+				await look(route + ' finger down');
+			}
+		});
+		await part('keys with the bar', async () => {
+			await turn(d, 'portrait', [800, 1120]);
+			await visit(d, c.site, 'services/exams/book');
+			await look('book first');
+			await keys('bar out');
+		});
+		await part('keys with the bar folded', async () => {
+			for (const route of ['elearning/catalog', 'services/exams/book']) {
+				await uprightFolded(route);
+				await look(route + ' turned');
+				await keys(route + ' bar folded');
+			}
+		});
+		await part('sheet', async () => {
+			await d.apply!({ textScale: 2 });
+			await turn(d, 'portrait', [800, 1120]);
+			await visit(d, c.site, 'map');
+			for (const to of ['landscape', 'portrait'] as const) {
+				await turn(d, to, to === 'portrait' ? [800, 1120] : [1210, 640]);
+				console.log('PROBE sheet', to, 'there', await d.call('exists', ['.sheet button.handle']), 'peek', await d.call('exists', ['.sheet.peek']));
+				await look('map ' + to);
+				await audit(d, 'map ' + to).then(() => console.log('PROBE sheet', to, 'audit ok'), (e: unknown) => console.log('PROBE sheet', to, 'audit', messageOf(e)));
+				if (await d.call('openSheet', [])) {
+					await delay(700);
+					await d.call('openSheet', []);
+					const from = Date.now();
+					await sheetUp(d).then(() => console.log('PROBE sheet', to, 'up after', Date.now() - from, 'ms'));
+					await look('map raised ' + to);
+					await audit(d, 'map raised ' + to).then(() => console.log('PROBE sheet', to, 'raised audit ok'), (e: unknown) => console.log('PROBE sheet', to, 'raised audit', messageOf(e)));
+					await d.call('lowerSheet', []);
+					await delay(700);
+					console.log('PROBE sheet', to, 'lowered', await d.call('exists', ['.sheet.peek']));
+				}
+			}
+		});
+	});
+
 	scenario('turning while typing', async (_t, c) => {
 		const d = c.device;
 		if (!d.orientation || !d.keyboard) skip('Only phones and tablets turn with an on-screen keyboard up');

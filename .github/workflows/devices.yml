@@ -1,0 +1,114 @@
+name: Chosen Android scenarios
+# Experiment branch only: chosen scenarios of chosen Android targets, a few devices at a time, on this commit's app.
+on:
+  push:
+    branches: ['ci/android-g-webview']
+permissions:
+  contents: read
+concurrency:
+  group: android-rail-2
+  cancel-in-progress: true
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+      appium: ${{ steps.versions.outputs.appium }}
+      uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: web/compatibility
+        run: node src/setup/steadily.ts npm ci
+      - id: versions
+        working-directory: web/compatibility
+        run: node src/cli/versions.ts
+      - id: targets
+        working-directory: web/compatibility
+        env:
+          CHOSEN: |
+            android-28-tablet-firefox-1 ^(probe rail)$
+            android-29-tablet-firefox-1 ^(probe rail)$
+        run: |
+          node -e '
+            import("./src/cli/common.ts").then(({ findTarget }) => {
+              const include = process.env.CHOSEN.split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
+                const [id, ...only] = line.split(" ");
+                const target = findTarget(id);
+                return { ...target, only: only.join(" ") };
+              });
+              console.log("targets=" + JSON.stringify({ include }));
+            });
+          ' >> "$GITHUB_OUTPUT"
+      - working-directory: web
+        run: node compatibility/src/setup/steadily.ts npm ci
+      - working-directory: web
+        run: npm run build
+      - working-directory: web
+        run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-build, path: web/apps/consumer/build, include-hidden-files: true, retention-days: 5 }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-demo-ci-build, path: web/apps/consumer/build-demo-ci, include-hidden-files: true, retention-days: 5 }
+  device:
+    name: ${{ matrix.id }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix: ${{ fromJSON(needs.build.outputs.targets) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_KNOWN: '0'
+      MYBICOCCA_ONLY: ${{ matrix.only }}
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 120 * 60000).toISOString())')" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/compatibility-setup
+      - id: emulator
+        env:
+          TARGET: ${{ toJSON(matrix) }}
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ needs.build.outputs.appium }}
+          uiautomator2: ${{ needs.build.outputs.uiautomator2 }}
+          test-app: 'true'
+      - name: Run the scenarios
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: mkdir -p results; (adb logcat -b main,system,events -v time > results/logcat.txt 2>/dev/null &) ; node src/cli/run.ts ${{ matrix.id }}; status=$?; sh src/devices/android/end-emulator.sh "$ANDROID_SERIAL" "${{ steps.emulator.outputs.avd-name }}"; exit $status
+      - if: always()
+        uses: ./.github/actions/compatibility-results
+        with:
+          id: ${{ matrix.id }}
