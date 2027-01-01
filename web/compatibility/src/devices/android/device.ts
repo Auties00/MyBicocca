@@ -40,14 +40,12 @@ import {
 } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../../config/geckodriver.ts';
-import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type BrowserApp } from './browsers.ts';
 import { appiumCapabilities, appiumListsSocket, chromedriverCapabilities, chromiumMilestone, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
 import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { checkLease, guarded, lease, sameLease } from './lease.ts';
+import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
@@ -60,19 +58,19 @@ import { DRAWS_WITHIN_MS, drawsOrStartsAgain, FILL, FILLS, losesFreeWindow, wind
 import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
-import { addressOf, afterRebuild, Claims, classify, contextGone, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
+import { addressOf, classify, contextGone, historyMovesOf, isDead, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
 import { Covered, fingerScroll, Moved, OutsideView, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
-import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
 import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
 import { BACK, DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, PASTE } from './keys.ts';
+import { Tabs, tabs } from './page/tabs.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -91,19 +89,6 @@ const SWIPE_MS = 450;
 const TOOLBAR_MOST = 80;
 /** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
 const DRAWN_BACK = [0.4, 0.6] as const;
-
-/**
- * The tab the current call drives, for a device `opened` returned: its window handle (WebDriver) or
- * its probe channel, bound to its document. None for the device's own tab.
- */
-const tabs = new AsyncLocalStorage<{ handle?: string; channel?: PageChannel }>();
-
-/**
- * Why the WebView test app has no `opened`: its WebView does not enable multiple windows (as most
- * apps' do not), so `window.open` loads the address in the same view and the opener is gone.
- */
-const ONE_WINDOW =
-	'The WebView test app cannot open a second window: multiple windows are not enabled in its WebView, so window.open loads the address in the same view and the opener is gone';
 
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
@@ -128,6 +113,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #tabs: Tabs;
 	readonly #evidence: Evidence;
 	readonly #app?: BrowserApp;
 	readonly #notes = new Notes();
@@ -189,18 +175,6 @@ export class AndroidDevice implements Device {
 	#window: WindowMode = 'full';
 	/** The browser is being started in a free window (`#setWindow`). */
 	#free = false;
-	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
-	#mainHandle?: string;
-	#currentHandle?: string;
-	#startHandles = new Set<string>();
-	/** Every tab known not to be a new one: those at start and those `opened` already returned. */
-	#known = new Set<string>();
-	/** Pages the browser keeps in no tab that were named in the log (`#tabsOf`). */
-	readonly #noTabs = new Set<string>();
-	/** Whether this browser's own list gave its tab a number, read as the driver took it (`#tabsOf`). */
-	#numbered = false;
-	/** The probe: the documents bound to this browser's devices (this one's, and its opened tabs'). */
-	readonly #claims = new Claims();
 	/** When the last action that may open a tab began (a press, a key, a navigation). */
 	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
@@ -217,6 +191,19 @@ export class AndroidDevice implements Device {
 				: APPS[setup.target.browser === 'customtabs' ? (setup.target.host ?? 'chrome') : setup.target.browser];
 		this.info = setup.info;
 		const common: Common = { setup, e: this.#e, app: this.#app, info: this.info, notes: this.#notes };
+		this.#tabs = new Tabs(common, {
+			device: () => this,
+			page: () => this.#page,
+			channel: () => this.#channel(),
+			socket: () => this.#socket,
+			actionAt: () => this.#actionAt,
+			web: (work) => this.#web(work),
+			tree: () => this.#tree(),
+			pkg: () => this.#pkg(),
+			running: () => this.#running(),
+			sleep: (ms) => this.#sleep(ms),
+			open: (url) => this.open(url)
+		});
 		this.#evidence = new Evidence(common, {
 			session: () => this.#session !== undefined,
 			pkg: () => this.#pkg(),
@@ -312,10 +299,10 @@ export class AndroidDevice implements Device {
 		};
 		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
-		this.opened = (expect) => this.#opened(expect);
+		this.opened = (expect) => this.#tabs.opened(expect);
 		// geckodriver gives each start of Firefox a profile of its own, so `reopen` would lose the site's
 		// storage and workers there.
-		if (setup.driving === 'geckodriver') this.replaceTab = (url) => this.#replaceTab(url);
+		if (setup.driving === 'geckodriver') this.replaceTab = (url) => this.#tabs.replaceTab(url);
 	}
 
 	#defaults(): Settings {
@@ -368,7 +355,7 @@ export class AndroidDevice implements Device {
 		const own = this.#own;
 		const session = this.#session;
 		const epoch = this.#epoch;
-		const want = tabs.getStore()?.handle ?? this.#mainHandle;
+		const want = tabs.getStore()?.handle ?? this.#tabs.mainHandle;
 		return this.#exclusive(async () => {
 			let browser: WebdriverIO.Browser;
 			if (own) browser = own.browser;
@@ -397,12 +384,12 @@ export class AndroidDevice implements Device {
 				browser = session;
 			}
 			// A lost page is a dead browser: the scenario fails on it, and the browser is restarted.
-			const ownTab = !want || want === this.#mainHandle;
+			const ownTab = !want || want === this.#tabs.mainHandle;
 			try {
 				// The tab this call is for: switching brings it to the front, where native input reaches it.
-				if (want && want !== this.#currentHandle) {
+				if (want && want !== this.#tabs.currentHandle) {
 					await browser.switchToWindow(want);
-					if (epoch === this.#epoch) this.#currentHandle = want;
+					if (epoch === this.#epoch) this.#tabs.currentHandle = want;
 				}
 				return await work(browser);
 			} catch (error) {
@@ -620,7 +607,7 @@ export class AndroidDevice implements Device {
 			this.#page = channel;
 			await this.#web((b) => b.url(url));
 			await channel.ready();
-			await this.#adoptWindows();
+			await this.#tabs.adoptWindows();
 			return;
 		}
 		if (driving === 'native') {
@@ -657,8 +644,8 @@ export class AndroidDevice implements Device {
 			const generation = site.probe.generation;
 			await this.#e.sh(this.#intent(url, true), 120_000);
 			await this.#newSession();
-			this.#claims.keepOnly(undefined);
-			const channel = new ProbeChannel(site.probe, () => this.#running(), this.#claims);
+			this.#tabs.claims.keepOnly(undefined);
+			const channel = new ProbeChannel(site.probe, () => this.#running(), this.#tabs.claims);
 			this.#page = channel;
 			await this.#firstDocument(site.probe, generation, url);
 			// This device's own document: the newest, which the start just loaded.
@@ -696,8 +683,8 @@ export class AndroidDevice implements Device {
 			await this.#ownChromedriver(this.#app, this.#socket);
 			const channel = new WebDriverChannel(this.#web);
 			this.#page = channel;
-			if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
-			await this.#adoptWindows();
+			if (this.#setup.target.browser === 'customtabs') await this.#tabs.focusTab(url);
+			await this.#tabs.adoptWindows();
 			await channel.ready();
 			return;
 		}
@@ -714,8 +701,8 @@ export class AndroidDevice implements Device {
 		}
 		const channel = new WebDriverChannel(this.#web);
 		this.#page = channel;
-		if (this.#setup.target.browser === 'customtabs') await this.#focusTab(url);
-		await this.#adoptWindows();
+		if (this.#setup.target.browser === 'customtabs') await this.#tabs.focusTab(url);
+		await this.#tabs.adoptWindows();
 		await channel.ready();
 	}
 
@@ -901,153 +888,8 @@ export class AndroidDevice implements Device {
 		}
 	}
 
-	/** The tab the driver is on is this device's own; every tab there now is not a new one. */
-	async #adoptWindows() {
-		const [handle, all] = await this.#web(async (b) => [await b.getWindowHandle(), await b.getWindowHandles()] as const);
-		this.#mainHandle = this.#currentHandle = handle;
-		this.#startHandles = new Set(all);
-		this.#known = new Set(all);
-		this.#numbered = numbersTabs(await this.#pages(), handle);
-		if (this.#app?.engine === 'chromium') console.log(`${this.info.browser}'s own list ${this.#numbered ? 'numbers its tabs: a page of its own in no tab is told from them' : 'gives its tabs no numbers: every page counts as a tab'}`);
-	}
-
-	/** What the browser's DevTools socket lists on `/json/list`; undefined where it could not be read. */
-	async #pages(): Promise<unknown> {
-		// Chrome's socket has a name of its own (browsers.ts); only another browser's is looked for (`#socket`).
-		const socket = this.#socket ?? this.#app?.socket;
-		for (let attempt = 1; socket && attempt <= 3; attempt++) {
-			const list = await this.#e.devtools(socket, '/json/list').catch(() => undefined);
-			if (list !== undefined) return list;
-			await this.#sleep(1000);
-		}
-		return undefined;
-	}
-
-	/**
-	 * The tab the last action opened, as a device of its own once its document is interactive: the
-	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
-	 * tab (brought to the front, so native input reaches it) under the same lease.
-	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome, whose new tab opens
-	 *   in the host browser): window handles.
-	 * - The probe: the document that connected after the action and that no device holds; the new
-	 *   device is bound to it, and this one keeps its own, so both stay drivable while the tab is open
-	 *   and after it closes.
-	 * - The WebView test app: it cannot open a second window (ONE_WINDOW).
-	 */
-	/** WebDriver's tabs with their addresses. */
-	async #addresses(handles: string[]): Promise<NewTab[]> {
-		const found: NewTab[] = [];
-		for (const id of handles)
-			found.push({ id, url: await tabs.run({ handle: id }, () => this.#web((b) => b.getUrl())).catch(() => undefined) });
-		return found;
-	}
-
-	/**
-	 * Those of the driver's handles that are tabs, without the pages the browser keeps for itself (`inNoTab`).
-	 * Asked each time there is one, and never remembered: such a page may become a tab later.
-	 */
-	async #tabsOf(handles: string[], main = this.#mainHandle): Promise<string[]> {
-		if (!handles.length || !main) return handles;
-		const own = inNoTab(await this.#pages(), main, handles, this.#numbered);
-		for (const handle of own)
-			if (!this.#noTabs.has(handle)) {
-				this.#noTabs.add(handle);
-				console.log(`${this.info.browser} keeps a page of its own that is in no tab (${handle}): left alone`);
-			}
-		return handles.filter((h) => !own.includes(h));
-	}
-
-	async #opened(expect?: RegExp): Promise<Device> {
-		if (this.#setup.target.browser === 'webview') throw Error(ONE_WINDOW);
-		const page = this.#channel();
-		const end = Date.now() + 30_000;
-		if (page instanceof WebDriverChannel) {
-			let chosen: NewTab | undefined;
-			for (;;) {
-				const all = await this.#web((b) => b.getWindowHandles());
-				const fresh = await this.#tabsOf(all.filter((h) => !this.#known.has(h)));
-				// Several new tabs are told apart by their addresses, against the path the step expects.
-				chosen = fresh.length > 1 ? pickOpened(await this.#addresses(fresh), expect) : fresh.length ? { id: fresh[0] } : undefined;
-				if (chosen) break;
-				if (Date.now() > end)
-					throw Error(fresh.length ? `${fresh.length} new tabs opened in ${this.info.browser}, none with an address` : `No new tab opened in ${this.info.browser} (${all.length} tabs, none new)`);
-				await this.#sleep(300);
-			}
-			const handle = chosen.id;
-			this.#known.add(handle);
-			await tabs.run({ handle }, () => page.ready());
-			return sameLease(this as Device, (work) => tabs.run({ handle }, work));
-		}
-		// The probe: the document that connected after the action and that no device holds (the opener
-		// keeps its own), bound to a device of its own; the opener stays drivable all along.
-		if (!(page instanceof ProbeChannel)) throw Error(`${this.info.browser} has no way to reach a second tab`);
-		const since = this.#actionAt;
-		let doc: string | undefined;
-		for (;;) {
-			page.resolve();
-			doc = openedDocument(page.probe.documents(), this.#claims, since);
-			if (doc) break;
-			if (Date.now() > end) throw Error(`No new tab's document connected in ${this.info.browser}`);
-			await this.#sleep(300);
-		}
-		const child = new ProbeChannel(page.probe, () => this.#running(), this.#claims, doc);
-		await child.call('url', [], { again: true, timeout: 30_000 });
-		return sameLease(this as Device, (work) => tabs.run({ channel: child }, work));
-	}
-
-	/**
-	 * Closes the tabs the scenario opened (between scenarios), back on this device's own. A tab that
-	 * does not close holds a renderer that stopped answering ("failed to close window in 20 seconds",
-	 * "Timed out receiving message from renderer"): the browser is taken for dead, once, and restarted,
-	 * rather than every later reset waiting 20 s on it again (CI run 50965071702: 526 resets on
-	 * android-32-phone-chrome, from a scenario on, each 20 s longer).
-	 */
-	async closeOpened(): Promise<void> {
-		const page = this.#page;
-		if (page instanceof WebDriverChannel && this.#mainHandle) {
-			const main = this.#mainHandle;
-			const extra = await this.#tabsOf((await this.#web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h)));
-			// What the driver says when one would not close tells a tab closed under it (Chrome building its
-			// tab again after a setting) from one that stays (closeTabs.ts).
-			const notes = await closeTabs(
-				{
-					handles: () => this.#web((b) => b.getWindowHandles()),
-					close: (handle) => tabs.run({ handle }, () => this.#web((b) => b.closeWindow())),
-					address: (handle) => tabs.run({ handle }, () => this.#web((b) => b.getUrl())),
-					noTab: async (handle) => (await this.#tabsOf([handle])).length === 0,
-					sleep: (ms) => this.#sleep(ms)
-				},
-				extra,
-				isDead
-			).catch((error: unknown) => {
-				if (!(error instanceof TabStuck)) throw error;
-				throw new DeviceDied(
-					`A tab the last scenario opened does not close: ${error.message} (the device's tab ${main}, opened by the scenario ${extra.join(', ')})`,
-					{ cause: error }
-				);
-			});
-			for (const note of notes) {
-				console.warn(note);
-				this.#notes.resetNotes.push(note);
-			}
-			this.#currentHandle = undefined;
-			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
-			this.#known = new Set(this.#startHandles);
-			return;
-		}
-		if (page instanceof ProbeChannel) {
-			// The newest tab is in front: back closes a tab opened with no history of its own.
-			const own = page.resolve();
-			for (let i = 0; i < 5 && page.probe.documents().some((d) => d.id !== own); i++) {
-				await this.#e.keyevent(BACK);
-				await this.#sleep(700);
-			}
-			const left = page.probe.documents().filter((d) => d.id !== page.resolve());
-			if (left.length) console.warn(`${left.length} tabs opened by the scenario stayed open: ${left.map((d) => d.url).join(', ')}`);
-			const count = tabsOpen(await this.#tree(), this.#pkg());
-			if (count !== null && count > 1) console.warn(`${this.info.browser} has ${count} tabs open after the scenario (${page.describe()})`);
-			this.#claims.keepOnly(page.doc);
-	}
+	closeOpened(): Promise<void> {
+		return this.#tabs.closeOpened();
 	}
 
 	/** A new UiAutomator2 session, for a new epoch: commands queued for the old one never run. */
@@ -1080,23 +922,6 @@ export class AndroidDevice implements Device {
 		this.#inWeb = false;
 	}
 
-	/** Chromedriver sees every tab of the host browser: the Custom Tab is the one with the address. */
-	async #focusTab(url: string) {
-		const end = Date.now() + 30_000;
-		for (;;) {
-			const found = await this.#web(async (b) => {
-				for (const handle of await b.getWindowHandles()) {
-					await b.switchToWindow(handle);
-					if ((await b.getUrl()).startsWith(url.split('#')[0])) return true;
-				}
-				return false;
-			});
-			if (found) return;
-			if (Date.now() > end) throw Error(`No tab of ${this.#app!.label} shows ${url}`);
-			await this.#sleep(500);
-		}
-	}
-
 	/**
 	 * Ends the sessions. The epoch moves on first, so commands still queued for the old session fail
 	 * instead of reaching the new one, and the new session starts with a queue of its own.
@@ -1110,7 +935,7 @@ export class AndroidDevice implements Device {
 		this.#session = undefined;
 		this.#webContext = null;
 		this.#inWeb = false;
-		this.#mainHandle = this.#currentHandle = undefined;
+		this.#tabs.mainHandle = this.#tabs.currentHandle = undefined;
 		this.#page = undefined;
 		if (own) {
 			await this.#end(own.name, own.browser);
@@ -1921,7 +1746,7 @@ export class AndroidDevice implements Device {
 			s.colorScheme = settings.colorScheme;
 			this.#schemeRead = true;
 			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
-			await this.#followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
+			await this.#tabs.followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
 			// Firefox may keep the old mode, its own bar too (keptScheme.ts): only then it is started again.
 			const missed = await schemeSeen({
 				sees: () => this.#sees((a) => a.dark === wanted),
@@ -1957,7 +1782,7 @@ export class AndroidDevice implements Device {
 			s.textScale = NaN;
 			await this.#textSize(settings.textScale);
 			s.textScale = settings.textScale;
-			await this.#followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
+			await this.#tabs.followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
 		}
 		// Asked of the page, not of the state kept: a browser started again opens a new tab, and Firefox's
 		// switch is the tab's own, so the new one asks for the site as the browser does by default. Where no
@@ -2157,20 +1982,6 @@ export class AndroidDevice implements Device {
 			await this.#configure();
 		}
 		await this.#film.resume();
-	}
-
-	/** A new tab first, or closing the only one would leave the driver without a page. */
-	async #replaceTab(url: string): Promise<void> {
-		const old = this.#mainHandle!;
-		const { handle } = await this.#web((b) => b.createWindow('tab'));
-		await this.#web((b) => b.closeWindow());
-		this.#mainHandle = handle;
-		this.#currentHandle = undefined;
-		for (const handles of [this.#startHandles, this.#known]) {
-			handles.delete(old);
-			handles.add(handle);
-		}
-		await this.open(url);
 	}
 
 	/**
@@ -2383,51 +2194,7 @@ export class AndroidDevice implements Device {
 		if (!this.#app) throw new Unsupported(`${this.info.browser}'s bar does not move`);
 		await placeBars(this.#ui, this.#app, where);
 		this.#placed = where;
-		await this.#followRebuiltTab('its bar moved');
-	}
-
-	/**
-	 * Chrome builds its tab again when the system's font size changes (Chrome 138 on Android 9,
-	 * Repro28): the driver's handle for it goes, and for a moment no tab is listed at all. Every
-	 * later call found "The browser's own tab is gone" (CI run 51320866412, the text size scenarios).
-	 * Waited for, up to 15 s, the one tab there then is taken as the device's own; with more than one,
-	 * which is the page's cannot be told, and the device is lost. Followed after a move of the bar
-	 * too, in case: no rebuild was seen for one. `why` names what was changed, for the log.
-	 */
-	async #followRebuiltTab(why: string, rebuilds = false): Promise<void> {
-		if (!(this.#page instanceof WebDriverChannel) || !this.#mainHandle) return;
-		const before = this.#mainHandle;
-		this.#mainHandle = undefined;
-		try {
-			const end = Date.now() + 15_000;
-			// For a moment the browser may have no tab at all: a page it keeps for itself, alone in the list then, is not followed.
-			const tabsListed = async () => this.#tabsOf(await this.#web((b) => b.getWindowHandles()), before);
-			let listed = await tabsListed();
-			let next = afterRebuild(before, listed, rebuilds);
-			while (next === 'wait' && Date.now() < end) {
-				await this.#sleep(500);
-				listed = await tabsListed();
-				next = afterRebuild(before, listed, rebuilds);
-			}
-			// Built again for certain, yet the old view stayed listed all along: said, and kept.
-			if (next === 'wait' && listed.includes(before)) {
-				console.warn(`${this.info.browser} was to build its view again as ${why}, and its old one stayed listed 15 s: the driver keeps it`);
-				next = 'keep';
-			}
-			if (next === 'keep') {
-				this.#mainHandle = before;
-				return;
-			}
-			if (next === 'wait' || 'lost' in next)
-				throw new DeviceDied(`${this.info.browser} built its tabs again as ${why}, and has ${next === 'wait' ? 0 : next.lost}: which is the page's is not known`);
-			const tab = next.follow;
-			this.#currentHandle = undefined;
-			await this.#web((b) => b.switchToWindow(tab));
-			await this.#adoptWindows();
-			console.log(`${this.info.browser} built its tab again as ${why}: the driver follows the new one`);
-		} finally {
-			this.#mainHandle ??= before;
-		}
+		await this.#tabs.followRebuiltTab('its bar moved');
 	}
 
 	/**
