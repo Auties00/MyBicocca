@@ -615,6 +615,7 @@
 				<div class="failed">
 					<ErrorState
 						title={m.quiz_load_attempt_failed()}
+						asked
 						message={quizErrorMessage(attempt.loadError)}
 						onretry={() => void open(current)}
 						retrying={attempt.loading}
