@@ -25,8 +25,8 @@ test('Firefox draws in software but on the smaller tablet of Android 12L, whiche
 	assert.equal(firefoxPrefs(false)['gfx.webrender.software'], true);
 });
 
-test('Chrome paints its pages in software on the tablets of Android 12L and 14, and nowhere else', () => {
-	for (const t of android) assert.equal(softwarePaint(t), ['32', '34'].includes(t.api) && t.family === 'tablet' && t.browser === 'chrome', t.id);
+test('the pinned Chrome paints its pages in software on Android 9 and on the tablets of Android 12L and 14, and nowhere else', () => {
+	for (const t of android) assert.equal(softwarePaint(t), t.browser === 'chrome' && t.chrome !== 'image' && (t.api === '28' || (['32', '34'].includes(t.api) && t.family === 'tablet')), t.id);
 	assert.ok(chromiumFlags('chrome', false, true).includes('--disable-gpu-rasterization'));
 	assert.ok(!chromiumFlags('chrome').includes('--disable-gpu-rasterization'));
 });
