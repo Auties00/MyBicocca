@@ -34,18 +34,10 @@ const says = (component: string, selector: string, property: string) =>
 		.trim();
 
 it('the side navigation is as high as the window, whatever Chrome and Firefox say 100dvh is', () => {
-	const heights = keptRules('shell/NavSidebar.svelte')
-		.filter(({ selector }) => selector === '.side')
-		.flatMap(({ body }) => [...body.matchAll(/(?:^|[;\s])block-size:([^;]+)/g)])
-		.map(([, height]) => height.trim());
-	// Never higher in any; in Firefox on a touch screen, whose rule comes second, not lower either.
-	expect(heights).toEqual([
-		'min(100dvh, var(--fixed-height, 100dvh))',
-		'var(--fixed-height, 100dvh)'
-	]);
-	expect(sourceOf('shell/NavSidebar.svelte')).toMatch(
-		/@media \(pointer: coarse\) \{\s*@supports \(-moz-appearance: none\) \{\s*\.side \{/
-	);
+	const height = (selector: string) => says('shell/NavSidebar.svelte', selector, 'block-size');
+	// Never higher in any; in Firefox on Android not lower either.
+	expect(height('.side')).toBe('min(100dvh, var(--fixed-height, 100dvh))');
+	expect(height('html[data-firefox-android] .side')).toBe('var(--fixed-height, 100dvh)');
 });
 
 it('a course’s side column ends in the window with a tablet browser’s bar out too', () => {
