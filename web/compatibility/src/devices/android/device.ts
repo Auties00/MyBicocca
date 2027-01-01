@@ -1962,9 +1962,13 @@ export class AndroidDevice implements Device {
 		const lost = loses && this.#keyboardGone < from;
 		const again = await keyboardComes(
 			{
-				shown: () => this.#e.keyboardShown(),
+				shown: async () => !(globalThis as any).plantLoss && (await this.#e.keyboardShown()),
 				held: async () => (lost || holdsKeyboard(browser, apiLevel(api))) && (await this.call('inSignIn', [what.css], { again: true })),
-				tapAgain: () => this.press(what),
+				tapAgain: async () => {
+					await this.press(what);
+					console.log('PROBE tapped again');
+					(globalThis as any).plantLoss = false;
+				},
 				sleep: (ms) => this.#sleep(ms),
 				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
 			},
