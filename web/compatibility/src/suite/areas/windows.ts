@@ -4,6 +4,7 @@
 // the dialog's buttons must stay within reach.
 import type { WindowMode } from '../../devices/device.ts';
 import { area, scenario, skip } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { fits, named, SizesGot, type Box } from '../boxes.ts';
 import { auditInTurn, openPin, PIN } from '../layers.ts';
 import { Problems } from '../problems.ts';
@@ -19,15 +20,13 @@ area((c) => {
 		for (const mode of MODES)
 			scenario(`window ${mode}`, async (_t, c) => {
 				const d = c.device;
-				if (!d.windowing) skip(`${d.info.browser} on ${d.info.system} has no window modes`);
 				if (!d.windowing.modes.includes(mode)) skip(`${d.info.system} on ${d.info.device} does not offer ${mode} (it offers ${d.windowing.modes.join(', ')})`);
 				await d.windowing.set(mode);
 				await auditInTurn(d, c.site, ['services', 'calendar?view=week', 'elearning/5101'], ` in ${mode}`);
-			});
+			}, { needs: { windowing: browserHere('has no window modes') } });
 
 	scenario('windows 300 to 600 pixels high', async (t, c) => {
 		const d = c.device;
-		if (!d.window) skip(`${d.info.browser} on ${d.info.system} has no window to size`);
 		const widths = d.info.platform === 'desktop' ? [1280, 820] : [d.window.min.width < 700 ? 700 : d.window.min.width];
 		const problems = new Problems();
 		const smaller: string[] = [];
@@ -52,5 +51,5 @@ area((c) => {
 		if (smaller.length) t.diagnostic(`Smaller than this browser's windows can be: ${smaller.join(', ')}`);
 		if (sizes.note) t.diagnostic(sizes.note);
 		problems.judge();
-	});
+	}, { needs: { window: browserHere('has no window to size') } });
 });

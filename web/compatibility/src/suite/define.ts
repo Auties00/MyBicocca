@@ -16,8 +16,14 @@ export type Notes = Pick<TestContext, 'diagnostic'>;
 /** The parts of a device that only some have. */
 type Part = { [K in keyof Device]-?: undefined extends Device[K] ? K : never }[keyof Device];
 
+/** Why a scenario is skipped, in the words "chrome on Ubuntu 24.04 has no bars over the page". */
+export const browserHere = (lacks: string) => (info: DeviceInfo) => `${info.browser} on ${info.system} ${lacks}`;
+
 /** What a scenario needs of its device, each with why it is skipped where the device has none. */
 export type Needs = { readonly [K in Part]?: string | ((info: DeviceInfo) => string) };
+
+/** Each need with its reason: none left out, and none empty. */
+export type Reasons<N extends Needs> = { readonly [K in keyof N]: N[K] extends '' | undefined ? never : N[K] };
 
 /** The context of a scenario whose device has what it needs. */
 export type With<N extends Needs> = Omit<Running, 'device'> & { device: Running['device'] & Required<Pick<Device, keyof N & Part>> };

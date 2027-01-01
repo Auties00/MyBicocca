@@ -110,8 +110,7 @@ area((c) => {
 	if (c.target.kind === 'android' && c.target.family === 'foldable')
 		scenario('foldable half open', async (_t, c) => {
 			const d = c.device;
-			if (!d.posture) skip('This emulator has no hinge to fold');
 			await d.posture.set('half');
 			await auditInTurn(d, c.site, ROUTES, ' half open');
-		});
+		}, { needs: { posture: 'This emulator has no hinge to fold' } });
 });

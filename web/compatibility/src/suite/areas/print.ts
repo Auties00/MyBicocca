@@ -3,7 +3,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileName, pages } from '../../config/pages.ts';
-import { area, scenario, skip } from '../context.ts';
+import { area, scenario } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
 import { settled, shown, until, visit } from '../steps.ts';
 
@@ -29,7 +30,6 @@ area(() => {
 	for (const route of PRINTED)
 		scenario(`print ${route}`, async (t, c) => {
 			const d = c.device;
-			if (!d.print) skip(`${d.info.browser} on ${d.info.system} cannot print to PDF through its driver`);
 			await visit(d, c.site, route);
 			// The app shows its placeholders only after a moment with nothing (150 ms), which `visit` may take for the finished page.
 			await settled(d);
@@ -71,7 +71,7 @@ area(() => {
 			t.diagnostic(`${unread ? `${print.unknown} signs its fonts do not name` : `${held.length} of the page's ${all} words`} in the print`);
 			t.diagnostic(`${count} pages, ${Math.round(pdf.length / 1024)} KB: print/${file}`);
 			if (pdf.how) t.diagnostic(pdf.how);
-		});
+		}, { needs: { print: browserHere('cannot print to PDF through its driver') } });
 
 	scenario('a PDF in the viewer', async (_t, c) => {
 		const d = c.device;

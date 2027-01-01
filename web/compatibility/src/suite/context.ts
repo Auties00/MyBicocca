@@ -62,7 +62,7 @@ import { firstLine, messageOf } from '../errors.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { SetupStopped, markStopped } from '../setup/steadily.ts';
 import { within } from '../time.ts';
-import { dealt, defined, definitionsOf, keepArea, lacking, type Definition, type Needs, type Notes, type ScenarioOptions, type With } from './define.ts';
+import { dealt, defined, definitionsOf, keepArea, lacking, type Definition, type Needs, type Notes, type Reasons, type ScenarioOptions, type With } from './define.ts';
 import type { Cascade, Context, Running } from './job.ts';
 import { callerLocation, remember } from './locations.ts';
 import { pageErrors } from './pageErrors.ts';
@@ -506,7 +506,7 @@ function startBrowser(c: Context, name: string) {
 export function scenario<const N extends Needs = Record<never, never>>(
 	name: string,
 	run: (t: Notes, c: With<N>) => Promise<void>,
-	{ needs, ...options }: ScenarioOptions & { needs?: N } = {}
+	{ needs, ...options }: ScenarioOptions & { needs?: N & Reasons<N> } = {}
 ) {
 	const one: Definition = { ...options, name, run: run as unknown as Definition['run'], needs: needs ?? {}, place: callerLocation() };
 	if (!defined(one)) take([one]);

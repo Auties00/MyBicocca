@@ -2,7 +2,8 @@
 // tablet size both ways, desktop screens, and the window browser zoom leaves), and on phones and
 // tablets used upright and turned. Its buttons must stay inside the window, uncovered; at the end a
 // press on Send is proven drawn and lands.
-import { area, scenario, skip } from '../context.ts';
+import { area, scenario } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
 import { staysUpright, turn, turnedAndBack } from '../upright.ts';
@@ -46,7 +47,6 @@ const USUAL: Box[] = [
 area(() => {
 	scenario('dialog at every usual size and zoom', async (t, c) => {
 		const d = c.device;
-		if (!d.window) skip(`${d.info.browser} on ${d.info.system} has one screen size: its configuration is its size`);
 		await openPin(d, c.site);
 		const problems = new Problems(' | ');
 		const skipped: string[] = [];
@@ -71,20 +71,18 @@ area(() => {
 		problems.judge();
 		// An iPad's window is dragged to each size by its corner: 704 s on a rented Mac (26.5, 26 Dec 2026), and
 		// GitHub's take 1.4 to 3.8 times as long for the same scenarios.
-	}, { timeout: 30 * 60_000 });
+	}, { needs: { window: browserHere('has one screen size: its configuration is its size') }, timeout: 30 * 60_000 });
 
 	scenario('dialog upright', async (_t, c) => {
 		const d = c.device;
-		if (!d.orientation) skip('Only phones and tablets are held upright or turned');
 		await d.orientation.set('portrait');
 		await useTheDialog(d, c.site);
-	});
+	}, { needs: { orientation: 'Only phones and tablets are held upright or turned' } });
 
 	// A phone stays upright (suite/upright.ts): turned with the dialog open, the message covers it; turned
 	// back, no message, and the dialog, opened anew, works as upright.
 	scenario('dialog turned', async (_t, c) => {
 		const d = c.device;
-		if (!d.orientation) skip('Only phones and tablets are held upright or turned');
 		if (staysUpright(c.target, c.screen)) {
 			await turn(d, 'portrait');
 			await openPin(d, c.site);
@@ -93,5 +91,5 @@ area(() => {
 		}
 		await d.orientation.set('landscape');
 		await useTheDialog(d, c.site);
-	});
+	}, { needs: { orientation: 'Only phones and tablets are held upright or turned' } });
 });

@@ -16,6 +16,7 @@ import type { DialogPlaces } from '../../page/state.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
 import { barsAstray, placesTold, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
 import { Problems } from '../problems.ts';
@@ -300,7 +301,6 @@ area(() => {
 
 	scenario('turning while typing', async (_t, c) => {
 		const d = c.device;
-		if (!d.orientation || !d.keyboard) skip('Only phones and tablets turn with an on-screen keyboard up');
 		if (staysUpright(c.target, c.screen)) skip(TURNED_BY);
 		await d.orientation.set('portrait');
 		await openPin(d, c.site);
@@ -319,7 +319,7 @@ area(() => {
 		await inspect(d, PIN.submit);
 		await onceFree(() => d.press({ css: PIN.cancel }));
 		await until(() => d.call('exists', [PIN.dialog], { again: true }), (e) => !e, 'Cancel to close the dialog');
-	});
+	}, { needs: { orientation: 'Only phones and tablets turn with an on-screen keyboard up', keyboard: 'Only phones and tablets turn with an on-screen keyboard up' } });
 
 	scenario('swiping behind a dialog', async (_t, c) => {
 		const d = c.device;
@@ -493,7 +493,6 @@ area(() => {
 	// turn message or not.
 	scenario('Back leaves a full-screen video', async (t, c) => {
 		const d = c.device;
-		if (!d.backKey) skip(`${d.info.browser} on ${d.info.system} has no Back key`);
 		if (hasNoFullScreen(c.target)) skip(NO_FULL_SCREEN);
 		const player = layerNamed('player-menu');
 		const why = await cannotOpen(d, player);
@@ -542,7 +541,7 @@ area(() => {
 			if (now !== at) throw Error(`Back with the video full screen, ${how}, left the lesson: from ${at} to ${now}`);
 		}
 		await turnUpright(d, 'portrait');
-	});
+	}, { needs: { backKey: browserHere('has no Back key') } });
 
 	// Back while turned, once and then twice, with the PIN sheet open beneath the message and digits typed in
 	// it. What Back does upright it may do turned as well, closing the sheet included (the sheet has no

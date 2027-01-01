@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { barPositions } from '../../config/schema.ts';
 import type { Device } from '../../devices/device.ts';
 import { area, scenario, skip, undo } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { drawnPicture, screenLook } from '../drawn.ts';
 import { useTheDialog } from '../layers.ts';
 import { inspect, onceFree, path, settled, until, visit } from '../steps.ts';
@@ -26,7 +27,6 @@ async function swipe(d: Device, direction: 'up' | 'down') {
 area((c) => {
 	scenario('the bars fold and come back', async (t, c) => {
 		const d = c.device;
-		if (!d.bars) skip(`${d.info.browser} on ${d.info.system} has no bars over the page`);
 		const measure = d.bars.measure.bind(d.bars);
 		if (d.orientation) await d.orientation.set('portrait');
 		await visit(d, c.site, 'services');
@@ -55,7 +55,7 @@ area((c) => {
 			await onceFree(() => d.press({ css: nav }));
 			await until(() => path(d), (p) => p === destination, `the tab bar to lead to ${destination}`, 30_000);
 		}
-	});
+	}, { needs: { bars: browserHere('has no bars over the page') } });
 
 	// A position to move to needs one to come back to: matrix screens whose bar moves always name it.
 	const start = c.screen?.bars;

@@ -271,7 +271,7 @@ test("the page's exceptions fail the scenario, and the next one starts clean", a
 test('a device lacking something skips with the reason; so does a scenario that needs it, before its first step', async () => {
 	const { by, lines } = await runCase('skip');
 	assert.deepEqual(by('lacks something'), { name: 'lacks something', status: 'skip', reason: 'no hinge to fold' });
-	assert.deepEqual(by('needs something'), { name: 'needs something', status: 'skip', reason: 'chrome has no hinge' });
+	assert.deepEqual(by('needs something'), { name: 'needs something', status: 'skip', reason: 'chrome on test has no hinge' });
 	assert.ok(!lines.includes('went on'));
 });
 

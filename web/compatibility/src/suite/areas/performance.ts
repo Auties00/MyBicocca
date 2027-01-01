@@ -15,6 +15,7 @@ import { fileName } from '../../config/pages.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Device } from '../../devices/device.ts';
 import { area, scenario, Skip, skip } from '../context.ts';
+import { browserHere } from '../define.ts';
 import { atDesktop } from '../boxes.ts';
 import { layoutShift } from '../shift.ts';
 import { Problems } from '../problems.ts';
@@ -80,7 +81,6 @@ function chromiumMajor(d: Device, installedMajor?: number): number | undefined {
 area((c) => {
 	scenario(`CPU ${SLOWDOWN} times slower`, async (t, c) => {
 		const d = c.device;
-		if (!d.cpu) skip(`${d.info.browser} on ${d.info.system} cannot slow its CPU (CDP's throttling is Chromium's)`);
 		await atDesktop(d);
 		await d.cpu(SLOWDOWN);
 		const problems = new Problems();
@@ -96,7 +96,7 @@ area((c) => {
 			}, (said) => `${route}: ${said}`);
 		}
 		problems.judge();
-	});
+	}, { needs: { cpu: browserHere(`cannot slow its CPU (CDP's throttling is Chromium's)`) } });
 
 	const chromiumDesktop = (c.target.kind === 'desktop' || c.target.kind === 'old' || c.target.kind === 'other') && c.target.browser !== 'firefox' && c.target.browser !== 'safari';
 	if (chromiumDesktop)

@@ -14,6 +14,7 @@ import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
+import { browserHere } from '../define.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
 import { Problems } from '../problems.ts';
@@ -279,7 +280,7 @@ if (which === 'skip') {
 	scenario('lacks something', async () => {
 		skip('no hinge to fold');
 	});
-	scenario('needs something', async () => log('went on'), { needs: { posture: (info: DeviceInfo) => `${info.browser} has no hinge` } });
+	scenario('needs something', async () => log('went on'), { needs: { posture: browserHere('has no hinge') } });
 }
 
 if (which === 'skipped at its end') {
