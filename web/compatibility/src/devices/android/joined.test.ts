@@ -303,6 +303,20 @@ test('after a boot nothing counts as set that the boot took away', async () => {
 	await device.close();
 });
 
+test('reduced motion stays as it was set over a restart without a boot, and is known to', async () => {
+	phone('com.android.chrome', '159.0.8154.112');
+	const device = await start(CHROME);
+	await device.apply!({ reducedMotion: true });
+	const asks = since();
+	await device.restart();
+	await device.apply!({ reducedMotion: true });
+	assert.ok(!asked.includes('adb      reboot'));
+	assert.deepEqual(asks(/animator_duration_scale/), [], 'left alone, and not set again');
+	await device.apply!({ reducedMotion: false });
+	assert.deepEqual(asks(/animator_duration_scale/), ['adb      settings put global animator_duration_scale 1']);
+	await device.close();
+});
+
 test("the browser's menu is looked at once more upright where the screen was turned on its side", async () => {
 	const { device, page } = await firefox('162.0.1');
 	page.historyMoves = () => ({ outside: asked.filter((said) => /input tap/.test(said)).length, own: 0 });
@@ -378,4 +392,32 @@ test('a browser started again: the old session ended and the browser stopped fir
 	await assert.rejects(device.call('url', []), /The browser is not running/);
 	assert.deepEqual(then(/./), []);
 	assert.equal(appium.open.size, 0);
+});
+
+test('a command that hangs in a session that has ended holds up nothing of the next one', { timeout: 20_000 }, async () => {
+	const { state, page } = phone('com.android.chrome', '159.0.8154.112');
+	const device = await start(CHROME);
+	page.url = () => new Promise(() => {});
+	const asks = since();
+	const hung = device.call('url', []).catch(() => {});
+	while (asks(/"url"/).length === 0) await new Promise(setImmediate);
+	page.url = () => state.url;
+	await device.restart();
+	assert.equal(await device.call('url', []), state.url);
+	await device.close();
+	await appium.close();
+	await appium.listen(port);
+	await hung;
+});
+
+test("between scenarios the driver is put on the device's own tab, wherever it is thought to be", async () => {
+	phone('com.android.chrome', '159.0.8154.112');
+	const device = await start(CHROME);
+	await device.call('url', []);
+	const asks = since();
+	await device.call('url', []);
+	assert.deepEqual(asks(/POST \/window /), [], 'it is on it');
+	await device.closeOpened!();
+	assert.deepEqual(asks(/POST \/window /), ['session  POST /window {"handle":"tab-1"}']);
+	await device.close();
 });
