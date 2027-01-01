@@ -143,6 +143,15 @@ export async function labNudge(how: string): Promise<string> {
 	await frame();
 	return how + ' done, scrolled ' + scrollY;
 }
+/** The page's viewport line changed, and how wide the browser lays the page out then. */
+export async function labMeta(content: string): Promise<string> {
+	let meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]');
+	const was = meta?.content ?? 'none';
+	if (content === 'none') meta?.remove();
+	else if (content !== 'as it is') { if (!meta) { meta = document.createElement('meta'); meta.name = 'viewport'; document.head.append(meta); } meta.content = content; }
+	await new Promise((done) => setTimeout(done, 1200));
+	return JSON.stringify({ was, now: content, laid: innerWidth, scale: visualViewport!.scale.toFixed(3), ratio: devicePixelRatio, screen: screen.width, desktop: !/Android/.test(navigator.userAgent) });
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -187,7 +196,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labZoomed, labNudge, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labZoomed,$1labNudge,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labMeta, labZoomed, labNudge, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labMeta,$1labZoomed,$1labNudge,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
