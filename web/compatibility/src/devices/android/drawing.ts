@@ -40,8 +40,10 @@ export const ROWS: readonly Row[] = [
 		chrome: 'pinned',
 		apis: ['28'],
 		gpu: 'swangle_indirect',
+		// Through ANGLE alone Chrome drew parts of the language page twice, and erased markers stayed.
+		softwarePaint: true,
 		why: 'the emulator crashed (a segfault in a RenderThread) or stopped answering while "fixture empty" looked at its pages',
-		proof: "SwiftShader failed in 4 of 5 long jobs (run 52878852159) and 2 of 3 short ones (53012154608); ANGLE in 0 of 3 (53012222668) and 0 of 36 rounds on three devices (53015960667). The image's own Chrome 69 did not fail on SwiftShader (52878852159)"
+		proof: "SwiftShader failed in 4 of 5 long jobs (run 52878852159) and 2 of 3 short ones (53012154608); ANGLE in 0 of 3 (53012222668) and 0 of 36 rounds on three devices (53015960667). The image's own Chrome 69 did not fail on SwiftShader (52878852159). With ANGLE alone 'flow language' failed in 4 of 5 jobs (53024249153, 53041867293, 53053059602, 53050836388); painting in software too, on all five devices, it failed in 0 of 30 rounds and 'fixture empty' in 0 of 20 (53071273217)"
 	},
 	{
 		browser: 'firefox',
