@@ -15,6 +15,7 @@ import { mirrorKey, mirrorUrl } from '../devices/android/download.ts';
 import { PLAY_APPS, majorOf, type PlayAppName, type PlayRelease } from '../devices/android/pins.ts';
 import { messageOf } from '../errors.ts';
 import type { R2Store } from '../publish/store.ts';
+import { realNet, request } from './net.ts';
 import type { Published } from './play/release.ts';
 
 /** The markers around the Play block of src/devices/android/pins.ts. */
@@ -146,7 +147,7 @@ export interface Route {
 export type Head = (url: string) => Promise<{ status: number; size?: number }>;
 
 export const head: Head = async (url) => {
-	const response = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(60_000) });
+	const response = await request(realNet, url, { method: 'HEAD' }, { timeoutMs: 60_000 });
 	const length = response.headers.get('content-length');
 	return { status: response.status, ...(length !== null && /^\d+$/.test(length) ? { size: Number(length) } : {}) };
 };

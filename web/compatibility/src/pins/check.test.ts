@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { checkPins, formatResults, hashInSums, packageEntry } from './check.ts';
+import { checkPins, formatResults } from './check.ts';
 import type { Pinned } from './collect.ts';
 import type { Net } from './net.ts';
 
@@ -29,7 +29,7 @@ function fakeNet(routes: Record<string, Handler>, pages: Record<string, string> 
 	return { net, calls };
 }
 
-const fast = { attempts: 2, backoffMs: 0 };
+const fast = { attempts: 2, wait: () => 0 };
 const ok = (headers: Record<string, string> = {}) => () => new Response(null, { status: 200, headers });
 const pin = (fields: Partial<Extract<Pinned, { kind: 'url' }>> & { url: string }): Pinned => ({
 	kind: 'url',
@@ -181,11 +181,4 @@ test('a size that cannot be read fails the pin that pins one', async () => {
 	const { net } = fakeNet({ 'https://h/quiet.dmg': ok() });
 	const [result] = await checkPins([pin({ url: 'https://h/quiet.dmg', size: 10 })], net, fast);
 	assert.deepEqual([result.ok, result.detail], [false, 'declares no size; 10 bytes expected']);
-});
-
-test('published lists are read as their formats are', () => {
-	assert.equal(hashInSums(`${HASH}  linux/a.tar.bz2\n${OTHER} *linux/b.tar.bz2\n`, 'linux/b.tar.bz2'), OTHER);
-	assert.equal(hashInSums(`${HASH}  linux/a.tar.bz2\n`, 'linux/a.tar'), undefined);
-	assert.deepEqual(packageEntry(`Filename: a.deb\nSize: 5\nSHA256: ${HASH.toUpperCase()}\n\nFilename: b.deb\n`, 'a.deb'), { sha256: HASH, size: 5 });
-	assert.equal(packageEntry('Filename: a.deb\n', 'c.deb'), undefined);
 });

@@ -6,7 +6,8 @@ import { messageOf } from '../errors.ts';
 import type { Evidence, Pinned } from './collect.ts';
 import { Env } from '../config/env.ts';
 import { mirrorUrl } from '../devices/android/download.ts';
-import { json, probe, realNet, request, type Net, type Options } from './net.ts';
+import { readPackages, readSums, type DebianPackage } from './lists.ts';
+import { json, probe, realNet, request, text, type Net, type Options } from './net.ts';
 
 interface Result {
 	pin: Pinned;
@@ -18,28 +19,6 @@ interface Result {
 /** The hash a `.sha256`/`.sha256sum` file holds (alone, or before a file name). */
 function hashInListing(text: string): string | undefined {
 	return text.match(/\b[0-9a-f]{64}\b/i)?.[0].toLowerCase();
-}
-
-/** The hash a SHA256SUMS list gives a file. */
-export function hashInSums(text: string, name: string): string | undefined {
-	for (const line of text.split('\n')) {
-		const [hash, listed] = line.trim().split(/\s+\*?/);
-		if (listed === name && hash) return hash.toLowerCase();
-	}
-	return undefined;
-}
-
-/** A Debian Packages index's SHA256 and Size for a file. */
-export function packageEntry(index: string, filename: string): { sha256?: string; size?: number } | undefined {
-	for (const block of index.split(/\n\s*\n/)) {
-		const fields = new Map(
-			block.split('\n').map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1).trim()])
-		);
-		if (fields.get('Filename') !== filename) continue;
-		const size = Number(fields.get('Size'));
-		return { sha256: fields.get('SHA256')?.toLowerCase(), ...(size > 0 ? { size } : {}) };
-	}
-	return undefined;
 }
 
 const DockerToken = z.object({ token: z.string().optional() });
@@ -62,10 +41,7 @@ class Checker {
 	document(url: string): Promise<string> {
 		let found = this.#documents.get(url);
 		if (!found) {
-			found = request(this.net, url, {}, this.options).then(async (response) => {
-				if (!response.ok) throw Error(`${url}: HTTP ${response.status}`);
-				return response.text();
-			});
+			found = text(this.net, url, {}, this.options);
 			this.#documents.set(url, found);
 		}
 		return found;
@@ -115,18 +91,18 @@ class Checker {
 		return { ok: true, detail: confirmed.join(', ') };
 	}
 
-	async #declared(evidence: Evidence): Promise<{ sha256?: string; size?: number }> {
-		const text = await this.document(evidence.url);
+	async #declared(evidence: Evidence): Promise<Pick<DebianPackage, 'sha256' | 'size'>> {
+		const published = await this.document(evidence.url);
 		switch (evidence.kind) {
 			case 'listed-hash':
-				return { sha256: hashInListing(text) };
+				return { sha256: hashInListing(published) };
 			case 'sums': {
-				const sha256 = hashInSums(text, evidence.name);
+				const sha256 = readSums(published).get(evidence.name);
 				if (!sha256) throw Error(`${evidence.url} lists no ${evidence.name}`);
 				return { sha256 };
 			}
 			case 'package-index': {
-				const entry = packageEntry(text, evidence.filename);
+				const entry = readPackages(published).find((p) => p.filename === evidence.filename);
 				if (!entry) throw Error(`${evidence.url} no longer lists ${evidence.filename}`);
 				return entry;
 			}

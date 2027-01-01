@@ -1,12 +1,15 @@
 // Which build of an old browser is pinned: the last of its major, as its publisher lists it.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
-import { pin } from './lock.ts';
+import { hashOf, pin } from './lock.ts';
+import type { Net } from './net.ts';
 
 /** The publishers' answers, by the end of the address; anything else is a file to hash, or a driver. */
 function answers(t: TestContext, pages: Record<string, string>) {
 	const asked: string[] = [];
-	t.mock.method(globalThis, 'fetch', async (url: string) => {
+	t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+		assert.ok(init?.signal, `${url} is asked with a time limit`);
 		asked.push(url);
 		return new Response(Object.entries(pages).find(([end]) => url.endsWith(end))?.[1] ?? 'driver');
 	});
@@ -14,6 +17,19 @@ function answers(t: TestContext, pages: Record<string, string>) {
 }
 const HASH = 'a'.repeat(64);
 const OTHER = 'b'.repeat(64);
+
+test('an archive is hashed once it is the one its server and its list name, and has the time a whole browser takes', async (t) => {
+	const archive = 'a whole browser';
+	const digest = (algorithm: string, encoding: 'hex' | 'base64') => createHash(algorithm).update(archive).digest(encoding);
+	const serving = (headers: Record<string, string> = {}, status = 200): Net => ({ fetch: async () => new Response(archive, { status, headers }), page: () => Promise.reject(Error('no page is asked for')) });
+	const limits = t.mock.method(AbortSignal, 'timeout');
+	const md5 = { 'x-goog-hash': `crc32c=AAAAAA==,md5=${digest('md5', 'base64')}` };
+	assert.equal(await hashOf(serving(md5), 'https://h/browser.zip', digest('sha1', 'hex')), digest('sha256', 'hex'));
+	assert.deepEqual(limits.mock.calls.map((call) => call.arguments), [[15 * 60_000]]);
+	await assert.rejects(hashOf(serving({ 'x-goog-hash': 'md5=1B2M2Y8AsgTpgAmY7PhCfg==' }), 'https://h/browser.zip'), /MD5 .* but the server declares 1B2M2Y8AsgTpgAmY7PhCfg==/);
+	await assert.rejects(hashOf(serving(), 'https://h/browser.zip', 'f'.repeat(40)), /SHA-1 .* but it is listed as f{40}/);
+	await assert.rejects(hashOf(serving({}, 404), 'https://h/browser.zip'), /https:\/\/h\/browser\.zip: HTTP 404/);
+});
 
 test('Firefox: the last release of the major, by its numbers', async (t) => {
 	answers(t, {
