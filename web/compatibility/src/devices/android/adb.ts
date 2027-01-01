@@ -147,7 +147,7 @@ export class Emulator {
 
 	async #capture(again = false): Promise<Buffer> {
 		const display = this.#severalDisplays ? await this.#shownDisplay() : undefined;
-		const out = await screencap(this.adb.executable.path, this.serial, 60_000, display);
+		const out = await this.bytes(['screencap', '-p', ...(display ? ['-d', display] : [])], 60_000);
 		if (isPng(out)) {
 			if (isWhole(out)) return out;
 			// adb ended well with the picture's end missing (android-30-tablet-chrome-1, CI run 52878852159: one of
@@ -163,6 +163,11 @@ export class Emulator {
 		}
 		const text = out.subarray(0, 300).toString('latin1').replace(/[^\x20-\x7e\n]/g, '.').trim();
 		throw Error(`screencap${display ? ` -d ${display}` : ''} gave no PNG (${out.length} bytes)${text ? `: ${text}` : ''}`);
+	}
+
+	/** What a command on the device writes, byte for byte: `adb exec-out`, past appium-adb, which gives text alone. Killed with SIGKILL after `timeout` ms. */
+	bytes(command: readonly string[], timeout: number): Promise<Buffer> {
+		return execOut(this.adb.executable.path, this.serial, command, timeout);
 	}
 
 	/** The physical display the default display is on now (`dumpsys display`), for `screencap -d`. */
@@ -441,17 +446,16 @@ const PNG_END = Buffer.from('0000000049454e44ae426082', 'hex');
 /** Whether a PNG holds its last chunk. One cut short ends anywhere, and its reader says only "read requests waitng on finished stream". */
 export const isWhole = (png: Buffer) => png.subarray(-64).includes(PNG_END);
 
-/** `adb exec-out screencap -p [-d display]`, killed with SIGKILL after `timeout` ms. */
-function screencap(adb: string, serial: string, timeout: number, display?: string): Promise<Buffer> {
+function execOut(adb: string, serial: string, command: readonly string[], timeout: number): Promise<Buffer> {
 	return new Promise((done, fail) => {
 		execFile(
 			adb,
-			['-s', serial, 'exec-out', 'screencap', '-p', ...(display ? ['-d', display] : [])],
+			['-s', serial, 'exec-out', ...command],
 			{ timeout, killSignal: 'SIGKILL', maxBuffer: 128 * 1024 * 1024, encoding: 'buffer', windowsHide: true },
 			(error, stdout, stderr) => {
 				if (!error) return done(stdout);
 				const killed = (error as NodeJS.ErrnoException & { killed?: boolean }).killed;
-				fail(Error(`screencap: ${killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0]} ${String(stderr).trim().slice(0, 300)}`, { cause: error }));
+				fail(Error(`${command[0]}: ${killed ? `no answer within ${timeout} ms (killed)` : error.message.split('\n')[0]} ${String(stderr).trim().slice(0, 300)}`, { cause: error }));
 			}
 		);
 	});
