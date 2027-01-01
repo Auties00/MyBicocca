@@ -50,7 +50,8 @@ import { closedItself, isDead } from './errors.ts';
 import { ERASE_PROOF, isHostedWindows, NotShown, overBrowser, PAINT_PROOF, provenOnScreen, staysOver } from './desktop.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
-import { ABANDON, checkpoint, lease } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
+import { ABANDON, lease } from './lease.ts';
 import {
 	CONTAINER_PROFILES,
 	childDrivers,

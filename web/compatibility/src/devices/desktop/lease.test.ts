@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { Device } from '../device.ts';
-import { ABANDON, checkpoint, lease } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
+import { ABANDON, lease } from './lease.ts';
 
 /** A device that only counts what reaches it. */
 function fake() {
@@ -81,6 +82,20 @@ describe('lease', () => {
 		await installed.open('a');
 		l.abandon();
 		await assert.rejects(installed.open('b'), /abandoned/);
+	});
+
+	it('leases a tab the page opened too, and gives its own notes still once abandoned', async () => {
+		const tab = { info: {}, open: async () => {} } as unknown as Device;
+		const device = { info: {}, opened: async () => tab, actionNotes: () => ['a note'] } as unknown as Device;
+		const l = lease(device);
+		const opened = await l.opened!();
+		const again = opened.lease();
+		await again.open('a');
+		l.abandon();
+		await assert.rejects(opened.open('b'), /This scenario timed out: its device was abandoned/);
+		await assert.rejects(again.open('b'), /abandoned/);
+		assert.throws(() => l.lease(), /abandoned/, 'at once, as it answers');
+		assert.deepEqual(l.actionNotes!(), ['a note']);
 	});
 
 	it('tells the device when a lease is abandoned', () => {

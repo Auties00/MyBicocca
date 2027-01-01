@@ -10,7 +10,7 @@ import { decode } from '../picture/picture.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { screenMayBeFilmed } from './film.ts';
-import { checkpoint } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { movedFrom, unanswered } from './safariDriver.ts';
 import { elementId } from './scripts.ts';
 import type { BrowserSettings, Viewport } from './settings.ts';

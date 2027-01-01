@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { firstLine } from '../../errors.ts';
 import { isDead } from './errors.ts';
-import { checkpoint } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { PLACE } from './scripts.ts';
 
 type Session = WebdriverIO.Browser;

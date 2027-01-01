@@ -9,7 +9,7 @@ import { DeviceDied, type CallOptions } from '../device.ts';
 import type { Engine } from './capabilities.ts';
 import { CdpNoAnswer, targetIdOf, type CdpTarget } from './cdp.ts';
 import { isDead, isUnloaded } from './errors.ts';
-import { checkpoint } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { CALL, ORIGIN, POLL, START } from './scripts.ts';
 import { firstLine } from '../../errors.ts';
 

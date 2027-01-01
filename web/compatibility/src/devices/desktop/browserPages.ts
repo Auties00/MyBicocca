@@ -2,7 +2,7 @@
 // and the policies provisioning wrote (policies.ts) checked on them.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Engine } from './capabilities.ts';
-import { checkpoint } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { elementId } from './scripts.ts';
 
 type Session = WebdriverIO.Browser;
