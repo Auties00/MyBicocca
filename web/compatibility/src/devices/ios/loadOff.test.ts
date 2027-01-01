@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parse } from 'plist';
 import { beforeBoot, foreignSimulators, readLoadOff, settle, settled, switchOff, writeLoadOff, type Load } from './loadOff.ts';
 
 test('what no page test needs is switched off before the first boot; search, the wallpaper, the browser and the system never', () => {
@@ -20,7 +21,7 @@ test('what no page test needs is switched off before the first boot; search, the
 	const store = join(dir, 'store');
 	assert.match(switchOff('udid', dir, store), /: 10 of 25 services \(/);
 	const written = readFileSync(join(store, 'disabled.plist'), 'utf8');
-	assert.deepEqual([...written.matchAll(/<key>com\.apple\.([^<]+)<\/key><true\/>/g)].map((m) => m[1]).sort(), off.sort());
+	assert.deepEqual(parse(written), Object.fromEntries(off.map((label) => [`com.apple.${label}`, true])));
 	// Its launchd has added to it since: left as it is.
 	writeFileSync(join(store, 'disabled.plist'), 'its own');
 	switchOff('udid', dir, store);

@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { cpus, freemem, loadavg } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { build } from 'plist';
 import { parseVersion } from './versions.ts';
 
 /**
@@ -51,7 +52,7 @@ export function switchOff(udid: string, runtimeRoot: string, folder = `/private/
 	const services = readdirSync(join(runtimeRoot, 'System/Library/LaunchDaemons')).map((file) => file.replace(/\.plist$/, ''));
 	const labels = notNeeded(services);
 	mkdirSync(folder, { recursive: true, mode: 0o700 });
-	writeFileSync(store, `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>${labels.map((label) => `<key>${label}</key><true/>`).join('')}</dict></plist>\n`);
+	writeFileSync(store, build(Object.fromEntries(labels.map((label) => [label, true]))));
 	return `Switched off before the first boot, as no page test needs them: ${labels.length} of ${services.length} services (${labels.join(', ')})`;
 }
 
