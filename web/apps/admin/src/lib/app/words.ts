@@ -106,9 +106,18 @@ export function percent(part: number, whole: number): string {
 	return `${share.toLocaleString('en-GB', { maximumFractionDigits: share < 10 || share > 90 ? 1 : 0 })}%`;
 }
 
-/** "99.84%": where the hundredths matter. */
+/** "99.84%": where the hundredths matter. Only all of them are 100%, however few are missing. */
 export const fineShare = (n: number) =>
-	`${n.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
+	n >= 100
+		? '100%'
+		: `${Math.min(n, 99.99).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
+
+/** Below this, more than one in twenty had a crash. */
+const FAIR_SHARE = 95;
+
+/** The colour of a share that had no crash. */
+export const shareColor = (n: number) =>
+	n >= 100 ? 'var(--success)' : n >= FAIR_SHARE ? 'var(--figure-fair)' : 'var(--figure-bad)';
 
 /** "340 ms", "1.2 s". */
 export const duration = (ms: number) =>

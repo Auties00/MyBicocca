@@ -38,6 +38,7 @@
 		PLATFORM_NAMES,
 		screenName,
 		serviceName,
+		shareColor,
 		SIGNAL_TEXTS
 	} from './words.ts';
 	import Worked from './Worked.svelte';
@@ -154,7 +155,9 @@
 						{#each crashes.found ?? [] as { platform, crashFree } (platform)}
 							{#if crashFree}
 								<p class="hero">
-									<b class="figures">{fineShare(crashFree.installs)}</b>
+									<b class="figures" style:color={shareColor(crashFree.installs)}>
+										{fineShare(crashFree.installs)}
+									</b>
 									of {PLATFORM_NAMES[platform]} installs had no crash
 								</p>
 							{/if}
@@ -301,7 +304,7 @@
 
 {#snippet preview()}
 	{@const both = { insights: true, announcements: true }}
-	{#each [[demoInsights( undefined, { announced: DEMO_AIMED } ), both], [demoInsights('calm'), both], [demoInsights('empty'), both], [demoInsights('closed'), both], [demoInsights('broken'), both], [demoInsights(), { ...both, announcements: false }], [demoInsights(), { ...both, insights: false }]] as const as [some, mine], i (i)}
+	{#each [[demoInsights( undefined, { announced: DEMO_AIMED } ), both], [demoInsights('calm'), both], [demoInsights('empty'), both], [demoInsights('closed'), both], [demoInsights('broken'), both], [demoInsights( undefined, { crashFree: 93.4 } ), { ...both, announcements: false }], [demoInsights(), { ...both, insights: false }]] as const as [some, mine], i (i)}
 		<div style="margin-inline: -24px; padding: 24px; background: var(--bg)">
 			<Self insights={some} sees={mine} />
 		</div>

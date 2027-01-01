@@ -112,6 +112,10 @@ body {
 	--on-warning-container: var(--app-on-tertiary-container);
 	--success: #5fe08f;
 	--success-solid: #3fae6a;
+	/* Between good and bad, where a figure alone says how it is: the warning and danger of text are
+	   too alike for that. */
+	--figure-fair: #f6cf57;
+	--figure-bad: #ff7466;
 
 	--map-ground: var(--app-surface);
 	--map-paper: var(--app-surface-container-low);

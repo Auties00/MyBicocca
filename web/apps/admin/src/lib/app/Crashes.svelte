@@ -17,7 +17,14 @@
 	import { demoInsights } from './demo.ts';
 	import Found from './Found.svelte';
 	import type { Insights } from './source.svelte.ts';
-	import { count, CRASH_NAMES, fineShare, PLATFORM_NAMES, SIGNAL_TEXTS } from './words.ts';
+	import {
+		count,
+		CRASH_NAMES,
+		fineShare,
+		PLATFORM_NAMES,
+		shareColor,
+		SIGNAL_TEXTS
+	} from './words.ts';
 
 	interface Props {
 		crashes: Insights['crashes'];
@@ -72,6 +79,10 @@
 	</li>
 {/snippet}
 
+{#snippet share(n: number)}
+	<b class="figures" style:color={shareColor(n)}>{fineShare(n)}</b>
+{/snippet}
+
 <Found source={crashes} from="firebase" instead={toFirebase}>
 	{#snippet children(apps)}
 		{#each apps as { platform, crashFree, issues } (platform)}
@@ -84,8 +95,8 @@
 					<h2>{PLATFORM_NAMES[platform]}</h2>
 					{#if crashFree}
 						<p>
-							<b class="figures">{fineShare(crashFree.installs)}</b> of installs and
-							<b class="figures">{fineShare(crashFree.sessions)}</b> of sessions had no crash
+							{@render share(crashFree.installs)} of installs and
+							{@render share(crashFree.sessions)} of sessions had no crash
 						</p>
 					{/if}
 				</header>
@@ -145,8 +156,7 @@
 {/if}
 
 {#snippet preview()}
-	{#each [undefined, 'closed', 'empty'] as const as how (how)}
-		{@const demo = demoInsights(how)}
+	{#each [demoInsights(), demoInsights('closed'), demoInsights('empty'), demoInsights( undefined, { crashFree: 93.4 } )] as demo, i (i)}
 		<div
 			style="display: grid; gap: 14px"
 			{@attach () => [demo.crashes, demo.webErrors].forEach((s) => void s.look())}

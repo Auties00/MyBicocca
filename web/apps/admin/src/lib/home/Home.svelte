@@ -34,7 +34,7 @@
 	import { byHealth } from '#lib/app/health.ts';
 	import HealthIcon from '#lib/app/HealthIcon.svelte';
 	import { watching as asking, type Insights } from '#lib/app/source.svelte.ts';
-	import { count, PLATFORM_NAMES, serviceName } from '#lib/app/words.ts';
+	import { count, fineShare, PLATFORM_NAMES, serviceName, shareColor } from '#lib/app/words.ts';
 	import { crowdedItems, DEMO_CLASHES, demoServer } from '#lib/lab/demo.ts';
 	import { nameIn } from '#lib/people/crowd.ts';
 	import { demoSite } from '#lib/people/demo.ts';
@@ -312,8 +312,8 @@
 					{#each crashes.found ?? [] as { platform, crashFree } (platform)}
 						{#if crashFree}
 							<p>
-								<b class="figures">
-									{crashFree.installs.toLocaleString('en-GB', { maximumFractionDigits: 1 })}%
+								<b class="figures" style:color={shareColor(crashFree.installs)}>
+									{fineShare(crashFree.installs)}
 								</b>
 								of {PLATFORM_NAMES[platform]} installs had no crash this week
 							</p>

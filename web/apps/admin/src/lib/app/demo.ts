@@ -61,10 +61,10 @@ const services = (calm: boolean): ServiceReport[] => [
 	service('moodle', 3, 0.9, 260, false)
 ];
 
-const crashes = (calm: boolean): AppCrashes[] => [
+const crashes = (calm: boolean, free = calm ? 100 : 99.21): AppCrashes[] => [
 	{
 		platform: 'android',
-		crashFree: { installs: 99.21, sessions: 99.84 },
+		crashFree: { installs: free, sessions: free + (100 - free) * 0.8 },
 		issues: calm
 			? []
 			: [
@@ -252,10 +252,12 @@ function trail(code: string): Trail {
 	};
 }
 
-interface DemoAnnounced {
+interface DemoMore {
 	announced?: Announced;
 	/** Someone else changes it before this person can. */
 	raced?: boolean;
+	/** The share of installs without a crash. */
+	crashFree?: number;
 }
 
 function announcement(title: string, html: string, shown = true): Announcement {
@@ -309,7 +311,7 @@ export const DEMO_AIMED: Announced = {
 	version: '1'
 };
 
-export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced = {}): AppApi {
+export function demoApi(state?: DemoState, { announced, raced, crashFree }: DemoMore = {}): AppApi {
 	let shown = announced ?? (state === 'empty' ? DEMO_SILENT : DEMO_ANNOUNCED);
 	const soon = <T>(value: () => T) =>
 		new Promise<T>((done, fail) =>
@@ -322,7 +324,7 @@ export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced =
 	const [calm, empty] = [state === 'calm', state === 'empty'];
 	return {
 		services: () => soon(() => (empty ? [] : services(calm))),
-		crashes: () => soon(() => crashes(calm || empty)),
+		crashes: () => soon(() => crashes(calm || empty, crashFree)),
 		webErrors: () => soon(() => webErrors(calm || empty)),
 		usage: (platform) => soon(() => usage(platform)),
 		trail: (code) => soon(() => trail(code)),
@@ -373,7 +375,7 @@ export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced =
 	};
 }
 
-export const demoInsights = (state?: DemoState, more?: DemoAnnounced): Insights =>
+export const demoInsights = (state?: DemoState, more?: DemoMore): Insights =>
 	insightsFrom(demoApi(state, more));
 
 /** What invented people did here. */
