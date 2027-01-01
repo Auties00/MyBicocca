@@ -122,24 +122,30 @@ export interface Landing {
 	needs?: string;
 }
 
+/**
+ * What a list and its detail need to stand side by side, as the app asks it (its ui/media.ts' panesSplit):
+ * container queries, and not Chrome or Edge 118 or 119, which freeze for good as the panes split or join.
+ */
+const PANES = '(container-type: inline-size) and ((mask-mode: alpha) or (not (transform-box: content-box)))';
+
 /** The pages that go on to another address of the app's own at some widths, by design. */
 export const LANDS: Readonly<Record<string, Landing>> = {
 	// Settings opens on its first section where the list stands beside it: always from 1280 px (the
-	// app's alwaysTwoPanes), from 960 px of content where its layout measures room for both. Without
-	// container queries (Chrome before 105, Safari before 16) the list never has a section beside it,
-	// and has to stay: gone on from, it could not be reached.
-	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960, needs: 'container-type: inline-size' },
+	// app's alwaysTwoPanes), from 960 px of content where its layout measures room for both. Where
+	// the panes never split (Chrome before 105, 118 and 119, Safari before 16) the list never has a
+	// section beside it, and has to stay: gone on from, it could not be reached.
+	settings: { at: '/settings/appearance', from: 1280, mayFrom: 960, needs: PANES },
 	// A course of the libretto opens beside the list from 1280 px wide (the app's CourseDetail), the
 	// course still the one open; narrower it stays a page of its own. Only as a page: in the Profile's
 	// pane over the calendar (opened beside the rail, and still open once the window widened past
-	// 1280 px) the course is docked and stays at its own address. Container queries split the list
-	// and the course (ListDetail): without them (Chrome before 105) the list stands alone at any
-	// width, and the course stays a page of its own.
+	// 1280 px) the course is docked and stays at its own address. Where the panes never
+	// split (Chrome before 105, 118 and 119, Safari before 16) the list stands alone at any width, and the
+	// course stays a page of its own.
 	'profile/exams/25001': {
 		at: '/profile/exams?course=25001',
 		from: 1280,
 		stays: 'dialog[open] .profile',
-		needs: 'container-type: inline-size'
+		needs: PANES
 	}
 };
 

@@ -13,7 +13,7 @@ async function settings(containerQueries: boolean) {
 		removeEventListener: () => {}
 	}));
 	vi.stubGlobal('CSS', {
-		supports: (feature: string) => containerQueries || !feature.startsWith('container')
+		supports: (feature: string) => containerQueries || !feature.includes('container-type')
 	});
 	const { load } = await import('./+page.ts');
 	return (width: number): string | undefined => {

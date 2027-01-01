@@ -26,7 +26,7 @@
 	import KeyHints, { type KeyHint } from './KeyHints.svelte';
 	import { getPageChrome, hasPageChrome } from './pageChrome.svelte.ts';
 	import { isTypingTarget } from './platform.ts';
-	import { expanded } from './media.ts';
+	import { expanded, panesSplit } from './media.ts';
 	import { registerShortcuts } from './shortcuts.svelte.ts';
 
 	interface Props {
@@ -296,7 +296,7 @@
 	style:--list="{listWidth}px"
 	style:--detail-min="{detailMin}px"
 >
-	<div class="frame">
+	<div class="frame" style:container-name={panesSplit ? undefined : 'none'}>
 		<div class={['split', { open: !!detail }]}>
 			<section
 				class="list"

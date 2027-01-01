@@ -26,7 +26,7 @@ async function beside(path: string, width: number, containerQueries = true): Pro
 		})
 	});
 	vi.stubGlobal('CSS', {
-		supports: (feature: string) => containerQueries || !feature.startsWith('container')
+		supports: (feature: string) => containerQueries || !feature.includes('container-type')
 	});
 	const { opensBesideLibretto } = await import('./pane.svelte.ts');
 	return opensBesideLibretto(new URL(path, 'https://app.test'));
