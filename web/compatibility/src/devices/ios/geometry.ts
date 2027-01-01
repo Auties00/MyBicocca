@@ -11,6 +11,7 @@
 // it taps an overlay), and what each proven press corrects (the markers say where the control is).
 import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { Point } from '../device.ts';
+import { readXml, type XmlElement } from '../xml.ts';
 
 export interface Mapping {
 	offsetX: number;
@@ -127,8 +128,7 @@ export function marksPlace(
  * The bar Safari shows over the iPhone's keys for a form (Previous, Next, Done), from XCUITest's page source
  * (points): its toolbar's frame, known by the three buttons in it. Undefined where it does not show.
  */
-export function formBar(xml: string): Box | undefined {
-	const { elements } = nativeElements(xml);
+export function formBar({ elements }: NativeTree): Box | undefined {
 	const inside = (e: Box, bar: Box) => e.x >= bar.x && e.x + e.width <= bar.x + bar.width && e.y >= bar.y && e.y + e.height <= bar.y + bar.height;
 	const bars = elements.filter(
 		(bar) => bar.type === 'XCUIElementTypeToolbar' && ['Previous', 'Next', 'Done'].every((label) => elements.some((e) => e.type === 'XCUIElementTypeButton' && e.label === label && inside(e, bar)))
@@ -185,40 +185,33 @@ interface NativeElement extends Box {
 	label: string;
 }
 
-const ATTRIBUTE = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
+/** What XCUITest's page source shows, in points. */
+export interface NativeTree {
+	elements: NativeElement[];
+	/** The web views' own frames. */
+	webViews: Box[];
+}
+
+const SKIP = /^XCUIElementType(WebView|Keyboard|Alert|Sheet)$/;
 
 /**
- * The shown elements of XCUITest's page source (points), leaving out what is inside the page's web
- * view, the keyboard, and alerts and sheets (popups are not bars). `webViews` are the web views'
- * own frames.
+ * The shown elements of XCUITest's page source, leaving out what is inside the page's web
+ * view, the keyboard, and alerts and sheets (popups are not bars).
  */
-export function nativeElements(xml: string): { elements: NativeElement[]; webViews: Box[] } {
-	const elements: NativeElement[] = [];
-	const webViews: Box[] = [];
-	const SKIP = /^XCUIElementType(WebView|Keyboard|Alert|Sheet)$/;
-	let skipped = 0;
-	for (const match of xml.matchAll(/<(\/?)(XCUIElementType\w+)\b([^>]*?)(\/?)>/g)) {
-		const [, closing, type, attributes, selfClosing] = match;
-		if (closing) {
-			if (skipped && SKIP.test(type)) skipped--;
-			continue;
+export function nativeElements(xml: string): NativeTree {
+	const tree: NativeTree = { elements: [], webViews: [] };
+	const read = ({ name: type, attributes, children }: XmlElement) => {
+		if (type.startsWith('XCUIElementType')) {
+			const [x, y, width, height] = ['x', 'y', 'width', 'height'].map((side) => Number(attributes[side]));
+			const shown = attributes['visible'] !== 'false' && width > 0 && height > 0 && [x, y, width, height].every(Number.isFinite);
+			if (type === 'XCUIElementTypeWebView' && shown) tree.webViews.push({ x, y, width, height });
+			if (SKIP.test(type)) return;
+			if (shown) tree.elements.push({ x, y, width, height, type, label: attributes['label'] ?? '' });
 		}
-		const frame = {
-			x: Number(ATTRIBUTE(attributes, 'x')),
-			y: Number(ATTRIBUTE(attributes, 'y')),
-			width: Number(ATTRIBUTE(attributes, 'width')),
-			height: Number(ATTRIBUTE(attributes, 'height'))
-		};
-		const shown = ATTRIBUTE(attributes, 'visible') !== 'false' && frame.width > 0 && frame.height > 0 && Object.values(frame).every(Number.isFinite);
-		if (type === 'XCUIElementTypeWebView' && shown && !skipped) webViews.push(frame);
-		if (SKIP.test(type)) {
-			if (!selfClosing) skipped++;
-			continue;
-		}
-		if (skipped || !shown) continue;
-		elements.push({ ...frame, type, label: ATTRIBUTE(attributes, 'label') ?? '' });
-	}
-	return { elements, webViews };
+		children.forEach(read);
+	};
+	readXml(xml).forEach(read);
+	return tree;
 }
 
 /** Containers whose frame says nothing about where the bars are. */
@@ -229,10 +222,10 @@ const CONTAINERS = /^XCUIElementType(Application|Window|Other|Group|ScrollView|T
  * browser's own controls outside the page (and at least the status bar). Nothing here touches the
  * page.
  */
-export function nativeBars(xml: string, screen: { width: number; height: number }, statusBar: number) {
+export function nativeBars({ elements }: NativeTree, screen: { width: number; height: number }, statusBar: number) {
 	let top = statusBar;
 	let bottom = 0;
-	for (const e of nativeElements(xml).elements) {
+	for (const e of elements) {
 		if (CONTAINERS.test(e.type) || e.height > screen.height * 0.4) continue;
 		const middle = e.y + e.height / 2;
 		if (middle < screen.height * 0.35) top = Math.max(top, e.y + e.height);
@@ -242,9 +235,9 @@ export function nativeBars(xml: string, screen: { width: number; height: number 
 }
 
 /** The app's own controls outside the page, by name or type: Safari's bars, and none in a Home Screen web app. The status bar is the system's, not in an app's tree. */
-export function nativeControls(xml: string): string[] {
-	return nativeElements(xml)
-		.elements.filter((e) => !CONTAINERS.test(e.type))
+export function nativeControls({ elements }: NativeTree): string[] {
+	return elements
+		.filter((e) => !CONTAINERS.test(e.type))
 		.map((e) => e.label || e.type.replace('XCUIElementType', ''));
 }
 

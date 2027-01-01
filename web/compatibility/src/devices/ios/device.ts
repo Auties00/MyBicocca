@@ -1002,11 +1002,10 @@ return true;`,
 		const frame = await this.frame();
 		const screen = { width: frame.size.width / frame.scale, height: frame.size.height / frame.scale };
 		await this.toNative();
-		const xml = await this.driver.getPageSource();
-		const { webViews } = nativeElements(xml);
-		const bars = nativeBars(xml, screen, this.core.statusBar);
-		const controls = nativeControls(xml);
-		const webView = webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+		const tree = nativeElements(await this.driver.getPageSource());
+		const bars = nativeBars(tree, screen, this.core.statusBar);
+		const controls = nativeControls(tree);
+		const webView = tree.webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
 		this.core.screens.set(this.core.state.orientation, screen);
 		return { frame, screen, bars, controls, webView };
 	}
@@ -1231,8 +1230,8 @@ return true;`,
 		if (target.browser !== 'safari' || isTablet(target) || parseVersion(sim.version).major < 27) return undefined;
 		const keys = await ui.keysTop(this.native);
 		if (keys === undefined) return undefined;
-		const xml = await this.driver.getPageSource();
-		const bar = formBar(xml);
+		const tree = nativeElements(await this.driver.getPageSource());
+		const bar = formBar(tree);
 		if (!bar) return undefined;
 		const downs = await this.call('paint', [true]);
 		let frame: Awaited<ReturnType<typeof this.frame>>;
@@ -1245,7 +1244,7 @@ return true;`,
 		const marks = await timed('markers', () => markerBlobs(picture));
 		const { visual } = await this.viewport();
 		// Upright or turned, Safari's page on an iPhone is as wide as its web view, the largest one listed.
-		const wide = Math.max(0, ...nativeElements(xml).webViews.map((view) => view.width)) || frame.size.width / frame.scale;
+		const wide = Math.max(0, ...tree.webViews.map((view) => view.width)) || frame.size.width / frame.scale;
 		return aboveFormBar(marks, downs, { bar, keys }, visual, frame.scale, (wide * frame.scale) / visual.width);
 	}
 
