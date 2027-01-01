@@ -318,8 +318,11 @@ export const lastGesture = () => {
 /** What the setup noted of this page load: the trace, and the last presses and focus changes. */
 export const trace = () => ({
 	trace: window.__ciTrace ?? [],
-	inputs: window.__ciInputs ?? []
+	inputs: (window.__ciInputs ?? []).map((input) => input.told)
 });
+
+/** Whether the app raised a keyboard in this page by a field of its own, by the log above; null where that says nothing. */
+export const keyboardRaised = () => (window.__ciInputs?.length ? window.__ciInputs.some((input) => input.raises) : null);
 
 export const url = () => location.href;
 

@@ -343,7 +343,7 @@ function comings() {
 
 /** The last presses and where the focus went, for a press that did nothing. */
 function inputs() {
-	const log: string[] = (window.__ciInputs = []);
+	const log: NonNullable<Window['__ciInputs']> = (window.__ciInputs = []);
 	const types = [
 		'pointerdown',
 		'pointerup',
@@ -372,22 +372,19 @@ function inputs() {
 				// was left loading (CI run 50965071702); a denied `event.target` here would be one such
 				// (the report kept no stack to say whose code it was).
 				try {
-					const e = event.target;
-					const what =
-						e instanceof Element
-							? e.tagName +
-								(e.getAttribute('name') ? `[${e.getAttribute('name')}=${e.getAttribute('value')}]` : '') +
-								(e.closest('label') && e.tagName !== 'LABEL' ? ' in a label' : '') +
-								' ' +
-								(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 24)
-							: '';
+					const e = event.target instanceof Element ? event.target : undefined;
+					const label = (e?.getAttribute('aria-label') ?? e?.textContent ?? '').trim().slice(0, 24);
+					const inLabel = !!e?.closest('label') && e.tagName !== 'LABEL';
+					const named = e?.getAttribute('name') ? `[${e.getAttribute('name')}=${e.getAttribute('value')}]` : '';
+					const what = e ? `${e.tagName}${named}${inLabel ? ' in a label' : ''} ${label}` : '';
 					const at =
 						event instanceof MouseEvent ? ` at ${Math.round(event.clientX)},${Math.round(event.clientY)}` : '';
 					// Named keys only (Tab, Escape, Enter): what is typed stays out of the log.
 					const key = event instanceof KeyboardEvent && event.key.length > 1 ? ' ' + event.key : '';
-					log.push(
-						`${now()} ${type}${key} ${what}${at} (${innerHeight} high, scrolled ${Math.round(scrollY)})`
-					);
+					log.push({
+						told: `${now()} ${type}${key} ${what}${at} (${innerHeight} high, scrolled ${Math.round(scrollY)})`,
+						raises: type === 'focusin' && e?.tagName === 'INPUT' && !named && !inLabel && !label
+					});
 					if (log.length > 60) log.shift();
 				} catch {
 					// An event the page may not read: left out of the log.

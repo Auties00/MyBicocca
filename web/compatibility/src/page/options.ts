@@ -131,13 +131,21 @@ export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 
+/** One press, focus change, scroll or resize in the page's log (setup.ts `inputs`). */
+export interface InputNoted {
+	/** As the report shows it. */
+	told: string;
+	/** The focus of the field nobody sees, with which the app raises a keyboard: an input without a name or words. */
+	raises: boolean;
+}
+
 declare global {
 	interface Window {
 		__ciSetup?: Partial<SetupOptions>;
 		/** What a page load depended on and what of it went wrong, newest last (setup.ts). */
 		__ciTrace?: string[];
 		/** The last presses, focus changes, scrolls and resizes, newest last (setup.ts). */
-		__ciInputs?: string[];
+		__ciInputs?: InputNoted[];
 		/** Each time this document was shown or left (setup.ts `comings`). */
 		__ciShown?: string[];
 		/** The last finger gestures as the page saw them (setup.ts `gestures`). */

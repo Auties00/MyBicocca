@@ -56,6 +56,7 @@ import {
 	frame,
 	go,
 	iconSize,
+	keyboardRaised,
 	layer,
 	lineWidths,
 	lowerSheet,
@@ -152,6 +153,7 @@ export const api = {
 	frame,
 	forget,
 	trace,
+	keyboardRaised,
 	lastGesture,
 	source,
 

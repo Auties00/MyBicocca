@@ -70,16 +70,9 @@ async function look(device: Device): Promise<Shown> {
 const COMES_BACK = 25_000;
 const STAYS = 3000;
 
-/**
- * The focus of the field nobody sees, with which the app raises a keyboard, in the page's own log (page/setup.ts):
- * an input without a name or words.
- */
-export const RAISED = /^\d+ focusin INPUT +\(/;
-
 /** Whether the app raised a keyboard in this page to put the height right, by the page's own log; undefined where that says nothing. */
 async function raised(device: Device): Promise<boolean | undefined> {
-	const { inputs } = await device.call('trace', [], { again: true }).catch(() => ({ inputs: [] as string[] }));
-	return inputs.length ? inputs.some((line) => RAISED.test(line)) : undefined;
+	return (await device.call('keyboardRaised', [], { again: true }).catch(() => null)) ?? undefined;
 }
 
 /**

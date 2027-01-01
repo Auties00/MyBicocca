@@ -22,7 +22,6 @@ import { createBirpc } from 'birpc';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { bundle } from '../site/bundle.ts';
 import { walkDialog } from '../suite/focusWalk.ts';
-import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
 import { look } from '../devices/native.ts';
 import { MARKERS, type Rect } from './contract.ts';
@@ -2198,20 +2197,23 @@ for (const browserName of browsers)
 
 		test('the page\u2019s log tells the app\u2019s own field, focused to raise a keyboard, from the page\u2019s fields', async () => {
 			await open('controls');
-			const focus = (own: boolean) =>
-				browser.execute((mine: boolean) => {
-					const field = document.createElement('input');
-					if (mine) field.setAttribute('aria-hidden', 'true');
-					else field.setAttribute('aria-label', 'Cerca');
-					document.body.append(field);
-					field.focus();
-					field.remove();
-				}, own);
-			const told = async () => (await call('trace')).inputs.filter((line) => RAISED.test(line)).length;
-			await focus(false);
-			assert.equal(await told(), 0);
-			await focus(true);
-			assert.equal(await told(), 1);
+			const focus = (html: string) =>
+				browser.execute((html: string) => {
+					const box = document.createElement('div');
+					box.innerHTML = html;
+					document.body.append(box);
+					box.querySelector('input')!.focus();
+					box.remove();
+				}, html);
+			// With words, with a name, or in a label: the page's own.
+			for (const own of ['<input aria-label="Cerca">', '<input name="q">', '<label>Cerca <input></label>']) {
+				await focus(own);
+				assert.match((await call('trace')).inputs.join(), /\d+ focusin INPUT/, own);
+				assert.equal(await call('keyboardRaised'), false, own);
+			}
+			await focus('<input aria-hidden="true">');
+			assert.equal(await call('keyboardRaised'), true);
+			assert.match((await call('trace')).inputs.join('\n'), /^\d+ focusin INPUT +\(\d+ high, scrolled \d+\)$/m, 'as the report shows it');
 		});
 
 		test('setup changes nothing in a document the server gave no options', async () => {
@@ -2219,6 +2221,7 @@ for (const browserName of browsers)
 			await delay(1500);
 			assert.deepEqual(site.errors, [], 'nothing reported');
 			assert.deepEqual(await call('trace'), { trace: [], inputs: [] }, 'no trace or input log');
+			assert.equal(await call('keyboardRaised'), null, 'nothing to tell it by');
 			assert.equal(await call('exists', 'h1'), true, 'the page bundle still answers');
 		});
 
