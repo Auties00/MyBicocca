@@ -50,7 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-28-phone-firefox-1, labs: 'lab24', only: '' }
+          - { id: android-29-tablet-firefox-1, labs: '', only: '^(offline after a warm visit|axe layer (draft-discard|questionnaire-leave|coffeecapp-tag|coffeecapp-unlink|coffeecapp-delete))$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
