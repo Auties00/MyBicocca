@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
 import { TimedOut } from './errors.ts';
 import { CommandFailed, run, serve } from './process.ts';
 
@@ -77,14 +76,18 @@ describe('serve', () => {
 	});
 	test('one that ends before it is ready fails with its words', () =>
 		assert.rejects(serve(...node('console.error("port taken"); process.exit(1)'), { ready, limit: 20_000 }), /ended before it was ready: port taken/));
-	test('one that is never ready is ended', async () => {
-		let said = '';
-		await assert.rejects(
-			serve(...node('console.log(process.pid); setInterval(() => {}, 1000)'), { ready: (all) => ((said = all), false), limit: 2000 }),
-			TimedOut
-		);
-		await delay(50);
-		assert.ok(Number(said) > 0);
-		assert.equal(alive(Number(said)), false);
+	// Its time passes when the test says so, once the program runs: how long one takes to start is the machine's.
+	test('one that is never ready is ended', async (t) => {
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const { promise: said, resolve } = Promise.withResolvers<string>();
+		const ready = (all: string) => (all.includes('\n') && resolve(all), false);
+		const ended = assert.rejects(serve(...node('console.log(process.pid); setInterval(() => {}, 1000)'), { ready, limit: 2000 }), TimedOut);
+		const pid = Number(await Promise.race([said, ended]));
+		assert.ok(pid > 0 && alive(pid));
+		// Left running, it would hold this file's process open.
+		t.after(() => alive(pid) && process.kill(pid));
+		t.mock.timers.tick(2000);
+		await ended;
+		assert.equal(alive(pid), false);
 	});
 });
