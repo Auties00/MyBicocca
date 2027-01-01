@@ -321,6 +321,10 @@ class TestSite implements Site {
 		return this.#builds.demo.redeploy();
 	}
 
+	async move(build: Name) {
+		this.#ports[build] = await this.#listen(build);
+	}
+
 	close() {
 		this.#closing ??= (async () => {
 			this.probe?.close();
