@@ -17,7 +17,7 @@ import type { Site } from '../../site/contract.ts';
 import { Abandoned } from '../device.ts';
 import type { AndroidTarget } from './browsers.ts';
 import { FakeAndroid, FakeAppium, fakeSite, shortPauses } from './fixtures/fakeEmulator.ts';
-import { lease } from './lease.ts';
+import { lease } from '../lease.ts';
 import { stopMarkers } from './markers.ts';
 
 const SCREEN: Screen = { text: 1, dark: false, turned: false, navigation: 'threebutton' };
@@ -330,6 +330,24 @@ test('a scenario given up presses nothing more, nor does a tab it opened', async
 	page.aimed = null;
 	await device.press(BUTTON);
 	assert.equal(asks(/input tap/).length, 1, 'the next scenario presses');
+	await device.close();
+});
+
+test('what a scenario given up still has waiting for its turn is not sent', async () => {
+	const { state, page } = phone('com.android.chrome', '159.0.8154.112');
+	const device = await start(CHROME);
+	const leased = lease(device);
+	let answer = (_: string) => {};
+	page.url = () => new Promise((done) => (answer = done));
+	const asks = since();
+	const first = device.call('url', []);
+	const waiting = assert.rejects(leased.call('viewport', []), Abandoned);
+	while (asks(/"url"/).length === 0) await new Promise(setImmediate);
+	leased.abandon();
+	answer(state.url);
+	assert.equal(await first, state.url);
+	await waiting;
+	assert.deepEqual(asks(/"viewport"/), []);
 	await device.close();
 });
 

@@ -2,7 +2,7 @@
 import { DeviceDied, type DeviceInfo } from '../../device.ts';
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
-import { checkLease } from '../lease.ts';
+import { checkpoint } from '../../../core/lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { menu, type BrowserUi } from '../browserUi.ts';
 import { addressOf, classify, historyMovesOf, traversed, WebDriverChannel, type PageChannel } from '../page.ts';
@@ -138,7 +138,7 @@ export class Navigation {
 		});
 		const at = (await page.call('url', [], { again: true, timeout: 30_000 })) as string;
 		if (new URL(at).pathname !== new URL(url).pathname) throw Error(`Opening ${url} reached ${at}`);
-		checkLease('Opening');
+		checkpoint();
 	}
 
 	async back(): Promise<void> {
@@ -153,12 +153,12 @@ export class Navigation {
 		// For a student, a Back that seems to do nothing: said wherever it happens.
 		if (how === 'same-address')
 			console.log(`Back changed neither the document nor the address (${from}): another entry of it, or the app undid it`);
-		checkLease('Going back');
+		checkpoint();
 	}
 
 	async backKey(): Promise<void> {
 		await this.#e.keyevent(BACK);
-		checkLease('Pressing Back');
+		checkpoint();
 	}
 
 	async forward(): Promise<void> {
@@ -175,7 +175,7 @@ export class Navigation {
 		const how = await traversed(page, before, from, 'Forward', { movesBefore });
 		if (how === 'same-address')
 			console.log(`Forward changed neither the document nor the address (${from}): another entry of it, or the app undid it`);
-		checkLease('Going forward');
+		checkpoint();
 	}
 
 	async reload(): Promise<void> {
@@ -188,7 +188,7 @@ export class Navigation {
 		const before = await page.document();
 		await menu(this.#d.ui, '(?i)^(reload|refresh|ricarica|aggiorna)$');
 		await page.next(before, 30_000);
-		checkLease('Reloading');
+		checkpoint();
 	}
 
 	/**

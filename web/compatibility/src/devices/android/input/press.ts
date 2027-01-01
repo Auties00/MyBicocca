@@ -6,7 +6,7 @@ import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../../clicked
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../../native.ts';
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
-import { checkLease } from '../lease.ts';
+import { checkpoint } from '../../../core/lease.ts';
 import type { Common, Notes } from '../parts.ts';
 import { findMarkersOff, markersGoneOff } from '../markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from '../samePicture.ts';
@@ -214,7 +214,7 @@ export class Press {
 					find: (png) => findMarkersOff(png, near),
 					pause: (ms) => this.#d.sleep(ms),
 					now: () => Date.now(),
-					checked: () => checkLease('Looking for the markers')
+					checked: checkpoint
 				});
 				if (seen.behind) late('the screen still showed the page as it was', seen.behind);
 				return seen;

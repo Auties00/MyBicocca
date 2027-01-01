@@ -1,4 +1,4 @@
-// A desktop browser for one scenario (core/lease.ts). The device asks `checkpoint` before every command it sends, so
+// A device for one scenario (core/lease.ts). The device asks `checkpoint` before every command it sends, so
 // the code of a scenario given up stops at its next step instead of reaching the browser the next scenario uses. An app
 // window, or a tab, opened through a lease is leased with it.
 import { lease as leased } from '../core/lease.ts';

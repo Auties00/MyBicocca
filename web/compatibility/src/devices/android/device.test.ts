@@ -12,7 +12,7 @@ import { Abandoned, NotPressable, PressCovered } from '../device.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
 import { MARKERS } from '../../page/contract.ts';
 import { FakeAndroid, FakeAppium, fakeSite, shortPauses } from './fixtures/fakeEmulator.ts';
-import { lease } from './lease.ts';
+import { lease } from '../lease.ts';
 import { stopMarkers } from './markers.ts';
 import type { Site } from '../../site/contract.ts';
 import type { AndroidTarget } from './browsers.ts';

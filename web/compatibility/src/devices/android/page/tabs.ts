@@ -4,7 +4,7 @@ import { pickOpened, type NewTab } from '../../opened.ts';
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { sameLease } from '../lease.ts';
+import { inside } from '../lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import type { Handles, Reached } from '../start/reached.ts';
 import { afterRebuild, Claims, isDead, openedDocument, ProbeChannel, WebDriverChannel, type PageChannel } from '../page.ts';
@@ -126,7 +126,7 @@ export class Tabs {
 	/**
 	 * The tab the last action opened, as a device of its own once its document is interactive: the
 	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
-	 * tab (brought to the front, so native input reaches it) under the same lease.
+	 * tab (brought to the front, so native input reaches it) under the same lease (../../lease.ts).
 	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome, whose new tab opens
 	 *   in the host browser): window handles.
 	 * - The probe: the document that connected after the action and that no device holds; the new
@@ -153,7 +153,7 @@ export class Tabs {
 			const handle = chosen.id;
 			this.#known.add(handle);
 			await tabs.run({ handle }, () => page.ready());
-			return sameLease(this.#d.device() as Device, (work) => tabs.run({ handle }, work));
+			return inside(this.#d.device(), (work) => tabs.run({ handle }, work));
 		}
 		// The probe: the document that connected after the action and that no device holds (the opener
 		// keeps its own), bound to a device of its own; the opener stays drivable all along.
@@ -169,7 +169,7 @@ export class Tabs {
 		}
 		const child = new ProbeChannel(page.probe, () => this.#d.running(), this.claims, doc);
 		await child.call('url', [], { again: true, timeout: 30_000 });
-		return sameLease(this.#d.device() as Device, (work) => tabs.run({ channel: child }, work));
+		return inside(this.#d.device(), (work) => tabs.run({ channel: child }, work));
 	}
 
 	/**

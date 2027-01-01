@@ -17,7 +17,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { joinFilms, partOf } from './films.ts';
-import { checkLease, guarded, lease, sameLease } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
+import { lease } from '../lease.ts';
+import { guarded, inside } from './lease.ts';
 import type { Point } from '../device.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers, unfitOff } from './markers.ts';
 import { BROWSER_PAGE_TEXT } from './page/navigation.ts';
@@ -99,7 +101,7 @@ test('an abandoned lease stops work already running, at its next step', async ()
 		},
 		async wait() {
 			await delay(50);
-			checkLease('wait');
+			checkpoint();
 		}
 	} as unknown as Device & { wait(): Promise<void> };
 	const copy = lease(device) as Device & { abandon(): void; wait(): Promise<void> };
@@ -128,7 +130,7 @@ test('an abandoned lease throws on every member, nested ones included', async ()
 	const pressing = copy.press({ css: 'a' });
 	assert.ok(pressing instanceof Promise);
 	await assert.rejects(pressing, /abandoned/);
-	await assert.rejects(copy.bars!.measure(), /bars\.measure: this scenario was abandoned/);
+	await assert.rejects(copy.bars!.measure(), Abandoned);
 	assert.equal(copy.info.platform, 'android');
 });
 
@@ -288,20 +290,19 @@ test("a tab a leased device opened runs in its own context and stops with the sc
 	const { AsyncLocalStorage } = await import('node:async_hooks');
 	const tab = new AsyncLocalStorage<string>();
 	let lastTab: string | undefined;
-	let child: Device | undefined;
 	const device = {
 		info: {},
 		press: async () => void (lastTab = tab.getStore()),
-		opened: async () => (child = sameLease(device, (work) => tab.run('tab-2', work)))
+		opened: async () => inside(device, (work) => tab.run('tab-2', work))
 	} as unknown as Device;
 	const copy = lease(device);
-	await copy.opened!();
-	await child!.press({ css: 'a' });
+	const child = await copy.opened!();
+	await child.press({ css: 'a' });
 	assert.equal(lastTab, 'tab-2', 'the new tab\'s calls run in its context');
 	await copy.press({ css: 'a' });
 	assert.equal(lastTab, undefined, 'the device\'s own calls do not');
 	copy.abandon();
-	await assert.rejects(child!.press({ css: 'a' }), Abandoned);
+	await assert.rejects(child.press({ css: 'a' }), Abandoned);
 });
 
 /** A probe with documents that come and go, as site/probe.ts keeps them; calls answer with the document's id. */

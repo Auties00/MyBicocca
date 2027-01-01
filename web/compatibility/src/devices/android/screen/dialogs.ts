@@ -3,7 +3,7 @@
 import type { DeviceInfo } from '../../device.ts';
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
-import { checkLease } from '../lease.ts';
+import { checkpoint } from '../../../core/lease.ts';
 import type { Common, Notes } from '../parts.ts';
 import { closeOffer, type BrowserUi } from '../browserUi.ts';
 import { answerable, controls, fullScreenHint, middle, notResponding, ownDialog, type Answer, type UiNode } from '../ui.ts';
@@ -43,7 +43,7 @@ export class Dialogs {
 		const until = Date.now() + wait;
 		for (;;) {
 			const hint = fullScreenHint(await this.#d.tree());
-			checkLease('Looking for the full-screen hint');
+			checkpoint();
 			if (hint && !answer) return `${hint.node.pkg}: "${hint.title}", with "${(hint.node.text || hint.node.desc).trim()}"`;
 			if (hint) {
 				const at = middle(hint.node.bounds);

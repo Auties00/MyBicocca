@@ -27,7 +27,9 @@ import { DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point,
 import type { Emulator } from './adb.ts';
 import { APPS, TEST_APP, toStop, type BrowserApp } from './browsers.ts';
 import { ensureAppium, stopAppium } from './drivers.ts';
-import { checkLease, guarded, lease } from './lease.ts';
+import { checkpoint } from '../../core/lease.ts';
+import { lease } from '../lease.ts';
+import { guarded } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import type { BrowserUi } from './browserUi.ts';
@@ -329,7 +331,7 @@ export class AndroidDevice implements Device {
 
 	async #sleep(ms: number) {
 		await delay(ms);
-		checkLease('Waiting');
+		checkpoint();
 	}
 
 	#pkg(): string {
@@ -399,11 +401,11 @@ export class AndroidDevice implements Device {
 	readonly reload = (): Promise<void> => this.#navigation.reload();
 
 	async call<K extends keyof PageApi>(name: K, args: Parameters<PageApi[K]>, options?: CallOptions): Promise<Awaited<ReturnType<PageApi[K]>>> {
-		checkLease(`Calling ${String(name)}`);
+		checkpoint();
 		// What the page does itself may open a tab too.
 		if (name === 'click' || name === 'go') this.#tabs.actionAt = Date.now();
 		const value = (await this.#sessions.channel().call(name, args, options)) as Awaited<ReturnType<PageApi[K]>>;
-		checkLease(`Calling ${String(name)}`);
+		checkpoint();
 		return value;
 	}
 

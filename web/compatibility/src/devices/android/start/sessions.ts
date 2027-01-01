@@ -7,7 +7,7 @@ import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
 import { appiumCapabilities, type SessionPlan } from '../capabilities.ts';
 import { APPIUM, chromedriverDir, pinnedChromedriver } from '../drivers.ts';
-import { checkLease } from '../lease.ts';
+import { checkpoint } from '../../../core/lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { chromedriverPinFor } from '../pins.ts';
 import { contextBack } from '../contextBack.ts';
@@ -59,7 +59,7 @@ export class Sessions {
 	exclusive<T>(work: () => Promise<T>, limit = 120_000): Promise<T> {
 		const epoch = this.#epoch;
 		const run = this.#queue.then(async () => {
-			checkLease('A session command');
+			checkpoint();
 			if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
 			try {
 				return await within(work, limit, 'The driver');
@@ -70,7 +70,7 @@ export class Sessions {
 		});
 		this.#queue = run.catch(() => {});
 		return run.then((value) => {
-			checkLease('A session command');
+			checkpoint();
 			return value;
 		});
 	}
@@ -188,7 +188,7 @@ export class Sessions {
 			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}${kept}`, { cause: error });
 		});
 		try {
-			checkLease('Starting the session');
+			checkpoint();
 		} catch (error) {
 			// The scenario ran out of time meanwhile: a session nobody holds would stay on the device.
 			await this.#end('the Appium session', session);

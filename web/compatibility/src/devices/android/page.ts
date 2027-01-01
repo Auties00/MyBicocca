@@ -8,7 +8,7 @@ import { messageOf } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { Timeout } from '../../time.ts';
-import { DeviceDied, type CallOptions } from '../device.ts';
+import { Abandoned, DeviceDied, type CallOptions } from '../device.ts';
 import { driverGone } from '../driverErrors.ts';
 
 export const DEFAULT_TIMEOUT = 30_000;
@@ -130,6 +130,8 @@ export class WebDriverChannel implements PageChannel {
 					return b.execute(CALL, name, args);
 				}, left + GRACE);
 			} catch (error) {
+				// Its words are not the driver's: a scenario that timed out is no page that did not answer.
+				if (error instanceof Abandoned) throw error;
 				const failure = classify(error, `Calling ${String(name)}`);
 				if (failure instanceof DeviceDied) throw failure;
 				if (/script timeout|timed out/i.test(failure.message))

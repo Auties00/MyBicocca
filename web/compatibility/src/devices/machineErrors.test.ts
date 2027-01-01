@@ -3,8 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sideOf } from '../core/errors.ts';
-import { lease as androidLease } from './android/lease.ts';
-import { lease as desktopLease } from './lease.ts';
+import { lease } from './lease.ts';
 import type { Device } from './device.ts';
 import { IosDevice } from './ios/device.ts';
 import { Token } from './ios/lease.ts';
@@ -15,10 +14,8 @@ const ios = Object.assign(Object.create(IosDevice.prototype) as object, { token:
 ios.gpuWatch = () => undefined;
 
 for (const [platform, call] of [
-	['desktop', () => desktopLease(throwing).open('home')],
-	['desktop, a member of a member', () => desktopLease(throwing).bars!.measure()],
-	['android', () => androidLease(throwing).open('home')],
-	['android, a member of a member', () => androidLease(throwing).bars!.measure()],
+	['a lease', () => lease(throwing).open('home')],
+	['a lease, a member of a member', () => lease(throwing).bars!.measure()],
 	['ios', () => ios.guard('open', () => Promise.reject(lost()))]
 ] as [string, () => Promise<unknown>][])
 	test(`an error out of a device: ${platform}`, async () => {
