@@ -1,4 +1,4 @@
-import type { Deed, Edited, Known } from '@mybicocca/lab-server/protocol';
+import type { Deed, Edited, Known, Recording } from '@mybicocca/lab-server/protocol';
 import { expect, test } from 'vitest';
 import { byLogin } from '#lib/people/crowd.ts';
 import { entries, sentence } from './deeds.ts';
@@ -58,5 +58,17 @@ test("one person's changes to a map in a day are one entry, among the deeds by t
 		['bob@x', 'paired Phone'],
 		['Phone', 'changed 1 beacon in U'],
 		['ada@x', 'changed 2 rooms in U']
+	]);
+});
+
+test('the recordings that a phone sent in a day are one entry', () => {
+	const recording = (uploadedAtMs: number, uploadedBy: string) =>
+		({ uploadedAtMs, uploadedBy }) as Recording;
+	const sent = new Map([
+		['U', [recording(3 * DAY + 9, 'Phone'), recording(3 * DAY + 4, 'Phone'), recording(5, 'Phone')]]
+	]);
+	expect(entries([], new Map(), profiles, sent)).toEqual([
+		{ atMs: 3 * DAY + 9, by: 'Phone', about: 'recordings', text: 'sent 2 recordings from U' },
+		{ atMs: 5, by: 'Phone', about: 'recordings', text: 'sent a recording from U' }
 	]);
 });
