@@ -11,7 +11,7 @@ import { FIREFOX_WITHOUT_LESSONS } from '../config/matrix.ts';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
-import { messageOf } from '../errors.ts';
+import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
 import type { PageApi } from '../page/index.ts';
 import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from '../page/options.ts';
@@ -54,7 +54,7 @@ export async function until<T>(
 			last = typeof value === 'string' ? value : JSON.stringify(value);
 		} catch (error) {
 			if (fatal(error)) throw error;
-			last = 'error: ' + messageOf(error).split('\n')[0];
+			last = 'error: ' + firstLine(error);
 		}
 		if (Date.now() > end) throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}${last ? ` (last: ${last.slice(0, 400)})` : ''}`);
 		await delay(every);
@@ -69,7 +69,7 @@ export async function until<T>(
  */
 export async function pageState(d: Device): Promise<string> {
 	const read = async <T>(what: () => Promise<T>, text: (value: T) => string) =>
-		what().then(text, (error: unknown) => `unread (${messageOf(error).split('\n')[0]})`);
+		what().then(text, (error: unknown) => `unread (${firstLine(error)})`);
 	const parts = [
 		`at ${await read(() => path(d), (at) => at)}`,
 		`layer ${await read(
@@ -178,7 +178,7 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 			try {
 				return await read();
 			} catch (error) {
-				if (!fatal(error)) note(`error: ${messageOf(error).split('\n')[0]}`);
+				if (!fatal(error)) note(`error: ${firstLine(error)}`);
 				throw error;
 			} finally {
 				slowest = Math.max(slowest, Date.now() - started);

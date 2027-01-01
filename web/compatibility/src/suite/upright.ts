@@ -3,6 +3,7 @@
 // turn the phone back, the page kept as it is beneath (the app's phoneTurned.ts). Tablets, unfolded
 // foldables and desktop windows turn as before, with no message. How the suite tells them apart, and what
 // the message must be.
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Device } from '../devices/device.ts';
 import type { PageApi } from '../page/index.ts';
 import type { Screen, Target } from '../config/schema.ts';
@@ -62,7 +63,7 @@ export async function messageShows(d: Device, what: string) {
 export async function noMessage(d: Device, what: string) {
 	await settled(d);
 	for (const wait of [0, 1000]) {
-		if (wait) await new Promise((r) => setTimeout(r, wait));
+		if (wait) await delay(wait);
 		const m = await d.call('turnMessage', [], { again: true });
 		if (m.marked || m.message) throw Error(`${what}: the message to turn the phone shows ("${m.words}"; ${m.screen})`);
 	}

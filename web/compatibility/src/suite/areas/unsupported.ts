@@ -15,6 +15,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { appPath } from '../../config/app.ts';
 import { below, IOS_GATE } from '../../config/ios.ts';
 import { lowest } from '../../config/support.ts';
@@ -161,7 +162,7 @@ area((c) => {
 		for (const build of ['prod', 'demo'] as const) {
 			await d.open(c.site.url(build, build === 'prod' ? 'login' : 'services'));
 			// The real page first, as the student sees it, before its words are looked for.
-			await new Promise((done) => setTimeout(done, 3000));
+			await delay(3000);
 			const folder = join(c.results, 'unsupported');
 			await mkdir(folder, { recursive: true });
 			await writeFile(join(folder, `${build}.png`), await d.screenshot('viewport'));

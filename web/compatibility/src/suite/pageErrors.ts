@@ -1,7 +1,7 @@
 // What the page's exceptions leave a scenario to answer for: all of them, but those the browser's own
 // console names as a script of the browser's.
 import type { Device, Thrower } from '../devices/device.ts';
-import { messageOf } from '../errors.ts';
+import { firstLine, messageOf } from '../errors.ts';
 import type { Site } from '../site/contract.ts';
 
 /**
@@ -29,7 +29,7 @@ export async function pageErrors(
 		if (at < 0) return;
 		if (own) {
 			left.splice(at, 1);
-			note(`Not the page's: ${entry.split('\n')[0]} was thrown by ${own}`);
+			note(`Not the page's: ${firstLine(entry)} was thrown by ${own}`);
 		} else if (said) left[at] = `${entry}\n${said}`;
 	});
 	return left;
