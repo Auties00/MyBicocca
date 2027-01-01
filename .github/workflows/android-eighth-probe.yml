@@ -2,7 +2,7 @@ name: Android, the screen's word
 # Reds of the Android targets: only the scenarios that failed, and .github/probe/keys.ts.
 on:
   push:
-    branches: [ci/android-235-probe-19]
+    branches: [ci/android-235-probe-20]
 permissions:
   contents: read
 jobs:
@@ -40,10 +40,10 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { target: android-33-phone-firefox-1, n: 1, only: "^(the screen|probe keys)" }
-          - { target: android-35-phone-firefox-1, n: 2, only: "^(the screen|probe keys)" }
-          - { target: android-33-phone-firefox-1, n: 3, only: "^(the screen|probe keys)" }
-          - { target: android-35-phone-firefox-1, n: 4, only: "^(the screen|probe keys)" }
+          - { target: android-28-phone-firefox-1, n: 1, only: "^(the screen|probe keys)" }
+          - { target: android-30-phone-firefox-1, n: 2, only: "^(the screen|probe keys)" }
+          - { target: android-32-phone-firefox-1, n: 3, only: "^(the screen|probe keys)" }
+          - { target: android-34-phone-firefox-1, n: 4, only: "^(the screen|probe keys)" }
     defaults:
       run:
         shell: bash
