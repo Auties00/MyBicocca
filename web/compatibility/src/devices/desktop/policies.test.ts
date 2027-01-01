@@ -129,6 +129,8 @@ describe('policies', () => {
 		assert.equal(firefox['font.size.monospace.x-western'], 16);
 		assert.equal(firefox['font.minimum-size.x-western'], 0);
 		assert.equal(firefox['browser.translations.enable'], false);
+		for (const off of ['browser.preonboarding.enabled', 'nimbus.rollouts.enabled', 'app.shield.optoutstudies.enabled']) assert.equal(firefox[off], false, off);
+		assert.equal(firefox['termsofuse.bypassNotification'], true);
 		assert.deepEqual(
 			firefoxSettingPrefs({
 				colorScheme: 'light',
