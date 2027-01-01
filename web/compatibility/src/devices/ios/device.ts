@@ -34,6 +34,8 @@ import {
 	DeviceDied,
 	DeviceFault,
 	describeControl,
+	NotPressable,
+	PressCovered,
 	type CallOptions,
 	type Device,
 	type DeviceInfo,
@@ -1057,7 +1059,7 @@ return true;`,
 			if (sought !== 'found') {
 				// Which of several, and what keeps each from a press: a menu open but invisible, one covered.
 				const why = sought === 'missing' ? await this.call('unseen', [what]).catch(() => '') : '';
-				throw Error(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : sought}`);
+				throw new NotPressable(`${name}: ${why ? `not pressable: ${why}` : sought === 'missing' ? 'not found' : sought}`, sought, why);
 			}
 			const before = await this.call('target', []);
 			if (!before) throw Error(`${name}: nothing marked`);
@@ -1121,7 +1123,7 @@ return true;`,
 				// The marks prove what is drawn, not who takes the tap: the page's own word on the point to
 				// be pressed, next to them (page `aimed`, as on Android).
 				const elsewhere = await this.call('aimed', []);
-				if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
+				if (elsewhere) throw new PressCovered(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`, elsewhere);
 				return { at: result.found, scale, reach };
 			}
 			// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS

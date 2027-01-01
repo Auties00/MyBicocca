@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
+import { NotPressable } from '../device.ts';
 import { locate, press, swipe } from './input.ts';
 import { BrowserSettings } from './settings.ts';
 
@@ -221,6 +222,29 @@ describe('a control that the screen does not show', () => {
 		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
 		assert.equal(looks, 3);
 		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Drawn late::button was not on the screen at the first look, and was \d+ ms later/);
+	});
+
+	it('says as a class why no press can be made, in the words the reports know', async () => {
+		const answers = (by: Record<string, unknown>) => {
+			const { w, actions } = window();
+			const call = w.callPage;
+			w.callPage = async (name: string) => (name in by ? by[name] : call(name)) as never;
+			return { w, actions };
+		};
+		for (const [by, message, why, unseen] of [
+			[{ seek: 'missing', unseen: 'opacity 0 on dialog' }, 'button "OK" (opacity 0 on dialog): missing', 'missing', 'opacity 0 on dialog'],
+			[{ seek: 'missing', unseen: '' }, 'button "OK": missing', 'missing', ''],
+			[{ seek: 'busy' }, 'button "OK": busy', 'busy', ''],
+			[{ target: null }, 'button "OK": found, then no longer marked', 'gone', '']
+		] as const) {
+			const { w, actions } = answers(by);
+			await assert.rejects(press(w as never, { css: 'button', text: 'OK' }), (error: unknown) => {
+				assert.ok(error instanceof NotPressable, String(error));
+				assert.deepEqual([error.message, error.why, error.unseen], [message, why, unseen]);
+				return true;
+			});
+			assert.deepEqual(actions, [], 'no finger was down');
+		}
 	});
 
 	it('is refused, with the window of another program that lies over the browser', async () => {

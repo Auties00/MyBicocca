@@ -2,9 +2,10 @@
 // at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
 // can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
 import { setTimeout as delay } from 'node:timers/promises';
+import type { Sought } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import { STILL_BEFORE } from '../clicked.ts';
-import { describeControl, type Point } from '../device.ts';
+import { describeControl, NotPressable, type Point } from '../device.ts';
 import { findMarkers, type Markers } from '../picture/markers.ts';
 import { decode } from '../picture/picture.ts';
 import type { Engine } from './capabilities.ts';
@@ -54,15 +55,15 @@ const placed = new WeakMap<object, { bars: object; viewport: object | undefined;
 
 /** The marked control's centre in CSS pixels of the viewport, after `seek` found it. */
 async function seekCentre(w: InputWindow, what: { css: string; text?: string }) {
-	const sought = await w.callPage('seek', [what]);
+	const sought = (await w.callPage('seek', [what])) as Sought;
 	if (sought === 'missing') {
 		// What matches but cannot be pressed, and why: kept before the reason, which callers match.
 		const why = (await w.callPage('unseen', [what]).catch(() => '')) as string;
-		throw Error(`${describeControl(what)}${why ? ` (${why})` : ''}: missing`);
+		throw new NotPressable(`${describeControl(what)}${why ? ` (${why})` : ''}: missing`, 'missing', why);
 	}
-	if (sought !== 'found') throw Error(`${describeControl(what)}: ${String(sought)}`);
+	if (sought !== 'found') throw new NotPressable(`${describeControl(what)}: ${String(sought)}`, sought);
 	const target = (await w.callPage('target', [])) as Awaited<ReturnType<PageApi['target']>>;
-	if (!target) throw Error(`${describeControl(what)}: found, then no longer marked`);
+	if (!target) throw new NotPressable(`${describeControl(what)}: found, then no longer marked`, 'gone');
 	return {
 		x: target.rect.x + target.rect.width / 2,
 		y: target.rect.y + target.rect.height / 2,
