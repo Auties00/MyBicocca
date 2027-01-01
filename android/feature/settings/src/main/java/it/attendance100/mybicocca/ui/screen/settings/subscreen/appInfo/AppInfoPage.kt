@@ -93,7 +93,7 @@ import java.time.Year
 import kotlin.math.roundToInt
 
 private const val COPYRIGHT_START_YEAR = 2025
-private const val GITHUB_URL = "https://github.com/MyBicocca/MyBicocca"
+private const val GITHUB_URL = "https://github.com/Unisfera/MyBicocca"
 
 private val versionText: String = buildString {
     append("Versione ${AppBuildInfo.versionName}")

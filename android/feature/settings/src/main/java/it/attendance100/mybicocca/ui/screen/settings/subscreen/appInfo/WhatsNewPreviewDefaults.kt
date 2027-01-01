@@ -33,7 +33,7 @@ private val MOCK_RELEASES = listOf(
     MockRelease(
         "0.1.0", 1,
         """
-        Check out the [past release notes](https://github.com/MyBicocca/MyBicocca/releases) if you're upgrading from an earlier version.
+        Check out the [past release notes](https://github.com/Unisfera/MyBicocca/releases) if you're upgrading from an earlier version.
 
         ### ✨ New Features
         - Brand-new **campus map** with live room availability
@@ -130,7 +130,7 @@ private fun mockReleaseItems(): List<ReleaseItem> = MOCK_RELEASES.map { mock ->
             versionName = mock.version,
             title = mock.version,
             notes = mock.body,
-            pageUrl = "https://github.com/MyBicocca/MyBicocca/releases/tag/${mock.version}",
+            pageUrl = "https://github.com/Unisfera/MyBicocca/releases/tag/${mock.version}",
             publishedAt = Instant.now(AppClock.clock).minusSeconds(mock.daysAgo * 86_400L),
             isPreRelease = false,
         ),
