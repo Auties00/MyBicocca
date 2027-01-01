@@ -4,13 +4,12 @@
 import { DeviceFault, Unsupported } from '../device.ts';
 import type { Emulator } from './adb.ts';
 import type { BrowserApp } from './browsers.ts';
+import { BACK } from './keys.ts';
 import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
 import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, noticeOver, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
 import { ANDROID, BAR_PLACE, CHROME, FIREFOX, javaSaying, MENU, saying } from './words.ts';
-
-const BACK = 4;
 
 /** What driving the browser's UI needs of the device. */
 export interface BrowserUi {

@@ -72,33 +72,11 @@ import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
 import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
+import { BACK, DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, PASTE } from './keys.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
 
-const KEYCODES: Record<string, number> = {
-	Enter: 66,
-	Backspace: 67,
-	Tab: 61,
-	Escape: 111,
-	ArrowUp: 19,
-	ArrowDown: 20,
-	ArrowLeft: 21,
-	ArrowRight: 22,
-	' ': 62,
-	Home: 122,
-	End: 123,
-	Delete: 112
-};
-const BACK = 4;
-const PASTE = 279;
-/** KEYCODE_V and META_CTRL_ON | META_CTRL_LEFT_ON: Ctrl+V. */
-const KEY_V = 50;
-const META_CTRL = 0x1000 | 0x2000;
-/** KEYCODE_TAB and META_SHIFT_ON | META_SHIFT_LEFT_ON: Shift+Tab. */
-const KEY_TAB = 61;
-const META_SHIFT = 0x1 | 0x40;
-const MOVE_END = 123;
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
 /** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
@@ -113,7 +91,6 @@ const SWIPE_MS = 450;
 const TOOLBAR_MOST = 80;
 /** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
 const DRAWN_BACK = [0.4, 0.6] as const;
-const DEL = 67;
 
 /**
  * The tab the current call drives, for a device `opened` returned: its window handle (WebDriver) or
