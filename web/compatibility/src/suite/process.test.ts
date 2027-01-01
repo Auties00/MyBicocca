@@ -149,7 +149,7 @@ test("a simulator that gives no answer before the browser is opened is the machi
 	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
 	const { exited, lines, results, output } = job('still-at-boot', { CI: 'true', GITHUB_ENV: marks });
 	assert.equal(await exited, 1, output());
-	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 2, 'tried twice');
+	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'not tried again on a machine that stands still');
 	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_SETUP_STOPPED=.*: simctl boot\n$/);
 	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
 });
