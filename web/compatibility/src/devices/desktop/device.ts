@@ -15,7 +15,6 @@ import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
 import type { Installed } from '../../config/env.ts';
-import type { Printed } from '../device.ts';
 import type { TargetOf } from '../../config/schema.ts';
 import { run } from '../../core/process.ts';
 import { firstLine } from '../../errors.ts';
@@ -44,7 +43,6 @@ import {
 	type LaunchPlan
 } from './capabilities.ts';
 import { askWindows, CdpTarget, debuggerAddress, targetIdOf } from './cdp.ts';
-import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, WINDOW, type Bars } from './display.ts';
 import { closedItself, isDead } from './errors.ts';
 import { ERASE_PROOF, isHostedWindows, NotShown, overBrowser, PAINT_PROOF, provenOnScreen, staysOver } from './desktop.ts';
@@ -76,6 +74,7 @@ import {
 } from './processes.ts';
 import { FirefoxHistory } from './firefoxHistory.ts';
 import { blankTab, firstTab } from './firstTab.ts';
+import { pdf } from './print.ts';
 import { checkScreen } from './screenCheck.ts';
 import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
@@ -164,9 +163,9 @@ class Desktop implements DesktopDevice {
 	#session?: Session;
 	#driver?: Driver;
 	#current = '';
-	#profile = '';
+	profile = '';
 	/** Whether this browser has made its first print, which saves nothing (windowPrint.ts). */
-	#printWarm = false;
+	printWarm = false;
 	#profilesRoot = '';
 	readonly #profiles: string[] = [];
 	readonly #cdp = new Map<string, CdpTarget>();
@@ -241,7 +240,7 @@ class Desktop implements DesktopDevice {
 				return key.length > 1 && key.includes('+') ? input.chord(this, key.split('+').map(keyCode)) : input.keys(this, [keyCode(key)]);
 			});
 		const sameBrowserApp = !!app?.owner;
-		if (this.engine !== 'safari') this.print = () => this.guard(() => this.pdf());
+		if (this.engine !== 'safari') this.print = () => this.guard(() => pdf(this));
 		if (this.engine === 'chromium') this.devtoolsCommand = (command: string, params?: object) => this.guard(() => this.cdp(command, params ?? {}));
 		// The window as the browser gives it, less the page in it: the driver reads both.
 		if (!options.headless)
@@ -443,10 +442,10 @@ class Desktop implements DesktopDevice {
 	profileForBrowser(): string {
 		// A start still running when the device closed finds no profile: an empty one would put the
 		// browser's profile in the working folder.
-		if (!this.#profile) throw new Error('The browser has no profile: the device was closed');
+		if (!this.profile) throw new Error('The browser has no profile: the device was closed');
 		return this.options.installed?.image
-			? `${CONTAINER_PROFILES}/${basename(this.#profile)}`
-			: this.#profile;
+			? `${CONTAINER_PROFILES}/${basename(this.profile)}`
+			: this.profile;
 	}
 
 	/** The driver GitHub's runner images carry for their own browsers (stable channel only). */
@@ -483,17 +482,17 @@ class Desktop implements DesktopDevice {
 			this.#profilesRoot = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'profiles-'));
 			this.#profiles.push(this.#profilesRoot);
 		}
-		this.#profile = mkdtempSync(join(this.#profilesRoot, `${this.target.browser}-`));
+		this.profile = mkdtempSync(join(this.#profilesRoot, `${this.target.browser}-`));
 		// A Selenium image's browser runs as the image's own user: it must write the runner's folders.
 		if (this.options.installed?.image)
-			for (const folder of [this.#profilesRoot, this.#profile]) chmodSync(folder, 0o777);
-		this.#printWarm = false;
+			for (const folder of [this.#profilesRoot, this.profile]) chmodSync(folder, 0o777);
+		this.printWarm = false;
 	}
 
 	/** Starts the browser at an address. A start that fails is tried again; no check ever is. */
 	async start(url: string) {
 		checkpoint();
-		if (!this.#profile) this.newProfile();
+		if (!this.profile) this.newProfile();
 		if (!this.options.headless) await ensureScreen();
 		let last: unknown;
 		for (let attempt = 1; attempt <= 3; attempt++) {
@@ -694,8 +693,8 @@ class Desktop implements DesktopDevice {
 				killTree(this.#browserProcess, () => true, list);
 			}
 			// Chromium's processes, and those of a browser whose launcher ended first: by its profile.
-			if (this.#profile && !this.options.installed?.image)
-				for (const leftover of processesWith(this.#profile, list)) killTree(leftover, holding(this.#profile), list);
+			if (this.profile && !this.options.installed?.image)
+				for (const leftover of processesWith(this.profile, list)) killTree(leftover, holding(this.profile), list);
 		}
 		if (this.engine === 'safari') await killSafari();
 		await this.#driver?.stop();
@@ -705,9 +704,9 @@ class Desktop implements DesktopDevice {
 	async pidOf(s: Session): Promise<number | undefined> {
 		const firefox = s.capabilities['moz:processID' as keyof typeof s.capabilities];
 		if (typeof firefox === 'number') return firefox;
-		if (this.engine !== 'chromium' || !this.#profile || this.options.installed?.image)
+		if (this.engine !== 'chromium' || !this.profile || this.options.installed?.image)
 			return undefined;
-		return processesWith(this.#profile, await listProcesses()).find((p) => p.main)?.pid;
+		return processesWith(this.profile, await listProcesses()).find((p) => p.main)?.pid;
 	}
 
 	browserPid() {
@@ -903,60 +902,6 @@ class Desktop implements DesktopDevice {
 		return cut(await decode(png), { x, y: image.height - size.height, ...size });
 	}
 
-	async pdf(): Promise<Printed> {
-		const s = await this.on();
-		try {
-			return Buffer.from(await s.printPage('portrait', 1, true), 'base64');
-		} catch (error) {
-			if (this.engine !== 'chromium' || isDead(error)) throw error;
-		}
-		// Older drivers print only headless; CDP prints a window too, from Chromium's headful printing on.
-		try {
-			const { data } = await this.cdp<{ data: string }>('Page.printToPDF', {
-				printBackground: true
-			});
-			return Buffer.from(data, 'base64');
-		} catch (error) {
-			if (!printsOnlyHeadless(error)) throw error;
-		}
-		// Before it (Chrome 91): as a person prints, window.print() saved as PDF (windowPrint.ts; the
-		// browser started for it, capabilities.ts).
-		const address = debuggerAddress(s, this.target.browser);
-		const { pdf, ms } = await printByWindow({
-			address,
-			folder: printFolder(this.#profile),
-			warm: this.#printWarm,
-			print: (expression) => this.cdp('Runtime.evaluate', { expression })
-		}).catch(async (error: unknown) => {
-			if (!(error instanceof PrintHangs) || (await this.#leavePrint(address))) throw error;
-			throw new DeviceDied(`${error.message}; the browser did not come back from it`, { cause: error });
-		});
-		this.#printWarm = true;
-		const printed: Printed = pdf;
-		printed.how = `printed from the window (window.print(), saved as PDF) in ${(ms / 1000).toFixed(1)} s: ${this.info.browser} ${this.info.browserVersion} prints no window over DevTools`;
-		return printed;
-	}
-
-	/**
-	 * Leaves a page whose print never ends, and tells whether the browser came back: Edge 104 can go
-	 * down with it, some time after (CI run 51951865907).
-	 */
-	async #leavePrint(address: string): Promise<boolean> {
-		try {
-			const page = await CdpTarget.connect(address, this.#handle);
-			try {
-				await page.send('Page.navigate', { url: 'about:blank' }, 10_000);
-			} finally {
-				page.close();
-			}
-			await delay(3000);
-			const open = (await CdpTarget.targets(address)).some((t) => /^(?:chrome|edge):\/\/print\//.test(t.url));
-			return !open && (await this.alive());
-		} catch {
-			return false;
-		}
-	}
-
 	// ---- windows ----
 
 	/** Notes the browser's windows before an action: a window that comes after it is the one it opened. */
@@ -1047,7 +992,7 @@ class Desktop implements DesktopDevice {
 			}
 			const binary =
 				this.options.installed?.binary ??
-				processesWith(this.#profile, await listProcesses())
+				processesWith(this.profile, await listProcesses())
 					.filter((p) => p.main)
 					.map((p) => executableOf(p.command))[0];
 			if (!binary) return false;
@@ -1220,7 +1165,7 @@ class Desktop implements DesktopDevice {
 				// A helper process of the browser can hold a file a moment longer: a temporary folder stays.
 				console.warn(`The profiles in ${folder} stay: ${firstLine(error)}`);
 			}
-		this.#profile = '';
+		this.profile = '';
 		this.#profilesRoot = '';
 		if (!this.#app && ownsScreen() && !this.options.headless) stopScreen();
 	}
