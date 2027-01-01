@@ -1,6 +1,7 @@
 // Everything the suite can call in the page, by name, through Device.call (`window.__ci.<name>`).
 // Arguments and results are JSON. Importing this module runs nothing: entry.ts makes it the page
 // bundle.
+import { tapProbe } from './tapProbe.ts';
 import type { PageCore } from './contract.ts';
 import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
@@ -138,6 +139,7 @@ export const api = {
 	letToastGo,
 	written,
 	attach,
+	tapProbe,
 	focused,
 	keysSeen,
 	focusObscured,
