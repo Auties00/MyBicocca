@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { cropOff, filledOff, stopMarkers } from './markers.ts';
-import { drawsOrStartsAgain, DRAWS_WITHIN_MS, FILL, FILLS, windowDraws } from './windowDraws.ts';
+import { drawsOrStartsAgain, DRAWS_WITHIN_MS, FILL, FILLS, losesFreeWindow, windowDraws } from './windowDraws.ts';
 
 /** A tablet's screen on its side, `share` of its width in `colour` and the rest white, under 250 rows of bars. */
 function screen(colour: number[], share: number): Buffer {
@@ -96,4 +96,9 @@ test('a window that stands still after that too is said, and costs no scenario',
 	const { said, draws } = (await stuck.run())!;
 	assert.match(said, /in 1\.png, and again after the browser was started anew; the screen is in 2\.png; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks$/);
 	assert.deepEqual([draws, stuck.done.started], [false, 1]);
+});
+
+test('only Firefox on Android 13 is known to lose its page in a free window it is moved to', () => {
+	assert.ok(losesFreeWindow({ browser: 'firefox', api: '33' }));
+	for (const target of [{ browser: 'firefox', api: '34' }, { browser: 'firefox', api: '32' }, { browser: 'chrome', api: '33' }]) assert.ok(!losesFreeWindow(target));
 });
