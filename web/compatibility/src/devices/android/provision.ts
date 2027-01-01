@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { madeUpCamera } from '../../config/camera.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
@@ -197,15 +198,17 @@ export async function setLocale(emulator: Pick<Emulator, 'sh' | 'install' | 'api
 		await emulator.sh(['am', 'force-stop', pkg]);
 		answer = await broadcast();
 	}
-	for (const end = Date.now() + settle; ; await delay(250)) {
-		if ((await current()) === wanted) return;
-		if (Date.now() >= end) break;
-	}
-	const lines = receiverLines(await emulator.sh(['logcat', '-d', '-v', 'brief']).catch((error: unknown) => `logcat unread: ${messageOf(error)}`));
-	throw Error(
-		`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ` +
-			`${answer.trim().replace(/\s*\n\s*/g, ' | ')}; the receiver's log: ${lines.join(' | ') || 'nothing'}`
-	);
+	await untilSeen(async () => (await current()) === wanted || undefined, {
+		limit: settle,
+		every: 250,
+		late: async () => {
+			const lines = receiverLines(await emulator.sh(['logcat', '-d', '-v', 'brief']).catch((error: unknown) => `logcat unread: ${messageOf(error)}`));
+			return Error(
+				`The system's language stayed ${(await current()) || 'unset'}, not ${wanted}, on API ${await emulator.api()}: ` +
+					`${answer.trim().replace(/\s*\n\s*/g, ' | ')}; the receiver's log: ${lines.join(' | ') || 'nothing'}`
+			);
+		}
+	});
 }
 
 /**
