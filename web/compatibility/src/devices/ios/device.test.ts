@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, describe, it, mock } from 'node:test';
 import { lease } from '../../core/lease.ts';
 import { Abandoned, DeviceDied, NotPressable, type Device } from '../device.ts';
+import { filmStart } from './film.ts';
 import { NotListed } from './firefoxOpen.ts';
 import { standIn, type StandIn } from './fixtures/standIn.ts';
 import type { IosTarget } from './versions.ts';
@@ -151,6 +152,17 @@ describe('a scenario given up', () => {
 		assert.deepEqual(log, []);
 	}));
 
+	it('gives the simulator no command and starts no film', on(async ({ device, core, log }) => {
+		const { within, abandon } = lease({});
+		await within(async () => {
+			abandon('given up');
+			await assert.rejects(async () => device.sim().terminateApp(core.bundle), Abandoned);
+			await assert.rejects(filmStart(device, 'late.mp4'), Abandoned);
+		});
+		assert.deepEqual(log, []);
+		assert.equal(core.film, undefined);
+	}));
+
 	it('ends with the tabs it opened', on(async ({ device, core, log }) => {
 		const { browser } = core;
 		core.before = new Set(['NATIVE_APP', 'WEBVIEW_1.1']);
@@ -184,6 +196,12 @@ describe('a scenario given up', () => {
 });
 
 describe('what the views of one session know', () => {
+	it('what the device did of its own is told of the scenario it did it in', on(async ({ device }) => {
+		const [one, next] = [device.lease(), device.lease()] as Device[] as (typeof device)[];
+		one!.acted.push('pressed once more');
+		assert.deepEqual([one!.acted, next!.acted, device.acted], [['pressed once more'], [], []]);
+	}));
+
 	it('a lease of a tab is of that tab, and one read through its opener navigates nowhere', on(async ({ device }) => {
 		const tab = device.sibling({ ...device.info }, () => true, undefined, async () => {}) as typeof device;
 		tab.tab = 'WEBVIEW_1.2';
