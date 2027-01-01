@@ -14,7 +14,7 @@ jobs:
     strategy:
       matrix:
         include:
-          - { state: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
+          - { state: new, ref: 55cb49c28d99eed00679b56bd9f40075227480c4 }
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     defaults:
@@ -25,7 +25,7 @@ jobs:
         with: { persist-credentials: false, ref: "${{ matrix.ref }}" }
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
-      - run: git apply probe/lab/all.patch && if [ -s probe/lab/cure.patch ]; then git apply probe/lab/cure.patch; fi
+      - run: if [ -s probe/lab/cure.patch ]; then git apply probe/lab/cure.patch; fi
         working-directory: .
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
@@ -50,7 +50,9 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-31-phone-firefox-1, labs: 'lab15', only: '' }
+          - { id: android-33-tablet-firefox-2, labs: 'lab16', only: '^(flow coffeecapp-top-up-no-answer|reduced motion: (flows|layers) 2 of 2)$' }
+          - { id: android-37.0-phone-webview-1, labs: '', only: '^translated elearning/5101$' }
+          - { id: android-37.0-tablet-firefox-1, labs: '', only: '^(page services/exams|interrupted network|slow network|turning a tablet both ways: calendar.*)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
@@ -65,8 +67,8 @@ jobs:
       - uses: actions/checkout@v4
         with: { persist-credentials: false, path: probe }
       - uses: actions/checkout@v4
-        with: { persist-credentials: false, path: new, ref: c01599179eb8befdd166eb5e5d2c1496c6fc9558 }
-      - run: (cd new && git apply ../probe/lab/all.patch && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi) && cp -r new/.github .github && ln -s new/web web
+        with: { persist-credentials: false, path: new, ref: 55cb49c28d99eed00679b56bd9f40075227480c4 }
+      - run: (cd new && if [ -s ../probe/lab/cure.patch ]; then git apply ../probe/lab/cure.patch; fi) && cp -r new/.github .github && ln -s new/web web
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - uses: actions/download-artifact@v4
