@@ -1396,7 +1396,17 @@ for (const browserName of browsers)
 				await fake(1, 1, short, { ...site, laid: laid + 12, ratio });
 				assert.equal((await wider()).length, 1, `${laid + 12} px`);
 			}
-			await fake(1, 1, 134, { ratio: 1 });
+			// A tablet's at text 300 %: all of it on the screen at a scale a little under the one asked, nothing to say; zoomed
+			// to a field, the note. The same numbers of another browser with part of it out of sight: the fault.
+			await fake(0.612, 0.625, 7, { ...site, laid: 327, ratio: 6 });
+			assert.deepEqual((await call('audit')).filter((p) => /laid out|^The desktop site/.test(p)), []);
+			await fake(0.625, 0.625, 60, { ...site, laid: 327, ratio: 6 });
+			assert.deepEqual(await wider(), [], 'the desktop site at text 300 %, zoomed');
+			await fake(0.625, 0.625, 60, { ...site, laid: 312, ratio: 60 / 7 });
+			assert.deepEqual(await wider(), [], 'the same on a screen of 440 dpi');
+			await fake(0.625, 0.625, 60, { laid: 327, ratio: 6, touch: 5, agent: 'Mozilla/5.0 (Android 11; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' });
+			assert.match((await wider()).join(' | '), /^The page is laid out 60 px wider than the screen shows: 327 px/);
+			await fake(1, 1, 134, { ratio: 1, agent: firefoxDesktop });
 			// The same numbers anywhere else are still the fault: no touch screen, a phone's agent, another width.
 			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }, { ...site, laid: 1143 }, { ...site, laid: 1960 }])
 				assert.match((await (await fake(1, 1, 134, as), wider())).join(' | '), /^The page is laid out \d+ px wider than the screen shows/, JSON.stringify(as));
