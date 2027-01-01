@@ -35,14 +35,11 @@ import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import type { BrowserUi } from './browserUi.ts';
-import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
+import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
-import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
-import { valueWritten } from './written.ts';
 import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
-import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { classify, contextGone, isDead, pageGone, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
 import { orientation, type Hinged } from './posture.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
@@ -52,7 +49,7 @@ import { edgesShown, middle, notResponding, pageView, parseHierarchy, welcomeSte
 import { firstLine, messageOf } from '../../errors.ts';
 import { withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
-import { DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, PASTE } from './keys.ts';
+import { KEY_TAB, KEYCODES, META_SHIFT } from './keys.ts';
 import { Tabs, tabs } from './page/tabs.ts';
 import { Scroll } from './input/scroll.ts';
 import { PageView } from './screen/pageView.ts';
@@ -61,6 +58,7 @@ import { Windows } from './screen/windows.ts';
 import { Stance } from './screen/stance.ts';
 import { DeviceSettings } from './settings.ts';
 import { Navigation } from './page/navigation.ts';
+import { Typing } from './input/typing.ts';
 
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
@@ -90,6 +88,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #typing: Typing;
 	readonly #navigation: Navigation;
 	readonly #settings: DeviceSettings;
 	readonly #stance: Stance;
@@ -119,8 +118,6 @@ export class AndroidDevice implements Device {
 	readonly #ui: BrowserUi;
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
-	/** When the clipboard was last filled (Date.now()), as long as Android's preview of it may still be up (`#previewAway`). */
-	#copied: number | undefined;
 	/** Which image and emulator ran, for the start's notes (`#readImage`). */
 	#imageLine?: string;
 	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
@@ -263,12 +260,19 @@ export class AndroidDevice implements Device {
 			web: (work) => this.#web(work),
 			sleep: (ms) => this.#sleep(ms)
 		});
+		this.#typing = new Typing(common, {
+			press: (what) => this.press(what),
+			web: (work) => this.#web(work),
+			mobile: (name, args) => this.#mobile(name, args),
+			sleep: (ms) => this.#sleep(ms),
+			call: (name, args, options) => this.call(name, args, options)
+		});
 		this.key = async (key: string) => {
 			this.#tabs.actionAt = Date.now();
 			const code = KEYCODES[key];
 			if (key === 'Shift+Tab') await this.#mobile('pressKey', { keycode: KEY_TAB, metastate: META_SHIFT });
 			else if (code) await this.#e.keyevent(code);
-			else if ([...key].length === 1) await this.#typeText(key);
+			else if ([...key].length === 1) await this.#typing.typeText(key);
 			else throw Error(`No such key on Android: ${key}`);
 		};
 		this.orientation = {
@@ -1022,16 +1026,6 @@ export class AndroidDevice implements Device {
 		};
 	}
 
-	/** Android's preview of what the suite copied, put away before the next look at the page (clipboardPreview.ts). */
-	async #previewAway(): Promise<void> {
-		if (this.#copied === undefined || apiLevel(this.#setup.target.api) < PREVIEW_FROM) return;
-		const over = Date.now() - this.#copied > PREVIEW_STAYS;
-		const ms = await putPreviewAway((args) => this.#e.sh(args), (time) => this.#sleep(time));
-		// None yet, and it may still come on a slow machine: looked for again before the next press.
-		if (ms !== undefined || over) this.#copied = undefined;
-		if (ms !== undefined) console.log(`Android's preview of what was copied put away in ${ms} ms`);
-	}
-
 	/**
 	 * Moves a zoomed page with a finger until the marked control shows (`panFor`), as a person does; once a press.
 	 * Said each time. Whether it was moved.
@@ -1322,7 +1316,7 @@ export class AndroidDevice implements Device {
 	async #proven(what: { css: string; text?: string }): Promise<Point> {
 		this.#keyboardAway = false;
 		this.#redrawn = false;
-		await this.#previewAway();
+		await this.#typing.previewAway();
 		this.#panned = false;
 		// Each press's own: what an earlier one found cannot speak for it.
 		this.#barOverLayer = await this.#scroll.barOffPage(describeControl(what));
@@ -1364,69 +1358,7 @@ export class AndroidDevice implements Device {
 		if (note) console.log(`${describeControl(what)}: ${note}`);
 	}
 
-	/**
-	 * Types text: printable ASCII a key at a time through `input text`; anything else (accents,
-	 * Italian names) through the clipboard and a paste, which `input text` cannot carry. Firefox
-	 * pastes on Ctrl+V, as a hardware keyboard sends it: GeckoView 115 ignored KEYCODE_PASTE ("Università"
-	 * typed, "Universit" held, in each of CI run 50965071702's three prototype starts).
-	 * A field's whole value (`whole`) goes to Firefox in one paste, ASCII too: typed a key at a time, a
-	 * busy GeckoView put keys where its keyboard connection last saw the caret, not where it was, and
-	 * the field held "m.rossi9@campus.u9nimib.it", ".rossi99@campus.unimib.itm" or "prov-cia" (Firefox
-	 * 136 on the API 34 emulator, both attempts, in 3 of 5 sign-ins).
-	 */
-	async #typeText(text: string, whole = false) {
-		if (whole && this.#app?.engine === 'gecko') return this.#paste(text);
-		for (const run of text.match(/[\x20-\x7e]+|[^\x20-\x7e]+/g) ?? []) {
-			if (/^[\x20-\x7e]+$/.test(run)) await this.#e.type(run);
-			else await this.#paste(run);
-		}
-	}
-
-	async #paste(text: string) {
-		await this.#mobile('setClipboard', { content: Buffer.from(text).toString('base64'), contentType: 'plaintext' });
-		this.#copied = Date.now();
-		if (this.#app?.engine === 'gecko') await this.#mobile('pressKey', { keycode: KEY_V, metastate: META_CTRL });
-		else await this.#e.keyevent(PASTE);
-		await this.#sleep(200);
-	}
-
-	/** Whether the field stands with a password's in one form, or in one dialog. */
-	#signInField(css: string): Promise<boolean> {
-		return this.#web((b) => b.execute<boolean, [string]>((field) => !!document.querySelector(field)?.closest('form, dialog')?.querySelector('input[type="password"]'), css));
-	}
-
-	async fill(what: { css: string }, text: string): Promise<void> {
-		await this.press(what);
-		const again = await keyboardComes(
-			{
-				shown: () => this.#e.keyboardShown(),
-				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api)) && (await this.#signInField(what.css)),
-				tapAgain: () => this.press(what),
-				sleep: (ms) => this.#sleep(ms),
-				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
-			},
-			20_000
-		);
-		if (again) {
-			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
-			console.log(line);
-			this.#notes.actionNotes.push(line);
-		}
-		// The keyboard's own animation, after which letters reach the field.
-		await this.#sleep(400);
-		// A slow emulator now and then loses a letter: the field is read back, as a person looks at it.
-		for (let attempt = 1; ; attempt++) {
-			await this.#typeText(text, true);
-			await this.#sleep(500);
-			const value = await valueWritten(() => this.call('written', [what.css], { again: true }), text, (ms) => this.#sleep(ms));
-			if (value === text) return this.#previewAway();
-			if (value === null) throw Error(`${describeControl(what)}: the field is gone after typing`);
-			if (attempt === 2) throw Error(`${describeControl(what)}: typed "${text}", the field holds "${value}"`);
-			console.warn(`${describeControl(what)}: typed "${text}", the field holds "${value}"; typing it again`);
-			await this.#e.keyevent(MOVE_END);
-			for (let i = 0; i < [...value].length; i++) await this.#e.keyevent(DEL);
-		}
-	}
+	readonly fill = (what: { css: string }, text: string): Promise<void> => this.#typing.fill(what, text);
 
 	async swipe(from: Point, to: Point, ms = 300): Promise<void> {
 		this.#tabs.actionAt = Date.now();
