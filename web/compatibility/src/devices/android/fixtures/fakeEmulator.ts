@@ -29,6 +29,14 @@ interface Installed {
 /** The device behind adb: what it has installed, and what it answers. Every command is kept in `commands`. */
 export class FakeAndroid {
 	readonly commands: string[] = [];
+	/** Every call to adb, in order with the other fakes' where a test gives them one list (callOrder.test.ts). */
+	journal?: string[];
+	/** What a test wants a shell command answered with, before anything below. */
+	answer?: (line: string) => string | undefined;
+	/** What a forwarded DevTools socket answers, by path; nothing listens where it is not given. */
+	devtools?: (path: string) => unknown;
+	/** Whether the on-screen keyboard is up. */
+	keyboardUp = false;
 	readonly packages = new Map<string, Installed>();
 	/** System UI's process at each look, the last one from then on. */
 	systemUi = ['1234'];
@@ -62,17 +70,30 @@ export class FakeAndroid {
 			waitForDevice: async () => {},
 			shell: async (command: string | string[]) => this.#shell(typeof command === 'string' ? command.split(' ') : command),
 			adbExec: async (args: string[]) => this.#adb(args),
-			setSetting: async (namespace: string, key: string, value: string | number) => void this.#settings.set(`${namespace} ${key}`, String(value)),
-			getSetting: async (namespace: string, key: string) => this.#settings.get(`${namespace} ${key}`) ?? 'null',
+			setSetting: async (namespace: string, key: string, value: string | number) => void (this.#say(`settings put ${namespace} ${key} ${value}`), this.#settings.set(`${namespace} ${key}`, String(value))),
+			getSetting: async (namespace: string, key: string) => (this.#say(`settings get ${namespace} ${key}`), this.#settings.get(`${namespace} ${key}`) ?? 'null'),
+			execEmuConsoleCommand: async (args: string[]) => (this.#say(`emu ${args.join(' ')}`), 'OK'),
 			keyevent: async (code: number) => this.#shell(['input', 'keyevent', String(code)]),
-			isSoftKeyboardPresent: async () => ({ isKeyboardShown: false, canCloseKeyboard: false }),
-			reversePort: async () => {},
-			forwardAbstractPort: async (port: number, socket: string) => void this.commands.push(`forward ${port} ${socket}`),
-			removePortForward: async (port: number) => void this.commands.push(`forward --remove ${port}`),
+			inputText: async (text: string) => this.#say(`input text ${text}`),
+			isSoftKeyboardPresent: async () => (this.#say('keyboard?'), { isKeyboardShown: this.keyboardUp, canCloseKeyboard: this.keyboardUp }),
+			reversePort: async (port: number) => this.#say(`reverse ${port}`),
+			forwardAbstractPort: async (port: number, socket: string) => {
+				this.#say(`forward ${port} ${socket}`);
+				this.commands.push(`forward ${port} ${socket}`);
+				if (!this.devtools) return;
+				// What is asked there is answered once, and the port is free again.
+				const server = createServer((request, response) => {
+					this.#say(`devtools ${request.url}`);
+					response.writeHead(200, { connection: 'close' }).end(JSON.stringify(this.devtools!(request.url!)));
+					server.close();
+				});
+				await new Promise<void>((done) => server.listen(port, '127.0.0.1', done));
+			},
+			removePortForward: async (port: number) => void (this.#say(`forward --remove ${port}`), this.commands.push(`forward --remove ${port}`)),
 			push: async (_from: string, to: string) => void this.commands.push(`push ${to}`)
 		};
 		// Its own picture goes through a program (adb), not through `adb` here.
-		return Object.assign(new Emulator(adb as unknown as ADB, 'emulator-5554'), { screenshot: async () => this.picture() });
+		return Object.assign(new Emulator(adb as unknown as ADB, 'emulator-5554'), { screenshot: async () => (this.#say('screenshot'), this.picture()) });
 	}
 
 	/** How often a command the pattern names was run. */
@@ -80,8 +101,13 @@ export class FakeAndroid {
 		return this.commands.filter((command) => pattern.test(command)).length;
 	}
 
+	#say(line: string) {
+		this.journal?.push(`adb      ${line}`);
+	}
+
 	#keep(args: string[]): string {
 		const line = args.join(' ');
+		this.#say(line);
 		this.commands.push(line);
 		if (this.failing.some((pattern) => pattern.test(line))) throw Error(`Command '${line}' exited with code 1`);
 		return line;
@@ -94,6 +120,8 @@ export class FakeAndroid {
 
 	#shell(args: string[]): string {
 		const line = this.#keep(args);
+		const given = this.answer?.(line);
+		if (given !== undefined) return given;
 		const [program, ...rest] = args;
 		if (line.startsWith('input keyevent')) this.keys.get(rest[1]!)?.();
 		if (program === 'getprop')
@@ -129,6 +157,10 @@ type Page = Record<string, unknown>;
 /** Appium's server, with one browser's web context: every request kept as `METHOD /path`, the session left out. */
 export class FakeAppium {
 	readonly requests: string[] = [];
+	/** Every request with its body, as `FakeAndroid.journal`. */
+	journal?: string[];
+	/** What a test wants a request answered with, before anything below: by `METHOD /path` and its body. */
+	answer?: (request: string, body: string) => unknown;
 	/** The sessions started and not yet ended. */
 	readonly open = new Set<string>();
 	/** The accessibility trees `getPageSource` gives, one after another, the last one from then on. */
@@ -171,7 +203,9 @@ export class FakeAppium {
 	#answer(method: string, url: string, body: string): [status: number, value: unknown] {
 		if (url === '/status') return [200, { ready: true }];
 		const path = url.replace(/^\/session\/[^/]+/, '') || '/';
-		this.requests.push(`${method} ${url === '/session' ? url : path}`);
+		const request = `${method} ${url === '/session' ? url : path}`;
+		this.requests.push(request);
+		this.journal?.push(`session  ${request} ${body}`);
 		if (this.failing.some((pattern) => pattern.test(`${method} ${url === '/session' ? url : path} ${body}`)))
 			return [500, { error: 'unknown error', message: 'refused by the test', stacktrace: '' }];
 		if (url === '/session') {
@@ -184,6 +218,8 @@ export class FakeAppium {
 			this.open.delete(url.split('/')[2]!);
 			return [200, null];
 		}
+		const given = this.answer?.(request, body);
+		if (given !== undefined) return [200, given];
 		if (path === '/contexts') return [200, this.contexts];
 		if (path === '/source') return [200, this.sources.length > 1 ? this.sources.shift() : this.sources[0]];
 		if (path === '/element') return [200, { 'element-6066-11e4-a52e-4f735466cecf': 'element-1' }];
