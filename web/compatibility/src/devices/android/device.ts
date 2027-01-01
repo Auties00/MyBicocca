@@ -62,7 +62,7 @@ import { freePort } from '../../net.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import { AppiumFilm } from './films.ts';
-import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, throughSettings, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
@@ -252,6 +252,12 @@ export class AndroidDevice implements Device {
 	#standsStill = false;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
+	/** Whether the browser was started before. */
+	#startedOnce = false;
+	/** Whether Firefox was started again since its settings were visited: its bar does not fold then (browserUi.ts `throughSettings`). */
+	#barFixed = false;
+	/** How often that visit failed since the start. */
+	#barVisits = 0;
 	/** Where the screen showed the bar, for a target that does not name it (`#bar`). */
 	#barSeen?: 'top' | 'bottom';
 	/** Whether the bar was last found folded away over a page with nothing to scroll it back by (`#barBack`). */
@@ -634,6 +640,9 @@ export class AndroidDevice implements Device {
 	 * the first start and after a reboot only, never under a scenario's posture.
 	 */
 	async #start(url: string, fold = false): Promise<void> {
+		this.#barFixed = this.#startedOnce;
+		this.#startedOnce = true;
+		this.#barVisits = 0;
 		const { driving, site } = this.#setup;
 		// A browser started (first, again, reopened) has made no swipe yet: every swipe, the device's own
 		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).
@@ -2261,6 +2270,22 @@ export class AndroidDevice implements Device {
 			if (stood) this.#resetNotes.push(stood);
 		}
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
+		// As after the first start, where the bar was placed. The scenario that started it again had it as it came.
+		else if (this.#barFixed && this.#app?.name === 'firefox' && this.#setup.target.browser === 'firefox')
+			await throughSettings(this.#ui).then(
+				() => {
+					this.#barFixed = false;
+					console.log(`${this.info.browser} was started again: its settings were visited, for its bar to fold`);
+				},
+				(error: unknown) => {
+					if (isDead(error)) throw error;
+					// Tried once more before the next scenario, and no further.
+					if (++this.#barVisits >= 2) this.#barFixed = false;
+					const line = `${this.info.browser} was started again, and its bar may stay fixed (visit ${this.#barVisits} of 2 to its settings): ${firstLine(error)}`;
+					console.log(`::warning title=Bar that stays fixed::${line}`);
+					this.#resetNotes.push(line);
+				}
+			);
 	}
 
 	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */

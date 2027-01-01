@@ -558,6 +558,26 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 }
 
 /**
+ * Into the browser's settings and back to its page. Started a second time, by a link or its icon, Firefox keeps its bar fixed:
+ * no finger folded it, 0 of 24 tries against 4 of 4 after the first start, whose bar is placed in the settings
+ * (162, runs 53167688141, 53172874858 and 53177990891). With its settings visited it folds again; leaving for the
+ * home screen and coming back changes nothing.
+ */
+export async function throughSettings(ui: BrowserUi): Promise<void> {
+	await menu(ui, '(?i)^(settings|impostazioni)$');
+	// Slid in late they would open over the next page: Back only once the page is gone.
+	for (let wait = 0; pageView(await ui.tree(), ui.pkg); wait++) {
+		if (wait === 20) throw Error(`${ui.browser}'s settings do not open${await shown(ui)}`);
+		await ui.sleep(500);
+	}
+	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
+		await ui.e.keyevent(BACK);
+		await ui.sleep(500);
+	}
+	if (!pageView(await ui.tree(), ui.pkg)) throw Error(`${ui.browser}'s settings do not close${await shown(ui)}`);
+}
+
+/**
  * Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off,
  * then read back. The accessibility screen is waited for (up to 10 s: it slides in after the tap on
  * its row, and on a slow emulator it was not there yet 700 ms on), the setting scrolled to when the
