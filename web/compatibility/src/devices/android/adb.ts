@@ -21,6 +21,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { ADB } from 'appium-adb';
+import { untilSeen } from '../../core/wait.ts';
 import { freePort } from '../../net.ts';
 import { within } from '../../time.ts';
 import { messageOf } from '../../errors.ts';
@@ -250,11 +251,11 @@ export class Emulator {
 	async reboot(): Promise<void> {
 		await this.exec(['reboot'], 60_000).catch(() => {});
 		await bounded('Waiting for the device', 400_000, () => this.adb.waitForDevice(400));
-		const end = Date.now() + 400_000;
-		while (!(await this.alive())) {
-			if (Date.now() > end) throw Error('The emulator did not boot again.\n' + (await this.crashes()));
-			await delay(2000);
-		}
+		await untilSeen(async () => (await this.alive()) || undefined, {
+			limit: 400_000,
+			every: 2000,
+			late: async () => Error('The emulator did not boot again.\n' + (await this.crashes()))
+		});
 		await this.ready();
 	}
 
