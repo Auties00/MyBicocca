@@ -39,4 +39,13 @@ export interface View {
 	hideKeyboard(): Promise<void>;
 	/** Declines the windows of the browser's own over the page; says which. */
 	answer(): Promise<string[]>;
+	/** The tab the page opened, where this is one (windows.ts). */
+	readonly tab?: string | undefined;
+	/** Whether this is the tab the page opened, read from the page that opened it. */
+	readonly through: boolean;
+	readonly losesTabs: boolean;
+	/** Checks the lease; errors that say the browser or driver is gone become DeviceDied. */
+	guard<T>(what: string, work: () => Promise<T>): Promise<T>;
+	/** The web views there now: what a tab opened by the next action is told apart from. */
+	snapshot(): Promise<void>;
 }
