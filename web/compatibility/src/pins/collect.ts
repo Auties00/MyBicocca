@@ -46,7 +46,7 @@ export type Pinned =
 
 const LOCK_SOURCE = 'devices/desktop/releases.lock.json';
 export const WINDOWS_SOURCE = 'devices/desktop/pins.ts';
-export const ANDROID_SOURCE = 'devices/android/pins.ts';
+export const ANDROID_SOURCE = 'config/android.lock.json';
 export const IOS_SOURCE = 'devices/ios/versions.ts';
 export const GRADLE_SOURCE = 'devices/android/apps/gradle/wrapper/gradle-wrapper.properties';
 

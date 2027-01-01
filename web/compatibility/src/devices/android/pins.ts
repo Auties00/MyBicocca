@@ -1,5 +1,6 @@
-// Every file the Android jobs download, pinned by SHA-256. The weekly pin job opens a pull request
-// with new versions and hashes; another job checks that every address still serves its hash.
+// Every file the Android jobs download, pinned by SHA-256: which pin each target takes. Their
+// addresses and hashes are data, in config/android.lock.json (checked by config/pins.ts). The weekly
+// pin job names newer versions, which a person pins, and checks that every address still serves its hash.
 //
 // Sources:
 // - Firefox: Mozilla's archive, which publishes no checksums for Fenix: each hash is ours.
@@ -14,7 +15,7 @@
 // - Opera: Opera's own server, which publishes a .sha256sum next to each APK.
 // - TestDPC: Google's sample device owner, from its GitHub release.
 // - geckodriver: Mozilla's GitHub releases.
-import { FIREFOX_CURRENT } from '../../config/pins.ts';
+import { ANDROID_LOCK, FIREFOX_CURRENT } from '../../config/pins.ts';
 import type { AndroidTarget } from './browsers.ts';
 
 /** A Google Play device profile (src/pins/play/profiles): the ABI Google Play delivers for. */
@@ -65,39 +66,14 @@ export interface Pin {
 	alternative?: Pin;
 }
 
-const firefox = (version: string, sha256: string, minApi = 21): Pin => ({
-	what: `Firefox ${version}`,
-	package: 'org.mozilla.firefox',
-	version,
-	sha256,
-	source: {
-		kind: 'direct',
-		url: `https://archive.mozilla.org/pub/fenix/releases/${version}/android/fenix-${version}-android-x86_64/fenix-${version}.multi.android-x86_64.apk`
-	},
-	file: `fenix-${version}-x86_64.apk`,
-	abi: 'x86_64',
-	minApi,
-	format: 'apk'
-});
-
 /**
  * Firefox by major release (the target's `browserVersion`): the matrix spreads them over API levels,
  * from 115 (the oldest the app is built for) to the current one.
  */
-export const FIREFOX: Readonly<Record<string, Pin>> = {
-	'115': firefox('115.2.1', 'f9e79b09c85608bd7165acab147174e16f3b3649ca32f13f0f5aa08ca5c2e487'),
-	'122': firefox('122.1.0', '32020dfb38323f770c29fef4a78433e0bee2f3aced6df682e15f4ed865e9610b'),
-	'128': firefox('128.0.3', '461e5f9ef4339d0ba488722cb4f960ae54dab3f4ac71ed3d3596317c78c9c005'),
-	'136': firefox('136.0.2', '6bd7bdc67b436fc9ef591c84da6f3ec6f4f3c45be5c921762ee8c511be651d08'),
-	'144': firefox('144.0.2', 'bfdadc385fa9738ad43e945177b298ba041093e65d0fb8bf3c9ad67003c842de'),
-	'152': firefox('152.0.6', 'c36035c9b88bdbf1a95a573b775da38978642b5c106fa532b8f584a9b5071804'),
-	'162': firefox('162.0.1', '2a7e00a2707a011310eb1ceca8b8557b72d423ddeace27fc0f98b3086081d33a')
-};
+export const FIREFOX: Readonly<Record<string, Pin>> = ANDROID_LOCK.firefox;
 
 /** Firefox 115 and 122, the releases the geckodriver prototype must pass on before Firefox leaves the probe. */
 export const FIREFOX_PROTOTYPE = ['115', '122'] as const;
-
-const APKMIRROR = 'https://www.apkmirror.com/apk/';
 
 // ---------------------------------------------------------------------------------------------
 // Google Play
@@ -210,125 +186,37 @@ export const majorOf = (version: string) => version.split('.')[0];
 
 // Raised: look at chrome://version again. This one reads none of the suite's flags, and
 // suite/areas/start.ts and config/camera.ts depend on that.
-export const OPERA: Pin = {
-	what: 'Opera 105.1.5290.92006',
-	package: 'com.opera.browser',
-	version: '105.1.5290.92006',
-	sha256: 'c1759f07e00eabb1400f76f07770bd9a36e817dc20a888331021e80b39dd7fb2',
-	source: {
-		kind: 'direct',
-		url: 'https://get.geo.opera.com/pub/opera/android/10500/Opera_105_1_5290_92006_Generic_Opera_x86_LZMA.apk'
-	},
-	file: 'opera-105.1.5290.92006-x86.apk',
-	abi: 'x86',
-	minApi: 28,
-	format: 'apk'
-};
+export const OPERA: Pin = ANDROID_LOCK.opera;
 
 /**
  * The current stable Chrome, over the image's own on every API level the matrix pins it on. Google
  * Play names no Trichrome library among its dependencies (mirror.ts update checks, and fails on
  * one); provisioning reads the manifest to be sure (`needs` otherwise).
  */
-export const CHROME_STABLE: Pin = fromPlay('chrome', {
-	what: 'Chrome 159.0.8154.112',
-	package: 'com.android.chrome',
-	version: '159.0.8154.112',
-	sha256: '2a8d9b750ce331fb2aac1100e73cf26b064fdcf896bcb97dc0548188bfebf8b6',
-	source: {
-		kind: 'apkmirror',
-		page: APKMIRROR + 'google-inc/chrome/google-chrome-159-0-8154-112-release/google-chrome-159-0-8154-112-10-android-apk-download/'
-	},
-	file: 'chrome-159.0.8154.112-x86_64.apk',
-	abi: 'x86_64',
-	minApi: 29,
-	format: 'apk'
-});
+export const CHROME_STABLE: Pin = fromPlay('chrome', ANDROID_LOCK.chrome);
 
 /**
  * Android 9 runs no Chrome after 138: its last release, kept for API 28 (a standalone x86 + x86_64
  * build, minimum API 26, maximum 28). From APKMirror: Google Play offers an Android 9 x86_64
  * profile Chrome 101, and no delivery of 138.
  */
-export const CHROME_LAST_ON_28: Pin = {
-	what: 'Chrome 138.0.7204.180',
-	package: 'com.android.chrome',
-	version: '138.0.7204.180',
-	sha256: 'd2d064b0ab78fd620e2e65328f3163f6deaff3a547bc62a1c52e98e2518704a8',
-	source: {
-		kind: 'apkmirror',
-		page: APKMIRROR + 'google-inc/chrome/google-chrome-138-0-7204-180-release/google-chrome-138-0-7204-180-5-android-apk-download/'
-	},
-	file: 'chrome-138.0.7204.180-x86_64.apk',
-	abi: 'x86_64',
-	minApi: 26,
-	format: 'apk'
-};
-
-const webview = (version: string, sha256: string, page: string, key: string): Pin => ({
-	what: `Android System WebView ${version} (${key} key)`,
-	package: 'com.google.android.webview',
-	version,
-	sha256,
-	source: { kind: 'apkmirror', page: APKMIRROR + 'google-inc/android-system-webview/' + page },
-	file: `webview-${version}-${key}.apk`,
-	abi: 'x86_64',
-	// Every x86 build of WebView 158 needs Android 12L; only the ARM builds go down to Android 10.
-	minApi: 32,
-	format: 'apk'
-});
+export const CHROME_LAST_ON_28: Pin = ANDROID_LOCK.chromeLastOn28;
 
 /**
  * The pinned Android System WebView, by major release (the target's `browserVersion`): its Play
  * releases, one per major, and 158 from APKMirror (a standalone build, published signed with two
  * keys; the image's own decides which one installs over it). Google Play delivers one signature.
+ * Every x86 build of WebView 158 needs Android 12L; only the ARM builds go down to Android 10.
  */
 export const WEBVIEW: Readonly<Record<string, Pin>> = {
-	'158': {
-		...webview(
-			'158.0.8127.92',
-			'cfc04596d04d5ab0deff3ee97e2d82d6e10ac34bf1f8716b41ceda48d1cc5271',
-			'android-system-webview-158-0-8127-92-release/android-system-webview-158-0-8127-92-5-android-apk-download/',
-			'0d46'
-		),
-		alternative: webview(
-			'158.0.8127.92',
-			'97eb2e94080b368cab29345946b87c357daa7e4ff184eb71d7d571cf8a8788f1',
-			'android-system-webview-158-0-8127-92-release/android-system-webview-158-0-8127-92-6-android-apk-download/',
-			'1f38'
-		)
-	},
+	...ANDROID_LOCK.webview,
 	...Object.fromEntries(playReleases('webview').map((r) => [majorOf(r.versionName), playPin(r)]))
 };
 
-export const TESTDPC: Pin = {
-	what: 'TestDPC 9.0.12',
-	package: 'com.afwsamples.testdpc',
-	version: '9.0.12',
-	sha256: 'aad38c1f608b1c7289405c4e866977f5d231502643ce2e2401a7c305808f9c00',
-	source: {
-		kind: 'direct',
-		url: 'https://github.com/googlesamples/android-testdpc/releases/download/v9.0.12/TestDPC_9.0.12.apk'
-	},
-	file: 'testdpc-9.0.12.apk',
-	abi: 'x86_64',
-	minApi: 21,
-	format: 'apk'
-};
+export const TESTDPC: Pin = ANDROID_LOCK.testdpc;
 
 /** geckodriver for Linux x86_64, for the releases devices/geckodriver.ts picks for Android's Firefox (115 on). */
-export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sha256: string; file: string }>> = {
-	'0.35.0': {
-		url: 'https://github.com/mozilla/geckodriver/releases/download/v0.35.0/geckodriver-v0.35.0-linux64.tar.gz',
-		sha256: 'ac26e9ba8f3b8ce0fbf7339b9c9020192f6dcfcbf04a2bcd2af80dfe6bb24260',
-		file: 'geckodriver-v0.35.0-linux64.tar.gz'
-	},
-	'0.37.1': {
-		url: 'https://github.com/mozilla/geckodriver/releases/download/v0.37.1/geckodriver-v0.37.1-linux64.tar.gz',
-		sha256: 'e815130ea95983e162ae91843b48d3a3ce991735635fce83a647afde21e09f7e',
-		file: 'geckodriver-v0.37.1-linux64.tar.gz'
-	}
-};
+export const GECKODRIVER = ANDROID_LOCK.geckodriver;
 
 /**
  * chromedriver for Chrome 138 on Android 9 (`CHROME_LAST_ON_28`). The chromedriver of Chrome 138, as
@@ -340,21 +228,10 @@ export const GECKODRIVER: Readonly<Record<'0.35.0' | '0.37.1', { url: string; sh
  * page: the session was gone, "socket hang up" (CI run 52878852159, device runs 53015854468 and
  * 53018801427). 150 and 159 do not (53018801427). The pinned Appium knows 150 by its checksum, 159 not
  * yet. It drives Chrome 138 with `--disable-build-check` (its version check otherwise accepts its own
- * major only). From Chrome for Testing; the hash is ours.
+ * major only). From Chrome for Testing; the hash is ours. `win64` is the same release for Windows,
+ * where the suite runs on a person's machine.
  */
-export const CHROMEDRIVER_FOR_CHROME_138 = {
-	version: '150.0.7871.124',
-	url: 'https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.124/linux64/chromedriver-linux64.zip',
-	sha256: 'a02216d56e594eecaa3d324de65517d130171c2ca09514320519c820cf400ae0',
-	file: 'chromedriver-150.0.7871.124-linux64.zip',
-	disableBuildCheck: true,
-	/** The same release for Windows, where the suite runs on a person's machine. */
-	win64: {
-		url: 'https://storage.googleapis.com/chrome-for-testing-public/150.0.7871.124/win64/chromedriver-win64.zip',
-		sha256: 'efaad86697e9cae04aea24b8a49db49605e276f5b308c8ad903868977dcee793',
-		file: 'chromedriver-150.0.7871.124-win64.zip'
-	}
-} as const;
+export const CHROMEDRIVER_FOR_CHROME_138 = ANDROID_LOCK.chromedriverForChrome138;
 
 /**
  * The chromedriver a target's sessions must use instead of the one Appium picks for the browser's

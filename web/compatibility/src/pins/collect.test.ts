@@ -25,7 +25,7 @@ test('every pin from the four sources is collected, once, with an address to che
 	assert.equal(pins.filter((p) => p.source.endsWith('releases.lock.json')).length, artifacts);
 	// Android: every APK (TestDPC among them) and every geckodriver.
 	assert.equal(
-		pins.filter((p) => p.source.endsWith('android/pins.ts')).length,
+		pins.filter((p) => p.source.endsWith('android.lock.json')).length,
 		allPins().length + Object.keys(GECKODRIVER).length
 	);
 	assert.ok(ids.includes('android TestDPC 9.0.12'));
