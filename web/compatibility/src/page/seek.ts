@@ -654,13 +654,18 @@ export function transitioning(): boolean {
 	}
 }
 
+/** How often the window changed its size so far: one that is back at its old size had another in between. */
+let resizes = 0;
+// The window's own: a video tells of a picture of another size by an event of the same name.
+addEventListener('resize', (event) => void (event.target === window && resizes++), { capture: true, passive: true });
+
 /** The marked control's box, or null while there is none or a view transition covers the page. */
-export function target(): { rect: Rect; viewport: Viewport } | null {
+export function target(): { rect: Rect; viewport: Viewport; resizes: number } | null {
 	const e = marked();
 	if (!e || transitioning()) return null;
 	const r = e.getBoundingClientRect();
 	const at = frameOffset(e);
-	return { rect: { x: r.x + at.x, y: r.y + at.y, width: r.width, height: r.height }, viewport: viewport() };
+	return { rect: { x: r.x + at.x, y: r.y + at.y, width: r.width, height: r.height }, viewport: viewport(), resizes };
 }
 
 /**

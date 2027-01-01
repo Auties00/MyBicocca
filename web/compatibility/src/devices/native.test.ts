@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { LINE, MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, panFor, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -325,6 +325,13 @@ test('after the keyboard, a control is looked at until it stood still for 600 ms
 	const moving = await watch(Array.from({ length: 40 }, () => at((y += 5))));
 	assert.equal(moving.still, false, 'never still');
 	assert.equal(moving.ms, 5000, 'given up after 5 s');
+});
+
+test('a window that changed its size and came back is told from one that stood still', () => {
+	const at = (resizes?: number) => ({ rect: { x: 20, y: 62, width: 80, height: 40 }, viewport: {}, resizes }) as unknown as Placed;
+	assert.equal(resizedMeanwhile(at(3), at(5)), true, 'the keyboard came and went');
+	assert.equal(resizedMeanwhile(at(3), at(3)), false);
+	assert.equal(resizedMeanwhile(at(), at()), false, 'a page that does not count');
 });
 
 test('a control in an open dialog not drawn yet is looked for again, for 5 s at most', async () => {
