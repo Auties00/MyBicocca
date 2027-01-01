@@ -2188,23 +2188,26 @@ export class AndroidDevice implements Device {
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
 	}
 
+	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
+	#windowDraws(): Promise<boolean> {
+		return windowDraws({
+			fill: (colour) => this.call('fillWindow', [colour]),
+			shot: () => this.#e.screenshot(),
+			// The view read at each look: a dialog of Android's over the page hides it for a while.
+			filled: async (png) => {
+				const view = await this.#pageView();
+				return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
+			},
+			pause: () => this.#sleep(500),
+			now: () => Date.now()
+		});
+	}
+
 	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
 	async #drawsAgain(when: string): Promise<string | undefined> {
 		if (this.#setup.driving === 'native' || this.#standsStill) return undefined;
-		const draws = () =>
-			windowDraws({
-				fill: (colour) => this.call('fillWindow', [colour]),
-				shot: () => this.#e.screenshot(),
-				// The view read at each look: a dialog of Android's over the page hides it for a while.
-				filled: async (png) => {
-					const view = await this.#pageView();
-					return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
-				},
-				pause: () => this.#sleep(500),
-				now: () => Date.now()
-			});
 		const stood = await drawsOrStartsAgain(when, {
-			draws,
+			draws: () => this.#windowDraws(),
 			answer: () =>
 				this.#answer().catch((error: unknown) => {
 					if (isDead(error)) throw error;
@@ -2755,7 +2758,16 @@ export class AndroidDevice implements Device {
 			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
 			await this.#sleep(1000);
 			task = await this.#task();
-			if (!/freeform/.test(task.mode)) {
+			// Firefox 128, moved there open on Android 13, loses the page's part of its window: the home screen shows
+			// through it, and the page loads no other (android-33-tablet-firefox-1, 9 of 9, runs 53017330283,
+			// 53088447508 and 53090775788). Said, and started anew there, which a person has to do as well.
+			const lost = /freeform/.test(task.mode) && !(await this.#windowDraws());
+			if (lost) {
+				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${await this.#keepScreen('free-window').catch(() => '')}`;
+				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
+				this.#actionNotes.push(line);
+			}
+			if (lost || !/freeform/.test(task.mode)) {
 				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
 				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
 				this.#free = true;
