@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { NotPressable } from '../device.ts';
 import { barBetweenPages, barOverLayer, barOverPage, barOverStill, scrolledOff, withBarOver } from './barOverPage.ts';
 
 // Device run 52489492203, Firefox 122 on Android 12L, 720x1280: the page says 320x418 CSS px.
@@ -35,7 +36,9 @@ test("a press's failure says the bar over the page with a layer open, once, and 
 	assert.equal((withBarOver(withBarOver(missed(), sign), sign) as Error).message, `${missed().message}; ${sign}`, 'once');
 	assert.equal((withBarOver(missed(), undefined) as Error).message, missed().message, 'no bar over the page: as it was');
 	assert.equal(withBarOver('gone', sign), 'gone');
-	for (const wait of ['busy', 'disabled', 'missing']) assert.equal((withBarOver(Error(`main button: ${wait}`), sign) as Error).message, `main button: ${wait}`, 'the steps wait on by its end');
+	const busy = new NotPressable('main button: busy', 'busy');
+	assert.equal(withBarOver(busy, sign), busy, 'the same error, by whose class the steps wait on');
+	assert.equal(busy.message, `main button: busy; ${sign}`);
 });
 
 const ended0 = ['look', 'tall', 'scroll', 'look', 'blank', 'look'];

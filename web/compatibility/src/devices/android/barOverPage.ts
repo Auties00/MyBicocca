@@ -64,12 +64,9 @@ export async function barBetweenPages(does: { foot?: boolean; over: () => Promis
 	return `Setup: Firefox's address bar ${lay} between two scenarios (Firefox up to ${LAST_FIREFOX}, ${does.foot ? '' : 'bar on top, '}animations off); on a tall page ${scrolledSaid({ still, scrolls })}`;
 }
 
-/**
- * The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. So is one that says
- * at its end what the control waits for: the steps read it there and wait on (suite/press.ts `onceFree`, `pressSteadily`).
- */
+/** The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. */
 export function withBarOver(error: unknown, sign: string | undefined): unknown {
-	if (sign && error instanceof Error && !error.message.endsWith(sign) && !/: (busy|disabled|missing)$/.test(error.message)) error.message += `; ${sign}`;
+	if (sign && error instanceof Error && !error.message.endsWith(sign)) error.message += `; ${sign}`;
 	return error;
 }
 
