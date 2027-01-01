@@ -333,43 +333,186 @@ index 35124d2..504dbee 100644
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
-index ab57803..005e119 100644
+index ab57803..d4be89a 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte
 +++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
-@@ -588,4 +588,17 @@
+@@ -2,6 +2,7 @@
+ 	import { untrack, type Snippet } from 'svelte';
+ 	import IconX from '~icons/ph/x';
+ 	import { m } from '#lib/paraglide/messages.js';
++	import { drawnAnew } from './drawnAnew.ts';
+ 	import IconButton from './IconButton.svelte';
+ 	import { actionsFill, headingFills, textCutShort } from './lowDialog.ts';
+ 	import { modal } from './modal.svelte.ts';
+@@ -274,6 +275,7 @@
+ 	aria-labelledby="{id}-title"
+ 	aria-describedby={description ? `${id}-description` : undefined}
+ 	{@attach open ? fitViewport : undefined}
++	{@attach open ? drawnAnew : undefined}
+ 	{@attach open ? noticeInSight : undefined}
+ 	{@attach modal({
+ 		open: () => open,
+@@ -588,4 +590,9 @@
  	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
  		padding-inline: 12px;
  	}
 +
-+	/*
-+	 * Firefox 115 to 122 on Android could leave an old picture of what scrolls in here on the screen: with
-+	 * the keyboard gone the PIN's dialog showed its field twice and no title, for 10 s and more, until
-+	 * something else was drawn there. On a layer of its own it is painted anew. From 125 on Firefox knows
-+	 * `content-visibility`; 128 drew it right.
-+	 */
-+	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
-+		.body,
-+		.dialog:global([data-head-scrolls]) .content {
-+			will-change: transform;
-+		}
++	/* Older Firefox paints it anew by this, once the keyboard has gone: why, in drawnAnew.ts. */
++	.dialog:global([data-anew]) :is(.head, .body, .foot) {
++		will-change: transform;
 +	}
  </style>
 diff --git a/web/apps/consumer/src/lib/ui/Overlay.svelte b/web/apps/consumer/src/lib/ui/Overlay.svelte
-index 066c9f1..f277da1 100644
+index 066c9f1..79f8d2f 100644
 --- a/web/apps/consumer/src/lib/ui/Overlay.svelte
 +++ b/web/apps/consumer/src/lib/ui/Overlay.svelte
-@@ -719,4 +719,11 @@
+@@ -719,4 +719,14 @@
  		overflow: visible;
  		contain: none;
  	}
 +
-+	/* As in Dialog: Firefox 115 to 122 on Android could keep an old picture of what scrolls. */
++	/*
++	 * Firefox 115 to 122 on Android could leave an old picture of what scrolls in here on the screen. On a
++	 * layer of its own it is painted anew. From 125 on Firefox knows `content-visibility`; 128 drew it right.
++	 */
 +	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
 +		.body {
 +			will-change: transform;
 +		}
 +	}
  </style>
+diff --git a/web/apps/consumer/src/lib/ui/drawnAnew.test.ts b/web/apps/consumer/src/lib/ui/drawnAnew.test.ts
+new file mode 100644
+index 0000000..b4d7b25
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/drawnAnew.test.ts
+@@ -0,0 +1,81 @@
++import { parseHTML } from 'linkedom';
++import { afterEach, beforeEach, expect, test, vi } from 'vitest';
++import { drawnAnew } from './drawnAnew.ts';
++
++class Viewport extends EventTarget {
++	height = 400;
++	to(height: number) {
++		this.height = height;
++		this.dispatchEvent(new Event('resize'));
++	}
++}
++
++let viewport: Viewport;
++const knows = (...features: string[]) =>
++	vi.stubGlobal('CSS', { supports: (property: string) => features.includes(property) });
++
++beforeEach(() => {
++	vi.useFakeTimers();
++	viewport = new Viewport();
++	vi.stubGlobal('window', { visualViewport: viewport });
++	knows('-moz-appearance');
++});
++
++afterEach(() => {
++	vi.useRealTimers();
++	vi.unstubAllGlobals();
++});
++
++/** A dialog, and how often it was painted anew. */
++function opened() {
++	const dialog = parseHTML('<dialog></dialog>').document.querySelector('dialog')!;
++	let times = 0;
++	let was = false;
++	const end = drawnAnew(dialog);
++	const anew = () => {
++		vi.advanceTimersByTime(1000);
++		const now = dialog.hasAttribute('data-anew');
++		if (now !== was) times++;
++		was = now;
++		return times;
++	};
++	return { anew, end };
++}
++
++test('a dialog is painted anew each time the keyboard has gone, once the window stands still', () => {
++	const { anew } = opened();
++	viewport.to(180);
++	expect(anew()).toBe(0);
++	viewport.to(250);
++	vi.advanceTimersByTime(200);
++	viewport.to(400);
++	expect(anew()).toBe(1);
++	expect(anew()).toBe(1);
++	viewport.to(180);
++	viewport.to(400);
++	expect(anew()).toBe(2);
++});
++
++test('not for a toolbar, nor for a keyboard back at once, nor once it has closed', () => {
++	const { anew, end } = opened();
++	viewport.to(350);
++	viewport.to(400);
++	expect(anew()).toBe(0);
++	viewport.to(180);
++	viewport.to(400);
++	viewport.to(180);
++	expect(anew()).toBe(0);
++	viewport.to(400);
++	end?.();
++	expect(anew()).toBe(0);
++});
++
++test('only in Firefox before 125', () => {
++	for (const features of [['-moz-appearance', 'content-visibility'], []]) {
++		knows(...features);
++		const { anew } = opened();
++		viewport.to(180);
++		viewport.to(400);
++		expect(anew()).toBe(0);
++	}
++});
+diff --git a/web/apps/consumer/src/lib/ui/drawnAnew.ts b/web/apps/consumer/src/lib/ui/drawnAnew.ts
+new file mode 100644
+index 0000000..0e2afa1
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/drawnAnew.ts
+@@ -0,0 +1,39 @@
++/*
++ * Firefox 115 on Android, on a small phone: a dialog that grows as the keyboard goes keeps the old picture
++ * of its upper part until something else is drawn there, for 10 s and more. The PIN's dialog showed its
++ * field twice, or its title over the field, in about half of the tries. What changes the layers a dialog
++ * is made of has it painted anew.
++ */
++
++/** More than this many CSS px come back at once with a keyboard, not with the browser's toolbar. */
++const KEYBOARD = 100;
++/** How long the window keeps its new height before the dialog is painted anew: it grows in steps. */
++const SETTLED = 400;
++
++/** Firefox before 125, by what it does not know: 122 and 115 kept old pictures, 128 drew them right. */
++const keepsPictures = () =>
++	typeof CSS !== 'undefined' &&
++	!!CSS.supports?.('-moz-appearance', 'none') &&
++	!CSS.supports('content-visibility', 'auto');
++
++/** Turns `data-anew` over on the dialog, which its styles give other layers by, each time the keyboard has gone. */
++export function drawnAnew(dialog: HTMLElement) {
++	const viewport = window.visualViewport;
++	if (!viewport || !keepsPictures()) return;
++	let lowest = viewport.height;
++	let timer: ReturnType<typeof setTimeout> | undefined;
++	const resized = () => {
++		clearTimeout(timer);
++		lowest = Math.min(lowest, viewport.height);
++		if (viewport.height - lowest < KEYBOARD) return;
++		timer = setTimeout(() => {
++			lowest = viewport.height;
++			dialog.toggleAttribute('data-anew');
++		}, SETTLED);
++	};
++	viewport.addEventListener('resize', resized);
++	return () => {
++		clearTimeout(timer);
++		viewport.removeEventListener('resize', resized);
++	};
++}
 diff --git a/web/compatibility/src/config/known.ts b/web/compatibility/src/config/known.ts
 index 21979e0..1fb0b02 100644
 --- a/web/compatibility/src/config/known.ts
