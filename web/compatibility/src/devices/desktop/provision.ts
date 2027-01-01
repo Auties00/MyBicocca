@@ -58,17 +58,17 @@ async function windowsScreen(
 	scale: number,
 	cacheDir: string
 ): Promise<Pick<Installed, 'screen' | 'scaling'>> {
-	const hosted = readDisplay();
+	const hosted = await readDisplay();
 	if (!needsVirtual(hosted, scale)) {
 		console.log(`The hosted display holds a target at ${Math.round(scale * 100)}%: no virtual display`);
-		return { screen: hostedScreen(hosted, scale) };
+		return { screen: await hostedScreen(hosted, scale) };
 	}
 	try {
 		return await virtualScreen(scale, cacheDir);
 	} catch (error) {
 		if (!(error instanceof NoVirtualDisplay)) throw error;
 		console.warn(`No virtual display, the hosted one is used: ${error.message}`);
-		return { screen: hostedScreen(readDisplay(), scale) };
+		return { screen: await hostedScreen(await readDisplay(), scale) };
 	}
 }
 
@@ -79,7 +79,7 @@ async function windowsScreen(
  * provisioning goes on. A mode that does not take fails provisioning. Windows stays at 100%: the
  * browser alone is scaled.
  */
-function hostedScreen(before: Display, scale: number): Size {
+async function hostedScreen(before: Display, scale: number): Promise<Size> {
 	const { mode, fits, needs, reserved } = hostedMode(before, scale);
 	const taken = needs.map((n) => `${n.what} takes ${sizeText(n.size)}`).join(', ');
 	console.log(
@@ -91,7 +91,7 @@ function hostedScreen(before: Display, scale: number): Size {
 	);
 	const same = (a: Size, b: Size) => a.width === b.width && a.height === b.height;
 	if (same(before.current, mode)) return mode;
-	const after = readDisplay(mode);
+	const after = await readDisplay(mode);
 	if (after.set !== 0)
 		throw Error(
 			`Setting the display to ${sizeText(mode)} failed: ChangeDisplaySettingsEx returned ${after.set} (${changeMeaning(after.set ?? NaN)}); the display offers ${sizesText(after.offered)}`
@@ -463,7 +463,7 @@ export async function provision(
 			installed,
 			await windowsScreen(target.kind === 'desktop' ? target.scale : 1, cacheDir)
 		);
-	if (system && isHostedWindows()) await clearDesktop({ x: 0, y: 0, ...(installed.screen ?? readDisplay().current) });
+	if (system && isHostedWindows()) await clearDesktop({ x: 0, y: 0, ...(installed.screen ?? (await readDisplay()).current) });
 	// A Mac's display, set to a mode that holds the suite's windows; none does, and the target fails here (macDisplay.ts).
 	if (system && process.platform === 'darwin') installed.screen = macScreen(target.id);
 	if (system) {

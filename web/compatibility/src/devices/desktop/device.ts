@@ -951,7 +951,7 @@ class Desktop implements DesktopDevice {
 			const missing = unheld(screenNeeds(this.usual, frameOf(bars), ratio), roomPixels, 2);
 			if (missing.length)
 				throw Error(
-					`The screen, ${sizeText(screenPixels)} (${sizeText(roomPixels)} besides the taskbar), cannot hold at ${Math.round(ratio * 100)}%, below the browser's bars (${bars.left} and ${bars.top} CSS pixels at the side and top): ${missing.join('; ')}. The display offers ${process.platform === 'win32' ? offeredModes() : sizeText(screenPixels)}`
+					`The screen, ${sizeText(screenPixels)} (${sizeText(roomPixels)} besides the taskbar), cannot hold at ${Math.round(ratio * 100)}%, below the browser's bars (${bars.left} and ${bars.top} CSS pixels at the side and top): ${missing.join('; ')}. The display offers ${process.platform === 'win32' ? await offeredModes() : sizeText(screenPixels)}`
 				);
 		}
 		// Built afresh from the base description at each start: a relaunch measures again, it never adds.

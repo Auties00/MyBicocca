@@ -23,6 +23,7 @@ import {
 	FRAME,
 	notSole,
 	readVirtual,
+	reservedOf,
 	scalePercent,
 	scaleStep,
 	screenNeed,
@@ -175,7 +176,7 @@ async function until(
 ): Promise<{ state: VirtualState; ok: boolean }> {
 	const end = Date.now() + ms;
 	for (;;) {
-		const state = readVirtual();
+		const state = await readVirtual();
 		if (done(state)) return { state, ok: true };
 		if (Date.now() > end) return { state, ok: false };
 		await delay(2000);
@@ -234,7 +235,7 @@ export async function virtualScreen(
 	}
 
 	// From here on the virtual display is the desktop's: a failure fails provisioning.
-	let state = readVirtual();
+	let state = await readVirtual();
 	const allowed = { width: 0, height: Math.ceil(TASKBAR * scale) };
 	const { mode, fits } = chooseMode(
 		state.offered,
@@ -245,7 +246,7 @@ export async function virtualScreen(
 			`The virtual display offers ${sizesText(state.offered)}, none holding the target at ${percent}%`
 		);
 	if (!same(state.current, mode)) {
-		state = readVirtual({ mode });
+		state = await readVirtual({ mode });
 		if (state.set !== 0)
 			throw Error(
 				`Setting the virtual display to ${sizeText(mode)} failed: ChangeDisplaySettingsEx returned ${state.set} (${changeMeaning(state.set ?? NaN)}); it offers ${sizesText(state.offered)}`
@@ -262,7 +263,7 @@ export async function virtualScreen(
 	if (!range)
 		throw Error(`Windows gives no scaling for the virtual display: ${adaptersText(state)}`);
 	const step = scaleStep(percent, range);
-	state = readVirtual({ scale: step });
+	state = await readVirtual({ scale: step });
 	if (state.scaled !== 0)
 		throw Error(
 			`Setting Windows' scaling to ${percent}% (step ${step}, of ${range.min} to ${range.max}, now ${scalePercent(range)}%) failed: DisplayConfigSetDeviceInfo returned ${state.scaled}`
@@ -271,7 +272,7 @@ export async function virtualScreen(
 	await until(SETTLE_MS, (s) => s.dpi === dpi && !!s.scale && scalePercent(s.scale) === percent);
 	// The taskbar grows with the scaling, a moment after it.
 	await delay(2000);
-	state = readVirtual();
+	state = await readVirtual();
 	const problems = [
 		...(same(state.current, mode)
 			? []
@@ -291,11 +292,7 @@ export async function virtualScreen(
 			`After setting ${sizeText(mode)} at ${percent}%: ${problems.join('; ')}; the adapters: ${adaptersText(state)}`
 		);
 
-	const work = state.work ?? mode;
-	const reserved = {
-		width: Math.max(0, mode.width - work.width),
-		height: Math.max(0, mode.height - work.height)
-	};
+	const reserved = reservedOf({ current: mode, work: state.work });
 	const needs = screenNeeds(WINDOW, FRAME, scale, reserved);
 	const missing = unheld(needs, mode);
 	console.log(

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { z } from 'zod';
 import { run } from '../../core/process.ts';
 
-type Script = 'askNothing' | 'endPrograms' | 'minimizeWindows' | 'noWslWindow' | 'windows';
+type Script = 'askNothing' | 'display' | 'endPrograms' | 'minimizeWindows' | 'noWslWindow' | 'virtualDisplay' | 'windows';
 export type Args = Readonly<Record<string, number | string>>;
 
 /** The program and the arguments that run a script with its parameters. A machine that runs no scripts of its own (Windows 11's rule) runs this one. */
