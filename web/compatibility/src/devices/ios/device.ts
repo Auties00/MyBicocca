@@ -148,6 +148,8 @@ class KeysStayed extends Error {
  * slowest answer in CI run 52878852159 took 34 s; the ones that hung took 540, 732 and 818 s, up to the scenario's end.
  */
 export const SCRIPT_LIMIT = 120_000;
+/** How long a tab the page opened is left alone after a press in it, which may close it (`press`). */
+const TAB_CLOSES_MS = 1500;
 
 /** Safari's own Page Zoom. */
 const ZOOM_DEFAULT = 100;
@@ -1292,6 +1294,11 @@ return true;`,
 				const armed = await armClick(this);
 				const tapped = Date.now();
 				await this.driver.execute('mobile: tap', { x: p.x, y: p.y });
+				// A tab the page opened may close by the press (the university's sign-in window, done or given up). Asked in
+				// that very moment, Appium waited for the closed page's answer for good, and every command after it too
+				// (Firefox on iOS 26.5 and the in-app sheet on 15.5, CI run 53017330283): nothing at all is asked for a
+				// while. One that closes later than that can still meet it.
+				if (this.tab !== undefined) await delay(TAB_CLOSES_MS);
 				// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached
 				// something else is no press made: once more, marked anew, and said with the scenario.
 				let note: string | ClickedElsewhere | null | undefined;
