@@ -59,7 +59,7 @@ export const LOOKS = {
 		ground: 'linear-gradient(155deg, #2d111a, #1a0d10 68%)',
 		edge: '#481c29',
 		behind: [
-			at('flower', 176, '-48px -56px auto auto', 15, 0.055, ROSE),
+			at('clover4', 200, '-52px -52px auto auto', 0, 0.055, ROSE),
 			at('cookie6', 160, 'auto auto -64px -56px', -20, 0.04, ROSE)
 		]
 	},
