@@ -440,7 +440,7 @@ test('an item that never comes into sight is an error, and the low menu is close
  * iOS 27's menu on an iPhone with the address at the top (440 by 956): the rows of fixtures/ios-27-page-menu.xml in a
  * list that shows from 120 to 610, its site item below that. A finger that starts outside the list closes the menu.
  */
-function hangingMenu(site: string) {
+function hangingMenu(site: string, closes = 0) {
 	const state = { open: false, scrolled: 0, flicks: [] as string[], clicks: [] as string[] };
 	const rows = ['Add to Bookmarks', 'Find on Page', 'Page Zoom', 'Notify Me', 'Hide Distracting Items', 'Describe Extension', 'Tab Actions', 'Privacy & Security', 'Clear', 'Listen', site, 'Hide Toolbar'];
 	const [from, to] = [120, 610];
@@ -467,7 +467,7 @@ function hangingMenu(site: string) {
 		execute: async (name: string, { fromX, fromY, toY }: { fromX: number; fromY: number; toY: number }) => {
 			assert.equal(name, 'mobile: dragFromToWithVelocity');
 			state.flicks.push(`${fromY} to ${toY}`);
-			if (fromX < 24 || fromX > 394 || fromY < from || fromY > to) state.open = false;
+			if (closes-- > 0 || fromX < 24 || fromX > 394 || fromY < from || fromY > to) state.open = false;
 			else state.scrolled = Math.max(0, Math.min(68 * rows.length + 20 - (to - from), state.scrolled + 1.5 * (fromY - toY)));
 		}
 	};
@@ -491,6 +491,33 @@ test('iOS 27, the address at the top: a site that already is as asked leaves the
 	await desktopSite(ui, true);
 	assert.deepEqual(state.clicks, ['MoreMenuButton', 'MoreMenuButton']);
 	assert.equal(state.open, false);
+});
+
+for (const [name, row, touched] of [
+	['a sheet at the screen\u2019s foot (iPhone, iOS 18.6) is touched above', { x: 20, y: 740, width: 400, height: 50 }, { x: 40, y: 400 }],
+	['a menu from the top is touched beside near the foot', { x: 300, y: 200, width: 130, height: 50 }, { x: 40, y: 726 }]
+] as const)
+	test(`${name}: on the page, wherever its window stands`, async () => {
+		const taps: unknown[] = [];
+		const browser = {
+			findElements: async (using: string, what: string) => (using === '-ios class chain' ? [{ ELEMENT: 'web' }] : what.includes('"Hide Distracting Items"') && !taps.length ? [{ ELEMENT: 'row' }] : []),
+			isElementDisplayed: async () => true,
+			getElementRect: async (id: string) => (id === 'web' ? { x: 0, y: 60, width: 440, height: 740 } : row),
+			getElementAttribute: async () => null,
+			execute: async (_name: string, at: unknown) => void taps.push(at)
+		};
+		await closePageMenu({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 440, height: 956 }) } as unknown as Native);
+		assert.deepEqual(taps, [touched]);
+	});
+
+test('a menu that closes as it is flicked is opened once more, and flicked over less of it', { timeout: 30_000 }, async () => {
+	const { ui, state } = hangingMenu('Request Mobile Website', 1);
+	await desktopSite(ui, false);
+	assert.deepEqual(state.clicks, ['MoreMenuButton', 'MoreMenuButton', 'Request Mobile Website']);
+	const [first, second] = state.flicks.map((f) => f.split(' to ').map(Number)).map(([a, b]) => a - b);
+	assert.ok(second < first && second > 0, state.flicks.join('; '));
+	const again = hangingMenu('Request Mobile Website', 2);
+	await assert.rejects(desktopSite(again.ui, false), (error: Error) => error instanceof Untouched && /offers neither/.test(error.message));
 });
 
 /**

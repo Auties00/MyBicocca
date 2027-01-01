@@ -95,3 +95,27 @@ for (const late of [0, 2000])
 		assert.deepEqual(done, ['Share', 'View More', 'Add to Home Screen', 'Add', 'MyBicocca']);
 		assert.equal(swipes, 1);
 	});
+
+test('a Share button that opened no sheet, and is still within a finger\u2019s reach, is pressed once more, before anything is swiped', { timeout: 60_000 }, async () => {
+	const done: string[] = [];
+	const shares = () => done.filter((d) => d === 'Share').length;
+	const browser = {
+		execute: async (command: string) => assert.ok(!command.startsWith('mobile: drag') || shares() > 1, 'the page was swiped'),
+		updateSettings: async () => {},
+		findElements: async (_using: string, predicate: string) => {
+			const there = shares() > 1;
+			if (predicate.includes('XCUIElementTypePopover')) return there ? [{ ELEMENT: 'sheet' }] : [];
+			if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
+			const found = ['Share', 'Add to Home Screen', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
+			return found && (there || found !== 'Add to Home Screen') ? [{ ELEMENT: found }] : [];
+		},
+		isElementDisplayed: async () => true,
+		getElementRect: async () => ({ x: 426, y: 100, width: 375, height: 1050 }),
+		getElementAttribute: async (_id: string, name: string) => (name === 'hittable' ? 'true' : 'MyBicocca'),
+		elementClear: async () => {},
+		elementSendKeys: async () => {},
+		elementClick: async (id: string) => void done.push(id)
+	} as unknown as WebdriverIO.Browser;
+	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca');
+	assert.deepEqual(done, ['Share', 'Share', 'Add to Home Screen', 'Add', 'MyBicocca']);
+});
