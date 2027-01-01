@@ -107,7 +107,7 @@ index 059c648..05ea71c 100644
  		for (let wait = 0; wait < 3; wait++) {
  			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 8f8d06e..96aadeb 100644
+index 8f8d06e..0356f67 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -79,10 +79,10 @@ import { swipeOnceMore } from './firstSwipe.ts';
@@ -123,11 +123,10 @@ index 8f8d06e..96aadeb 100644
  
  /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
  type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
-@@ -250,6 +250,11 @@ export class AndroidDevice implements Device {
+@@ -250,6 +250,10 @@ export class AndroidDevice implements Device {
  	#standsStill = false;
  	#posture?: 'closed' | 'half' | 'open';
  	#placed?: 'top' | 'bottom' | 'compact';
-+	#labPut = false;
 +	/** Where the screen showed the bar, for a target that does not name it (`#bar`). */
 +	#barSeen?: 'top' | 'bottom';
 +	/** Whether the bar was last found folded away over a page with nothing to scroll it back by (`#barBack`). */
@@ -135,7 +134,7 @@ index 8f8d06e..96aadeb 100644
  	#window: WindowMode = 'full';
  	/** The browser is being started in a free window (`#setWindow`). */
  	#free = false;
-@@ -290,6 +295,7 @@ export class AndroidDevice implements Device {
+@@ -290,6 +294,7 @@ export class AndroidDevice implements Device {
  			sleep: (ms) => this.#sleep(ms),
  			keep: (label) => this.#keepScreen(label),
  			closeOffer: async () => !!(await this.#closeOffer(await this.#tree(), true)),
@@ -143,7 +142,7 @@ index 8f8d06e..96aadeb 100644
  			turned: () => this.#turned,
  			upright: (work) => this.#upright(work)
  		};
-@@ -1284,7 +1290,7 @@ export class AndroidDevice implements Device {
+@@ -1284,7 +1289,7 @@ export class AndroidDevice implements Device {
  		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
  		const folded = between && (await this.#barFoldedAtFoot());
  		await this.#goTo(url);
@@ -152,7 +151,7 @@ index 8f8d06e..96aadeb 100644
  		let first = folded;
  		const said = await barBetweenPages({
  			foot: folded,
-@@ -1422,7 +1428,17 @@ export class AndroidDevice implements Device {
+@@ -1422,7 +1427,17 @@ export class AndroidDevice implements Device {
  			return;
  		}
  		const before = await page.document();
@@ -171,7 +170,7 @@ index 8f8d06e..96aadeb 100644
  		await page.next(before, 30_000);
  		checkLease('Reloading');
  	}
-@@ -1834,7 +1850,7 @@ export class AndroidDevice implements Device {
+@@ -1834,7 +1849,7 @@ export class AndroidDevice implements Device {
  	 * the scroll ended it; the press is proven afterwards as ever.
  	 */
  	async #barOffPage(name: string): Promise<string | undefined> {
@@ -180,7 +179,7 @@ index 8f8d06e..96aadeb 100644
  		const over = await this.#barOver();
  		if (over === undefined) return undefined;
  		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
-@@ -1853,14 +1869,50 @@ export class AndroidDevice implements Device {
+@@ -1853,14 +1868,50 @@ export class AndroidDevice implements Device {
  		return did.still === undefined ? undefined : barOverStill(did.still);
  	}
  
@@ -234,7 +233,7 @@ index 8f8d06e..96aadeb 100644
  		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
  	}
  
-@@ -1875,7 +1927,7 @@ export class AndroidDevice implements Device {
+@@ -1875,7 +1926,7 @@ export class AndroidDevice implements Device {
  		const view = pageView(nodes, this.#pkg());
  		const { visual } = await this.call('viewport', [], { again: true });
  		const bar = addressBar(nodes, this.#pkg())?.bounds;
@@ -243,7 +242,7 @@ index 8f8d06e..96aadeb 100644
  	}
  
  	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
-@@ -1891,14 +1943,18 @@ export class AndroidDevice implements Device {
+@@ -1891,14 +1942,18 @@ export class AndroidDevice implements Device {
  
  	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
  	async #barMoved(): Promise<void> {
@@ -266,20 +265,7 @@ index 8f8d06e..96aadeb 100644
  	}
  
  	locate(what: { css: string; text?: string }): Promise<Point> {
-@@ -2203,6 +2259,12 @@ export class AndroidDevice implements Device {
- 			if (stood) this.#resetNotes.push(stood);
- 		}
- 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
-+		if (this.bars.place && !this.#labPut) {
-+			this.#labPut = true;
-+			await this.#placeBars('top');
-+			this.#placed = undefined;
-+			console.log('LAB the bar is at the top, and no one was told');
-+		}
- 	}
- 
- 	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
-@@ -2355,6 +2417,7 @@ export class AndroidDevice implements Device {
+@@ -2355,6 +2410,7 @@ export class AndroidDevice implements Device {
  			this.#turned = false;
  			this.#posture = undefined;
  			this.#placed = undefined;
