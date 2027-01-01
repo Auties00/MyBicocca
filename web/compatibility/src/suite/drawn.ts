@@ -140,6 +140,8 @@ export function inkIn(picture: Picture, box: { left: number; top: number; width:
  * (CI run 52685429484).
  */
 const LETTER_ROWS = 0.25;
+/** How far inside the rows a picture shows a line must lie (px). */
+const MARGIN = 2;
 /**
  * The most lines of a picture of the page that may be blank, of the eight looked at. Of the paint pages pictured
  * with only the lines a picture must show (CI runs 52727235709 and 52737090976: 736 pages, on two iPhones, an iPad
@@ -154,25 +156,31 @@ export const MOST_BLANK = 2;
  * LETTER_ROWS of its rows. Of a screen's picture (`page` false) half must be drawn, and never more
  * than 3: a line under something the page does not know of (a bar, the browser's own window) is
  * allowed for. Of a picture of the page (`page`) at most MOST_BLANK may be blank, and never fewer
- * than that half drawn. No line in view: nothing to judge by, `need` 0.
+ * than that half drawn. Where no line of main lies wholly in the page's picture, one that its foot cuts is looked
+ * at by what is left of it (`leftAtFoot`). No line in view: nothing to judge by, `need` 0.
  */
 export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: Viewport, page = false) {
-	const margin = 2;
+	const margin = MARGIN;
 	const looked: Looked[] = [];
-	for (const b of boxes) {
-		if (looked.length >= LINES) break;
+	const look = (b: TextBox, cut = false) => {
 		const box = {
 			left: at.left + (b.left - view.visual.offsetLeft) * at.scale,
 			top: at.top + (b.top - view.visual.offsetTop) * at.scale,
 			width: b.width * at.scale,
 			height: b.height * at.scale
 		};
-		if (box.left < 0 || box.left + box.width > picture.width + margin) continue;
-		if (box.top < at.shownTop + margin || box.top + box.height > at.shownBottom - margin) continue;
+		if (cut) box.height = at.shownBottom - margin - box.top;
+		if (box.left < 0 || box.left + box.width > picture.width + margin) return;
+		if (box.top < at.shownTop + margin || box.top + box.height > at.shownBottom - margin) return;
 		const { colour, ink, rows, area } = inkIn(picture, box);
 		const high = Math.max(0, Math.min(picture.height, Math.ceil(box.top + box.height)) - Math.max(0, Math.floor(box.top)));
 		looked.push({ text: b.text, box, colour, ink, rows, drawn: ink >= Math.max(4, 0.02 * area) && rows >= Math.max(2, Math.ceil(LETTER_ROWS * high)), main: b.main });
+	};
+	for (const b of boxes) {
+		if (looked.length >= LINES) break;
+		look(b);
 	}
+	if (page && !looked.some((l) => l.main)) for (const b of boxes) if (b.main && leftAtFoot(b, at, view) >= 0.5) look(b, true);
 	const drawn = looked.filter((l) => l.drawn).length;
 	// A picture of the page (`page`) may have MOST_BLANK lines blank; a screen's, of the bars, its old share, as a bar
 	// the page knows nothing of may lie over its lines.
@@ -180,6 +188,12 @@ export function judge(picture: Picture, boxes: TextBox[], at: Placement, view: V
 	const need = page ? Math.max(share, looked.length - MOST_BLANK) : share;
 	return { looked, drawn, need, ok: drawn >= need };
 }
+
+/** How much of a line that begins in the picture's rows is left above its foot, of 1; 1 too for one the foot does not cut. */
+const leftAtFoot = (b: TextBox, at: Placement, view: Viewport) => {
+	const top = at.top + (b.top - view.visual.offsetTop) * at.scale;
+	return top < at.shownTop ? 1 : Math.min(1, (at.shownBottom - MARGIN - top) / (b.height * at.scale));
+};
 
 const where = (l: Looked) => `"${l.text}" at ${Math.round(l.box.left)},${Math.round(l.box.top)} ${Math.round(l.box.width)}x${Math.round(l.box.height)}`;
 
@@ -302,7 +316,8 @@ export async function drawnPicture(
 		const changed = measured.length - boxes.length;
 		const unsettled = measured.length > 0 && boxes.length < Math.ceil(measured.length / 2);
 		const picture = decode(png);
-		const verdict = judge(picture, boxes, place(picture), viewport, whole);
+		const at = place(picture);
+		const verdict = judge(picture, boxes, at, viewport, whole);
 		const verdictOf = (): { note?: string } | string => {
 			if (unsettled)
 				return `${what}: the page changed while it was pictured: of ${measured.length} lines measured before the picture, ${boxes.length} stood where they were after it, at ${look} looks ${LOOK_MS / 1000} s apart`;
@@ -313,7 +328,9 @@ export async function drawnPicture(
 				if (!verdict.looked.length) return { note: `${what}: no text in view to judge the picture by` };
 				return verdict.ok ? {} : blankMessage(what, verdict, look, false, fonts);
 			}
-			if (measured.some((b) => b.main)) {
+			// Its own lines in view may all stand at the picture's foot, with less than half of each left: they are as good as below.
+			const atFoot = measured.filter((b) => b.main && leftAtFoot(b, at, viewport) < 0.5).length;
+			if (measured.filter((b) => b.main).length > atFoot) {
 				// None of its own lines drawn says so first: bars drawn over a blank page are no page, whatever their share.
 				const own = verdict.looked.some((l) => l.main);
 				if (own && !verdict.looked.some((l) => l.main && l.drawn) && verdict.drawn) return blankMessage(what, verdict, look, true);
@@ -324,10 +341,10 @@ export async function drawnPicture(
 			// Its own text in view under something as high as half the window (a sheet, a dialog) is not text
 			// below the view: the way is closed. Under a bar it is, and the note names it.
 			const sheet = covered.find((c) => c.high > viewport.visual.height / 2);
-			if (below > 0 && high < LOW && verdict.looked.length && !sheet) {
+			if (below + atFoot > 0 && high < LOW && verdict.looked.length && !sheet) {
 				if (!verdict.ok) return blankMessage(what, verdict, look, false, fonts);
 				const under = covered.length ? `; ${covered.length} in view covered: ${covered.slice(0, 3).map((c) => `"${c.text}" under ${c.by}`).join('; ')}` : '';
-				return { note: `${what}: the page's own text is below the view (${below} lines, the window ${high} px high${under}), judged by the ${verdict.looked.length} lines in view` };
+				return { note: `${what}: the page's own text is below the view (${below + atFoot} lines, the window ${high} px high${under}), judged by the ${verdict.looked.length} lines in view` };
 			}
 			if (sheet) return `${what}: the page's own text in view is covered ("${sheet.text}" under ${sheet.by}, ${Math.round(sheet.high)} px high), at ${look} looks`;
 			return `${what}: no line of the page's own text (in main) can be seen, at ${look} looks`;
