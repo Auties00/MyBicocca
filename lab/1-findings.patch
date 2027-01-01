@@ -1,5 +1,5 @@
 diff --git a/web/compatibility/src/devices/ios/provision.ts b/web/compatibility/src/devices/ios/provision.ts
-index 170ec38e2..9861b58e0 100644
+index 170ec38e2..f8941f651 100644
 --- a/web/compatibility/src/devices/ios/provision.ts
 +++ b/web/compatibility/src/devices/ios/provision.ts
 @@ -24,7 +24,7 @@ import { APPIUM_HOME, installAppium } from '../../setup/appium.ts';
@@ -11,7 +11,15 @@ index 170ec38e2..9861b58e0 100644
  import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
  import {
  	APPS,
-@@ -390,9 +390,7 @@ async function boot(
+@@ -46,6 +46,7 @@ import {
+ 	defaultsEqual,
+ 	defaultsArgs,
+ 	firstLife,
++	silentStarts,
+ 	isTablet,
+ 	runtimeId,
+ 	runtimeSource,
+@@ -390,9 +391,7 @@ async function boot(
  			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
  		}
  	}
