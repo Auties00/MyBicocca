@@ -5,8 +5,8 @@ export function tapProbe(what: 'dialog' | 'reset'): string {
 		if (!document.querySelector('meta[name=viewport]')) document.head.append(Object.assign(document.createElement('meta'), { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
 		dialog.style.cssText = 'width:260px;padding:8px;margin:8px auto;box-sizing:border-box';
 		dialog.innerHTML =
-			'<label>Uno<input name="username" style="display:block;width:100%;height:36px;box-sizing:border-box;font-size:16px;margin:0 0 24px"></label>' +
-			'<label>Due<input name="password" type="password" style="display:block;width:100%;height:36px;box-sizing:border-box;font-size:16px;margin:0"></label>';
+			'<label style="display:block">Uno<input name="username" style="display:block;width:100%;height:36px;box-sizing:border-box;font-size:16px;margin:0 0 24px"></label>' +
+			'<label style="display:block">Due<input name="password" type="password" style="display:block;width:100%;height:36px;box-sizing:border-box;font-size:16px;margin:0"></label>';
 		document.body.replaceChildren(dialog);
 		document.documentElement.style.cssText = 'height:100%;overflow:hidden';
 		document.body.style.cssText = 'height:100%;margin:0;overflow:hidden';

@@ -2,7 +2,7 @@ name: Android, the screen's word
 # Reds of the Android targets: only the scenarios that failed, and .github/probe/keys.ts.
 on:
   push:
-    branches: [ci/android-235-probe-18]
+    branches: [ci/android-235-probe-19]
 permissions:
   contents: read
 jobs:
