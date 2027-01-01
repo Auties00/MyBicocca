@@ -8,7 +8,7 @@
 </script>
 
 <script lang="ts">
-	import type { Announced, Person } from '@mybicocca/lab-server/protocol';
+	import type { Person } from '@mybicocca/lab-server/protocol';
 	import { NO_RIGHTS, VIEWER_RIGHTS } from '@mybicocca/lab-server/rights';
 	import { resolve } from '$app/paths';
 	import IconGo from '~icons/material-symbols/arrow-forward';
@@ -29,11 +29,11 @@
 	import IconQuiet from '~icons/material-symbols/sensors-off';
 	import IconPerson from '~icons/material-symbols/person-add-outline';
 	import { ApiError, buildingApi } from '#lib/api.ts';
-	import { live, whomOf } from '#lib/announcements/audiences.ts';
-	import { DEMO_AIMED, demoApi, demoInsights } from '#lib/app/demo.ts';
+	import { live, shownTo } from '#lib/announcements/audiences.ts';
+	import { DEMO_AIMED, demoInsights } from '#lib/app/demo.ts';
 	import { byHealth } from '#lib/app/health.ts';
 	import HealthIcon from '#lib/app/HealthIcon.svelte';
-	import { Source, watching as asking, type Insights } from '#lib/app/source.svelte.ts';
+	import { watching as asking, type Insights } from '#lib/app/source.svelte.ts';
 	import { count, PLATFORM_NAMES, serviceName } from '#lib/app/words.ts';
 	import { crowdedItems, DEMO_CLASHES, demoServer } from '#lib/lab/demo.ts';
 	import { nameIn } from '#lib/people/crowd.ts';
@@ -63,11 +63,10 @@
 		site: Site;
 		pulls: Pulls;
 		insights: Insights;
-		announced: () => Promise<Announced>;
 		api?: typeof buildingApi;
 	}
 
-	let { site, pulls, insights, announced, api = buildingApi }: Props = $props();
+	let { site, pulls, insights, api = buildingApi }: Props = $props();
 
 	const sees = $derived({
 		lab: site.may('map', 'view'),
@@ -118,13 +117,12 @@
 	});
 	$effect(() => (sees.pulls ? watching(pulls) : undefined));
 
-	const { services, crashes } = $derived(insights);
+	const { services, crashes, announced } = $derived(insights);
 	const usage = $derived(insights.usage(null));
-	const announcement = new Source(() => announced(), 5 * 60_000);
 	$effect(() => (sees.app ? asking(services, crashes, usage) : undefined));
-	$effect(() => (sees.announcements ? asking(announcement) : undefined));
+	$effect(() => (sees.announcements ? asking(announced) : undefined));
 	const health = $derived(byHealth(services.found ?? []));
-	const messages = $derived(announcement.found ? live(announcement.found) : []);
+	const messages = $derived(announced.found ? live(announced.found) : []);
 
 	const open = $derived(pulls.list ?? []);
 	const news = $derived([
@@ -326,16 +324,12 @@
 
 			{#if sees.announcements && messages.length > 0}
 				{@const [first, ...more] = messages}
-				<a class="sheet message" href={resolve('/(site)/announcements')}>
+				<a class="sheet message" href={resolve('/(site)/app/announcements')}>
 					<IconAnnouncement aria-hidden="true" />
 					<span class="text">
 						<b>{first.announcement!.title}</b>
 						<span>
-							{first.to === 'everyone'
-								? 'Shown to everyone'
-								: `Shown only to ${whomOf(first)}`}{more.length
-								? `, and ${more.length} more for some phones`
-								: ''}
+							{shownTo(first)}{more.length ? `, and ${more.length} more for some phones` : ''}
 						</span>
 					</span>
 					<span class="go"><IconGo aria-hidden="true" /></span>
@@ -420,8 +414,9 @@
 			<Self
 				site={who}
 				pulls={some}
-				insights={demoInsights(i === 1 ? 'broken' : undefined)}
-				announced={demoApi(undefined, { announced: i === 0 ? DEMO_AIMED : undefined }).announced}
+				insights={demoInsights(i === 1 ? 'broken' : undefined, {
+					announced: i === 0 ? DEMO_AIMED : undefined
+				})}
 				api={() => server}
 			/>
 		</div>

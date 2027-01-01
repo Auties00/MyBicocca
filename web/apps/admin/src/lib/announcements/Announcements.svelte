@@ -28,6 +28,7 @@
 		MAX_ANNOUNCEMENT,
 		MAX_ANNOUNCEMENT_TITLE,
 		type Aimed,
+		type Announced,
 		type Audience,
 		type Deed,
 		type UsedVersion
@@ -37,8 +38,9 @@
 	import IconNone from '~icons/material-symbols/campaign-outline';
 	import { ApiError, type AppApi } from '#lib/api.ts';
 	import { demoApi, demoDeeds, DEMO_AIMED } from '#lib/app/demo.ts';
+	import Detail from '#lib/app/Detail.svelte';
 	import Found from '#lib/app/Found.svelte';
-	import { Source, watching } from '#lib/app/source.svelte.ts';
+	import { insightsFrom, type Source } from '#lib/app/source.svelte.ts';
 	import { sentence } from '#lib/activity/deeds.ts';
 	import { demoCrowd } from '#lib/people/demo.ts';
 	import { nameIn, type Crowd } from '#lib/people/crowd.ts';
@@ -60,17 +62,17 @@
 	import WebDialog from './WebDialog.svelte';
 
 	interface Props {
-		api: Pick<AppApi, 'announced' | 'announce' | 'sendImage' | 'usedVersions' | 'builtVersions'>;
+		api: Pick<AppApi, 'announce' | 'sendImage' | 'usedVersions' | 'builtVersions'>;
+		source: Source<Announced>;
 		/** What was announced before. */
 		deeds: () => Promise<Deed[]>;
 		profiles: Crowd['profiles'];
 		editable: boolean;
 	}
 
-	let { api, deeds, profiles, editable }: Props = $props();
+	let { api, source, deeds, profiles, editable }: Props = $props();
 
 	const id = $props.id();
-	const source = new Source(() => api.announced(), 60_000);
 	let past = $state.raw<Deed[]>([]);
 	let used = $state.raw<UsedVersion[]>([]);
 	let built = $state.raw<string[]>([]);
@@ -151,7 +153,6 @@
 		searching = false;
 	}
 
-	$effect(() => watching(source));
 	$effect(() => void tellPast());
 	$effect(() => {
 		void found;
@@ -253,16 +254,12 @@
 	{/if}
 {/snippet}
 
-<div class="page">
-	<header>
-		<h1>Announcements</h1>
-		<p>
-			A message that opens over the app until someone presses OK. Everyone with the Android or web
-			app gets the same one, or some Android phones get one of their own. The iPhone app doesn't
-			show any.
-		</p>
-	</header>
-
+<Detail
+	title="Announcements"
+	about="A message that opens over the app until someone presses OK. Everyone with the Android or web app gets the same one, or some Android phones get one of their own. The iPhone app doesn't show any."
+	sources={[source]}
+	--width="920px"
+>
 	<Found {source} from="firebase">
 		{#snippet children(found)}
 			<section class="sheet" aria-label="Shown now">
@@ -446,7 +443,7 @@
 			</ul>
 		</section>
 	{/if}
-</div>
+</Detail>
 
 <Confirm bind:open={asking} title={words?.title ?? ''} action={words?.action ?? ''} onconfirm={go}>
 	<p class="ask">{words?.text}</p>
@@ -464,6 +461,7 @@
 		<div style="margin-inline: -24px; padding: 24px; background: var(--bg)">
 			<Self
 				api={one}
+				source={insightsFrom(one).announced}
 				editable={edits}
 				deeds={() => Promise.resolve(i === 0 ? demoDeeds() : [])}
 				profiles={demoCrowd().profiles}
@@ -473,18 +471,6 @@
 {/snippet}
 
 <style>
-	.page {
-		display: grid;
-		grid-template-columns: minmax(0, 1fr);
-		gap: 20px;
-		inline-size: min(920px, 100%);
-		margin-inline: auto;
-	}
-
-	h1 {
-		font: var(--type-title-l);
-	}
-
 	h2 {
 		font: var(--type-ui-strong);
 		overflow-wrap: anywhere;
@@ -499,11 +485,6 @@
 		color: var(--text-muted);
 		font: var(--type-ui);
 		text-wrap: pretty;
-	}
-
-	header p {
-		max-inline-size: 60ch;
-		margin-block-start: 4px;
 	}
 
 	a {

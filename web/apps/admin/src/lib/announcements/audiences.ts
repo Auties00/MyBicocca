@@ -17,6 +17,10 @@ export const whom = (to: Audience): string =>
 export const whomOf = ({ to, condition }: Aimed): string =>
 	to ? whom(to) : `the phones that “${condition?.name}” finds`;
 
+/** Under the title of one that is shown. */
+export const shownTo = (one: Aimed): string =>
+	one.to === 'everyone' ? 'Shown to everyone' : `Shown only to ${whomOf(one)}`;
+
 /** The same for a row of its own. */
 export const named = ({ to, condition }: Aimed): string =>
 	to === 'everyone' ? 'Everyone' : to ? whom(to) : `“${condition?.name}”`;

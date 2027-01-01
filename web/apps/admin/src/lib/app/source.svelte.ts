@@ -1,6 +1,7 @@
 /* eslint-disable svelte/prefer-svelte-reactivity -- the map never changes; what it holds does */
 import { untrack } from 'svelte';
 import type {
+	Announced,
 	AppCrashes,
 	Platform,
 	ServiceReport,
@@ -53,6 +54,7 @@ export interface Insights {
 	crashes: Source<AppCrashes[]>;
 	webErrors: Source<WebError[]>;
 	usage: (platform: Platform | null) => Source<Usage>;
+	announced: Source<Announced>;
 }
 
 export function insightsFrom(api: AppApi): Insights {
@@ -66,7 +68,8 @@ export function insightsFrom(api: AppApi): Insights {
 		services: new Source(api.services, 5 * MINUTE),
 		crashes: new Source(api.crashes, 10 * MINUTE),
 		webErrors: new Source(api.webErrors, 10 * MINUTE),
-		usage: (platform) => usage.get(platform)!
+		usage: (platform) => usage.get(platform)!,
+		announced: new Source(api.announced, MINUTE)
 	};
 }
 

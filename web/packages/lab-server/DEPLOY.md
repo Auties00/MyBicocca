@@ -57,7 +57,7 @@ announcement and its images are open to all, at `lab-api.mybicocca.it/announceme
 
 ## The app's numbers
 
-App, Announcements, Support and the App tile on Home need two more keys. Each works alone, and until
+App, Support and the App tile on Home need two more keys. Each works alone, and until
 it is there its pages say that they aren't connected. Adding one takes effect at once, without a deploy.
 Only admins see these pages at first; under Permissions they can be added to a tag.
 

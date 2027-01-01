@@ -35,8 +35,7 @@
 	const PAGES = [
 		['/(site)', 'Home', null],
 		['/lab', 'Labs', ['map']],
-		['/(site)/app', 'App', ['insights']],
-		['/(site)/announcements', 'Announcements', ['announcements']],
+		['/(site)/app', 'App', ['insights', 'announcements']],
 		['/(site)/support', 'Support', ['support']],
 		['/(site)/pulls', 'Pull requests', ['pulls']],
 		['/(site)/people', 'People', ['people']],
@@ -51,7 +50,8 @@
 		'/(site)/app/services': 'University services',
 		'/(site)/app/crashes': 'Crashes',
 		'/(site)/app/installs': 'Installs',
-		'/(site)/app/actions': 'What people do'
+		'/(site)/app/actions': 'What people do',
+		'/(site)/app/announcements': 'Announcements'
 	};
 	const title = $derived(
 		PAGES.find(([route]) => page.route.id === route)?.[1] ?? BEHIND[page.route.id ?? '']

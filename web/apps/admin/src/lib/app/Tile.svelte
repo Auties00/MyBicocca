@@ -13,7 +13,7 @@
 		/** A word or two on the right of the title. */
 		note?: string;
 		/** Where all of it is. */
-		page: 'services' | 'crashes' | 'installs' | 'actions';
+		page: 'services' | 'crashes' | 'installs' | 'actions' | 'announcements';
 		/** The part of that page. */
 		part?: string;
 		children: Snippet;

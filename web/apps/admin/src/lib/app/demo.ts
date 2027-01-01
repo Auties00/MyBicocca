@@ -284,6 +284,8 @@ export const DEMO_ANNOUNCED: Announced = {
 	version: '1'
 };
 
+const DEMO_SILENT: Announced = { everyone: aimed('everyone', null), others: [], version: '1' };
+
 /** Nothing for everyone, but a lot for some. */
 export const DEMO_AIMED: Announced = {
 	everyone: aimed(
@@ -308,7 +310,7 @@ export const DEMO_AIMED: Announced = {
 };
 
 export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced = {}): AppApi {
-	let shown = announced ?? DEMO_ANNOUNCED;
+	let shown = announced ?? (state === 'empty' ? DEMO_SILENT : DEMO_ANNOUNCED);
 	const soon = <T>(value: () => T) =>
 		new Promise<T>((done, fail) =>
 			setTimeout(() => {
@@ -371,7 +373,8 @@ export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced =
 	};
 }
 
-export const demoInsights = (state?: DemoState): Insights => insightsFrom(demoApi(state));
+export const demoInsights = (state?: DemoState, more?: DemoAnnounced): Insights =>
+	insightsFrom(demoApi(state, more));
 
 /** What invented people did here. */
 export const demoDeeds = (): Deed[] =>

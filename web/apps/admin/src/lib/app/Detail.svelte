@@ -62,7 +62,7 @@
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 14px;
-		inline-size: min(1080px, 100%);
+		inline-size: min(var(--width, 1080px), 100%);
 		margin-inline: auto;
 	}
 
@@ -115,7 +115,9 @@
 	}
 
 	p {
+		max-inline-size: 70ch;
 		margin-block-start: 4px;
+		text-wrap: pretty;
 	}
 
 	p,
