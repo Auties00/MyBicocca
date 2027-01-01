@@ -486,6 +486,17 @@ describe('presses', () => {
 				assert.deepEqual(page.log, ['page press #go'], gone.message);
 				assert.match(said.join('\n'), /#go went before it could be pressed: waited for again/);
 			}
+			// Busy twice, then disabled: each said once.
+			const slow = fake('page', 'http://127.0.0.1/');
+			const whys = ['busy', 'busy', 'disabled'] as const;
+			let n = 0;
+			slow.device.press = async () => {
+				const why = whys[n++];
+				if (why) throw new NotPressable('in other words', why);
+			};
+			said.length = 0;
+			await runSteps(slow.device, [press('#go')]);
+			assert.deepEqual(said, ['#go was busy before it could be pressed: waited for again', '#go was disabled before it could be pressed: waited for again']);
 			// One that never comes back fails the step, within its time.
 			const page = fake('page', 'http://127.0.0.1/');
 			page.device.press = async () => {
@@ -511,12 +522,28 @@ describe('presses', () => {
 			return made;
 		};
 		for (const platform of ['desktop', 'android', 'ios']) {
-			for (const why of ['busy', 'disabled', 'gone'] as const) assert.equal(await presses(platform, () => new NotPressable('in other words', why)), 2, `${platform}, ${why}`);
+			for (const why of ['busy', 'disabled', 'missing', 'gone'] as const)
+				for (const unseen of ['', 'inert']) assert.equal(await presses(platform, () => new NotPressable('in other words', why, unseen)), 2, `${platform}, ${why}, ${unseen || 'no reason'}`);
+			// At once, as it always was: what lies over the control, and what iOS says of one it finds unmarked.
+			assert.equal(await presses(platform, () => new PressCovered('in other words', 'div.bar')), 1, `${platform}, covered`);
+			assert.equal(await presses(platform, () => Error('in other words: nothing marked')), 1, `${platform}, nothing marked`);
 			assert.equal(await presses(platform, () => Error('in other words: busy')), 1, platform);
 		}
-		const missing = (unseen: string) => () => new NotPressable('in other words', 'missing', unseen);
-		for (const [platform, unseen, made] of [['desktop', '', 2], ['desktop', 'inert', 2], ['android', '', 2], ['android', 'inert', 1], ['ios', '', 1], ['ios', 'inert', 1]] as const)
-			assert.equal(await presses(platform, missing(unseen)), made, `${platform}, missing, ${unseen || 'no reason'}`);
+	});
+
+	it('give up in the step\'s time on a control the wait finds each time and the press never does', async () => {
+		const page = fake('page', 'http://127.0.0.1/');
+		let presses = 0;
+		page.device.press = async () => {
+			// Far more than the time allows: a press that is made again for ever ends here.
+			if (++presses > 100) throw Error('pressed for ever');
+			throw new NotPressable('#go: not pressable: inert', 'missing', 'inert');
+		};
+		const started = Date.now();
+		await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), { message: 'Step "press #go": #go: not pressable: inert' });
+		assert.ok(presses > 1, 'waited for again');
+		// The least a last wait has is a second.
+		assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
 	});
 
 	it('wait for none that went after a first tap had reached something else: that tap may have taken it away', async () => {

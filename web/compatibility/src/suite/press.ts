@@ -214,12 +214,8 @@ export async function eitherInReach(
  * gone with its mark. The lesson's player takes its controls away while it starts a stream again that Firefox broke
  * off (Android 10, CI run 52878852159, "Nothing is marked"). Undefined where the press failed for anything else.
  */
-function notNow(d: Device, error: unknown): NotPressable['why'] | undefined {
-	if (error instanceof NotPressable) {
-		// On phones a missing control fails at once where the page says what keeps it from a press, and on iOS always.
-		const atOnce = d.info.platform === 'ios' || (d.info.platform === 'android' && error.unseen !== '');
-		return error.why === 'missing' && atOnce ? undefined : error.why;
-	}
+function notNow(error: unknown): NotPressable['why'] | undefined {
+	if (error instanceof NotPressable) return error.why;
 	// The page's own error (page/marks.ts `paint`), which a driver passes on as text.
 	return messageOf(error).includes(NOTHING_MARKED) ? 'gone' : undefined;
 }
@@ -228,11 +224,12 @@ function notNow(d: Device, error: unknown): NotPressable['why'] | undefined {
  * Presses as a person does once the control holds still. A control that turns busy or disabled or goes, or a
  * view transition that starts, between the wait and the press is waited out again, within the step's
  * time; anything else the press throws fails the step, and so does whatever a second press of the device's own
- * throws: a finger was down before it. One that went is said in the report.
+ * throws: a finger was down before it. What was waited for again is said in the report, once for each reason.
  */
 export async function pressSteadily(d: Device, what: { css: string; text?: string }, timeout = 20_000) {
 	const end = Date.now() + timeout;
 	await toastHeld(d, what);
+	const told = new Set<NotPressable['why']>();
 	for (;;) {
 		await steady(d, what, Math.max(1000, end - Date.now()));
 		await toastGone(d, what);
@@ -240,12 +237,10 @@ export async function pressSteadily(d: Device, what: { css: string; text?: strin
 			await d.press(what);
 			return;
 		} catch (error) {
-			const why = notNow(d, error);
+			const why = notNow(error);
 			if (fatal(error) || fingerWasDown(error) || Date.now() > end || !why) throw error;
-			if (why === 'gone') {
-				const line = `${describeControl(what)} went before it could be pressed: waited for again`;
-				noted(line);
-			}
+			if (!told.has(why)) noted(`${describeControl(what)} ${why === 'gone' || why === 'missing' ? 'went' : `was ${why}`} before it could be pressed: waited for again`);
+			told.add(why);
 		}
 	}
 }
