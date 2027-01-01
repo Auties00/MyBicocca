@@ -623,13 +623,7 @@ class Desktop implements DesktopDevice {
 		const installed = this.options.installed ?? {};
 		if (this.engine === 'safari') await killSafari();
 		const caps = capabilities(await this.plan());
-		if (installed.image)
-			this.#driver = await startSelenium(
-				installed.image,
-				!!this.options.headless,
-				this.#profilesRoot
-			);
-		if (this.engine === 'safari') this.#driver = await startSafaridriver();
+		this.#driver = (await this.ownDriver(installed.image)) ?? this.#driver;
 		const results = this.options.results && resolve(this.options.results);
 		if (results) mkdirSync(results, { recursive: true });
 		killDriversOnExit();
@@ -656,6 +650,13 @@ class Desktop implements DesktopDevice {
 		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox, await listProcesses()) : undefined;
 		await session.setTimeouts(0, 60_000, 30_000);
 		await this.#calls.follow(session);
+	}
+
+	/** The driver this module starts: a Selenium image's, or Safari's; none where WebdriverIO starts one. */
+	async ownDriver(image: string | undefined): Promise<Driver | undefined> {
+		if (image) return startSelenium(image, !!this.options.headless, this.#profilesRoot);
+		if (this.engine === 'safari') return startSafaridriver();
+		return undefined;
 	}
 
 	/** A WebdriverIO session, with the driver it starts or the one this module started. */
@@ -1469,6 +1470,9 @@ class Desktop implements DesktopDevice {
 		return lease(this);
 	}
 }
+
+/** For the tests that stand a session in for the browser's (fixtures/standIn.ts). */
+export const internals = { Desktop };
 
 /** Starts a desktop browser for a target, on the blank page, with the configuration's settings. */
 export async function launch(
