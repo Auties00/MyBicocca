@@ -75,7 +75,7 @@ export function windowFor(viewport: Size, frame: Size): Size {
  * measures 24 and 126 at start on Windows 11 (92 on a page, without the favourites bar of its new
  * tab page), Firefox 13 and 92; the rest is room for other browsers' and systems' own (Opera's
  * sidebar and Vivaldi's panel bar beside the page, Vivaldi's status bar below it). Each start
- * measures the browser's and checks that the screen holds what they take (Desktop.checkScreen).
+ * measures the browser's and checks that the screen holds what they take (screenCheck.ts).
  */
 export const FRAME: Size = { width: 80, height: 152 };
 
@@ -195,7 +195,7 @@ export function virtualModes(scale: number): Size[] {
  * strip and toolbar, with an information bar or two below them. A bookmarks bar, another information
  * bar, Vivaldi's status bar or Opera's and Vivaldi's side panels can each add some 30 to 50 more.
  * Each start still measures the browser's bars and checks that the screen holds what they take
- * (Desktop.checkScreen).
+ * (screenCheck.ts).
  */
 export const LINUX_FRAME: Size = { width: 2 * FRAME.width, height: 2 * FRAME.height };
 

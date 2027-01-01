@@ -12,7 +12,7 @@ import { FRAME, screenNeed, screenNeeds, sizeText, type Size, WINDOW } from './d
 /**
  * What macOS keeps of the screen besides the windows, in points: the menu bar (24 to 37 with a
  * notch) and the Dock along the bottom (the images keep it shown, some 70). The start measures the
- * room that is left (Desktop.checkScreen).
+ * room that is left (screenCheck.ts).
  */
 export const MAC_RESERVED: Size = { width: 0, height: 37 + 70 };
 
@@ -69,7 +69,7 @@ async function runSwift(args: string[] = []) {
 
 /**
  * Sets the main display to the smallest usable mode that holds the suite's windows, and returns
- * the screen in pixels, which the start checks the browser sees (Desktop.checkScreen) and the
+ * the screen in pixels, which the start checks the browser sees (screenCheck.ts) and the
  * evidence records. Fails, listing the modes, where none is big enough or the mode does not take.
  * `target`: its id, which names it in a failure.
  */

@@ -75,7 +75,7 @@ async function windowsScreen(
 /**
  * Sets the hosted display (the images start at 1024×768), as `before` read it, to the smallest
  * mode it offers that holds the screen's needs, and reads it back. Where none does it sets the largest: the configuration then
- * fails at start (Desktop.checkScreen), naming what does not fit and the modes offered, and
+ * fails at start (screenCheck.ts), naming what does not fit and the modes offered, and
  * provisioning goes on. A mode that does not take fails provisioning. Windows stays at 100%: the
  * browser alone is scaled.
  */

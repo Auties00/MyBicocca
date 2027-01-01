@@ -45,7 +45,7 @@ import {
 } from './capabilities.ts';
 import { CdpTarget, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
-import { barsOf, frameOf, offeredModes, screenNeeds, sizeText, unheld, WINDOW, type Bars } from './display.ts';
+import { barsOf, WINDOW, type Bars } from './display.ts';
 import { closedItself, isDead } from './errors.ts';
 import { ERASE_PROOF, isHostedWindows, NotShown, overBrowser, PAINT_PROOF, provenOnScreen, staysOver } from './desktop.ts';
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
@@ -75,6 +75,7 @@ import {
 	type Driver
 } from './processes.ts';
 import { FirefoxHistory } from './firefoxHistory.ts';
+import { checkScreen } from './screenCheck.ts';
 import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
@@ -123,21 +124,6 @@ export function policyCheck(device: Device): (() => Promise<void>) | undefined {
 }
 
 type Session = WebdriverIO.Browser;
-
-/** Browsers that tell their pages a made-up screen by default (Desktop.#screenMetrics). */
-const MADE_UP_SCREEN = new Set<DesktopName>(['brave']);
-
-/** A screen as DevTools' Emulation.getScreenInfos gives it, in CSS pixels as the page's `screen`. */
-interface ScreenInfo {
-	left: number;
-	top: number;
-	width: number;
-	height: number;
-	availLeft: number;
-	availTop: number;
-	availWidth: number;
-	availHeight: number;
-}
 
 class Desktop implements DesktopDevice {
 	readonly info: DeviceInfo;
@@ -194,7 +180,7 @@ class Desktop implements DesktopDevice {
 	/** Starts asked for, so that one given up on knows it. */
 	#starts = 0;
 	/** The screen in words, before what each start measures. */
-	#screenBase = '';
+	readonly screenBase: string;
 	#gecko?: string;
 	/** Firefox's main process as it was at the start (`moz:processID`). */
 	#browserProcess?: ProcessEntry;
@@ -222,7 +208,7 @@ class Desktop implements DesktopDevice {
 				: owner.#settings;
 		this.#windows = owner === this ? new BrowserWindows<Desktop>(this) : owner.#windows;
 		const usual = this.usual;
-		this.#screenBase = `${usual.width}×${usual.height} window${this.scale !== 1 ? ` at ${Math.round(this.scale * 100)}%` : ''}${options.headless ? ', headless' : ''}${app?.tab ? ', opened tab' : app ? ', installed app' : ''}`;
+		this.screenBase = `${usual.width}×${usual.height} window${this.scale !== 1 ? ` at ${Math.round(this.scale * 100)}%` : ''}${options.headless ? ', headless' : ''}${app?.tab ? ', opened tab' : app ? ', installed app' : ''}`;
 		this.info = {
 			platform: 'desktop',
 			browser,
@@ -230,7 +216,7 @@ class Desktop implements DesktopDevice {
 			...(installed.basedOn && { basedOn: installed.basedOn }),
 			system: systemName() + (installed.image ? ' (Selenium image)' : ''),
 			device: target.runner,
-			screen: this.#screenBase,
+			screen: this.screenBase,
 			touch: false
 		};
 
@@ -535,7 +521,7 @@ class Desktop implements DesktopDevice {
 		if (this.engine === 'safari') {
 			await this.#settings.measureMin(s);
 			await s.setWindowRect(0, 0, this.usual.width, this.usual.height);
-		} else if (!this.#app) await this.checkScreen();
+		} else if (!this.#app) await checkScreen(this);
 		if (!this.options.headless && !this.#app && isHostedWindows()) {
 			this.#notShown = undefined;
 			const late = await this.#proveOnScreen(s).catch((error: unknown) => {
@@ -874,113 +860,6 @@ class Desktop implements DesktopDevice {
 		const s = await this.on();
 		await s.navigateTo(url);
 		if (this.engine === 'chromium') await untilOpened(s, url);
-	}
-
-	/**
-	 * The scaling the target asks for must be what the page sees: it is given to Windows itself where
-	 * provisioning could give it a virtual display (`installed.scaling`), Chromium then taking it from
-	 * the display, and otherwise to the browser (`--force-device-scale-factor`); Firefox is always
-	 * given it (`layout.css.devPixelsPerPx`). The screen must have
-	 * the resolution provisioning set, and hold, besides the taskbar and at that scaling, the window
-	 * and the window of each viewport drawn on the screen below the browser's bars as measured: a
-	 * window the screen clips would test a smaller one, and a viewport it clips hides the controls the
-	 * suite must find on the screen. Any of them missing fails the start, where the screen was sized
-	 * for the run (a Windows runner's display, Linux's virtual screen). It also notes the screen's
-	 * room, which windows grow into for viewports larger than their page (settings.ts).
-	 */
-	async checkScreen() {
-		const m = await this.#screenMetrics();
-		const ratio = m.ratio;
-		// A target at 100% takes the screen's own ratio (a Retina Mac's 2), recorded below.
-		if (this.scale !== 1 && Math.abs(ratio - this.scale) > 0.01)
-			throw Error(
-				`The page sees a pixel ratio of ${ratio}, not the ${this.scale} the target asks for`
-			);
-		// Where provisioning set the system's scaling (Windows on a virtual display), the page's ratio
-		// is the system's: Chromium is not forced to it (capabilities.ts), Firefox's factor repeats it.
-		const system = this.options.headless ? undefined : this.options.installed?.scaling;
-		if (system !== undefined && Math.abs(ratio - system) > 0.01)
-			throw Error(
-				`The page sees a pixel ratio of ${ratio}, but provisioning set Windows to ${Math.round(system * 100)}%`
-			);
-		// Chromium scaled by a factor the system does not have divides the screen's size by it twice
-		// (Edge at 125% on Windows at 100%: 1638×921 for 2560×1440), and what the taskbar leaves of it
-		// once, as it should: a screen smaller than that is one divided twice. Forced on a system at the
-		// same scaling it divides the screen twice too, which is why it is not forced there: a screen
-		// that is not the one provisioning set fails below.
-		const twice = system === undefined && m.screenWidth < m.availWidth - 1 ? ratio : 1;
-		const screen = {
-			width: Math.round(m.screenWidth * twice),
-			height: Math.round(m.screenHeight * twice)
-		};
-		const room = {
-			x: Math.ceil(m.availLeft),
-			y: Math.ceil(m.availTop),
-			width: Math.floor(m.availWidth),
-			height: Math.floor(m.availHeight)
-		};
-		this.#settings.room = this.options.headless ? undefined : room;
-		const pixels = (s: { width: number; height: number }) => ({
-			width: Math.round(s.width * ratio),
-			height: Math.round(s.height * ratio)
-		});
-		const [screenPixels, roomPixels] = [pixels(screen), pixels(room)];
-		const wanted = this.options.installed?.screen;
-		if (wanted && !this.options.headless) {
-			const { width: w, height: h } = screenPixels;
-			if (Math.abs(w - wanted.width) > 2 || Math.abs(h - wanted.height) > 2)
-				throw Error(
-					`The screen is ${w}×${h}, not the ${wanted.width}×${wanted.height} provisioning set`
-				);
-		}
-		if (!this.options.headless && (wanted || ownsScreen())) {
-			// Provisioning sets the largest mode offered when none holds them all (two pixels for the
-			// rounding of the screen's CSS size).
-			const bars = this.#bars;
-			const missing = unheld(screenNeeds(this.usual, frameOf(bars), ratio), roomPixels, 2);
-			if (missing.length)
-				throw Error(
-					`The screen, ${sizeText(screenPixels)} (${sizeText(roomPixels)} besides the taskbar), cannot hold at ${Math.round(ratio * 100)}%, below the browser's bars (${bars.left} and ${bars.top} CSS pixels at the side and top): ${missing.join('; ')}. The display offers ${process.platform === 'win32' ? await offeredModes() : sizeText(screenPixels)}`
-				);
-		}
-		// Built afresh from the base description at each start: a relaunch measures again, it never adds.
-		this.info.screen = `${this.#screenBase}, screen ${screen.width}×${screen.height} at ${ratio}${m.told ? `, the page told ${m.told}` : ''}`;
-	}
-
-	/**
-	 * METRICS, with the screen from the browser itself where the page is told another. Brave's
-	 * fingerprinting protection, on by default, gives each page a made-up screen, a new one each
-	 * launch (1366×768 and 1360×996 on a 1920×1200 Xvfb, 1680×1050 on a 1638×921 Windows screen),
-	 * and leaves the window's sizes and the pixel ratio alone. DevTools' Emulation.getScreenInfos
-	 * answers what Chrome's page sees (the same size divided twice at a forced scale, Brave 1.101 on
-	 * Windows), so checkScreen reads the same on both, and Brave keeps its Shields at their defaults,
-	 * as its users have them. The made-up screen is noted beside the real one.
-	 */
-	async #screenMetrics() {
-		const m = await metrics(this.live());
-		if (!MADE_UP_SCREEN.has(this.target.browser)) return { ...m, told: '' };
-		const { screenInfos: screens } = await this.cdp<{ screenInfos: ScreenInfo[] }>(
-			'Emulation.getScreenInfos'
-		);
-		const rect = screens.length === 1 ? undefined : await this.live().getWindowRect();
-		const [x, y] = rect ? [rect.x + rect.width / 2, rect.y + rect.height / 2] : [0, 0];
-		const real = rect
-			? screens.find((s) => x >= s.left && x < s.left + s.width && y >= s.top && y < s.top + s.height)
-			: screens[0];
-		if (!real)
-			throw Error(
-				`The browser names no screen under its window (${JSON.stringify(rect)}): ${JSON.stringify(screens)}`
-			);
-		return {
-			...m,
-			screenWidth: real.width,
-			screenHeight: real.height,
-			availWidth: real.availWidth,
-			availHeight: real.availHeight,
-			availLeft: real.availLeft,
-			availTop: real.availTop,
-			told: `${m.screenWidth}×${m.screenHeight}`
-		};
 	}
 
 	/** Fails unless the browser shows provisioning's policies active. Opera reads none (known). */
