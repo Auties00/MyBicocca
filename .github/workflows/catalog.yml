@@ -46,7 +46,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-26.5-phone-3, runner: macos-26, n: lazy, only: '^lab catalog .*$', hw: '', old: '' }
+          - { id: ios-26.5-phone-3, runner: macos-26, n: guard, only: '^lab catalog .*$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
