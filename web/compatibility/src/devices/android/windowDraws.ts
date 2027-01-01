@@ -2,7 +2,9 @@
 // (android-29-tablet-chrome-1, CI run 52878852159) left its window as it was drawn half turned, 1200 px of
 // it on a screen of 1920, for 54 minutes: the page went on beneath, Android's clock beside it too, and
 // 65 scenarios that press or look at the screen failed, each for itself. Nothing the page or the system
-// says tells of it, only the screen does.
+// says tells of it, only the screen does. Nor does it take a turn: on an upright phone of Android 10 Chrome's
+// window stayed white from its start, its own toolbar without the address, while the page loaded and answered
+// (android-29-phone-chrome-1, the first scenario of runs 53069151992 and 53075682817).
 
 /** How long the screen may take to show the page's new colour (samePicture.ts: an emulator lags by seconds). */
 export const DRAWS_WITHIN_MS = 10_000;
