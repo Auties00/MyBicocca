@@ -670,11 +670,7 @@
 		.about,
 		section,
 		.waits {
-			inline-size: calc(100% - 24px);
-		}
-
-		.about {
-			padding-block-start: 16px;
+			inline-size: calc(100% - 32px);
 		}
 
 		.search {

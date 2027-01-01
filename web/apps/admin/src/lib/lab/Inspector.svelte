@@ -163,10 +163,10 @@
 	}
 
 	/** The small picture makes its own room beside the name. */
-	const grow = (_: Element) => ({
+	const grow = ({ offsetWidth }: HTMLElement) => ({
 		duration: still() ? 0 : 300,
 		easing: backOut,
-		css: (t: number) => `inline-size: ${Math.max(0, t) * 38}px; scale: ${Math.max(0, t)}`
+		css: (t: number) => `inline-size: ${Math.max(0, t) * offsetWidth}px; scale: ${Math.max(0, t)}`
 	});
 
 	/** Puts the cursor in the name of an item that was just made. */

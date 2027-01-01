@@ -243,9 +243,10 @@
 					</div>
 					<div class="text">
 						<h3>
-							{device.name}{#if look.name}<span class="dash">{' - '}</span><span class="model"
-									>{look.name}</span
-								>{/if}
+							{device.name}
+							{#if look.name}
+								<span class="dash">-</span> <span class="model">{look.name}</span>
+							{/if}
 						</h3>
 						<p>
 							<FaceButton

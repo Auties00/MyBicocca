@@ -328,6 +328,11 @@
 			display: none;
 		}
 
+		/* Only its icon is left. */
+		.group > :global(button:has(.word)) {
+			gap: 0;
+		}
+
 		.word {
 			position: absolute;
 			clip-path: inset(50%);
