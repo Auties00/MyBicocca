@@ -43,7 +43,7 @@ import {
 	type Engine,
 	type LaunchPlan
 } from './capabilities.ts';
-import { CdpTarget, targetIdOf } from './cdp.ts';
+import { askWindows, CdpTarget, debuggerAddress, targetIdOf } from './cdp.ts';
 import { printByWindow, printFolder, PrintHangs, printsOnlyHeadless } from './windowPrint.ts';
 import { barsOf, WINDOW, type Bars } from './display.ts';
 import { closedItself, isDead } from './errors.ts';
@@ -75,12 +75,13 @@ import {
 	type Driver
 } from './processes.ts';
 import { FirefoxHistory } from './firefoxHistory.ts';
+import { blankTab, firstTab } from './firstTab.ts';
 import { checkScreen } from './screenCheck.ts';
 import { safariHistory } from './safariDriver.ts';
 import { ABORT, DOCUMENT, focusKey, keyCode, metrics, RELOAD } from './scripts.ts';
 import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from './settings.ts';
 import { madeUpCamera } from '../../config/camera.ts';
-import { BrowserWindows, tabAtStart, TabStrips, untilInteractive, untilOpened, type StartWindow } from './windows.ts';
+import { BrowserWindows, TabStrips, untilInteractive, untilOpened } from './windows.ts';
 
 export type DesktopTarget =
 	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
@@ -313,6 +314,15 @@ class Desktop implements DesktopDevice {
 		return this.#handle;
 	}
 
+	set handle(handle: string) {
+		this.#handle = handle;
+	}
+
+	/** Whether this is an installed app: a window beside the page, or a browser of its own. */
+	get isApp() {
+		return !!this.#app;
+	}
+
 	get headless() {
 		return !!this.options.headless;
 	}
@@ -388,7 +398,7 @@ class Desktop implements DesktopDevice {
 			const listed = async () => (await within(() => s.getWindowHandles(), 3000, 'The list of windows')).map((id) => ({ id }));
 			return closedItself(error, this.#handle, listed);
 		}
-		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(this.#debuggerAddress(s), 3000));
+		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(debuggerAddress(s, this.target.browser), 3000));
 	}
 
 	async plan(): Promise<LaunchPlan> {
@@ -504,13 +514,13 @@ class Desktop implements DesktopDevice {
 		}
 		this.#launches++;
 		const s = this.live();
-		this.#handle = await this.#firstTab(s);
+		this.#handle = await firstTab(this, s, this.#owner.#tabStrips);
 		this.#current = this.#handle;
 		if (!this.info.browserVersion)
 			this.info.browserVersion = String(s.capabilities.browserVersion ?? '');
 		// Brave, Vivaldi and Opera open their welcome tabs a moment after the start.
 		if (this.target.kind === 'other') await delay(2000);
-		if (this.engine === 'chromium' && !this.#app) await this.#blankTab(s);
+		if (this.engine === 'chromium' && !this.#app) await blankTab(this, s);
 		await this.#windows.closeOthers(true);
 		if (!this.options.headless && !this.#app) {
 			await s.setWindowRect(0, 0, this.usual.width, this.usual.height).catch(() => {});
@@ -710,143 +720,13 @@ class Desktop implements DesktopDevice {
 		return (await (await this.on()).sendCommandAndGetResult(command, params)) as T;
 	}
 
-	/** Where the driver's Chromium takes DevTools connections. */
-	#debuggerAddress(s: Session): string {
-		const options = (s.capabilities[
-			(this.target.browser === 'msedge'
-				? 'ms:edgeOptions'
-				: 'goog:chromeOptions') as keyof typeof s.capabilities
-		] ?? {}) as { debuggerAddress?: string };
-		if (!options.debuggerAddress) throw Error('The driver gave no DevTools address');
-		return options.debuggerAddress;
-	}
-
-	/**
-	 * The window the page takes at start (tabAtStart): in a Chromium, one in a window's tab strip,
-	 * made the session's current one where the driver's first window is in none.
-	 */
-	async #firstTab(s: Session): Promise<string> {
-		const first = await s.getWindowHandle();
-		if (this.engine !== 'chromium' || this.#app) return first;
-		const address = this.#debuggerAddress(s);
-		let shown: StartWindow[] = [];
-		const look = async () => {
-			const handles = await s.getWindowHandles();
-			const targets = (await CdpTarget.targets(address)).filter((t) => handles.some((h) => targetIdOf(h) === t.id));
-			const inOne = await this.#owner.#tabStrips.inOne(targets, this.#askWindows(address));
-			return (shown = handles.map((handle) => {
-				const id = targetIdOf(handle);
-				return { handle, url: targets.find((t) => t.id === id)?.url ?? '', inStrip: inOne.has(id) };
-			}));
-		};
-		const tab = await tabAtStart(first, look);
-		if (tab === first) return first;
-		await s.switchToWindow(tab);
-		const at = (handle: string) => shown.find((w) => w.handle === handle)?.url || '(no address yet)';
-		console.log(`${this.target.browser}'s driver started on ${at(first)}, in no tab strip: the page takes the tab on ${at(tab)}`);
-		return tab;
-	}
-
-	/** Questions about targets' windows, through one target's DevTools connection (TabStrips). */
-	#askWindows(address: string) {
-		return async (through: string, ask: (ask: (targetId: string) => Promise<unknown>) => Promise<void>) => {
-			const page = await CdpTarget.connect(address, through);
-			try {
-				await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
-			} finally {
-				page.close();
-			}
-		};
-	}
-
-	/**
-	 * Chromium browsers start on a page of their own, which can be a remote one: Edge's new tab page
-	 * from ntp.msn.com, heavy, and loading itself again as it signs in. chromedriver holds a tab's
-	 * commands until that tab's renderer answers, and on a busy runner Edge's did not in 60 s (CI runs
-	 * 50945138036 and 51060324812: "Timed out receiving message from renderer: 60.000" on the start's
-	 * first script; locally, a start tab whose script never yields holds the first script for good).
-	 * So, before the driver is asked anything about it, the first tab is put on about:blank through
-	 * our own DevTools connection, which navigates from the browser's side: the renderer of the page
-	 * it leaves need not answer (locally, from a script that never yields, in 1.5 s). The tab stays
-	 * the browser's own: Opera does not close its start tab, and Vivaldi's tab strip takes no tab
-	 * opened from outside it. A browser that goes on to its start page by itself a moment later is
-	 * put back. What the tab showed is said in the log, and a tab that cannot be moved is left where
-	 * it is, as before, saying why.
-	 */
-	async #blankTab(s: Session) {
-		if (this.target.browser === 'opera') return this.#ownTab(s);
-		const address = this.#debuggerAddress(s);
-		const id = targetIdOf(this.#handle);
-		const urlOf = async () => (await CdpTarget.targets(address)).find((t) => t.id === id)?.url;
-		const shown = new Set<string>();
-		const tab = await CdpTarget.connect(address, this.#handle);
-		try {
-			for (let round = 0; round < 3; round++) {
-				const url = await urlOf();
-				if (url === undefined) throw Error(`The browser's first tab ${id} is gone`);
-				if (url !== 'about:blank') {
-					shown.add(url || '(no address yet)');
-					await tab.send('Page.navigate', { url: 'about:blank' }, 15_000);
-				}
-				// On about:blank, and still there a moment later.
-				let at: string | undefined;
-				for (const until = Date.now() + 10_000; Date.now() < until; await delay(100))
-					if ((at = await urlOf()) === 'about:blank') break;
-				if (at !== 'about:blank') throw Error(`The browser's first tab did not go to about:blank: it is at ${at}`);
-				await delay(1000);
-				if ((await urlOf()) === 'about:blank') break;
-			}
-		} catch (error) {
-			// Left as the browser opened it, as before: the start goes on, and says why.
-			console.warn(`${this.target.browser} left on its start page ${[...shown].join(', ')}: ${firstLine(error)}`);
-			return;
-		} finally {
-			tab.close();
-		}
-		console.log(
-			`${this.target.browser} started on ${shown.size ? [...shown].join(', then ') + ', put on about:blank' : 'about:blank'}`
-		);
-	}
-
-	/**
-	 * Opera starts on its Speed Dial, and that tab's own contents, moved to a page from outside (by
-	 * DevTools or the driver), take the browser down (SIGTRAP) once the page opens a tab: the flows'
-	 * E-Learning sign-in, Opera 142 on CI and locally, also with DevTools alone. A person never moves
-	 * them: an address typed there loads in Opera's preloaded start page instead, whose tab opens
-	 * tabs as any (xdotool, Opera 142). So the page gets a tab of its own, as a person's next one,
-	 * and the Speed Dial tab is closed; its contents stay loaded out of sight (Desktop.surfaces).
-	 */
-	async #ownTab(s: Session) {
-		const address = this.#debuggerAddress(s);
-		const start = targetIdOf(this.#handle);
-		const first = await CdpTarget.connect(address, this.#handle);
-		let made: string;
-		try {
-			({ targetId: made } = await first.send<{ targetId: string }>('Target.createTarget', { url: 'about:blank' }, 15_000));
-		} finally {
-			first.close();
-		}
-		const own = await CdpTarget.connect(address, made);
-		try {
-			await own.send('Target.closeTarget', { targetId: start }, 15_000);
-		} finally {
-			own.close();
-		}
-		const handle = (await s.getWindowHandles()).find((h) => targetIdOf(h) === made);
-		if (!handle) throw Error(`Opera's new tab ${made} is not among the driver's windows`);
-		this.#handle = handle;
-		await s.switchToWindow(handle);
-		this.#owner.#current = handle;
-		console.log('opera started on its Speed Dial: the page has a tab of its own, the Speed Dial tab closed');
-	}
-
 	/** Our own DevTools connection to this device's window (Chromium). */
 	async devtools(): Promise<CdpTarget> {
 		const o = this.#owner;
 		const s = this.live();
 		const known = o.#cdp.get(this.#handle);
 		if (known && !known.closed) return known;
-		const target = await CdpTarget.connect(this.#debuggerAddress(s), this.#handle);
+		const target = await CdpTarget.connect(debuggerAddress(s, this.target.browser), this.#handle);
 		this.#calls.watch(target, this.#handle);
 		// Page events tell of dialogs: one already open is told again as the domain is enabled.
 		await target.send('Page.enable', {}, 10_000);
@@ -1041,7 +921,7 @@ class Desktop implements DesktopDevice {
 		}
 		// Before it (Chrome 91): as a person prints, window.print() saved as PDF (windowPrint.ts; the
 		// browser started for it, capabilities.ts).
-		const address = this.#debuggerAddress(s);
+		const address = debuggerAddress(s, this.target.browser);
 		const { pdf, ms } = await printByWindow({
 			address,
 			folder: printFolder(this.#profile),
@@ -1092,9 +972,9 @@ class Desktop implements DesktopDevice {
 	 */
 	async surfaces(handles: string[]): Promise<Set<string>> {
 		if (this.engine !== 'chromium') return new Set();
-		const address = this.#debuggerAddress(this.live());
+		const address = debuggerAddress(this.live(), this.target.browser);
 		const targets = (await CdpTarget.targets(address)).filter((t) => handles.some((h) => targetIdOf(h) === t.id));
-		const own = await this.#owner.#tabStrips.without(targets, targetIdOf(this.#handle), this.#askWindows(address));
+		const own = await this.#owner.#tabStrips.without(targets, targetIdOf(this.#handle), askWindows(address));
 		return new Set(handles.filter((h) => own.has(targetIdOf(h))));
 	}
 

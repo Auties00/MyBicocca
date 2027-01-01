@@ -138,3 +138,26 @@ export class CdpTarget {
 		this.#end();
 	}
 }
+
+/** Where the driver's Chromium takes DevTools connections. */
+export function debuggerAddress(s: WebdriverIO.Browser, browser: string): string {
+	const options = (s.capabilities[
+		(browser === 'msedge'
+			? 'ms:edgeOptions'
+			: 'goog:chromeOptions') as keyof typeof s.capabilities
+	] ?? {}) as { debuggerAddress?: string };
+	if (!options.debuggerAddress) throw Error('The driver gave no DevTools address');
+	return options.debuggerAddress;
+}
+
+/** Questions about targets' windows, through one target's DevTools connection (TabStrips). */
+export function askWindows(address: string) {
+	return async (through: string, ask: (ask: (targetId: string) => Promise<unknown>) => Promise<void>) => {
+		const page = await CdpTarget.connect(address, through);
+		try {
+			await ask((targetId) => page.send('Browser.getWindowForTarget', { targetId }, 10_000));
+		} finally {
+			page.close();
+		}
+	};
+}

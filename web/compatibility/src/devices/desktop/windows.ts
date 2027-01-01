@@ -45,7 +45,7 @@ interface OwnedWindow {
 type AskWindow = (targetId: string) => Promise<unknown>;
 
 /**
- * Opera's Speed Dial, kept loaded once its tab is closed (#ownTab), and the start page it preloads:
+ * Opera's Speed Dial, kept loaded once its tab is closed (firstTab.ts), and the start page it preloads:
  * the only pages of a browser's own that go by name. They are in no tab strip either, but Opera 142
  * still tells a window for them, and loads them again under a new handle each time they are closed,
  * which took a minute per scenario (CI run 51937616590).
