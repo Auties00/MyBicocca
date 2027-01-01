@@ -82,6 +82,15 @@ export const TEST_APP = {
 	customTabs: 'it.mybicocca.compat/.CustomTabsActivity'
 } as const;
 
+/**
+ * What is stopped, in this order, for a start of its own: the app that opened the Custom Tab before the browser.
+ * With the browser gone first, that app's window came to the front, was made anew and opened its old address
+ * again (4 of 4 times with the app alive, run 53093572911; 0 of 8 in this order, 53093636226). Probably the cause
+ * of "No tab of Chrome shows .../login" (android-29-phone-customtabs-1, CI run 53017330283), not seen again since.
+ */
+export const toStop = (target: Pick<AndroidTarget, 'browser'>, pkg: string): string[] =>
+	target.browser === 'customtabs' ? [TEST_APP.package, pkg] : [pkg];
+
 /** The pinned Android System WebView, which the test app's WebView draws with. */
 export const WEBVIEW_PACKAGE = 'com.google.android.webview';
 
