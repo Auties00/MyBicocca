@@ -414,3 +414,108 @@ index 83060bd..e58b21c 100644
  /** The last finger gesture as the page saw it (setup.ts `gestures`), or null. */
  export const lastGesture = () => {
  	const all = window.__ciGestures ?? [];
+diff --git a/web/compatibility/src/devices/android/browserUi.ts b/web/compatibility/src/devices/android/browserUi.ts
+index 05ea71c..98b609d 100644
+--- a/web/compatibility/src/devices/android/browserUi.ts
++++ b/web/compatibility/src/devices/android/browserUi.ts
+@@ -557,6 +557,21 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
+ 	if (now !== where) throw Error(`${ui.browser}'s bar is at the ${now ?? 'unknown place'}, not the ${where}`);
+ }
+ 
++/**
++ * Into the browser's settings and back to its page. Started a second time by a link, Firefox keeps its bar fixed:
++ * no finger folded it, 0 of 24 tries against 4 of 4 after the first start, whose bar is placed in the settings
++ * (162 on Android 11, runs 53167688141 and 53172874858). With its settings visited it folds again; leaving for the
++ * home screen and coming back changes nothing.
++ */
++export async function throughSettings(ui: BrowserUi): Promise<void> {
++	await menu(ui, '(?i)^(settings|impostazioni)$');
++	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
++		await ui.e.keyevent(BACK);
++		await ui.sleep(500);
++	}
++	if (!pageView(await ui.tree(), ui.pkg)) throw Error(`${ui.browser}'s settings do not close${await shown(ui)}`);
++}
++
+ /**
+  * Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off,
+  * then read back. The accessibility screen is waited for (up to 10 s: it slides in after the tap on
+diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
+index 2b17d75..f15c0d6 100644
+--- a/web/compatibility/src/devices/android/device.ts
++++ b/web/compatibility/src/devices/android/device.ts
+@@ -62,7 +62,7 @@ import { freePort } from '../../net.ts';
+ import { AsyncLocalStorage } from 'node:async_hooks';
+ import { checkLease, guarded, lease, sameLease } from './lease.ts';
+ import { AppiumFilm } from './films.ts';
+-import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
++import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, throughSettings, type BrowserUi } from './browserUi.ts';
+ import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
+ import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
+ import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
+@@ -250,6 +250,8 @@ export class AndroidDevice implements Device {
+ 	#standsStill = false;
+ 	#posture?: 'closed' | 'half' | 'open';
+ 	#placed?: 'top' | 'bottom' | 'compact';
++	/** Whether Firefox was started again since its settings were visited: its bar does not fold then (browserUi.ts `throughSettings`). */
++	#barFixed = false;
+ 	/** Where the screen showed the bar, for a target that does not name it (`#bar`). */
+ 	#barSeen?: 'top' | 'bottom';
+ 	/** Whether the bar was last found folded away over a page with nothing to scroll it back by (`#barBack`). */
+@@ -2259,6 +2261,18 @@ export class AndroidDevice implements Device {
+ 			if (stood) this.#resetNotes.push(stood);
+ 		}
+ 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
++		// As after the first start, where the bar was placed. The scenario that started it again had it as it came.
++		else if (this.#barFixed && this.bars.place && this.#setup.screen.bars && this.#app?.engine === 'gecko')
++			await throughSettings(this.#ui).then(
++				() => console.log(`${this.info.browser} was started again: its settings were visited, for its bar to fold`),
++				(error: unknown) => {
++					if (isDead(error)) throw error;
++					const line = `${this.info.browser} was started again, and its bar may stay fixed: ${firstLine(error)}`;
++					console.log(`::warning title=Bar that stays fixed::${line}`);
++					this.#resetNotes.push(line);
++				}
++			);
++		this.#barFixed = false;
+ 	}
+ 
+ 	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
+@@ -2452,6 +2466,7 @@ export class AndroidDevice implements Device {
+ 	}
+ 
+ 	async reopen(url: string): Promise<void> {
++		this.#barFixed = true;
+ 		await this.#film.pause();
+ 		await this.#teardown();
+ 		for (const pkg of toStop(this.#setup.target, this.#pkg())) await this.#e.sh(['am', 'force-stop', pkg]);
+diff --git a/web/compatibility/src/devices/android/ui.test.ts b/web/compatibility/src/devices/android/ui.test.ts
+index ab44af4..ba37c73 100644
+--- a/web/compatibility/src/devices/android/ui.test.ts
++++ b/web/compatibility/src/devices/android/ui.test.ts
+@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
+ import { mock, test } from 'node:test';
+ import { DeviceDied } from '../device.ts';
+ import { classify, isUnloaded } from './page.ts';
+-import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
++import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, throughSettings, type BrowserUi } from './browserUi.ts';
+ import {
+ 	addressBar,
+ 	answerable,
+@@ -963,6 +963,16 @@ test('the menu of a bar that was folded away: a finger brings the bar back first
+ 	assert.deepEqual(shown.taps, ['More options', 'Reload']);
+ });
+ 
++test('the settings are visited and left for the page', async () => {
++	const screens = { page: { 'More options': 'menu', '(page)': '' }, menu: { Settings: 'settings' }, settings: { Settings: '' } };
++	const on = chromeScreens(screens);
++	await throughSettings(on.ui);
++	assert.deepEqual([on.taps, on.now()], [['More options', 'Settings'], 'page']);
++	const stuck = chromeScreens(screens);
++	stuck.ui.e.keyevent = async () => {};
++	await assert.rejects(throughSettings(stuck.ui), /settings do not close/);
++});
++
+ test("Chrome's own zoom: the step nearest to the size asked", () => {
+ 	assert.deepEqual([0.77, 1, 1.15, 1.3, 1.5, 2, 4].map(chromeZoomFor), [75, 100, 110, 133, 150, 200, 300]);
+ });
