@@ -32,7 +32,6 @@ function phone({ forgets = true, named = 'safari' } = {}) {
 	const browser = new Proxy({}, { get: (_, call) => async () => (/^find/.test(String(call)) ? [] : Promise.reject(new DeviceFault("Safari's page menu stayed open"))) });
 	const d = {
 		core,
-		token: { check() {} },
 		native: { browser, native: async () => {}, window: async () => ({ width: 440, height: 956 }), bundle: 'com.apple.mobilesafari' },
 		sim: () => ({ terminateApp: async () => void did.push('end') }),
 		open: async (url: string) => void did.push(`open ${url}`),

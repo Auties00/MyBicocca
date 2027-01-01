@@ -1,6 +1,7 @@
 // Pictures for the suite: the page's visible part, the screen with the page's place on it, and a control looked for on the
 // screen as it is.
 import { timed, wait as delay } from './timing.ts';
+import { leaseSignal } from '../../core/lease.ts';
 import { PLACE_MARK, TARGET } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
 import { allOneColour } from '../picture/oneColour.ts';
@@ -71,7 +72,7 @@ export function pagePlace(d: View) {
 				found = marksPlace(await timed('markers', () => markerBlobs(picture)), at);
 			}
 		} finally {
-			if (!d.token.abandoned) await d.call('erase', []);
+			if (!leaseSignal()?.aborted) await d.call('erase', []);
 		}
 		// The marks of a look before, still on a screen that lags the page: they would count as text drawn.
 		const stale = marksPlace(markerBlobs(await frame.picture()), at);
@@ -132,7 +133,7 @@ return true;`,
 		}
 		return false;
 	} finally {
-		if (!d.token.abandoned) await d.call('erase', []);
+		if (!leaseSignal()?.aborted) await d.call('erase', []);
 	}
 }
 

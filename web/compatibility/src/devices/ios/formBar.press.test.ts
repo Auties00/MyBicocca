@@ -9,7 +9,6 @@ import { shot } from './fixtures/shot.ts';
 import { MARKERS, type Band } from '../../page/contract.ts';
 import { targets } from '../../config/matrix.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import type { IosTarget } from './versions.ts';
 
 const found = targets.find((t) => t.id.startsWith('ios-27.2-phone-2'));
@@ -29,7 +28,7 @@ const tree = (bar: boolean) =>
 function screen({ top = 420, visible = 511, bar = true, over = [] as [number, number][], learned = undefined as object[] | undefined }) {
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '27.2', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
 	core.browser = { sessionId: 'S', getPageSource: async () => tree(bar) } as unknown as WebdriverIO.Browser;
-	const device = new internals.IosDevice(core, { system: 'iOS 27.2', browser: 'Safari' } as never, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, { system: 'iOS 27.2', browser: 'Safari' } as never, () => true, 'com.apple.mobilesafari');
 	const viewport = { innerWidth: WIDTH, innerHeight: 649, devicePixelRatio: SCALE, visual: { offsetLeft: 0, offsetTop: 0, width: WIDTH, height: visible, scale: 1 }, scrollX: 0, scrollY: 28 };
 	const rect = { x: 26, y: top, width: 350, height: 44 };
 	const covers = [...over, ...(bar ? [[BAR.y, BAR.y + BAR.height] as [number, number]] : [])];

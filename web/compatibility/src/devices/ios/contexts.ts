@@ -3,6 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { wait as delay } from './timing.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { messageOf } from '../../errors.ts';
 import { DeviceDied } from '../device.ts';
 import type { View } from './view.ts';
@@ -32,7 +33,7 @@ export async function contexts(d: View): Promise<WebContext[]> {
 	const answer = (await whileListed(() => d.driver.getAppiumContexts(), {
 		app: d.app,
 		look: () => {
-			d.token.check('the app in front');
+			checkpoint();
 			return inFront(wdaPort());
 		},
 		behind: async (other) => {
@@ -96,7 +97,7 @@ export async function toWeb(d: View, timeout = WEBVIEW_TIMEOUT, quiet = false): 
 /** Whether the web inspector lists a page of this browser within `timeout` ms. */
 export function listed(d: View, timeout: number): Promise<boolean> {
 	return answersWithin(timeout, async () => {
-		d.token.check('the page in the web inspector');
+		checkpoint();
 		return (await d.contexts()).some((c) => c.id.startsWith('WEBVIEW') && d.chooser(c));
 	});
 }

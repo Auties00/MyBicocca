@@ -6,7 +6,6 @@ import type { CallOptions, Device, DeviceInfo, Point } from '../device.ts';
 import type { Markers } from '../picture/markers.ts';
 import type { Frame } from './frame.ts';
 import type { Box, Mapping } from './geometry.ts';
-import type { Token } from './lease.ts';
 import type { WebContext } from './popups.ts';
 import type { Doc, Sees } from './scripts.ts';
 import type { Chooser, Core } from './session.ts';
@@ -16,7 +15,6 @@ import type { Native } from './ui.ts';
 export interface View {
 	readonly core: Core;
 	readonly info: DeviceInfo;
-	readonly token: Token;
 	/** The driver as this view's lease sees it. */
 	readonly driver: WebdriverIO.Browser;
 	readonly native: Native;

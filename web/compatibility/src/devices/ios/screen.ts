@@ -2,6 +2,7 @@
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timed } from './timing.ts';
+import { checkpoint } from '../../core/lease.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { Frame } from './frame.ts';
 import type { View } from './view.ts';
@@ -78,7 +79,7 @@ async function screenshotNow(d: View) {
 		const asked = Date.now();
 		const taken = await timed('simctl', () =>
 			retry(3, 1500, () => {
-				d.token.check('screenshot');
+				checkpoint();
 				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
 			})
 		).then(

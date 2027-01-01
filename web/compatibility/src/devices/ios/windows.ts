@@ -16,7 +16,7 @@ import { FIREFOX_BARS, sizeWindow, type Limits } from './windowSize.ts';
 /** What windows and tabs need of the device. */
 type View = Pick<
 	Whole,
-	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
+	'core' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
 >;
 
 /** `hands`: the touches it is done by, a stand-in's in the tests. */
@@ -307,7 +307,7 @@ export async function installWebApp(d: View, url: string): Promise<Device> {
 	const { core } = d;
 	if (core.installed) await core.installed.close();
 	// Icons of earlier installs go; SpringBoard forgets them when it starts again.
-	if (await removeWebClips(core.sim.udid, d.token)) {
+	if (await removeWebClips(core.sim.udid)) {
 		await d.sim().spawnProcess(['launchctl', 'stop', 'com.apple.SpringBoard']);
 		await delay(5000);
 		await d.driver.execute('mobile: activateApp', { bundleId: SAFARI });

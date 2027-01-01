@@ -5,7 +5,6 @@ import { PNG } from 'pngjs';
 import { shot } from './fixtures/shot.ts';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import { fingerLost, MOST_LOST } from './lostFinger.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -60,7 +59,7 @@ function pressed({ log, clicks, after = {}, mute = false }: { log: (now: string)
 			return log(tapped);
 		}
 	});
-	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari');
 	const seen = () => {
 		if (logged && mute) throw Error('no answer');
 		const click = taps === clicks;

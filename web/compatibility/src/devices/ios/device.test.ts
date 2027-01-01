@@ -4,8 +4,9 @@ import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, describe, it } from 'node:test';
-import { Abandoned, DeviceDied, NotPressable } from '../device.ts';
+import { after, before, describe, it, mock } from 'node:test';
+import { lease } from '../../core/lease.ts';
+import { Abandoned, DeviceDied, NotPressable, type Device } from '../device.ts';
 import { NotListed } from './firefoxOpen.ts';
 import { standIn, type StandIn } from './fixtures/standIn.ts';
 import type { IosTarget } from './versions.ts';
@@ -73,9 +74,9 @@ describe('a restart', () => {
 	}));
 
 	it('that finds the browser gone again says so, and one of a scenario given up does nothing', on(async ({ device, core, log }) => {
-		const lease = device.lease();
-		lease.abandon();
-		await assert.rejects(lease.restart(), Abandoned);
+		const scenario = device.lease();
+		scenario.abandon();
+		await assert.rejects(scenario.restart(), Abandoned);
 		assert.deepEqual(log, []);
 		const { session } = core;
 		core.session = async () => {
@@ -118,6 +119,15 @@ describe('a reset', () => {
 		inOrder(log, 'XCUIElementTypeAlert', 'hideKeyboard()', 'navigateTo(');
 	}));
 
+	it('closes the installed app that a scenario given up left open', on(async ({ device, core, log, mark }) => {
+		const { within, abandon } = lease({});
+		core.installed = within(() => device.sibling({ ...device.info }, () => true, undefined, async () => mark('the app closed')));
+		abandon('given up');
+		await device.lease().reset();
+		inOrder(log, '-- the app closed', 'navigateTo(');
+		core.installed = undefined;
+	}));
+
 	it('measures where the page stands once for each shape of it', on(async ({ device, core, log }) => {
 		await device.reset();
 		assert.equal(times(log, 'mobile: calibrate'), 0);
@@ -129,18 +139,31 @@ describe('a reset', () => {
 
 describe('a scenario given up', () => {
 	it('takes no picture of the screen', on(async ({ device, log }) => {
-		const lease = device.lease();
-		lease.abandon();
-		await assert.rejects(lease.frame(), Abandoned);
+		const { within, abandon } = lease({});
+		await within(async () => {
+			// In the words the device's lease has, which are not a picture that took too long.
+			abandon('This scenario timed out: its device was abandoned');
+			const said = mock.method(console, 'log', () => {});
+			await assert.rejects(device.frame(), Abandoned);
+			said.mock.restore();
+			assert.equal(said.mock.callCount(), 0);
+		});
 		assert.deepEqual(log, []);
 	}));
 
-	it('ends with the tabs it opened', on(async ({ device, log }) => {
-		const lease = device.lease();
-		const tabs = [lease.sibling({ ...device.info }, () => true, undefined, async () => {}), lease.throughOpener(async () => {})];
-		lease.abandon();
-		for (const tab of tabs) await assert.rejects(tab.doc(), Abandoned);
+	it('ends with the tabs it opened', on(async ({ device, core, log }) => {
+		const { browser } = core;
+		core.before = new Set(['NATIVE_APP', 'WEBVIEW_1.1']);
+		const both = [{ id: 'NATIVE_APP' }, ...['1.1', '1.2'].map((id) => ({ id: `WEBVIEW_${id}`, url: `${SITE}/tab`, title: '' }))];
+		core.browser = new Proxy(browser, { get: (own, key) => (key === 'getAppiumContexts' ? async () => both : Reflect.get(own, key)) as unknown });
+		const scenario = device.lease();
+		const tab = await scenario.opened!();
+		log.length = 0;
+		scenario.abandon();
+		await assert.rejects(tab.call('url', []), Abandoned);
+		await assert.rejects(tab.close(), Abandoned);
 		assert.deepEqual(log, []);
+		core.browser = browser;
 	}));
 
 	it('as does a question whether the browser lives, once it was late', on(async ({ device, core, log }) => {
@@ -164,7 +187,7 @@ describe('what the views of one session know', () => {
 	it('a lease of a tab is of that tab, and one read through its opener navigates nowhere', on(async ({ device }) => {
 		const tab = device.sibling({ ...device.info }, () => true, undefined, async () => {}) as typeof device;
 		tab.tab = 'WEBVIEW_1.2';
-		assert.equal(tab.lease().tab, 'WEBVIEW_1.2');
+		assert.equal((tab.lease() as Device as typeof device).tab, 'WEBVIEW_1.2');
 		const through = device.throughOpener(async () => {});
 		for (const view of [through, through.lease()]) await assert.rejects(view.open(`${SITE}/page`), /does not list this tab/);
 	}));

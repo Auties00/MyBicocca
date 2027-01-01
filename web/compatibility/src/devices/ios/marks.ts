@@ -1,6 +1,7 @@
 // Where a control stands on the screen: the page marks it, a picture of the simulator shows the marks, and only what they
 // show is pressed.
 import { timed, wait as delay } from './timing.ts';
+import { leaseSignal } from '../../core/lease.ts';
 import { messageOf } from '../../errors.ts';
 import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import { describeControl, NotPressable, PressCovered, type Point } from '../device.ts';
@@ -152,7 +153,7 @@ export async function look(d: View, before: { rect: Rect; viewport: Viewport }, 
 			result = await timed('markers', () => findMarkers(picture, map && predict(before.rect, before.viewport, map, scale)));
 		}
 	} finally {
-		if (!d.token.abandoned) await d.call('erase', []);
+		if (!leaseSignal()?.aborted) await d.call('erase', []);
 	}
 	return { result, scale, across };
 }
@@ -169,7 +170,7 @@ export async function bandOnScreen(d: View): Promise<Band | undefined> {
 		const picture = await (await d.frame()).picture();
 		marks = await timed('markers', () => markerBlobs(picture));
 	} finally {
-		if (!d.token.abandoned) await d.call('erase', []);
+		if (!leaseSignal()?.aborted) await d.call('erase', []);
 	}
 	const viewport = await d.viewport();
 	const { frame, screen, bars, webView } = await d.screenPoints();
@@ -200,7 +201,7 @@ export async function bandAboveFormBar(d: View): Promise<Band | undefined> {
 	try {
 		frame = await d.frame();
 	} finally {
-		if (!d.token.abandoned) await d.call('erase', []);
+		if (!leaseSignal()?.aborted) await d.call('erase', []);
 	}
 	const picture = await frame.picture();
 	const marks = await timed('markers', () => markerBlobs(picture));

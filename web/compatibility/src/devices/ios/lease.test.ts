@@ -8,11 +8,11 @@ import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { lease } from '../../core/lease.ts';
 import { Abandoned, DeviceDied, DeviceFault, SimulatorStill, type DeviceInfo } from '../device.ts';
 import { Mappings, SCRIPT_LIMIT, internals } from './device.ts';
 import { offsetAlone } from './pictures.ts';
 import { desktopAgent, zoomed } from './settings.ts';
-import { Token } from './lease.ts';
 import { TOUCH_LIMIT_MS } from './touchBound.ts';
 import { SAFARI_TAB_FILES, cameraDenied, cameraIsDenied, clearSafariTabs, readDefault, reboot, removeWebClips, unwriteBars, writeBars } from './provision.ts';
 import type { IosTarget } from './versions.ts';
@@ -46,7 +46,7 @@ function setup() {
 		}
 	} as unknown as WebdriverIO.Browser;
 	core.appium.stop = async () => void sent.push('appium.stop');
-	const device = new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari');
+	const device = new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari');
 	return { core, device, sent };
 }
 
@@ -128,24 +128,28 @@ test('an abandoned lease does not check liveness, nor reach the page', async () 
 
 test("an installed app of an abandoned lease does not press Home on the next scenario's browser", async () => {
 	const { core, sent } = setup();
-	const token = new Token('lease');
-	const app = new internals.IosDevice(core, info, () => true, token, undefined, async () => void sent.push('home'));
-	token.abandon();
-	await assert.rejects(app.close(), Abandoned);
+	const app = new internals.IosDevice(core, info, () => true, undefined, async () => void sent.push('home'));
+	const { within, abandon } = lease({});
+	await within(async () => {
+		abandon('given up');
+		await assert.rejects(app.close(), Abandoned);
+	});
 	assert.deepEqual(sent, []);
 });
 
 test("host commands on the simulator's files stop before running for an abandoned lease", async () => {
-	const token = new Token('lease');
-	token.abandon();
-	await assert.rejects(clearSafariTabs('UDID', token), Abandoned);
-	await assert.rejects(removeWebClips('UDID', token), Abandoned);
-	await assert.rejects(cameraDenied('UDID', true, token), Abandoned);
-	await assert.rejects(cameraIsDenied('UDID', token), Abandoned);
-	await assert.rejects(writeBars('UDID', target, 'bottom', token), Abandoned);
-	await assert.rejects(unwriteBars('UDID', target, 'bottom', token), Abandoned);
-	await assert.rejects(readDefault('UDID', '/plist', 'Key', token), Abandoned);
-	await assert.rejects(reboot('UDID', target, token), Abandoned);
+	const { within, abandon } = lease({});
+	await within(async () => {
+		abandon('given up');
+		await assert.rejects(clearSafariTabs('UDID'), Abandoned);
+		await assert.rejects(removeWebClips('UDID'), Abandoned);
+		await assert.rejects(cameraDenied('UDID', true), Abandoned);
+		await assert.rejects(cameraIsDenied('UDID'), Abandoned);
+		await assert.rejects(writeBars('UDID', target, 'bottom'), Abandoned);
+		await assert.rejects(unwriteBars('UDID', target, 'bottom'), Abandoned);
+		await assert.rejects(readDefault('UDID', '/plist', 'Key'), Abandoned);
+		await assert.rejects(reboot('UDID', target), Abandoned);
+	});
 });
 
 test("Safari's tabs go from the simulator's own Library/Safari, and nothing else of Safari's there", async () => {
@@ -220,14 +224,13 @@ test('opened(): the lease is checked, and what cannot open a second window says 
 	const { device, core, sent } = setup();
 	const copy = device.lease();
 	copy.abandon();
-	await assert.rejects(copy.opened(), Abandoned);
+	await assert.rejects(copy.opened!(), Abandoned);
 	// Nothing was pressed or opened yet on this device.
 	await assert.rejects(device.opened(), /No press or navigation came before/);
 	const web = new internals.IosDevice(
 		new internals.Core({ ...target, browser: 'wkwebview' }, target.screen, { udid: 'UDID', version: '18.7', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results'),
 		info,
-		() => true,
-		new Token()
+		() => true
 	);
 	await assert.rejects(web.opened(), /loads window\.open into its one web view/);
 	assert.deepEqual(sent, []);
@@ -363,7 +366,7 @@ test("a Home Screen web app is asked itself while Safari's page is still listed 
 		},
 		execute: async () => asked
 	});
-	const app = new internals.IosDevice(core, info, (c) => c.bundleId === installed.bundleId, new Token());
+	const app = new internals.IosDevice(core, info, (c) => c.bundleId === installed.bundleId);
 	core.expected = url;
 	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'as soon as it is found');
 	assert.equal(await app.script('return 1', true), 'WEBVIEW_2.1', 'and at every question after');

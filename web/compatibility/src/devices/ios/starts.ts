@@ -3,6 +3,7 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { wait as delay } from './timing.ts';
+import { checkpoint } from '../../core/lease.ts';
 import { messageOf } from '../../errors.ts';
 import { Abandoned } from '../device.ts';
 import type { View } from './view.ts';
@@ -22,10 +23,10 @@ import { LISTED_WITHIN, SAFARI, parseVersion, safariStarts, startUntilListed } f
 export async function prepare(d: View) {
 	const { core } = d;
 	if (core.target.browser === 'safari') await d.inSight();
-	if (core.target.browser === 'safari' && !(await cameraIsDenied(core.sim.udid, d.token))) {
+	if (core.target.browser === 'safari' && !(await cameraIsDenied(core.sim.udid))) {
 		// Its database exists now that Safari loaded the blank page; written with Safari stopped.
 		await d.sim().terminateApp(SAFARI);
-		await cameraDenied(core.sim.udid, true, d.token);
+		await cameraDenied(core.sim.udid, true);
 		await d.reopenNow(core.blank);
 	}
 	await prepareBars(d);
@@ -51,11 +52,11 @@ export function restart(d: View) {
 			});
 			took.push(`${what} ${((Date.now() - begun) / 1000).toFixed(1)} s`);
 		};
-		await step('crash evidence', 150_000, () => collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since, d.token));
+		await step('crash evidence', 150_000, () => collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since));
 		core.since = new Date();
 		await step('film', 90_000, () => filmStop(d));
 		await step('session', 15_000, () => d.driver.deleteSession());
-		d.token.check('restart');
+		checkpoint();
 		// A server whose old session still holds it refuses the next ("Maximum occupation time is
 		// exceeded in queue 1", CI run 51154186076, after a map page hung WebDriverAgent on iOS 18.6):
 		// the next session starts on a server of its own.
@@ -74,8 +75,8 @@ export function restart(d: View) {
 		core.installed = undefined;
 		core.scale = undefined;
 		core.keyboardSeen = false;
-		await reboot(core.sim.udid, core.configured, d.token);
-		if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, d.token);
+		await reboot(core.sim.udid, core.configured);
+		if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid);
 		// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
 		// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
 		const before = core.state;
@@ -120,7 +121,7 @@ export async function reopenNow(d: View, url: string) {
 					await d.sim().launchApp(bundle);
 					return;
 				}
-				await clearSafariTabs(core.sim.udid, d.token);
+				await clearSafariTabs(core.sim.udid);
 				await d.sim().openUrl(url);
 			},
 			() => d.listed(LISTED_WITHIN)
@@ -128,7 +129,7 @@ export async function reopenNow(d: View, url: string) {
 		if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
 	} else {
 		await end();
-		if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, d.token);
+		if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid);
 		// The apps start again with their launch arguments; Firefox then opens the address. A time zone
 		// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
 		// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,

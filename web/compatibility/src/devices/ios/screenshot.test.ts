@@ -10,7 +10,6 @@ import { PNG } from 'pngjs';
 import { targets } from '../../config/matrix.ts';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import { mac } from './shell.ts';
 import { taken } from './timing.ts';
 import type { IosTarget } from './versions.ts';
@@ -37,7 +36,7 @@ function device(t: TestContext, refusals: number, orientation: 'portrait' | 'lan
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '26.0', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', results);
 	core.scale = 2;
 	core.state.orientation = orientation;
-	return { d: new internals.IosDevice(core, info, () => true, new Token(), 'com.apple.mobilesafari'), asked: () => asked, left: () => readdirSync(results) };
+	return { d: new internals.IosDevice(core, info, () => true, 'com.apple.mobilesafari'), asked: () => asked, left: () => readdirSync(results) };
 }
 
 test('a picture the busy simulator refuses is asked for twice more, and its file does not stay in the results', async (t) => {

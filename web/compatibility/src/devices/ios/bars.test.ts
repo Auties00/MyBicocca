@@ -7,7 +7,6 @@ import { test, type TestContext } from 'node:test';
 import { Simctl } from 'node-simctl';
 import { fold, place, prepareBars } from './bars.ts';
 import { Mappings } from './device.ts';
-import { Token } from './lease.ts';
 import type { IosTarget } from './versions.ts';
 
 function view(screens: [string, { width: number; height: number }][]) {
@@ -67,7 +66,6 @@ function ipad(t: TestContext, heights: { top: number; compact: number }, bars: '
 	const layout = () => (defaults.get(SEPARATE) === '1' ? 'top' : 'compact');
 	const d = {
 		core: { target, configured: target, screen: target.screen, blank: BLANK, bundle: 'com.apple.mobilesafari', sim: { udid: 'UDID', version: '18.6' }, state: { orientation: 'portrait', bars }, mappings: new Mappings() },
-		token: new Token(),
 		doc: async () => ({ url: BLANK }),
 		reopenNow: async () => void (tabs = [{ url: BLANK }]),
 		sim: () => ({ openUrl: async (url: string) => void tabs.push({ url }) }),

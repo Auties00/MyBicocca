@@ -24,7 +24,6 @@ function pressing(page: Record<string, unknown>) {
 	let taps = 0;
 	const answers: Record<string, unknown> = { target: { rect: { x: 80, y: 90, width: 40, height: 60 }, viewport: { visual: { width: 200, height: 300 }, innerWidth: 200, innerHeight: 300 } }, ...page };
 	const device = Object.assign(Object.create(IosDevice.prototype) as object, {
-		token: { abandoned: false, check() {} },
 		core: { firstTap: { take: () => false }, sim: { version: '18.6' }, target: { browser: 'safari', family: 'phone', device: 'iPhone 16' }, state: { orientation: 'portrait' }, mappings: new Map() },
 		guard: (_: string, work: () => unknown) => work(),
 		mapping: async () => undefined,

@@ -52,7 +52,6 @@ export function device(lag: number, drawn: (pictures: number, marked: boolean) =
 	const boxes = at.map((m, i) => ({ text: 'riga ' + i, left: 16, top: m.y - 9, width: 90, height: 18, main: true }));
 	const d = Object.create(IosDevice.prototype) as IosDevice;
 	Object.assign(d, {
-		token: { abandoned: false, check: () => {} },
 		guard: (_: string, work: () => unknown) => work(),
 		viewport: async () => viewport,
 		doc: async () => ({ url: 'http://127.0.0.1/p', token: 'd1', ready: 'complete' }),

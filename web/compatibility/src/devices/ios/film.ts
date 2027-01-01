@@ -4,18 +4,18 @@
 // such a film is turned a quarter counter-clockwise.
 import { spawn } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
+import { checkpoint } from '../../core/lease.ts';
 import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
 import { ffmpegPath, needsTurn, recordingStays, smallFilm, videoSize } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
-import type { Token } from './lease.ts';
 import type { Core, Film } from './session.ts';
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
 	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
 }
 
-type View = { readonly core: Core; readonly token: Token };
+type View = { readonly core: Core };
 
 /** Starts recording the screen, once simctl says it records. */
 export async function filmStart(d: View, file: string) {
@@ -24,7 +24,7 @@ export async function filmStart(d: View, file: string) {
 	const landscape = core.state.orientation === 'landscape';
 	// The name tells whoever makes it small later (report/trim.ts) that it may have to be turned.
 	const raw = `${file}${landscape ? '.landscape' : ''}.raw.mp4`;
-	d.token.check('film');
+	checkpoint();
 	const child = spawn('xcrun', ['simctl', 'io', core.sim.udid, 'recordVideo', '--codec=h264', '--force', raw], { stdio: ['ignore', 'pipe', 'pipe'] });
 	const film: Film = { child, raw, out: file, landscape };
 	core.film = film;
@@ -59,7 +59,7 @@ export async function filmStart(d: View, file: string) {
 
 /** Ends the recording and makes the film small and upright, unless the recording stays (`recordingStays`); a raw film is kept if that fails. */
 export async function filmStop(d: View) {
-	d.token.check('film');
+	checkpoint();
 	const film = d.core.film;
 	d.core.film = undefined;
 	if (!film) return;

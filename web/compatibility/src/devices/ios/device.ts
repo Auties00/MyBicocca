@@ -4,8 +4,8 @@
 // proven by the marker pixels the page paints, found in a simctl screenshot (devices/native.ts),
 // looked for first where the calibration predicts the control.
 //
-// Leases: every scenario drives its own IosDevice view of the one session, with its own Token. Every
-// command a view sends checks its token first: the driver's, simctl's, and the host's on the
+// Leases (devices/lease.ts): every scenario drives its own IosDevice view of the one session. Every
+// command it has sent is asked for first (`checkpoint`): the driver's, simctl's, and the host's on the
 // simulator's files (plists, databases, web clips), closing, films and liveness checks included. An
 // abandoned scenario stops at its next command: it cannot switch the context, end the next
 // scenario's film or session, press Home, or touch the page the next scenario uses.
@@ -18,6 +18,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { timed, wait as delay, writeTiming } from './timing.ts';
+import { checkpoint, lease as leased } from '../../core/lease.ts';
 import { keepsKeyboardMark } from '../../config/ios.ts';
 import type { Screen } from '../../config/schema.ts';
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
@@ -28,6 +29,7 @@ import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import { Abandoned, DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point } from '../device.ts';
+import { lease } from '../lease.ts';
 import type { Markers } from '../picture/markers.ts';
 import { bandAboveFormBar, bandOnScreen, look, mark } from './marks.ts';
 import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, keyboardMinimized, keyboardShown, keysAway, keysUp, openWithoutMark, pageHasKeys, raiseKeys } from './keyboard.ts';
@@ -44,7 +46,7 @@ import { WEBVIEW_TIMEOUT } from './capabilities.ts';
 import { filmStart, filmStop } from './film.ts';
 import { readLoadOff } from './loadOff.ts';
 import { toPoints, type Mapping } from './geometry.ts';
-import { Token, guarded } from './lease.ts';
+import { checked } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
@@ -84,7 +86,7 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 	const info = await describe(core);
 	core.page = browserPage(target);
 	// The main page is the browser's page that is not a tab the page opened.
-	const device = new IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), new Token(), core.bundle);
+	const device = new IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), core.bundle);
 	try {
 		await core.session();
 		await show(core);
@@ -128,7 +130,6 @@ export class IosDevice implements Device, View {
 	tab?: string;
 	tabGoneSince?: number;
 	readonly chooser: Chooser;
-	readonly token: Token;
 	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
 	readonly app?: string;
 	private readonly onClose?: () => Promise<void>;
@@ -138,18 +139,17 @@ export class IosDevice implements Device, View {
 	/** Whether this is the tab the page opened, read from the page that opened it (`throughOpener`). */
 	readonly through: boolean;
 
-	constructor(core: Core, info: DeviceInfo, chooser: Chooser, token: Token, app?: string, onClose?: () => Promise<void>, through = false) {
+	constructor(core: Core, info: DeviceInfo, chooser: Chooser, app?: string, onClose?: () => Promise<void>, through = false) {
 		this.through = through;
 		this.core = core;
 		this.info = info;
 		this.chooser = chooser;
-		this.token = token;
 		this.app = app;
 		this.onClose = onClose;
 		// Each touch given up after a minute without an answer, the simulator's own screenshot then telling
 		// whether the simulator stood still (touchBound.ts); kept in the results as the last one asked for.
 		const stillShot = () => run('xcrun', ['simctl', 'io', core.sim.udid, 'screenshot', join(core.results, 'still-check.png')], { timeout: STILL_ASK_MS + 5000 });
-		this.driver = touchBounded(guarded(() => core.browser, token), () => askStill(stillShot));
+		this.driver = touchBounded(checked(() => core.browser), () => askStill(stillShot));
 		const driver = this.driver;
 		this.native = {
 			get browser() {
@@ -224,7 +224,7 @@ export class IosDevice implements Device, View {
 		this.collectCrashes = (dir) =>
 			this.guard('crashes', async () => {
 				try {
-					await collectCrashes(core.sim.udid, dir, core.since, token);
+					await collectCrashes(core.sim.udid, dir, core.since);
 				} finally {
 					core.since = new Date();
 				}
@@ -250,8 +250,8 @@ export class IosDevice implements Device, View {
 	}
 
 	/** Another view of the same session, with its own lease. */
-	private view(token: Token) {
-		const view = new IosDevice(this.core, this.info, this.chooser, token, this.app, this.onClose, this.through);
+	private view() {
+		const view = new IosDevice(this.core, this.info, this.chooser, this.app, this.onClose, this.through);
 		view.tab = this.tab;
 		return view;
 	}
@@ -261,7 +261,7 @@ export class IosDevice implements Device, View {
 	 * app), under this view's lease.
 	 */
 	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>) {
-		return new IosDevice(this.core, info, chooser, this.token, app, onClose);
+		return new IosDevice(this.core, info, chooser, app, onClose);
 	}
 
 	/**
@@ -270,7 +270,7 @@ export class IosDevice implements Device, View {
 	 * are the screen's, as for any page, and the screen shows the tab.
 	 */
 	throughOpener(onClose: () => Promise<void>) {
-		return new IosDevice(this.core, { ...this.info }, this.chooser, this.token, this.app, onClose, true);
+		return new IosDevice(this.core, { ...this.info }, this.chooser, this.app, onClose, true);
 	}
 
 	/**
@@ -285,7 +285,7 @@ export class IosDevice implements Device, View {
 
 	/** Checks the lease; errors that say the browser or driver is gone become DeviceDied. */
 	async guard<T>(what: string, work: () => Promise<T>): Promise<T> {
-		this.token.check(what);
+		checkpoint();
 		const watch = GPU_UNWATCHED.has(what) ? undefined : this.gpuWatch(what);
 		try {
 			return await machineWork(() => (watch ? Promise.race([work(), watch.crashed]) : work()));
@@ -319,7 +319,7 @@ export class IosDevice implements Device, View {
 
 	/** simctl for this simulator, after the lease is checked. */
 	sim() {
-		this.token.check('simctl');
+		checkpoint();
 		return simctl(this.core.sim.udid);
 	}
 
@@ -571,7 +571,7 @@ export class IosDevice implements Device, View {
 				await this.driver.elementClear(field);
 				await this.driver.elementSendKeys(field, text);
 			} else {
-				this.token.check('keys');
+				checkpoint();
 				const answer = await fetch(`${this.core.appium.url}/session/${this.driver.sessionId}/keys`, {
 					method: 'POST',
 					headers: { 'Content-Type': 'application/json' },
@@ -771,19 +771,17 @@ export class IosDevice implements Device, View {
 	}
 
 	lease() {
-		const token = new Token('lease');
-		return Object.assign(this.view(token), { abandon: () => token.abandon() });
+		return lease(this.view());
 	}
 
 	/** Quickly, through a lease of its own, abandoned when the answer is late: nothing keeps running. */
 	async alive() {
-		this.token.check('alive');
-		const token = new Token('liveness check');
-		const probe = this.view(token);
+		checkpoint();
+		const probe = leased(this.view());
 		let timer: NodeJS.Timeout | undefined;
 		try {
 			return await Promise.race([
-				probe.script<number>('return 1', true).then(
+				probe.view.script<number>('return 1', true).then(
 					(one) => one === 1,
 					() => false
 				),
@@ -791,7 +789,7 @@ export class IosDevice implements Device, View {
 			]);
 		} finally {
 			clearTimeout(timer);
-			token.abandon();
+			probe.abandon('The browser was given up on: it did not say that it lives');
 		}
 	}
 
@@ -812,7 +810,7 @@ export class IosDevice implements Device, View {
 	}
 
 	async close() {
-		this.token.check('close');
+		checkpoint();
 		if (this.onClose) return this.onClose();
 		const { core } = this;
 		await timed('film', () => filmStop(this)).catch((error: Error) => {
@@ -824,7 +822,7 @@ export class IosDevice implements Device, View {
 			await hostZone(this, undefined).catch((error: Error) => console.warn(`The Mac's time zone was not put back: ${error.message}`));
 		await writeTiming(core.results);
 		await Promise.race([this.driver.deleteSession().catch(() => {}), sleep(30000)]);
-		this.token.check('close');
+		checkpoint();
 		await core.appium.stop();
 	}
 

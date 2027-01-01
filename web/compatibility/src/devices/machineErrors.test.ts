@@ -6,11 +6,10 @@ import { sideOf } from '../core/errors.ts';
 import { lease } from './lease.ts';
 import type { Device } from './device.ts';
 import { IosDevice } from './ios/device.ts';
-import { Token } from './ios/lease.ts';
 
 const lost = () => Error('The request was refused', { cause: Error('connect ECONNREFUSED 127.0.0.1:4723') });
 const throwing = { open: () => Promise.reject(lost()), bars: { measure: () => Promise.reject(lost()) } } as unknown as Device;
-const ios = Object.assign(Object.create(IosDevice.prototype) as object, { token: new Token() }) as unknown as { guard(what: string, work: () => Promise<never>): Promise<never>; gpuWatch: unknown };
+const ios = Object.create(IosDevice.prototype) as { guard(what: string, work: () => Promise<never>): Promise<never>; gpuWatch: unknown };
 ios.gpuWatch = () => undefined;
 
 for (const [platform, call] of [

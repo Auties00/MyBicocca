@@ -14,7 +14,6 @@ import { bodySize } from '../../../config/iosText.ts';
 import { MARKERS } from '../../../page/contract.ts';
 import type { DeviceInfo } from '../../device.ts';
 import { internals } from '../device.ts';
-import { Token } from '../lease.ts';
 import * as scripts from '../scripts.ts';
 import { mac } from '../shell.ts';
 import type { IosTarget } from '../versions.ts';
@@ -236,7 +235,7 @@ export function standIn(target: IosTarget): StandIn {
 		core.mappings.clear();
 	};
 	const info: DeviceInfo = { platform: 'ios', browser: target.browser, browserVersion: target.version, system: `iOS ${target.version}`, device: target.device, screen: '', touch: true };
-	const device = new internals.IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), new Token(), core.bundle);
+	const device = new internals.IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), core.bundle);
 	return {
 		device,
 		core,

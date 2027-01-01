@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
-import { Token } from './lease.ts';
 import { BLUR, FIELD_COVER } from './scripts.ts';
 import { keepsKeyboardMark } from '../../config/ios.ts';
 import type { IosTarget } from './versions.ts';
@@ -30,7 +29,7 @@ function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean
 		}
 	} as unknown as WebdriverIO.Browser;
 	const make = (app: string) => {
-		const device = new internals.IosDevice(core, info, () => true, new Token(), app);
+		const device = new internals.IosDevice(core, info, () => true, app);
 		device.toWeb = async () => {};
 		Object.assign(device, {
 			navigate: async (_: string, _go: unknown, url: string) => void did.push(`opened ${url}`),
