@@ -87,4 +87,11 @@ export interface View {
 	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>): Device & View;
 	/** A device for the tab the page opened, read from the page that opened it. */
 	throughOpener(onClose: () => Promise<void>): Device & View;
+	/** Which web view this view drives. */
+	readonly chooser: Chooser;
+	/** Since when its tab is missing from the web inspector's list (popups.ts `tabMissing`). */
+	tabGoneSince?: number | undefined;
+	keepPage(context: string, timeout: number): Promise<void>;
+	/** What the web inspector and the screen showed while no page came, kept; where. */
+	inspectorEvidence(): Promise<string>;
 }

@@ -35,28 +35,28 @@ import { Frame } from './frame.ts';
 import { bandAboveFormBar, bandOnScreen, look, mark } from './marks.ts';
 import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, keyboardMinimized, keyboardShown, keysAway, keysUp, openWithoutMark, pageHasKeys, raiseKeys } from './keyboard.ts';
 import { answer, covers, inSight, refuseCamera, uncover, windows } from './covers.ts';
+import { contexts, fresh, inspectorEvidence, keepPage, listed, toNative, toWeb } from './contexts.ts';
 import { press } from './press.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
 import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, launchArguments, openUrl, wdaPort } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop } from './film.ts';
 import { NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
-import { inFront, whileListed } from './inspectorWatch.ts';
 import { estimate, mappingKey, marksPlace, nativeBars, nativeControls, nativeElements, toPoints, viewportBox, type Mapping } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
-import { PageError, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
+import { PageError, died, lostContext, type WebContext } from './popups.ts';
 import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, gpuCrashSince, provisioned, reboot, type Provisioned } from './provision.ts';
 import { DOC, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
-import { APPS, LISTED_WITHIN, SAFARI, answersWithin, isTablet, parseVersion, safariStarts, startUntilListed, windowModes, type IosTarget } from './versions.ts';
-import { closeTabs, installWebApp, openedTab, resize, setWindow, severalApps } from './windows.ts';
+import { LISTED_WITHIN, SAFARI, isTablet, parseVersion, safariStarts, startUntilListed, windowModes, type IosTarget } from './versions.ts';
+import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
 
 export interface LaunchOptions {
 	/** The site: its blank page is where the browser starts and every scenario begins. */
@@ -67,16 +67,10 @@ export interface LaunchOptions {
 	provisioned?: Provisioned;
 }
 
-/** How long a newly listed page may take to be chosen, on the way back to our own (Appium gives its target 30 s). */
-const FOLLOW_MS = 60_000;
-
-const NATIVE = 'NATIVE_APP';
 /** A host command or gesture slower than this is logged, with its time. */
 const SLOW_MS = 5000;
 /** Pictures taken anew, at most, of a screen all one colour before the placing marks are drawn over it. */
 const BLANK_LOOKS = 5;
-/** How long several pages without an address are taken for a browser that is only starting (popups.ts). */
-const NAMELESS_MS = 10000;
 /** How often a command looks for a crash of the GPU stand-in while it waits. */
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
@@ -137,8 +131,8 @@ export class IosDevice implements Device, View {
 	readonly core: Core;
 	/** The web view this device drives, where it is a tab the page opened (windows.ts): a tab may close itself. */
 	tab?: string;
-	private tabGoneSince?: number;
-	private readonly chooser: Chooser;
+	tabGoneSince?: number;
+	readonly chooser: Chooser;
 	readonly token: Token;
 	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
 	readonly app?: string;
@@ -334,37 +328,12 @@ export class IosDevice implements Device, View {
 		return simctl(this.core.sim.udid);
 	}
 
-	async toNative() {
-		if (this.core.context === NATIVE) return;
-		await this.driver.switchAppiumContext(NATIVE);
-		this.core.context = NATIVE;
+	toNative() {
+		return toNative(this);
 	}
 
-	/** What Appium lists; the web view in use is chosen again where reading the list left it (`severalApps`). */
-	async contexts(): Promise<WebContext[]> {
-		const answer = (await whileListed(() => this.driver.getAppiumContexts(), {
-			app: this.app,
-			look: () => {
-				this.token.check('the app in front');
-				return inFront(wdaPort());
-			},
-			behind: async (other) => {
-				const line = `The web inspector gives no list of pages, and ${other} is in front of ${this.app}: it is brought back`;
-				console.log(line);
-				this.acted.push(line);
-				await this.sim().launchApp(this.app!);
-			}
-		})) as unknown as (string | WebContext)[];
-		const listed = answer.map((c) => (typeof c === 'string' ? { id: c } : c));
-		const { context } = this.core;
-		if (context && context !== NATIVE && severalApps(listed) && listed.some((c) => c.id === context)) await this.choose(context, listed);
-		return listed;
-	}
-
-	/** Chooses a web view. Appium takes the one it was told last for chosen, so it is sent out of it first. */
-	private async choose(id: string, listed: WebContext[]) {
-		if (severalApps(listed)) await this.driver.switchAppiumContext(NATIVE);
-		await this.driver.switchAppiumContext(id);
+	contexts(): Promise<WebContext[]> {
+		return contexts(this);
 	}
 
 	/**
@@ -374,133 +343,24 @@ export class IosDevice implements Device, View {
 	 * sign-in's closes itself, on iOS 15.5 before the press in it was asked for its click, and was waited for
 	 * for ten minutes with Safari taken for dead (rented Mac, 26 Dec 2026, an iPhone and an iPad).
 	 */
-	/** `quiet`: a page not listed in time throws `NotListed`, with no evidence kept (the caller keeps its own). */
-	async toWeb(timeout = WEBVIEW_TIMEOUT, quiet = false): Promise<void> {
-		const { core } = this;
-		if (core.context && core.context !== NATIVE && core.owner === this.chooser) return this.keepPage(core.context, timeout);
-		const end = Date.now() + timeout;
-		let gone: number | undefined, nameless: number | undefined;
-		for (;;) {
-			const listed = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW'));
-			const own = listed.filter((c) => this.chooser(c));
-			this.tabGoneSince = tabMissing(listed, this.tab, this.tabGoneSince, Date.now());
-			if (this.tabGoneSince !== undefined && Date.now() - this.tabGoneSince >= TAB_GONE_MS) throw Error(`The tab's window closed: the web inspector lists ${this.tab} no more`);
-			if (starting(own)) {
-				if (nameless === undefined) console.log(`The web inspector lists ${own.length} pages without an address (${own.map((c) => c.id).join(', ')}): the browser is taken for only starting, for up to ${NAMELESS_MS / 1000} s`);
-				nameless ??= Date.now();
-			} else {
-				if (nameless !== undefined) console.log(`After ${Date.now() - nameless} ms the web inspector lists ${own.map((c) => `${c.id} at ${c.url}`).join(', ') || 'no page'}`);
-				nameless = undefined;
-			}
-			// Still nameless after that, they are what they say: several blank pages, told by pickContext.
-			const waiting = nameless !== undefined && Date.now() - nameless < NAMELESS_MS;
-			const chosen = waiting ? undefined : pickContext(own, core.expected);
-			if (chosen) {
-				await this.choose(chosen.id, listed);
-				core.context = chosen.id;
-				core.owner = this.chooser;
-				core.listed = new Set(listed.map((c) => c.id));
-				return;
-			}
-			if (this.app) {
-				// 1: not running (XCUIApplicationState).
-				const state = Number(await this.driver.execute('mobile: queryAppState', { bundleId: this.app }));
-				gone = state === 1 ? (gone ?? Date.now()) : undefined;
-				if (gone && Date.now() - gone > 10000) throw new DeviceDied(`${this.app} is not running`);
-			}
-			if (Date.now() > end) {
-				if (quiet) throw new NotListed(`The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s`);
-				const kept = await this.inspectorEvidence().catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
-				const message = `The page did not appear in the web inspector within ${Math.round(timeout / 1000)} s (cold starts took up to 369 s on iOS 27.2); ${kept}`;
-				if (this.app) throw new DeviceDied(`${message}: the browser is treated as dead`);
-				throw Error(message);
-			}
-			await delay(1000);
-		}
+	toWeb(timeout = WEBVIEW_TIMEOUT, quiet = false): Promise<void> {
+		return toWeb(this, timeout, quiet);
 	}
 
-	/** Whether the web inspector lists a page of this browser within `timeout` ms. */
 	private listed(timeout: number): Promise<boolean> {
-		return answersWithin(timeout, async () => {
-			this.token.check('the page in the web inspector');
-			return (await this.contexts()).some((c) => c.id.startsWith('WEBVIEW') && this.chooser(c));
-		});
+		return listed(this, timeout);
 	}
 
-	/**
-	 * Appium follows a page the web inspector newly lists on its own, under the name of the context in
-	 * use and without being asked (CI runs 51295858416 and 51320866412, iOS 15.5: the sign-in window's
-	 * page answered for the page that opened it, so the suite took the window for the page itself, and
-	 * reading back what was typed there in the page's own context found nothing). A web view listed since
-	 * the suite chose its context puts that context back, and the log says so. The new page itself
-	 * stays listed: `opened`, and the checks that no window opened, still find it.
-	 *
-	 * The new page is chosen first, which waits until Appium is done following it. Put back before that, the page
-	 * was lost: Appium keeps one page it waits for (`_pendingTargetNotification`, appium-remote-debugger 19.1.47),
-	 * took the new page's target for this one's, and dropped this page's own when that did not answer; every
-	 * question after ended in "No targets could be matched", for eleven flows (CI run 52694629231, iOS 27.2; the
-	 * page itself lived on). Out of any web view first: Appium takes the one it follows for chosen already.
-	 */
-	private async keepPage(context: string, timeout: number): Promise<void> {
-		const { core } = this;
-		const ids = (await this.contexts()).filter((c) => c.id.startsWith('WEBVIEW')).map((c) => c.id);
-		const added = ids.filter((id) => !core.listed.has(id));
-		core.listed = new Set(ids);
-		// The app that showed the page has ended while another's are listed (Safari's, behind a Home Screen web
-		// app): Appium answers from those under the old page's name, so the page is looked for again.
-		const process = (id: string) => id.split('.')[0];
-		if (ids.length && !ids.some((id) => process(id) === process(context))) {
-			console.log(`The web inspector lists ${ids.join(', ')} and no page of ${process(context)} any more: ${context} is looked for again`);
-			core.context = undefined;
-			return this.toWeb(timeout);
-		}
-		if (!added.length || !ids.includes(context)) return;
-		console.log(`The web inspector lists ${added.join(', ')} since ${context} was chosen: Appium may have followed it, ${context} is chosen again`);
-		// It follows the last one of the same app.
-		const followed = added.filter((id) => process(id) === process(context)).at(-1);
-		if (followed) {
-			await this.driver.switchAppiumContext(NATIVE);
-			// Closed again meanwhile, it has nothing to wait for; and one that never answers must not hold the page.
-			await within(() => this.driver.switchAppiumContext(followed), FOLLOW_MS, `choosing ${followed}`).catch((error: unknown) => {
-				if (died(error)) throw error;
-				console.log(`${followed} could not be chosen (${messageOf(error)})`);
-			});
-		}
-		await this.driver.switchAppiumContext(context);
+	keepPage(context: string, timeout: number): Promise<void> {
+		return keepPage(this, context, timeout);
 	}
 
-	/**
-	 * What the simulator logged of the browser's process, the web inspector's daemon and WebKit's own
-	 * processes while the page did not show, and the screen: kept as `inspector-<n>.log` and `.png`.
-	 * The test apps log their web view's life (apps/WKWebView/main.swift). Returns where.
-	 */
-	private async inspectorEvidence() {
-		const { core } = this;
-		const n = ++core.inspectorEvidence;
-		// Firefox for iOS runs as Client (its Xcode target), Safari as MobileSafari.
-		const process = core.target.browser === 'wkwebview' || core.target.browser === 'sfsafariviewcontroller' ? APPS[core.target.browser].name : core.target.browser === 'firefox' ? 'Client' : 'MobileSafari';
-		const predicate = `process == "${process}" OR process == "webinspectord" OR process BEGINSWITH "com.apple.WebKit" OR eventMessage CONTAINS "ci.compat"`;
-		const log = await xcrun(['simctl', 'spawn', core.sim.udid, 'log', 'show', '--last', '15m', '--style', 'compact', '--predicate', predicate], {
-			timeout: 180000
-		}).catch((e: unknown) => `log show: ${messageOf(e)}`);
-		const file = join(core.results, `inspector-${n}.log`);
-		// The test apps' own account of their web view (apps/WKWebView/main.swift).
-		const own = await this.sim()
-			.getAppContainer(core.bundle, 'data')
-			.then((dir) => readFile(join(String(dir).trim(), 'Library/Caches/ci.log'), 'utf8'))
-			.catch((e: unknown) => `no ci.log: ${messageOf(e)}`);
-		await writeFile(file, `${own}\n\n${log.split('\n').slice(-4000).join('\n')}`);
-		await writeFile(join(core.results, `inspector-${n}.png`), await (await this.frame()).png()).catch(() => {});
-		return `the simulator's log and the screen are in ${file}`;
+	inspectorEvidence() {
+		return inspectorEvidence(this);
 	}
 
-	/** Checks that the web context in use is still listed before work that must not run twice. */
-	private async fresh() {
-		const { core } = this;
-		if (!(await this.contexts()).some((c) => c.id === core.context)) {
-			core.context = undefined;
-			await this.toWeb();
-		}
+	private fresh() {
+		return fresh(this);
 	}
 
 	/**
