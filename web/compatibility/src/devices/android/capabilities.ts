@@ -186,6 +186,8 @@ interface GeckoPlan {
 	major: number;
 	/** A made-up camera, given without asking (config/camera.ts). */
 	camera?: boolean;
+	/** Firefox draws through the emulator's GPU (drawing.ts). */
+	onGpu?: boolean;
 }
 
 /** geckodriver's session for Firefox for Android (the prototype, then MYBICOCCA_DRIVERS=firefox). */
@@ -202,7 +204,7 @@ export function geckoCapabilities(plan: GeckoPlan): Record<string, unknown> {
 			androidDeviceSerial: plan.serial,
 			// From Firefox 153 the onboarding blocks automation unless the launch says otherwise.
 			androidIntentArguments: ['-a', 'android.intent.action.VIEW', '-d', 'about:blank', ...FIREFOX_EXTRAS],
-			prefs: firefoxPrefs(!!plan.camera)
+			prefs: firefoxPrefs(!!plan.camera, plan.onGpu)
 		}
 	};
 }

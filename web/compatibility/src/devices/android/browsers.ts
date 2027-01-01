@@ -158,8 +158,8 @@ export function commandLine(flags: string[]): string {
  * Firefox prefs, read from the GeckoView config file (the probe) or sent as `moz:firefoxOptions.prefs`
  * (geckodriver, which writes the same file). Offers turned off: saving and generating passwords,
  * address and card autofill, Relay, translations. The emulator's GPU stand-in stops painting sooner or
- * later and takes the screen with it, so Firefox draws in software; its video decoder needs the host's
- * GPU, so lessons decode in software as on a phone without one. Tried again on the tablets of Android 12
+ * later and takes the screen with it, so Firefox draws in software, but for the rows of drawing.ts; its
+ * video decoder needs the host's GPU, so lessons decode in software as on a phone without one. Tried again on the tablets of Android 12
  * and 12L, where software leaves parts of a page blank: the screen stopped answering after 13 minutes and
  * after 90 seconds (run 53019795675). The emulator's own drawing is drawing.ts.
  */
@@ -179,9 +179,9 @@ export const FIREFOX_PREFS: Record<string, string | number | boolean> = {
 	'browser.translations.panelShown': true
 };
 
-/** The Firefox prefs, with the made-up camera where the target has one (config/camera.ts). */
-export function firefoxPrefs(camera: boolean): Record<string, string | number | boolean> {
-	return { ...FIREFOX_PREFS, ...(camera && FIREFOX_CAMERA_PREFS) };
+/** The Firefox prefs, with the made-up camera where the target has one (config/camera.ts), and `onGpu` as drawing.ts says. */
+export function firefoxPrefs(camera: boolean, onGpu = false): Record<string, string | number | boolean> {
+	return { ...FIREFOX_PREFS, 'gfx.webrender.software': !onGpu, ...(camera && FIREFOX_CAMERA_PREFS) };
 }
 
 /** The GeckoView config file Firefox reads as the debug app. */
