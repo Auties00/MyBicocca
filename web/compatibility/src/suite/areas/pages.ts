@@ -19,7 +19,7 @@ import { Problems } from '../problems.ts';
 import { lessonDay, signedIn, signIn } from '../signedIn.ts';
 import { arrived, shown, visit } from '../visit.ts';
 import { audit } from '../check.ts';
-import { sheetUp, until } from '../wait.ts';
+import { fatal, sheetUp, until } from '../wait.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /**
@@ -186,9 +186,18 @@ area((c) => {
 						else await arrived(d, c.site, route, { build: 'prod' });
 						const without = SIGNED_IN_WITHOUT[route];
 						await filled(d, route, ownWords(route) || without !== undefined);
-						const { errors, empties } = await d.call('states', [], { again: true });
-						const said = [...errors, ...empties];
-						if (without && !said.some((text) => text.includes(without))) problems.add(`${route} no longer says "${without}": take it from SIGNED_IN_WITHOUT (config/pages.ts)`);
+						const states = async () => {
+							const { errors, empties } = await d.call('states', [], { again: true });
+							return [...errors, ...empties];
+						};
+						const says = (texts: string[]) => without === undefined || texts.some((text) => text.includes(without));
+						// The page shows before its last answer came, which for a moment nothing in it tells: the course
+						// without its programme, and without the words for that (CI run 53105291489, Firefox).
+						const said = await until(states, says, route, 10_000).catch((error: unknown) => {
+							if (fatal(error)) throw error;
+							return states();
+						});
+						if (!says(said)) problems.add(`${route} no longer says "${without}": take it from SIGNED_IN_WITHOUT (config/pages.ts)`);
 						// An empty state too: an answer missing from Esse3 (404) is nothing there to the app, not an error.
 						const wrong = said.filter((text) => !without || !text.includes(without));
 						if (wrong.length) problems.add(`${route} shows an error or nothing there: ${wrong.join(' | ')}`);
