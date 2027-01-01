@@ -279,7 +279,7 @@ area(() => {
 		});
 
 	for (const zoom of [50, 80, 125, 200, 300])
-		scenario(`page zoom ${zoom}%`, async (_t, c) => {
+		for (let round = 1; round <= 3; round++) scenario(`page zoom ${zoom}%${round > 1 ? ` ${round}` : ""}`, async (_t, c) => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
 			// At these two the missing strip hid the account's button and moved what is fixed (rented Mac, 27 Dec 2026).
