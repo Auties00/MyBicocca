@@ -9,7 +9,7 @@ import { DeviceDied, type CallOptions } from '../device.ts';
 import type { Engine } from './capabilities.ts';
 import { CdpNoAnswer, targetIdOf, type CdpTarget } from './cdp.ts';
 import { isDead, isUnloaded } from './errors.ts';
-import { checkpoint } from '../../core/lease.ts';
+import { Abandoned, checkpoint } from '../../core/lease.ts';
 import { untilSeen } from '../../core/wait.ts';
 import { CALL, ORIGIN, POLL, START } from './scripts.ts';
 import { firstLine } from '../../errors.ts';
@@ -114,7 +114,8 @@ export class PageCalls {
 			try {
 				result = await this.#once(w, name, args, left, again);
 			} catch (error) {
-				if (error instanceof DialogOpen) throw error;
+				// A scenario given up says so itself, in words ("timed out") that are a page's below.
+				if (error instanceof DialogOpen || error instanceof Abandoned) throw error;
 				const alert = String(error).match(
 					/unexpected alert open:?\s*(?:\{Alert text\s*:\s*)?([^}\n]*)/i
 				);
