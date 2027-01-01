@@ -236,6 +236,12 @@ body {
 		color var(--effects-fast);
 }
 
+@media (max-width: 400px) {
+	.lab-theme .m-joint {
+		padding-inline: 10px;
+	}
+}
+
 .lab-theme :is(.m-joined > .m-joint:first-child, .m-joined > :first-child > .m-joint) {
 	border-start-start-radius: var(--round);
 	border-end-start-radius: var(--round);

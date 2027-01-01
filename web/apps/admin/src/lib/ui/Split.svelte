@@ -30,16 +30,9 @@
 	let open = $state(false);
 </script>
 
-<div class={['split', { open }]}>
+<div class={['split', { open }]} style="anchor-name: --{id}">
 	<Button variant="primary" {disabled} {onclick}>{text}</Button>
-	<Button
-		variant="primary"
-		icon={IconOpen}
-		{label}
-		popovertarget={id}
-		aria-expanded={open}
-		style="anchor-name: --{id}"
-	/>
+	<Button variant="primary" icon={IconOpen} {label} popovertarget={id} aria-expanded={open} />
 </div>
 <div
 	{id}
@@ -104,8 +97,8 @@
 	[popover] {
 		--from: 6px;
 		position: fixed;
-		position-area: block-start span-inline-start;
-		position-try-fallbacks: flip-block, flip-inline;
+		position-area: block-start span-inline-end;
+		position-try-fallbacks: flip-block;
 		inset: auto;
 		min-inline-size: 220px;
 		margin: 0 0 8px;

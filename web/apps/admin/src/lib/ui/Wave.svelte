@@ -87,7 +87,7 @@
 	}
 
 	line {
-		stroke: var(--container);
+		stroke: var(--track);
 	}
 
 	circle {

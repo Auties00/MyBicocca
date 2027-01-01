@@ -88,6 +88,8 @@
 	);
 	const visits = $derived(visitsOf(shown));
 
+	let toolsHeight = $state(0);
+
 	const figures = $derived([
 		{
 			value: (recordings?.length ?? 0).toLocaleString('en-GB'),
@@ -125,7 +127,7 @@
 	</span>
 {/snippet}
 
-<div class="page">
+<div class="page" style:--tools="{toolsHeight}px">
 	<div class="about">
 		<PageHead
 			look="recordings"
@@ -136,43 +138,6 @@
 			about="The walks that the paired phones recorded in {lab.building}, to be downloaded for labtools."
 			figures={recordings ? figures : problem ? [] : null}
 		/>
-		{#if recordings && recordings.length > 1}
-			<div class="tools">
-				<div class="search">
-					<Input
-						label="Search the recordings"
-						bare
-						icon={IconSearch}
-						type="search"
-						placeholder="Test, route, phone, notes…"
-						bind:value={query}
-						onkeydown={(e) => e.key === 'Escape' && (query = '')}
-					/>
-				</div>
-				{#if phones.length > 1}
-					<div class="phones" role="group" aria-label="Only from this phone">
-						<button class="m-filter" aria-pressed={!only} onclick={() => (phone = null)}>
-							All phones
-						</button>
-						{#each phones as p (p.name)}
-							<button
-								class="m-filter"
-								aria-pressed={only === p.name}
-								{@attach tooltip(() => (p.model ? { text: p.model, side: 'bottom' } : undefined))}
-								onclick={() => (phone = only === p.name ? null : p.name)}
-							>
-								{p.name} <small class="figures">{p.count}</small>
-							</button>
-						{/each}
-					</div>
-				{/if}
-				<p role="status">
-					{#if recordings.length > shown.length}
-						{shown.length} of {count(recordings.length)}, {megabytes(sizeOf(shown))}
-					{/if}
-				</p>
-			</div>
-		{/if}
 		{#if problem}
 			<p class="problem" role="alert">
 				{recordings ? 'The list may be out of date' : "The recordings didn't load"}: {problem}.
@@ -180,6 +145,44 @@
 			</p>
 		{/if}
 	</div>
+
+	{#if recordings && recordings.length > 1}
+		<div class="tools" bind:clientHeight={toolsHeight}>
+			<div class="search">
+				<Input
+					label="Search the recordings"
+					bare
+					icon={IconSearch}
+					type="search"
+					placeholder="Test, route, phone, notes…"
+					bind:value={query}
+					onkeydown={(e) => e.key === 'Escape' && (query = '')}
+				/>
+			</div>
+			{#if phones.length > 1}
+				<div class="phones" role="group" aria-label="Only from this phone">
+					<button class="m-filter" aria-pressed={!only} onclick={() => (phone = null)}>
+						All phones
+					</button>
+					{#each phones as p (p.name)}
+						<button
+							class="m-filter"
+							aria-pressed={only === p.name}
+							{@attach tooltip(() => (p.model ? { text: p.model, side: 'bottom' } : undefined))}
+							onclick={() => (phone = only === p.name ? null : p.name)}
+						>
+							{p.name} <small class="figures">{p.count}</small>
+						</button>
+					{/each}
+				</div>
+			{/if}
+			<p role="status">
+				{#if recordings.length > shown.length}
+					{shown.length} of {count(recordings.length)}, {megabytes(sizeOf(shown))}
+				{/if}
+			</p>
+		</div>
+	{/if}
 
 	{#if visits.length > 0}
 		<div class="list">
@@ -378,7 +381,7 @@
 		gap: 12px;
 		inline-size: min(var(--inside), 100% - 48px);
 		margin-inline: auto;
-		padding-block: 24px 12px;
+		padding-block: 24px 4px;
 	}
 
 	p {
@@ -396,10 +399,27 @@
 	}
 
 	.tools {
+		--aside: max(24px, (100% - var(--inside)) / 2);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 8px 16px;
+		padding: 0 var(--aside) 8px;
+		background: var(--bg);
+	}
+
+	/* A small window needs its height for the list. */
+	@media (min-width: 801px) and (min-height: 561px) {
+		.tools {
+			position: sticky;
+			inset-block-start: 0;
+			z-index: 2;
+			padding-block-start: 8px;
+		}
+
+		.page:has(.tools) {
+			--below: var(--tools);
+		}
 	}
 
 	.search {
@@ -424,7 +444,7 @@
 
 	h3 {
 		position: sticky;
-		inset-block-start: 0;
+		inset-block-start: var(--below, 0px);
 		z-index: 1;
 		display: flex;
 		flex-wrap: wrap;
@@ -673,6 +693,10 @@
 			inline-size: calc(100% - 32px);
 		}
 
+		.tools {
+			--aside: 16px;
+		}
+
 		.search {
 			flex: 1 1 100%;
 		}
@@ -681,8 +705,8 @@
 			flex: 1 1 100%;
 			min-inline-size: 0;
 			flex-wrap: nowrap;
-			margin-inline: -12px;
-			padding-inline: 12px;
+			margin-inline: -16px;
+			padding-inline: 16px;
 			overflow-x: auto;
 			scrollbar-width: none;
 		}
