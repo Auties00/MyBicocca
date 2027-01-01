@@ -4,6 +4,7 @@ import { execFile, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Simctl } from 'node-simctl';
 import { Abandoned, DeviceDied, SimulatorStill } from '../device.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 
 export interface RunOptions {
@@ -112,22 +113,20 @@ export async function retry<T>(times: number, pause: number, work: () => Promise
  * wait for its result. A check may answer so only a fixed number of times.
  */
 export async function until(what: string, timeout: number, check: () => Promise<boolean | 'pressed'>, every = 500) {
-	let end = Date.now() + timeout;
 	let last: unknown;
-	for (;;) {
+	const look = async () => {
 		try {
 			const seen = await check();
-			if (seen === 'pressed') end = Date.now() + timeout;
-			else if (seen) return;
 			last = undefined;
+			return seen || undefined;
 		} catch (error) {
 			if (final(error)) throw error;
 			last = error;
+			return undefined;
 		}
-		if (Date.now() > end)
-			throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
-		await delay(every);
-	}
+	};
+	const late = () => Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}` + (last ? `: ${messageOf(last)}` : ''));
+	while ((await untilSeen(look, { limit: timeout, every, late })) === 'pressed') await delay(every);
 }
 
 /** How long a command of simctl may take: node-simctl ends it then, and `firstStart` takes that end for no answer. */
