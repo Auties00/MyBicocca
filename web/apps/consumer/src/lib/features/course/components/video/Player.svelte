@@ -37,6 +37,7 @@
 		thumbnailUrl,
 		UnsupportedPlayback
 	} from '../../video/stream.svelte.ts';
+	import { windowSettled } from '../../video/windowSettled.ts';
 
 	interface Props {
 		courseId: number;
@@ -314,10 +315,13 @@
 			return;
 		}
 		await stage.requestFullscreen({ navigationUI: 'hide' }).catch(() => undefined);
-		const orientation = screen.orientation as ScreenOrientation & {
-			lock?: (orientation: 'landscape') => Promise<void>;
-		};
-		if (touch) await orientation.lock?.('landscape').catch(() => undefined);
+		const orientation = screen.orientation as
+			(ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> }) | undefined;
+		if (!touch || !orientation?.lock) return;
+		/* Turned while its window still grows to the full screen, Chrome on Android 10 at times left the whole
+		   picture 280 px too low, under the finger that presses it, until full screen was left. */
+		await windowSettled(window);
+		if (document.fullscreenElement) await orientation.lock('landscape').catch(() => undefined);
 	}
 
 	async function togglePip() {
