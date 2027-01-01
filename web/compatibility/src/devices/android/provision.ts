@@ -13,12 +13,11 @@
 // - TestDPC policies for Chrome (policies.ts);
 // - the Play Store disabled where Chrome is tested, so it does not replace Chrome mid-run;
 // - the system in Italian, as our students have it (SYSTEM_LOCALE).
-import { execFile } from 'node:child_process';
 import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { madeUpCamera } from '../../config/camera.ts';
+import { run } from '../../core/process.ts';
 import { untilSeen } from '../../core/wait.ts';
 import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
@@ -266,12 +265,7 @@ export async function aapt2(): Promise<string> {
 
 /** An APK's manifest, as aapt2 prints it. */
 async function manifestOf(file: string): Promise<string> {
-	const { stdout } = await promisify(execFile)(await aapt2(), ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file], {
-		timeout: 120_000,
-		killSignal: 'SIGKILL',
-		maxBuffer: 64 * 1024 * 1024
-	});
-	return stdout;
+	return (await run(await aapt2(), ['dump', 'xmltree', '--file', 'AndroidManifest.xml', file], { limit: 120_000 })).stdout;
 }
 
 /** The static libraries an APK's manifest needs (`uses-static-library`), from `aapt2 dump xmltree`. */

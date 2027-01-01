@@ -1,13 +1,13 @@
 // The driver processes: the Appium server (started by the workflow, or here when none answers),
 // geckodriver for Firefox, and chromedriver for a Chromium browser on a DevTools socket Appium does
 // not list (Opera): both pinned by hash, one process per session.
-import { execFile, spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { closeSync, existsSync, openSync } from 'node:fs';
 import { chmod, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
+import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { installAppium, startAppium } from '../../setup/appium.ts';
@@ -109,7 +109,7 @@ export async function pinnedChromedriver(pin: typeof CHROMEDRIVER_FOR_CHROME_138
 	if (existsSync(binary)) return binary;
 	const archive = await fetchPinned({ sha256: build.sha256, file: build.file, source: { kind: 'direct', url: build.url } }, cache);
 	await mkdir(dir, { recursive: true });
-	await promisify(execFile)('unzip', ['-o', '-q', archive, '-d', dir], { timeout: 60_000, killSignal: 'SIGKILL' });
+	await run('unzip', ['-o', '-q', archive, '-d', dir], { limit: 60_000 });
 	if (!windows) await chmod(binary, 0o755);
 	return binary;
 }
@@ -122,7 +122,7 @@ export async function geckodriver(version: keyof typeof GECKODRIVER, cache: stri
 	if (existsSync(binary)) return binary;
 	const archive = await fetchPinned({ sha256: pin.sha256, file: pin.file, source: { kind: 'direct', url: pin.url } }, cache);
 	await mkdir(dir, { recursive: true });
-	await promisify(execFile)('tar', ['xzf', archive, '-C', dir], { timeout: 60_000, killSignal: 'SIGKILL' });
+	await run('tar', ['xzf', archive, '-C', dir], { limit: 60_000 });
 	return binary;
 }
 
