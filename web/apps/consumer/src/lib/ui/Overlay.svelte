@@ -719,4 +719,14 @@
 		overflow: visible;
 		contain: none;
 	}
+
+	/*
+	 * Firefox 115 to 122 on Android could leave an old picture of what scrolls in here on the screen. On a
+	 * layer of its own it is painted anew. From 125 on Firefox knows `content-visibility`; 128 drew it right.
+	 */
+	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
+		.body {
+			will-change: transform;
+		}
+	}
 </style>

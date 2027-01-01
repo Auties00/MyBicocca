@@ -34,29 +34,12 @@ export interface Known {
 	until: string;
 }
 
-/** Firefox 122 on the Android 12L phone (720x1280, text at 130 %): what the screen shows of the suite's marks. */
-const NOT_REDRAWN =
-	'Firefox 122 on the Android 12L phone keeps an old picture on the screen: without the marks while they are up, or with ' +
-	'them after they were erased, though the page is right and the suite waits for the screen. The cause is open.';
-const SAME_PICTURE =
-	'no marker on the 720×1280 screen: something hides the control .*the screen showed the same picture for \\d+ s while the marks were up';
 /** Firefox's bar over the page (devices/android/barOverPage.ts), where no scroll brings what it covers out. */
 const BAR_OVER_TOP =
 	'Firefox up to 132 with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back. What the app has in its top row is then covered, for a student as for the suite, and with a sheet open or on the university\u2019s sign-in page, which has nothing to scroll, no swipe ends it: Android\u2019s Back still leaves both. The page can neither see nor move the bar.';
-const ADDED = '2026-12-29';
 const UNTIL = '2027-01-12';
 
 export const KNOWN: readonly Known[] = [
-	// The suite now waits up to 20 s for the marks: they come, and then the screen keeps them (device run 52942218264).
-	{
-		target: 'android-32-phone-firefox-1',
-		scenario: 'layer onboarding-coffeecapp',
-		says: `^\\[data-ci-lowest\\]: (?:${SAME_PICTURE}|the markers stayed on screen after they were erased, 20 s$)`,
-		reason: NOT_REDRAWN,
-		run: '52942218264',
-		added: ADDED,
-		until: UNTIL
-	},
 	// The app's way back above the university's sign-in page, and a sheet's own button to close it, under Firefox's
 	// bar. Only with that sign, and only these at the page's top (less than 100 px down)
 	// with no keyboard up: any other control, or one of them without the bar over the page, counts.
