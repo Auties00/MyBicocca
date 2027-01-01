@@ -208,6 +208,24 @@ test('a page call has the limit it is given, through the driver and through the 
 	await second.close();
 });
 
+test("the one session is in the page's context for a page call and in the native one for the screen, and changes only between them", async () => {
+	phone('com.android.chrome', '159.0.8154.112');
+	const device = await start(CHROME);
+	await device.call('url', []);
+	const asks = since();
+	for (let i = 0; i < 2; i++) {
+		await device.bars!.measure();
+		await device.bars!.measure();
+		await device.call('url', []);
+		await device.call('url', []);
+	}
+	assert.deepEqual(
+		asks(/POST \/context /).map((said) => /"name":"(\w+)"/.exec(said)?.[1]),
+		['NATIVE_APP', 'CHROMIUM', 'NATIVE_APP', 'CHROMIUM']
+	);
+	await device.close();
+});
+
 test("where the browser's bar was moved to is known to what scrolls the page and to what finds it on the screen", async () => {
 	const { device, state } = await firefox('128.0.3', { ...SCREEN, bars: 'top' });
 	await device.apply!({ reducedMotion: true });

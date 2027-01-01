@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, afterEach, before, beforeEach, test } from 'node:test';
+import { after, afterEach, before, beforeEach, test, type TestContext } from 'node:test';
 import { PNG } from 'pngjs';
 import { Abandoned, NotPressable, PressCovered } from '../device.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
@@ -226,8 +226,8 @@ require('node:http').createServer((request, response) => response.end('{}')).lis
 	assert.ok(gone(), 'its process has gone');
 });
 
-// Stood in for by a script, which Linux runs by its first line, as the runners do.
-test('geckodriver that cannot start Firefox is ended with the start', { skip: process.platform === 'win32' }, async (t) => {
+/** geckodriver stood in for by a script, which Linux runs by its first line, as the runners do: it refuses one address. */
+async function geckodriver(t: TestContext, refused: string): Promise<void> {
 	const folder = join(results, 'geckodriver-0.37.1');
 	await mkdir(folder);
 	await writeFile(
@@ -235,15 +235,32 @@ test('geckodriver that cannot start Firefox is ended with the start', { skip: pr
 		`#!${process.execPath}
 require('node:fs').writeFileSync(${JSON.stringify(join(results, 'pid'))}, String(process.pid));
 require('node:http').createServer((request, response) => {
-	const refused = request.url !== '/status';
+	const refused = request.url === ${JSON.stringify(refused)};
 	response.writeHead(refused ? 500 : 200, { 'content-type': 'application/json' });
-	response.end(JSON.stringify({ value: refused ? { error: 'session not created', message: 'no Firefox here', stacktrace: '' } : { ready: true } }));
+	response.end(JSON.stringify({ value: refused ? { error: 'session not created', message: 'no Firefox here', stacktrace: '' } : { ready: true, sessionId: 'firefox', capabilities: {} } }));
 }).listen(Number(process.argv[process.argv.indexOf('--port') + 1]), '127.0.0.1');
 `,
 		{ mode: 0o755 }
 	);
 	process.env.MYBICOCCA_DRIVERS = 'firefox';
 	t.after(() => delete process.env.MYBICOCCA_DRIVERS);
+}
+
+test('geckodriver that cannot start Firefox is ended with the start', { skip: process.platform === 'win32' }, async (t) => {
+	await geckodriver(t, '/session');
 	await assert.rejects(start(FIREFOX), /geckodriver could not start Firefox: .*no Firefox here/s);
+	assert.ok(gone(), 'its process has gone');
+});
+
+test('geckodriver is ended too where Firefox runs and its page does not open', { skip: process.platform === 'win32' }, async (t) => {
+	await geckodriver(t, '/session/firefox/url');
+	await assert.rejects(start(FIREFOX), /no Firefox here/);
+	assert.ok(gone(), 'its process has gone');
+});
+
+test('geckodriver is ended too where Firefox runs and the Appium session does not start', { skip: process.platform === 'win32' }, async (t) => {
+	await geckodriver(t, 'none');
+	appium.failing.push(/^POST \/session /);
+	await assert.rejects(start(FIREFOX), /The UiAutomator2 session did not start: .*refused by the test/s);
 	assert.ok(gone(), 'its process has gone');
 });
