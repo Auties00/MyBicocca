@@ -1,68 +1,79 @@
-// What a driver's error means, from its message: drivers, versions and WebdriverIO word the same
-// condition differently, and these tables are where each wording seen is kept.
+// What a driver's error means: by its code where the driver gives one, else by its words. Drivers, versions and
+// WebdriverIO word the same condition differently, and this table is where each wording seen is kept.
+import { CdpError } from './cdp.ts';
 import { driverGone, errorWords } from '../driverErrors.ts';
 
+type Condition = 'dead' | 'unloaded' | 'unsupported';
+
+/** Who words a condition so: a driver, the browser through DevTools, or WebdriverIO and the connections under it. */
+type Speaker = 'chromedriver' | 'devtools' | 'geckodriver' | 'webdriverio' | 'any';
+
 /**
- * The desktop drivers' own words, beyond the shared core, for a browser or driver that is gone: the
- * session cannot go on (DeviceDied). A crashed tab counts: the session cannot carry on in it.
+ * The words each condition is known by, each row with a line of its own in errors.test.ts.
+ * - dead: the browser or the driver is gone, beyond the core every platform shares (driverErrors.ts): the session cannot
+ *   go on (DeviceDied). A crashed tab counts: the session cannot carry on in it.
+ * - unloaded: the document went away during a script: the next one may answer.
+ * - unsupported: the driver lacks the command (an older release, a protocol it does not speak).
  */
-const DEAD = [
-	/session (?:deleted|not found|is not active|timed out)/i,
-	/chrome not reachable/i,
-	/disconnected: (?:not connected to DevTools|unable to connect)/i,
-	/target window already closed/i,
-	/web view not found/i,
-	/browsing context has been discarded/i,
-	/failed to decode response from marionette/i,
-	/tried to run command without establishing a connection/i,
-	/failed to write request to stream/i,
-	/A session id is required/i,
-	/WebSocket is not open|socket (?:closed|disconnected)/i,
-	/session was closed|browser has closed the connection/i,
-	// WebdriverIO's BiDi socket closed under a pending command: its error is named `session ended`.
-	/session ended: .*closed the connection/i,
-	/page crash|tab crashed/i,
-	/CDP connection closed/i
-];
+export const WORDS: Readonly<Record<Condition, readonly (readonly [Speaker, RegExp])[]>> = {
+	dead: [
+		['any', /session (?:deleted|not found|is not active|timed out)/i],
+		['chromedriver', /chrome not reachable/i],
+		['chromedriver', /disconnected: (?:not connected to DevTools|unable to connect)/i],
+		['chromedriver', /target window already closed/i],
+		['chromedriver', /web view not found/i],
+		['geckodriver', /browsing context has been discarded/i],
+		['geckodriver', /failed to decode response from marionette/i],
+		['geckodriver', /tried to run command without establishing a connection/i],
+		['geckodriver', /failed to write request to stream/i],
+		['webdriverio', /A session id is required/i],
+		['webdriverio', /WebSocket is not open|socket (?:closed|disconnected)/i],
+		['any', /session was closed|browser has closed the connection/i],
+		// WebdriverIO's BiDi socket closed under a pending command: its error is named `session ended`.
+		['webdriverio', /session ended: .*closed the connection/i],
+		['chromedriver', /page crash|tab crashed/i],
+		// Our own connection's (cdp.ts).
+		['devtools', /CDP connection closed/i]
+	],
+	unloaded: [
+		['devtools', /cannot find context with specified id/i],
+		['devtools', /execution context was destroyed/i],
+		['devtools', /inspected target navigated or closed/i],
+		['any', /no such (?:frame|realm)/i],
+		['chromedriver', /aborted by navigation/i],
+		['geckodriver', /document (?:was )?unloaded/i],
+		['any', /navigation (?:was )?(?:started|canceled|committed)/i],
+		['devtools', /node with given id does not belong to the document/i],
+		['devtools', /promise was collected/i],
+		['devtools', /could not find object with given id/i],
+		['any', /realm (?:was )?destroyed/i]
+	],
+	unsupported: [
+		['any', /unknown command/i],
+		['any', /unsupported operation/i],
+		['any', /unknown method/i],
+		['any', /not (?:yet )?implemented/i],
+		['devtools', /'[\w.]+' wasn't found/i],
+		['devtools', /method not found/i],
+		['any', /is not supported/i]
+	]
+};
 
-/** The document went away during a script: the next one may answer. */
-const UNLOADED = [
-	/cannot find context with specified id/i,
-	/execution context was destroyed/i,
-	/inspected target navigated or closed/i,
-	/no such (?:frame|realm)/i,
-	/aborted by navigation/i,
-	/document (?:was )?unloaded/i,
-	/navigation (?:was )?(?:started|canceled|committed)/i,
-	/node with given id does not belong to the document/i,
-	/promise was collected/i,
-	/could not find object with given id/i,
-	/realm (?:was )?destroyed/i
-];
+const says = (condition: Condition, error: unknown) => {
+	const words = errorWords(error);
+	return WORDS[condition].some(([, pattern]) => pattern.test(words));
+};
 
-/** The driver lacks the command (an older release, a protocol it does not speak). */
-const UNSUPPORTED = [
-	/unknown command/i,
-	/unsupported operation/i,
-	/unknown method/i,
-	/not (?:yet )?implemented/i,
-	/'[\w.]+' wasn't found/i,
-	/method not found/i,
-	/is not supported/i
-];
+/** JSON-RPC's number for a method the other side does not have: DevTools' answer to a command it lacks. */
+const NO_SUCH_METHOD = -32601;
 
-export function isDead(error: unknown): boolean {
-	return driverGone(error, DEAD);
-}
+export const isDead = (error: unknown): boolean => driverGone(error) || says('dead', error);
 
-export function isUnloaded(error: unknown): boolean {
-	const text = errorWords(error);
-	return !isDead(error) && UNLOADED.some((pattern) => pattern.test(text));
-}
+export const isUnloaded = (error: unknown): boolean => !isDead(error) && says('unloaded', error);
 
 export function isUnsupported(error: unknown): boolean {
-	const text = errorWords(error);
-	return !isDead(error) && UNSUPPORTED.some((pattern) => pattern.test(text));
+	if (error instanceof CdpError && error.code === NO_SUCH_METHOD) return true;
+	return !isDead(error) && says('unsupported', error);
 }
 
 /** How a call to a tab that went fails: DevTools' connection to it closed, or Firefox 115's own words (CI run 52150353281). */

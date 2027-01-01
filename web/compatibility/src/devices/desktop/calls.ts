@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { Timeout, within } from '../../time.ts';
 import { DeviceDied, type CallOptions } from '../device.ts';
 import type { Engine } from './capabilities.ts';
-import { targetIdOf, type CdpTarget } from './cdp.ts';
+import { CdpNoAnswer, targetIdOf, type CdpTarget } from './cdp.ts';
 import { isDead, isUnloaded } from './errors.ts';
 import { checkpoint } from './lease.ts';
 import { CALL, ORIGIN, POLL, START } from './scripts.ts';
@@ -202,7 +202,7 @@ export class PageCalls {
 					)
 				).catch(async (error: unknown) => {
 					// No answer: a dialog the events missed, or a browser that stopped answering.
-					if (!/no answer in/.test(String(error))) throw error;
+					if (!(error instanceof CdpNoAnswer)) throw error;
 					const dialog = await dialogText(() => w.live());
 					if (dialog !== undefined) throw new DialogOpen(dialog);
 					throw hung();
