@@ -1,0 +1,57 @@
+name: Each commit of a line
+# Types and unit tests of the suite for every commit of this branch below its last one. Experiment branch only.
+on:
+  push:
+    branches: [ci/suite-each-commit]
+permissions:
+  contents: read
+jobs:
+  each:
+    name: part ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: 1, from: 1, to: 53 }
+          - { part: 2, from: 54, to: 126 }
+          - { part: 3, from: 127, to: 199 }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Each commit
+        shell: bash
+        working-directory: web/compatibility
+        env:
+          BASE: b9a16a76c
+          FROM: ${{ matrix.from }}
+          TO: ${{ matrix.to }}
+        run: |
+          set +e +o pipefail
+          out="$RUNNER_TEMP/each-${{ matrix.part }}"; mkdir -p "$out"; installed=
+          git rev-list --reverse "$BASE..HEAD~1" | sed -n "${FROM},${TO}p" > "$out/line.txt"; n=$FROM
+          while read -r h; do
+            [ $SECONDS -gt 20400 ] && { echo "$n ${h:0:9} NOT RUN: the job's time is up" | tee -a "$out/summary.txt"; n=$((n+1)); continue; }
+            git checkout -qf "$h"; said=; began=$SECONDS
+            lock=$(sha256sum package-lock.json | cut -d' ' -f1)
+            if [ "$lock" != "$installed" ]; then npm ci --no-audit --no-fund > "$out/npm.log" 2>&1 && installed=$lock || said="$said install RED"; fi
+            if npx tsc -p src > "$out/t.log" 2>&1 && npx tsc -p src/page >> "$out/t.log" 2>&1; then said="$said types ok"; else said="$said types RED"; cp "$out/t.log" "$out/$n-types.log"; fi
+            if git diff --quiet "$h^" "$h" -- src package.json package-lock.json; then said="$said, no tests (suite unchanged)"
+            elif timeout 1500 npm test < /dev/null > "$out/u.log" 2>&1; then said="$said, tests ok ($(grep -E '^ℹ tests' "$out/u.log" | tr -dc 0-9))"
+            else
+              cp "$out/u.log" "$out/$n-tests.log"; first=$(grep -E '^\s*✖ ' "$out/u.log" | sort -u | head -5 | cut -c1-110 | tr '\n' ';')
+              if timeout 1500 npm test < /dev/null > "$out/u.log" 2>&1; then said="$said, tests red once, then ok: $first"; else cp "$out/u.log" "$out/$n-tests-2.log"; said="$said, tests RED twice: $first"; fi
+            fi
+            echo "$n ${h:0:9}$said [$((SECONDS-began)) s] $(git log -1 --format=%s | cut -c1-90)" | tee -a "$out/summary.txt"; n=$((n+1))
+          done < "$out/line.txt"
+          [ "$(wc -l < "$out/summary.txt")" = $((TO-FROM+1)) ] && ! grep -q " RED\|NOT RUN" "$out/summary.txt"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: each-${{ matrix.part }}
+          path: ${{ runner.temp }}/each-${{ matrix.part }}
+          retention-days: 3
