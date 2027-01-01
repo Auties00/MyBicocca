@@ -122,7 +122,7 @@ inBrowsers(() => {
 			document.body.append(bar);
 		}, found.rect);
 		const hidden = look(await screenshot());
-		assert.ok('missing' in hidden.markers && hidden.current, JSON.stringify(hidden));
+		assert.ok(hidden.markers.kind === 'missing' && hidden.current, JSON.stringify(hidden));
 		await browser.execute(() => document.getElementById('mark-cover')?.remove());
 		await call('erase');
 		assert.equal(await marksLeft(), 0);

@@ -149,7 +149,7 @@ export async function provenOnScreen(screen: OnScreen, ms = SHOWN_WITHIN_MS): Pr
 		for (let look = 1; ; look++) {
 			const seen = findMarkers(await decode(await screen.picture()));
 			const seconds = ((Date.now() - began) / 1000).toFixed(1);
-			if ('found' in seen) return look === 1 ? undefined : `the page showed on the screen only after ${seconds} s`;
+			if (seen.kind === 'found') return look === 1 ? undefined : `the page showed on the screen only after ${seconds} s`;
 			if (Date.now() - began >= ms) {
 				const over = await screen.over().catch((error: unknown) => [`the windows could not be listed: ${firstLine(error)}`]);
 				throw new NotShown(

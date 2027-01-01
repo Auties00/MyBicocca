@@ -100,30 +100,30 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	try {
 		const look = async () => findMarkers(await decode(await w.screenshot('screen')), { at: predicted, radius: 80 });
 		let found = await look();
-		if ('missing' in found) {
+		if (found.kind === 'missing') {
 			const from = Date.now();
 			const later = await lookAgain(look, 1000);
-			if ('found' in later) console.log(`::warning title=Drawn late::${describeControl(what)} was not on the screen at the first look, and was ${Date.now() - from} ms later`);
+			if (later.kind === 'found') console.log(`::warning title=Drawn late::${describeControl(what)} was not on the screen at the first look, and was ${Date.now() - from} ms later`);
 			found = later;
 		}
-		if ('covered' in found && pointer(w) === 'mouse') {
+		if (found.kind === 'covered' && pointer(w) === 'mouse') {
 			const from = Date.now();
 			const freed = await mouseAway(w, look).catch(() => found);
-			if ('found' in freed) {
+			if (freed.kind === 'found') {
 				// Said, since what covered it may have been the page's own and just leaving.
 				console.log(`::warning title=Mouse moved away::${describeControl(what)} was covered (${JSON.stringify(found)}), and drawn whole ${Date.now() - from} ms after the mouse left`);
 				found = freed;
 			}
 		}
-		if ('found' in found) {
+		if (found.kind === 'found') {
 			placed.set(w, {
 				bars: w.viewportOffset,
 				viewport: w.viewport,
-				x: found.found.x - centre.x * scale,
-				y: found.found.y - centre.y * scale,
+				x: found.at.x - centre.x * scale,
+				y: found.at.y - centre.y * scale,
 				scale
 			});
-			return found.found;
+			return found.at;
 		}
 		const over = (await w.overIt?.().catch(() => [])) ?? [];
 		const why = over.length ? `over the browser lies ${over.join('; ')}` : await clipped(w);
@@ -160,7 +160,7 @@ async function lookAgain(look: () => Promise<Markers>, ms: number): Promise<Mark
 	for (const end = Date.now() + ms; ; ) {
 		await delay(200);
 		const found = await look();
-		if ('found' in found || Date.now() >= end) return found;
+		if (found.kind === 'found' || Date.now() >= end) return found;
 	}
 }
 

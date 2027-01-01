@@ -168,13 +168,13 @@ export async function redrawPartlySeen<Seen extends { markers: Markers }>(
 	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> },
 	frozen?: number
 ): Promise<{ seen?: Seen; note: string } | undefined> {
-	const still = 'missing' in first && frozen !== undefined;
-	if (!('covered' in first) && !still) return undefined;
-	const why = 'covered' in first ? `${first.seen} of the 3 marker colours seen` : `no marker, and the same picture for ${Math.round(frozen! / 1000)} s`;
+	const still = first.kind === 'missing' && frozen !== undefined;
+	if (first.kind !== 'covered' && !still) return undefined;
+	const why = first.kind === 'covered' ? `${first.seen} of the 3 marker colours seen` : `no marker, and the same picture for ${Math.round(frozen! / 1000)} s`;
 	if (!samePlace(before, await look.target())) return { note: `${why}; not drawn again: the control moved` };
 	const seen = await look.redraw();
 	if (!samePlace(before, await look.target())) return { note: `${why}; drawn again, the control moved meanwhile: the first picture stands` };
-	return { seen, note: `${why}; drawn again in a layer of their own: ${'found' in seen.markers ? 'a whole set' : explainMarkers(seen.markers)}` };
+	return { seen, note: `${why}; drawn again in a layer of their own: ${seen.markers.kind === 'found' ? 'a whole set' : explainMarkers(seen.markers)}` };
 }
 
 /** The time between two looks at a dialog that is open and not drawn, and how long it may stay so. */

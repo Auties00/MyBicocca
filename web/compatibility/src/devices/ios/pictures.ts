@@ -128,7 +128,7 @@ return true;`,
 		for (let look = 0; look < 3; look++) {
 			if (look) await delay(300);
 			const picture = await (await d.frame()).picture();
-			if ('found' in (await timed('markers', () => findMarkers(picture)))) return true;
+			if ((await timed('markers', () => findMarkers(picture))).kind === 'found') return true;
 		}
 		return false;
 	} finally {

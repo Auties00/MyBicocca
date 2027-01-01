@@ -64,7 +64,7 @@ export async function seekMarkers(look: {
 	const start = look.now();
 	let behind: number | undefined;
 	let old = 0;
-	let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
+	let markers: Markers = { kind: 'missing', screen: { width: 0, height: 0 } };
 	for (let tries = 0; tries < TRIES; ) {
 		const png = await look.shot();
 		const at = look.now();
@@ -76,8 +76,8 @@ export async function seekMarkers(look: {
 			behind = at - start;
 			old++;
 		}
-		if ('found' in markers || 'ambiguous' in markers) return { markers, behind };
-		if ('missing' in markers && seen.same) {
+		if (markers.kind === 'found' || markers.kind === 'ambiguous') return { markers, behind };
+		if (markers.kind === 'missing' && seen.same) {
 			if (seen.for >= SAME_PICTURE_MS) return { markers, frozen: seen.for, behind };
 		} else if (found.current) tries++;
 		else if (at - start >= BEHIND_MS) return { markers, behind };

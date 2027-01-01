@@ -12,12 +12,12 @@ import type { Picture } from './picture.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
 export type Markers =
-	| { found: Point }
-	| { missing: true; screen: { width: number; height: number } }
+	| { kind: 'found'; at: Point }
+	| { kind: 'missing'; screen: { width: number; height: number } }
 	/** Some colours seen, not all three in a column: something covers part of the control. */
-	| { covered: true; seen: number }
+	| { kind: 'covered'; seen: number }
 	/** More than one set: the screenshot holds two copies of the control. */
-	| { ambiguous: true; count: number };
+	| { kind: 'ambiguous'; count: number };
 
 /** What one screenshot shows: the marks, and whether it is of the page as it is now. */
 export interface Seen {
@@ -27,10 +27,10 @@ export interface Seen {
 
 /** Why a search found no control to press, for the step's error message. */
 export function explainMarkers(markers: Markers): string {
-	if ('missing' in markers)
+	if (markers.kind === 'missing')
 		return `no marker on the ${markers.screen.width}×${markers.screen.height} screen: something hides the control (the keyboard, a bar, another window)`;
-	if ('covered' in markers) return `partly covered: ${markers.seen} of the 3 marker colours seen, not a whole set in one column`;
-	if ('ambiguous' in markers) return `ambiguous: ${markers.count} copies of the control on screen`;
+	if (markers.kind === 'covered') return `partly covered: ${markers.seen} of the 3 marker colours seen, not a whole set in one column`;
+	if (markers.kind === 'ambiguous') return `ambiguous: ${markers.count} copies of the control on screen`;
 	return 'found';
 }
 
@@ -81,7 +81,7 @@ export function findMarkers(image: Picture, near?: { at: Point; radius: number }
 		if (box) {
 			const local = judge(blobs(image, box), image);
 			// The prediction tells two copies apart: one whole set where the control should be wins.
-			if ('found' in local) return local;
+			if (local.kind === 'found') return local;
 		}
 	}
 	return judge(blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }), image);
@@ -93,7 +93,7 @@ export function findMarkers(image: Picture, near?: { at: Point; radius: number }
  */
 export function look(image: Picture, near?: { at: Point; radius: number }): Seen {
 	const markers = findMarkers(image, near);
-	return { markers, current: !('missing' in markers) || caughtUp(image) };
+	return { markers, current: markers.kind !== 'missing' || caughtUp(image) };
 }
 
 /** Whether the line `paint` draws with the marks shows anywhere: enough of its pixels one under the other. */
@@ -253,7 +253,7 @@ function blobs(image: Picture, box: Box): Blob[] {
 
 /** Whole sets among the blobs, and what that means for the tap. */
 function judge(found: Blob[], image: Picture): Markers {
-	if (!found.length) return { missing: true, screen: { width: image.width, height: image.height } };
+	if (!found.length) return { kind: 'missing', screen: { width: image.width, height: image.height } };
 	const [tops, middles, bottoms] = [0, 1, 2].map((c) => found.filter((b) => b.colour === c));
 	const sets: Blob[] = [];
 	for (const middle of middles) {
@@ -273,9 +273,9 @@ function judge(found: Blob[], image: Picture): Markers {
 		const largest = Math.max(best.top.count, middle.count, best.bottom.count);
 		if ([best.top, middle, best.bottom].every((b) => b.count >= WHOLE * largest)) sets.push(middle);
 	}
-	if (sets.length === 1) return { found: { x: Math.round(sets[0].x), y: Math.round(sets[0].y) } };
-	if (sets.length > 1) return { ambiguous: true, count: sets.length };
-	return { covered: true, seen: new Set(found.map((b) => b.colour)).size };
+	if (sets.length === 1) return { kind: 'found', at: { x: Math.round(sets[0].x), y: Math.round(sets[0].y) } };
+	if (sets.length > 1) return { kind: 'ambiguous', count: sets.length };
+	return { kind: 'covered', seen: new Set(found.map((b) => b.colour)).size };
 }
 
 /** Whether two blobs are in one column: their middles closer than either is wide, and a few pixels. */

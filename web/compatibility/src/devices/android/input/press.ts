@@ -191,7 +191,7 @@ export class Press {
 			this.#notes.actionNotes.push(line);
 			return this.#prove(what, true, lifted, resized);
 		}
-		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
+		let markers: Markers = { kind: 'missing', screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
 		let frozen: number | undefined;
 		// An emulator's screenshot can lag the renderer by frames, longer after a turn, and by seconds
@@ -228,36 +228,36 @@ export class Press {
 		// Part of a set seen, or a screenshot without a mark that never changed, the keyboard down: drawn again
 		// in a layer of its own and looked at once more, once a press, where the control stood still
 		// (`redrawPartlySeen`). Said and counted, so that a device that needs it often shows.
-		if (('covered' in markers || frozen !== undefined) && !this.#redrawn && !(await this.#e.keyboardShown())) {
+		if ((markers.kind === 'covered' || frozen !== undefined) && !this.#redrawn && !(await this.#e.keyboardShown())) {
 			const redraw = async () => {
 				this.#redrawn = true;
 				this.#redraws++;
 				const fresh = await search(true);
-				if (!('covered' in fresh.markers) || this.#app?.engine !== 'gecko') return fresh;
+				if (fresh.markers.kind !== 'covered' || this.#app?.engine !== 'gecko') return fresh;
 				// Still part of a set: Firefox did not paint that place at all, the upper two marks over a sign-in
 				// field in full view while the lowest showed, at every look and in the films (Android 12L, 720x1280,
 				// CI runs 51976516744, 52122564327, 52150353281). Painted over, as erased marks it leaves are
 				// (`repaintOver`), and looked for once more; only a whole set is taken, and a real cover stays.
 				// Not each time is enough (a menu on Android 12L, CI run 52916731956): three at most.
 				let over = fresh;
-				for (let times = 0; times < 3 && 'covered' in over.markers; times++) {
+				for (let times = 0; times < 3 && over.markers.kind === 'covered'; times++) {
 					this.#paintedOver++;
 					over = await search(true, true);
 				}
 				const paintedOver = { layer: explainMarkers(fresh.markers), then: explainMarkers(over.markers) };
-				return { ...('found' in over.markers ? over : fresh), paintedOver };
+				return { ...(over.markers.kind === 'found' ? over : fresh), paintedOver };
 			};
 			const again = await redrawPartlySeen(markers, before, { target: () => this.#d.call('target', []), redraw }, frozen);
 			if (again) {
 				// Only a whole set is taken: with none at all in the second picture, the looks below that a set
 				// seen in part has (lifted, held still) would be lost.
-				if (again.seen && 'found' in again.seen.markers) ({ markers, frozen } = again.seen);
+				if (again.seen && again.seen.markers.kind === 'found') ({ markers, frozen } = again.seen);
 				// Where the box was laid over too, the note says what the layer alone showed, or what still did not.
 				const over = again.seen && 'paintedOver' in again.seen ? again.seen.paintedOver : undefined;
 				const times = `painted over (${this.#paintedOver} on this device)`;
 				const note = !over
 					? again.note
-					: again.seen && 'found' in again.seen.markers
+					: again.seen && again.seen.markers.kind === 'found'
 						? again.note.replace(/: a whole set$/, `: ${over.layer}; ${times}: a whole set`)
 						: `${again.note}; ${times}: ${over.then}`;
 				const line = `${name}: ${note} (marks drawn again for ${this.#redraws} press${this.#redraws === 1 ? '' : 'es'} on this device)`;
@@ -265,7 +265,7 @@ export class Press {
 				this.#notes.actionNotes.push(line);
 			}
 		}
-		if (!('found' in markers)) {
+		if (markers.kind !== 'found') {
 			// Under the keyboard, a person puts the keyboard away and looks again, once the control stands still:
 			// a page can lay itself out again after the keyboard, later than its window grows (the app lock's
 			// PIN dialog, its "Avanti" 84 px lower, Firefox on Android 10, probe run 52002289858). Said with
@@ -296,7 +296,7 @@ export class Press {
 			// the page or a box around it has room, and looks again. Where nothing can scroll it still fails.
 			// A look of its own (`lifted`): the second looks below stay open after it, Firefox's question at the
 			// screen's foot above all, answered by screen/dialogs.ts `answer`.
-			if (!lifted && 'covered' in markers) {
+			if (!lifted && markers.kind === 'covered') {
 				const by = await this.#d.call('liftFromBottom', [LIFT_EDGE]).catch(() => 0);
 				if (by > 0) {
 					console.log(`${name}: partly covered at the screen's foot; lifted ${Math.round(by)} px and looked at again`);
@@ -306,7 +306,7 @@ export class Press {
 			}
 			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more, once
 			// it holds still (`#stillAgain`).
-			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
+			if (!retried && markers.kind === 'covered' && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			// A question of the browser's over the page (Firefox asking whether the site may keep its data,
 			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
 			// silent.
@@ -329,9 +329,9 @@ export class Press {
 			if (frozen !== undefined) this.#d.windows.stoodStill = true;
 			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#d.evidence.around()}`;
 			if (now && wentWithPage(before, now)) throw new Moved(how);
-			throw 'covered' in markers ? new Covered(how) : Error(how);
+			throw markers.kind === 'covered' ? new Covered(how) : Error(how);
 		}
-		const found = markers.found;
+		const found = markers.at;
 		// A screen that has shown the page's marks draws.
 		this.#d.windows.standsStill = false;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.

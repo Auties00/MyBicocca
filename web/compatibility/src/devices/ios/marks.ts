@@ -52,7 +52,7 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 		// iOS 15 cuts the marks to a part of the window its page places wrong while the keys are up:
 		// the screen says which part shows, and the control is marked in that part (a search result
 		// half under the keys, CI run 51320866412, iOS 15.5). Covered there, it is still covered.
-		if (('missing' in result || 'covered' in result) && parseVersion(d.core.sim.version).major === 15 && (await d.keyboardShown())) {
+		if ((result.kind === 'missing' || result.kind === 'covered') && parseVersion(d.core.sim.version).major === 15 && (await d.keyboardShown())) {
 			const band = await d.bandOnScreen();
 			if (band) {
 				console.log(`${name}: the screen shows the page from ${band[0].toFixed(1)} to ${band[1].toFixed(1)} px down, not where Safari 15 says: marked there`);
@@ -64,12 +64,12 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 		// marks must still show on the screen: under anything else, or with less of it free than a target must
 		// have (WCAG 2.2, 24 px), it is covered as before.
 		let barOver = false;
-		if ('covered' in result) {
+		if (result.kind === 'covered') {
 			const band = await d.bandAboveFormBar();
 			const free = band ? Math.min(band[1], before.rect.y + before.rect.height) - Math.max(band[0], before.rect.y) : 0;
 			if (band && free >= PRESSABLE) {
 				const above = await d.look(before, map, band);
-				if ('found' in above.result) {
+				if (above.result.kind === 'found') {
 					({ result, scale } = above);
 					barOver = true;
 					const { rect } = before;
@@ -81,26 +81,26 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 		}
 		const after = await d.call('target', []);
 		if (!after || !same(before.rect, after.rect)) continue;
-		if ('found' in result) {
+		if (result.kind === 'found') {
 			// Marked above the bar, the middle mark is not the control's middle, which `learn` takes it for.
-			if (map && !barOver) d.core.mappings.set(d.mappingKey(before.viewport), learn(result.found, before.rect, before.viewport, map, scale));
+			if (map && !barOver) d.core.mappings.set(d.mappingKey(before.viewport), learn(result.at, before.rect, before.viewport, map, scale));
 			// The marks prove what is drawn, not who takes the tap: the page's own word on the point to
 			// be pressed, next to them (page `aimed`, as on Android).
 			const elsewhere = await d.call('aimed', []);
 			if (elsewhere) throw new PressCovered(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`, elsewhere);
-			return { at: result.found, scale, reach };
+			return { at: result.at, scale, reach };
 		}
 		// No mark shows while the keys are up: they cover it, whatever the page says it shows (iOS
 		// 17.5 turned, the page's visible part not shrunk by them: 14 fields in CI run 51154186076).
 		// A person puts the keyboard away, then looks again.
-		if (attempt < 3 && 'missing' in result && (await d.keyboardShown())) {
+		if (attempt < 3 && result.kind === 'missing' && (await d.keyboardShown())) {
 			await d.hideKeyboard();
 			continue;
 		}
 		// At the foot of the screen, under an iPad's home indicator, which no page knows of: a person
 		// scrolls it up where the page or a box around it has room, and looks again, as on Android under
 		// the gesture handle. Where nothing can scroll it still fails.
-		if (attempt < 3 && !lifted && 'covered' in result) {
+		if (attempt < 3 && !lifted && result.kind === 'covered') {
 			const by = await d.call('liftFromBottom', [LIFT_EDGE]).catch(() => 0);
 			if (by > 0) {
 				lifted = true;
@@ -113,7 +113,7 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 		// the password after a sign-in on iOS 18.6 and 26.0 whatever provisioning set (the AutoFill
 		// switch off as well: rented Mac, 24 Dec 2026), and it hid every control after it. Declined as
 		// a person would, named in the log, and looked again; one that is not known still fails here.
-		if (attempt < 3 && ('missing' in result || 'covered' in result)) {
+		if (attempt < 3 && (result.kind === 'missing' || result.kind === 'covered')) {
 			const answered = await d.answer();
 			if (answered.length) {
 				console.log(`${name}: ${answered.join(', ')} came over the page; declined, and looked again`);
@@ -125,7 +125,7 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 		// leaving: "50 €" was marked before the app's tab bar was back, and stood half under it from then
 		// on (rented Mac, iOS 15.5, 25 Dec 2026). `seek` scrolls it clear, as a person would; one that is
 		// covered there too fails.
-		if (attempt < 3 && !again && 'covered' in result && (await holdsStill(() => d.call('target', []), delay))) {
+		if (attempt < 3 && !again && result.kind === 'covered' && (await holdsStill(() => d.call('target', []), delay))) {
 			again = true;
 			console.log(`${name}: ${explainMarkers(result)} (${standing(before)}, window ${viewText(before.viewport)}); it holds still now, and is sought afresh`);
 			continue;
@@ -138,12 +138,12 @@ export async function mark(d: View, what: { css: string; text?: string }): Promi
 /** Paints the marked control's marks (in `band`, where given) and looks for them on the screen. */
 export async function look(d: View, before: { rect: Rect; viewport: Viewport }, map: Mapping | undefined, band?: Band): Promise<{ result: Markers; scale: number; across: number }> {
 	await d.call('paint', band ? [band] : []);
-	let result: Markers = { missing: true, screen: { width: 0, height: 0 } };
+	let result: Markers = { kind: 'missing', screen: { width: 0, height: 0 } };
 	let scale = 1;
 	let across = 0;
 	try {
 		// Screenshots can lag the renderer by a few frames, after a turn above all.
-		for (let look = 0; look < 5 && 'missing' in result; look++) {
+		for (let look = 0; look < 5 && result.kind === 'missing'; look++) {
 			if (look) await delay(300);
 			const frame = await d.frame();
 			scale = frame.scale;
