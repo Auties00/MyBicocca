@@ -52,8 +52,12 @@ export class BadInput extends SuiteError {
 
 export class TimedOut extends SuiteError {
 	readonly code = 'timed-out';
-	constructor(what: string, ms: number, options?: ErrorOptions) {
-		super(`${what} took longer than ${Math.round(ms / 100) / 10} s`, options);
+	/** What was seen last before the time was over, as text, where the wait looked at something. */
+	readonly last?: string;
+	/** `says` in place of the sentence made of `what` and `ms`. */
+	constructor(what: string, ms: number, options: ErrorOptions & { says?: string; last?: string } = {}) {
+		super(options.says ?? `${what} took longer than ${Math.round(ms / 100) / 10} s`, options);
+		this.last = options.last;
 	}
 }
 

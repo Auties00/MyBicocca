@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import type { Browser as BrowserSchema, DeviceInfo as DeviceInfoSchema } from '../config/schema.ts';
 import { find, MachineError, SuiteError } from '../core/errors.ts';
 import type { ScenarioEvent } from '../contracts/outcome.ts';
+import type { Sought } from '../page/contract.ts';
 import type { PageApi } from '../page/index.ts';
 
 export type Browser = z.infer<typeof BrowserSchema>;
@@ -38,6 +39,32 @@ export class DeviceDied extends MachineError {
  */
 export class Unsupported extends SuiteError {
 	readonly code = 'unsupported';
+}
+
+/**
+ * A control no finger can press now, none being down yet: what the page's `seek` says of it, or that it went
+ * after `seek` had marked it (`gone`). A finding about the page, not a fault of the machine.
+ */
+export class NotPressable extends SuiteError {
+	readonly code = 'not-pressable';
+	readonly why: Exclude<Sought, 'found'> | 'gone';
+	/** What keeps each match of the selector from a press, in the page's words (`unseen`); empty where nothing matches. */
+	readonly unseen: string;
+	constructor(message: string, why: NotPressable['why'], unseen = '') {
+		super(message);
+		this.why = why;
+		this.unseen = unseen;
+	}
+}
+
+/** A press that would reach something else than its control: what the page says lies there (`aimed`). */
+export class PressCovered extends SuiteError {
+	readonly code = 'press-covered';
+	readonly by: string;
+	constructor(message: string, by: string) {
+		super(message);
+		this.by = by;
+	}
 }
 
 /**

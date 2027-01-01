@@ -31,6 +31,8 @@ test('an error is named by its class, in its stack too, and has a code for progr
 	assert.deepEqual([error.name, error.code], ['TimedOut', 'timed-out']);
 	assert.match(error.stack!, /^TimedOut: Starting/);
 	assert.equal(String(error), 'TimedOut: Starting the browser took longer than 12.3 s');
+	const waited = new TimedOut('the menu', 2000, { says: 'Timed out after 2 s waiting for the menu (last: missing)', last: 'missing', cause: error });
+	assert.deepEqual([waited.message, waited.last, waited.cause], ['Timed out after 2 s waiting for the menu (last: missing)', 'missing', error]);
 });
 
 test('anything thrown has words', () => {
