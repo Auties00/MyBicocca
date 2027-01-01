@@ -267,6 +267,11 @@
 		min-block-size: 0;
 	}
 
+	/* A row brought into sight (the keyboard, a screen reader, a search in the page) comes clear of the tab bar. */
+	.sheet :global([data-level-body]) {
+		scroll-padding-block-end: calc(var(--shell-inset-bottom) + 8px);
+	}
+
 	/* As MapPanel does on wide screens: the level scrolls, its head with the list. */
 	.whole :global([data-level]) {
 		overflow-y: auto;
