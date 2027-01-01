@@ -3,6 +3,7 @@
 // WebSocket for browsers whose driver is not proven yet. Either way a page function is called by
 // name, with JSON arguments; no function source is ever sent.
 import { setTimeout as delay } from 'node:timers/promises';
+import { untilSeen } from '../../core/wait.ts';
 import { messageOf } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
@@ -152,24 +153,26 @@ export class WebDriverChannel implements PageChannel {
 	}
 
 	async next(after: string, timeout = 45_000): Promise<void> {
-		const end = Date.now() + timeout;
-		for (;;) {
-			const now = await this.document();
-			if (now !== 'unknown' && now.split(' ')[0] !== after.split(' ')[0] && now.endsWith(' ready')) return;
-			if (Date.now() > end) throw Error(`No new document within ${timeout} ms (still ${now})`);
-			await delay(250);
-		}
+		let now = '';
+		await untilSeen(
+			async () => {
+				now = await this.document();
+				return (now !== 'unknown' && now.split(' ')[0] !== after.split(' ')[0] && now.endsWith(' ready')) || undefined;
+			},
+			{ limit: timeout, every: 250, late: () => Error(`No new document within ${timeout} ms (still ${now})`) }
+		);
 	}
 
 	/** Waits until the document has the bundle, after a navigation the driver started. */
 	async ready(timeout = 45_000): Promise<void> {
-		const end = Date.now() + timeout;
-		for (;;) {
-			const now = await this.document();
-			if (now.endsWith(' ready')) return;
-			if (Date.now() > end) throw Error(`The page did not become interactive within ${timeout} ms (${now})`);
-			await delay(250);
-		}
+		let now = '';
+		await untilSeen(
+			async () => {
+				now = await this.document();
+				return now.endsWith(' ready') || undefined;
+			},
+			{ limit: timeout, every: 250, late: () => Error(`The page did not become interactive within ${timeout} ms (${now})`) }
+		);
 	}
 
 	async alive(): Promise<boolean> {
