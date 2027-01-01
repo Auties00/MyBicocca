@@ -190,6 +190,8 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 	 * One that was moved by hand does not: its start stays, and its end goes with the corner (iPadOS 26.5, 26 Dec 2026).
 	 */
 	let middle: boolean | undefined;
+	/** Whether a window neither as narrow nor as wide as it gets was seen to keep its middle all the same. */
+	let drifts = false;
 	/** The width of the window whose height was dragged last: how a height goes changes with it. */
 	let measured: number | undefined;
 	/** The window moved: the page may have another height there, and no side is on its way back any more. */
@@ -235,6 +237,17 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 			measured = card.width;
 			topLost = card.width >= c.screen.width - 1 ? 0 : 7;
 			gains.held = { follows: middle === false ? 1 : 2, lost: topLost };
+		}
+		// iPadOS 27.2 keeps the middle of any window until it is moved by hand: its height went twice as far as the
+		// corner, then once as far with its top at the screen's, and 18 drags to and fro did not give 700x450 or
+		// 700x500 (CI run 53017330283). Moved on once, its top stays and its foot goes with the corner.
+		if (!held && drifts && side === 'height' && middle !== false) {
+			const on = elsewhere(side, card[side] + way(side));
+			if (on) {
+				await move(0, on);
+				gains.free = { follows: 1, lost: 7 };
+				continue;
+			}
 		}
 		const gain = gains[held ? 'held' : 'free'];
 		const wanted = way(side);
@@ -282,6 +295,7 @@ export async function sizeWindow(c: Corner, asked: Size): Promise<Size> {
 		await read();
 		const went = Math.abs(card[side] - before);
 		if (held && went > 1 && start >= 1) middle = Math.abs(card[START[side]] - start) > 1;
+		if (!held && went > 1 && side === 'height' && Math.abs(card[START[side]] - start) > 1) drifts = true;
 		if (went > 1) followed.add(side);
 		else if (!followed.has(side) && stopped(side, card[side], by < 0, c.screen)) {
 			// Where a limit is known to be, and nothing moved: the limit, or a corner that was not caught.
