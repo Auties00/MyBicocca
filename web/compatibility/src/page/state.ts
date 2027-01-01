@@ -309,6 +309,11 @@ export function go(href: string, replace = false): void {
 	setTimeout(() => (replace ? location.replace(href) : location.assign(href)), 0);
 }
 
+/** Loads the page again as the browser's own button does, after this call has answered, as `go`. */
+export function loadAgain(): void {
+	setTimeout(() => location.reload(), 0);
+}
+
 /** The last finger gesture as the page saw it (setup.ts `gestures`), or null. */
 export const lastGesture = () => {
 	const all = window.__ciGestures ?? [];

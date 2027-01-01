@@ -38,6 +38,8 @@ export interface BrowserUi {
 	upright<T>(work: () => Promise<T>): Promise<T>;
 	/** Closes an offer of the browser's own that lies over the page (ui.ts `offerSheet`). Whether one was. */
 	closeOffer?(): Promise<boolean>;
+	/** Brings the browser's bar back where a swipe over the page had folded it away. Whether it was. */
+	barBack?(): Promise<boolean>;
 }
 
 /**
@@ -268,18 +270,27 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
  * over it goes back up after some seconds; a system "isn't
  * responding" dialog over it answered first, the wait then starting again), and tapped once more
  * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
- * while the toolbar was still settling).
+ * while the toolbar was still settling). A bar folded away with the button in it is brought back by a finger first,
+ * twice at most.
  */
 async function openMenu(ui: BrowserUi): Promise<void> {
 	const own = (tree: UiNode[]) => ownNames(ui, tree);
 	let end = Date.now() + 10_000;
 	let answered = 0;
+	let back = 0;
 	const find = async () => {
 		if (answered < 3 && ((await unblock(ui)) || (await ui.closeOffer?.()))) {
 			answered++;
 			end = Date.now() + 10_000;
 		}
-		return (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
+		const tap = async () => (await tapText(ui, MENU_LABEL, false)) || (await tapId(ui, MENU_ID));
+		if (await tap()) return true;
+		// The suite's own swipe before a press had folded it away, and "reload" found no button (android-33-tablet-firefox-2,
+		// CI run 53017330283): a person draws the page down for it.
+		// Never over a menu that opened late: its popup can hide the bar from the tree.
+		if (back >= 2 || own(await ui.tree()) !== before) return false;
+		back++;
+		return !!(await ui.barBack?.()) && tap();
 	};
 	// What the browser showed before the first tap: a menu that opens late, after the wait for the first
 	// tap, is open all the same, and its popup covers the button a second tap would look for (Firefox
@@ -288,7 +299,10 @@ async function openMenu(ui: BrowserUi): Promise<void> {
 	for (let tap = 1; tap <= 2; tap++) {
 		if (tap === 2 && own(await ui.tree()) !== before) return;
 		let tapped = false;
-		while (!(tapped = await find()) && Date.now() < end) await ui.sleep(1000);
+		while (!(tapped = await find()) && Date.now() < end) {
+			if (tap === 2 && own(await ui.tree()) !== before) return;
+			await ui.sleep(1000);
+		}
 		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);
 		for (let wait = 0; wait < 3; wait++) {
 			if (own(await ui.tree()) !== before) return;
