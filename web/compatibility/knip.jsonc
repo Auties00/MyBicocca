@@ -14,6 +14,7 @@
 		"src/**/*.test.ts"
 	],
 	"project": ["src/**/*.ts"],
+	"ignore": ["src/devices/android/gen/**"],
 	"ignoreExportsUsedInFile": true,
 	// Waiting for the first code that uses them: that commit takes the name out.
 	"ignoreDependencies": ["sharp", "plist"],

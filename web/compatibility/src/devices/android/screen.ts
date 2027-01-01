@@ -8,6 +8,7 @@ import { DeviceFault, type Settings } from '../device.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import type { Emulator } from './adb.ts';
 import type { AndroidTarget } from './browsers.ts';
+import { compareDumps } from './dumps.ts';
 import { applyDeviceSettings, THREE_BUTTONS_ONLY_API } from './provision.ts';
 
 const NAVBAR = 'com.android.internal.systemui.navbar';
@@ -260,4 +261,5 @@ export async function prepare(setup: Prepared): Promise<void> {
 		const swipe = await e.getSetting('secure', 'swipe_up_to_switch_apps_enabled');
 		if (!threeButtonsOnPie(mode, swipe)) throw Error(`Android ${api} does not show three buttons (navigation_mode ${mode}, swipe up ${swipe})`);
 	}
+	await compareDumps(e, 'before the browser');
 }

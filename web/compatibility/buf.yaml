@@ -4,8 +4,7 @@ modules:
 lint:
   use:
     - STANDARD
-  # googleplay.proto mirrors Google Play's own protocol: its package is Google's, not a versioned API
-  # of ours laid out by directory.
+  # dumps.proto reads Android's own messages: no versioned API of ours laid out by directory.
   except:
     - PACKAGE_DIRECTORY_MATCH
     - PACKAGE_VERSION_SUFFIX

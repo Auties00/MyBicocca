@@ -3,6 +3,7 @@
 // 30, which has none, by the hinge sensor read back and the display's size.
 import { untilSeen } from '../../core/wait.ts';
 import type { Emulator } from './adb.ts';
+import { compareDumps } from './dumps.ts';
 import { overrideSize, physicalSize, type Physical } from './screen.ts';
 import { hingeAngle } from './ui.ts';
 
@@ -55,8 +56,18 @@ export async function orientation(h: Hinged): Promise<'portrait' | 'landscape'> 
 	return orientationOf(rotation, natural);
 }
 
+/**
+ * Whether this process has compared its dumps on a turned screen (dumps.ts): once is enough. Done as the screen is about
+ * to leave it, never right after a turn: the scenario looks at the page at once there, and would look some seconds late.
+ */
+let compared = false;
+
 /** Turns the screen; checked on the screenshot, and asked again once if the emulator let it go by. */
 export async function turn(h: Hinged, landscape: boolean): Promise<void> {
+	if (!compared && (await h.e.rotation().catch(() => 0)) !== 0) {
+		compared = true;
+		await compareDumps(h.e, 'the screen turned');
+	}
 	for (let attempt = 1; ; attempt++) {
 		// The shape at each attempt: a fold says it is closed a moment before the outer panel shows.
 		const unturned = await naturalShape(h);
