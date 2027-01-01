@@ -17,7 +17,7 @@
 <Found {source} from="usage">
 	{#snippet children(reports)}
 		{#if reports.length > 0}
-			<ul role="list">
+			<ul role="list" class="m-rows">
 				{#each byHealth(reports) as { report, state } (report.service)}
 					<ServiceRow {report} {state} />
 				{/each}
@@ -36,17 +36,6 @@
 {/snippet}
 
 <style>
-	ul {
-		padding: 6px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
-	}
-
-	ul > :global(li + li) {
-		border-block-start: 1px solid var(--border);
-	}
-
 	p {
 		padding: 28px 20px;
 		border-radius: var(--r-lg);

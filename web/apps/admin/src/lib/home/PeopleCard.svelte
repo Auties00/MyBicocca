@@ -9,9 +9,10 @@
 	import { resolve } from '$app/paths';
 	import type { Crowd } from '#lib/people/crowd.ts';
 	import { demoCrowd, demoMembers, demoSite } from '#lib/people/demo.ts';
-	import Ghost from './Ghost.svelte';
+	import Rolling from '#lib/ui/Rolling.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Card from '#lib/ui/Card.svelte';
 	import { newcomers } from './news.ts';
 	import Self from './PeopleCard.svelte';
 
@@ -43,7 +44,7 @@
 	);
 </script>
 
-<HomeTile
+<Card
 	look="people"
 	title="People"
 	note={people && people.length.toLocaleString('en-GB')}
@@ -63,13 +64,13 @@
 			{#if people.length > MOST}<span class="more figures">+{people.length - MOST}</span>{/if}
 		</div>
 		<footer>
-			<span class="said">{said}</span>
+			<span class="said"><Rolling text={said} /></span>
 			<a href={resolve('/(site)/permissions')}>What tags allow</a>
 		</footer>
 	{:else if !failed}
-		<Ghost label="Loading the people" height={80} />
+		<Ghost label="Loading the people" height={80} plain />
 	{/if}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	{@const old = demoMembers().map((p) => ({ ...p, cameAtMs: null }))}

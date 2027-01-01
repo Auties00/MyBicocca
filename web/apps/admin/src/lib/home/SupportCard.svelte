@@ -9,7 +9,7 @@
 	import IconGo from '~icons/material-symbols/arrow-forward';
 	import IconCode from '~icons/material-symbols/badge-outline';
 	import { ask, NOT_A_CODE } from '#lib/support/asked.ts';
-	import Frame from './Frame.svelte';
+	import Frame from '#lib/ui/Frame.svelte';
 	import Self from './SupportCard.svelte';
 
 	const id = $props.id();

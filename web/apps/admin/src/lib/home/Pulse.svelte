@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { demoInsights } from '#lib/app/demo.ts';
 	import Self from './Pulse.svelte';
-	import { overall, type Bar, type Mood } from './services.ts';
+	import { overall, type Bar, type Mood } from '#lib/app/overall.ts';
 
 	interface Props {
 		bars: readonly Bar[];
@@ -71,6 +71,9 @@
 
 	i {
 		flex: 1;
+		transition:
+			block-size var(--spatial),
+			background-color var(--effects);
 		border-radius: 99px;
 		background: color-mix(in srgb, var(--success) 80%, transparent);
 	}

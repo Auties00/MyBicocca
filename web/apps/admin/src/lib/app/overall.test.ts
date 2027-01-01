@@ -1,6 +1,6 @@
 import type { AppCrashes, CrashIssue, ServiceReport } from '@mybicocca/lab-server/protocol';
 import { expect, test } from 'vitest';
-import { broke, overall, worstShare } from './services.ts';
+import { broke, overall, worstShare } from './overall.ts';
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 31, 14, 20);

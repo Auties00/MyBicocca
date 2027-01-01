@@ -65,6 +65,7 @@
 		display: block;
 		block-size: 100%;
 		background: var(--accent);
+		transition: inline-size var(--spatial);
 	}
 
 	.share {

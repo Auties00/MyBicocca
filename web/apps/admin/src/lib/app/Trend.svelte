@@ -92,7 +92,7 @@
 	.line {
 		fill: none;
 		stroke: var(--accent);
-		stroke-width: 2.5;
+		stroke-width: 3;
 		stroke-linejoin: round;
 		stroke-linecap: round;
 	}

@@ -14,8 +14,9 @@
 	import { count, journeyName } from '#lib/app/words.ts';
 	import Worked from '#lib/app/Worked.svelte';
 	import Self from './AppCard.svelte';
-	import Ghost from './Ghost.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Rolling from '#lib/ui/Rolling.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
+	import Card from '#lib/ui/Card.svelte';
 
 	/** How many use the app, and how often it does what they want. */
 	let { usage }: { usage: Source<Usage> } = $props();
@@ -23,17 +24,17 @@
 	const perDay = $derived(usedPerDay(usage.found?.days ?? []));
 </script>
 
-<HomeTile look="app" title="App" page="/(site)/app">
+<Card look="app" title="App" page="/(site)/app">
 	{#if usage.found}
 		{@const { installs, journeys } = usage.found}
 		<div class="figures">
 			<p class="week">
-				<b>{installs.week.toLocaleString('en-GB')}</b>
+				<b><Rolling text={installs.week.toLocaleString('en-GB')} /></b>
 				{installs.week === 1 ? 'install' : 'installs'} this week
 			</p>
 			<p>
-				<b>{installs.day.toLocaleString('en-GB')}</b> in 24 hours,
-				<b>{installs.month.toLocaleString('en-GB')}</b> in 30 days
+				<b><Rolling text={installs.day.toLocaleString('en-GB')} /></b> in 24 hours,
+				<b><Rolling text={installs.month.toLocaleString('en-GB')} /></b> in 30 days
 			</p>
 		</div>
 		{#if perDay.some((used) => used > 0)}
@@ -60,9 +61,9 @@
 	{:else if usage.problem}
 		<p>The installs can't be shown: {usage.problem}.</p>
 	{:else}
-		<Ghost label="Loading the installs" height={200} />
+		<Ghost label="Loading the installs" height={200} plain />
 	{/if}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	<div style="display: grid; grid-template-columns: repeat(auto-fill, 340px); gap: 16px">

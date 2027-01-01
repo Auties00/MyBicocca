@@ -149,7 +149,7 @@ export const SHAPES = {
 	)
 } as const;
 
-type ShapeName = keyof typeof SHAPES;
+export type ShapeName = keyof typeof SHAPES;
 const NAMES = Object.keys(SHAPES) as ShapeName[];
 const given = new Map<string, ShapeName>();
 
@@ -172,3 +172,72 @@ export function shapeOf(name: string): ShapeName {
 	given.set(key, shape);
 	return shape;
 }
+
+/** So many that even a large shape looks round. */
+const POINTS = 180;
+const STEPS = 12;
+
+/** The same outline as short straight lines. */
+function traced(d: string): [x: number, y: number][] {
+	const points: [number, number][] = [];
+	for (const [, kind, numbers] of d.matchAll(/([MLA])([^MLAZ]+)/g)) {
+		const v = numbers.trim().split(/\s+/).map(Number);
+		const [x, y] = v.slice(-2);
+		if (kind === 'A') {
+			const [r, sweep] = [v[0], v[4]];
+			const [px, py] = points.at(-1)!;
+			const [dx, dy] = [x - px, y - py];
+			const length = Math.hypot(dx, dy);
+			const up = (Math.sqrt(Math.max(0, r * r - (length * length) / 4)) / length) * (sweep || -1);
+			const [cx, cy] = [(px + x) / 2 - dy * up, (py + y) / 2 + dx * up];
+			const from = Math.atan2(py - cy, px - cx);
+			const turn = 2 * Math.asin(Math.min(1, length / (2 * r))) * (sweep || -1);
+			for (let i = 1; i < STEPS; i++) {
+				const a = from + (turn * i) / STEPS;
+				points.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]);
+			}
+		}
+		points.push([x, y]);
+	}
+	return points;
+}
+
+const rings = new Map<ShapeName, [x: number, y: number][]>();
+
+/**
+ * The outline of a shape as the same number of points at the same angles from the top, whatever the
+ * shape: only then can one turn into another.
+ */
+export function ringOf(name: ShapeName): [x: number, y: number][] {
+	const known = rings.get(name);
+	if (known) return known;
+	const line = traced(SHAPES[name]);
+	const ring = Array.from({ length: POINTS }, (_, i): [number, number] => {
+		const a = (2 * Math.PI * i) / POINTS - Math.PI / 2;
+		const [c, s] = [Math.cos(a), Math.sin(a)];
+		let far = 0;
+		for (let n = 0; n < line.length; n++) {
+			const [[px, py], [qx, qy]] = [line.at(n - 1)!, line[n]];
+			// How far each end is from the ray: it crosses where that changes sides.
+			const [p, q] = [py * c - px * s, qy * c - qx * s];
+			if (p === q || p * q > 0) continue;
+			const t = p / (p - q);
+			far = Math.max(far, (px + (qx - px) * t) * c + (py + (qy - py) * t) * s);
+		}
+		return [far * c, far * s];
+	});
+	rings.set(name, ring);
+	return ring;
+}
+
+/** For an SVG path that changes its shape. */
+export const pathOf = (name: ShapeName) =>
+	`M${ringOf(name)
+		.map((p) => p.map((n) => n.toFixed(2)).join(' '))
+		.join('L')}Z`;
+
+/** For a `clip-path` that changes its shape. */
+export const polygonOf = (name: ShapeName) =>
+	`polygon(${ringOf(name)
+		.map((p) => p.map((n) => `${(50 + n).toFixed(2)}%`).join(' '))
+		.join(',')})`;

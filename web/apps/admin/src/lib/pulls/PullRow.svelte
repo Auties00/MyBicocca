@@ -8,10 +8,11 @@
 	import IconWeb from '~icons/material-symbols/language';
 	import Fold from '#lib/ui/Fold.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
+	import Wave from '#lib/ui/Wave.svelte';
 	import { fullDate, when } from '#lib/when.ts';
 	import Checks from './Checks.svelte';
 	import { stateOf, type Pull, type Run } from './github.ts';
-	import StateIcon from './StateIcon.svelte';
+	import StateBadge from './StateBadge.svelte';
 	import { below, inWords } from './words.ts';
 
 	interface Props {
@@ -40,9 +41,7 @@
 </script>
 
 <li id="pull-{pull.number}" class={{ aimed: page.url.hash === `#pull-${pull.number}` }}>
-	<div class="state">
-		<StateIcon {state} size={22} silent />
-	</div>
+	<div class="state"><StateBadge {state} /></div>
 	<div class="main">
 		<h3>
 			<a href={pull.url} target="_blank" rel="external noreferrer">
@@ -64,6 +63,13 @@
 			{runs ? inWords(runs) : 'Asking GitHub about its checks…'}{#if missing > 0}. {missing}
 				{missing === 1 ? 'screenshot is' : 'screenshots are'} missing{/if}
 		</p>
+		{#if runs?.some((r) => r.state === 'running')}
+			{@const done = runs.filter((r) => r.state !== 'running').length}
+			<div class="wave">
+				<Wave {done} all={runs.length} label="Checks that are done" />
+				<span class="figures">{done} of {runs.length} done</span>
+			</div>
+		{/if}
 	</div>
 	<div class="more">
 		{#if found?.page}
@@ -83,12 +89,13 @@
 		{/if}
 	</div>
 	{#if found && found.links.length > 0}
-		<ul role="list" class="links" aria-label="Try out #{pull.number}">
+		<ul role="list" class="links m-joined" aria-label="Try out #{pull.number}">
 			{#each found.links as link (link.what)}
 				{@const [name, Icon] = LINKS[link.what]}
 				{@const older = link.sha !== pull.sha}
 				<li>
 					<a
+						class="m-joint"
 						href={link.url}
 						target="_blank"
 						rel="external noreferrer"
@@ -115,15 +122,24 @@
 <style>
 	li[id] {
 		display: grid;
-		grid-template-columns: 22px minmax(0, 1fr) auto;
-		gap: 0 14px;
-		padding: 14px 10px 14px 16px;
+		grid-template-columns: 40px minmax(0, 1fr) auto;
+		gap: 0 16px;
+		padding: 14px 14px 16px 16px;
 		scroll-margin-block: 24px;
 	}
 
 	li.aimed {
-		border-radius: var(--r-md);
-		background: var(--surface-hover);
+		background: color-mix(in srgb, var(--surface), var(--surface-hover) 70%);
+	}
+
+	.wave {
+		display: grid;
+		grid-template-columns: minmax(0, 260px) auto;
+		align-items: center;
+		gap: 12px;
+		margin-block-start: 6px;
+		color: var(--text-muted);
+		font: var(--type-meta);
 	}
 
 	.main {
@@ -178,41 +194,45 @@
 	}
 
 	.links {
-		display: flex;
 		flex-wrap: wrap;
-		gap: 6px;
 		grid-column: 2 / -1;
-		margin-block-start: 10px;
+		margin-block-start: 12px;
 	}
 
-	.links a,
+	.links a {
+		gap: 7px;
+		color: var(--text);
+		text-decoration: none;
+	}
+
 	.page {
 		display: inline-flex;
 		align-items: center;
 		gap: 7px;
 		min-block-size: 32px;
-		padding-inline: 11px 13px;
-		border-radius: 10px;
+		padding-inline: 12px 14px;
+		border-radius: 16px;
 		color: var(--text);
-		font: var(--type-meta-strong, var(--type-meta));
+		font: var(--type-meta);
 		text-decoration: none;
 		white-space: nowrap;
-		transition: background-color 150ms;
+		transition:
+			border-radius var(--spatial-fast),
+			background-color var(--effects-fast);
 	}
 
-	.links a:hover,
 	.page:hover {
 		background: var(--surface-hover);
+	}
+
+	.page:active {
+		border-radius: 8px;
 	}
 
 	.links a > :global(svg),
 	.page > :global(svg) {
 		inline-size: 18px;
 		block-size: 18px;
-	}
-
-	.links a {
-		box-shadow: inset 0 0 0 1px var(--border);
 	}
 
 	.size {
@@ -230,8 +250,16 @@
 		place-items: center;
 		inline-size: 32px;
 		block-size: 32px;
-		border-radius: 10px;
+		border-radius: 16px;
 		color: var(--text-muted);
+		transition:
+			border-radius var(--spatial-fast),
+			background-color var(--effects-fast);
+	}
+
+	button:active,
+	button[aria-expanded='true'] {
+		border-radius: 10px;
 	}
 
 	button:hover {
@@ -242,7 +270,7 @@
 	button > :global(svg) {
 		inline-size: 22px;
 		block-size: 22px;
-		transition: rotate 200ms;
+		transition: rotate var(--spatial-fast);
 	}
 
 	[aria-expanded='true'] > :global(svg) {
@@ -259,13 +287,13 @@
 
 	@media (max-width: 760px) {
 		li[id] {
-			grid-template-columns: 22px minmax(0, 1fr) 40px;
-			gap: 0 10px;
-			padding-inline: 12px 6px;
+			grid-template-columns: 40px minmax(0, 1fr) 40px;
+			gap: 0 12px;
+			padding-inline: 12px 8px;
 		}
 
-		.links a {
-			min-block-size: 40px;
+		.links {
+			grid-column: 1 / -1;
 		}
 
 		.page {
@@ -275,12 +303,6 @@
 		button {
 			inline-size: 40px;
 			block-size: 40px;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		button > :global(svg) {
-			transition: none;
 		}
 	}
 </style>

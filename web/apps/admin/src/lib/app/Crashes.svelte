@@ -11,6 +11,7 @@
 	import IconCrash from '~icons/material-symbols/bolt-outline';
 	import IconFreeze from '~icons/material-symbols/ac-unit';
 	import Disclosure from '#lib/ui/Disclosure.svelte';
+	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { when } from '#lib/when.ts';
 	import Self from './Crashes.svelte';
@@ -48,11 +49,15 @@
 {/snippet}
 
 {#snippet issue(i: CrashIssue)}
-	{@const Icon = ICONS[i.type]}
+	{@const fresh = i.signals.some((s) => s === 'new' || s === 'back')}
 	<li>
 		<a class="row" href={i.url ?? CONSOLE} target="_blank" rel="external noreferrer">
-			<span class={['icon', i.type]} {@attach tooltip(() => ({ text: CRASH_NAMES[i.type] }))}>
-				<Icon aria-label={CRASH_NAMES[i.type]} />
+			<span
+				class={['icon', i.type, { fresh }]}
+				{@attach tooltip(() => ({ text: CRASH_NAMES[i.type] }))}
+			>
+				<ShapeBadge shape={fresh ? 'softBurst' : 'cookie4'} icon={ICONS[i.type]} />
+				<span class="sr-only">{CRASH_NAMES[i.type]}</span>
 			</span>
 			<span class="text">
 				<b>{i.title}</b>
@@ -101,7 +106,7 @@
 					{/if}
 				</header>
 				{#if broke.length > 0}
-					<ul role="list">
+					<ul role="list" class="m-rows">
 						{#each broke as i (i.id)}{@render issue(i)}{/each}
 					</ul>
 				{:else}
@@ -110,7 +115,7 @@
 				{#if survived.length > 0}
 					<div class="survived">
 						<Disclosure title="Errors the app survived ({survived.length})">
-							<ul role="list">
+							<ul role="list" class="m-rows">
 								{#each survived as i (i.id)}{@render issue(i)}{/each}
 							</ul>
 						</Disclosure>
@@ -127,11 +132,14 @@
 			<div class="sheet">
 				<header><h2>{PLATFORM_NAMES.web}</h2></header>
 				{#if errors.length > 0}
-					<ul role="list">
+					<ul role="list" class="m-rows">
 						{#each errors as error, i (i)}
 							<li>
 								<div class="row">
-									<span class="icon crash"><IconCrash aria-label="Uncaught error" /></span>
+									<span class="icon crash">
+										<ShapeBadge shape="cookie4" icon={IconCrash} />
+										<span class="sr-only">Uncaught error</span>
+									</span>
 									<span class="text">
 										<b>{error.name}</b>
 										<span class="place" {@attach tooltip(() => ({ text: error.stack }))}>
@@ -168,10 +176,9 @@
 
 <style>
 	.sheet {
-		padding: 6px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		gap: 10px;
 	}
 
 	header {
@@ -180,7 +187,7 @@
 		align-items: baseline;
 		justify-content: space-between;
 		gap: 2px 20px;
-		padding: 10px 14px 8px;
+		padding: 8px 4px 0;
 	}
 
 	h2 {
@@ -200,26 +207,28 @@
 	}
 
 	.none {
-		padding: 10px 14px 14px;
-	}
-
-	li {
-		border-block-start: 1px solid var(--border);
+		padding: 20px;
+		border-radius: var(--r-lg);
+		background: var(--surface);
 	}
 
 	.row {
 		display: grid;
-		grid-template-columns: 22px minmax(0, 1fr) auto 16px;
+		grid-template-columns: 40px minmax(0, 1fr) auto 18px;
 		align-items: center;
-		gap: 14px;
-		padding: 11px 14px;
+		gap: 16px;
+		padding: 12px 18px 12px 16px;
+		border-radius: inherit;
 		color: var(--text-muted);
 		text-decoration: none;
 	}
 
+	a.row {
+		transition: background-color var(--effects-fast);
+	}
+
 	a.row:hover {
-		border-radius: var(--r-sm);
-		background: var(--surface-hover);
+		background: color-mix(in srgb, var(--surface), var(--surface-hover) 55%);
 	}
 
 	.row > :global(svg) {
@@ -228,21 +237,27 @@
 	}
 
 	.icon {
+		--shape: var(--surface-hover);
+		--ink: var(--danger);
 		display: grid;
-		color: var(--text-muted);
-	}
-
-	.icon > :global(svg) {
-		inline-size: 22px;
-		block-size: 22px;
-	}
-
-	.icon.crash {
-		color: var(--danger-solid);
 	}
 
 	.icon.freeze {
-		color: var(--ibeacon);
+		--ink: var(--ibeacon);
+	}
+
+	.icon.error {
+		--ink: var(--text-muted);
+	}
+
+	.icon.fresh {
+		--shape: #8a3415;
+		--ink: #ffe3d8;
+	}
+
+	.icon.freeze.fresh {
+		--shape: #1a4a79;
+		--ink: #dcecff;
 	}
 
 	.text {
@@ -294,17 +309,17 @@
 	}
 
 	.survived {
-		padding: 6px 14px;
-		border-block-start: 1px solid var(--border);
+		padding-inline: 4px;
 	}
 
 	.survived ul {
-		margin-inline: -14px;
+		margin: 6px -4px 0;
 	}
 
 	@media (max-width: 560px) {
 		.row {
-			grid-template-columns: 22px minmax(0, 1fr);
+			grid-template-columns: 40px minmax(0, 1fr);
+			gap: 12px 14px;
 		}
 
 		.many {

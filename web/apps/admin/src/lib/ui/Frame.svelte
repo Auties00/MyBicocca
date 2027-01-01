@@ -1,5 +1,8 @@
 <script lang="ts" module>
 	export { preview };
+
+	/** The edges of all shapes move at about the same pace, so a larger one takes longer: one to three minutes. */
+	const lapOf = (size: number) => Math.max(60_000, size * 700);
 </script>
 
 <script lang="ts">
@@ -20,6 +23,9 @@
 	let { look, opens = false, children, ...rest }: Props = $props();
 
 	const { ground, edge, behind } = $derived(LOOKS[look]);
+
+	/** By the page's clock, so that a card and the page it turns into have them at the same angle. */
+	const since = performance.now();
 </script>
 
 <section {...rest} class={['frame', look, { opens }]} style:--ground={ground} style:--edge={edge}>
@@ -30,7 +36,9 @@
 			style:inset
 			style:inline-size="{size}px"
 			style:block-size="{size}px"
-			style:rotate="{turn}deg"
+			style:--turn="{turn}deg"
+			style:animation-duration="{lapOf(size)}ms"
+			style:animation-delay="-{since % lapOf(size)}ms"
 			style:opacity={strength}
 			style:fill={tint}
 		>
@@ -74,7 +82,26 @@
 	svg {
 		position: absolute;
 		z-index: -1;
+		rotate: var(--turn);
 		pointer-events: none;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		svg {
+			animation: turn linear infinite;
+		}
+
+		/* Neighbours turn against each other. */
+		svg + svg {
+			animation-direction: reverse;
+		}
+	}
+
+	/* On top of the angle above. Browsers redraw the page all the time if this is a `rotate`. */
+	@keyframes turn {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 
 	.frame :global(b) {

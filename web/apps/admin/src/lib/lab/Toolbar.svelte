@@ -114,6 +114,7 @@
 	}
 
 	.bar {
+		--corners: 14px;
 		display: grid;
 		gap: 4px;
 		padding: 6px;
@@ -124,7 +125,6 @@
 
 	.bar > :global(button) {
 		min-block-size: 40px;
-		border-radius: 14px;
 	}
 
 	.bar:not(.options) > :global(button) {
@@ -142,6 +142,7 @@
 
 	.options > :global(button) {
 		justify-content: flex-start;
+		padding-inline: 14px;
 	}
 
 	hr {

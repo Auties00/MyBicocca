@@ -3,11 +3,15 @@
 </script>
 
 <script lang="ts">
-	import IconAgain from '~icons/material-symbols/refresh';
+	import IconGitHub from '~icons/ph/github-logo-fill';
+	import Again from '#lib/ui/Again.svelte';
 	import Button from '#lib/ui/Button.svelte';
-	import { when } from '#lib/when.ts';
+	import type { Figure } from '#lib/ui/figure.ts';
+	import Ghost from '#lib/ui/Ghost.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
 	import { demoPulls } from './demo.ts';
-	import { REPOSITORY_URL } from './github.ts';
+	import { REPOSITORY_URL, stateOf } from './github.ts';
+	import IconPull from './IconPull.svelte';
 	import PullRow from './PullRow.svelte';
 	import { watching, type Pulls } from './pulls.svelte.ts';
 	import Self from './Pulls.svelte';
@@ -15,6 +19,19 @@
 	let { pulls }: { pulls: Pulls } = $props();
 
 	$effect(() => watching(pulls, { pages: true }));
+
+	const figures = $derived.by((): Figure[] => {
+		const all = pulls.list ?? [];
+		const drafts = all.filter((p) => p.draft).length;
+		const failed = all.filter((p) => stateOf(pulls.runs(p) ?? []) === 'failed').length;
+		return [
+			{ value: `${all.length - drafts}`, text: 'ready to review' },
+			{ value: `${drafts}`, text: drafts === 1 ? 'draft' : 'drafts' },
+			...(failed > 0
+				? [{ value: `${failed}`, text: 'with a failed check', color: 'var(--danger)' }]
+				: [])
+		];
+	});
 
 	const groups = $derived(
 		(
@@ -27,27 +44,30 @@
 </script>
 
 <div class="page">
-	<header>
-		<div>
-			<h1>Pull requests</h1>
-			<p>
-				Everything open on <a
+	<PageHead
+		look="pulls"
+		icon={IconPull}
+		shape="puffyDiamond"
+		title="Pull requests"
+		figures={pulls.list ? figures : pulls.problem ? [] : null}
+	>
+		{#snippet aside()}
+			<div class="ways">
+				<Again
+					atMs={pulls.atMs}
+					looking={pulls.looking}
+					onclick={() => void pulls.look({ asked: true, pages: true })}
+				/>
+				<Button
+					icon={IconGitHub}
+					label="Open on GitHub"
 					href="{REPOSITORY_URL}/pulls"
 					target="_blank"
-					rel="external noreferrer">GitHub</a
-				>, what its checks found, and where to try it out.
-			</p>
-		</div>
-		<div class="again">
-			{#if pulls.atMs > 0}<span class="figures">Checked {when(pulls.atMs)}</span>{/if}
-			<Button
-				icon={IconAgain}
-				label="Check again"
-				disabled={pulls.looking}
-				onclick={() => void pulls.look({ asked: true, pages: true })}
-			/>
-		</div>
-	</header>
+					rel="external noreferrer"
+				/>
+			</div>
+		{/snippet}
+	</PageHead>
 
 	{#if pulls.problem}
 		<p class="problem" role="alert">
@@ -58,7 +78,7 @@
 	{#each groups as [name, some] (name)}
 		<section>
 			<h2>{name} <span class="figures">{some?.length}</span></h2>
-			<ul role="list" class="sheet">
+			<ul role="list" class="m-rows">
 				{#each some as pull (pull.number)}
 					<PullRow {pull} all={pulls.list ?? []} runs={pulls.runs(pull)} found={pulls.page(pull)} />
 				{/each}
@@ -68,7 +88,7 @@
 		{#if pulls.list}
 			<p class="empty">No pull request is open.</p>
 		{:else if !pulls.problem}
-			<div class="sheet ghost" aria-busy="true" aria-label="Loading the pull requests"></div>
+			<Ghost label="Loading the pull requests" height={320} />
 		{/if}
 	{/each}
 </div>
@@ -83,6 +103,8 @@
 
 <style>
 	.page {
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		gap: 24px;
@@ -90,20 +112,16 @@
 		margin-inline: auto;
 	}
 
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
+	/* The buttons below each other, and before the first one when it was pressed. */
+	.ways {
+		display: grid;
+		grid-template-columns: auto auto;
+		align-items: center;
+		gap: 8px 12px;
 	}
 
-	header p {
-		margin-block-start: 4px;
-	}
-
-	h1 {
-		font: var(--type-title-l);
+	.ways > :global(.button) {
+		grid-column: 2;
 	}
 
 	h2 {
@@ -117,57 +135,17 @@
 		font-weight: 500;
 	}
 
-	p,
-	.again {
+	p {
 		color: var(--text-muted);
 		font: var(--type-ui);
-	}
-
-	p a {
-		color: var(--text);
-		text-underline-offset: 3px;
-	}
-
-	.again {
-		display: flex;
-		align-items: center;
-		gap: 12px;
 	}
 
 	.problem {
 		color: var(--danger);
 	}
 
-	.sheet {
-		padding: 6px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
-	}
-
-	.sheet > :global(li + li) {
-		border-block-start: 1px solid var(--border);
-	}
-
 	.empty {
 		padding: 40px 20px;
 		text-align: center;
-	}
-
-	.ghost {
-		block-size: 320px;
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.55;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ghost {
-			animation: none;
-		}
 	}
 </style>

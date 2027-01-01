@@ -20,10 +20,12 @@
 		picture?: string;
 		/** A phone or computer rather than a person. */
 		device?: boolean;
+		/** The phone or computer is connected, so its shape turns. */
+		connected?: boolean;
 		size?: number;
 	}
 
-	let { id, name, picture, device = false, size = 32 }: Props = $props();
+	let { id, name, picture, device = false, connected = false, size = 32 }: Props = $props();
 
 	let broken = $state<string>();
 </script>
@@ -36,7 +38,7 @@
 	aria-hidden="true"
 >
 	{#if device}
-		<Shape of={name} />
+		<Shape of={name} turns={connected} />
 		<IconPhone class="icon" />
 	{:else if picture && broken !== picture}
 		<img src={picture} alt="" draggable="false" onerror={() => (broken = picture)} />

@@ -208,9 +208,15 @@ export class Sprites {
 		return canvas;
 	}
 
-	/** Puts a sprite's middle on a spot of the map, on whole pixels so that it stays sharp. */
-	put(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, { x, y }: Point): void {
+	/** Puts a sprite's middle on a spot of the map, on whole pixels so that it stays sharp. Another `size` is for a moment only. */
+	put(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, { x, y }: Point, size = 1): void {
 		const r = this.#ratio;
+		if (size !== 1) {
+			ctx.setTransform(size, 0, 0, size, x * r, y * r);
+			ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+			ctx.setTransform(r, 0, 0, r, 0, 0);
+			return;
+		}
 		ctx.setTransform(1, 0, 0, 1, 0, 0);
 		ctx.drawImage(
 			sprite,

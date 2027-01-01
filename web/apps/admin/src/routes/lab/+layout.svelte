@@ -6,17 +6,17 @@
 	import { page } from '$app/state';
 	import type { Actor, Me } from '@mybicocca/lab-server/protocol';
 	import { may } from '@mybicocca/lab-server/rights';
+	import IconHome from '~icons/material-symbols/home-outline';
 	import IconX from '~icons/material-symbols/close';
 	import '#lib/ui/theme.css';
 	import { account, ApiError, buildingApi, me } from '#lib/api.ts';
 	import { Editor } from '#lib/lab/editor.svelte.ts';
 	import Here from '#lib/lab/Here.svelte';
-	import { crowdOf, setLab, type Lab } from '#lib/lab/lab.ts';
+	import { setLab, type Lab } from '#lib/lab/lab.ts';
 	import { WalkableAreas } from '#lib/lab/plan.svelte.ts';
 	import ProfileCard from '#lib/lab/ProfileCard.svelte';
 	import Status from '#lib/lab/Status.svelte';
 	import { Venue } from '#lib/lab/venue.svelte.ts';
-	import Profile from '#lib/people/Profile.svelte';
 	import Brand from '#lib/ui/Brand.svelte';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
@@ -29,8 +29,6 @@
 	let problem = $state<string>();
 	/** Whose profile is open. */
 	let seen = $state<string | null>(null);
-	/** Whose profile is being changed. */
-	let changing = $state<string | null>(null);
 
 	const NO_ACCESS = "Your tags don't let you see the Lab. Ask someone who manages people here";
 
@@ -178,7 +176,7 @@
 />
 
 <div class="lab lab-theme" data-page-fill="viewport">
-	<header bind:clientWidth={width}>
+	<header data-top-bar bind:clientWidth={width}>
 		<h1>
 			<a
 				href={resolve('/(site)')}
@@ -188,6 +186,7 @@
 			</a>
 		</h1>
 		<nav aria-label="Lab">
+			<a class="home" href={resolve('/(site)')}><IconHome aria-hidden="true" />Home</a>
 			{#each pages as [path, name] (path)}
 				<a
 					href={resolve(path)}
@@ -211,13 +210,7 @@
 
 	{#if lab}
 		{@render children()}
-		<ProfileCard
-			{lab}
-			bind:who={seen}
-			onmap={() => void goto(resolve('/lab'))}
-			onchange={(who) => (changing = who)}
-		/>
-		<Profile crowd={crowdOf(lab)} bind:who={changing} />
+		<ProfileCard {lab} bind:who={seen} onmap={() => void goto(resolve('/lab'))} />
 		<Confirm
 			bind:open={() => leaving !== null, (open) => !open && (leaving = null)}
 			title="Leave before everything is saved?"
@@ -309,6 +302,27 @@
 		color: var(--on-container);
 	}
 
+	/* It leaves the Lab, which the line after it says. */
+	.home {
+		position: relative;
+		grid-auto-flow: column;
+		gap: 6px;
+		margin-inline-end: 9px;
+	}
+
+	.home::after {
+		position: absolute;
+		inset: 8px -9px 8px auto;
+		inline-size: 1px;
+		background: var(--border-strong);
+		content: '';
+	}
+
+	.home > :global(svg) {
+		inline-size: 20px;
+		block-size: 20px;
+	}
+
 	.now {
 		display: flex;
 		align-items: center;
@@ -342,7 +356,8 @@
 		padding: 24px;
 	}
 
-	@media (max-width: 640px) {
+	/* The menu, six faces and the longest state don't fit beside the logo. */
+	@media (max-width: 980px) {
 		header {
 			--room: 8px;
 			flex-wrap: wrap;
@@ -358,12 +373,23 @@
 		nav {
 			order: 1;
 			flex-basis: 100%;
-			justify-content: space-between;
 			margin-inline-start: -8px;
+		}
+	}
+
+	@media (max-width: 640px) {
+		nav {
+			justify-content: space-between;
 		}
 
 		nav a {
 			min-block-size: 44px;
+		}
+	}
+
+	@media (max-width: 400px) {
+		nav a {
+			padding-inline: 10px;
 		}
 	}
 </style>

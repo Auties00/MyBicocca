@@ -8,6 +8,7 @@
 	import { demoLab } from '../demo.ts';
 	import { printOf } from '../items.ts';
 	import type { Lab } from '../lab.ts';
+	import { still } from '#lib/ui/still.ts';
 	import { briefly } from '#lib/when.ts';
 	import BeaconFigure from './BeaconFigure.svelte';
 	import { HERO, type Flights } from './flight.svelte.ts';
@@ -24,10 +25,12 @@
 		spin?: number;
 		/** Others were heard since: the halo breathes. */
 		quiet?: boolean;
+		/** From 0 to 1: how far it has been scrolled out of view. */
+		shrunk?: number;
 	}
 
 	/** A beacon at its largest, with what matters most in the corners. */
-	let { lab, beacon, flights, scroller, spin = 0, quiet = false }: Props = $props();
+	let { lab, beacon, flights, scroller, spin = 0, quiet = false, shrunk = 0 }: Props = $props();
 
 	const { fields, id } = $derived(beacon);
 	const reading = $derived(lab.venue.readings.get(id));
@@ -44,6 +47,8 @@
 			.replaceAll('-', '−')
 	);
 
+	const gone = $derived(still() ? 0 : shrunk);
+
 	let looking = $state(false);
 	let broken = $state<string>();
 	const photo = $derived(
@@ -59,7 +64,13 @@
 </script>
 
 <div class="stage">
-	<span class={['hero', { away, plain: flights?.arrivedPlainly === id }]} {@attach hero}>
+	<!-- Only moved and scaled: drawing it again at every size would make the list stutter. -->
+	<span
+		class={['hero', { away, plain: flights?.arrivedPlainly === id }]}
+		style:scale={1 - 0.6 * gone}
+		style:translate="0 {gone * HERO * 0.3}px"
+		{@attach hero}
+	>
 		<BeaconFigure
 			{id}
 			print={printOf(beacon)}

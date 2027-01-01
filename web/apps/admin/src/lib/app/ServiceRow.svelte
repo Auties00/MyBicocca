@@ -4,7 +4,7 @@
 	import Fold from '#lib/ui/Fold.svelte';
 	import { clockTime, dayOf, fullDate } from '#lib/when.ts';
 	import { everyDay, everyHour, lastDay, sum, type State } from './health.ts';
-	import HealthIcon from './HealthIcon.svelte';
+	import HealthBadge from './HealthBadge.svelte';
 	import Strip from './Strip.svelte';
 	import { count, duration, outcomeText, percent, serviceName, serviceUse } from './words.ts';
 
@@ -44,8 +44,8 @@
 	const dayName = (t: Tally) => dayOf(Date.parse(`${t.at}T12:00:00Z`));
 </script>
 
-<li>
-	<HealthIcon {health} size={22} />
+<li class={health}>
+	<HealthBadge {health} />
 	<div class="name">
 		<h2>{name}</h2>
 		<p class={health}>{status}</p>
@@ -114,10 +114,19 @@
 <style>
 	li:has(> .fold) {
 		display: grid;
-		grid-template-columns: 22px minmax(170px, 1fr) minmax(0, 380px) 176px 36px;
+		grid-template-columns: 40px minmax(170px, 1fr) minmax(0, 380px) 176px 36px;
 		align-items: center;
 		gap: 0 18px;
-		padding: 13px 10px 13px 16px;
+		padding: 12px 14px 12px 16px;
+	}
+
+	/* A tint says where to look; it stays in its place. */
+	li.down:has(> .fold) {
+		background: linear-gradient(100deg, #4a1c0f, #26110e 70%);
+	}
+
+	li.troubled:has(> .fold) {
+		background: linear-gradient(100deg, #37280d, #20130f 70%);
 	}
 
 	h2 {
@@ -170,8 +179,11 @@
 		display: grid;
 		place-items: center;
 		block-size: 36px;
-		border-radius: 12px;
+		border-radius: 18px;
 		color: var(--text-muted);
+		transition:
+			border-radius var(--spatial-fast),
+			background-color var(--effects-fast);
 	}
 
 	button:hover {
@@ -179,10 +191,15 @@
 		color: var(--text);
 	}
 
+	button:active,
+	button[aria-expanded='true'] {
+		border-radius: 11px;
+	}
+
 	button > :global(svg) {
 		inline-size: 22px;
 		block-size: 22px;
-		transition: rotate 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+		transition: rotate var(--spatial-fast);
 	}
 
 	button[aria-expanded='true'] > :global(svg) {
@@ -207,7 +224,7 @@
 
 	@media (max-width: 960px) {
 		li:has(> .fold) {
-			grid-template-columns: 22px minmax(0, 1fr) auto 36px;
+			grid-template-columns: 40px minmax(0, 1fr) auto 36px;
 			gap: 10px 14px;
 		}
 
@@ -241,12 +258,6 @@
 	@media (pointer: coarse) {
 		button {
 			block-size: 44px;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		button > :global(svg) {
-			transition: none;
 		}
 	}
 </style>

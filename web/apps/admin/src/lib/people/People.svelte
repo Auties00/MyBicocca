@@ -17,9 +17,14 @@
 	import IconHandle from '~icons/material-symbols/drag-indicator';
 	import IconTag from '~icons/material-symbols/sell-outline';
 	import IconEdit from '~icons/material-symbols/edit-outline';
+	import IconPeople from '~icons/material-symbols/group-outline';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import Button from '#lib/ui/Button.svelte';
+	import type { Figure } from '#lib/ui/figure.ts';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Online from '#lib/ui/Online.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
+	import { spring } from '#lib/ui/spring.ts';
 	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from '#lib/api.ts';
 	import { placed, sameOrder, stepped, type Place } from './arranging.ts';
@@ -63,6 +68,25 @@
 	const heldPerson = $derived(held && shown?.find((p) => p.email === held!.email));
 	const online = $derived(new Set(site.present.map((p) => p.id)));
 	const isNew = (p: Person) => p.cameAtMs !== null && Date.now() - p.cameAtMs < NEW_FOR_MS;
+
+	const figures = $derived.by((): Figure[] => {
+		const all = people ?? [];
+		const fresh = all.filter(isNew).length;
+		const here = all.filter((p) => online.has(p.email)).length;
+		return [
+			{ value: `${all.length}`, text: all.length === 1 ? 'person' : 'people' },
+			...(site.may('map', 'view') ? [{ value: `${here}`, text: 'in the Lab now' }] : []),
+			...(fresh > 0 ? [{ value: `${fresh}`, text: 'new this week' }] : [])
+		];
+	});
+
+	/** A tag that was just given springs in; the ones that were there when the page opened don't. */
+	function pop(node: Element) {
+		if (still()) return { duration: 0 };
+		const { duration, easing } = spring(0.55, 500);
+		node.animate([{ scale: 0.4 }, { scale: 1 }], { duration, easing });
+		return { duration: 150, css: (t: number) => `opacity: ${t}` };
+	}
 
 	let asked = 0;
 	let saving = 0;
@@ -315,7 +339,7 @@
 			id={email}
 			name={nameOf(person)}
 			picture={picture ? account.pictureUrl(picture) : undefined}
-			size={44}
+			size={56}
 		/>
 		{#if online.has(email)}<Online />{/if}
 	</div>
@@ -327,10 +351,10 @@
 		{#if emails.length > 0}<p>{emails.join(', ')}</p>{/if}
 	</div>
 	<div class="tags">
-		{#if admin}<TagChip {fixed} />{/if}
+		{#if admin}<span in:pop><TagChip {fixed} /></span>{/if}
 		{#each held as tag (tag.id)}
 			<!-- An admin had to come in as someone new too. -->
-			{#if !admin || tag.id !== NEW_PEOPLE_TAG}<TagChip {tag} />{/if}
+			{#if !admin || tag.id !== NEW_PEOPLE_TAG}<span in:pop><TagChip {tag} /></span>{/if}
 		{:else}
 			{#if !admin}<span class="none">No tags, so nothing to see</span>{/if}
 		{/each}
@@ -372,38 +396,33 @@
 {/snippet}
 
 <div class="page">
-	<header>
-		<div>
-			<h1>People</h1>
-			<p>
-				{#if !sees}
-					Your tags don't let you see who else comes here. Your own name and picture are yours to
-					change.
-				{:else if manages}
-					Cloudflare decides who gets in. Someone new gets the tag
-					{tags.find((t) => t.id === NEW_PEOPLE_TAG)?.name ?? 'Viewer'}, and under Edit you give
-					them others{me.person?.admin ? ' or make them an admin' : ''}. If someone signs in with
-					two emails, link them there too.
-				{:else}
-					Everyone who has signed in, and the tags that say what they may do.
-				{/if}
-			</p>
-		</div>
-		{#if !manages}
-			<Button icon={IconEdit} onclick={() => (changing = me.id)}>Change your profile</Button>
-		{:else if people}
-			<Button
-				icon={editing ? IconDone : IconEdit}
-				variant={editing ? 'primary' : 'normal'}
-				onclick={() => {
-					if (place) void keep();
-					editing = !editing;
-				}}
-			>
-				{editing ? 'Done' : 'Edit'}
-			</Button>
-		{/if}
-	</header>
+	<PageHead
+		look="people"
+		icon={IconPeople}
+		shape="flower"
+		title="People"
+		about={sees
+			? undefined
+			: "Your tags don't let you see who else comes here. Your own name and picture are yours to change."}
+		figures={people ? figures : sees && !problem ? null : []}
+	>
+		{#snippet aside()}
+			{#if !manages}
+				<Button icon={IconEdit} onclick={() => (changing = me.id)}>Change your profile</Button>
+			{:else if people}
+				<Button
+					icon={editing ? IconDone : IconEdit}
+					variant={editing ? 'primary' : 'normal'}
+					onclick={() => {
+						if (place) void keep();
+						editing = !editing;
+					}}
+				>
+					{editing ? 'Done' : 'Edit'}
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHead>
 
 	{#if problem}
 		<p class="problem" role="alert">
@@ -415,7 +434,7 @@
 	<p class="sr-only" id="{id}-how">Drag it, or press the up and down arrows.</p>
 
 	{#if shown}
-		<ul role="list" class={{ holding: held, editing }} bind:this={lists}>
+		<ul role="list" class={['m-rows', { holding: held, editing }]} bind:this={lists}>
 			{#each shown as person (person.email)}
 				<li
 					class={{ away: held?.email === person.email }}
@@ -441,9 +460,7 @@
 			</div>
 		{/if}
 	{:else if sees && !problem}
-		<ul aria-busy="true" aria-label="Loading the people">
-			{#each [1, 2, 3] as i (i)}<li class="ghost"></li>{/each}
-		</ul>
+		<Ghost label="Loading the people" height={240} />
 	{/if}
 </div>
 
@@ -461,27 +478,12 @@
 
 <style>
 	.page {
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
 		display: grid;
-		gap: 20px;
+		gap: 16px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-
-	header p {
-		max-inline-size: 62ch;
-		margin-block-start: 4px;
-	}
-
-	h1 {
-		font: var(--type-title-l);
 	}
 
 	p {
@@ -500,11 +502,6 @@
 
 	ul {
 		position: relative;
-		display: grid;
-		padding: 6px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
 	}
 
 	.holding {
@@ -517,10 +514,9 @@
 		display: grid;
 		grid-template-columns: auto minmax(0, 5fr) minmax(0, 4fr) 128px;
 		align-items: center;
-		gap: 4px 14px;
-		min-block-size: 66px;
-		padding: 9px 14px 9px 12px;
-		border-radius: var(--r-md);
+		gap: 4px 16px;
+		min-block-size: 76px;
+		padding: 10px 18px 10px 14px;
 	}
 
 	.editing > li,
@@ -540,6 +536,7 @@
 
 	.hand {
 		--ring: var(--surface-raised);
+		border-radius: var(--r-md);
 		position: fixed;
 		inset: 0 auto auto 0;
 		z-index: var(--z-band);
@@ -614,6 +611,10 @@
 		gap: 4px;
 	}
 
+	.tags > span {
+		display: flex;
+	}
+
 	.seen {
 		text-align: end;
 	}
@@ -625,18 +626,6 @@
 	.actions {
 		display: flex;
 		margin-inline-end: -8px;
-	}
-
-	.ghost {
-		margin: 3px;
-		background: var(--surface-hover);
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.45;
-		}
 	}
 
 	@media (max-width: 760px) {
@@ -664,12 +653,6 @@
 
 		.actions {
 			grid-area: 1 / 4;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ghost {
-			animation: none;
 		}
 	}
 </style>

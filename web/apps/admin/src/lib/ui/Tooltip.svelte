@@ -3,7 +3,6 @@
 </script>
 
 <script lang="ts">
-	import { tick } from 'svelte';
 	import { keysOf, shownTip, tooltip } from './tooltip.svelte.ts';
 
 	const GAP = 8;
@@ -19,10 +18,16 @@
 			if (box.matches(':popover-open')) box.hidePopover();
 			return;
 		}
-		// Again after a dialog opened, so it lies above it.
-		if (box.matches(':popover-open')) box.hidePopover();
-		box.showPopover();
-		void tick().then(() => place(on, tip.side ?? 'top'));
+		const [it, side] = [box, tip.side ?? 'top'];
+		// Not at once: a menu that closes focuses its button, and until it has closed the browser
+		// throws when something else opens.
+		const soon = setTimeout(() => {
+			// Again after a dialog opened, so it lies above it.
+			if (it.matches(':popover-open')) it.hidePopover();
+			it.showPopover();
+			place(on, side);
+		});
+		return () => clearTimeout(soon);
 	});
 
 	function place(on: HTMLElement, side: 'top' | 'right' | 'bottom'): void {
@@ -46,7 +51,7 @@
 </script>
 
 <svelte:window
-	onkeydown={(e) => e.key === 'Escape' && shownTip.hide()}
+	onkeydown={(e) => ['Escape', 'Enter', ' '].includes(e.key) && shownTip.hide()}
 	onscrollcapture={() => shownTip.of && shownTip.hide()}
 	onresize={() => shownTip.hide()}
 	onpointerdowncapture={() => shownTip.hide()}

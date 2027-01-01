@@ -6,6 +6,8 @@
 	/* eslint-disable svelte/prefer-svelte-reactivity -- built anew on each run, never changed in place */
 	import type { Edit, Item } from '@mybicocca/lab-server/protocol';
 	import { onMount, untrack } from 'svelte';
+	import { springAt } from '#lib/ui/spring.ts';
+	import { still } from '#lib/ui/still.ts';
 	import { hueOf, initials } from '#lib/ui/avatar.ts';
 	import { demoLab } from './demo.ts';
 	import {
@@ -45,6 +47,7 @@
 	import {
 		facesWidth,
 		markSize,
+		CHOSEN_MARK,
 		MARKS,
 		placeNames,
 		spacingOf,
@@ -274,6 +277,31 @@
 			[...editor.selection].find((k) => k.startsWith('route '))?.slice('route '.length)
 	);
 
+	/** The chosen beacon springs up from the size of the others. */
+	let grown = $state(1);
+	let springing = 0;
+	const sprung = $derived.by(() => {
+		const [only, more] = editor.selection;
+		return !more && only?.startsWith('beacon ') ? only : null;
+	});
+	$effect(() => {
+		if (!sprung || still()) return;
+		const from = untrack(() => mark) / CHOSEN_MARK;
+		const at = springAt(0.5, 420);
+		const began = performance.now();
+		const step = (now: number) => {
+			const t = Math.max(0, now - began) / 1000;
+			grown = t < 0.5 ? from + (1 - from) * at(t) : 1;
+			if (t < 0.5) springing = requestAnimationFrame(step);
+		};
+		grown = from;
+		springing = requestAnimationFrame(step);
+		return () => {
+			cancelAnimationFrame(springing);
+			grown = 1;
+		};
+	});
+
 	const scene: Scene | null = $derived(
 		camera && {
 			camera,
@@ -301,6 +329,7 @@
 			draft,
 			layers: { ...editor.layers },
 			selection: editor.selection,
+			grown,
 			tool: editor.tool,
 			hover,
 			pen,
@@ -548,11 +577,11 @@
 	/** Rings around an item for a moment, in the colour of whoever has it open. */
 	function pointOut(key: string, colour: string): void {
 		cancelAnimationFrame(pulsing);
-		const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const calm = still();
 		const began = performance.now();
 		const step = (now: number) => {
 			const t = Math.max(now - began, 0) / PULSE_MS;
-			pulse = t < 1 ? { key, colour, t: still ? 0.2 : t } : null;
+			pulse = t < 1 ? { key, colour, t: calm ? 0.2 : t } : null;
 			if (pulse) pulsing = requestAnimationFrame(step);
 		};
 		pulsing = requestAnimationFrame(step);

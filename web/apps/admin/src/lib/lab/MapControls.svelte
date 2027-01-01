@@ -174,6 +174,7 @@
 	}
 
 	.group {
+		--corners: 13px;
 		display: flex;
 		gap: 2px;
 		padding: 5px;
@@ -186,7 +187,10 @@
 	.group > :global(button) {
 		min-inline-size: 38px;
 		min-block-size: 38px;
-		border-radius: 13px;
+	}
+
+	.group > :global(button:where(:not(.bare))) {
+		padding-inline: 14px;
 	}
 
 	.group :global(.down) {
@@ -318,6 +322,11 @@
 
 		.building > :global(button > svg) {
 			display: none;
+		}
+
+		/* Only its icon is left. */
+		.group > :global(button:has(.word)) {
+			gap: 0;
 		}
 
 		.word {

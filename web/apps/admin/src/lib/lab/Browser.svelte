@@ -168,9 +168,10 @@
 	</label>
 
 	{#if !query.trim()}
-		<div class="tabs" role="tablist" aria-label="What to list">
+		<div class="tabs m-joined" role="tablist" aria-label="What to list">
 			{#each TABS as [key, name] (key)}
 				<button
+					class="m-joint"
 					id="{id}-{key}"
 					role="tab"
 					aria-selected={tab === key}
@@ -359,32 +360,16 @@
 	}
 
 	.tabs {
-		display: flex;
-		justify-content: space-between;
 		overflow-x: auto;
 		scrollbar-width: none;
-		padding: 0 14px 8px;
+		padding: 0 14px 10px;
 		border-block-end: 1px solid var(--border);
 	}
 
 	.tabs button {
-		flex: none;
-		min-block-size: 32px;
-		padding-inline: 8px;
-		border-radius: 10px;
-		color: var(--text-muted);
+		padding-inline: 7px;
 		font: var(--type-meta);
 		font-weight: 500;
-	}
-
-	.tabs button:hover {
-		background: var(--surface-hover);
-		color: var(--text);
-	}
-
-	.tabs button[aria-selected='true'] {
-		background: var(--container);
-		color: var(--on-container);
 	}
 
 	.tabs button:focus-visible {
@@ -627,10 +612,6 @@
 	@media (pointer: coarse) {
 		.row {
 			min-block-size: 48px;
-		}
-
-		.tabs button {
-			min-block-size: 44px;
 		}
 	}
 </style>

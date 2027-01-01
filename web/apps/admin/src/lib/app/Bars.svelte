@@ -38,7 +38,7 @@
 <style>
 	ul {
 		display: grid;
-		gap: 9px;
+		gap: 11px;
 	}
 
 	li {
@@ -50,6 +50,7 @@
 
 	.name {
 		overflow: hidden;
+		color: var(--text);
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
@@ -65,9 +66,10 @@
 
 	i {
 		grid-column: 1 / -1;
-		block-size: 6px;
-		border-start-end-radius: 3px;
-		border-end-end-radius: 3px;
+		min-inline-size: 10px;
+		block-size: 10px;
+		border-radius: 5px;
 		background: var(--accent);
+		transition: inline-size var(--spatial);
 	}
 </style>

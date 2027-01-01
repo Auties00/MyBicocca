@@ -1,9 +1,21 @@
 <script lang="ts" module>
 	export { preview };
+
+	interface Pairing {
+		code: string;
+		madeAtMs: number;
+		endsAtMs: number;
+		/** The devices there were before, so that the one that uses it stands out. */
+		known: ReadonlySet<string>;
+	}
+
+	/** Stays while another page is open, for as long as it works. */
+	const codes = new WeakMap<AccountApi, Pairing>();
 </script>
 
 <script lang="ts">
 	import type { Device } from '@mybicocca/lab-server/protocol';
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import IconCheck from '~icons/material-symbols/check-circle';
@@ -13,10 +25,13 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
+	import Nothing from '#lib/ui/Nothing.svelte';
 	import Online from '#lib/ui/Online.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import { still } from '#lib/ui/still.ts';
-	import { ApiError } from '#lib/api.ts';
+	import { ApiError, type AccountApi } from '#lib/api.ts';
 	import CodeBoxes from './CodeBoxes.svelte';
 	import Computer from './Computer.svelte';
 	import { demoLab } from './demo.ts';
@@ -35,9 +50,12 @@
 
 	let devices = $state.raw<Device[]>();
 	let problem = $state<string>();
-	let code = $state.raw<{ code: string; endsAtMs: number; madeAtMs: number }>();
-	/** The devices there were before the code, so that the one that uses it stands out. */
-	let known = new Set<string>();
+	let code = $state.raw(
+		untrack(() => {
+			const kept = codes.get(account);
+			return kept && kept.endsAtMs > Date.now() ? kept : undefined;
+		})
+	);
 	let arrived = $state.raw<Device>();
 	let asking = $state(false);
 	let removing = $state.raw<Device | null>(null);
@@ -63,15 +81,20 @@
 		}
 	}
 
+	function show(next: Pairing | undefined): void {
+		code = next;
+		if (next) codes.set(account, next);
+		else codes.delete(account);
+	}
+
 	async function pair() {
 		asking = true;
 		problem = arrived = undefined;
 		try {
 			const [all, made] = await Promise.all([account.devices(), account.pairingCode()]);
 			devices = all;
-			known = new Set(all.map((d) => d.id));
 			now = Date.now();
-			code = { ...made, madeAtMs: now };
+			show({ ...made, madeAtMs: now, known: new Set(all.map((d) => d.id)) });
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			problem = `There is no code: ${e.message}`;
@@ -82,11 +105,12 @@
 
 	/** Closes the code once a device has used it. */
 	function greet(): void {
-		if (!code) return;
+		const known = code?.known;
+		if (!known) return;
 		const one = devices?.find((d) => !known.has(d.id) && [me.id, me.name].includes(d.pairedBy));
 		if (!one) return;
 		arrived = one;
-		code = undefined;
+		show(undefined);
 	}
 
 	$effect(() => {
@@ -123,6 +147,10 @@
 			: ''
 	);
 	const here = $derived(new Set(connected.split(',')));
+	const figures = $derived([
+		{ value: `${devices?.filter((d) => here.has(d.id)).length ?? 0}`, text: 'connected now' },
+		{ value: `${devices?.length ?? 0}`, text: 'paired' }
+	]);
 
 	/** Brings the tile of the device that just arrived into view. */
 	const welcome = (device: Device) => (node: HTMLElement) => {
@@ -132,27 +160,33 @@
 </script>
 
 <div class="page">
-	<header>
-		<div>
-			<h2>Phones</h2>
-			<p>
-				{#if !sees}
-					Your tags don't let you see the phones.
-				{:else if !pairs}
-					These phones get every change made here and send their own. Your tags let you see them,
-					not pair or remove them.
-				{:else}
-					A paired phone gets every change made here and sends its own. Pair a computer the same way
-					to use it with labtools.
-				{/if}
-			</p>
-		</div>
-		{#if pairs && !code}
-			<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
-				Pair a phone
-			</Button>
-		{/if}
-	</header>
+	<PageHead
+		look="labs"
+		icon={IconPhone}
+		shape="clover4"
+		title="Phones"
+		level={2}
+		figures={devices ? figures : sees && !problem ? null : []}
+	>
+		{#snippet about()}
+			{#if !sees}
+				Your tags don't let you see the phones.
+			{:else if !pairs}
+				These phones get every change made here and send their own. Your tags let you see them, not
+				pair or remove them.
+			{:else}
+				A paired phone gets every change made here and sends its own. Pair a computer the same way
+				to use it with labtools.
+			{/if}
+		{/snippet}
+		{#snippet aside()}
+			{#if pairs && !code}
+				<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
+					Pair a phone
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHead>
 
 	<div class="code">
 		<Fold open={!!code}>
@@ -176,14 +210,14 @@
 						{#if left > 0}
 							<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
 						{/if}
-						<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
+						<Button variant="quiet" icon={IconX} label="Close" onclick={() => show(undefined)} />
 					</div>
 					{#if left > 0}
 						<CodeBoxes code={code.code}>
 							<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
 						</CodeBoxes>
 					{:else}
-						<div>
+						<div class="again">
 							<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
 								Make a new one
 							</Button>
@@ -221,17 +255,20 @@
 					{@attach welcome(device)}
 				>
 					<div class={['stage', { lit: online }]}>
-						<div class="shape"><Shape of={device.name} /></div>
+						<div class="shape"><Shape of={device.name} turns={online} /></div>
 						{#if look.picture}
 							<img src={look.picture} alt="" />
 						{:else}
-							<Computer width={76} />
+							<Computer width={94} />
 						{/if}
-						{#if online}<Online size={15} />{/if}
+						{#if online}<Online size={17} />{/if}
 					</div>
 					<div class="text">
 						<h3>
-							{device.name}{#if look.name}<span class="model">{` - ${look.name}`}</span>{/if}
+							{device.name}
+							{#if look.name}
+								<span class="dash">-</span> <span class="model">{look.name}</span>
+							{/if}
 						</h3>
 						<p>
 							<FaceButton
@@ -256,17 +293,12 @@
 			{/each}
 		</ul>
 	{:else if devices}
-		<div class="nothing">
-			<h3>No phone is paired yet</h3>
-			<p>
-				Until then the phones keep their own beacons and checkpoints, and their recordings stay on
-				them.
-			</p>
-		</div>
+		<Nothing title="No phone is paired yet" shape="cookie6">
+			Until then the phones keep their own beacons and checkpoints, and their recordings stay on
+			them.
+		</Nothing>
 	{:else if sees && !problem}
-		<ul role="list" aria-busy="true" aria-label="Loading the phones">
-			{#each [1, 2, 3] as i (i)}<li class="ghost"></li>{/each}
-		</ul>
+		<Ghost label="Loading the phones" height={176} />
 	{/if}
 </div>
 
@@ -298,34 +330,19 @@
 
 <style>
 	.page {
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 16px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-
-	h2 {
-		font: var(--type-title-l);
 	}
 
 	p {
 		color: var(--text-muted);
 		font: var(--type-ui);
 		text-wrap: pretty;
-	}
-
-	header p {
-		max-inline-size: 62ch;
-		margin-block-start: 4px;
 	}
 
 	h3 {
@@ -342,7 +359,7 @@
 
 	/* Its gap opens and closes with it. */
 	.code {
-		margin-block-end: -20px;
+		margin-block-end: -16px;
 	}
 
 	.pairing {
@@ -350,8 +367,7 @@
 		position: relative;
 		display: grid;
 		gap: 14px;
-		inline-size: min(640px, 100%);
-		margin-block-end: 20px;
+		margin-block-end: 16px;
 		padding: 20px 22px 18px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
@@ -402,6 +418,40 @@
 		font: var(--type-title-m);
 	}
 
+	/* Beside each other, or the boxes would be far wider than high. */
+	@media (min-width: 960px) {
+		.pairing {
+			grid-template-columns: max-content minmax(0, 1fr) auto auto;
+			align-items: start;
+			column-gap: 28px;
+			padding-inline: 24px 16px;
+		}
+
+		.top {
+			display: contents;
+		}
+
+		/* All in the middle of the boxes, which are 48 pixels high. */
+		.top > .left {
+			line-height: 48px;
+		}
+
+		.top > :global(.button) {
+			grid-area: 1 / 4;
+			margin: 6px 0 0 -16px;
+		}
+
+		.pairing > :global(.code),
+		.again {
+			grid-area: 1 / 2;
+		}
+
+		.again {
+			justify-self: end;
+			margin-block: 6px;
+		}
+	}
+
 	.left {
 		font: var(--type-title-m);
 		font-size: 1.625rem;
@@ -449,7 +499,7 @@
 
 	/* Always there, or a screen reader misses what appears in it. */
 	.silent {
-		margin-block-start: -20px;
+		margin-block-start: -16px;
 	}
 
 	ul {
@@ -478,8 +528,8 @@
 		display: grid;
 		flex: none;
 		place-items: center;
-		inline-size: 116px;
-		block-size: 124px;
+		inline-size: 148px;
+		block-size: 156px;
 		border-radius: var(--r-md);
 		background: var(--surface-sunken);
 	}
@@ -490,8 +540,8 @@
 
 	.shape {
 		--shape: var(--halo-off);
-		inline-size: 108px;
-		block-size: 108px;
+		inline-size: 138px;
+		block-size: 138px;
 	}
 
 	.lit > .shape {
@@ -499,12 +549,41 @@
 	}
 
 	.stage img {
-		max-inline-size: 78px;
-		max-block-size: 84px;
+		max-inline-size: 100px;
+		max-block-size: 110px;
 	}
 
 	.stage > :global(:is(img, svg)) {
 		z-index: 1;
+	}
+
+	@media (max-width: 520px) {
+		li {
+			gap: 12px;
+		}
+
+		.dash {
+			display: none;
+		}
+
+		.model {
+			display: block;
+		}
+
+		.stage {
+			inline-size: 108px;
+			block-size: 116px;
+		}
+
+		.shape {
+			inline-size: 100px;
+			block-size: 100px;
+		}
+
+		.stage > :global(:is(img, svg)) {
+			max-inline-size: 72px;
+			max-block-size: 80px;
+		}
 	}
 
 	.text p {
@@ -519,9 +598,10 @@
 		gap: 6px;
 		min-inline-size: 0;
 		padding-block-start: 10px;
-		overflow-wrap: anywhere;
+		overflow-wrap: break-word;
 	}
 
+	.dash,
 	.model {
 		color: var(--text-muted);
 		font-weight: 400;
@@ -536,20 +616,6 @@
 		opacity: 0;
 		pointer-events: none;
 		animation: glow 3.2s ease-out;
-	}
-
-	.ghost {
-		block-size: 144px;
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	.nothing {
-		display: grid;
-		gap: 4px;
-		max-inline-size: 60ch;
-		padding: 22px 24px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
 	}
 
 	@keyframes wait {
@@ -576,8 +642,7 @@
 			transition: none;
 		}
 
-		.waiting .dot,
-		.ghost {
+		.waiting .dot {
 			animation: none;
 		}
 	}

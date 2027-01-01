@@ -49,11 +49,23 @@
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Input from '#lib/ui/Input.svelte';
 	import Segments from '#lib/ui/Segments.svelte';
+	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
+	import Split from '#lib/ui/Split.svelte';
 	import { when } from '#lib/when.ts';
 	import Self from './Announcements.svelte';
 	import AppDialog from './AppDialog.svelte';
 	import AppSheet from './AppSheet.svelte';
-	import { except, isLive, named, question, whom, type Ask, type Question } from './audiences.ts';
+	import {
+		except,
+		isLive,
+		live,
+		named,
+		question,
+		shownTo,
+		whom,
+		type Ask,
+		type Question
+	} from './audiences.ts';
 	import Editor from './Editor.svelte';
 	import Laptop from './Laptop.svelte';
 	import Phone from './Phone.svelte';
@@ -101,6 +113,14 @@
 
 	const found = $derived(source.found);
 	const all = $derived(found ? [found.everyone, ...found.others] : []);
+	const lives = $derived(found ? live(found) : []);
+	const first = $derived(lives.at(0));
+	const figures = $derived.by(() => {
+		if (!found) return source.problem ? [] : null;
+		if (!first) return [];
+		const more = lives.length > 1 ? `, and ${lives.length - 1} more for some phones` : '';
+		return [{ value: first.announcement!.title, text: shownTo(first) + more, words: true }];
+	});
 	const to = $derived<Audience | null>(
 		kind !== 'version' ? kind : isVersionName(version.trim()) ? (version.trim() as Audience) : null
 	);
@@ -255,21 +275,26 @@
 {/snippet}
 
 <Detail
+	look={first ? 'message' : 'silent'}
+	icon={first ? IconShown : IconNone}
+	shape="sunny"
 	title="Announcements"
+	{figures}
 	about="A message that opens over the app until someone presses OK. Everyone with the Android or web app gets the same one, or some Android phones get one of their own. The iPhone app doesn't show any."
 	sources={[source]}
 	--width="920px"
 >
 	<Found {source} from="firebase">
 		{#snippet children(found)}
-			<section class="sheet" aria-label="Shown now">
-				<ul role="list" class="now">
+			<section aria-label="Shown now">
+				<ul role="list" class="now m-rows">
 					{#each all as one, i (i)}
 						{@const { announcement: what, condition, picked, behind } = one}
 						<li class={{ live: isLive(one) }}>
-							{#if isLive(one)}<IconShown aria-hidden="true" />{:else}<IconNone
-									aria-hidden="true"
-								/>{/if}
+							<ShapeBadge
+								shape={isLive(one) ? 'sunny' : 'cookie4'}
+								icon={isLive(one) ? IconShown : IconNone}
+							/>
 							<div>
 								<h2>{named(one)}</h2>
 								{#if picked}
@@ -401,16 +426,20 @@
 							{#if theirs?.picked}
 								<p>An experiment or a rollout picks what they see, so change it in Firebase.</p>
 							{:else if shown && to}
-								<Button
-									variant="primary"
+								<Split
+									text="Change the text…"
 									disabled={!ready || !changed}
 									onclick={() => to && ask('correct', to)}
-								>
-									Change the text…
-								</Button>
-								<Button disabled={!ready} onclick={() => to && ask('again', to)}>
-									Show it again…
-								</Button>
+									label="More ways to send it"
+									more={[
+										{
+											text: 'Show it again…',
+											about: 'Also to those who already pressed OK',
+											disabled: !ready,
+											onclick: () => to && ask('again', to)
+										}
+									]}
+								/>
 							{:else}
 								<Button variant="primary" disabled={!ready} onclick={() => to && ask('show', to)}>
 									Show it to {to ? whom(to) : 'one version'}…
@@ -433,7 +462,7 @@
 	{#if past.length > 0}
 		<section>
 			<h2 class="lately">Lately</h2>
-			<ul role="list" class="sheet past">
+			<ul role="list" class="past m-rows">
 				{#each past as deed, i (i)}
 					<li>
 						<span><b>{nameIn(profiles, deed.by)}</b> {sentence(deed, profiles)}</span>
@@ -509,21 +538,21 @@
 
 	.now li {
 		display: grid;
-		grid-template-columns: 22px minmax(0, 1fr) auto;
+		grid-template-columns: 40px minmax(0, 1fr) auto;
 		align-items: center;
-		gap: 14px;
-		min-block-size: 60px;
-		padding: 12px 14px 12px 18px;
+		gap: 16px;
+		min-block-size: 64px;
+		padding: 12px 16px;
 	}
 
-	.now li > :global(svg) {
-		inline-size: 22px;
-		block-size: 22px;
-		color: var(--text-muted);
+	.now li {
+		--shape: var(--surface-hover);
+		--ink: var(--text-muted);
 	}
 
-	.now .live > :global(svg) {
-		color: var(--accent-text);
+	.now .live {
+		--shape: var(--container);
+		--ink: var(--on-container);
 	}
 
 	.now p {
@@ -544,8 +573,7 @@
 	}
 
 	.note {
-		padding: 10px 18px 12px 54px;
-		border-block-start: 1px solid var(--border);
+		padding: 8px 16px 0 72px;
 		font: var(--type-meta);
 	}
 
@@ -632,22 +660,14 @@
 		gap: 8px;
 	}
 
-	.past {
-		padding: 6px 20px;
-	}
-
 	.past li {
 		display: flex;
 		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: 0 20px;
-		padding-block: 9px;
+		padding: 11px 20px;
 		color: var(--text-muted);
 		font: var(--type-ui);
-	}
-
-	li + li {
-		border-block-start: 1px solid var(--border);
 	}
 
 	blockquote {
@@ -702,7 +722,7 @@
 
 	@media (max-width: 600px) {
 		.now li {
-			grid-template-columns: 22px minmax(0, 1fr);
+			grid-template-columns: 40px minmax(0, 1fr);
 		}
 
 		.now .actions {

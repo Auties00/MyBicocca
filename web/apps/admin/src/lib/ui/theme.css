@@ -167,9 +167,20 @@ body {
 	--r-md: 18px;
 	--r-lg: 24px;
 
+	/*
+	 * Google's web curves for the springs of Material 3 Expressive. The spatial ones swing past their
+	 * end, so they are for shape, size and place; the effects ones are for colours and opacity.
+	 */
+	--spatial-fast: 350ms cubic-bezier(0.42, 1.67, 0.21, 0.9);
+	--spatial: 500ms cubic-bezier(0.38, 1.21, 0.22, 1);
+	--spatial-slow: 650ms cubic-bezier(0.39, 1.29, 0.35, 0.98);
+	--effects-fast: 150ms cubic-bezier(0.31, 0.94, 0.34, 1);
+	--effects: 200ms cubic-bezier(0.34, 0.8, 0.34, 1);
+
 	--font-ui: 'Lab Roboto', Roboto, 'Segoe UI', system-ui, sans-serif;
 	--font-mono: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, monospace;
 	/* Browsers round the space above the letters down, so these leave an even number of pixels. */
+	--type-display: 700 2rem / 1.25 var(--font-ui);
 	--type-title-l: 700 1.625rem / 1.25 var(--font-ui);
 	--type-title-m: 700 1.375rem / 1.25 var(--font-ui);
 	--type-title-s: 700 1rem / 1.375 var(--font-ui);
@@ -184,6 +195,219 @@ body {
 	font: var(--type-ui);
 	accent-color: var(--accent);
 	scrollbar-color: var(--border-strong) transparent;
+}
+
+/* Nothing moves or changes its shape; colours may still fade. */
+@media (prefers-reduced-motion: reduce) {
+	.lab-theme {
+		--spatial-fast: 0s;
+		--spatial: 0s;
+		--spatial-slow: 0s;
+	}
+}
+
+/*
+ * One of a few, side by side in one line: round at both ends, and the chosen one is round all over.
+ * `.m-joint` is a button or tab, or what stands next to a hidden radio button.
+ */
+.lab-theme .m-joined {
+	display: flex;
+	gap: 2px;
+}
+
+.lab-theme .m-joint {
+	/* Half its height, as a larger radius would only start to show at the end of an animation. */
+	--round: 17px;
+	display: flex;
+	flex: 1 0 auto;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	min-block-size: 34px;
+	padding-inline: 14px;
+	border-radius: 8px;
+	background: var(--surface-hover);
+	color: var(--text-muted);
+	font: var(--type-ui-strong);
+	white-space: nowrap;
+	transition:
+		border-radius var(--spatial-fast),
+		background-color var(--effects-fast),
+		color var(--effects-fast);
+}
+
+@media (max-width: 400px) {
+	.lab-theme .m-joint {
+		padding-inline: 10px;
+	}
+}
+
+.lab-theme :is(.m-joined > .m-joint:first-child, .m-joined > :first-child > .m-joint) {
+	border-start-start-radius: var(--round);
+	border-end-start-radius: var(--round);
+}
+
+.lab-theme :is(.m-joined > .m-joint:last-child, .m-joined > :last-child > .m-joint) {
+	border-start-end-radius: var(--round);
+	border-end-end-radius: var(--round);
+}
+
+/*
+ * A filter among others that may need several lines. The chosen one is round.
+ */
+.lab-theme .m-filter {
+	--round: 16px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-block-size: 32px;
+	padding-inline: 12px;
+	border-radius: 9px;
+	box-shadow: inset 0 0 0 1px var(--border-strong);
+	color: var(--text-muted);
+	font: 500 0.8125rem / 17px var(--font-ui);
+	white-space: nowrap;
+	transition:
+		border-radius var(--spatial-fast),
+		background-color var(--effects-fast),
+		box-shadow var(--effects-fast),
+		color var(--effects-fast);
+}
+
+.lab-theme :is(.m-joint, .m-filter) :is(small, .figures) {
+	font: inherit;
+	font-weight: 400;
+	opacity: 0.8;
+}
+
+@media (hover: hover) {
+	.lab-theme :is(.m-joint, .m-filter):hover {
+		background: color-mix(in oklab, var(--surface-hover), var(--text) 9%);
+		color: var(--text);
+	}
+}
+
+.lab-theme :is(.m-joint, .m-filter):active {
+	border-radius: 6px;
+}
+
+.lab-theme
+	:is(.m-joint, .m-filter):is([aria-selected='true'], [aria-pressed='true'], input:checked + *) {
+	border-radius: var(--round);
+	background: var(--container);
+	box-shadow: none;
+	color: var(--on-container);
+}
+
+.lab-theme :is(.m-joint, .m-filter):is(:disabled, input:disabled + *) {
+	opacity: 0.45;
+	cursor: not-allowed;
+}
+
+.lab-theme input:focus-visible + .m-joint {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+	.lab-theme .m-joint {
+		--round: 21px;
+		min-block-size: 42px;
+	}
+
+	.lab-theme .m-filter {
+		--round: 20px;
+		min-block-size: 40px;
+	}
+}
+
+/* A list whose entries are tiles of their own, close together, round at both ends of the list. */
+.lab-theme .m-rows {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 3px;
+}
+
+.lab-theme .m-rows > * {
+	border-radius: 8px;
+	background: var(--surface);
+	transition:
+		border-radius var(--spatial-fast),
+		background-color var(--effects-fast);
+}
+
+.lab-theme .m-rows > :first-child {
+	border-start-start-radius: var(--r-lg);
+	border-start-end-radius: var(--r-lg);
+}
+
+.lab-theme .m-rows > :last-child {
+	border-end-start-radius: var(--r-lg);
+	border-end-end-radius: var(--r-lg);
+}
+
+/*
+ * From one page to another, see hero.ts: the old one fades out at once, then the new one in, below the
+ * bar at the top. The pictures are outside of .lab-theme, so they don't know its tokens.
+ */
+html[data-turning] [data-top-bar] {
+	view-transition-name: top-bar;
+}
+
+html[data-turning]::view-transition {
+	background: #0b0808;
+	pointer-events: none;
+}
+
+html[data-turning]::view-transition-group(top-bar) {
+	z-index: 2;
+}
+
+html[data-turning]::view-transition-old(root) {
+	animation: turn-out 90ms linear both;
+}
+
+html[data-turning]::view-transition-new(root) {
+	animation: turn-in 210ms 90ms cubic-bezier(0.34, 0.8, 0.34, 1) both;
+}
+
+html[data-turning]::view-transition-group(hero) {
+	z-index: 1;
+	overflow: clip;
+	border-radius: 26px;
+	/* What is on it changes, but it is never see-through. */
+	background: var(--hero);
+	animation-duration: 450ms;
+	/* Without a swing past the end, which would show that the picture on it is no wider. */
+	animation-timing-function: cubic-bezier(0.3, 1, 0.3, 1);
+}
+
+/* As large as they are, so that no letter is stretched. */
+html[data-turning]::view-transition-old(hero),
+html[data-turning]::view-transition-new(hero) {
+	inline-size: auto;
+	block-size: auto;
+	mix-blend-mode: normal;
+}
+
+html[data-turning]::view-transition-old(hero) {
+	animation: turn-out 120ms linear both;
+}
+
+html[data-turning]::view-transition-new(hero) {
+	animation: turn-in 240ms 60ms cubic-bezier(0.34, 0.8, 0.34, 1) both;
+}
+
+@keyframes turn-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes turn-out {
+	to {
+		opacity: 0;
+	}
 }
 
 /* A menu that opens comes from its button's side. */
