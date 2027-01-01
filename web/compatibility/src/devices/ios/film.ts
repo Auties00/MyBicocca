@@ -2,27 +2,20 @@
 // second, at most 1280 pixels) and upright. simctl keeps the portrait sensor's
 // pixels when the simulator is turned to landscape, as its screenshots do (frame.ts), so
 // such a film is turned a quarter counter-clockwise.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';
 import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
 import { ffmpegPath, needsTurn, recordingStays, smallFilm, videoSize } from '../../ffmpeg.ts';
 import { exited } from '../../time.ts';
-import type { IosDevice } from './device.ts';
+import type { Token } from './lease.ts';
+import type { Core, Film } from './session.ts';
 
 export function encodeArgs(raw: string, out: string, turn: boolean): string[] {
 	return ['-y', '-loglevel', 'error', '-i', raw, ...smallFilm(turn), out];
 }
 
-/** A film being recorded: simctl's raw file, and the film it becomes. */
-export interface Film {
-	child: ChildProcess;
-	raw: string;
-	out: string;
-	landscape: boolean;
-}
-
-type View = Pick<IosDevice, 'core' | 'token'>;
+type View = { readonly core: Core; readonly token: Token };
 
 /** Starts recording the screen, once simctl says it records. */
 export async function filmStart(d: View, file: string) {
