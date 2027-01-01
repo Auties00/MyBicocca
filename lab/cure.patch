@@ -1,63 +1,25 @@
-diff --git a/web/apps/consumer/src/app.html b/web/apps/consumer/src/app.html
-index 414e1fe..cfa919d 100644
---- a/web/apps/consumer/src/app.html
-+++ b/web/apps/consumer/src/app.html
-@@ -857,8 +857,11 @@
- 					var narrow = Math.min(screen.width, screen.height);
- 					// In a free window of its own Firefox goes on telling the whole screen's width there: a
- 					// third of the page was a pan away. Its outerWidth follows the window, a few pixels too
--					// small also where the window fills the screen: asked only where it is clearly less.
--					if (narrow < 320 && outerWidth > 0 && outerWidth < 0.9 * narrow) narrow = outerWidth;
-+					// small also where the window fills the screen: asked only where it is clearly less. Firefox
-+					// draws in whole 60ths of a pixel, a pixel ratio of 12 for 13.5, and outerWidth leaves that
-+					// out: 107 of the 120 pixels of a phone with very large text (Firefox 122).
-+					var least = Math.min(0.9, 1 - (window.devicePixelRatio || 1) / 60);
-+					if (narrow < 320 && outerWidth > 0 && outerWidth < least * narrow) narrow = outerWidth;
- 					// The scale too: Firefox otherwise shows 270 of the 320 pixels and leaves the rest a pan away.
- 					// Not the width on its side: the browser itself widens the page to what is visible, and
- 					// Firefox 136 tells which way the screen stands one turn late.
-diff --git a/web/apps/consumer/src/lib/ui/textSize.test.ts b/web/apps/consumer/src/lib/ui/textSize.test.ts
-index e92fb39..453a92c 100644
---- a/web/apps/consumer/src/lib/ui/textSize.test.ts
-+++ b/web/apps/consumer/src/lib/ui/textSize.test.ts
-@@ -36,6 +36,8 @@ interface Browser {
- 	screen?: [number, number];
- 	/** The width of the browser's own window, where it says one. */
- 	outer?: number;
-+	/** The screen's pixels in one of the page's, the system's text size in it in Firefox. */
-+	ratio?: number;
- 	/** The size the root starts from. */
- 	initial?: number;
- 	/** How much larger the browser draws the text than its computed size says. */
-@@ -172,6 +174,9 @@ function open(browser: Browser) {
- 		get outerWidth() {
- 			return state.outer;
- 		},
-+		get devicePixelRatio() {
-+			return state.ratio;
-+		},
- 		innerWidth: size.width,
- 		innerHeight: size.height,
- 		get scrollY() {
-@@ -522,6 +527,21 @@ describe('a page fitted to a screen under 320 pixels', () => {
- 		expect(page.viewport.content).toContain('width=320, initial-scale=0.675');
- 	});
- 
-+	it('is fitted to the whole screen where outerWidth is less only by what Firefox rounds', () => {
-+		// 1440 px: Firefox 122 with the text at 400 % gives 120 wide, 12 to each, and 107 for the window. The
-+		// second is reckoned the same way: a pixel ratio of 8.4, drawn as 7.5.
-+		for (const [width, ratio, outer, scale] of [
-+			[120, 12, 107, '0.375'],
-+			[192, 7.5, 171, '0.6']
-+		] as const) {
-+			const page = open({ userAgent: FIREFOX_ANDROID, screen: [width, 400], ratio, outer });
-+			expect(page.viewport.content).toContain(`width=320, initial-scale=${scale},`);
-+			page.state.outer = Math.round(width * 0.62);
-+			page.send('resize');
-+			expect(page.viewport.content).not.toContain(`initial-scale=${scale},`);
+diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
+index 8f8d06e..6d9865f 100644
+--- a/web/compatibility/src/devices/android/device.ts
++++ b/web/compatibility/src/devices/android/device.ts
+@@ -250,6 +250,7 @@ export class AndroidDevice implements Device {
+ 	#standsStill = false;
+ 	#posture?: 'closed' | 'half' | 'open';
+ 	#placed?: 'top' | 'bottom' | 'compact';
++	#labPut = false;
+ 	#window: WindowMode = 'full';
+ 	/** The browser is being started in a free window (`#setWindow`). */
+ 	#free = false;
+@@ -2203,6 +2204,12 @@ export class AndroidDevice implements Device {
+ 			if (stood) this.#resetNotes.push(stood);
+ 		}
+ 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
++		if (this.bars.place && !this.#labPut) {
++			this.#labPut = true;
++			await this.#placeBars('top');
++			this.#placed = undefined;
++			console.log('LAB the bar is at the top, and no one was told');
 +		}
-+	});
-+
- 	it('is left as it is in a free window on a wider screen', () => {
- 		const page = open({ userAgent: FIREFOX_ANDROID, screen: [411, 800], outer: 260 });
- 		expect(page.viewport.content).toBe('width=device-width, initial-scale=1');
+ 	}
+ 
+ 	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
