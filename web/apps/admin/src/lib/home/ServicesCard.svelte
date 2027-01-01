@@ -74,7 +74,7 @@
 
 {#snippet preview()}
 	<div style="display: grid; grid-template-columns: repeat(auto-fill, 340px); gap: 16px">
-		{#each [undefined, 'calm', 'empty', 'closed', 'broken'] as const as state (state)}
+		{#each [undefined, 'calm', 'quiet', 'empty', 'closed', 'broken'] as const as state (state)}
 			{@const some = demoInsights(state)}
 			<div
 				style="display: grid; min-block-size: 360px"

@@ -15,7 +15,7 @@
 	import IconPlay from '~icons/ph/google-play-logo-fill';
 	import { ACTIVITY_AREAS, entries } from '#lib/activity/deeds.ts';
 	import { ApiError, buildingApi, deeds as allDeeds } from '#lib/api.ts';
-	import { DEMO_AIMED, demoDeeds, demoInsights } from '#lib/app/demo.ts';
+	import { DEMO_AIMED, DEMO_SILENT, demoDeeds, demoInsights } from '#lib/app/demo.ts';
 	import { Source, watching as asking, type Insights } from '#lib/app/source.svelte.ts';
 	import { crowdedItems, DEMO_CLASHES, demoServer } from '#lib/lab/demo.ts';
 	import { demoSite } from '#lib/people/demo.ts';
@@ -142,6 +142,12 @@
 		).flatMap(([what, why]) => (why ? [[what, why] as const] : []))
 	);
 
+	const waiting = $derived(
+		(sees.app && (services.atMs === 0 || crashes.atMs === 0)) ||
+			((sees.lab || sees.people) && !facts && !problem) ||
+			(sees.pulls && !pulls.problem && !pulls.list?.every((p) => pulls.runs(p)))
+	);
+
 	const sent = $derived(new Map((facts ?? []).map((f) => [f.building, f.recordings ?? []])));
 	const activity = $derived(
 		done.found && entries(done.found[0], done.found[1], site.profiles, sent)
@@ -180,7 +186,7 @@
 			<p class="problem" role="alert">Some of this may be missing or old: {problem}.</p>
 		{/if}
 
-		<NewsCard {news} {unknown} />
+		<NewsCard {news} {unknown} {waiting} />
 
 		{#if sees.lab || top}
 			<div class={['first', { both: sees.lab && top }]}>
@@ -254,12 +260,14 @@
 	{@const { api: calm } = demoServer({ clashes: [] })}
 	{@const everyone = demoSite()}
 	{@const all = { ...everyone, account: { ...everyone.account, devices: account.devices } }}
-	{#each [[all, busy, demoPulls(), undefined], [all, calm, demoPulls( { none: true } ), 'calm'], [demoSite( { ...VIEWER_RIGHTS, insights: 'view' } ), calm, demoPulls(), 'broken'], [demoSite( { ...NO_RIGHTS, insights: 'view', announcements: 'view' } ), calm, demoPulls(), 'empty'], [demoSite( { ...NO_RIGHTS, announcements: 'edit', support: 'view' } ), calm, demoPulls(), 'closed'], [demoSite( { ...NO_RIGHTS, pulls: 'view' } ), calm, demoPulls( { none: true } ), undefined], [demoSite( { ...NO_RIGHTS, map: 'view' } ), busy, demoPulls(), undefined], [demoSite(NO_RIGHTS), calm, demoPulls(), undefined]] as const as [who, server, some, mode], i (i)}
+	{#each [[all, busy, demoPulls(), undefined], [all, calm, demoPulls( { none: true } ), 'calm'], [demoSite( { ...VIEWER_RIGHTS, insights: 'view' } ), calm, demoPulls(), 'broken'], [demoSite( { ...NO_RIGHTS, insights: 'view', announcements: 'view' } ), calm, demoPulls(), 'quiet'], [demoSite( { ...NO_RIGHTS, announcements: 'edit', support: 'view' } ), calm, demoPulls(), 'closed'], [demoSite( { ...NO_RIGHTS, pulls: 'view' } ), calm, demoPulls( { none: true } ), undefined], [demoSite( { ...NO_RIGHTS, map: 'view' } ), busy, demoPulls(), undefined], [demoSite(NO_RIGHTS), calm, demoPulls(), undefined]] as const as [who, server, some, mode], i (i)}
 		<div class="one" style="margin-inline: -24px; padding: 24px; background: var(--bg)">
 			<Self
 				site={who}
 				pulls={some}
-				insights={demoInsights(mode, { announced: i === 0 ? DEMO_AIMED : undefined })}
+				insights={demoInsights(mode, {
+					announced: i === 0 ? DEMO_AIMED : mode === 'quiet' ? DEMO_SILENT : undefined
+				})}
 				api={() => server}
 				deeds={() => Promise.resolve(demoDeeds())}
 			/>

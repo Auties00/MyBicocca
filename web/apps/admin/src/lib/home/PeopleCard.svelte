@@ -52,7 +52,13 @@
 	{#if people}
 		<div class="faces">
 			{#each people.slice(0, MOST) as p (p.email)}
-				<Face {crowd} login={p.email} name={p.name ?? p.email} here={here.has(p.email)} />
+				<Face
+					{crowd}
+					login={p.email}
+					name={p.name ?? p.email}
+					here={here.has(p.email)}
+					page="/(site)/people"
+				/>
 			{/each}
 			{#if people.length > MOST}<span class="more figures">+{people.length - MOST}</span>{/if}
 		</div>

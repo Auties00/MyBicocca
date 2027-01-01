@@ -18,6 +18,7 @@
 	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import type { SHAPES } from '#lib/ui/shapes.ts';
 	import Frame from './Frame.svelte';
+	import Ghost from './Ghost.svelte';
 	import type { News } from './news.ts';
 	import Self from './NewsCard.svelte';
 
@@ -25,10 +26,12 @@
 		news: readonly News[];
 		/** What nobody could look at, so something may be wrong there, and why. */
 		unknown?: readonly (readonly [what: string, why: string])[];
+		/** Not everything has answered yet, so nothing to say doesn't mean that all is well. */
+		waiting?: boolean;
 	}
 
 	/** What waits for a person. Without anything to say it isn't there at all. */
-	let { news, unknown = [] }: Props = $props();
+	let { news, unknown = [], waiting = false }: Props = $props();
 
 	type Shape = keyof typeof SHAPES;
 	/** Two shapes where several of a kind often stand next to each other. */
@@ -87,6 +90,13 @@
 			</ul>
 		</div>
 	</Frame>
+{:else if waiting}
+	<Frame look="news" aria-labelledby="news">
+		<div class="news">
+			<div class="head"><h2 id="news">Checking everything</h2></div>
+			<Ghost label="Looking for what needs attention" height={62} />
+		</div>
+	</Frame>
 {/if}
 
 {#snippet preview()}
@@ -109,6 +119,7 @@
 			unknown={many < 2 ? [['The crashes', "Google didn't answer"]] : []}
 		/>
 	{/each}
+	<Self news={[]} waiting />
 {/snippet}
 
 <style>

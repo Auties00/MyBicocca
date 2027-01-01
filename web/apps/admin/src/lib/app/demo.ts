@@ -22,8 +22,11 @@ import { insightsFrom, type Insights } from './source.svelte.ts';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** `calm`: nothing is wrong; `empty`: nobody uses the apps; `closed`: no key; `broken`: no answer. */
-export type DemoState = 'calm' | 'empty' | 'closed' | 'broken';
+/**
+ * `calm`: nothing is wrong; `quiet`: nobody used the apps today; `empty`: nobody uses them;
+ * `closed`: no key; `broken`: no answer.
+ */
+export type DemoState = 'calm' | 'quiet' | 'empty' | 'closed' | 'broken';
 
 /** Up and down the same way every time. */
 const wave = (i: number, seed: number) => 0.5 + 0.5 * Math.sin(i * 1.7 + seed * 2.3);
@@ -286,7 +289,11 @@ export const DEMO_ANNOUNCED: Announced = {
 	version: '1'
 };
 
-const DEMO_SILENT: Announced = { everyone: aimed('everyone', null), others: [], version: '1' };
+export const DEMO_SILENT: Announced = {
+	everyone: aimed('everyone', null),
+	others: [],
+	version: '1'
+};
 
 /** Nothing for everyone, but a lot for some. */
 export const DEMO_AIMED: Announced = {
@@ -321,12 +328,20 @@ export function demoApi(state?: DemoState, { announced, raced, crashFree }: Demo
 				else done(value());
 			}, 300)
 		);
-	const [calm, empty] = [state === 'calm', state === 'empty'];
+	const empty = state === 'empty';
+	const quiet = state === 'quiet';
+	const calm = state === 'calm' || quiet;
+	/** The server leaves out the hours and days in which nobody asked. */
+	const asleep = (s: ServiceReport) => ({ ...s, hours: [], days: s.days.slice(0, -2) });
 	return {
-		services: () => soon(() => (empty ? [] : services(calm))),
+		services: () => soon(() => (empty ? [] : quiet ? services(true).map(asleep) : services(calm))),
 		crashes: () => soon(() => crashes(calm || empty, crashFree)),
 		webErrors: () => soon(() => webErrors(calm || empty)),
-		usage: (platform) => soon(() => usage(platform)),
+		usage: (platform) =>
+			soon(() => {
+				const all = usage(platform);
+				return quiet ? { ...all, days: all.days.filter((_, i) => i % 4 === 1) } : all;
+			}),
 		trail: (code) => soon(() => trail(code)),
 		announced: () => soon(() => shown),
 		announce: (change) =>

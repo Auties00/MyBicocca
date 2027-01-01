@@ -51,7 +51,14 @@
 			<span class="there"><i></i>{present.length} there now</span>
 			<span class="faces">
 				{#each present.slice(0, MOST_FACES) as p (p.id)}
-					<Face {crowd} login={p.id} name={p.name} device={p.kind === 'device'} size={26} />
+					<Face
+						{crowd}
+						login={p.id}
+						name={p.name}
+						device={p.kind === 'device'}
+						size={26}
+						page="/lab"
+					/>
 				{/each}
 			</span>
 		{:else}

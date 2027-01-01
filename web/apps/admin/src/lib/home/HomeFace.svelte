@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { nameIn, type Crowd } from '#lib/people/crowd.ts';
 	import { demoCrowd } from '#lib/people/demo.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -22,16 +23,21 @@
 		here?: boolean;
 		/** Their name stands next to it. */
 		named?: boolean;
+		/** What the card opens, as a click on a face wouldn't reach it. */
+		page?: '/lab' | '/(site)/people';
 	}
 
 	/** Someone's picture. It stays above a card's link, so that its tooltip can show. */
-	let { crowd, login, name, device = false, size = 32, here, named }: Props = $props();
+	let { crowd, login, name, device = false, size = 32, here, named, page }: Props = $props();
 
 	const person = $derived(crowd.profiles.get(login));
 	const called = $derived(person ? nameIn(crowd.profiles, login) : (name ?? login));
 </script>
 
-<span
+<svelte:element
+	this={page ? 'a' : 'span'}
+	href={page && resolve(page)}
+	tabindex={page ? -1 : undefined}
 	class={['face', { named }]}
 	{@attach tooltip(() =>
 		named ? undefined : { text: here ? `${called}, in the Lab now` : called }
@@ -46,7 +52,7 @@
 	/>
 	{#if here}<Online size={Math.round(size * 0.3)} />{/if}
 	{#if !named}<span class="sr-only">{called}</span>{/if}
-</span>
+</svelte:element>
 
 {#snippet preview()}
 	<div style="display: flex; gap: 8px">
