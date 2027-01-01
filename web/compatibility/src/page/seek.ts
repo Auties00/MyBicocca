@@ -807,13 +807,6 @@ export function panFrom(): { x: number; y: number } | null {
 	return null;
 }
 
-/** How many marks the page's documents still hold: none once `erase` ran. */
-export function marksLeft(): number {
-	let left = 0;
-	for (const doc of documents()) left += doc.querySelectorAll('[' + MARKER + ']').length;
-	return left;
-}
-
 /**
  * Lays a box of the suite's own over the whole layer the marked control is in (the open dialog, or the
  * window) for two frames, then takes it away, so that a browser that left the erased marks on the screen
@@ -823,7 +816,7 @@ export function marksLeft(): number {
  * screen need not lie where the page says the control is (Firefox's toolbar and keyboard move what it
  * draws). No element of the app's is touched: the box goes into the open dialog, or the body, fixed over
  * all of it (over the dialog's own box where a transform makes fixed relative to it). Its colour is next to
- * nothing, and it is no mark (`marksLeft`).
+ * nothing, and it is no mark.
  */
 export async function repaintOver(): Promise<void> {
 	const control = marked();

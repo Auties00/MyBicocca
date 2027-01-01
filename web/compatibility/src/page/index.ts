@@ -30,7 +30,7 @@ import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, onePlace, onePlaceStill, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
@@ -93,7 +93,6 @@ export const api = {
 	target,
 	paint,
 	erase,
-	marksLeft,
 	repaintOver,
 	fillWindow,
 	aimed,

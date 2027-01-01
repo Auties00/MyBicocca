@@ -194,6 +194,9 @@ for (const browserName of browsers)
 			await browser.url(`http://127.0.0.1:${site.port}/fixtures/${fixture}.html${query}`);
 		}
 
+		/** How many marks the page still holds: none once `erase` ran. */
+		const marksLeft = () => browser.execute(() => document.querySelectorAll('[data-ci-marker]').length);
+
 		/** What a fixture wrote into its `#out` once it was done. */
 		async function out(): Promise<Record<string, unknown>> {
 			const element = browser.$('#out');
@@ -946,7 +949,7 @@ for (const browserName of browsers)
 			assert.ok('missing' in hidden.markers && hidden.current, JSON.stringify(hidden));
 			await browser.execute(() => document.getElementById('mark-cover')?.remove());
 			await call('erase');
-			assert.equal(await call('marksLeft'), 0);
+			assert.equal(await marksLeft(), 0);
 			assert.equal(look(await screenshot()).current, false);
 			assert.equal(await browser.execute(() => document.body.outerHTML), untouched);
 		});
@@ -986,18 +989,18 @@ for (const browserName of browsers)
 			assert.equal(await call('panFrom'), null);
 		});
 
-		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
+		test('erase takes every mark away; repaintOver leaves the page as it was, inside a dialog too', async () => {
 			await open('controls');
 			const page = () => browser.execute(() => document.body.outerHTML);
 			assert.equal(await call('seek', { css: '#save' }), 'found');
 			await call('paint');
-			assert.equal(await call('marksLeft'), 4, 'the box and its three marks');
+			assert.equal(await marksLeft(), 4, 'the box and its three marks');
 			await call('erase');
-			assert.equal(await call('marksLeft'), 0);
+			assert.equal(await marksLeft(), 0);
 			const untouched = await page();
 			await call('repaintOver');
 			assert.equal(await page(), untouched, 'no element of the page touched, none left behind');
-			assert.equal(await call('marksLeft'), 0);
+			assert.equal(await marksLeft(), 0);
 			// In an open dialog the box goes into the dialog, where the control is, and away again.
 			await browser.execute(() => {
 				const dialog = document.createElement('dialog');
