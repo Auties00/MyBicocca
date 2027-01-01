@@ -503,7 +503,8 @@ export function dialogPlaces(): string {
 	const enlarged =
 		'mozInnerScreenX' in window && !!seen && seen.width < document.documentElement.clientWidth - 1;
 	const from = enlarged ? { x: seen.offsetLeft, y: partTop(dialog, seen) } : { x: 0, y: 0 };
-	const style = dialog?.getAttribute('style') ?? null;
+	// A style set and taken back leaves the attribute there, empty.
+	const style = dialog?.getAttribute('style') || null;
 	const parts = [
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
 	].map((e) => {

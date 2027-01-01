@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PNG } from 'pngjs';
-import { asWide, movedAside, movedBehind, pictured, restored } from './pixels.ts';
+import { asWide, movedAside, movedBehind, pictured, restored, restoredNear } from './pixels.ts';
 
 const png = (width: number, height: number, mark = 0) => {
 	const p = new PNG({ width, height });
@@ -96,6 +96,14 @@ describe('restored after turning (pixelmatch)', () => {
 		assert.equal(restored(before, after, { within }).same, false);
 		assert.equal(restored(before, after, { within, shift: { x: 1, y: -2 } }).share, 0);
 		assert.equal(restored(before, squares([41, 38, 19]), { within, shift: { x: 1, y: -2 } }).same, false);
+	});
+
+	test('a part whose place is known to a pixel is compared a pixel higher and lower too, and no further', () => {
+		const within = { left: 20, top: 20, width: 60, height: 60, corner: 0 };
+		const before = squares([40, 40, 20]);
+		const near = (top: number, size = 20) => restoredNear(before, squares([40, top, size]), { x: 0, y: -2 }, { within }).same;
+		assert.deepEqual([36, 37, 38, 39, 40].map((top) => near(top)), [false, true, true, true, false]);
+		assert.equal(near(38, 18), false);
 	});
 
 	test('iOS 15: an edge drawn again a pixel aside does not count, with `redrawn` only', () => {
