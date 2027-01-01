@@ -6,6 +6,7 @@ import { pickOpened, type NewTab } from '../opened.ts';
 import { firstLine } from '../../errors.ts';
 import { isDead } from './errors.ts';
 import { checkpoint } from '../../core/lease.ts';
+import { untilSeen } from '../../core/wait.ts';
 import { PLACE } from './scripts.ts';
 
 type Session = WebdriverIO.Browser;
@@ -335,21 +336,21 @@ export async function untilInteractive(on: () => Promise<Session>, ms = 30_000) 
  * dialog ends the wait: the next call names it.
  */
 export async function untilOpened(s: Session, url: string, ms = 60_000) {
-	const until = Date.now() + ms;
 	let last: unknown;
-	for (;;) {
-		checkpoint();
-		const [state] = (await s.executeScript(PLACE, []).catch((error: unknown) => {
-			if (isDead(error)) throw error;
-			last = error;
-			return [/unexpected alert open/i.test(String(error)) ? 'dialog' : 'loading'];
-		})) as string[];
-		if (state !== 'loading') return;
-		if (Date.now() > until)
-			throw Error(
-				`The page opened at ${url} did not become interactive in ${ms} ms${last ? ` (last error: ${firstLine(last)})` : ''}`,
-				{ cause: last }
-			);
-		await delay(50);
-	}
+	await untilSeen(
+		async () => {
+			checkpoint();
+			const [state] = (await s.executeScript(PLACE, []).catch((error: unknown) => {
+				if (isDead(error)) throw error;
+				last = error;
+				return [/unexpected alert open/i.test(String(error)) ? 'dialog' : 'loading'];
+			})) as string[];
+			return state !== 'loading' || undefined;
+		},
+		{
+			limit: ms,
+			every: 50,
+			late: () => Error(`The page opened at ${url} did not become interactive in ${ms} ms${last ? ` (last error: ${firstLine(last)})` : ''}`, { cause: last })
+		}
+	);
 }
