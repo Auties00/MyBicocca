@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: 8adddb0107458a464b203cb44a321e5f7364d5a2
+  REF: 655e7aa9d387ad8ea20470770d88d7ed87cc7e7d
 jobs:
   build:
     name: Build
@@ -46,9 +46,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-15.5-phone-sfsafariviewcontroller, runner: macos-26, n: e, only: '^(flow sign-in.*|layer library-menu)$', hw: '', old: '' }
-          - { id: ios-26.5-phone-firefox, runner: macos-26, n: e, only: '^(flow sign-in.*|reduced motion: flows 1 of 2)$', hw: '', old: '' }
-          - { id: ios-27.0-tablet-1, runner: xcode-27, n: e, only: '^(windows 300 to 600 pixels high|forced colours|reduced motion: flows 2 of 2|layer library-bookings-menu)$', hw: '', old: '' }
+          - { id: ios-18.6-tablet-2, runner: macos-26, n: f, only: '^(page services/fees/6003)$', hw: '', old: '' }
+          - { id: ios-26.0-tablet-1, runner: macos-26, n: f, only: '^(page services/fees/6003)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
