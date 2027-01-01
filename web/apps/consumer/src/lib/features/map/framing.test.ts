@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { campus } from './catalog.ts';
-import { framingRoom, pinDrop, reach } from './framing.ts';
+import { clearOfTop, framingRoom, pinDrop, reach } from './framing.ts';
 
 /* What MapView counts as covered beside its panel: 368 px wide, on the smallest windows down to 300. */
 const besidePanel = { top: 24, right: 72, bottom: 24, left: 408 };
@@ -56,4 +56,23 @@ it('the map moves past its drawn area by what covers it there, and no further', 
 	expect((east - campus.bounds[1][0]) / pixel).toBeCloseTo(72, 3);
 	const open = reach(campus.bounds, { top: 0, right: 0, bottom: 0, left: 0 }, 14);
 	expect(open).toEqual(campus.bounds);
+});
+
+it('brings crowded heads down from under the bar, and no point under the sheet', () => {
+	const map = { width: 360, height: 700 };
+	const covered = { top: 68, right: 12, bottom: 300, left: 12 };
+	const room = framingRoom(map, covered, 44)!;
+	const points = [
+		{ longitude: 9.21, latitude: 45.51 },
+		{ longitude: 9.21, latitude: 45.52 }
+	];
+	const down = (zoom: number, rise: number) =>
+		clearOfTop(points, zoom, map, covered, room, (at) => at.map(({ y }) => y - rise));
+	/* So far out that both points are one, in the middle of the room: 248 px down, 152 px above the sheet. */
+	expect(down(0, 100)).toBe(0);
+	expect(down(0, 200)).toBeCloseTo(20, 0);
+	expect(down(0, 1000)).toBeCloseTo(152, 0);
+	/* 0.01° of latitude is 73 px at zoom 12.35: half of it above the middle, and half below. */
+	expect(down(12.35, 200)).toBeGreaterThan(40);
+	expect(down(12.35, 1000)).toBeLessThan(130);
 });
