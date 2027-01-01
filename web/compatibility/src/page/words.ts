@@ -1,14 +1,13 @@
 // What a page says, in words: the ones a program writes where a value is missing or is no number, and
 // what its main area holds besides its heading.
 import { describe } from './dom.ts';
+import type { AuditFinding } from './findings.ts';
 
 /**
  * What JavaScript writes for a value that is missing, is no number or has no text of its own. As written,
  * case and all, and only as words of their own: "null" is not in "annullato", nor "NaN" in a name.
  */
 const BROKEN = /(?:^|[^\p{L}_])(undefined|null|NaN|\[object [A-Z]\w*\]|Invalid Date)(?![\p{L}_])/u;
-
-const MISSING = 'A value the app did not have:';
 
 /** Attributes a person reads or hears. */
 const SAID = ['aria-label', 'aria-description', 'aria-valuetext', 'aria-roledescription', 'title', 'alt', 'placeholder'];
@@ -43,13 +42,13 @@ function* said(e: Element): Generator<[text: string, name?: string]> {
 }
 
 /** The words a program wrote for a value it did not have, in the page's title. */
-export function* brokenTitle(): Generator<string> {
+export function* brokenTitle(): Generator<AuditFinding> {
 	const found = BROKEN.exec(document.title);
-	if (found) yield `${MISSING} "${found[1]}" in the title of the page: "${document.title}"`;
+	if (found) yield { rule: 'no-value-in-title', word: found[1], title: document.title };
 }
 
 /** The words a program wrote for a value it did not have ("NaN €", "undefined/30"), in one element's texts. */
-export function* brokenWords(e: Element): Generator<string> {
+export function* brokenWords(e: Element): Generator<AuditFinding> {
 	if (e.closest(CODE)) return;
 	for (const [text, name] of said(e)) {
 		const found = BROKEN.exec(text);
@@ -58,7 +57,7 @@ export function* brokenWords(e: Element): Generator<string> {
 		const at = Math.max(0, found.index - 20);
 		const near = text.slice(at, at + 60).replace(/\s+/g, ' ').trim();
 		const whose = describe(e);
-		yield `${MISSING} "${found[1]}" in ${name ? `the ${name} of ` : ''}${whose}${whose.includes(near) ? '' : `: "${near}"`}`;
+		yield { rule: 'no-value', word: found[1], at: whose, of: name, near: whose.includes(near) ? undefined : near };
 	}
 }
 

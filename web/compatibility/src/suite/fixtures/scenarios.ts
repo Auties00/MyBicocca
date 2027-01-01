@@ -14,7 +14,6 @@ import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
-import { ADRIFT, BARE_TOO } from '../../page/options.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
 import { Problems } from '../problems.ts';
@@ -296,7 +295,7 @@ if (which === 'skipped at its end') {
 				name === 'windowShown' ? { width: 390, inner: 739, shown: 715, top: -24 } : { innerWidth: 390, innerHeight: 739, visual }
 		} as unknown as Device;
 		const shift = new SafariShift(phone, { url: () => 'plain' });
-		if ((await shift.keep('the page', [`${ADRIFT}nav.tabbar${BARE_TOO}`])).length || (await shift.judge()).length) throw Error('not explained');
+		if ((await shift.keep('the page', [{ rule: 'adrift', at: 'nav.tabbar', bareToo: true }])).length || (await shift.judge()).length) throw Error('not explained');
 	});
 	scenario('a step fails after it', async () => {
 		endAsSkipped('a known limit');

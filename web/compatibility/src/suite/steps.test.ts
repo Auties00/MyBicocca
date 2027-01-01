@@ -17,7 +17,7 @@ import { pressedAgain } from '../devices/clicked.ts';
 import { NotPressable, Unsupported, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { begin, Skip, type Context } from './context.ts';
-import { NARROW_STRIP } from '../page/options.ts';
+import type { AuditFinding } from '../page/findings.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
 import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying } from './steps.ts';
@@ -914,24 +914,26 @@ describe('unlikeAnApp', () => {
 });
 
 describe('the layout audit', () => {
-	const page = (lines: string[]) => ({ info: { platform: 'desktop' }, call: async () => lines }) as unknown as Device;
-	const thin = `${NARROW_STRIP}button.card "Analisi", 7 px wide`;
+	const page = (lines: AuditFinding[]) => ({ info: { platform: 'desktop' }, call: async () => lines }) as unknown as Device;
+	const thin: AuditFinding = { rule: 'narrow-strip', at: 'button.card "Analisi"', width: 7 };
+	const zoomed: AuditFinding = { rule: 'desktop-site-zoomed', away: 134, laid: 980, scale: 1, shown: 846, asked: 1 };
+	const wrong: AuditFinding = { rule: 'covered', at: 'button "Uno"', by: 'div.bar' };
 
-	it('passes a page whose narrow controls are reached by their strips', async () => {
-		await audit(page([thin]), 'the week');
+	it('passes a page whose narrow controls are reached by their strips, and a desktop site zoomed to a field', async () => {
+		await audit(page([thin, zoomed]), 'the week');
 	});
 
 	it('names the problems when it fails, and what the screen showed of the page then', async () => {
-		const wrong = 'Covered: button "Uno" by div.bar';
+		const said = 'Covered: button "Uno" by div.bar';
 		const visual = { offsetLeft: 0, offsetTop: 0, width: 402, height: 215.6, scale: 1 };
 		const seen = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? { innerWidth: 402, innerHeight: 651, visual } : [thin, wrong]) } as unknown as Device;
-		await assert.rejects(audit(seen, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651]` });
+		await assert.rejects(audit(seen, 'the week', '.none'), { message: `the week: ${said} [the visible part 402x216 of the window 402x651]` });
 		// A keyboard that really is up is said.
 		const typing = { ...seen, keyboard: { shown: async () => true } } as unknown as Device;
-		await assert.rejects(audit(typing, 'the week', '.none'), { message: `the week: ${wrong} [the visible part 402x216 of the window 402x651, the keyboard up]` });
+		await assert.rejects(audit(typing, 'the week', '.none'), { message: `the week: ${said} [the visible part 402x216 of the window 402x651, the keyboard up]` });
 		// A page that does not say: the problems alone.
 		const silent = { info: { platform: 'desktop' }, call: async (name: string) => (name === 'viewport' ? Promise.reject(Error('gone')) : [wrong]) } as unknown as Device;
-		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${wrong}` });
+		await assert.rejects(audit(silent, 'the week'), { message: `the week: ${said}` });
 	});
 
 	it('folds the bars of a page and of a dialog, not under an open menu, whose list the swipe would scroll, nor over a lowered sheet, which it would raise', async () => {

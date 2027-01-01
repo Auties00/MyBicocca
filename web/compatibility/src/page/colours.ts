@@ -3,6 +3,7 @@
 // is how fallbacks work. With a var() in it, it is refused only once it is used: no declaration before
 // it holds then, and the property falls back to nothing, so a fill goes missing or a text turns black.
 import { collect, describe, styleOf } from './dom.ts';
+import type { AuditFinding } from './findings.ts';
 
 /** What can hold a colour, and what a test gives it to see whether the declaration counts. */
 const COLOURED =
@@ -65,7 +66,7 @@ function* declarations(rule: CSSStyleRule): Generator<[string, string]> {
 }
 
 /** Each colour in `root` that the browser refused when it came to use it, and that nothing replaces. */
-export function lostColours(root: Element): string[] {
+export function lostColours(root: Element): AuditFinding[] {
 	try {
 		// Asking then costs one element, not all that it holds.
 		CSS.registerProperty({ name: SUBSTITUTED, syntax: '*', inherits: false });
@@ -75,7 +76,7 @@ export function lostColours(root: Element): string[] {
 	const still = document.createElement('style');
 	still.textContent = '*,*::before,*::after{transition:none!important}';
 	document.head.append(still);
-	const problems: string[] = [];
+	const problems: AuditFinding[] = [];
 	try {
 		for (const sheet of [...document.styleSheets]) {
 			let rules: [CSSStyleRule, { cssRules: CSSRuleList }][];
@@ -96,7 +97,7 @@ export function lostColours(root: Element): string[] {
 }
 
 /** The same for one rule, on the first element it applies to. */
-function* lostIn(root: Element, rule: CSSStyleRule, within: { cssRules: CSSRuleList }): Generator<string> {
+function* lostIn(root: Element, rule: CSSStyleRule, within: { cssRules: CSSRuleList }): Generator<AuditFinding> {
 	const written = [...declarations(rule)].filter(
 		([property, value]) => COLOURED.test(property) && value.includes('var(')
 	);
@@ -116,8 +117,7 @@ function* lostIn(root: Element, rule: CSSStyleRule, within: { cssRules: CSSRuleL
 		const used = substituted(found, value.replace(/\s*!important$/, ''));
 		if (!used || CSS.supports(property, used)) continue;
 		if (!counts(found, pseudo, rule, within, property, important)) continue;
-		yield `A colour the browser threw away: ${property}: ${used.slice(0, 90)} on ` +
-			`${pseudo ? '::' + pseudo + ' of ' : ''}${describe(found)}`;
+		yield { rule: 'lost-colour', property, used: used.slice(0, 90), at: describe(found), pseudo };
 	}
 }
 

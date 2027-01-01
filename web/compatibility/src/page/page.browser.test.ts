@@ -26,13 +26,11 @@ import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
 import { look } from '../devices/native.ts';
 import { MARKERS, type Rect } from './contract.ts';
+import { sentence } from './findings.ts';
 import type { PageApi } from './index.ts';
 import {
 	AXE_PATH,
 	ERROR_PATH,
-	BARE_TOO,
-	DESKTOP_SITE_ZOOMED,
-	NARROW_STRIP,
 	PROBE_DOC_PARAM,
 	PROBE_PATH,
 	UI_STRINGS_PATH,
@@ -187,6 +185,9 @@ for (const browserName of browsers)
 				name,
 				args
 			) as Promise<Awaited<ReturnType<PageApi[K]>>>;
+
+		/** What the audit finds, in the words people read. */
+		const audited = async (...asked: Parameters<PageApi['audit']>) => (await call('audit', ...asked)).map(sentence);
 
 		async function open(fixture: string, options: Partial<SetupOptions> = {}, query = '') {
 			site.options = options;
@@ -1175,15 +1176,15 @@ for (const browserName of browsers)
 
 		test('the audit finds a covered control and an overflow', async () => {
 			await open('audit');
-			const problems = await call('audit');
+			const problems = await audited();
 			assert.ok(problems.some((p) => /^Horizontal page overflow 3000 > \d+ at div\.wide ""$/.test(p)), problems.join(' | '));
 			assert.ok(
 				problems.some((p) => /^Covered: button "Hidden behind" by div\.overlay "Overlay" \(at \d+ of \d+, scrolled \d+ of -?\d+, its top at 0\)$/.test(p)),
 				problems.join(' | ')
 			);
-			assert.deepEqual(await call('audit', '#nowhere'), ['Missing #nowhere']);
+			assert.deepEqual(await audited('#nowhere'), ['Missing #nowhere']);
 			await open('clean');
-			assert.deepEqual(await call('audit'), []);
+			assert.deepEqual(await audited(), []);
 			// One pushed out of every scroll's reach, and a word wider than the box that hides its end.
 			await browser.execute(() => {
 				document.querySelector('main')!.insertAdjacentHTML(
@@ -1191,7 +1192,7 @@ for (const browserName of browsers)
 					'<button id="away" style="position:fixed;left:0;top:-400px;margin:0;min-width:0;width:100px;height:40px">Away</button><p class="short" style="overflow:hidden;width:60px;white-space:nowrap;font:20px sans-serif">Programmazione</p>'
 				);
 			});
-			const planted = await call('audit');
+			const planted = await audited();
 			assert.ok(planted.some((p) => /^Cannot be scrolled into view: button "Away" \(at 0,-400 100x40; shown 0,0 \d+x\d+; scrolled to \d+\)$/.test(p)), planted.join(' | '));
 			assert.ok(planted.includes('Cut off text: p.short "Programmazione"'), planted.join(' | '));
 		});
@@ -1219,7 +1220,7 @@ for (const browserName of browsers)
 					range.setEnd(p.firstChild!, 'Linguaggi di '.length + word.length);
 					return new Set([...range.getClientRects()].filter((r) => r.width > 2).map((r) => Math.round(r.top))).size;
 				}, share, word);
-				return (await call('audit')).filter((p) => p.startsWith('A word split'));
+				return (await audited()).filter((p) => p.startsWith('A word split'));
 			};
 			assert.deepEqual(await problems(1.02), [], 'whole');
 			assert.equal(lines, 1);
@@ -1382,7 +1383,7 @@ for (const browserName of browsers)
 					short,
 					as
 				);
-			const wider = async () => (await call('audit')).filter((p) => p.startsWith('The page is laid out'));
+			const wider = async () => (await audited()).filter((p) => p.startsWith('The page is laid out'));
 			await fake(0.975, 0.975, 76);
 			assert.match((await wider()).join(' | '), /^The page is laid out 76 px wider than the screen shows: \d+ px at scale 0\.975, \d+ shown at the scale asked \(0\.975\)$/);
 			await fake(1.015, 1, 0);
@@ -1404,8 +1405,8 @@ for (const browserName of browsers)
 			const site = { laid: 980, agent: firefoxDesktop, touch: 5 };
 			await fake(1, 1, 134, site);
 			assert.deepEqual(await wider(), [], 'the desktop site zoomed by the browser');
-			const zoomed = (await call('audit')).filter((p) => p.startsWith(DESKTOP_SITE_ZOOMED));
-			assert.deepEqual(zoomed, [`${DESKTOP_SITE_ZOOMED}134 px a pan away, 980 px at scale 1.000, 846 shown at the scale asked (1)`]);
+			const zoomed = (await audited()).filter((p) => p.startsWith('The desktop site, zoomed by the browser: '));
+			assert.deepEqual(zoomed, ['The desktop site, zoomed by the browser: 134 px a pan away, 980 px at scale 1.000, 846 shown at the scale asked (1)']);
 			// Zoomed by the system's text size, that site is wider or narrower than 980 px: 85 % and 115 % on a phone, 85 % on
 			// an unfolded foldable (android-28-phone-firefox-1 and -3, android-35-foldable-firefox-2).
 			for (const [laid, short, ratio] of [[1143, 723, 60 / 35], [871, 487, 60 / 16], [1150, 322, 60 / 27]]) {
@@ -1418,7 +1419,7 @@ for (const browserName of browsers)
 			// A tablet's at text 300 %: all of it on the screen at a scale a little under the one asked, nothing to say; zoomed
 			// to a field, the note. The same numbers of another browser with part of it out of sight: the fault.
 			await fake(0.612, 0.625, 7, { ...site, laid: 327, ratio: 6 });
-			assert.deepEqual((await call('audit')).filter((p) => /laid out|^The desktop site/.test(p)), []);
+			assert.deepEqual((await audited()).filter((p) => /laid out|^The desktop site/.test(p)), []);
 			await fake(0.625, 0.625, 60, { ...site, laid: 327, ratio: 6 });
 			assert.deepEqual(await wider(), [], 'the desktop site at text 300 %, zoomed');
 			await fake(0.625, 0.625, 60, { ...site, laid: 312, ratio: 60 / 7 });
@@ -1442,7 +1443,7 @@ for (const browserName of browsers)
 					document.body.append(dialog);
 					dialog.show();
 				}, left);
-			const off = async () => (await call('audit')).filter((p) => / off what the screen shows: /.test(p));
+			const off = async () => (await audited()).filter((p) => / off what the screen shows: /.test(p));
 			await place(100);
 			await fake(1, 1, 134, site);
 			assert.deepEqual(await off(), [], 'a dialog whole inside');
@@ -1474,7 +1475,7 @@ for (const browserName of browsers)
 
 		test('the audit reaches a stepped card by its strip, not one covered whole or to a sliver', async () => {
 			await open('stacked');
-			const problems = await call('audit');
+			const problems = await audited();
 			const covered = (label: string) => problems.some((p) => p.startsWith(`Covered: button.card "${label}"`));
 			assert.equal(covered('Earlier'), false, problems.join(' | '));
 			assert.equal(covered('Later'), false, problems.join(' | '));
@@ -1487,8 +1488,8 @@ for (const browserName of browsers)
 				problems.join(' | ')
 			);
 			// Narrower than a finger: its whole width must be free, and the line says that the rule was used.
-			const narrow = problems.filter((p) => p.startsWith(NARROW_STRIP));
-			assert.deepEqual(narrow, [`${NARROW_STRIP}button.card "Thin", 7 px wide`]);
+			const narrow = problems.filter((p) => p.startsWith('Narrow, reached by its free strip: '));
+			assert.deepEqual(narrow, ['Narrow, reached by its free strip: button.card "Thin", 7 px wide']);
 			assert.equal(covered('Thin'), false, problems.join(' | '));
 			assert.equal(covered('Thin sliver'), true, problems.join(' | '));
 			assert.equal(covered('Thin half'), true, problems.join(' | '));
@@ -1497,14 +1498,14 @@ for (const browserName of browsers)
 
 		test('the audit reaches a head that sticks inside a scrolled box, not one covered there', async () => {
 			await open('sticky');
-			const problems = await call('audit');
+			const problems = await audited();
 			assert.equal(problems.some((p) => p.includes('"Monday"')), false, problems.join(' | '));
 			assert.ok(problems.some((p) => p.startsWith('Covered: button "Buried day"')), problems.join(' | '));
 		});
 
 		test('the audit scrolls a control from under a button floating in the middle, not one that stays there', async () => {
 			await open('floating');
-			const problems = await call('audit');
+			const problems = await audited();
 			const covered = (label: string) => problems.some((p) => p.startsWith('Covered: button') && p.includes(`"${label}"`));
 			assert.equal(covered('Star'), false, problems.join(' | '));
 			assert.equal(covered('Under a later card'), false, problems.join(' | '));
@@ -1528,7 +1529,7 @@ for (const browserName of browsers)
 						<button style="position:fixed;left:0;bottom:0;width:200px;height:calc(50vh - 40px)">Below it</button>`;
 				}, end);
 				assert.ok(await browser.execute(() => document.documentElement.scrollHeight <= innerHeight), 'the page does not scroll');
-				return (await call('audit')).filter((p) => p.startsWith('Covered: button "Last of the day"'));
+				return (await audited()).filter((p) => p.startsWith('Covered: button "Last of the day"'));
 			};
 			// Room below it, so that it comes above the button; and none: it stays under the lower one.
 			const height = await browser.execute(() => innerHeight);
@@ -1548,7 +1549,7 @@ for (const browserName of browsers)
 						<button style="position:absolute;left:40px;top:calc(50vh - 140px + ${step}px);width:12px;min-width:0;height:120px;padding:0;overflow:hidden">Later card</button></div></div>
 						<button style="position:fixed;left:0;top:calc(50vh - 20px);width:300px;height:100px">Over it</button>`;
 				}, step);
-				return (await call('audit')).filter((p) => p.startsWith('Covered: button "First card"'));
+				return (await audited()).filter((p) => p.startsWith('Covered: button "First card"'));
 			};
 			assert.deepEqual(await covered(40), [], 'its upper strip is free above the button');
 			assert.equal((await covered(8)).length, 1, 'too low a strip for a finger');
@@ -1567,7 +1568,7 @@ for (const browserName of browsers)
 				document.querySelector<HTMLDialogElement>('dialog.sheet')!.showModal();
 				document.querySelector<HTMLElement>('.toaster')!.showPopover();
 			});
-			const covered = async () => (await call('audit')).filter((p) => p.startsWith('Covered'));
+			const covered = async () => (await audited()).filter((p) => p.startsWith('Covered'));
 			const found = await covered();
 			assert.equal(found.length, 1, found.join(' | '));
 			assert.match(found[0]!, /^Covered: button "Confirm" by (div\.toaster|button "Undo")/);
@@ -1584,7 +1585,8 @@ for (const browserName of browsers)
 
 		test('the audit finds what is fixed to the page instead of the window', async () => {
 			await open('adrift');
-			const adrift = async (...asked: Parameters<PageApi['audit']>) => (await call('audit', ...asked)).filter((p) => p.startsWith('Fixed to the page'));
+			const BARE_TOO = ' (a bare box beside the body moved along too)';
+			const adrift = async (...asked: Parameters<PageApi['audit']>) => (await audited(...asked)).filter((p) => p.startsWith('Fixed to the page'));
 			const problems = await adrift();
 			assert.equal(problems.length, 1, problems.join(' | '));
 			assert.match(problems[0]!, /^Fixed to the page, not to the window: button\.held "Book"$/);
@@ -1645,7 +1647,7 @@ for (const browserName of browsers)
 					width,
 					change
 				);
-				return (await call('audit')).filter((p) => /tab/i.test(p));
+				return (await audited()).filter((p) => /tab/i.test(p));
 			};
 			// Tabs with room for the shorter name alone, in the font this browser draws them in.
 			const [longer, shorter] = await browser.execute(() =>
@@ -1691,7 +1693,7 @@ for (const browserName of browsers)
 						'<font style="vertical-align:inherit"><font style="vertical-align:inherit">Calendariocale</font></font></span></a>';
 					document.body.prepend(bar);
 				}, width);
-				return (await call('audit')).filter((p) => /tab/i.test(p));
+				return (await audited()).filter((p) => /tab/i.test(p));
 			};
 			assert.deepEqual(await cut(200), [], 'whole');
 			assert.deepEqual(await cut(60), ['A tab\u2019s name cut short: a "Calendariocale"']);
@@ -1726,7 +1728,7 @@ for (const browserName of browsers)
 					openerIn,
 					last
 				);
-				return (await call('audit')).filter((p) => p.startsWith('An open menu'));
+				return (await audited()).filter((p) => p.startsWith('An open menu'));
 			};
 			assert.deepEqual(await under('dialog', 'dialog', 'menu'), [], 'on top');
 			assert.match(
@@ -1758,7 +1760,7 @@ for (const browserName of browsers)
 					columns,
 					row
 				);
-				return (await call('audit')).filter((p) => /sheet/.test(p));
+				return (await audited()).filter((p) => /sheet/.test(p));
 			};
 			assert.deepEqual(await problems('1fr auto'), [], 'inside');
 			const off = await problems('190px auto');
@@ -1784,7 +1786,7 @@ for (const browserName of browsers)
 				sheet.insertAdjacentHTML('afterend', '<p style="position:absolute;top:0;margin:0">No map can be drawn here</p>');
 				document.querySelector('main')!.style.paddingBottom = '0';
 			});
-			const under = async () => (await call('audit')).filter((p) => p.startsWith('The end of the page'));
+			const under = async () => (await audited()).filter((p) => p.startsWith('The end of the page'));
 			const raised = (is: boolean) => browser.execute((is) => document.querySelector('.handle')!.setAttribute('aria-expanded', String(is)), is);
 			assert.deepEqual(await under(), [], 'the last row waits for the sheet to be raised');
 			// The row the sheet happens to end at, whole and under the bar: the map half raised in Firefox.
@@ -1840,7 +1842,7 @@ for (const browserName of browsers)
 				const box = document.querySelector<HTMLElement>('.view')!;
 				return [box.scrollTop > 0, box.dataset.scrolled ?? 'no'];
 			});
-			await call('audit');
+			await audited();
 			await call('center', '.zoom');
 			const [at] = await scrolled();
 			assert.equal(at, false, 'the box is where it was');
@@ -1852,8 +1854,8 @@ for (const browserName of browsers)
 		test('on iOS the audit never asks for a place past the ends of the page, and still sees its end', async () => {
 			await open('ends');
 			// What it asks the browser for, and the browser taken for one of iOS where `ios` says so.
-			const asked = (ios: boolean) =>
-				browser.execute(async (ios) => {
+			const asked = async (ios: boolean) => {
+				const { found, ...tops } = await browser.execute(async (ios) => {
 					const tops: number[] = [];
 					const { scrollTo } = window;
 					const { supports } = CSS;
@@ -1863,14 +1865,16 @@ for (const browserName of browsers)
 					}) as typeof window.scrollTo;
 					CSS.supports = ((...of: [string, string]) => (of[0] === '-webkit-touch-callout' ? ios : Reflect.apply(supports, CSS, of))) as typeof CSS.supports;
 					try {
-						const problems: string[] = await (window as unknown as { __ci: { audit(): Promise<string[]> } }).__ci.audit();
+						const found = await window.__ci!.audit();
 						const last = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-						return { most: Math.max(...tops), least: Math.min(...tops), last, end: problems.filter((p) => p.startsWith('The end of the page')) };
+						return { most: Math.max(...tops), least: Math.min(...tops), last, found };
 					} finally {
 						Object.assign(window, { scrollTo });
 						CSS.supports = supports;
 					}
 				}, ios);
+				return { ...tops, end: found.map(sentence).filter((p) => p.startsWith('The end of the page')) };
+			};
 			// Safari's bars folded: 100 px more show, and `clientHeight` knows nothing of it.
 			const fold = () => browser.execute(() => {
 				const high = innerHeight + 100;
@@ -1918,14 +1922,14 @@ for (const browserName of browsers)
 			assert.deepEqual(await names(), [206, 106, 100]);
 			await browser.execute(() => scrollTo(0, 150));
 			assert.deepEqual(await names(), [56, 106, -50]);
-			const stuck = (await call('audit')).filter((p) => p.startsWith('Sticks to a box'));
+			const stuck = (await audited()).filter((p) => p.startsWith('Sticks to a box'));
 			assert.equal(stuck.length, 1, stuck.join(' | '));
 			assert.match(stuck[0]!, /^Sticks to a box that does not scroll: span\.name "Algorithms"$/);
 		});
 
 		test('the audit finds the end of a page under the tab bar, not a list that scrolls above it', async () => {
 			await open('ends');
-			const under = async () => (await call('audit')).filter((p) => p.startsWith('The end of the page'));
+			const under = async () => (await audited()).filter((p) => p.startsWith('The end of the page'));
 			assert.deepEqual(await under(), [], 'the list is scrolled in its box, which ends above the bar');
 			await browser.execute(() => (document.querySelector<HTMLElement>('main')!.style.paddingBottom = '0'));
 			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: li "Six"/, 'its box ends under the bar');
@@ -1969,7 +1973,7 @@ for (const browserName of browsers)
 
 		test('the audit finds a page that ends before its content', async () => {
 			await open('short');
-			const ends = async () => (await call('audit')).filter((p) => p.startsWith('The page ends'));
+			const ends = async () => (await audited()).filter((p) => p.startsWith('The page ends'));
 			const problems = await ends();
 			assert.equal(problems.length, 1, problems.join(' | '));
 			assert.match(problems[0]!, /^The page ends \d+px before its content: p\.last "Services"/);
@@ -1986,7 +1990,7 @@ for (const browserName of browsers)
 
 		test('the audit lets a fixed bar stand under the end of its page, but not under the window', async () => {
 			await open('short');
-			const ends = async () => (await call('audit')).filter((p) => p.startsWith('The page ends'));
+			const ends = async () => (await audited()).filter((p) => p.startsWith('The page ends'));
 			// The end of a page in Firefox on Android once its own bars are gone: the window goes on below it.
 			await browser.execute(() => {
 				const main = document.querySelector('main')!;
@@ -2054,7 +2058,7 @@ for (const browserName of browsers)
 					room,
 					bar
 				);
-				return (await call('audit')).filter((p) => /^The (page ends|end of the page)/.test(p));
+				return (await audited()).filter((p) => /^The (page ends|end of the page)/.test(p));
 			};
 			assert.deepEqual(await under('60px'), [], 'clear of the bar');
 			assert.deepEqual(await under('10px'), ['The end of the page stays under a fixed bar: p.end "The last path" under div.steps "Step 1"']);
@@ -2077,12 +2081,12 @@ for (const browserName of browsers)
 				})
 			);
 			assert.deepEqual(await under('10px'), hidden, 'beside what cannot be read');
-			assert.ok((await call('audit')).some((p) => /^The audit could not read .*: TypeError: no box$/.test(p)));
+			assert.ok((await audited()).some((p) => /^The audit could not read .*: TypeError: no box$/.test(p)));
 		});
 
 		test('the audit finds a fixed heading and its lines that lie under another fixed part for good', async () => {
 			await open('headed');
-			const covered = async () => (await call('audit')).filter((p) => p.includes('that cannot be scrolled clear'));
+			const covered = async () => (await audited()).filter((p) => p.includes('that cannot be scrolled clear'));
 			assert.deepEqual(await covered(), [
 				'A heading that cannot be scrolled clear: h2 "Wednesday 30 September" under button.add "Add"',
 				'Part of a line by a heading that cannot be scrolled clear: p.count "2 appointments" under nav.tabs "Calendar"'
@@ -2094,7 +2098,7 @@ for (const browserName of browsers)
 
 		test('the audit finds a small day that answers in a part of its square only', async () => {
 			await open('squares');
-			const dead = async () => (await call('audit')).filter((p) => p.startsWith('A day answers'));
+			const dead = async () => (await audited()).filter((p) => p.startsWith('A day answers'));
 			assert.deepEqual(await dead(), ['A day answers in a part of its square only: button.low "2", 46x13 of 46x48']);
 			await browser.execute(() => document.querySelector('.low')?.classList.remove('low'));
 			assert.deepEqual(await dead(), []);
@@ -2102,7 +2106,7 @@ for (const browserName of browsers)
 
 		test('the audit finds a colour the browser threw away', async () => {
 			await open('lost-colours');
-			const lost = async () => (await call('audit')).filter((p) => p.startsWith('A colour'));
+			const lost = async () => (await audited()).filter((p) => p.startsWith('A colour'));
 			assert.deepEqual(await lost(), [
 				'A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"',
 				'A colour the browser threw away: background-color: tint(90% 20) on ::before of p.mark "Mark"',
@@ -2133,7 +2137,7 @@ for (const browserName of browsers)
 				return { width, height };
 			});
 			assert.ok(box.width > 1 && box.height > 1, 'the formula is drawn: ' + JSON.stringify(box));
-			const problems = await call('audit');
+			const problems = await audited();
 			assert.equal(problems.filter((p) => p.startsWith('A colour')).length, 3, problems.join(' | '));
 			assert.ok(problems.includes('A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"'));
 			assert.deepEqual(problems.filter((p) => p.startsWith('The audit could not read')), []);
@@ -2160,7 +2164,7 @@ for (const browserName of browsers)
 					}
 				});
 			});
-			const problems = await call('audit');
+			const problems = await audited();
 			assert.deepEqual(problems.filter((p) => p.startsWith('A colour')), [
 				'A colour the browser threw away: background: tint(40% 20) on p.fill "Fill"',
 				'A colour the browser threw away: box-shadow: 0 0 4px tint(40% 20) on p.shade "Shade"'
@@ -3734,7 +3738,7 @@ for (const browserName of browsers)
 				document.body.append(box);
 			});
 			const cutOff = (problems: string[]) => problems.some((p) => p.startsWith('Cut off text: div') && p.includes('Orario'));
-			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits its box without the style');
+			assert.ok(!cutOff(await audited('#spacing-case')), 'the word fits its box without the style');
 			const put = await call('textSpacing', true);
 			assert.equal(put.off, null, 'every text has the four values');
 			assert.ok(put.roots >= 2, `the page and the shadow root: ${put.roots}`);
@@ -3745,7 +3749,7 @@ for (const browserName of browsers)
 			});
 			assert.deepEqual(inShadow, [2.4, 3.2, 30, 40], 'the style reaches inside the shadow root');
 			assert.equal((await call('textSpacing', true)).roots, put.roots, 'put in once per root, asked twice');
-			const problems = await call('audit', '#spacing-case');
+			const problems = await audited('#spacing-case');
 			assert.ok(cutOff(problems), `the box of fixed height cuts its text: ${problems.join(' | ')}`);
 			await call('textSpacing', false);
 			const left = await browser.execute(
@@ -3754,12 +3758,12 @@ for (const browserName of browsers)
 					document.querySelector('#shadow-host')!.shadowRoot!.querySelectorAll('style[data-ci-spacing]').length
 			);
 			assert.equal(left, 0, 'taken away from the page and the shadow root');
-			assert.ok(!cutOff(await call('audit', '#spacing-case')), 'the word fits again');
+			assert.ok(!cutOff(await audited('#spacing-case')), 'the word fits again');
 		});
 
 		test('a scrollWidth alone cuts no text: it is looked at where it stands', async () => {
 			await open('checks');
-			const audited = (width: string, told: number | undefined, inner: string) =>
+			const cuts = (width: string, told: number | undefined, inner: string) =>
 				browser
 					.execute(
 						(width, told, inner) => {
@@ -3776,18 +3780,18 @@ for (const browserName of browsers)
 						told,
 						inner
 					)
-					.then(() => call('audit', '#stands-case'))
+					.then(() => audited('#stands-case'))
 					.then((problems) => problems.some((p) => p.startsWith('Cut off text')));
-			assert.ok(!(await audited('300px', 5, 'supporto.')), 'whole, whatever the browser says of its width');
-			assert.ok(await audited('60px', undefined, 'supporto.'), 'its last letters are outside the box');
-			assert.ok(await audited('60px;transform:scale(0.5);transform-origin:0 0', undefined, 'supporto.'), 'drawn smaller, they still are');
-			assert.ok(await audited('60px;transform:rotate(90deg)', undefined, 'supporto.'), 'turned, too');
-			assert.ok(await audited('60px;direction:rtl', undefined, 'supporto.'), 'its first letters, where text ends at the left');
-			assert.ok(await audited('300px;height:35px;white-space:normal', undefined, 'uno<br>due'), 'a last line half gone, by its height');
-			assert.ok(await audited('60px', undefined, 'di <b>supporto</b>'), 'so are those of an element in it');
-			assert.ok(await audited('60px', undefined, 'di <i><b style="display:inline-block">supporto</b></i>'), 'however deep');
-			assert.ok(await audited('60px', undefined, 'di <q style="quotes:\'supporto\' \'\'">di</q>'), 'and words of the style sheet');
-			assert.ok(await audited('60px', undefined, 'a <span style="display:inline-block;width:80px;height:9px"></span>'), 'and an element without a letter');
+			assert.ok(!(await cuts('300px', 5, 'supporto.')), 'whole, whatever the browser says of its width');
+			assert.ok(await cuts('60px', undefined, 'supporto.'), 'its last letters are outside the box');
+			assert.ok(await cuts('60px;transform:scale(0.5);transform-origin:0 0', undefined, 'supporto.'), 'drawn smaller, they still are');
+			assert.ok(await cuts('60px;transform:rotate(90deg)', undefined, 'supporto.'), 'turned, too');
+			assert.ok(await cuts('60px;direction:rtl', undefined, 'supporto.'), 'its first letters, where text ends at the left');
+			assert.ok(await cuts('300px;height:35px;white-space:normal', undefined, 'uno<br>due'), 'a last line half gone, by its height');
+			assert.ok(await cuts('60px', undefined, 'di <b>supporto</b>'), 'so are those of an element in it');
+			assert.ok(await cuts('60px', undefined, 'di <i><b style="display:inline-block">supporto</b></i>'), 'however deep');
+			assert.ok(await cuts('60px', undefined, 'di <q style="quotes:\'supporto\' \'\'">di</q>'), 'and words of the style sheet');
+			assert.ok(await cuts('60px', undefined, 'a <span style="display:inline-block;width:80px;height:9px"></span>'), 'and an element without a letter');
 		});
 
 		test('text spacing (WCAG 1.4.12): cut text is lost where nothing opens it and it stands whole nowhere, only noted in a link', async () => {
@@ -3972,7 +3976,7 @@ for (const browserName of browsers)
 
 		test('the audit finds what a program writes for a value it does not have, in all a person reads or hears', async () => {
 			await open('words');
-			const words = async (scope?: string) => (await call('audit', ...(scope ? [scope] : []))).filter((p) => p.startsWith('A value the app did not have: ')).map((p) => p.slice(30));
+			const words = async (scope?: string) => (await audited(...(scope ? [scope] : []))).filter((p) => p.startsWith('A value the app did not have: ')).map((p) => p.slice(30));
 			assert.deepEqual(await words(), [], 'none in a page as it should be');
 			const plant = (html: string) => browser.execute((html: string) => void (document.getElementById('planted')!.innerHTML = html), html);
 			for (const [html, found] of [

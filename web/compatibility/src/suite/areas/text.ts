@@ -13,6 +13,7 @@ import { audit, runSteps, settled, sought, untilSaying, visit } from '../steps.t
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../config/iosText.ts';
 import { fileName } from '../../config/pages.ts';
+import { sentence } from '../../page/findings.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -136,8 +137,8 @@ async function auditAll(d: Device, site: Site, what: string, shift?: SafariShift
 /** No button of the calendars' sheet is off its side. */
 async function calendarsBeside(d: Device, site: Site) {
 	await openLayer(d, site, layerNamed('calendars'));
-	const off = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => problem.startsWith('A button off'));
-	if (off.length) throw Error(`the calendars: ${off.join(' || ')}`);
+	const off = (await d.call('audit', [], { timeout: 60_000 })).filter((found) => found.rule === 'off-sheet' || (found.rule === 'off-screen' && found.what === 'button'));
+	if (off.length) throw Error(`the calendars: ${off.map(sentence).join(' || ')}`);
 }
 
 /**
@@ -150,8 +151,8 @@ async function calendarMenu(d: Device, site: Site) {
 	await runSteps(d, [{ do: 'press', css: 'dialog[open] button[aria-label="Altre azioni per Lezioni"]' }]);
 	await untilSaying(d, () => d.call('depth', [], { again: true }), (depth) => depth > 1, "a calendar's menu to open");
 	await settled(d);
-	const out = (await d.call('audit', [], { timeout: 60_000 })).filter((problem) => /^(Cannot be scrolled|An open menu under)/.test(problem));
-	if (out.length) throw Error(`a calendar's menu: ${out.join(' || ')}`);
+	const out = (await d.call('audit', [], { timeout: 60_000 })).filter((found) => found.rule === 'out-of-reach' || found.rule === 'menu-under');
+	if (out.length) throw Error(`a calendar's menu: ${out.map(sentence).join(' || ')}`);
 }
 
 area(() => {

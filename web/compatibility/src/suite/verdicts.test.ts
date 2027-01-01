@@ -131,6 +131,6 @@ test('the areas make a red scenario of each finding, and a green one of a sound 
 		'layer event-week 1280x800': null,
 		// Every page and the dialog, each judged though one before it was wrong.
 		'forced colours':
-			'map in forced colours: Horizontal page overflow 1300 > 1280 at p.meta [the visible part 1280x800 of the window 1280x800] || the dialog in forced colours: Overflow 12 at footer [the visible part 1280x800 of the window 1280x800]'
+			'map in forced colours: Horizontal page overflow 1300 > 1280 at p.meta [the visible part 1280x800 of the window 1280x800] || the dialog in forced colours: Cut off text: footer [the visible part 1280x800 of the window 1280x800]'
 	});
 });

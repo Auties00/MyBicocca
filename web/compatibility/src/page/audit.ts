@@ -31,7 +31,7 @@ import {
 } from './dom.ts';
 import { lostColours } from './colours.ts';
 import { asksDesktop } from './features.ts';
-import { ADRIFT, BARE_TOO, DESKTOP_SITE_ZOOMED, NARROW_STRIP } from './options.ts';
+import type { AuditFinding, Edges, Place } from './findings.ts';
 import { brokenTitle, brokenWords } from './words.ts';
 
 /**
@@ -48,17 +48,11 @@ function view() {
 		: { left: 0, top: 0, width: innerWidth, height: innerHeight };
 }
 
-/** The page wider than its window, as the audit says it. */
-function sideways(): string | undefined {
+/** The page wider than its window. */
+function sideways(): AuditFinding | undefined {
 	const wide = overflow();
 	if (!wide) return undefined;
-	return (
-		'Horizontal page overflow ' +
-		wide.scrollWidth +
-		' > ' +
-		wide.clientWidth +
-		(wide.wide ? ' at ' + describe(wide.wide) : '')
-	);
+	return { rule: 'overflow', width: wide.scrollWidth, window: wide.clientWidth, at: wide.wide ? describe(wide.wide) : undefined };
 }
 
 /**
@@ -72,9 +66,9 @@ function sideways(): string | undefined {
  * unfolded foldable) and on a phone where the person does: it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
  * and zooms to a field the person types in, to scale 1 there, which the viewport asks for too (846 of 980
  * shown, android-35-foldable-firefox-3, CI run 51976516744). There an open dialog and its buttons are
- * judged against what the screen shows instead, and the zoom is said as a note (DESKTOP_SITE_ZOOMED).
+ * judged against what the screen shows instead, and the zoom is said as a note (`desktop-site-zoomed`).
  */
-function widerThanShown(): string[] {
+function widerThanShown(): AuditFinding[] {
 	const vv = window.visualViewport;
 	if (!vv) return [];
 	const content = document.querySelector('meta[name="viewport"]')?.getAttribute('content') ?? '';
@@ -87,10 +81,8 @@ function widerThanShown(): string[] {
 	// All of it on the screen now is no pan away either: a tablet's desktop site at text 300 %, 980 / 3 px wide, is
 	// fitted by Firefox at 0.612, a little under the 0.625 the app asks for (android-30-tablet-firefox-1, CI run 53017330283).
 	if (laid - Math.max(shown, vv.width) <= 2) return [];
-	const numbers = `${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
-	if (desktopSite(laid))
-		return [`${DESKTOP_SITE_ZOOMED}${Math.round(laid - shown)} px a pan away, ${numbers}`, ...outsideShown(vv)];
-	return [`The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${numbers}`];
+	const numbers = { away: Math.round(laid - shown), laid, scale: Number(vv.scale.toFixed(3)), shown: Math.round(shown), asked };
+	return desktopSite(laid) ? [{ rule: 'desktop-site-zoomed', ...numbers }, ...outsideShown(vv)] : [{ rule: 'wider-than-shown', ...numbers }];
 }
 
 /** The width Firefox lays the desktop site out at, whatever the viewport asks, before its zoom for the system's text size. */
@@ -123,25 +115,25 @@ function desktopWidth(laid: number): boolean {
  * in the window's pixels), and their buttons not wholly inside it across: how far a dialog body scrolls
  * is judged by its own check.
  */
-function outsideShown(vv: VisualViewport): string[] {
+function outsideShown(vv: VisualViewport): AuditFinding[] {
 	const left = vv.offsetLeft;
 	const top = vv.offsetTop;
 	const right = left + vv.width;
 	const bottom = top + vv.height;
-	const span = (r: DOMRect) => `${Math.round(r.left)} to ${Math.round(r.right)} across, ${Math.round(r.top)} to ${Math.round(r.bottom)} down`;
-	const seen = `of ${Math.round(left)} to ${Math.round(right)} across, ${Math.round(top)} to ${Math.round(bottom)} down shown`;
-	const out: string[] = [];
+	const whole = (r: Edges): Edges => ({ left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) });
+	const seen = whole({ left, right, top, bottom });
+	const out: AuditFinding[] = [];
 	const open = [...document.querySelectorAll('dialog[open]'), ...[...document.querySelectorAll(POPOVERS)].filter(popped)];
 	for (const dialog of open) {
 		if (!shown(dialog)) continue;
 		const r = dialog.getBoundingClientRect();
 		if (r.left < left - 2 || r.right > right + 2 || r.top < top - 2 || r.bottom > bottom + 2)
-			out.push(`A ${dialog.matches('dialog') ? 'dialog' : 'popover'} off what the screen shows: ${describe(dialog)} (${span(r)} ${seen})`);
+			out.push({ rule: 'off-screen', what: dialog.matches('dialog') ? 'dialog' : 'popover', at: describe(dialog), edges: whole(r), seen });
 		for (const e of dialog.querySelectorAll(CONTROLS)) {
 			if (!shown(e)) continue;
 			const c = e.getBoundingClientRect();
 			if (c.width > 0 && (c.left < left - 2 || c.right > right + 2))
-				out.push(`A button off what the screen shows: ${describe(e)} (${span(c)} ${seen})`);
+				out.push({ rule: 'off-screen', what: 'button', at: describe(e), edges: whole(c), seen });
 		}
 	}
 	return out;
@@ -303,7 +295,7 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
  * be reached: the bands along its edges left free by those elements (the top of a card stepped under a
  * later one, its left edge) are each scrolled to the middle of the view and pressed there. A control
  * narrower than MIN_PART (a card of the calendar's week at 300 %, 7 px) must have its whole width free,
- * MIN_PART high; the audit names it (NARROW_STRIP).
+ * MIN_PART high; the audit names it (`narrow-strip`).
  */
 function reachableStrip(target: Element, r: DOMRect, blockers: (Element | null)[]): boolean {
 	const covering = (hits: (Element | null)[]) =>
@@ -390,13 +382,15 @@ function scroller(e: Element): Element | null {
  * uncut. In Safari 15 the calendar's cards were such boxes, by the styles' fallback for `clip`: an event's
  * name stood 125 px under its card's top.
  */
-function held(e: Element): string | undefined {
+function held(e: Element): AuditFinding | undefined {
 	if (styleOf(e).position !== 'sticky' || !shown(e)) return undefined;
 	const box = scroller(e);
 	return box && styleOf(box).overflowX === 'hidden' && styleOf(box).overflowY === 'hidden'
-		? 'Sticks to a box that does not scroll: ' + describe(e)
+		? { rule: 'sticks-to-still-box', at: describe(e) }
 		: undefined;
 }
+
+const place = (r: { left: number; top: number; width: number; height: number }): Place => ({ x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) });
 
 /** Scrolls a control into view and says what keeps a finger from it, if anything. */
 function look(
@@ -404,7 +398,7 @@ function look(
 	target: Element,
 	explain = false,
 	block: ScrollLogicalPosition = 'center'
-): string | undefined {
+): (AuditFinding & { rule: 'out-of-reach' | 'covered' | 'narrow-strip' }) | undefined {
 	stillClear = undefined;
 	reveal(target, block, 'center');
 	const boxes = [...target.getClientRects()].filter((r) => r.width > 1 && r.height > 1);
@@ -418,11 +412,7 @@ function look(
 	// Where it ended up and what showed, in the message: on iOS 26.0 a page's back link, whose page was
 	// scrolled to its top, could not say why (CI run 51320866412, ios-26.0-phone-2, 43 pages).
 	if (right - left < Math.min(r.width, 24) - 1 || bottom - top < Math.min(r.height, 24) - 1)
-		return (
-			'Cannot be scrolled into view: ' +
-			describe(e) +
-			` (at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}x${Math.round(r.height)}; shown ${Math.round(v.left)},${Math.round(v.top)} ${Math.round(v.width)}x${Math.round(v.height)}; scrolled to ${Math.round(scrollY)})`
-		);
+		return { rule: 'out-of-reach', at: describe(e), place: place(r), shown: place(v), scrolled: Math.round(scrollY) };
 	const x = (left + right) / 2,
 		y = (top + bottom) / 2;
 	const hit = document.elementFromPoint(x, y);
@@ -442,14 +432,18 @@ function look(
 	const under: (Element | null)[] = [];
 	if (scrolledClear(target, insideCorners(target, squareAt(x, y, half(left, right), half(top, bottom))), under)) return undefined;
 	if (reachableStrip(target, r, [...blockers, ...under]))
-		return r.width < MIN_PART ? `${NARROW_STRIP}${describe(e)}, ${Math.round(r.width)} px wide` : undefined;
+		return r.width < MIN_PART ? { rule: 'narrow-strip', at: describe(e), width: Math.round(r.width) } : undefined;
 	// Where it was and how far the page could go, the first time: what cannot be scrolled clear.
-	const where = !explain
-		? ''
-		: ` (at ${Math.round(y)} of ${Math.round(v.height)}, scrolled ${Math.round(scrollY)} of ${
-				document.documentElement.scrollHeight - innerHeight
-			}${hit ? ', its top at ' + Math.round(hit.getBoundingClientRect().top) : ''})`;
-	return 'Covered: ' + describe(e) + ' by ' + (hit ? describe(hit) : 'nothing') + where;
+	const where = explain
+		? {
+				y: Math.round(y),
+				of: Math.round(v.height),
+				scrolled: Math.round(scrollY),
+				furthest: document.documentElement.scrollHeight - innerHeight,
+				top: hit ? Math.round(hit.getBoundingClientRect().top) : undefined
+			}
+		: undefined;
+	return { rule: 'covered', at: describe(e), by: hit ? describe(hit) : undefined, where };
 }
 
 /** Whether the element is clamped or ends in an ellipsis: what it cuts off, it cuts off on purpose. */
@@ -499,7 +493,7 @@ function stands(e: Element) {
  * "E-lear…" say less than an icon alone. They stand whole, all of them, or none is drawn; a tab
  * without its name on screen still has it for a screen reader; and no tab is pushed out of the bar.
  */
-function* tabNames(): Generator<string> {
+function* tabNames(): Generator<AuditFinding> {
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
 	if (!bar) return;
 	const room = bar.getBoundingClientRect();
@@ -511,9 +505,9 @@ function* tabNames(): Generator<string> {
 		const read = !!name && shown(name);
 		const box = tab.getBoundingClientRect();
 		if (box.left < room.left - 1 || box.right > room.right + 1)
-			yield 'A tab out of its bar: ' + describe(tab);
+			yield { rule: 'tab-out', at: describe(tab) };
 		if (!read && !tab.getAttribute('aria-label'))
-			yield 'A tab without a name: ' + describe(tab);
+			yield { rule: 'tab-unnamed', at: describe(tab) };
 		let seen = read;
 		for (let e: Element | null = name ?? null; e && e !== bar; e = e.parentElement)
 			if (Number(styleOf(e).opacity) === 0) seen = false;
@@ -530,10 +524,10 @@ function* tabNames(): Generator<string> {
 		range.selectNodeContents(name);
 		const over = range.getBoundingClientRect().width - holder.getBoundingClientRect().width;
 		if (over > 0.1 || holder.scrollWidth > holder.clientWidth + 1)
-			yield 'A tab\u2019s name cut short: ' + describe(tab);
+			yield { rule: 'tab-cut', at: describe(tab) };
 	}
 	if (drawn.length && missing.length)
-		yield 'Tabs with a name beside tabs without: ' + missing.map(describe).join(', ');
+		yield { rule: 'tabs-mixed', unnamed: missing.map(describe) };
 }
 
 /**
@@ -542,7 +536,7 @@ function* tabNames(): Generator<string> {
  * the calendars' list, page zoom 300 % on iOS 26.5). What stands in a row made to be swept aside, or is
  * cut by a box of its own inside, is that box's.
  */
-function* offSheet(sheet: Element): Generator<string> {
+function* offSheet(sheet: Element): Generator<AuditFinding> {
 	for (const box of [sheet, ...sheet.querySelectorAll('.content, .body')]) {
 		const sideways = (e: Element) => styleOf(e).overflowX !== 'visible';
 		if (!sideways(box) || !shown(box) || box.scrollWidth <= box.clientWidth + 1) continue;
@@ -556,7 +550,7 @@ function* offSheet(sheet: Element): Generator<string> {
 			while (within && within !== box && !sideways(within)) within = within.parentElement;
 			const r = target.getBoundingClientRect();
 			if (within === box && (r.right > left + box.clientWidth + 2 || r.left < left - 2))
-				yield `A button off the side of its sheet: ${describe(e)} (${Math.round(r.left - left)} to ${Math.round(r.right - left)} of ${box.clientWidth})`;
+				yield { rule: 'off-sheet', at: describe(e), left: Math.round(r.left - left), right: Math.round(r.right - left), of: box.clientWidth };
 		}
 		box.scrollLeft = at;
 	}
@@ -645,7 +639,7 @@ function lastOf(texts: Element[]): Element | undefined {
  * No other fixed bar may lie over the page's last words either (the steps of a form). What such a bar
  * holds is judged by itself (`barUnderWindow`).
  */
-function* endOutOfReach(): Generator<string> {
+function* endOutOfReach(): Generator<AuditFinding> {
 	const html = document.documentElement;
 	scrollWindow({ top: html.scrollHeight });
 	const bar = [...document.querySelectorAll('[data-shell-tabbar]')].find(shown);
@@ -656,16 +650,16 @@ function* endOutOfReach(): Generator<string> {
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
-	const hidden = () => {
+	const hidden = (): 'under the tab bar' | 'cut off' | undefined => {
 		const r = last!.getBoundingClientRect();
-		if (r.bottom > bar!.getBoundingClientRect().top + 1) return 'stays under the tab bar';
+		if (r.bottom > bar!.getBoundingClientRect().top + 1) return 'under the tab bar';
 		const left = uncut(r, last!.parentElement!, main);
-		return left.width > 1 && left.height < 0.6 * Math.min(r.height, 16) ? 'is cut off by its box' : '';
+		return left.width > 1 && left.height < 0.6 * Math.min(r.height, 16) ? 'cut off' : undefined;
 	};
-	const why = bar && last && html.scrollHeight > innerHeight + 1 ? atEnds(last, hidden) : '';
-	if (why) yield `The end of the page ${why}: ${describe(last!)}`;
-	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
-	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
+	const how = bar && last && html.scrollHeight > innerHeight + 1 ? atEnds(last, hidden) : undefined;
+	if (how) yield { rule: 'end-hidden', at: describe(last!), how };
+	const over = last && !how ? atEnds(last, () => barOver(last)) : undefined;
+	if (over) yield { rule: 'end-under-bar', at: describe(last!), by: describe(over) };
 	yield* endsBefore(texts, main, Math.min(innerHeight, main.getBoundingClientRect().bottom));
 }
 
@@ -704,14 +698,14 @@ const textsOf = (main: Element) =>
 const inBar = (e: Element, main: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
 
 /** The text that goes furthest past `end`. */
-function* endsBefore(texts: Element[], main: Element, end: number): Generator<string> {
+function* endsBefore(texts: Element[], main: Element, end: number): Generator<AuditFinding> {
 	let lowest: Element | undefined;
 	let most = 1;
 	for (const e of texts) {
 		const past = shownEnd(e, main) - end;
 		if (past > most) [lowest, most] = [e, past];
 	}
-	if (lowest) yield `The page ends ${Math.round(most)}px before its content: ${describe(lowest)}`;
+	if (lowest) yield { rule: 'ends-early', at: describe(lowest), past: Math.round(most) };
 }
 
 /**
@@ -724,7 +718,7 @@ function* endsBefore(texts: Element[], main: Element, end: number): Generator<st
  * back to where a finger leaves it before the bar is judged; a part that starts above the window still there
  * counts as it is told.
  */
-async function barUnderWindow(): Promise<string[]> {
+async function barUnderWindow(): Promise<AuditFinding[]> {
 	const main = document.querySelector('main');
 	if (!main) return [];
 	const above = window.visualViewport?.offsetTop ?? 0;
@@ -746,9 +740,9 @@ async function barUnderWindow(): Promise<string[]> {
  * a box fixed beside it must stand where one in the body does (it needs no page longer than the
  * window), and with the page scrolled to the middle it must not have moved along. `bareBox` is for Safari on
  * iOS 26.0 alone (suite/safariShift.ts): a bare box beside the body is compared with and scrolled along, and
- * where it moved too the line says so (BARE_TOO).
+ * where it moved too the finding says so (`bareToo`).
  */
-function* adrift(bareBox: boolean): Generator<string> {
+function* adrift(bareBox: boolean): Generator<AuditFinding> {
 	const fixed = [...document.body.querySelectorAll('*')].filter((e) => {
 		const style = styleOf(e);
 		if (style.position !== 'fixed' || style.display === 'none' || style.visibility !== 'visible') return false;
@@ -769,7 +763,7 @@ function* adrift(bareBox: boolean): Generator<string> {
 	};
 	const html = document.documentElement;
 	const free = corner(bareBox ? html : document.body);
-	const lost = (e: Element) => ADRIFT + describe(e);
+	const lost = (e: Element, bareToo?: true): AuditFinding => ({ rule: 'adrift', at: describe(e), bareToo });
 	for (const e of fixed) {
 		const at = corner(e.parentElement ?? document.body);
 		if (Math.abs(at.left - free.left) > 1.5 || Math.abs(at.top - free.top) > 1.5) yield lost(e);
@@ -786,7 +780,7 @@ function* adrift(bareBox: boolean): Generator<string> {
 	const along = parts.filter((_, i) => Math.abs(before[i]! - now[i]! - by) < 2);
 	bare?.remove();
 	if (by <= 50) return;
-	for (const e of along) if (e !== bare) yield lost(e) + (bare && along.includes(bare) ? BARE_TOO : '');
+	for (const e of along) if (e !== bare) yield lost(e, bare && along.includes(bare) ? true : undefined);
 }
 
 /** The highest fixed ancestor of an element, or itself; nothing for what scrolls with the page. */
@@ -810,7 +804,7 @@ function moves(e: Element, part: Element): boolean {
  * agenda, and the tab bar over half of the line that counts the day's events. Text that stands in a child of
  * the heading or of a line is not looked at, and what lies over it in a popover (a toast) goes by itself.
  */
-function* covered(): Generator<string> {
+function* covered(): Generator<AuditFinding> {
 	const range = document.createRange();
 	for (const heading of document.body.querySelectorAll('h1,h2,h3')) {
 		if (!shown(heading) || !ownText(heading) || heading.closest('dialog,[popover],.maplibregl-map')) continue;
@@ -837,8 +831,7 @@ function* covered(): Generator<string> {
 					}
 			}
 			if (!over || (e !== heading && !free)) continue;
-			const what = e === heading ? 'A heading' : 'Part of a line by a heading';
-			yield `${what} that cannot be scrolled clear: ${describe(e)} under ${describe(over)}`;
+			yield { rule: 'heading-covered', what: e === heading ? 'heading' : 'line', at: describe(e), by: describe(over) };
 		}
 	}
 }
@@ -849,27 +842,30 @@ function* covered(): Generator<string> {
  * sheet lay under the sheet, and its button seemed to do nothing. One a dialog was opened from may stay
  * open beneath it.
  */
-function menusUnder(): string[] {
+function menusUnder(): AuditFinding[] {
 	const dialog = [...document.querySelectorAll('dialog[open]')].pop();
-	return [...document.querySelectorAll(POPOVERS)].flatMap((menu) => {
+	return [...document.querySelectorAll(POPOVERS)].flatMap((menu): AuditFinding[] => {
 		if (!popped(menu)) return [];
 		const opener = menu.id && document.querySelector(`[aria-controls="${CSS.escape(menu.id)}"]`);
 		if (dialog && !(opener && dialog.contains(opener))) return [];
 		const r = menu.getBoundingClientRect();
 		const hit = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
 		if (hit && menu.contains(hit)) return [];
-		return [`An open menu under something else: ${describe(menu)} under ${hit ? describe(hit) : 'nothing in the window'}`];
+		return [{ rule: 'menu-under', at: describe(menu), by: hit ? describe(hit) : undefined }];
 	});
 }
 
+/** Equal for two findings that say the same. */
+const same = (finding: AuditFinding) => JSON.stringify(finding);
+
 /** What is covered now and still is once the bars that follow the scroll have caught up with the page. */
-async function headingsCovered(): Promise<string[]> {
+async function headingsCovered(): Promise<AuditFinding[]> {
 	const first = collect('the fixed headings', covered);
 	if (!first.length) return [];
 	await frames(2);
 	await pause(150);
-	const still = collect('the fixed headings', covered);
-	return first.filter((problem) => still.includes(problem));
+	const still = collect('the fixed headings', covered).map(same);
+	return first.filter((finding) => still.includes(same(finding)));
 }
 
 /** A grid's square up to this size is a finger's width: all of it must belong to its one control. */
@@ -886,7 +882,7 @@ const widened = (e: Element) =>
  * The squares of a grid whose control leaves a part of them without effect. In Safari 15.5 and 17.5 a day
  * of the month was as high as its number, a third of the square a student sees.
  */
-function* deadSquares(root: Element): Generator<string> {
+function* deadSquares(root: Element): Generator<AuditFinding> {
 	for (const cell of root.querySelectorAll('[role="gridcell"]')) {
 		const controls = cell.querySelectorAll<HTMLElement>(CONTROLS);
 		const r = cell.getBoundingClientRect();
@@ -894,7 +890,7 @@ function* deadSquares(root: Element): Generator<string> {
 		if (widened(controls[0]!)) continue;
 		const c = controls[0]!.getBoundingClientRect();
 		if (c.width < r.width * 0.8 || c.height < r.height * 0.8)
-			yield `A day answers in a part of its square only: ${describe(controls[0]!)}, ${Math.round(c.width)}x${Math.round(c.height)} of ${Math.round(r.width)}x${Math.round(r.height)}`;
+			yield { rule: 'dead-square', at: describe(controls[0]!), size: [Math.round(c.width), Math.round(c.height)], of: [Math.round(r.width), Math.round(r.height)] };
 	}
 }
 
@@ -903,10 +899,10 @@ function* deadSquares(root: Element): Generator<string> {
  * Scrolls as it goes and scrolls back where it started. What it cannot read is a problem of its own,
  * beside all the others. `bareBox`: see `adrift`.
  */
-export async function audit(scope?: string | null, bareBox = false): Promise<string[]> {
-	const problems: string[] = [];
+export async function audit(scope?: string | null, bareBox = false): Promise<AuditFinding[]> {
+	const problems: AuditFinding[] = [];
 	const root = scope ? document.querySelector(scope) : (topLayer()?.element ?? document.body);
-	if (!root) return ['Missing ' + scope];
+	if (!root) return [{ rule: 'missing', scope: String(scope) }];
 	couldNotRead();
 	problems.push(
 		...collect('the width of the page', () => [sideways()]),
@@ -957,12 +953,12 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 				const drew = await drawn(dead ? 1000 : undefined);
 				dead ||= !drew;
 				await pause(150);
-				const found = look(e, target, !problems.some((p) => p.startsWith('Covered')), block);
-				if (found) problems.push(drew ? found : found + ' (the page drew no frame meanwhile)');
+				const found = look(e, target, !problems.some((p) => p.rule === 'covered' || p.rule === 'covered-again'), block);
+				if (found) problems.push(drew ? found : { ...found, undrawn: true });
 				if (stillClear) {
 					await frames(2);
 					await pause(150);
-					if (!stillClear()) problems.push('Covered again once the page has caught up: ' + describe(e));
+					if (!stillClear()) problems.push({ rule: 'covered-again', at: describe(e) });
 				}
 			} catch (error) {
 				notRead(e, error);
@@ -971,9 +967,9 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 		const range = document.createRange();
 		const split = (e: Element) => shown(e) && !e.closest('svg, .maplibregl-map') && splits(e, range);
 		for (const e of root.querySelectorAll('*'))
-			problems.push(...collect(e, () => [split(e) ? 'A word split over lines: ' + describe(e) : undefined]));
+			problems.push(...collect(e, () => [split(e) ? { rule: 'split-word', at: describe(e) } as const : undefined]));
 		for (const e of root.querySelectorAll('*'))
-			problems.push(...collect(e, () => [cutOff(e) ? 'Cut off text: ' + describe(e) : undefined]));
+			problems.push(...collect(e, () => [cutOff(e) ? { rule: 'cut-off', at: describe(e) } as const : undefined]));
 		problems.push(...collect('the title of the page', brokenTitle));
 		for (const e of [root, ...root.querySelectorAll('*')]) problems.push(...collect(e, () => brokenWords(e)));
 		problems.push(...collect('the colours', () => lostColours(root)));
@@ -991,5 +987,6 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 	} finally {
 		scrollWindow(home);
 	}
-	return [...new Set([...problems, ...couldNotRead()])];
+	// Each once, and without the fields that are undefined: a driver may hand those over as null.
+	return [...new Set([...problems, ...couldNotRead()].map(same))].map((finding) => JSON.parse(finding) as AuditFinding);
 }

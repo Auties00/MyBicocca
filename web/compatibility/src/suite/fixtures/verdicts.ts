@@ -8,6 +8,7 @@ import { PNG } from 'pngjs';
 import { targets } from '../../config/matrix.ts';
 import { onDesktop as lease } from '../../devices/fixtures/platforms.ts';
 import type { Device } from '../../devices/device.ts';
+import type { AuditFinding } from '../../page/findings.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, type Context } from '../context.ts';
 
@@ -33,8 +34,8 @@ const WRONG: Record<string, Answers> = {
 	'services/results': { drawn: false, axe: axe({ violations: [issue('aria-hidden-focus', 'serious')] }) },
 	'services/deadlines': { states: { errors: ['ErrorState "Qualcosa \u00e8 andato storto"'], empties: [] } },
 	'elearning/5101': { appearance: { lang: 'en', theme: 'light', reducedMotion: true } },
-	'settings/security': { opened: ['Overflow 12 at footer'], axe: axe({ violations: [issue('color-contrast', 'serious')] }) },
-	map: { audit: ['Horizontal page overflow 1300 > 1280 at p.meta'] },
+	'settings/security': { opened: [{ rule: 'cut-off', at: 'footer' }] satisfies AuditFinding[], axe: axe({ violations: [issue('color-contrast', 'serious')] }) },
+	map: { audit: [{ rule: 'overflow', width: 1300, window: 1280, at: 'p.meta' }] satisfies AuditFinding[] },
 	// The panel half out of the window (Firefox 162), its anchor where it is on the sound page.
 	'calendar?view=day': { panel: [1200, 200, 1580, 500] }
 };

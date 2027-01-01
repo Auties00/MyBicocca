@@ -15,7 +15,7 @@ import { TimedOut } from '../core/errors.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
 import type { PageApi } from '../page/index.ts';
-import { DESKTOP_SITE_ZOOMED, NARROW_STRIP } from '../page/options.ts';
+import { isNote, sentence, type AuditFinding } from '../page/findings.ts';
 import type { SafariShift } from './safariShift.ts';
 import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
@@ -785,21 +785,21 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
 		const onSheet = over === null && (await d.call('exists', [LOWERED_SHEET], { again: true }));
 		if (over !== 'popover' && !onSheet) await d.bars.fold(false);
 	}
-	let lines: string[] = [];
-	let problems: string[] = [];
+	let found: AuditFinding[] = [];
+	let problems: AuditFinding[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {
 		// Its own reading of every control: 21 s on an iPhone and 63 s on an iPad for the deadlines of the huge
 		// account, and 200 s on one with iPadOS 27.2, on Macs that took 15 to 60 s for a flick (CI run 53017330283).
 		// Elsewhere a page that takes a minute stands still.
-		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: d.info.platform === 'ios' ? 240_000 : 60_000 });
-		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
+		found = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: d.info.platform === 'ios' ? 240_000 : 60_000 });
+		problems = found.filter((finding) => !isNote(finding));
 		if (!problems.length || Date.now() > end) break;
 		await delay(400);
 	}
-	for (const line of lines) if (!problems.includes(line)) noteInReport(`${where}: ${line}`);
+	for (const note of found.filter(isNote)) noteInReport(`${where}: ${sentence(note)}`);
 	if (shift) problems = await shift.keep(where, problems);
-	if (problems.length) throw Error(`${where}: ${problems.join(' | ')}${await visiblePart(d)}`);
+	if (problems.length) throw Error(`${where}: ${problems.map(sentence).join(' | ')}${await visiblePart(d)}`);
 }
 
 /**
