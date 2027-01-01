@@ -3192,34 +3192,19 @@ for (const browserName of browsers)
 			assert.equal(site.probes.length, 1);
 		});
 
-		test('axe leaves the page\u2019s builtins as they were, and lists only exact entries', async () => {
+		test('axe leaves the page\u2019s builtins as they were, and tells the theme shown', async () => {
 			const builtins = () => browser.execute('return window.builtins()') as Promise<Record<string, boolean>>;
 			await open('axe-realm');
 			const before = await builtins();
 			assert.equal(before.hasOwn, false, 'the fixture took Object.hasOwn away');
-			// An entry as the stored list has them (the app has none left that it needs).
-			const entries = [
-				{
-					rule: 'color-contrast',
-					theme: 'dark' as const,
-					selector: 'li.dish-unavailable > button.dish-name > strong',
-					reason: 'The name of a dish that cannot be ordered.'
-				}
-			];
-			const dark = await call('axe', undefined, entries);
+			const dark = await call('axe');
 			assert.deepEqual(await builtins(), before, 'axe\u2019s polyfills taken back out');
 			assert.equal(dark.dark, true);
-			const listed = dark.listed.find((i) => i.rule === 'color-contrast');
-			assert.ok(listed?.nodes.some((n) => n.html.includes('Pasta')), JSON.stringify(dark.listed));
-			const failed = dark.violations.find((i) => i.rule === 'color-contrast');
-			assert.ok(failed?.nodes.some((n) => n.html.includes('not on the list')), JSON.stringify(dark.violations));
-			assert.ok(!failed?.nodes.some((n) => n.html.includes('Pasta')));
-			assert.ok(failed?.nodes.some((n) => n.html.includes('Prezzo')), 'only the exact elements meant are listed');
-			// The entry is for the dark theme: shown light, the same element fails.
+			for (const text of ['Pasta', 'Prezzo', 'Low contrast by itself'])
+				assert.ok(dark.violations.find((i) => i.rule === 'color-contrast')?.nodes.some((n) => n.html.includes(text)), JSON.stringify(dark.violations));
 			await open('axe-realm', {}, '?light');
-			const light = await call('axe', undefined, entries);
+			const light = await call('axe');
 			assert.equal(light.dark, false);
-			assert.deepEqual(light.listed, []);
 			assert.ok(light.violations.find((i) => i.rule === 'color-contrast')?.nodes.some((n) => n.html.includes('Pasta')));
 			assert.deepEqual(await builtins(), before);
 		});

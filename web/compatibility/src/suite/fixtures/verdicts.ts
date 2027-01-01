@@ -14,7 +14,7 @@ import { begin, type Context } from '../context.ts';
 type Answers = Record<string, unknown>;
 
 const issue = (rule: string, impact: string) => ({ rule, impact, help: '', tags: [], nodes: [{ target: 'button.save', html: '<button>', why: 'made up' }] });
-const axe = (more: object = {}) => ({ violations: [], listed: [], inert: true, unsettled: '', ...more });
+const axe = (more: object = {}) => ({ violations: [], inert: true, unsettled: '', ...more });
 
 /** By route: what its page answers otherwise. */
 const WRONG: Record<string, Answers> = {

@@ -40,7 +40,7 @@ test('what axe finds critical or serious fails, the rest is noted', async () => 
 	const said: string[] = [];
 	const t = { diagnostic: (line: string) => void said.push(line) } as unknown as TestContext;
 	const issue = (rule: string, impact: string | null) => ({ rule, impact, nodes: [{ target: '#a', why: 'why' }, { target: '#b', why: 'why' }] });
-	const axe = (found: object) => axeFailures(answering({ axe: [{ violations: [], listed: [], inert: true, ...found }] }), t, 'services');
+	const axe = (found: object) => axeFailures(answering({ axe: [{ violations: [], inert: true, ...found }] }), t, 'services');
 	assert.deepEqual(await axe({}), []);
 	assert.deepEqual(said, []);
 	assert.deepEqual(await axe({ violations: ['critical', 'serious', 'moderate', 'minor', null].map((impact) => issue('label', impact)) }), [
@@ -53,8 +53,8 @@ test('what axe finds critical or serious fails, the rest is noted', async () => 
 	assert.equal((await axe(hidden)).length, 1);
 	assert.deepEqual(await axe({ ...hidden, inert: false }), []);
 	assert.equal(said.splice(0).length, 1);
-	assert.deepEqual(await axe({ listed: [issue('color-contrast', 'serious')], unsettled: 'still moving' }), []);
-	assert.deepEqual(said, ['services: axe ran with the page still moving', 'services: listed color-contrast #a, #b']);
+	assert.deepEqual(await axe({ unsettled: 'still moving' }), []);
+	assert.deepEqual(said, ['services: axe ran with the page still moving']);
 });
 
 test('a panel shown beside its anchor is whole in the window and next to it', async () => {

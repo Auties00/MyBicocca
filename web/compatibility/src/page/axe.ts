@@ -1,14 +1,10 @@
 // axe-core, injected directly (its WebdriverIO wrapper does not work with WebdriverIO 10): loaded from
-// the site only when asked for, run for WCAG 2.2 A and AA (target size included), with low contrast
-// that the design chose kept on a stored list.
+// the site only when asked for, run for WCAG 2.2 A and AA (target size included).
 //
 // axe polyfills builtins as it loads (Object.hasOwn and Object.values on Chrome 91). Left in place
 // they would hide the app's own use of them for the rest of the document, so what axe changes is put
 // back as it was, and given to axe again only while it runs.
 import type { AxeResults, ElementContext, NodeResult, Result, RunOptions } from 'axe-core';
-// The JSON is read by esbuild at bundle time: no import attribute reaches a browser.
-// eslint-disable-next-line es-x/no-json-modules, es-x/no-import-attributes
-import allowList from './contrast-allow.json' with { type: 'json' };
 import { AXE_PATH } from './options.ts';
 import { belongs, message, reveal, scrollWindow, still, styleOf } from './dom.ts';
 
@@ -31,13 +27,6 @@ export interface AxeIssue {
 }
 
 type Theme = 'light' | 'dark';
-
-export interface Allowed {
-	rule: string;
-	theme: Theme | 'any';
-	selector: string;
-	reason: string;
-}
 
 /** WCAG 2.0, 2.1 and 2.2 at levels A and AA. */
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22a', 'wcag22aa'];
@@ -177,29 +166,13 @@ function theme(): Theme {
 	return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-/** Whether a finding is on the list: same rule, same theme, and the element matches exactly. */
-function listed(entries: readonly Allowed[], rule: string, shown: Theme, node: NodeResult) {
-	const element = node.element;
-	return (
-		!!element &&
-		entries.some((entry) => {
-			if (entry.rule !== rule || (entry.theme !== 'any' && entry.theme !== shown)) return false;
-			try {
-				return element.matches(entry.selector);
-			} catch {
-				return false;
-			}
-		})
-	);
-}
-
-function issue(result: Result, nodes: NodeResult[]): AxeIssue {
+function issue(result: Result): AxeIssue {
 	return {
 		rule: result.id,
 		impact: result.impact ?? null,
 		help: result.help,
 		tags: result.tags,
-		nodes: nodes.map((n) => ({
+		nodes: result.nodes.map((n) => ({
 			target: n.target.map(String).join(' '),
 			html: n.html.replace(/\s+/g, ' ').slice(0, 160),
 			why: why(n)
@@ -258,14 +231,14 @@ function renderSkipped(root: ParentNode): () => void {
 }
 
 /**
- * Runs axe on the page, or within `scope` (with `list` in place of the stored list: tests), once what animates has come to rest (a page fading in
+ * Runs axe on the page, or within `scope`, once what animates has come to rest (a page fading in
  * after a resize is measured mid-fade otherwise: its colours are not yet the ones it settles on), with
- * what `content-visibility` skips rendered. `violations` holds every finding not on the stored list;
- * `listed` the ones that are. `dark` says whether the dark theme was shown, `inert` whether the
+ * what `content-visibility` skips rendered. `violations` holds every finding.
+ * `dark` says whether the dark theme was shown, `inert` whether the
  * browser knows `inert` (before it, what is hidden with it stays in the keyboard's way), and
  * `unsettled` what was still moving when axe ran, if anything was.
  */
-export async function axe(scope?: string, list: readonly Allowed[] = allowList.entries as Allowed[]) {
+export async function axe(scope?: string) {
 	const { engine, changes } = await load();
 	const context: ElementContext = scope ? scope : document;
 	const restore = renderSkipped((scope && document.querySelector(scope)) || document);
@@ -294,21 +267,11 @@ export async function axe(scope?: string, list: readonly Allowed[] = allowList.e
 		put(lent, 'before');
 		restore();
 	}
-	const shown = theme();
-	const violations: AxeIssue[] = [];
-	const allowed: AxeIssue[] = [];
-	for (const result of results.violations) {
-		const ok = result.nodes.filter((n) => listed(list, result.id, shown, n));
-		const bad = result.nodes.filter((n) => !ok.includes(n));
-		if (bad.length) violations.push(issue(result, bad));
-		if (ok.length) allowed.push(issue(result, ok));
-	}
 	return {
-		dark: shown === 'dark',
+		dark: theme() === 'dark',
 		inert: 'inert' in HTMLElement.prototype,
 		unsettled: rest === true ? undefined : rest,
-		violations,
-		listed: allowed
+		violations: results.violations.filter((result) => result.nodes.length).map(issue)
 	};
 }
 

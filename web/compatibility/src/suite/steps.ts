@@ -834,10 +834,9 @@ export async function settled(d: Device) {
 }
 
 /**
- * Runs axe on the page (src/page/axe.ts: WCAG 2.0 to 2.2 at A and AA, target size; low contrast the
- * design chose, in the stored list, comes back as listed). Returns the findings that fail: critical and
+ * Runs axe on the page (src/page/axe.ts: WCAG 2.0 to 2.2 at A and AA, target size). Returns the findings that fail: critical and
  * serious ones, except `aria-hidden-focus` where the browser has no `inert` (what it hides stays in the
- * keyboard's way: known, and minor). The others, and the listed ones, become the scenario's notes, as
+ * keyboard's way: known, and minor). The others become the scenario's notes, as
  * does what was still moving when axe ran.
  */
 export async function axeFailures(d: Device, t: TestContext, where: string): Promise<string[]> {
@@ -851,7 +850,6 @@ export async function axeFailures(d: Device, t: TestContext, where: string): Pro
 		if (serious && !(issue.rule === 'aria-hidden-focus' && !found.inert)) fails.push(line);
 		else t.diagnostic(line);
 	}
-	for (const issue of found.listed) t.diagnostic(`${where}: listed ${issue.rule} ${issue.nodes.map((n) => n.target).join(', ')}`);
 	return fails;
 }
 
