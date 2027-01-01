@@ -149,6 +149,13 @@ describe('in a browser without :has()', () => {
 		expect(end).toContain('--sheet-safe-bottom');
 	});
 
+	it('gives the browser nothing to scroll round the map’s raised sheet, which would then stand too high', () => {
+		const map = 'features/map/components/MapView.svelte';
+		expect(says(map, '.view.raised', 'overflow')).toBe('clip');
+		// Lowered, it is what a search in the page and a screen reader scroll (sheetScroll.ts).
+		expect(says(map, '.view', 'overflow')).toBe('hidden');
+	});
+
 	it('runs the map under the bars of a phone', () => {
 		const map = ".fill-viewport .main [data-page-fill='viewport']";
 		expect(says('shell/AppShell.svelte', map, 'block-size')).toBe('100dvh');
