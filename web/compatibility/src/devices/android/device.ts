@@ -17,13 +17,13 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { remote } from 'webdriverio';
-import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
+import { IMAGE_CHROME } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import { Timeout, within } from '../../time.ts';
-import { DeviceDied, DeviceFault, HOME_TIME_ZONE, NotPressable, PressCovered, Unsupported, describeControl, type CallOptions, type Device, type DeviceInfo, type Point, type Settings } from '../device.ts';
+import { DeviceDied, NotPressable, PressCovered, describeControl, type CallOptions, type Device, type DeviceInfo, type Point, type Settings } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../../config/geckodriver.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
@@ -34,7 +34,7 @@ import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChrome
 import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
-import { chromeTheme, chromeZoom, chromeZoomFor, desktopSite, firefoxAutomaticFonts, menu, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { menu, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
@@ -47,9 +47,7 @@ import { addressOf, classify, contextGone, historyMovesOf, isDead, pageGone, Pro
 import { orientation, type Hinged } from './posture.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
-import { keptScheme, schemeSeen } from './keptScheme.ts';
-import { setTimeZone } from './provision.ts';
-import { prepare, unsupported } from './screen.ts';
+import { prepare } from './screen.ts';
 import { edgesShown, middle, notResponding, pageView, parseHierarchy, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { barBetweenPages, withBarOver } from './barOverPage.ts';
@@ -61,9 +59,7 @@ import { PageView } from './screen/pageView.ts';
 import { Dialogs } from './screen/dialogs.ts';
 import { Windows } from './screen/windows.ts';
 import { Stance } from './screen/stance.ts';
-
-/** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
-type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
+import { DeviceSettings } from './settings.ts';
 
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
@@ -93,6 +89,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #settings: DeviceSettings;
 	readonly #stance: Stance;
 	readonly #windows: Windows;
 	readonly #dialogs: Dialogs;
@@ -135,21 +132,6 @@ export class AndroidDevice implements Device {
 	#panned = false;
 	/** How often such a set was also painted over (`repaintOver`), the browser having left them unpainted. */
 	#paintedOver = 0;
-	/** Whether Android's dark mode was read since the last change that failed, or since a reboot (`apply`). */
-	#schemeRead = false;
-	/** What the device is set to now, so a reset only changes what a scenario changed. */
-	#state: Settings;
-	/**
-	 * Whether the browser asks for the desktop site on its own, as its first page found (`boot`): Firefox
-	 * 152 does on a tablet's and an unfolded foldable's screen (android-36-tablet-firefox-1, CI runs
-	 * 51860219095 and 51889561023: "X11; Linux x86_64" before any switch). That is what a student gets,
-	 * so it is the target's default, which every reset puts back. Read on the screen as configured: a
-	 * closed foldable's browser asks as a phone's does. False where no page can be asked (driving
-	 * 'native', the API 28 image's Chrome 69), which no scenario switches.
-	 */
-	#desktopDefault = false;
-	/** Whether Firefox's automatic font sizing was checked to be on. */
-	#automaticFonts = false;
 	/** The pinned chromedriver the sessions use, once unpacked (pins.ts `chromedriverPinFor`). */
 	#chromedriver?: { executable: string; disableBuildCheck: boolean };
 
@@ -205,11 +187,9 @@ export class AndroidDevice implements Device {
 				return work(session);
 			});
 		});
-		this.#state = this.#defaults();
-
 		this.#scroll = new Scroll(common, {
 			evidence: this.#evidence,
-			state: () => this.#state,
+			state: () => this.#settings.state,
 			placed: () => this.#stance.placed,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
@@ -256,6 +236,17 @@ export class AndroidDevice implements Device {
 			posture: () => this.posture,
 			native: (work) => this.#native(work),
 			sleep: (ms) => this.#sleep(ms)
+		});
+		this.#settings = new DeviceSettings(common, {
+			tabs: this.#tabs,
+			dialogs: this.#dialogs,
+			ui: this.#ui,
+			pkg: () => this.#pkg(),
+			intent: (url, fresh) => this.#intent(url, fresh),
+			channel: () => this.#channel(),
+			reopen: (url) => this.reopen(url),
+			sleep: (ms) => this.#sleep(ms),
+			call: (name, args, options) => this.call(name, args, options)
 		});
 		this.key = async (key: string) => {
 			this.#tabs.actionAt = Date.now();
@@ -320,21 +311,6 @@ export class AndroidDevice implements Device {
 		// geckodriver gives each start of Firefox a profile of its own, so `reopen` would lose the site's
 		// storage and workers there.
 		if (setup.driving === 'geckodriver') this.replaceTab = (url) => this.#tabs.replaceTab(url);
-	}
-
-	#defaults(): Settings {
-		return {
-			colorScheme: this.#setup.screen.dark ? 'dark' : 'light',
-			reducedMotion: false,
-			forcedColors: false,
-			timeZone: HOME_TIME_ZONE,
-			textScale: this.#setup.screen.text,
-			zoom: 100,
-			pointer: 'coarse',
-			desktopSite: this.#desktopDefault,
-			fontSize: 16,
-			minimumFontSize: 0
-		};
 	}
 
 	async #sleep(ms: number) {
@@ -499,8 +475,8 @@ export class AndroidDevice implements Device {
 		await this.#start(this.#blank(), true);
 		await this.#configure();
 		if (this.#setup.driving !== 'native') {
-			this.#desktopDefault = await this.call('asksDesktop', [], { again: true });
-			this.#state.desktopSite = this.#desktopDefault;
+			this.#settings.desktopDefault = await this.call('asksDesktop', [], { again: true });
+			this.#settings.state.desktopSite = this.#settings.desktopDefault;
 		}
 	}
 
@@ -521,7 +497,7 @@ export class AndroidDevice implements Device {
 		if (stood) this.#notes.startNotes.push(stood);
 		if (screen.bars && this.bars.place) await this.#stance.placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
-		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
+		if (this.#app?.name === 'firefox') await this.#settings.textSize(screen.text);
 	}
 
 	/** The browser's user agent, where a WebDriver session reaches the page. */
@@ -1598,142 +1574,7 @@ export class AndroidDevice implements Device {
 
 	// ----- Settings -------------------------------------------------------------------------------
 
-	readonly apply = async (settings: Partial<Settings>): Promise<void> => {
-		const missing = unsupported(settings);
-		if (missing.length) throw new Unsupported(`Android cannot set ${missing.join(', ')}`);
-		const e = this.#e;
-		const s = this.#state;
-		// What Android says the mode is, read once and again after a change that failed: a screen set up dark
-		// (screen.ts, `cmd uimode night yes`) is light where the shell may not change it, and a failed
-		// change leaves it unknown; either way the next change is made, not skipped as already there.
-		if (settings.colorScheme && !this.#schemeRead) {
-			const said = /Night mode: (yes|no)\b/.exec(await e.sh(['cmd', 'uimode', 'night']).catch(() => ''));
-			if (said) s.colorScheme = said[1] === 'yes' ? 'dark' : 'light';
-			// Unread (no answer, or one such as "Night mode: auto"): the change is made and read back.
-			this.#schemeRead = !!said;
-		}
-		if (settings.colorScheme && (!this.#schemeRead || settings.colorScheme !== s.colorScheme)) {
-			const wanted = settings.colorScheme === 'dark';
-			this.#schemeRead = false;
-			// Android 10's shell may not change the mode (browserUi.ts `systemDarkTheme`): its switch in the
-			// display settings is pressed, as a person does; elsewhere the command.
-			if (apiLevel(this.#setup.target.api) === 29) {
-				const at: string = await this.call('url', [], { again: true });
-				await systemDarkTheme(this.#ui, wanted);
-				await this.#browserInFront(at, `the dark theme's switch was pressed for ${settings.colorScheme}`);
-			} else await e.sh(['cmd', 'uimode', 'night', wanted ? 'yes' : 'no']);
-			// Read back from Android: a dark scenario never runs on a light screen unnoticed.
-			const night = (await e.sh(['cmd', 'uimode', 'night'])).trim();
-			if (!new RegExp(`Night mode: ${wanted ? 'yes' : 'no'}\\b`).test(night))
-				throw new DeviceFault(`Android did not take ${settings.colorScheme} mode: "${night}" on API ${this.#setup.target.api}`);
-			console.log(`Android took ${settings.colorScheme} mode on API ${this.#setup.target.api}: "${night}"`);
-			// Before the mode counts as set: after a tap that failed the next scenario sets it again.
-			if (noSystemDark(this.#setup.target)) {
-				await chromeTheme(this.#ui, wanted);
-				console.log(`Chrome's own theme set ${settings.colorScheme}: on Android 9 it leaves the system's out of the page`);
-			}
-			s.colorScheme = settings.colorScheme;
-			this.#schemeRead = true;
-			// The WebView app builds its activity, and so its view, again for dark mode (its manifest).
-			await this.#tabs.followRebuiltTab('dark mode changed', this.#setup.target.browser === 'webview');
-			// Firefox may keep the old mode, its own bar too (keptScheme.ts): only then it is started again.
-			const missed = await schemeSeen({
-				sees: () => this.#sees((a) => a.dark === wanted),
-				kept: async () => this.#app?.name === 'firefox' && keptScheme(await e.sh(['dumpsys', 'activity', 'top'], 30_000).catch(() => ''), this.#pkg(), wanted),
-				startAgain: async () => this.reopen(await this.call('url', [], { again: true })),
-				note: (line) => {
-					console.log(`::notice title=Colour scheme kept::${this.info.browser} on ${this.info.system}: ${line}`);
-					this.#notes.actionNotes.push(line);
-				}
-			});
-			if (missed) throw unseen('prefers-color-scheme', missed);
-		}
-		if (settings.reducedMotion !== undefined && settings.reducedMotion !== s.reducedMotion) {
-			// Android's "remove animations": browsers report prefers-reduced-motion from it.
-			await e.setting('global', 'animator_duration_scale', settings.reducedMotion ? 0 : 1);
-			s.reducedMotion = settings.reducedMotion;
-			// The WebView reads it only as it starts, unlike dark mode and the font size, which build its
-			// view again: started anew on the same page, it sees it (android-32-phone-webview-1, CI run
-			// 51774613083: "The page did not see the new prefers-reduced-motion", 8 scenarios).
-			if (this.#setup.target.browser === 'webview') {
-				const at: string = await this.call('url', [], { again: true });
-				console.log(`The WebView starts anew for the new animation setting, on ${new URL(at).pathname}`);
-				await this.reopen(at);
-			}
-			await this.#reaches('prefers-reduced-motion', (a) => a.reducedMotion === settings.reducedMotion);
-		}
-		if (settings.timeZone && settings.timeZone !== s.timeZone) {
-			await setTimeZone(e, settings.timeZone);
-			s.timeZone = settings.timeZone;
-		}
-		if (settings.textScale !== undefined && settings.textScale !== s.textScale) {
-			// Unknown until it is done: after a tap that failed the next scenario sets it again.
-			s.textScale = NaN;
-			await this.#textSize(settings.textScale);
-			s.textScale = settings.textScale;
-			await this.#tabs.followRebuiltTab('the font size changed', this.#setup.target.browser === 'webview');
-		}
-		// Asked of the page, not of the state kept: a browser started again opens a new tab, and Firefox's
-		// switch is the tab's own, so the new one asks for the site as the browser does by default. Where no
-		// page can be asked (driving 'native'), the state kept: nothing there switches it.
-		if (settings.desktopSite !== undefined) {
-			const now = this.#setup.driving === 'native' ? s.desktopSite : await this.call('asksDesktop', [], { again: true });
-			const asked = now !== settings.desktopSite;
-			if (asked) await desktopSite(this.#ui, this.#channel(), settings.desktopSite);
-			s.desktopSite = settings.desktopSite;
-			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
-			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
-			if (asked && this.#app?.name === 'opera') for (const answer of await this.#dialogs.answer()) this.#notes.actionNotes.push(answer.said);
-		}
-	};
-
-	/**
-	 * Text size, as each browser takes it:
-	 * - Chrome and the WebView scale text by the system font size (their own text scaling follows it
-	 *   unless changed in their settings, which provisioning never does): the system's `font_scale` is
-	 *   their text size.
-	 * - Opera's own buttons and sheets follow it, its pages do not (suite/areas/text.ts `OPERA_KEEPS`).
-	 * - Firefox follows it while "Automatic font sizing" is on (its default), checked once in its
-	 *   accessibility settings and turned on if off.
-	 * - Chrome 138 leaves it out of a page that sets `text-size-adjust`, and does not know the page's
-	 *   `text-scale` yet: its readers enlarge the page with Chrome's own zoom, and so does this.
-	 */
-	async #textSize(scale: number): Promise<void> {
-		// A size the image refuses is not asked for: the scenario that needs it is skipped, saying why.
-		const max = androidTextMax(this.#setup.target);
-		if (max !== undefined && scale > max + 1e-9)
-			throw new Unsupported(`Android ${this.#setup.target.api === '30' ? '11' : this.#setup.target.api}'s Play Store image takes text up to ${Math.round(max * 100)}%, not ${Math.round(scale * 100)}%`);
-		if (chrome138(this.#setup.target)) {
-			const zoom = chromeZoomFor(scale / this.#setup.screen.text);
-			await chromeZoom(this.#ui, zoom);
-			console.log(`Chrome's own zoom at ${zoom}%: this one leaves the system's text size out of the page`);
-			return;
-		}
-		await this.#e.setting('system', 'font_scale', scale);
-		await this.#sleep(1000);
-		const app = this.#app?.name;
-		if (app === 'firefox' && !this.#automaticFonts) {
-			await firefoxAutomaticFonts(this.#ui);
-			this.#automaticFonts = true;
-		}
-	}
-
-	/** Waits until the page sees a system setting (the browser passes it on a moment later). */
-	async #reaches(what: string, test: (appearance: Appearance) => boolean, when = '') {
-		const missed = await this.#sees(test);
-		if (missed) throw unseen(when ? `${what} ${when}` : what, missed);
-	}
-
-	/** Nothing once the page sees what `test` asks, within 10 s; else what it saw last. A page that fails to answer throws. */
-	async #sees(test: (appearance: Appearance) => boolean): Promise<Appearance | undefined> {
-		const end = Date.now() + 10_000;
-		for (;;) {
-			const seen = await this.call('appearance', [], { again: true, timeout: 10_000 });
-			if (test(seen)) return undefined;
-			if (Date.now() > end) return seen;
-			await this.#sleep(500);
-		}
-	}
+	readonly apply = (settings: Partial<Settings>): Promise<void> => this.#settings.apply(settings);
 
 	async reset(): Promise<void> {
 		this.#notes.resetNotes = [];
@@ -1746,7 +1587,7 @@ export class AndroidDevice implements Device {
 		await this.closeOpened();
 		// The blank page first: it carries the page bundle, which the settings are checked through.
 		await this.open(this.#blank());
-		await this.apply(this.#defaults());
+		await this.#settings.apply(this.#settings.defaults());
 		if (this.posture && this.#stance.posture !== (this.#setup.screen.posture ?? 'open')) await this.#stance.fold(this.#setup.screen.posture ?? 'open');
 		// The screen's own position, not the one last asked for: a scenario that turned it otherwise, or
 		// Android turning it by itself, left the next scenarios upright on a turned configuration
@@ -1828,28 +1669,12 @@ export class AndroidDevice implements Device {
 			this.#stance.posture = undefined;
 			this.#stance.placed = undefined;
 			this.#windows.window = 'full';
-			this.#state = this.#defaults();
-			this.#schemeRead = false;
+			this.#settings.state = this.#settings.defaults();
+			this.#settings.schemeRead = false;
 			await this.#start(this.#blank(), true);
 			await this.#configure();
 		}
 		await this.#film.resume();
-	}
-
-	/**
-	 * The browser in front again after another app's screen (Android's settings): what is resumed is read;
-	 * if it is not the browser, the browser's own start brings it back on `at`, which is said; still not
-	 * in front, a fault of the device.
-	 */
-	async #browserInFront(at: string, after: string): Promise<void> {
-		const resumed = async () => resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
-		const front = await resumed();
-		if (front === this.#pkg() || front === null) return;
-		console.log(`${front} was in front after ${after}: ${this.info.browser} brought back with its own start, on ${new URL(at).pathname}`);
-		await this.#e.sh(this.#intent(at, false), 30_000);
-		await this.#sleep(1500);
-		const again = await resumed();
-		if (again !== this.#pkg() && again !== null) throw new DeviceFault(`${this.info.browser} is not in front after ${after}: ${again} is`);
 	}
 
 	async reopen(url: string): Promise<void> {
@@ -1908,9 +1733,6 @@ export class AndroidDevice implements Device {
 
 	// ----- Windows on tablets and foldables -------------------------------------------------------
 }
-
-/** A setting of the system the page did not see in time, with what it saw last. */
-const unseen = (what: string, seen: Appearance) => Error(`The page did not see the new ${what}: ${JSON.stringify(seen)}`);
 
 /**
  * The text of one of the browser's own pages (`chrome://version`, `chrome://policy`), shadow roots
