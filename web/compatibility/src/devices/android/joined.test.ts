@@ -89,7 +89,7 @@ const node = (pkg: string, id: string, text: string, bounds: string, more = '') 
  * is, and what stands on the screen beside it, is for a test to change.
  */
 function phone(pkg: string, version: string, api = 35) {
-	const state = { bar: 'top' as 'top' | 'bottom', listed: true, folded: false, pageHeight: 680, painted: false, black: false, rotation: 0, mode: 'fullscreen', url: PAGE, rows: [] as string[], looks: 0, handles: ['tab-1'], started: () => {} };
+	const state = { bar: 'top' as 'top' | 'bottom', listed: true, folded: false, settings: false, pageHeight: 680, painted: false, black: false, rotation: 0, mode: 'fullscreen', url: PAGE, rows: [] as string[], looks: 0, handles: ['tab-1'], started: () => {} };
 	android = new FakeAndroid(api);
 	android.packages.set(pkg, { version, running: false });
 	android.journal = appium.journal = asked;
@@ -103,6 +103,7 @@ function phone(pkg: string, version: string, api = 35) {
 		if (line === 'dumpsys activity activities') return `topResumedActivity=ActivityRecord{1f u0 ${pkg}/.Main t9}\n* Task{2a #9 A=10101:${pkg} mode=${state.mode}}\n`;
 		if (line.includes('--windowingMode 5')) state.mode = 'freeform';
 		if (line === 'cat /proc/net/unix') return '0: 2 0 10000 1 1 1 @com.opera.browser_devtools_remote\n';
+		if (line === 'cmd uimode night') return 'Night mode: no\n';
 		if (line === 'dumpsys activity service SystemUIService WMShell help') return '  splitscreen\n  desktopmode\n';
 		const opened = /^am start .*-d (\S+)/.exec(line)?.[1];
 		if (opened) {
@@ -117,7 +118,8 @@ function phone(pkg: string, version: string, api = 35) {
 		if (request === 'POST /url') state.url = (JSON.parse(body) as { url: string }).url;
 		if (request !== 'GET /source') return undefined;
 		const [bar, view] = state.bar === 'top' ? ['[0,24][400,80]', '[0,80][400,760]'] : ['[0,704][400,760]', '[0,24][400,704]'];
-		const own = (state.folded ? '' : node(pkg, gecko ? 'mozac_browser_toolbar' : 'url_bar', '127.0.0.1', bar)) + `<node package="${pkg}" class="${gecko ? 'GeckoView' : 'android.webkit.WebView'}" bounds="${view}"/>`;
+		// Away from the page, in the browser's settings.
+		const own = state.settings ? '' : (state.folded ? '' : node(pkg, gecko ? 'mozac_browser_toolbar' : 'url_bar', '127.0.0.1', bar)) + `<node package="${pkg}" class="${gecko ? 'GeckoView' : 'android.webkit.WebView'}" bounds="${view}"/>`;
 		// Firefox's settings as a start goes through them, all on one screen, which is another at every look.
 		const rows = gecko ? (state.folded ? '' : node(pkg, '', 'Altre opzioni', '[300,0][400,20]')) + state.rows.filter((row) => row !== 'Avanti' || state.rotation % 2 === 0).map((row, i) => node(pkg, '', row, `[0,${760 + i * 9}][200,${769 + i * 9}]`, 'checkable="true" checked="true"')).join('') + (state.folded ? '' : node(pkg, '', `look ${++state.looks}`, '[0,0][9,9]')) : '';
 		return `<hierarchy rotation="0">${state.listed ? own + rows : node('com.android.systemui', '', '', '[0,0][400,24]')}</hierarchy>`;
@@ -316,6 +318,31 @@ test('a keyboard Firefox loses between two fields is brought by a second tap, fi
 	await assert.rejects(second.device.fill(field, 'segreta'), /no keyboard came up for the field/);
 	assert.deepEqual([asks(/input keyevent 4$/).length, asks(/input tap/).length], [1, 1]);
 	await second.device.close();
+});
+
+test("Firefox started again has its settings visited before the next scenario, once; where that fails, once more and no further", async () => {
+	const { device, state } = await firefox('162.0.1');
+	const answer = android.answer!;
+	let opens = true;
+	let visits = 0;
+	// Its settings, by the row that leads to them, and Back.
+	android.answer = (line) => (/^input tap 100 76[45]$/.test(line) && (visits++, (state.settings = opens)), answer(line));
+	android.keys.set('4', () => (state.settings = false));
+	const visited = async () => {
+		const before = visits;
+		await device.reset();
+		return [visits - before, device.resetNotes!().filter((note) => note.includes('its bar may stay fixed')).length];
+	};
+	assert.deepEqual(await visited(), [0, 0], 'the first start placed the bar there');
+	await device.restart();
+	assert.deepEqual(await visited(), [1, 0]);
+	assert.deepEqual(await visited(), [0, 0]);
+	opens = false;
+	await device.reopen(PAGE);
+	assert.deepEqual([await visited(), await visited(), await visited()], [[1, 1], [1, 1], [0, 0]]);
+	await device.reopen(PAGE);
+	assert.deepEqual([await visited(), await visited()], [[1, 1], [1, 1]], 'as often after the next start');
+	await device.close();
 });
 
 test("a new tab is told from a page of the browser's own by the socket the browser was found on", async () => {

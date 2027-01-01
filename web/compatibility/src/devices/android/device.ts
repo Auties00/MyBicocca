@@ -32,9 +32,9 @@ import { lease } from '../lease.ts';
 import { guarded } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
-import type { BrowserUi } from './browserUi.ts';
+import { throughSettings, type BrowserUi } from './browserUi.ts';
 import { cropOff, drawingOff, stopMarkers } from './markers.ts';
-import { WebDriverChannel } from './page.ts';
+import { isDead, WebDriverChannel } from './page.ts';
 import { orientation, type Hinged } from './posture.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { prepare } from './screen.ts';
@@ -494,6 +494,22 @@ export class AndroidDevice implements Device {
 			if (stood) this.#notes.resetNotes.push(stood);
 		}
 		if (this.bars.place && this.#setup.screen.bars && this.#stance.placed !== this.#setup.screen.bars) await this.#stance.placeBars(this.#setup.screen.bars);
+		// As after the first start, where the bar was placed. The scenario that started it again had it as it came.
+		else if (this.#starting.barFixed && this.#app?.name === 'firefox' && this.#setup.target.browser === 'firefox')
+			await throughSettings(this.#ui).then(
+				() => {
+					this.#starting.barFixed = false;
+					console.log(`${this.info.browser} was started again: its settings were visited, for its bar to fold`);
+				},
+				(error: unknown) => {
+					if (isDead(error)) throw error;
+					// Tried once more before the next scenario, and no further.
+					if (++this.#starting.barVisits >= 2) this.#starting.barFixed = false;
+					const line = `${this.info.browser} was started again, and its bar may stay fixed (visit ${this.#starting.barVisits} of 2 to its settings): ${firstLine(error)}`;
+					console.log(`::warning title=Bar that stays fixed::${line}`);
+					this.#notes.resetNotes.push(line);
+				}
+			);
 	}
 
 	lease(): Device & { abandon(): void } {

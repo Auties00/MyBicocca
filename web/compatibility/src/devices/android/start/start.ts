@@ -50,6 +50,12 @@ export class Start {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: StartNeeds;
+	/** Whether the browser was started before. */
+	#startedOnce = false;
+	/** Whether Firefox was started again since its settings were visited: its bar does not fold then (browserUi.ts `throughSettings`). */
+	barFixed = false;
+	/** How often that visit failed since the start. */
+	barVisits = 0;
 
 	constructor(common: Common, device: StartNeeds) {
 		this.#setup = common.setup;
@@ -106,6 +112,9 @@ export class Start {
 	 * the first start and after a reboot only, never under a scenario's posture.
 	 */
 	async start(url: string, fold = false): Promise<void> {
+		this.barFixed = this.#startedOnce;
+		this.#startedOnce = true;
+		this.barVisits = 0;
 		const { driving, site } = this.#setup;
 		// A browser started (first, again, reopened) has made no swipe yet: every swipe, the device's own
 		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).

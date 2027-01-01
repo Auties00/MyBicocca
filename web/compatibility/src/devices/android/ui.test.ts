@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { mock, test } from 'node:test';
 import { DeviceDied } from '../device.ts';
 import { classify, isUnloaded } from './page.ts';
-import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
+import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, menu, ownSelectors, swipeArea, throughSettings, type BrowserUi } from './browserUi.ts';
 import {
 	addressBar,
 	answerable,
@@ -1000,6 +1000,28 @@ test('the menu of a bar that was folded away: a finger brings the bar back first
 	shown.ui.barBack = async () => assert.fail('the bar is there');
 	await menu(shown.ui, 'Reload');
 	assert.deepEqual(shown.taps, ['More options', 'Reload']);
+});
+
+test('the settings are visited and left for the page', async () => {
+	const screens = { page: { 'More options': 'menu', '(page)': '' }, menu: { Settings: 'settings' }, settings: { Settings: '' } };
+	const on = chromeScreens(screens);
+	await throughSettings(on.ui);
+	assert.deepEqual([on.taps, on.now()], [['More options', 'Settings'], 'page']);
+	// The settings slide in late, the page still there after the tap: no Back before.
+	const late = chromeScreens({ ...screens, menu: { Settings: 'sliding' }, sliding: { '(page)': '' } });
+	let waits = 0;
+	late.ui.sleep = async () => {
+		if (late.now() === 'sliding' && ++waits === 5) late.go('settings');
+	};
+	const back = mock.method(late.ui.e, 'keyevent', async () => late.go('page'));
+	await throughSettings(late.ui);
+	assert.deepEqual([back.mock.callCount(), late.now()], [1, 'page']);
+	const never = chromeScreens({ ...screens, menu: { Settings: 'page' } });
+	never.ui.e.keyevent = async () => assert.fail('the page is still there');
+	await assert.rejects(throughSettings(never.ui), /settings do not open/);
+	const stuck = chromeScreens(screens);
+	stuck.ui.e.keyevent = async () => {};
+	await assert.rejects(throughSettings(stuck.ui), /settings do not close/);
 });
 
 test("Chrome's own zoom: the step nearest to the size asked", () => {
