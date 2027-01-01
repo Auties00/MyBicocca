@@ -16,7 +16,7 @@ export const Step = z.discriminatedUnion('do', [
 	/**
 	 * `instead`: the control pressed where this one is not in reach, its middle under something (a menu open over
 	 * it): the first of the two a finger reaches is pressed, and named in the report; where neither is, the step
-	 * fails, naming both (suite/steps.ts `eitherInReach`).
+	 * fails, naming both (suite/press.ts `eitherInReach`).
 	 */
 	z.object({
 		do: z.literal('press'),

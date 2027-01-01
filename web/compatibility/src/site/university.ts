@@ -10,7 +10,7 @@
 // the demo student; Moodle's sign-in (src/site/moodle.ts, through the relay's remote browser) accepts
 // the same password, and its web service only the token that sign-in hands over (`WS_TOKEN`),
 // refusing any other as Moodle does (`invalidtoken`). The app asks that web service straight from the
-// browser, not through the relay: the page's setup (src/page/setup.ts) sends those requests here.
+// browser, not through the relay: the page's setup (src/page/elsewhere.ts) sends those requests here.
 //
 // Not answered (503, the service is down: signing in must work without them): the other services
 // (the library, the canteen, CoffeecApp, Moodle's web pages and autologin), whose sign-in the

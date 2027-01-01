@@ -1,7 +1,7 @@
 // What several checks of one scenario find, each whatever the others gave, told together at its end.
 //
 // A check's failure is kept and the scenario goes on. What ends a scenario is no finding and goes through:
-// the browser dead, the lease or the scenario given up, a skip (steps.ts `fatal`). Kept as a finding, a dead
+// the browser dead, the lease or the scenario given up, a skip (wait.ts `fatal`). Kept as a finding, a dead
 // browser made every check after it fail the same way, a skip became a failure, and a simulator that stood
 // still was never run again (context.ts `ranAgainFor`).
 //

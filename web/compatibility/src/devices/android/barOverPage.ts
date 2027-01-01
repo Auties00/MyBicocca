@@ -66,7 +66,7 @@ export async function barBetweenPages(does: { foot?: boolean; over: () => Promis
 
 /**
  * The failure of a press with `sign` added (barOverLayer), once; anything not an Error as it was. So is one that says
- * at its end what the control waits for: the steps read it there and wait on (suite/steps.ts `onceFree`, `pressSteadily`).
+ * at its end what the control waits for: the steps read it there and wait on (suite/press.ts `onceFree`, `pressSteadily`).
  */
 export function withBarOver(error: unknown, sign: string | undefined): unknown {
 	if (sign && error instanceof Error && !error.message.endsWith(sign) && !/: (busy|disabled|missing)$/.test(error.message)) error.message += `; ${sign}`;

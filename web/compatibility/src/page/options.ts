@@ -131,7 +131,7 @@ export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 
-/** One press, focus change, scroll or resize in the page's log (setup.ts `inputs`). */
+/** One press, focus change, scroll or resize in the page's log (inputLog.ts `inputs`). */
 export interface InputNoted {
 	/** As the report shows it. */
 	told: string;
@@ -142,13 +142,13 @@ export interface InputNoted {
 declare global {
 	interface Window {
 		__ciSetup?: Partial<SetupOptions>;
-		/** What a page load depended on and what of it went wrong, newest last (setup.ts). */
+		/** What a page load depended on and what of it went wrong, newest last (errorLog.ts). */
 		__ciTrace?: string[];
-		/** The last presses, focus changes, scrolls and resizes, newest last (setup.ts). */
+		/** The last presses, focus changes, scrolls and resizes, newest last (inputLog.ts). */
 		__ciInputs?: InputNoted[];
-		/** Each time this document was shown or left (setup.ts `comings`). */
+		/** Each time this document was shown or left (inputLog.ts `comings`). */
 		__ciShown?: string[];
-		/** The last finger gestures as the page saw them (setup.ts `gestures`). */
+		/** The last finger gestures as the page saw them (inputLog.ts `gestures`). */
 		__ciGestures?: { down: number; moves: number; cancel?: number; up?: number; scrolled: boolean }[];
 		/** WebGL draw calls so far (setup.ts). */
 		__ciDraws?: number;

@@ -1,5 +1,5 @@
 // axe-core (WCAG 2.0 to 2.2, A and AA, target size) on every page at every size, on the sign-in page,
-// on every layer open, and on pages in the dark theme. What fails and what is noted: steps.ts's axeFailures, shared with the
+// on every layer open, and on pages in the dark theme. What fails and what is noted: check.ts's axeFailures, shared with the
 // English dark pages.
 import { layers } from '../../config/scenarios.ts';
 import { pages } from '../../config/pages.ts';

@@ -1,4 +1,4 @@
-// How large the three marks are drawn (seek.ts `paint`), in CSS px: big enough on the screen at any zoom, and
+// How large the three marks are drawn (marks.ts `paint`), in CSS px: big enough on the screen at any zoom, and
 // inside the control. The marks must be found on a screenshot, a whole set in one column of about the same
 // size (devices/native.ts `judge`); drawn 10 by at most 6 CSS px on a page shown at 0.63 screen px for one (a
 // phone showing the desktop site, Firefox on Android 9, first wave), they were some 6 by 4 screen px, broken

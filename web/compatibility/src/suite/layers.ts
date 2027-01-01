@@ -80,7 +80,7 @@ export async function besideItsAnchor(d: Device, layer: Layer): Promise<string |
  * (suite/videoHere.ts). The bare clip is played beside the player, then, once the page as it stands (its
  * controls, its layout) has passed its audit, on a page without a player opened afresh: a player the app keeps
  * could hold the few decoders a phone has, and make the clip fail beside it. Skips only where the clip fails to
- * decode there too, and never a desktop Firefox (steps.ts `firefoxPlays`); otherwise throws, the step's failure
+ * decode there too, and never a desktop Firefox (visit.ts `firefoxPlays`); otherwise throws, the step's failure
  * with the player's.
  */
 export async function videoHere(d: Device, site: Site, route: string, error: unknown): Promise<never> {

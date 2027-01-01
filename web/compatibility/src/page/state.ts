@@ -30,7 +30,7 @@ export function pending(player = true): true | string {
  * How far a page without a heading has come: how it came on the screen, which files of the app's start
  * are here, and whether the app started (app.html's mark). For a page left at once that was blank when
  * Back came to it, and said no more than that (Firefox 162, CI run 51976516744). Short, as a wait keeps
- * only the start of an answer (steps.ts, `until`): the last comings, and five files at most. A file the
+ * only the start of an answer (wait.ts, `until`): the last comings, and five files at most. A file the
  * server refused has ended too, so its status is named; a browser that tells none says "ended" of all.
  */
 function soFar(): string {
@@ -175,7 +175,7 @@ export function go(href: string, replace = false): void {
 	setTimeout(() => (replace ? location.replace(href) : location.assign(href)), 0);
 }
 
-/** The last finger gesture as the page saw it (setup.ts `gestures`), or null. */
+/** The last finger gesture as the page saw it (inputLog.ts `gestures`), or null. */
 export const lastGesture = () => {
 	const all = window.__ciGestures ?? [];
 	return all.length ? all[all.length - 1] : null;

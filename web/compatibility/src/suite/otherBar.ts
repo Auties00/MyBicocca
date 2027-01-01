@@ -10,7 +10,7 @@ import type { DialogPlaces, Rounded } from '../page/layers.ts';
 const OTHER_BAR = 12;
 /** Safari puts what it centres on a whole pixel of a screen with three to a CSS pixel. */
 const PIXEL = 1 / 3;
-/** `dialogPlaces` (page/state.ts) rounds to the hundredth. */
+/** `dialogPlaces` (page/layers.ts) rounds to the hundredth. */
 const ROUNDED = 0.011;
 
 /** The places as a failure names them: two that are the same say the same. */
@@ -39,7 +39,7 @@ export function withTheWindow(placed: DialogPlaces, moved: DialogPlaces, before:
 /**
  * What is wrong with the app's own two bars after such a change, or undefined: the top bar must stand where it
  * stood, the tab bar at the window's new foot (the pictures of CI run 51976516744: 0 and 9 px, the dialog 4.5).
- * `stood` and `stands` are the `over` of `standing` (page/state.ts): the dialog, then the bars.
+ * `stood` and `stands` are the `over` of `standing` (page/layers.ts): the dialog, then the bars.
  */
 export function barsAstray(stood: readonly Rounded[], stands: readonly Rounded[], taller: number): string | undefined {
 	const [was, is] = [stood, stands].map((over) => over.slice(1).sort((a, b) => a.top - b.top));

@@ -36,7 +36,7 @@ export type AuditFinding =
 	/**
 	 * No problem: the desktop site Firefox for Android asks for on its own (a tablet, an unfolded foldable), zoomed by
 	 * Firefox to a field, so that part of the page is a pan away. The report names each time, so that it can be counted
-	 * (audit.ts `widerThanShown`).
+	 * (width.ts `widerThanShown`).
 	 */
 	| ({ rule: 'desktop-site-zoomed' } & LaidOut)
 	| { rule: 'off-screen'; what: 'dialog' | 'popover' | 'button'; at: string; edges: Edges; seen: Edges }

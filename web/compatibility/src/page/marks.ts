@@ -90,7 +90,7 @@ export function target(): { rect: Rect; viewport: Viewport; resizes: number } | 
  * look where a screen showed part of a set with nothing known over it (devices/native.ts
  * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart. `line`: with a thin
  * line down the window's left side, drawn in the same frame as the marks: a screenshot that shows it shows
- * the page as it is now (devices/native.ts `caughtUp`). It is part of the marks' box, so nothing else of the
+ * the page as it is now (devices/picture/markers.ts `caughtUp`). It is part of the marks' box, so nothing else of the
  * page is touched; where a part of the page around the control holds what is fixed (a transform, a
  * filter), it stands down that part's left side.
  */

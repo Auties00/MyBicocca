@@ -1,5 +1,5 @@
 // Nothing of a scenario asks another host for anything. The demo's data and the app name pictures of the
-// libraries, the canteen, GitHub and Kaltura: the pages ask the site for those (page/setup.ts:
+// libraries, the canteen, GitHub and Kaltura: the pages ask the site for those (page/elsewhere.ts:
 // `pictures`), which draws plain ones here. Whatever else a page, a frame, a worker or the service worker
 // tries is stopped by the browser itself, by the policy sent with every answer, and its address fails
 // the scenario.

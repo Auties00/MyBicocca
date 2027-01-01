@@ -97,7 +97,7 @@ export async function provenAfterScroll<T>(o: {
 			if (!(second instanceof Error) || isDead(second)) throw second;
 			second.message += `; after a finger's scroll (${swiped}), before it: ${error.message}`;
 			// A finger has been down: a control busy, disabled or missing by now fails its step at once, and is not waited
-			// for as one is that no finger has touched (suite/steps.ts `notNow`, `onceFree`). One that went still is.
+			// for as one is that no finger has touched (suite/press.ts `notNow`, `onceFree`). One that went still is.
 			if (second instanceof NotPressable && second.why !== 'gone') throw Error(second.message, { cause: second });
 			throw second;
 		}

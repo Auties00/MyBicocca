@@ -295,7 +295,7 @@ function modal(d: Element): boolean {
  * over a modal dialog too): where a picture of the screen shows them, there the page is (suite/drawn.ts,
  * iOS). Safari 26 runs the page under its bars, which neither its bars nor its web view say (wave 4, run
  * 52150353281: every line looked at 53 to 55 pt above its text). Their middles in CSS px of the visual
- * viewport, in MARKERS' order. `erase` (seek.ts) takes them away.
+ * viewport, in MARKERS' order. `erase` (marks.ts) takes them away.
  */
 export async function placeMarks(): Promise<{ x: number; y: number }[]> {
 	const view = window.visualViewport;

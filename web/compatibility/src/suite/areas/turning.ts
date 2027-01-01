@@ -84,7 +84,7 @@ area(() => {
 		await delay(500);
 		const [after, moved, seenAfter, boxAfter] = await still(d);
 		const screenAfter = safari27 ? await onScreen(d) : undefined;
-		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
+		// Where Firefox enlarged the page, both are places within the part it shows (page/layers.ts).
 		const { enlarged } = placed;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
 		// Accepted as Safari's own, on iPhones with iOS 27 only: its bar came back in its other look, the window is a few
@@ -120,7 +120,7 @@ area(() => {
 		const onTheScreen = bar !== undefined && screenBefore && screenAfter;
 		const [[picture, part], [pictureAfter, partAfter]] = onTheScreen ? [screenBefore, screenAfter] : ([[before, box], [after, boxAfter]] as const);
 		const within = other ? part : undefined;
-		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
+		// The fraction of a pixel the app isn't told of (page/layers.ts) can be one of the screen's or two.
 		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
 		const how = { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, anyHeight: bar !== undefined };
 		const same = onTheScreen && shift ? restoredNear(picture, pictureAfter, shift, how) : restored(picture, pictureAfter, { ...how, shift });

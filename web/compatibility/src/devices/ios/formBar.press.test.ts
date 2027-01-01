@@ -34,7 +34,7 @@ function screen({ top = 420, visible = 511, bar = true, over = [] as [number, nu
 	const rect = { x: 26, y: top, width: 350, height: 44 };
 	const covers = [...over, ...(bar ? [[BAR.y, BAR.y + BAR.height] as [number, number]] : [])];
 	let marks: number[] = [];
-	// As the page's paint has it (page/seek.ts markPoints): whole, or around the middle of what shows of it.
+	// As the page's paint has it (page/place.ts markPoints): whole, or around the middle of what shows of it.
 	const paint = (how?: boolean | Band) => {
 		const seen = how === true ? undefined : [Math.max(top, Array.isArray(how) ? how[0] : 0), Math.min(top + 44, Array.isArray(how) ? how[1] : visible)];
 		const partly = !!seen && (seen[0] > top + 0.5 || seen[1] < top + 43.5);

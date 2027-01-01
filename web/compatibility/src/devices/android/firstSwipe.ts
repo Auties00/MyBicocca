@@ -5,7 +5,7 @@
 // (CI run 51863140669), and 3 of 6 on a page with none of the app's code, 1 of 4 after a tap first, 1 of 4
 // after a wait (CI run 51865018948). It is Chrome's, not the app's, and neither a tap nor waiting prevents it.
 
-/** A finger's gesture as the page saw it (page/setup.ts `gestures`), in ms from the page's start. */
+/** A finger's gesture as the page saw it (page/inputLog.ts `gestures`), in ms from the page's start. */
 export interface Gesture {
 	down: number;
 	moves: number;

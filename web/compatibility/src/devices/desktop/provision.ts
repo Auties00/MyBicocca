@@ -207,7 +207,7 @@ export function linuxPackages(target: Pick<Target, 'id' | 'kind'>, run: typeof s
 		.split('\n')[0]
 		?.split(' ')[0];
 	// Without them Firefox says that it cannot play the lessons, and what needs one to play would be skipped
-	// in a green job (suite/steps.ts `cannotPlay`). The width sweeps alone play none.
+	// in a green job (suite/visit.ts `cannotPlay`). The width sweeps alone play none.
 	if (!codec) {
 		const missing = "No FFmpeg package (libavcodec and its number) in Ubuntu's sources, through which Firefox plays the lessons";
 		if (target.kind !== 'sweep') throw Error(missing);
