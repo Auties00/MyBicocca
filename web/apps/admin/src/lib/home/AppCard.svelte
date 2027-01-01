@@ -7,6 +7,7 @@
 <script lang="ts">
 	import type { Usage } from '@mybicocca/lab-server/protocol';
 	import { demoInsights } from '#lib/app/demo.ts';
+	import { usedPerDay } from '#lib/app/health.ts';
 	import { byConcern } from '#lib/app/overview.ts';
 	import type { Source } from '#lib/app/source.svelte.ts';
 	import Trend from '#lib/app/Trend.svelte';
@@ -19,10 +20,7 @@
 	/** How many use the app, and how often it does what they want. */
 	let { usage }: { usage: Source<Usage> } = $props();
 
-	/** Today has only begun, and would always look like a fall. */
-	const perDay = $derived(
-		usage.found?.days.slice(0, -1).map((d) => d.android + d.ios + d.web) ?? []
-	);
+	const perDay = $derived(usedPerDay(usage.found?.days ?? []));
 </script>
 
 <HomeTile look="app" title="App" page="/(site)/app">
@@ -38,7 +36,7 @@
 				<b>{installs.month.toLocaleString('en-GB')}</b> in 30 days
 			</p>
 		</div>
-		{#if perDay.length > 1}
+		{#if perDay.some((used) => used > 0)}
 			<div class="trend">
 				<Trend
 					values={perDay}

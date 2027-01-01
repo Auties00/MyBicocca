@@ -27,7 +27,7 @@
 	const points = $derived(
 		values.map((v, i) => [
 			EDGE + (i * (width - 2 * EDGE)) / Math.max(1, values.length - 1),
-			EDGE + (1 - v / most) * (height - EDGE)
+			EDGE + (1 - v / most) * (height - 2 * EDGE)
 		])
 	);
 	const line = $derived(points.map((p) => p.map((n) => n.toFixed(1)).join()).join('L'));

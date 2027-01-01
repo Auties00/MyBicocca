@@ -1,6 +1,6 @@
 import type { ServiceReport, Tally } from '@mybicocca/lab-server/protocol';
 import { expect, test } from 'vitest';
-import { byHealth, everyDay, everyHour, lastDays, stateOf } from './health.ts';
+import { byHealth, everyDay, everyHour, lastDays, stateOf, usedPerDay } from './health.ts';
 import { duration, percent } from './words.ts';
 
 const HOUR = 3_600_000;
@@ -84,4 +84,14 @@ test('shares never hide what happened, and times stay short', () => {
 	]);
 	expect([percent(1, 250), percent(44, 100), percent(12, 12)]).toEqual(['0.4%', '44%', '100%']);
 	expect([duration(341.6), duration(1240), duration(30_400)]).toEqual(['342 ms', '1.2 s', '30 s']);
+});
+
+test('days without use count as none, and today is left out', () => {
+	const on = (day: string, android: number) => ({ day, android, ios: 1, web: 0 });
+	const used = usedPerDay(
+		[on('2026-12-27', 3), on('2026-12-30', 5), on('2026-12-31', 9)],
+		Date.UTC(2026, 11, 31, 12)
+	);
+	expect(used).toHaveLength(29);
+	expect(used.slice(-5)).toEqual([0, 4, 0, 0, 6]);
 });

@@ -1,4 +1,4 @@
-import type { ServiceReport, Tally } from '@mybicocca/lab-server/protocol';
+import type { ServiceReport, Tally, Usage } from '@mybicocca/lab-server/protocol';
 
 const HOUR = 3_600_000;
 /** What is happening now is told by the hour that runs and the ones just before. */
@@ -87,3 +87,15 @@ export const everyDay = (days: readonly Tally[], many: number, now = Date.now())
 	lastDays(many, now).map(
 		(at) => days.find((d) => d.at === at) ?? { at, all: 0, failed: 0, installs: 0, hit: 0 }
 	);
+
+/**
+ * How many installs were used on each of the last 29 days, also those without any, which the server
+ * leaves out. Today has only begun, and would always look like a fall.
+ */
+export const usedPerDay = (days: Usage['days'], now = Date.now()): number[] =>
+	lastDays(30, now)
+		.slice(0, -1)
+		.map((day) => {
+			const d = days.find((d) => d.day === day);
+			return d ? d.android + d.ios + d.web : 0;
+		});

@@ -22,7 +22,7 @@
 	import Bars from './Bars.svelte';
 	import { DEMO_AIMED, demoInsights } from './demo.ts';
 	import Found from './Found.svelte';
-	import { byHealth, everyHour } from './health.ts';
+	import { byHealth, everyHour, usedPerDay } from './health.ts';
 	import HealthIcon from './HealthIcon.svelte';
 	import { byConcern, pressing } from './overview.ts';
 	import { watching, type Insights } from './source.svelte.ts';
@@ -223,8 +223,7 @@
 
 		{#if sees.insights && usage.found}
 			{@const { days, installs, versions, journeys, screens } = usage.found}
-			<!-- Today has only begun, and would always look like a fall. -->
-			{@const perDay = days.slice(0, -1).map((d) => d.android + d.ios + d.web)}
+			{@const perDay = usedPerDay(days)}
 			<div class="installs">
 				<Tile title="Installs" note="that were used" page="installs">
 					<dl class="figures">
