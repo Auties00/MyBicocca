@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import { openNewTab } from '#lib/newTab.ts';
 
 /**
@@ -46,10 +47,8 @@ export function onReturn(fn: () => void): () => void {
 	};
 	const cancel = () => {
 		clearTimeout(timer);
-		document.removeEventListener('visibilitychange', fire);
-		window.removeEventListener('focus', fire);
+		for (const off of offs) off();
 	};
-	document.addEventListener('visibilitychange', fire);
-	window.addEventListener('focus', fire);
+	const offs = [on(document, 'visibilitychange', fire), on(window, 'focus', fire)];
 	return cancel;
 }

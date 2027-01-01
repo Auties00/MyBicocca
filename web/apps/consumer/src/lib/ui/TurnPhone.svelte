@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { on } from 'svelte/events';
 	import { m } from '#lib/paraglide/messages.js';
 	import { coverPage } from './coverPage.ts';
 	import { keepScrollPlaces } from './scrollPlaces.ts';
@@ -21,11 +22,11 @@
 		const ended = () => setTimeout(look);
 		const videos = ['webkitbeginfullscreen', 'webkitendfullscreen'];
 		look();
-		document.addEventListener('fullscreenchange', look);
+		const offFullscreen = on(document, 'fullscreenchange', look);
 		for (const type of videos) document.addEventListener(type, ended, true);
 		return () => {
 			stop();
-			document.removeEventListener('fullscreenchange', look);
+			offFullscreen();
 			for (const type of videos) document.removeEventListener(type, ended, true);
 		};
 	});

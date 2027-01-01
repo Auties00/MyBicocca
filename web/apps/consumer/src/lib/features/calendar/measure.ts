@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import { createSubscriber } from 'svelte/reactivity';
 import { clockTime, displayTitle, timeRange } from './format.ts';
 import { FULL_PADDING, LINE_PADDING, TIGHT_PADDING, type CardText } from './layout.ts';
@@ -27,11 +28,12 @@ if (typeof document !== 'undefined') {
 
 /* Whoever measured in an effect or a derived measures again once a font arrives or the text size changes. */
 const textChanged = createSubscriber((update) => {
-	document.fonts.addEventListener('loadingdone', update);
-	addEventListener('mybicocca:textsize', update);
+	const offs = [
+		on(document.fonts, 'loadingdone', update),
+		on(window, 'mybicocca:textsize', update)
+	];
 	return () => {
-		document.fonts.removeEventListener('loadingdone', update);
-		removeEventListener('mybicocca:textsize', update);
+		for (const off of offs) off();
 	};
 });
 

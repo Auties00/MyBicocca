@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { on } from 'svelte/events';
 import { session } from '#lib/data/session.svelte.ts';
 import { hashPin, verifyPin, type PinHash } from './pin.ts';
 import {
@@ -187,7 +188,9 @@ export class AppLock {
 			checkIdle();
 			if (!this.locked) this.#touch(now);
 		};
-		document.addEventListener(
+		// By Svelte's `on`: the app must lock whatever Svelte is doing as the event comes.
+		on(
+			document,
 			'visibilitychange',
 			() => {
 				if (document.visibilityState === 'hidden') {
@@ -202,7 +205,8 @@ export class AppLock {
 			{ signal }
 		);
 		window.addEventListener('pagehide', away, { signal });
-		window.addEventListener(
+		on(
+			window,
 			'pageshow',
 			(event) => {
 				if (!event.persisted) return;
@@ -213,7 +217,8 @@ export class AppLock {
 			{ signal }
 		);
 		// Another tab changed the lock, or locked the app.
-		window.addEventListener(
+		on(
+			window,
 			'storage',
 			(event) => {
 				if (event.key === LOCKED_KEY && event.newValue !== null) this.lock();

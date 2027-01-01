@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import IconX from '~icons/ph/x';
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from './IconButton.svelte';
@@ -226,7 +227,7 @@
 		update();
 		const stopFollowing = onViewportChange(update);
 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
-		viewport.addEventListener('resize', update);
+		const offResize = on(viewport, 'resize', update);
 		let held = false;
 		$effect(() => {
 			if (phoneTurned.holding) {
@@ -261,7 +262,7 @@
 		dialog.addEventListener('focusin', focused);
 		return () => {
 			stopFollowing();
-			viewport.removeEventListener('resize', update);
+			offResize();
 			resized.disconnect();
 			page.disconnect();
 			parts.disconnect();

@@ -1,4 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
+import { on } from 'svelte/events';
 
 /**
  * Tells `tell` whether a text is cut (an ellipsis, or lines past a clamp), at once and whenever its room,
@@ -17,10 +18,10 @@ export function whenCut(tell: (cut: boolean) => void): Attachment<HTMLElement> {
 		room.observe(text);
 		words.observe(text, { characterData: true, childList: true, subtree: true });
 		// A font that comes late can take another line in a box that stays as high.
-		document.fonts.addEventListener('loadingdone', look);
+		const offFonts = on(document.fonts, 'loadingdone', look);
 		look();
 		return () => {
-			document.fonts.removeEventListener('loadingdone', look);
+			offFonts();
 			room.disconnect();
 			words.disconnect();
 		};

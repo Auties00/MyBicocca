@@ -1,4 +1,5 @@
 import { untrack } from 'svelte';
+import { on } from 'svelte/events';
 import { showsCountdown, timerPhase, type TimerPhase } from './model.ts';
 
 interface Options {
@@ -47,13 +48,12 @@ export class AttemptClock {
 		};
 		tick();
 		// Timers sleep in a hidden tab: coming back catches up at once.
-		const wake = () => {
+		const offVisible = on(document, 'visibilitychange', () => {
 			if (document.visibilityState === 'visible') this.#tick();
-		};
-		document.addEventListener('visibilitychange', wake);
+		});
 		return () => {
 			clearTimeout(timer);
-			document.removeEventListener('visibilitychange', wake);
+			offVisible();
 		};
 	}
 
