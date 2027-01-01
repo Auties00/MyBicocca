@@ -6,7 +6,7 @@ import { needsTurn, videoSize } from '../../ffmpeg.ts';
 import { encodeArgs } from './film.ts';
 import { Abandoned } from '../device.ts';
 import { Token, guarded } from './lease.ts';
-import { underKeyboard } from './device.ts';
+import { underKeyboard } from './marks.ts';
 import { crashSummary, siteOptions, tempFolder } from './provision.ts';
 import { targets } from '../../config/matrix.ts';
 import { CAMERA_REFUSED, POPUPS, PageError, buttons, died, lostContext, pickContext, tabMissing } from './popups.ts';
