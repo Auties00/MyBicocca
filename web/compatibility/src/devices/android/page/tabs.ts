@@ -32,8 +32,6 @@ interface TabsNeeds {
 	channel(): PageChannel;
 	/** The browser's DevTools socket, where it was looked for. */
 	socket(): string | undefined;
-	/** When the last action that may open a tab began. */
-	actionAt(): number;
 	web<T>(work: (browser: WebdriverIO.Browser) => Promise<T>): Promise<T>;
 	tree(): Promise<UiNode[]>;
 	pkg(): string;
@@ -62,6 +60,8 @@ export class Tabs {
 	#numbered = false;
 	/** The probe: the documents bound to this browser's devices (this one's, and its opened tabs'). */
 	readonly claims = new Claims();
+	/** When the last action that may open a tab began (a press, a key, a navigation). */
+	actionAt = 0;
 
 	constructor(common: Common, device: TabsNeeds) {
 		this.#setup = common.setup;
@@ -152,7 +152,7 @@ export class Tabs {
 		// The probe: the document that connected after the action and that no device holds (the opener
 		// keeps its own), bound to a device of its own; the opener stays drivable all along.
 		if (!(page instanceof ProbeChannel)) throw Error(`${this.info.browser} has no way to reach a second tab`);
-		const since = this.#d.actionAt();
+		const since = this.actionAt;
 		let doc: string | undefined;
 		for (;;) {
 			page.resolve();

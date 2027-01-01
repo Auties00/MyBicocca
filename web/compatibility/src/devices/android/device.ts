@@ -148,8 +148,6 @@ export class AndroidDevice implements Device {
 	 * 'native', the API 28 image's Chrome 69), which no scenario switches.
 	 */
 	#desktopDefault = false;
-	/** When the last action that may open a tab began (a press, a key, a navigation). */
-	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
 	#automaticFonts = false;
 	/** The pinned chromedriver the sessions use, once unpacked (pins.ts `chromedriverPinFor`). */
@@ -169,7 +167,6 @@ export class AndroidDevice implements Device {
 			page: () => this.#page,
 			channel: () => this.#channel(),
 			socket: () => this.#socket,
-			actionAt: () => this.#actionAt,
 			web: (work) => this.#web(work),
 			tree: () => this.#tree(),
 			pkg: () => this.#pkg(),
@@ -261,7 +258,7 @@ export class AndroidDevice implements Device {
 			sleep: (ms) => this.#sleep(ms)
 		});
 		this.key = async (key: string) => {
-			this.#actionAt = Date.now();
+			this.#tabs.actionAt = Date.now();
 			const code = KEYCODES[key];
 			if (key === 'Shift+Tab') await this.#mobile('pressKey', { keycode: KEY_TAB, metastate: META_SHIFT });
 			else if (code) await this.#e.keyevent(code);
@@ -1002,7 +999,7 @@ export class AndroidDevice implements Device {
 	}
 
 	async #goTo(url: string): Promise<void> {
-		this.#actionAt = Date.now();
+		this.#tabs.actionAt = Date.now();
 		// No page to ask: the address goes by intent, as a link from another app does.
 		if (this.#setup.driving === 'native') {
 			await this.#e.sh(this.#intent(url, false), 60_000);
@@ -1115,7 +1112,7 @@ export class AndroidDevice implements Device {
 	async call<K extends keyof PageApi>(name: K, args: Parameters<PageApi[K]>, options?: CallOptions): Promise<Awaited<ReturnType<PageApi[K]>>> {
 		checkLease(`Calling ${String(name)}`);
 		// What the page does itself may open a tab too.
-		if (name === 'click' || name === 'go') this.#actionAt = Date.now();
+		if (name === 'click' || name === 'go') this.#tabs.actionAt = Date.now();
 		const value = (await this.#channel().call(name, args, options)) as Awaited<ReturnType<PageApi[K]>>;
 		checkLease(`Calling ${String(name)}`);
 		return value;
@@ -1484,7 +1481,7 @@ export class AndroidDevice implements Device {
 		const at = await this.#proven(what);
 		const sign = this.#barOverLayer;
 		const armed = await armClick(this);
-		this.#actionAt = Date.now();
+		this.#tabs.actionAt = Date.now();
 		await this.#e.tap(at.x, at.y);
 		// Ended by its click (devices/clicked.ts): nothing may scroll before it. A click that reached something
 		// else is no press made: once more when the page holds still, and said with the scenario. Where Firefox's
@@ -1566,14 +1563,14 @@ export class AndroidDevice implements Device {
 	}
 
 	async swipe(from: Point, to: Point, ms = 300): Promise<void> {
-		this.#actionAt = Date.now();
+		this.#tabs.actionAt = Date.now();
 		// The first swipe of a fresh Chrome may be cancelled by Chrome itself (firstSwipe.ts; CI runs
 		// 51863140669 and 51865018948): made once more from the same start, said in the log and the report.
 		await swipeOnceMore({
 			first: this.#e.swipes === 0,
 			browser: this.info.browser,
 			swipe: async () => {
-				this.#actionAt = Date.now();
+				this.#tabs.actionAt = Date.now();
 				await this.#e.swipe(from.x, from.y, to.x, to.y, ms);
 			},
 			gesture: async () => {
