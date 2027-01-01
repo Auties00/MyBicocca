@@ -64,16 +64,6 @@ export interface StandIn {
 	log: string[];
 	/** Writes a line of its own between the calls. */
 	mark(text: string): void;
-	/** Has the page open a window at its next press. */
-	opensAtPress(url: string): void;
-	/** Has a window come once the device has looked at those there are: an installed app's, asked of the browser itself. */
-	opensLater(url: string): void;
-	/** The browser dies: every command fails until the next session. */
-	dies(): void;
-	/** Opens a dialog over the page, for WebDriver's commands to find. */
-	dialog(text: string): void;
-	/** Opens a window nobody asked for. */
-	popup(url: string): void;
 	close(): Promise<void>;
 }
 
@@ -83,10 +73,6 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	const windows = new Map<string, Window>();
 	let count = 0;
 	let current = '';
-	let atPress: string | undefined;
-	let later: string | undefined;
-	let dead = false;
-	let dialog: string | undefined;
 	const open = (url: string) => {
 		const handle = `W${++count}`;
 		windows.set(handle, { url, rect: { x: 10, y: 10, width: 1000, height: 700 }, document: 1 });
@@ -166,18 +152,9 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	});
 	await new Promise<void>((listening) => http.listen(0, '127.0.0.1', listening));
 
-	const press = () => {
-		if (atPress !== undefined) open(atPress);
-		atPress = undefined;
-	};
 	const methods: Record<string, (...args: never[]) => unknown> = {
 		getWindowHandle: () => current,
-		getWindowHandles: () => {
-			const handles = [...windows.keys()];
-			if (later !== undefined) open(later);
-			later = undefined;
-			return handles;
-		},
+		getWindowHandles: () => [...windows.keys()],
 		switchToWindow: (handle: string) => void ((current = handle), shown()),
 		createWindow: () => ({ handle: open('about:blank'), type: 'tab' }),
 		closeWindow: () => void (windows.delete(current), (current = '')),
@@ -194,15 +171,14 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		refresh: () => void shown().document++,
 		executeScript: (text: string, args: unknown[]) => script(text, args),
 		sendCommandAndGetResult: (method: string, params: object) => devtools(method, params, current),
-		performActions: press,
+		performActions: () => undefined,
 		releaseActions: () => undefined,
 		findElements: () => [{ 'element-6066-11e4-a52e-4f735466cecf': 'field' }],
 		elementSendKeys: () => undefined,
-		elementClick: press,
+		elementClick: () => undefined,
 		switchToFrame: () => undefined,
 		switchToParentFrame: () => undefined,
-		getAlertText: () => dialog ?? Promise.reject(Object.assign(Error('no such alert'), { name: 'no such alert' })),
-		dismissAlert: () => void (dialog = undefined),
+		getAlertText: () => Promise.reject(Object.assign(Error('no such alert'), { name: 'no such alert' })),
 		getTimeouts: () => ({ pageLoad: 60_000 }),
 		setTimeout: () => undefined,
 		setTimeouts: () => undefined,
@@ -256,7 +232,6 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		return `${method}(${said(args)})`;
 	};
 	const session = () => {
-		dead = false;
 		windows.clear();
 		current = open(startsOn);
 		const { port } = http.address() as AddressInfo;
@@ -269,7 +244,6 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 					method &&
 					(async (...args: never[]) => {
 						log.push(line(key, args));
-						if (dead) throw Object.assign(Error('chrome not reachable'), { name: 'unknown error' });
 						return (await method(...args)) as unknown;
 					})
 				);
@@ -287,11 +261,6 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		device,
 		log,
 		mark: (text) => void log.push(`-- ${text}`),
-		opensAtPress: (url) => void (atPress = url),
-		opensLater: (url) => void (later = url),
-		dies: () => void (dead = true),
-		dialog: (text) => void (dialog = text),
-		popup: (url) => void open(url),
 		async close() {
 			await device.close();
 			for (const socket of sockets.clients) socket.terminate();
