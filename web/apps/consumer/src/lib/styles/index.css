@@ -7,3 +7,10 @@
 ::view-transition {
 	pointer-events: none;
 }
+
+/* The window's height with the browser's own bar folded away, measured for a moment (endInReach.ts). */
+.window-without-bar {
+	position: absolute;
+	visibility: hidden;
+	block-size: 100lvh;
+}

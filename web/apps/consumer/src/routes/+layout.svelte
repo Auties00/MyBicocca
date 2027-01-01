@@ -18,6 +18,7 @@
 	import { telemetry } from '#lib/telemetry/index.ts';
 	import { screenName } from '#lib/telemetry/screens.ts';
 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
+	import { keepEndInReach } from '#lib/ui/endInReach.ts';
 	import { installedOnIos } from '#lib/ui/files.ts';
 	import { keepToStart } from '#lib/ui/pageStart.ts';
 	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
@@ -55,11 +56,13 @@
 		const untrack = trackViewportMetrics();
 		const unfollow = followStuckHeight();
 		const forget = followKeys();
+		const unreach = keepEndInReach();
 		const letGo = installedOnIos() ? keepToStart() : undefined;
 		return () => {
 			untrack();
 			unfollow();
 			forget();
+			unreach();
 			letGo?.();
 		};
 	});
