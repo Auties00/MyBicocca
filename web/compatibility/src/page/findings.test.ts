@@ -2,7 +2,7 @@
 // these findings is page.browser.test.ts's to hold, in the same words.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isNote, sentence, type AuditFinding } from './findings.ts';
+import { isButtonAside, isMenuCut, isNote, sentence, type AuditFinding } from './findings.ts';
 
 const at = 'button.save "Salva"';
 const by = 'div.bar "Menu"';
@@ -89,4 +89,10 @@ test('every finding is told in the words known reds and the report go by', () =>
 test('a control reached by its narrow strip and the desktop site zoomed are notes, every other finding fails', () => {
 	const rules = Object.values(TOLD).flatMap((told) => told.slice(0, 1).map(([finding]) => finding));
 	assert.deepEqual(rules.filter(isNote).map((finding) => finding.rule), ['desktop-site-zoomed', 'narrow-strip']);
+});
+
+test('what the calendars and their menus are judged by', () => {
+	const told = (is: (finding: AuditFinding) => boolean) => [...new Set(Object.values(TOLD).flat().filter(([finding]) => is(finding)).map(([, says]) => says.split(':')[0]))];
+	assert.deepEqual(told(isButtonAside), ['A button off what the screen shows', 'A button off the side of its sheet']);
+	assert.deepEqual(told(isMenuCut), ['An open menu under something else', 'Cannot be scrolled into view']);
 });

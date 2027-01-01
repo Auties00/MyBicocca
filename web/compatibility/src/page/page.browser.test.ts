@@ -1451,6 +1451,15 @@ for (const browserName of browsers)
 			const outside = await off();
 			assert.ok(outside.some((p) => /^A dialog off what the screen shows: dialog "Chiudi" \(-?\d+ to -?\d+ across, -?\d+ to -?\d+ down of -?\d+ to -?\d+ across, -?\d+ to -?\d+ down shown\)$/.test(p)), outside.join(' | '));
 			assert.ok(outside.some((p) => /^A button off what the screen shows: button "Chiudi" \(-?\d+ to -?\d+ across, -?\d+ to -?\d+ down of -?\d+ to -?\d+ across, -?\d+ to -?\d+ down shown\)$/.test(p)), outside.join(' | '));
+			// Each side by its own number: where the dialog and its button stand, and what the screen shows.
+			const sides = await browser.execute(() => {
+				const whole = (r: { left: number; right: number; top: number; bottom: number }) => ({ left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom) });
+				const { offsetLeft: left, offsetTop: top, width, height } = visualViewport!;
+				const [dialog, button] = ['#far', '#far button'].map((css) => whole(document.querySelector(css)!.getBoundingClientRect()));
+				return { dialog, button, seen: whole({ left, top, right: left + width, bottom: top + height }) };
+			});
+			const placed = (await call('audit')).flatMap((found) => (found.rule === 'off-screen' ? [[found.what, found.edges, found.seen]] : []));
+			assert.deepEqual(placed, [['dialog', sides.dialog, sides.seen], ['button', sides.button, sides.seen]]);
 			// An open popover (a menu) a pan away is said the same way; one whole inside is not.
 			const menu = (left: number) =>
 				browser.execute((left: number) => {
@@ -2001,6 +2010,9 @@ for (const browserName of browsers)
 			assert.deepEqual(await ends(), []);
 			await browser.execute(() => (document.querySelector<HTMLElement>('.steps')!.style.bottom = '-40px'));
 			assert.match((await ends()).join(' | '), /^The page ends \d+px before its content: span\.count "Step 1"$/, 'under the window');
+			const past = await browser.execute(() => Math.round(document.querySelector('.count')!.getBoundingClientRect().bottom - innerHeight));
+			assert.ok(past > 1, `${past}`);
+			assert.match((await ends())[0]!, new RegExp(`^The page ends ${past}px before`), 'by as much');
 			// Firefox on Android: a window's height told late, less than the part of the page on the screen.
 			await browser.execute(() => {
 				const real = innerHeight;
@@ -4234,6 +4246,12 @@ for (const browserName of browsers)
 			const worker = await call('workerState');
 			assert.ok(!('controlled' in worker) || worker.controlled === false);
 			assert.notEqual(worker.error, '', 'why no worker runs: ' + JSON.stringify(worker));
+			// Each worker by its own state.
+			await browser.execute(() => {
+				const registration = { installing: null, waiting: { state: 'installed' }, active: { state: 'activated' } };
+				Object.defineProperty(navigator.serviceWorker, 'getRegistrations', { configurable: true, value: async () => [registration] });
+			});
+			assert.deepEqual((await call('workerState')).states, [{ installing: null, waiting: 'installed', active: 'activated' }]);
 			await open('map', { noWebGL: true });
 			const fallback = await call('map');
 			assert.equal(fallback.webgl2, false);

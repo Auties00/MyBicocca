@@ -30,5 +30,6 @@ test("Firefox for Android's waiting worker forgotten at its end is the known lim
 	assert.equal(firefoxKeptOld({ ...seen, inCharge: '' }), false);
 	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: null, active: 'activated' }] }), false);
 	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: 'installed', active: 'activating' }] }), false);
+	assert.equal(firefoxKeptOld({ ...seen, states: [{ installing: null, waiting: 'installing', active: 'activated' }] }), false);
 	assert.equal(firefoxKeptOld({ ...seen, installedAgain: false }), false);
 });

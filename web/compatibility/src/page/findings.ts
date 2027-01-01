@@ -76,6 +76,12 @@ export type AuditFinding =
 const NOTES = ['narrow-strip', 'desktop-site-zoomed'] as const satisfies readonly AuditFinding['rule'][];
 export const isNote = (finding: AuditFinding) => (NOTES as readonly string[]).includes(finding.rule);
 
+/** A button a person does not see is there: off the side of its sheet, or of what the screen shows. */
+export const isButtonAside = (finding: AuditFinding) => finding.rule === 'off-sheet' || (finding.rule === 'off-screen' && finding.what === 'button');
+
+/** What keeps an entry of an open menu from a finger that can scroll it. */
+export const isMenuCut = (finding: AuditFinding) => finding.rule === 'out-of-reach' || finding.rule === 'menu-under';
+
 const across = ({ left, right, top, bottom }: Edges) => `${left} to ${right} across, ${top} to ${bottom} down`;
 const placed = ({ x, y, width, height }: Place) => `${x},${y} ${width}x${height}`;
 const numbers = ({ laid, scale, shown, asked }: LaidOut) => `${laid} px at scale ${scale.toFixed(3)}, ${shown} shown at the scale asked (${asked})`;
