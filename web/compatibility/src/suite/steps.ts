@@ -559,7 +559,8 @@ export async function notTurnedAway(d: Device, route: string) {
  */
 export async function visit(d: Device, site: Site, route: string, options: VisitOptions = {}) {
 	const build = options.build ?? 'demo';
-	await d.open(site.url(build, '__ci/blank'));
+	const blank = site.url(build, '__ci/blank');
+	await (d.openUnmarked ? d.openUnmarked(blank) : d.open(blank));
 	await d.call('forget', []);
 	await d.open(site.url(build, route));
 	await shown(d, route, options.timeout, options.player);
@@ -567,8 +568,9 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	if (!options.redirect) await arrived(d, site, route, { build });
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
 	else await notTurnedAway(d, route);
-	// A field that takes the focus raises a phone's keyboard; the page's own layout is what is checked.
-	if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+	// A field that takes the focus raises a phone's keyboard, or a tablet's shortcut bar alone; the page's own
+	// layout is what is checked.
+	if (d.keyboard && ((await d.keyboard.shown()) || (await d.keyboard.minimized?.()))) await d.keyboard.hide();
 }
 
 /**

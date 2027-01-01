@@ -64,6 +64,7 @@ export function lease(device: Device, parent?: Scope): Device & { abandon(): voi
 			return d.info;
 		},
 		open: guard((url: string) => d.open(url)),
+		openUnmarked: optional(d.openUnmarked),
 		back: guard(() => d.back()),
 		forward: guard(() => d.forward()),
 		backKey: optional(d.backKey),

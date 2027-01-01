@@ -119,6 +119,15 @@ export function contentSize(factor: number): ContentSize {
 	return best;
 }
 
+/**
+ * Whether a keyboard leaves its mark on the browser until it ends: an iPhone's Safari on 26.0. Once one was opened
+ * and closed, Safari takes 24 px less of its window for visible, 68 with its bar at the top, and draws what is fixed
+ * too high on a scrolled page (https://bugs.webkit.org/show_bug.cgi?id=297779). On the iPad with 26.0, and on 26.5
+ * and 27.2, it was never seen.
+ */
+export const keepsKeyboardMark = (target: Pick<IosTarget, 'browser' | 'family' | 'version'>) =>
+	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
+
 export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
 	return target.family === 'tablet' || target.device.startsWith('iPad');
 }

@@ -87,7 +87,7 @@ import {
 	reboot,
 	type Provisioned
 } from './provision.ts';
-import { BLUR, DOC, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+import { BLUR, DOC, FIELD_COVER, FOCUSED_VALUE, inOpened, KEEP_OPENED, LANDSCAPE, MARKED_FOCUSED, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { SheetKeys } from './sheetKeys.ts';
 import { beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
@@ -99,6 +99,7 @@ import {
 	answersWithin,
 	describeScreen,
 	isTablet,
+	keepsKeyboardMark,
 	parseVersion,
 	safariStarts,
 	startUntilListed,
@@ -239,6 +240,8 @@ export class Core {
 	pageTimeZone?: string;
 	/** The host Mac's time zone before the suite set one (settings.ts `hostZone`): what is put back. */
 	hostZone?: string;
+	/** Whether a keyboard was seen since the browser was started (`openUnmarked`). */
+	keyboardSeen = false;
 	/** How many times what showed instead of the on-screen keyboard was kept (`keysUp`). */
 	keyboardEvidence = 0;
 	/** How many times what showed while no page reached the web inspector was kept (`toWeb`). */
@@ -251,6 +254,12 @@ export class Core {
 	readonly firstTap: FirstTapArm;
 	/** How many presses were made again because the simulator lost their finger (`fingerLost`): the simulator's, for the whole job. */
 	lostFingers = 0;
+	/**
+	 * How often Safari was started afresh for a keyboard (`openWithoutMark`). The simulator loses a lift more often in
+	 * the scenarios after one: 11 in some 50 on iPhones with iOS 26.0, an empty tap first or not (1 Jan 2027). So each
+	 * allows one more press made again; the simulator's own log has to say so of every one all the same.
+	 */
+	afresh = 0;
 	/** How many presses were made again because Safari gave no click after the mouse's events (`lostClick`), for the whole job. */
 	lostClicks = 0;
 	readonly touchLog = (from: number) => touchLog(this.sim.udid, from);
@@ -395,6 +404,7 @@ export class IosDevice implements Device {
 	readonly opened: NonNullable<Device['opened']>;
 	readonly collectCrashes: NonNullable<Device['collectCrashes']>;
 	readonly ownErrors: Device['ownErrors'];
+	readonly openUnmarked: Device['openUnmarked'];
 	/** What the device did of its own during the scenario, for its report (Device.actionNotes). */
 	private readonly acted: string[] = [];
 	private calls = 0;
@@ -441,8 +451,12 @@ export class IosDevice implements Device {
 		this.keyboard = {
 			shown: () => this.guard('keyboard', () => this.keyboardShown()),
 			hide: () => this.guard('keyboard', () => this.hideKeyboard()),
-			raise: isTablet(core.target) ? () => this.guard('keyboard', () => this.raiseKeys()) : undefined
+			...(isTablet(core.target) && {
+				raise: () => this.guard('keyboard', () => this.raiseKeys()),
+				minimized: () => this.guard('keyboard', () => this.keyboardMinimized())
+			})
 		};
+		if (keepsKeyboardMark(core.target)) this.openUnmarked = (url) => this.guard('open unmarked', () => this.openWithoutMark(url));
 		if (core.target.family === 'phone') this.leaveVideo = () => this.guard('leave the video', () => ui.leaveVideo(this.native));
 		const movable = core.target.browser === 'safari' || core.target.browser === 'firefox';
 		this.bars = {
@@ -1298,7 +1312,7 @@ return true;`,
 						this.acted.push(line);
 						continue;
 					} else if (attempt === 0 && error instanceof Cancelled && (await this.fingerLost(armed, tapped))) {
-						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST} in this job)`;
+						const line = `${error.message}: the simulator lost the finger's lift by its own log, pressed once more (${this.core.lostFingers} of at most ${MOST_LOST + this.core.afresh} in this job)`;
 						console.log(line);
 						this.acted.push(line);
 						continue;
@@ -1486,8 +1500,30 @@ return true;`,
 		return (await this.driverSeesKeys()) || this.pageHasKeys();
 	}
 
+	/**
+	 * Whether the iPad's keyboard is minimized to its shortcut bar over the page's foot, a field in use: 69 of 777 px
+	 * on iPadOS 18.6, where the page was then moved up in its window and what is fixed with it (CI run 52878852159).
+	 */
+	private async keyboardMinimized(): Promise<boolean> {
+		if (await this.keyboardShown()) return false;
+		const { typing, missing } = await this.script<{ typing: boolean; missing: number }>(FIELD_COVER, true);
+		return typing && missing > 4;
+	}
+
+	/** `open`, in Safari started anew where a keyboard was seen in it (`keepsKeyboardMark`). An installed app has its own. */
+	private async openWithoutMark(url: string) {
+		if (!this.core.keyboardSeen || this.app !== this.core.bundle) return this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
+		const line = 'Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves part of its window missing until it ends';
+		console.log(line);
+		this.acted.push(line);
+		await this.reopenNow(url);
+		this.core.afresh++;
+	}
+
 	private async driverSeesKeys(): Promise<boolean> {
 		const seen = await this.driver.isKeyboardShown();
+		// Here, not in `keyboardShown`: a fill waits for the keys by this alone (`keysUp`).
+		if (seen) this.core.keyboardSeen = true;
 		if (seen) this.core.sheetKeys?.driverSees();
 		return seen;
 	}
@@ -1672,7 +1708,13 @@ return true;`,
 	}
 
 	async hideKeyboard() {
-		if (!(await this.keyboardShown())) return;
+		if (!(await this.keyboardShown())) {
+			if (!isTablet(this.core.target) || !(await this.keyboardMinimized())) return;
+			await this.script(BLUR, false);
+			// Its bar slides out: what still covers the page then is for the page's own checks to tell.
+			for (const end = Date.now() + BAR_MENU; Date.now() < end && (await this.script<{ missing: number }>(FIELD_COVER, true)).missing > 4; ) await delay(200);
+			return;
+		}
 		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
 		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
 		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
@@ -1864,7 +1906,8 @@ return true;`,
 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
 			await this.keysAway();
 			await closeTabs(this);
-			await this.open(core.blank);
+			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
+			else await this.open(core.blank);
 			// Without it presses start from an estimate; the markers still decide.
 			await this.calibrate().catch((error: Error) => {
 				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
@@ -1940,6 +1983,7 @@ return true;`,
 			console.log(`Restart: ${took.join(', ')}`);
 			core.installed = undefined;
 			core.scale = undefined;
+			core.keyboardSeen = false;
 			await reboot(core.sim.udid, core.configured, this.token);
 			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
 			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
@@ -1974,7 +2018,7 @@ return true;`,
 	 * lift or a click after all, asked last.
 	 */
 	private async fingerLost(armed: string | null, tapped: number): Promise<boolean> {
-		if (this.core.lostFingers >= MOST_LOST) return false;
+		if (this.core.lostFingers >= MOST_LOST + this.core.afresh) return false;
 		const until = Date.now();
 		const log = await this.core.touchLog(tapped).catch((error: unknown) => {
 			console.log(`The simulator's touch log could not be read: ${messageOf(error)}`);
@@ -2026,6 +2070,7 @@ return true;`,
 			core.context = undefined;
 			core.expected = url;
 			core.mappings.clear();
+			core.keyboardSeen = false;
 		};
 		if (core.target.browser === 'safari') {
 			const starts = await startUntilListed(
