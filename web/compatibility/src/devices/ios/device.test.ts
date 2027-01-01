@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, describe, it } from 'node:test';
-import { Abandoned, DeviceDied } from '../device.ts';
+import { Abandoned, DeviceDied, NotPressable } from '../device.ts';
 import { NotListed } from './firefoxOpen.ts';
 import { standIn, type StandIn } from './fixtures/standIn.ts';
 import type { IosTarget } from './versions.ts';
@@ -202,6 +202,28 @@ it('a press notes the web views there, and the room the keyboard left, before it
 	await device.press(button);
 	inOrder(log, '-- before the tap, with NATIVE_APP WEBVIEW_1.1', 'mobile: tap');
 }));
+
+it('a control missing at the first press and found at the second: its tap, lost by Safari as its bar shrank, is made once more', on(async ({ device, core, log }) => {
+	await device.open(`${SITE}/page`);
+	core.firstTap.placed('bottom', 'compact');
+	let there = false;
+	/** The finger down and up on the control, and no click. */
+	const lost = { doc: 'armed', down: 'button', downOnControl: true, up: 'button', cancelled: false, click: null, away: null, stillFor: 9999, movedAfter: null, twoPlaces: null, prevented: false, held: 0 };
+	const { call } = device;
+	device.call = (async (name: string, ...rest: never[]) => {
+		if (name === 'seek' && !there) return 'missing';
+		if (name === 'pressSeen' && times(log, 'mobile: tap') < 2) return lost;
+		return Reflect.apply(call, device, [name, ...rest]) as unknown;
+	}) as typeof call;
+	log.length = 0;
+	await assert.rejects(device.press(button), (error) => error instanceof NotPressable && error.why === 'missing');
+	assert.equal(times(log, 'mobile: tap'), 0);
+	there = true;
+	await device.press(button);
+	assert.equal(times(log, 'mobile: tap'), 2);
+	assert.match(device.acted.join('\n'), /gave no click to the first tap after its bar first went to compact .*: tapped once more/);
+	assert.equal(core.firstTap.take(), false, 'used up by its tap');
+}, { ...target, version: '26.5' } as IosTarget));
 
 it('Safari has the camera refused before any scenario, where it does not refuse it yet', on(async ({ device, core }) => {
 	const camera = (sql: string) => {

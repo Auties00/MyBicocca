@@ -54,7 +54,7 @@ export class FirstTapArm {
 		if (where === 'compact') this.#compactBefore = true;
 	}
 
-	/** Whether this press is the armed one: asked once as each press begins, which uses the arm up. */
+	/** Whether this press is the armed one: asked as each press taps, which uses the arm up. */
 	take(): boolean {
 		const armed = this.#armed;
 		this.#armed = false;

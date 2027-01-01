@@ -18,8 +18,8 @@ const TAB_CLOSES_MS = 1500;
 
 export function press(d: View, what: { css: string; text?: string }) {
 	return d.guard('press', async () => {
-		// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press.
-		const firstTap = d.core.firstTap.take();
+		// The first tap after the bar first went to compact (`armsFirstTap`): used up by this press, once it taps.
+		let firstTap = false;
 		// A press Safari gave no click after the mouse's events (`lostClick`), to be made once more.
 		let lost: { missed: PressMissed; armed: string | null } | undefined;
 		let near: { at: Point; radius: number };
@@ -57,6 +57,7 @@ export function press(d: View, what: { css: string; text?: string }) {
 			}
 			const armed = await armClick(d);
 			const tapped = Date.now();
+			firstTap ||= d.core.firstTap.take();
 			await d.driver.execute('mobile: tap', { x: p.x, y: p.y });
 			// A tab the page opened may close by the press (the university's sign-in window, done or given up). Asked in
 			// that very moment, Appium waited for the closed page's answer for good, and every command after it too
