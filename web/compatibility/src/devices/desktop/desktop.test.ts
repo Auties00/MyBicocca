@@ -1,33 +1,30 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
-import { PAINT_PROOF, clearDesktop, endScript, settingsScript, staysOver, toEnd, toMinimize, isHostedWindows, lyingOver, minimizeScript, NotShown, overBrowser, parseWindows, provenOnScreen, windowsScript, windowText, wslScript, type OnScreen } from './desktop.ts';
+import { PAINT_PROOF, clearDesktop, staysOver, toEnd, toMinimize, isHostedWindows, lyingOver, NotShown, overBrowser, provenOnScreen, Windows, windowText, type OnScreen } from './desktop.ts';
+import { scriptCommand } from './powershell.ts';
 
 const AT = { x: 0, y: 0, width: 1920, height: 1200 };
-const FIREFOX = 'firefox|10|MozillaWindowClass|0,0,1920,1200|Vuoto - Mozilla Firefox';
-const BAR = 'explorer|2|Shell_TrayWnd|0,1130,2560,1200|';
-const PAGE = 'WWAHost|3|Windows.UI.Core.CoreWindow|0,0,2560,1600|Microsoft account';
-const names = (lines: string[], browser = 'firefox') => lyingOver(parseWindows(lines.join('\r\n')), browser).map((w) => w.process);
+/** A window as scripts/windows.ps1 says it. */
+const said = (process: string, pid: number, kind: string, title: string, [left, top, right, bottom] = [0, 0, 1920, 1200]) => ({ process, pid, kind, title, left, top, right, bottom });
+const FIREFOX = said('firefox', 10, 'MozillaWindowClass', 'Vuoto - Mozilla Firefox');
+const BAR = said('explorer', 2, 'Shell_TrayWnd', '', [0, 1130, 2560, 1200]);
+const PAGE = said('WWAHost', 3, 'Windows.UI.Core.CoreWindow', 'Microsoft account', [0, 0, 2560, 1600]);
+const names = (windows: unknown[], browser = 'firefox') => lyingOver(Windows.parse(windows), browser).map((w) => w.process);
 
 describe('the windows over the browser', () => {
-	it('are read with their place and their title, whatever is in it', () => {
-		const [w, ...more] = parseWindows('noise\r\nApp|7|Kind|-8,-8,1288,808|One | two\r\n');
-		assert.deepEqual(w, { process: 'App', pid: 7, kind: 'Kind', at: { x: -8, y: -8, width: 1296, height: 816 }, title: 'One | two' });
-		assert.deepEqual(more, []);
-		assert.equal(windowText(w), 'App "One | two" (Kind, 1296×816 at -8,-8)');
+	it('are read with their place and their title, on one line', () => {
+		const [w] = Windows.parse([said('App', 7, 'Kind', ' One |\r\ntwo ', [-8, -8, 1288, 808])]);
+		assert.deepEqual(w, { process: 'App', pid: 7, kind: 'Kind', at: { x: -8, y: -8, width: 1296, height: 816 }, title: 'One |  two' });
+		assert.equal(windowText(w!), 'App "One |  two" (Kind, 1296×816 at -8,-8)');
 	});
 
 	it('are those of other programs seen on its place, its own menus and Windows’ taskbar aside', () => {
-		assert.deepEqual(names([PAGE, FIREFOX, 'firefox|10|MozillaDropShadowWindowClass|50,50,300,400|', BAR]), ['WWAHost']);
+		assert.deepEqual(names([PAGE, FIREFOX, said('firefox', 10, 'MozillaDropShadowWindowClass', '', [50, 50, 300, 400]), BAR]), ['WWAHost']);
 		assert.deepEqual(names([FIREFOX]), []);
 		assert.deepEqual(names([FIREFOX], 'msedge'), ['firefox']);
-	});
-
-	it('are asked for point by point on its place, not taken from Windows’ list, which leaves its own pages out', () => {
-		const script = windowsScript({ x: 0, y: 12, width: 1920, height: 1200 });
-		assert.match(script, /\[CiWindows\]::At\(0, 12, 1920, 1200, 15\)$/);
-		assert.match(script, /WindowFromPoint\(p\)/);
 	});
 
 	it('count only when they are still there at a second look: a notification goes by itself', async () => {
@@ -51,47 +48,63 @@ describe('the windows over the browser', () => {
 	});
 });
 
-const GUARD =
-	"$ErrorActionPreference = 'Stop'\nif ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only on a runner GitHub hosts' }\n";
+/** A script as it is run: its comments aside. */
+function script(name: Parameters<typeof scriptCommand>[0]): string[] {
+	const [, args] = scriptCommand(name);
+	return readFileSync(args[args.indexOf('-File') + 1]!, 'utf8')
+		.split(/\r?\n/)
+		.filter((line) => line && !line.startsWith('#'));
+}
 
 describe('clearing the desktop', () => {
-	it('changes settings and ends programs by scripts that refuse by themselves off a hosted runner', () => {
-		for (const [script, changes] of [
-			[settingsScript(), ['New-Item', 'Set-ItemProperty', 'Set-NetFirewallProfile']],
-			[endScript([3, 4]), ['3,4', 'Stop-Process']],
-			[wslScript(), ['New-Item', 'Set-ItemProperty']],
-			[minimizeScript([3, 4]), ['Add-Type', 'Minimize(@(3,4))']],
-			[windowsScript(), ['Add-Type']]
+	it('lists windows, changes settings and ends programs by scripts that refuse by themselves off a hosted runner', () => {
+		for (const [name, parameters] of [
+			['windows', '[int]$Left, [int]$Top, [int]$Width, [int]$Height, [int]$Points'],
+			['minimizeWindows', '[string]$Pids'],
+			['endPrograms', '[string]$Pids'],
+			['askNothing', undefined],
+			['noWslWindow', undefined]
 		] as const) {
-			assert.ok(script.startsWith(GUARD));
-			const refuses = script.indexOf('throw');
-			for (const change of changes) assert.ok(script.indexOf(change) > refuses, change);
+			const lines = script(name);
+			if (parameters) assert.equal(lines.shift(), `param(${parameters})`);
+			assert.deepEqual(lines.slice(0, 2), [
+				"$ErrorActionPreference = 'Stop'",
+				"if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only on a runner GitHub hosts' }"
+			], name);
 		}
-		assert.match(settingsScript(), /'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE'/);
-		assert.match(settingsScript(), /-Name DisablePrivacyExperience -Value 1 -Type DWord$/m);
-		assert.match(settingsScript(), /^Set-NetFirewallProfile -All -NotifyOnListen False$/m);
+		const settings = script('askNothing');
+		assert.ok(settings.includes("$oobe = 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\OOBE'"));
+		assert.ok(settings.includes('Set-ItemProperty -Path $oobe -Name DisablePrivacyExperience -Value 1 -Type DWord'));
+		assert.ok(settings.includes('Set-NetFirewallProfile -All -NotifyOnListen False'));
 	});
 
 	it('answers wsl.exe with a program without a window, only on a Windows 11 without WSL', () => {
-		const script = wslScript();
-		const order = ['ProductType -ne 1) { return }', 'WSL\\wsl.exe") { return }', "Image File Execution Options\\wsl.exe'", 'New-Item', '-Name Debugger -Value $nothing'].map((s) => script.indexOf(s));
+		const text = script('noWslWindow').join('\n');
+		const order = ["ProductType -ne 1) { return 'false' }", "WSL\\wsl.exe\") { return 'false' }", "Image File Execution Options\\wsl.exe'", 'New-Item', '-Name Debugger -Value $nothing'].map((s) => text.indexOf(s));
 		assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), String(order));
-		assert.match(script, /\$nothing = "\$env:windir\\System32\\systray\.exe"/);
+		assert.match(text, /\$nothing = "\$env:windir\\System32\\systray\.exe"/);
+	});
+
+	it('runs on a machine that runs no scripts of its own, each parameter by its name', () => {
+		const [program, args] = scriptCommand('windows', { Left: -8, Points: 15 });
+		assert.equal(program, 'powershell');
+		assert.deepEqual(args.slice(0, 5), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File']);
+		assert.deepEqual(args.slice(6), ['-Left', '-8', '-Points', '15']);
 	});
 
 	it('ends what a fresh Windows shows over it, and only minimizes the runner’s own console', () => {
-		const windows = parseWindows([
+		const windows = Windows.parse([
 			PAGE,
-			'StartMenuExperienceHost|5|Windows.UI.Core.CoreWindow|0,0,2560,1528|Start',
-			'PickerHost|6|Shell_SystemDialog|283,151,741,568|Windows Security',
-			'SystemPropertiesPerformance|8|#32770|1179,1001,1809,1289|System Properties',
-			'WindowsTerminal|9|CASCADIA_HOSTING_WINDOW_CLASS|18,26,1062,661|C:\\Windows\\system32\\wsl.exe',
-			'WindowsTerminal|11|CASCADIA_HOSTING_WINDOW_CLASS|18,26,1062,661|PowerShell',
-			'notepad|13|Notepad|130,130,1123,649|C:\\Windows\\system32\\wsl.exe',
-			'wsl|12|ConsoleWindowClass|130,130,1123,649|C:\\Windows\\system32\\wsl.exe',
-			'hosted-compute-agent|7|ConsoleWindowClass|31,156,1024,675|agent',
-			'explorer|2|Progman|0,0,2560,1600|Program Manager'
-		].join('\n'));
+			said('StartMenuExperienceHost', 5, 'Windows.UI.Core.CoreWindow', 'Start'),
+			said('PickerHost', 6, 'Shell_SystemDialog', 'Windows Security'),
+			said('SystemPropertiesPerformance', 8, '#32770', 'System Properties'),
+			said('WindowsTerminal', 9, 'CASCADIA_HOSTING_WINDOW_CLASS', 'C:\\Windows\\system32\\wsl.exe'),
+			said('WindowsTerminal', 11, 'CASCADIA_HOSTING_WINDOW_CLASS', 'PowerShell'),
+			said('notepad', 13, 'Notepad', 'C:\\Windows\\system32\\wsl.exe'),
+			said('wsl', 12, 'ConsoleWindowClass', 'C:\\Windows\\system32\\wsl.exe'),
+			said('hosted-compute-agent', 7, 'ConsoleWindowClass', 'agent'),
+			said('explorer', 2, 'Progman', 'Program Manager')
+		]);
 		assert.deepEqual(toEnd(windows).map((w) => w.pid), [3, 5, 6, 8, 9, 12]);
 		assert.deepEqual(toMinimize(windows).map((w) => w.pid), [7]);
 	});
