@@ -71,3 +71,9 @@ export function parseAndroidLock(text: string): AndroidLock {
 }
 
 export const ANDROID_LOCK: AndroidLock = parseAndroidLock(readFileSync(fileURLToPath(new URL('./android.lock.json', import.meta.url)), 'utf8'));
+
+/** Where the mirror keeps a pinned APK: by its hash, so a file there is the pin or nothing. */
+export const mirrorKey = (sha256: string) => `android-apks/${sha256.toLowerCase()}.apk`;
+
+/** The mirror's public address of a pinned APK. */
+export const mirrorUrl = (mirror: string, sha256: string) => `${mirror.replace(/\/+$/, '')}/${mirrorKey(sha256)}`;

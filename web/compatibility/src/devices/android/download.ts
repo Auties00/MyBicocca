@@ -10,18 +10,12 @@ import { promisify } from 'node:util';
 import { Env } from '../../config/env.ts';
 import { AGENT, HttpError, backoffMs, downloadPinned, fetchTo, isBusy, retryAfterMs } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
-import type { AndroidPin } from '../../config/pins.ts';
+import { mirrorUrl, type AndroidPin } from '../../config/pins.ts';
 
 /** Where a pin is kept in the cache: the name carries the hash, so a pin that changes never meets an old file. */
 export function pinPath(pin: { sha256: string; file: string }, cache: string): string {
 	return join(cache, 'pins', `${pin.sha256.slice(0, 16)}-${pin.file}`);
 }
-
-/** Where the mirror keeps a pinned APK: by its hash, so a file there is the pin or nothing. */
-export const mirrorKey = (sha256: string) => `android-apks/${sha256.toLowerCase()}.apk`;
-
-/** The mirror's public address of a pinned APK. */
-export const mirrorUrl = (mirror: string, sha256: string) => `${mirror.replace(/\/+$/, '')}/${mirrorKey(sha256)}`;
 
 /** The mirror's address (MYBICOCCA_APK_MIRROR), when the environment names one. */
 const MIRROR = () => Env.pick({ MYBICOCCA_APK_MIRROR: true }).parse(process.env).MYBICOCCA_APK_MIRROR;

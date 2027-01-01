@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { messageOf } from '../errors.ts';
 import type { Evidence, Pinned } from './collect.ts';
 import { Env } from '../config/env.ts';
-import { mirrorUrl } from '../devices/android/download.ts';
+import { mirrorUrl } from '../config/pins.ts';
 import { readPackages, readSums, type DebianPackage } from './lists.ts';
 import { json, probe, realNet, request, text, type Net, type Options } from './net.ts';
 

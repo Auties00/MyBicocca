@@ -1,8 +1,7 @@
 // The R2 mirror of the Android pins the jobs cannot download themselves (src/cli/mirror.ts runs this): each
 // file is stored under its SHA-256, written once, and the public address must then serve it at its size.
 import { basename } from 'node:path';
-import { mirrorKey, mirrorUrl } from '../devices/android/download.ts';
-import type { R2Store } from '../publish/store.ts';
+import { mirrorKey, mirrorUrl } from '../config/pins.ts';
 import { realNet, request } from './net.ts';
 
 /** A file to store on the mirror, under its SHA-256. */
@@ -33,8 +32,14 @@ export async function verify(publicUrl: string, files: readonly Upload[], ask: H
 	if (wrong.length) throw Error(`The mirror does not serve what was stored:\n${wrong.join('\n')}`);
 }
 
+/** The mirror's storage (publish/store.ts `R2Store`): `upload` answers whether it stored the file, or found it there. */
+export interface Bucket {
+	readonly publicUrl: string;
+	upload(key: string, file: string): Promise<boolean>;
+}
+
 /** Uploads each file in parts, written once, then checks the public address. */
-export async function store(to: Pick<R2Store, 'upload' | 'publicUrl'>, files: readonly Upload[], log: (line: string) => void, ask: Head = head): Promise<void> {
+export async function store(to: Bucket, files: readonly Upload[], log: (line: string) => void, ask: Head = head): Promise<void> {
 	for (const file of files) {
 		const stored = await to.upload(mirrorKey(file.sha256), file.path);
 		log(`${stored ? 'stored' : 'already there'}: ${basename(file.path)} → ${mirrorUrl(to.publicUrl, file.sha256)}`);

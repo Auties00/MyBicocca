@@ -24,12 +24,28 @@
 //       checked against the `Durations` schema and only when newer than what is there; no file
 //       there (no artifact) is a note.
 //     Exits 1 when an update that was due failed; a release that could not be looked up is a note.
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
+import { readLock } from '../config/releases.ts';
+import { allPins, GECKODRIVER } from '../devices/android/pins.ts';
+import { VIRTUAL_DISPLAY } from '../devices/desktop/pins.ts';
+import { PACKAGES, PINS as IOS_PINS } from '../devices/ios/versions.ts';
 import { checkPins, formatResults } from '../pins/check.ts';
-import { collectPins } from '../pins/collect.ts';
+import { collectPins, type Sources } from '../pins/collect.ts';
 import { realNet } from '../pins/net.ts';
 import { formatRefresh, refresh } from '../pins/refresh.ts';
+
+const GRADLE_WRAPPER = new URL('../devices/android/apps/gradle/wrapper/gradle-wrapper.properties', import.meta.url);
+
+/** Every place that holds pins, read: the jobs of pins/ know no device. */
+export const readSources = (): Sources => ({
+	lock: readLock(),
+	windows: VIRTUAL_DISPLAY,
+	android: allPins(),
+	geckodrivers: GECKODRIVER,
+	ios: PACKAGES,
+	gradle: readFileSync(GRADLE_WRAPPER, 'utf8')
+});
 
 function summary(markdown: string) {
 	if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown + '\n');
@@ -42,14 +58,14 @@ if (import.meta.main) {
 	});
 	const [command] = positionals;
 	if (command === 'check') {
-		const results = await checkPins(collectPins());
+		const results = await checkPins(collectPins(readSources()));
 		const text = formatResults(results);
 		console.log(text);
 		summary(`## Pinned downloads\n\n${text}`);
 		if (values.report) writeFileSync(values.report, text + '\n');
 		process.exitCode = results.some((r) => !r.ok) ? 1 : 0;
 	} else if (command === 'refresh') {
-		const report = await refresh(realNet, new Date(), values.durations ? { durations: values.durations } : {});
+		const report = await refresh({ firefoxIos: IOS_PINS.firefox, gradle: readFileSync(GRADLE_WRAPPER, 'utf8') }, realNet, new Date(), values.durations ? { durations: values.durations } : {});
 		const text = formatRefresh(report);
 		console.log(text);
 		summary(text);

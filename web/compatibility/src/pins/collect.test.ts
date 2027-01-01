@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { allPins, GECKODRIVER } from '../devices/android/pins.ts';
 import type { Lock } from '../config/releases.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
-import { collectPins, desktopPins, evidenceFor, gradlePin, readSources, type Pinned } from './collect.ts';
+import { readSources } from '../cli/pins.ts';
+import { collectPins, desktopPins, evidenceFor, gradlePin, type Pinned } from './collect.ts';
 
 const HASH = 'a'.repeat(64);
 
