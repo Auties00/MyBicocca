@@ -3,7 +3,7 @@ import { getEventListeners } from 'node:events';
 import { describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { TimedOut } from './errors.ts';
-import { poll, within } from './wait.ts';
+import { poll, untilSeen, within } from './wait.ts';
 
 const never = () => new Promise<never>(() => {});
 
@@ -74,4 +74,43 @@ describe('poll', () => {
 		await assert.rejects(poll(never, { what: 'x', limit: 20 }), TimedOut);
 	});
 	test('ends when an ask throws', () => assert.rejects(poll(() => { throw RangeError('no'); }, { what: 'x', limit: 1000 }), RangeError));
+});
+
+describe('untilSeen', () => {
+	const late = () => Error('nothing seen');
+	test('looks until there is something, false and 0 being something', async () => {
+		let looks = 0;
+		assert.equal(await untilSeen(async () => (++looks < 3 ? undefined : 0), { limit: 1000, every: 1, late }), 0);
+		assert.equal(looks, 3);
+	});
+	test('looks once however short the limit, and finishes a look that outlasts it', async () => {
+		let finished = false;
+		const look = async () => {
+			await delay(40);
+			return (finished = true);
+		};
+		assert.equal(await untilSeen(look, { limit: 0, every: 1, late }), true);
+		assert.ok(finished);
+	});
+	test('fails with the error it is given, made once the time is up, and looks no more', async () => {
+		let looks = 0;
+		await assert.rejects(
+			untilSeen(async () => void looks++, { limit: 30, every: 5, late: async () => new RangeError(`${looks} looks`) }),
+			(error) => error instanceof RangeError && error.message === `${looks} looks`
+		);
+		const then = looks;
+		assert.ok(then > 1);
+		await delay(30);
+		assert.equal(looks, then);
+	});
+	test('pauses between two looks, its own way, and ends where the pause throws', async () => {
+		const done: string[] = [];
+		const sleep = async (ms: number) => {
+			done.push(`${ms} ms`);
+			if (done.length > 3) throw RangeError('abandoned');
+		};
+		await assert.rejects(untilSeen(async () => void done.push('look'), { limit: 1000, every: 7, late, sleep }), RangeError);
+		assert.deepEqual(done, ['look', '7 ms', 'look', '7 ms']);
+	});
+	test('ends when a look throws', () => assert.rejects(untilSeen(() => Promise.reject(RangeError('no')), { limit: 1000, every: 1, late }), RangeError));
 });

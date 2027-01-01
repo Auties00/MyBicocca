@@ -37,7 +37,10 @@ export interface PollOptions {
 	signal?: AbortSignal;
 }
 
-/** Asks again and again, one question at a time, until the answer is not undefined. */
+/**
+ * Asks again and again, one question at a time, until the answer is not undefined. At the limit the question open then
+ * is cut off: for what may be dropped (a file, a port, a program). What is asked of a device or a session is `untilSeen`'s.
+ */
 export function poll<T>(ask: (signal: AbortSignal) => T | undefined | Promise<T | undefined>, { what, limit, every = 200, signal }: PollOptions): Promise<T> {
 	return within(
 		limit,
@@ -51,4 +54,27 @@ export function poll<T>(ask: (signal: AbortSignal) => T | undefined | Promise<T 
 		},
 		signal
 	);
+}
+
+export interface UntilSeenOptions {
+	/** No new look begins after this many milliseconds; one begun is finished. */
+	limit: number;
+	/** Between the end of one look and the next. */
+	every: number;
+	/** The failure once the time is up, made then: it can say what was last seen. Thrown as it comes, its class kept. */
+	late: () => Error | Promise<Error>;
+	/** The pause; a device's own checks the scenario's lease after it. */
+	sleep?: (ms: number) => Promise<unknown>;
+}
+
+/**
+ * Looks at least once, and again until there is something to see. Unlike `poll`'s, a look is never cut off: for
+ * everything asked of a device or a session, where a command given up would go on unheard while the next is sent.
+ */
+export async function untilSeen<T>(look: () => Promise<T | undefined>, { limit, every, late, sleep = delay }: UntilSeenOptions): Promise<T> {
+	for (const end = Date.now() + limit; ; await sleep(every)) {
+		const seen = await look();
+		if (seen !== undefined) return seen;
+		if (Date.now() > end) throw await late();
+	}
 }
