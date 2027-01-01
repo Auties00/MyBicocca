@@ -24,6 +24,7 @@ import {
 	scrollWindow,
 	shown,
 	splits,
+	still,
 	styleOf,
 	topLayer,
 	visibleOffset,
@@ -972,8 +973,11 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 		const split = (e: Element) => shown(e) && !e.closest('svg, .maplibregl-map') && splits(e, range);
 		for (const e of root.querySelectorAll('*'))
 			problems.push(...collect(e, () => [split(e) ? 'A word split over lines: ' + describe(e) : undefined]));
-		for (const e of root.querySelectorAll('*'))
-			problems.push(...collect(e, () => [cutOff(e) ? 'Cut off text: ' + describe(e) : undefined]));
+		// What moves is looked at again at rest: the scrolling above folds the page's round button to its icon and opens it
+		// again, and its words were read half open (android-34-tablet-firefox-1, CI run 53129632384).
+		const cut = [...root.querySelectorAll('*')].filter((e) => collect(e, () => [cutOff(e) ? 'cut' : undefined]).length);
+		if (cut.length) await still();
+		for (const e of cut) problems.push(...collect(e, () => [cutOff(e) ? 'Cut off text: ' + describe(e) : undefined]));
 		problems.push(...collect('the title of the page', brokenTitle));
 		for (const e of [root, ...root.querySelectorAll('*')]) problems.push(...collect(e, () => brokenWords(e)));
 		problems.push(...collect('the colours', () => lostColours(root)));
