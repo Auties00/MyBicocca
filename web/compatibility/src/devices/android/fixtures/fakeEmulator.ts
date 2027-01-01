@@ -184,7 +184,8 @@ export class FakeAppium {
 			request.on('data', (chunk) => (body += chunk));
 			request.on('end', () => {
 				const [status, value] = this.#answer(request.method!, request.url!, body);
-				response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ value }));
+				// A page's answer may be a promise: the command is under way until then.
+				void Promise.resolve(value).then((answer) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ value: answer })));
 			});
 		});
 	}
