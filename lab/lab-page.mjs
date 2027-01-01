@@ -86,6 +86,28 @@ export function labBarSay(css: string): string {
 export function labBarTaps(): string {
 	return barTaps.splice(0).join(', ') || 'none';
 }
+/** What stands at the page's end as it is scrolled now: the heights, the bar of ours over it, and what lies under that. */
+export function labEnd(): string {
+	const n = (v: number) => Math.round(v * 10) / 10;
+	const root = document.documentElement, vv = visualViewport!, main = document.querySelector('main') ?? document.body;
+	const unit = (css: string) => { const e = document.createElement('div'); e.style.cssText = 'position:absolute;visibility:hidden;height:' + css; root.append(e); const h = e.getBoundingClientRect().height; e.remove(); return n(h); };
+	const held = (e: Element) => { for (let a: Element | null = e; a && a !== document.body; a = a.parentElement) if (/fixed|sticky/.test(getComputedStyle(a).position)) return a; return undefined; };
+	const foot = vv.offsetTop + vv.height;
+	const bars = new Map<Element, DOMRect>();
+	for (let x = 0.1; x < 1; x += 0.1) for (const up of [6, 30, 60]) { const at = document.elementFromPoint(innerWidth * x, foot - up); const h = at && held(at); if (h) bars.set(h, h.getBoundingClientRect()); }
+	const list = [...bars].filter(([e, r]) => r.height < vv.height * 0.6 && r.height > 20);
+	const top = list.length ? Math.min(...list.map(([, r]) => r.top)) : undefined;
+	const under: string[] = [];
+	if (top !== undefined) for (const e of main.querySelectorAll('a,button,input,label,p,span,h2,h3')) {
+		if (held(e) || !e.getClientRects().length || getComputedStyle(e).visibility !== 'visible') continue;
+		const r = e.getBoundingClientRect();
+		const control = e.matches('a,button,input,label');
+		if (!control && ![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())) continue;
+		const beside = list.every(([, b]) => r.right <= b.left || r.left >= b.right);
+		if (r.height > 1 && r.width > 1 && r.bottom > top + 0.5 && !beside) under.push((control ? 'CONTROL ' : 'text ') + (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28) + ' ' + n(r.top) + '-' + n(r.bottom) + ' (' + n(r.bottom - top) + ' of ' + n(r.height) + ')');
+	}
+	return JSON.stringify({ y: n(scrollY), most: n(root.scrollHeight - innerHeight), page: root.scrollHeight, inner: innerHeight, client: root.clientHeight, vv: n(vv.height) + '@' + n(vv.offsetTop), svh: unit('100svh'), dvh: unit('100dvh'), lvh: unit('100lvh'), bar: top === undefined ? null : n(top), under: under.slice(0, 5) });
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -130,7 +152,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labEnd, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labEnd,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
