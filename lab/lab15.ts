@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { flows } from '../../../config/scenarios.ts';
 import { area, scenario, start } from '../../context.ts';
+import { layerNamed, openLayer } from '../../layers.ts';
 import { runSteps } from '../../steps.ts';
 start();
 area(() => {
@@ -27,47 +28,42 @@ area(() => {
 		const press = (css: string, text?: string) => ({ do: 'press', css, ...(text === undefined ? {} : { text }) });
 		const dispenser = flows.find((f) => f.name === 'coffeecapp-dispenser-scanner')!;
 		const pinSet = flows.find((f) => f.name === 'app-lock-pin')!;
-		const typed = async (name: string, css: string, text: string, drag = false) => {
-			const n = Number(name.split('-').at(-1));
+		const look = async (name: string, css: string) => {
+			await delay(1200);
+			writeFileSync(`${out}/${name}-b.png`, await d.screenshot('screen'));
+			await delay(3500);
+			writeFileSync(`${out}/${name}-c.png`, await d.screenshot('screen'));
+			console.log(`LAB ${name} | keyboard ${keys() ? 'still up' : 'gone'} | ${await say(css)}`);
+		};
+		/** The keyboard, there by itself or for a tap, put away as the suite puts it away. */
+		const away = async (css: string) => {
 			for (let i = 0; i < 8 && !keys(); i++) await delay(120);
 			if (!keys()) {
 				await tap(css);
 				for (let i = 0; i < 30 && !keys(); i++) await delay(120);
 			}
 			if (!keys()) throw Error('no keyboard');
-			// Every other round something is typed, and the keyboard goes 0.1 to 0.9 s later.
-			if (n % 2 === 0) adb('input', 'text', text);
-			await delay(100 + ((n * 200) % 1000));
-			if (drag) await d.swipe({ x: W * 0.8, y: 440 }, { x: W * 0.8, y: 250 }, 300);
-			else adb('input', 'keyevent', '4');
-			for (let i = 0; i < 8 && keys(); i++) await delay(250);
-			await delay(1500);
-			writeFileSync(`${out}/${name}-b.png`, await d.screenshot('screen'));
-			await delay(3500);
-			writeFileSync(`${out}/${name}-c.png`, await d.screenshot('screen'));
-			console.log(`LAB ${name} | keyboard ${keys() ? 'still up' : 'gone'} | gone: ${await say(css)}`);
+			await d.keyboard!.hide();
 		};
 		const scenes: [string, number, string, (name: string) => Promise<void>][] = [
-			['control', 12, 'settings/security', async (name) => {
-				await runSteps(d, [press('[name=app-lock]:not(:checked)')] as never);
-				await page('labCss', '.dialog .body, .dialog .content { will-change: auto !important }');
-				await typed(name, 'dialog[open] input', '24');
+			['control', 10, '', async (name) => {
+				await openLayer(d, c.site, layerNamed('onboarding-pin'));
+				await look(name, 'dialog[open] input');
 			}],
-			['palette', 12, 'services', async (name) => {
-				await runSteps(d, [press('button[aria-label^=Cerca], button.search', '')] as never);
-				await typed(name, 'dialog.palette input', 'basi');
+			['palette', 12, '', async (name) => {
+				const { fill: _fill, ...empty } = layerNamed('search') as unknown as Record<string, unknown>;
+				await openLayer(d, c.site, (Number(name.split('-').at(-1)) % 2 ? layerNamed('search') : empty) as never);
+				await look(name, 'dialog.palette input');
 			}],
-			['palette-drag', 4, 'services', async (name) => {
-				await runSteps(d, [press('button[aria-label^=Cerca], button.search', '')] as never);
-				await typed(name, 'dialog.palette input', 'basi', true);
-			}],
-			['code', 10, dispenser.route, async (name) => {
+			['code', 8, dispenser.route, async (name) => {
 				const linked = (await say('main input[type=tel]')).endsWith('no control');
 				await runSteps(d, dispenser.steps.slice(linked ? 3 : 0, dispenser.steps.findIndex((s) => 'text' in s && s.text === 'Scrivi il codice') + 1) as never);
-				await typed(name, 'dialog[open] input', 'DEMO');
+				await away('dialog[open] input');
+				await look(name, 'dialog[open] input');
 			}],
 			['lock', 12, 'settings/security', async (name) => {
-				await typed(name, 'dialog.gate input', '24');
+				await away('dialog.gate input');
+				await look(name, 'dialog.gate input');
 			}]
 		];
 		for (const [scene, rounds, route, run] of scenes) {
@@ -81,8 +77,10 @@ area(() => {
 				try {
 					await d.open(c.site.url('demo', '__ci/blank'));
 					if (scene === 'lock') await page('labLock');
-					await d.open(c.site.url('demo', route));
-					await delay(1200);
+					if (route) {
+						await d.open(c.site.url('demo', route));
+						await delay(1200);
+					}
 					await run(name);
 				} catch (error) {
 					console.log(`LAB ${name} failed ${String(error).slice(0, 300)}`);
