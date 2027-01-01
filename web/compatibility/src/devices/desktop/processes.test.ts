@@ -6,7 +6,7 @@ import { targetIdOf } from './cdp.ts';
 import { inactivePolicies, missingPolicies } from './browserPages.ts';
 import {
 	CONTAINER_PROFILES,
-	driversIn,
+	driversOf,
 	executableOf,
 	FIRST_DISPLAY,
 	holding,
@@ -127,14 +127,8 @@ describe('desktop helpers', () => {
 	});
 
 	it('finds this process’s drivers among its children', () => {
-		const names = /^(chrome|msedge|gecko|safari)driver\b/i;
-		assert.deepEqual(
-			driversIn(
-				'12 msedgedriver.exe\n13 node.exe\n14 geckodriver\n15 geckodriver-0.37.1.exe\n',
-				names
-			),
-			[12, 14, 15]
-		);
+		const list = ['msedgedriver.exe', 'node.exe', 'geckodriver', 'geckodriver-0.37.1.exe', 'not-chromedriver'].map((name, i) => ({ pid: 12 + i, ppid: 5, name }));
+		assert.deepEqual(driversOf(5, [...list, { pid: 20, ppid: 6, name: 'chromedriver' }]), [12, 14, 15]);
 	});
 });
 
@@ -179,12 +173,12 @@ describe('ending a process the suite started', () => {
 	});
 
 	it('reads when each process started, on Windows and from ps', () => {
-		// 2026-12-23T03:00:00Z as a Windows file time.
-		const filetime = (BigInt(Date.UTC(2026, 11, 23, 3)) + 11_644_473_600_000n) * 10_000n;
-		assert.deepEqual(windowsProcesses(`4\t0\t0\tSystem\r\n812\t4\t${filetime}\t"C:\\x\\a.exe" --flag\r\n`), [
-			{ pid: 4, ppid: 0, started: 0, command: 'System' },
-			{ pid: 812, ppid: 4, started: Date.UTC(2026, 11, 23, 3), command: '"C:\\x\\a.exe" --flag' }
-		]);
+		const list = [
+			{ pid: 4, ppid: 0, started: 0, name: 'System', command: 'System' },
+			{ pid: 812, ppid: 4, started: Date.UTC(2026, 11, 23, 3), name: 'a.exe', command: '"C:\\x\\a.exe" --flag' }
+		];
+		assert.deepEqual(windowsProcesses(JSON.stringify(list)), list);
+		assert.deepEqual(windowsProcesses(''), [], 'no answer');
 		const [entry] = psProcesses('  812     1 Wed Dec 23 04:31:03 2026 /usr/bin/chrome --type=gpu\n');
 		assert.equal(entry.pid, 812);
 		assert.equal(entry.ppid, 1);
@@ -209,6 +203,7 @@ describe('finding the suite\'s processes', () => {
 
 	it('reads a command line with letters past ASCII as it was given', async () => {
 		const mark = `Niccolò-${process.pid}-${Date.now()}`;
+		const began = Date.now();
 		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', mark], { stdio: 'ignore' });
 		try {
 			// Listed once its program runs, which a busy machine lets wait.
@@ -216,6 +211,9 @@ describe('finding the suite\'s processes', () => {
 			for (const list of [listProcesses(), await listProcessesLater()]) {
 				const found = list.filter((p) => p.command.includes(mark));
 				assert.deepEqual(found.map((p) => p.pid), [child.pid]);
+				assert.equal(found[0].ppid, process.pid);
+				// `ps` reckons from the boot, up to 2 s off; a busy machine starts it late.
+				assert.ok(found[0].started > began - 3000 && found[0].started < Date.now(), `${found[0].started}, begun at ${began}`);
 				assert.ok(holding(mark)(found[0]) || found[0].command.endsWith(mark));
 			}
 		} finally {

@@ -5,10 +5,12 @@ import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_proces
 import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { version as osVersion } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { exited } from '../../time.ts';
 import { linuxScreen } from './display.ts';
+import { scriptCommand } from './powershell.ts';
 
 /** Waits for a WebDriver server's `/status` to say it is ready. */
 async function waitReady(url: string, ms: number, process?: ChildProcess): Promise<void> {
@@ -44,24 +46,9 @@ export interface ProcessEntry {
  */
 const SAME_START_MS = 1000;
 
-/**
- * PowerShell writes in the console's code page unless told otherwise: a profile folder with an
- * accent in its path ("Niccolò") would not be found in what it says.
- */
-export const POWERSHELL_UTF8 = '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ';
-
 /** How the processes are listed: Windows through CIM, elsewhere through `ps`. */
 function listing(): [string, string[], NodeJS.ProcessEnv?] {
-	if (process.platform === 'win32')
-		return [
-			'powershell',
-			[
-				'-NoProfile',
-				'-Command',
-				POWERSHELL_UTF8 +
-					'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)`t$($_.ParentProcessId)`t$(if ($_.CreationDate) { $_.CreationDate.ToFileTimeUtc() } else { 0 })`t$(if ($_.CommandLine) { $_.CommandLine } else { $_.Name })" }'
-			]
-		];
+	if (process.platform === 'win32') return scriptCommand('processes');
 	// The start in English (LC_TIME=C), the command lines in UTF-8: the C locale writes `?` for
 	// every byte past ASCII.
 	const env: NodeJS.ProcessEnv = {
@@ -93,16 +80,11 @@ export function listProcessesLater(): Promise<ProcessEntry[]> {
 	);
 }
 
-/** The lines of the CIM listing: pid, parent, creation as a Windows file time, command line. */
-export function windowsProcesses(out: string): ProcessEntry[] {
-	return out.split(/\r?\n/).flatMap((line) => {
-		const [pid, ppid, filetime, ...command] = line.split('\t');
-		if (!/^\d+$/.test(pid ?? '') || !/^\d+$/.test(ppid ?? '')) return [];
-		// 100 ns since 1601.
-		const started = Number(filetime) > 0 ? Number(BigInt(filetime) / 10_000n) - 11_644_473_600_000 : 0;
-		return [{ pid: Number(pid), ppid: Number(ppid), started, command: command.join('\t') }];
-	});
-}
+/** What scripts/processes.ps1 says. */
+const WindowsProcesses = z.array(z.object({ pid: z.int(), ppid: z.int(), started: z.int(), name: z.string(), command: z.string() }));
+
+/** What the CIM listing says; nothing where it gave no answer. */
+export const windowsProcesses = (said: string) => (said.trim() ? WindowsProcesses.parse(JSON.parse(said)) : []);
 
 /** The lines of `ps -o pid=,ppid=,lstart=,args=` in the C locale (`Wed Dec 23 04:31:03 2026`). */
 export function psProcesses(out: string): ProcessEntry[] {
@@ -207,35 +189,26 @@ export function onExit(cleanup: () => void): () => void {
 	return () => cleanups.delete(cleanup);
 }
 
-/** The drivers this process started (chromedriver, msedgedriver, geckodriver, safaridriver), by pid. */
-export function childDrivers(): number[] {
+/** The drivers (chromedriver, msedgedriver, geckodriver, safaridriver) among a process's children, by pid. */
+export function driversOf(parent: number, list: readonly { pid: number; ppid: number; name: string }[]): number[] {
 	// WebdriverIO keeps versioned names (`geckodriver-0.37.1.exe`).
-	const names = /^(chrome|msedge|gecko|safari)driver\b/i;
+	return list.filter((p) => p.ppid === parent && /^(chrome|msedge|gecko|safari)driver\b/i.test(p.name)).map((p) => p.pid);
+}
+
+/** The drivers this process started, by pid. */
+export function childDrivers(): number[] {
 	if (process.platform === 'win32') {
-		const out = spawnSync(
-			'powershell',
-			[
-				'-NoProfile',
-				'-Command',
-				POWERSHELL_UTF8 +
-					`Get-CimInstance Win32_Process -Filter "ParentProcessId=${process.pid}" | ForEach-Object { "$($_.ProcessId) $($_.Name)" }`
-			],
-			{ encoding: 'utf8' }
-		).stdout;
-		return driversIn(out, names);
+		const [command, args] = listing();
+		return driversOf(process.pid, windowsProcesses(spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? ''));
 	}
-	// A driver ended a moment ago stays listed, as a zombie, until Node reaps it: it runs no more.
 	const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,comm='], { encoding: 'utf8' }).stdout;
-	return out
+	const list = out
 		.split('\n')
 		.map((line) => line.trim().split(/\s+/))
-		.filter(
-			([, ppid, stat, comm]) =>
-				Number(ppid) === process.pid &&
-				!(stat ?? '').startsWith('Z') &&
-				names.test((comm ?? '').split('/').pop() ?? '')
-		)
-		.map(([pid]) => Number(pid));
+		// A driver ended a moment ago stays listed, as a zombie, until Node reaps it: it runs no more.
+		.filter(([, , stat]) => !(stat ?? '').startsWith('Z'))
+		.map(([pid, ppid, , comm]) => ({ pid: Number(pid), ppid: Number(ppid), name: (comm ?? '').split('/').pop() ?? '' }));
+	return driversOf(process.pid, list);
 }
 
 /** Processes whose command line names a folder, with whether each is a browser's main process. */
@@ -299,15 +272,6 @@ export function systemName(): string {
 	if (process.platform === 'darwin')
 		return 'macOS ' + spawnSync('sw_vers', ['-productVersion'], { encoding: 'utf8' }).stdout.trim();
 	return osVersion();
-}
-
-/** The pids of lines `pid name` whose name is a driver's. */
-export function driversIn(lines: string, names: RegExp): number[] {
-	return lines
-		.split('\n')
-		.map((line) => line.trim().match(/^(\d+) (.+)$/))
-		.filter((m): m is RegExpMatchArray => !!m && names.test(m[2].trim()))
-		.map((m) => Number(m[1]));
 }
 
 let driversHooked = false;
