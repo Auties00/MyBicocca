@@ -18,7 +18,10 @@ import { isDead } from './page.ts';
 
 /** The page, not the control in it, moved between the seek and the press, at a second look too. */
 export class Moved extends Error {}
-/** Part of the control's marks showed, and it stood still: something lies over the rest of it. */
+/**
+ * Part of the control's marks showed, and it stood still: something lies over the rest of it. Or none of them, where
+ * Firefox had just taken the page back at its end (input/press.ts `#prove`).
+ */
 export class Covered extends Error {}
 
 /** The driver places the control outside the part of the page the screen shows. */

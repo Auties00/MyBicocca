@@ -7,7 +7,7 @@ import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFo
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
 import { checkpoint } from '../../../core/lease.ts';
-import type { Common, Notes } from '../parts.ts';
+import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { findMarkersOff, markersGoneOff } from '../markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from '../samePicture.ts';
 import { classify, isDead } from '../page.ts';
@@ -24,8 +24,11 @@ import type { Stance } from '../screen/stance.ts';
 import type { Typing } from './typing.ts';
 import type { Sessions } from '../start/sessions.ts';
 
-/** The most, in CSS px, Firefox takes a page back at its end for its toolbar: 41 to 75 in 176 of them (runs 53044480963 to 53051495981). */
-const TOOLBAR_MOST = 80;
+/**
+ * The most, in CSS px, Firefox takes a page back at its end for its toolbar: 41 to 75 in 176 of them (runs 53044480963
+ * to 53051495981); with a tablet's row of tabs 107 and 122 (CI run 53129632384).
+ */
+const TOOLBAR_MOST = { phone: 80, foldable: 80, tablet: 130 } as const;
 
 /** What it asks of the device. */
 interface PressNeeds {
@@ -45,6 +48,7 @@ interface PressNeeds {
 
 /** The presses of one device. */
 export class Press {
+	readonly #setup: AndroidSetup;
 	readonly #e: Emulator;
 	readonly #app?: BrowserApp;
 	readonly info: DeviceInfo;
@@ -63,6 +67,7 @@ export class Press {
 	#paintedOver = 0;
 
 	constructor(common: Common, device: PressNeeds) {
+		this.#setup = common.setup;
 		this.#e = common.e;
 		this.#app = common.app;
 		this.info = common.info;
@@ -160,6 +165,7 @@ export class Press {
 		}
 		if (sought !== 'found') throw new NotPressable(`${name}: ${sought}${why ? ` (${why})` : ''}`, sought, why);
 		// Scrolled to the page's end by the look, and corrected by Firefox: judged where it then stands.
+		let thrownBack = false;
 		if (this.#app?.engine === 'gecko') {
 			const went = await this.#d.call('onePlaceStill', []);
 			if (went) {
@@ -168,7 +174,9 @@ export class Press {
 					: `${name}: Firefox still had the page at two places after the scroll to it, told of ${went.to} px`;
 				// Up by a toolbar at most is Firefox's own; anything else may be the app's, and is told in the report.
 				const back = went.from - went.to;
-				if (went.still && back >= 0 && back <= TOOLBAR_MOST) console.log(line);
+				const own = went.still && back >= 0 && back <= TOOLBAR_MOST[this.#setup.target.family];
+				thrownBack = own && back > 4;
+				if (own) console.log(line);
 				else {
 					console.log(`::warning title=Page moved at its end::${this.info.browser}: ${line}`);
 					this.#notes.actionNotes.push(line);
@@ -329,7 +337,10 @@ export class Press {
 			if (frozen !== undefined) this.#d.windows.stoodStill = true;
 			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#d.evidence.around()}`;
 			if (now && wentWithPage(before, now)) throw new Moved(how);
-			throw markers.kind === 'covered' ? new Covered(how) : Error(how);
+			// Thrown back by a tablet's toolbar with its row of tabs (122 px), a row lies wholly under the app's own bar: the
+			// quiz's last answer and a booking's button (android-29-tablet-firefox-1, CI run 53129632384). A finger's scroll
+			// folds the toolbar there as where it is covered in part.
+			throw markers.kind === 'covered' || (markers.kind === 'missing' && thrownBack) ? new Covered(how) : Error(how);
 		}
 		const found = markers.at;
 		// A screen that has shown the page's marks draws.

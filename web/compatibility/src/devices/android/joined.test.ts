@@ -179,11 +179,11 @@ function probed(page: Record<string, unknown>, state: { url: string; started: ()
 	return { probe: probe as unknown as Site['probe'], documents, limits };
 }
 /** Firefox on a phone, started. */
-async function firefox(version: string, screen = SCREEN, api = 35) {
+async function firefox(version: string, screen = SCREEN, api = 35, more: object = {}) {
 	const { state, page } = phone('org.mozilla.firefox', version, api);
 	state.rows = ['Impostazioni', 'Accessibilità', 'Ridimensiona automaticamente i caratteri', 'Avanti'];
 	const through = probed(page, state);
-	const device = await start(target({ browser: 'firefox', browserVersion: version.split('.')[0], api: String(api), image: 'google_apis' }, screen), screen, { probe: through.probe });
+	const device = await start(target({ browser: 'firefox', browserVersion: version.split('.')[0], api: String(api), image: 'google_apis', ...more }, screen), screen, { probe: through.probe });
 	return { device, state, page, through };
 }
 
@@ -343,6 +343,25 @@ test("Firefox started again has its settings visited before the next scenario, o
 	await device.reopen(PAGE);
 	assert.deepEqual([await visited(), await visited()], [[1, 1], [1, 1]], 'as often after the next start');
 	await device.close();
+});
+
+test("a control with no mark on the screen gets a finger's scroll where Firefox took the page back by its toolbar, and no further", async () => {
+	const tablet = { family: 'tablet', device: 'pixel_tablet' };
+	for (const [more, back, scrolled] of [[{}, 60, true], [{}, 122, false], [tablet, 122, true], [tablet, 140, false], [tablet, 2, false]] as const) {
+		const { device, state, page } = await firefox('162.0.1', SCREEN, 35, more);
+		const answer = android.answer!;
+		let folded = false;
+		// Under the app's own bar until a finger has folded Firefox's, which gives the page its room.
+		android.answer = (line) => (/^input swipe/.test(line) && ((folded = true), (state.pageHeight = 680)), answer(line));
+		android.picture = () => picture(state.painted && folded, false);
+		state.pageHeight = 600;
+		page.onePlaceStill = () => (folded ? null : { still: true, from: 387, to: 387 - back, ms: 300 });
+		const pressed = device.press(BUTTON);
+		if (scrolled) await pressed;
+		else await assert.rejects(pressed, /no marker on the 400×800 screen/);
+		assert.equal(folded, scrolled, `${JSON.stringify(more)}, ${back} px`);
+		await device.close();
+	}
 });
 
 test("a new tab is told from a page of the browser's own by the socket the browser was found on", async () => {
