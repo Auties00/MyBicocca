@@ -31,8 +31,8 @@ test("Safari on iOS 26 and later lists every app's web views, for Home Screen we
 	assert.deepEqual(capabilities(target('safari'), { ...inputs, version: '26.0.1' })['appium:additionalWebviewBundleIds'], ['*']);
 });
 
-test("Safari's and Firefox's console is kept on every iOS, and the system log's stream does not start", () => {
-	for (const browser of ['safari', 'firefox'] as const) {
+test("every browser's console is kept on every iOS, and the system log's stream does not start", () => {
+	for (const browser of ['safari', 'firefox', 'wkwebview', 'sfsafariviewcontroller'] as const) {
 		for (const version of ['15.5', '17.5', '18.6', '26.0.1', '26.5', '27.2']) {
 			const caps = capabilities(target(browser), { ...inputs, version });
 			assert.equal(caps['appium:skipLogCapture'], false, `${browser} ${version}`);
@@ -40,12 +40,6 @@ test("Safari's and Firefox's console is kept on every iOS, and the system log's 
 			assert.equal(caps['appium:showSafariConsoleLog'], false, `${browser} ${version}`);
 		}
 	}
-	assert.equal(capabilities(target('wkwebview'), { ...inputs, version: '26.5' })['appium:skipLogCapture'], true);
-});
-
-test('no other iOS session streams the simulator\'s system log', () => {
-	for (const browser of ['wkwebview', 'sfsafariviewcontroller'] as const)
-		assert.equal(capabilities(target(browser), inputs)['appium:skipLogCapture'], true, browser);
 });
 
 test('no touch waits 10 s for an app that never says its animations are over', () => {
@@ -78,6 +72,8 @@ test('the apps start with their page, Firefox with its onboarding skipped', () =
 	const firefox = capabilities(target('firefox'), inputs);
 	assert.equal(firefox['appium:bundleId'], 'org.mozilla.ios.Fennec');
 	assert.deepEqual(firefox['appium:processArguments'], { args: FIREFOX_ARGUMENTS });
+	// Its survey off, by the pair Mozilla's own picture tests start it with.
+	for (const argument of ['LOAD_EXPERIMENTdefaultEnabledOff', 'EXPERIMENT_FEATURE_NAMEmicrosurvey-feature']) assert.ok(FIREFOX_ARGUMENTS.includes(argument));
 	assert.equal(firefox.browserName, undefined);
 	const web = capabilities(target('wkwebview'), inputs);
 	assert.deepEqual(web['appium:processArguments'], { args: ['-url', inputs.blank] });

@@ -42,7 +42,7 @@ import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, bundleOf, capabilities, keepsConsole, launchArguments, openUrl, wdaPort } from './capabilities.ts';
+import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, wdaPort } from './capabilities.ts';
 import { filmStart, filmStop, type Film } from './film.ts';
 import { firefoxOwn, NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
@@ -501,23 +501,22 @@ export class IosDevice implements Device {
 				}
 			});
 		// The browser's console since it was last asked. A line the web inspector has not passed on yet is waited for.
-		if (keepsConsole(core.target))
-			this.ownErrors = (errors) =>
-				this.guard('ownErrors', async () => {
-					const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
-					const entries = await logs.getLogs('safariConsole');
-					const lines = ownLines(entries, major);
-					const names = takeOwn(errors, lines);
-					if (!names.every(Boolean)) {
-						await delay(1000);
-						const later = await logs.getLogs('safariConsole');
-						entries.push(...later);
-						lines.push(...ownLines(later, major));
-						// Only those still without a name: a line already taken is gone from the list.
-						errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
-					}
-					return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
-				});
+		this.ownErrors = (errors) =>
+			this.guard('ownErrors', async () => {
+				const logs = this.driver as unknown as { getLogs(type: string): Promise<{ message?: unknown; timestamp?: unknown }[]> };
+				const entries = await logs.getLogs('safariConsole');
+				const lines = ownLines(entries, major);
+				const names = takeOwn(errors, lines);
+				if (!names.every(Boolean)) {
+					await delay(1000);
+					const later = await logs.getLogs('safariConsole');
+					entries.push(...later);
+					lines.push(...ownLines(later, major));
+					// Only those still without a name: a line already taken is gone from the list.
+					errors.forEach((error, i) => (names[i] ??= takeOwn([error], lines, errors)[0]));
+				}
+				return names.map((own, i) => (own ? { own } : { said: saidAbout(errors[i]!, entries) }));
+			});
 		if (core.target.browser === 'safari' && major >= 26 && !onClose) this.install = (url) => this.guard('install', () => installWebApp(this, url));
 	}
 
