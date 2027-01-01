@@ -654,6 +654,14 @@ describe('a phone that turns and turns back', () => {
 		});
 	});
 
+	it('hears an event the browser sends in the middle of a computation as it does any other', async () => {
+		const page = await start(UP);
+		const { midComputation } = await import('#lib/testing/midComputation.svelte.ts');
+		midComputation(() => tell('orientationchange', SIDE));
+		expect(page.now()).toEqual(covered(320));
+		page.stop();
+	});
+
 	it('leaves an upright phone alone: keyboard, split screen', async () => {
 		const page = await start(UP);
 		tell('resize', { ...UP, win: [320, 180] });
