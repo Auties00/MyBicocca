@@ -5,6 +5,7 @@
 // top middle of the browser's own window). Every helper throws, naming what it did not find; the
 // device then checks that what was asked for happened.
 import { setTimeout as delay } from 'node:timers/promises';
+import { untilSeen } from '../../core/wait.ts';
 import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
 import { IDLE_WAIT } from './capabilities.ts';
 import { nativeElements } from './geometry.ts';
@@ -71,14 +72,8 @@ export async function press(ui: Native, predicate: string, what: string, timeout
 }
 
 /** The first element shown that a predicate finds, once there is one; `missing` says what is wrong without it. */
-async function appear(ui: Native, predicate: string, missing: string, timeout = 10000): Promise<string> {
-	const end = Date.now() + timeout;
-	for (;;) {
-		const [id] = await displayed(ui, predicate);
-		if (id) return id;
-		if (Date.now() > end) throw new DeviceFault(missing);
-		await delay(500);
-	}
+function appear(ui: Native, predicate: string, missing: string, timeout = 10000): Promise<string> {
+	return untilSeen(async () => (await displayed(ui, predicate))[0], { limit: timeout, every: 500, late: () => new DeviceFault(missing) });
 }
 
 /**
@@ -145,11 +140,12 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	try {
 		// A browser that comes to the front has none yet for a moment (after Windowed Apps was chosen in Settings:
 		// iPad Air on 26.5 and 27.2, CI run 52878852159).
-		for (const end = Date.now() + 20_000; ; await delay(500)) {
+		const look = async () => {
 			const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
 			for (const id of windows) if (await ui.browser.isElementDisplayed(id).catch(gone)) return await rectOf(ui, id);
-			if (Date.now() > end) throw new DeviceFault("The browser's window is not in the accessibility tree");
-		}
+			return undefined;
+		};
+		return await untilSeen(look, { limit: 20_000, every: 500, late: () => new DeviceFault("The browser's window is not in the accessibility tree") });
 	} finally {
 		await turnTo(ui, 'auto');
 	}
@@ -358,11 +354,11 @@ async function openPageMenu(ui: Native) {
 	const state = await menuState(ui);
 	if (state === 'steps') await closePageMenu(ui);
 	else if (state !== 'closed') return;
-	const end = Date.now() + 15000;
-	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
-		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
-		await delay(500);
-	}
+	await untilSeen(async () => !(await displayed(ui, TRANSLATION_OFFER)).length || undefined, {
+		limit: 15_000,
+		every: 500,
+		late: () => new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`)
+	});
 	await press(ui, (await displayed(ui, PAGE_MENU_NAMED)).length ? PAGE_MENU_NAMED : PAGE_MENU, "Safari's page menu").catch((error: Error) => {
 		throw new Untouched(error.message, { cause: error });
 	});
@@ -830,19 +826,22 @@ const BESIDE = ['Settings', 'Contacts', 'Messages'];
  */
 async function pressHomeIcon(ui: Native, names: readonly string[]) {
 	const { width, height } = await ui.window();
-	for (const end = Date.now() + 15000; ; await delay(500)) {
+	const touched = async () => {
 		for (const name of names)
 			for (const icon of await find(ui, '-ios predicate string', `type == "XCUIElementTypeIcon" AND (label == ${quote(name)} OR label ENDSWITH ${quote(` with ${name}`)})`)) {
 				const r = await rectOf(ui, icon).catch(gone);
 				if (!r || !r.width || r.x < 0 || r.y < 0 || r.x + r.width > width || r.y + r.height > height) continue;
 				console.log(`Beside the browser: ${name}, its icon at ${r.x},${r.y}`);
 				await ui.browser.execute('mobile: tap', { x: r.x + r.width / 2, y: r.y + r.height / 2 });
-				return;
+				return true;
 			}
-		if (Date.now() < end) continue;
+		return undefined;
+	};
+	const late = async () => {
 		const there = nativeElements(await ui.browser.getPageSource()).elements.filter((e) => /Icon/.test(e.type)).map((e) => `${e.label} at ${e.x},${e.y} ${e.width}x${e.height}`);
-		throw new DeviceFault(`The Home Screen has none of the icons of ${names.join(', ')}; it has: ${there.join('; ').slice(0, 1500) || 'none'}`);
-	}
+		return new DeviceFault(`The Home Screen has none of the icons of ${names.join(', ')}; it has: ${there.join('; ').slice(0, 1500) || 'none'}`);
+	};
+	await untilSeen(touched, { limit: 15_000, every: 500, late });
 }
 
 /** Touches the multitasking control of the browser's window, which opens its menu. */
@@ -1014,11 +1013,7 @@ export async function shutSidebar(ui: Native) {
 		await appear(ui, SIDEBAR_OPEN, "Safari's sidebar did not open for its button", 5000);
 	}
 	await press(ui, SIDEBAR_BUTTON, "The open sidebar's button");
-	const end = Date.now() + 5000;
-	while ((await displayed(ui, SIDEBAR_OPEN)).length) {
-		if (Date.now() > end) throw new DeviceFault("Safari's sidebar did not shut for its button");
-		await delay(250);
-	}
+	await untilSeen(async () => !(await displayed(ui, SIDEBAR_OPEN)).length || undefined, { limit: 5000, every: 250, late: () => new DeviceFault("Safari's sidebar did not shut for its button") });
 }
 
 /** Drags the browser's window by the strip above its bar, clear of the buttons in it, and gives where it is. */
