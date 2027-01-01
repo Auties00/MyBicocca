@@ -150,6 +150,12 @@ describe('catalog index', () => {
 		expect(catalogLevel(index, '999')).toBeUndefined();
 	});
 
+	/* Folding the 22,000 courses takes most of the time and memory: only a search may ask for it. */
+	it('holds no more of a course than its page shows until a search asks', () => {
+		for (const course of buildCatalogIndex(catalog).courses)
+			expect(Object.keys(course).sort()).toEqual(['code', 'id', 'name', 'order', 'parent']);
+	});
+
 	it('follows an empty cross-listing to the category that holds its contents', () => {
 		const level = catalogLevel(index, '10');
 		expect(level?.ancestors.map((a) => a.name)).toEqual(['Area di Scienze']);
