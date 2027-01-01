@@ -98,4 +98,6 @@ export interface View {
 	pixelScale(): Promise<number>;
 	/** Runs in the web context; work that only reads (`rerun`) is run again where its page went away. */
 	inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T>;
+	/** The document whose screen stayed one colour through a whole wait before the placing marks (pagePlace). */
+	stayedBlank?: string | undefined;
 }

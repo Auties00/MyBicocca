@@ -23,19 +23,17 @@ import type { Screen } from '../../config/schema.ts';
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import { machineWork } from '../../core/errors.ts';
 import { messageOf } from '../../errors.ts';
-import { PLACE_MARK, TARGET, type Band, type Rect, type Viewport } from '../../page/contract.ts';
+import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import { Abandoned, DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point } from '../device.ts';
-import { allOneColour } from '../picture/oneColour.ts';
-import { findMarkers, markerBlobs, markersGone, type Markers } from '../picture/markers.ts';
-import { cut } from '../picture/picture.ts';
-import { Frame } from './frame.ts';
+import type { Markers } from '../picture/markers.ts';
 import { bandAboveFormBar, bandOnScreen, look, mark } from './marks.ts';
 import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, keyboardMinimized, keyboardShown, keysAway, keysUp, openWithoutMark, pageHasKeys, raiseKeys } from './keyboard.ts';
 import { answer, covers, inSight, refuseCamera, uncover, windows } from './covers.ts';
 import { contexts, fresh, inspectorEvidence, keepPage, listed, toNative, toWeb } from './contexts.ts';
+import { onScreen, pagePlace, screenshot } from './pictures.ts';
 import { press } from './press.ts';
 import { calibrate, frame, mapping, mappingKey, pixelScale, screenPoints } from './screen.ts';
 import type { View } from './view.ts';
@@ -45,7 +43,7 @@ import { WEBVIEW_TIMEOUT, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop } from './film.ts';
 import { NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
-import { marksPlace, toPoints, viewportBox, type Mapping } from './geometry.ts';
+import { toPoints, type Mapping } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
@@ -68,8 +66,6 @@ export interface LaunchOptions {
 	provisioned?: Provisioned;
 }
 
-/** Pictures taken anew, at most, of a screen all one colour before the placing marks are drawn over it. */
-const BLANK_LOOKS = 5;
 /** How often a command looks for a crash of the GPU stand-in while it waits. */
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
@@ -105,7 +101,7 @@ export async function launch(target: IosTarget, screen: Screen, options: LaunchO
 
 export class IosDevice implements Device, View {
 	/** The document whose screen stayed one colour through a whole wait before the placing marks (pagePlace). */
-	private stayedBlank?: string;
+	stayedBlank?: string;
 	readonly info: DeviceInfo;
 	readonly orientation: NonNullable<Device['orientation']>;
 	readonly keyboard: NonNullable<Device['keyboard']>;
@@ -487,45 +483,8 @@ export class IosDevice implements Device, View {
 		});
 	}
 
-	/**
-	 * On iOS 15, a control the page places outside its visible part by Safari's offset alone
-	 * (`offsetAlone`) is looked for on the screen as it is, the keyboard left where it is: marks the
-	 * screen shows are the visible part's, whatever Safari says, and the page's word is then put
-	 * right, as the log says. A control the screen does not show stays outside.
-	 */
-	private async onScreen(selector: string | undefined, found: Inspected): Promise<Inspected> {
-		if (!selector || parseVersion(this.core.sim.version).major > 15 || !offsetAlone(found)) return found;
-		if (!(await this.drawnNow({ css: selector }))) return found;
-		console.log(`${selector}: outside the visible part only by Safari's offset (${found.top} px), and drawn on the screen: in view`);
-		return { ...found, violation: undefined };
-	}
-
-	/**
-	 * Whether the control's marks show on the screen as it is now: marked in place, not through `seek`,
-	 * which scrolls a control it finds out of reach (by the same wrong offset), and no keyboard put away.
-	 */
-	private async drawnNow(what: { css: string }) {
-		const marked = await this.script<boolean>(
-			`for (const e of document.querySelectorAll('[${TARGET}]')) e.removeAttribute('${TARGET}');
-const e = document.querySelector(arguments[0]);
-if (!e) return false;
-e.setAttribute('${TARGET}', '');
-return true;`,
-			false,
-			what.css
-		);
-		if (!marked) return false;
-		await this.call('paint', [true]);
-		try {
-			for (let look = 0; look < 3; look++) {
-				if (look) await delay(300);
-				const picture = await (await this.frame()).picture();
-				if ('found' in (await timed('markers', () => findMarkers(picture)))) return true;
-			}
-			return false;
-		} finally {
-			if (!this.token.abandoned) await this.call('erase', []);
-		}
+	private onScreen(selector: string | undefined, found: Inspected): Promise<Inspected> {
+		return onScreen(this, selector, found);
 	}
 
 	// ---- The screen -------------------------------------------------------------------------------
@@ -650,85 +609,12 @@ return true;`,
 		});
 	}
 
-	screenshot(of: 'viewport' | 'screen') {
-		return this.guard('screenshot', async () => {
-			if (of === 'screen') return (await this.frame()).png();
-			const viewport = await this.viewport();
-			const { frame, bars, webView } = await this.screenPoints();
-			if (!webView) throw Error('No web view on the screen');
-			const { box, pixelsPerCss } = viewportBox(webView, bars, viewport, frame.scale, frame.size);
-			// At the page's own device pixel ratio, Page Zoom or not.
-			const ratio = viewport.devicePixelRatio;
-			const size =
-				Math.abs(pixelsPerCss - ratio) > 0.01 * ratio
-					? { width: Math.round(viewport.visual.width * ratio), height: Math.round(viewport.visual.height * ratio) }
-					: undefined;
-			return cut(await frame.picture(), box, size);
-		});
+	screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {
+		return screenshot(this, of);
 	}
 
-	/**
-	 * A screen picture and where the page is in it (Device.pagePlace): the picture first, then the marks the
-	 * page draws, looked for in the simulator's screenshots and taken away again. In that order, as drawing
-	 * the marks makes the browser paint anew: a page that stays blank until something does would be pictured
-	 * cured. Safari 26's page runs under its bars, so neither the bars nor the web view say where it starts
-	 * (wave 4, run 52150353281: a picture's lines judged 53 to 55 pt above their text).
-	 */
-	pagePlace() {
-		return this.guard('screenshot', async () => {
-			const viewport = await this.viewport();
-			let { frame, bars } = await this.screenPoints();
-			// A page still to be drawn is waited for before the marks: once they are drawn, nobody can say whether it
-			// would have drawn itself (the first page after Safari starts, iPadOS 18.6, CI run 52745074293). Pictures
-			// alone while waiting, the bars read again after; and once only for a document that stayed one colour
-			// through a whole wait (one so by design, or one only the marks bring out): its later looks go on at once.
-			// The document by its token and its address: a page reloaded is another, and so is one the app moved to.
-			const blank = async (shot: Frame) => allOneColour(await shot.picture(), bars.top * frame.scale, frame.size.height - bars.bottom * frame.scale);
-			const { url, token } = await this.doc();
-			const shown = `${token} ${url}`;
-			let waited = 0;
-			if (this.stayedBlank !== shown) {
-				let shot = frame;
-				while (waited < BLANK_LOOKS && (await blank(shot))) {
-					waited++;
-					await delay(300);
-					shot = await this.frame();
-				}
-				if (waited) ({ frame, bars } = await this.screenPoints());
-				this.stayedBlank = waited === BLANK_LOOKS && (await blank(frame)) ? shown : undefined;
-			}
-			const at = await this.call('placeMarks', []);
-			let found: ReturnType<typeof marksPlace>;
-			try {
-				// Screenshots can lag the renderer by a few frames.
-				for (let look = 0; look < 5 && !found; look++) {
-					if (look) await delay(300);
-					const picture = await (await this.frame()).picture();
-					found = marksPlace(await timed('markers', () => markerBlobs(picture)), at);
-				}
-			} finally {
-				if (!this.token.abandoned) await this.call('erase', []);
-			}
-			// The marks of a look before, still on a screen that lags the page: they would count as text drawn.
-			const stale = marksPlace(markerBlobs(await frame.picture()), at);
-			if (!found || stale) return { png: await frame.png(), waited };
-			const { left, top, scale } = found;
-			const place = {
-				left,
-				top,
-				scale,
-				shownTop: Math.max(top, bars.top * frame.scale),
-				shownBottom: Math.min(top + viewport.visual.height * scale, frame.size.height - bars.bottom * frame.scale)
-			};
-			// No mark left where one showed, as the screen can lag the page: the next picture would count it as drawn.
-			const marks = at.map((p) => ({ at: { x: left + p.x * scale, y: top + p.y * scale }, radius: 2 * PLACE_MARK * scale }));
-			for (let look = 0; look < 5; look++) {
-				if (look) await delay(300);
-				const picture = await (await this.frame()).picture();
-				if (marks.every((near) => markersGone(picture, near))) return { png: await frame.png(), waited, place };
-			}
-			throw Error('the placing marks stayed on the screen after they were erased');
-		});
+	pagePlace(): ReturnType<NonNullable<Device['pagePlace']>> {
+		return pagePlace(this);
 	}
 
 	// ---- Turning, keyboard, bars, popups ---------------------------------------------------------
@@ -1102,19 +988,6 @@ return true;`,
 
 	// ---- Films ------------------------------------------------------------------------------------
 
-}
-
-/**
- * iOS 15's Safari gives the visible part a wrong offset while the keyboard is up: 133.5 and 203 px
- * down the page, where the screen showed the PIN field whole above the keys, the height right to the
- * half pixel (CI run 51320866412, iOS 15.5: "keyboard covering part of the page", "turning while
- * typing"). Whether a control the page places outside its visible part is outside by that offset
- * alone: inside, were the offset 0, with the width and height the page gives.
- */
-export function offsetAlone(found: Pick<Inspected, 'violation' | 'left' | 'top' | 'width' | 'height' | 'rect'>) {
-	if (found.violation !== 'Control outside visible viewport' || !found.rect || !(found.top > 1)) return false;
-	const [left, top, right, bottom] = found.rect;
-	return top >= -1 && bottom <= found.height + 1 && left >= found.left - 1 && right <= found.left + found.width + 1;
 }
 
 /** For the unit tests of leases: the device's classes, built around a stand-in driver. */
