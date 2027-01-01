@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: b456f554aefc7825d55ab7151cf7ee0e7c1d427b
+  REF: 8adddb0107458a464b203cb44a321e5f7364d5a2
 jobs:
   build:
     name: Build
@@ -46,11 +46,9 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-27.2-tablet-firefox, runner: xcode-27, n: d, only: '^windows 300 to 600 pixels high$', hw: '', old: '' }
-          - { id: ios-27.2-tablet-2, runner: xcode-27, n: d, only: '^(page zoom (50|125|300)%|the mobile site on an iPad|fixture huge|installed app|warm visit services/exams)$', hw: '', old: '' }
-          - { id: ios-18.6-phone-3, runner: macos-26, n: d, only: '^(page zoom (50|200)%|flow app-lock-pin)$', hw: '', old: '' }
-          - { id: ios-26.0-phone-2, runner: macos-26, n: d, only: '^(flow sign-in|installed app|page services/fees/6003|reduced motion: flows 2 of 2)$', hw: '', old: '' }
-          - { id: ios-27.0-phone-2, runner: xcode-27, n: d, only: '^(dialog after turning twice|page zoom 200%|the desktop site)$', hw: '', old: '' }
+          - { id: ios-15.5-phone-sfsafariviewcontroller, runner: macos-26, n: e, only: '^(flow sign-in.*|layer library-menu)$', hw: '', old: '' }
+          - { id: ios-26.5-phone-firefox, runner: macos-26, n: e, only: '^(flow sign-in.*|reduced motion: flows 1 of 2)$', hw: '', old: '' }
+          - { id: ios-27.0-tablet-1, runner: xcode-27, n: e, only: '^(windows 300 to 600 pixels high|forced colours|reduced motion: flows 2 of 2|layer library-bookings-menu)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -79,7 +77,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download 52878852159 -R "$GITHUB_REPOSITORY" -n firefox-ios -D "$RUNNER_TEMP"
+          gh run download 53017330283 -R "$GITHUB_REPOSITORY" -n firefox-ios -D "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
           echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
       - working-directory: web/compatibility
