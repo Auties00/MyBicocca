@@ -118,8 +118,8 @@ const githubLatest = (net: Net, repository: string) =>
 		headers: githubHeaders()
 	}).then((r) => r.tag_name);
 
-/** How Google Play's pins are updated: from a person's machine, since the dispenser refuses runners. */
-const PLAY_UPDATE = '`node src/cli/mirror.ts update` from your PC';
+/** How APKMirror's pins are raised: from a person's machine, since it refuses GitHub's runners (README.md). */
+const BY_HAND = 'then `node src/cli/mirror.ts` from your PC';
 
 /** Opera's build folder (`10500`) in an APK address. */
 const operaFolder = (url: string) => url.match(/\/android\/(\d+)\//)?.[1] ?? '';
@@ -149,8 +149,8 @@ function watched(): Watched[] {
 	const npmLatest = (name: string) => (net: Net) =>
 		json(net, `https://registry.npmjs.org/${name}/latest`, Versioned).then((r) => r.version);
 	return [
-		{ what: 'Chrome for Android', pinned: CHROME_STABLE.version, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
-		{ what: 'Android System WebView', pinned: webview, where: `${ANDROID_SOURCE}: ${PLAY_UPDATE}`, latest: chromeAndroid },
+		{ what: 'Chrome for Android', pinned: CHROME_STABLE.version, where: `${ANDROID_SOURCE}, ${BY_HAND}`, latest: chromeAndroid },
+		{ what: 'Android System WebView', pinned: webview, where: `${ANDROID_SOURCE}, ${BY_HAND}`, latest: chromeAndroid },
 		{
 			what: 'Firefox for Android',
 			pinned: firefoxAndroid.version,
@@ -173,7 +173,7 @@ function watched(): Watched[] {
 		{
 			what: 'geckodriver',
 			pinned: Object.keys(GECKODRIVER).sort(byVersion).at(-1)!,
-			where: `${ANDROID_SOURCE}, devices/releases.ts`,
+			where: `${ANDROID_SOURCE}, config/geckodriver.ts`,
 			latest: (net) => githubLatest(net, 'mozilla/geckodriver')
 		},
 		{ what: 'Appium UiAutomator2 driver', pinned: driverPin('android'), where: APPIUM_SOURCE, latest: npmLatest('appium-uiautomator2-driver') },

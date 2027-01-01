@@ -36,8 +36,7 @@ const ApkPin = z.strictObject({
 	/** The instruction set its native code needs: the images' own (x86_64, and x86 beside it). */
 	abi: z.enum(['x86_64', 'x86']),
 	/** The lowest API level it installs on. */
-	minApi: z.int(),
-	format: z.literal('apk')
+	minApi: z.int()
 });
 const ApkPinOfTwoKeys = ApkPin.extend({
 	/**
@@ -46,6 +45,7 @@ const ApkPinOfTwoKeys = ApkPin.extend({
 	 */
 	alternative: ApkPin.optional()
 });
+export type AndroidPin = z.infer<typeof ApkPinOfTwoKeys>;
 
 const DriverPin = z.strictObject({ url: Address, sha256: Sha256, file: FileName });
 

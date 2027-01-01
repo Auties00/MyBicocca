@@ -1,21 +1,20 @@
 name: Web compatibility APK mirror
 
-# Stores the APKs a draft release holds in the R2 mirror the Android jobs download pinned APKs from,
-# for `node src/cli/mirror.ts update` run by a person without the R2 keys: it uploads Google Play's
-# files to a private draft release (with the person's own gh login), starts this workflow with the
-# draft's tag, waits for it, checks the public address serves each file, and deletes the draft.
-# Each file is stored under its own SHA-256 (computed here), written once: the jobs check every
-# download against the hash pinned in src/devices/android/pins.ts.
+# Stores the APKs a draft release holds in the R2 mirror the Android jobs download pinned APKs from, for a
+# person who raised a pin and has no R2 keys (who has them runs `node src/cli/mirror.ts`): put the APK from
+# its page on APKMirror into a draft release, start this workflow with the release's tag, and delete the
+# draft once it is green. Each file is stored under its own SHA-256 (computed here), written once, and
+# checked on the public address: the jobs check every download against the hash pinned in
+# src/config/android.lock.json.
 #
-# GitHub dispatches a manual workflow only once the default branch holds its file: until then
-# mirror.ts uploads straight to R2 with the R2_* variables instead.
+# GitHub dispatches a manual workflow only once the default branch holds its file.
 run-name: APK mirror ${{ inputs.tag }}
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: The draft release whose .apk assets are stored (mirror.ts names it apk-mirror-<time>)
+        description: The draft release whose .apk assets are stored (made by hand)
         required: true
         type: string
 

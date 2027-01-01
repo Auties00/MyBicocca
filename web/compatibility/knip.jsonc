@@ -14,7 +14,6 @@
 		"src/**/*.test.ts"
 	],
 	"project": ["src/**/*.ts"],
-	"ignore": ["src/pins/play/gen/**"],
 	"ignoreExportsUsedInFile": true,
 	// Waiting for the first code that uses them: that commit takes the name out.
 	"ignoreDependencies": ["sharp", "plist", "htmlparser2"],

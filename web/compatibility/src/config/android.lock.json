@@ -11,8 +11,7 @@
 			},
 			"file": "fenix-115.2.1-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"122": {
 			"what": "Firefox 122.1.0",
@@ -25,8 +24,7 @@
 			},
 			"file": "fenix-122.1.0-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"128": {
 			"what": "Firefox 128.0.3",
@@ -39,8 +37,7 @@
 			},
 			"file": "fenix-128.0.3-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"136": {
 			"what": "Firefox 136.0.2",
@@ -53,8 +50,7 @@
 			},
 			"file": "fenix-136.0.2-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"144": {
 			"what": "Firefox 144.0.2",
@@ -67,8 +63,7 @@
 			},
 			"file": "fenix-144.0.2-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"152": {
 			"what": "Firefox 152.0.6",
@@ -81,8 +76,7 @@
 			},
 			"file": "fenix-152.0.6-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		},
 		"162": {
 			"what": "Firefox 162.0.1",
@@ -95,8 +89,7 @@
 			},
 			"file": "fenix-162.0.1-x86_64.apk",
 			"abi": "x86_64",
-			"minApi": 21,
-			"format": "apk"
+			"minApi": 21
 		}
 	},
 	"chrome": {
@@ -110,8 +103,7 @@
 		},
 		"file": "chrome-159.0.8154.112-x86_64.apk",
 		"abi": "x86_64",
-		"minApi": 29,
-		"format": "apk"
+		"minApi": 29
 	},
 	"chromeLastOn28": {
 		"what": "Chrome 138.0.7204.180",
@@ -124,8 +116,7 @@
 		},
 		"file": "chrome-138.0.7204.180-x86_64.apk",
 		"abi": "x86_64",
-		"minApi": 26,
-		"format": "apk"
+		"minApi": 26
 	},
 	"webview": {
 		"158": {
@@ -140,7 +131,6 @@
 			"file": "webview-158.0.8127.92-0d46.apk",
 			"abi": "x86_64",
 			"minApi": 32,
-			"format": "apk",
 			"alternative": {
 				"what": "Android System WebView 158.0.8127.92 (1f38 key)",
 				"package": "com.google.android.webview",
@@ -152,8 +142,7 @@
 				},
 				"file": "webview-158.0.8127.92-1f38.apk",
 				"abi": "x86_64",
-				"minApi": 32,
-				"format": "apk"
+				"minApi": 32
 			}
 		}
 	},
@@ -168,8 +157,7 @@
 		},
 		"file": "opera-105.1.5290.92006-x86.apk",
 		"abi": "x86",
-		"minApi": 28,
-		"format": "apk"
+		"minApi": 28
 	},
 	"testdpc": {
 		"what": "TestDPC 9.0.12",
@@ -182,8 +170,7 @@
 		},
 		"file": "testdpc-9.0.12.apk",
 		"abi": "x86_64",
-		"minApi": 21,
-		"format": "apk"
+		"minApi": 21
 	},
 	"geckodriver": {
 		"0.35.0": {

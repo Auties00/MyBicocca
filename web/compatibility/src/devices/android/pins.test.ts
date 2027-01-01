@@ -10,20 +10,13 @@ import {
 	CHROME_STABLE,
 	FIREFOX,
 	FIREFOX_PROTOTYPE,
-	GECKODRIVER,
 	OPERA,
-	PLAY_APPS,
-	PLAY_RELEASES,
 	WEBVIEW,
 	allPins,
 	apiLevel,
 	chromeFor,
 	chromedriverPinFor,
 	firefoxFor,
-	majorOf,
-	playFile,
-	playPin,
-	playReleases,
 	pinsFor,
 	webviewFor
 } from './pins.ts';
@@ -44,65 +37,11 @@ const target = (fields: Partial<AndroidTarget>): AndroidTarget =>
 		...fields
 	}) as AndroidTarget;
 
-test('every pin has a SHA-256, a file of its own and an https source or a Play release', () => {
+test('every pin has a file of its own, and no two the same hash', () => {
 	const pins = allPins();
-	for (const pin of pins) {
-		assert.match(pin.sha256, /^[0-9a-f]{64}$/, pin.what);
-		if (pin.source.kind === 'play') {
-			assert.ok(pin.files?.length, pin.what);
-			continue;
-		}
-		assert.equal(pin.files, undefined, pin.what);
-		const url = pin.source.kind === 'direct' ? pin.source.url : pin.source.page;
-		assert.match(url, /^https:\/\//, pin.what);
-		if (pin.source.kind === 'apkmirror') assert.match(url, /^https:\/\/www\.apkmirror\.com\/apk\/.+-android-apk-download\/$/, pin.what);
-	}
-	const files = pins.flatMap((p): ReadonlyArray<{ file: string; sha256: string }> => p.files ?? [p]);
-	assert.equal(new Set(files.map((p) => p.file)).size, files.length, 'file names collide');
-	assert.equal(new Set(files.map((p) => p.sha256)).size, files.length, 'two files share a hash');
-	for (const g of Object.values(GECKODRIVER)) assert.match(g.sha256, /^[0-9a-f]{64}$/);
-});
-
-test('a Play release: its base APK first, then its splits, named after the app and version', () => {
-	for (const release of PLAY_RELEASES) {
-		const app = PLAY_APPS[release.app];
-		const pin = playPin(release);
-		assert.equal(release.files[0].name, 'base', pin.what);
-		assert.equal(new Set(release.files.map((f) => f.name)).size, release.files.length, `${pin.what}: a split twice`);
-		for (const file of release.files) {
-			assert.equal(file.file, playFile(release.app, release.versionName, file.name), pin.what);
-			assert.match(file.sha256, /^[0-9a-f]{64}$/, pin.what);
-			assert.ok(Number.isInteger(file.size) && file.size > 0, pin.what);
-		}
-		assert.deepEqual(pin.source, {
-			kind: 'play',
-			package: app.package,
-			profile: app.profile,
-			versionCode: release.versionCode,
-			versionName: release.versionName
-		});
-		assert.equal(pin.minApi, Math.max(app.minApi, release.minSdk));
-	}
-	for (const [name, app] of Object.entries(PLAY_APPS)) {
-		const releases = playReleases(name as keyof typeof PLAY_APPS);
-		const majors = releases.map((r) => majorOf(r.versionName));
-		if ('byMajor' in app && app.byMajor) assert.equal(new Set(majors).size, majors.length, `${app.what}: a major twice`);
-		else assert.ok(releases.length <= 1, `${app.what}: one release is kept`);
-	}
-	const shaped = playPin({
-		app: 'chrome',
-		versionCode: 1,
-		versionName: '1.2',
-		minSdk: 31,
-		files: [{ name: 'base', sha256: 'a'.repeat(64), size: 1, file: playFile('chrome', '1.2', 'base') }]
-	});
-	assert.equal(shaped.file, 'chrome-1.2-base.apk');
-	assert.equal(shaped.minApi, 31);
-	// The app's own lowest level holds where the APK would go lower.
-	assert.equal(playPin({ app: 'webview', versionCode: 1, versionName: '1', minSdk: 21, files: shaped.files ?? [] }).minApi, PLAY_APPS.webview.minApi);
-	assert.equal(playFile('chrome', '1', 'config.en'), 'chrome-1-config.en.apk');
-	assert.equal(playFile('chrome', '1', 'a/b'), 'chrome-1-a_b.apk');
-	assert.throws(() => playPin({ app: 'chrome', versionCode: 1, versionName: '1', minSdk: 1, files: [] }), /base APK/);
+	assert.ok(pins.some((p) => p === WEBVIEW['158'].alternative), 'the WebView of the other signature is checked too');
+	assert.equal(new Set(pins.map((p) => p.file)).size, pins.length, 'file names collide');
+	assert.equal(new Set(pins.map((p) => p.sha256)).size, pins.length, 'two files share a hash');
 });
 
 test('Firefox by major release, the target\'s browserVersion', () => {
@@ -130,7 +69,6 @@ test('chromedriver 150 for Chrome 138 on Android 9, where 137 to 139 find no ins
 	assert.equal(chromedriverPinFor(target({ chrome: 'image', api: '28' })), undefined);
 	assert.equal(chromedriverPinFor(target({ chrome: 'pinned', api: '29' })), undefined);
 	assert.equal(CHROMEDRIVER_FOR_CHROME_138.version.split('.')[0], '150');
-	assert.match(CHROMEDRIVER_FOR_CHROME_138.sha256, /^[0-9a-f]{64}$/);
 	assert.ok(CHROMEDRIVER_FOR_CHROME_138.url.startsWith('https://storage.googleapis.com/chrome-for-testing-public/150.'));
 	assert.equal(CHROMEDRIVER_FOR_CHROME_138.disableBuildCheck, true);
 });

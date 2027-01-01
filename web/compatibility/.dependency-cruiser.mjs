@@ -99,7 +99,7 @@ export default {
 	options: {
 		tsPreCompilationDeps: true,
 		tsConfig: { fileName: 'src/tsconfig.json' },
-		exclude: { path: '^src/(pins/play/gen/|page/eslint\\.config\\.js$)' },
+		exclude: { path: '^src/page/eslint\\.config\\.js$' },
 		doNotFollow: { path: 'node_modules' },
 		enhancedResolveOptions: { exportsFields: ['exports'], conditionNames: ['node', 'import', 'types', 'default'] }
 	}

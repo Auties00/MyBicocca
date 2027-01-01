@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Browser, BrowserPlatform, getDownloadUrl } from '@puppeteer/browsers';
-import { allPins, GECKODRIVER, type Pin } from '../devices/android/pins.ts';
+import type { AndroidPin } from '../config/pins.ts';
+import { allPins, GECKODRIVER } from '../devices/android/pins.ts';
 import { isPuppeteer, readLock, type Artifact, type Lock, type PuppeteerArtifact } from '../config/releases.ts';
 import { VIRTUAL_DISPLAY } from '../devices/desktop/pins.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
@@ -31,16 +32,6 @@ export type Pinned =
 	| (Common & { kind: 'url'; url: string; sha256?: string; size?: number; evidence?: Evidence })
 	/** APKMirror signs a fresh link per visit: the page is what is pinned, with the hash it shows. */
 	| (Common & { kind: 'apkmirror'; page: string; sha256: string })
-	/**
-	 * A Google Play release: its base APK and splits, which only the R2 mirror serves to the jobs
-	 * (Google Play's token dispenser refuses GitHub's runners).
-	 */
-	| (Common & {
-			kind: 'play';
-			package: string;
-			versionCode: number;
-			files: ReadonlyArray<{ name: string; sha256: string; size: number }>;
-	  })
 	/** A Docker image by digest, asked of the registry. */
 	| (Common & { kind: 'image'; repository: string; digest: string });
 
@@ -136,23 +127,14 @@ function windowsPins(pins: typeof VIRTUAL_DISPLAY): Pinned[] {
 
 /** Every APK the Android jobs install, and their geckodrivers. */
 function androidPins(
-	pins: readonly Pin[],
+	pins: readonly AndroidPin[],
 	geckodrivers: Readonly<Record<string, { url: string; sha256: string }>>
 ): Pinned[] {
 	const out: Pinned[] = pins.map((pin): Pinned => {
 		const id = `android ${pin.what}`;
 		switch (pin.source.kind) {
 			case 'apkmirror':
-				return { kind: 'apkmirror', id, source: ANDROID_SOURCE, page: pin.source.page, sha256: pin.sha256.toLowerCase() };
-			case 'play':
-				return {
-					kind: 'play',
-					id,
-					source: ANDROID_SOURCE,
-					package: pin.source.package,
-					versionCode: pin.source.versionCode,
-					files: (pin.files ?? []).map(({ name, sha256, size }) => ({ name, sha256: sha256.toLowerCase(), size }))
-				};
+				return { kind: 'apkmirror', id, source: ANDROID_SOURCE, page: pin.source.page, sha256: pin.sha256 };
 			case 'direct':
 				return urlPin(id, ANDROID_SOURCE, pin.source.url, pin.sha256);
 		}
@@ -194,7 +176,7 @@ export function gradlePin(properties: string): Pinned {
 interface Sources {
 	lock: Lock;
 	windows: typeof VIRTUAL_DISPLAY;
-	android: readonly Pin[];
+	android: readonly AndroidPin[];
 	geckodrivers: Readonly<Record<string, { url: string; sha256: string }>>;
 	ios: Readonly<Record<string, { url: string; size: number }>>;
 	gradle: string;

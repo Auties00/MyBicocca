@@ -3,9 +3,9 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, test } from 'node:test';
 import { CheckedTarget } from '../../config/schema.ts';
+import type { AndroidPin } from '../../config/pins.ts';
 import type { AndroidTarget } from './browsers.ts';
 import { FakeAndroid, shortPauses } from './fixtures/fakeEmulator.ts';
-import type { Pin } from './pins.ts';
 import { provision } from './provision.ts';
 
 const target = (fields: object) =>
@@ -21,7 +21,7 @@ beforeEach(() => (android = new FakeAndroid(35)));
 
 /** Puts a pin on the device at the version given, its own unless another is. */
 const installing = (version?: string) => ({
-	installPin: async (_emulator: unknown, pin: Pin) => void android.packages.set(pin.package, { version: version ?? pin.version, running: false }),
+	installPin: async (_emulator: unknown, pin: AndroidPin) => void android.packages.set(pin.package, { version: version ?? pin.version, running: false }),
 	testApp: async () => 'test-app.apk'
 });
 

@@ -136,15 +136,14 @@ import rules when they were written is in `.dependency-cruiser-known-violations.
 
 ## Updating Android browsers
 
-Chrome and the WebView are pinned from Google Play, which refuses GitHub's runners: the Android jobs
-download them from the R2 mirror instead. From your PC (with the Android SDK, for aapt2,
-and `gh` logged in):
+Chrome and the WebView are pinned from APKMirror, which refuses GitHub's runners: the Android jobs download
+them from the R2 mirror instead. To raise one, take the address and the SHA-256 that its variant's page on
+APKMirror shows into `src/config/android.lock.json`, then store the file, from your PC with the `R2_*`
+variables set:
 
 ```bash
-node src/cli/mirror.ts update --dry-run   # what Google Play publishes, against the pins and the mirror
-node src/cli/mirror.ts update             # newer releases downloaded, stored on the mirror, pinned
+node src/cli/mirror.ts
 ```
 
-then commit `src/devices/android/pins.ts`.
-The files reach R2 straight with the `R2_*` variables set, or else through a draft release and the
-`web-compatibility-apk-mirror.yml` workflow, which GitHub runs only once it is on the default branch.
+and commit the lockfile. Without those variables, put the APK into a draft release and start
+`web-compatibility-apk-mirror.yml` by hand with its tag.
