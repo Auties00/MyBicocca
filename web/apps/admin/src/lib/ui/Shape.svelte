@@ -12,11 +12,11 @@
 		/** The name of the phone or computer it stands for. */
 		of?: string;
 		shape?: keyof typeof SHAPES;
-		/** Only what is connected right now turns. */
+		/** For what is connected right now, or large and only there to look at. */
 		turns?: boolean;
 	}
 
-	/** Fills its box, and turns once a minute if it is connected. Its colour is `--shape`, and `--shape-ring` goes around it. */
+	/** Fills its box, and can turn once a minute. Its colour is `--shape`, and `--shape-ring` goes around it. */
 	let { of = '', shape = shapeOf(of), turns = false }: Props = $props();
 
 	/** By the page's clock, so that one is turned the same way wherever it shows up. */
@@ -74,9 +74,10 @@
 		}
 	}
 
+	/* Browsers redraw the page all the time if this is a `rotate`. */
 	@keyframes turn {
 		to {
-			rotate: 360deg;
+			transform: rotate(360deg);
 		}
 	}
 </style>

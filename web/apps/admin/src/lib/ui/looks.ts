@@ -6,6 +6,7 @@ interface Behind {
 	size: number;
 	/** From the card's top, right, bottom and left. */
 	inset: string;
+	/** Its angle at first, as it turns slowly. */
 	turn: number;
 	/** How much of `tint` comes through; more than a tenth would disturb the text. */
 	strength: number;
@@ -148,10 +149,10 @@ export const LOOKS = {
 		]
 	},
 	recordings: {
-		ground: 'linear-gradient(150deg, #13202b, #1a0d10 74%)',
-		edge: '#21394c',
+		ground: 'linear-gradient(150deg, #28111a, #190c10 74%)',
+		edge: '#421b27',
 		behind: [
-			at('clover8', 192, '-56px -56px auto auto', 14, 0.05, '#8dc8ff'),
+			at('clover8', 192, '-56px -56px auto auto', 14, 0.05, DUSK),
 			at('cookie6', 144, 'auto auto -56px -48px', -12, 0.035, ROSE)
 		]
 	}
