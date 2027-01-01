@@ -60,35 +60,26 @@ import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { addressOf, classify, contextGone, historyMovesOf, isDead, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
-import { Covered, fingerScroll, Moved, OutsideView, provenAfterScroll, type Scrolled } from './fingerScroll.ts';
+import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
-import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
+import { barBetweenPages, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
 import { BACK, DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, PASTE } from './keys.ts';
 import { Tabs, tabs } from './page/tabs.ts';
+import { Scroll } from './input/scroll.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
 
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
-/** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
-const SWIPED = [0.7, 0.35] as const;
-/**
- * How long that finger takes; the second and third of one scroll take twice and three times as long
- * (`#fingerScroll`): on a slow emulator the page went 115 px under one and the toolbar stayed out, three times
- * running (Firefox 162 on Android 9, CI run 53017330283).
- */
-const SWIPE_MS = 450;
 /** The most, in CSS px, Firefox takes a page back at its end for its toolbar: 41 to 75 in 176 of them (runs 53044480963 to 53051495981). */
 const TOOLBAR_MOST = 80;
-/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
-const DRAWN_BACK = [0.4, 0.6] as const;
 
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
@@ -113,6 +104,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #scroll: Scroll;
 	readonly #tabs: Tabs;
 	readonly #evidence: Evidence;
 	readonly #app?: BrowserApp;
@@ -240,6 +232,17 @@ export class AndroidDevice implements Device {
 		this.#posture = setup.screen.posture;
 		this.#placed = setup.screen.bars;
 
+		this.#scroll = new Scroll(common, {
+			evidence: this.#evidence,
+			state: () => this.#state,
+			placed: () => this.#placed,
+			pkg: () => this.#pkg(),
+			tree: () => this.#tree(),
+			pageViewOrKept: (keep) => this.#pageViewOrKept(keep),
+			measureBars: () => this.#measureBars(),
+			sleep: (ms) => this.#sleep(ms),
+			call: (name, args, options) => this.call(name, args, options)
+		});
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
 			const code = KEYCODES[key];
@@ -259,7 +262,7 @@ export class AndroidDevice implements Device {
 		const movable = ['chrome', 'firefox'].includes(this.#app?.name ?? '') && setup.target.browser !== 'customtabs';
 		this.bars = {
 			measure: () => this.#measureBars(),
-			fold: () => this.#foldBars(),
+			fold: () => this.#scroll.foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
 		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer()).map((a) => a.said)], windows: () => this.#windows() };
@@ -965,20 +968,20 @@ export class AndroidDevice implements Device {
 	async open(url: string): Promise<void> {
 		const between = new URL(url).pathname === '/__ci/blank';
 		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
-		const folded = between && (await this.#barFoldedAtFoot());
+		const folded = between && (await this.#scroll.barFoldedAtFoot());
 		await this.#goTo(url);
-		if (!between || !(folded || this.#barCanLie())) return;
+		if (!between || !(folded || this.#scroll.barCanLie())) return;
 		let first = folded;
 		const said = await barBetweenPages({
 			foot: folded,
 			over: async () => {
-				if (!folded) return this.#barOver();
-				const over = first || (await this.#barFoldedAtFoot()) ? await this.#barHeight() : undefined;
+				if (!folded) return this.#scroll.barOver();
+				const over = first || (await this.#scroll.barFoldedAtFoot()) ? await this.#scroll.barHeight() : undefined;
 				first = false;
 				return over;
 			},
 			tall: () => this.#goTo(new URL('/__ci/plain', url).href),
-			scroll: () => this.#barMoved(),
+			scroll: () => this.#scroll.barMoved(),
 			blank: () => this.#goTo(url)
 		});
 		if (!said) return;
@@ -1460,128 +1463,18 @@ export class AndroidDevice implements Device {
 		await this.#previewAway();
 		this.#panned = false;
 		// Each press's own: what an earlier one found cannot speak for it.
-		this.#barOverLayer = await this.#barOffPage(describeControl(what));
+		this.#barOverLayer = await this.#scroll.barOffPage(describeControl(what));
 		return provenAfterScroll({
 			prove: () => this.#prove(what),
 			engine: this.#app?.engine,
 			keyboardShown: () => this.#e.keyboardShown(),
 			layer: () => this.call('layer', [], { again: true }),
-			scroll: () => this.#fingerScroll(),
+			scroll: () => this.#scroll.fingerScroll(),
 			warn: (line) => console.log(`::warning title=Finger's scroll::${this.info.browser}: ${line}`),
 			note: (line) => console.log(line)
 		}).catch((error: unknown) => {
 			throw withBarOver(error, this.#barOverLayer);
 		});
-	}
-
-	/** How much of the page's view on the screen the page shows itself in (Firefox's toolbar at the foot lies over the rest); undefined with no view there. */
-	async #shownPart(): Promise<number | undefined> {
-		const view = pageView(await this.#tree(), this.#pkg());
-		const { devicePixelRatio, visual } = await this.call('viewport', [], { again: true });
-		return view ? Math.min(1, (visual.height * devicePixelRatio * visual.scale) / (view.bottom - view.top)) : undefined;
-	}
-
-	#fingerScroll(): Promise<Scrolled> {
-		let swipes = 0;
-		return fingerScroll({
-			height: async () => {
-				const { innerHeight, visual } = await this.call('viewport', [], { again: true });
-				return Math.max(innerHeight, visual.height);
-			},
-			room: async () => {
-				const nodes = await this.#tree();
-				const [view, bar] = [pageView(nodes, this.#pkg()), addressBar(nodes, this.#pkg())?.bounds];
-				if (!view || !bar) return undefined;
-				const { visual } = await this.call('viewport', [], { again: true });
-				return ((bar.bottom - bar.top) * visual.width) / (view.right - view.left);
-			},
-			// On the page: over the calendar's hours a finger scrolls those, to their end first (a foldable, 336 px high).
-			swipe: async () => {
-				const from = (await this.call('pageGrip', [SWIPED[0]], { again: true })) ?? SWIPED[0];
-				const part = (await this.#shownPart()) ?? 1;
-				return this.#foldBars([from * part, (from - SWIPED[0] + SWIPED[1]) * part], SWIPE_MS * ++swipes);
-			},
-			back: async () => {
-				const { scrollY, visual } = await this.call('viewport', [], { again: true });
-				if (scrollY > visual.height * (DRAWN_BACK[1] - DRAWN_BACK[0])) await this.#foldBars(DRAWN_BACK);
-				// Near the top a finger drawn down has Firefox load the page again: put there, where a student begins.
-				else await this.call('scrollPlace', [0]);
-			}
-		});
-	}
-
-	/**
-	 * Firefox up to 132 with its address bar at the top and Android's animations off can leave a page under its bar
-	 * after the bar came back (barOverPage.ts): a student ends that with a scroll that moves the bar, and so does the
-	 * suite, before a press, only where the sign is there. Said in the log and the report each time, with whether
-	 * the scroll ended it; the press is proven afterwards as ever.
-	 */
-	async #barOffPage(name: string): Promise<string | undefined> {
-		if (!this.#barCanLie()) return undefined;
-		const over = await this.#barOver();
-		if (over === undefined) return undefined;
-		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
-		// the press goes on as it is.
-		const layer = await this.call('layer', [], { again: true }).catch(() => 'layer that could not be read');
-		if (layer) {
-			const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); not scrolled, a ${layer} being open`;
-			console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
-			this.#notes.actionNotes.push(line);
-			return barOverLayer(over, layer);
-		}
-		const did = await scrolledOff(() => this.#barOver(), () => this.#barMoved(), 2);
-		const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); ${scrolledSaid(did)}`;
-		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
-		this.#notes.actionNotes.push(line);
-		return did.still === undefined ? undefined : barOverStill(did.still);
-	}
-
-	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
-	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
-		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
-	}
-
-	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
-	async #barFoldedAtFoot(): Promise<boolean> {
-		if (!this.#barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
-		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
-	}
-
-	/** The address bar's height on the screen, for what is said of it. */
-	async #barHeight(): Promise<number> {
-		const bar = addressBar(await this.#tree(), this.#pkg())?.bounds;
-		return bar ? bar.bottom - bar.top : 0;
-	}
-
-	async #barLies(): Promise<number | undefined> {
-		const nodes = await this.#tree();
-		const view = pageView(nodes, this.#pkg());
-		const { visual } = await this.call('viewport', [], { again: true });
-		const bar = addressBar(nodes, this.#pkg())?.bounds;
-		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#placed, view, bar, visual }) : undefined;
-	}
-
-	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
-	async #barOver(): Promise<number | undefined> {
-		if (await this.#e.keyboardShown()) return undefined;
-		const first = await this.#barLies().catch(() => undefined);
-		if (first === undefined) return undefined;
-		// Looked at twice: a page the keyboard has just left, or a bar still folding, says its new height a moment later.
-		await this.#sleep(700);
-		const over = await this.#barLies().catch(() => undefined);
-		return over === undefined || Math.abs(over - first) > 4 ? undefined : over;
-	}
-
-	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
-	async #barMoved(): Promise<void> {
-		const view = pageView(await this.#tree(), this.#pkg());
-		if (!view) return;
-		const x = (view.left + view.right) / 2;
-		const height = view.bottom - view.top;
-		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.45, 450);
-		await this.#sleep(700);
-		await this.#e.swipe(x, view.top + height * 0.45, x, view.top + height * 0.7, 450);
-		await this.#sleep(900);
 	}
 
 	locate(what: { css: string; text?: string }): Promise<Point> {
@@ -2166,27 +2059,6 @@ export class AndroidDevice implements Device {
 		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#evidence.keepScreen('no-page-view')}`);
 		const { width, height } = await display(this.#e);
 		return { top: view.top, bottom: height - view.bottom, left: view.left, right: width - view.right };
-	}
-
-	/** Whether the bars folded under a swipe over the page, `from` and `to` in parts of its height. */
-	async #foldBars([from, to]: readonly [number, number] = SWIPED, ms = SWIPE_MS): Promise<boolean> {
-		const { view, kept } = await this.#pageViewOrKept(true);
-		if (!view) throw Error(`No page view on screen to swipe${await this.#evidence.keepScreen('no-page-view')}`);
-		const { height: screen } = await display(this.#e);
-		const before = view.top + (screen - view.bottom);
-		const x = (view.left + view.right) / 2;
-		const height = view.bottom - view.top;
-		// Swiped where it last stood: whether the bars folded is the page's word on its own height then.
-		const shown = async () => {
-			const { innerHeight, visual } = await this.call('viewport', [], { again: true });
-			return Math.max(innerHeight, visual.height);
-		};
-		const was = kept ? await shown() : 0;
-		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, ms);
-		await this.#sleep(900);
-		if (kept) return (await shown()) > was + 4;
-		const after = await this.#measureBars();
-		return after.top + after.bottom < before - 4;
 	}
 
 	/** Moves the address bar or toolbar through the browser's own setting (browserUi.ts). */
