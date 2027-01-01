@@ -50,7 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-36-foldable-firefox-2, labs: '', only: '^(layer coffeecapp-(unlink|delete)|flow coffeecapp-tag)$' }
+          - { id: android-29-tablet-firefox-1, labs: '', only: '^flow (quiz|library-unlinked)$' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
