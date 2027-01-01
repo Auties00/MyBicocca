@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
+import { TimedOut } from '../core/errors.ts';
 import { pressedAgain } from '../devices/clicked.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
@@ -19,7 +20,7 @@ import { begin, Skip, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
-import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, steady, TOAST_WAIT, uncontrolled, unlikeAnApp } from './steps.ts';
+import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -507,6 +508,36 @@ describe('presses', () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		page.seek['#go'] = 'busy';
 		await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), /to hold still \(last: busy\)/);
+	});
+});
+
+describe('a wait that runs out', () => {
+	const asked = (answers: Record<string, unknown>) => {
+		const calls: string[] = [];
+		const call = async (name: string) => {
+			calls.push(name);
+			if (name in answers) return answers[name];
+			throw Error(`not faked: ${name}`);
+		};
+		return { calls, d: { info: { browser: 'page', system: 'Test', platform: 'desktop' }, call } as unknown as Device };
+	};
+
+	it('says what was awaited and what was seen last, and keeps that as data', async () => {
+		await assert.rejects(until(async () => 'missing', () => false, 'the menu', 500), (error) => error instanceof TimedOut && error.last === 'missing' && /^Timed out after 1 s waiting for the menu \(last: missing\)$/.test(error.message));
+		await assert.rejects(until(async () => Promise.reject(Error('no page\nat all')), () => false, 'the menu', 500), (error) => error instanceof TimedOut && error.last === 'error: no page');
+	});
+
+	it('names what keeps a missing control from being found, and asks it of no other', async () => {
+		const hidden = asked({ seek: 'missing', unseen: 'button#go: visibility hidden' });
+		await assert.rejects(sought(hidden.d, { css: '#go' }, 500), /^Error: Timed out after 1 s waiting for #go \(last: missing\): button#go: visibility hidden$/);
+		const busy = asked({ seek: 'busy', unseen: 'nothing to say' });
+		await assert.rejects(sought(busy.d, { css: '#go' }, 500), /\(last: busy\)$/);
+		assert.ok(!busy.calls.includes('unseen'));
+	});
+
+	it('says where the page stood, where that is asked for', async () => {
+		const { d } = asked({ url: 'http://127.0.0.1/demo/map', layer: null, depth: 0, focusState: { active: null } });
+		await assert.rejects(untilSaying(d, async () => false, (yes) => yes, 'the keyboard', 500), /^Error: Timed out after 1 s waiting for the keyboard \(last: false\) \[at \/demo\/map; layer none \(depth 0\); focus on nothing; keyboard none\]$/);
 	});
 });
 

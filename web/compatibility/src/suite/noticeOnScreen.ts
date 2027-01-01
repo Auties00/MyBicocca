@@ -13,6 +13,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
 import { fatal, until } from './steps.ts';
+import { TimedOut } from '../core/errors.ts';
 import { messageOf } from '../errors.ts';
 
 type ScreenText = { text: string; inPage: boolean };
@@ -66,7 +67,7 @@ export async function noticeShown(d: Device, url: string, notice: (text: string)
 		() => true,
 		(error: unknown) => {
 			// Not one reading of the tree: its own failure, not an empty tree.
-			if (!(error instanceof Error) || !error.message.startsWith('Timed out') || last === undefined) throw error;
+			if (!(error instanceof TimedOut) || last === undefined) throw error;
 			return false;
 		}
 	);

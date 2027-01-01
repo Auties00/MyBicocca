@@ -11,6 +11,7 @@ import { FIREFOX_WITHOUT_LESSONS } from '../config/matrix.ts';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
 import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
+import { TimedOut } from '../core/errors.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
 import type { PageApi } from '../page/index.ts';
@@ -41,8 +42,8 @@ export function fatal(error: unknown) {
 }
 
 /**
- * Reads until `ok` holds and returns that reading. On time out, the failure says what was awaited and
- * the last reading (or the last error).
+ * Reads until `ok` holds and returns that reading. Out of time it throws a `TimedOut`, which says what was
+ * awaited and the last reading (or the last error).
  */
 export async function until<T>(
 	read: () => Promise<T>,
@@ -62,7 +63,10 @@ export async function until<T>(
 			if (fatal(error)) throw error;
 			last = 'error: ' + firstLine(error);
 		}
-		if (Date.now() > end) throw Error(`Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}${last ? ` (last: ${last.slice(0, 400)})` : ''}`);
+		if (Date.now() > end) {
+			const says = `Timed out after ${Math.round(timeout / 1000)} s waiting for ${what}${last ? ` (last: ${last.slice(0, 400)})` : ''}`;
+			throw new TimedOut(what, timeout, { says, last });
+		}
 		await delay(every);
 	}
 }
@@ -119,7 +123,7 @@ export async function keyboardHidden(d: Device): Promise<boolean> {
 /** `until`, saying where the page stood (`pageState`) when it runs out. */
 export async function untilSaying<T>(d: Device, read: () => Promise<T>, ok: (value: T) => boolean, what: string, timeout?: number): Promise<T> {
 	return until(read, ok, what, timeout).catch(async (error: unknown) => {
-		if (!(error instanceof Error) || !error.message.startsWith('Timed out')) throw error;
+		if (!(error instanceof TimedOut)) throw error;
 		throw Error(error.message + (await pageState(d)), { cause: error });
 	});
 }
@@ -148,9 +152,9 @@ export async function sought(d: Device, what: { css: string; text?: string }, ti
 		timeout
 	).catch(async (error: unknown) => {
 		// Missing where the selector matches: what keeps each match from being found (its box, hidden…).
-		if (fatal(error) || !/\(last: missing\)/.test(messageOf(error))) throw error;
+		if (!(error instanceof TimedOut) || error.last !== 'missing') throw error;
 		const why = await d.call('unseen', [what], { again: true }).catch(() => '');
-		throw why ? Error(`${messageOf(error)}: ${why}`, { cause: error }) : error;
+		throw why ? Error(`${error.message}: ${why}`, { cause: error }) : error;
 	});
 }
 
@@ -201,7 +205,7 @@ export async function steady(d: Device, what: { css: string; text?: string }, ti
 		`${describeControl(what)} to hold still`,
 		timeout
 	).catch(async (error: unknown) => {
-		if (!(error instanceof Error) || !error.message.startsWith('Timed out')) throw error;
+		if (!(error instanceof TimedOut)) throw error;
 		// One reading cannot tell a control that moves from one that stands still: what was slow is said.
 		if (readings < 2)
 			throw Error(
