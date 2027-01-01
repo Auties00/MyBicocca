@@ -1,0 +1,116 @@
+name: Android, the screen's word
+# Reds of the Android targets: only the scenarios that failed, and .github/probe/eighth.ts.
+on:
+  push:
+    branches: [ci/android-235-probe-1]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: Both builds, once
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - working-directory: web
+        run: npm ci
+      - working-directory: web
+        run: npm run build
+      - working-directory: web
+        run: |
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-build, path: web/apps/consumer/build, include-hidden-files: true, retention-days: 1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: web-app-demo-ci-build, path: web/apps/consumer/build-demo-ci, include-hidden-files: true, retention-days: 1 }
+  probe:
+    name: ${{ matrix.target }}-${{ matrix.n }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - { target: android-29-tablet-chrome-2, n: 1, only: "^(the browser reads|the screen)|probe text" }
+          - { target: android-29-tablet-chrome-2, n: 2, soft: true, only: "^(the browser reads|the screen)|probe text" }
+          - { target: android-29-phone-chrome-3, n: 3, only: "^(the browser reads|the screen)|probe text" }
+          - { target: android-29-phone-chrome-3, n: 4, soft: true, only: "^(the browser reads|the screen)|probe text" }
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    env:
+      CI: 'true'
+      TARGET_ID: ${{ matrix.target }}
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+      MYBICOCCA_APK_MIRROR: ${{ vars.R2_PUBLIC_URL || vars.ANDROID_PREVIEW_PUBLIC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/compatibility-setup
+      - if: matrix.old
+        run: |
+          sed -i "s/'heads_up_notifications_enabled', '0'/'heads_up_notifications_enabled', '1'/" src/devices/android/provision.ts
+          grep heads_up src/devices/android/provision.ts
+      - if: matrix.soft
+        run: |
+          sed -i "s/apis: \['32', '34'\]/apis: ['29', '32', '34']/; s/families: \['tablet'\],\$/families: ['tablet', 'phone'],/" src/devices/android/drawing.ts
+          grep -n "'29'\|'phone'" src/devices/android/drawing.ts
+      - id: versions
+        run: node src/cli/versions.ts
+      - id: target
+        run: |
+          node -e '
+            import("./src/cli/common.ts").then((m) => console.log("target=" + JSON.stringify(m.findTarget(process.env.TARGET_ID))));
+          ' >> "$GITHUB_OUTPUT"
+      - name: The emulator the target needs
+        id: emulator
+        env:
+          TARGET: ${{ steps.target.outputs.target }}
+        run: node src/devices/android/emulator.ts "$TARGET"
+      - uses: ./.github/actions/android-host
+        with:
+          appium: ${{ steps.versions.outputs.appium }}
+          uiautomator2: ${{ steps.versions.outputs.uiautomator2 }}
+          test-app: ${{ contains(matrix.target, 'webview') }}
+      - name: The probe on the target's emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          PROBE_DIR: ${{ runner.temp }}/probe
+          PROBE_MINUTES: 40
+          MYBICOCCA_TEST_SUITE: ${{ github.workspace }}/web/compatibility/src/suite/areas/start.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/pages.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/axe.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/layers.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/popups.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/flows.ts;${{ github.workspace }}/web/compatibility/src/suite/areas/media.ts;${{ github.workspace }}/.github/probe/eighth.ts
+          MYBICOCCA_ONLY: ${{ matrix.only }}
+        with:
+          api-level: ${{ steps.emulator.outputs.api-level }}
+          target: ${{ steps.emulator.outputs.target }}
+          arch: ${{ steps.emulator.outputs.arch }}
+          profile: ${{ steps.emulator.outputs.profile }}
+          cores: ${{ steps.emulator.outputs.cores }}
+          ram-size: ${{ steps.emulator.outputs.ram-size }}
+          disk-size: ${{ steps.emulator.outputs.disk-size }}
+          avd-name: ${{ steps.emulator.outputs.avd-name }}
+          emulator-options: ${{ steps.emulator.outputs.emulator-options }}
+          disable-animations: ${{ steps.emulator.outputs.disable-animations }}
+          disable-spellchecker: ${{ steps.emulator.outputs.disable-spellchecker }}
+          emulator-boot-timeout: ${{ steps.emulator.outputs.emulator-boot-timeout }}
+          working-directory: web/compatibility
+          script: node src/cli/run.ts ${{ matrix.target }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe-${{ matrix.target }}-${{ matrix.n }}
+          path: |
+            ${{ runner.temp }}/probe
+            web/compatibility/results
+          retention-days: 7
