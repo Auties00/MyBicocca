@@ -5,7 +5,7 @@
 // wave, 26 December 2026).
 import { MARKERS, PLACE_MARK, type Viewport } from './contract.ts';
 import { describe, frames, styleOf, viewport } from './dom.ts';
-import { MARKER } from './seek.ts';
+import { MARKER } from './marks.ts';
 
 /** A line of text the page shows, in CSS pixels of the layout viewport, with its first characters. */
 export interface TextBox {
