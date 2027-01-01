@@ -112,6 +112,15 @@ export function labEnd(): string {
 	}
 	return JSON.stringify({ pad: getComputedStyle(document.body).paddingBottom + ' (' + document.body.style.cssText + ')', y: n(scrollY), most: n(root.scrollHeight - innerHeight), page: root.scrollHeight, inner: innerHeight, client: root.clientHeight, vv: n(vv.height) + '@' + n(vv.offsetTop), svh: unit('100svh'), dvh: unit('100dvh'), lvh: unit('100lvh'), bar: top === undefined ? null : n(top), under: under.slice(0, 5) });
 }
+/** The page made \`more\` px longer than the window. */
+export function labTall(more: string): string {
+	const main = document.querySelector('main')!, root = document.documentElement;
+	main.innerHTML = '<div style="background:linear-gradient(#08f,#f80)">made</div>';
+	const made = main.firstElementChild as HTMLElement;
+	made.style.height = '100px';
+	for (let i = 0; i < 4; i++) made.style.height = Math.max(0, made.offsetHeight + innerHeight + Number(more) - root.scrollHeight) + 'px';
+	return 'scrollHeight ' + root.scrollHeight + ' in ' + innerHeight;
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -156,7 +165,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labEnd, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labEnd,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
