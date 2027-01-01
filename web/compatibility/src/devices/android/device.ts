@@ -65,13 +65,14 @@ import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+import { answerable, controls, fullScreenHint, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { barBetweenPages, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
 import { BACK, DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, PASTE } from './keys.ts';
 import { Tabs, tabs } from './page/tabs.ts';
 import { Scroll } from './input/scroll.ts';
+import { PageView } from './screen/pageView.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -104,6 +105,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #view: PageView;
 	readonly #scroll: Scroll;
 	readonly #tabs: Tabs;
 	readonly #evidence: Evidence;
@@ -203,7 +205,7 @@ export class AndroidDevice implements Device {
 			native: (work) => this.#native(work),
 			tree: () => this.#tree(),
 			windows: () => this.#windows(),
-			measureBars: () => this.#measureBars(),
+			measureBars: () => this.#view.measureBars(),
 			call: (name, args, options) => this.call(name, args, options)
 		});
 		this.#ui = {
@@ -238,10 +240,19 @@ export class AndroidDevice implements Device {
 			placed: () => this.#placed,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
-			pageViewOrKept: (keep) => this.#pageViewOrKept(keep),
-			measureBars: () => this.#measureBars(),
+			pageViewOrKept: (keep) => this.#view.pageViewOrKept(keep),
+			measureBars: () => this.#view.measureBars(),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)
+		});
+		this.#view = new PageView(common, {
+			evidence: this.#evidence,
+			placed: () => this.#placed,
+			window: () => this.#window,
+			pkg: () => this.#pkg(),
+			tree: () => this.#tree(),
+			closeOffer: (nodes, inStep) => this.#closeOffer(nodes, inStep),
+			closeOwnDialog: (nodes) => this.#closeOwnDialog(nodes)
 		});
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
@@ -261,7 +272,7 @@ export class AndroidDevice implements Device {
 		// own bars, which do not move.
 		const movable = ['chrome', 'firefox'].includes(this.#app?.name ?? '') && setup.target.browser !== 'customtabs';
 		this.bars = {
-			measure: () => this.#measureBars(),
+			measure: () => this.#view.measureBars(),
 			fold: () => this.#scroll.foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
@@ -1789,7 +1800,7 @@ export class AndroidDevice implements Device {
 			shot: () => this.#e.screenshot(),
 			// The view read at each look: a dialog of Android's over the page hides it for a while.
 			filled: async (png) => {
-				const view = await this.#pageView();
+				const view = await this.#view.pageView();
 				return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
 			},
 			pause: () => this.#sleep(500),
@@ -1989,42 +2000,6 @@ export class AndroidDevice implements Device {
 		return parseHierarchy(await this.#native((s) => s.getPageSource()));
 	}
 
-	/**
-	 * The page's view on screen; a dialog of the browser's own over it (ui.ts `ownDialog`, such as a
-	 * link's long-press menu a swipe left behind) is closed with Back first, and reported.
-	 */
-	async #pageView(): Promise<Bounds | null> {
-		return (await this.#pageViewOrKept(false)).view;
-	}
-
-	/**
-	 * As `#pageView`, and with `keep` the view where it stood last where the system's tree leaves the browser
-	 * out while it is in front (ui.ts `keptPageView`): only to swipe where a finger would, never to measure.
-	 */
-	async #pageViewOrKept(keep: boolean): Promise<{ view: Bounds | null; kept: boolean }> {
-		let nodes = await this.#tree();
-		let view = pageView(nodes, this.#pkg());
-		if (!view && ((await this.#closeOffer(nodes, true)) || (await this.#closeOwnDialog(nodes)))) view = pageView((nodes = await this.#tree()), this.#pkg());
-		const { width, height } = await display(this.#e);
-		const where = `${width}x${height} ${this.#placed ?? '-'} ${this.#window}`;
-		if (view) {
-			this.#views.set(where, view);
-			return { view, kept: false };
-		}
-		if (!keep) return { view: null, kept: false };
-		const resumed = resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
-		const kept = keptPageView(nodes, this.#pkg(), resumed, this.#views.get(where));
-		if (kept) {
-			const line = `${this.info.browser}: the system's tree listed none of its window while it was in front; swiped where its page view stood last (${where})`;
-			console.log(`::warning title=Page view kept::${line}`);
-			this.#notes.actionNotes.push(line);
-		}
-		return { view: kept, kept: kept !== null };
-	}
-
-	/** Where the page view stood last, by the screen's size, where the bar is and the window: `#pageViewOrKept`. */
-	readonly #views = new Map<string, Bounds>();
-
 	/** How often each offer of the browser's own was closed (`#closeOffer`), and those closed in a step, for the next `popups.answer`. */
 	readonly #offers = new Map<string, number>();
 	readonly #offersClosed: string[] = [];
@@ -2052,13 +2027,6 @@ export class AndroidDevice implements Device {
 		const what = `${this.info.browser}: its own dialog over the page closed with Back (${dialog.join(' | ')})`;
 		console.log(`::warning title=Browser dialog::${what}${kept}`);
 		return what;
-	}
-
-	async #measureBars(): Promise<{ top: number; bottom: number; left: number; right: number }> {
-		const view = await this.#pageView();
-		if (!view) throw Error(`No page view on screen to measure the bars around${await this.#evidence.keepScreen('no-page-view')}`);
-		const { width, height } = await display(this.#e);
-		return { top: view.top, bottom: height - view.bottom, left: view.left, right: width - view.right };
 	}
 
 	/** Moves the address bar or toolbar through the browser's own setting (browserUi.ts). */
