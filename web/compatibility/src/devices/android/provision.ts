@@ -24,7 +24,7 @@ import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
 import {
-	TEST_APP,
+	toStop,
 	WEBVIEW_PACKAGE,
 	appOf,
 	chromiumFlags,
@@ -476,6 +476,5 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 	}
 	// geckodriver writes the same prefs into its own config file when it starts Firefox.
 	if (app.name === 'firefox' && driving(target) === 'geckodriver') log('Firefox will be started by geckodriver');
-	await emulator.sh(['am', 'force-stop', app.package]);
-	if (target.browser === 'customtabs') await emulator.sh(['am', 'force-stop', TEST_APP.package]);
+	for (const pkg of toStop(target, app.package)) await emulator.sh(['am', 'force-stop', pkg]);
 }

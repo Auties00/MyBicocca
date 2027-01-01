@@ -44,7 +44,7 @@ import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
-import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
+import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
 	appiumCapabilities,
 	appiumListsSocket,
@@ -2327,7 +2327,7 @@ export class AndroidDevice implements Device {
 		let rebooted = false;
 		if ((await e.alive()) && (await e.pidof('com.android.systemui')) !== '') {
 			try {
-				await e.sh(['am', 'force-stop', this.#pkg()]);
+				for (const pkg of toStop(this.#setup.target, this.#pkg())) await e.sh(['am', 'force-stop', pkg]);
 				await this.#start(this.#blank());
 				if (!(await this.#drawing())) throw Error('the screen stays black');
 			} catch (error) {
@@ -2386,8 +2386,7 @@ export class AndroidDevice implements Device {
 	async reopen(url: string): Promise<void> {
 		await this.#film.pause();
 		await this.#teardown();
-		await this.#e.sh(['am', 'force-stop', this.#pkg()]);
-		if (this.#setup.target.browser === 'customtabs') await this.#e.sh(['am', 'force-stop', TEST_APP.package]);
+		for (const pkg of toStop(this.#setup.target, this.#pkg())) await this.#e.sh(['am', 'force-stop', pkg]);
 		await this.#start(url);
 		await this.#film.resume();
 	}
