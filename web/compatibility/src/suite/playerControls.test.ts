@@ -32,7 +32,7 @@ test("controls that stepped aside during the press are brought back by one tap, 
 	for (const stepped of [
 		new PressCovered('in other words', 'div.surface'),
 		new NotPressable('in other words', 'missing', 'button#pause: pointer-events none'),
-		Error('#pause: the page says a press where it is marked meets div.surface, not the control')
+		Error("in other words; after a finger's scroll", { cause: new NotPressable('in other words', 'missing', 'button#pause: pointer-events none') })
 	]) {
 		const { did, press } = player([stepped]);
 		await press();
@@ -41,7 +41,7 @@ test("controls that stepped aside during the press are brought back by one tap, 
 });
 
 test('anything else over the control, controls still there, and a second failure fail the press', async () => {
-	for (const other of [new PressCovered('in other words', 'div.bar'), new NotPressable('in other words', 'disabled'), Error('the browser cancelled the press')]) {
+	for (const other of [new PressCovered('in other words', 'div.bar'), new NotPressable('in other words', 'disabled'), Error('the page says a press where it is marked meets div.surface')]) {
 		const { did, press } = player([other]);
 		await assert.rejects(press(), other);
 		assert.deepEqual(did, ['press']);

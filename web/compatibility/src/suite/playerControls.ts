@@ -1,5 +1,5 @@
+import { find } from '../core/errors.ts';
 import { NotPressable, PressCovered, type Device } from '../devices/device.ts';
-import { messageOf } from '../errors.ts';
 import { onceFree } from './press.ts';
 import { until } from './wait.ts';
 
@@ -15,9 +15,8 @@ import { until } from './wait.ts';
 export async function pressShowing(t: { diagnostic(message: string): void }, d: Device, css: string): Promise<void> {
 	const stepped = (error: unknown) => {
 		if (error instanceof PressCovered) return error.by.startsWith('div.surface');
-		if (error instanceof NotPressable) return error.unseen.includes('pointer-events none');
-		// By its words, until every device throws the classes.
-		return /meets div\.surface|pointer-events none/.test(messageOf(error));
+		// Also as the cause: after a finger's scroll in Firefox (devices/android/fingerScroll.ts) a control not to be pressed is a plain error.
+		return !!find(error, NotPressable)?.unseen.includes('pointer-events none');
 	};
 	for (let round = 0; ; round++) {
 		const started = Date.now();

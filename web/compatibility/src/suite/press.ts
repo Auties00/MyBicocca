@@ -5,6 +5,7 @@ import { describeControl, type Device, NotPressable } from '../devices/device.ts
 import { TimedOut } from '../core/errors.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
+import { NOTHING_MARKED } from '../page/options.ts';
 import { noteInReport } from './context.ts';
 import { fatal, pageState, path, until, untilSaying } from './wait.ts';
 
@@ -181,7 +182,7 @@ export async function onceFree<T>(act: () => Promise<T>, timeout = 20_000): Prom
 		try {
 			return await act();
 		} catch (error) {
-			if (fatal(error) || Date.now() > end || !(error instanceof NotPressable ? error.why === 'busy' : /: busy$/.test(messageOf(error)))) throw error;
+			if (fatal(error) || Date.now() > end || !(error instanceof NotPressable && error.why === 'busy')) throw error;
 		}
 		await delay(150);
 	}
@@ -219,10 +220,8 @@ function notNow(d: Device, error: unknown): NotPressable['why'] | undefined {
 		const atOnce = d.info.platform === 'ios' || (d.info.platform === 'android' && error.unseen !== '');
 		return error.why === 'missing' && atOnce ? undefined : error.why;
 	}
-	// By its words, until every device throws the class. The page's own sentence comes through a driver as text.
-	const said = messageOf(error);
-	if (/no longer marked|nothing is marked|before the press: it is gone/i.test(said)) return 'gone';
-	return /: (busy|disabled|missing)$/.exec(said)?.[1] as NotPressable['why'] | undefined;
+	// The page's own error (page/marks.ts `paint`), which a driver passes on as text.
+	return messageOf(error).includes(NOTHING_MARKED) ? 'gone' : undefined;
 }
 
 /**

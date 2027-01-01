@@ -1,6 +1,7 @@
 // The marks on the control `seek` found: drawn for a picture of the screen, and taken away again.
 import { type Band, LINE, MARKERS, type Rect, TARGET, type Viewport } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, styleOf, viewport } from './dom.ts';
+import { NOTHING_MARKED } from './options.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 import { BAND, FIELDS, figures, hitAt, inView, markPoints, reachableColumn, rounded } from './place.ts';
 
@@ -96,7 +97,7 @@ export function target(): { rect: Rect; viewport: Viewport; resizes: number } | 
  */
 export async function paint(whole: boolean | Band = false, fresh = false, line = false): Promise<number[]> {
 	const control = marked();
-	if (!control) throw Error('Nothing is marked: seek a control first');
+	if (!control) throw Error(NOTHING_MARKED);
 	erase();
 	if (Array.isArray(whole)) control.setAttribute(BAND, whole.join(','));
 	else control.removeAttribute(BAND);

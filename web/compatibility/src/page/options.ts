@@ -128,6 +128,9 @@ export interface ErrorReport {
  */
 export const UI_STRINGS_PATH = '/__ci/ui-strings.json';
 
+/** What `paint` throws (marks.ts) where the marked control went before its marks were drawn: the suite waits for it again. */
+export const NOTHING_MARKED = 'Nothing is marked: seek a control first';
+
 /** Where axe-core is served from, loaded only when `api.axe` is called. */
 export const AXE_PATH = '/__ci/axe.js';
 
