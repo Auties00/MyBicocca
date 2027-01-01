@@ -128,7 +128,7 @@ export function labZoomed(): string {
 	const box = (e: Element | null | undefined) => { if (!e) return null; const q = e.getBoundingClientRect(); return [n(q.left), n(q.top), n(q.right), n(q.bottom)].join(' '); };
 	const x = dialog?.querySelector('button.icon-only');
 	const fixed = document.createElement('i'); fixed.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden'; document.body.append(fixed); const at = box(fixed); fixed.remove();
-	return JSON.stringify({ vv: [n(vv.width), n(vv.height), n(vv.offsetLeft), n(vv.offsetTop), n(vv.pageLeft), n(vv.pageTop), vv.scale.toFixed(3)].join(' '), y: n(scrollY), inner: innerWidth + 'x' + innerHeight, client: document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight, dialog: box(dialog), x: box(x), fixed: at, marks: dialog ? dialog.getAttributeNames().filter((a) => a.startsWith('data-')).join(' ') + ' ' + dialog.getAttribute('style') : '' });
+	return JSON.stringify({ seen: (globalThis as { ciSeen?: string[] }).ciSeen?.slice(-8).join(" ; "),  vv: [n(vv.width), n(vv.height), n(vv.offsetLeft), n(vv.offsetTop), n(vv.pageLeft), n(vv.pageTop), vv.scale.toFixed(3)].join(' '), y: n(scrollY), inner: innerWidth + 'x' + innerHeight, client: document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight, dialog: box(dialog), x: box(x), fixed: at, marks: dialog ? dialog.getAttributeNames().filter((a) => a.startsWith('data-')).join(' ') + ' ' + dialog.getAttribute('style') : '' });
 }
 /** Things a page could do itself to have Firefox draw its fixed parts where they are. */
 export async function labNudge(how: string): Promise<string> {
