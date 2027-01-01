@@ -107,7 +107,7 @@ index 059c648..05ea71c 100644
  		for (let wait = 0; wait < 3; wait++) {
  			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 8f8d06e..0356f67 100644
+index 8f8d06e..c0abfde 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -79,10 +79,10 @@ import { swipeOnceMore } from './firstSwipe.ts';
@@ -157,15 +157,15 @@ index 8f8d06e..0356f67 100644
  		const before = await page.document();
 -		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$');
 +		this.#barStays = false;
-+		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$').catch(async (error: unknown) => {
++		this.#barStays = true;
++		await Promise.reject<void>(Error('LAB the menu out of reach on purpose')).catch(async (error: unknown) => {
 +			// Folded away over a page that has nothing to scroll without it, the bar has no way back (/services/coffeecapp on
-+			// android-33-tablet-firefox-2, CI run 53111288408): the same address is loaded again in its place.
-+			const address = this.#barStays && !isDead(error) ? await addressOf(page) : undefined;
-+			if (!address) throw error;
-+			const line = 'the menu was out of reach, its bar folded away over a page with nothing to scroll: the same address was loaded again instead';
++			// android-33-tablet-firefox-2, CI run 53111288408): the page loads itself again, as that button would.
++			if (!this.#barStays || isDead(error)) throw error;
++			const line = 'the menu was out of reach, its bar folded away over a page with nothing to scroll: loaded again by the page itself';
 +			console.log(`${this.info.browser}: ${line}`);
 +			this.#actionNotes.push(line);
-+			await page.call('go', [address, true], { timeout: 10_000 }).catch(() => {});
++			await page.call('loadAgain', [], { timeout: 10_000 }).catch(() => {});
 +		});
  		await page.next(before, 30_000);
  		checkLease('Reloading');
@@ -179,7 +179,7 @@ index 8f8d06e..0356f67 100644
  		const over = await this.#barOver();
  		if (over === undefined) return undefined;
  		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
-@@ -1853,14 +1868,50 @@ export class AndroidDevice implements Device {
+@@ -1853,14 +1868,52 @@ export class AndroidDevice implements Device {
  		return did.still === undefined ? undefined : barOverStill(did.still);
  	}
  
@@ -203,18 +203,20 @@ index 8f8d06e..0356f67 100644
 +		if (!pageView(nodes, this.#pkg()) || addressBar(nodes, this.#pkg())) return false;
 +		const page = this.#channel();
 +		const before = page instanceof WebDriverChannel ? undefined : await page.document();
++		let silent = false;
 +		const did = await backByFinger({
 +			up: () => this.#barSwipe(0.7, 0.45, 700),
 +			scrolled: async () => (await this.call('viewport', [], { again: true })).scrollY,
 +			down: () => this.#barSwipe(0.45, 0.7, 900)
 +		}).catch((error: unknown) => {
 +			if (isDead(error)) throw error;
++			silent = true;
 +			return false;
 +		});
 +		const now = addressBar(await this.#tree(), this.#pkg());
-+		const said = did ? `a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}` : 'not brought back, since the page has nothing to scroll or does not say';
++		const said = did ? `a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}` : `not brought back, since the page ${silent ? 'did not say where it stands' : 'has nothing to scroll'}`;
 +		console.log(`${this.info.browser}'s bar was folded away as its menu was looked for; ${said}`);
-+		this.#barStays = !did;
++		this.#barStays = !did && !silent;
 +		if (before !== undefined && !(page instanceof WebDriverChannel) && (await page.document()) !== before) throw Error("The finger's scroll for the browser's bar loaded the page again, which nothing asked for");
 +		return did;
 +	}
@@ -233,7 +235,7 @@ index 8f8d06e..0356f67 100644
  		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
  	}
  
-@@ -1875,7 +1926,7 @@ export class AndroidDevice implements Device {
+@@ -1875,7 +1928,7 @@ export class AndroidDevice implements Device {
  		const view = pageView(nodes, this.#pkg());
  		const { visual } = await this.call('viewport', [], { again: true });
  		const bar = addressBar(nodes, this.#pkg())?.bounds;
@@ -242,7 +244,7 @@ index 8f8d06e..0356f67 100644
  	}
  
  	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
-@@ -1891,14 +1942,18 @@ export class AndroidDevice implements Device {
+@@ -1891,14 +1944,18 @@ export class AndroidDevice implements Device {
  
  	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
  	async #barMoved(): Promise<void> {
@@ -265,7 +267,7 @@ index 8f8d06e..0356f67 100644
  	}
  
  	locate(what: { css: string; text?: string }): Promise<Point> {
-@@ -2355,6 +2410,7 @@ export class AndroidDevice implements Device {
+@@ -2355,6 +2412,7 @@ export class AndroidDevice implements Device {
  			this.#turned = false;
  			this.#posture = undefined;
  			this.#placed = undefined;
@@ -358,3 +360,58 @@ index f305d28..ab44af4 100644
  test("Chrome's own zoom: the step nearest to the size asked", () => {
  	assert.deepEqual([0.77, 1, 1.15, 1.3, 1.5, 2, 4].map(chromeZoomFor), [75, 100, 110, 133, 150, 200, 300]);
  });
+diff --git a/web/compatibility/src/page/index.ts b/web/compatibility/src/page/index.ts
+index 2e84db6..ba42646 100644
+--- a/web/compatibility/src/page/index.ts
++++ b/web/compatibility/src/page/index.ts
+@@ -55,6 +55,7 @@ import {
+ 	forget,
+ 	frame,
+ 	go,
++	loadAgain,
+ 	iconSize,
+ 	layer,
+ 	lineWidths,
+@@ -150,6 +151,7 @@ export const api = {
+ 	blur,
+ 	click,
+ 	go,
++	loadAgain,
+ 	frame,
+ 	forget,
+ 	trace,
+diff --git a/web/compatibility/src/page/page.browser.test.ts b/web/compatibility/src/page/page.browser.test.ts
+index b3104ca..3b62b57 100644
+--- a/web/compatibility/src/page/page.browser.test.ts
++++ b/web/compatibility/src/page/page.browser.test.ts
+@@ -4221,6 +4221,14 @@ for (const browserName of browsers)
+ 			assert.equal(await call('reachable', '#far'), true);
+ 			await call('go', '/fixtures/clean.html');
+ 			await browser.waitUntil(async () => /\/fixtures\/clean\.html$/.test(await browser.getUrl()));
++			// Loaded again in place: another document, a reload by the browser's word, what the page kept for the entry there.
++			await browser.execute(() => {
++				history.replaceState({ kept: 7 }, '', '#part');
++				Object.assign(window, { old: true });
++			});
++			await call('loadAgain');
++			await browser.waitUntil(() => browser.execute(() => !('old' in window) && document.readyState === 'complete'));
++			assert.deepEqual(await browser.execute(() => [location.hash, (history.state as { kept: number }).kept, (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type]), ['#part', 7, 'reload']);
+ 		});
+ 
+ 		test('a control under a keyboard that is going waits for it, and is not scrolled to', async () => {
+diff --git a/web/compatibility/src/page/state.ts b/web/compatibility/src/page/state.ts
+index 83060bd..e58b21c 100644
+--- a/web/compatibility/src/page/state.ts
++++ b/web/compatibility/src/page/state.ts
+@@ -309,6 +309,11 @@ export function go(href: string, replace = false): void {
+ 	setTimeout(() => (replace ? location.replace(href) : location.assign(href)), 0);
+ }
+ 
++/** Loads the page again as the browser's own button does, after this call has answered, as `go`. */
++export function loadAgain(): void {
++	setTimeout(() => location.reload(), 0);
++}
++
+ /** The last finger gesture as the page saw it (setup.ts `gestures`), or null. */
+ export const lastGesture = () => {
+ 	const all = window.__ciGestures ?? [];
