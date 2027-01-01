@@ -2,6 +2,7 @@
 export function tapProbe(what: 'dialog' | 'reset'): string {
 	if (what === 'dialog') {
 		const dialog = document.createElement('dialog');
+		if (!document.querySelector('meta[name=viewport]')) document.head.append(Object.assign(document.createElement('meta'), { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
 		dialog.style.cssText = 'width:390px;max-width:90vw;max-height:calc(100dvh - 32px);padding:0;display:flex;flex-direction:column;overflow:hidden';
 		dialog.innerHTML =
 			'<h2 style="margin:16px">Prova</h2><div style="overflow:auto;padding:0 16px"><label>Uno<input name="username" style="display:block;width:100%;height:44px;font-size:16px;margin:8px 0 16px"></label>' +

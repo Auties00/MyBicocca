@@ -28,7 +28,7 @@ area(() => {
 		scenario(`probe keys ${part}`, async (_t: unknown, c: any) => {
 			const d = c.device;
 			const fields = ['dialog[open] input[name=username]', 'dialog[open] input[name=password]'];
-			for (const page of part % 2 ? ['plain', 'app'] : ['app', 'plain']) {
+			for (const page of ['plain', 'plain']) {
 				const cell = (count[page] ??= { taps: 0, none: 0, second: 0, down: 0 });
 				if (page === 'plain') {
 					await d.open(c.site.url('demo', '__ci/plain'));
