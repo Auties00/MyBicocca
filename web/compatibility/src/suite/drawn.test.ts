@@ -398,6 +398,31 @@ test('a screen placed by its marks (iOS): lines judged where they are drawn, bar
 	assert.equal(judge(decode(picture(1320, 2868, LIGHT)), inZoom, zoomAt, zoomed).ok, false);
 });
 
+test('a phone whose page is one colour all over is pictured again for 10 s, and said; one that stays so fails', async () => {
+	const v = view(400, 800);
+	const boxes = lines(8);
+	const drawn = picture(400, 800, LIGHT, { colour: [30, 30, 30], in: boxes });
+	const nothing = picture(400, 800, LIGHT);
+	const phone = (pictures: Buffer[]) => {
+		let n = 0;
+		const waits: number[] = [];
+		const d = { call: async () => ({ boxes, viewport: v, below: 0 }), screenshot: async () => pictures[Math.min(n++, pictures.length - 1)] } as unknown as Device;
+		return { waits, look: (look = 1, desktop = false) => viewportLook(d, desktop, look, async (ms) => void waits.push(ms)) };
+	};
+	const late = phone([nothing, nothing, drawn]);
+	assert.deepEqual(await drawnPicture('check-in', late.look), { png: drawn, note: 'check-in: drawn late, by itself: the screen was all one colour in 2 pictures before' });
+	assert.deepEqual(late.waits, [1000, 2000]);
+	const never = phone([nothing]);
+	await assert.rejects(drawnPicture('check-in', never.look), /the browser drew no text at all on the page/);
+	assert.deepEqual(never.waits, [1000, 2000, 3000, 4000], 'the first look alone waits');
+	// Boxes drawn and no letters in them: the browser's fault, not waited for. Nor is a desktop's window.
+	const letterless = phone([picture(400, 800, LIGHT, { colour: [200, 30, 30], in: [{ ...boxes[0]!, top: 700, height: 60 }] })]);
+	await letterless.look();
+	const desktop = phone([nothing]);
+	await desktop.look(1, true);
+	assert.deepEqual([letterless.waits, desktop.waits], [[], []]);
+});
+
 test('a device that finds the page by its marks gives the whole screen and that place; without the marks the look fails, three times, its screen kept', async () => {
 	const v = view(440, 742, 3);
 	const boxes = lines(8, 40, 80, 300, 20);

@@ -14,7 +14,7 @@ area(() => {
 			await visit(d, c.site, route, { build: route === 'login' ? 'prod' : 'demo' });
 			const { fonts, images } = await d.call('paintFailures', [5000], { timeout: 60_000 });
 			const problems = [...fonts.map((f) => `font ${f} did not load`), ...images.map((i) => `picture ${i} is broken`)];
-			await drawnPicture(route, () => viewportLook(d, c.target.kind === 'desktop')).then(
+			await drawnPicture(route, (look) => viewportLook(d, c.target.kind === 'desktop', look)).then(
 				({ note }) => note && t.diagnostic(note),
 				(error: unknown) => problems.push(messageOf(error))
 			);

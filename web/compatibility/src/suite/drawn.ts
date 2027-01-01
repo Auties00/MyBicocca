@@ -6,6 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import type { Device } from '../devices/device.ts';
+import { allOneColour } from '../devices/ios/geometry.ts';
 import type { Viewport } from '../page/contract.ts';
 import type { Covered, Fonts, LeftOut, TextBox } from '../page/drawn.ts';
 import { asWide, pictured } from './pixels.ts';
@@ -284,7 +285,7 @@ async function measuredAgain(d: Device): Promise<TextBox[]> {
  */
 export async function drawnPicture(
 	what: string,
-	take: () => Promise<Look>,
+	take: (look: number) => Promise<Look>,
 	written?: (png: Buffer) => Promise<void>,
 	whole = true
 ): Promise<{ png: Buffer; note?: string }> {
@@ -295,7 +296,7 @@ export async function drawnPicture(
 	for (let look = 1; ; look++) {
 		let taken: Look;
 		try {
-			taken = await take();
+			taken = await take(look);
 		} catch (error) {
 			// No mark showed: a screen with nothing of the page drawn. Looked at again, and kept, as a blank picture is.
 			if (!(error instanceof Unplaced)) throw error;
@@ -421,18 +422,29 @@ async function placedLook(pagePlace: NonNullable<Device['pagePlace']>, bars?: { 
 	};
 }
 
+/** How often an emulator's page that is one colour all over is pictured again, after 1, 2, 3 and 4 s. */
+const BLANK_LOOKS = 4;
+
 /**
  * A look at the page's viewport (Device.screenshot's `viewport`); `desktop`, in a desktop's window. A
- * device that finds the page by its marks (`pagePlace`, iOS) gives the whole screen and that place.
+ * device that finds the page by its marks (`pagePlace`, iOS) gives the whole screen and that place. There
+ * and on Android a page that is one colour all over is waited for and said (`waited`): a slow emulator showed
+ * the check-in's page 3 s after the third look at it (android-32-tablet-firefox-2, CI run 53067669551). Letters
+ * missing among boxes of other colours are not that: the page is there, and is judged at once. Only the first
+ * `look` of a picture waits: a page blank through it is given no more time.
  */
-export async function viewportLook(d: Device, desktop: boolean): Promise<Look> {
+export async function viewportLook(d: Device, desktop: boolean, look = 1, pause: (ms: number) => Promise<unknown> = delay, waited = 0): Promise<Look> {
 	const { boxes, viewport, below, covered, fonts, leftOut } = await d.call('textBoxes', [24], { again: true });
 	if (d.pagePlace) {
 		const placed = await placedLook(d.pagePlace.bind(d)).catch(withFonts(fonts));
 		return { ...placed, marked: true, boxes, viewport, below, covered, fonts, leftOut, after: await measuredAgain(d) };
 	}
 	const png = await d.screenshot('viewport');
-	return { png, boxes, viewport, below, covered, fonts, leftOut, after: await measuredAgain(d), place: () => viewportPlacement(png, viewport, desktop) };
+	if (!desktop && look === 1 && waited < BLANK_LOOKS && allOneColour(decode(png), 0, Infinity)) {
+		await pause((waited + 1) * 1000);
+		return viewportLook(d, desktop, look, pause, waited + 1);
+	}
+	return { png, waited, boxes, viewport, below, covered, fonts, leftOut, after: await measuredAgain(d), place: () => viewportPlacement(png, viewport, desktop) };
 }
 
 /** A look at the whole screen, bars included, with the bars measured then (a device with bars). */
