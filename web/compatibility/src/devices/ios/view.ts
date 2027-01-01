@@ -8,6 +8,7 @@ import type { Frame } from './frame.ts';
 import type { Box, Mapping } from './geometry.ts';
 import type { Token } from './lease.ts';
 import type { Core } from './session.ts';
+import type { simctl } from './shell.ts';
 import type { Native } from './ui.ts';
 
 export interface View {
@@ -48,4 +49,26 @@ export interface View {
 	guard<T>(what: string, work: () => Promise<T>): Promise<T>;
 	/** The web views there now: what a tab opened by the next action is told apart from. */
 	snapshot(): Promise<void>;
+	/** Whether the driver sees a keyboard. */
+	driverSeesKeys(): Promise<boolean>;
+	/** The word of the page in Safari's in-app sheet on it. */
+	pageHasKeys(): Promise<boolean>;
+	keyboardMinimized(): Promise<boolean>;
+	/** Brings the minimized keyboard back; what was done, step by step. */
+	raiseKeys(steps?: string[]): Promise<string | undefined>;
+	/** The minimized keyboard's own button. */
+	barsKeyboard(): Promise<{ id: string; label: string } | undefined>;
+	/** What shows where the keyboard should be, kept; where. */
+	keyboardEvidence(css: string): Promise<string>;
+	/** What the system says has the keyboard's focus, in words. */
+	focus(): Promise<string>;
+	press(what: { css: string; text?: string }): Promise<void>;
+	navigate(what: string, act: () => Promise<void>, to?: string): Promise<void>;
+	/** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
+	reopenNow(url: string): Promise<void>;
+	toNative(): Promise<void>;
+	/** simctl for this simulator, after the lease is checked. */
+	sim(): ReturnType<typeof simctl>;
+	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
+	readonly app?: string | undefined;
 }

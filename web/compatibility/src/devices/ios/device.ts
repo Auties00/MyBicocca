@@ -27,12 +27,13 @@ import { PLACE_MARK, TARGET, type Band, type Rect, type Viewport } from '../../p
 import type { Inspected } from '../../page/inspect.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
-import { Abandoned, DeviceDied, DeviceFault, type CallOptions, type Device, type DeviceInfo, type Point } from '../device.ts';
+import { Abandoned, DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point } from '../device.ts';
 import { allOneColour } from '../picture/oneColour.ts';
 import { findMarkers, markerBlobs, markersGone, type Markers } from '../picture/markers.ts';
 import { cut } from '../picture/picture.ts';
 import { Frame } from './frame.ts';
 import { bandAboveFormBar, bandOnScreen, look, mark } from './marks.ts';
+import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, keyboardMinimized, keyboardShown, keysAway, keysUp, openWithoutMark, pageHasKeys, raiseKeys } from './keyboard.ts';
 import { press } from './press.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
@@ -49,7 +50,7 @@ import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
 import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, gpuCrashSince, provisioned, reboot, type Provisioned } from './provision.ts';
-import { BLUR, DOC, FIELD_COVER, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, TYPING_ROOM, VIEWPORT, type Answer, type Doc, type Sees, type TypingRoom } from './scripts.ts';
+import { DOC, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
 import { retry, run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
@@ -79,13 +80,6 @@ const NAMELESS_MS = 10000;
 const GPU_POLL_MS = 10000;
 /** Commands that run while the crash is known and its evidence collected: not cut short by it. */
 const GPU_UNWATCHED = new Set(['restart', 'close', 'crashes', 'alive']);
-/** How long the menu of the minimized keyboard's bar may take to open: 2 s on a slow Mac (CI run 52676678460). */
-const BAR_MENU = 5000;
-/** The keyboard did not go down when it was put away. */
-class KeysStayed extends Error {
-	override name = 'KeysStayed';
-}
-
 /**
  * How long a script in the page may take, in ms. The page's functions answer at once or are asked again, and the
  * slowest answer in CI run 52878852159 took 34 s; the ones that hung took 540, 732 and 818 s, up to the scenario's end.
@@ -339,7 +333,7 @@ export class IosDevice implements Device, View {
 		return simctl(this.core.sim.udid);
 	}
 
-	private async toNative() {
+	async toNative() {
 		if (this.core.context === NATIVE) return;
 		await this.driver.switchAppiumContext(NATIVE);
 		this.core.context = NATIVE;
@@ -559,7 +553,7 @@ export class IosDevice implements Device, View {
 	// ---- The page ---------------------------------------------------------------------------------
 
 	/** Navigates, then waits for the next document: a new one, or the same one at a new address. */
-	private async navigate(what: string, act: () => Promise<void>, to?: string) {
+	async navigate(what: string, act: () => Promise<void>, to?: string) {
 		// The driver would take the page that opened it there instead.
 		if (this.through) throw Error(`${what}: the web inspector does not list this tab, and the driver has no hold of it`);
 		await this.snapshot();
@@ -968,277 +962,52 @@ return true;`,
 		await delay(500);
 	}
 
-	async keyboardShown(): Promise<boolean> {
-		return (await this.driverSeesKeys()) || this.pageHasKeys();
+	keyboardShown(): Promise<boolean> {
+		return keyboardShown(this);
 	}
 
-	/**
-	 * Whether the iPad's keyboard is minimized to its shortcut bar over the page's foot, a field in use: 69 of 777 px
-	 * on iPadOS 18.6, where the page was then moved up in its window and what is fixed with it (CI run 52878852159).
-	 */
-	private async keyboardMinimized(): Promise<boolean> {
-		if (await this.keyboardShown()) return false;
-		const { typing, missing } = await this.script<{ typing: boolean; missing: number }>(FIELD_COVER, true);
-		return typing && missing > 4;
+	keyboardMinimized(): Promise<boolean> {
+		return keyboardMinimized(this);
 	}
 
-	/** `open`, in Safari started anew where a keyboard was seen in it (`keepsKeyboardMark`). An installed app has its own. */
-	private async openWithoutMark(url: string) {
-		if (!this.core.keyboardSeen || this.app !== this.core.bundle) return this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
-		const line = 'Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves part of its window missing until it ends';
-		console.log(line);
-		this.acted.push(line);
-		await this.reopenNow(url);
-		this.core.afresh++;
+	private openWithoutMark(url: string) {
+		return openWithoutMark(this, url);
 	}
 
-	private async driverSeesKeys(): Promise<boolean> {
-		const seen = await this.driver.isKeyboardShown();
-		// Here, not in `keyboardShown`: a fill waits for the keys by this alone (`keysUp`).
-		if (seen) this.core.keyboardSeen = true;
-		if (seen) this.core.sheetKeys?.driverSees();
-		return seen;
+	driverSeesKeys(): Promise<boolean> {
+		return driverSeesKeys(this);
 	}
 
-	/** The word of the page in Safari's in-app sheet, asked where the driver has said no (sheetKeys.ts), and said in the report. */
-	private async pageHasKeys(): Promise<boolean> {
-		const { sheetKeys } = this.core;
-		if (!sheetKeys) return false;
-		const room = await this.script<TypingRoom>(TYPING_ROOM, true).catch((error: unknown) => {
-			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-			// A page that cannot answer leaves the driver's word as it was.
-			return undefined;
-		});
-		if (!room) return false;
-		const { up, said } = sheetKeys.shown(room);
-		if (said) {
-			console.log(`${this.info.device}: ${said}`);
-			this.acted.push(said);
-		}
-		return up;
+	pageHasKeys(): Promise<boolean> {
+		return pageHasKeys(this);
 	}
 
-	/**
-	 * Waits for the on-screen keyboard after a field was pressed. An iPad that shows its keyboard
-	 * minimized, as the shortcut bar at the bottom (CI, iPadOS 15.5: every field after the first time
-	 * the keyboard was put away), gets its keys back the way a person brings them up: the bar's
-	 * keyboard button. A sheet of the system in the keyboard's place (iOS 26.5's "Never Forget a
-	 * Password Again") is declined and the field pressed again, as a person would. Without the keys, what is on the screen
-	 * and the simulator's keyboard settings are kept in the results, and the fill fails: nothing is
-	 * typed around the on-screen keyboard. The time counts from the last press that should bring the keys:
-	 * the field's, its second one after a sheet was declined, the bar's. On iOS 27.2 declining and pressing
-	 * again took all of the first press's 20 s, and the keys, there 3 s later, were never looked for (CI run
-	 * 52672200497).
-	 */
-	private async keysUp(css: string) {
-		const tablet = isTablet(this.core.target);
-		let pressed = Date.now();
-		// What was pressed for the minimized keyboard, step by step, also where a step failed.
-		const steps: string[] = [];
-		let raised: string | undefined;
-		let answered: string[] | undefined;
-		try {
-			await until('the software keyboard', 20000, async () => {
-				if (await this.driverSeesKeys()) return true;
-				if (!answered && Date.now() - pressed > 2000) {
-					answered = await this.answer();
-					if (answered.length) {
-						// Declined, it leaves the field with the page's focus and no keys (rented Mac, iOS 26.5:
-						// none in 18 s): a person presses the field again.
-						console.log(`${this.info.device} showed no keys: ${answered.join(', ')} stood in their place; ${css} pressed again`);
-						await this.press({ css });
-						pressed = Date.now();
-						return 'pressed';
-					}
-				}
-				if (tablet && !raised && Date.now() - pressed > 3000) {
-					raised = await this.raiseKeys(steps);
-					if (raised) return 'pressed';
-				}
-				// Last, once nothing of the system's own stands in the keys' place: that may leave the page less room too.
-				return !!answered && this.pageHasKeys();
-			});
-		} catch (error) {
-			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
-			const kept = await this.keyboardEvidence(css).catch((e: unknown) => `its evidence was not kept: ${messageOf(e)}`);
-			const after = answered?.length ? `, after ${answered.join(', ')} was declined and the field pressed again` : '';
-			throw Error(`${messageOf(error)}${after}${steps.length ? ` (for the minimized keyboard: ${steps.join(', then ')})` : ''}; ${kept}`, { cause: error });
-		}
-		if (raised) console.log(`${this.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
+	private keysUp(css: string) {
+		return keysUp(this, css);
 	}
 
-	/**
-	 * The minimized keyboard brought back as a person does: the shortcut bar's "Keyboard" button opens
-	 * a menu (Keyboard Settings…, Minimize, Show Keyboard: CI run 51154186076, iPadOS 15.5), whose
-	 * "Show Keyboard" brings the keys. The button's press may do nothing: on iPadOS 26.0 the driver tapped
-	 * its middle, and the film and the tree 12 s later show no menu (CI run 52676678460). It is then
-	 * pressed once more, as a person would, and said in the report. So may the menu's press: there the driver
-	 * tapped "Show Keyboard" with the menu 2 s old, and the menu stood on for 40 s, without keys (film of CI run
-	 * 52752408751); once more, only while the menu still shows it and no keys do. Returns what was done, step by
-	 * step, or nothing where there is no such bar; `steps` holds it also where a step failed.
-	 */
-	private async raiseKeys(steps: string[] = []): Promise<string | undefined> {
-		const shown = async () => (await ui.displayed(this.native, ui.labelled(['Show Keyboard'])))[0];
-		let show = await shown();
-		for (const again of show ? [] : [false, true]) {
-			const bar = await this.barsKeyboard();
-			if (!bar) break;
-			if (again) {
-				const line = `${this.info.device}: ${bar.label} of the minimized keyboard's bar opened no menu, pressed once more`;
-				console.log(line);
-				this.acted.push(line);
-				this.happened.push({ event: 'pressed-again', why: 'menu' });
-			}
-			await this.driver.elementClick(bar.id);
-			steps.push(bar.label);
-			for (const end = Date.now() + BAR_MENU; !show && Date.now() < end; ) {
-				await delay(300);
-				// A bar whose button brings the keys itself.
-				if (await this.driverSeesKeys()) return steps.join(', then ');
-				show = await shown();
-			}
-			if (show) break;
-			steps.push(`no menu in ${BAR_MENU / 1000} s`);
-		}
-		for (const again of show ? [false, true] : []) {
-			if (again) {
-				const line = `${this.info.device}: "Show Keyboard" of the minimized keyboard's menu did nothing in ${BAR_MENU / 1000} s, the menu still there: pressed once more`;
-				console.log(line);
-				this.acted.push(line);
-				this.happened.push({ event: 'pressed-again', why: 'menu' });
-			}
-			await this.driver.elementClick(show!);
-			steps.push('"Show Keyboard"');
-			if (again) break;
-			for (const end = Date.now() + BAR_MENU; show && Date.now() < end; ) {
-				await delay(300);
-				if (await this.driverSeesKeys()) return steps.join(', then ');
-				show = await shown();
-			}
-			// Gone with its press: the keys are on their way, and are waited for.
-			if (!show) break;
-		}
-		return steps.length ? steps.join(', then ') : undefined;
+	raiseKeys(steps: string[] = []): Promise<string | undefined> {
+		return raiseKeys(this, steps);
 	}
 
-	/** The minimized keyboard's own button, in the bar at the bottom of the screen; none of the page's. */
-	private async barsKeyboard(): Promise<{ id: string; label: string } | undefined> {
-		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-		const { height } = await this.native.window();
-		for (const id of await ui.displayed(this.native, 'type == "XCUIElementTypeButton" AND (label CONTAINS[c] "keyboard" OR name CONTAINS[c] "keyboard")')) {
-			if (page.has(id)) continue;
-			const { y } = (await this.driver.getElementRect(id)) as { y: number };
-			if (y >= height / 2) return { id, label: `"${(await ui.labelOf(this.native, id)) || 'its keyboard button'}"` };
-		}
-		return undefined;
+	barsKeyboard(): Promise<{ id: string; label: string } | undefined> {
+		return barsKeyboard(this);
 	}
 
-	/**
-	 * What shows where the keyboard should be, kept as `keyboard-<n>.json` and the screen's
-	 * accessibility tree beside it: the focused field, every keyboard element and the buttons along the
-	 * bottom of the screen with their frames, and the simulator's keyboard settings. Returns where.
-	 */
-	private async keyboardEvidence(css: string) {
-		const { core } = this;
-		const n = ++core.keyboardEvidence;
-		await this.toNative();
-		const frames = async (predicate: string) => {
-			const found: { type: string; label: string; rect: unknown }[] = [];
-			for (const id of await ui.displayed(this.native, predicate))
-				found.push({
-					type: String(await this.driver.getElementAttribute(id, 'type')),
-					label: await ui.labelOf(this.native, id),
-					rect: await this.driver.getElementRect(id)
-				});
-			return found;
-		};
-		const { height } = await this.native.window();
-		const bottom = (await frames('type IN {"XCUIElementTypeButton", "XCUIElementTypeKey"}')).filter(
-			(e) => (e.rect as { y: number }).y > height * 0.7
-		);
-		const prefs: Record<string, string> = {};
-		for (const domain of ['com.apple.keyboard.preferences', 'com.apple.Preferences', 'com.apple.Accessibility'])
-			prefs[domain] = await this.sim()
-				.spawnProcess(['defaults', 'read', domain])
-				.then((r) => r.stdout, (e: unknown) => `unread: ${messageOf(e)}`);
-		const file = join(core.results, `keyboard-${n}.json`);
-		await writeFile(
-			file,
-			JSON.stringify(
-				{
-					field: css,
-					at: new Date().toISOString(),
-					focused: await frames('hasKeyboardFocus == true'),
-					keyboards: await frames('type == "XCUIElementTypeKeyboard"'),
-					bottom: bottom.slice(0, 40),
-					prefs
-				},
-				null,
-				'\t'
-			)
-		);
-		await writeFile(join(core.results, `keyboard-${n}.xml`), await this.driver.getPageSource());
-		return `what showed instead is in ${file}`;
+	keyboardEvidence(css: string) {
+		return keyboardEvidence(this, css);
 	}
 
-	async hideKeyboard() {
-		if (!(await this.keyboardShown())) {
-			if (!isTablet(this.core.target) || !(await this.keyboardMinimized())) return;
-			await this.script(BLUR, false);
-			// Its bar slides out: what still covers the page then is for the page's own checks to tell.
-			for (const end = Date.now() + BAR_MENU; Date.now() < end && (await this.script<{ missing: number }>(FIELD_COVER, true)).missing > 4; ) await delay(200);
-			return;
-		}
-		// The iPad's own key that puts the keyboard away, which XCUITest's dismissal presses, left
-		// iPadOS 15.5 showing only the shortcut bar for every field after it (CI: the keys came up for the
-		// first focused field, WDA pressed the keyboard's last key, and no field brought them up again):
-		// on an iPad the field is left instead, as a tap beside it would leave it.
-		if (isTablet(this.core.target)) await this.script(BLUR, false);
-		// Keys the page alone knows of are left to the last way below: with nothing seen of them, a "Done" on
-		// the screen may be the in-app sheet's own, which closes the page.
-		if (await this.driverSeesKeys()) await this.driver.hideKeyboard().catch(() => {});
-		// Safari's form bar above the keys on iPhone.
-		if (await this.driverSeesKeys()) {
-			const [done] = await ui.displayed(this.native, ui.labelled(['Done']));
-			if (done) await this.driver.elementClick(done);
-		}
-		// The number pad has no key that puts it away, and Safari 15 with its tab bar at the bottom shows
-		// no form bar with Done over it (CI, iOS 15.5, the PIN field): the field is left, as a tap beside
-		// it would leave it.
-		if (await this.keyboardShown()) await this.script(BLUR, false);
-		await until('the keyboard to go down', 20000, async () => !(await this.keyboardShown())).catch(async (error: unknown) => {
-			// The browser's lease or session is gone: that is told as it is.
-			if (error instanceof Abandoned || error instanceof DeviceDied || died(error)) throw error;
-			throw new KeysStayed(`${messageOf(error)}; ${await this.focus()}`, { cause: error });
-		});
+	hideKeyboard() {
+		return hideKeyboard(this);
 	}
 
-	/** What the system says has the keyboard's focus, in words. */
-	private async focus(): Promise<string> {
-		const [field] = await ui.find(this.native, '-ios predicate string', 'hasKeyboardFocus == true').catch(() => []);
-		const label = field && (await ui.labelOf(this.native, field).catch(() => ''));
-		return field ? `the focus is on "${label}"` : 'the system names no field with the focus';
+	focus(): Promise<string> {
+		return focus(this);
 	}
 
-	/**
-	 * Before a scenario. Keys that do not go down are not the page's: from Safari's start an empty tab stood over the
-	 * page, its address field with the focus, and each of the job's 430 scenarios failed on it (iPadOS 26.0, CI run
-	 * 52878852159). The browser is started again, which this scenario does not hide: it fails, the next one has the page.
-	 * A page whose own field has the focus still took it back itself: that may be the app's fault, and is left unmarked.
-	 */
-	private async keysAway() {
-		const { core } = this;
-		try {
-			await this.hideKeyboard();
-		} catch (error) {
-			if (!(error instanceof KeysStayed)) throw error;
-			const pages = (await this.script<TypingRoom>(TYPING_ROOM, true).catch(() => undefined))?.typing;
-			console.log(`${error.message}: the browser is started again`);
-			await this.reopenNow(core.blank);
-			if (await this.keyboardShown()) throw new DeviceDied(`${error.message}, nor with the browser started again`, { cause: error });
-			const told = `${error.message}: the browser was started again for the next scenario`;
-			throw pages ? new KeysStayed(`a field of the page kept the focus: ${told}`, { cause: error }) : new DeviceFault(told, { cause: error });
-		}
+	private keysAway() {
+		return keysAway(this);
 	}
 
 	/** At launch: the page is what the screen shows, and not behind a tab or a sheet of the browser's own. */
