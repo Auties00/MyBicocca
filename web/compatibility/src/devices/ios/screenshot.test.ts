@@ -2,9 +2,7 @@
 // again where a busy simulator refuses, and its time told apart from ours with it (timing.ts).
 import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
-import childProcess from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -13,6 +11,7 @@ import { targets } from '../../config/matrix.ts';
 import type { DeviceInfo } from '../device.ts';
 import { internals } from './device.ts';
 import { Token } from './lease.ts';
+import { mac } from './shell.ts';
 import { taken } from './timing.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -25,17 +24,14 @@ const PICTURE = PNG.sync.write(new PNG({ width: 20, height: 30 }));
 function device(t: TestContext, refusals: number, orientation: 'portrait' | 'landscape' = 'portrait') {
 	const results = mkdtempSync(join(tmpdir(), 'ci-screenshot-'));
 	let asked = 0;
-	const real = childProcess.execFile;
-	childProcess.execFile = ((program: string, args: string[], _options: unknown, done: (error: Error | null, stdout: string, stderr: string) => void) => {
+	const pictures = t.mock.method(mac, 'run', async (program: string, args: readonly string[]) => {
 		assert.deepEqual([program, ...args.slice(0, 5)], ['xcrun', 'simctl', 'io', 'UDID', 'screenshot', '--type=png']);
-		if (++asked <= refusals) return done(Error('exit 60'), '', 'Timeout waiting for screen surfaces');
-		writeFileSync(args[5], PICTURE);
-		done(null, '', '');
-	}) as unknown as typeof childProcess.execFile;
-	syncBuiltinESMExports();
+		if (++asked <= refusals) throw Error('Timeout waiting for screen surfaces');
+		writeFileSync(args[5]!, PICTURE);
+		return { stdout: '', stderr: '', code: 0 };
+	});
 	t.after(() => {
-		childProcess.execFile = real;
-		syncBuiltinESMExports();
+		pictures.mock.restore();
 		rmSync(results, { recursive: true, force: true });
 	});
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: '26.0', wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', results);

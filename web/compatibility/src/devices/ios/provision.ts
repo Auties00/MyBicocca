@@ -248,7 +248,7 @@ async function ensureRuntime(version: string, xcode: string): Promise<Runtime> {
 	let runtime = await available(version);
 	if (runtime) return runtime;
 	const source = runtimeSource(version);
-	if (source.kind === 'xcodebuild') await run('xcodebuild', source.args, { timeout: 60 * 60000, stream: true });
+	if (source.kind === 'xcodebuild') await run('xcodebuild', source.args, { timeout: 60 * 60000, shown: true });
 	else await installPackage(version, source.url, source.size, xcode);
 	await until(`the iOS ${version} runtime`, 120000, async () => Boolean((runtime = await available(version))), 2000);
 	return runtime!;
@@ -302,7 +302,7 @@ async function buildWda(): Promise<string> {
 	await run(
 		'xcodebuild',
 		['build-for-testing', '-project', project, '-scheme', 'WebDriverAgentRunner', '-derivedDataPath', wda, '-destination', 'generic/platform=iOS Simulator', '-quiet'],
-		{ timeout: 40 * 60000, stream: true }
+		{ timeout: 40 * 60000, shown: true }
 	);
 	return wda;
 }
@@ -324,7 +324,7 @@ async function browserApp(target: IosTarget): Promise<string | undefined> {
 		return given;
 	}
 	if (target.browser === 'wkwebview' || target.browser === 'sfsafariviewcontroller') {
-		const built = await run('bash', [here('apps/build.sh'), APPS[target.browser].name, out], { timeout: 20 * 60000, stream: true });
+		const built = await run('bash', [here('apps/build.sh'), APPS[target.browser].name, out], { timeout: 20 * 60000, shown: true });
 		return lastLine(built);
 	}
 	return undefined;

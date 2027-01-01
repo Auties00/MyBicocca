@@ -16,6 +16,7 @@ import type { DeviceInfo } from '../../device.ts';
 import { internals } from '../device.ts';
 import { Token } from '../lease.ts';
 import * as scripts from '../scripts.ts';
+import { mac } from '../shell.ts';
 import type { IosTarget } from '../versions.ts';
 
 const BLANK = 'http://127.0.0.1:4000/__ci/blank';
@@ -195,13 +196,13 @@ export function standIn(target: IosTarget): StandIn {
 		}
 		return { stdout: '', stderr: '' };
 	};
-	const realFile = childProcess.execFile;
-	childProcess.execFile = ((program: string, args: string[], _options: unknown, done: (error: Error | null, stdout: string, stderr: string) => void) => {
+	const realRun = mac.run;
+	mac.run = async (program, args) => {
 		say(`$ ${program} ${args.join(' ')}`.replace(/\.simulator-\d+/, '.simulator-#').replace(/--last \d+m/, '--last #m'));
 		if (args.includes('screenshot')) writeFileSync(args.at(-1)!, picture());
 		if (args.includes('-settimezone')) page.zone = args.at(-1)!;
-		done(null, args.includes('PerSitePreferences.db') ? `${database}\n` : program === 'find' ? '' : args.includes('-gettimezone') ? `Time Zone: ${page.zone}\n` : (args.at(-1) ?? ''), '');
-	}) as unknown as typeof childProcess.execFile;
+		return { stderr: '', code: 0, stdout: args.includes('PerSitePreferences.db') ? `${database}\n` : program === 'find' ? '' : args.includes('-gettimezone') ? `Time Zone: ${page.zone}\n` : (args.at(-1) ?? '') };
+	};
 	// A film: it records until it is interrupted.
 	const realSpawn = childProcess.spawn;
 	childProcess.spawn = ((program: string, args: string[]) => {
@@ -247,7 +248,7 @@ export function standIn(target: IosTarget): StandIn {
 			} finally {
 				simctl.exec = realExec;
 				os.loadavg = realLoad;
-				childProcess.execFile = realFile;
+				mac.run = realRun;
 				childProcess.spawn = realSpawn;
 				syncBuiltinESMExports();
 				FOLDERS.forEach((name, i) => {
