@@ -3,6 +3,7 @@
 // can hold that order. The device itself, its page calls, settings, input and windows are the real ones.
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
 import { PNG } from 'pngjs';
 import { WebSocketServer } from 'ws';
 import { internals, type DesktopTarget, type LaunchOptions } from '../device.ts';
@@ -19,9 +20,13 @@ interface Window {
 const CALLED = /\.apply\(null, (.*)\)\);\n\}$/;
 const EVALUATED = /^\(function \(\) \{\n([\s\S]*)\n\}\)\.apply\(null, (.*)\)$/;
 
+/** A function of the page that gives no answer. */
+const NEVER = Symbol('never');
+
 /** What the page's own bundle answers, by name. */
 const PAGE: Record<string, unknown> = {
 	seek: 'found',
+	never: NEVER,
 	target: { rect: { x: 100, y: 200, width: 80, height: 40 }, viewport: { innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1 } },
 	sinceScroll: null,
 	pressArm: 'armed',
@@ -52,28 +57,6 @@ const said = (args: unknown[]) =>
 		.map((arg) => JSON.stringify(arg) ?? 'undefined')
 		.join(', ')
 		.replace(/\bci\d+\b/g, 'ci#');
-
-/**
- * The log with what was asked again and again written once: up to three calls repeated five times or more are a wait,
- * whose number of looks is the machine's.
- */
-export function waitsOnce(log: readonly string[]): string[] {
-	const out: string[] = [];
-	for (let at = 0; at < log.length; ) {
-		const size = [1, 2, 3].find((n) => {
-			const block = log.slice(at, at + n).join('\n');
-			return [1, 2, 3, 4].every((times) => log.slice(at + times * n, at + (times + 1) * n).join('\n') === block);
-		});
-		if (!size) {
-			out.push(log[at++]!);
-			continue;
-		}
-		const block = log.slice(at, at + size);
-		out.push(...block, '(again and again)');
-		while (log.slice(at, at + size).join('\n') === block.join('\n')) at += size;
-	}
-	return out;
-}
 
 export interface StandIn {
 	device: InstanceType<typeof internals.Desktop>;
@@ -132,7 +115,8 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		if (text === LEAVING) return window.document++, id;
 		if (text === ARRIVED) return [id, 'complete', false];
 		if (text === START) return jobs.set(String(args[3]), answer(String(args[0]))), { started: true, origin: id };
-		if (text === POLL) return { value: jobs.get(String(args[0])) ?? null };
+		if (text === POLL && args[1] !== id) return { moved: true };
+		if (text === POLL) return jobs.get(String(args[0])) === NEVER ? { pending: true } : { value: jobs.get(String(args[0])) ?? null };
 		if (text.startsWith('return [innerWidth')) return [window.rect.width, window.rect.height - (launch.headless ? 0 : BARS), 1, ...SCREEN];
 		if (text.startsWith('return document.hasFocus')) return true;
 		if (text === 'return 1') return 1;
@@ -176,6 +160,7 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		socket.on('message', (data: Buffer) => {
 			const { id, method, params } = JSON.parse(data.toString()) as { id: number; method: string; params: { expression?: string } };
 			log.push(`> ${through} ${command(method, params)}`);
+			if (command(method, params).startsWith('page never(')) return;
 			socket.send(JSON.stringify({ id, result: devtools(method, params, through) }));
 		});
 	});
@@ -225,12 +210,26 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		// Of the whole window, as Safari's is.
 		takeScreenshot: () => PNG.sync.write(new PNG({ width: shown().rect.width + 20, height: shown().rect.height })).toString('base64'),
 		printPage: () => Buffer.from('%PDF').toString('base64'),
-		deleteSession: () => undefined,
+		// How far the device is with stopping as the session is ended: its own connections closed, the browser no longer
+		// taken for running, the calls still in its pages told.
+		deleteSession: async () => {
+			// Longer than the pause between two questions to a classic driver's job (calls.ts).
+			await delay(400);
+			for (const until = Date.now() + 1000; sockets.clients.size && Date.now() < until; ) await delay(20);
+			let running = 'yes';
+			try {
+				device.live();
+			} catch (error) {
+				running = (error as Error).message;
+			}
+			log.push(`-- meanwhile: DevTools connections open: ${sockets.clients.size}; still running: ${running}`);
+		},
 		...(bidi && {
 			sessionSubscribe: () => undefined,
 			scriptGetRealms: () => ({ realms: [{ realm: `${current}-${shown().document}` }] }),
 			scriptCallFunction: ({ functionDeclaration }: { functionDeclaration: string }) => {
 				const [, values = '[]'] = CALLED.exec(functionDeclaration) ?? [];
+				if ((JSON.parse(values) as [string])[0] === 'never') return new Promise(() => {});
 				return { type: 'success', result: { type: 'string', value: JSON.stringify({ value: answer((JSON.parse(values) as [string])[0]) }) } };
 			},
 			browsingContextTraverseHistory: () => void shown().document++,
@@ -242,6 +241,11 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	};
 	/** A call as the log has it: a script by its name, a page call by its function. */
 	const line = (method: string, args: unknown[]) => {
+		// A page call as a job, without the time it is given: what is left of it is the machine's.
+		if (method === 'executeScript' && args[0] === START) {
+			const [name, given] = args[1] as [string, unknown[]];
+			return `page ${name}(${said(given)}), as a job`;
+		}
 		if (method === 'executeScript') return `executeScript ${named(String(args[0]))} (${said(args[1] as unknown[])})`;
 		if (method === 'scriptCallFunction') {
 			const { functionDeclaration, target } = args[0] as { functionDeclaration: string; target: object };

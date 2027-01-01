@@ -2,7 +2,8 @@
 // browsers' faults away (the comments in device.ts say which). Kept beside this file; written anew, where a change of it
 // is meant, by `node --test --test-update-snapshots src/devices/ios/device.calls.test.ts`.
 import '../../jumpingClock.ts';
-import { test, type TestContext } from 'node:test';
+import { after, before, test, type TestContext } from 'node:test';
+import { sameOrder } from '../fixtures/callOrder.ts';
 import { standIn, type StandIn } from './fixtures/standIn.ts';
 import type { IosTarget } from './versions.ts';
 
@@ -51,7 +52,21 @@ async function everything({ device, core, mark }: StandIn) {
 	await step('reset after all that', () => device.reset());
 	await step('reset', () => device.reset());
 	await step('reopen', () => device.reopen(`${SITE}/page`));
+	await step('a film begun before the browser dies', async () => device.film?.start('died.mp4'));
+	await step('restart', () => device.restart());
+	// Left for the close to end and to put back.
+	await step('a film begun', async () => device.film?.start('film.mp4'));
+	await step('another time zone', () => device.apply({ timeZone: 'Asia/Tokyo' }));
 }
+
+// As on GitHub: the Mac is the job's own, whose time zone may be changed, and a recording is left as it is.
+const kept = { CI: process.env['CI'], GITHUB_ACTIONS: process.env['GITHUB_ACTIONS'] };
+before(() => Object.assign(process.env, { CI: 'true', GITHUB_ACTIONS: 'true' }));
+after(() => {
+	for (const [name, value] of Object.entries(kept))
+		if (value === undefined) delete process.env[name];
+		else process.env[name] = value;
+});
 
 for (const [name, target] of DEVICES)
 	test(`the calls to ${name}, in their order`, { timeout: 120_000 }, async (t: TestContext) => {
@@ -62,5 +77,5 @@ for (const [name, target] of DEVICES)
 		} finally {
 			await it.close();
 		}
-		t.assert.snapshot(it.log);
+		sameOrder(t, it.log);
 	});

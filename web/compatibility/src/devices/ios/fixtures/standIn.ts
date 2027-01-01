@@ -2,9 +2,10 @@
 // model of one browser with one page. What the device asks of any of them is written down in order (`log`), so that a test
 // can hold that order. The device itself, its marks, its keyboard, its bars and its settings are the real ones.
 import childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
-import { tmpdir } from 'node:os';
+import os, { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Simctl } from 'node-simctl';
@@ -51,7 +52,7 @@ export function standIn(target: IosTarget): StandIn {
 
 	// ---- the page, and the browser around it ----
 	// Firefox is given its first page before it is asked for it (device.ts `launch`).
-	const page = { url: target.browser === 'firefox' ? BLANK : 'about:blank', document: 1, keys: false, typed: '', marked: false, field: false, dark: target.screen.dark, reduced: false };
+	const page = { url: target.browser === 'firefox' ? BLANK : 'about:blank', document: 1, keys: false, typed: '', marked: false, field: false, dark: target.screen.dark, reduced: false, zone: 'UTC' };
 	let landscape = false;
 	const go = (url: string) => Object.assign(page, { url, document: page.document + 1, keys: false, typed: '', marked: false });
 	const screen = () => (landscape ? { width: SCREEN.height, height: SCREEN.width } : SCREEN);
@@ -79,7 +80,7 @@ export function standIn(target: IosTarget): StandIn {
 		if (source === scripts.DOC) return { url: page.url, token: `d${page.document}`, ready: 'complete' };
 		if (source === scripts.VIEWPORT) return viewport();
 		if (source === scripts.LANDSCAPE) return landscape;
-		if (source === scripts.SEES) return { bodyText: bodySize(target.screen.text), dark: page.dark, reducedMotion: page.reduced, timeZone: 'UTC' };
+		if (source === scripts.SEES) return { bodyText: bodySize(target.screen.text), dark: page.dark, reducedMotion: page.reduced, timeZone: page.zone };
 		if (source === scripts.FOCUSED_VALUE) return page.typed;
 		if (source === scripts.BLUR) return void (page.keys = false);
 		if (source === scripts.TYPING_ROOM) return { typing: page.keys, ...view(), ratio: 1 };
@@ -170,12 +171,20 @@ export function standIn(target: IosTarget): StandIn {
 	db.exec("CREATE TABLE default_preferences (preference TEXT, default_value); INSERT INTO default_preferences VALUES ('PerSitePreferencesCamera', 1)");
 	db.close();
 	const defaults = new Map<string, string>();
+	let booted = true;
 
 	const simctl = Simctl.prototype as unknown as { exec: (command: string, options: { args?: string[] }) => Promise<{ stdout: string; stderr: string }> };
 	const realExec = simctl.exec;
 	simctl.exec = async (command, { args = [] }) => {
 		say(`simctl ${command} ${args.join(' ')}`.trimEnd());
 		if (command === 'get_app_container') return { stdout: `${folder}/app\n`, stderr: '' };
+		if (command === 'shutdown' || command === 'boot') booted = command === 'boot';
+		// Given as a program that runs: it says at once that the simulator has booted.
+		if (command === 'bootstatus') {
+			const monitor = Object.assign(new EventEmitter(), { isRunning: false, start: async () => void setImmediate(() => monitor.emit('exit', 0, null)) });
+			return monitor as never;
+		}
+		if (command === 'list') return { stdout: JSON.stringify({ devices: { iOS: [{ udid: 'UDID', name: 'stand-in', state: booted ? 'Booted' : 'Shutdown', isAvailable: true }] } }), stderr: '' };
 		if (command === 'openurl') go(addressIn(args.at(-1)!));
 		if (command === 'ui' && args[1] === 'appearance') page.dark = args[2] === 'dark';
 		if (command === 'spawn' && args[1] === 'defaults') {
@@ -188,18 +197,43 @@ export function standIn(target: IosTarget): StandIn {
 	};
 	const realFile = childProcess.execFile;
 	childProcess.execFile = ((program: string, args: string[], _options: unknown, done: (error: Error | null, stdout: string, stderr: string) => void) => {
-		say(`$ ${program} ${args.join(' ')}`.replace(/\.simulator-\d+/, '.simulator-#'));
+		say(`$ ${program} ${args.join(' ')}`.replace(/\.simulator-\d+/, '.simulator-#').replace(/--last \d+m/, '--last #m'));
 		if (args.includes('screenshot')) writeFileSync(args.at(-1)!, picture());
-		done(null, program === 'find' ? `${database}\n` : '', '');
+		if (args.includes('-settimezone')) page.zone = args.at(-1)!;
+		done(null, args.includes('PerSitePreferences.db') ? `${database}\n` : program === 'find' ? '' : args.includes('-gettimezone') ? `Time Zone: ${page.zone}\n` : (args.at(-1) ?? ''), '');
 	}) as unknown as typeof childProcess.execFile;
+	// A film: it records until it is interrupted.
+	const realSpawn = childProcess.spawn;
+	childProcess.spawn = ((program: string, args: string[]) => {
+		say(`$ ${program} ${args.join(' ')}, until it is ended`);
+		const child = Object.assign(new EventEmitter(), { exitCode: null as number | null, signalCode: null, stdout: new EventEmitter(), stderr: new EventEmitter(), kill });
+		function kill(signal: string) {
+			say(`the film is ended by ${signal}`);
+			child.exitCode = 0;
+			setImmediate(() => child.emit('exit', 0));
+			return true;
+		}
+		setImmediate(() => child.stderr.emit('data', Buffer.from('Recording started')));
+		return child;
+	}) as unknown as typeof childProcess.spawn;
+	// A Mac that has nothing else to do: a boot is waited for by its load (loadOff.ts).
+	const realLoad = os.loadavg;
+	os.loadavg = () => [0, 0, 0];
 	syncBuiltinESMExports();
-	const set = process.env['SIMCTL_DEVICE_SET'];
-	process.env['SIMCTL_DEVICE_SET'] = folder;
+	const FOLDERS = ['SIMCTL_DEVICE_SET', 'MYBICOCCA_RESULTS'] as const;
+	const before = FOLDERS.map((name) => process.env[name]);
+	for (const name of FOLDERS) process.env[name] = folder;
 
 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: target.version, wda: '/wda' }, BLANK, folder);
 	core.page = (context) => context.id.startsWith('WEBVIEW');
 	core.browser = session;
 	core.appium.stop = async () => say('Appium ended');
+	core.session = async () => {
+		say('a session');
+		core.context = undefined;
+		core.owner = undefined;
+		core.mappings.clear();
+	};
 	const info: DeviceInfo = { platform: 'ios', browser: target.browser, browserVersion: target.version, system: `iOS ${target.version}`, device: target.device, screen: '', touch: true };
 	const device = new internals.IosDevice(core, info, (c) => core.page(c) && !core.extra.has(c.id), new Token(), core.bundle);
 	return {
@@ -212,10 +246,14 @@ export function standIn(target: IosTarget): StandIn {
 				await device.close();
 			} finally {
 				simctl.exec = realExec;
+				os.loadavg = realLoad;
 				childProcess.execFile = realFile;
+				childProcess.spawn = realSpawn;
 				syncBuiltinESMExports();
-				if (set === undefined) delete process.env['SIMCTL_DEVICE_SET'];
-				else process.env['SIMCTL_DEVICE_SET'] = set;
+				FOLDERS.forEach((name, i) => {
+					if (before[i] === undefined) delete process.env[name];
+					else process.env[name] = before[i];
+				});
 				rmSync(folder, { recursive: true, force: true });
 			}
 		}

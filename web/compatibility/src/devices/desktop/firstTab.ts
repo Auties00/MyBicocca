@@ -101,7 +101,7 @@ export async function blankTab(w: StartedWindow, s: Session) {
  * E-Learning sign-in, Opera 142 on CI and locally, also with DevTools alone. A person never moves
  * them: an address typed there loads in Opera's preloaded start page instead, whose tab opens
  * tabs as any (xdotool, Opera 142). So the page gets a tab of its own, as a person's next one,
- * and the Speed Dial tab is closed; its contents stay loaded out of sight (Desktop.surfaces).
+ * and the Speed Dial tab is closed; its contents stay loaded out of sight (device.ts `surfaces`).
  */
 async function ownTab(w: StartedWindow, s: Session) {
 	const address = debuggerAddress(s, w.target.browser);

@@ -1,10 +1,12 @@
 // What a desktop browser's device asks of the driver and of DevTools, and in which order, for each kind of browser: the
 // order is part of what keeps the browsers' faults away (the comments in device.ts say which). Kept beside this file;
 // written anew, where a change of it is meant, by `node --test --test-update-snapshots src/devices/desktop/device.calls.test.ts`.
+import { setTimeout as delay } from 'node:timers/promises';
 import { after, before, describe, test, type TestContext } from 'node:test';
 import type { Device } from '../device.ts';
 import type { DesktopTarget, LaunchOptions } from './device.ts';
-import { standIn, waitsOnce, type StandIn } from './fixtures/standIn.ts';
+import { sameOrder } from '../fixtures/callOrder.ts';
+import { standIn, type StandIn } from './fixtures/standIn.ts';
 
 // The same on every machine: no runner's own screen, which would be pictured, nor its drivers.
 const AWAY = ['RUNNER_ENVIRONMENT', 'GECKOWEBDRIVER', 'CHROMEWEBDRIVER', 'EDGEWEBDRIVER'] as const;
@@ -98,11 +100,18 @@ async function everything({ device, mark, opensAtPress, opensLater, dialog, dies
 	dialog('Sure?');
 	await step('reset after a changed setting', () => device.reset());
 	await step('reset', () => device.reset());
-	await step('reopen', () => device.reopen(`${SITE}/page`));
+	// A call still waiting in the page as its browser is stopped: told before the session is ended.
+	const waiting = device.callPage('never' as never, [], { timeout: 60_000 }).catch((error: unknown) => mark(`the waiting call ends: ${String(error).split('\n')[0]}`));
+	// Long enough for a classic driver, asked for the answer every 100 ms, to be asked many times (`waitsOnce`).
+	await delay(1500);
+	await step('reopen, a call waiting', () => device.reopen(`${SITE}/page`));
+	await waiting;
+	device.printWarm = true;
 	dies();
 	await step('the browser dies', () => device.open(`${SITE}/page`));
 	await step('dead', async () => mark(`alive: ${await device.alive()}`));
 	await step('restart', () => device.restart());
+	mark(`its first print made: ${device.printWarm}`);
 }
 
 // Side by side: nearly all of their time is the pauses a start makes.
@@ -116,6 +125,6 @@ describe('the calls to the driver and DevTools, in their order', { concurrency: 
 			} finally {
 				await it.close();
 			}
-			t.assert.snapshot(waitsOnce(it.log));
+			sameOrder(t, it.log);
 		});
 });

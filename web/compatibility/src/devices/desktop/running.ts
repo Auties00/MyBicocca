@@ -146,7 +146,7 @@ export class RunningBrowser {
 			throw Error('A start given up on');
 		}
 		this.session = session;
-		// Firefox's own process, known again by its start should it have to be ended (stop()).
+		// Firefox's own process, known again by its start should it have to be ended (`end`).
 		const firefox = session.capabilities['moz:processID' as keyof typeof session.capabilities];
 		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox, await listProcesses()) : undefined;
 		await session.setTimeouts(0, 60_000, 30_000);
