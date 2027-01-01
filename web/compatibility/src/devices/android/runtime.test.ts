@@ -20,7 +20,7 @@ import { joinFilms, partOf } from './films.ts';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
 import type { Point } from '../device.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers, unfitOff } from './markers.ts';
-import { BROWSER_PAGE_TEXT } from './device.ts';
+import { BROWSER_PAGE_TEXT } from './page/navigation.ts';
 import { orientationOf } from './posture.ts';
 import { unsupported } from './screen.ts';
 import { CheckedTarget } from '../../config/schema.ts';
