@@ -596,18 +596,18 @@ export class IosDevice implements Device {
 	 * ends within seconds, and the browser is restarted, where it waited for the scenario's 15 minutes.
 	 */
 	private gpuWatch(what: string) {
-		let stopped = false;
+		const over = new AbortController();
+		const { signal } = over;
 		const crashed = (async (): Promise<never> => {
 			for (;;) {
 				// Beside the work it watches: not one of the suite's waits.
-				await sleep(GPU_POLL_MS);
-				if (stopped) return new Promise<never>(() => {});
+				await sleep(GPU_POLL_MS, undefined, { signal });
 				const report = await gpuCrashSince(this.core.since);
-				if (report && !stopped) throw new DeviceDied(`${what}: the simulator's GPU stand-in crashed (${report}): the page cannot draw or answer`);
+				if (report && !signal.aborted) throw new DeviceDied(`${what}: the simulator's GPU stand-in crashed (${report}): the page cannot draw or answer`);
 			}
 		})();
 		crashed.catch(() => {});
-		return { crashed, stop: () => (stopped = true) };
+		return { crashed, stop: () => over.abort() };
 	}
 
 	/** simctl for this simulator, after the lease is checked. */
