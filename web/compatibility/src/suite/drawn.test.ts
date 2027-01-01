@@ -288,6 +288,21 @@ test("in a low window the page's own text may lie below the view; in a high one 
 	};
 	assert.match((await covered(60)).note!, /below the view \(3 lines, the window 300 px high; 1 in view covered: "Aperta" under nav\.tabbar\)/);
 	await assert.rejects(covered(229), /the page's own text in view is covered \("Aperta" under nav\.tabbar, 229 px high\)/);
+	// Its one line in view is cut by the picture's foot (the library's list on an opened foldable, CI run 53017330283):
+	// judged by what is left of it, drawn or blank, however high it is and in any window.
+	const atFoot = (top: number, height: number, drawn: boolean, high = 300) => {
+		const v = view(360, high);
+		const own: TextBox = { text: 'Aperta', left: 10, top, width: 200, height, main: true };
+		const png = picture(360, high, LIGHT, { colour: [30, 30, 30], in: drawn ? [own, ...bar] : bar });
+		return drawnPicture('services/library/libraries', async () => ({ png, boxes: [own, ...bar], viewport: v, below: 2, place: () => viewportPlacement(png, v, false) }));
+	};
+	for (const [top, height, high] of [[280, 20, 300], [250, 60, 300], [52, 250, 300], [379, 20, 399], [580, 20, 600]]) {
+		assert.equal((await atFoot(top, height, true, high)).note, undefined);
+		await assert.rejects(atFoot(top, height, false, high), /none of the page's own lines \(in main\) is drawn, 1 looked at/);
+	}
+	// Less than half of it left: as good as below the view, in a low window only.
+	assert.match((await atFoot(290, 20, false)).note!, /below the view \(3 lines, the window 300 px high\), judged by the 4 lines in view/);
+	await assert.rejects(atFoot(590, 20, false, 600), /no line of the page's own text \(in main\) can be seen/);
 	// Below the view and the bars blank too: red, as a blank picture.
 	const v = view(360, 300);
 	const blank = picture(360, 300, LIGHT);
