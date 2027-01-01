@@ -1,0 +1,95 @@
+name: iPhone findings
+# An experiment: a few scenarios on iPhones, with the suite and the app as they are about to be.
+on:
+  push:
+    branches: [ci/iphone-findings-10]
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+env:
+  REF: 4bdb0f09f5820ffbd1e7f62c0bfa3dba633df915
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ env.REF }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/*.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - working-directory: web
+        run: |
+          npm ci
+          npm run build
+          VITE_DEMO_STREAM=/__ci/stream npm run build:consumer:demo
+          mv apps/consumer/build-demo apps/consumer/build-demo-ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: |
+            web/apps/consumer/build
+            web/apps/consumer/build-demo-ci
+          include-hidden-files: true
+          retention-days: 3
+  target:
+    name: ${{ matrix.id }} ${{ matrix.n }}
+    needs: build
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { id: ios-26.5-phone-1, runner: macos-26, n: month-c, only: '^lab month', hw: watch, old: '' }
+          - { id: ios-26.5-phone-3, runner: macos-26, n: month-d, only: '^lab month', hw: watch, old: '' }
+          - { id: ios-26.5-phone-2, runner: macos-26, n: month-e, only: '^lab month', hw: watch, old: '' }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    env:
+      CI: 'true'
+      MYBICOCCA_KNOWN: '0'
+      LAB_HW: ${{ matrix.hw }}
+      LAB_OLD: ${{ matrix.old }}
+      MYBICOCCA_ONLY: ${{ matrix.only }}
+      MYBICOCCA_RESULTS: results
+      MYBICOCCA_CACHE: ${{ github.workspace }}/.cache/mybicocca
+      MYBICOCCA_DEMO_BUILD: ../apps/consumer/build-demo-ci
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, ref: "${{ env.REF }}" }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: probe }
+      - run: git apply probe/lab/*.patch
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: builds, path: web/apps/consumer }
+      - working-directory: web/compatibility
+        run: node src/setup/steadily.ts npm ci
+      - name: Firefox for iOS
+        if: contains(matrix.id, 'firefox')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 53017330283 -R "$GITHUB_REPOSITORY" -n firefox-ios -D "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/Fennec.tgz" -C "$RUNNER_TEMP"
+          echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
+      - working-directory: web/compatibility
+        run: |
+          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 140 * 60000).toISOString())')" >> "$GITHUB_ENV"
+          if [ "$LAB_HW" = watch ]; then (bash ../../probe/lab/watch.sh > lab-watch.txt 2>&1) & fi
+          node src/cli/run.ts ${{ matrix.id }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "out-${{ matrix.id }}-${{ matrix.n }}"
+          path: |
+            web/compatibility/results
+            web/compatibility/lab-*.*
+          retention-days: 3
