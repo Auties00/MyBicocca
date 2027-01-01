@@ -42,7 +42,7 @@ import {
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
-import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
+import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
 import {
@@ -1509,7 +1509,7 @@ export class AndroidDevice implements Device {
 	}
 
 	/** Seeks the control, paints its markers, finds them, erases them: where to press. */
-	async #prove(what: { css: string; text?: string }, retried = false, lifted = false): Promise<Point> {
+	async #prove(what: { css: string; text?: string }, retried = false, lifted = false, resized = false): Promise<Point> {
 		const name = describeControl(what);
 		if (this.#app?.engine === 'gecko') {
 			const two = await this.call('onePlace', []);
@@ -1555,7 +1555,7 @@ export class AndroidDevice implements Device {
 		}
 		const before = await this.call('target', []);
 		if (!before) throw Error(`${name}: nothing is marked`);
-		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted);
+		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted, resized);
 		let near: { at: Point; radius: number };
 		try {
 			near = await this.#predict(name, before.rect, before.viewport);
@@ -1567,7 +1567,7 @@ export class AndroidDevice implements Device {
 			const line = `${name}: outside the page's view at the first look; looked for again once it held still`;
 			console.log(line);
 			this.#actionNotes.push(line);
-			return this.#prove(what, true, lifted);
+			return this.#prove(what, true, lifted, resized);
 		}
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
 		/** How long the screen showed one picture with no mark in it, where the search stopped on it. */
@@ -1659,12 +1659,12 @@ export class AndroidDevice implements Device {
 					(settled.still ? `still ${after(settled.ms)}` : `not still ${after(settled.ms)}`);
 				console.log(line);
 				this.#actionNotes.push(line);
-				return this.#prove(what, true, lifted);
+				return this.#prove(what, true, lifted, resized);
 			}
 			// A pan away by now: Firefox moves a zoomed page to what `seek` scrolled to up to 2 s later, here to
 			// another button, with this one's marks already up (an unfolded foldable, CI run 52932965744).
 			const since = await this.call('target', []);
-			if (since && (await this.#panTo(name, since))) return this.#prove(what, retried, lifted);
+			if (since && (await this.#panTo(name, since))) return this.#prove(what, retried, lifted, resized);
 			// At the foot of an edge-to-edge page, under Android's gesture handle: a person scrolls it up where
 			// the page or a box around it has room, and looks again. Where nothing can scroll it still fails.
 			// A look of its own (`lifted`): the second looks below stay open after it, Firefox's question at the
@@ -1674,12 +1674,12 @@ export class AndroidDevice implements Device {
 				if (by > 0) {
 					console.log(`${name}: partly covered at the screen's foot; lifted ${Math.round(by)} px and looked at again`);
 					await this.#sleep(400);
-					return this.#prove(what, retried, true);
+					return this.#prove(what, retried, true, resized);
 				}
 			}
 			// Caught while it still moved (a sheet sliding in, a smooth scroll): looked at once more, once
 			// it holds still (`#stillAgain`).
-			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && 'covered' in markers && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			// A question of the browser's over the page (Firefox asking whether the site may keep its data,
 			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
 			// silent.
@@ -1687,7 +1687,7 @@ export class AndroidDevice implements Device {
 				const answered = await this.#answer();
 				if (answered.length) {
 					console.log(`::warning title=Browser question::${this.info.browser} asked over the page before a press: ${answered.join('; ')}`);
-					return this.#prove(what, true, lifted);
+					return this.#prove(what, true, lifted, resized);
 				}
 			}
 			// Gone from where it was sought: a list took the place of its shorter placeholder and pushed the
@@ -1695,7 +1695,7 @@ export class AndroidDevice implements Device {
 			// API 37.0, CI run 51781608218). Sought once more where it holds still; one still in its place
 			// is hidden.
 			const now = await this.call('target', []);
-			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && leftItsPlace(before.rect, now?.rect) && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
@@ -1721,17 +1721,26 @@ export class AndroidDevice implements Device {
 		// The page view itself can move on the screen with the control's box unchanged (Firefox's toolbar
 		// sliding away or back after a scroll): the visual viewport says so.
 		if (after && viewMoved(before.viewport, after.viewport)) {
-			if (!retried && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			throw new Moved(`${name}: the page moved on the screen before the press (${viewText(before.viewport)} to ${viewText(after.viewport)})${await this.#around()}`);
 		}
 		if (!after || Math.abs(after.rect.x - before.rect.x) > 1 || Math.abs(after.rect.y - before.rect.y) > 1) {
 			// Still settling (Firefox 162 most of all: 72 such failures on Android 10 in CI run
 			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
-			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true, lifted);
+			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			const message = `${name}: the control moved before the press`;
 			if (!after) throw Error(`${message}: it is gone`);
 			const how = `${message} (${standing(before)} to ${standing(after)})`;
 			throw wentWithPage(before, after) ? new Moved(how) : Error(how);
+		}
+		// Back where it stood, and maybe elsewhere as the screen showed the marks. A second look of its own (`resized`),
+		// as the keyboard can come by itself after any other one; never pressed where it may have been.
+		if (resizedMeanwhile(before, after)) {
+			const line = `${name}: the window changed its size while the marks were looked for, and was back`;
+			if (resized || !(await this.#stillAgain())) throw Error(`${line}; ${resized ? 'so it did at the second look' : 'it did not hold still after that'}`);
+			console.log(`${line}; looked for again`);
+			this.#actionNotes.push(`${line}; looked for again`);
+			return this.#prove(what, retried, lifted, true);
 		}
 		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
 		// pressed, next to them (a floating bar can let marks drawn above it show while it takes the tap).

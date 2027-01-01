@@ -58,7 +58,18 @@ export function wentWithPage(before: { rect: Rect; viewport: Viewport }, after: 
 export interface Placed {
 	rect: Rect;
 	viewport: Viewport;
+	/** How often the window had changed its size by then. */
+	resizes?: number;
 }
+
+/**
+ * Whether the window changed its size between two looks at a control that stands where it stood: what the screen
+ * showed meanwhile may have been another place. A keyboard came and went by itself within 0.8 s, and the marks were
+ * found where it had lifted the search to (android-32-tablet-chrome-1, CI run 53017330283). Only where a keyboard
+ * makes the window smaller, as on the app's pages on Android (`interactive-widget=resizes-content`): elsewhere, and
+ * on iOS, it takes its room from the visual viewport alone, and this tells nothing.
+ */
+export const resizedMeanwhile = (before: Placed, after: Placed) => before.resizes !== after.resizes;
 
 /**
  * How far the part of the page on the screen has to move to show the whole control, in CSS px; null where it

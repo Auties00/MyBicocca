@@ -638,6 +638,11 @@ for (const browserName of browsers)
 			assert.equal(await call('seek', user), 'found', 'and by default, the page having none');
 			const found = await call('target');
 			assert.ok(found);
+			await browser.execute(() => {
+				dispatchEvent(new Event('resize'));
+				document.body.dispatchEvent(new Event('resize', { bubbles: true }));
+			});
+			assert.equal((await call('target'))?.resizes, found.resizes + 1, 'a change of the window\u2019s size is counted');
 			// The frame's box, border (5) and padding (7), then the field's own place in the frame.
 			const expected = await browser.execute(() => {
 				const frame = document.getElementById('mirror') as HTMLIFrameElement;
