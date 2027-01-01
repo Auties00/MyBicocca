@@ -121,6 +121,15 @@ export function labTall(more: string): string {
 	for (let i = 0; i < 60 && root.scrollHeight < innerHeight + Number(more); i++) made.style.height = Math.max(0, made.offsetHeight + innerHeight + Number(more) - root.scrollHeight) + 'px';
 	return 'scrollHeight ' + root.scrollHeight + ' in ' + innerHeight;
 }
+/** A dialog in a page Firefox zoomed: where the page says it is, and where its window is. */
+export function labZoomed(): string {
+	const n = (v: number) => Math.round(v * 10) / 10;
+	const vv = visualViewport!, dialog = document.querySelector('dialog[open]');
+	const box = (e: Element | null | undefined) => { if (!e) return null; const q = e.getBoundingClientRect(); return [n(q.left), n(q.top), n(q.right), n(q.bottom)].join(' '); };
+	const x = dialog?.querySelector('button.icon-only');
+	const fixed = document.createElement('i'); fixed.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden'; document.body.append(fixed); const at = box(fixed); fixed.remove();
+	return JSON.stringify({ vv: [n(vv.width), n(vv.height), n(vv.offsetLeft), n(vv.offsetTop), n(vv.pageLeft), n(vv.pageTop), vv.scale.toFixed(3)].join(' '), y: n(scrollY), inner: innerWidth + 'x' + innerHeight, client: document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight, dialog: box(dialog), x: box(x), fixed: at, marks: dialog ? dialog.getAttributeNames().filter((a) => a.startsWith('data-')).join(' ') + ' ' + dialog.getAttribute('style') : '' });
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -165,7 +174,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labZoomed, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labZoomed,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 

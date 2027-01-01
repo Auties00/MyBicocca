@@ -50,8 +50,7 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { id: android-28-phone-firefox-1, labs: 'lab26', only: '' }
-          - { id: android-34-phone-chrome-1, labs: 'lab26', only: '' }
+          - { id: android-36-foldable-firefox-2, labs: 'lab27', only: '' }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
