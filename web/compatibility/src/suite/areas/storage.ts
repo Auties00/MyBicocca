@@ -2,7 +2,7 @@
 // start (another tab, or the browser, can take it between any two reads); storage blocked, as a
 // browser that refuses it does; the service worker's update across a redeploy; and the sign-in page
 // opening offline after a warm visit, from the worker's cache.
-import type { TestContext } from 'node:test';
+import type { Notes } from '../define.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip, type Running } from '../context.ts';
@@ -192,7 +192,7 @@ async function openServices(c: Running, held?: RegExp) {
 }
 
 /** With no worker, the app works after a redeploy, and says nothing wrong, with the new build. */
-async function redeployedWithoutWorker(t: TestContext, c: Running, none: string) {
+async function redeployedWithoutWorker(t: Notes, c: Running, none: string) {
 	const d = c.device;
 	await openServices(c);
 	await uncontrolled(d, c.site, none);
@@ -247,7 +247,7 @@ async function newVersion(c: Running, held?: RegExp, whole = false): Promise<Upd
  * the app's page could be given to the old worker while the browser has yet to put the new one in
  * charge, which it does a moment after the last page has gone.
  */
-async function closed(t: TestContext, c: Running, { noted }: Update) {
+async function closed(t: Notes, c: Running, { noted }: Update) {
 	const d = c.device;
 	const away = c.site.url('prod', '__ci/blank');
 	const already = noted(/activate-settled/);
@@ -267,7 +267,7 @@ async function closed(t: TestContext, c: Running, { noted }: Update) {
 }
 
 /** The app opened, online the new version and (`offlineToo`) offline one version, whole, whichever worker is in charge. */
-async function eitherWorker(t: TestContext, c: Running, update: Update, when: string, offlineToo = true) {
+async function eitherWorker(t: Notes, c: Running, update: Update, when: string, offlineToo = true) {
 	const d = c.device;
 	await d.open(c.site.url('demo', 'elearning'));
 	await shown(d, `elearning ${when}`);
@@ -300,7 +300,7 @@ async function eitherWorker(t: TestContext, c: Running, update: Update, when: st
  * Safari ends them anyway: that a hanging download cannot hold the new worker back is shown by the
  * other browsers, not here.
  */
-async function forgottenThenLeft(t: TestContext, c: Running, update: Update) {
+async function forgottenThenLeft(t: Notes, c: Running, update: Update) {
 	const { target, device: d } = c;
 	if (target.kind !== 'ios' || !below(target.version, '16') || update.noted(/activate-/)) return;
 	c.site.hold = undefined;
@@ -327,7 +327,7 @@ async function forgottenThenLeft(t: TestContext, c: Running, update: Update) {
  * bug 1426401): the old version stays in charge. What matters to a student still holds: the page opened
  * again is the new version, loaded once, and the app opens offline as one version, whole.
  */
-async function firefoxKnownLimit(t: TestContext, c: Running, update: Update, opened: unknown) {
+async function firefoxKnownLimit(t: Notes, c: Running, update: Update, opened: unknown) {
 	const d = c.device;
 	c.site.hold = undefined;
 	// The new version's install failing is ours, whatever Firefox does after.
@@ -360,7 +360,7 @@ async function firefoxKnownLimit(t: TestContext, c: Running, update: Update, ope
 }
 
 /** Opens the closed app once: that very page is the new version, whole, with the new worker in charge. */
-async function inCharge(t: TestContext, c: Running, update: Update) {
+async function inCharge(t: Notes, c: Running, update: Update) {
 	const { before, version, said, noted } = update;
 	const d = c.device;
 	const opening = c.site.listenToWorker();

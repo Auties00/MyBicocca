@@ -1,23 +1,24 @@
 // The scenarios every target registers, in their order, kept in the repository (scenarios.json) and compared on
-// every run (scenarioList.test.ts): a change that loses a scenario on one device, or a device, is seen in the pull
+// every run (scenarioList.test.ts; that node:test is given them, registered.test.ts): a change that loses a scenario on one device, or a device, is seen in the pull
 // request and not in what a later release no longer tests. The list says what is registered; a scenario that skips
 // itself while it runs is on it all the same.
 //
 // What is lost, or runs in another order, fails: what runs after what decides what a lost browser takes with it. What
 // is new does not, so that a page added to the app needs nothing here; it is said, for the list to be written again
 // (`npm run scenarios -- --write`), as after a scenario is taken out or renamed on purpose.
-import { execFile } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
+import { targets } from '../config/matrix.ts';
 import { whole } from '../config/parts.ts';
+import type { Context } from './job.ts';
+import { areaIn, dealt } from './define.ts';
+import { suiteFiles } from './files.ts';
 
 const LIST = new URL('./scenarios.json', import.meta.url);
 
 /** By target id (each job, and each target run in parts whole as well): the names it registers, in their order. */
-const Listed = z.record(z.string(), z.array(z.string()));
-export type Listed = z.infer<typeof Listed>;
+export type Listed = Record<string, string[]>;
 
 /** The file: every name once, and the targets that register the same names in one entry. */
 const Packed = z.object({
@@ -40,13 +41,20 @@ export function pack(listed: Listed): Packed {
 export const unpack = ({ names, groups }: Packed): Listed =>
 	Object.fromEntries(groups.flatMap(({ targets, scenarios }) => targets.map((id) => [id, scenarios.map((i) => names[i])])));
 
-/** What this tree registers: its areas loaded with node:test out of the way (fixtures/listed.ts), nothing run. */
+/** What this tree registers: every target's areas defined for it, and its jobs' scenarios dealt out. Nothing is run. */
 export async function registered(): Promise<Listed> {
-	const env = { ...process.env };
-	delete env.MYBICOCCA_ONLY;
-	const listed = fileURLToPath(new URL('./fixtures/listed.ts', import.meta.url));
-	const { stdout } = await promisify(execFile)(process.execPath, [listed], { env, maxBuffer: 2 ** 28 });
-	return Listed.parse(JSON.parse(stdout));
+	const listed: Listed = {};
+	// Each job, and each target run in parts as one.
+	for (const target of [...targets, ...targets.filter((one) => one.part?.index === 1).map((one) => ({ ...one, id: whole(one), part: undefined }))]) {
+		const files = suiteFiles(target);
+		// An area is loaded once, and defines its scenarios anew for every target.
+		for (const file of files) await import(pathToFileURL(file).href);
+		const screen = target.kind === 'android' ? target.screens[0] : target.kind === 'ios' ? target.screen : undefined;
+		const context = { target, screen } as Context;
+		const { inTurn, last } = dealt(files.flatMap((file) => areaIn(file, context)), target);
+		listed[target.id] = [...inTurn, ...last].map((one) => one.name);
+	}
+	return listed;
 }
 
 export const kept = async (): Promise<Listed> => unpack(Packed.parse(JSON.parse(await readFile(LIST, 'utf8'))));

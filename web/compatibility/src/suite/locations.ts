@@ -14,6 +14,7 @@ export interface Location {
 /** The suite's own files, which a scenario's place is never in: the report skips them too. */
 export const SUITE_INTERNALS: ReadonlySet<string> = new Set([
 	fileURLToPath(new URL('./context.ts', import.meta.url)),
+	fileURLToPath(new URL('./define.ts', import.meta.url)),
 	fileURLToPath(import.meta.url)
 ]);
 

@@ -279,7 +279,7 @@ if (which === 'skip') {
 	scenario('lacks something', async () => {
 		skip('no hinge to fold');
 	});
-	scenario('skipped before', async () => {}, { skip: 'decided before the run' });
+	scenario('needs something', async () => log('went on'), { needs: { posture: (info: DeviceInfo) => `${info.browser} has no hinge` } });
 }
 
 if (which === 'skipped at its end') {

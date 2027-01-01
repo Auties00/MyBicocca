@@ -19,7 +19,7 @@ import type { Workers } from '../page/features.ts';
 import { isNote, sentence, type AuditFinding } from '../page/findings.ts';
 import type { SafariShift } from './safariShift.ts';
 import type { Site } from '../site/contract.ts';
-import type { TestContext } from 'node:test';
+import type { Notes } from './define.ts';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
 
 /** Said in the job's log as it happens, and in the scenario's report. */
@@ -869,7 +869,7 @@ export async function settled(d: Device) {
  * keyboard's way: known, and minor). The others become the scenario's notes, as
  * does what was still moving when axe ran.
  */
-export async function axeFailures(d: Device, t: TestContext, where: string): Promise<string[]> {
+export async function axeFailures(d: Device, t: Notes, where: string): Promise<string[]> {
 	const found = await d.call('axe', [], { timeout: 120_000 });
 	const fails: string[] = [];
 	// Measured mid-way: a colour may be one the page does not rest at.

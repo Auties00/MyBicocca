@@ -1,6 +1,6 @@
 // Several things checked in one scenario, each whatever the others gave, and what each gave said as it
 // ends: with how long each took, and which had their turn before the scenario was given up or its browser died.
-import type { TestContext } from 'node:test';
+import type { Notes } from './define.ts';
 import { Unsupported } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { Skip } from './context.ts';
@@ -12,7 +12,7 @@ export class NoneAfter extends Error {}
 
 /** Runs `run` on each, in order, and fails with what failed, each named. */
 export async function inTurn<T extends { name: string }>(
-	t: Pick<TestContext, 'diagnostic'>,
+	t: Notes,
 	all: readonly T[],
 	run: (one: T, index: number) => Promise<void>
 ): Promise<void> {

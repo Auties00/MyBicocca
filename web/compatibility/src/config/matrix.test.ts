@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import test, { after, before } from 'node:test';
 import { ANDROID_LEVELS, ANDROID_TEXT, androidText, androidTextMax, imageChromeBelow, mayTurn, noSystemDark } from './android.ts';
 import { below, IOS, IOS_LEFT_OUT, IOS_PARTS, IOS_TEXT, IOS_ALLOWED, IOS_GATE, IOS_UNSUPPORTED } from './ios.ts';
-import { partHas } from '../suite/context.ts';
+import { partHas } from '../suite/define.ts';
 import { FIRST, isFirst, listedAs } from './first.ts';
 import { GROUPS, groupOf, jobName, MAC_GROUPS, targetOfJob } from './groups.ts';
 import { DRAWN_NARROW, SIGNED_IN, SWEEP_SHARDS, targets } from './matrix.ts';

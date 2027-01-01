@@ -26,8 +26,8 @@
 //   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
 //   through it throws), the browser is restarted (ending the old session, which counts against the
 //   job's restarts), and the next scenario waits for that restart.
-// Runtime skips and notes use node:test's own `t.skip(reason)` and `t.diagnostic(note)`; the
-// reporter turns diagnostics into the report's notes.
+// Notes use node:test's own `t.diagnostic(note)`, which the reporter turns into the report's notes. A scenario is
+// given no more of its test than that (define.ts `Notes`).
 //
 // How this file does it, where the description above leaves room:
 // - A scenario's own time limit (DEFAULT_TIMEOUT unless it asks for more) starts once the restart it waited
@@ -35,7 +35,7 @@
 //   limit plus the longest wait as its own, as a backstop. Either limit running out, or node:test
 //   cancelling the test (`t.signal`), gives the scenario up as described: lease abandoned, evidence
 //   taken through the device itself, browser restarted.
-// - `skip(reason)` (a thrown Skip), and `Unsupported` from a device (a setting, mode or position it
+// - A device without what a scenario `needs` (define.ts), `skip(reason)` (a thrown Skip), and `Unsupported` from a device (a setting, mode or position it
 //   cannot take), end the scenario there as skipped with `t.skip(reason)`, never as passed.
 // - What a scenario changes that no reset restores (an app preference the suite stored, a bar it
 //   moved) is registered with `undo(...)` and put back when it ends, with the device itself; after the
@@ -62,6 +62,7 @@ import { firstLine, messageOf } from '../errors.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
 import { SetupStopped, markStopped } from '../setup/steadily.ts';
 import { within } from '../time.ts';
+import { dealt, defined, definitionsOf, keepArea, lacking, type Definition, type Needs, type Notes, type ScenarioOptions, type With } from './define.ts';
 import type { Cascade, Context, Running } from './job.ts';
 import { callerLocation, remember } from './locations.ts';
 import { pageErrors } from './pageErrors.ts';
@@ -133,16 +134,34 @@ let current: Context | undefined;
 
 export function begin(context: Context) {
 	current = context;
-	dealt = 0;
-	lasts = [];
+	all = [];
+	given.clear();
+}
+
+/** Every scenario defined for this configuration so far, and those given to node:test. */
+let all: Definition[] = [];
+const given = new Set<Definition>();
+
+/** Takes what an area defines: what of it this job runs is registered at once, but for what runs last. */
+function take(more: readonly Definition[]) {
+	if (!current) return;
+	all.push(...more);
+	giveAll(current, dealt(all, current.target, { only: only(), told: current.told }).inTurn);
+}
+
+function giveAll(c: Context, chosen: readonly Definition[]) {
+	for (const one of chosen) {
+		if (given.has(one)) continue;
+		given.add(one);
+		remember(one.name, one.place);
+		if (one.starts) startBrowser(c, one.name);
+		else register(c, one);
+	}
 }
 
 /** The scenarios kept back to run last (`ScenarioOptions.last`): registered once every area has defined its own. */
-let lasts: (() => void)[] = [];
 export function registerLast() {
-	const kept = lasts;
-	lasts = [];
-	for (const register of kept) register();
+	if (current) giveAll(current, dealt(all, current.target, { only: only(), told: current.told }).last);
 }
 
 /** The context, or nothing outside a run (a unit test driving steps on a fake device). */
@@ -210,21 +229,6 @@ export function noteInReport(line: string): void {
 	scenarioScope.getStore()?.note(line);
 }
 
-export interface ScenarioOptions {
-	/** A reason to skip, decided before the run; runtime reasons use `t.skip`. */
-	skip?: string | false;
-	/** Longer than DEFAULT_TIMEOUT. */
-	timeout?: number;
-	/** Asks about the job's own machine, not about the app: every part of a target runs it. */
-	eachPart?: boolean;
-	/**
-	 * The targets where the scenario runs as the last of the target, after every other: one that can take
-	 * the whole device with it there, so that a loss costs it alone. In parts, it is the last part's last;
-	 * it counts as it ends.
-	 */
-	last?: (target: Target) => boolean;
-}
-
 /** Installed by the report and device modules, so this file stays free of their details. */
 export const hooks = {
 	/** Before a scenario: film chapter, popups answered. */
@@ -264,7 +268,7 @@ export function endAsSkipped(reason: string): void {
 }
 
 /** Ends the scenario here as skipped: the device lacks what it needs. Never a pass. */
-export function skip(reason: string): never {
+export function skip<const R extends string>(reason: R extends '' ? never : R): never {
 	throw new Skip(reason);
 }
 
@@ -385,7 +389,9 @@ export function restart(c: Context, name: string, reason: string, then: Restore[
 
 /** Defines an area's scenarios, with the configuration's context; without one, nothing runs. */
 export function area(define: (c: Context) => void) {
-	if (current) define(current);
+	keepArea(define);
+	const c = current;
+	if (c) take(definitionsOf(() => define(c)));
 }
 
 /** The job's deadline (`MYBICOCCA_DEADLINE`) in ms, if it has one. */
@@ -394,22 +400,14 @@ export function jobDeadline(env: NodeJS.ProcessEnv = process.env): number | unde
 	return at === undefined ? undefined : Date.parse(at);
 }
 
-/**
- * Whether the `n`-th scenario (from 0, in the order the areas define them) is one of the part's: dealt
- * out in turn, so every part has some of each area (config/parts.ts). In the order they have in one job:
- * what a scenario needs to be the first for (network.ts) is so in its part as well.
- */
-export const partHas = (n: number, part?: { index: number; of: number }) => !part || n % part.of === part.index - 1;
-let dealt = 0;
-
 /** The scenarios `MYBICOCCA_ONLY` keeps (all when unset), read once through the validated environment. */
-let only: RegExp | null | undefined;
-function wanted(name: string): boolean {
-	if (only === undefined) {
+let chosenOnly: RegExp | null | undefined;
+function only(): RegExp | undefined {
+	if (chosenOnly === undefined) {
 		const pattern = Env.parse(process.env).MYBICOCCA_ONLY;
-		only = pattern ? new RegExp(pattern) : null;
+		chosenOnly = pattern ? new RegExp(pattern) : null;
 	}
-	return !only || only.test(name);
+	return chosenOnly ?? undefined;
 }
 
 /**
@@ -444,9 +442,11 @@ function view(c: Context, lease: Device, live: () => boolean): Running {
  * run.ts tries that once more itself.
  */
 export function start(name = 'the browser starts') {
-	const c = current;
-	if (!c) return;
-	remember(name, callerLocation());
+	const place = callerLocation();
+	area(() => void defined({ name, run: async () => {}, needs: {}, place, starts: true }));
+}
+
+function startBrowser(c: Context, name: string) {
 	test(name, { timeout: LAUNCH_TIMEOUT * 2 + HOOK_TIMEOUT * 3 }, async (t) => {
 		if (c.device) return t.skip('The browser is already started');
 		const once = async () => {
@@ -499,32 +499,32 @@ export function start(name = 'the browser starts') {
 	});
 }
 
-export function scenario(
+/**
+ * Defines a scenario: its name, what it does, and what it `needs` of its device, which it then has. A device without
+ * one of these skips it, with the reason given there.
+ */
+export function scenario<const N extends Needs = Record<never, never>>(
 	name: string,
-	run: (t: TestContext, c: Running) => Promise<void>,
-	options: ScenarioOptions = {}
+	run: (t: Notes, c: With<N>) => Promise<void>,
+	{ needs, ...options }: ScenarioOptions & { needs?: N } = {}
 ) {
-	const c = current;
-	if (!c) return;
-	if (!wanted(name)) return;
-	// Kept back to run last: in the target's last part, and dealt no turn, so that every other scenario keeps its part.
-	const last = options.last?.(c.target) ?? false;
-	if (!options.eachPart && !(last ? !c.target.part || c.target.part.index === c.target.part.of : partHas(dealt++, c.target.part))) return;
-	if (c.told?.has(name)) return;
+	const one: Definition = { ...options, name, run: run as unknown as Definition['run'], needs: needs ?? {}, place: callerLocation() };
+	if (!defined(one)) take([one]);
+}
+
+/** Gives a scenario to node:test. */
+function register(c: Context, one: Definition) {
+	const { name } = one;
 	const context: Context = c;
-	remember(name, callerLocation());
-	const limit = options.timeout ?? DEFAULT_TIMEOUT;
-	const testOptions = {
-		// The backstop: the scenario's own limit starts after any restart it waits for.
-		timeout: RESTART_TIMEOUT + limit + HOOK_TIMEOUT * 4,
-		...(options.skip ? { skip: options.skip } : {})
-	};
+	const limit = one.timeout ?? DEFAULT_TIMEOUT;
+	// The backstop: the scenario's own limit starts after any restart it waits for.
+	const testOptions = { timeout: RESTART_TIMEOUT + limit + HOOK_TIMEOUT * 4 };
 	// In a pull request's run, a known red of this target's scenario (config/known.ts): its failure, and only that, is reported as known
 	// and fails no job; passing, it is said, for its entry to go.
 	const known = countsKnown(process.env) ? knownFor(c.target, name, c.known) : [];
 	/** What the page threw during a failure a known red may cover (`once`), by that failure. */
 	const appThrew = new WeakMap<object, string[]>();
-	const register = () => void test(name, testOptions, async (t) => {
+	void test(name, testOptions, async (t) => {
 		try {
 			await attempts(t);
 		} catch (error) {
@@ -572,8 +572,6 @@ export function scenario(
 			}
 		}
 	}
-	if (last) lasts.push(register);
-	else register();
 
 	/** One attempt at the scenario: what it always was. */
 	async function once(t: TestContext) {
@@ -629,7 +627,9 @@ export function scenario(
 			let hidden: string | undefined;
 			let skipped: Error | undefined;
 			try {
-				await run(t, view(c, lease, () => live));
+				const lacks = lacking(one, lease);
+				if (lacks !== undefined) throw new Skip(lacks);
+				await one.run(t, view(c, lease, () => live));
 				// Told by the scenario itself (`Problems.judge`); one that forgot to does not pass.
 				const left = record.found.flatMap((kept) => kept.untold());
 				if (left.length) {
