@@ -391,7 +391,8 @@ function binaryVersion(binary: string): string | undefined {
 		return sh('powershell', [
 			'-NoProfile',
 			'-Command',
-			`(Get-Item '${binary}').VersionInfo.ProductVersion`
+			// No command of a module: powershell.ts says why.
+			`[Diagnostics.FileVersionInfo]::GetVersionInfo('${binary}').ProductVersion`
 		]).trim();
 	return versionIn(sh(binary, ['--version']));
 }

@@ -4,6 +4,7 @@
 # is Windows Server's alone, and windows-11-arm is a client system).
 param([int]$Width, [int]$Height)
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -Path "$PSScriptRoot\displays.cs"
 $said = @{ offered = [CiDisplay]::Offered() }

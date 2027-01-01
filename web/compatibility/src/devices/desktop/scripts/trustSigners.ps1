@@ -2,6 +2,7 @@
 # asking. Says their subjects, as JSON. `Folder` takes the certificates on their way in.
 param([string]$Catalogue, [string]$Folder)
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management, Microsoft.PowerShell.Security, PKI
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $certs = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
 $certs.Import([IO.File]::ReadAllBytes($Catalogue))

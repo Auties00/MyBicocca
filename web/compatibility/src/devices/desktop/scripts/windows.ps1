@@ -4,6 +4,7 @@
 param([int]$Left, [int]$Top, [int]$Width, [int]$Height, [int]$Points)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Only on a runner GitHub hosts' }
+Import-Module Microsoft.PowerShell.Utility
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -Path "$PSScriptRoot\windows.cs"
 ConvertTo-Json -Compress -InputObject @([CiWindows]::At($Left, $Top, $Width, $Height, $Points))

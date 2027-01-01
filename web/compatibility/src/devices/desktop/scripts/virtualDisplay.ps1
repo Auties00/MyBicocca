@@ -7,6 +7,7 @@
 # through the undocumented DPI types -3 and -4, which take effect at once, without signing out.
 param([int]$Width, [int]$Height, [int]$Step)
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 Add-Type -Path "$PSScriptRoot\displays.cs"
 $virtual = [CiVirtual]::Virtual()

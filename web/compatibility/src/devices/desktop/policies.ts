@@ -126,7 +126,8 @@ export function writePolicies(steps: Step[]) {
 				[
 					'-NoProfile',
 					'-Command',
-					`New-Item -ItemType Directory -Force -Path '${folder}' | Out-Null`
+					// No command of a module: powershell.ts says why.
+					`[IO.Directory]::CreateDirectory('${folder}') | Out-Null`
 				],
 				false
 			);

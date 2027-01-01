@@ -1,4 +1,8 @@
 // Our PowerShell scripts (scripts/*.ps1): started one way, and what they say read as JSON.
+//
+// Each names the modules its commands are from (`Import-Module`). Left to look for the module of a command itself,
+// PowerShell took 18 s on hosted windows-11-arm, in every script, whatever the command; told the module, it takes 0.3 s
+// (GitHub run 53147821128).
 import { fileURLToPath } from 'node:url';
 import type { z } from 'zod';
 import { run } from '../../core/process.ts';

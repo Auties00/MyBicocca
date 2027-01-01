@@ -2,5 +2,6 @@
 # reads no zip.
 param([string]$Archive, [string]$Folder)
 $ErrorActionPreference = 'Stop'
+Import-Module Microsoft.PowerShell.Utility, Microsoft.PowerShell.Management, Microsoft.PowerShell.Archive
 $ProgressPreference = 'SilentlyContinue'
 Expand-Archive -LiteralPath $Archive -DestinationPath $Folder -Force

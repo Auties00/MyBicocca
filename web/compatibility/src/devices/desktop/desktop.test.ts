@@ -1,7 +1,7 @@
 // The looks at the screen decode real pictures, which takes as long as the machine is busy: no limit here is measured by it.
 import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
@@ -61,6 +61,8 @@ describe('the windows over the browser', () => {
 	});
 });
 
+const from = (module: string, ...commands: string[]) => Object.fromEntries(commands.map((command) => [command, module]));
+
 /** A script as it is run: its comments aside. */
 function script(name: Parameters<typeof scriptCommand>[0]): string[] {
 	const [, args] = scriptCommand(name);
@@ -96,6 +98,25 @@ describe('clearing the desktop', () => {
 		const order = ["ProductType -ne 1) { return 'false' }", "WSL\\wsl.exe\") { return 'false' }", "Image File Execution Options\\wsl.exe'", 'New-Item', '-Name Debugger -Value $nothing'].map((s) => text.indexOf(s));
 		assert.ok(order.every((at, i) => at > (order[i - 1] ?? 0)), String(order));
 		assert.match(text, /\$nothing = "\$env:windir\\System32\\systray\.exe"/);
+	});
+
+	it('names the module of every command a script uses, so that PowerShell looks for none', () => {
+		const MODULES: Record<string, string> = {
+			...from('Microsoft.PowerShell.Core', 'ForEach-Object', 'Import-Module', 'Out-Null', 'Where-Object'),
+			...from('Microsoft.PowerShell.Utility', 'Add-Type', 'ConvertTo-Json', 'New-Object'),
+			...from('Microsoft.PowerShell.Management', 'Get-ItemProperty', 'Join-Path', 'New-Item', 'Set-ItemProperty', 'Stop-Process', 'Test-Path'),
+			...from('Microsoft.PowerShell.Archive', 'Expand-Archive'),
+			...from('CimCmdlets', 'Get-CimInstance'),
+			...from('NetSecurity', 'Set-NetFirewallProfile'),
+			...from('PKI', 'Import-Certificate')
+		};
+		const files = readdirSync(new URL('./scripts/', import.meta.url)).filter((file) => file.endsWith('.ps1'));
+		assert.ok(files.length > 0);
+		for (const file of files) {
+			const text = script(file.slice(0, -'.ps1'.length) as Parameters<typeof scriptCommand>[0]).join('\n');
+			const named = ['Microsoft.PowerShell.Core', ...(/^Import-Module (.+)$/m.exec(text)?.[1]?.split(', ') ?? [])];
+			for (const [command] of text.matchAll(/\b[A-Z][a-z]+-[A-Z]\w+/g)) assert.ok(named.includes(MODULES[command] ?? `the module of ${command}`), `${file}: ${command}`);
+		}
 	});
 
 	it('runs on a machine that runs no scripts of its own, each parameter by its name', () => {
