@@ -297,8 +297,12 @@ export type Display = z.infer<typeof Display>;
 /** How long a script of the displays may take: compiling its C# takes the Arm runners most of half a minute. */
 const SCRIPT_LIMIT = 300_000;
 
+/** What a script is to change before it reads: a mode, or the scaling's step; nothing unless given. */
+export type Change = { mode: Size } | { scale: number };
+export const changeArgs = (change?: Change): Args => (!change ? {} : 'mode' in change ? { Width: change.mode.width, Height: change.mode.height } : { Step: change.scale });
+
 /** Reads the primary display; given a size, sets it first (scripts/display.ps1). */
-export const readDisplay = (size?: Size): Promise<Display> => ask('display', Display, SCRIPT_LIMIT, size && { Width: size.width, Height: size.height });
+export const readDisplay = (size?: Size): Promise<Display> => ask('display', Display, SCRIPT_LIMIT, changeArgs(size && { mode: size }));
 
 /** What the system keeps of the screen for the taskbar, in its pixels. */
 export function reservedOf({ current, work }: Pick<Display, 'current' | 'work'>): Size {
@@ -383,10 +387,7 @@ const ATTACHED = 0x1;
 const PRIMARY = 0x4;
 
 /** Reads the displays; given a mode or a scaling's step, sets it on the virtual one first (scripts/virtualDisplay.ps1). */
-export function readVirtual(step?: { mode: Size } | { scale: number }): Promise<VirtualState> {
-	const args: Args | undefined = step && ('mode' in step ? { Width: step.mode.width, Height: step.mode.height } : { Step: step.scale });
-	return ask('virtualDisplay', VirtualState, SCRIPT_LIMIT, args);
-}
+export const readVirtual = (change?: Change): Promise<VirtualState> => ask('virtualDisplay', VirtualState, SCRIPT_LIMIT, changeArgs(change));
 
 /** The adapters in words, for errors: name, description, flags and resolution. */
 export function adaptersText(state: VirtualState): string {

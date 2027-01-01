@@ -12,7 +12,7 @@ import { firstLine } from '../../errors.ts';
 import { findMarkers } from '../picture/markers.ts';
 import { decode } from '../picture/picture.ts';
 import { screenMayBeFilmed, type Region } from './film.ts';
-import { ask, tell } from './powershell.ts';
+import { ask, tell, type Args } from './powershell.ts';
 
 /** A window that shows on the desktop. */
 export interface DesktopWindow {
@@ -41,8 +41,11 @@ export const Windows = z.array(
 		.transform(({ left, top, right, bottom, ...window }): DesktopWindow => ({ ...window, at: { x: left, y: top, width: right - left, height: bottom - top } }))
 );
 
+/** The place scripts/windows.ps1 is to look at, and at how many points. */
+export const placeArgs = ({ x, y, width, height }: Region): Args => ({ Left: x, Top: y, Width: width, Height: height, Points: POINTS });
+
 /** The windows a person sees on a place, by how much of it they take (scripts/windows.ps1, which refuses off a hosted runner). */
-const windowsOn = ({ x, y, width, height }: Region, limit: number) => ask('windows', Windows, limit, { Left: x, Top: y, Width: width, Height: height, Points: POINTS });
+const windowsOn = (place: Region, limit: number) => ask('windows', Windows, limit, placeArgs(place));
 
 /** Of the windows seen on the browser's place, those of other programs. */
 export const lyingOver = (seen: DesktopWindow[], browser: string) =>

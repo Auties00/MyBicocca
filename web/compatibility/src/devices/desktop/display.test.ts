@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import { run } from '../../core/process.ts';
 import {
 	barsOf,
+	changeArgs,
 	changeMeaning,
 	chooseMode,
 	Display,
@@ -232,6 +233,12 @@ describe('the Windows display', () => {
 		const hosted = VirtualState.parse({ adapters: [adapter(HOSTED, 5, '1024x768')], virtual: null, paths: 1, dpi: 96, work: size('1024x720') });
 		assert.deepEqual([hosted.virtual, hosted.current, hosted.offered], [undefined, undefined, []]);
 		assert.equal(notSole(hosted), 'there is no virtual display');
+	});
+
+	it('asks for a change only when given one: a mode by its sides, or a step, the recommended one (0) too', () => {
+		assert.deepEqual(changeArgs(), {});
+		assert.deepEqual(changeArgs({ mode: size('2560x1440') }), { Width: 2560, Height: 1440 });
+		for (const scale of [-1, 0, 2]) assert.deepEqual(changeArgs({ scale }), { Step: scale });
 	});
 
 	it('reads this machine’s displays as the virtual display needs them (reading only)', { skip: process.platform !== 'win32' }, async () => {

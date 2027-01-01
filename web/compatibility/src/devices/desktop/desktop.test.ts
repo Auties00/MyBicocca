@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
-import { PAINT_PROOF, clearDesktop, staysOver, toEnd, toMinimize, isHostedWindows, lyingOver, NotShown, overBrowser, provenOnScreen, Windows, windowText, type OnScreen } from './desktop.ts';
+import { PAINT_PROOF, clearDesktop, staysOver, toEnd, toMinimize, isHostedWindows, lyingOver, NotShown, overBrowser, placeArgs, provenOnScreen, Windows, windowText, type OnScreen } from './desktop.ts';
 import { scriptCommand } from './powershell.ts';
 
 const AT = { x: 0, y: 0, width: 1920, height: 1200 };
@@ -27,6 +27,17 @@ describe('the windows over the browser', () => {
 		assert.deepEqual(names([PAGE, FIREFOX, said('firefox', 10, 'MozillaDropShadowWindowClass', '', [50, 50, 300, 400]), BAR]), ['WWAHost']);
 		assert.deepEqual(names([FIREFOX]), []);
 		assert.deepEqual(names([FIREFOX], 'msedge'), ['firefox']);
+	});
+
+	// Listed on a hosted runner only, so held by what the script asks.
+	it('are asked for point by point on its place, not taken from Windows’ list, which leaves its own pages out', () => {
+		assert.deepEqual(placeArgs({ x: 3, y: 12, width: 1920, height: 1200 }), { Left: 3, Top: 12, Width: 1920, Height: 1200, Points: 15 });
+		assert.match(script('windows').at(-1)!, /@\(\[CiWindows\]::At\(\$Left, \$Top, \$Width, \$Height, \$Points\)\)$/);
+		const code = readFileSync(new URL('./scripts/windows.cs', import.meta.url), 'utf8');
+		const at = code.slice(code.indexOf('CiWindow[] At('), code.indexOf('void Minimize('));
+		assert.match(at, /for \(int i = 0; i < points; i\+\+\)\s+for \(int j = 0; j < points; j\+\+\)/);
+		assert.match(at, /WindowFromPoint\(p\)/);
+		assert.doesNotMatch(at, /EnumWindows|FindWindowEx/);
 	});
 
 	it('count only when they are still there at a second look: a notification goes by itself', async () => {
