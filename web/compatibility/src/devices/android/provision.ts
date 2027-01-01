@@ -286,9 +286,9 @@ export function staticLibraries(xmltree: string): string[] {
  * install that would fail with a less clear error. No pin is one; one that were would need its library
  * pinned and installed first.
  */
-async function checkPackaging(pin: AndroidPin, file: string) {
+export async function checkPackaging(pin: Pick<AndroidPin, 'what' | 'package'>, file: string, manifest = manifestOf) {
 	if (pin.package !== 'com.android.chrome' && pin.package !== 'com.google.android.webview') return;
-	const trichrome = staticLibraries(await manifestOf(file)).find((l) => l.startsWith('com.google.android.trichromelibrary'));
+	const trichrome = staticLibraries(await manifest(file)).find((l) => l.startsWith('com.google.android.trichromelibrary'));
 	if (trichrome) throw Error(`${pin.what} is a Trichrome build, linked against ${trichrome}: pin a standalone one (src/config/android.lock.json)`);
 }
 

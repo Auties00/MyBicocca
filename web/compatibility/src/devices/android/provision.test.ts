@@ -6,7 +6,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import type { AndroidPin } from '../../config/pins.ts';
 import type { AndroidTarget } from './browsers.ts';
 import { FakeAndroid, shortPauses } from './fixtures/fakeEmulator.ts';
-import { provision } from './provision.ts';
+import { checkPackaging, provision } from './provision.ts';
 
 const target = (fields: object) =>
 	CheckedTarget.parse({ kind: 'android', runner: 'ubuntu-24.04', id: 'android-test', api: '35', family: 'phone', image: 'google_apis', device: 'pixel_5', screens: [{ text: 1, dark: false, turned: false }], ...fields }) as AndroidTarget;
@@ -55,6 +55,15 @@ test("a DevTools socket's forward is taken back, answered or not", async () => {
 test("a target's browser is the pinned version, or provisioning fails", async () => {
 	await provision(FIREFOX, 'no-cache', android.emulator(), installing());
 	await assert.rejects(provision(FIREFOX, 'no-cache', android.emulator(), installing('161.0')), /Firefox 162\S* was installed, but org\.mozilla\.firefox reports 161\.0/);
+});
+
+test('a Trichrome build of Chrome or the WebView is refused before its install; another app is not looked at', async () => {
+	const needing = (library: string) => async () => `  E: application (line=1)\n      E: uses-static-library (line=2)\n        A: http://schemas.android.com/apk/res/android:name(0x01010003)="${library}"`;
+	const trichrome = needing('com.google.android.trichromelibrary');
+	for (const pkg of ['com.android.chrome', 'com.google.android.webview'])
+		await assert.rejects(checkPackaging({ what: 'Chrome 1', package: pkg }, 'x.apk', trichrome), /Chrome 1 is a Trichrome build, linked against com\.google\.android\.trichromelibrary/);
+	await checkPackaging({ what: 'Chrome 1', package: 'com.android.chrome' }, 'x.apk', needing('org.other.library'));
+	await checkPackaging({ what: 'Firefox 1', package: 'org.mozilla.firefox' }, 'x.apk', () => Promise.reject(Error('looked at')));
 });
 
 test('the WebView in use is the pinned one, or provisioning fails', async () => {
