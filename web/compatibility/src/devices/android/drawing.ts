@@ -22,9 +22,12 @@ interface Row {
 	families?: readonly Drawn['family'][];
 	/** Only the target with this screen; each where it is not given. */
 	size?: string;
-	gpu: Gpu;
+	/** The usual one where it is not given. */
+	gpu?: Gpu;
 	/** Firefox draws through the emulator's GPU: everywhere else in software, since that GPU stops painting for it sooner or later. */
 	firefoxOnGpu?: true;
+	/** Chrome paints its pages in software (`--disable-gpu-rasterization`), and puts them on the screen as usual. */
+	softwarePaint?: true;
 	/** What the usual way did there. */
 	why: string;
 	/** The counts, usual way against this one, and their runs. */
@@ -51,6 +54,15 @@ export const ROWS: readonly Row[] = [
 		firefoxOnGpu: true,
 		why: 'Firefox 122 in software left parts of a page blank or as they were, always the same ones: "no marker", "partly covered"',
 		proof: 'of android-32-tablet-firefox-1 alone: part 2 whole had 33 failures of 364 in software (run 52878852159), none so drawn (53037942519), and 24 of 40 pages had blank parts in software, none so drawn. Scenarios take 1.8 times as long. In software ANGLE did not help (11 failures, 14 of 40 pages), nor did the GPU behind SwiftShader: the screen stood still after 90 s. On Android 12 the same drawing ran out of time and failed six sign-ins; on the 12L phone software drew 40 of 40 pages whole'
+	},
+	{
+		browser: 'chrome',
+		chrome: 'pinned',
+		apis: ['32', '34'],
+		families: ['tablet'],
+		softwarePaint: true,
+		why: 'Chrome drew no letter and no icon on a page and on those opened after it, while boxes and lines and its own toolbar stayed',
+		proof: 'three jobs of run 52878852159; on 34-tablet-chrome-1, five pages a round: 3 pages in 287 rounds (53018953060), ANGLE 27 in 269, one of them only in part (53032197451); painting in software 0 in 174 rounds with ANGLE and 0 in 240 without (53041969434), and four whole parts passed on both levels (53051404755). The cure is not proven on Android 12L: only the big run showed the fault there, 0 in 124 rounds of 53018953060'
 	}
 ];
 
@@ -63,3 +75,6 @@ export const drawing = (target: Drawn): Gpu => ROWS.find((row) => named(row, tar
 
 /** Whether this target's Firefox draws through the emulator's GPU, not in software. */
 export const firefoxOnGpu = (target: Drawn): boolean => ROWS.find((row) => named(row, target))?.firefoxOnGpu ?? false;
+
+/** Whether this target's Chrome paints its pages in software. */
+export const softwarePaint = (target: Drawn): boolean => ROWS.find((row) => named(row, target))?.softwarePaint ?? false;

@@ -11,6 +11,7 @@ import { CHROMIUM_CAMERA_SWITCHES, FIREFOX_CAMERA_PREFS, madeUpCamera } from '..
 import type { TargetOf } from '../../config/schema.ts';
 import { imageChromeBelow } from '../../config/android.ts';
 import type { Device } from '../device.ts';
+import { softwarePaint } from './drawing.ts';
 
 export type AndroidTarget = TargetOf<'android'>;
 
@@ -122,7 +123,7 @@ export function driving(target: AndroidTarget, env: NodeJS.ProcessEnv = process.
  * And for Chrome, what its users have on: the address bar at the bottom (`AndroidBottomToolbar`).
  * And for Opera, what it needs on: its DevTools socket (`--enable-remote-debugging`).
  */
-export function chromiumFlags(app: AppName | 'webview', camera = false): string[] {
+export function chromiumFlags(app: AppName | 'webview', camera = false, inSoftware = false): string[] {
 	const flags = [
 		'--disable-fre',
 		'--no-first-run',
@@ -140,6 +141,8 @@ export function chromiumFlags(app: AppName | 'webview', camera = false): string[
 	// says (CI run 50856409011): the name is found on the device (device.ts), and chromedriver attaches
 	// to it in a session of its own, since Appium lists only `<name>_devtools_remote`.
 	if (app === 'opera') flags.push('--enable-remote-debugging');
+	// Pages painted in software, where the emulator's GPU loses their letters (drawing.ts).
+	if (inSoftware) flags.push('--disable-gpu-rasterization');
 	// A made-up camera, granted without asking, where the target has one (config/camera.ts).
 	if (camera) flags.push(...CHROMIUM_CAMERA_SWITCHES);
 	return flags;
@@ -213,5 +216,5 @@ export async function unreadFlags(device: Device, target: AndroidTarget): Promis
 	if (!app?.flagsFile) return [];
 	if (!device.inspect) throw Error(`${app.label} is not driven through chromedriver here: its chrome://version cannot be read`);
 	const version = await device.inspect('chrome://version');
-	return chromiumFlags(app.name, madeUpCamera(target)).filter((flag) => !version.includes(flag.split('=')[0]));
+	return chromiumFlags(app.name, madeUpCamera(target), softwarePaint(target)).filter((flag) => !version.includes(flag.split('=')[0]));
 }
