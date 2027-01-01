@@ -30,7 +30,7 @@ index 05ea71c..af51e9a 100644
   * Firefox follows the system's font size while "Automatic font sizing" is on: turned on if it is off,
   * then read back. The accessibility screen is waited for (up to 10 s: it slides in after the tap on
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 2b17d75..9fd27ea 100644
+index 2b17d75..6076589 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -62,7 +62,7 @@ import { freePort } from '../../net.ts';
@@ -65,7 +65,19 @@ index 2b17d75..9fd27ea 100644
  		const { driving, site } = this.#setup;
  		// A browser started (first, again, reopened) has made no swipe yet: every swipe, the device's own
  		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).
-@@ -2259,6 +2268,22 @@ export class AndroidDevice implements Device {
+@@ -661,6 +670,11 @@ export class AndroidDevice implements Device {
+ 				this.#startNotes.push(`The home screen was not drawn within 60 s (${firstLine(error)}): the browser was started anyway`);
+ 			});
+ 		}
++		if (process.env.LAB_ICON) {
++			await this.#e.sh(['monkey', '-p', this.#pkg(), '-c', 'android.intent.category.LAUNCHER', '1']);
++			await this.#sleep(9000);
++			console.log('LAB started by its icon first');
++		}
+ 		// After the waits above where the browser was not running: the guest answers and has settled.
+ 		if (fold) await this.#foldAsConfigured();
+ 		if (driving === 'geckodriver') {
+@@ -2259,6 +2273,22 @@ export class AndroidDevice implements Device {
  			if (stood) this.#resetNotes.push(stood);
  		}
  		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
