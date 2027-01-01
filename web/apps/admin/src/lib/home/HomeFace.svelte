@@ -72,6 +72,12 @@
 		box-shadow: 0 0 0 2px var(--ring, transparent);
 	}
 
+	/* A phone isn't round, so its ring goes around its own shape. */
+	.face:has(> :global(.device)) {
+		--shape-ring: var(--ring, transparent);
+		box-shadow: none;
+	}
+
 	.named {
 		z-index: auto;
 	}

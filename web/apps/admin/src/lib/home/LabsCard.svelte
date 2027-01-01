@@ -164,7 +164,7 @@
 	}
 
 	.faces {
-		--ring: #20100f;
+		--ring: #251318;
 	}
 
 	.faces > :global(* + *) {
