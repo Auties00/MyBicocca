@@ -1,7 +1,7 @@
 // A desktop browser as a Device: Chrome, Edge, Brave, Vivaldi and Opera through their drivers and
 // CDP, Firefox through geckodriver and BiDi (from 128; before it, prefs and its frame script),
 // Safari through its own safaridriver. See ../device.ts for what each member promises, scripts.ts
-// for everything sent to a page besides its bundle, and lease.ts for abandoned scenarios.
+// for everything sent to a page besides its bundle, and ../lease.ts for abandoned scenarios.
 //
 // This module starts, stops and restarts the browser. What happens in its windows has a module
 // each: page calls (calls.ts), settings and sizes (settings.ts), native input (input.ts), the
@@ -38,7 +38,7 @@ import { ERASE_PROOF, isHostedWindows, NotShown, overBrowser, PAINT_PROOF, prove
 import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { checkpoint } from '../../core/lease.ts';
-import { ABANDON, lease } from './lease.ts';
+import { ABANDON, lease } from '../lease.ts';
 import { ensureScreen, ownsScreen, stopScreen, systemName } from './processes.ts';
 import { FirefoxHistory } from './firefoxHistory.ts';
 import type { DesktopTarget, LaunchOptions } from './launch.ts';

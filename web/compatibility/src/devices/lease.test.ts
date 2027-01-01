@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Device } from '../device.ts';
-import { checkpoint } from '../../core/lease.ts';
+import type { Device } from './device.ts';
+import { checkpoint } from '../core/lease.ts';
 import { ABANDON, lease } from './lease.ts';
 
 /** A device that only counts what reaches it. */

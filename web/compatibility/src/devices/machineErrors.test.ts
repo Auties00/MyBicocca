@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sideOf } from '../core/errors.ts';
 import { lease as androidLease } from './android/lease.ts';
-import { lease as desktopLease } from './desktop/lease.ts';
+import { lease as desktopLease } from './lease.ts';
 import type { Device } from './device.ts';
 import { IosDevice } from './ios/device.ts';
 import { Token } from './ios/lease.ts';
