@@ -68,11 +68,9 @@
 		background: var(--surface);
 	}
 
-	@media (pointer: fine) {
-		.row {
-			min-block-size: 52px;
-			padding-block: 8px;
-		}
+	:global(:where(html[data-pointer='fine'])) .row {
+		min-block-size: 52px;
+		padding-block: 8px;
 	}
 
 	/* Each line as tall as the text it stands for, so nothing moves when the units arrive. */

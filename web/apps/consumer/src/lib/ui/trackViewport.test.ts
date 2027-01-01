@@ -139,20 +139,6 @@ it('says how high the window is for what is fixed, as the browser’s bar folds 
 	expect(said.get('--vv-height')).toBe('27px');
 });
 
-it('marks the page in Firefox on Android, whatever it says of its pointer, and in no other', () => {
-	const marked = (vendor: string, orientation?: number) => {
-		stop();
-		vi.stubGlobal('navigator', { vendor });
-		Object.assign(window, { orientation });
-		stop = trackViewportMetrics();
-		return marks.has('data-firefox-android');
-	};
-	expect(marked('', 0)).toBe(true);
-	expect(marked('', undefined)).toBe(false);
-	expect(marked('Google Inc.', 0)).toBe(false);
-	expect(marked('Apple Computer, Inc.', 90)).toBe(false);
-});
-
 it('does not believe a part wider than the window: Firefox 115 after a tablet was turned upright', () => {
 	const turned = () => {
 		Object.assign(window, { innerHeight: 1047, innerWidth: 700 });

@@ -257,11 +257,9 @@
 		}
 	}
 
-	@media (pointer: coarse) {
-		@container page (width < 620px) {
-			.day-skeleton {
-				block-size: 150px;
-			}
+	@container page (width < 620px) {
+		:global(:where(html[data-pointer='coarse'])) .day-skeleton {
+			block-size: 150px;
 		}
 	}
 
@@ -395,47 +393,45 @@
 	 * Touch at phone width: the days become a strip and the durations a row, each swiping
 	 * sideways, with the month on demand. A mouse keeps the month, which it can point at.
 	 */
-	@media (pointer: coarse) {
-		@container page (width < 620px) {
-			.strip {
-				display: flex;
-			}
+	@container page (width < 620px) {
+		:global(:where(html[data-pointer='coarse'])) .strip {
+			display: flex;
+		}
 
-			.month-toggle {
-				display: inline-flex;
-			}
+		:global(:where(html[data-pointer='coarse'])) .month-toggle {
+			display: inline-flex;
+		}
 
-			.month,
-			.month-shown .strip {
-				display: none;
-			}
+		:global(:where(html[data-pointer='coarse'])) .month,
+		:global(:where(html[data-pointer='coarse'])) .month-shown .strip {
+			display: none;
+		}
 
-			.month-shown .month {
-				display: block;
-			}
+		:global(:where(html[data-pointer='coarse'])) .month-shown .month {
+			display: block;
+		}
 
-			.strip,
-			.chips {
-				flex-wrap: nowrap;
-				margin-inline: calc(-1 * var(--sp-4));
-				padding: 4px var(--sp-4);
-				overflow-x: auto;
-				overscroll-behavior-inline: contain;
-				scroll-padding-inline: var(--sp-4);
-				scroll-snap-type: x proximity;
-				scrollbar-width: none;
-			}
-			/* Safari and Chrome before 121. */
-			.strip::-webkit-scrollbar,
-			.chips::-webkit-scrollbar {
-				display: none;
-			}
+		:global(:where(html[data-pointer='coarse'])) .strip,
+		:global(:where(html[data-pointer='coarse'])) .chips {
+			flex-wrap: nowrap;
+			margin-inline: calc(-1 * var(--sp-4));
+			padding: 4px var(--sp-4);
+			overflow-x: auto;
+			overscroll-behavior-inline: contain;
+			scroll-padding-inline: var(--sp-4);
+			scroll-snap-type: x proximity;
+			scrollbar-width: none;
+		}
+		/* Safari and Chrome before 121. */
+		:global(:where(html[data-pointer='coarse'])) .strip::-webkit-scrollbar,
+		:global(:where(html[data-pointer='coarse'])) .chips::-webkit-scrollbar {
+			display: none;
+		}
 
-			.chip,
-			.day-chip {
-				flex-shrink: 0;
-				scroll-snap-align: start;
-			}
+		:global(:where(html[data-pointer='coarse'])) .chip,
+		:global(:where(html[data-pointer='coarse'])) .day-chip {
+			flex-shrink: 0;
+			scroll-snap-align: start;
 		}
 	}
 

@@ -435,8 +435,12 @@
 		}
 	}
 
+	/*
+	 * The app's mark (app.html) says where the browser is wrong: Firefox on Android tells of a mouse for some
+	 * touch screens. The admin app has no mark.
+	 */
 	@media (pointer: fine) {
-		:root {
+		:root:where(:not([data-pointer='coarse'])) {
 			--control-h: 36px;
 			--control-h-sm: 28px;
 			--control-h-lg: 44px;

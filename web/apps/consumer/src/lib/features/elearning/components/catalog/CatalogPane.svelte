@@ -164,11 +164,9 @@
 	}
 
 	/* Every row but the first: the first shares the centre of the sidebar's MyBicocca row. */
-	@media (pointer: fine) {
-		li + li .item {
-			min-block-size: 40px;
-			padding-block: 4px;
-		}
+	:global(:where(html[data-pointer='fine'])) li + li .item {
+		min-block-size: 40px;
+		padding-block: 4px;
 	}
 
 	@media (hover: hover) {

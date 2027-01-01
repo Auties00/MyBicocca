@@ -962,6 +962,32 @@
 				if (saved.palette === 'oceano' || saved.palette === 'bosco')
 					root.dataset.palette = saved.palette;
 			} catch (e) {}
+			/* What the page is used by, for the styles (data-pointer) and pointer.ts, and nothing else asks: a
+			   finger ('coarse') or a mouse ('fine'), by the main pointer alone, so a laptop's touch screen
+			   changes nothing. But for a touch screen the browser denies: Firefox on Android, and Chrome 91
+			   there, take one that says it reads a pen too for a mouse, and know of no finger at all (emulated
+			   tablets with Android 9 and 10 in Firefox 162, CI run 53079857252). Only the browsers of phones
+			   and tablets have window.orientation, and only Firefox names no vendor. */
+			try {
+				var page = document.documentElement;
+				var handheld = typeof window.orientation === 'number';
+				var firefoxAndroid = handheld && navigator.vendor === '';
+				page.toggleAttribute('data-firefox-android', firefoxAndroid);
+				var finger = matchMedia('(pointer: coarse)');
+				var mouse = matchMedia('(pointer: fine)');
+				var anyFinger = matchMedia('(any-pointer: coarse)');
+				var tellPointer = function () {
+					var denied = handheld && navigator.maxTouchPoints > 0 && !anyFinger.matches;
+					if (firefoxAndroid || denied || finger.matches) page.dataset.pointer = 'coarse';
+					else if (mouse.matches) page.dataset.pointer = 'fine';
+					else delete page.dataset.pointer;
+				};
+				tellPointer();
+				// A keyboard put on a tablet, or taken off.
+				finger.addEventListener('change', tellPointer);
+				mouse.addEventListener('change', tellPointer);
+				anyFinger.addEventListener('change', tellPointer);
+			} catch (e) {}
 			/* Attach the web app manifest only on desktop; mobile uses the native apps instead of a PWA. */
 			try {
 				var ua = navigator.userAgent || '';

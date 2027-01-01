@@ -88,10 +88,8 @@
 		}
 	}
 
-	@media (pointer: fine) {
-		textarea {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) textarea {
+		font-size: 0.9375rem;
 	}
 
 	@media (hover: hover) {

@@ -858,10 +858,8 @@
 		cursor: text;
 	}
 
-	@media (pointer: fine) {
-		.domain-suffix {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) .domain-suffix {
+		font-size: 0.9375rem;
 	}
 
 	.email-pill {

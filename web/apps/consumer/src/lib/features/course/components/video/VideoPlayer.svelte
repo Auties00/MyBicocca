@@ -312,10 +312,8 @@
 	}
 
 	/* Touch players carry previous and next on the video itself. */
-	@media (pointer: coarse) {
-		.steps {
-			display: none;
-		}
+	:global(:where(html[data-pointer='coarse'])) .steps {
+		display: none;
 	}
 
 	.list {

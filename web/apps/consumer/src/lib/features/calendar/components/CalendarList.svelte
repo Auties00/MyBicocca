@@ -579,23 +579,26 @@
 	 * also says it hovers, as Firefox on Android tablets does) shows them, and so does focus. A screen
 	 * that takes a finger beside its mouse shows them too: some tablets claim a mouse as well.
 	 */
-	@media (hover: hover) and (pointer: fine) {
-		.side .row .more {
+	@media (hover: hover) {
+		:global(:where(html[data-pointer='fine'])) .side .row .more {
 			opacity: 0;
 		}
 
-		.side .row:is(:hover, :focus-within) .more,
-		.side .more:has(:global([aria-expanded='true'])) {
+		:global(:where(html[data-pointer='fine'])) .side .row:is(:hover, :focus-within) .more,
+		:global(:where(html[data-pointer='fine'])) .side .more:has(:global([aria-expanded='true'])) {
 			opacity: 1;
 		}
 
-		.side .row:is(:hover, :focus-within) .count,
-		.side .row:has(:global([aria-expanded='true'])) .count {
+		:global(:where(html[data-pointer='fine'])) .side .row:is(:hover, :focus-within) .count,
+		:global(:where(html[data-pointer='fine']))
+			.side
+			.row:has(:global([aria-expanded='true']))
+			.count {
 			visibility: hidden;
 		}
 	}
 
-	@media (hover: none), (pointer: coarse), (pointer: none), (any-pointer: coarse) {
+	@media (hover: none), (pointer: none), (any-pointer: coarse) {
 		.side .row .more {
 			opacity: 1;
 		}

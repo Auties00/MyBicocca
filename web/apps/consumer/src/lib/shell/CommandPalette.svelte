@@ -1125,7 +1125,7 @@
 	}
 
 	/* Touch: no keyboard to hint at, and the close control is an icon. */
-	@media (width < 600px), (pointer: coarse) {
+	@media (width < 600px) {
 		.hints,
 		.shortcut,
 		.esc-key {
@@ -1135,6 +1135,16 @@
 		.esc :global(.esc-icon) {
 			display: block;
 		}
+	}
+
+	:global(:where(html[data-pointer='coarse'])) .hints,
+	:global(:where(html[data-pointer='coarse'])) .shortcut,
+	:global(:where(html[data-pointer='coarse'])) .esc-key {
+		display: none;
+	}
+
+	:global(:where(html[data-pointer='coarse'])) .esc :global(.esc-icon) {
+		display: block;
 	}
 
 	/* Nothing is cut short: a row grows. */

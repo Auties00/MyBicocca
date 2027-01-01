@@ -55,10 +55,14 @@
 	 * While the field is in use, where a keyboard opens over the page: Safari pushes the top bar out of
 	 * sight then, and may leave the row at the foot behind its keys. This row comes with the field.
 	 */
-	@media (width < 600px), (pointer: coarse) {
+	@media (width < 600px) {
 		:global([data-field-box]:focus-within) .not-saved {
 			display: inline-flex;
 		}
+	}
+
+	:global(:where(html[data-pointer='coarse']) [data-field-box]:focus-within) .not-saved {
+		display: inline-flex;
 	}
 
 	/*

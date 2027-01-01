@@ -84,10 +84,8 @@
 		background: var(--surface);
 	}
 
-	@media (pointer: fine) {
-		.row {
-			min-block-size: 52px;
-			padding-block: 8px;
-		}
+	:global(:where(html[data-pointer='fine'])) .row {
+		min-block-size: 52px;
+		padding-block: 8px;
 	}
 </style>

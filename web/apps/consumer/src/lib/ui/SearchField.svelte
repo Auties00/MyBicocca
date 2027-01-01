@@ -130,10 +130,8 @@
 		display: none;
 	}
 
-	@media (pointer: fine) {
-		input {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) input {
+		font-size: 0.9375rem;
 	}
 
 	.clear {
