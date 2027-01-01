@@ -1,0 +1,16 @@
+diff --git a/web/compatibility/src/suite/areas/pages.ts b/web/compatibility/src/suite/areas/pages.ts
+index 5daa72a1d..e739891d2 100644
+--- a/web/compatibility/src/suite/areas/pages.ts
++++ b/web/compatibility/src/suite/areas/pages.ts
+@@ -109,6 +109,11 @@ area((c) => {
+ 		if (problems.length) throw Error(problems.join(' || '));
+ 	});
+ 
++	for (let n = 1; n <= 24; n++)
++		scenario(`lab month ${n}`, async (_t, c) => {
++			for (const route of ["calendar?view=month", "elearning/5101"]) await visit(c.device, c.site, route);
++		});
++
+ 	for (const route of pages)
+ 		scenario(`page ${route}`, async (t, c) => {
+ 			const d = c.device;
