@@ -780,8 +780,8 @@ page     ["aimed",[]]
 page     ["pressArm",[]]
 adb      input tap 200 400
 page     ["pressSeen",[]]
-page     ["url",[]] in the other tab
-page     ["url",[]] in the other tab
+page     ["url",[]] in opened
+page     ["url",[]] in opened
 gives    http://127.0.0.1:4002/__ci/blank
 == tabs closed
 adb      input keyevent 4
@@ -790,6 +790,69 @@ adb      input keyevent 4
 adb      input keyevent 4
 adb      input keyevent 4
 session  GET /source 
+== a tab opened by what the page does itself
+page     ["click",["a"]]
+page     ["url",[]] in after
+page     ["url",[]] in after
+gives    http://127.0.0.1:4002/before
+== on its side once more
+adb      wm size
+adb      settings put system accelerometer_rotation 0
+adb      settings put system user_rotation 1
+adb      screenshot
+adb      dumpsys display
+adb      wm size
+adb      screenshot
+adb      dumpsys display
+adb      wm size
+== a menu that only an upright phone shows whole
+page     ["url",[]]
+page     ["historyMoves",[]]
+session  GET /source 
+session  GET /source 
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  GET /source 
+adb      input tap 375 732
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(forward|avanti)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(forward|avanti)$/")"}
+session  GET /source 
+session  GET /source 
+session  GET /source 
+adb      screenshot
+adb      input keyevent 4
+adb      wm size
+adb      settings put system accelerometer_rotation 0
+adb      settings put system user_rotation 0
+adb      screenshot
+adb      dumpsys display
+adb      wm size
+adb      screenshot
+adb      dumpsys display
+adb      wm size
+session  GET /source 
+session  GET /source 
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  GET /source 
+adb      input tap 375 732
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(forward|avanti)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(forward|avanti)$/")"}
+session  GET /source 
+adb      input tap 150 190
+adb      wm size
+adb      settings put system accelerometer_rotation 0
+adb      settings put system user_rotation 1
+adb      screenshot
+adb      dumpsys display
+adb      wm size
+adb      screenshot
+adb      dumpsys display
+adb      wm size
 == close
 session  DELETE / 
 adb      am force-stop org.mozilla.firefox

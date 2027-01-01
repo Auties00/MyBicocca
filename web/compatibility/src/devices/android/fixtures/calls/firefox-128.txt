@@ -196,6 +196,97 @@ page     ["appearance",[]]
 page     ["asksDesktop",[]]
 adb      dumpsys display
 adb      wm size
+== its bar moved to the foot
+session  GET /source 
+adb      screenshot
+session  GET /source 
+session  GET /source 
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(more options|menu|main menu|customize and control .*|tools|page menu with .*|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|menu della pagina .*)$/")"}
+session  GET /source 
+adb      input tap 375 52
+session  GET /source 
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(settings|impostazioni)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(settings|impostazioni)$/")"}
+session  GET /source 
+adb      input tap 150 130
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(customize|personalizza)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(customize|personalizza)$/")"}
+session  GET /source 
+adb      input tap 150 130
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").textMatches(/"(?i)^(bottom|show at bottom|at the bottom|bottom of screen|in basso)$/")"}
+session  POST /elements {"using":"-android uiautomator","value":"new UiSelector().packageName(/"org.mozilla.firefox/").descriptionMatches(/"(?i)^(bottom|show at bottom|at the bottom|bottom of screen|in basso)$/")"}
+session  GET /source 
+adb      input tap 150 190
+session  GET /source 
+adb      input keyevent 4
+session  GET /source 
+adb      input keyevent 4
+session  GET /source 
+adb      screenshot
+== no animations with it there
+adb      settings put global animator_duration_scale 0
+page     ["appearance",[]]
+== the page between two scenarios, the bar at the foot
+adb      keyboard?
+session  GET /source 
+page     ["viewport",[]]
+page     ["url",[]]
+page     ["go",["http://127.0.0.1:4002/__ci/blank"]]
+page     ["url",[]]
+session  GET /source 
+page     ["url",[]]
+page     ["go",["http://127.0.0.1:4002/__ci/plain"]]
+page     ["url",[]]
+session  GET /source 
+adb      input swipe 200 500 200 330 450
+adb      input swipe 200 330 200 500 450
+adb      keyboard?
+session  GET /source 
+page     ["viewport",[]]
+session  GET /source 
+session  GET /source 
+adb      input swipe 200 500 200 330 450
+adb      input swipe 200 330 200 500 450
+adb      keyboard?
+session  GET /source 
+page     ["viewport",[]]
+session  GET /source 
+session  GET /source 
+adb      input swipe 200 500 200 330 450
+adb      input swipe 200 330 200 500 450
+adb      keyboard?
+session  GET /source 
+page     ["viewport",[]]
+session  GET /source 
+session  GET /source 
+adb      input swipe 200 500 200 330 450
+adb      input swipe 200 330 200 500 450
+adb      keyboard?
+session  GET /source 
+page     ["viewport",[]]
+session  GET /source 
+page     ["url",[]]
+page     ["go",["http://127.0.0.1:4002/__ci/blank"]]
+page     ["url",[]]
+says     ::notice title=Address bar over the page::firefox: Setup: Firefox's address bar was left folded (56 px) at the foot between two scenarios (Firefox up to 132, animations off); on a tall page 4 scrolls of a finger left it so (56 px)
+notes    ["Setup: Firefox's address bar was left folded (56 px) at the foot between two scenarios (Firefox up to 132, animations off); on a tall page 4 scrolls of a finger left it so (56 px)"]
+== the bars measured there
+session  GET /source 
+adb      screenshot
+adb      screenshot
+gives    {"top":24,"bottom":96,"left":0,"right":0}
+== the bars folded, the browser in front and in no tree
+session  GET /source 
+adb      screenshot
+adb      dumpsys activity activities
+says     ::warning title=Page view kept::firefox: the system's tree listed none of its window while it was in front; swiped where its page view stood last (400x800 bottom full)
+adb      screenshot
+page     ["viewport",[]]
+adb      input swipe 200 500 200 262 450
+page     ["viewport",[]]
+notes    ["firefox: the system's tree listed none of its window while it was in front; swiped where its page view stood last (400x800 bottom full)"]
 == close
 session  DELETE / 
 adb      am force-stop org.mozilla.firefox

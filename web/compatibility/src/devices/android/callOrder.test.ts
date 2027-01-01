@@ -110,6 +110,8 @@ class World {
 	automatic = false;
 	/** How many px of the page lie under that bar, as the page tells its height, until a finger has moved the bar. */
 	under = 0;
+	/** Whether the system's tree leaves the browser's window out. */
+	unlisted = false;
 	/** Android's preview of what was copied, until it is put away. */
 	preview = false;
 
@@ -291,12 +293,13 @@ class World {
 
 	/** The browser's window: its bar at the top, the page under it. */
 	tree(): string {
+		if (this.unlisted) return '<hierarchy rotation="0"><android.widget.FrameLayout package="com.android.systemui" class="android.widget.FrameLayout" resource-id="" text="" bounds="[0,0][400,24]"/></hierarchy>';
 		const front = this.menus.at(-1);
 		const node = (cls: string, id: string, bounds: string, text = '', inside = '') => `<${cls} package="${this.pkg}" class="${cls}" resource-id="${id && `${this.pkg}:id/${id}`}" text="${text}" bounds="${bounds}"${cls.endsWith('Switch') ? ` checked="${this.automatic}"` : ''}>${inside}</${cls}>`;
 		const tree = (...nodes: string[]) => `<?xml version="1.0"?><hierarchy rotation="0">${node('android.widget.FrameLayout', '', '[0,0][400,800]', '', nodes.join(''))}</hierarchy>`;
 		if (front)
 			return tree(
-				...MENUS[front].map(([row, leads], i) =>
+				...MENUS[front].slice(0, front === 'menu' && this.rotation % 2 ? 1 : undefined).map(([row, leads], i) =>
 					node('android.widget.TextView', '', `[0,${100 + i * 60}][300,${160 + i * 60}]`, row) + (leads === 'automatic' ? node('android.widget.Switch', '', `[300,${100 + i * 60}][400,${160 + i * 60}]`) : '')
 				)
 			);
@@ -480,7 +483,7 @@ function probeOf(world: World): Site['probe'] {
 			for (const end = Date.now() + Math.min(timeout, 50); world.generation <= after; await new Promise((then) => setTimeout(then, 5))) if (Date.now() > end) throw Error('no other document');
 		},
 		call: async (name: string, args: unknown[], _timeout: number, id: string) => {
-			world.journal.push(`page     ${JSON.stringify([name, args])}${id === world.documents[0]?.id ? '' : ' in the other tab'}`);
+			world.journal.push(`page     ${JSON.stringify([name, args])}${id === world.documents[0]?.id ? '' : ` in ${id}`}`);
 			return world.page(name, args);
 		}
 	} as unknown as Site['probe'];
@@ -500,7 +503,19 @@ test('Firefox, through the probe', async (t) => {
 			const tab = await d.opened();
 			return tab.call('url', []);
 		},
-		'tabs closed': (d) => d.closeOpened()
+		'tabs closed': (d) => d.closeOpened(),
+		'a tab opened by what the page does itself': async (d) => {
+			// Connected after the last press, long before the page's own click: not the tab that one opens.
+			world.documents.push({ id: 'before', url: 'http://127.0.0.1:4002/before', connectedAt: Date.now() });
+			await new Promise((then) => setTimeout(then, 1300));
+			await d.call('click', ['a']);
+			world.documents.push({ id: 'after', url: 'http://127.0.0.1:4002/after', connectedAt: Date.now() });
+			world.generation++;
+			const tab = await d.opened();
+			return tab.call('url', []);
+		},
+		'on its side once more': (d) => d.orientation.set('landscape'),
+		'a menu that only an upright phone shows whole': (d) => d.forward()
 	};
 	await kept('firefox', await record(t, world, steps, { which: target({ browser: 'firefox', browserVersion: '162', image: 'google_apis' }), site: fakeSite({ probe: probeOf(world) }) }));
 });
@@ -515,7 +530,15 @@ test("an older Firefox whose bar lies over the page", async (t) => {
 		press,
 		'and again': under,
 		'the page between two scenarios': (d) => d.open('http://127.0.0.1:4002/__ci/blank'),
-		reset
+		reset,
+		'its bar moved to the foot': (d) => d.bars.place!('bottom'),
+		'no animations with it there': (d) => d.apply({ reducedMotion: true }),
+		'the page between two scenarios, the bar at the foot': (d) => d.open('http://127.0.0.1:4002/__ci/blank'),
+		'the bars measured there': (d) => d.bars.measure(),
+		'the bars folded, the browser in front and in no tree': async (d) => {
+			world.unlisted = true;
+			await d.bars.fold().finally(() => (world.unlisted = false));
+		}
 	};
 	const screen: Screen = { ...SCREEN, bars: 'top' };
 	await kept('firefox-128', await record(t, world, steps, { which: target({ browser: 'firefox', browserVersion: '128', image: 'google_apis', screens: [screen] }), screen, site: fakeSite({ probe: probeOf(world) }) }));
@@ -558,7 +581,18 @@ test('a foldable: posture and windows', async (t) => {
 		'a free window': (d) => d.windowing.set('freeform'),
 		reset: (d) => d.reset(),
 		'a desktop window': (d) => d.windowing.set('desktop-windowing'),
-		'reset after it': (d) => d.reset()
+		'reset after it': (d) => d.reset(),
+		'no animations in a free window': async (d) => {
+			await d.apply({ reducedMotion: true });
+			await d.windowing.set('freeform');
+		},
+		'a boot in the middle of that': async (d) => {
+			world.journal.push('== restart that takes a boot');
+			world.black = true;
+			await d.restart();
+		},
+		'the whole screen, which it has again': (d) => d.windowing.set('full'),
+		'no animations, which are on again': (d) => d.apply({ reducedMotion: true })
 	};
 	await kept('foldable', await record(t, world, steps, { which: target({ browser: 'chrome', chrome: 'pinned', family: 'foldable', device: 'pixel_fold', screens: [unfolded] }), screen: unfolded }));
 });
@@ -578,4 +612,26 @@ test("Opera: its welcome gone past, and a socket that names no Chromium", async 
 	// Its DevTools socket, where the device forwards it to: a page once its welcome is over.
 	world.android.devtools = (path) => (path === '/json/list' ? (world.over === undefined ? [{ type: 'page', id: 'A' }] : []) : { Browser: 'Opera' });
 	await kept('opera', await record(t, world, {}, { which: target({ browser: 'opera' }), fails: true }));
+});
+
+test("Opera on a socket Appium lists: its page and its tabs told by that socket", async (t) => {
+	const world = new World('com.opera.browser', '105.1.5290.92006');
+	const shell = world.android.answer!;
+	world.android.answer = (line) => (line === 'cat /proc/net/unix' ? '0000: 00000002 00000000 00010000 0001 01 1 @com.opera.browser_devtools_remote\n' : shell(line));
+	// Its tabs have numbers there; what goes by a handle of the driver's is in no tab.
+	world.android.devtools = () => [{ type: 'page', id: '7' }, { type: 'page', id: 'own-page' }];
+	appium.contexts = ['NATIVE_APP', 'WEBVIEW_com.opera.browser'];
+	const { open, press, reset, reopen } = COMMON(world);
+	const steps: Steps = {
+		open,
+		press,
+		'a tab beside a page in no tab': async (d) => {
+			world.handles = ['tab-1', 'own-page', 'tab-2'];
+			const tab = await d.opened();
+			return tab.call('url', []);
+		},
+		reset,
+		reopen
+	};
+	await kept('opera-listed', await record(t, world, steps, { which: target({ browser: 'opera' }) }));
 });
