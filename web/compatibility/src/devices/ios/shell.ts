@@ -25,9 +25,21 @@ class CommandFailed extends Error {
 	}
 }
 
-/** Runs a program and returns its standard output; throws with the end of its errors. */
+/** A command that was ended because it had not answered in its time. */
+export class NoAnswer extends Error {
+	override name = 'NoAnswer';
+	/** How long it was given, in ms. */
+	readonly after: number;
+	constructor(what: string, after: number) {
+		super(`${what}: timed out after ${after}ms`);
+		this.after = after;
+	}
+}
+
+/** Runs a program and returns its standard output; throws NoAnswer when its time was up, else with the end of its errors. */
 export function run(program: string, args: string[], options: RunOptions = {}): Promise<string> {
 	const timeout = options.timeout ?? 120000;
+	const words = `${program} ${args.join(' ')}`;
 	if (options.stream)
 		return new Promise((resolve, reject) => {
 			const child = spawn(program, args, {
@@ -37,7 +49,11 @@ export function run(program: string, args: string[], options: RunOptions = {}): 
 			});
 			let out = '';
 			let err = '';
-			const timer = setTimeout(() => child.kill('SIGKILL'), timeout);
+			let late = false;
+			const timer = setTimeout(() => {
+				late = true;
+				child.kill('SIGKILL');
+			}, timeout);
 			child.stdout.on('data', (chunk: Buffer) => {
 				process.stdout.write(chunk);
 				out = (out + chunk.toString()).slice(-1_000_000);
@@ -50,7 +66,7 @@ export function run(program: string, args: string[], options: RunOptions = {}): 
 			child.on('close', (code, signal) => {
 				clearTimeout(timer);
 				if (code === 0) resolve(out);
-				else reject(new CommandFailed(`${program} ${args.join(' ')} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
+				else reject(late ? new NoAnswer(words, timeout) : new CommandFailed(`${words} ended with ${code ?? signal}: ${err.slice(-2000)}`, out, err));
 			});
 		});
 	return new Promise((resolve, reject) =>
@@ -66,9 +82,8 @@ export function run(program: string, args: string[], options: RunOptions = {}): 
 				cwd: options.cwd
 			},
 			(error, stdout, stderr) => {
-				if (error)
-					reject(new CommandFailed(`${program} ${args.join(' ')}: ${(error.killed ? `timed out after ${timeout}ms` : stderr || error.message).slice(-2000)}`, stdout, stderr));
-				else resolve(stdout);
+				if (!error) resolve(stdout);
+				else reject(error.killed ? new NoAnswer(words, timeout) : new CommandFailed(`${words}: ${(stderr || error.message).slice(-2000)}`, stdout, stderr));
 			}
 		)
 	);
@@ -120,19 +135,28 @@ export function simctl(udid: string | null = null) {
 	return new Simctl({ udid, execTimeout: 120000, logErrors: true });
 }
 
-/** A simctl command given up on. Not those that start an app: they wait for the app too. */
+/** What node-simctl says of a command it gave up on. Not those that start an app: they wait for the app too. */
 const GIVEN_UP = /\bsimctl (?!launch\b|openurl\b)[a-z_]+\b.* timed out after (\d+)ms/;
 
+/** Waits for what gives up by itself after `ms`: one that did gave no answer, one that failed before did. */
+export async function answered<T>(what: string, ms: number, ask: () => Promise<T>): Promise<T> {
+	const started = Date.now();
+	return ask().catch((error: unknown) => {
+		throw Date.now() - started < ms ? error : new NoAnswer(`${what} (${messageOf(error)})`, ms);
+	});
+}
+
 /**
- * What is asked of the simulator before the browser is opened. Where it gives no answer, it stood still, and with
- * it the machine under it (iOS 27.0 with a load of 456 on 3 cores, 30 Dec 2026): the browser had no part in it.
+ * What is asked of the Mac and its simulator before the browser is opened. Where a command gives no answer, the
+ * machine stood still (iOS 27.0 with a load of 456 on 3 cores, 30 Dec 2026; `xcodebuild -version` for 120 s, CI run
+ * 52878852159): the browser had no part in it. A command that answers with an error stays that error.
  */
 export async function beforeBrowser<T>(ask: () => Promise<T>): Promise<T> {
 	try {
 		return await ask();
 	} catch (error) {
-		const [, ms] = GIVEN_UP.exec(messageOf(error)) ?? [];
+		const ms = error instanceof NoAnswer ? error.after : Number(GIVEN_UP.exec(messageOf(error))?.[1]);
 		if (!ms) throw error;
-		throw new SimulatorStill(`The simulator gave no answer before the browser was opened: ${firstLine(error)}`, Number(ms) / 1000);
+		throw new SimulatorStill(`The Mac gave no answer before the browser was opened: ${firstLine(error)}`, ms / 1000);
 	}
 }

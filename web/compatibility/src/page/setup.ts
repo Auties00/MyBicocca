@@ -40,6 +40,8 @@ function report(kind: ErrorReport['kind'], message: string, stack?: string) {
 		message: message.slice(0, 2000),
 		at: now()
 	};
+	// Not `Date`, which a scenario may have set (`clock`).
+	if (performance.timeOrigin) body.thrown = Math.round(performance.timeOrigin + performance.now());
 	if (stack) body.stack = stack.slice(0, 4000);
 	const generation = window.__ciSetup?.generation;
 	if (typeof generation === 'number') body.generation = generation;

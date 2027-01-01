@@ -189,6 +189,13 @@ test('a window mode is proven by the window it gives', () => {
 	assert.equal(windowFits('full', { x: 0, y: 0, width: 507, height: 1366 }, screen), false);
 	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 507, height: 1366 }, screen), true);
 	assert.equal(windowFits('split-half', { x: 517, y: 0, width: 507, height: 1366 }, screen), true);
+	// Upright there is no half, only two thirds: 647 of 1032 (18.6), 639 of 1024 (17.5), 490 of 820.
+	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 647, height: 1376 }, { width: 1032, height: 1376 }), true);
+	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 639, height: 1366 }, screen), true);
+	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 375, height: 1366 }, screen), false);
+	// On its side there is one, and two thirds is not it.
+	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 678, height: 1032 }, { width: 1376, height: 1032 }), true);
+	assert.equal(windowFits('split-half', { x: 0, y: 0, width: 850, height: 1032 }, { width: 1376, height: 1032 }), false);
 	assert.equal(windowFits('split-third', { x: 0, y: 0, width: 320, height: 1366 }, screen), true);
 	assert.equal(windowFits('split-third', { x: 704, y: 0, width: 320, height: 1366 }, screen), true);
 	assert.equal(windowFits('split-third', { x: 0, y: 0, width: 507, height: 1366 }, screen), false);

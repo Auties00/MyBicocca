@@ -1,6 +1,7 @@
 import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import { PaymentUnclearError, confirmCardRecharge, rechargeWithCard } from './api.ts';
 import { describeError } from './errors.ts';
@@ -190,6 +191,8 @@ export class TopUp {
 	async #recall(scope: SessionScope): Promise<void> {
 		if (this.out || this.pending) return;
 		const open = await unansweredNow(topUps, scope);
+		// Said above the button that pays: the press under way may be on it.
+		await pressOver();
 		if (open.length === 0 || this.#shown === 0 || this.out || this.pending) return;
 		this.#warn(Promise.resolve(open));
 	}

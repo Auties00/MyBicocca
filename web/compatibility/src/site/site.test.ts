@@ -301,7 +301,8 @@ describe('the network', () => {
 		site.network = 'flaky';
 		const script = { headers: { 'sec-fetch-dest': 'script' } };
 		await assert.rejects(get('prod', '_app/immutable/entry/app.js', script));
-		assert.equal((await get('prod', '_app/immutable/entry/app.js', script)).status, 200);
+		const again = await get('prod', '_app/immutable/entry/app.js', script);
+		assert.deepEqual([again.status, again.headers.get('cache-control')], [200, 'no-cache'], 'given, and asked for again the next time');
 		// The service worker precaching (no destination of its own) and other files are left alone.
 		const precache = { headers: { 'sec-fetch-dest': 'empty' } };
 		assert.equal((await get('demo', '_app/immutable/entry/app.js', precache)).status, 200);
@@ -379,6 +380,35 @@ describe('collection', () => {
 		await pause(2200);
 		assert.ok(site.requests.some((r) => r.endsWith(' demo aborted GET /__ci/stream/never')), site.requests.slice(-5).join('\n'));
 		assert.deepEqual(site.errors, []);
+		site.reset();
+	});
+
+	it('does not count a page given up on that the app had by its second request for it', async () => {
+		const page = (route: string) => {
+			const controller = new AbortController();
+			const asked = get('demo', route, { signal: controller.signal, headers: { 'sec-fetch-dest': 'document', accept: 'text/html' } });
+			return { asked, controller };
+		};
+		site.reset();
+		site.network = 'slow';
+		// Asked for before the first is given up on, or after; answered after either way.
+		for (const route of ['calendar?second', 'calendar?after']) {
+			const first = page(route);
+			await pause(50);
+			const second = route.endsWith('second') && get('demo', route);
+			first.controller.abort();
+			await assert.rejects(first.asked);
+			assert.equal((await (second || get('demo', route))).status, 200);
+		}
+		// Another address answered is not this one, nor is this one answered before.
+		assert.equal((await get('demo', 'calendar?lost')).status, 200);
+		const lost = page('calendar?lost');
+		await pause(50);
+		lost.controller.abort();
+		await assert.rejects(lost.asked);
+		assert.equal((await get('demo', 'calendar?other')).status, 200);
+		await pause(2200);
+		assert.deepEqual(untagged(site.errors), ['aborted request: demo GET /calendar?lost']);
 		site.reset();
 	});
 
@@ -476,9 +506,12 @@ describe('collection', () => {
 		await report({ stack: 'http://127.0.0.1:1/app.js:1:1' });
 		await report({ message: 'x is not defined' });
 		await report({ kind: 'console' });
-		assert.equal(site.errors.length, 4);
-		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0]]);
+		// Told by the page: its report can come long after, on a slow machine.
+		await report({ at: 10, thrown: before - 4000 });
+		assert.equal(site.errors.length, 5);
+		assert.deepEqual(site.sourceless.map((e) => e.entry), [site.errors[0], site.errors[4]]);
 		assert.ok(site.sourceless[0].at >= before && site.sourceless[0].at <= Date.now());
+		assert.equal(site.sourceless[1].at, before - 4000);
 		site.reset();
 		assert.deepEqual(site.sourceless, []);
 	});

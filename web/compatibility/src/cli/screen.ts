@@ -32,6 +32,7 @@ import { passed } from '../report/passed.ts';
 import { reporter } from '../report/reporter.ts';
 import type { Site, SiteOptions } from '../site/contract.ts';
 import { serve } from '../site/server.ts';
+import { told } from '../report/told.ts';
 import { begin, MAX_RESTARTS, saveRestarts, type Context } from '../suite/context.ts';
 import { ScreenEnv } from '../config/env.ts';
 import { findTarget, resultsFor, screenOf } from './common.ts';
@@ -126,6 +127,7 @@ async function main() {
 		results,
 		restartsLeft: env.MYBICOCCA_RESTARTS_LEFT ?? MAX_RESTARTS,
 		unprevented: new Set(),
+		told: told(results),
 		launch: () => launch(target, screen, site, results, env)
 	};
 	saveRestarts(context);

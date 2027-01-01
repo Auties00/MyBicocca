@@ -1,0 +1,14 @@
+<!-- The same after a press on "Page Zoom, 100%". -->
+<menu>
+	<XCUIElementTypeButton name="SidebarButton" label="Show Sidebar" visible="false" x="10" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="BackButton" label="Back" visible="false" x="80" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton value="‎127.0.0.1" name="SearchFieldItemView?isActive=true&amp;UUID=873429C3-7536-40E6-9943-B60B220B50B1&amp;isPinned=false&amp;isDistractionControlOverlayUp=false" label="Address" visible="false" x="401" y="32" width="378" height="58"/>
+	<XCUIElementTypeButton name="MoreMenuButton" label="Page Menu" visible="false" x="401" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="ReloadButton" label="Reload Page" visible="false" x="735" y="32" width="35" height="58"/>
+	<XCUIElementTypeButton name="ShareButton" label="Share" visible="false" x="996" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="NewTabButton" label="New tab" visible="false" x="1054" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="TabOverviewButton" label="Tabs" visible="false" x="1112" y="32" width="58" height="58"/>
+	<XCUIElementTypeButton name="Default Page Zoom" label="Actual Size" visible="true" x="604" y="317" width="222" height="51"/>
+	<XCUIElementTypeButton name="Increment" label="Zoom In" visible="true" x="604" y="384" width="222" height="51"/>
+	<XCUIElementTypeButton name="Decrement" label="Zoom Out" visible="true" x="604" y="434" width="222" height="51"/>
+</menu>

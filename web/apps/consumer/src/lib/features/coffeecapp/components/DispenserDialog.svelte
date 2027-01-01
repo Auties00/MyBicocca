@@ -20,6 +20,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Dialog from '#lib/ui/Dialog.svelte';
 	import EmptyState from '#lib/ui/EmptyState.svelte';
+	import { ownPress } from '#lib/ui/ownPress.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import TextField from '#lib/ui/TextField.svelte';
 	import type { OfflinePhase } from '../bluetooth.ts';
@@ -254,7 +255,8 @@
 				<Button variant="ghost" onclick={again}>{m.coffeecapp_dispenser_another()}</Button>
 				<Button variant="solid" onclick={() => (open = false)}>{m.coffeecapp_done()}</Button>
 			{:else}
-				<Button variant="tonal" onclick={() => (open = false)}
+				<!-- It ends the session, and can come under a finger in the dialog already open. -->
+				<Button variant="tonal" onclick={() => (open = false)} {@attach ownPress}
 					>{m.coffeecapp_dispenser_close()}</Button
 				>
 			{/if}

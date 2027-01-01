@@ -123,6 +123,30 @@ describe('the reporter on a run of tiny tests', () => {
 });
 
 describe('the hooks', () => {
+	test("ask for a failure's evidence through a lease of its own, which ends with it", async () => {
+		const folder = mkdtempSync(join(tmpdir(), 'hooks-'));
+		try {
+			const device = fakeDevice({ platform: 'ios' });
+			const asked: string[] = [];
+			let abandoned = 0;
+			const leased = Object.assign(Object.create(device) as typeof device, {
+				abandon: () => void abandoned++,
+				call: async (name: string) => void asked.push(abandoned ? `${name} late` : name)
+			});
+			Object.assign(device, { lease: () => leased, call: () => Promise.reject(Error('asked of the device itself')) });
+			const c = fakeContext(folder, device);
+			c.device = device;
+			const recorder = new Recorder(c, { chapters: false });
+			await recorder.start('one', c);
+			await recorder.failed('one', Error('broken'), c);
+			assert.deepEqual(asked, ['url', 'trace', 'source']);
+			assert.equal(abandoned, 1);
+			await recorder.finished('one', c);
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
 	test('film each scenario on its own on Android, and swallow evidence that fails', async () => {
 		const folder = mkdtempSync(join(tmpdir(), 'hooks-'));
 		try {

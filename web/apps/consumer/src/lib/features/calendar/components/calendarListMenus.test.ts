@@ -42,3 +42,10 @@ it.each([
 	expect(said('.side .row .more', 'opacity', device)).toBe(opacity);
 	expect(said('.count', 'display', device)).toBe(count);
 });
+
+it('shows them where the screen takes a finger and the browser tells of a mouse alone', () => {
+	expect(source).toContain('const takesFinger = navigator.maxTouchPoints > 0;');
+	expect(source).toContain("class={['list', variant, { finger: takesFinger }]}");
+	expect(said('.side.finger .row .more', 'opacity', MOUSE)).toBe('1');
+	expect(said('.finger .count', 'display', MOUSE)).toBe('none');
+});

@@ -17,8 +17,11 @@ export const WEBVIEW_TIMEOUT = 600000;
  */
 export const SAFARI_CONNECT_RETRIES = WEBVIEW_TIMEOUT / 500;
 
-/** Asks the simulator's log for no line at all. */
-const NOTHING = 'process == "none"';
+/**
+ * What the simulator's `log stream` refuses, and ends at once. Appium keeps the web view's console only where
+ * it also streams the system log, but goes on without the stream when that does not start.
+ */
+const REFUSED = 'no system log is asked for';
 
 /** Appium ends a session after this long without a command; longer than any run. */
 const QUIET = 4 * 60 * 60;
@@ -57,24 +60,22 @@ export function slotPorts(slot: number | undefined): Record<string, number> {
 	return { 'appium:wdaLocalPort': 8200 + slot, 'appium:mjpegServerPort': 9200 + slot };
 }
 
+/** The port WebDriverAgent listens on: the driver's default, or the slot's. */
+export const wdaPort = (slot: number | undefined = Env.parse(process.env).MYBICOCCA_IOS_SLOT) => slotPorts(slot)['appium:wdaLocalPort'] ?? 8100;
+
 /** How long a touch waits for the browser's animations to end, in seconds (XCTest's own wait is 10). */
 export const IDLE_WAIT = 1;
 
 /**
  * Whether Safari's and Firefox's console is kept, for the errors they throw in the page itself (ownScripts.ts): on every
- * iOS the suite drives, 15.5 on. Not on iOS 27, whose simulator pays for the log session with half a core (see
- * `skipLogCapture`): "Script error." is a failure there, whoever threw it.
+ * iOS the suite drives.
  */
-export function keepsConsole(target: IosTarget, version: string) {
-	const { major } = parseVersion(version);
-	return (target.browser === 'safari' || target.browser === 'firefox') && major < 27;
+export function keepsConsole(target: Pick<IosTarget, 'browser'>) {
+	return target.browser === 'safari' || target.browser === 'firefox';
 }
 
-/**
- * Appium keeps the web view's console only in a log session, which streams the system log too: of that
- * nothing is asked. `false` is Appium's own word for kept, but not printed.
- */
-const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': NOTHING, 'appium:showSafariConsoleLog': false };
+/** The web view's console and no system log (`REFUSED`). `false` is Appium's own word for kept, but not printed. */
+const CONSOLE = { 'appium:skipLogCapture': false, 'appium:iosSimulatorLogsPredicate': REFUSED, 'appium:showSafariConsoleLog': false };
 
 export function capabilities(
 	target: IosTarget,
@@ -135,7 +136,7 @@ export function capabilities(
 				// first life (versions.ts, firstLife), and without this no session started there ("none of them
 				// had pages after 9804ms", 24 Dec 2026, and every 17.5 target in CI run 50716138970).
 				'appium:webviewConnectRetries': SAFARI_CONNECT_RETRIES,
-				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
+				...(keepsConsole(target) ? CONSOLE : {}),
 				// Home Screen web apps (iOS 26 and later) run outside Safari: their web views are listed
 				// only when every app's are; the device picks a page by its app's bundle id.
 				...(parseVersion(inputs.version).major >= 26 ? { 'appium:additionalWebviewBundleIds': ['*'] } : {})
@@ -144,7 +145,7 @@ export function capabilities(
 			return {
 				...common,
 				'appium:bundleId': FENNEC,
-				...(keepsConsole(target, inputs.version) ? CONSOLE : {}),
+				...(keepsConsole(target) ? CONSOLE : {}),
 				'appium:processArguments': { args: launchArguments(target, inputs.blank) },
 				'appium:autoWebview': false
 			};

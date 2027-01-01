@@ -517,3 +517,31 @@ it('says a failed save in short words in the bar of an enlarged quiz on a small 
 	expect(small).toContain(':global(html[data-large-text]) .short { display: inline; }');
 	expect(rules.indexOf(small)).toBeGreaterThan(rules.indexOf('@media (width >= 1024px) {'));
 });
+
+/*
+ * Firefox 162, 320 by 433: three swipes over the services moved nothing, and "CoffeecApp" stayed half
+ * under "Continua". A box that says `contain` keeps the finger, also with nothing in it to scroll.
+ */
+it('where a step of the first start scrolls with the page, its list is no box that keeps the finger', () => {
+	const rules = css('features/auth/components/OnboardingFlow.svelte');
+	const list =
+		'.onboarding:not(.is-split) .editorial-step.is-list .copy-stack { overflow: visible; }';
+	const low =
+		/@media \(height < 640px\) \{ \.onboarding:not\(\.is-split\) \{ block-size: auto;[^@]*/.exec(
+			rules
+		)![0];
+	expect(low).toContain(list);
+	expect(rules).toContain(`:global(html[data-large-text]) ${list}`);
+	// Later than what makes the actions stick, and as strong.
+	const ends = rules.indexOf(
+		':global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) { position: relative;'
+	);
+	expect(ends).toBeGreaterThan(rules.lastIndexOf('position: sticky; inset-block-end: 0;'));
+});
+
+/* Firefox 115, 320 by 400: a finger scrolled the code by 19 px, and the close button left the window. */
+it('the close button of the appointment’s code stays where it is as the code scrolls', () => {
+	expect(css('features/appointments/components/QrViewer.svelte')).toMatch(
+		/\.close \{ position: fixed;/
+	);
+});

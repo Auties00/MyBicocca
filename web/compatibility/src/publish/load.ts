@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { type CTRFReport, type Test, parse } from 'ctrf';
 import { z } from 'zod';
-import { jobsByTarget } from '../config/groups.ts';
+import { jobsByTarget, neverReady } from '../config/groups.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
 import { firstLine, messageOf } from '../errors.ts';
@@ -109,6 +109,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
 		if (conclusion === 'cancelled') return { status: 'cancelled', why: 'cancelled before any check' };
 		if (!job || !conclusion || conclusion === 'skipped')
 			return { status: 'not run', why: job?.status && job.status !== 'completed' ? job.status.replace('_', ' ') : 'did not run' };
+		if (job && neverReady(job)) return { status: 'broken', why: 'its machine never got ready' };
 		return { status: 'broken', why: conclusion === 'success' ? 'left no report' : `stopped before any check (${conclusion})` };
 	}
 	if (configurations.some((c) => failedScenarios(c).length)) return { status: 'failed' };
@@ -119,7 +120,7 @@ function status(target: Target | undefined, job: Job | undefined, configurations
 	const unfinished = configurations.some((c) => c.device?.ended === undefined) || configurations.length < expected;
 	if (unfinished) return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: 'stopped early' };
 	if (conclusion && conclusion !== 'success')
-		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: `the job ended in ${conclusion}` };
+		return conclusion === 'cancelled' ? { status: 'cancelled', why: 'cancelled' } : { status: 'broken', why: job && neverReady(job) ? 'its machine never got ready' : `the job ended in ${conclusion}` };
 	return { status: 'passed' };
 }
 

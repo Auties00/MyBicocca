@@ -55,10 +55,29 @@
 				top: 24px;
 				background: #cde;
 			}
+			/* A phone's week: it scrolls in a box of its own, under a head that stays at the box's top wherever the
+			   window is scrolled. */
+			.box {
+				height: 300px;
+				overflow: auto;
+			}
+			/* The next card starts a little to the right: with its top under the head, 6 px of the first are left. */
+			.box .pile a + a {
+				left: 6px;
+			}
+			.box .head {
+				position: sticky;
+				top: 0;
+				z-index: 2;
+				display: block;
+				height: 80px;
+				background: #eee;
+			}
 			#short-pile a + a {
 				top: 23px;
 			}
-			#sliver-pile a + a {
+			#sliver-pile a + a,
+			#boxed-sliver-pile a + a {
 				top: 12px;
 			}
 			/* Never clear of the banner: fixed, with the banner over most of it, wherever the page is. */
@@ -92,6 +111,16 @@
 			<div id="good-row"><a id="good" href="#good">Good</a><a id="good-next" href="#next">Next</a></div>
 			<div class="gap"></div>
 			<div id="card-pile" class="pile"><a id="card" href="#card">Card</a><a href="#over">Over</a></div>
+			<div class="gap"></div>
+			<div class="box">
+				<a class="head" href="#day">27</a>
+				<div id="boxed-pile" class="pile"><a id="boxed" href="#boxed">Boxed</a><a href="#over-boxed">Over</a></div>
+			</div>
+			<div class="gap"></div>
+			<div class="box">
+				<a class="head" href="#day">27</a>
+				<div id="boxed-sliver-pile" class="pile"><a id="boxed-sliver" href="#boxed-sliver">Boxed</a><a href="#over-sliver">Over</a></div>
+			</div>
 			<div class="gap"></div>
 			<div id="short-pile" class="pile"><a id="short" href="#short">Short</a><a href="#over-short">Over</a></div>
 			<div class="gap"></div>

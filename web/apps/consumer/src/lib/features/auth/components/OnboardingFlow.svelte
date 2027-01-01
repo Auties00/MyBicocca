@@ -74,6 +74,7 @@
 	import ServiceList from './ServiceList.svelte';
 	import OnboardingPreviewScenes, { type PreviewSceneKind } from './OnboardingPreviewScenes.svelte';
 	import { pinIfRoom } from '#lib/ui/pinIfRoom.ts';
+	import { restAtEnd } from '#lib/ui/restAtEnd.ts';
 
 	interface Props {
 		mode: OnboardingMode;
@@ -935,7 +936,7 @@
 							{/if}
 						</div>
 
-						<div class="dock-wrap">
+						<div class="dock-wrap" {@attach restAtEnd}>
 							{#if isListStep}
 								{@render listDock()}
 							{:else if flow.step === 'friends'}
@@ -1822,6 +1823,15 @@
 		}
 	}
 
+	/*
+	 * A list there scrolls with the page, and is no box of its own: one with nothing to scroll still keeps
+	 * the finger from the page where it says `contain` (Firefox 162), and the last service stayed half
+	 * under the actions.
+	 */
+	:global(html[data-large-text]) .onboarding:not(.is-split) .editorial-step.is-list .copy-stack {
+		overflow: visible;
+	}
+
 	/* The step's actions stay on the screen while its words scroll under them. */
 	@media (height >= 480px) {
 		:global(html[data-large-text]) .onboarding:not(.is-split) .dock-wrap {
@@ -1849,6 +1859,10 @@
 			container: preview / size;
 			min-block-size: 0;
 		}
+
+		.onboarding:not(.is-split) .editorial-step.is-list .copy-stack {
+			overflow: visible;
+		}
 	}
 
 	@media (300px <= height < 640px) {
@@ -1861,6 +1875,12 @@
 			padding-block: 8px var(--dock-end);
 			background: var(--doodle-surface);
 		}
+	}
+
+	/* The whole step in sight: the actions stand at its end (restAtEnd). */
+	:global(html) .onboarding:not(.is-split) .dock-wrap:global([data-at-end]) {
+		position: relative;
+		inset-block-end: auto;
 	}
 
 	@container preview (height < 170px) {

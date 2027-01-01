@@ -3,6 +3,10 @@ import { storageAnswered, StorageNotAnswering, visit } from '#lib/data/idb.ts';
 import { vault } from '#lib/data/vault.ts';
 import { libraryLinks } from './account.svelte.ts';
 
+/** The page's window: there before the module is, which watches it from then on. */
+const view = vi.hoisted(
+	() => (globalThis.window = new EventTarget() as Window & typeof globalThis)
+);
 vi.mock('#lib/data/vault.ts', () => ({ vault: { get: vi.fn(), set: vi.fn() } }));
 vi.mock('#lib/data/idb.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/idb.ts')>()),
@@ -97,6 +101,26 @@ describe('the link to the library account', () => {
 				1
 			);
 		});
+	});
+
+	it('is not said to be without an answer, nor read after that, under a press', async () => {
+		const account = { id: 'pressed' };
+		vi.mocked(storageAnswered).mockReturnValue(new Promise(() => undefined));
+		vi.mocked(vault.get).mockRejectedValue(new StorageNotAnswering());
+		view.dispatchEvent(new Event('pointerdown'));
+		await libraryLinks.ask(account);
+		expect(libraryLinks.unanswered(account)).toBeUndefined();
+		view.dispatchEvent(new Event('click'));
+		await vi.waitFor(() => expect(libraryLinks.unanswered(account)).toEqual({ asking: false }));
+
+		vi.mocked(vault.get).mockImplementation(storing());
+		view.dispatchEvent(new Event('pointerdown'));
+		await libraryLinks.ask(account);
+		expect(libraryLinks.of(account)).toBeUndefined();
+		expect(libraryLinks.unanswered(account)).toEqual({ asking: true });
+		view.dispatchEvent(new Event('click'));
+		await vi.waitFor(() => expect(libraryLinks.of(account)).toBeDefined());
+		expect(libraryLinks.unanswered(account)).toBeUndefined();
 	});
 
 	it('counts as none where the vault is full', async () => {

@@ -1,5 +1,5 @@
 {
-	"source": "GitHub: GET /repos/MyBicocca/MyBicocca/actions/runs/{run}/jobs, names only, read 2026-12-30; \"Failures accepted for release\" and \"Targets left for wave 2\" are of web-app.yml since",
+	"source": "GitHub: GET /repos/MyBicocca/MyBicocca/actions/runs/{run}/jobs, names only, read 2026-12-30; \"Failures accepted for release\", \"Firefox for iOS from the cache\" and \"Targets left for wave 2\" are of web-app.yml since",
 	"workflows": {
 		"web-app.yml": {
 			"run": 52672200497,
@@ -17,6 +17,7 @@
 				"Deploy & verify PR previews",
 				"Deploy & verify web.mybicocca.it",
 				"Failures accepted for release",
+				"Firefox for iOS from the cache",
 				"Linux / ubuntu-24.04-chrome",
 				"Linux / ubuntu-24.04-firefox",
 				"Linux / widths-chrome",

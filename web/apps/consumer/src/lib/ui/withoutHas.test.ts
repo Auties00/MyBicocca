@@ -33,6 +33,21 @@ const says = (component: string, selector: string, property: string) =>
 		.at(-1)?.[1]
 		.trim();
 
+it('the side navigation is never higher than the window, whatever Chrome says 100dvh is', () => {
+	expect(says('shell/NavSidebar.svelte', '.side', 'block-size')).toBe(
+		'min(100dvh, var(--fixed-height, 100dvh))'
+	);
+});
+
+it('a course’s side column ends in the window with a tablet browser’s bar out too', () => {
+	const start = says(
+		'features/course/components/overview/Overview.svelte',
+		'.wide .side',
+		'inset-block-start'
+	);
+	expect(start).toContain('var(--fixed-height, 100vh) - var(--side-h, 0px) - 16px');
+});
+
 describe('in a browser without :has()', () => {
 	it('shows a message above the tab bar, not over it', () => {
 		const bar = 'html[data-tab-bar]:not([data-bars-unpinned])';
@@ -97,8 +112,17 @@ describe('in a browser without :has()', () => {
 		const bar = /--topbar-h: (\d+)px/.exec(readFileSync(fileURLToPath(tokens), 'utf8'))?.[1];
 		const least = says(calendar, '.compact', '--calendar-least');
 		expect(least).toMatch(/^\d+px$/);
-		// A screen of 360 by 640, Firefox 162 on Android 11 with its toolbar out.
-		expect(Number(bar) + parseInt(least!)).toBeLessThanOrEqual(433);
+		// A screen of 360 by 640, Firefox 115 on Android 12 with its toolbar and the system's three buttons.
+		const fits = Number(bar) + parseInt(least!);
+		expect(fits).toBeLessThanOrEqual(400);
+		// In a lower one the page scrolls too, and a finger on the hours takes it on.
+		const hours = 'features/calendar/components/Timeline.svelte';
+		const large = 'html[data-large-text] .narrow .scroller';
+		expect(says(hours, large, 'overscroll-behavior-y')).toBe('auto');
+		const timeline = sourceOf(hours);
+		expect(timeline.replaceAll(/\s+/g, ' ')).toContain(
+			`@media (height < ${fits}px) { .narrow .scroller { overscroll-behavior-y: auto; } }`
+		);
 	});
 
 	it('leaves the hours’ place to the calendar as the days’ head grows', () => {

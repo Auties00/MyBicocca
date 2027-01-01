@@ -254,6 +254,13 @@ export const CAMERA_DENIED_SQL = [
 ].join(' ');
 export const CAMERA_READ_SQL = "SELECT default_value FROM default_preferences WHERE preference = 'PerSitePreferencesCamera';";
 
+/**
+ * What Safari keeps for single sites (page zoom, desktop site) is in the same database, a row per site in a
+ * table with a `domain`: the statement that lists those tables, and the ones that empty them.
+ */
+export const SITE_TABLES_SQL = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c ON c.name = 'domain' WHERE m.type = 'table';";
+export const forgetSitesSql = (tables: string[]) => tables.map((table) => `DELETE FROM "${table.replaceAll('"', '""')}";`).join(' ');
+
 /** Whether `PRAGMA table_info(default_preferences)` (sqlite3's `cid|name|type|...` lines) has the columns written. */
 export function cameraSchemaOk(pragma: string) {
 	const columns = new Set(pragma.split('\n').map((line) => line.split('|')[1]?.trim()).filter(Boolean));
@@ -334,12 +341,14 @@ export function windowFits(
 	const whole = near(window.width, screen.width) && near(window.height, screen.height);
 	// Split View: side by side, against the left or the right edge, as tall as the screen. Slide Over
 	// floats over the app under it: away from both edges, or shorter than the screen.
+	// Upright, iPadOS rests the divider at a third or at two thirds only (iPad Pro, 18.6: drawn to the middle
+	// it stood at 375 or 647 of 1032, 14 of 14): the wider share is what an upright iPad has of a half.
 	const sideBySide = (near(window.x, 0) || near(window.x + window.width, screen.width)) && near(window.height, screen.height);
 	switch (mode) {
 		case 'full':
 			return whole;
 		case 'split-half':
-			return sideBySide && share > 0.4 && share < 0.6;
+			return sideBySide && share > 0.4 && share < (screen.height > screen.width ? 0.65 : 0.6);
 		case 'split-third':
 			return sideBySide && share > 0.2 && share < 0.42;
 		case 'slide-over':

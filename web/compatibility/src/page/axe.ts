@@ -442,14 +442,23 @@ function squareFree(e: Element): boolean {
  * Scrolls the page until `squareFree`: in a low window a card longer than what the bars leave is never
  * clear of them all, and a person scrolls to the part they press. Of a small phone on its side 208 px
  * show, 78 of them free, and a library's card in the week is 148 (Android 13, CI run 51780356296).
+ * What scrolls may be a box of the page's own, the window hardly or not at all: a phone's week scrolls in
+ * its grid, and the same card, its top under the day's head, failed in every low window (Opera on Android 11
+ * and Firefox on the Android 14 foldable, CI run 52878852159). The inner boxes first, the window last.
  */
 function revealPart(e: Element): boolean {
-	reveal(e, 'center', 'nearest');
-	const box = e.getBoundingClientRect();
-	const start = scrollY + box.top;
-	for (let top = -box.height; top < document.documentElement.clientHeight; top += TARGET / 3) {
-		scrollWindow({ top: start - top });
-		if (squareFree(e)) return true;
+	const boxes: Element[] = [];
+	for (let n = e.parentElement; n && n !== document.body; n = n.parentElement)
+		if (n.scrollHeight > n.clientHeight && /auto|scroll/.test(styleOf(n).overflowY)) boxes.push(n);
+	for (const box of [...boxes, undefined]) {
+		reveal(e, 'center', 'nearest');
+		const { top: at, height } = e.getBoundingClientRect();
+		const start = (box ? box.scrollTop : scrollY) + at;
+		for (let top = -height; top < document.documentElement.clientHeight; top += TARGET / 3) {
+			if (box) box.scrollTo({ top: start - top, behavior: 'instant' });
+			else scrollWindow({ top: start - top });
+			if (squareFree(e)) return true;
+		}
 	}
 	return false;
 }

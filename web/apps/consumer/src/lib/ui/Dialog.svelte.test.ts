@@ -1,11 +1,17 @@
 import { parseHTML } from 'linkedom';
-import { flushSync, mount, unmount, type ComponentProps } from 'svelte';
+import { createRawSnippet, flushSync, mount, unmount, type ComponentProps } from 'svelte';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { phoneTurned } from './turnedPhone.svelte.ts';
 
 vi.mock('./modal.svelte.ts', () => ({ modal: () => () => {} }));
 vi.mock('./noticeInSight.ts', () => ({ noticeInSight: () => {} }));
-vi.mock('./scrollStop.ts', () => ({ scrollStop: () => () => {} }));
+/** What each scrolling part is told by scrollStop, as its content no longer fits or fits again. */
+const told = vi.hoisted(() => new Map<Element, (scrolling: boolean) => void>());
+vi.mock('./scrollStop.ts', () => ({
+	scrollStop: (_label: unknown, onscrolls: (scrolling: boolean) => void) => (area: Element) => {
+		told.set(area, onscrolls);
+	}
+}));
 vi.mock('./turnedPhone.svelte.ts', () => {
 	let holding = $state(false);
 	return {
@@ -157,6 +163,47 @@ it('keeps following Firefox’s zoom once a turned phone is upright again', () =
 	clock.mockRestore();
 });
 
+it('measures its title afresh just after a turn, once, and keeps what it made of it later', () => {
+	const heading = page.querySelector('.heading')!;
+	const title = (height: number) => {
+		Object.defineProperty(heading, 'offsetHeight', { value: height, configurable: true });
+		sees({});
+		return dialog().hasAttribute('data-head-scrolls');
+	};
+	expect(title(80)).toBe(false);
+	turn(true);
+	turn(false);
+	/* Firefox on iOS 27.2: the title still laid out as before the turn, the size already the new one. */
+	expect(title(300)).toBe(true);
+	expect(title(80)).toBe(false);
+	/* A scrollbar that makes the title higher and lower in turn does not go on for ever. */
+	expect(title(300)).toBe(true);
+	expect(title(80)).toBe(true);
+	/* Nor is it looked at so long after a turn. */
+	title(300);
+	turn(true);
+	turn(false);
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 2500);
+	expect(title(80)).toBe(true);
+	clock.mockRestore();
+});
+
+it('follows the zoom a turned tablet comes with, the focus being elsewhere', () => {
+	/* Upright it shows a part of the desktop site, not enlarged; on its side the same part, larger. */
+	sees({ scale: 0.45, width: 206, height: 330, offsetLeft: 74 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	sees({ scale: 0.72, width: 206, height: 88 });
+	expect(room()).toBe('88px');
+	/* A zoom made with two fingers later is the person's, and so it is after the next turn. */
+	const later = performance.now() + 1500;
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+	sees({ scale: 0.9, width: 165, height: 70 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	sees({ scale: 0.7, width: 132, height: 210 });
+	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
+	clock.mockRestore();
+});
+
 it('leaves a zoom made with two fingers alone', () => {
 	sees({ scale: 0.9, width: 160, height: 280, offsetLeft: 74, offsetTop: 70 });
 	expect(dialog().hasAttribute('data-zoomed')).toBe(false);
@@ -284,4 +331,26 @@ it('brings the field back in sight as it is focused once more', () => {
 	again.initEvent('focusin', true, false);
 	field.dispatchEvent(again);
 	expect(inSight()).toBe(true);
+});
+
+it('takes no finger’s drag over what has nothing to scroll, which Firefox would reload the app by', async () => {
+	await unmount(shown);
+	const line = createRawSnippet(() => ({ render: () => '<p>Da 4 a 8 cifre</p>' }));
+	show({ children: line });
+	const part = (name: string) => dialog().querySelector(`.${name}`)!;
+	const still = () => ['content', 'body'].map((name) => part(name).classList.contains('still'));
+	const tell = (name: string, scrolling: boolean) => {
+		told.get(part(name))!(scrolling);
+		flushSync();
+	};
+	expect(still()).toEqual([true, true]);
+	/* The keyboard comes, and the form no longer fits. */
+	tell('body', true);
+	expect(still()).toEqual([true, false]);
+	tell('body', false);
+	/* Or title and form scroll together: a finger on the form scrolls them too. */
+	tell('content', true);
+	expect(still()).toEqual([false, false]);
+	tell('content', false);
+	expect(still()).toEqual([true, true]);
 });

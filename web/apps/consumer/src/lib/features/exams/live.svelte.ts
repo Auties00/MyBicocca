@@ -1,6 +1,7 @@
 import type { Esse3ExamSessionEnrollment } from '@mybicocca/data-api/esse3';
 import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { CareerScope } from '#lib/data/session.svelte.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { examBookings, isShown, type ExamSent } from './writes.ts';
 
 /**
@@ -25,7 +26,8 @@ export function unclearBookings(
 		sent = told = [];
 		if (id === undefined) return;
 		let live = true;
-		void read(id).then((found) => {
+		void read(id).then(async (found) => {
+			await pressOver();
 			if (live) sent = found;
 		});
 		return () => {

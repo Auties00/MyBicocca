@@ -40,6 +40,8 @@
 			'<p style="width:120px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">A label far longer than its box</p>' +
 			'<div style="width:300px;height:24px;line-height:24px;overflow:hidden"><span>A box one line high</span><br><span>Its second line hidden</span><br><span>Its third line hidden</span></div>' +
 			'<details open><summary>Open details</summary><p>Words of an open details</p></details></div>',
+		// A sheet that ends above a line its clip-path cuts (the month's folded agenda): one line whole, one cut to 10 px, one gone.
+		inset: '<div class="row" style="padding:0;line-height:30px;clip-path:inset(0 0 50px)"><p>A line above the cut</p><p>A line the cut shortens</p><p>A line below the cut</p></div>',
 		// What a box round a line does not clip: a box fallen to nothing one way (a fault: its words still count), a fixed
 		// line laid out beyond the box, a modal dialog opened from inside it (the top layer).
 		escaped: '<div class="row"><div style="height:0;overflow:hidden"><p>Words of a box fallen to nothing</p></div>' +

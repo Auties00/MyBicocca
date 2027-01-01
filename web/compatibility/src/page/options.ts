@@ -118,6 +118,8 @@ export interface ErrorReport {
 	stack?: string;
 	/** Milliseconds since the document started (`performance.now()`), rounded. */
 	at: number;
+	/** The same moment by the real clock (ms since 1970), where the browser says when the document started. */
+	thrown?: number;
 	/** `window.__ciSetup.generation` of the document that reported it, where the site sent one. */
 	generation?: number;
 }

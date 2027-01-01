@@ -115,7 +115,13 @@
 		live.data !== undefined || !live.error || history.some((item) => item !== undefined)
 	);
 
-	let broken = $state(false);
+	/** The picture that didn't load. */
+	let broken = $state<string>();
+	/* Once the page has room for a picture it keeps it, whatever comes: what stands below would move up. */
+	let roomFor = $state<string>();
+	$effect.pre(() => {
+		if (picture !== null) roomFor = siteId;
+	});
 
 	/* Spins for a refresh the student asked for. */
 	let refreshing = $state(false);
@@ -181,9 +187,7 @@
 		{:else}
 			<div class="layout">
 				<div class="column">
-					{#if picture === undefined}
-						<div class="photo" aria-hidden="true"></div>
-					{:else if picture && !broken}
+					{#if picture && picture !== broken}
 						<img
 							class="photo"
 							src={picture}
@@ -191,8 +195,10 @@
 							width="720"
 							height="315"
 							decoding="async"
-							onerror={() => (broken = true)}
+							onerror={() => (broken = picture)}
 						/>
+					{:else if picture !== null || roomFor === siteId}
+						<div class="photo" aria-hidden="true"></div>
 					{/if}
 
 					<Facilities {siteId} />

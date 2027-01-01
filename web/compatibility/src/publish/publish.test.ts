@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
 import { encode } from 'uqr';
-import { GROUPS, groupOf, jobName } from '../config/groups.ts';
+import { GROUPS, SETUP_STOPPED_STEP, groupOf, jobName } from '../config/groups.ts';
 import { addresses, qrFile, qrSvg } from './page/qr.ts';
 import { FONTS, PAGE_FILES, pageFile, writePage } from './page/write.ts';
 import { targets as fullMatrix } from '../config/matrix.ts';
@@ -51,6 +51,12 @@ describe('reading a run', () => {
 		);
 		assert.equal(byId(jobs, 'ios-18.5-iphone-16').why, 'stopped early');
 		assert.equal(byId(jobs, 'windows-2025-msedge').why, 'stopped before any check (failure)');
+	});
+
+	test('a device whose machine never got ready is said to be that, and did not pass', () => {
+		const jobs = readJson(join(fixtures, 'jobs.json'), Jobs, 'jobs').map((job) => ({ ...job, steps: [{ name: SETUP_STOPPED_STEP, conclusion: 'failure' }] }));
+		const { status, why } = byId(collect(fixtures, { jobs, matrix: targets }), 'windows-2025-msedge');
+		assert.deepEqual([status, why], ['broken', 'its machine never got ready']);
 	});
 
 	test('counts a test cancelled in an older report as failed, never passed', () => {

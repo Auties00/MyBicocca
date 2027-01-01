@@ -392,6 +392,11 @@ describe('cardDensity', () => {
 		expect(cardDensity(200, 27, text)).toBe('mini');
 	});
 
+	it('is a dot where the line’s own padding would make it wider than its day', () => {
+		expect(cardDensity(12.7, 24, text)).toBe('mini');
+		expect(cardDensity(6, 24, text)).toBe('dot');
+	});
+
 	it('prints the title where its longest word and the time range fit whole', () => {
 		expect(cardDensity(200, 38, text)).toBe('compact');
 		expect(cardDensity(200, 118, text)).toBe('full');

@@ -19,7 +19,7 @@
 // the targets the run has no jobs for (publish/earlier.ts).
 import { appendFileSync } from 'node:fs';
 import { z } from 'zod';
-import { type Group, MAC_GROUPS, SETUP_STOPPED_STEP, SUITE_STEP, jobName, jobsByTarget, targetOfJob } from '../config/groups.ts';
+import { type Group, MAC_GROUPS, SUITE_STEP, jobName, jobsByTarget, leftChecks, neverReady, targetOfJob } from '../config/groups.ts';
 import { targets } from '../config/matrix.ts';
 import { type Plan, matrixOf, plan } from '../config/plan.ts';
 import { provider } from '../config/runners.ts';
@@ -42,9 +42,11 @@ export function atOnce(group: Group, jobs: readonly Job[]): number {
 	return changes.reduce((most, change) => Math.max(most, (now += change.by)), 0);
 }
 
-/** The groups with only the targets that no job of the run has run yet; none when all have. */
+/** The groups with only the targets that no job of the run has run yet, or not to the end; none when all have. */
 export function nextWave(plans: readonly Plan[], jobs: readonly (Job & { lost?: boolean })[]): Plan[] {
 	const byTarget = jobsByTarget(jobs);
+	/** Those an earlier wave's job told something of: the next is given its results. */
+	const told = new Set(jobs.filter(leftChecks).map((job) => targetOfJob(job.name)));
 	return plans.flatMap(({ group, targets: own, maxParallel }) => {
 		const left = own.filter((t) => {
 			const job = byTarget.get(t.id);
@@ -52,7 +54,7 @@ export function nextWave(plans: readonly Plan[], jobs: readonly (Job & { lost?: 
 		});
 		if (!left.length) return [];
 		const refused = left.some((t) => byTarget.has(t.id) && provider.neverRan(byTarget.get(t.id)!));
-		return [{ group, targets: left, maxParallel: Math.min(refused ? Math.max(LEAST, atOnce(group, jobs)) : maxParallel, left.length) }];
+		return [{ group, targets: left.map((t) => (told.has(t.id) ? { ...t, told: true } : t)), maxParallel: Math.min(refused ? Math.max(LEAST, atOnce(group, jobs)) : maxParallel, left.length) }];
 	});
 }
 
@@ -65,8 +67,7 @@ const Annotations = z.array(z.object({ message: z.string().nullable().optional()
 export async function withLost(gh: Pick<GitHub, 'get' | 'repository'>, jobs: readonly Job[]): Promise<(Job & { lost?: boolean })[]> {
 	return Promise.all(
 		jobs.map(async (job) => {
-			// The machine never got ready, whatever the suite's step then said: nothing of the app was judged.
-			if (job.steps?.some((s) => s.name === SETUP_STOPPED_STEP && s.conclusion === 'failure')) return { ...job, lost: true };
+			if (neverReady(job) || leftChecks(job)) return { ...job, lost: true };
 			// Its suite ended before the runner was lost: that verdict stands. The other kind of target's step is
 			// "skipped" in every job, which is no verdict.
 			if (job.steps?.some((s) => s.name.startsWith(SUITE_STEP) && (s.conclusion === 'success' || s.conclusion === 'failure'))) return job;

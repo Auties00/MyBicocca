@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { focusBack, installOpenerTracking } from './opener.ts';
+import { focusBack, installOpenerTracking, movedByLayer } from './opener.ts';
 import { tooltip, tooltipState } from './tooltip.svelte.ts';
 
 let page: EventTarget & { activeElement: unknown; elementFromPoint: () => unknown };
@@ -103,6 +103,22 @@ it('stays away as a menu gives the focus back after a finger, and comes back aft
 	expect(shown()).toBe('Altre azioni');
 	if (remove) remove();
 	await Promise.resolve();
+});
+
+it('stays away as a dialog opened by finger focuses its first button, and comes after a key', async () => {
+	const manual = button('Inserisci codice manualmente');
+	page.dispatchEvent(new Event('pointerdown'));
+	/* A layer that moves the focus from within another's move leaves the outer one's as it is. */
+	movedByLayer(() => {
+		movedByLayer(() => {});
+		manual.focus();
+	});
+	expect(shown()).toBeUndefined();
+	await manual.blur();
+	page.dispatchEvent(new Event('keydown'));
+	movedByLayer(() => manual.focus());
+	expect(shown()).toBe('Inserisci codice manualmente');
+	await manual.remove();
 });
 
 it('comes with the focus on another button, though no key was heard since the finger', async () => {

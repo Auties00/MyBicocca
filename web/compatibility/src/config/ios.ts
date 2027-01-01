@@ -44,10 +44,20 @@ export const IOS_DRAWS_MAP = false;
  * never got through, is taken to be as slow. iOS 18.6, 26.0 and 26.5 took 260 to 344 minutes with most
  * scenarios failing early (CI run 51320866412), and on 17.5 the ones that passed took twice as long as
  * on 15.5, where the iPad's 764 scenarios took 192 minutes (the suite has 830 by now). Each part starts
- * the simulator and the browser again: about 12 minutes of a Mac more, 30 on 27.2's first boot. To
+ * the simulator and the browser again: about 12 minutes of a Mac more, 30 on 27.2's first boot. An iPad's scenarios take
+ * longer: of 26.0, 26.5 and 27.2 a job came to its limit with 27 to 127 left (run 52878852159: some 730, 800 and 850
+ * minutes for all of an iPad's), so the iPads of these run in one part more. To
  * come down once the savings of the suite's own time are proven (owner's decision: 27.2 in 2 parts then).
  */
-export const IOS_PARTS: Readonly<Record<string, number>> = { '27.2': 3, '27.0': 3, '26.5': 2, '26.0': 2, '18.6': 2, '17.5': 2, '15.5': 2 };
+export const IOS_PARTS: Readonly<Record<string, Record<'phone' | 'tablet', number>>> = {
+	'27.2': { phone: 3, tablet: 4 },
+	'27.0': { phone: 3, tablet: 3 },
+	'26.5': { phone: 2, tablet: 3 },
+	'26.0': { phone: 2, tablet: 3 },
+	'18.6': { phone: 2, tablet: 2 },
+	'17.5': { phone: 2, tablet: 2 },
+	'15.5': { phone: 2, tablet: 2 }
+};
 
 /**
  * The one screen of an iOS job. The bar position is the caller's, chosen per device so every version
@@ -79,7 +89,7 @@ function ios(
 	bars?: Screen['bars']
 ) {
 	const id = `ios-${target.version}-${target.family}-${name}`;
-	raw.push(...inParts({ ...target, needs: iosNeeds(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version] ?? 1));
+	raw.push(...inParts({ ...target, needs: iosNeeds(target.version), id, screen: iosScreen(id, target.family, bars) }, IOS_PARTS[target.version]?.[target.family] ?? 1));
 }
 
 /**

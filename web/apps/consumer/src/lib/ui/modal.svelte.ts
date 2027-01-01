@@ -1,12 +1,13 @@
 import { navigating, page } from '$app/state';
 import type { Attachment } from 'svelte/attachments';
 import { windowOpened } from './backClosesWindow.ts';
-import { focusBackIfFallen, leaveFieldIn, openerFor } from './opener.ts';
+import { focusBackIfFallen, leaveFieldIn, movedByLayer, openerFor } from './opener.ts';
 import { curtain } from './curtain.svelte.ts';
 import { firstFocus } from './firstFocus.ts';
 import { markModal } from './modalMark.ts';
 import { hideMenusUnder } from './menusUnderModal.ts';
 import { containOverscroll } from './overscroll.ts';
+import { ownPress } from './ownPress.ts';
 import { keepPageScroll } from './pageScroll.ts';
 import { keepTabInside } from './tabWrap.ts';
 import {
@@ -69,6 +70,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		let releasePage: (() => void) | null = null;
 		/* Back closes it, as Escape does, where the browser doesn't by itself. */
 		let releaseBack: (() => void) | null = null;
+		/* A press that began before it showed, as on the page it came over by itself, is not for it. */
+		let releasePress: (() => void) | null = null;
 		const letGoOfPage = () => {
 			releasePage?.();
 			releasePage = null;
@@ -78,6 +81,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 		const letGo = () => {
 			releaseTab?.();
 			releaseTab = null;
+			releasePress?.();
+			releasePress = null;
 			letGoOfPage();
 		};
 		const dismiss = () => {
@@ -128,7 +133,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 			dialog.style.setProperty('--dialog-vv-bottom', `${occlusion}px`);
 			dialog.style.setProperty(
 				'--dialog-safe-bottom',
-				occlusion > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
+				occlusion > 0 ? '0px' : 'var(--safe-bottom)'
 			);
 		};
 
@@ -140,7 +145,8 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 				openedAt = page.url.href;
 				// The menu whose item opened it closes, as showModal does where popovers are native.
 				hideMenusUnder(dialog);
-				dialog.showModal();
+				movedByLayer(() => dialog.showModal());
+				releasePress ??= ownPress(dialog) ?? null;
 				releasePage ??= markModal(dialog);
 				releaseTab ??= keepTabInside(dialog);
 				releaseBack ??= windowOpened({
@@ -149,7 +155,7 @@ export function modal(options: ModalOptions): Attachment<HTMLDialogElement> {
 					dismiss
 				});
 				const target = firstFocus(dialog);
-				target.focus();
+				movedByLayer(() => target.focus());
 				/* A dialog that scrolls as a whole begins with its title and text, not with the button that
 				   took the focus under them. */
 				if (!target.matches('input, textarea, [contenteditable]')) dialog.scrollTop = 0;

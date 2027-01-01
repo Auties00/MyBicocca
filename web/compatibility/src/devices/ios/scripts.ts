@@ -2,6 +2,8 @@
 // the document's state (address, readyState, viewport, media queries, the focused field's value). No
 // function source is ever sent.
 
+import { TARGET } from '../../page/contract.ts';
+
 /**
  * Reaches `window.__ci` and starts a call; an answer that is a promise is kept for polling. An error is
  * given with its own words: Safari's stack does not hold them, as Chromium's does.
@@ -38,9 +40,19 @@ return { innerWidth: innerWidth, innerHeight: innerHeight, devicePixelRatio: dev
   scrollX: scrollX, scrollY: scrollY };`;
 /**
  * Whether the page lies on its side, whatever covers it: the keyboard makes innerHeight smaller on an iPad,
- * and an upright page is then wider than it is high (810x781, iPadOS 15.5).
+ * and an upright page is then wider than it is high (810x781, iPadOS 15.5). Firefox on iOS 27.2 lays the page
+ * itself out above the keyboard, and the media query says "landscape" of an upright iPhone (402x324): a device
+ * that says it stands upright, with a page no wider than its short side (`screen` never turns on iOS), does.
  */
-export const LANDSCAPE = `return matchMedia('(orientation: landscape)').matches;`;
+export const LANDSCAPE = `if (!matchMedia('(orientation: landscape)').matches) return false;
+if (window.orientation % 180 !== 0) return true;
+var zoom = window.visualViewport ? Math.max(1, visualViewport.scale) : 1;
+return innerWidth * zoom > Math.min(screen.width, screen.height) + 1;`;
+/** Whether the control the press was aimed at is a field to type in and has the focus, a same-origin frame's too. */
+export const MARKED_FOCUSED = `var e = document.activeElement;
+while (e && e.contentDocument && e.contentDocument.activeElement) e = e.contentDocument.activeElement;
+if (!e || !e.hasAttribute('${TARGET}') || e.readOnly || e.disabled) return false;
+return e.isContentEditable || e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && /^(text|search|url|tel|email|password|number)$/.test(e.type));`;
 /** What the page sees of the settings, to prove them. */
 export const SEES = `var text = document.createElement('span');
 text.style.font = '-apple-system-body';

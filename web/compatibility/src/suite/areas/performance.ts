@@ -111,7 +111,7 @@ area((c) => {
 					const major = chromiumMajor(c.device, installed?.major);
 					if (major !== undefined && major < LIGHTHOUSE_OLDEST_CHROMIUM)
 						skip(`Lighthouse drives Chromium ${LIGHTHOUSE_OLDEST_CHROMIUM} and later, not ${major}`);
-					const { launch } = await import('chrome-launcher');
+					const { launch, Launcher } = await import('chrome-launcher');
 					const { default: lighthouse } = await import('lighthouse');
 					const { chromiumArgs } = await import('../../devices/desktop/capabilities.ts');
 					const { chromiumPrefs } = await import('../../devices/desktop/prefs.ts');
@@ -131,10 +131,14 @@ area((c) => {
 						window: { width: 1350, height: 940 },
 						system: process.platform as 'linux' | 'darwin' | 'win32'
 					}).filter((flag) => !/^--(user-data-dir|window-size|window-position)=/.test(flag));
+					// chrome-launcher's own switches turn OptimizationHints off, which alone makes Chrome 151 crash as it
+					// starts (151.0.7922.138 on Ubuntu 24.04, CI run 52878852159; 150 and 152 start).
+					const launcherFlags = Launcher.defaultFlags().map((flag) => flag.replace(/(?<=^--disable-features=.*)\bOptimizationHints,?/, ''));
 					const chrome = await launch({
 						chromePath: found.binary,
 						userDataDir: profile,
-						chromeFlags: flags,
+						ignoreDefaultFlags: true,
+						chromeFlags: [...launcherFlags, ...flags],
 						prefs: chromiumPrefs(text)
 					});
 					try {

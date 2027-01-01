@@ -1,6 +1,7 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
-import { MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
-import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, styleOf, viewport, type Control } from './dom.ts';
+import { LINE, MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
+import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, scrollWindow, styleOf, viewport, type Control } from './dom.ts';
+import { desktopSite } from './audit.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
@@ -171,15 +172,27 @@ function reaches(control: HTMLElement, x: number, y: number) {
 	return inView(control, x, y) && unclipped(control, y) && belongs(hitAt(control.ownerDocument, x, y), control);
 }
 
-/** Whether a finger reaches the control at each mark of a column. */
+/**
+ * Whether a finger reaches the control at each mark of a column, over all of the mark's height (`paint`: 12
+ * px in a tall control, 6 in another). Asked for its middle alone, a row whose last 3 px were under the tab
+ * bar was left there, and the mark drawn over them was seen cut (a foldable, Firefox on Android 14, CI run
+ * 52878852159).
+ */
 function clearAt(control: HTMLElement, column: number) {
-	return markPoints(control, column).points.every(([x, y]) => reaches(control, x, y));
+	const { points, tall } = markPoints(control, column);
+	const half = tall ? 5.5 : 2.5;
+	return points.every(([x, y]) => reaches(control, x, y - half) && reaches(control, x, y) && reaches(control, x, y + half));
 }
 
-/** Whether a finger at the control's middle reaches it: inside the window, and the control's own. */
+/**
+ * Whether a finger at the control's middle reaches it: inside the window, a pixel to spare, and the control's own.
+ * On a window 390.4 px high at 125% a field's middle at 390.1 was in view, and its press, at 390, met nothing: the
+ * screen's own pixels had ended there (Firefox 125 on Windows, CI run 52909872263).
+ */
 function middleReached(control: HTMLElement) {
 	const r = control.getBoundingClientRect();
-	return reaches(control, r.left + r.width / 2, r.top + r.height / 2);
+	const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
+	return reaches(control, x, y) && inView(control, x + 1, y + 1);
 }
 
 /**
@@ -452,6 +465,56 @@ export function unseen(what: { css: string; text?: string; within?: Within }): s
 	return matches ? `${matches} matching, ${why.join('; ')}` : '';
 }
 
+/**
+ * Whether a finger reaches enough of the element for a press as things stand, by `seek`'s own measure: its middle,
+ * and a whole column of marks. A menu over the upper third of a dialog's foot button left its middle free, and the
+ * press of it failed at the marks (Chrome on a foldable, CI run 52878852159).
+ */
+export function inReach(css: string): boolean {
+	const target = document.querySelector<HTMLElement>(css);
+	return !!target && middleReached(target) && reachableColumn(target) !== undefined;
+}
+
+/** How far apart, in CSS px, the places are that `scrolledClear` tries. */
+const CLEAR_STEP = 24;
+
+/**
+ * Scrolls a control the middle of the window leaves under something that stays (an open menu, drawn over the
+ * folder's row it was opened beside: text at 200 %, Firefox on Android 13, CI run 52878852159) to where a finger
+ * reaches it, from the top of the window down, as a person does. Back in the middle where no place is clear, or
+ * where the page does not carry it (a sheet's, a fixed bar's): the screen then shows it covered.
+ */
+function scrolledClear(control: HTMLElement, reach: (control: HTMLElement) => boolean): boolean {
+	if (control.ownerDocument !== document) return false;
+	const start = scrollY;
+	const { height } = control.getBoundingClientRect();
+	const { offsetTop, height: shows } = viewport().visual;
+	for (let to = offsetTop; to + height <= offsetTop + shows; to += CLEAR_STEP) {
+		const at = scrollY;
+		const { top } = control.getBoundingClientRect();
+		scrollWindow({ top: at + top - to });
+		if (Math.abs(control.getBoundingClientRect().top - top + (scrollY - at)) > 1) break;
+		if (reach(control)) return true;
+	}
+	scrollWindow({ top: start });
+	return false;
+}
+
+/**
+ * Puts Firefox's two places of one page together, as a finger's touch does, and says so. The keyboard gone, it can
+ * go on drawing the page where the visible part stood, and tell the page's scripts of another place until someone
+ * touches it: "Usa un distributore" by the page's word under the top bar, on the screen behind it, and the touch
+ * moved the page before the click (Firefox 144 on Android 15, 63 to 80 px, CI run 52878852159). Only where all of
+ * the page's width and height shows: a page enlarged, or over a keyboard, has two places by right.
+ */
+export function onePlace(): { scrollY: number; pageTop: number } | null {
+	const v = window.visualViewport;
+	if (!FIREFOX || !v || v.height < innerHeight - 1 || v.width < innerWidth - 1 || Math.abs(v.pageTop - scrollY) <= 1) return null;
+	const was = { scrollY: Math.round(scrollY), pageTop: Math.round(v.pageTop) };
+	scrollWindow({ top: v.pageTop });
+	return was;
+}
+
 function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
 	const going = keyboardGoing(missingHeight());
@@ -499,7 +562,7 @@ function seekIn(doc: Document, what: { css: string; text?: string }): Sought {
 	const one = within || (found.length > 1 && found.find(scrolled)) || found[0];
 	// A banner or bar over the only one: a person scrolls it clear first. Only then: a bar that follows
 	// the scroll can come over a control scrolled to for nothing.
-	if (found.length === 1 && !within) scrolled(one);
+	if (found.length === 1 && !within && !scrolled(one)) scrolledClear(one, reach);
 	one.setAttribute(TARGET, '');
 	return 'found';
 }
@@ -570,9 +633,13 @@ export function target(): { rect: Rect; viewport: Viewport } | null {
  * Draws the three marks on the marked control, top to bottom in MARKERS' order, inside the control so
  * that its clipping and the top layer apply to them too. `fresh`: in a layer of their own, for a second
  * look where a screen showed part of a set with nothing known over it (devices/native.ts
- * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart.
+ * `redrawPartlySeen`): the same place, clipping and stacking, only composited apart. `line`: with a thin
+ * line down the window's left side, drawn in the same frame as the marks: a screenshot that shows it shows
+ * the page as it is now (devices/native.ts `caughtUp`). It is part of the marks' box, so nothing else of the
+ * page is touched; where a part of the page around the control holds what is fixed (a transform, a
+ * filter), it stands down that part's left side.
  */
-export async function paint(whole: boolean | Band = false, fresh = false): Promise<number[]> {
+export async function paint(whole: boolean | Band = false, fresh = false, line = false): Promise<number[]> {
 	const control = marked();
 	if (!control) throw Error('Nothing is marked: seek a control first');
 	erase();
@@ -641,10 +708,18 @@ export async function paint(whole: boolean | Band = false, fresh = false): Promi
 			color;
 		sheet.appendChild(mark);
 	});
+	const marks = [...sheet.children];
+	if (line) {
+		const edge = holder.ownerDocument.createElement('span');
+		edge.setAttribute(MARKER, '');
+		edge.style.cssText =
+			'display:block;position:fixed;top:0;bottom:0;left:0;width:3px;pointer-events:none;margin:0;padding:0;border:0;opacity:1;filter:none;background:' + LINE;
+		sheet.appendChild(edge);
+	}
 	holder.appendChild(sheet);
 	await frames(2);
 	const down = frameOffset(control).y;
-	return [...sheet.querySelectorAll<HTMLElement>('[' + MARKER + ']')].map((mark) => {
+	return marks.map((mark) => {
 		const r = mark.getBoundingClientRect();
 		return down + r.top + r.height / 2;
 	});
@@ -674,6 +749,25 @@ export function liftFromBottom(edge: number): number {
 	return Math.max(0, start - control.getBoundingClientRect().bottom);
 }
 
+/**
+ * Where a finger can take hold of a zoomed page to move it, in CSS px of the part that shows: a place whose
+ * touches the app leaves to the browser. Null where there is none in sight, and in any page but Firefox's
+ * desktop site, which Firefox zooms by itself: a page the app laid out wider than the screen shows is a fault,
+ * and a press there must fail as it always did.
+ */
+export function panFrom(): { x: number; y: number } | null {
+	if (!desktopSite(document.documentElement.clientWidth)) return null;
+	const { offsetLeft, offsetTop, width, height } = viewport().visual;
+	for (const down of [0.5, 0.25, 0.75, 0.1, 0.9])
+		for (const across of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+			let e = document.elementFromPoint(offsetLeft + width * across, offsetTop + height * down);
+			if (!e) continue;
+			while (e && /^(auto|manipulation|)$/.test(styleOf(e).touchAction)) e = e.parentElement;
+			if (!e) return { x: width * across, y: height * down };
+		}
+	return null;
+}
+
 /** How many marks the page's documents still hold: none once `erase` ran. */
 export function marksLeft(): number {
 	let left = 0;
@@ -701,6 +795,25 @@ export async function repaintOver(): Promise<void> {
 	(control.closest('dialog[open]') ?? control.ownerDocument.body).appendChild(box);
 	await frames(2);
 	box.remove();
+	await frames(2);
+}
+
+/** The box `fillWindow` lays over the page. */
+let fill: HTMLElement | undefined;
+
+/**
+ * Lays one colour over the whole window, two frames later drawn, or with null takes it away again: for a
+ * device to see that the screen still shows what the page draws (devices/android/windowDraws.ts). On the
+ * suite's blank page only: an open dialog would lie over it.
+ */
+export async function fillWindow(colour: string | null): Promise<void> {
+	fill?.remove();
+	fill = undefined;
+	if (colour === null) return;
+	fill = document.createElement('span');
+	fill.setAttribute('aria-hidden', 'true');
+	fill.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;z-index:2147483647;pointer-events:none;background:' + colour;
+	document.body.appendChild(fill);
 	await frames(2);
 }
 

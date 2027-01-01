@@ -5,7 +5,7 @@ import { DataFailure } from '#lib/data/errors.ts';
 import { stubPage } from '#lib/testing/page.ts';
 
 const DAY = '2027-01-11';
-const lists = vi.hoisted(() => ({ read: (name: string): unknown => name }));
+const lists = vi.hoisted(() => ({ read: (name: string): unknown => name, at: (): number => 1 }));
 const placeOrder = vi.hoisted(() => vi.fn());
 const unanswered = vi.hoisted(() => vi.fn(async (): Promise<unknown[]> => []));
 
@@ -19,7 +19,9 @@ vi.mock('$app/paths', () => ({ resolve: (path: string) => path }));
 vi.mock('#lib/data/session.svelte.ts', () => ({
 	session: { current: { account: { id: 'a' }, api: {} } }
 }));
-vi.mock('#lib/data/accountStore.ts', () => ({ accountStore: { secrets: async () => ({}) } }));
+vi.mock('#lib/data/accountStore.ts', () => ({
+	accountStore: { secrets: async () => ({ mensaAllergenIds: [1] }), updateSecrets: async () => {} }
+}));
 vi.mock('#lib/data/query.svelte.ts', async (original) => ({
 	...(await original<typeof import('#lib/data/query.svelte.ts')>()),
 	invalidate: vi.fn(),
@@ -29,9 +31,17 @@ vi.mock('#lib/data/query.svelte.ts', async (original) => ({
 			return name && lists.read(name);
 		},
 		status: 'success',
-		updatedAt: 1,
+		get updatedAt() {
+			return lists.at();
+		},
 		refresh: async () => {}
 	})
+}));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
 }));
 vi.mock('../queries.ts', async (original) => ({
 	...(await original<typeof import('../queries.ts')>()),
@@ -56,7 +66,14 @@ vi.mock('../order.ts', () => ({
 vi.mock('./CatalogView.svelte', () => ({ default: () => ({}) }));
 vi.mock('./SignUpDialog.svelte', () => ({ default: () => ({}) }));
 vi.mock('./AccountManageDialog.svelte', () => ({ default: () => ({}) }));
-vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({ default: () => ({}) }));
+/** What each question does once it is answered with yes, by its title. */
+const confirmed = vi.hoisted(() => new Map<string, () => Promise<void>>());
+vi.mock('#lib/ui/ConfirmDialog.svelte', () => ({
+	default: (_: unknown, props: { title: string; onconfirm: () => Promise<void> }) => {
+		confirmed.set(props.title, props.onconfirm);
+		return {};
+	}
+}));
 /** An open dialog's text and buttons stand in the page. */
 vi.mock('#lib/ui/Dialog.svelte', async () => ({
 	default: (await import('#lib/testing/OpenDialog.svelte')).default
@@ -90,6 +107,8 @@ const sent = {
 let page: Document;
 let shown: object;
 let services = $state.raw<object[]>([service]);
+let orders = $state.raw<object[]>([]);
+let readAt = $state(1);
 
 beforeEach(async () => {
 	vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DAY}T09:00:00Z`) });
@@ -99,13 +118,17 @@ beforeEach(async () => {
 	Object.assign(dom, { screen, innerWidth: 1280, innerHeight: 800, matchMedia: () => query });
 	page = dom.document as unknown as Document;
 	services = [service];
+	orders = [];
+	readAt = 1;
+	unanswered.mockResolvedValue([]);
+	lists.at = () => readAt;
 	lists.read = (name) =>
 		({
 			menus: [{ id: 400, name: 'Menù Bicocca' }],
 			allergens: [],
 			account: { id: 1 },
 			services,
-			orders: [],
+			orders,
 			schedule: [
 				{
 					date: DAY,
@@ -178,4 +201,40 @@ it('still says that an order got no answer once the canteen no longer offers wha
 	press('Chiudi');
 	expect(told()).toBe(1);
 	expect(placeOrder).toHaveBeenCalledOnce();
+});
+
+it('says that an order got no answer only once no press is under way', async () => {
+	await settled();
+	let lift!: () => void;
+	pressOver.mockClear();
+	pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+	unanswered.mockResolvedValue([sent]);
+	readAt = 2;
+	flushSync();
+	await settled();
+	flushSync();
+	expect([pressOver.mock.calls.length, told()]).toEqual([1, 0]);
+	lift();
+	await settled();
+	flushSync();
+	expect(told()).toBe(1);
+});
+
+/* A row above the menu would go by itself moments later, and move what a finger is on. */
+it('says over the page, not in it, that something was saved or cancelled', async () => {
+	const { toast } = await import('#lib/ui/toast.svelte.ts');
+	press(m.mensa_preferences());
+	press(m.mensa_allergens_clear());
+	await settled();
+	flushSync();
+	expect(toast.items.map((item) => item.message)).toEqual([m.mensa_saved()]);
+
+	orders = [{ id: 3, status: { active: true, deletable: true }, dishes: [] }];
+	press(m.mensa_orders());
+	press(m.mensa_cancel());
+	await confirmed.get(m.mensa_cancel_title())!();
+	flushSync();
+	expect(toast.items.map((item) => item.message)).toEqual([m.mensa_cancelled(), m.mensa_saved()]);
+	for (const words of [m.mensa_saved(), m.mensa_cancelled()])
+		expect(page.body.textContent).not.toContain(words);
 });

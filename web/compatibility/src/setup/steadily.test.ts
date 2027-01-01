@@ -97,7 +97,7 @@ test('one that fails runs once more too, and its second failure is its own, not 
 });
 
 test('one that reaches no server is the machine’s', { timeout: 60_000 }, async () => {
-	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT']]) {
+	for (const [name, words] of [['apt', 'E: Failed to fetch http://archive.ubuntu.com/x.deb  Unable to connect'], ['npm', 'npm error network request to https://registry.npmjs.org/yaml failed, reason: ETIMEDOUT'], ['sdkmanager-cut', 'Failed to download package archive for system-images/android-36/google_apis/x86_64: closed'], ['sdkmanager', 'Failed to connect to remote repository']]) {
 		const { args } = command(`no-network-${name}`, `console.error(${JSON.stringify(words)}); console.error('the end'); process.exitCode = 1;`);
 		await assert.rejects(steadily(process.execPath, args, options([], LONG)), SetupStopped);
 	}
@@ -131,7 +131,7 @@ test('code that waits for its commands gets the same errors', { timeout: 60_000 
 });
 
 test('one that never tells its progress has only the limit in all', () => {
-	assert.deepEqual(['sudo', 'npm', 'docker', 'brew', 'winget'].map(quietFor), [QUIET, QUIET, QUIET, LONGEST, LONGEST]);
+	assert.deepEqual(['sudo', 'npm', 'docker', 'brew', 'winget', '/sdk/bin/sdkmanager'].map(quietFor), [QUIET, QUIET, QUIET, LONGEST, LONGEST, LONGEST]);
 });
 
 test('apt and npm are asked to tell their progress, and apt to wait for a lock', () => {
@@ -155,6 +155,23 @@ test('no job sets its machine up from the network in another way', () => {
 			.filter(({ line }) => !line.startsWith('#') && /\b(npm (ci|install|i)|apt(-get)? (update|install)|sdkmanager"? +--|appium driver install|brew install|docker pull|pip3? install)\b/.test(line) && !/\bsteadily\b/.test(line))
 	);
 	assert.deepEqual(found, []);
+});
+
+test('every emulator’s system image is there before the action that starts it, which asks for it only once', () => {
+	const root = new URL('../../../../.github/', import.meta.url);
+	const read = (file: string) => readFileSync(new URL(file, root), 'utf8').replaceAll('\r\n', '\n');
+	const fetched = /steadily\.ts \S*sdkmanager"? --install emulator .*("\$IMAGE"|"system-images;android-)/;
+	assert.match(read('actions/android-host/action.yml'), fetched);
+	let started = 0;
+	for (const file of readdirSync(new URL('workflows/', root)))
+		for (const job of read(`workflows/${file}`).split(/\n(?=  [\w-]+:\n)/)) {
+			const starts = job.indexOf('uses: reactivecircus/android-emulator-runner@');
+			if (starts < 0) continue;
+			started++;
+			const before = job.slice(0, starts);
+			assert.ok(fetched.test(before) || /uses: \.\/\.github\/actions\/android-host\n        with:\n          system-image: \S/.test(before), file);
+		}
+	assert.ok(started >= 4, String(started));
 });
 
 test('every job sets up Node 24 before it runs a script of ours: from 23.6 to 24.2 Node does nothing with one, and says so to nobody', () => {

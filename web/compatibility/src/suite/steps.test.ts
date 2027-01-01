@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
+import { pressedAgain } from '../devices/clicked.ts';
 import { Unsupported, type Device } from '../devices/device.ts';
 import { begin, Skip, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
@@ -462,6 +463,44 @@ describe('presses', () => {
 		}
 	});
 
+	it('wait again for a control that went before the finger was down, and say so; the press is made once', async () => {
+		const said: string[] = [];
+		const log = console.log;
+		console.log = (line: string) => void said.push(line);
+		try {
+			for (const gone of ['window.__ci.paint threw in the page: Nothing is marked: seek a control first', '#go: nothing is marked', '#go: the control moved before the press: it is gone']) {
+				const page = fake('page', 'http://127.0.0.1/');
+				const { press: pressed } = page.device;
+				let presses = 0;
+				page.device.press = async (what) => (presses++ ? pressed(what) : Promise.reject(Error(gone)));
+				said.length = 0;
+				await runSteps(page.device, [press('#go')]);
+				assert.deepEqual(page.log, ['page press #go'], gone);
+				assert.match(said.join('\n'), /#go went before it could be pressed: waited for again/);
+			}
+			// One that never comes back fails the step, within its time.
+			const page = fake('page', 'http://127.0.0.1/');
+			page.device.press = async () => {
+				page.seek['#go'] = 'missing';
+				throw Error('window.__ci.paint threw in the page: Nothing is marked: seek a control first');
+			};
+			await assert.rejects(runSteps(page.device, [{ do: 'press', css: '#go', timeout: 1200 }]), /to hold still/);
+		} finally {
+			console.log = log;
+		}
+	});
+
+	it('wait for none that went after a first tap had reached something else: that tap may have taken it away', async () => {
+		const first = '#go: its click reached a "Altro", not the control; the page had moved 120 ms before the press';
+		for (const gone of ['#go: nothing is marked', '#go: missing', '#go: the control moved before the press: it is gone']) {
+			const page = fake('page', 'http://127.0.0.1/');
+			let presses = 0;
+			page.device.press = () => pressedAgain(first, async () => (presses++, Promise.reject(Error(gone))));
+			await assert.rejects(runSteps(page.device, [press('#go')]), (error: Error) => error.message.includes(`${first}; pressed once more: ${gone}`));
+			assert.equal(presses, 1, gone);
+		}
+	});
+
 	it('say a control is busy, not missing, when it stays busy', async () => {
 		const page = fake('page', 'http://127.0.0.1/');
 		page.seek['#go'] = 'busy';
@@ -697,7 +736,7 @@ describe('eitherInReach', () => {
 			call: async (fn: string, args: unknown[]) => {
 				if (fn === 'seek') return 'found';
 				if (fn === 'target') return { rect: { x: 16, y: 483, width: 288, height: 75 }, viewport: {} };
-				if (fn === 'reachable') return reached.includes(args[0] as string);
+				if (fn === 'inReach') return reached.includes(args[0] as string);
 				throw Error(`no ${fn}`);
 			}
 		}) as unknown as Device;

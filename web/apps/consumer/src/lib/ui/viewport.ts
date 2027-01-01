@@ -91,15 +91,31 @@ export function pageZoom(): number {
 
 const PINCHED = 'data-pinched';
 
+/** Whether part of the page's width is out of sight: enlarged, or laid out wider than the screen. */
+function partAside(): boolean {
+	const vv = window.visualViewport;
+	if (!vv || vv.width <= 0) return false;
+	return pinchScale() > 1 || document.documentElement.clientWidth - vv.width >= LEAST_ASIDE_PX;
+}
+
 /**
- * Whether two fingers have enlarged the page. One finger then moves over it, any way, and no gesture of
- * the app's may take that: a swipe that changed the month left half of it out of reach. What listens to
- * a finger asks here as it comes down, and the styles leave it to the browser (`--touch-swipe`,
- * base.css). The mark is set as the visual viewport changes (`look`), a frame after the browser tells of
- * it: a finger that comes down before is asked of the viewport itself.
+ * Whether two fingers have enlarged the page, or the browser shows only a part of its width by itself:
+ * Firefox does with its desktop site, on an upright tablet, and on an unfolded foldable after a field was
+ * typed in (the calendar held the finger there, and the side bar stayed out of reach). One finger then
+ * moves over the page, any way, and no gesture of the app may take that: a swipe that changed the month
+ * left half of it out of reach. What listens to a finger asks here as it comes down, and the styles leave
+ * it to the browser (`--touch-swipe`, base.css). The mark is set as the visual viewport changes (`look`),
+ * a frame after the browser tells of it: a finger that comes down before is asked of the viewport itself.
  */
-export const pinched = (): boolean =>
-	document.documentElement.hasAttribute(PINCHED) || pinchScale() > 1;
+export const pinched = (): boolean => document.documentElement.hasAttribute(PINCHED) || partAside();
+
+/**
+ * Whether a finger drawn down moves the page itself: one enlarged with two fingers, or one shown only in
+ * part (`pinched`) and not from its top. From its top there is nothing above to come to, and a pull
+ * still refreshes: an upright tablet's pages have no button for it.
+ */
+export const movesDown = (): boolean =>
+	pinchScale() > 1 || (pinched() && (window.visualViewport?.offsetTop ?? 0) > 1);
 
 /** The part of the page on screen, by the names `visualViewport` has for it. */
 export type VisiblePart = Pick<VisualViewport, 'height' | 'offsetTop' | 'pageTop'>;
@@ -195,6 +211,7 @@ export function computeDialogBottomOcclusion(params: {
 const KEYBOARD_SETTLES_MS = 1200;
 
 let probeEl: HTMLDivElement | null = null;
+let probeSized: ResizeObserver | undefined;
 let rafId: number | undefined;
 let lastKey = '';
 const listeners = new Set<() => void>();
@@ -211,7 +228,7 @@ export function onViewportChange(listener: () => void): () => void {
 
 /** Syncs the variables, then tells the listeners. */
 function look(): void {
-	document.documentElement.toggleAttribute(PINCHED, pinchScale() > 1);
+	document.documentElement.toggleAttribute(PINCHED, partAside());
 	syncViewportMetrics();
 	for (const listener of listeners) listener();
 }
@@ -224,6 +241,7 @@ function ensureProbe(): HTMLDivElement | null {
 		probeEl.style.cssText =
 			'position:fixed;inset:0;pointer-events:none;visibility:hidden;z-index:-1;contain:strict;';
 		document.body.appendChild(probeEl);
+		probeSized?.observe(probeEl);
 	}
 	return probeEl;
 }
@@ -240,7 +258,7 @@ const isGecko = (): boolean => navigator.vendor === '';
  */
 const fixedTop = (told: number): number => (isGecko() ? Math.max(0, told) : told);
 
-/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`). */
+/** Synchronously updates root CSS viewport inset variables (`--vv-top`, `--vv-bottom`, `--chrome-bottom`, `--vv-height`, `--vv-page-height`, `--fixed-height`). */
 export function syncViewportMetrics(): void {
 	if (typeof window === 'undefined' || typeof document === 'undefined') return;
 	const visible = visiblePart();
@@ -259,7 +277,7 @@ export function syncViewportMetrics(): void {
 	const pageHeight = up > 0 ? Math.round(visible.height) : metrics.vvHeight;
 
 	const aside = outOfSight();
-	const key = `${aside.left}:${aside.right}:${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
+	const key = `${fixedHeight}:${aside.left}:${aside.right}:${metrics.vvTop}:${metrics.vvBottom}:${metrics.chromeBottom}:${metrics.vvHeight}:${pageHeight}`;
 	if (key === lastKey) return;
 	lastKey = key;
 
@@ -271,10 +289,8 @@ export function syncViewportMetrics(): void {
 	root.setProperty('--chrome-bottom', `${metrics.chromeBottom}px`);
 	root.setProperty('--vv-height', `${metrics.vvHeight}px`);
 	root.setProperty('--vv-page-height', `${pageHeight}px`);
-	root.setProperty(
-		'--sheet-safe-bottom',
-		metrics.vvBottom > 0 ? '0px' : 'env(safe-area-inset-bottom, 0px)'
-	);
+	if (fixedHeight > 0) root.setProperty('--fixed-height', `${fixedHeight}px`);
+	root.setProperty('--sheet-safe-bottom', metrics.vvBottom > 0 ? '0px' : 'var(--safe-bottom)');
 }
 
 function scheduleSync(): void {
@@ -292,6 +308,10 @@ function scheduleSync(): void {
  */
 export function trackViewportMetrics(): () => void {
 	if (typeof window === 'undefined') return () => {};
+	// Firefox on iOS 27.2 lays the page out above the keyboard some time after the last event of the visible
+	// part: 471 px of what is fixed were still thought to be 670, the keyboard counted twice, and a dialog
+	// stood with its title and close button above the screen (CI run 52878852159). No event tells of it.
+	probeSized = new ResizeObserver(scheduleSync);
 	look();
 
 	const vv = window.visualViewport;
@@ -381,6 +401,8 @@ export function trackViewportMetrics(): () => void {
 		window.removeEventListener('orientationchange', onFocusChange);
 		window.removeEventListener('focusin', onFocusChange, true);
 		window.removeEventListener('focusout', onFocusChange, true);
+		probeSized?.disconnect();
+		probeSized = undefined;
 		probeEl?.remove();
 		probeEl = null;
 		lastKey = '';

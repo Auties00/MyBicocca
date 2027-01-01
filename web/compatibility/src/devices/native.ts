@@ -9,7 +9,7 @@
 // the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
 // something (a bar, the keyboard, another layer) and does not count.
 import { PNG } from 'pngjs';
-import { MARKERS, type Rect, type Viewport } from '../page/contract.ts';
+import { LINE, MARKERS, type Rect, type Viewport } from '../page/contract.ts';
 import type { Point } from './device.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
@@ -20,6 +20,12 @@ export type Markers =
 	| { covered: true; seen: number }
 	/** More than one set: the screenshot holds two copies of the control. */
 	| { ambiguous: true; count: number };
+
+/** What one screenshot shows: the marks, and whether it is of the page as it is now. */
+export interface Seen {
+	markers: Markers;
+	current: boolean;
+}
 
 /** Why a search found no control to press, for the step's error message. */
 export function explainMarkers(markers: Markers): string {
@@ -52,6 +58,26 @@ export function wentWithPage(before: { rect: Rect; viewport: Viewport }, after: 
 export interface Placed {
 	rect: Rect;
 	viewport: Viewport;
+}
+
+/**
+ * How far the part of the page on the screen has to move to show the whole control, in CSS px; null where it
+ * shows it, or where the page isn't zoomed (then a scroll is what brings a control into view). Firefox zooms
+ * its desktop site to a field a person types in and leaves it so on the next pages: the side bar was a pan
+ * away, its "Servizi" 126 px left of the screen (an unfolded foldable, CI run 52878852159).
+ */
+export function panFor({ rect, viewport: { innerWidth, innerHeight, visual } }: Placed): { x: number; y: number } | null {
+	if (visual.width >= innerWidth - 2) return null;
+	const by = (from: number, size: number, shown: number, room: number, whole: number) => {
+		const [start, end] = [from - 8, from + size + 8];
+		const to = start < shown || size + 16 > room ? start : end > shown + room ? end - room : shown;
+		return from >= shown && from + size <= shown + room ? 0 : clamp(to, 0, Math.max(0, whole - room)) - shown;
+	};
+	const pan = {
+		x: by(rect.x, rect.width, visual.offsetLeft, visual.width, innerWidth),
+		y: by(rect.y, rect.height, visual.offsetTop, visual.height, innerHeight)
+	};
+	return Math.abs(pan.x) > 1 || Math.abs(pan.y) > 1 ? pan : null;
 }
 
 /** Whether the page view moved or changed size between two looks: its visual viewport's place or height. */
@@ -140,14 +166,20 @@ const samePlace = (a: Placed, b: Placed | null) =>
  * layer of their own (`redraw`) and looked for once more, only where the control stood still and in its
  * place up to the second picture; else the first picture stands. `judge` is the same for both: a real
  * cover shows in the second as in the first. Undefined where there is nothing to look at again.
+ *
+ * The same where the first look ended on one picture without a mark that never changed (`frozen`, how long):
+ * Android 15's screenshots stayed at the page before the marks for 11 s while the device's own film shows
+ * them on the dialog's button all along (android-35-phone-chrome-2, CI run 52878852159).
  */
 export async function redrawPartlySeen<Seen extends { markers: Markers }>(
 	first: Markers,
 	before: Placed,
-	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> }
+	look: { target: () => Promise<Placed | null>; redraw: () => Promise<Seen> },
+	frozen?: number
 ): Promise<{ seen?: Seen; note: string } | undefined> {
-	if (!('covered' in first)) return undefined;
-	const why = `${first.seen} of the 3 marker colours seen`;
+	const still = 'missing' in first && frozen !== undefined;
+	if (!('covered' in first) && !still) return undefined;
+	const why = 'covered' in first ? `${first.seen} of the 3 marker colours seen` : `no marker, and the same picture for ${Math.round(frozen! / 1000)} s`;
 	if (!samePlace(before, await look.target())) return { note: `${why}; not drawn again: the control moved` };
 	const seen = await look.redraw();
 	if (!samePlace(before, await look.target())) return { note: `${why}; drawn again, the control moved meanwhile: the first picture stands` };
@@ -168,8 +200,9 @@ export const notDrawnYet = (why: string) => /\bopacity 0 on dialog\b|: pressable
  * Looks again, up to UNSEEN_LIMIT ms, at a control whose dialog is open and still at opacity 0. Firefox
  * draws no frames while the keyboard comes up, and the page's clock stands still with them: a dialog that
  * opens with the cursor in a field stayed at the start of its fade for up to 1.9 s (37 openings on a closed
- * foldable, API 36, run 51942641034). One that stays unseen for longer fails. Returns the last look, and
- * how long the dialog was seen to stay unseen.
+ * foldable, API 36, run 51942641034). Chrome can be as late on a slow emulator: 2.5 s after the press neither
+ * the dialog nor the pressed choice under it was drawn (a foldable, API 36, run 52878852159). One that stays
+ * unseen for longer fails. Returns the last look, and how long the dialog was seen to stay unseen.
  */
 export async function untilDrawn<Look extends { why: string }>(
 	first: Look,
@@ -201,7 +234,11 @@ const LEAST_BRIGHT = 217;
 /** The top and bottom blobs must each have at least this share of the largest blob's pixels. */
 const WHOLE = 0.6;
 
-const COLOURS = MARKERS.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const COLOURS = MARKERS.map(channels);
+const LINE_COLOUR = channels(LINE);
+/** How many pixels of the line `paint` draws must show one under the other: no icon's edge is taken for it. */
+const LINE_LEAST = 24;
 
 interface Blob {
 	colour: number;
@@ -225,7 +262,31 @@ interface Box {
  * little beyond decoding the PNG.
  */
 export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
+	return findIn(PNG.sync.read(png), near);
+}
+
+/**
+ * The same search, and whether the screenshot shows the page the marks were drawn in: any mark says
+ * so, and where none shows, the line `paint` draws in the same frame (`caughtUp`).
+ */
+export function look(png: Buffer, near?: { at: Point; radius: number }): Seen {
 	const image = PNG.sync.read(png);
+	const markers = findIn(image, near);
+	return { markers, current: !('missing' in markers) || caughtUp(image) };
+}
+
+/** Whether the line `paint` draws with the marks shows anywhere: enough of its pixels one under the other. */
+function caughtUp({ data, width, height }: PNG): boolean {
+	for (let x = 0; x < width; x++)
+		for (let y = 0, run = 0; y < height; y++) {
+			const i = 4 * (y * width + x);
+			run = like(data, i, litAt(data, i), LINE_COLOUR) ? run + 1 : 0;
+			if (run === LINE_LEAST) return true;
+		}
+	return false;
+}
+
+function findIn(image: PNG, near?: { at: Point; radius: number }): Markers {
 	if (near) {
 		const box = around(near, image);
 		if (box) {
@@ -253,11 +314,36 @@ export function markerBlobs(png: Buffer): { colour: number; x: number; y: number
 export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
 	const image = PNG.sync.read(png);
 	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
-	if (!box) return true;
-	const { data, width } = image;
+	return !box || clean(image, box);
+}
+
+/** Whether no pixel in the box has a mark's colour. */
+function clean({ data, width }: PNG, box: Box): boolean {
 	for (let y = box.top; y < box.bottom; y++)
 		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
 	return true;
+}
+
+/**
+ * The least a mark left on a phone's screen is wide, high and filled: drawn it is some 30 by 18 of its pixels,
+ * all of its colour (page `paint`). The rim of Safari's glass is a line of 1 to 3 pixels.
+ */
+const LEFT = { side: 5, filled: 0.6 };
+
+/**
+ * Whether a mark is still on the screen after its control was pressed: any pixel of a mark's colour where the
+ * set was (`near`), or a whole mark anywhere, as the page may have scrolled since. Not any such pixel anywhere:
+ * the address pill of Safari 26.5 lies over a crimson button once the keys are up, and the rim of its glass is
+ * drawn in magenta there (240, 20, 150), at moments within a mark's colour. "Marker pixels are still on the
+ * screen" came of it at every phone number typed (three jobs of CI run 52878852159).
+ */
+export function marksStayed(png: Buffer, near: { at: Point; radius: number }): boolean {
+	const image = PNG.sync.read(png);
+	const box = around(near, image);
+	if (box && !clean(image, box)) return true;
+	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }).some(
+		(b) => Math.min(b.width, b.height) >= LEFT.side && b.count >= LEFT.filled * b.width * b.height
+	);
 }
 
 /** The box `radius` pixels around a point, cut to the image; null when nothing of it is on screen. */
@@ -276,23 +362,26 @@ function clamp(value: number, low: number, high: number) {
 	return Math.min(high, Math.max(low, value));
 }
 
-/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. Transparent pixels are none, a little shade counts for nothing. */
+/** The marker colour (0, 1, 2) of the pixel at byte offset `i`, or -1. */
 function colourAt(data: Buffer, i: number): number {
-	if (data[i + 3] < 128) return -1;
-	// Each marker has a channel at 255: what the brightest is short of it is shade, over all three alike.
-	const bright = Math.max(data[i], data[i + 1], data[i + 2]);
-	if (bright < LEAST_BRIGHT) return -1;
-	const lit = 255 / bright;
-	for (let c = 0; c < COLOURS.length; c++) {
-		const [r, g, b] = COLOURS[c];
-		if (
-			Math.abs(data[i] * lit - r) <= TOLERANCE &&
-			Math.abs(data[i + 1] * lit - g) <= TOLERANCE &&
-			Math.abs(data[i + 2] * lit - b) <= TOLERANCE
-		)
-			return c;
-	}
+	const lit = litAt(data, i);
+	if (lit) for (let c = 0; c < COLOURS.length; c++) if (like(data, i, lit, COLOURS[c])) return c;
 	return -1;
+}
+
+/**
+ * What the shade over the pixel at byte offset `i` is made up with; 0 for one too dark, or transparent. Each
+ * colour looked for has a channel at 255: what the brightest is short of it is shade, over all three alike.
+ */
+function litAt(data: Buffer, i: number): number {
+	const bright = Math.max(data[i], data[i + 1], data[i + 2]);
+	return data[i + 3] < 128 || bright < LEAST_BRIGHT ? 0 : 255 / bright;
+}
+
+function like(data: Buffer, i: number, lit: number, [r, g, b]: number[]): boolean {
+	return (
+		Math.abs(data[i] * lit - r) <= TOLERANCE && Math.abs(data[i + 1] * lit - g) <= TOLERANCE && Math.abs(data[i + 2] * lit - b) <= TOLERANCE
+	);
 }
 
 /** Connected blobs (8 neighbours) of each marker colour inside the box; only the box is classified. */

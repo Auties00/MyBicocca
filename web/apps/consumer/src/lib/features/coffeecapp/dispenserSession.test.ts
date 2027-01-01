@@ -17,6 +17,12 @@ import {
 } from './dispenserSession.svelte.ts';
 
 vi.mock('#lib/data/query.svelte.ts', () => ({ invalidate: vi.fn() }));
+/** Settles once no press is under way: at once, unless a test holds one. */
+const pressOver = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock('#lib/ui/steady.svelte.ts', async (original) => ({
+	...(await original<typeof import('#lib/ui/steady.svelte.ts')>()),
+	pressOver
+}));
 /** The vault in memory, over a reload too; not encrypted, which the tests' clock would run ahead of. */
 const kept = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('#lib/data/vault.ts', () => ({
@@ -70,6 +76,35 @@ afterEach(() => vi.useRealTimers());
 
 const session = () => new DispenserSession(api as unknown as DispenserApi, POLLING);
 const polls = (count: number) => vi.advanceTimersByTimeAsync(count * POLLING.intervalMs);
+
+describe('with a press under way', () => {
+	let lift: () => void;
+	beforeEach(() => {
+		pressOver.mockClear();
+		pressOver.mockReturnValueOnce(new Promise<void>((resolve) => (lift = resolve)));
+		api.unanswered.mockResolvedValue([{ what: { amount: 50 }, at: 1, until: 2 }]);
+	});
+	afterEach(() => void pressOver.mockReset().mockImplementation(() => Promise.resolve()));
+
+	it('one never answered takes the place of the code only once that is over', async () => {
+		const dispenser = session();
+		const recalled = dispenser.recall('u1');
+		await vi.advanceTimersByTimeAsync(20);
+		expect([pressOver.mock.calls.length, dispenser.view.kind]).toEqual([1, 'entry']);
+		lift();
+		expect(await recalled).toBe(true);
+		expect(dispenser.view.kind).toBe('error');
+	});
+
+	it('a machine still open is shown at once: that press opens no second', async () => {
+		const dispenser = session();
+		api.opened.mockResolvedValue({ transactionId: 'tx-1', at: 0 });
+		void dispenser.recall('u1');
+		await vi.advanceTimersByTimeAsync(20);
+		expect(dispenser.view.kind).toBe('online');
+		dispenser.end();
+	});
+});
 
 describe('an online machine', () => {
 	it('opens on its sticker and follows the session until it ends', async () => {

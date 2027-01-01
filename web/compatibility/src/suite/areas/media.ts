@@ -1,7 +1,7 @@
 // What the page is told about its user and screen: reduced motion (every layer and flow run with it),
 // hover and pointer (a touch screen's coarse pointer without hover on desktops), forced colours, and the
 // half-open posture of a foldable. Each first proves the page sees the setting.
-import { flowParts, layers } from '../../config/scenarios.ts';
+import { flowParts, layerParts } from '../../config/scenarios.ts';
 import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
 import { area, scenario, skip } from '../context.ts';
 import { inTurn, NoneAfter } from '../inTurn.ts';
@@ -13,7 +13,7 @@ import { messageOf } from '../../errors.ts';
 const ROUTES = ['services', 'calendar?view=week', 'elearning/5101', 'map', 'settings/appearance'];
 
 area((c) => {
-	scenario('reduced motion: layers', async (t, c) => {
+	for (const [part, its] of layerParts.entries()) scenario(`reduced motion: layers ${part + 1} of ${layerParts.length}`, async (t, c) => {
 		const d = c.device;
 		// A desktop at its desktop size, as the focus checks are: the layers of the desktop layout open,
 		// the phone layout's (the canteen's dish, a side panel there) are the phone sizes' to check.
@@ -25,7 +25,7 @@ area((c) => {
 		if (!seen.reducedMotion) throw Error('The page does not see reduced motion');
 		// A layer of the other layout is another size's to check, said; so is one the browser cannot
 		// open, and the phone layout's where the screen shows the wide one (layers.ts `leftOut`).
-		const problems = await layersInTurn(t, d, c.target, c.site, layers, box);
+		const problems = await layersInTurn(t, d, c.target, c.site, its, box);
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });
 
@@ -37,6 +37,7 @@ area((c) => {
 		// rest at the desktop's (a window that cannot be a phone's size, Safari's, leaves them out, said).
 		const desktop = c.target.kind !== 'ios' && c.target.kind !== 'android';
 		let phoneSized = false;
+		let ended = true;
 		const problems = await inTurn(t, its, async (flow, i) => {
 			const box = desktop && flow.phone && fits(d, PHONE) ? PHONE : undefined;
 			if (box && !phoneSized) await resize(d, box);
@@ -45,6 +46,11 @@ area((c) => {
 			c.site.noWindows = flow.noWindows ?? false;
 			c.site.remoteBrowserDown = flow.remoteBrowserDown ?? false;
 			c.site.faults = flow.faults;
+			// A flow that failed in the tab it opened left it in front, and the next ones loaded the app behind it, where
+			// Firefox does not start it: ten more reds for one (Firefox 122 on Android 12L, device run 52918596943). One that
+			// ended well and left a tab is a fault of its own, told below.
+			if (!ended) await d.closeOpened?.();
+			ended = false;
 			await visit(d, c.site, flow.route, { build: flow.prod ? 'prod' : 'demo', redirect: flow.redirect });
 			const seen = await d.call('appearance', []);
 			// A tab still in front of the page (one the last flow opened and left there): the flows after it
@@ -59,6 +65,7 @@ area((c) => {
 			const why = await leftOut(d, c.target, flow, box, true);
 			if (why) skip(why);
 			await runSteps(d, flow.steps);
+			ended = true;
 		});
 		if (problems.length) throw Error(problems.join(' || '));
 	}, { timeout: 30 * 60_000 });

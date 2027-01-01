@@ -24,13 +24,15 @@ import { steadily } from '../../setup/steadily.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
-import { beforeBoot, settle, takeLoadOff, writeLoadOff } from './loadOff.ts';
+import { answered, beforeBrowser, run, simctl, until, xcrun } from './shell.ts';
+import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
 	CAMERA_DENIED_SQL,
 	CAMERA_READ_SQL,
 	CAMERA_SCHEMA_SQL,
+	SITE_TABLES_SQL,
+	forgetSitesSql,
 	FENNEC,
 	FIREFOX_GROUP,
 	FIREFOX_PREVENT,
@@ -48,7 +50,6 @@ import {
 	runtimeId,
 	runtimeSource,
 	screenCommands,
-	parseVersion,
 	type IosTarget
 } from './versions.ts';
 
@@ -127,6 +128,8 @@ export const provision = (target: IosTarget): Promise<Provisioned> => beforeBrow
 
 async function provisionOnce(target: IosTarget): Promise<Provisioned> {
 	console.log(await run('xcodebuild', ['-version']));
+	// The Mac's own search index takes one of its 3 cores for the first minutes, just as the simulator boots.
+	if (process.env.CI === 'true') await run('sudo', ['mdutil', '-a', '-i', 'off']).catch((error: unknown) => console.log(`The search index stays on: ${messageOf(error)}`));
 	await installAppium();
 	await ensureRuntime(target.version);
 	const wda = await buildWda();
@@ -242,6 +245,7 @@ interface Runtime {
 	identifier: string;
 	version: string;
 	isAvailable: boolean;
+	runtimeRoot: string;
 }
 
 async function runtimes(): Promise<Runtime[]> {
@@ -370,27 +374,26 @@ async function createSimulator(target: IosTarget): Promise<string> {
  */
 export async function boot(udid: string, target: IosTarget, token?: Token, settleMs = 8 * 60_000, beforeMs = 5 * 60_000, bootMs = 20 * 60_000) {
 	const s = sim(udid, token);
-	const ios27 = parseVersion(target.version).major >= 27;
-	// iOS 27 on the xcode-27 image: no other simulator left and the machine settled before the boot.
-	const before = ios27 ? await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs) : undefined;
-	if (before) console.log(before);
+	const relieved = heavy(target.version);
+	// No other simulator left and the machine settled before the boot.
+	const lines = relieved
+		? [
+				switchOff(udid, (await runtimes()).find((r) => r.identifier === runtimeId(target.version))!.runtimeRoot),
+				await beforeBoot(udid, () => run('ps', ['-axo', 'command='], { timeout: 15_000 }), undefined, beforeMs)
+			]
+		: [];
 	await s.bootDevice().catch((error: Error) => {
 		if (!/current state: Booted/i.test(error.message)) throw error;
 	});
 	const started = Date.now();
-	await s.startBootMonitor({ timeout: bootMs, shouldPreboot: true });
+	await answered("The simulator's boot", bootMs, () => s.startBootMonitor({ timeout: bootMs, shouldPreboot: true }));
 	console.log(`The simulator booted in ${Math.round((Date.now() - started) / 1000)} s`);
-	// Then what no page test needs stopped, and the machine let settle, before Safari, WebDriverAgent and
-	// the first page (loadOff.ts).
-	if (ios27) {
-		const lines = await takeLoadOff(
-			async () => (await s.spawnProcess(['launchctl', 'list'])).stdout,
-			(label) => s.spawnProcess(['launchctl', 'remove', label]),
-			() => settle(undefined, settleMs)
-		);
+	// The machine is let settle before Safari, WebDriverAgent and the first page (loadOff.ts).
+	if (relieved) {
+		lines.push(`The machine ${await settle(undefined, settleMs)}`);
 		for (const line of lines) console.log(line);
 		try {
-			writeLoadOff(target.id, before ? [before, ...lines] : lines);
+			writeLoadOff(target.id, lines);
 		} catch (error) {
 			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
 		}
@@ -500,6 +503,17 @@ export async function cameraDenied(udid: string, required: boolean, token?: Toke
 		if (value !== '1') throw Error(`${db} kept the camera's default at ${value || 'nothing'} after it was set to 1 (Deny)`);
 	}
 	return true;
+}
+
+/** Takes from Safari what it keeps for single sites (page zoom, desktop site). Safari must be stopped. Returns the tables emptied. */
+export async function forgetSitePreferences(udid: string, token?: Token): Promise<string[]> {
+	const emptied: string[] = [];
+	for (const db of await containerFiles(udid, 'PerSitePreferences.db', token)) {
+		const tables = (await host(token, 'sqlite3', () => run('sqlite3', [db, SITE_TABLES_SQL]))).split('\n').map((line) => line.trim()).filter(Boolean);
+		if (tables.length) await host(token, 'sqlite3', () => run('sqlite3', [db, forgetSitesSql(tables)]));
+		emptied.push(...tables);
+	}
+	return emptied;
 }
 
 /** Whether every PerSitePreferences.db already denies the camera (read only: Safari may run). */
@@ -654,6 +668,19 @@ export async function gpuCrashSince(since: Date): Promise<string | undefined> {
 }
 
 /**
+ * Whether a crash report is of the browser, the driver, or what both stand on: with the simulator's own shell
+ * WebDriverAgent goes too (SpringBoard, iPadOS 27.0, CI run 52878852159, four times).
+ */
+export const tellsOfTheBrowser = (name: string) =>
+	/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat|springboard|backboardd|webdriveragent/i.test(name) || TEST_APP_REPORT.test(name);
+
+/**
+ * Whether a line of the simulator's log may tell of a browser's end. "Default" is no fault: XCTest writes hundreds of
+ * such lines a second, and they were all that the last 300 lines kept held (CI run 52878852159).
+ */
+export const tellsOfACrash = (line: string) => /crash|terminat|exceeded|jetsam|context lost|GPU process|\bfault/i.test(line);
+
+/**
  * What Safari, WebKit and the host's GPU stand-in left when a page killed them; without it a crash
  * is only a blank screen.
  */
@@ -663,7 +690,7 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 	await mkdir(out, { recursive: true });
 	const reports = join(homedir(), 'Library/Logs/DiagnosticReports');
 	for (const name of await readdir(reports).catch(() => [] as string[])) {
-		if (!/webkit|safari|simmetal|mtlsim|fennec|firefox|ci\.compat/i.test(name) && !TEST_APP_REPORT.test(name)) continue;
+		if (!tellsOfTheBrowser(name)) continue;
 		const file = join(reports, name);
 		const info = await stat(file).catch(() => undefined);
 		if (info?.isFile() && info.mtime >= since) await copyFile(file, join(out, basename(file))).catch(() => {});
@@ -679,7 +706,7 @@ export async function collectCrashes(udid: string, dir: string, since: Date, tok
 		join(out, 'webkit.log'),
 		guest
 			.split('\n')
-			.filter((line) => /crash|terminat|exceeded|jetsam|context lost|GPU process|fault/i.test(line))
+			.filter(tellsOfACrash)
 			.slice(-300)
 			.join('\n')
 	);

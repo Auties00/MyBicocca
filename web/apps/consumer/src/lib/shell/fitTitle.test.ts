@@ -60,6 +60,8 @@ const unset = {
  */
 function bar(width: number, words: number[], enlarged = true) {
 	const page = { width, enlarged };
+	/** The narrowest: there the smallest size is 17 px. */
+	vi.stubGlobal('innerWidth', 320);
 	const heard = new EventTarget();
 	const fonts = new EventTarget();
 	/** What is watched for its size, and who hears of it. */
@@ -75,7 +77,10 @@ function bar(width: number, words: number[], enlarged = true) {
 	/** What the title set on the page itself. */
 	const onPage = new Map<string, string>();
 	/** At twice the size a rem is 32 px, at the design's 16; the styles' own title is 17 px. */
-	const size = () => (style.fontSize ? parseFloat(style.fontSize) * (page.enlarged ? 32 : 16) : 17);
+	const size = () => {
+		if (style.fontSize) return parseFloat(style.fontSize) * (page.enlarged ? 32 : 16);
+		return Math.min(page.enlarged ? 20 : 17, Math.max(17, 0.051 * innerWidth));
+	};
 	/** At the design's size the bar's own style keeps the title on its line, unless it takes two. */
 	const oneLine = () => style.whiteSpace === 'nowrap' || (!page.enlarged && !dataset.lines);
 	const room = () => page.width - (marks.titleBelow === undefined ? BESIDE : EDGES) - PADDING;
@@ -217,6 +222,12 @@ function bar(width: number, words: number[], enlarged = true) {
 		resize(to: number) {
 			this.tellWidth(to);
 			this.frame();
+		},
+		/** Another width of the window, in a page that keeps its own. */
+		resizeWindow(to: number) {
+			vi.stubGlobal('innerWidth', to);
+			heard.dispatchEvent(new Event('resize'));
+			return this.frame();
 		}
 	};
 }
@@ -242,6 +253,24 @@ describe("the title on the page's bar", () => {
 		expect(title.drawn).toEqual({ size: 28, lines: 1 });
 		title.resize(844);
 		expect(title.drawn).toEqual({ size: 34, lines: 1 });
+	});
+
+	it('is sized as before once a phone was turned and turned back, in a page of the same width', () => {
+		const title = bar(278, [2, 11]);
+		expect(title.drawn).toEqual({ size: 17, lines: 3 });
+		title.resizeWindow(640);
+		expect(title.drawn.size).toBe(20);
+		title.resizeWindow(320);
+		expect(title.drawn).toEqual({ size: 17, lines: 3 });
+		expect(title.resizeWindow(320)).toBe(0);
+		title.leave();
+		expect(title.resizeWindow(640)).toBe(0);
+	});
+
+	it('is still sized for a new style sheet when the window changes only its height meanwhile', () => {
+		const title = bar(278, [2, 5]);
+		title.addSheet(1.8);
+		expect(title.resizeWindow(320)).toBe(1);
 	});
 
 	it('takes two lines at a size that needs no third, which would be cut', () => {

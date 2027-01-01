@@ -151,6 +151,14 @@ export interface Surroundings {
 	controls?: string[];
 }
 
+/** Whose script an error without a source came from (`Device.ownErrors`). */
+export interface Thrower {
+	/** A script of the browser's own. */
+	own?: string;
+	/** Of an error that is nobody's known: the console's errors about then, for the message. */
+	said?: string;
+}
+
 export interface Device {
 	readonly info: DeviceInfo;
 
@@ -258,6 +266,8 @@ export interface Device {
 	restart(): Promise<void>;
 	/** Ends the browser and starts it fresh at an address (an offline start, a cold launch). */
 	reopen(url: string): Promise<void>;
+	/** Closes the tabs opened since the scenario began, back on the page's own: between the parts of a scenario that runs several flows. Android only. */
+	closeOpened?(): Promise<void>;
 	/**
 	 * Closes the page's tab while the browser goes on running, and opens the address in a new one: no
 	 * page cache keeps a page whose tab is closed. Absent on phones whose browser `reopen` ends with its
@@ -300,8 +310,11 @@ export interface Device {
 	};
 	/** The browser's own bars over the page. */
 	bars?: {
-		/** Screen pixels the browser's and system's bars take at the top and bottom. */
-		measure(): Promise<{ top: number; bottom: number }>;
+		/**
+		 * Screen pixels the browser's and system's bars take at the top and bottom, and what is beside the
+		 * page, where the device says so: Android 10 keeps 96 px of an upright Pixel Tablet for a bar.
+		 */
+		measure(): Promise<{ top: number; bottom: number; left?: number; right?: number }>;
 		/**
 		 * Swipes the page so that bars that fold, fold. Returns whether they did; with `check` false
 		 * the bars are not measured (where it is costly) and it returns true.
@@ -375,10 +388,11 @@ export interface Device {
 	 */
 	collectCrashes?: (dir: string) => Promise<void>;
 	/**
-	 * For each page error without a source, the script of the browser's own that threw it, or undefined
-	 * where the browser's console names none (iOS Safari). Rejects where the console cannot be read.
+	 * For each page error without a source, the script of the browser's own that threw it, where the
+	 * browser's console names one (Safari and Firefox on iOS), else what the console said about then.
+	 * Rejects where the console cannot be read.
 	 */
-	ownErrors?: (errors: readonly { at: number }[]) => Promise<(string | undefined)[]>;
+	ownErrors?: (errors: readonly { at: number }[]) => Promise<Thrower[]>;
 	/**
 	 * Films the screen as the student sees it, bars included: ffmpeg on desktop, Appium's recorder on
 	 * Android (one file per scenario, under its 30-minute cap), simctl on iOS.

@@ -1,52 +1,30 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeBoot, foreignSimulators, notNeeded, readLoadOff, settle, settled, takeLoadOff, writeLoadOff, type Load } from './loadOff.ts';
+import { beforeBoot, foreignSimulators, readLoadOff, settle, settled, switchOff, writeLoadOff, type Load } from './loadOff.ts';
 
-test("the simulator's services no page test needs are told by their labels; search, the wallpaper, the browser's and the system's never", () => {
-	const listed = [
-		'PID\tStatus\tLabel',
-		'412\t0\tcom.apple.spotlightknowledged',
-		'-\t0\tcom.apple.searchd',
-		'418\t0\tcom.apple.photoanalysisd',
-		'420\t0\tcom.apple.mediaanalysisd',
-		'-\t0\tcom.apple.newsd',
-		'433\t0\tcom.apple.assistantd',
-		'434\t0\tcom.apple.siriknowledged',
-		'440\t0\tcom.apple.chronod',
-		'441\t0\tcom.apple.suggestd',
-		'450\t0\tcom.apple.biomed',
-		// Kept: Safari, WebKit, the screen, the keyboard, XCTest, the network, accessibility.
-		'500\t0\tcom.apple.mobilesafari',
-		'501\t0\tcom.apple.WebKit.WebContent',
-		'502\t0\tcom.apple.backboardd',
-		'503\t0\tcom.apple.SpringBoard',
-		'504\t0\tcom.apple.kbd',
-		'505\t0\tcom.apple.testmanagerd',
-		'506\t0\tcom.apple.nsurlsessiond',
-		'507\t0\tcom.apple.accessibility.AXVisualSupportAgent',
-		// Its label names Siri, and the keyboard too: kept.
-		'508\t0\tcom.apple.siri.keyboard.suggestions',
-		// Search (Settings' own search), the wallpaper and posters, Face ID's daemon: kept.
-		'509\t0\tcom.apple.biometrickitd',
-		'510\t0\tcom.apple.PosterBoard',
-		'511\t0\tcom.apple.biomesyncd',
-		''
-	].join('\n');
-	assert.deepEqual(notNeeded(listed), [
-		'com.apple.photoanalysisd',
-		'com.apple.mediaanalysisd',
-		'com.apple.newsd',
-		'com.apple.assistantd',
-		'com.apple.siriknowledged',
-		'com.apple.chronod',
-		'com.apple.suggestd',
-		'com.apple.biomed',
-		'com.apple.biomesyncd'
-	]);
-	assert.deepEqual(notNeeded(''), []);
+test('what no page test needs is switched off before the first boot; search, the wallpaper, the browser and the system never', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'switch-off-'));
+	const daemons = join(dir, 'System/Library/LaunchDaemons');
+	mkdirSync(daemons, { recursive: true });
+	const off = ['photoanalysisd', 'mediaanalysisd', 'newsd', 'siriknowledged', 'chronod', 'suggestd', 'biomed', 'biomesyncd', 'healthd', 'passd'];
+	const kept = [
+		'mobilesafari', 'WebKit.WebContent', 'backboardd', 'SpringBoard', 'kbd', 'testmanagerd', 'nsurlsessiond', 'accessibility.AXVisualSupportAgent',
+		// Its label names Siri, and the keyboard too.
+		'siri.keyboard.suggestions',
+		'searchd', 'spotlightknowledged', 'assistantd', 'biometrickitd', 'PosterBoard', 'gamed'
+	];
+	for (const label of [...off, ...kept]) writeFileSync(join(daemons, `com.apple.${label}.plist`), '');
+	const store = join(dir, 'store');
+	assert.match(switchOff('udid', dir, store), /: 10 of 25 services \(/);
+	const written = readFileSync(join(store, 'disabled.plist'), 'utf8');
+	assert.deepEqual([...written.matchAll(/<key>com\.apple\.([^<]+)<\/key><true\/>/g)].map((m) => m[1]).sort(), off.sort());
+	// Its launchd has added to it since: left as it is.
+	writeFileSync(join(store, 'disabled.plist'), 'its own');
+	switchOff('udid', dir, store);
+	assert.equal(readFileSync(join(store, 'disabled.plist'), 'utf8'), 'its own');
 });
 
 test('the machine is let settle: twice its cores at most, a bound otherwise, and what it saw is said', async () => {
@@ -58,30 +36,6 @@ test('the machine is let settle: twice its cores at most, a bound otherwise, and
 	assert.match(await settle(() => at(400, 0.05), 30, 5), /^not settled after 0\.0 min: from load 400 on 3 cores, 0\.05 GB free to load 400 on 3 cores, 0\.05 GB free$/);
 });
 
-test('taking the load off never stops a start: what could not be done is said, and the run goes on', async () => {
-	const listed = 'PID\tStatus\tLabel\n1\t0\tcom.apple.photoanalysisd\n2\t0\tcom.apple.newsd\n3\t0\tcom.apple.mobilesafari\n';
-	const asked: string[] = [];
-	const lines = await takeLoadOff(
-		async () => listed,
-		async (label) => {
-			asked.push(label);
-			if (label === 'com.apple.newsd') throw Error('Could not find service "com.apple.newsd" in domain');
-		},
-		async () => 'not settled after 8.0 min: from load 487 on 3 cores, 0.07 GB free to load 40 on 3 cores, 0.30 GB free'
-	);
-	assert.deepEqual(asked, ['com.apple.photoanalysisd', 'com.apple.newsd'], 'Safari is never asked');
-	assert.deepEqual(lines, [
-		"The simulator's services no page test needs, stopped: 1 (com.apple.photoanalysisd); not stopped: com.apple.newsd",
-		'The machine not settled after 8.0 min: from load 487 on 3 cores, 0.07 GB free to load 40 on 3 cores, 0.30 GB free'
-	]);
-	const failing = await takeLoadOff(
-		() => Promise.reject(Error('simctl spawn failed\nmore')),
-		() => assert.fail('nothing to stop'),
-		() => Promise.reject(Error('no load to read'))
-	);
-	assert.deepEqual(failing, ["The simulator's services could not be listed, none stopped: simctl spawn failed", 'The machine was not let settle: no load to read']);
-});
-
 test('what was taken off reaches the report through the results, from provisioning to the device', () => {
 	const results = mkdtempSync(join(tmpdir(), 'load-off-'));
 	assert.deepEqual(readLoadOff('ios-27.0-phone-3-part1', results), []);
@@ -89,7 +43,7 @@ test('what was taken off reaches the report through the results, from provisioni
 	assert.deepEqual(readLoadOff('ios-27.0-phone-3-part1', results), ['a', 'b']);
 });
 
-test('before an iOS 27 boot, no other simulator is left and the machine has settled, a bound otherwise', async () => {
+test('before a heavy release’s boot, no other simulator is left and the machine has settled, a bound otherwise', async () => {
 	const own = '0A55F23A-5A34-48E1-BF31-1ACA7A089FF1';
 	const old = '11111111-2222-3333-4444-555555555555';
 	const ps = (udids: string[]) =>

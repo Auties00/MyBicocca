@@ -13,6 +13,11 @@ const SETTLED = 150;
 /** When to put them back: as the upright size lays out, and again once it has settled. */
 const AFTER = [0, 60, 260, 520, 900];
 /**
+ * How long after the turn the browser may still scroll back to where the turn had put the page. Safari 27.2
+ * did 1.1 s after its window was upright, long after the page stood in its place again (189, then 428).
+ */
+const LATE = 2500;
+/**
  * How long before the app hears of a turn the page may have been laid out for it. The views iOS 27.2 opens
  * inside other apps do so up to 0.5 s before, and scroll the page themselves then: the places are the ones
  * from before the page grew wider. Who scrolled is not asked: a screen reader, a scrollbar or a jump to a
@@ -57,6 +62,9 @@ export function keepScrollPlaces(holding: () => boolean) {
 	let after: ReturnType<typeof setTimeout>[] = [];
 	let href = location.href;
 	let restoring = false;
+	/* Where the turn itself had put things, and until when a scroll to there is the browser's. */
+	let astray = new Map<Element, Set<string>>();
+	let astrayUntil = 0;
 	let wide = document.documentElement.clientWidth;
 	/* The places from before the page last grew wider, and when it did. */
 	let before: typeof places | undefined;
@@ -109,10 +117,18 @@ export function keepScrollPlaces(holding: () => boolean) {
 		wide = document.documentElement.clientWidth;
 		grewAt = -Infinity;
 	};
+	const spot = (area: Element) => `${area.scrollLeft} ${area.scrollTop}`;
+	/** Once for each place: who goes there a second time wants to be there. Another page may stand there at once. */
+	const wentAstray = (area: Element) =>
+		!restoring &&
+		location.href === href &&
+		Date.now() < astrayUntil &&
+		astray.get(area)?.delete(spot(area)) === true;
 	const scrolled = (event: Event) => {
 		const area = event.target === document ? document.scrollingElement : event.target;
 		if (!(area instanceof Element) || holding()) return;
 		lookAtWidth();
+		if (wentAstray(area)) return putBack(area);
 		fresh.set(area, placeOf(area));
 		clearTimeout(timer);
 		timer = setTimeout(settle, SETTLED);
@@ -137,23 +153,29 @@ export function keepScrollPlaces(holding: () => boolean) {
 		if (restoring && !holding()) standsUpright();
 		restoring = false;
 	};
+	const putBack = (area: Element) => {
+		const known = places.get(area);
+		if (!known || !area.isConnected || location.href !== href) return;
+		const { x, y, past } = known;
+		if (area.scrollLeft === x && area.scrollTop === y) return;
+		if (restoring) astray.set(area, (astray.get(area) ?? new Set()).add(spot(area)));
+		const { scrollLeft: left, scrollTop: top } = area;
+		const shown = !past && showsField(area);
+		area.scrollTo({ left: x, top: y, behavior: 'instant' });
+		if (shown && !showsField(area)) area.scrollTo({ left, top, behavior: 'instant' });
+	};
 	const place = () => {
-		if (holding() || location.href !== href) return;
-		for (const [area, known] of places) {
-			if (!known || !area.isConnected) continue;
-			const { x, y, past } = known;
-			if (area.scrollLeft === x && area.scrollTop === y) continue;
-			const { scrollLeft: left, scrollTop: top } = area;
-			const shown = !past && showsField(area);
-			area.scrollTo({ left: x, top: y, behavior: 'instant' });
-			if (shown && !showsField(area)) area.scrollTo({ left, top, behavior: 'instant' });
-		}
+		if (!holding()) for (const area of places.keys()) putBack(area);
 	};
 	/** From here on the places are the ones the person sees. */
 	const placed = () => {
 		letGo();
 		if (!holding()) for (const area of places.keys()) fresh.set(area, placeOf(area));
 		settle();
+	};
+	const personActs = () => {
+		astray.clear();
+		letGo();
 	};
 	const own = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
 	const options = { capture: true, passive: true };
@@ -162,7 +184,7 @@ export function keepScrollPlaces(holding: () => boolean) {
 	document.addEventListener('scroll', scrolled, options);
 	const windows = [window, window.visualViewport];
 	for (const one of windows) one?.addEventListener('resize', resized);
-	for (const type of own) window.addEventListener(type, letGo, options);
+	for (const type of own) window.addEventListener(type, personActs, options);
 	return {
 		hold() {
 			lookAtWidth();
@@ -174,6 +196,8 @@ export function keepScrollPlaces(holding: () => boolean) {
 			letGo();
 			standsUpright();
 			restoring = true;
+			astray = new Map();
+			astrayUntil = Date.now() + LATE;
 			after = AFTER.map((delay) => setTimeout(place, delay));
 			after.push(setTimeout(placed, AFTER[AFTER.length - 1]));
 		},
@@ -183,7 +207,7 @@ export function keepScrollPlaces(holding: () => boolean) {
 			clearTimeout(later);
 			document.removeEventListener('scroll', scrolled, options);
 			for (const one of windows) one?.removeEventListener('resize', resized);
-			for (const type of own) window.removeEventListener(type, letGo, options);
+			for (const type of own) window.removeEventListener(type, personActs, options);
 		}
 	};
 }

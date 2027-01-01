@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IosDevice } from './device.ts';
+import { MARKED_FOCUSED } from './scripts.ts';
 
 /** The real press(), its page and simulator stood in for; `page` keeps the record press.ts keeps. */
 function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
@@ -16,7 +17,7 @@ function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
 		core: { firstTap: { take: () => !!opts.firstTap }, lostClicks: opts.used ?? 0, lostFingers: 0, sim: { version: '26.0' } },
 		guard: (_: string, w: any) => w(), snapshot: async () => {}, viewport: async () => ({ visual: { height: 700 } }),
 		mark: async () => { marks++; opts.onMark?.(page, marks); return { at: { x: 1, y: 1 }, scale: 1 }; },
-		script: async () => ({}), keyboardShown: async () => false, frame: async () => { throw Error('pressed'); },
+		script: async (source: string) => (source === MARKED_FOCUSED ? opts.focused === 'before' || (!!opts.focused && n > 0) : {}), keyboardShown: async () => false, frame: async () => { throw Error('pressed'); },
 		driver: { execute: async () => taps[Math.min(n, taps.length - 1)]!(page, ++n) },
 		call: async (f: string) => {
 			if (f === 'pressArm') { arm(); return 'd'; }
@@ -50,6 +51,17 @@ test('the record cannot be read again: one tap', async () => {
 	const m = make([lost, click], { fail: () => gone });
 	setTimeout(() => (gone = true), 4900);
 	const r = await m.run(); assert.equal(m.taps(), 1, r);
+});
+test('no click, but the field has the focus and its keyboard changed the page: pressed, one tap, said and counted', async () => {
+	const changed = (p: any) => { p.lost(); p.changed = true; };
+	const m = make([changed, click], { focused: true });
+	assert.equal(await m.run(), 'ok'); assert.deepEqual([m.taps(), m.d.core.lostClicks], [1, 1]);
+	assert.match(m.d.acted.join('\n'), /the field has the focus: pressed \(1 of/);
+	// Without the focus, with one it had before, without the sign, or past the count it stays red.
+	for (const [taps, opts] of [[changed, {}], [changed, { focused: 'before' }], [(p: any) => { changed(p); p.seen.mouseBeforeUp = false; }, { focused: true }], [changed, { focused: true, used: 3 }]] as const) {
+		const red = make([taps, click], opts);
+		assert.match(await red.run(), /no click reached/); assert.equal(red.taps(), 1);
+	}
 });
 test('the first click comes while the control is marked again: no second tap, handled once, said and not counted', async () => {
 	const m = make([lost, click], { onMark: (p: any, k: number) => k === 2 && p.click() });

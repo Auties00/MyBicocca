@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Abandoned, DeviceDied, DeviceFault, SimulatorStill, type DeviceInfo } from '../device.ts';
-import { Mappings, internals, offsetAlone } from './device.ts';
+import { Mappings, SCRIPT_LIMIT, internals, offsetAlone } from './device.ts';
 import { desktopAgent, zoomed } from './settings.ts';
 import { Token } from './lease.ts';
 import { TOUCH_LIMIT_MS } from './touchBound.ts';
@@ -27,6 +27,8 @@ const target: IosTarget = {
 	screen: { text: 1, dark: false, turned: false, bars: 'bottom' }
 };
 const info: DeviceInfo = { platform: 'ios', browser: 'safari', browserVersion: '18.7', system: 'iOS 18.7', device: 'iPhone 16', screen: '', touch: true };
+
+type Device = InstanceType<typeof internals.IosDevice>;
 
 function setup() {
 	const sent: string[] = [];
@@ -65,6 +67,39 @@ test("an abandoned lease cannot end the session the next scenario uses", async (
 	// The device itself still closes.
 	await device.close();
 	assert.deepEqual(sent, ['deleteSession', 'appium.stop']);
+});
+
+test('a script the page never answers is the browser standing still, after its limit, and is not run again', async (t) => {
+	for (const [run, said] of [
+		[(d: Device) => d.call('states', [], { again: true }), /no answer to "states" in 120 s/],
+		[(d: Device) => d.script('return 1', true), /no answer to a script in 120 s/]
+	] as const) {
+		const { core, device, sent } = setup();
+		device.toWeb = async () => {};
+		const answers = core.browser!.execute.bind(core.browser) as (script: string) => Promise<unknown>;
+		let silent = true;
+		core.browser!.execute = ((script: string) => {
+			const answer = answers(script);
+			return silent ? new Promise(() => {}) : answer;
+		}) as never;
+		t.mock.timers.enable({ apis: ['setTimeout'] });
+		const asked = run(device).then(
+			() => assert.fail('answered'),
+			(error: Error) => error
+		);
+		await new Promise(setImmediate);
+		t.mock.timers.tick(SCRIPT_LIMIT - 1);
+		assert.equal(await Promise.race([asked, new Promise((r) => setImmediate(() => r('waits')))]), 'waits');
+		t.mock.timers.tick(1);
+		const error = await Promise.race([asked, new Promise<string>((r) => setImmediate(() => r('still waits')))]);
+		t.mock.timers.reset();
+		assert.ok(error instanceof DeviceDied, String(error));
+		assert.match(error.message, said);
+		assert.equal(sent.length, 1);
+		// One that answers goes on as before, a refusal too.
+		silent = false;
+		assert.equal(await device.script('return 1', true), 1);
+	}
 });
 
 test("an abandoned lease cannot end the next scenario's film", async () => {
@@ -152,6 +187,11 @@ test('a word typed is waited for until the page has it all; one with letters los
 	Object.assign(device, { press: async () => {}, keysUp: async () => {} });
 	await device.fill({ css: 'input' }, 'Orario');
 	assert.match(device.actionNotes!().join(), /late word: input held "O" at first, all of "Orario" \d+ ms after/);
+	// A rich text's last space does not break until the next letter comes (iOS 27.0, CI run 52878852159).
+	held = ['Relazione\u00a0', 'Relazione di\u00a0', 'Relazione di prova'];
+	await device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova');
+	held = ['Relazione\u00a0di prova'];
+	await assert.rejects(device.fill({ css: 'main [contenteditable]' }, 'Relazione di prova'), /holds "Relazione.di prova" after typing/, 'one that stays inside the text');
 	const slow = Date.now();
 	Object.assign(core.browser, { execute: async () => (Date.now() - slow < 6000 ? 'O' : 'Orario') });
 	await device.fill({ css: 'input' }, 'Orario');
@@ -643,4 +683,18 @@ test("the device's own touches are bounded, and the simulator itself is asked, n
 	const error = await touch;
 	assert.ok(error instanceof DeviceDied && error.cause instanceof DeviceFault && !(error.cause instanceof SimulatorStill), String(error));
 	assert.match(error.message, /could not be told/);
+});
+
+test('a form of Add to Home Screen left open starts the browser again before anything of the next scenario', async () => {
+	const { core, device, sent } = setup();
+	core.formLeft = true;
+	const again = Error('started again');
+	device.reopenNow = async (url) => {
+		sent.push(`start ${url}`);
+		throw again;
+	};
+	await assert.rejects(device.reset(), again);
+	assert.deepEqual(sent, [`start ${core.blank}`]);
+	// Not started: the next reset tries it again.
+	assert.equal(core.formLeft, true);
 });

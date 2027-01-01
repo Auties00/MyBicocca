@@ -1,5 +1,5 @@
 import type { Attachment } from 'svelte/attachments';
-import { isGivenBack, usedPointerLast } from './opener.ts';
+import { isMovedByLayer, usedPointerLast } from './opener.ts';
 import { ariaShortcut } from './platform.ts';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right';
@@ -101,10 +101,11 @@ export function tooltip(
 		const focus = () => {
 			/* As Safari's own question closes (a download's), the page has its focus back; iOS 15.5 and
 			   17.5 then take the button last pressed by finger for one reached by keyboard. So does iOS
-			   15.5 with the button that opened a menu, as an entry is chosen. */
-			const back = (away || isGivenBack()) && usedPointerLast();
+			   15.5 with the button that opened a menu, as an entry is chosen; and iOS 18.6 with the first
+			   button of a dialog that opens while a field has the focus: over the scanner's close button. */
+			const unasked = (away || isMovedByLayer()) && usedPointerLast();
 			away = false;
-			if (!back && node.matches(':focus-visible')) tooltipState.request(shown, true);
+			if (!unasked && node.matches(':focus-visible')) tooltipState.request(shown, true);
 		};
 		const leave = () => tooltipState.release(node);
 		/* A focused trigger taken off the page blurs inside the update that takes it: write after it. */

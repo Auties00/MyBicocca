@@ -5,7 +5,7 @@ import { appendFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Screen, Target } from '../../config/schema.ts';
-import { DeviceDied, SimulatorStill, type Device } from '../../devices/device.ts';
+import { DeviceDied, DeviceFault, SimulatorStill, type Device } from '../../devices/device.ts';
 import { lease } from '../../devices/desktop/lease.ts';
 import { onExit } from '../../devices/desktop/processes.ts';
 import { SetupStopped } from '../../setup/steadily.ts';
@@ -46,6 +46,7 @@ export class FakeDevice {
 	alive = async () => !this.dead;
 	restart = async () => {
 		await delay(100);
+		if (process.env.MYBICOCCA_FIXTURE_CASE === 'lost') throw Error('its window is gone');
 		this.dead = false;
 		this.note('restarted');
 	};
@@ -82,11 +83,15 @@ export async function provision(target: Target): Promise<Record<string, string>>
 	return { MYBICOCCA_FIXTURE_PROVISIONED: target.id };
 }
 
+let launches = 0;
+
 export async function launch(target: Target, _screen: Screen | undefined, _site: Site, results: string): Promise<Device> {
 	if (process.env.MYBICOCCA_FIXTURE_PROVISIONED !== target.id) throw Error('provisioning did not hand its environment over');
 	log('launching');
-	if (process.env.MYBICOCCA_FIXTURE_CASE === 'still') throw new SimulatorStill('The simulator gave no answer before the browser was opened: simctl appinfo', 120);
-	if (process.env.MYBICOCCA_FIXTURE_CASE === 'hangs') throw Error('Safari did not open');
+	launches++;
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'still' || (process.env.MYBICOCCA_FIXTURE_CASE === 'hangs-then-still' && launches === 2)) throw new SimulatorStill('The simulator gave no answer before the browser was opened: simctl appinfo', 120);
+	if (process.env.MYBICOCCA_FIXTURE_CASE === 'no-session') throw new DeviceFault('ECONNRESET');
+	if (process.env.MYBICOCCA_FIXTURE_CASE?.startsWith('hangs')) throw Error('Safari did not open');
 	const device = new FakeDevice(target, results);
 	device.note('launched');
 	return device as unknown as Device;

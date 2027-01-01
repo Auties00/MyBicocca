@@ -52,6 +52,11 @@
 
 	const uid = $props.id();
 	const dense = $derived(variant === 'side');
+	/*
+	 * Firefox 115 on an Android tablet says it has a mouse and no finger. How many fingers the screen
+	 * takes it says all the same.
+	 */
+	const takesFinger = navigator.maxTouchPoints > 0;
 	const tree = $derived(manager.tree);
 	const accountName = $derived(session.current?.account.displayName ?? '');
 
@@ -261,7 +266,7 @@
 {/snippet}
 
 {#if manager.loaded}
-	<div class={['list', variant]}>
+	<div class={['list', variant, { finger: takesFinger }]}>
 		{#if manager.volatile && !dense}
 			<Banner
 				tone="warning"
@@ -598,6 +603,14 @@
 		.count {
 			display: none;
 		}
+	}
+
+	.side.finger .row .more {
+		opacity: 1;
+	}
+
+	.finger .count {
+		display: none;
 	}
 
 	.foot {

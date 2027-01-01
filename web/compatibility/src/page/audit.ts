@@ -62,8 +62,8 @@ function sideways(): string | undefined {
  * viewport's own initial-scale counts (31-phone-firefox-1 and 29-phone-chrome-1 in CI: "width=569,
  * initial-scale=0.975" with 450 pixels shown, and every press there found no marker).
  *
- * Not so the desktop site Firefox for Android asks for on its own on a large screen (a tablet, an unfolded
- * foldable): it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
+ * Not so the desktop site of Firefox for Android, which it asks for on its own on a large screen (a tablet, an
+ * unfolded foldable) and on a phone where the person does: it lays the page out DESKTOP_WIDTH wide whatever the viewport asks, fits it to the screen,
  * and zooms to a field the person types in, to scale 1 there, which the viewport asks for too (846 of 980
  * shown, android-35-foldable-firefox-3, CI run 51976516744). There an open dialog and its buttons are
  * judged against what the screen shows instead, and the zoom is said as a note (DESKTOP_SITE_ZOOMED).
@@ -85,15 +85,28 @@ function widerThanShown(): string[] {
 	return [`The page is laid out ${Math.round(laid - shown)} px wider than the screen shows: ${numbers}`];
 }
 
-/** The width Firefox lays the desktop site out at, whatever the viewport asks. */
+/** The width Firefox lays the desktop site out at, whatever the viewport asks, before its zoom for the system's text size. */
 const DESKTOP_WIDTH = 980;
 
 /**
- * Whether this is the desktop site Firefox for Android asked for on its own: Firefox, a touch screen, a
- * user agent that names neither Android nor a phone, and the page laid out DESKTOP_WIDTH wide.
+ * Whether this is the desktop site of Firefox for Android: Firefox, a touch screen, a user agent that
+ * names neither Android nor a phone, and the page laid out as wide as Firefox lays that site out.
  */
-function desktopSite(laid: number): boolean {
-	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && laid === DESKTOP_WIDTH;
+export function desktopSite(laid: number): boolean {
+	return /Firefox\//.test(navigator.userAgent) && asksDesktop() && navigator.maxTouchPoints > 0 && desktopWidth(laid);
+}
+
+/**
+ * Whether `laid` is DESKTOP_WIDTH divided by a zoom Firefox can have (its Document::GetViewportInfo): it zooms
+ * by the system's text size, and a screen pixel is a whole number of sixtieths of a CSS px with the zoom and
+ * without. So a phone's page is 1143 px wide with the text at 85 % (980 x 35/30, a pixel ratio of 60/35), 871
+ * at 115 % (980 x 16/18), an unfolded foldable's 1150 at 85 % (980 x 27/23; CI run 52878852159). The zoom
+ * is taken from 0.8 to 2.5: Android's text sizes go from 85 to 200 %, and the suite sets up to 230 %.
+ */
+function desktopWidth(laid: number): boolean {
+	const zoomed = Math.round(60 / devicePixelRatio);
+	const plain = Math.round((DESKTOP_WIDTH * zoomed) / laid);
+	return plain >= 0.8 * zoomed && plain <= 2.5 * zoomed && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
 }
 
 /**
@@ -197,11 +210,33 @@ function insideCorners(target: Element, points: number[][]): number[][] {
 /** Whether the control that `scrolledClear` freed last is still free there. A bar may follow the scroll late. */
 let stillClear: (() => boolean) | undefined;
 
-/** How far the page is scrolled from one place tried to the next, in `scrolledClear`. */
+/** How far the page or a box is scrolled from one place tried to the next, in `scrolledClear`. */
 const SCROLL_STEP = 8;
 
+/** The boxes `e` stands in that a finger can scroll up and down, the innermost first. */
+function scrollableAround(e: Element): Element[] {
+	const boxes: Element[] = [];
+	for (let a = e.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement)
+		if (a.scrollHeight > a.clientHeight + 1 && /^(auto|scroll)$/.test(styleOf(a).overflowY)) boxes.push(a);
+	return boxes;
+}
+
+/** Scrolls a box at once by so much; what of it the box could not go. */
+function scrollBox(box: Element, by: number): number {
+	const before = box.scrollTop;
+	try {
+		box.scrollTo({ top: before + by, behavior: 'instant' });
+	} catch {
+		box.scrollTop = before + by;
+	}
+	return by - (box.scrollTop - before);
+}
+
 /**
- * Whether scrolling the page brings every point of the square from under what stays put over it. All is
+ * Whether scrolling the page, or the boxes in it that scroll, brings every point of the square from under
+ * what stays put over it. The page first; then the boxes around the control, the page only for what they
+ * cannot go: the hours of the calendar's day scroll in a page that does not, and the day's last card was
+ * taken for lost under the button (433 and 444 px high, Firefox on Android 11 and 15, CI run 52878852159). All is
  * looked at in the middle of the window first, and in a low one that is where the floating button
  * stands: of a small phone on its side 208 px show, the button from 66 to 118 (Android 13, CI run
  * 51780356296). Tried only under something fixed or sticky; what stays covered at every place is covered.
@@ -219,8 +254,19 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 	const above = Math.min(...points.map(([, y]) => y)),
 		below = Math.max(...points.map(([, y]) => y));
 	const v = view();
-	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) {
-		scrollWindow({ top: home + at.top + above - top });
+	const tops: number[] = [];
+	for (let top = v.top + 1; top + below - above < v.top + v.height; top += SCROLL_STEP) tops.push(top);
+	const boxes = scrollableAround(target);
+	const homes = boxes.map((box) => box.scrollTop);
+	const byBoxes = (top: number) => {
+		let by = target.getBoundingClientRect().top + above - top;
+		for (const box of boxes) if (Math.abs(by) >= 1) by = scrollBox(box, by);
+		if (Math.abs(by) >= 1) scrollWindow({ top: scrollY + by });
+	};
+	const places = tops.map((top) => () => scrollWindow({ top: home + at.top + above - top }));
+	if (boxes.length) places.push(() => scrollWindow({ top: home }), ...tops.map((top) => () => byBoxes(top)));
+	for (const go of places) {
+		go();
 		// Read again: at the page's ends it goes less far, and a control may stick.
 		const hits = () => {
 			const now = target.getBoundingClientRect();
@@ -236,6 +282,7 @@ function scrolledClear(target: Element, square: number[][], under: (Element | nu
 		}
 		if (!under.length && hits().every((hit) => hit && !stays(hit))) under.push(...hits());
 	}
+	boxes.forEach((box, i) => scrollBox(box, homes[i]! - box.scrollTop));
 	scrollWindow({ top: home });
 	return false;
 }
@@ -562,6 +609,25 @@ function barOver(e: Element): Element | undefined {
 }
 
 /**
+ * The text at the page's end: the last one, but in a box that scrolls and places its texts itself, the lowest of
+ * them. The calendar's week ended with a deadline at 00:59, at the top of the hours: at their end it was
+ * "cut off by its box" (iOS 15.5 and 17.5 with large text, CI run 52878852159).
+ */
+function lastOf(texts: Element[]): Element | undefined {
+	const last = texts[texts.length - 1];
+	let placed = false;
+	for (let a: Element | null = last ?? null; a && a !== document.body; a = a.parentElement) {
+		if (placed && a !== last && /auto|scroll/.test(styleOf(a).overflowY)) {
+			const box = a;
+			const bottom = (e: Element) => e.getBoundingClientRect().bottom;
+			return texts.filter((e) => box.contains(e)).reduce((lowest, e) => (bottom(e) > bottom(lowest) ? e : lowest), last);
+		}
+		placed ||= styleOf(a).position === 'absolute';
+	}
+	return last;
+}
+
+/**
  * Whether the page's text can be scrolled to: the last one clear of the phone's tab bar, and the lowest
  * one above the end of the page and of the window. Safari 17 reckoned a grid's row taller than the page
  * it stood in, whose last rows then stayed under the window with nothing left to scroll.
@@ -585,7 +651,7 @@ function* endOutOfReach(): Generator<string> {
 			!e.closest('dialog,[popover],.maplibregl-map')
 	);
 	const inBar = (e: Element) => !!fixedPart(e) && !fixedPart(e)!.contains(main);
-	const last = texts.filter((e) => !inBar(e)).pop();
+	const last = lastOf(texts.filter((e) => !inBar(e)));
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
@@ -806,7 +872,7 @@ export async function audit(scope?: string | null, bareBox = false): Promise<str
 				// The map pans: its pins pass under the panels, which is how a map works.
 				if (e.closest('.maplibregl-map, .pin-layer')) continue;
 				// For the keyboard only: it waits above the page until it has the focus.
-				if (e.matches('.skip')) continue;
+				if (e.matches('a.skip')) continue;
 				// What a half-open sheet holds is reached by opening it, what it hides by closing it.
 				if (sheet && e !== handle && sheet.contains(e) !== expanded) continue;
 				// The fields a design draws itself are invisible: their label is what is pressed.

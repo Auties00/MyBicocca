@@ -23,11 +23,11 @@ export const QUIET = 3 * 60_000;
  */
 export const LONGEST = 5 * 60_000;
 
-/** Those that say nothing while they download: well, brew was silent for 175 s and winget for 95. Only LONGEST holds for them. */
-const SILENT = new Set(['brew', 'winget']);
+/** Those that say nothing while they download: well, brew was silent for 175 s, winget for 95 and sdkmanager for the 101 of an Android image. Only LONGEST holds for them. */
+const SILENT = new Set(['brew', 'winget', 'sdkmanager']);
 
 /** How long this command may bring nothing. */
-export const quietFor = (command: string) => (SILENT.has(command) ? LONGEST : QUIET);
+export const quietFor = (command: string) => (SILENT.has(command.split('/').at(-1)!) ? LONGEST : QUIET);
 
 /** The first words of every such end: the reports and the workflow know it by them. */
 export const SETUP_STOPPED = "The machine's setup stopped";
@@ -40,10 +40,13 @@ export class SetupStopped extends Error {
 	}
 }
 
-/** Tells the job's later steps, one of which ends it by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
-export function markStopped(error: SetupStopped) {
-	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `MYBICOCCA_SETUP_STOPPED=${error.message.replace(/\s+/g, ' ')}\n`);
+/** Tells the job's later steps, by a variable of theirs. */
+export function tellJob(name: string, words: string) {
+	if (process.env.GITHUB_ENV) appendFileSync(process.env.GITHUB_ENV, `${name}=${words.replace(/\s+/g, ' ')}\n`);
 }
+
+/** One of them ends the job by that name (`SETUP_STOPPED_STEP`, config/groups.ts). */
+export const markStopped = (error: SetupStopped) => tellJob('MYBICOCCA_SETUP_STOPPED', error.message);
 
 /**
  * The command made to tell its progress, where it can: apt each percent of a download and each package, npm each
@@ -62,8 +65,8 @@ const TOLD = /^(dlstatus|pmstatus|pmconffile):|^npm http |^\[[= ]*\] *\d+%/;
 /** What fails and is tried again: apt's `Ign:` and `Err:` (a mirror that does not answer gives one every half minute) and npm's attempts. */
 const FAILING = /^(Ign|Err):|^[WE]: |\battempt \d+ failed\b/;
 
-/** What apt and npm say when the network brought them nothing: no fault of what was asked for. */
-const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) network /;
+/** What apt, npm and sdkmanager say when the network brought them nothing: no fault of what was asked for. */
+const UNREACHED = /^E: (Failed|Unable) to fetch|^npm (ERR!|error) network |^Failed to (download package archive|connect to remote repository)/;
 
 /** What a line says, without the time left (in brackets) and parts of a percent, or nothing if it says no progress. */
 export function progress(line: string): string {

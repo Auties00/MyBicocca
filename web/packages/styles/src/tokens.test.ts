@@ -33,14 +33,24 @@ interface Browser {
 	layers: boolean;
 	/** The person asks for less motion. */
 	reduced?: boolean;
+	/** Firefox. */
+	gecko?: boolean;
+	/** How the app is shown: in a tab, full screen, installed. */
+	shown?: 'browser' | 'fullscreen' | 'standalone';
 }
 
 /** The value a token ends up with on the page: the last one among the rules that apply. */
-function valueOf(css: string, token: string, { linear, layers, reduced = false }: Browser) {
+function valueOf(
+	css: string,
+	token: string,
+	{ linear, layers, reduced = false, gecko = false, shown = 'browser' }: Browser
+) {
 	const holds = ({ name, params }: AtRule) => {
 		if (name === 'layer') return layers;
 		if (params.includes('revert-layer')) return !layers;
 		if (params.includes('linear(')) return linear;
+		if (params.includes('-moz-appearance')) return gecko;
+		if (params.includes('display-mode')) return params.includes(shown);
 		return params.includes('prefers-reduced-motion') && reduced;
 	};
 	let value: string | undefined;
@@ -51,6 +61,19 @@ function valueOf(css: string, token: string, { linear, layers, reduced = false }
 	});
 	return value;
 }
+
+describe("the room kept for the system's bar", () => {
+	it('is none in a Firefox tab, which ends above that bar, and what the browser tells elsewhere', async () => {
+		const css = await shipped();
+		const kept = (browser: Partial<Browser>) =>
+			valueOf(css, '--safe-bottom', { linear: true, layers: true, ...browser });
+		const told = /^env\(safe-area-inset-bottom, ?0px\)$/;
+		expect(kept({ gecko: true })).toBe('0px');
+		expect(kept({ gecko: true, shown: 'fullscreen' })).toMatch(told);
+		expect(kept({ gecko: true, shown: 'standalone' })).toMatch(told);
+		expect(kept({})).toMatch(told);
+	});
+});
 
 describe('the springs', () => {
 	const springs = ['--spring-standard', '--spring-pop'];

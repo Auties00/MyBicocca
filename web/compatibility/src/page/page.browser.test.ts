@@ -24,6 +24,7 @@ import { bundle } from '../site/bundle.ts';
 import { walkDialog } from '../suite/focusWalk.ts';
 import { RAISED } from '../suite/keyboardStuck.ts';
 import { uiStrings } from '../site/strings.ts';
+import { look } from '../devices/native.ts';
 import { MARKERS, type Rect } from './contract.ts';
 import type { PageApi } from './index.ts';
 import {
@@ -218,6 +219,38 @@ for (const browserName of browsers)
 			assert.ok(marks[0]!.y < marks[1]!.y && marks[1]!.y < marks[2]!.y, 'top to bottom');
 		}
 
+		test("a catalogue row's button of other editions stands 12 px and more from the middle of the programme's link above it", async () => {
+			await open('checks');
+			const styles = await Promise.all([
+				...['tokens.css', 'base.css'].map((file) => readFile(join(WEB, 'packages/styles/src', file), 'utf8')),
+				...['ui/Pieces.svelte', 'features/elearning/components/catalog/SearchResults.svelte'].map(styleOf)
+			]);
+			const near: string[] = [];
+			for (const text of [100, 112.5, 130, 200]) {
+				const found = await browser.execute(
+					async (html: string) => {
+						const frame = document.createElement('iframe');
+						frame.style.cssText = 'position: fixed; inset: 0 auto auto 0; border: 0; width: 320px; height: 300px';
+						frame.srcdoc = html;
+						await new Promise((loaded) => {
+							frame.onload = loaded;
+							document.body.append(frame);
+						});
+						const box = (css: string) => frame.contentDocument!.querySelector(css)!.getBoundingClientRect();
+						const [link, button] = [box('.programme'), box('.editions-toggle')];
+						frame.remove();
+						return { below: button.top - (link.top + link.height / 2), under: button.left < link.right && button.bottom > link.bottom, high: button.height };
+					},
+					`<!doctype html><html style="font-size: ${text}%"><style>${styles.join('\n')}</style><body>
+					<div class="texts" style="width: 150px"><span class="facts apart"><span class="pieces"><span class="run">
+					<span class="piece"><span><a class="programme" href="#p">Informatica</a></span> </span>
+					<span class="piece"><button type="button" class="editions-toggle">+1 altra edizione</button> </span></span></span></span></div>`
+				);
+				if (!found.under || found.below < 12 || found.high < 24) near.push(`text at ${text}%: ${JSON.stringify(found)}`);
+			}
+			assert.deepEqual(near, []);
+		});
+
 		test('the quiz’s bar shows its saving sign and its time whole beside a long name', async () => {
 			await open('short');
 			const styles = await Promise.all([
@@ -280,6 +313,22 @@ for (const browserName of browsers)
 			const far = await call('target');
 			assert.ok(far);
 			assert.ok(far.rect.y >= 0 && far.rect.y + far.rect.height <= far.viewport.innerHeight, 'scrolled into view');
+			// So is one whose middle is inside the window by less than a pixel.
+			await browser.execute(() => {
+				document.body.style.minHeight = '300vh';
+				scrollTo(0, 0);
+				const edge = Object.assign(document.createElement('button'), { id: 'edge', textContent: 'Edge' });
+				edge.style.cssText = `position:absolute;box-sizing:border-box;z-index:9;left:0;height:40px;margin:0;top:${innerHeight - 20.4}px`;
+				document.documentElement.append(edge);
+			});
+			assert.equal(await call('seek', { css: '#edge' }), 'found');
+			const edge = await call('target');
+			assert.ok(edge && edge.rect.y + edge.rect.height / 2 + 1 < edge.viewport.innerHeight, 'its middle in the window: ' + JSON.stringify(edge));
+			await browser.execute(() => {
+				document.getElementById('edge')!.remove();
+				document.body.style.minHeight = '';
+				scrollTo(0, 0);
+			});
 		});
 
 		test('pressArm says where a click went that is not the marked control: the page moved under the finger', async () => {
@@ -321,9 +370,13 @@ for (const browserName of browsers)
 				scrollTo(0, 40);
 			});
 			await browser.pause(700);
+			const rested = await call('sinceScroll');
+			assert.ok(rested !== null && rested >= 500, 'no scroll for the pause: ' + rested);
 			await call('pressArm');
 			await browser.execute(() => scrollTo(0, 0));
 			await browser.pause(200);
+			const since = await call('sinceScroll');
+			assert.ok(since !== null && since < rested, 'the scroll after it is the last: ' + since);
 			const moved = await call('pressSeen');
 			assert.ok((moved?.stillFor ?? 0) >= 500, 'still for the pause before the press: ' + JSON.stringify(moved));
 			assert.ok(moved?.movedAfter !== null && (moved?.movedAfter ?? -1) >= 0, 'the scroll after it is seen: ' + JSON.stringify(moved));
@@ -422,6 +475,31 @@ for (const browserName of browsers)
 				await browser.pause(100);
 				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, true, change);
 			}
+			// Put in and taken out at once, as the app measures its text size after each touch: nothing of it is left.
+			for (const at of ['head', 'body', 'moved', 'own'] as const) {
+				await call('pressArm');
+				await browser.execute(() => {
+					const button = document.querySelector('#save')!;
+					button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+					button.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+					button.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+				});
+				await browser.execute((where: string) => {
+					// The page's own element, moved and then taken out: the page lost it.
+					const own = where === 'own' ? document.querySelector('#save')! : null;
+					const probe = own ?? document.createElement('div');
+					if (own) Object.assign(window, { taken: own });
+					const parent = where === 'head' ? document.head : document.body;
+					parent.appendChild(probe);
+					probe.getBoundingClientRect();
+					parent.removeChild(probe);
+					// One that stays counts, wherever it stood in between.
+					if (where === 'moved') document.head.appendChild(probe);
+				}, at);
+				await browser.pause(100);
+				assert.equal((await call('pressSeen'))?.changedSinceMouseUp, at === 'moved' || at === 'own', at);
+				await browser.execute(() => void document.body.append(...[(window as { taken?: Element }).taken ?? []].flat()));
+			}
 			// The usual order, the mouse's events after the lift: no such sign.
 			await call('pressArm');
 			await browser.execute(() => {
@@ -439,7 +517,7 @@ for (const browserName of browsers)
 			const armed = await call('pressSeen');
 			assert.deepEqual(
 				{ ...armed, held: 0, stillFor: 0 },
-				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, mouseBeforeUp: false, held: 0 }
+				{ doc, down: null, downOnControl: null, up: null, cancelled: false, click: null, away: null, stillFor: 0, movedAfter: null, twoPlaces: null, prevented: false, mouseBeforeUp: false, heldFor: null, mouse: false, held: 0 }
 			);
 			assert.equal(typeof armed?.held, 'number', 'how long the thread was held, measured');
 			// The finger down and up, the click not yet: as Firefox gives it, after the next step could scroll.
@@ -451,6 +529,10 @@ for (const browserName of browsers)
 			assert.match(seen?.down ?? '', /Save/);
 			assert.match(seen?.up ?? '', /Save/);
 			assert.equal(seen?.click, null, 'no click yet');
+			assert.equal(typeof seen?.heldFor, 'number', 'how long the finger was down, measured');
+			assert.equal(seen?.mouse, false, 'no mouse event yet');
+			await browser.execute(() => document.querySelector('#save')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
+			assert.equal((await call('pressSeen'))?.mouse, true);
 			await browser.execute(() => document.querySelector<HTMLElement>('#save')!.click());
 			seen = await call('pressSeen');
 			assert.match(seen?.click ?? '', /Save/, 'the late click counted');
@@ -733,7 +815,7 @@ for (const browserName of browsers)
 			assert.deepEqual(site.errors.filter((e) => e.kind === 'setup'), []);
 		});
 
-		test('reachable: the sheet\'s foot button and title in the two recorded layouts of calendar-menu-beside, and neither under one menu over both', async () => {
+		test('inReach: the sheet\'s foot button and title in the two recorded layouts of calendar-menu-beside, and neither under one menu over both', async () => {
 			await open('clean');
 			// The layouts as recorded (CSS px of the window): Android 10 Firefox at 200 % text, 320 x 575, the menu over the
 			// title (first wave); the 17.5 iPhone SE with large text, 375 x 538, the menu over the foot's button (the rented Mac).
@@ -771,7 +853,7 @@ for (const browserName of browsers)
 				);
 			const button = 'dialog[open] footer button';
 			const title = 'dialog[open] h2';
-			const reach = async () => [await call('reachable', button), await call('reachable', title)];
+			const reach = async () => [await call('inReach', button), await call('inReach', title)];
 			// The middle a press aims at, outside the menu: the free one is pressed where the menu is not.
 			const outside = (css: string) =>
 				browser.execute((css: string) => {
@@ -786,6 +868,9 @@ for (const browserName of browsers)
 			await lay([81, 325, 354, 528], [16, 50, 160, 87], [16, 474, 359, 522]);
 			assert.deepEqual(await reach(), [false, true], 'the iPhone SE: the button under the menu, the title free');
 			assert.equal(await outside(title), true);
+			// Chrome on the foldable, CI run 52878852159: the menu over the button's upper third, its middle free.
+			await lay([345, 214, 563, 410], [44, 25, 124, 60], [386, 404, 578, 450]);
+			assert.deepEqual(await reach(), [false, true], 'the button partly under the menu: a press of it fails at its marks');
 			await lay([5, 30, 370, 530], [16, 50, 160, 87], [16, 474, 359, 522]);
 			assert.deepEqual(await reach(), [false, false], 'one menu over both: neither, and the step fails');
 			await browser.execute(() => (document.getElementById('menu')?.remove(), document.getElementById('sheet')?.remove()));
@@ -833,6 +918,67 @@ for (const browserName of browsers)
 				await call('erase');
 				await browser.execute(() => document.getElementById('mark-cover')?.remove());
 			}
+		});
+
+		test('paint draws its line with the marks where asked, down the window’s side, and erase takes it away', async () => {
+			await open('controls');
+			assert.equal(await call('seek', { css: '#save' }), 'found');
+			const plain = await call('paint');
+			assert.equal(look(await screenshot()).current, true, 'the marks say so');
+			await call('erase');
+			const untouched = await browser.execute(() => document.body.outerHTML);
+			assert.deepEqual(await call('paint', false, false, true), plain, 'the marks in the same places');
+			const found = await call('target');
+			assert.ok(found);
+			assertMarks(await screenshot(), found.rect, found.rect.x + found.rect.width / 2, found.viewport.devicePixelRatio);
+			// The control hidden whole by a bar of the page's: the line alone says that the picture is of now.
+			await browser.execute((r: { y: number; height: number }) => {
+				const bar = Object.assign(document.createElement('div'), { id: 'mark-cover' });
+				bar.style.cssText = `position:fixed;left:0;right:0;top:${r.y - 4}px;height:${r.height + 8}px;background:#800;z-index:2147483647`;
+				document.body.append(bar);
+			}, found.rect);
+			const hidden = look(await screenshot());
+			assert.ok('missing' in hidden.markers && hidden.current, JSON.stringify(hidden));
+			await browser.execute(() => document.getElementById('mark-cover')?.remove());
+			await call('erase');
+			assert.equal(await call('marksLeft'), 0);
+			assert.equal(look(await screenshot()).current, false);
+			assert.equal(await browser.execute(() => document.body.outerHTML), untouched);
+		});
+
+		test('panFrom gives a place whose touches the page leaves to the browser', async () => {
+			await open('controls');
+			const { width, height } = (await call('viewport')).visual;
+			const as = (agent: string, laid: number) =>
+				browser.execute(
+					(agent, laid) => {
+						Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => agent });
+						Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => 5 });
+						Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => laid });
+					},
+					agent,
+					laid
+				);
+			// A page the app laid out wider than the phone shows, 569 px of which 450: a fault, and nothing to pan.
+			await as('Mozilla/5.0 (Android 12; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0', 569);
+			assert.equal(await call('panFrom'), null);
+			const desktop = 'Mozilla/5.0 (X11; Linux x86_64; rv:152.0) Gecko/20100101 Firefox/152.0';
+			await as(desktop, 1000);
+			assert.equal(await call('panFrom'), null, 'a width Firefox does not lay its desktop site out at');
+			await as(desktop, 980);
+			assert.deepEqual(await call('panFrom'), { x: width / 2, y: height / 2 });
+			// The page's own in the middle: beside it. All of it its own: none.
+			const own = (inset: string) =>
+				browser.execute((inset: string) => {
+					document.getElementById('own')?.remove();
+					const box = Object.assign(document.createElement('div'), { id: 'own' });
+					box.style.cssText = `position:fixed;inset:${inset};touch-action:pan-y`;
+					document.body.append(box);
+				}, inset);
+			await own('0 40%');
+			assert.deepEqual(await call('panFrom'), { x: width / 4, y: height / 2 });
+			await own('0');
+			assert.equal(await call('panFrom'), null);
 		});
 
 		test('marksLeft counts the marks until they are erased; repaintOver leaves the page as it was, inside a dialog too', async () => {
@@ -887,6 +1033,18 @@ for (const browserName of browsers)
 				assert.ok(laid?.every((d) => Math.abs(d) < 1), `${transform}: ${laid}`);
 			}
 			await browser.execute(() => document.getElementById('repaint-dialog')!.remove());
+		});
+
+		test('fillWindow lays one colour over the whole window and leaves nothing behind', async () => {
+			await open('controls');
+			const page = () => browser.execute(() => document.body.outerHTML);
+			const untouched = await page();
+			await call('fillWindow', '#00ff00');
+			const { data, width, height } = PNG.sync.read(await screenshot());
+			const green = (x: number, y: number) => data.subarray((y * width + x) * 4, (y * width + x) * 4 + 3).join() === '0,255,0';
+			for (const [x, y] of [[2, 2], [width >> 1, height >> 1], [2, height - 3]]) assert.ok(green(x, y), `${x},${y}`);
+			await call('fillWindow', null);
+			assert.equal(await page(), untouched);
 		});
 
 		test('paint puts a field’s marks in its parent, over the field', async () => {
@@ -1171,12 +1329,13 @@ for (const browserName of browsers)
 			await open('clean');
 			// The visible part as a phone reports it: a stand-in, the window's own being the whole window. `as`: the
 			// browser as the page sees it (its user agent, touch points), the width laid out and the viewport's width.
-			type As = { agent?: string; touch?: number; laid?: number; width?: string };
+			type As = { agent?: string; touch?: number; laid?: number; width?: string; ratio?: number };
 			const fake = (scale: number, asked: number, short: number, as: As = {}) =>
 				browser.execute(
 					(scale, asked, short, as: As) => {
 						if (as.agent) Object.defineProperty(navigator, 'userAgent', { configurable: true, get: () => as.agent });
 						if (as.touch !== undefined) Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, get: () => as.touch });
+						if (as.ratio) Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => as.ratio });
 						if (as.laid) Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, get: () => as.laid });
 						let meta = document.querySelector('meta[name="viewport"]');
 						if (!meta) document.head.append((meta = Object.assign(document.createElement('meta'), { name: 'viewport' })));
@@ -1228,8 +1387,18 @@ for (const browserName of browsers)
 			assert.deepEqual(await wider(), [], 'the desktop site zoomed by the browser');
 			const zoomed = (await call('audit')).filter((p) => p.startsWith(DESKTOP_SITE_ZOOMED));
 			assert.deepEqual(zoomed, [`${DESKTOP_SITE_ZOOMED}134 px a pan away, 980 px at scale 1.000, 846 shown at the scale asked (1)`]);
+			// Zoomed by the system's text size, that site is wider or narrower than 980 px: 85 % and 115 % on a phone, 85 % on
+			// an unfolded foldable (android-28-phone-firefox-1 and -3, android-35-foldable-firefox-2).
+			for (const [laid, short, ratio] of [[1143, 723, 60 / 35], [871, 487, 60 / 16], [1150, 322, 60 / 27]]) {
+				await fake(1, 1, short, { ...site, laid, ratio });
+				assert.deepEqual(await wider(), [], `the desktop site ${laid} px wide`);
+				// Another width at that pixel ratio, or that width at another one, is none Firefox lays out.
+				await fake(1, 1, short, { ...site, laid: laid + 12, ratio });
+				assert.equal((await wider()).length, 1, `${laid + 12} px`);
+			}
+			await fake(1, 1, 134, { ratio: 1 });
 			// The same numbers anywhere else are still the fault: no touch screen, a phone's agent, another width.
-			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }])
+			for (const as of [{ ...site, touch: 0 }, { ...site, agent: 'Mozilla/5.0 (Android 15; Mobile; rv:152.0) Gecko/152.0 Firefox/152.0' }, { ...site, laid: 1000 }, { ...site, laid: 1143 }, { ...site, laid: 1960 }])
 				assert.match((await (await fake(1, 1, 134, as), wider())).join(' | '), /^The page is laid out \d+ px wider than the screen shows/, JSON.stringify(as));
 			// Skipped there, an open dialog and its buttons are judged against what the screen shows: whole inside, nothing
 			// said; reaching past its right side, the dialog and its button are.
@@ -1316,6 +1485,26 @@ for (const browserName of browsers)
 			assert.equal(covered('Never clear'), true, problems.join(' | '));
 			assert.equal(covered('Covered whole'), true, problems.join(' | '));
 			assert.equal(await browser.execute(() => scrollY), 0, 'scrolled back');
+		});
+
+		test('the audit scrolls the box a control stands in from under a floating button, where the page does not scroll', async () => {
+			// The calendar's day in a low window: a box of hours, and a button floating over its middle.
+			const covered = async (end: number) => {
+				await open('clean');
+				await browser.execute((end: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div id="hours" style="position:fixed;inset:0;overflow-y:auto">
+						<div style="position:relative;height:calc(100vh + ${end}px)"><button style="position:absolute;left:0;bottom:${end}px;width:200px;height:24px">Last of the day</button></div></div>
+						<button style="position:fixed;left:0;top:calc(50vh - 30px);width:200px;height:60px">Over it</button>
+						<button style="position:fixed;left:0;bottom:0;width:200px;height:calc(50vh - 40px)">Below it</button>`;
+				}, end);
+				assert.ok(await browser.execute(() => document.documentElement.scrollHeight <= innerHeight), 'the page does not scroll');
+				return (await call('audit')).filter((p) => p.startsWith('Covered: button "Last of the day"'));
+			};
+			// Room below it, so that it comes above the button; and none: it stays under the lower one.
+			const height = await browser.execute(() => innerHeight);
+			assert.deepEqual(await covered(height), [], 'scrolled above the button');
+			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
 		});
 
 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
@@ -1636,6 +1825,18 @@ for (const browserName of browsers)
 			assert.deepEqual(await under(), [], 'a line no higher than its letters');
 			await lastIn('width: 1px; height: 1px');
 			assert.deepEqual(await under(), [], 'a text for screen readers');
+			// Hours with events placed among them: the lowest is the end, not the one that comes last.
+			const hours = (free: number) =>
+				browser.execute((free: number) => {
+					const event = (at: string, text: string) => `<p style="position: absolute; margin: 0; ${at}; font: 14px/20px sans-serif">${text}</p>`;
+					document.querySelector('.list')!.innerHTML =
+						`<div style="position: relative; height: 300vh">${event(`bottom: ${free}px`, 'Evening')}${event('top: 0', 'Night')}</div>`;
+					document.querySelector('main')!.style.paddingBottom = '0';
+				}, free);
+			await hours(80);
+			assert.deepEqual(await under(), [], 'the last event is the first of the day');
+			await hours(0);
+			assert.match((await under()).join(' | '), /^The end of the page stays under the tab bar: p "Evening"/);
 		});
 
 		test('the audit finds a page that ends before its content', async () => {
@@ -2018,6 +2219,13 @@ for (const browserName of browsers)
 			assert.ok(label && label.width <= 120.5, 'the label as far as its box shows it: ' + JSON.stringify(label));
 			// Safari gives a closed details' words rects, and they are counted as left out; Chrome lays out none.
 			assert.ok(cut.leftOut.closed <= 1 && cut.leftOut.clipped >= 2, JSON.stringify(cut.leftOut));
+			// So does a clip-path: a line below the cut is none the picture must show, one it shortens counts as far as it shows.
+			await open('drawn', {}, '?case=inset');
+			const inset = await call('textBoxes', 24);
+			assert.deepEqual(inset.boxes.map((b) => b.text).sort(), ['A line above the cut', 'A line the cut shortens'], JSON.stringify(inset));
+			const shortened = inset.boxes.find((b) => b.text === 'A line the cut shortens');
+			assert.ok(shortened && shortened.height < 11, JSON.stringify(shortened));
+			assert.equal(inset.leftOut.clipped, 1);
 			// Parts closed until found: the browser skips their words, or gives them no box where it does not know the word
 			// (Firefox before 139, Safari before 26.2). Left out and counted, and the chosen part's words judged.
 			await open('drawn', {}, '?case=parts');
@@ -2407,6 +2615,26 @@ for (const browserName of browsers)
 			}
 		});
 
+		test("axe judges a card in a box that scrolls by itself by the part a person can scroll clear of the box's head", async () => {
+			await open('bars');
+			const place = (css: string) =>
+				browser.execute((css) => {
+					const box = document.querySelector(css)!.closest('.box')!;
+					box.scrollIntoView({ block: 'center' });
+					box.scrollTop = 40;
+					return { window: scrollY, box: box.scrollTop, under: document.querySelector(css)!.getBoundingClientRect().top - box.getBoundingClientRect().top };
+				}, css);
+			const sized = async (scope: string) => (await call('axe', scope)).violations.find((v) => v.rule === 'target-size');
+			const before = await place('#boxed');
+			assert.equal(before.under, 40, "the card's top, 24 px of it to press, is under the head");
+			assert.equal(await sized('#boxed-pile'), undefined, 'its 24 px show whole with the box scrolled back');
+			const after = await browser.execute(() => ({ window: scrollY, box: document.querySelector('#boxed')!.closest('.box')!.scrollTop }));
+			assert.deepEqual(after, { window: before.window, box: before.box }, 'the box and the page scrolled back as they were');
+			await place('#boxed-sliver');
+			const found = await sized('#boxed-sliver-pile');
+			assert.ok(found?.nodes.some((n) => n.target === '#boxed-sliver'), '12 px stay too little: ' + JSON.stringify(found));
+		});
+
 		test('axe fails a target under a fixed bar wherever the page is scrolled', async () => {
 			await open('bars');
 			const sized = (await call('axe', '#pinned-row')).violations.find((v) => v.rule === 'target-size');
@@ -2642,6 +2870,86 @@ for (const browserName of browsers)
 			const late = await call('sweep', { route: '/fixtures/late-wide.html?halves', from: 480, to: 520 });
 			assert.ok('bad' in late, JSON.stringify(late));
 			assert.equal(late.bad[0]?.[0], 480, JSON.stringify(late));
+		});
+
+		test('seek scrolls a control out from under an open menu, and leaves in the middle one no place clears', async () => {
+			await open('sticky');
+			const lay = (menu: string, fixed: boolean) =>
+				browser.execute(
+					(menu: string, fixed: boolean) => {
+						document.getElementById('row')?.remove();
+						document.getElementById('menu')?.remove();
+						const row = Object.assign(document.createElement('button'), { id: 'row', textContent: 'Materiale' });
+						row.style.cssText = fixed ? 'position: fixed; top: 45vh; left: 20px' : 'position: absolute; top: 150vh; left: 20px';
+						const list = Object.assign(document.createElement('div'), { id: 'menu' });
+						list.style.cssText = 'position: fixed; left: 0; right: 0; z-index: 9; background: #fff; ' + menu;
+						document.body.append(row, list);
+						scrollTo(0, 0);
+					},
+					menu,
+					fixed
+				);
+			const at = () =>
+				browser.execute(() => {
+					const { top, bottom, left } = document.getElementById('row')!.getBoundingClientRect();
+					return { top, clear: document.elementFromPoint(left + 9, (top + bottom) / 2)?.id === 'row', scrolled: scrollY };
+				});
+			await lay('top: 40vh; height: 20vh', false);
+			assert.equal(await call('seek', { css: '#row' }), 'found');
+			const beside = await at();
+			assert.ok(beside.clear && beside.top >= 56, 'above the menu, clear of the bar: ' + JSON.stringify(beside));
+			await lay('top: 0; height: 100vh', false);
+			assert.equal(await call('seek', { css: '#row' }), 'found');
+			const under = await at();
+			await browser.execute(() => document.getElementById('row')!.scrollIntoView({ block: 'center' }));
+			assert.ok(!under.clear && Math.abs(under.top - (await at()).top) < 2, 'under one over all of the window, in the middle: ' + JSON.stringify(under));
+			await lay('top: 40vh; height: 20vh', true);
+			await call('seek', { css: '#row' });
+			assert.deepEqual([(await at()).clear, (await at()).scrolled], [false, 0], 'one the page does not carry stays, and so does the page');
+		});
+
+		test('onePlace puts together a page Firefox draws in one place and tells of in another, and no page with a keyboard or enlarged', async () => {
+			await open('sticky');
+			const stands = (pageTop: number, height = 0, width = 0) =>
+				browser.execute(
+					(pageTop: number, height: number, width: number) => {
+						scrollTo(0, 93);
+						const v = window.visualViewport!;
+						Object.defineProperties(v, {
+							pageTop: { configurable: true, get: () => pageTop },
+							height: { configurable: true, get: () => innerHeight - height },
+							width: { configurable: true, get: () => innerWidth - width }
+						});
+					},
+					pageTop,
+					height,
+					width
+				);
+			const place = () => browser.execute(() => Math.round(scrollY));
+			await stands(173);
+			assert.deepEqual([await call('onePlace'), await place()], browserName === 'firefox' ? [{ scrollY: 93, pageTop: 173 }, 173] : [null, 93]);
+			for (const [what, ...part] of [['the keyboard up', 173, 300], ['enlarged', 173, 0, 200], ['one place', 93]] as [string, number, number?, number?][]) {
+				await stands(...part);
+				assert.deepEqual([await call('onePlace'), await place()], [null, 93], what);
+			}
+		});
+
+		test('keysSeen counts the keys the page has had, whoever stops them', async () => {
+			await open('controls');
+			const before = await call('keysSeen');
+			await browser.execute(() => addEventListener('keydown', (e) => e.stopImmediatePropagation(), true));
+			await browser.keys(['Tab']);
+			await browser.keys(['Tab']);
+			assert.equal((await call('keysSeen')) - before, 2);
+			// One a frame has is the page's too, or an Escape it had would be pressed again.
+			await open('frames');
+			await browser.waitUntil(() => browser.execute(() => !!document.querySelector('iframe')?.contentWindow?.document.querySelector('button, input')));
+			const outside = await call('keysSeen');
+			await browser.execute(() => {
+				const view = document.querySelector('iframe')!.contentWindow! as Window & typeof globalThis;
+				view.document.querySelector('button, input')!.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+			});
+			assert.equal((await call('keysSeen')) - outside, 1, 'in a frame');
 		});
 
 		test('source gives the page as HTML', async () => {
@@ -2904,6 +3212,22 @@ for (const browserName of browsers)
 			assert.equal(await call('aimed'), null);
 		});
 
+		test('a control a few pixels of whose edge are under a bar is scrolled clear: its mark there would be cut', async () => {
+			await open('bars');
+			const place = (top: number) =>
+				browser.execute((top) => {
+					scrollBy(0, document.querySelector('#good')!.getBoundingClientRect().top - top);
+					return document.querySelector('#good')!.getBoundingClientRect().top;
+				}, top);
+			// The bar is 80 px high; the upper mark's middle is 4 px in, and 6 px high.
+			await place(77);
+			assert.equal(await call('seek', { css: '#good' }), 'found');
+			assert.ok((await call('target'))!.rect.y >= 80, 'clear of the bar');
+			const stands = await place(80);
+			assert.equal(await call('seek', { css: '#good' }), 'found');
+			assert.equal((await call('target'))!.rect.y, stands, 'one right below the bar stays where it is');
+		});
+
 		test('a control whose lower edge is under a floating bar is scrolled clear, not taken where it is', async () => {
 			await open('checks');
 			await browser.execute(() => {
@@ -2924,6 +3248,15 @@ for (const browserName of browsers)
 			const barTop = shown.viewport.visual.height - 80;
 			assert.ok(shown.rect.y + shown.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(shown.rect)}`);
 			assert.equal(await call('aimed'), null, 'the page agrees a press there meets it');
+			// Its last 3 px under the bar: the middle of the lowest mark is free, its foot is not.
+			await call('erase');
+			await browser.execute(() => {
+				document.getElementById('edge')!.style.top = `${innerHeight - 137}px`;
+				scrollTo(0, 0);
+			});
+			assert.equal(await call('seek', { css: '#edge' }), 'found');
+			const foot = await call('target');
+			assert.ok(foot && foot.rect.y + foot.rect.height < barTop, `scrolled clear of the bar: ${JSON.stringify(foot?.rect)}`);
 		});
 
 		test('focusObscured names the bar that hides the focused control in full, and only then', async () => {
@@ -2943,6 +3276,26 @@ for (const browserName of browsers)
 			assert.match(String(await call('focusObscured')), /^button "Sotto" under nav/);
 			await browser.execute(() => document.querySelector<HTMLElement>('#partly')!.focus({ preventScroll: true }));
 			assert.equal(await call('focusObscured'), null, 'half of it shows below the bar');
+		});
+
+		test('pageGrip: a finger that is to scroll the page starts above a box that scrolls and beside no bar', async () => {
+			const grip = async (top: number, bar: number) => {
+				await open('clean');
+				await browser.execute((top: number, bar: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div style="height:150vh"><div style="height:${top}vh">Days</div>
+						<div style="height:${100 - top}vh;overflow-y:auto"><div style="height:200vh">Hours</div></div></div>
+						<nav style="position:fixed;left:0;right:0;bottom:0;height:${bar}vh">Bar</nav>`;
+				}, top, bar);
+				return call('pageGrip', 0.7);
+			};
+			assert.equal(await grip(90, 10), 0.7, 'nothing in the way');
+			const above = await grip(52, 10);
+			assert.ok(above !== null && above > 0.4 && above < 0.52, `above the hours: ${above}`);
+			assert.equal(await grip(42, 10), 0.4, 'the highest place');
+			const over = await grip(90, 35);
+			assert.ok(over !== null && over > 0.55 && over < 0.65, `above the bar: ${over}`);
+			assert.equal(await grip(20, 10), null, 'the hours nearly all of it');
 		});
 
 		test('focusOn puts the focus on a control where it stands, and says when it cannot', async () => {

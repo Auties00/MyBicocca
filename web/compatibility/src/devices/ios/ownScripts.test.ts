@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ownLines, takeOwn } from './ownScripts.ts';
+import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
 
 /** A console entry as Appium gave it on iOS 17.5 and 26.5. */
 const line = (text: string, url: string, at: number) => ({
@@ -68,6 +68,13 @@ test('any other line names nothing: another script of Safari\'s, the same words 
 		{ message: 'null', timestamp: T }
 	];
 	assert.deepEqual(ownLines(others, 17), []);
+});
+
+test('what the console said about an error nobody knows is told, the nearest first, and that it said nothing', () => {
+	const app = 'http://127.0.0.1:4000/_app/app.js';
+	const entries = [line('TypeError: far', app, T + 9000), line('TypeError: second', '', T + 900), line('TypeError: first', app, T - 200), { message: 'not JSON', timestamp: T }];
+	assert.equal(saidAbout({ at: T }, entries), `the browser's console about then: -200 ms: TypeError: first (${app}); 900 ms: TypeError: second (no address)`);
+	assert.match(saidAbout({ at: T + 60_000 }, entries), /says no error within 5 s of it \(4 lines\)/);
 });
 
 test('two errors with one line leave one', () => {

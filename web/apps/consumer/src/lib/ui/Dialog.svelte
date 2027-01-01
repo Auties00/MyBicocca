@@ -135,6 +135,15 @@
 		let followed: number | undefined;
 		/** Until when every zoom counts as Firefox's: it settles its own for 0.4 s after a turn. */
 		let settling = 0;
+		/**
+		 * Until when a title is measured afresh at a size seen before: just upright again, Firefox on iOS 27.2
+		 * gives the new size with the title still laid out as before, and what that made of it stayed.
+		 */
+		let turning = 0;
+		/** How wide the screen was, in px of a page not enlarged: a turn changes it, no zoom does. */
+		let screenWidth = 0;
+		/** The zoom is the user's own: a turn leaves it so. */
+		let left = false;
 		let size = '';
 		const update = () => {
 			// A phone on its side: the dialog keeps what it had upright, as the page does, and goes on
@@ -144,9 +153,15 @@
 			// once the focus has gone. Any other zoom is the user's own: the dialog stops
 			// following and stays as the whole window has room for it.
 			const zoomed = zoomOverFit() > 1;
+			// Turned on its side, a tablet goes on showing the part of the desktop site it showed upright, now
+			// enlarged, whether or not the focus is still in here: the actions were below the screen.
+			const across = viewport.width * viewport.scale;
+			if (screenWidth && !left && Math.abs(across / screenWidth - 1) > 0.05)
+				settling = performance.now() + 1000;
+			screenWidth = across;
 			if (dialog.contains(document.activeElement) || performance.now() < settling)
 				followed = viewport.scale;
-			const left = zoomed && viewport.scale !== followed;
+			left = zoomed && viewport.scale !== followed;
 			if (zoomed && !left) {
 				dialog.style.setProperty('--visible-left', viewport.offsetLeft + 'px');
 				dialog.style.setProperty('--visible-width', viewport.width + 'px');
@@ -169,12 +184,15 @@
 			// is wider and shorter then, and would take it away again, for ever.
 			const now = `${width} ${height}`;
 			const same = now === size;
-			const kept = same && dialog.hasAttribute('data-head-scrolls');
+			const had = same && dialog.hasAttribute('data-head-scrolls');
+			const kept = had && performance.now() >= turning;
 			size = now;
-			dialog.toggleAttribute(
+			const scrolls = dialog.toggleAttribute(
 				'data-head-scrolls',
 				compact || kept || headingFills(height, heading?.offsetHeight ?? 0, actions)
 			);
+			// Once, for the reason above.
+			if (had && !scrolls) turning = 0;
 			// Only ends while a field is typed in, and at that size after it: the press on an action takes the
 			// focus, the keyboard goes a moment later, and the action must not move from under the finger.
 			typed = typing() || (same && typed);
@@ -193,8 +211,14 @@
 		const stopFollowing = onViewportChange(update);
 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
 		viewport.addEventListener('resize', update);
+		let held = false;
 		$effect(() => {
-			if (phoneTurned.holding) return;
+			if (phoneTurned.holding) {
+				held = true;
+				return;
+			}
+			if (held) turning = performance.now() + 2000;
+			held = false;
 			// Upright again, Firefox shows the page about as enlarged as before.
 			if (dialog.hasAttribute('data-zoomed')) settling = performance.now() + 1000;
 			untrack(update);
@@ -262,7 +286,7 @@
 	})}
 >
 	<div
-		class="content"
+		class={['content', { still: !contentScrolls }]}
 		{@attach scrollStop(
 			() => `${id}-title`,
 			(now) => (contentScrolls = now)
@@ -285,7 +309,7 @@
 			{/if}
 		</header>
 		{#if children}<div
-				class={['body', { 'over-foot': footer }]}
+				class={['body', { 'over-foot': footer, still: !bodyScrolls && !contentScrolls }]}
 				{@attach scrollStop(
 					() => `${id}-title`,
 					(now) => (bodyScrolls = now)
@@ -425,9 +449,9 @@
 		min-block-size: 0;
 		overflow: auto;
 		/*
-		 * Its own, beside the dialog's and the page's (modal.svelte.ts). Firefox for Android asks only the
-		 * scroller under the finger, even one that no longer scrolls since the keyboard has gone: a swipe
-		 * down reloaded the app and lost what was typed.
+		 * Its own, beside the dialog's and the page's (modal.svelte.ts): Firefox for Android asks only the
+		 * scroller under the finger, and a swipe down reloaded the app and lost what was typed. One that
+		 * no longer scrolls is held by `still` below.
 		 */
 		overscroll-behavior: contain;
 		padding: 16px 24px 24px;
@@ -513,6 +537,16 @@
 	/* The dialog scrolls then, from a swipe on its body too, which newer Chrome would hold back. */
 	.dialog:global([data-tiny]) .body {
 		overscroll-behavior: auto;
+	}
+
+	/*
+	 * What has nothing to scroll takes no finger's drag. Firefox for Android, up to 144 at least, passes
+	 * over the overscroll-behavior of a box that scrolled while the keyboard was up and fits again since:
+	 * a swipe down on the PIN's dialog reloaded the app, on phones 400 and 444 px high (Firefox 115 and 128).
+	 */
+	.dialog:not(:global([data-tiny])),
+	.dialog:not(:global([data-tiny])) .still {
+		touch-action: var(--touch-still);
 	}
 
 	@media (width < 600px) {

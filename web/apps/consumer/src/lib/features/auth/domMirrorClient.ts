@@ -145,6 +145,18 @@ function isEditableTarget(el: Element): boolean {
 	return Boolean((el as HTMLElement).isContentEditable);
 }
 
+/**
+ * A sign-in's fields hold names and codes, not words: a phone's keyboard leaves them as typed, as in the
+ * app's own (OnboardingModals.svelte). Gboard in Italian made "mi.rossi99" of "m.rossi99", and the
+ * university refused the name. What the page itself says of a field stays.
+ */
+const AS_TYPED = { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' } as const;
+
+function keepAsTyped(field: Element): void {
+	for (const [name, value] of Object.entries(AS_TYPED))
+		if (!field.hasAttribute(name)) field.setAttribute(name, value);
+}
+
 function bytesToDataUrl(mime: string, bytes: Uint8Array): string {
 	let bin = '';
 	// Keep apply chunk size well below JavaScriptCore's argument/stack limit on iOS Safari.
@@ -864,6 +876,8 @@ export class DomMirrorController {
 			}
 			return;
 		}
+
+		if (isEditableTarget(el)) keepAsTyped(el);
 
 		if (
 			el.hasAttribute('data-mb-img') ||

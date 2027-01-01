@@ -143,9 +143,13 @@ export async function appWindow(ui: Native): Promise<Rect> {
 	await ui.native();
 	await turnTo(ui, ui.bundle);
 	try {
-		const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
-		for (const id of windows) if (await ui.browser.isElementDisplayed(id)) return await rectOf(ui, id);
-		throw new DeviceFault("The browser's window is not in the accessibility tree");
+		// A browser that comes to the front has none yet for a moment (after Windowed Apps was chosen in Settings:
+		// iPad Air on 26.5 and 27.2, CI run 52878852159).
+		for (const end = Date.now() + 20_000; ; await delay(500)) {
+			const windows = await find(ui, '-ios class chain', '**/XCUIElementTypeWindow');
+			for (const id of windows) if (await ui.browser.isElementDisplayed(id).catch(gone)) return await rectOf(ui, id);
+			if (Date.now() > end) throw new DeviceFault("The browser's window is not in the accessibility tree");
+		}
 	} finally {
 		await turnTo(ui, 'auto');
 	}
@@ -332,7 +336,9 @@ async function openPageMenu(ui: Native) {
 	// A menu still open is the menu: its button would close it. One stayed open after the press meant
 	// to close it once Page Zoom reached 50%, and every later open then closed it instead (CI run
 	// 51320866412, iOS 15.5: 537 scenarios failed on "no Page Zoom" under an open menu).
-	if (await menuOpen(ui)) return;
+	const state = await menuState(ui);
+	if (state === 'steps') await closePageMenu(ui);
+	else if (state !== 'closed') return;
 	const end = Date.now() + 15000;
 	while ((await displayed(ui, TRANSLATION_OFFER)).length) {
 		if (Date.now() > end) throw new Untouched(`Safari's address field still says "Translation Available" after 15 s: its page menu button translates`);
@@ -373,10 +379,22 @@ export const SITE_ITEM = 'label IN {"Request Desktop Website", "Request Mobile W
 export const ZOOM_SMALLER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.smaller" OR label IN {"textformat.size.smaller", "Decrease text size"})';
 export const ZOOM_LARGER = 'type == "XCUIElementTypeButton" AND (name == "textformat.size.larger" OR label IN {"textformat.size.larger", "Increase text size"})';
 
-/** Whether Safari's page menu is open: it shows its site item, Page Zoom's percentage or its buttons. */
-async function menuOpen(ui: Native) {
-	return (await displayed(ui, SITE_ITEM)).length > 0 || (await zoomShown(ui)) !== undefined || (await displayed(ui, ZOOM_LARGER)).length > 0;
+/** iPadOS 27: the steps in the menu of its own behind the page menu's "Page Zoom, 100%". */
+export const ZOOM_IN_OUT = 'label IN {"Zoom In", "Zoom Out"}';
+
+/**
+ * What Safari shows of its page menu: the menu, with its site item or Page Zoom's percentage; of it only the bar
+ * with Page Zoom's two buttons, which a press on one of them leaves on an iPhone from iOS 18; Page Zoom's steps
+ * over the menu, which is then not in the tree (iPadOS 27); or nothing.
+ */
+async function menuState(ui: Native): Promise<'menu' | 'bar' | 'steps' | 'closed'> {
+	if ((await displayed(ui, SITE_ITEM)).length || (await zoomShown(ui)) !== undefined) return 'menu';
+	if ((await displayed(ui, ZOOM_LARGER)).length) return 'bar';
+	return (await displayed(ui, ZOOM_IN_OUT)).length ? 'steps' : 'closed';
 }
+
+/** Whether Safari's page menu is open, or its bar with Page Zoom's buttons. */
+const menuOpen = async (ui: Native) => (await menuState(ui)) !== 'closed';
 
 /** Waits up to 5 s for the page menu to be open, or closed; whether it is. */
 async function menuBecomes(ui: Native, open: boolean) {
@@ -405,20 +423,38 @@ const PERCENT = '^[0-9]+ ?%$';
  * On iOS 26.5 a text size pressed leaves only a bar with its two buttons, and neither the address bar nor
  * the menu's button: it closes by a touch on the page beside it, which is the site's blank page
  * whenever Page Zoom is set (`change`, `restore` in settings.ts).
+ * With the address at the top the menu's button stays beside that bar. On iOS 26 and later it closes the bar;
+ * on 18.6 it opens the whole menu again, and a touch beside the menu leaves the bar: two presses ended there, and
+ * both jobs of ios-18.6-phone-3 with them (CI run 52878852159). So a bar still there after its button is touched beside.
+ * On iPadOS 27 the menu lies over its own button, which is then not displayed: a touch on the page closes it too.
  */
 export async function closePageMenu(ui: Native) {
-	for (let presses = 0; presses < 2; presses++) {
-		if (!(await menuOpen(ui))) return;
-		const button = await menuButton(ui);
-		if (button) await ui.browser.elementClick(button);
-		else {
+	let barPressed = false;
+	for (let unmoved = 0, touches = 0; unmoved < 2 && touches < 5; touches++) {
+		const state = await menuState(ui);
+		if (state === 'closed') return;
+		const button = state === 'bar' && barPressed ? undefined : await menuButton(ui);
+		if (button) {
+			await ui.browser.elementClick(button);
+			if (state === 'bar') barPressed = true;
+		} else if (state !== 'bar') {
+			const [row] = await displayed(ui, state === 'menu' ? SITE_ITEM : ZOOM_IN_OUT);
+			if (!row) break;
+			const r = await rectOf(ui, row);
+			const screen = await ui.window();
+			// Near the foot, on the side with more room beside the menu.
+			await ui.browser.execute('mobile: tap', { x: r.x + r.width / 2 < screen.width / 2 ? screen.width - 40 : 40, y: Math.round(screen.height * 0.9) });
+		} else {
 			const [bar] = await displayed(ui, ZOOM_LARGER);
 			if (!bar) break;
 			const r = await rectOf(ui, bar);
 			// Half way between the bar and the top of the screen, or below a bar that is up there.
 			await ui.browser.execute('mobile: tap', { x: Math.round(r.x), y: Math.round(r.y > 200 ? r.y / 2 : r.y + r.height + 100) });
 		}
-		if (await menuBecomes(ui, false)) return;
+		let now: Awaited<ReturnType<typeof menuState>> = state;
+		for (const end = Date.now() + 5000; now === state && Date.now() <= end; now = await menuState(ui)) await delay(300);
+		if (now === 'closed') return;
+		if (now === state) unmoved++;
 	}
 	throw new DeviceFault(`Safari's page menu stayed open; the screen shows ${await contents(ui)}`);
 }
@@ -465,7 +501,8 @@ const ZOOM_STEPS = [50, 75, 85, 100, 115, 125, 150, 175, 200, 250, 300];
 export async function zoom(ui: Native, percent: number, known?: number): Promise<number> {
 	if (!ZOOM_STEPS.includes(percent)) throw new Unsupported(`Safari has no Page Zoom of ${percent}%: ${ZOOM_STEPS.join(', ')}`);
 	await openPageMenu(ui);
-	await behindPageZoom(ui);
+	const item = await behindPageZoom(ui);
+	if (item) return zoomBySteps(ui, item, percent);
 	if (known !== undefined && (await zoomShown(ui)) === undefined && (await displayed(ui, ZOOM_LARGER)).length) return zoomByButtons(ui, known, percent);
 	let first: number | undefined;
 	let tapped = 0;
@@ -512,20 +549,66 @@ export async function zoom(ui: Native, percent: number, known?: number): Promise
  * iOS 27: the open page menu has only an item "Page Zoom" (GitHub run 52034764708), and behind it the two
  * buttons (Apple's iPhone guide). The suite scrolled past it, to a list without either (run 52029287756).
  * Nothing where the menu shows Page Zoom itself, has no such item, or stays open under the press: that
- * was a heading, and the percentage is looked for further down as before.
+ * was a heading, and the percentage is looked for further down as before. On an iPad the item is labelled with
+ * the percentage too, "Page Zoom, 100%", and is returned: `zoomBySteps` goes on from it.
  */
-async function behindPageZoom(ui: Native): Promise<void> {
+async function behindPageZoom(ui: Native): Promise<ZoomItem | undefined> {
 	const shown = async () => (await displayed(ui, ZOOM_LARGER)).length > 0 || (await zoomShown(ui)) !== undefined;
-	if (await shown()) return;
-	const item = await menuItem(ui, 'Page Zoom');
-	if (!item) return;
+	if (await shown()) return undefined;
+	const item = await menuItem(ui, 'Page Zoom', 'OR label BEGINSWITH "Page Zoom, "');
+	if (!item) return undefined;
+	const percent = parseInt((await labelOf(ui, item)).slice('Page Zoom, '.length), 10);
+	if (percent) return { id: item, percent };
 	await ui.browser.elementClick(item);
 	for (const end = Date.now() + 5000; !(await shown()); await delay(300)) {
 		if (Date.now() <= end) continue;
-		if (await menuOpen(ui)) return;
+		if (await menuOpen(ui)) return undefined;
 		const seen = await contents(ui);
 		await closePageMenu(ui).catch(() => {});
 		throw new Untouched(`Safari's "Page Zoom" was pressed and shows no buttons this suite knows; the screen shows ${seen}`);
+	}
+	return undefined;
+}
+
+/** The page menu's "Page Zoom, 100%" (iPadOS 27) and the percentage it says. */
+interface ZoomItem {
+	id: string;
+	percent: number;
+}
+
+/**
+ * iPadOS 27: Page Zoom from what the open menu's own item says to `percent`, by the "Zoom In" and "Zoom Out" of the
+ * menu behind it (iPad Air, 27.2; every zoom of an iPad failed for want of it in CI run 52878852159). Whether or not
+ * that menu stays open under a press, the item is read again after. Returns the percentage it said first.
+ */
+async function zoomBySteps(ui: Native, item: ZoomItem, percent: number): Promise<number> {
+	const first = item.percent;
+	let pressed = 0;
+	try {
+		for (let reads = 0; item.percent !== percent; reads++) {
+			if (reads === ZOOM_STEPS.length) throw new DeviceFault(`Safari's Page Zoom did not reach ${percent}%: it says ${item.percent}%`);
+			const larger = item.percent < percent;
+			await ui.browser.elementClick(item.id);
+			const step = `label == "${larger ? 'Zoom In' : 'Zoom Out'}"`;
+			await appear(ui, step, `Safari's "Page Zoom, ${item.percent}%" was pressed and shows no ${larger ? 'Zoom In' : 'Zoom Out'}`);
+			for (let left = Math.max(1, Math.abs(ZOOM_STEPS.indexOf(percent) - ZOOM_STEPS.indexOf(item.percent))); left > 0; left--) {
+				const [button] = await displayed(ui, step);
+				if (!button) break;
+				await ui.browser.elementClick(button);
+				pressed++;
+				await delay(500);
+			}
+			await closePageMenu(ui);
+			await openPageMenu(ui);
+			const now = await behindPageZoom(ui);
+			if (!now) throw new DeviceFault(`Safari's page menu shows no Page Zoom any more; it shows ${await contents(ui)}`);
+			item = now;
+		}
+		await closePageMenu(ui);
+		return first;
+	} catch (error) {
+		await closePageMenu(ui).catch(() => {});
+		throw pressed ? error : new Untouched((error as Error).message, { cause: error });
 	}
 }
 
@@ -563,10 +646,11 @@ const WHOLE_SITE = 'RequestDesktopSitePreferenceSwitchCell';
 /**
  * An item of the open page menu, scrolled into sight if it stands below the menu's fold: on a turned
  * iPhone SE Safari 17.5 shows 283 points of a menu 592 high, the site item in its hidden part (rented Mac,
- * 25 Dec 2026). None if the menu does not hold it.
+ * 25 Dec 2026). None if the menu does not hold it. `or`: what else it may be known by.
  */
-async function menuItem(ui: Native, label: string): Promise<string | undefined> {
-	const wanted = `label == ${quote(label)} AND name != ${quote(WHOLE_SITE)}`;
+async function menuItem(ui: Native, label: string, or = ''): Promise<string | undefined> {
+	const wanted = `(label == ${quote(label)} ${or}) AND name != ${quote(WHOLE_SITE)}`;
+	let list: { top: number; end: number } | undefined;
 	for (let flicks = 0; ; flicks++) {
 		const [item] = await displayed(ui, wanted);
 		if (item) return item;
@@ -577,18 +661,37 @@ async function menuItem(ui: Native, label: string): Promise<string | undefined> 
 			if (flicks === 3) return undefined;
 			continue;
 		}
-		const { height } = await ui.window();
 		const x = r.x + r.width / 2;
+		list ??= await listShown(ui, r);
 		if (flicks === 3) {
 			// Back to its top, where `menuOpen` knows it: taken for closed, it would stay open over the page.
-			for (let back = 0; back < 3; back++) await flick(ui, { x, y: height * 0.4 }, { x, y: height * 0.8 }, 400);
+			for (let back = 0; back < 3; back++) await flick(ui, { x, y: list.top }, { x, y: list.end }, 400);
 			await delay(700);
 			return undefined;
 		}
-		const [from, to] = r.y > height / 2 ? [0.7, 0.3] : [0.4, 0.8];
-		await flick(ui, { x, y: height * from }, { x, y: height * to }, 400);
+		const below = r.y + r.height / 2 > list.end;
+		await flick(ui, { x, y: below ? list.end : list.top }, { x, y: below ? list.top : list.end }, 400);
 		await delay(700);
 	}
+}
+
+/**
+ * Between which heights a finger scrolls the open menu's list: the middles of the first and the last of its rows on
+ * the screen, those as wide as the row `hidden` and under each other with it. With the address at the top the menu
+ * hangs from there and ends above the screen's lower third: flicked from there, the page was touched and the menu
+ * closed (iPhone 18 Pro Max, iOS 27.0 and 27.2, CI run 52878852159, "offers neither"). At least 200 points, as one
+ * row alone gives no way; 0.3 and 0.7 of the screen where no row like it is seen.
+ */
+async function listShown(ui: Native, hidden: Rect): Promise<{ top: number; end: number }> {
+	const { height } = await ui.window();
+	const middles: number[] = [];
+	for (const id of await displayed(ui, 'type == "XCUIElementTypeButton"')) {
+		const r = await rectOf(ui, id).catch(gone);
+		if (r && Math.abs(r.x - hidden.x) <= 1 && Math.abs(r.width - hidden.width) <= 1) middles.push(r.y + r.height / 2);
+	}
+	if (!middles.length) return { top: height * 0.3, end: height * 0.7 };
+	const [top, end] = [Math.min(...middles), Math.max(...middles)];
+	return hidden.y > end ? { top: Math.max(10, Math.min(top, end - 200)), end } : { top, end: Math.min(height - 10, Math.max(end, top + 200)) };
 }
 
 /**
@@ -920,8 +1023,9 @@ export async function addToHomeScreen(ui: Native, name: string) {
 	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
 	const box = sheet ? await rectOf(ui, sheet) : undefined;
 	await scrollTo(ui, item, 'Add to Home Screen', box ? box.x + box.width / 2 : undefined);
-	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026).
-	const field = await appear(ui, 'type == "XCUIElementTypeTextField"', 'Add to Home Screen shows no name field');
+	// The form slides in: under load its field came after the first look (rented Mac, iOS 26.5, 25 Dec 2026), and
+	// 12 to 20 s after the press on a busy one (iOS 27.0, CI run 52878852159). Safari's own address is a field too.
+	const field = await appear(ui, 'type == "XCUIElementTypeTextField" AND name != "TabBarItemTitle"', 'Add to Home Screen shows no name field', 60_000);
 	await ui.browser.elementClear(field);
 	await ui.browser.elementSendKeys(field, name);
 	if ((await ui.browser.getElementAttribute(field, 'value')) !== name) throw new DeviceFault(`The web app's name would not be ${name}`);

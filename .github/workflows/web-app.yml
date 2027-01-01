@@ -273,56 +273,41 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # Firefox for iOS has no simulator build to download: built from source once per release, on the
-  # image whose Xcode the release needs, and shared with the iOS jobs that run it.
+  # Firefox for iOS has no simulator build to download: caches.yml builds it from source once per release, and the
+  # iOS jobs that run it share it from here. No Mac is needed for that, of which GitHub may have none to give.
   firefox-ios:
-    name: Build Firefox for iOS
+    name: Firefox for iOS from the cache
     needs: changes
     if: needs.changes.outputs.compat == 'true'
-    runs-on: ${{ needs.changes.outputs.firefox-runner }}
-    timeout-minutes: 180
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
-      # Whether a Mac took the job: `firefox-ios-again` runs when none did.
-      taken: ${{ steps.taken.outputs.taken }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: web/compatibility
+      # Empty where the cache lacks it.
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
-      - id: taken
-        working-directory: .
-        run: echo taken=true >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
       - id: cache
         uses: actions/cache/restore@v4
         with:
           path: ~/firefox-ios
           # arm64: firefox.sh builds only that architecture.
           key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
-      - name: Build it
-        if: steps.cache.outputs.cache-hit != 'true'
-        env:
-          TAG: ${{ needs.changes.outputs.firefox-tag }}
-          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
-        run: bash src/devices/ios/firefox.sh "$TAG" ~/firefox-ios "$XCODE"
-      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C ~/firefox-ios Fennec.app
-      - uses: actions/upload-artifact@v4
+      - if: steps.cache.outputs.cache-hit == 'true'
+        run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C ~/firefox-ios Fennec.app
+      - id: upload
+        if: steps.cache.outputs.cache-hit == 'true'
+        uses: actions/upload-artifact@v4
         with:
           name: firefox-ios
           path: ${{ runner.temp }}/Fennec.tgz
           retention-days: 14
           overwrite: true
 
-  # The same build when no Mac took the first job (GitHub cancels a hosted job no runner takes within
-  # about an hour: "The job was not acquired by Runner of type hosted even after multiple attempts",
-  # CI run 51154186076). Such a job is `cancelled` in the API but not in `needs` (this one was skipped
-  # in CI run 51320866412): what tells is that none of its steps ran. It uploads the same artifact.
-  firefox-ios-again:
-    name: Build Firefox for iOS (again)
+  # A version the cache does not have yet, as in the pull request that pins it: built on the image whose Xcode the
+  # release needs.
+  firefox-ios-build:
+    name: Build Firefox for iOS
     needs: [changes, firefox-ios]
-    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.taken != 'true' }}
+    if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.firefox-ios.outputs.artifact == '' }}
     runs-on: ${{ needs.changes.outputs.firefox-runner }}
     timeout-minutes: 180
     defaults:
@@ -333,13 +318,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - id: cache
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/firefox-ios
-          key: firefox-ios-${{ needs.changes.outputs.firefox-tag }}-${{ needs.changes.outputs.firefox-xcode }}-arm64
       - name: Build it
-        if: steps.cache.outputs.cache-hit != 'true'
         env:
           TAG: ${{ needs.changes.outputs.firefox-tag }}
           XCODE: ${{ needs.changes.outputs.firefox-xcode }}
@@ -411,10 +390,10 @@ jobs:
       uiautomator2: ${{ needs.changes.outputs.uiautomator2 }}
       xcuitest: ${{ needs.changes.outputs.xcuitest }}
 
-  # Firefox for iOS failing to build fails only the jobs that run it, which say why.
+  # Without Firefox for iOS the jobs that run it stop at once, and the next wave runs them.
   compatibility-macos:
     name: ${{ matrix.group }}
-    needs: [changes, check, report-start, firefox-ios, firefox-ios-again]
+    needs: [changes, check, report-start, firefox-ios, firefox-ios-build]
     if: ${{ !cancelled() && needs.changes.outputs.compat == 'true' && needs.check.result == 'success' && needs.check.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
@@ -511,9 +490,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node src/cli/waves.ts macos
 
+  # Firefox for iOS once more, when no Mac took its build or it failed: the devices that lack it run in this wave.
+  firefox-ios-again:
+    name: Build Firefox for iOS (again)
+    needs: [changes, firefox-ios, firefox-ios-build, macos-wave-2]
+    if: ${{ !cancelled() && needs.macos-wave-2.outputs.groups-macos != '' && needs.firefox-ios.outputs.artifact == '' && needs.firefox-ios-build.result != 'success' }}
+    runs-on: ${{ needs.changes.outputs.firefox-runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+        working-directory: web/compatibility
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build it
+        env:
+          TAG: ${{ needs.changes.outputs.firefox-tag }}
+          XCODE: ${{ needs.changes.outputs.firefox-xcode }}
+        run: bash src/devices/ios/firefox.sh "$TAG" ~/firefox-ios "$XCODE"
+      - run: tar -czf "$RUNNER_TEMP/Fennec.tgz" -C ~/firefox-ios Fennec.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firefox-ios
+          path: ${{ runner.temp }}/Fennec.tgz
+          retention-days: 14
+          overwrite: true
+
   compatibility-macos-2:
     name: ${{ matrix.group }}
-    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-2]
+    needs: [changes, check, firefox-ios-again, macos-wave-2]
     if: ${{ !cancelled() && needs.macos-wave-2.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
@@ -559,7 +566,7 @@ jobs:
 
   compatibility-macos-3:
     name: ${{ matrix.group }}
-    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-3]
+    needs: [changes, check, macos-wave-3]
     if: ${{ !cancelled() && needs.macos-wave-3.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
@@ -605,7 +612,7 @@ jobs:
 
   compatibility-macos-4:
     name: ${{ matrix.group }}
-    needs: [changes, check, firefox-ios, firefox-ios-again, macos-wave-4]
+    needs: [changes, check, macos-wave-4]
     if: ${{ !cancelled() && needs.macos-wave-4.outputs.groups-macos != '' }}
     strategy:
       fail-fast: false
@@ -948,7 +955,7 @@ jobs:
   # that test.
   results:
     name: Hand in the results
-    needs: [changes, check, preview, firefox-ios, firefox-ios-again, report-start, wave-2, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
+    needs: [changes, check, preview, firefox-ios, firefox-ios-build, firefox-ios-again, report-start, wave-2, macos-wave-2, macos-wave-3, macos-wave-4, prototypes, report, verified]
     if: always() && github.event_name == 'pull_request' && github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -971,7 +978,7 @@ jobs:
           results: |
             {"part":"web-checks","state":"${{ needs.check.result }}"}
             {"part":"web-preview","state":"${{ needs.preview.result }}"}
-            {"part":"devices-setup","state":"${{ needs.firefox-ios.result }} ${{ needs.firefox-ios-again.result }} ${{ needs.report-start.result }} ${{ needs.wave-2.result }} ${{ needs.macos-wave-2.result }} ${{ needs.macos-wave-3.result }} ${{ needs.macos-wave-4.result }}"}
+            {"part":"devices-setup","state":"${{ needs.firefox-ios.result }} ${{ needs.firefox-ios-build.result }} ${{ needs.firefox-ios-again.result }} ${{ needs.report-start.result }} ${{ needs.wave-2.result }} ${{ needs.macos-wave-2.result }} ${{ needs.macos-wave-3.result }} ${{ needs.macos-wave-4.result }}"}
             {"part":"prototypes","state":"${{ needs.prototypes.result }}"}
             {"part":"report","state":"${{ needs.report.result }}"}
             {"part":"gate","state":"${{ needs.verified.result }}"}

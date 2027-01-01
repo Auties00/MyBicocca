@@ -18,8 +18,9 @@
 // - when the browser died (DeviceDied, or `alive()` false after any failure): the scenario fails and
 //   the device is restarted. The job has MAX_RESTARTS in all, across its screen configurations: the
 //   parent passes the remaining count to each child (`restartsLeft`) and reads back what it used.
-//   With none left, or a restart that fails, the remaining scenarios fail as "Not run", with the
-//   reason: a run that stopped never looks like skips. A check that gave a verdict is never run
+//   A restart that fails is tried again while the job has one left. With none left, the remaining scenarios fail as "Not run", with the
+//   reason: a run that stopped never looks like skips. The next wave runs those, and the one whose restart
+//   failed, on another machine (report/told.ts); after the last wave they stay failures. A check that gave a verdict is never run
 //   twice; one whose iOS simulator stood still gave none, and runs once more (`ranAgainFor`).
 // - on timeout: node:test gives up on a test without stopping its code. Each scenario therefore runs
 //   with its own `device.lease()`; when `t.signal` fires, the lease is abandoned (every further call
@@ -86,6 +87,10 @@ export interface Context {
 	active?: Device;
 	/** Why the remaining scenarios cannot run (the browser did not start, or keeps dying). */
 	stopped?: string;
+	/** Once the device was lost for good, or the job's time was up: the scenarios left to the next wave's (report/told.ts). */
+	left?: Set<string>;
+	/** The scenarios an earlier wave gave a verdict on: not run again. */
+	told?: ReadonlySet<string>;
 	/**
 	 * Restarts the job still allows, across its configurations. The parent passes it in
 	 * `MYBICOCCA_RESTARTS_LEFT`; the child writes what is left to `restarts-left` in its results.
@@ -256,7 +261,7 @@ export const RESTARTS_FILE = 'restarts-left';
 // Above the longest single wait a device may make (a cold Safari start: 600 s), so that wait ends in
 // its own error rather than the scenario's limit.
 export const DEFAULT_TIMEOUT = 15 * 60_000;
-/** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again). */
+/** The longest a restart may take (an emulator or simulator rebooted, its browser provisioned again), every try of it together. */
 export const RESTART_TIMEOUT = 20 * 60_000;
 /** The longest the browser may take to start (a cold simulator and WDA: several minutes). */
 export const LAUNCH_TIMEOUT = 30 * 60_000;
@@ -355,23 +360,38 @@ export function saveRestarts(c: Context) {
 }
 
 /**
- * Restarts the browser after a scenario it failed in, charged to the job's restarts; the next scenario
- * waits for it. With none left, or a restart that fails, the remaining scenarios fail as "Not run".
+ * Restarts the browser after the scenario `name`, which it failed in, charged to the job's restarts; the next
+ * scenario waits for it. One that fails is tried again, charged like it, while there is one left and `limit` is
+ * not over: iPadOS 26.5 had ended Safari again as the restart put its windows back, and 298 scenarios were not run
+ * (ios-26.5-tablet-1-part1, CI run 52878852159). With none left the remaining scenarios fail as "Not run".
  */
-export function restart(c: Context, why: string, then: Restore[] = []): Promise<void> {
+export function restart(c: Context, name: string, reason: string, then: Restore[] = [], limit = RESTART_TIMEOUT): Promise<void> {
+	const why = `${name}: ${reason}`;
 	const device = c.device;
 	if (!device) return Promise.resolve();
 	if (c.restartsLeft <= 0) {
+		c.left ??= new Set();
 		c.stopped ??= `The browser keeps dying: no restart is left of the job's ${MAX_RESTARTS} (last: ${why})`;
 		return Promise.resolve();
 	}
-	c.restartsLeft--;
-	saveRestarts(c);
-	const restarting: Promise<void> = within(() => device.restart(), RESTART_TIMEOUT, 'The restart')
+	const end = Date.now() + limit;
+	const tries = async (): Promise<void> => {
+		c.restartsLeft--;
+		saveRestarts(c);
+		try {
+			await device.restart();
+		} catch (error) {
+			if (c.restartsLeft <= 0 || Date.now() >= end) throw error;
+			console.log(`::warning title=Restart tried again::${c.target.id}: the browser did not restart after ${why}: ${firstLine(error)}`);
+			await tries();
+		}
+	};
+	const restarting: Promise<void> = within(tries, limit, 'The restart')
 		.then(async () => {
 			for (const restore of then) await quietly(() => restore(device, c.site), 'undo');
 		})
 		.catch((error: unknown) => {
+			c.left ??= new Set([name]);
 			c.stopped ??= `The browser could not be restarted after ${why}: ${firstLine(error)}`;
 		})
 		.finally(() => {
@@ -459,11 +479,9 @@ export function start(name = 'the browser starts') {
 				throw error;
 			}
 		};
-		let opened = false;
 		try {
 			c.device = await once().catch(async (error: unknown) => {
 				if (/^Provisioning failed/.test(firstLine(error))) throw error;
-				opened = !(error instanceof SimulatorStill);
 				const said = `The browser did not start, and was started once more: ${firstLine(error)}`;
 				t.diagnostic(said);
 				if (process.env.CI === 'true') console.log(`::warning title=${c.target.id} started on its second try::${firstLine(error)}`);
@@ -471,9 +489,12 @@ export function start(name = 'the browser starts') {
 				return once();
 			});
 		} catch (failure) {
-			// The browser was never opened, neither time: the next wave runs the target on another machine.
-			const error = failure instanceof SimulatorStill && !opened ? new SetupStopped(failure.message) : failure;
-			if (error instanceof SetupStopped) markStopped(error);
+			// The device was gone before the app was opened: the next wave runs the target on another machine.
+			const error = deviceFault(failure) ? new SetupStopped(messageOf(failure)) : failure;
+			if (error instanceof SetupStopped) {
+				markStopped(error);
+				c.left = new Set([name]);
+			}
 			c.stopped = `The browser did not start: ${firstLine(error)}`;
 			await quietly(() => hooks.start(name, c), 'start');
 			await quietly(() => hooks.failed(name, error, c), 'failed');
@@ -507,6 +528,7 @@ export function scenario(
 	// Kept back to run last: in the target's last part, and dealt no turn, so that every other scenario keeps its part.
 	const last = options.last?.(c.target) ?? false;
 	if (!options.eachPart && !(last ? !c.target.part || c.target.part.index === c.target.part.of : partHas(dealt++, c.target.part))) return;
+	if (c.told?.has(name)) return;
 	const context: Context = c;
 	remember(name, callerLocation());
 	const limit = options.timeout ?? DEFAULT_TIMEOUT;
@@ -572,14 +594,19 @@ export function scenario(
 		// A second attempt can wait here past the test's own backstop: node:test has gone on to the next scenario,
 		// which must have the browser to itself.
 		if (t.signal.aborted) throw new GivenUp(`node:test cancelled the scenario while it waited for the restart: ${firstLine(t.signal.reason)}`);
-		// The job's time is up: not run, and failed, so the report names it and the job does not pass.
+		// The job's time is up: not run, and failed, so the report names it and the job does not pass; the next wave runs it.
 		const deadline = jobDeadline();
-		if (deadline !== undefined && Date.now() >= deadline)
+		if (deadline !== undefined && Date.now() >= deadline) {
+			(c.left ??= new Set()).add(name);
 			throw Error(`Not run: the job's time ran out at ${new Date(deadline).toISOString()} (MYBICOCCA_DEADLINE), before this scenario`);
+		}
 		// A run that stopped (no browser, no restart left, a restart that failed) is not a skip: each
 		// scenario after it fails as not run, so the report and the gate count it (ios-26.5-tablet-1 on the
 		// rented Mac, 24 Dec 2026: 585 scenarios skipped after a restart that failed).
-		if (c.stopped) throw Error(`Not run: ${c.stopped}`);
+		if (c.stopped) {
+			c.left?.add(name);
+			throw Error(`Not run: ${c.stopped}`);
+		}
 		if (!c.device) throw Error('Not run: the browser did not start');
 		if (c.cascade?.ended) throw Error(cascadeEnded(c.cascade));
 		const real = c.device;
@@ -675,7 +702,7 @@ export function scenario(
 				live = false;
 				lease.abandon();
 				await quietly(() => hooks.failed(name, error, c), 'failed');
-				restartFor = `${name}: ${error.message}`;
+				restartFor = error.message;
 				throw error;
 			}
 			await quietly(() => hooks.failed(name, error, c), 'failed');
@@ -683,11 +710,11 @@ export function scenario(
 				isDeath(error) ||
 				(!(error instanceof Abandoned) &&
 					!(await within(() => real.alive(), ALIVE_TIMEOUT, 'Asking whether the browser lives').catch(() => false)));
-			if (died) restartFor = `${name}: ${firstLine(error)}`;
+			if (died) restartFor = firstLine(error);
 			// The same failure of the browser's side in a row: the browser started again, once; then the
 			// rest is not run, and fails.
 			else if (noteCascade(c, name, error))
-				restartFor = `${name}: the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
+				restartFor = `the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
 			throw error;
 		} finally {
 			live = false;
@@ -699,7 +726,7 @@ export function scenario(
 			// Before the restart: the hook looks at the browser as the scenario left it.
 			await quietly(() => hooks.finished(name, c), 'finished');
 			c.active = undefined;
-			if (restartFor) void restart(c, restartFor, restores);
+			if (restartFor) void restart(c, name, restartFor, restores);
 		}
 	}
 }

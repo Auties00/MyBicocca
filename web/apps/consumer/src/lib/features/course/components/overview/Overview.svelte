@@ -328,6 +328,11 @@
 		margin-block-end: var(--sp-5);
 	}
 
+	/* A storage that may only be slow (ErrorState): nothing to say yet. */
+	.notice:empty {
+		display: none;
+	}
+
 	.overview,
 	.placeholder {
 		display: grid;
@@ -358,12 +363,16 @@
 		gap: var(--sp-7);
 	}
 
-	/* In sight beside the text; a column taller than the window shows its end before it stays. */
+	/*
+	 * In sight beside the text; a column taller than the window shows its end before it stays. By the window
+	 * as it is measured: `100vh` counts the room of a tablet browser's bar too, and while that is out the
+	 * column's last link stood under the edge.
+	 */
 	.wide .side {
 		position: sticky;
 		inset-block-start: min(
 			var(--shell-inset-top) + var(--control-h-lg) + 24px,
-			100vh - var(--side-h, 0px) - 16px
+			var(--fixed-height, 100vh) - var(--side-h, 0px) - 16px
 		);
 		grid-area: 1 / 2;
 	}

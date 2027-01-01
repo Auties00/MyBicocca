@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { type Group, SETUP_STOPPED_STEP, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
+import { CHECKS_LEFT_STEP, type Group, SETUP_STOPPED_STEP, SUITE_STEP, jobsByTarget } from '../config/groups.ts';
 import type { Plan } from '../config/plan.ts';
 import { provider } from '../config/runners.ts';
 import { Target } from '../config/schema.ts';
@@ -109,6 +109,15 @@ test('a job whose machine never got ready runs again, whether the suite’s step
 	assert.deepEqual(idsOf(nextWave(groups, [...jobs, ran('iOS and macOS / mac-a')])), [[MACS, ['ios-a', 'ios-b'], 2]]);
 });
 
+test('a job that left checks runs again, told of the others, whatever became of a later wave’s', async () => {
+	const gh = { repository: 'o/r', get: (async () => assert.fail('GitHub’s list of the steps says it')) as never };
+	const failed = (id: number, target: string, step: string) => ({ ...ran(`iOS and macOS / ${target}`), id, steps: [{ name: SUITE_STEP, conclusion: 'failure' }, { name: step, conclusion: 'failure' }] });
+	const jobs = await withLost(gh, [failed(1, 'ios-a', CHECKS_LEFT_STEP), failed(2, 'ios-b', SETUP_STOPPED_STEP), failed(3, 'ios-a', SETUP_STOPPED_STEP), ran('iOS and macOS / ios-c'), ran('iOS and macOS / mac-a')]);
+	const [{ targets: again }] = nextWave(groups, jobs);
+	assert.deepEqual(again.map((t) => [t.id, 'told' in t]), [['ios-a', true], ['ios-b', false]]);
+	assert.deepEqual(nextWave(groups, [...jobs, { ...ran('iOS and macOS / ios-a'), id: 4 }, { ...ran('iOS and macOS / ios-b'), id: 5 }]), []);
+});
+
 test('after Macs GitHub had none of, a wave asks for no more at once than ran together; after a lost one alone, for as many as the plan has', () => {
 	const at = (minutes: number) => new Date(Date.UTC(2026, 11, 30) + minutes * 60_000).toISOString();
 	const many = Array.from({ length: 40 }, (_, i) => `ios-${i}`);
@@ -128,5 +137,12 @@ test('the workflow names the steps that run the suite as the verdict of a lost m
 	assert.equal(steps.length, 2, 'the emulator’s and the others’');
 	for (const step of steps) assert.ok(step.startsWith(`name: ${SUITE_STEP}`), step.split('\n')[0]);
 	const after = group.slice(group.lastIndexOf('node src/cli/run.ts '));
-	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && env.MYBICOCCA_SETUP_STOPPED != ''\n`), 'and the one that says the machine never got ready, after them');
+	assert.ok(after.includes(`- name: ${SETUP_STOPPED_STEP}\n        if: failure() && (env.MYBICOCCA_SETUP_STOPPED != '' || (steps.on-emulator.outcome == 'failure' && env.MYBICOCCA_EMULATOR_UP == ''))\n`), 'and the one that says the machine never got ready, after them');
+	assert.ok(after.includes(`- name: ${CHECKS_LEFT_STEP}\n        if: failure() && env.MYBICOCCA_CHECKS_LEFT != ''\n`), 'and the one that says checks are left');
+	const [told] = group.slice(group.indexOf('- id: told\n')).split('\n\n');
+	assert.ok(!told.includes('continue-on-error'), 'nothing runs without what an earlier wave told');
+	assert.match(told, /if: failure\(\) && steps\.told\.outcome == 'failure'\n +run: echo "MYBICOCCA_SETUP_STOPPED=/);
+	const emulator = steps.find((step) => step.includes('android-emulator-runner@'))!;
+	assert.match(emulator, /\n        id: on-emulator\n/);
+	assert.match(emulator, /\n          script: echo MYBICOCCA_EMULATOR_UP=1 >> "\$GITHUB_ENV"; sh /, 'its script says first of all that it began, before anything can fail');
 });

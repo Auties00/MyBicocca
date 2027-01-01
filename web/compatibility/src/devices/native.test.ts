@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
-import { MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, notDrawnYet, leftItsPlace, markersGone, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { LINE, MARKERS } from '../page/contract.ts';
+import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, panFor, redrawPartlySeen, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -65,6 +65,33 @@ test('finds markers at a fractional pixel ratio, with blended edges', () => {
 test('missing: no marker anywhere, with the screen size for the message', () => {
 	const png = picture(720, 1280, [control(100, 500, 400, 120)]);
 	assert.deepEqual(findMarkers(png), { missing: true, screen: { width: 720, height: 1280 } });
+});
+
+test('a screenshot without the marks is of the page as it is now only where it shows the line drawn with them', () => {
+	const shapes = [control(100, 500, 400, 120)];
+	const line = { x: 0, y: 0, w: 6, h: 1280, colour: LINE };
+	assert.equal(look(picture(720, 1280, shapes)).current, false, 'neither the marks nor the line: the picture before');
+	const hidden = look(picture(720, 1280, [...shapes, line]));
+	assert.deepEqual(hidden, { markers: { missing: true, screen: { width: 720, height: 1280 } }, current: true }, 'the line alone: the control is hidden');
+	// What lies over most of the line (the keyboard, a sheet) leaves enough of it; a bit of its colour is no line.
+	assert.equal(look(picture(720, 1280, [line, { x: 0, y: 60, w: 720, h: 1220, colour: '#222222' }])).current, true);
+	assert.equal(look(picture(720, 1280, [{ x: 40, y: 40, w: 20, h: 20, colour: LINE }])).current, false);
+	// Any mark was drawn in the same frame, and the line is no mark.
+	assert.equal(look(picture(720, 1280, [...shapes, ...markers(300, 510, 610).slice(0, 1)])).current, true);
+	assert.equal(markersGone(picture(720, 1280, [line])), true);
+});
+
+test('a control a pan away in a zoomed page is panned to, one shown or in a page not zoomed is not', () => {
+	// The side bar's "Servizi" in Firefox's desktop site on an unfolded foldable: 846 of 980 px shown, from 134,93.
+	const visual = { offsetLeft: 134, offsetTop: 93, width: 846, height: 588, scale: 1 };
+	const viewport = { innerWidth: 980, innerHeight: 681, devicePixelRatio: 2.61, visual, scrollX: 0, scrollY: 0 };
+	const box = (x: number, y: number, width = 60, height = 48) => ({ rect: { x, y, width, height }, viewport });
+	assert.deepEqual(panFor(box(8, 308)), { x: -134, y: 0 });
+	assert.deepEqual(panFor(box(300, 20)), { x: 0, y: -81 });
+	assert.equal(panFor(box(300, 308)), null, 'whole on the screen');
+	assert.deepEqual(panFor({ ...box(900, 308), viewport: { ...viewport, visual: { ...visual, offsetLeft: 0 } } }), { x: 122, y: 0 });
+	// A keyboard, or a control further down a page: nothing to pan.
+	assert.equal(panFor({ ...box(8, 600), viewport: { ...viewport, visual: { offsetLeft: 0, offsetTop: 0, width: 980, height: 400, scale: 1 } } }), null);
 });
 
 test('covered: the bottom marker under a bar', () => {
@@ -140,6 +167,27 @@ test('markersGone near the set looks only there', () => {
 	assert.equal(markersGone(png, { at: { x: 360, y: 900 }, radius: 100 }), true);
 	// ... one left where the set was does.
 	assert.equal(markersGone(picture(720, 1280, [{ x: 350, y: 880, w: 4, h: 4, colour: MARKERS[1] }]), { at: { x: 360, y: 900 }, radius: 100 }), false);
+});
+
+test("after a press: any trace of a mark where the control was, a whole one anywhere, not the rim of Safari's glass", () => {
+	const near = { at: { x: 585, y: 917 }, radius: 65 };
+	const crimson = { x: 123, y: 1266, w: 924, h: 131, colour: '#a30031' };
+	/** The address pill's rim over the button, 2 pixels wide, in a colour that passes for the magenta mark's. */
+	const pill = (x: number, y: number, w: number, h: number) => {
+		const at = (x: number, y: number, w: number, h: number) => ({ x, y, w, h, colour: '#f50fa0' });
+		return [at(x + 40, y, w - 80, 2), at(x + 40, y + h - 2, w - 80, 2), at(x, y + 40, 2, h - 80), at(x + w - 2, y + 40, 2, h - 80), at(x + 12, y + 12, 3, 3)];
+	};
+	const rim = [crimson, ...pill(457, 1267, 256, 94)];
+	assert.equal(markersGone(picture(1170, 2532, rim)), false, 'the rim has a mark\u2019s colour');
+	assert.equal(marksStayed(picture(1170, 2532, rim), near), false);
+	assert.equal(marksStayed(picture(1170, 2532, [crimson]), near), false);
+	// Left where it was, be it one pixel; the whole set; and one mark alone where the page scrolled it to.
+	assert.equal(marksStayed(picture(1170, 2532, [...rim, { x: 585, y: 930, w: 1, h: 1, colour: MARKERS[2] }]), near), true);
+	assert.equal(marksStayed(picture(1170, 2532, [...rim, ...markers(585, 864, 970)]), near), true);
+	for (const mark of markers(585, 264, 370)) assert.equal(marksStayed(picture(1170, 2532, [...rim, mark]), near), true);
+	// Half of one, the rest under a bar.
+	const [first] = markers(585, 264, 370);
+	assert.equal(marksStayed(picture(1170, 2532, [{ ...first!, h: first!.h / 2 }]), near), true);
 });
 
 test('a control is sought again only when it left its place: a hidden one fails', () => {
@@ -235,6 +283,22 @@ test('a set seen in part is drawn again once, where the control stood still, and
 	// Only a set seen in part is drawn again: a whole one, none at all or two copies are not.
 	for (const first of [{ found: { x: 1, y: 2 } }, { missing: true, screen: { width: 1, height: 1 } }, { ambiguous: true, count: 2 }] as const)
 		assert.equal(await redrawPartlySeen(first, at(330), { target: async () => at(330), redraw: async () => assert.fail('drawn again') }), undefined);
+});
+
+// The dialog's "Accetta il voto" on android-35-phone-chrome-2, CI run 52878852159: the film shows its marks, no screenshot did.
+test('a screenshot without a mark that never changed has the marks drawn again once; a cover is still one', async () => {
+	const place = { rect: { x: 40, y: 437, width: 300, height: 44 }, viewport: { innerHeight: 747, visual: { offsetTop: 0, height: 747 } } } as unknown as Placed;
+	const missing = { missing: true, screen: { width: 1080, height: 2340 } } as const;
+	let redrawn = 0;
+	const again = async (then: Parameters<typeof redrawPartlySeen>[0]) =>
+		redrawPartlySeen(missing, place, { target: async () => place, redraw: async () => (redrawn++, { markers: then }) }, 11_000);
+	const whole = await again({ found: { x: 540, y: 1600 } });
+	assert.deepEqual(whole?.seen?.markers, { found: { x: 540, y: 1600 } });
+	assert.equal(whole!.note, 'no marker, and the same picture for 11 s; drawn again in a layer of their own: a whole set');
+	const hidden = await again(missing);
+	assert.ok(hidden?.seen && !('found' in hidden.seen.markers));
+	assert.match(hidden.note, /: no marker on the 1080×2340 screen/);
+	assert.equal(redrawn, 2);
 });
 
 test('after the keyboard, a control is looked at until it stood still for 600 ms, and when it last moved is said', async () => {

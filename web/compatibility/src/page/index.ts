@@ -4,6 +4,7 @@
 import type { PageCore } from './contract.ts';
 import { addresses } from './addresses.ts';
 import { audit } from './audit.ts';
+import { pageGrip } from './pageGrip.ts';
 import { drawn, still, viewport, windowShown } from './dom.ts';
 import { axe } from './axe.ts';
 import { decodesClip, playerFailed } from './video.ts';
@@ -23,15 +24,15 @@ import {
 	workerVersion,
 	asksDesktop
 } from './features.ts';
-import { focusState, focusTooltip, markOpener, markTrigger, openerPressed } from './focus.ts';
+import { focusState, focusTooltip, keysSeen, markOpener, markTrigger, openerPressed } from './focus.ts';
 import { placeMarks, textBoxes } from './drawn.ts';
 import { hoverOnly } from './hover.ts';
 import { inspect } from './inspect.ts';
 import { fieldKept, pressMeets, scrollPlace, turnMessage } from './turnMessage.ts';
 import { focusObscured, focusPlace } from './obscured.ts';
-import { aimed, erase, holdToast, keepToast, letToastGo, liftFromBottom, marksLeft, paint, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
+import { aimed, erase, fillWindow, holdToast, inReach, keepToast, letToastGo, liftFromBottom, marksLeft, onePlace, paint, panFrom, repaintOver, seek, target, toastOver, unseen } from './seek.ts';
 import { historyMoves } from './history.ts';
-import { pressArm, pressSeen } from './press.ts';
+import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
 import {
 	attach,
@@ -83,6 +84,7 @@ export const api = {
 	seek,
 	pressArm,
 	pressSeen,
+	sinceScroll,
 	historyMoves,
 	addresses,
 	target,
@@ -90,8 +92,12 @@ export const api = {
 	erase,
 	marksLeft,
 	repaintOver,
+	fillWindow,
 	aimed,
 	liftFromBottom,
+	onePlace,
+	inReach,
+	panFrom,
 	url,
 	// Why `seek` found nothing to press, for a failure's message.
 	unseen,
@@ -117,6 +123,7 @@ export const api = {
 	pressMeets,
 	fieldKept,
 	scrollPlace,
+	pageGrip,
 	pending,
 	exists,
 	fullScreen,
@@ -127,6 +134,7 @@ export const api = {
 	written,
 	attach,
 	focused,
+	keysSeen,
 	focusObscured,
 	focusPlace,
 	focusTooltip,

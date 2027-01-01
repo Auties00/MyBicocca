@@ -383,6 +383,21 @@
 	}
 
 	/*
+	 * Firefox on Android ends the page above the system's bar and, since version 150, tells it that bar's
+	 * height as well: with its toolbar at the top, and at the bottom after the phone was turned and turned
+	 * back (Mozilla's bug 2057232). Taken as told, the tab bar stands up to 48px too high over the page. In
+	 * a tab nothing of the page lies under the system's bar; full screen and installed, it may.
+	 * To go once that is fixed, or should Firefox draw its tabs under the bar.
+	 */
+	@supports (-moz-appearance: none) {
+		@media (display-mode: browser) {
+			:root {
+				--safe-bottom: 0px;
+			}
+		}
+	}
+
+	/*
 	 * Springs are damped-oscillator curves (M3 standard spatial parity). Behind a query: Safari before
 	 * 17.2 and Chrome before 113 drop a whole transition with linear() in it, and what it moves jumps.
 	 */

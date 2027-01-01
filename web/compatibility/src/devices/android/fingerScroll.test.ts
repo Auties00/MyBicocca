@@ -80,9 +80,37 @@ test('a device that dies at the second look is told in its own words alone', asy
 test('a finger scrolls until the page has grown, three times at most', async () => {
 	const scrolled = async (...heights: number[]) => {
 		let swipes = 0;
-		return fingerScroll({ height: async () => heights[Math.min(swipes, heights.length - 1)]!, swipe: async () => void swipes++ });
+		return fingerScroll({ height: async () => heights[Math.min(swipes, heights.length - 1)]!, swipe: async () => void swipes++, back: async () => {} });
 	};
 	assert.deepEqual(await scrolled(566, 634), { grew: true, said: '1 swipe, the page 566 px high, then 634' });
 	assert.deepEqual(await scrolled(566, 568, 634), { grew: true, said: '2 swipes, the page 566 px high, then 634' });
 	assert.deepEqual(await scrolled(566), { grew: false, said: '3 swipes, the page 566 px high, then 566' });
+});
+
+test("a page that got only a part of the toolbar's room is swiped again", async () => {
+	const scrolled = async (room: () => Promise<number | undefined>, ...heights: number[]) => {
+		let swipes = 0;
+		return fingerScroll({ room, height: async () => heights[Math.min(swipes, heights.length - 1)]!, swipe: async () => void swipes++, back: async () => {} });
+	};
+	const bar = async () => 50;
+	// Run 52935789431: 445 of 468 px, the blank strip over the page.
+	assert.deepEqual(await scrolled(bar, 418, 445, 468), { grew: true, said: '2 swipes, the page 418 px high, then 468' });
+	assert.deepEqual(await scrolled(bar, 418, 468), { grew: true, said: '1 swipe, the page 418 px high, then 468' });
+	assert.deepEqual(await scrolled(bar, 418, 418, 445, 468), { grew: true, said: '3 swipes, the page 418 px high, then 468' });
+	assert.deepEqual(await scrolled(bar, 445, 468), { grew: true, said: '2 swipes, the page 445 px high, then 468' }, 'half away before: no more to come');
+	assert.deepEqual(await scrolled(bar, 418, 445, 418), { grew: false, said: '3 swipes, the page 418 px high, then 418' });
+	for (const unknown of [async () => undefined, async () => Promise.reject(Error('no tree'))])
+		assert.deepEqual(await scrolled(unknown, 418, 445, 468), { grew: true, said: '1 swipe, the page 418 px high, then 445' });
+});
+
+test("where a swipe at the page's end leaves the toolbar in, the page goes back a little before the next", async () => {
+	const did: string[] = [];
+	const scrolled = await fingerScroll({
+		// At its end the page gives the toolbar no way; come from further up, it does.
+		height: async () => (did.join(' ').endsWith('back on') ? 634 : 566),
+		swipe: async () => did.push('on'),
+		back: async () => did.push('back')
+	});
+	assert.deepEqual(did, ['on', 'back', 'on']);
+	assert.deepEqual(scrolled, { grew: true, said: '2 swipes, the page 566 px high, then 634' });
 });

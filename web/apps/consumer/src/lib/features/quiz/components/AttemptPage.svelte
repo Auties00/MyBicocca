@@ -24,6 +24,7 @@
 	import { getPageChrome, hasPageChrome } from '#lib/ui/pageChrome.svelte.ts';
 	import ProgressBar from '#lib/ui/ProgressBar.svelte';
 	import Skeleton from '#lib/ui/Skeleton.svelte';
+	import { steady } from '#lib/ui/steady.svelte.ts';
 	import { toast } from '#lib/ui/toast.svelte.ts';
 	import { AttemptSession, shownSaveState, type NavItem } from '../attempt.svelte.ts';
 	import { AttemptClock } from '../clock.svelte.ts';
@@ -242,6 +243,9 @@
 	const loadCode = $derived(errorCode(attempt.loadError));
 	const saveCode = $derived(errorCode(attempt.saveError));
 	const outOfSequence = $derived(isOutOfSequence(attempt.saveError));
+	/* The rows above the questions: a save fails by itself, seconds after the answer. */
+	const pageFailure = steady(() => attempt.loadError);
+	const refusedSave = steady(() => outOfSequence);
 	const closed = $derived(
 		loadCode === 'attemptalreadyclosed' || saveCode === 'attemptalreadyclosed'
 	);
@@ -487,15 +491,24 @@
 	const saveState = $derived(
 		showQuestions ? shownSaveState(attempt.saveState, network.online) : attempt.saveState
 	);
-	/* The notice goes as the connection is back, for whoever sees it: a screen reader is told. */
+	/*
+	 * The notice goes as the connection is back, for whoever sees it: a screen reader is told. Not where
+	 * the page never said it was gone, as when it goes and comes back within one press.
+	 */
 	let restored = $state(false);
+	let saidOffline = false;
 	$effect(() => {
-		if (!network.online) restored = false;
+		if (!network.online) {
+			restored = false;
+			saidOffline = true;
+		} else if (saidOffline) {
+			saidOffline = false;
+			// Elsewhere the shell says it, and it would be said again as the questions come.
+			restored = untrack(() => showQuestions);
+		}
 	});
 	$effect(() =>
 		whenBack(() => {
-			// Elsewhere the shell says it, and it would be said again as the questions come.
-			restored = showQuestions;
 			if (handInAgain()) return;
 			if (attempt.dirty) void attempt.flush().catch(() => undefined);
 			else askClock();
@@ -625,15 +638,16 @@
 					{/if}
 				</div>
 			{:else}
-				{#if attempt.loadError}
+				{#if pageFailure.current}
 					<ErrorState
 						variant="stale"
-						message={quizErrorMessage(attempt.loadError)}
+						asked
+						message={quizErrorMessage(pageFailure.current)}
 						onretry={() => void attempt.load(current)}
 						retrying={attempt.loading}
 					/>
 				{/if}
-				{#if outOfSequence}
+				{#if refusedSave.current}
 					<ErrorState
 						variant="stale"
 						message={m.quiz_error_out_of_sequence()}

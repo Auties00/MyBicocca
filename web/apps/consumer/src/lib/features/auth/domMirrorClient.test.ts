@@ -215,6 +215,25 @@ describe('the first page of the mirrored sign-in', () => {
 	});
 });
 
+describe('the fields of the mirrored sign-in', () => {
+	const said = (field: Element) =>
+		['autocapitalize', 'autocorrect', 'spellcheck'].map((name) => field.getAttribute(name));
+
+	it('tell a phone’s keyboard to leave what is typed, unless the page says otherwise', () => {
+		const { page, seen } = mirror();
+		page(
+			1,
+			'<form><input name="j_username" type="text"><input name="code" autocapitalize="characters">' +
+				'<input type="checkbox"><button>Accedi</button></form>'
+		);
+		const [name, code, box] = seen.documents.at(-1)!.page.querySelectorAll('input');
+		expect(said(name)).toEqual(['none', 'off', 'false']);
+		expect(said(code)).toEqual(['characters', 'off', 'false']);
+		expect(said(box)).toEqual([null, null, null]);
+		expect(said(seen.documents.at(-1)!.page.querySelector('button')!)).toEqual([null, null, null]);
+	});
+});
+
 describe('probeSandboxBlocksParentListeners', () => {
 	it('returns false when parent-attached listeners fire (Chromium/Firefox behavior)', () => {
 		const target = new EventTarget();

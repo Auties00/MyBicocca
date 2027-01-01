@@ -1,5 +1,6 @@
 import { SentAlreadyError, type Sent } from '#lib/data/sendOnce.ts';
 import type { SessionScope } from '#lib/data/session.svelte.ts';
+import { pressOver } from '#lib/ui/steady.svelte.ts';
 import { toast } from '#lib/ui/toast.svelte.ts';
 import {
 	DispenserRejectedError,
@@ -259,6 +260,9 @@ export class DispenserSession {
 		if (await this.#reopen(from, undefined, seen)) return true;
 		const run = this.#run;
 		const open = await this.#api.unanswered();
+		// It takes the place of the code's field and its buttons: the press under way may be on them. One
+		// still open doesn't wait: that press could open a second.
+		await pressOver();
 		if (open.length === 0 || run !== this.#run || this.view.kind !== 'entry' || !seen())
 			return false;
 		this.#warned = Promise.resolve(open);

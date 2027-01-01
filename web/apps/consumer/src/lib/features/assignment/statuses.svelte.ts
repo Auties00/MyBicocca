@@ -1,7 +1,7 @@
 import type { MoodleSubmissionStatus } from '@mybicocca/data-api/elearning';
 import { SvelteMap } from 'svelte/reactivity';
 import type { DataError } from '#lib/data/errors.ts';
-import { cache, policies } from '#lib/data/query.svelte.ts';
+import { observe, reload } from '#lib/data/query.svelte.ts';
 import { keyString, type QuerySnapshot } from '#lib/data/queryCache.ts';
 import { session } from '#lib/data/session.svelte.ts';
 import { isWithdrawn, statusQueue, submissionStatusQuery } from './queries.ts';
@@ -30,10 +30,8 @@ export class SubmissionStatuses {
 				const options = submissionStatusQuery(scope, id);
 				const queued = keyString(options.key);
 				const release = statusQueue.want(queued);
-				const stop = cache.observe(
-					options.key,
-					() => statusQueue.run(queued, options.load),
-					options.policy ?? policies.live,
+				const stop = observe(
+					{ ...options, load: () => statusQueue.run(queued, options.load) },
 					(snapshot) => this.#snapshots.set(id, snapshot)
 				);
 				return () => {
@@ -58,6 +56,6 @@ export class SubmissionStatuses {
 	retry = async (ids: readonly number[]): Promise<void> => {
 		const scope = session.current;
 		if (scope === undefined) return;
-		await Promise.all(ids.map((id) => cache.refresh(submissionStatusQuery(scope, id).key)));
+		await Promise.all(ids.map((id) => reload(submissionStatusQuery(scope, id).key)));
 	};
 }

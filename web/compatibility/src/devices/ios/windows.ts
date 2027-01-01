@@ -48,6 +48,14 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 					throw ui.noStageManager(core.target.device, core.sim.version, 'Settings (Multitasking & Gestures)');
 				throw error;
 			});
+			// The system may end the browser as it changes the windows: XCTest then waits a minute for it to come to
+			// the front and says nothing (iPad Air, iPadOS 26.5: twice in a row, and the job's other 298 scenarios
+			// not run, CI run 52878852159). 1: not running (XCUIApplicationState).
+			if (Number(await d.driver.execute('mobile: queryAppState', { bundleId: d.native.bundle })) === 1) {
+				// A page can end it too: said where the run's reader sees it.
+				console.log(`::warning title=Browser ended::The browser was gone as its windows became ${mode}, with ${core.expected ?? 'no page'} shown: started again`);
+				await d.reopenNow(core.blank);
+			}
 		} else {
 			if (side) await d.turn('portrait');
 			if (from === 'stage-manager') await stageManager(d, false);
@@ -63,9 +71,9 @@ export async function setWindow(d: View, mode: WindowMode, hands: Pick<typeof ui
 		let own = await hands.appWindow(d.native);
 		const { screen } = await d.screenPoints();
 		// Halves chosen upright are 490 of 820 points, and 795 of 1180 once the iPad is on its side again (iPad
-		// Air, iPadOS 17.5): the divider is then drawn to the middle, as a person does.
+		// Air, iPadOS 17.5): the divider is then drawn to the middle, as a person does. Upright there is only the wider share.
 		if (mode === 'split-half' && !windowFits(mode, own, screen)) {
-			await hands.divide(d.native, 0.5);
+			await hands.divide(d.native, screen.height > screen.width ? 0.62 : 0.5);
 			own = await hands.appWindow(d.native);
 		}
 		// iPadOS 26 gives an app the window it last had, which may be as large as the screen (the 26.5 iPad on
@@ -298,7 +306,12 @@ export async function installWebApp(d: View, url: string): Promise<Device> {
 	await d.open(url);
 	// A name of its own, so its icon is the one opened whatever else is on the Home Screen.
 	const name = `CI app ${++core.installs}`;
-	await ui.addToHomeScreen(d.native, name);
+	await ui.addToHomeScreen(d.native, name).catch((error: unknown) => {
+		// Its keys hid the form from `covers`, and the key that puts them away added the web app, which put Safari
+		// behind the Home Screen: the next scenario lasted 13 minutes (iOS 27.0, CI run 52878852159).
+		core.formLeft = true;
+		throw error;
+	});
 	const app: IosDevice = d.sibling(
 		{ ...d.info, screen: `${d.info.screen}, Home Screen web app` },
 		(c) => !!c.bundleId && c.bundleId !== SAFARI,

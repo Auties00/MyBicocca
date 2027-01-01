@@ -8,7 +8,7 @@ import { PNG } from 'pngjs';
 import { MARKERS } from '../../page/contract.ts';
 import { Abandoned, type Device } from '../device.ts';
 import { findMarkers } from '../native.ts';
-import { commandOutput, inputText, installArgs, quote } from './adb.ts';
+import { commandOutput, inputText, installArgs, isWhole, quote } from './adb.ts';
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -27,7 +27,7 @@ import { CheckedTarget } from '../../config/schema.ts';
 import { Claims, ProbeChannel, openedDocument, successor } from './page.ts';
 import { ProbeError, type Probe } from '../../site/contract.ts';
 import { chromiumFlags, unreadFlags, type AndroidTarget } from './browsers.ts';
-import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, declineNightMode, setTimeZone, staticLibraries } from './provision.ts';
+import { SYSTEM_LOCALE, THREE_BUTTONS_OVERLAY, TIME_ZONE_METHODS, applyDeviceSettings, badging, receiverLines, setLocale, NO_NIGHT_MODE_OFFER, NO_PASSWORDS, declineNightMode, declinePasswords, setTimeZone, staticLibraries } from './provision.ts';
 import { HOME_TIME_ZONE } from '../device.ts';
 
 after(stopMarkers);
@@ -53,8 +53,8 @@ function screen(width: number, height: number, sets: Array<[number, number]>) {
 test('the marker search runs in a worker and answers as on the main thread', async () => {
 	const png = screen(1080, 2340, [[400, 1200]]);
 	// A screenshot sent to the worker is moved there: each call gets its own copy here.
-	assert.deepEqual(await findMarkersOff(Buffer.from(png)), findMarkers(png));
-	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { found: { x: 400, y: 1200 } });
+	assert.deepEqual(await findMarkersOff(Buffer.from(png)), { markers: findMarkers(png), current: true });
+	assert.deepEqual(await findMarkersOff(Buffer.from(png), { at: { x: 410, y: 1190 }, radius: 120 }), { markers: { found: { x: 400, y: 1200 } }, current: true });
 	assert.equal(await markersGoneOff(Buffer.from(png), { at: { x: 400, y: 1200 }, radius: 140 }), false);
 	// A copy elsewhere says nothing about whether this control's markers are gone.
 	assert.equal(await markersGoneOff(screen(1080, 2340, [[400, 300]]), { at: { x: 400, y: 1800 }, radius: 140 }), true);
@@ -163,12 +163,22 @@ test('pixel work off the main thread: the viewport crop and the drawing check', 
 	assert.equal(await drawingOff(PNG.sync.write(black)), false);
 });
 
+test('a screenshot cut short is told from a whole one, before its reader fails on it', async () => {
+	const png = screen(1080, 2340, []);
+	assert.equal(isWhole(png), true);
+	for (const at of [30, png.length >> 1, png.length - 1]) {
+		const cut = Buffer.from(png.subarray(0, at));
+		assert.equal(isWhole(cut), false, `cut at ${at}`);
+		assert.throws(() => PNG.sync.read(cut));
+	}
+});
+
 test("a picture of the panel gives a control's place on the display drawn on it (Android 9, wm size)", async () => {
 	// 1440x3200 fitted into 1080x2340: drawn at 0.73125, with 13.5 px of black at each side. A control
 	// at 1200,800 stands at 891,585 of the panel, where a tap would land 308 px short of it.
 	const png = screen(1080, 2340, [[891, 585]]);
-	assert.deepEqual((await findMarkersOff(Buffer.from(png)) as { found: Point }).found, { x: 891, y: 585 });
-	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))) as { found: Point };
+	assert.deepEqual((await findMarkersOff(Buffer.from(png))).markers, { found: { x: 891, y: 585 } });
+	const { found } = (await findMarkersOff(await unfitOff(png, { width: 1440, height: 3200 }))).markers as { found: Point };
 	assert.ok(Math.abs(found.x - 1200) <= 2 && Math.abs(found.y - 800) <= 2, JSON.stringify(found));
 	const own = screen(720, 1280, []);
 	assert.deepEqual(await unfitOff(Buffer.from(own), { width: 720, height: 1280 }), own);
@@ -647,6 +657,25 @@ test('Opera is told before its first start not to offer its night mode, by its o
 	// Opera has one already (an emulator used before): left as it is.
 	const used = await run(() => 'night_mode.xml\nother.xml\n');
 	assert.deepEqual([used.commands, used.written], [[`su 0 ls ${prefs}`], []]);
+	// Its password manager is off the same way, in its page engine's preferences.
+	const passwords: string[] = [];
+	const files: [string, string][] = [];
+	const answer = (line: string) => (line.startsWith('su 0 stat') ? '10154:10154\n' : '');
+	await declinePasswords(
+		{ sh: async (args: string[]) => (passwords.push(args.join(' ')), answer(args.join(' '))), write: async (path: string, text: string) => void files.push([path, text]) },
+		'com.opera.browser'
+	);
+	const engine = '/data/data/com.opera.browser/app_opera';
+	assert.deepEqual(files, [['/data/local/tmp/opera-preferences.json', NO_PASSWORDS]]);
+	assert.equal((JSON.parse(NO_PASSWORDS) as Record<string, unknown>).credentials_enable_service, false);
+	assert.deepEqual(passwords.slice(2), [
+		`su 0 mkdir -p ${engine}`,
+		`su 0 cp /data/local/tmp/opera-preferences.json ${engine}/prefs.json`,
+		`su 0 chown -R 10154:10154 ${engine}`,
+		`su 0 chmod 771 ${engine}`,
+		`su 0 chmod 660 ${engine}/prefs.json`,
+		`su 0 restorecon -R ${engine}`
+	]);
 	// An image without root: the offer is closed when it comes, and provisioning goes on.
 	const rootless = await run(() => {
 		throw Error('/system/bin/sh: su: inaccessible or not found');

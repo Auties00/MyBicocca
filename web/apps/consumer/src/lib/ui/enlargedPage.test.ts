@@ -15,10 +15,10 @@ it.each([
 	['../features/course/components/CourseLayout.svelte', 'swipeTabs'],
 	['./Overlay.svelte', 'pointerdown'],
 	['./ToastHost.svelte', 'swipeStart'],
-	['./PullToRefresh.svelte', 'atTop']
-])('in %s, %s asks before it takes a finger', (file, gesture) => {
+	['./PullToRefresh.svelte', 'atTop', 'movesDown']
+])('in %s, %s asks before it takes a finger', (file, gesture, asked = 'pinched') => {
 	const from = read(file).split(`function ${gesture}(`)[1];
-	expect(from.slice(0, from.search(/\n\t\}/))).toMatch(/\bpinched\(\)/);
+	expect(from.slice(0, from.search(/\n\t\}/))).toMatch(new RegExp(`\\b${asked}\\(\\)`));
 });
 
 it('where the app has a swipe or a grip, an enlarged page is the browser’s to move', () => {
@@ -30,10 +30,15 @@ it('where the app has a swipe or a grip, an enlarged page is the browser’s to 
 		const said = rule.split('}')[0].matchAll(/(--touch-\w+): ([\w-]+);/g);
 		return Object.fromEntries([...said].map(([, name, value]) => [name, value]));
 	};
-	expect(values('html')).toEqual({ '--touch-swipe': 'pan-y', '--touch-grip': 'none' });
+	expect(values('html')).toEqual({
+		'--touch-swipe': 'pan-y',
+		'--touch-grip': 'none',
+		'--touch-still': 'pinch-zoom'
+	});
 	expect(values('html[data-pinched]')).toEqual({
 		'--touch-swipe': 'manipulation',
-		'--touch-grip': 'manipulation'
+		'--touch-grip': 'manipulation',
+		'--touch-still': 'manipulation'
 	});
 	expect(read('../features/course/components/CourseLayout.svelte')).toMatch(
 		/:global\(html\[data-pinched\]\) \.course \{\s*touch-action: manipulation;/
@@ -51,6 +56,23 @@ it.each([
 	'./ToastHost.svelte'
 ])('nothing in %s holds the finger for good', (file) => {
 	expect(read(file)).not.toMatch(/touch-action: (pan-y|none);/);
+});
+
+it.each([
+	[
+		'./Dialog.svelte',
+		/\.dialog:not\(:global\(\[data-tiny\]\)\),\s+\.dialog:not\(:global\(\[data-tiny\]\)\) \.still \{\s+touch-action: var\(--touch-still\);/
+	],
+	[
+		'../shell/CommandPalette.svelte',
+		/\.palette:not\(:global\(\[data-tiny\]\)\),\s+\.palette:not\(:global\(\[data-tiny\]\)\) \.results\.still \{\s+touch-action: var\(--touch-still\);/
+	],
+	[
+		'./Overlay.svelte',
+		/\.overlay:not\(\[data-short\]\) \.still \{\s+touch-action: var\(--touch-still\);/
+	]
+])('in %s, what has nothing to scroll is still', (file, rule) => {
+	expect(read(file)).toMatch(rule);
 });
 
 afterEach(() => vi.unstubAllGlobals());

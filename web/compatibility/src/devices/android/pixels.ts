@@ -26,6 +26,17 @@ export function drawing(png: Buffer): boolean {
 	return lit > seen * 0.01;
 }
 
+/** Whether `colour` (#rrggbb) fills the page: three tenths of the screen, of which bars may take the rest. */
+export function filled(png: Buffer, colour: string): boolean {
+	const image = PNG.sync.read(png);
+	const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16));
+	let same = 0,
+		seen = 0;
+	for (let i = 0; i < image.data.length; i += 4 * 97, seen++)
+		if (Math.abs(image.data[i] - r) < 24 && Math.abs(image.data[i + 1] - g) < 24 && Math.abs(image.data[i + 2] - b) < 24) same++;
+	return same > seen * 0.3;
+}
+
 /**
  * A screenshot in the panel's pixels, given in the pixels of the display drawn on it: Android fits a
  * display of another size (`wm size`) into the panel, centred, with black beside it. The nearest

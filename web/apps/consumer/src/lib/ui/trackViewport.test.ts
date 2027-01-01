@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { onViewportChange, pinched, trackViewportMetrics } from './viewport.ts';
+import { movesDown, onViewportChange, pinched, trackViewportMetrics } from './viewport.ts';
 
 /** A phone on its side in Firefox 136: 222 px, of which the keyboard leaves 27. */
 const KEYBOARD = 27;
@@ -27,6 +27,9 @@ let said: Map<string, string>;
 let stop: () => void;
 /** What the page's root is marked with. */
 let marks: Set<string>;
+/** How high the page is laid out, and what tells that this changed. */
+let laidOut: number;
+let layoutChanged: () => void;
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -34,22 +37,37 @@ beforeEach(() => {
 	page = new Page();
 	said = new Map();
 	marks = new Set();
+	laidOut = 222;
 	const probe = {
 		isConnected: true,
 		style: {},
 		setAttribute() {},
 		remove() {},
-		getBoundingClientRect: () => ({ height: 222 })
+		getBoundingClientRect: () => ({ height: laidOut })
 	};
 	vi.stubGlobal(
 		'window',
 		Object.assign(page, { visualViewport: view, innerHeight: 222, scrollY: 0 })
 	);
 	vi.stubGlobal('navigator', { vendor: '' });
+	layoutChanged = () => {};
+	vi.stubGlobal(
+		'ResizeObserver',
+		class {
+			constructor(private tell: () => void) {}
+			observe(what: unknown) {
+				if (what === probe) layoutChanged = this.tell;
+			}
+			disconnect() {
+				layoutChanged = () => {};
+			}
+		}
+	);
 	vi.stubGlobal('HTMLElement', class {});
 	vi.stubGlobal('document', {
 		activeElement: null,
 		body: { appendChild() {} },
+		querySelector: () => null,
 		createElement: () => probe,
 		documentElement: {
 			clientWidth: 700,
@@ -91,6 +109,35 @@ it('says while two fingers have enlarged the page, and no longer', () => {
 	Object.assign(view, { scale: 1, width: 700 });
 });
 
+it('leaves the finger to a page of which the browser shows only a part by itself', () => {
+	/** What Firefox tells of its desktop site: laid out 700 px wide here, at a scale of 1. */
+	const shown = (width: number, scale = 1) => {
+		Object.assign(view, { scale, width });
+		view.dispatchEvent(new Event('scroll'));
+		vi.advanceTimersByTime(20);
+		return [pinched(), marks.has('data-pinched')];
+	};
+	expect(shown(604)).toEqual([true, true]);
+	expect(shown(604, 0.9)).toEqual([true, true]);
+	// A pull refreshes from the page's top, and elsewhere brings what is above.
+	expect(movesDown()).toBe(false);
+	view.offsetTop = 93;
+	expect(movesDown()).toBe(true);
+	view.offsetTop = 0;
+	// All of it, and all but the room of a scrollbar.
+	expect(shown(700, 0.86)).toEqual([false, false]);
+	expect(shown(685)).toEqual([false, false]);
+});
+
+it('says how high the window is for what is fixed, as the browser’s bar folds and with the keyboard up', () => {
+	expect(said.get('--fixed-height')).toBe('222px');
+	laidOut = 318;
+	page.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(20);
+	expect(said.get('--fixed-height')).toBe('318px');
+	expect(said.get('--vv-height')).toBe('27px');
+});
+
 it('follows a height the browser changes before it tells of it', () => {
 	expect(said.get('--vv-height')).toBe('27px');
 	page.dispatchEvent(new Event('focusout'));
@@ -102,6 +149,20 @@ it('follows a height the browser changes before it tells of it', () => {
 	expect(said.get('--vv-height')).toBe('209px');
 	expect(said.get('--vv-bottom')).toBe('13px');
 	expect(said.get('--chrome-bottom')).toBe('13px');
+});
+
+it('follows a page laid out above the keyboard after the browser’s last event', () => {
+	// Firefox on iOS 27.2: its events come with the page still laid out over the whole window.
+	laidOut = 670;
+	view.height = 471;
+	view.dispatchEvent(new Event('resize'));
+	vi.advanceTimersByTime(20);
+	expect(said.get('--vv-bottom')).toBe('199px');
+	laidOut = 471;
+	layoutChanged();
+	vi.advanceTimersByTime(20);
+	expect(said.get('--vv-bottom')).toBe('0px');
+	expect(said.get('--vv-height')).toBe('471px');
 });
 
 it('follows one that changes 0.9 s after the field was left', () => {

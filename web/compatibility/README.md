@@ -49,7 +49,8 @@ and 90 other machines the Macs are through in about 6 and a half hours and all o
   GitHub's own word. The page shows those devices with the run their results are from.
 - **No machine.** GitHub cancels a job on a Mac that it finds none for, and any job after 24 hours in its queue.
   Nothing of the target ran then, so a later wave runs it (`src/cli/waves.ts`: one more for most targets, three for
-  the Macs). A target no wave ran fails the gate as not run.
+  the Macs). A target no wave ran fails the gate as not run. A job whose machine never got ready runs again in the same
+  way, and one that lost its device halfway, or ran out of time, leaves the checks it did not come to (`src/report/told.ts`).
 - **Known reds** (`src/config/known.ts`): a scenario known to fail for a reason that is not the app's, with that reason and
   an end date at most two weeks away, does not fail a pull request; the page lists it as known. It never counts
   for a release: main tests such a target itself. So while an entry's fault is there, every push to main fails its gate, and
@@ -95,11 +96,11 @@ then nothing else that touches the web app is merged: main would no longer have 
 
 ## Targets in two jobs
 
-A job starts scenarios for 295 minutes, and what is left then fails as "Not run". One of GitHub's slower
+A job starts scenarios for 295 minutes, and what is left then is the next wave's; after the last wave it fails as "Not run". One of GitHub's slower
 machines needs more than that for the whole suite on Android, where another takes 160. So every Android
-target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iOS 27 and
-Chrome on Android 9 as three, iOS 15.4 and what only gets the "too old" notice as one), and each does every
-second scenario, or every third (`src/config/parts.ts`). They are one target: counted once,
+target, Firefox on Windows for ARM and iOS run as two jobs, `<target-id>-part1` and `-part2` (iPhones on iOS 27, iPads on iPadOS 26 and 27.0 and
+Chrome on Android 9 as three, iPads on 27.2 as four, iOS 15.4 and what only gets the "too old" notice as one), and each does every
+second scenario, third or fourth (`src/config/parts.ts`). They are one target: counted once,
 and passed only when every part has passed. With Chrome on Android 9 "fixture empty" runs as the very last
 scenario of the last part: there the emulator's renderer crashes when its empty week page is photographed,
 and a loss then costs that scenario alone.

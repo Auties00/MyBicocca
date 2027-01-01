@@ -13,7 +13,7 @@
 // - So does a cancelled desktop job, started as the workflow starts it and signalled as GitHub does: its film is finished first.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -126,30 +126,65 @@ test("a desktop's policy check runs on the browser itself, through the desktop m
 
 test("a machine that never gets ready is tried once by the job, and marked: its fault, not the app's", { timeout: 300_000 }, async () => {
 	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
-	const { exited, lines, report, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
+	const { exited, lines, results, output } = job('setup-stopped', { CI: 'true', GITHUB_ENV: marks });
 	assert.equal(await exited, 1, output());
 	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 1, 'its commands ran twice already');
 	assert.equal(readFileSync(marks, 'utf8'), "MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: `apt-get update` brought nothing for 3 minutes, twice\n");
-	const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
-	assert.equal(start.status, 'failed');
-	assert.equal(start.extra.kind, 'infrastructure');
+	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
 });
 
 test("a simulator that gives no answer before the browser is opened is the machine's fault, a browser that does not open is not", { timeout: 300_000 }, async () => {
-	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['still-at-boot', 'provisioned', 'boot'], ['hangs', 'launching', undefined]] as const) {
+	for (const [which, step, asked] of [['still', 'launching', 'appinfo'], ['hangs', 'launching', undefined], ['hangs-then-still', 'launching', 'appinfo'], ['no-session', 'launching', undefined]] as const) {
 		const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
 		const { exited, lines, report, output } = job(which, { CI: 'true', GITHUB_ENV: marks, MYBICOCCA_FIXTURE_PLATFORM: 'desktop' }, desktop);
 		assert.equal(await exited, 1, output());
 		assert.equal(lines().filter((l) => l.startsWith(step)).length, 2, 'tried twice');
-		assert.equal(existsSync(marks) && readFileSync(marks, 'utf8'), asked !== undefined && `MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: The simulator gave no answer before the browser was opened: simctl ${asked}\n`);
+		const said = which === 'no-session' ? 'ECONNRESET' : asked && `The simulator gave no answer before the browser was opened: simctl ${asked}`;
+		assert.equal(existsSync(marks) && readFileSync(marks, 'utf8'), said !== undefined && `MYBICOCCA_SETUP_STOPPED=The machine's setup stopped: ${said}\n`);
 		const start = report(1).results.tests.find((t: { name: string }) => t.name === 'the browser starts');
 		assert.equal(start.status, 'failed');
-		assert.equal(start.extra.kind === 'infrastructure', asked !== undefined, start.extra.kind);
+		assert.equal(start.extra.kind === 'infrastructure', said !== undefined, start.extra.kind);
+		assert.equal(report(1).results.tests.every((t: { extra: { left?: true } }) => t.extra.left), said !== undefined, 'all of it is left to the next wave');
 	}
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const { exited, lines, results, output } = job('still-at-boot', { CI: 'true', GITHUB_ENV: marks });
+	assert.equal(await exited, 1, output());
+	assert.equal(lines().filter((l) => l.startsWith('provisioned')).length, 2, 'tried twice');
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_SETUP_STOPPED=.*: simctl boot\n$/);
+	assert.equal(existsSync(results), false, 'it ends there: no configuration runs');
 });
 
-test("a job past its deadline runs nothing more: every scenario left fails, named, and the job fails", { timeout: 300_000 }, async () => {
-	const { exited, report, lines, output } = job('deadline', { MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
+test('a job that loses its device halfway keeps what it told, and the next wave runs only the rest', { timeout: 300_000 }, async () => {
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const first = job('lost', { GITHUB_ENV: marks }, desktop);
+	assert.equal(await first.exited, 1, first.output());
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=2 of \d+ checks are left\. The browser could not be restarted after loses it: .*its window is gone\n$/);
+
+	const again = async (told: string) => {
+		const second = job('lost-before', { GITHUB_ENV: marks, MYBICOCCA_TOLD: told }, desktop);
+		const code = await second.exited;
+		assert.deepEqual(second.lines().filter((l) => / open /.test(l)).map((l) => l.replace(/.* open /, '')), ['loses it', 'still there', 'after'], second.output());
+		assert.equal(status(second.report(1), 'told'), undefined);
+		assert.equal(status(second.report(1), 'after'), 'passed');
+		const kept = JSON.parse(readFileSync(join(second.screen(1), 'wave-1/ctrf.json'), 'utf8'));
+		assert.equal(status(kept, 'loses it') ?? status(kept, 'after'), undefined);
+		return { code, told: status(kept, 'told') };
+	};
+	const passing = join(mkdtempSync(join(tmpdir(), 'suite-told-')), 'results');
+	cpSync(first.results, passing, { recursive: true });
+	const file = join(passing, desktop.id, 'ctrf.json');
+	const report = JSON.parse(readFileSync(file, 'utf8'));
+	for (const t of report.results.tests) if (t.name === 'told') t.status = 'passed';
+	writeFileSync(file, JSON.stringify(report));
+	const lines = readFileSync(marks, 'utf8');
+	assert.deepEqual(await again(first.results), { code: 1, told: 'failed' }, 'a failure told before stays one');
+	assert.deepEqual(await again(passing), { code: 0, told: 'passed' });
+	assert.equal(readFileSync(marks, 'utf8'), lines, 'nothing is left any more');
+});
+
+test("a job past its deadline runs nothing more: every scenario left fails, named, is left to the next wave, and the job fails", { timeout: 300_000 }, async () => {
+	const marks = join(mkdtempSync(join(tmpdir(), 'suite-env-')), 'env');
+	const { exited, report, lines, output } = job('deadline', { GITHUB_ENV: marks, MYBICOCCA_DEADLINE: new Date(Date.now() - 60_000).toISOString() });
 	const code = await exited;
 	assert.notEqual(code, 0, output());
 	assert.notEqual(code, 143, 'failed, not stopped');
@@ -160,7 +195,9 @@ test("a job past its deadline runs nothing more: every scenario left fails, name
 		const entry = r.results.tests.find((t: { name: string }) => t.name === name);
 		assert.equal(entry?.status, 'failed', `${name}: ${JSON.stringify(entry)}`);
 		assert.match(entry.message, /Not run: the job's time ran out/);
+		assert.equal(entry.extra.left, true, name);
 	}
+	assert.match(readFileSync(marks, 'utf8'), /^MYBICOCCA_CHECKS_LEFT=(\d+) of \d+ checks are left\. Not run: the job's time ran out/);
 	assert.ok(!lines().some((l: string) => l.includes('open after the deadline')), 'the scenario did not run');
 });
 

@@ -163,7 +163,12 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		block-size: 100dvh;
+		/*
+		 * No higher than the window as it is measured (viewport.ts): once its bar has folded away, Chrome on
+		 * a tablet can leave `100dvh` higher than the window until the bar moves again, and the account's
+		 * button, at the rail's foot, stood below the edge with nothing to scroll.
+		 */
+		block-size: min(100dvh, var(--fixed-height, 100dvh));
 		padding: 12px var(--navigation-pane-padding) max(12px, var(--safe-bottom));
 		/* Clear of an iPhone's camera housing when it lies on that side. */
 		padding-inline-start: calc(var(--navigation-pane-padding) + var(--safe-left));

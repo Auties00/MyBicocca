@@ -8,7 +8,7 @@ import { internals } from './device.ts';
 import { Token } from './lease.ts';
 import type { IosTarget } from './versions.ts';
 
-type Page = { innerWidth: number; innerHeight: number; layout: [width: number, height: number] };
+type Page = { innerWidth: number; innerHeight: number; layout: [width: number, height: number]; orientation?: number; screen?: { width: number; height: number }; visualViewport?: { scale: number } };
 
 const target: IosTarget = {
 	kind: 'ios',
@@ -35,13 +35,15 @@ function ipad(pages: Page[]) {
 		execute: async (script: string) => {
 			const page = pages[Math.min(asked++, pages.length - 1)]!;
 			const [width, height] = page.layout;
-			const window = vm.createContext({
+			const window: Record<string, unknown> = {
 				...page,
 				devicePixelRatio: 2,
 				scrollX: 0,
 				scrollY: 0,
 				matchMedia: (query: string) => ({ matches: query.includes('landscape') === width > height })
-			});
+			};
+			window.window = window;
+			vm.createContext(window);
 			return vm.runInContext(`(function () {${script}\n})()`, window) as unknown;
 		}
 	} as unknown as WebdriverIO.Browser;
@@ -65,6 +67,22 @@ test('a page that has not turned yet is waited for, both ways', async () => {
 	await back.device.turn('portrait');
 	assert.equal(back.asked(), 3);
 	const over = ipad([upright, onItsSide]);
+	await over.device.turn('landscape');
+	assert.equal(over.asked(), 2);
+});
+
+test('an upright iPhone whose page Firefox lays out above the keyboard has turned; one still as wide as on its side has not', async () => {
+	const phone = { screen: { width: 402, height: 874 }, visualViewport: { scale: 1 }, orientation: 0 };
+	const typing: Page = { ...phone, innerWidth: 402, innerHeight: 324, layout: [402, 324] };
+	const wide: Page = { ...phone, innerWidth: 874, innerHeight: 324, layout: [874, 324] };
+	const { device, asked } = ipad([wide, typing]);
+	await device.turn('portrait');
+	assert.equal(asked(), 2);
+	// Zoomed, its page counts fewer pixels; and on its side the device says so.
+	const zoomed = ipad([{ ...wide, innerWidth: 291, layout: [291, 108], visualViewport: { scale: 3 } }, typing]);
+	await zoomed.device.turn('portrait');
+	assert.equal(zoomed.asked(), 2);
+	const over = ipad([typing, { ...wide, orientation: 90 }]);
 	await over.device.turn('landscape');
 	assert.equal(over.asked(), 2);
 });

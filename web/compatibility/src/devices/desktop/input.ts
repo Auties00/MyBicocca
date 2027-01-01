@@ -1,9 +1,11 @@
 // Native input in a desktop browser's window: presses, keys, typing and swipes as WebDriver actions,
 // at the centre `seek` gives. With a window on the screen a control is also proven drawn where it
 // can be pressed: its marker pixels are found in a still of the screen (devices/native.ts).
+import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../../page/index.ts';
+import { STILL_BEFORE } from '../clicked.ts';
 import { describeControl, type Point } from '../device.ts';
-import { findMarkers } from '../native.ts';
+import { findMarkers, type Markers } from '../native.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { screenMayBeFilmed } from './film.ts';
@@ -94,7 +96,17 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	if (w.headless || !screenMayBeFilmed()) return predicted;
 	await w.callPage('paint', []);
 	try {
-		const found = findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		let found = await look();
+		if ('covered' in found && pointer(w) === 'mouse') {
+			const from = Date.now();
+			const freed = await mouseAway(w, look).catch(() => found);
+			if ('found' in freed) {
+				// Said, since what covered it may have been the page's own and just leaving.
+				console.log(`::warning title=Mouse moved away::${describeControl(what)} was covered (${JSON.stringify(found)}), and drawn whole ${Date.now() - from} ms after the mouse left`);
+				found = freed;
+			}
+		}
 		if ('found' in found) {
 			placed.set(w, {
 				bars: w.viewportOffset,
@@ -112,6 +124,27 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 		);
 	} finally {
 		await w.callPage('erase', []).catch(() => {});
+	}
+}
+
+/**
+ * What `look` finds with the mouse in the page's corner, where nothing is: a mouse still resting on a link, as the
+ * press before left it, has Firefox write the link's address over the page's bottom edge, and it lay over the lowest
+ * marker of a sheet's last button (Windows Server 2022, CI run 52878852159).
+ */
+async function mouseAway(w: InputWindow, look: () => Promise<Markers>): Promise<Markers> {
+	await (await w.on()).performActions([
+		{
+			type: 'pointer',
+			id: 'press-mouse',
+			parameters: { pointerType: 'mouse' },
+			actions: [{ type: 'pointerMove', duration: 0, origin: 'viewport', x: 1, y: 1 }]
+		}
+	]);
+	for (const end = Date.now() + 2000; ; ) {
+		await delay(200);
+		const found = await look();
+		if ('found' in found || Date.now() >= end) return found;
 	}
 }
 
@@ -156,15 +189,12 @@ async function tap(w: InputWindow, x: number, y: number) {
 		const open = await s.getWindowHandles();
 		return open.length > 0 && !open.includes(w.handle);
 	};
-	let closed = false;
-	const place = async () => {
-		closed = await gone();
-		return closed ? 'nowhere: its tab closed' : s.getUrl();
-	};
+	const place = async () => ((await gone()) ? 'nowhere: its tab closed' : s.getUrl());
 	await s.performActions([
 		{
 			type: 'pointer',
-			id: 'press',
+			// Each kind of its own: a source not released keeps its kind, and one asked for another is refused.
+			id: `press-${pointer(w)}`,
 			parameters: { pointerType: pointer(w) },
 			actions: [
 				{ type: 'pointerMove', duration: 0, origin: 'viewport', x: Math.round(x), y: Math.round(y) },
@@ -175,32 +205,42 @@ async function tap(w: InputWindow, x: number, y: number) {
 		}
 	]).catch(async (error: unknown) => {
 		// Firefox 140's driver is still at the press as the tab it closes goes (CI run 52150353281).
-		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) {
-			closed = true;
-			return;
-		}
+		if (w.engine === 'firefox' && /BrowsingContext does no longer exist/i.test(String(error)) && (await gone().catch(() => false))) return;
 		if (from === undefined || !unanswered(error)) throw error;
 		const to = await movedFrom(place, from, 10_000);
 		if (to === undefined) throw error;
 		console.log(`The press: safaridriver said "unknown error", and the page went from ${from} to ${to}`);
 	});
-	if (closed) return;
-	try {
-		await s.releaseActions();
-	} catch (error) {
-		// A tab the page opened may close itself on the press (a sign-in handing back its session).
-		if (w.isWindowOfOwner && /no such window|window already closed/i.test(String(error))) return;
-		if (!unanswered(error) || !(await gone().catch(() => false))) throw error;
+	// Not in a tab the page opened: it may have closed itself on the press (a sign-in handing back its session), and
+	// Chrome 133's driver is gone after a release there (CI run 52878852159). The pointer is up already.
+	if (!w.isWindowOfOwner) await s.releaseActions();
+}
+
+/** How long a page may go on scrolling before it is pressed as it is. */
+const REST_LIMIT = 5000;
+
+/**
+ * The control's centre once nothing in the page has scrolled for STILL_BEFORE ms: a person waits for the end of
+ * a glide to a part of the page. Two equal looks do not tell it: CoffeecApp's stood at 18 px for 273 ms without a
+ * frame, was at its end, 88 px, in the next, and the press went where the button had been (Chrome 109, CI run
+ * 52857195632). `scrollend` would, but came with Chrome 114.
+ */
+async function restingCentre(w: InputWindow, what: { css: string; text?: string }) {
+	for (const end = Date.now() + REST_LIMIT; ; ) {
+		const centre = await seekCentre(w, what);
+		const since = (await w.callPage('sinceScroll', []).catch(() => null)) as number | null;
+		if (since === null || since >= STILL_BEFORE || Date.now() >= end) return centre;
+		await delay(STILL_BEFORE - since);
 	}
 }
 
 /**
- * Presses the control at its centre. `beforeTap` runs once the control is sought and marked, just before the tap
+ * Presses the control at its centre, the page at rest. `beforeTap` runs once the control is sought and marked, just before the tap
  * (the press's count is armed there, so that it knows the control and the seek's own scroll is behind it); its
  * answer is given back.
  */
 export async function press<T>(w: InputWindow, what: { css: string; text?: string }, beforeTap?: () => Promise<T>): Promise<T | undefined> {
-	const { x, y } = await seekCentre(w, what);
+	const { x, y } = await restingCentre(w, what);
 	checkpoint();
 	const before = beforeTap ? await beforeTap() : undefined;
 	await tap(w, x, y);
@@ -241,7 +281,7 @@ export async function keys(w: InputWindow, codes: string[]) {
 }
 
 export async function fill(w: InputWindow, what: { css: string }, text: string) {
-	const { x, y } = await seekCentre(w, what);
+	const { x, y } = await restingCentre(w, what);
 	checkpoint();
 	await tap(w, x, y);
 	checkpoint();

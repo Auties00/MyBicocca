@@ -41,6 +41,10 @@ area(() => {
 		c.site.network = 'flaky';
 		await d.open(c.site.url('demo', '__ci/blank'));
 		await d.call('forget', []);
+		// Run again after a simulator that stood still, it found the worker the first attempt had installed, which
+		// gave all of the code (ios-27.0-phone-2, CI run 52878852159). The browser's own copies the site asks to be
+		// checked each time (site/server.ts).
+		if (!workerless(d)) await d.call('dropWorker', []);
 		await d.open(c.site.url('demo', 'services'));
 		// The app reloads once when its start fails to load, and then shows the page.
 		await shown(d, 'services after its code was cut', 90_000);
@@ -66,13 +70,15 @@ area(() => {
 	// one only when that fails, so the page's own request is cut. Offline use is the worker's: one that
 	// never controls the page, or never has every page's code, fails here, with what became of it.
 	// Without a worker (`workerless`), what the app has already loaded is all it has: it must say so,
-	// or show it, and stay usable; a reload then is the browser's own error page, not the app's. It then
-	// goes to a page never opened before: "interrupted network" has loaded the courses' code, which the
-	// browser's own cache gives without a request (iOS 15.5 WKWebView, 25 Dec 2026). That one cannot show,
-	// so it must say so, and its button must bring it once the network is back.
+	// or show it, and stay usable; a reload then is the browser's own error page, not the app's. So the courses
+	// are opened before, whose code the browser's own cache then gives without a request (iOS 15.5 WKWebView,
+	// 25 Dec 2026): left to "interrupted network", they had never been where that one runs in another part of
+	// the job (iOS 27.2, CI run 52878852159). It then goes to a page never opened before: that one cannot
+	// show, so it must say so, and its button must bring it once the network is back.
 	scenario('offline while using the app', async (t, c) => {
 		const d = c.device;
 		const none = workerless(d);
+		if (none) await visit(d, c.site, 'elearning');
 		await visit(d, c.site, 'services');
 		if (none) await uncontrolled(d, c.site, none);
 		else await keptOffline(d, c.site, 'demo');

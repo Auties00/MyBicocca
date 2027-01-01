@@ -14,6 +14,7 @@ export const Report: z.ZodType<ErrorReport & { generation?: number }> = z.object
 	message: z.string(),
 	stack: z.string().optional(),
 	at: z.number(),
+	thrown: z.number().optional(),
 	generation: z.number().int().optional()
 });
 

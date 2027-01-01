@@ -57,20 +57,47 @@ export interface OwnLine {
 	late?: true;
 }
 
+/** An entry of the browser's console, as Appium gives it. */
+interface ConsoleEntry {
+	message?: unknown;
+	timestamp?: unknown;
+}
+
+/** What an entry says, the function that threw, and when it was written (`Date.now()`). */
+function read(entry: ConsoleEntry) {
+	let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown; stackTrace?: { callFrames?: { functionName?: unknown }[] } } | null;
+	try {
+		said = JSON.parse(String(entry.message)) as typeof said;
+	} catch {
+		return undefined;
+	}
+	if (!said) return undefined;
+	// WebKit's own time is in seconds; Appium's is when the line reached it.
+	const at = typeof said.timestamp === 'number' ? said.timestamp * 1000 : Number(entry.timestamp);
+	return { said, from: said.stackTrace?.callFrames?.[0]?.functionName, at };
+}
+
+/** How far around an error the console's errors are told with it, and how many. */
+const TOLD = { within: 5000, most: 3 };
+
+/** The console's errors nearest to a page error that none of the known lines names, for its message. */
+export function saidAbout(error: { at: number }, entries: readonly ConsoleEntry[]): string {
+	const near = entries
+		.flatMap((entry) => read(entry) ?? [])
+		.filter(({ said, at }) => said.level === 'error' && Math.abs(at - error.at) <= TOLD.within)
+		.sort((a, b) => Math.abs(a.at - error.at) - Math.abs(b.at - error.at))
+		.slice(0, TOLD.most)
+		.map(({ said, from, at }) => `${Math.round(at - error.at)} ms: ${String(said.text).slice(0, 300)} (${String(said.url || 'no address').slice(0, 200)}${from ? `, ${String(from)}` : ''})`);
+	return near.length ? `the browser's console about then: ${near.join('; ')}` : `the browser's console says no error within ${TOLD.within / 1000} s of it (${entries.length} lines)`;
+}
+
 /** Those of the browser's console entries, as Appium gives them, that are one of the known lines of this iOS. */
-export function ownLines(entries: readonly { message?: unknown; timestamp?: unknown }[], major: number): OwnLine[] {
+export function ownLines(entries: readonly ConsoleEntry[], major: number): OwnLine[] {
 	return entries.flatMap((entry) => {
-		let said: { level?: unknown; text?: unknown; url?: unknown; timestamp?: unknown; stackTrace?: { callFrames?: { functionName?: unknown }[] } } | null;
-		try {
-			said = JSON.parse(String(entry.message)) as typeof said;
-		} catch {
-			return [];
-		}
-		if (!said) return [];
-		const from = said.stackTrace?.callFrames?.[0]?.functionName;
+		const line = read(entry);
+		if (!line) return [];
+		const { said, from, at } = line;
 		const own = said.level === 'error' && OWN.find((o) => same(o.text, said.text) && same(o.url, said.url ?? '') && (!o.from || o.from === from) && (!o.late || major < 17));
-		// WebKit's own time is in seconds; Appium's is when the line reached it.
-		const at = typeof said.timestamp === 'number' ? said.timestamp * 1000 : Number(entry.timestamp);
 		return own && Number.isFinite(at) ? [{ name: own.name, at, ...(own.late && { late: own.late }) }] : [];
 	});
 }

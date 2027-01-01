@@ -29,6 +29,8 @@ import { slug } from './names.ts';
 
 /** How long one piece of evidence may take before it is given up on. */
 export const EVIDENCE_TIMEOUT = 30_000;
+/** How long all of a failure's evidence may take: a little less than the suite waits for this hook (suite/context.ts). */
+const EVIDENCE_ALL = 170_000;
 
 /**
  * How long stopping a film may take: a minute, and a second for every ten it ran, as off GitHub's runners it is
@@ -241,7 +243,19 @@ export class Recorder {
 		if (entry) Object.assign(entry, { error: text, machinery: fromMachinery(error) });
 		if (error instanceof Error && error.name === 'DeviceDied') this.declareDeath(name, text);
 		const device = c.active ?? c.device;
-		if (device && entry) await this.#evidence(name, entry, device, c);
+		if (device && entry) {
+			// Through a lease of its own: what a step given up on still waits for would go on asking for the page
+			// beside the next scenario. An installed app's page that was gone, asked for each second while Settings
+			// was in front, held the driver for ten minutes (iPadOS 27.2, CI run 52878852159).
+			const lease = device.lease();
+			const late = setTimeout(() => lease.abandon(), EVIDENCE_ALL);
+			try {
+				await this.#evidence(name, entry, lease, c);
+			} finally {
+				clearTimeout(late);
+				lease.abandon();
+			}
+		}
 		// After the evidence, which must show the failure: a simulator's logs can take minutes. Asked of
 		// the device itself, as the scenario's lease may have been abandoned.
 		await c.device?.collectCrashes?.(join(c.results, 'crashes', name.replace(/[^\w.-]+/g, '_'))).catch(() => {});

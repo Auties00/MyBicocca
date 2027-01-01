@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { SAME_FILES, WEB_FILES } from '../config/webFiles.ts';
+import { SETUP_STOPPED } from '../setup/steadily.ts';
 import { BUILD_JOB, GATE_JOB, REPORT_JOB } from './released.ts';
 
 const workflows = new URL('../../../../.github/workflows/', import.meta.url);
@@ -101,7 +102,7 @@ function started(changed: string[], nav = false) {
 		if (holds(matrix[1])) for (const output of ['first', 'first-macos', 'groups', 'groups-macos']) known[`check.outputs.${output}`] = '{}';
 	}
 	return jobs.filter((job) => {
-		if (!calls.includes(job) && !/wave|^firefox-ios$|^prototypes$/.test(job)) return false;
+		if (!calls.includes(job) && !/wave|^firefox-ios|^prototypes$/.test(job)) return false;
 		if (!holds(ofJob(job, 'if'))) return false;
 		// Every wave finds a target that was left over.
 		if (job.includes('wave')) known[`${job}.outputs.groups`] = known[`${job}.outputs.groups-macos`] = '{}';
@@ -110,7 +111,7 @@ function started(changed: string[], nav = false) {
 }
 
 test('devices start for a change of the student app or of the suite, all of them, and for nothing else', bash, () => {
-	const all = jobs.filter((job) => calls.includes(job) || /wave|^firefox-ios$|^prototypes$/.test(job));
+	const all = jobs.filter((job) => calls.includes(job) || /wave|^firefox-ios|^prototypes$/.test(job));
 	assert.ok(all.length > calls.length + 4, all.join(', '));
 	const app = 'web/apps/consumer/src/routes/+layout.svelte';
 	for (const files of [[app], ['web/packages/ui/src/index.ts'], ['web/compatibility/src/cli/run.ts'], ['web/package-lock.json'], ['web/apps/admin/src/app.html', app]]) assert.deepEqual(started(files), all, files.join(', '));
@@ -122,6 +123,20 @@ test('devices start for a change of the student app or of the suite, all of them
 	}))
 		assert.deepEqual(started(files), [], `only ${what}`);
 	assert.deepEqual(started([app], true), [], 'labelled nav');
+});
+
+test('Firefox for iOS needs a Mac only where the cache lacks it, and its build is tried again before the devices without it run', () => {
+	assert.equal(ofJob('firefox-ios', 'runs-on'), 'ubuntu-latest');
+	assert.ok(ofJob('firefox-ios-build', 'if')!.includes("needs.firefox-ios.outputs.artifact == ''"));
+	assert.ok(ofJob('firefox-ios-again', 'if')!.includes("needs.firefox-ios.outputs.artifact == '' && needs.firefox-ios-build.result != 'success'"));
+	for (const [job, build] of [['compatibility-macos', 'firefox-ios-build'], ['firefox-ios-again', 'macos-wave-2'], ['compatibility-macos-2', 'firefox-ios-again']] as const) assert.ok(needs(job).includes(build), job);
+});
+
+test('a job without Firefox for iOS ends as its machine’s setup stopped, for the next wave', bash, () => {
+	const step = fileOf('web-compatibility-group.yml').split(/\n      - /).find((s) => s.startsWith('name: Unpack Firefox for iOS\n'))!;
+	const { stdout, status } = spawnSync('bash', ['-e', '-c', `RUNNER_TEMP=$(mktemp -d); GITHUB_ENV=$RUNNER_TEMP/env\ntrap 'cat "$GITHUB_ENV"' EXIT\n${step.split('        run: |\n')[1]!.split(/\n\n/)[0]!}`], { encoding: 'utf8' });
+	assert.equal(status, 1);
+	assert.ok(stdout.startsWith(`MYBICOCCA_SETUP_STOPPED=${SETUP_STOPPED}: `), stdout);
 });
 
 test('the gate’s step passes only when gate.ts does', () => {

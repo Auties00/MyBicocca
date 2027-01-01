@@ -45,6 +45,19 @@ describe('watchTaps', () => {
 		mouse.release();
 	});
 
+	it('says that a press is under way, until its click', async () => {
+		expect(taps.pressing).toBe(false);
+		tell('pointerdown');
+		expect(taps.pressing).toBe(true);
+		tell('pointerup');
+		expect(taps.pressing).toBe(true);
+		tell('click');
+		expect(taps.pressing).toBe(false);
+		await vi.advanceTimersByTimeAsync(0);
+		tell('pointerdown');
+		expect(taps.pressing).toBe(true);
+	});
+
 	it('waits past the lift, for the click', async () => {
 		const run = vi.fn();
 		tell('pointerdown');

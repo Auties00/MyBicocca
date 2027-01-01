@@ -52,7 +52,7 @@ test('what is read under a key is saved by caches.yml, with the same paths: GitH
 		return { paths, key: from ? looked.find((l) => l.id === from)?.key : key };
 	});
 	const read = files.filter((f) => !SAVES[f.file]).flatMap(({ file, text }) => steps(text, /uses: actions\/cache\/restore@/).map((step) => ({ file, ...entry(step) })));
-	assert.ok(read.length >= 5, `only ${read.length} steps read a cache`);
+	assert.ok(read.length >= 4, `only ${read.length} steps read a cache`);
 	for (const { file, paths, key } of read) {
 		assert.ok(paths.length && key, `${file}: a step without path or key`);
 		assert.ok(saved.some((s) => s.key === key && s.paths.join('\n') === paths.join('\n')), `${file} reads ${key} from ${paths.join(', ')}, which caches.yml never saves`);

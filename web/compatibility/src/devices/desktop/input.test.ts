@@ -112,7 +112,7 @@ describe('a swipe in screen pixels on a window', () => {
 
 describe('a press that safaridriver answers with "unknown error"', () => {
 	/** A press in Safari, in the page's own window or in a tab it opened, and what is there afterwards. */
-	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; closing?: string[] }) => {
+	const pressed = async (tab: boolean, after: { handles: string[]; url?: string; releaseFails?: boolean }) => {
 		const { w } = window();
 		let done = false;
 		let released = 0;
@@ -122,14 +122,14 @@ describe('a press that safaridriver answers with "unknown error"', () => {
 				if (after.url === undefined) throw Error('WebDriverError: no such window');
 				return after.url;
 			},
-			getWindowHandles: async () => (released ? (after.closing ?? after.handles) : after.handles),
+			getWindowHandles: async () => after.handles,
 			performActions: async () => {
 				done = true;
 				throw Error('WebDriverError: unknown error when running "/actions" with method "POST"');
 			},
 			releaseActions: async () => {
 				released++;
-				if (after.closing) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
+				if (after.releaseFails) throw Error('WebDriverError: unknown error when running "/actions" with method "DELETE"');
 			}
 		};
 		await press({ ...w, engine: 'safari', headless: true, isWindowOfOwner: tab, handle: tab ? 'tab' : 'page', on: async () => session as never }, { css: 'button' });
@@ -140,15 +140,13 @@ describe('a press that safaridriver answers with "unknown error"', () => {
 		assert.equal(await pressed(true, { handles: ['page'] }), 0);
 	});
 
-	it('is done where it took the page or the tab elsewhere', async () => {
-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 1);
+	it('is done where it took the page or the tab elsewhere, and releases nothing in the tab', async () => {
+		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b' }), 0);
 		assert.equal(await pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b' }), 1);
 	});
 
-	it('is done where the tab went elsewhere and closed as the press was released, and fails where it did not', async () => {
-		assert.equal(await pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page'] }), 1);
-		await assert.rejects(pressed(true, { handles: ['page', 'tab'], url: 'http://127.0.0.1/b', closing: ['page', 'tab'] }), /DELETE/);
-		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', closing: [] }), /DELETE/);
+	it('fails where the release in the page itself does', async () => {
+		await assert.rejects(pressed(false, { handles: ['page'], url: 'http://127.0.0.1/b', releaseFails: true }), /DELETE/);
 	});
 
 	it('fails where the page stayed, where its own window is gone, and where no window is left', { timeout: 60_000 }, async () => {
@@ -189,6 +187,27 @@ describe('a control that the screen does not show', () => {
 		w.screenshot = async () => PNG.sync.write(png);
 		return w as typeof w & { overIt?(): Promise<string[]> };
 	};
+
+	it('is looked for again with the mouse in the corner when something lies over a part of it, and refused if it stays', async (t) => {
+		const said = t.mock.method(console, 'log', () => {});
+		const { w: plain, actions } = window();
+		const w = plain as typeof plain & { overIt?(): Promise<string[]> };
+		// The lowest marker under a link's address, which goes with the mouse.
+		const png = PNG.sync.read(still(57 + 120, 119 + 320));
+		png.data.fill(245, 4 * 1280 * (119 + 320 + 16));
+		const part = PNG.sync.write(png);
+		const { screenshot } = w;
+		w.screenshot = async () => (actions.length ? screenshot() : part);
+		assert.deepEqual(await locate(w as never, { css: 'button' }), { x: 57 + 120, y: 119 + 320 });
+		assert.deepEqual(moves(actions), [[1, 1]]);
+		assert.match(String(said.mock.calls[0].arguments[0]), /^::warning title=Mouse moved away::button was covered \(\{"covered":true,"seen":2\}\), and drawn whole \d+ ms after/);
+		w.screenshot = async () => part;
+		w.overIt = async () => ['a window'];
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		w.on = async () => ({ performActions: () => Promise.reject(Error('unknown error')) }) as never;
+		await assert.rejects(locate(w as never, { css: 'button' }), /over the browser lies a window: \{"covered":true,"seen":2\}/);
+		assert.equal(said.mock.callCount(), 1);
+	});
 
 	it('is refused, with the window of another program that lies over the browser', async () => {
 		const w = covered();

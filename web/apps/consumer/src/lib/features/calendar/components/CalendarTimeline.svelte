@@ -19,13 +19,15 @@
 	let { ctl, ondrag }: Props = $props();
 
 	const compact = $derived(ctl.compact);
-	/* Room at the foot for what floats there: the phone's tab bar and the floating edit button. */
+	/*
+	 * Room at the foot for what floats there: the phone's tab bar and the floating edit button, whose place
+	 * this is (Fab). Without the phone's own bar in it, the day's last events stayed half under the button on an
+	 * unfolded phone with gesture navigation.
+	 */
 	const bottomInset = $derived(
-		compact
-			? 'calc(var(--shell-inset-bottom) + var(--control-h-lg) + 16px)'
-			: !expanded.current
-				? 'calc(var(--control-h-lg) + 20px)'
-				: '0px'
+		compact || !expanded.current
+			? 'calc(max(var(--gutter), calc(var(--shell-inset-bottom) + 16px)) + var(--control-h-lg))'
+			: '0px'
 	);
 </script>
 

@@ -7,7 +7,7 @@
 	import { haptics } from './haptics.svelte.ts';
 	import { expanded } from './media.ts';
 	import Spinner from './Spinner.svelte';
-	import { pinched } from './viewport.ts';
+	import { movesDown } from './viewport.ts';
 
 	interface Props {
 		/** Runs on release; the spinner stays until it settles and `refreshing` is false again. */
@@ -52,7 +52,7 @@
 	 * with a drag of their own (`data-no-pull`, the agenda sheet) keep it.
 	 */
 	function atTop(target: EventTarget | null, root: HTMLElement): boolean {
-		if (window.scrollY > 0 || pinched()) return false;
+		if (window.scrollY > 0 || movesDown()) return false;
 		if (!(target instanceof Element) || target.closest('[data-no-pull]')) return false;
 		/* An open dialog or menu stands above the page, even one that belongs to it: a swipe on it is
 		   no pull, and a refresh would take what it holds away. */

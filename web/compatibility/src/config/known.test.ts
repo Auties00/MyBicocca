@@ -48,29 +48,41 @@ test('an entry covers its failure only: in its flows, saying what it says', () =
 	assert.ok(!covers(layer, Error('appointment-qr open: A dialog off what the screen shows')));
 });
 
-test("the sign-in's click on the Password row is known only with Firefox's bar over the page, in its flows", () => {
-	const [first, second] = ['reduced motion: flows 1 of 2', 'reduced motion: flows 2 of 2'].map(
-		(scenario) => KNOWN.find((k) => k.target === 'android-32-phone-firefox-1' && k.scenario === scenario)!
-	);
-	// The words of device run 52738710207, with the sign the device now adds.
-	const step = 'Step "fill dialog[open] input[name=username] m.rossi99@campus.unimib.it": dialog[open] input[name=username]: ';
-	const click = (on = 'div.top "Password"') =>
-		`its click reached ${on}, not the control (finger down on input "Email di Ateneo", up on input "Email di Ateneo"), the page not having scrolled for 27550 ms`;
-	const bar = "; Firefox's address bar lay 112 px over the page, a dialog being open";
-	const missed = (flow: string, on?: string, sign = bar) => `${flow}: ${step}${click(on)}${sign}`;
-	assert.ok(covers(first!, Error(missed('sign-in-given-up'))));
-	assert.ok(covers(second!, Error([missed('sign-in-same-tab-abandoned'), missed('sign-in-same-tab-forward')].join(' || '))));
-	// The same miss without the bar over the page is no known red: a student's tap there misses for another reason.
-	assert.ok(!covers(first!, Error(missed('sign-in-given-up', undefined, ''))));
-	assert.ok(!covers(second!, Error([missed('sign-in-same-tab-abandoned'), missed('sign-in-same-tab-pages', undefined, '')].join(' || '))));
-	// The bar over the page with the click anywhere else, or with a layer that could not be read.
-	assert.ok(!covers(first!, Error(missed('sign-in-given-up', 'div.top "Email di Ateneo"'))));
-	assert.ok(!covers(first!, Error(missed('sign-in-given-up', undefined, "; Firefox's address bar lay 112 px over the page, a layer that could not be read being open"))));
-	// Anything said after the sign, as the page's own exception, counts.
-	assert.ok(!covers(first!, Error(`${missed('sign-in-given-up')} | Exceptions: TypeError: x is undefined`)));
-	// Another flow, or the old window's marks, counts.
-	assert.ok(!covers(first!, Error(missed('coffeecapp-password'))));
-	assert.ok(!covers(first!, Error(`sign-in-given-up: ${step}partly covered: 1 of the 3 marker colours seen`)));
+test("what Firefox's bar covers is known only with the bar over the page, and only what stands in the page's top row", () => {
+	const known = (scenario: string, target = 'android-33-phone-firefox-1') => KNOWN.find((k) => k.target === target && k.scenario === scenario)!;
+	const [first, second, layers] = ['reduced motion: flows 1 of 2', 'reduced motion: flows 2 of 2', 'reduced motion: layers 2 of 2'].map((scenario) => known(scenario));
+	const sign = "; Firefox's address bar lay 112 px over the page, and a finger's scroll left it so";
+	const hidden = 'no marker on the 720×1280 screen: something hides the control (the keyboard, a bar, another window) (4,4 in a page scrolled 0, then 4,4 in a page scrolled 0) [keyboard down; layer none (depth 0)]';
+	const back = (flow: string, bar = sign, control = 'main.remote-tab button "Torna all’app"') => `${flow}: Step "press ${control}": ${control}: ${hidden}${bar}`;
+	assert.ok(covers(first!, Error(back('sign-in-given-up'))));
+	assert.ok(covers(second!, Error(back('sign-in-same-tab-abandoned'))));
+	assert.ok(covers(known('reduced motion: flows 1 of 2', 'android-32-phone-firefox-1'), Error(back('sign-in-given-up'))));
+	// Hidden by anything else, another control, another flow, or the page throwing beside it, counts.
+	assert.ok(!covers(first!, Error(back('sign-in-given-up', ''))));
+	assert.ok(!covers(first!, Error(back('sign-in-given-up', sign, 'main button "Continua"'))));
+	assert.ok(!covers(first!, Error(back('sign-in-given-up') + ' || ' + back('onboarding'))));
+	assert.ok(!covers(first!, Error(`${back('sign-in-given-up')} | Exceptions: TypeError: x is undefined`)));
+	const closer = (name: string, bar = "; Firefox's address bar lay 112 px over the page, a dialog being open") =>
+		`${name}: [data-ci-closer]: partly covered: 2 of the 3 marker colours seen, not a whole set in one column (264,42 in a page scrolled 93, then 264,42 in a page scrolled 93) [keyboard down; layer dialog (depth 1)]${bar}`;
+	assert.ok(covers(layers!, Error(closer('onboarding-coffeecapp'))));
+	assert.ok(!covers(layers!, Error(closer('onboarding-coffeecapp', ''))));
+	assert.ok(!covers(layers!, Error(closer('calendars'))));
+	assert.ok(!covers(layers!, Error(`${closer('onboarding-coffeecapp', '')} || ${closer('onboarding-coffeecapp')}`)));
+	const event = known('reduced motion: layers 1 of 2', 'android-32-phone-firefox-1');
+	assert.ok(covers(event, Error(closer('event'))));
+	assert.ok(covers(known('reduced motion: layers 2 of 2', 'android-32-phone-firefox-1'), Error(closer('onboarding-coffeecapp'))));
+	assert.equal(known('reduced motion: layers 1 of 2'), undefined, 'the lesson passes on Android 13');
+	for (const more of [closer('onboarding-coffeecapp'), closer('calendars'), closer('event', ''), 'appointment-qr: [data-ci-closer]: no marker on the 720×1280 screen']) {
+		assert.ok(!covers(event, Error(`${closer('event')} || ${more}`)), more);
+		assert.ok(!covers(event, Error(`${more} || ${closer('event')}`)), more);
+	}
+	// The bar lies over the page's top: the same button further down, or with the keyboard up, is hidden by something else.
+	for (const [entry, text, place] of [[first!, back('sign-in-given-up'), '(4,4 '], [event, closer('event'), '(264,42 ']] as const) {
+		assert.ok(!covers(entry, Error(text.replaceAll(place, '(4,400 '))), 'further down');
+		assert.ok(!covers(entry, Error(text.replaceAll(place, '(264,-9 '))), 'above the page');
+		assert.ok(!covers(entry, Error(text.replace('keyboard down', 'keyboard up'))), 'the keyboard up');
+	}
+	assert.ok(!covers(first!, Error(back('sign-in-given-up').replace('; Firefox', ' | Exceptions: TypeError; Firefox'))));
 });
 
 test('an entry is for its target in any of its parts, through its last day', () => {

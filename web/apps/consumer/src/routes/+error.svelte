@@ -132,7 +132,7 @@
 		justify-items: center;
 		inline-size: 100%;
 		margin-block-start: 0;
-		padding-block: 14px max(14px, env(safe-area-inset-bottom));
+		padding-block: 14px max(14px, var(--safe-bottom, 0px));
 		background: var(--bg);
 	}
 </style>

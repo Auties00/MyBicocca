@@ -413,7 +413,9 @@ export function cardWidth(column: number, share: number, insets: number): number
  */
 export function cardDensity(width: number, height: number, text: CardText): Density {
 	if (height < 14) return 'dot';
-	if (height < TWO_LINES) return 'mini';
+	// Without room for any of its line it is a dot: the line's padding made it wider than its day, and it lay
+	// over the next day's cards (the week in a page zoomed to 300 %, days of 9.6 px).
+	if (height < TWO_LINES) return width > LINE_PADDING ? 'mini' : 'dot';
 	const tight = width - TIGHT_PADDING;
 	if (width >= 50 && text.word * TITLE_SMALL <= tight && text.rangeSmall <= tight) {
 		if (height < text.timeAndTitle) return height < text.timeAndTitleLow ? 'mini' : 'low';
