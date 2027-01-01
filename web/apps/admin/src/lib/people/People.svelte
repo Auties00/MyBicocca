@@ -401,21 +401,11 @@
 		icon={IconPeople}
 		shape="flower"
 		title="People"
+		about={sees
+			? undefined
+			: "Your tags don't let you see who else comes here. Your own name and picture are yours to change."}
 		figures={people ? figures : sees && !problem ? null : []}
 	>
-		{#snippet about()}
-			{#if !sees}
-				Your tags don't let you see who else comes here. Your own name and picture are yours to
-				change.
-			{:else if manages}
-				Cloudflare decides who gets in. Someone new gets the tag
-				{tags.find((t) => t.id === NEW_PEOPLE_TAG)?.name ?? 'Viewer'}, and under Edit you give them
-				others{me.person?.admin ? ' or make them an admin' : ''}. If someone signs in with two
-				emails, link them there too.
-			{:else}
-				Everyone who has signed in, and the tags that say what they may do.
-			{/if}
-		{/snippet}
 		{#snippet aside()}
 			{#if !manages}
 				<Button icon={IconEdit} onclick={() => (changing = me.id)}>Change your profile</Button>

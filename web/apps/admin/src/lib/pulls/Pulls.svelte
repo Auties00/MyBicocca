@@ -3,13 +3,15 @@
 </script>
 
 <script lang="ts">
-	import IconMerge from '~icons/material-symbols/merge';
+	import IconGitHub from '~icons/ph/github-logo-fill';
 	import Again from '#lib/ui/Again.svelte';
+	import Button from '#lib/ui/Button.svelte';
 	import type { Figure } from '#lib/ui/figure.ts';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import PageHead from '#lib/ui/PageHead.svelte';
 	import { demoPulls } from './demo.ts';
 	import { REPOSITORY_URL, stateOf } from './github.ts';
+	import IconPull from './IconPull.svelte';
 	import PullRow from './PullRow.svelte';
 	import { watching, type Pulls } from './pulls.svelte.ts';
 	import Self from './Pulls.svelte';
@@ -44,22 +46,26 @@
 <div class="page">
 	<PageHead
 		look="pulls"
-		icon={IconMerge}
+		icon={IconPull}
 		shape="puffyDiamond"
 		title="Pull requests"
 		figures={pulls.list ? figures : pulls.problem ? [] : null}
 	>
-		{#snippet about()}
-			Everything open on <a href="{REPOSITORY_URL}/pulls" target="_blank" rel="external noreferrer"
-				>GitHub</a
-			>, what its checks found, and where to try it out.
-		{/snippet}
 		{#snippet aside()}
-			<Again
-				atMs={pulls.atMs}
-				looking={pulls.looking}
-				onclick={() => void pulls.look({ asked: true, pages: true })}
-			/>
+			<div class="ways">
+				<Again
+					atMs={pulls.atMs}
+					looking={pulls.looking}
+					onclick={() => void pulls.look({ asked: true, pages: true })}
+				/>
+				<Button
+					icon={IconGitHub}
+					label="Open on GitHub"
+					href="{REPOSITORY_URL}/pulls"
+					target="_blank"
+					rel="external noreferrer"
+				/>
+			</div>
 		{/snippet}
 	</PageHead>
 
@@ -104,6 +110,18 @@
 		gap: 24px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
+	}
+
+	/* The buttons below each other, and before the first one when it was pressed. */
+	.ways {
+		display: grid;
+		grid-template-columns: auto auto;
+		align-items: center;
+		gap: 8px 12px;
+	}
+
+	.ways > :global(.button) {
+		grid-column: 2;
 	}
 
 	h2 {

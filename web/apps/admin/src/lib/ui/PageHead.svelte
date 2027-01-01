@@ -24,7 +24,7 @@
 		/** The Lab's own name is the first heading there. */
 		level?: 1 | 2;
 		/** What the page is for, in a sentence. */
-		about: string | Snippet;
+		about?: string | Snippet;
 		icon: Component<SvelteHTMLElements['svg']>;
 		shape: ShapeName;
 		/** The page this one belongs to. */
@@ -62,9 +62,11 @@
 		<span class={['emblem', look]}><ShapeBadge {shape} {icon} size={64} /></span>
 		<div class="words">
 			<svelte:element this={`h${level}`} {id} class="title">{title}</svelte:element>
-			<p>
-				{#if typeof about === 'string'}{about}{:else}{@render about()}{/if}
-			</p>
+			{#if about}
+				<p>
+					{#if typeof about === 'string'}{about}{:else}{@render about()}{/if}
+				</p>
+			{/if}
 		</div>
 		{#if aside}<div class="aside">{@render aside()}</div>{/if}
 	</div>
@@ -274,7 +276,7 @@
 
 		/* On the line of the way back, or beside the title without saying when. */
 		.behind > .aside,
-		.aside:has(> :global(.checked)) {
+		.aside:has(:global(.checked)) {
 			grid-area: 1 / 3;
 		}
 

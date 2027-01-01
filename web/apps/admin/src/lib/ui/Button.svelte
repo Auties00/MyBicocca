@@ -25,9 +25,11 @@
 		large?: boolean;
 		/** What it does is under way; its icon makes room for that. */
 		busy?: boolean;
-		/** Makes it a link that downloads this file from the server, under the name in `download`. */
+		/** Makes it a link; with `download` it saves that file under this name. */
 		href?: string;
 		download?: string;
+		target?: '_blank';
+		rel?: string;
 		children?: Snippet;
 	}
 
@@ -103,7 +105,8 @@
 		gap: 8px;
 		min-block-size: 36px;
 		padding-inline: 16px;
-		border-radius: var(--round);
+		/* `--corners` comes from a bar whose buttons all keep the same ones. */
+		border-radius: var(--corners, var(--round));
 		background: var(--bg);
 		color: var(--fg);
 		font: var(--type-ui-strong);
@@ -160,7 +163,7 @@
 		--bg-hover: var(--container-hover);
 		--bg-press: var(--container-press);
 		--fg: var(--on-container);
-		border-radius: 12px;
+		border-radius: var(--corners, 12px);
 	}
 
 	@media (hover: hover) {
@@ -171,7 +174,7 @@
 	}
 
 	.button:active:not(:disabled) {
-		border-radius: 8px;
+		border-radius: var(--corners, 8px);
 		background: var(--bg-press);
 	}
 
