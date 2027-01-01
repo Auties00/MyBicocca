@@ -74,7 +74,7 @@
 	/* The content is built on first open and kept: a row's menu costs nothing until it opens. */
 	let built = $state(false);
 	let opener: HTMLElement | null = null;
-	let closedAt = 0;
+	let closedAt = -Infinity;
 	/* Whether the focus was in it as it began to close (Escape), rather than gone elsewhere (a press). */
 	let focusWasInside = false;
 	/* In the window. */
