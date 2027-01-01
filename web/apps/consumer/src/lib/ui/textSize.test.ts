@@ -36,6 +36,8 @@ interface Browser {
 	screen?: [number, number];
 	/** The width of the browser's own window, where it says one. */
 	outer?: number;
+	/** The screen's pixels in one of the page's, the system's text size in it in Firefox. */
+	ratio?: number;
 	/** The size the root starts from. */
 	initial?: number;
 	/** How much larger the browser draws the text than its computed size says. */
@@ -171,6 +173,9 @@ function open(browser: Browser) {
 		},
 		get outerWidth() {
 			return state.outer;
+		},
+		get devicePixelRatio() {
+			return state.ratio;
 		},
 		innerWidth: size.width,
 		innerHeight: size.height,
@@ -520,6 +525,21 @@ describe('a page fitted to a screen under 320 pixels', () => {
 		page.state.outer = 206;
 		page.send('resize');
 		expect(page.viewport.content).toContain('width=320, initial-scale=0.675');
+	});
+
+	it('is fitted to the whole screen where outerWidth is less only by what Firefox rounds', () => {
+		// 1440 px: Firefox 122 with the text at 400 % gives 120 wide, 12 to each, and 107 for the window. The
+		// second is reckoned by its source, at 445 dpi.
+		for (const [width, ratio, outer, scale] of [
+			[120, 12, 107, '0.375'],
+			[144, 10, 129, '0.45']
+		] as const) {
+			const page = open({ userAgent: FIREFOX_ANDROID, screen: [width, 400], ratio, outer });
+			expect(page.viewport.content).toContain(`width=320, initial-scale=${scale},`);
+			page.state.outer = Math.round(width * 0.62);
+			page.send('resize');
+			expect(page.viewport.content).not.toContain(`initial-scale=${scale},`);
+		}
 	});
 
 	it('is left as it is in a free window on a wider screen', () => {
