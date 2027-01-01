@@ -70,6 +70,7 @@ import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.
 import { valueWritten } from './written.ts';
 import { drawsOrStartsAgain, FILL, FILLS, windowDraws } from './windowDraws.ts';
 import { contextBack } from './contextBack.ts';
+import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { addressOf, afterRebuild, Claims, classify, contextGone, historyMovesOf, isDead, openedDocument, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
 import { display, fold, orientation, turn, type Hinged } from './posture.ts';
@@ -671,7 +672,8 @@ export class AndroidDevice implements Device {
 						serial: this.#setup.emulator.serial,
 						package: this.#pkg(),
 						major,
-						camera: madeUpCamera(this.#setup.target)
+						camera: madeUpCamera(this.#setup.target),
+						onGpu: firefoxOnGpu(this.#setup.target)
 					}) as WebdriverIO.Capabilities,
 					connectionRetryCount: 0,
 					connectionRetryTimeout: 300_000,

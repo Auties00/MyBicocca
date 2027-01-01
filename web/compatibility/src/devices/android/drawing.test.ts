@@ -1,14 +1,28 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
-import type { AndroidTarget } from './browsers.ts';
-import { drawing, named, ROWS, USUAL } from './drawing.ts';
+import { firefoxPrefs, type AndroidTarget } from './browsers.ts';
+import { geckoCapabilities } from './capabilities.ts';
+import { drawing, firefoxOnGpu, named, ROWS, USUAL } from './drawing.ts';
 import { runnerInputs } from './emulator.ts';
 
 const android = targets.filter((t): t is AndroidTarget => t.kind === 'android');
 
-test("the emulator of Android 9 draws the pinned Chrome through ANGLE, not the image's own, and no other device does", () => {
-	for (const t of android) assert.equal(drawing(t), t.api === '28' && t.browser === 'chrome' && t.chrome !== 'image' ? 'swangle_indirect' : USUAL, t.id);
+const tablet12L = (t: AndroidTarget) => t.api === '32' && t.family === 'tablet' && t.browser === 'firefox' && t.screens[0].size === '1200x1920';
+
+test("ANGLE draws the pinned Chrome of Android 9, not the image's own, and Firefox on the smaller tablet of Android 12L, and nothing else", () => {
+	for (const t of android) assert.equal(drawing(t), (t.api === '28' && t.browser === 'chrome' && t.chrome !== 'image') || tablet12L(t) ? 'swangle_indirect' : USUAL, t.id);
+});
+
+test('Firefox draws in software but on the smaller tablet of Android 12L, whichever way its prefs are sent', () => {
+	assert.deepEqual([...new Set(android.filter(tablet12L).map((t) => t.id.replace(/-part\d$/, '')))], ['android-32-tablet-firefox-1']);
+	for (const t of android) assert.equal(firefoxOnGpu(t), tablet12L(t), t.id);
+	for (const onGpu of [true, false]) {
+		const options = geckoCapabilities({ serial: 'e', package: 'p', major: 122, onGpu })['moz:firefoxOptions'] as { prefs: Record<string, unknown> };
+		assert.equal(options.prefs['gfx.webrender.software'], !onGpu);
+		assert.equal(firefoxPrefs(false, onGpu)['gfx.webrender.software'], !onGpu);
+	}
+	assert.equal(firefoxPrefs(false)['gfx.webrender.software'], true);
 });
 
 test('every row names a device of the matrix, and no device is named by two', () => {
