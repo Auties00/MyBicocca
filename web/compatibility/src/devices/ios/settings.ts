@@ -5,7 +5,7 @@
 import { Abandoned, DeviceDied, DeviceFault, Unsupported, isDeviceFault, type Settings } from '../device.ts';
 import { firstLine } from '../../errors.ts';
 import { place } from './bars.ts';
-import type { IosDevice } from './device.ts';
+import type { View as Whole } from './view.ts';
 import { forgetSitePreferences, unwriteBars } from './provision.ts';
 import { USER_AGENT, type Sees } from './scripts.ts';
 import { run, until } from './shell.ts';
@@ -14,7 +14,7 @@ import * as ui from './ui.ts';
 import { bodySize, contentSize } from '../../config/iosText.ts';
 
 /** What settings need of the device: its session's state, simctl, the page's scripts and documents. */
-type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
+type View = Pick<Whole, 'core' | 'token' | 'native' | 'sim' | 'script' | 'sees' | 'doc' | 'viewport' | 'ready' | 'open' | 'reopenNow' | 'screenPoints' | 'contexts' | 'orientation'>;
 
 /** Whether a user agent is Safari's desktop one (it says Macintosh, and neither iPhone nor iPad). */
 export function desktopAgent(agent: string) {

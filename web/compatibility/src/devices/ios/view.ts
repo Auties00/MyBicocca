@@ -2,12 +2,14 @@
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
-import type { CallOptions, DeviceInfo, Point } from '../device.ts';
+import type { CallOptions, Device, DeviceInfo, Point } from '../device.ts';
 import type { Markers } from '../picture/markers.ts';
 import type { Frame } from './frame.ts';
 import type { Box, Mapping } from './geometry.ts';
 import type { Token } from './lease.ts';
-import type { Core } from './session.ts';
+import type { WebContext } from './popups.ts';
+import type { Doc, Sees } from './scripts.ts';
+import type { Chooser, Core } from './session.ts';
 import type { simctl } from './shell.ts';
 import type { Native } from './ui.ts';
 
@@ -41,7 +43,7 @@ export interface View {
 	/** Declines the windows of the browser's own over the page; says which. */
 	answer(): Promise<string[]>;
 	/** The tab the page opened, where this is one (windows.ts). */
-	readonly tab?: string | undefined;
+	tab?: string | undefined;
 	/** Whether this is the tab the page opened, read from the page that opened it. */
 	readonly through: boolean;
 	readonly losesTabs: boolean;
@@ -73,4 +75,16 @@ export interface View {
 	readonly app?: string | undefined;
 	/** What of Safari's or the system's own covers the page. */
 	covers(): Promise<string[]>;
+	contexts(): Promise<WebContext[]>;
+	toWeb(timeout?: number, quiet?: boolean): Promise<void>;
+	doc(): Promise<Doc>;
+	ready(timeout?: number): Promise<void>;
+	open(url: string): Promise<void>;
+	sees(): Promise<Sees>;
+	readonly orientation: NonNullable<Device['orientation']>;
+	turn(to: 'portrait' | 'landscape'): Promise<void>;
+	/** A device for another web view of the same session, under this view's lease. */
+	sibling(info: DeviceInfo, chooser: Chooser, app: string | undefined, onClose: () => Promise<void>): Device & View;
+	/** A device for the tab the page opened, read from the page that opened it. */
+	throughOpener(onClose: () => Promise<void>): Device & View;
 }

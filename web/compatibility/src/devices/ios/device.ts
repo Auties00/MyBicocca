@@ -803,7 +803,7 @@ return true;`,
 		return this.happened.splice(0);
 	}
 
-	press(what: { css: string; text?: string }) {
+	press(what: { css: string; text?: string }): Promise<void> {
 		return press(this, what);
 	}
 
@@ -999,7 +999,7 @@ return true;`,
 		return keyboardEvidence(this, css);
 	}
 
-	hideKeyboard() {
+	hideKeyboard(): Promise<void> {
 		return hideKeyboard(this);
 	}
 

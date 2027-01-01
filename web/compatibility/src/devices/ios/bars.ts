@@ -3,14 +3,14 @@
 // at launch, starting it again, and proving the position on the screen.
 import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, Unsupported } from '../device.ts';
-import type { IosDevice } from './device.ts';
+import type { View as Whole } from './view.ts';
 import { readDefault, writeBars } from './provision.ts';
 import { until } from './shell.ts';
 import * as ui from './ui.ts';
 import { barEdge, barsPlan, barsProvenUpright, defaultsEqual, isTablet, LISTED_WITHIN, safariStarts } from './versions.ts';
 
 /** What the bars need of the device. */
-type View = Pick<IosDevice, 'core' | 'token' | 'native' | 'doc' | 'open' | 'reopenNow' | 'screenPoints' | 'sim' | 'contexts' | 'orientation'>;
+type View = Pick<Whole, 'core' | 'token' | 'native' | 'doc' | 'open' | 'reopenNow' | 'screenPoints' | 'sim' | 'contexts' | 'orientation'>;
 
 /** How much taller Safari's separate tab bar is than its compact one on iPad, with two tabs open, at least (points). */
 const SEPARATE_TAB_ROW = 20;

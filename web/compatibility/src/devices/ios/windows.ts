@@ -3,7 +3,7 @@
 // device of its own under the same lease.
 import { setTimeout as delay } from 'node:timers/promises';
 import { Abandoned, DeviceDied, DeviceFault, Unsupported, type Device, type WindowMode } from '../device.ts';
-import type { IosDevice } from './device.ts';
+import type { View as Whole } from './view.ts';
 import { pickOpened } from '../opened.ts';
 import type { WebContext } from './popups.ts';
 import { removeWebClips } from './provision.ts';
@@ -15,7 +15,7 @@ import { FIREFOX_BARS, sizeWindow, type Limits } from './windowSize.ts';
 
 /** What windows and tabs need of the device. */
 type View = Pick<
-	IosDevice,
+	Whole,
 	'core' | 'token' | 'info' | 'app' | 'driver' | 'native' | 'sim' | 'contexts' | 'toWeb' | 'viewport' | 'open' | 'reopenNow' | 'screenPoints' | 'sibling' | 'turn' | 'script' | 'hideKeyboard' | 'keyboardShown' | 'throughOpener' | 'losesTabs'
 >;
 
@@ -259,7 +259,7 @@ export async function openedTab(d: View, expect?: RegExp): Promise<Device> {
 	}
 	const id = chosen.id;
 	core.extra.add(id);
-	const tab: IosDevice = d.sibling({ ...d.info }, (c) => c.id === id, d.app, async () => {
+	const tab: Device & Whole = d.sibling({ ...d.info }, (c) => c.id === id, d.app, async () => {
 		// A window the page opened may close itself; its opener's page is found again.
 		await tab.script('window.close(); return true', false).catch((error: Error) => {
 			if (error instanceof Abandoned) throw error;
@@ -322,7 +322,7 @@ export async function installWebApp(d: View, url: string): Promise<Device> {
 		core.formLeft = true;
 		throw error;
 	});
-	const app: IosDevice = d.sibling(
+	const app: Device & Whole = d.sibling(
 		{ ...d.info, screen: `${d.info.screen}, Home Screen web app` },
 		(c) => !!c.bundleId && c.bundleId !== SAFARI,
 		undefined,
