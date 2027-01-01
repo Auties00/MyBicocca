@@ -49,9 +49,12 @@ export interface PressSeen {
 	mouseBeforeUp?: boolean;
 	/**
 	 * Anything of the page changed since that mouseup: its DOM in any of its documents, its address or a scroll. Not
-	 * an element put in and taken out at once, as the app measures the iPhone's text size 0.4 s after every touch.
+	 * an element put in and taken out at once, as the app measures the iPhone's text size 0.4 s after every touch, nor
+	 * a file the page starts to load ahead.
 	 */
 	changedSinceMouseUp?: boolean;
+	/** The first such change in words, where there was one. */
+	change?: string;
 	/** How long the finger was down, by the page's clock (ms), and whether any of the mouse's events came with it. */
 	heldFor?: number | null;
 	mouse?: boolean;
@@ -138,6 +141,8 @@ function listen(doc: Document) {
 		() => {
 			if (!window.__ciPress || window.__ciPress.up !== null || window.__ciPress.mouseBeforeUp) return;
 			window.__ciPress.mouseBeforeUp = true;
+			// What came before counts as before.
+			changes += lasting(watching?.takeRecords() ?? []);
 			mouseUp = { at: performance.now(), changes, href: location.href };
 		},
 		options
@@ -203,12 +208,16 @@ let downAt: number | undefined;
 /** Changes to the documents' DOM since the arm, counted; and where they stood at a mouseup before the lift. */
 let changes = 0;
 let mouseUp: { at: number; changes: number; href: string } | undefined;
+/** The first change after that mouseup, in words. */
+let firstChange: string | undefined;
 let watching: MutationObserver | undefined;
 
 /**
  * How many of the changes of one task are still to be seen after it. An element put in and taken out within it
  * leaves nothing: app.html's probe of the text size counted as a change after every touch on iOS, so that no lost
- * click was ever known for one (the close button of a sheet, ios-26.0-phone-1 in CI run 52878852159).
+ * click was ever known for one (the close button of a sheet, ios-26.0-phone-1 in CI run 52878852159). Nor does a
+ * link to a file loaded ahead: the app puts some into the head after a press on "Blocco app", whether a click comes or not.
+ * So does an `import()` the press itself began: what it then changes counts, within the 5 s a click is waited for.
  */
 function lasting(records: readonly MutationRecord[]): number {
 	// By its first record: one taken out first was the page's own, wherever it went before it was gone.
@@ -217,11 +226,22 @@ function lasting(records: readonly MutationRecord[]): number {
 		for (const node of record.removedNodes) if (!cameNew.has(node)) cameNew.set(node, false);
 		for (const node of record.addedNodes) if (!cameNew.has(node)) cameNew.set(node, true);
 	}
-	const passing = (node: Node) => cameNew.get(node) === true && !node.isConnected;
-	return records.filter((record) => {
+	const ahead = (node: Node) => node.nodeName === 'LINK' && node.parentNode?.nodeName === 'HEAD' && /^(modulepreload|preload|prefetch)$/.test((node as HTMLLinkElement).rel);
+	const passing = (node: Node) => cameNew.get(node) === true && (!node.isConnected || ahead(node));
+	const left = records.filter((record) => {
 		const nodes = [...record.addedNodes, ...record.removedNodes];
 		return !nodes.length || !nodes.every(passing);
-	}).length;
+	});
+	if (mouseUp && left.length) firstChange ??= inWords(left[0]);
+	return left.length;
+}
+
+/** A change of the page in words, for a press that fails: what of which element. */
+function inWords({ type, target, attributeName, addedNodes, removedNodes }: MutationRecord): string {
+	const names = (nodes: NodeList) => [...nodes].slice(0, 3).map((n) => n.nodeName.toLowerCase()).join(', ');
+	const of = (target.nodeType === Node.ELEMENT_NODE ? target : target.parentNode) as Element | null;
+	const what = type === 'attributes' ? `its ${attributeName}` : type === 'characterData' ? 'its text' : [addedNodes.length && `${names(addedNodes)} put in`, removedNodes.length && `${names(removedNodes)} taken out`].filter(Boolean).join(', ');
+	return `${of ? describe(of) : 'the page'}: ${what}`;
 }
 
 /** Starts counting what the next press brings; this document's id, to tell it from the next one. */
@@ -234,6 +254,7 @@ export function pressArm(): string {
 	for (const doc of documents()) listen(doc);
 	changes = 0;
 	mouseUp = undefined;
+	firstChange = undefined;
 	watching?.disconnect();
 	watching = new MutationObserver((records) => void (changes += lasting(records)));
 	for (const doc of documents()) watching.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
@@ -265,6 +286,7 @@ export function pressSeen(): PressSeen | null {
 	if (seen.mouseBeforeUp) {
 		changes += lasting(watching?.takeRecords() ?? []);
 		answer.changedSinceMouseUp = !mouseUp || changes > mouseUp.changes || location.href !== mouseUp.href || (lastMove ?? 0) > mouseUp.at;
+		if (answer.changedSinceMouseUp) answer.change = firstChange ?? (mouseUp && location.href !== mouseUp.href ? 'its address' : 'a scroll');
 	}
 	held = 0;
 	return answer;
