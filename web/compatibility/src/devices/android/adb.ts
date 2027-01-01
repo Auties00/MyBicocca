@@ -262,9 +262,9 @@ export class Emulator {
 		return (await this.sh(['getprop', 'sys.boot_completed'], 15_000).catch(() => '')).trim() === '1';
 	}
 
-	/** Makes the host's ports reachable from the device at the same numbers (the site, the probe). */
-	async reverse(ports: number[]) {
-		for (const port of ports) await bounded(`reverse ${port}`, 30_000, () => this.adb.reversePort(port, port));
+	/** Makes the host's port reachable from the device at the same number (the site, the probe). */
+	async reverse(port: number) {
+		await bounded(`reverse ${port}`, 30_000, () => this.adb.reversePort(port, port));
 	}
 
 	/** Forwards a host port to an abstract socket on the device (a DevTools socket). */
