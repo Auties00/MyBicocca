@@ -194,17 +194,10 @@
 		position: absolute;
 		inset: 0;
 		inline-size: 100%;
-		border: 0;
-		background: none;
-		color: transparent;
 		/* Anything smaller makes an iPhone zoom in. */
 		font: 400 1rem var(--font-mono);
-		caret-color: transparent;
-		outline: none;
-	}
-
-	input::selection {
-		background: none;
+		/* All of it, as browsers colour what is selected or filled in by themselves. */
+		opacity: 0;
 	}
 
 	p {
