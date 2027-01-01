@@ -9,7 +9,7 @@
 // and a page is where it is to be at its width, by config/pages.ts' LANDS (`arrived`).
 import '../jumpingClock.ts';
 import assert from 'node:assert/strict';
-import { beforeEach, describe, it } from 'node:test';
+import { beforeEach, describe, it, test } from 'node:test';
 import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
 import { TimedOut } from '../core/errors.ts';
@@ -20,7 +20,7 @@ import { begin, Skip, type Context } from './context.ts';
 import type { AuditFinding } from '../page/findings.ts';
 import type { Site } from '../site/contract.ts';
 import { closeLayer, layersInTurn, videoHere } from './layers.ts';
-import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying, workersNow } from './steps.ts';
+import { arrived, audit, cannotPlay, eitherInReach, playerNotice, keyboardHidden, keyboardUp, onceFree, runSteps, sought, steady, TOAST_WAIT, uncontrolled, unlikeAnApp, until, untilSaying, workersNow } from './steps.ts';
 
 interface Fake {
 	device: Device;
@@ -911,6 +911,20 @@ describe('unlikeAnApp', () => {
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }, bare, tab).join(), /not standalone/);
 		assert.match(unlikeAnApp({ standalone: false, homeScreen: false }).join(), /not standalone/);
 	});
+});
+
+test('the on-screen keyboard is put away where one is up, and nothing is done elsewhere', async () => {
+	const keyboard = (up: boolean) => {
+		const did = { hidden: 0 };
+		return { did, d: { keyboard: { shown: async () => up, hide: async () => void did.hidden++ } } as unknown as Device };
+	};
+	const up = keyboard(true);
+	assert.equal(await keyboardHidden(up.d), true);
+	assert.equal(up.did.hidden, 1);
+	const down = keyboard(false);
+	assert.equal(await keyboardHidden(down.d), false);
+	assert.equal(down.did.hidden, 0);
+	assert.equal(await keyboardHidden({} as Device), false);
 });
 
 describe('what became of the service worker', () => {

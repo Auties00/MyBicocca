@@ -18,6 +18,7 @@ import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
 import { Problems } from '../problems.ts';
 import { SafariShift } from '../safariShift.ts';
+import { eitherInReach } from '../steps.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');
@@ -386,6 +387,11 @@ if (which === 'abandoned') {
 }
 
 // Several flows in one scenario: one fails, one cannot be done here, one passes, one is still at it when the time runs out.
+/** A page that holds every control asked for, still and in reach. */
+const pressable = {
+	call: async (name: string) => (name === 'seek' ? 'found' : name === 'inReach' ? true : { rect: { x: 1, y: 1, width: 9, height: 9 } })
+} as unknown as Device;
+
 if (which === 'in-turn' || which === 'in-turn-hangs')
 	scenario(
 		'flows in turn',
@@ -395,6 +401,8 @@ if (which === 'in-turn' || which === 'in-turn-hangs')
 				await c.device.open(name);
 				if (name === 'fails') throw Error('no button "Continua"');
 				if (name === 'not here') skip('no camera');
+				// What a step says of itself goes to the job's log and to the scenario's report.
+				if (name === 'passes') await eitherInReach(pressable, { css: '#go', instead: { css: '#other' } });
 				if (name === 'hides') throw new NoneAfter('a tab in front; not judged: hides, last');
 				// As a step that waits: over once the browser no longer answers it.
 				while (name === 'hangs') await delay(50, await c.device.call('url', []));

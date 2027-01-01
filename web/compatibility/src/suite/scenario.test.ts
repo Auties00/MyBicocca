@@ -329,6 +329,7 @@ test('flows in turn: each once, whatever the one before gave, until one stands i
 	assert.equal(told('flows in turn')?.findings.length, 2);
 	assert.deepEqual(opened(lines), ['fails', 'not here', 'passes', 'hides']);
 	assert.equal(by('flows in turn')?.error, 'fails: no button "Continua" || a tab in front; not judged: hides, last');
+	assert.ok(notes.includes('Pressed #go'), 'what a step says of itself');
 	assert.deepEqual(said(notes), [
 		'fails: failed after N s: no button "Continua"',
 		'not here not run: no camera',
