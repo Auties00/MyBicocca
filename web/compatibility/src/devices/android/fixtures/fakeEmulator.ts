@@ -29,14 +29,12 @@ interface Installed {
 /** The device behind adb: what it has installed, and what it answers. Every command is kept in `commands`. */
 export class FakeAndroid {
 	readonly commands: string[] = [];
-	/** Every call to adb, in order with the other fakes' where a test gives them one list (callOrder.test.ts). */
+	/** Every call to adb, in order with the other fakes' where a test gives them one list (joined.test.ts). */
 	journal?: string[];
 	/** What a test wants a shell command answered with, before anything below. */
 	answer?: (line: string) => string | undefined;
 	/** What a forwarded DevTools socket answers, by path; nothing listens where it is not given. */
 	devtools?: (path: string) => unknown;
-	/** Whether the on-screen keyboard is up. */
-	keyboardUp = false;
 	readonly packages = new Map<string, Installed>();
 	/** System UI's process at each look, the last one from then on. */
 	systemUi = ['1234'];
@@ -74,8 +72,7 @@ export class FakeAndroid {
 			getSetting: async (namespace: string, key: string) => (this.#say(`settings get ${namespace} ${key}`), this.#settings.get(`${namespace} ${key}`) ?? 'null'),
 			execEmuConsoleCommand: async (args: string[]) => (this.#say(`emu ${args.join(' ')}`), 'OK'),
 			keyevent: async (code: number) => this.#shell(['input', 'keyevent', String(code)]),
-			inputText: async (text: string) => this.#say(`input text ${text}`),
-			isSoftKeyboardPresent: async () => (this.#say('keyboard?'), { isKeyboardShown: this.keyboardUp, canCloseKeyboard: this.keyboardUp }),
+			isSoftKeyboardPresent: async () => (this.#say('keyboard?'), { isKeyboardShown: false, canCloseKeyboard: false }),
 			reversePort: async (port: number) => this.#say(`reverse ${port}`),
 			forwardAbstractPort: async (port: number, socket: string) => {
 				this.#say(`forward ${port} ${socket}`);
