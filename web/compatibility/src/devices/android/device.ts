@@ -13,14 +13,12 @@
 // Every press is a native tap (adb input), proven by the marker pixels (devices/native.ts, searched
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
-import { execFile, type ChildProcess } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { remote } from 'webdriverio';
-import type { Screen } from '../../config/schema.ts';
-import type { ScenarioEvent } from '../../contracts/outcome.ts';
 import { IMAGE_CHROME, androidTextMax, chrome138, noSystemDark } from '../../config/android.ts';
 import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
@@ -47,7 +45,7 @@ import { geckodriverFor } from '../../config/geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
-import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type AndroidTarget, type BrowserApp, type Driving } from './browsers.ts';
+import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type BrowserApp } from './browsers.ts';
 import {
 	appiumCapabilities,
 	appiumListsSocket,
@@ -63,6 +61,7 @@ import {
 import { APPIUM, APPIUM_LOG, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { checkLease, guarded, lease, sameLease } from './lease.ts';
+import { Notes, type AndroidSetup } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
@@ -80,7 +79,7 @@ import { Covered, fingerScroll, Moved, OutsideView, provenAfterScroll, type Scro
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
-import { prepare, unsupported, type Physical } from './screen.ts';
+import { prepare, unsupported } from './screen.ts';
 import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
@@ -141,25 +140,6 @@ const tabs = new AsyncLocalStorage<{ handle?: string; channel?: PageChannel }>()
 const ONE_WINDOW =
 	'The WebView test app cannot open a second window: multiple windows are not enabled in its WebView, so window.open loads the address in the same view and the opener is gone';
 
-/** What the device was started with: the matrix's target, one screen configuration, the site. */
-interface AndroidSetup {
-	target: AndroidTarget;
-	screen: Screen;
-	site: Site;
-	emulator: Emulator;
-	driving: Driving;
-	/** Natural display size, before `wm size`. */
-	physical: Physical;
-	info: DeviceInfo;
-	modes: readonly WindowMode[];
-	/** The Appium server this process started, if it had to. */
-	appium?: ChildProcess;
-	/** Where crash and process logs go when the browser fails or dies (the configuration's results). */
-	results?: string;
-	/** Where pinned drivers are kept between runs (MYBICOCCA_CACHE). */
-	cache: string;
-}
-
 export class AndroidDevice implements Device {
 	readonly info: DeviceInfo;
 	readonly key: Device['key'];
@@ -175,8 +155,6 @@ export class AndroidDevice implements Device {
 	readonly actionNotes: Device['actionNotes'];
 	readonly events: Device['events'];
 	readonly systemState: Device['systemState'];
-	/** What the last start needed besides opening the address, for the report (`startNotes`). */
-	#startNotes: string[] = [];
 	readonly windowing: Device['windowing'];
 	readonly film: NonNullable<Device['film']>;
 	readonly opened: NonNullable<Device['opened']>;
@@ -186,6 +164,7 @@ export class AndroidDevice implements Device {
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
 	readonly #app?: BrowserApp;
+	readonly #notes = new Notes();
 	#socket?: string;
 	#session?: WebdriverIO.Browser;
 	/**
@@ -213,12 +192,6 @@ export class AndroidDevice implements Device {
 	#sessionFailures = 0;
 	/** system_server's process as last read (`#systemRestarted`). */
 	#systemServer?: string;
-	/** What the last reset found (Device.resetNotes). */
-	#resetNotes: string[] = [];
-	/** What the device did of its own during the scenario (Device.actionNotes). */
-	#actionNotes: string[] = [];
-	/** Of these, what the report counts (Device.events). */
-	#happened: ScenarioEvent[] = [];
 	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
 	#barOverLayer: string | undefined;
 	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
@@ -335,10 +308,10 @@ export class AndroidDevice implements Device {
 		};
 		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer()).map((a) => a.said)], windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
-		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#startNotes];
-		this.resetNotes = () => [...this.#resetNotes];
-		this.actionNotes = () => this.#actionNotes.splice(0);
-		this.events = () => this.#happened.splice(0);
+		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#notes.startNotes];
+		this.resetNotes = () => [...this.#notes.resetNotes];
+		this.actionNotes = () => this.#notes.actionNotes.splice(0);
+		this.events = () => this.#notes.happened.splice(0);
 		// Whether the browser was still in front when a scenario failed, and what moved it if not
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
 		this.systemState = async () => {
@@ -446,7 +419,7 @@ export class AndroidDevice implements Device {
 					if (away !== undefined) {
 						const line = `Appium listed no page for ${this.info.browser}, which was running, for ${away} ms`;
 						console.log(`::notice title=Page not listed::${this.info.system}: ${line}`);
-						this.#actionNotes.push(line);
+						this.#notes.actionNotes.push(line);
 					}
 					// A switch that finishes after the session was replaced says nothing about the new one.
 					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
@@ -595,7 +568,7 @@ export class AndroidDevice implements Device {
 		const turns = (await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait');
 		if (turns) await this.#turn(screen.turned);
 		const stood = await this.#drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
-		if (stood) this.#startNotes.push(stood);
+		if (stood) this.#notes.startNotes.push(stood);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
@@ -638,7 +611,7 @@ export class AndroidDevice implements Device {
 		// on the bars or an offer included, goes through the emulator's count (firstSwipe.ts).
 		this.#e.swipes = 0;
 		await this.#forgetTabs();
-		this.#startNotes = [];
+		this.#notes.startNotes = [];
 		// The home screen drawn first (`am start -W` returns once it is): a launcher still starting when
 		// the browser is opened came to the front over it (CI run 51320866412, three Firefox jobs). Only
 		// with the browser not running (every caller stops it first), never under a scenario's page.
@@ -650,16 +623,16 @@ export class AndroidDevice implements Device {
 				ready = !/can't find service/i.test(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch((error: unknown) => messageOf(error)));
 				if (!ready) await this.#sleep(2000);
 			}
-			if (!ready) this.#startNotes.push('The activity manager did not answer within 60 s of the start: the browser was started anyway');
+			if (!ready) this.#notes.startNotes.push('The activity manager did not answer within 60 s of the start: the browser was started anyway');
 			// The guest settled: at a load average of 25 after a boot beside other work, Firefox reached its
 			// page but the probe did not answer from it within 90 s. Waited for, bounded, and said.
 			const load = async () => Number.parseFloat((await this.#e.sh(['cat', '/proc/loadavg'], 15_000).catch(() => '0')).split(' ')[0]) || 0;
 			let busy = await load();
 			for (let end = Date.now() + 180_000; busy >= GUEST_SETTLED && Date.now() < end; busy = await load()) await this.#sleep(5000);
-			if (busy >= GUEST_SETTLED) this.#startNotes.push(`The emulator stayed busy (load average ${busy}) for 3 minutes before the start: the browser was started anyway`);
+			if (busy >= GUEST_SETTLED) this.#notes.startNotes.push(`The emulator stayed busy (load average ${busy}) for 3 minutes before the start: the browser was started anyway`);
 			await this.#e.sh(['am', 'start', '-W', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.HOME'], 60_000).catch((error: unknown) => {
 				if (isDead(error)) throw error;
-				this.#startNotes.push(`The home screen was not drawn within 60 s (${firstLine(error)}): the browser was started anyway`);
+				this.#notes.startNotes.push(`The home screen was not drawn within 60 s (${firstLine(error)}): the browser was started anyway`);
 			});
 		}
 		// After the waits above where the browser was not running: the guest answers and has settled.
@@ -724,7 +697,7 @@ export class AndroidDevice implements Device {
 				);
 				if (read !== undefined) await this.#sleep(1000);
 			}
-			if (read) this.#startNotes.push(`The screen's tree could not be read before Chrome started (${read}): started anyway`);
+			if (read) this.#notes.startNotes.push(`The screen's tree could not be read before Chrome started (${read}): started anyway`);
 			await this.#e.sh(this.#intent(url, true), 120_000);
 			return;
 		}
@@ -842,13 +815,13 @@ export class AndroidDevice implements Device {
 				looks.push(resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => '')));
 				// Said once: on a version whose dumpsys this does not read, the browser is never brought forward.
 				if (looks.length === 2 && looks.every((look) => look === null))
-					this.#startNotes.push(`What is in front could not be read from dumpsys on ${this.info.system}: the browser is not brought forward`);
+					this.#notes.startNotes.push(`What is in front could not be read from dumpsys on ${this.info.system}: the browser is not brought forward`);
 				if (!bringForward(looks, this.#pkg(), forward)) continue;
 				forward++;
 				const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '200'], 30_000).catch(() => '');
 				const why = logged.split('\n').filter((l) => /am_(anr|crash|kill|proc_died|proc_start)|wm_(set_resumed|finish)_activity/.test(l)).slice(-4).map((l) => l.trim().slice(0, 160));
 				const note = `${this.info.browser} ran behind ${looks.at(-1)}: brought forward (${forward} of 2)${why.length ? `; the system logged before: ${why.join(' | ')}` : ''}`;
-				this.#startNotes.push(note);
+				this.#notes.startNotes.push(note);
 				done.push(note);
 				looks.length = 0;
 				await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
@@ -857,7 +830,7 @@ export class AndroidDevice implements Device {
 				continue;
 			}
 			done.push(...answered, ...(running ? [] : ['started again, no longer running']));
-			this.#startNotes.push(...answered, ...(running ? [] : ['started again, no longer running']));
+			this.#notes.startNotes.push(...answered, ...(running ? [] : ['started again, no longer running']));
 			// `am start -W` waits for the activity to draw, which a browser stuck starting never does:
 			// the wait goes on, the probe tells.
 			await this.#e.sh(this.#intent(url, false), 30_000).catch((error: unknown) => {
@@ -1190,7 +1163,7 @@ export class AndroidDevice implements Device {
 			});
 			for (const note of notes) {
 				console.warn(note);
-				this.#resetNotes.push(note);
+				this.#notes.resetNotes.push(note);
 			}
 			this.#currentHandle = undefined;
 			await tabs.run({ handle: main }, () => this.#web((b) => b.getWindowHandle()));
@@ -1320,7 +1293,7 @@ export class AndroidDevice implements Device {
 		});
 		if (!said) return;
 		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${said}`);
-		this.#actionNotes.push(said);
+		this.#notes.actionNotes.push(said);
 	}
 
 	async #goTo(url: string): Promise<void> {
@@ -1525,7 +1498,7 @@ export class AndroidDevice implements Device {
 		await this.#sleep(900);
 		const line = `${name}: a pan away in the zoomed page (${Math.round(visual.width)} of ${at.viewport.innerWidth} px shown); moved with a finger by ${Math.round(pan.x)},${Math.round(pan.y)}`;
 		console.log(`::notice title=Zoomed page moved::${this.info.browser}: ${line}`);
-		this.#actionNotes.push(line);
+		this.#notes.actionNotes.push(line);
 		return true;
 	}
 
@@ -1537,7 +1510,7 @@ export class AndroidDevice implements Device {
 			if (two) {
 				const line = `${name}: Firefox drew the page at ${two.pageTop} px and told it of ${two.scrollY} px; put together, as a touch does`;
 				console.log(`::notice title=Page at two places::${this.info.browser}: ${line}`);
-				this.#actionNotes.push(line);
+				this.#notes.actionNotes.push(line);
 				await this.call('onePlaceStill', []);
 			}
 		}
@@ -1570,7 +1543,7 @@ export class AndroidDevice implements Device {
 				if (went.still && back >= 0 && back <= TOOLBAR_MOST) console.log(line);
 				else {
 					console.log(`::warning title=Page moved at its end::${this.info.browser}: ${line}`);
-					this.#actionNotes.push(line);
+					this.#notes.actionNotes.push(line);
 				}
 			}
 		}
@@ -1587,7 +1560,7 @@ export class AndroidDevice implements Device {
 			if (retried || !(error instanceof OutsideView) || !(await this.#stillAgain())) throw error;
 			const line = `${name}: outside the page's view at the first look; looked for again once it held still`;
 			console.log(line);
-			this.#actionNotes.push(line);
+			this.#notes.actionNotes.push(line);
 			return this.#prove(what, true, lifted, resized);
 		}
 		let markers: Markers = { missing: true, screen: { width: 0, height: 0 } };
@@ -1600,7 +1573,7 @@ export class AndroidDevice implements Device {
 			if (ms < 2000) return;
 			const line = `${name}: ${what} ${(ms / 1000).toFixed(1)} s after the marks were ${what.includes('erased') ? 'erased' : 'drawn'}`;
 			console.log(`::notice title=Screen behind the page::${this.info.browser}: ${line}`);
-			this.#actionNotes.push(line);
+			this.#notes.actionNotes.push(line);
 		};
 		// `over`: with a box of the suite's own laid over the control for two frames once the marks are up
 		// (`repaintOver`), so that a browser that did not paint them there paints that place anew.
@@ -1661,7 +1634,7 @@ export class AndroidDevice implements Device {
 						: `${again.note}; ${times}: ${over.then}`;
 				const line = `${name}: ${note} (marks drawn again for ${this.#redraws} press${this.#redraws === 1 ? '' : 'es'} on this device)`;
 				console.log(`::notice title=Marks drawn again::${this.info.browser}: ${line}`);
-				this.#actionNotes.push(line);
+				this.#notes.actionNotes.push(line);
 			}
 		}
 		if (!('found' in markers)) {
@@ -1680,7 +1653,7 @@ export class AndroidDevice implements Device {
 					(settled.moved === undefined ? 'the control did not move, ' : `the control moved last ${after(settled.moved)}, `) +
 					(settled.still ? `still ${after(settled.ms)}` : `not still ${after(settled.ms)}`);
 				console.log(line);
-				this.#actionNotes.push(line);
+				this.#notes.actionNotes.push(line);
 				// The looks after this one stay open to it, as they are to a press that had no keyboard to put away: a
 				// dialog lays itself out for the whole window late on a slow emulator. The sign-in's password stood still
 				// for 1 s, was proven 31 px too high, and had no second look left (Firefox through ANGLE on the tablets of
@@ -1765,7 +1738,7 @@ export class AndroidDevice implements Device {
 			const line = `${name}: the window changed its size while the marks were looked for, and was back`;
 			if (resized || !(await this.#stillAgain())) throw Error(`${line}; ${resized ? 'so it did at the second look' : 'it did not hold still after that'}`);
 			console.log(`${line}; looked for again`);
-			this.#actionNotes.push(`${line}; looked for again`);
+			this.#notes.actionNotes.push(`${line}; looked for again`);
 			return this.#prove(what, retried, lifted, true);
 		}
 		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
@@ -1863,13 +1836,13 @@ export class AndroidDevice implements Device {
 		if (layer) {
 			const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); not scrolled, a ${layer} being open`;
 			console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
-			this.#actionNotes.push(line);
+			this.#notes.actionNotes.push(line);
 			return barOverLayer(over, layer);
 		}
 		const did = await scrolledOff(() => this.#barOver(), () => this.#barMoved(), 2);
 		const line = `${name}: Firefox's address bar lay ${over} px over the page (Firefox up to 132, bar on top, animations off); ${scrolledSaid(did)}`;
 		console.log(`::notice title=Address bar over the page::${this.info.browser}: ${line}`);
-		this.#actionNotes.push(line);
+		this.#notes.actionNotes.push(line);
 		return did.still === undefined ? undefined : barOverStill(did.still);
 	}
 
@@ -1938,8 +1911,8 @@ export class AndroidDevice implements Device {
 			if (again || !(error instanceof ClickedElsewhere) || !(await this.#stillAgain())) throw withBarOver(error, sign);
 			const line = `${error.message}: pressed once more when the page held still`;
 			console.log(line);
-			this.#actionNotes.push(line);
-			this.#happened.push({ event: 'pressed-again', why: 'moved' });
+			this.#notes.actionNotes.push(line);
+			this.#notes.happened.push({ event: 'pressed-again', why: 'moved' });
 			await pressedAgain(error.message, () => this.press(what, true));
 			return undefined;
 		});
@@ -1992,7 +1965,7 @@ export class AndroidDevice implements Device {
 		if (again) {
 			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
 			console.log(line);
-			this.#actionNotes.push(line);
+			this.#notes.actionNotes.push(line);
 		}
 		// The keyboard's own animation, after which letters reach the field.
 		await this.#sleep(400);
@@ -2027,7 +2000,7 @@ export class AndroidDevice implements Device {
 			},
 			note: (line) => {
 				console.log(`::warning title=First swipe::${this.info.browser} on ${this.info.system}: ${line}`);
-				this.#actionNotes.push(line);
+				this.#notes.actionNotes.push(line);
 			}
 		});
 	}
@@ -2091,7 +2064,7 @@ export class AndroidDevice implements Device {
 				startAgain: async () => this.reopen(await this.call('url', [], { again: true })),
 				note: (line) => {
 					console.log(`::notice title=Colour scheme kept::${this.info.browser} on ${this.info.system}: ${line}`);
-					this.#actionNotes.push(line);
+					this.#notes.actionNotes.push(line);
 				}
 			});
 			if (missed) throw unseen('prefers-color-scheme', missed);
@@ -2131,7 +2104,7 @@ export class AndroidDevice implements Device {
 			s.desktopSite = settings.desktopSite;
 			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
 			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
-			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#actionNotes.push(answer.said);
+			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#notes.actionNotes.push(answer.said);
 		}
 	};
 
@@ -2184,7 +2157,7 @@ export class AndroidDevice implements Device {
 	}
 
 	async reset(): Promise<void> {
-		this.#resetNotes = [];
+		this.#notes.resetNotes = [];
 		await this.#systemRestarted();
 		// The logs of a failure then hold only this scenario.
 		await this.#e.clearLogs();
@@ -2221,7 +2194,7 @@ export class AndroidDevice implements Device {
 		if (this.#stoodStill) {
 			this.#stoodStill = false;
 			const stood = await this.#drawsAgain('since the last scenario');
-			if (stood) this.#resetNotes.push(stood);
+			if (stood) this.#notes.resetNotes.push(stood);
 		}
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
 	}
@@ -2322,7 +2295,7 @@ export class AndroidDevice implements Device {
 		if (this.#systemServer && now !== this.#systemServer) {
 			const line = `Android's system started again before this scenario (system_server ${this.#systemServer} became ${now})`;
 			console.log(`::warning title=System restarted::${this.info.browser} on ${this.info.system}: ${line}`);
-			this.#resetNotes.push(line);
+			this.#notes.resetNotes.push(line);
 		}
 		this.#systemServer = now;
 	}
@@ -2572,7 +2545,7 @@ export class AndroidDevice implements Device {
 		if (kept) {
 			const line = `${this.info.browser}: the system's tree listed none of its window while it was in front; swiped where its page view stood last (${where})`;
 			console.log(`::warning title=Page view kept::${line}`);
-			this.#actionNotes.push(line);
+			this.#notes.actionNotes.push(line);
 		}
 		return { view: kept, kept: kept !== null };
 	}
@@ -2591,7 +2564,7 @@ export class AndroidDevice implements Device {
 	async #closeOffer(nodes: UiNode[], inStep = false): Promise<string | undefined> {
 		const closed = await closeOffer(this.#ui, nodes, this.#offers);
 		if (closed && inStep) {
-			this.#actionNotes.push(closed);
+			this.#notes.actionNotes.push(closed);
 			this.#offersClosed.push(closed);
 		}
 		return closed;
@@ -2806,7 +2779,7 @@ export class AndroidDevice implements Device {
 				if (!losesFreeWindow(this.#setup.target)) throw Error(`The browser, moved open into a free window, drew nothing of its page there for ${DRAWS_WITHIN_MS / 1000} s${kept}`);
 				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${kept}`;
 				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
-				this.#actionNotes.push(line);
+				this.#notes.actionNotes.push(line);
 			}
 			if (lost || !/freeform/.test(task.mode)) {
 				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
