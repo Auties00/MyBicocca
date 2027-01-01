@@ -10,15 +10,15 @@ import { addressBar, pageView, type Bounds, type UiNode } from '../ui.ts';
 import { barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid } from '../barOverPage.ts';
 import type { Evidence } from '../evidence.ts';
 
-/** A finger's way up the page to fold the bars, in parts of its height (`#foldBars`). */
+/** A finger's way up the page to fold the bars, in parts of its height (`foldBars`). */
 const SWIPED = [0.7, 0.35] as const;
 /**
  * How long that finger takes; the second and third of one scroll take twice and three times as long
- * (`#fingerScroll`): on a slow emulator the page went 115 px under one and the toolbar stayed out, three times
+ * (`fingerScroll`): on a slow emulator the page went 115 px under one and the toolbar stayed out, three times
  * running (Firefox 162 on Android 9, CI run 53017330283).
  */
 const SWIPE_MS = 450;
-/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`#fingerScroll`). */
+/** A finger's way down the page, in parts of its height: what the page scrolls back before the next swipe on (`fingerScroll`). */
 const DRAWN_BACK = [0.4, 0.6] as const;
 
 /** What they ask of the device. */

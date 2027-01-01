@@ -27,7 +27,7 @@ export class Dialogs {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: DialogsNeeds;
-	/** How often each offer of the browser's own was closed (`#closeOffer`), and those closed in a step, for the next `popups.answer`. */
+	/** How often each offer of the browser's own was closed (`closeOffer`), and those closed in a step, for the next `popups.answer`. */
 	readonly #offers = new Map<string, number>();
 	readonly offersClosed: string[] = [];
 

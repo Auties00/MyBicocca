@@ -17,7 +17,7 @@ import type { Stance } from '../screen/stance.ts';
 /**
  * The text of one of the browser's own pages (`chrome://version`, `chrome://policy`), shadow roots
  * included. Those pages carry no page bundle, so this one fixed script reads them; it is sent to the
- * browser's own pages only (`#inspect` refuses any other address), never to the app's, which are
+ * browser's own pages only (`inspect` refuses any other address), never to the app's, which are
  * reached through `window.__ci` alone.
  */
 export const BROWSER_PAGE_TEXT =

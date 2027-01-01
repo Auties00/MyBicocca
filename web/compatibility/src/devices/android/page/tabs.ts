@@ -84,7 +84,7 @@ export class Tabs {
 
 	/** What the browser's DevTools socket lists on `/json/list`; undefined where it could not be read. */
 	async #pages(): Promise<unknown> {
-		// Chrome's socket has a name of its own (browsers.ts); only another browser's is looked for (`#socket`).
+		// Chrome's socket has a name of its own (browsers.ts); only another browser's is looked for (start/sessions.ts `socket`).
 		const socket = this.#d.socket() ?? this.#app?.socket;
 		for (let attempt = 1; socket && attempt <= 3; attempt++) {
 			const list = await this.#e.devtools(socket, '/json/list').catch(() => undefined);
@@ -94,17 +94,6 @@ export class Tabs {
 		return undefined;
 	}
 
-	/**
-	 * The tab the last action opened, as a device of its own once its document is interactive: the
-	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
-	 * tab (brought to the front, so native input reaches it) under the same lease.
-	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome, whose new tab opens
-	 *   in the host browser): window handles.
-	 * - The probe: the document that connected after the action and that no device holds; the new
-	 *   device is bound to it, and this one keeps its own, so both stay drivable while the tab is open
-	 *   and after it closes.
-	 * - The WebView test app: it cannot open a second window (ONE_WINDOW).
-	 */
 	/** WebDriver's tabs with their addresses. */
 	async #addresses(handles: string[]): Promise<NewTab[]> {
 		const found: NewTab[] = [];
@@ -128,6 +117,17 @@ export class Tabs {
 		return handles.filter((h) => !own.includes(h));
 	}
 
+	/**
+	 * The tab the last action opened, as a device of its own once its document is interactive: the
+	 * tab that was not there before, found by comparing the tabs then and now. Its calls run in that
+	 * tab (brought to the front, so native input reaches it) under the same lease.
+	 * - WebDriver (chromedriver, geckodriver; Custom Tabs hosted by Chrome, whose new tab opens
+	 *   in the host browser): window handles.
+	 * - The probe: the document that connected after the action and that no device holds; the new
+	 *   device is bound to it, and this one keeps its own, so both stay drivable while the tab is open
+	 *   and after it closes.
+	 * - The WebView test app: it cannot open a second window (ONE_WINDOW).
+	 */
 	async opened(expect?: RegExp): Promise<Device> {
 		if (this.#setup.target.browser === 'webview') throw Error(ONE_WINDOW);
 		const page = this.#d.channel();

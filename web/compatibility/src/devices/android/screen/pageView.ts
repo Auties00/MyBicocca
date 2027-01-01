@@ -24,7 +24,7 @@ export class PageView {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: PageViewNeeds;
-	/** Where the page view stood last, by the screen's size, where the bar is and the window: `#pageViewOrKept`. */
+	/** Where the page view stood last, by the screen's size, where the bar is and the window: `pageViewOrKept`. */
 	readonly #views = new Map<string, Bounds>();
 
 	constructor(common: Common, device: PageViewNeeds) {
@@ -43,7 +43,7 @@ export class PageView {
 	}
 
 	/**
-	 * As `#pageView`, and with `keep` the view where it stood last where the system's tree leaves the browser
+	 * As `pageView`, and with `keep` the view where it stood last where the system's tree leaves the browser
 	 * out while it is in front (ui.ts `keptPageView`): only to swipe where a finger would, never to measure.
 	 */
 	async pageViewOrKept(keep: boolean): Promise<{ view: Bounds | null; kept: boolean }> {

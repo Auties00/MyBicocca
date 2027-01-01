@@ -25,7 +25,7 @@ export class Typing {
 	readonly #app?: BrowserApp;
 	readonly #notes: Notes;
 	readonly #d: TypingNeeds;
-	/** When the clipboard was last filled (Date.now()), as long as Android's preview of it may still be up (`#previewAway`). */
+	/** When the clipboard was last filled (Date.now()), as long as Android's preview of it may still be up (`previewAway`). */
 	#copied: number | undefined;
 
 	constructor(common: Common, device: TypingNeeds) {

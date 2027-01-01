@@ -361,7 +361,7 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
 /**
  * Chrome's own theme, Settings › Theme, as a person chooses it: on Android 9 Chrome leaves the system's dark mode
  * out of the page (config/android.ts `noSystemDark`), and this is the way there to a dark page. Whether the page
- * sees it is asked of the page afterwards (device.ts `apply`).
+ * sees it is asked of the page afterwards (settings.ts `apply`).
  */
 export async function chromeTheme(ui: BrowserUi, dark: boolean): Promise<void> {
 	await menu(ui, javaSaying(MENU.settings));
@@ -503,7 +503,7 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	 * Out of the settings to the tab, `n` presses at most, none once the tab's page shows: where the
 	 * settings close by themselves on the choice, one Back more would leave the tab. A precaution: the
 	 * tab lost after "bars at the top" (CI run 51320866412) came from Chrome building its tab again as
-	 * the font size changed (device.ts `#followRebuiltTab`), not from a Back.
+	 * the font size changed (page/tabs.ts `followRebuiltTab`), not from a Back.
 	 */
 	const backToTab = async (n: number) => {
 		for (let i = 0; i < n; i++) {

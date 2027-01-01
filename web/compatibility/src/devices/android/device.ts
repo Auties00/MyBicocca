@@ -13,6 +13,14 @@
 // Every press is a native tap (adb input), proven by the marker pixels (devices/native.ts, searched
 // in a worker thread). Every step checks the scenario's lease (lease.ts), so work of a scenario that
 // timed out stops at its next step.
+//
+// This file makes the device's parts and takes them through a start, a reset, a restart and the end. What each does:
+//   start/     start.ts, the ways to start a browser and reach its page; sessions.ts, the sessions it is driven through
+//   page/      tabs.ts; navigation.ts, its addresses
+//   input/     press.ts, a press proven on the screen; typing.ts; scroll.ts, the suite's own scrolls
+//   screen/    pageView.ts, where the page stands; dialogs.ts; windows.ts; stance.ts, turned, folded, its bar, the keyboard
+//   settings.ts, evidence.ts
+// A part says what it needs of the others (its `Needs`), and is given that here, as it is made.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../../page/index.ts';
 import { DeviceDied, type CallOptions, type Device, type DeviceInfo, type Point, type Settings } from '../device.ts';
@@ -68,27 +76,27 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
-	readonly #pressing: Press;
-	readonly #starting: Start;
-	readonly #sessions: Sessions;
-	readonly #typing: Typing;
-	readonly #navigation: Navigation;
-	readonly #settings: DeviceSettings;
-	readonly #stance: Stance;
-	readonly #windows: Windows;
-	readonly #dialogs: Dialogs;
-	readonly #view: PageView;
-	readonly #scroll: Scroll;
-	readonly #tabs: Tabs;
-	readonly #evidence: Evidence;
 	readonly #app?: BrowserApp;
 	readonly #notes = new Notes();
+	readonly #tabs: Tabs;
+	readonly #evidence: Evidence;
+	readonly #scroll: Scroll;
+	readonly #view: PageView;
+	readonly #dialogs: Dialogs;
+	readonly #windows: Windows;
+	readonly #stance: Stance;
+	readonly #settings: DeviceSettings;
+	readonly #navigation: Navigation;
+	readonly #typing: Typing;
+	readonly #sessions: Sessions;
+	readonly #starting: Start;
+	readonly #pressing: Press;
 	readonly #film: AppiumFilm;
 	/** The browser's own UI, as browserUi.ts drives it. */
 	readonly #ui: BrowserUi;
 	/** Turning and folding, as posture.ts does them. */
 	readonly #hinge: Hinged;
-	/** Which image and emulator ran, for the start's notes (`#readImage`). */
+	/** Which image and emulator ran, for the start's notes (evidence.ts `readImage`). */
 	#imageLine?: string;
 
 	constructor(setup: AndroidSetup) {
@@ -325,8 +333,6 @@ export class AndroidDevice implements Device {
 		checkLease('Waiting');
 	}
 
-	// ----- Sessions -------------------------------------------------------------------------------
-
 	#pkg(): string {
 		return this.#app?.package ?? TEST_APP.package;
 	}
@@ -342,7 +348,7 @@ export class AndroidDevice implements Device {
 	async boot(): Promise<void> {
 		this.#imageLine ??= await this.#evidence.readImage();
 		await this.#evidence.systemRestarted();
-		// Folded first (`#start`): the browser's first tab asks for the site as the configured screen has it.
+		// Folded first (start/start.ts `start`): the browser's first tab asks for the site as the configured screen has it.
 		await this.#starting.start(this.#blank(), true);
 		await this.#configure();
 		if (this.#setup.driving !== 'native') {
@@ -358,7 +364,7 @@ export class AndroidDevice implements Device {
 	/** Orientation, posture and bar position as the screen configuration says. */
 	async #configure() {
 		const { screen } = this.#setup;
-		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
+		// The posture was set before the browser started (screen/stance.ts `foldAsConfigured`), and so before the turn, as
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
 		this.#windows.standsStill = false;
@@ -441,8 +447,6 @@ export class AndroidDevice implements Device {
 		if (!view) throw Error('No page view on screen to take the viewport from');
 		return cropOff(await this.#e.screenshot(), view);
 	}
-
-	// ----- Settings -------------------------------------------------------------------------------
 
 	readonly apply = (settings: Partial<Settings>): Promise<void> => this.#settings.apply(settings);
 
@@ -568,7 +572,4 @@ export class AndroidDevice implements Device {
 		return drawingOff(await this.#e.screenshot());
 	}
 
-	// ----- Orientation, posture, keyboard ---------------------------------------------------------
-
-	// ----- Windows on tablets and foldables -------------------------------------------------------
 }

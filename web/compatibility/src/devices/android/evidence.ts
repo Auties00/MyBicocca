@@ -35,9 +35,9 @@ export class Evidence {
 	#deaths = 0;
 	/** Sessions that did not start, for their logs' file names. */
 	#sessionFailures = 0;
-	/** system_server's process as last read (`#systemRestarted`). */
+	/** system_server's process as last read (`systemRestarted`). */
 	systemServer?: string;
-	/** Screens kept so far (`#keepScreen`), numbering their files; and how many of each label. */
+	/** Screens kept so far (`keepScreen`), numbering their files; and how many of each label. */
 	#kept = 0;
 	#keptOf = new Map<string, number>();
 
@@ -70,7 +70,7 @@ export class Evidence {
 	/**
 	 * For the error of a browser that did not start: whether it runs, its first crash (a Java
 	 * exception's or a native signal's line), what the screen shows, and the screen, crash.log and
-	 * processes.log kept in the results (`#keepScreen`, `#saveLogs`).
+	 * processes.log kept in the results (`keepScreen`, `saveLogs`).
 	 */
 	async startEvidence(): Promise<string> {
 		const running = await this.#d.running().catch(() => false);

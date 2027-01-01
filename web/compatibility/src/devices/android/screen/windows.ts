@@ -40,12 +40,12 @@ export class Windows {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: WindowsNeeds;
-	/** Whether a search for marks ended on a screen that showed one picture all along (`#prove`): looked into at the next reset. */
+	/** Whether a search for marks ended on a screen that showed one picture all along (input/press.ts `prove`): looked into at the next reset. */
 	stoodStill = false;
 	/** The window showed no colour after a new start either, which was said: not looked at again until the next boot, or until the screen shows a page's marks. */
 	standsStill = false;
 	window: WindowMode = 'full';
-	/** The browser is being started in a free window (`#setWindow`). */
+	/** The browser is being started in a free window (`setWindow`). */
 	free = false;
 
 	constructor(common: Common, device: WindowsNeeds) {

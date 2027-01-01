@@ -29,7 +29,7 @@ export class Stance {
 	readonly #app?: BrowserApp;
 	readonly info: DeviceInfo;
 	readonly #d: StanceNeeds;
-	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
+	/** When `hideKeyboard` last saw the keyboard gone (Date.now()). */
 	keyboardGone = 0;
 	turned: boolean;
 	posture?: 'closed' | 'half' | 'open';
@@ -46,7 +46,7 @@ export class Stance {
 		this.placed = common.setup.screen.bars;
 	}
 
-	/** The posture the screen configuration says, before the browser starts (`#start` at boot, after a reboot). */
+	/** The posture the screen configuration says, before the browser starts (start/start.ts `start` at boot, after a reboot). */
 	async foldAsConfigured() {
 		if (this.#d.posture()) await this.fold(this.#setup.screen.posture ?? 'open');
 	}

@@ -6,7 +6,7 @@
 // the Password row under it (device run 52738710207). The page's own content takes the tap where the finger is.
 // The cause, read from Firefox's and Android's sources and not proven by a run: with animations off Android's layout drops the one message that the bar moved;
 // from Firefox 133 the page is moved by a second way. The page cannot tell, and cannot move Firefox's bar.
-// A student ends it with a scroll that moves the bar; so does the suite, before a press (device.ts), and says so.
+// A student ends it with a scroll that moves the bar; so does the suite, before a press (input/scroll.ts), and says so.
 
 /**
  * What a press's failure says where the bar lay over the page as it was made, a layer open (no scroll ends it

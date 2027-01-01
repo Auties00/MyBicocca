@@ -296,7 +296,7 @@ export class Press {
 			// At the foot of an edge-to-edge page, under Android's gesture handle: a person scrolls it up where
 			// the page or a box around it has room, and looks again. Where nothing can scroll it still fails.
 			// A look of its own (`lifted`): the second looks below stay open after it, Firefox's question at the
-			// screen's foot above all, answered by `#answer`.
+			// screen's foot above all, answered by screen/dialogs.ts `answer`.
 			if (!lifted && 'covered' in markers) {
 				const by = await this.#d.call('liftFromBottom', [LIFT_EDGE]).catch(() => 0);
 				if (by > 0) {

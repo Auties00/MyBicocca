@@ -25,7 +25,7 @@ import type { Windows } from '../screen/windows.ts';
 import type { Stance } from '../screen/stance.ts';
 import type { Sessions } from './sessions.ts';
 
-/** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
+/** The guest's 1-minute load average below which a browser is started (`start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
 
 /** What it asks of the device. */
@@ -59,7 +59,7 @@ export class Start {
 		this.#d = device;
 	}
 
-	/** The intent that shows an address (`#shows`), in a window of its own size when `#free` says so. */
+	/** The intent that shows an address (`#shows`), in a window of its own size when screen/windows.ts `free` says so. */
 	intent(url: string, fresh: boolean): string[] {
 		const [am, start, ...rest] = this.#shows(url, fresh);
 		return this.#d.windows.free ? [am!, start!, '--windowingMode', '5', ...rest] : [am!, start!, ...rest];
@@ -270,10 +270,10 @@ export class Start {
 	/**
 	 * Waits up to 90 s for the browser's first document to reach the probe, looking every 5 s: a
 	 * question over the page (a first run's welcome or terms, a permission, a system dialog) answered
-	 * as `#answer` does, then the address sent again (a browser past its welcome shows its own start
+	 * as screen/dialogs.ts `answer` does, then the address sent again (a browser past its welcome shows its own start
 	 * page, not the one it was opened on); a browser no longer running started again. One that never
 	 * gets there fails naming what it answered and what the screen showed, which is kept in the results
-	 * (`#keepScreen`) with the crash and process logs.
+	 * (evidence.ts `keepScreen`) with the crash and process logs.
 	 */
 	async #firstDocument(probe: NonNullable<Site['probe']>, generation: number, url: string): Promise<void> {
 		const end = Date.now() + 90_000;
@@ -389,7 +389,7 @@ export class Start {
 	 * Waits for a page on a DevTools socket chromedriver attaches to by itself, which it gives up on
 	 * after 60 s without one ("unable to discover open pages"), looking every 2 s: a browser's first-run
 	 * welcome gone past declining what it offers (`welcomeStep`: Opera's opens no tab until it is), any
-	 * other question over the page answered as `#answer` does, then the address sent again; a browser
+	 * other question over the page answered as screen/dialogs.ts `answer` does, then the address sent again; a browser
 	 * no longer running started again. What was done is said, never silent; one that never shows a
 	 * page fails with what the socket and the screen showed.
 	 * - The wait follows progress: 90 s without a new step (the probe's first-document wait,
@@ -415,7 +415,7 @@ export class Start {
 				throw new DeviceDied(
 					`${this.info.browser} showed no page on @${socket}${done.length > STEPS ? ` after ${done.length} steps` : ' in 90 s since its last step'}${done.length ? `; done meanwhile: ${done.join(', ')}` : ''}${await this.#d.evidence.socketEvidence(socket)}${await this.#d.evidence.startEvidence()}`
 				);
-			// The system's "isn't responding" dialog first (`#answer`): Opera's welcome under it is still in
+			// The system's "isn't responding" dialog first (screen/dialogs.ts `answer`): Opera's welcome under it is still in
 			// the tree, and a tap meant for it lands on the dialog's dimmed backdrop.
 			const nodes = await this.#d.sessions.tree().catch(() => [] as UiNode[]);
 			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
