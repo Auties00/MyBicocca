@@ -112,7 +112,7 @@ index c33c35c..3754d2e 100644
  export const scrolledSaid = ({ still, scrolls }: { still: number | undefined; scrolls: number }) =>
  	`${scrolls === 1 ? "a finger's scroll" : `${scrolls} scrolls of a finger`} ${still === undefined ? 'ended it' : `left it so (${still} px)`}`;
 diff --git a/web/compatibility/src/devices/android/browserUi.ts b/web/compatibility/src/devices/android/browserUi.ts
-index 059c648..90c4094 100644
+index 059c648..05ea71c 100644
 --- a/web/compatibility/src/devices/android/browserUi.ts
 +++ b/web/compatibility/src/devices/android/browserUi.ts
 @@ -38,6 +38,8 @@ export interface BrowserUi {
@@ -148,9 +148,9 @@ index 059c648..90c4094 100644
 +		// The suite's own swipe before a press had folded it away, and "reload" found no button (android-33-tablet-firefox-2,
 +		// CI run 53017330283): a person draws the page down for it.
 +		// Never over a menu that opened late: its popup can hide the bar from the tree.
-+		if (back >= 2 || own(await ui.tree()) !== before || !(await ui.barBack?.())) return false;
++		if (back >= 2 || own(await ui.tree()) !== before) return false;
 +		back++;
-+		return tap();
++		return !!(await ui.barBack?.()) && tap();
  	};
  	// What the browser showed before the first tap: a menu that opens late, after the wait for the first
  	// tap, is open all the same, and its popup covers the button a second tap would look for (Firefox
@@ -167,11 +167,15 @@ index 059c648..90c4094 100644
  		for (let wait = 0; wait < 3; wait++) {
  			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 5bb3937..7a230af 100644
+index 5bb3937..a8ef572 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
-@@ -82,7 +82,7 @@ import { prepare, unsupported, type Physical } from './screen.ts';
- import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+@@ -79,10 +79,10 @@ import { swipeOnceMore } from './firstSwipe.ts';
+ import { keptScheme, schemeSeen } from './keptScheme.ts';
+ import { setTimeZone } from './provision.ts';
+ import { prepare, unsupported, type Physical } from './screen.ts';
+-import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
++import { addressBar, barPosition, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
  import { firstLine, messageOf } from '../../errors.ts';
  import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
 -import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
@@ -179,7 +183,18 @@ index 5bb3937..7a230af 100644
  
  /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
  type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
-@@ -288,6 +288,7 @@ export class AndroidDevice implements Device {
+@@ -248,6 +248,10 @@ export class AndroidDevice implements Device {
+ 	#standsStill = false;
+ 	#posture?: 'closed' | 'half' | 'open';
+ 	#placed?: 'top' | 'bottom' | 'compact';
++	/** Where the screen showed the bar, for a target that does not name it (`#bar`). */
++	#barSeen?: 'top' | 'bottom';
++	/** Whether the bar was last found folded away over a page with nothing to scroll it back by (`#barBack`). */
++	#barStays = false;
+ 	#window: WindowMode = 'full';
+ 	/** The browser is being started in a free window (`#setWindow`). */
+ 	#free = false;
+@@ -288,6 +292,7 @@ export class AndroidDevice implements Device {
  			sleep: (ms) => this.#sleep(ms),
  			keep: (label) => this.#keepScreen(label),
  			closeOffer: async () => !!(await this.#closeOffer(await this.#tree(), true)),
@@ -187,17 +202,62 @@ index 5bb3937..7a230af 100644
  			turned: () => this.#turned,
  			upright: (work) => this.#upright(work)
  		};
-@@ -1845,9 +1846,36 @@ export class AndroidDevice implements Device {
+@@ -1282,7 +1287,7 @@ export class AndroidDevice implements Device {
+ 		// Left with the bar folded at the foot, the next page is drawn a bar's height low, and nothing tells it there.
+ 		const folded = between && (await this.#barFoldedAtFoot());
+ 		await this.#goTo(url);
+-		if (!between || !(folded || this.#barCanLie())) return;
++		if (!between || !(folded || (await this.#barCanLie()))) return;
+ 		let first = folded;
+ 		const said = await barBetweenPages({
+ 			foot: folded,
+@@ -1420,7 +1425,17 @@ export class AndroidDevice implements Device {
+ 			return;
+ 		}
+ 		const before = await page.document();
+-		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$');
++		this.#barStays = false;
++		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$').catch(async (error: unknown) => {
++			// Folded away over a page that has nothing to scroll without it, the bar has no way back (/services/coffeecapp on
++			// android-33-tablet-firefox-2, CI run 53111288408): the same address is loaded again in its place.
++			const address = this.#barStays && !isDead(error) ? await addressOf(page) : undefined;
++			if (!address) throw error;
++			const line = 'the menu was out of reach, its bar folded away over a page with nothing to scroll: the same address was loaded again instead';
++			console.log(`${this.info.browser}: ${line}`);
++			this.#actionNotes.push(line);
++			await page.call('go', [address, true], { timeout: 10_000 }).catch(() => {});
++		});
+ 		await page.next(before, 30_000);
+ 		checkLease('Reloading');
+ 	}
+@@ -1826,7 +1841,7 @@ export class AndroidDevice implements Device {
+ 	 * the scroll ended it; the press is proven afterwards as ever.
+ 	 */
+ 	async #barOffPage(name: string): Promise<string | undefined> {
+-		if (!this.#barCanLie()) return undefined;
++		if (!(await this.#barCanLie())) return undefined;
+ 		const over = await this.#barOver();
+ 		if (over === undefined) return undefined;
+ 		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
+@@ -1845,14 +1860,50 @@ export class AndroidDevice implements Device {
  		return did.still === undefined ? undefined : barOverStill(did.still);
  	}
  
-+	/** Where the bar is: on a tablet at the top, where no setting moves it, so that no target names it there. */
-+	#bar(): 'top' | 'bottom' | 'compact' | undefined {
-+		return this.#placed ?? (this.#setup.target.family === 'tablet' ? 'top' : undefined);
++	/**
++	 * Where the bar is: as the target names it, or as the screen showed it. No target names it on a tablet, and there
++	 * the same Firefox 128 had it at the top in one job and at the foot in another (android-33-tablet-firefox-2, CI
++	 * runs 53017330283 and 53111288408). Undefined until it was seen.
++	 */
++	async #bar(): Promise<'top' | 'bottom' | 'compact' | undefined> {
++		if (this.#placed || this.#barSeen) return this.#placed ?? this.#barSeen;
++		const bar = addressBar(await this.#tree(), this.#pkg())?.bounds;
++		if (bar) this.#barSeen = barPosition(bar, (await display(this.#e)).height);
++		return this.#barSeen;
 +	}
 +
 +	/** Firefox's bar, folded away over the page, brought back by a finger (browserUi.ts `openMenu`). Whether a finger tried. */
 +	async #barBack(): Promise<boolean> {
++		this.#barStays = false;
 +		if (this.#app?.engine !== 'gecko' || (await this.#e.keyboardShown())) return false;
 +		const nodes = await this.#tree();
 +		if (!pageView(nodes, this.#pkg()) || addressBar(nodes, this.#pkg())) return false;
@@ -214,27 +274,35 @@ index 5bb3937..7a230af 100644
 +		const now = addressBar(await this.#tree(), this.#pkg());
 +		const said = did ? `a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}` : 'not brought back, since the page has nothing to scroll or does not say';
 +		console.log(`${this.info.browser}'s bar was folded away as its menu was looked for; ${said}`);
++		this.#barStays = !did;
 +		if (before !== undefined && !(page instanceof WebDriverChannel) && (await page.document()) !== before) throw Error("The finger's scroll for the browser's bar loaded the page again, which nothing asked for");
 +		return did;
 +	}
 +
  	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
- 	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
+-	#barCanLie(placed: 'top' | 'bottom' = 'top'): boolean {
 -		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#placed === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
-+		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && this.#bar() === placed && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX;
++	async #barCanLie(placed: 'top' | 'bottom' = 'top'): Promise<boolean> {
++		return !!this.#state.reducedMotion && this.#app?.engine === 'gecko' && Number.parseInt(this.info.browserVersion, 10) <= LAST_FIREFOX && (await this.#bar()) === placed;
  	}
  
  	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
-@@ -1867,7 +1895,7 @@ export class AndroidDevice implements Device {
+ 	async #barFoldedAtFoot(): Promise<boolean> {
+-		if (!this.#barCanLie('bottom') || (await this.#e.keyboardShown())) return false;
++		if (!(await this.#barCanLie('bottom')) || (await this.#e.keyboardShown())) return false;
+ 		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
+ 	}
+ 
+@@ -1867,7 +1918,7 @@ export class AndroidDevice implements Device {
  		const view = pageView(nodes, this.#pkg());
  		const { visual } = await this.call('viewport', [], { again: true });
  		const bar = addressBar(nodes, this.#pkg())?.bounds;
 -		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#placed, view, bar, visual }) : undefined;
-+		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: this.#bar(), view, bar, visual }) : undefined;
++		return view ? barOverPage({ engine: this.#app?.engine, version: this.info.browserVersion, placed: await this.#bar(), view, bar, visual }) : undefined;
  	}
  
  	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
-@@ -1883,14 +1911,18 @@ export class AndroidDevice implements Device {
+@@ -1883,14 +1934,18 @@ export class AndroidDevice implements Device {
  
  	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
  	async #barMoved(): Promise<void> {
@@ -257,6 +325,14 @@ index 5bb3937..7a230af 100644
  	}
  
  	locate(what: { css: string; text?: string }): Promise<Point> {
+@@ -2347,6 +2402,7 @@ export class AndroidDevice implements Device {
+ 			this.#turned = false;
+ 			this.#posture = undefined;
+ 			this.#placed = undefined;
++			this.#barSeen = undefined;
+ 			this.#window = 'full';
+ 			this.#state = this.#defaults();
+ 			this.#schemeRead = false;
 diff --git a/web/compatibility/src/devices/android/ui.test.ts b/web/compatibility/src/devices/android/ui.test.ts
 index f305d28..ab44af4 100644
 --- a/web/compatibility/src/devices/android/ui.test.ts

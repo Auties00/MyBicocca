@@ -8,8 +8,13 @@ area(() => {
 		const d = c.device;
 		const out = process.env.LAB_OUT!;
 		mkdirSync(out, { recursive: true });
-		for (const route of ['services/coffeecapp', 'services', 'services/coffeecapp', 'services']) {
+		for (const route of ['services/coffeecapp', 'services', 'top', 'services/coffeecapp', 'services']) {
 			try {
+				if (route === 'top') {
+					await d.bars!.place!('top');
+					console.log('LAB the bar put at the top');
+					continue;
+				}
 				await d.open(c.site.url('demo', route));
 				await delay(1500);
 				const folded = await d.bars!.fold();
