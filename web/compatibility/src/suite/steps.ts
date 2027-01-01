@@ -739,6 +739,9 @@ export async function noAlerts(d: Device, where: string, except?: string) {
 	if (errors.length) throw Error(`${where} shows an error: ${errors.join(' | ')}`);
 }
 
+/** The handle of a sheet that a finger on it would raise: the map's (`data-grip`), and the month's where it is one. */
+const LOWERED_SHEET = '[data-grip] .handle[aria-expanded="false"], html:not([data-bars-unpinned]) [data-sheet-header] .handle[aria-expanded="false"]';
+
 /**
  * Fails with every problem the layout audit finds in the page, the top layer or `scope`, once the
  * browser's folding bars are folded. A layout answers a change over several frames: only what is still
@@ -750,8 +753,15 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
 	// Folded before every audit, whether they did is not read here: not measured (on iOS two readings of
 	// the whole screen, 2 s each on 15.5 and 7.9 s on 17.5, CI run 51320866412). Not under an open menu:
 	// the swipe scrolls the list the menu was opened from, and the menu leaves the window with its button
-	// (iPad 26.5, a calendar's menu, 26 Dec 2026).
-	if (d.bars && (await d.call('layer', [], { again: true })) !== 'popover') await d.bars.fold(false);
+	// (iPad 26.5, a calendar's menu, 26 Dec 2026). Nor over the map's or the month's lowered sheet: the finger
+	// landed on it and raised it, as a student's does, and the looks at it opened were left out or came too late
+	// (Firefox on Android 11 to 15, CI run 53105291489). What a finger moves there is the sheet, no page: no bar
+	// folded by it. But in a window too low for the app's bars the month's stands in the page, which the finger scrolls.
+	if (d.bars) {
+		const over = await d.call('layer', [], { again: true });
+		const onSheet = over === null && (await d.call('exists', [LOWERED_SHEET], { again: true }));
+		if (over !== 'popover' && !onSheet) await d.bars.fold(false);
+	}
 	let lines: string[] = [];
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);

@@ -37,6 +37,7 @@ function phone(problems: string[], at: Look, then: Look, broken = false) {
 		call: async (name: string, args: unknown[]) => {
 			if (name === 'audit') return calls.push(args), problems;
 			if (name === 'layer') return null;
+			if (name === 'exists') return false;
 			if (name === 'windowShown') return on;
 			if (name === 'viewport')
 				return { innerWidth: on.width, innerHeight: on.inner, visual: { offsetLeft: 0, offsetTop: 0, width: on.width, height: on.shown, scale: 1 } };
