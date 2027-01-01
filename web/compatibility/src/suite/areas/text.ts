@@ -6,17 +6,17 @@ import type { Device, Settings } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
-import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
 import { mayShift, SafariShift } from '../safariShift.ts';
 import { Problems } from '../problems.ts';
 import { audit, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../config/iosText.ts';
+import { fileName } from '../../config/pages.ts';
 import { messageOf } from '../../errors.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { named, PHONE, type Box } from '../boxes.ts';
+import { atDesktop, DESKTOP, fits, named, PHONE, resize, type Box } from '../boxes.ts';
 import { layerNamed, openLayer, openPin } from '../layers.ts';
 import { Env } from '../../config/env.ts';
 import { androidTextMax, chrome138 } from '../../config/android.ts';
@@ -249,7 +249,7 @@ area(() => {
 	for (const factor of [1.3, 2])
 		scenario(`text size ${factor} times the configuration's`, async (t, c) => {
 			const d = c.device;
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			let base = c.screen?.text ?? 1;
 			let textScale = base * factor;
 			if (byZoom(c)) t.diagnostic(BY_ZOOM);
@@ -279,7 +279,7 @@ area(() => {
 	for (const zoom of [50, 80, 125, 200, 300])
 		scenario(`page zoom ${zoom}%`, async (_t, c) => {
 			const d = c.device;
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			await visit(d, c.site, 'services');
 			const before = (await d.call('viewport', [], { again: true })).innerWidth;
 			await apply(d, { zoom });
@@ -303,7 +303,7 @@ area(() => {
 	for (const fontSize of [20, 24])
 		scenario(`default font size ${fontSize}px`, async (_t, c) => {
 			const d = c.device;
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			await grows(d, c.site, 'main h1', { fontSize }, 1 + (fontSize / 16 - 1) / 3);
 			await auditAll(d, c.site, `${fontSize}px text`);
 		});
@@ -314,7 +314,7 @@ area(() => {
 	for (const minimumFontSize of [20, 24])
 		scenario(`minimum font size ${minimumFontSize}px`, async (_t, c) => {
 			const d = c.device;
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			await grows(d, c.site, 'main p', { minimumFontSize }, 1 + (minimumFontSize / 16 - 1) / 2, 'settings/security');
 			await auditAll(d, c.site, `a ${minimumFontSize}px minimum`);
 		});
@@ -349,7 +349,7 @@ area(() => {
 			// The whole page, a screenful at a time (at most six), then back to its top.
 			await mkdir(folder, { recursive: true });
 			for (let part = 0; part < 6 && (await d.call('screenful', [part])); part++)
-				await writeFile(join(folder, `${name.replace(/[^\w.-]+/g, '_')}-${named(box)}-${part + 1}.png`), await d.screenshot('viewport'));
+				await writeFile(join(folder, `${fileName(name)}-${named(box)}-${part + 1}.png`), await d.screenshot('viewport'));
 			await d.call('screenful', [0]);
 		};
 		try {

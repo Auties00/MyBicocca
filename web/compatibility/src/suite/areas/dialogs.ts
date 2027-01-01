@@ -5,7 +5,7 @@
 import { area, scenario, skip } from '../context.ts';
 import { fits, named, PHONE, resize, SizesGot, type Box } from '../boxes.ts';
 import { openPin, PIN, useTheDialog } from '../layers.ts';
-import { messageShows, noMessage, staysUpright, turn } from '../upright.ts';
+import { staysUpright, turn, turnedAndBack } from '../upright.ts';
 import { Problems } from '../problems.ts';
 import { inspect, onceFree, settled, until } from '../steps.ts';
 
@@ -88,10 +88,7 @@ area(() => {
 		if (staysUpright(c.target, c.screen)) {
 			await turn(d, 'portrait');
 			await openPin(d, c.site);
-			await turn(d, 'landscape');
-			await messageShows(d, 'turned with the PIN dialog open');
-			await turn(d, 'portrait');
-			await noMessage(d, 'turned back with the PIN dialog open');
+			await turnedAndBack(d, 'the PIN dialog open');
 			return useTheDialog(d, c.site);
 		}
 		await d.orientation.set('landscape');

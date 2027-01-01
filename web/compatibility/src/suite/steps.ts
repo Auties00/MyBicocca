@@ -20,6 +20,12 @@ import type { Site } from '../site/contract.ts';
 import type { TestContext } from 'node:test';
 import { GivenUp, isDeath, maybeContext, noteInReport, Skip, skip } from './context.ts';
 
+/** Said in the job's log as it happens, and in the scenario's report. */
+function noted(line: string) {
+	console.log(line);
+	noteInReport(line);
+}
+
 /** Waits until the sheet over the map stands at the top: only there does its list scroll, to an end of its own. */
 export const sheetUp = (d: Device) => until(() => d.call('sheetRaised', []), (up) => up, 'the sheet over the map to be raised', 10_000);
 
@@ -101,6 +107,13 @@ export async function keyboardUp(d: Device, field: string, timeout = 20_000) {
 	await untilSaying(d, up, (done) => done, 'the on-screen keyboard', timeout);
 	if (raised) await untilSaying(d, () => keyboard.shown(), (shown) => shown, `the on-screen keyboard after ${raised}`, timeout);
 	if (raised) console.log(`${d.info.device} showed its keyboard minimized to the shortcut bar: ${raised} brought the keys up`);
+}
+
+/** Puts the on-screen keyboard away where one is up; whether one was. */
+export async function keyboardHidden(d: Device): Promise<boolean> {
+	if (!d.keyboard || !(await d.keyboard.shown())) return false;
+	await d.keyboard.hide();
+	return true;
 }
 
 /** `until`, saying where the page stood (`pageState`) when it runs out. */
@@ -230,8 +243,7 @@ async function toastGone(d: Device, what: { css: string; text?: string }) {
 		throw Error(`${describeControl(what)}: under a toast of the app's that stayed ${TOAST_WAIT / 1000} s: "${over}"`);
 	});
 	const note = `${describeControl(what)} was under a toast of the app's ("${over}") at ${await path(d)}: pressed once it had gone, ${Date.now() - started} ms later`;
-	console.log(note);
-	noteInReport(note);
+	noted(note);
 }
 
 /**
@@ -244,8 +256,7 @@ async function toastHeld(d: Device, what: { css: string; text?: string }) {
 	const held = await d.call('holdToast', [what.css], { again: true });
 	if (held === null) return;
 	const note = `The app's message "${held}" was held by the focus until ${describeControl(what)} was pressed: whether 5 s are enough to press it is not checked`;
-	console.log(note);
-	noteInReport(note);
+	noted(note);
 }
 
 /**
@@ -267,8 +278,7 @@ async function letGo(d: Device, stay: boolean) {
 	const kept = await d.call('letToastGo', [stay], { again: true });
 	if (!kept) return;
 	const note = `The app's message "${kept.said}" was kept up by the focus from when it came until it was seen (${kept.ms} ms): whether 5 s are enough to read it is not checked`;
-	console.log(note);
-	noteInReport(note);
+	noted(note);
 }
 
 /**
@@ -305,8 +315,7 @@ export async function eitherInReach(
 	for (const what of [first, step.instead]) {
 		if (!(await d.call('inReach', [what.css], { again: true }))) continue;
 		const line = `Pressed ${describeControl(what)}${what === first ? '' : `, ${describeControl(first)} not being in reach`}`;
-		console.log(line);
-		noteInReport(line);
+		noted(line);
 		return what;
 	}
 	throw Error(`Neither ${describeControl(first)} nor ${describeControl(step.instead)} is in reach: something lies over each`);
@@ -338,8 +347,7 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 			if (fatal(error) || fingerWasDown(error) || Date.now() > end || !NOT_NOW.test(messageOf(error))) throw error;
 			if (/nothing is marked|it is gone/i.test(messageOf(error))) {
 				const line = `${describeControl(what)} went before it could be pressed: waited for again`;
-				console.log(line);
-				noteInReport(line);
+				noted(line);
 			}
 		}
 	}

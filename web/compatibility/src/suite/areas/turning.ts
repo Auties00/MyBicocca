@@ -18,7 +18,7 @@ import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
 import { Problems } from '../problems.ts';
-import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
+import { audit, fatal, inspect, keyboardHidden, keyboardUp, onceFree, runSteps, settled, sheetUp, shown, until, untilSaying, visit } from '../steps.ts';
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
@@ -355,7 +355,7 @@ area(() => {
 		const d = c.device;
 		if (!d.info.touch) skip('A mouse does not swipe the page behind a dialog');
 		await openPin(d, c.site);
-		if (d.keyboard && (await d.keyboard.shown())) await d.keyboard.hide();
+		await keyboardHidden(d);
 		await settled(d);
 		const png = await d.screenshot('screen');
 		const width = png.readUInt32BE(16);

@@ -2,7 +2,7 @@
 // opened in the app's viewer, its first page drawn.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pages } from '../../config/pages.ts';
+import { fileName, pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
 import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
 import { settled, shown, until, visit } from '../steps.ts';
@@ -40,7 +40,7 @@ area(() => {
 			const pdf = await d.print();
 			const folder = join(c.results, 'print');
 			await mkdir(folder, { recursive: true });
-			const file = route.replace(/[^\w.-]+/g, '_') + '.pdf';
+			const file = fileName(route) + '.pdf';
 			await writeFile(join(folder, file), pdf);
 			if (pdf.subarray(0, 5).toString('latin1') !== '%PDF-') throw Error(`The print of ${route} is not a PDF (print/${file})`);
 			const count = pdfPages(pdf);

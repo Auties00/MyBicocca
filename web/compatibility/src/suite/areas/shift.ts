@@ -4,7 +4,7 @@
 // shifts (Firefox, Safari) skip.
 import { pages } from '../../config/pages.ts';
 import { area, scenario, skip } from '../context.ts';
-import { DESKTOP, fits, PHONE, resize } from '../boxes.ts';
+import { atDesktop, PHONE, resize } from '../boxes.ts';
 import { layoutShift, needsLayoutShifts } from '../shift.ts';
 import { visit } from '../steps.ts';
 
@@ -16,7 +16,7 @@ area(() => {
 		scenario(`layout shift ${route}`, async (t, c) => {
 			const d = c.device;
 			await needsLayoutShifts(d, c.site);
-			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+			await atDesktop(d);
 			await visit(d, c.site, route);
 			const value = await layoutShift(d, route, 0);
 			if (value > 0) t.diagnostic(`CLS ${value.toFixed(3)}`);

@@ -15,6 +15,11 @@ export function fits(d: Device, box: Box) {
 	return !!d.window && box[0] >= d.window.min.width && box[1] >= d.window.min.height;
 }
 
+/** A desktop's size where the window can have it; as it is elsewhere. */
+export async function atDesktop(d: Device): Promise<void> {
+	if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+}
+
 /**
  * The window sizes a desktop gives every page: a phone, both ways, a tablet and a desktop where sizes
  * are emulated; the tablet and desktop where they are real windows (Safari). Phones and tablets have

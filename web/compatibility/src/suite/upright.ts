@@ -59,6 +59,14 @@ export async function messageShows(d: Device, what: string) {
 	return last!;
 }
 
+/** Turns the phone with `what` on the screen: the message comes, and is gone once it is turned back. */
+export async function turnedAndBack(d: Device, what: string) {
+	await turn(d, 'landscape');
+	await messageShows(d, 'turned with ' + what);
+	await turn(d, 'portrait');
+	await noMessage(d, 'turned back with ' + what);
+}
+
 /** No message shows, now and a second later (it comes a frame after the screen's change). */
 export async function noMessage(d: Device, what: string) {
 	await settled(d);

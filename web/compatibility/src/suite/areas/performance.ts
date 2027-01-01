@@ -11,10 +11,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ScreenEnv } from '../../config/env.ts';
+import { fileName } from '../../config/pages.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Device } from '../../devices/device.ts';
 import { area, scenario, Skip, skip } from '../context.ts';
-import { DESKTOP, fits, resize } from '../boxes.ts';
+import { atDesktop } from '../boxes.ts';
 import { layoutShift } from '../shift.ts';
 import { Problems } from '../problems.ts';
 import { audit, visit } from '../steps.ts';
@@ -80,7 +81,7 @@ area((c) => {
 	scenario(`CPU ${SLOWDOWN} times slower`, async (t, c) => {
 		const d = c.device;
 		if (!d.cpu) skip(`${d.info.browser} on ${d.info.system} cannot slow its CPU (CDP's throttling is Chromium's)`);
-		if (fits(d, DESKTOP)) await resize(d, DESKTOP);
+		await atDesktop(d);
 		await d.cpu(SLOWDOWN);
 		const problems = new Problems();
 		for (const route of ['calendar?view=week', 'map', 'services/exams', 'elearning/5101/content']) {
@@ -150,7 +151,7 @@ area((c) => {
 						if (!result) throw Error('Lighthouse returned nothing');
 						const folder = join(c.results, 'lighthouse');
 						await mkdir(folder, { recursive: true });
-						const name = route.replace(/[^\w.-]+/g, '_');
+						const name = fileName(route);
 						await writeFile(join(folder, `${name}.html`), String(result.report));
 						const { lhr } = result;
 						if (lhr.runtimeError) throw Error(`Lighthouse could not audit ${route}: ${lhr.runtimeError.message}`);
