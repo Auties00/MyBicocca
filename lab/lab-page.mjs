@@ -86,6 +86,10 @@ export function labBarSay(css: string): string {
 export function labBarTaps(): string {
 	return barTaps.splice(0).join(', ') || 'none';
 }
+export function labLock(): string {
+	sessionStorage.removeItem('mybicocca:app-lock-active');
+	return 'said';
+}
 export function labOff(off: string): string {
 	if (off) localStorage.setItem('labOff', off);
 	else localStorage.removeItem('labOff');
@@ -126,7 +130,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
