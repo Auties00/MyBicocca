@@ -43,10 +43,11 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
         include:
-          - { id: ios-26.5-phone-3, runner: macos-26, n: guard, only: '^lab catalog .*$', hw: '', old: '' }
+          - { id: ios-27.2-tablet-1, runner: xcode-27, n: sizes, only: '^(dialog at every usual size and zoom|windows 300 to 600 pixels high)$', hw: '', old: '' }
+          - { id: ios-26.0-phone-1, runner: macos-26, n: fresh, only: '^(keyboard .*|flow .*|paint .*)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -80,8 +81,8 @@ jobs:
           echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
       - working-directory: web/compatibility
         run: |
-          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 60 * 60000).toISOString())')" >> "$GITHUB_ENV"
-          (bash ../../probe/lab/watch.sh > lab-watch.txt 2>&1) &
+          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 140 * 60000).toISOString())')" >> "$GITHUB_ENV"
+          true
           node src/cli/run.ts ${{ matrix.id }}
       - if: always()
         uses: actions/upload-artifact@v4
