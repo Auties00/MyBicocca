@@ -1,8 +1,8 @@
 diff --git a/web/apps/consumer/src/lib/ui/SectionHeader.svelte b/web/apps/consumer/src/lib/ui/SectionHeader.svelte
-index 8d44475..05877a8 100644
+index 8d44475..e9fe47c 100644
 --- a/web/apps/consumer/src/lib/ui/SectionHeader.svelte
 +++ b/web/apps/consumer/src/lib/ui/SectionHeader.svelte
-@@ -39,13 +39,19 @@
+@@ -39,13 +39,21 @@
  	.section-header {
  		display: flex;
  		align-items: flex-end;
@@ -14,16 +14,19 @@ index 8d44475..05877a8 100644
 +	/*
 +	 * As wide as its longest word to begin with, and then all the room there is: what stands beside it goes
 +	 * under it only where that word would break ("Syllabus" translated, beside "Espandi tutto", 300 px wide).
++	 * No grid: one counts a title that may shrink as no width at all.
 +	 */
  	.titles {
- 		display: grid;
+-		display: grid;
++		display: flex;
++		flex-direction: column;
 +		flex: 1 1 auto;
  		gap: 2px;
 +		inline-size: min-content;
  		min-inline-size: 0;
  	}
  
-@@ -100,8 +106,8 @@
+@@ -100,8 +108,8 @@
  	}
  
  	/* What stands beside the title goes under it. */
@@ -35,7 +38,7 @@ index 8d44475..05877a8 100644
  
  	:global(html[data-large-text]) .actions {
 diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-index d6888fb..897c6a9 100644
+index d6888fb..ed16ae0 100644
 --- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 +++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 @@ -25,6 +25,14 @@ it('the actions of a question are no wider than its dialog', () => {
@@ -46,7 +49,7 @@ index d6888fb..897c6a9 100644
 +it('what stands beside a section’s title goes under it before a word of the title breaks', () => {
 +	const rules = css('ui/SectionHeader.svelte');
 +	expect(rules).toMatch(/\.section-header \{[^}]* flex-wrap: wrap;/);
-+	expect(rules).toMatch(/ \.titles \{[^}]* flex: 1 1 auto;[^}]* inline-size: min-content;/);
++	expect(rules).toMatch(/ \.titles \{ display: flex; flex-direction: column; flex: 1 1 auto;[^}]* inline-size: min-content;/);
 +	expect(rules).toMatch(/html\[data-large-text\]\) \.titles \{ inline-size: auto; \}/);
 +});
 +
