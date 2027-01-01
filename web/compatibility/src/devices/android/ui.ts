@@ -1,6 +1,7 @@
 // Reading the screen's native side: the accessibility tree UiAutomator2 dumps, the windows it lists,
 // and the tasks `dumpsys activity` shows. Pure functions, so they are tested without an emulator.
 import { readXml, type XmlElement } from '../xml.ts';
+import { ANDROID, CHROME, FIREFOX, holding, MENU, OPERA, OPERA_POINTS, QUESTION, saying, startingWith } from './words.ts';
 
 export interface Bounds {
 	left: number;
@@ -349,7 +350,7 @@ export function shownNames(nodes: UiNode[], limit = 40): string[] {
  * `mainMenu.desktop.site.on` (android-36-tablet-firefox-1, CI run 51780356296, a tablet where it is
  * on from the start): a word after the name is allowed, the state is read from the tag.
  */
-export const DESKTOP_SITE = /^(desktop site|desktop version|view desktop site|request desktop site|sito desktop|versione desktop|desktop layout|disposizione desktop)(\s\S+)?$/i;
+export const DESKTOP_SITE = new RegExp(`${saying(MENU.desktopSite).source.slice(0, -1)}(\\s\\S+)?$`, 'i');
 
 /**
  * The OK of the explanation Android 10's settings show once, the first time their dark theme is
@@ -361,7 +362,7 @@ export function darkThemeExplained(nodes: UiNode[], pkg = 'com.android.settings'
 	const own = nodes.filter((n) => !n.inPage && n.pkg === pkg && area(n.bounds) > 0);
 	if (!own.some((n) => n.id === 'android:id/message')) return undefined;
 	if (own.some((n) => n.checkable)) return undefined;
-	return own.find((n) => n.id === 'android:id/button1' && n.clickable && /^(ok)$/i.test(n.text.trim()));
+	return own.find((n) => n.id === 'android:id/button1' && n.clickable && saying(ANDROID.ok).test(n.text.trim()));
 }
 
 /**
@@ -401,8 +402,8 @@ export function checkedState(nodes: UiNode[], label: UiNode): boolean | null {
  * 51781608218). Null for a description that says neither.
  */
 function describedState(desc: string): boolean | null {
-	if (/^(turn on|attiva)\s/i.test(desc)) return false;
-	if (/^(turn off|disattiva)\s/i.test(desc)) return true;
+	if (startingWith(CHROME.turnOn).test(desc)) return false;
+	if (startingWith(CHROME.turnOff).test(desc)) return true;
 	return null;
 }
 
@@ -444,22 +445,11 @@ export function barPosition(bar: Bounds, height: number): 'top' | 'bottom' {
 
 /**
  * What declines or goes past a browser's or the system's own question, never anything that accepts
- * an offer: saving a password, translating, notifications, a welcome that needs going past. In English
- * and Italian, the system's language on every emulator. The Italian words are what the pinned APKs
- * give the English ones (`aapt2 dump resources`: Chrome 138 and 159, Firefox 136 and 162, Opera 105,
- * and API 28's framework, System UI and package installer), and no more: "Annulla" and "Nascondi" are
- * a browser's "Dismiss".
+ * an offer: saving a password, translating, notifications, a welcome that needs going past.
  */
-const DECLINE =
-	/^(no thanks|not now|never|never save|don.t save|don.t allow|deny|block|skip|later|maybe later|close|dismiss|got it|ok|continue|agree|accept|start|no,? grazie|non adesso|non ora|mai|non salvare mai|non consentire|non permettere|nega|rifiuta|blocca|salta|ignora|più tardi|dopo|forse più tardi|chiudi|nascondi|annulla|capito|ho capito|continua|accetta|accetto|avvia)$/i;
-
-/**
- * Of those, what goes past a question rather than declining it. "Ho capito" is Opera 105's "Got it",
- * the one way past its sheet about points earned for being the default browser, which covers the page
- * (fixtures/opera-105-points-sheet.xml; CI runs 51822773776 and 51926555193, where nothing answered it
- * and the scenarios after it found no page view).
- */
-const PAST = /^(continue|agree|accept|start|ok|got it|continua|accetta|accetto|avvia|capito|ho capito)$/i;
+const DECLINE = saying(QUESTION.decline, QUESTION.goPast);
+/** Of those, what goes past a question rather than declining it. */
+const PAST = saying(QUESTION.goPast);
 
 /**
  * Whether a control belongs to one of the browser's tabs, in the strip a tablet shows them in. Opera's tab
@@ -496,23 +486,7 @@ export function answerable(nodes: UiNode[], pkgs: string[]): { node: UiNode; lab
 }
 
 /**
- * What Opera offers in a sheet over the page by itself, by the sheet's title. Its night mode comes from
- * nine in the evening to midnight, once per installation (Opera 105.1's own code), and has no button
- * that declines: "Provala" turns it on, which recolours pages, and "Ulteriori informazioni" opens its
- * settings. Nothing answered it, and it lay over the page for an hour and a half (CI run 51976516744,
- * android-30-phone-opera-3-part1, 124 failures; fixtures/opera-105-night-mode-sheet.xml).
- */
-const OFFERS = /^(try night mode|prova modalità notte)$/i;
-/**
- * Its points for being the default browser, answered with the sheet's own button ("Ho capito", `answerable`).
- * At a large text size the text fills the screen and the button is pushed off its foot, where nothing
- * scrolls to it: 119 scenarios found no page view (CI run 52878852159, android-30-phone-opera-2;
- * fixtures/opera-105-points-sheet-large.xml). Only then is it put away as an offer.
- */
-const POINTS = /^hai guadagnato punti!$/i;
-
-/**
- * The title of such an offer, when one lies over the page: a person puts it away with Back. A sheet
+ * The title of an offer of Opera's own (`OPERA.nightMode`, `OPERA_POINTS`), when one lies over the page: a person puts it away with Back. A sheet
  * with any other title is none, stays, and fails what it covers.
  */
 export function offerSheet(nodes: UiNode[], pkg: string): string | null {
@@ -522,7 +496,7 @@ export function offerSheet(nodes: UiNode[], pkg: string): string | null {
 	const title = nodes.find((n) => own(n, 'title') && n.bounds.top >= sheet.bounds.top && n.bounds.bottom <= sheet.bounds.bottom);
 	if (!title) return null;
 	const buttonless = () => !nodes.some((n) => n.clickable && !n.inPage && n.pkg === pkg && area(n.bounds) > 0 && n.id !== `${pkg}:id/touch_outside`);
-	return OFFERS.test(title.text.trim()) || (POINTS.test(title.text.trim()) && buttonless()) ? title.text.trim() : null;
+	return saying(OPERA.nightMode).test(title.text.trim()) || (OPERA_POINTS.test(title.text.trim()) && buttonless()) ? title.text.trim() : null;
 }
 
 /**
@@ -535,7 +509,7 @@ export function offerSheet(nodes: UiNode[], pkg: string): string | null {
  */
 export function fullScreenHint(nodes: UiNode[]): { node: UiNode; title: string } | null {
 	const system = (n: UiNode) => !n.inPage && (n.pkg === 'android' || n.pkg === 'com.android.systemui');
-	const title = nodes.find((n) => system(n) && /^(visualizzazione a schermo intero|viewing full screen)$/i.test((n.text || n.desc).trim()));
+	const title = nodes.find((n) => system(n) && saying(ANDROID.fullScreen).test((n.text || n.desc).trim()));
 	if (!title) return null;
 	// Its own button: clickable, drawn, below its title; never a first "Ok" elsewhere in the same package.
 	const button = nodes.find(
@@ -545,7 +519,7 @@ export function fullScreenHint(nodes: UiNode[]): { node: UiNode; title: string }
 			n.clickable &&
 			area(n.bounds) > 0 &&
 			n.bounds.top >= title.bounds.bottom &&
-			/^(ok|got it|ho capito)$/i.test((n.text || n.desc).trim())
+			saying(ANDROID.gotIt).test((n.text || n.desc).trim())
 	);
 	return button ? { node: button, title: (title.text || title.desc).trim() } : null;
 }
@@ -563,13 +537,12 @@ export function welcomeStep(nodes: UiNode[], pkg: string): { node: UiNode; label
 	const own = nodes.filter((n) => n.pkg === pkg && !n.inPage && area(n.bounds) > 0);
 	const byId = (name: string) => own.find((n) => n.id === `${pkg}:id/${name}`);
 	const toggle = byId('menu_item_toggle');
-	if (toggle && /^(deselect all|deseleziona tutti)$/i.test(toggle.desc.trim())) return { node: toggle, label: 'Deselect all' };
+	if (toggle && saying(OPERA.deselectAll).test(toggle.desc.trim())) return { node: toggle, label: 'Deselect all' };
 	const confirm = byId('confirm_button');
-	if (confirm && toggle && /^(select all|seleziona tutti)$/i.test(toggle.desc.trim())) return { node: confirm, label: 'Confirm' };
+	if (confirm && toggle && saying(OPERA.selectAll).test(toggle.desc.trim())) return { node: confirm, label: 'Confirm' };
 	const customize = byId('customize_button');
 	if (customize && byId('allow_button')) return { node: customize, label: customize.text.trim() || 'Customize' };
-	// In Italian as Opera 105's resources have them.
-	const past = own.find((n) => /^(next|start browsing|successivo|avanti|inizia a navigare)$/i.test(n.text.trim()));
+	const past = own.find((n) => saying(OPERA.onward).test(n.text.trim()));
 	return past ? { node: past, label: past.text.trim() } : null;
 }
 
@@ -591,13 +564,11 @@ export function ownDialog(nodes: UiNode[], pkg: string): string[] | null {
 	return shownNames(own, 6);
 }
 
-const TAB_COUNT = /\b(?:tabs open|schede (?:non anonime )?aperte):?\s*(\d+)|\b(\d+) open tabs\b|\baperte (\d+) schede\b/i;
+const TAB_COUNT = holding(FIREFOX.tabsOpen);
 
 /**
  * How many tabs the browser says are open, from its toolbar's tab counter (Firefox's content
- * description: "Schede non anonime aperte: 13. Tocca per cambiare scheda.", in English "Non-private Tabs
- * Open: 13. Tap to switch tabs."; on Firefox 115 to 128 "Aperte 13 schede.", "13 open tabs."). The words are
- * the pinned APKs' own, and 144 and 152 show the first on API 34 (probe run 52792493249). Null when no
+ * description, in the words of `FIREFOX.tabsOpen`). Null when no
  * counter shows.
  */
 export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
@@ -610,20 +581,10 @@ export function tabsOpen(nodes: UiNode[], pkg: string): number | null {
 }
 
 /**
- * The system's home and bars: waited on when they stop answering, never closed (`notResponding`). In Italian
- * the Pixel's launcher is "Avvio app Pixel" (fixtures/android-34-launcher-not-responding.xml), and System UI
- * "UI sistema" on API 28 to 35, "UI di sistema" from 36 (their APKs' labels, probe run 52796137457).
- */
-const SYSTEM_SHELL = /launcher|avvio app|system ui|ui (di )?sistema|interfaccia di sistema/i;
-
-/** The system's words for an app that does not answer, in English and in Italian (never for one that crashed). */
-const NOT_RESPONDING = /(isn.t|is not) responding|non risponde/i;
-
-/**
  * The button that closes the system's dialog about an app that stopped answering (an ANR) or
  * crashed, which covers the screen and takes every tap until answered. "isn't responding": "Wait"
  * when the app it names is the browser (its title holds one of the browser's `names`), or the
- * system's home or bars (`SYSTEM_SHELL`): the launcher closed comes back to the front, over the
+ * system's home or bars (`ANDROID.shell`): the launcher closed comes back to the front, over the
  * browser just started (CI run 51320866412: three Firefox jobs began on the home screen, right after
  * "Close app" to "Pixel Launcher isn't responding"). "Close app" for any other, which a wait would
  * leave to answer again. "keeps stopping": "Close app" for another app (Bluetooth's, over Firefox's start on
@@ -631,15 +592,13 @@ const NOT_RESPONDING = /(isn.t|is not) responding|non risponde/i;
  * is the start's or the check's failure, not a dialog to answer. Null with no dialog to answer.
  */
 export function notResponding(nodes: UiNode[], names: string[]): { node: UiNode; title: string; crashed: boolean } | null {
-	const title = nodes.find((n) => n.pkg === 'android' && /(isn.t|is not) responding|non risponde|keeps stopping|has stopped|continua ad arrestarsi|continua a interrompersi|si .? interrott/i.test(n.text));
+	const title = nodes.find((n) => n.pkg === 'android' && holding(ANDROID.notResponding, ANDROID.stopped).test(n.text));
 	if (!title) return null;
 	const own = names.some((name) => name && title.text.toLowerCase().includes(name.toLowerCase()));
-	const crashed = !NOT_RESPONDING.test(title.text);
+	const crashed = !holding(ANDROID.notResponding).test(title.text);
 	if (own && crashed) return null;
-	const wait = /:id\/aerr_wait$|^(wait|attendi)$/i;
-	const close = /:id\/aerr_close$|^(close app|chiudi app)$/i;
-	const want = own || (SYSTEM_SHELL.test(title.text) && !crashed) ? wait : close;
-	const node = nodes.find((n) => n.pkg === 'android' && area(n.bounds) > 0 && (want.test(n.id) || want.test(n.text.trim())));
+	const want = own || (holding(ANDROID.shell).test(title.text) && !crashed) ? { id: /:id\/aerr_wait$/, label: saying(ANDROID.wait) } : { id: /:id\/aerr_close$/, label: saying(ANDROID.closeApp) };
+	const node = nodes.find((n) => n.pkg === 'android' && area(n.bounds) > 0 && (want.id.test(n.id) || want.label.test(n.text.trim())));
 	return node ? { node, title: title.text.trim(), crashed } : null;
 }
 

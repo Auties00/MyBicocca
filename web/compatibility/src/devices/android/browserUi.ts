@@ -8,6 +8,7 @@ import type { PageChannel } from './page.ts';
 import { display } from './posture.ts';
 import { addressBar, area, barPosition, checkedState, coveredBy, darkThemeExplained, DESKTOP_SITE, javaPattern, lists, middle, named, noticeOver, notResponding, offerSheet, ownedBy, pageView, reachable, shownNames, type Bounds, type UiNode } from './ui.ts';
 import { isDead } from './page.ts';
+import { ANDROID, BAR_PLACE, CHROME, FIREFOX, javaSaying, MENU, saying } from './words.ts';
 
 const BACK = 4;
 
@@ -254,12 +255,8 @@ async function step(ui: BrowserUi, pattern: string, where: string) {
 	if (!(await tapText(ui, pattern))) throw Error(`${ui.browser} shows no ${pattern} ${where}${await shown(ui)}`);
 }
 
-/**
- * The browser's menu button by its label (text or description), and by its resource id. Opera has two:
- * the page's, beside the address, holds what is asked of the page ("Disposizione desktop"); the other,
- * "Personalizza Opera e accedi ai contenuti salvati", holds the browser's own.
- */
-export const MENU_LABEL = '(?i)^(more options|menu|main menu|customize and control .*|tools|altre opzioni|più opzioni|menu principale|personalizza e controlla .*|strumenti|page menu with .*|menu della pagina .*)$';
+/** The browser's menu button by its label (text or description), and by its resource id. */
+export const MENU_LABEL = javaSaying(MENU.button);
 const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
 
 /**
@@ -368,9 +365,9 @@ export async function desktopSite(ui: BrowserUi, page: PageChannel, on: boolean)
  * sees it is asked of the page afterwards (device.ts `apply`).
  */
 export async function chromeTheme(ui: BrowserUi, dark: boolean): Promise<void> {
-	await menu(ui, '(?i)^(settings|impostazioni)$');
-	await step(ui, '(?i)^(theme|tema)$', 'in its settings');
-	await step(ui, dark ? '(?i)^(dark|scuro)$' : '(?i)^(light|chiaro)$', 'for its theme');
+	await menu(ui, javaSaying(MENU.settings));
+	await step(ui, javaSaying(CHROME.theme), 'in its settings');
+	await step(ui, javaSaying(dark ? CHROME.dark : CHROME.light), 'for its theme');
 	// The page's own view, not the bar: the settings have a toolbar of their own.
 	for (let i = 0; i < 3 && !pageView(await ui.tree(), ui.pkg); i++) {
 		await ui.e.keyevent(BACK);
@@ -387,7 +384,7 @@ export const chromeZoomFor = (factor: number) =>
 
 /** Chrome's zoom of the site in front, set in its menu's Zoom bar a step at a time, as a person does. */
 export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> {
-	await menu(ui, '(?i)^zoom$');
+	await menu(ui, javaSaying(CHROME.zoom));
 	const level = async () => {
 		const node = (await ui.tree()).find((n) => ownedBy(n, ui.pkg) && /:id\/page_zoom_current_zoom_level$/.test(n.id));
 		return node ? Number(/\d+/.exec(node.text)?.[0] ?? NaN) : NaN;
@@ -405,7 +402,7 @@ export async function chromeZoom(ui: BrowserUi, percent: number): Promise<void> 
 }
 
 /** The dark theme's switch in Android 10's display settings, by its name. */
-const DARK_THEME = /^(tema scuro|dark theme)$/i;
+const DARK_THEME = saying(ANDROID.darkTheme);
 
 /**
  * Android's dark theme turned on or off as a person does it, with its switch in the display settings:
@@ -498,8 +495,8 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 	const shows = await barOnceShown(() => barAt(ui, app.package), (ms) => ui.sleep(ms));
 	if (shows.ms > 3000) console.log(`${ui.browser}'s bar ${shows.at ? `showed at the ${shows.at}` : 'did not show'} after ${shows.ms} ms`);
 	if (shows.at === where) return;
-	const option = where === 'bottom' ? '(?i)^(bottom|show at bottom|at the bottom|in basso|bottom of screen)$' : '(?i)^(top|show at top|at the top|in alto|top of screen)$';
-	const settings = '(?i)^(settings|impostazioni)$';
+	const option = javaSaying(BAR_PLACE[where]);
+	const settings = javaSaying(MENU.settings);
 	const back = async (n: number) => {
 		for (let i = 0; i < n; i++) await ui.e.keyevent(BACK);
 	};
@@ -523,18 +520,17 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
 			await ui.mobile('longClickGesture', { ...middle(bar.bounds), duration: 1000 });
 			await ui.sleep(700);
 			// A two-item popup: nothing to scroll to, and a list scrolled behind it would move the page's.
-			const italian = where === 'top' ? 'alto' : 'basso';
-			if (!(await tapText(ui, `(?i)^(move (the )?(address|search) bar to (the )?${where}|sposta la barra degli indirizzi in ${italian})$`, false))) await back(1);
+			if (!(await tapText(ui, javaSaying(where === 'top' ? CHROME.barToTop : CHROME.barToBottom), false))) await back(1);
 		}
 		if ((await barAt(ui, app.package)) !== where) {
 			await menu(ui, settings);
-			await step(ui, '(?i)^(address bar|barra degli indirizzi)$', 'in its settings');
+			await step(ui, javaSaying(CHROME.addressBar), 'in its settings');
 			await step(ui, option, 'for the address bar');
 			await backToTab(2);
 		}
 	} else if (app.name === 'firefox') {
 		await menu(ui, settings);
-		await step(ui, '(?i)^(customize|personalizza)$', 'in its settings');
+		await step(ui, javaSaying(FIREFOX.customize), 'in its settings');
 		await step(ui, option, 'for the toolbar');
 		await backToTab(2);
 	} else throw new Unsupported(`${app.label}'s bar does not move`);
@@ -550,10 +546,9 @@ export async function placeBars(ui: BrowserUi, app: BrowserApp, where: 'top' | '
  * screen is too short for it (landscape, a large font), and its state read from its row's switch.
  */
 export async function firefoxAutomaticFonts(ui: BrowserUi): Promise<void> {
-	await menu(ui, '(?i)^(settings|impostazioni)$');
-	await step(ui, '(?i)^(accessibility|accessibilità)$', 'in its settings');
-	// Fenix's preference_accessibility_auto_size_2: "Ridimensiona automaticamente i caratteri" in Italian.
-	const label = /^(automatic font sizing|ridimensiona(mento)? automatic(o|amente) (dei|i) caratteri|dimensione automatica (dei )?caratteri)$/i;
+	await menu(ui, javaSaying(MENU.settings));
+	await step(ui, javaSaying(FIREFOX.accessibility), 'in its settings');
+	const label = saying(FIREFOX.automaticFonts);
 	const read = async () => {
 		const nodes = await ui.tree();
 		const item = named(nodes, label).find((n) => ownedBy(n, ui.pkg));
