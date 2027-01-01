@@ -123,6 +123,13 @@ export function firefoxPrefs(options: ProfileOptions) {
 		'browser.translations.automaticallyPopup': false,
 		'permissions.default.desktop-notification': 2,
 		'browser.aboutwelcome.enabled': false,
+		// "Welcome to Firefox", its terms of use, lay over the page of each new start of one Windows job (CI run
+		// 53017330283). What Mozilla turns on from afar goes before these prefs, and differs from profile to profile:
+		// its rollout of 18 December 2026 turned the welcome on again with `preonboarding` off. So none is taken.
+		'browser.preonboarding.enabled': false,
+		'termsofuse.bypassNotification': true,
+		'nimbus.rollouts.enabled': false,
+		'app.shield.optoutstudies.enabled': false,
 		'browser.ml.chat.enabled': false,
 		'intl.accept_languages': language,
 		// The page is Italian or English: both are western text for Firefox's font settings.
