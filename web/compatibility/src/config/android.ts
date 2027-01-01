@@ -31,7 +31,7 @@ const OLDEST = ANDROID_LEVELS[0];
  * The Chrome each Google Play image ships, by level: what a phone that never updated runs. Read from
  * the image (system/app/Chrome/Chrome.apk, `aapt2 dump badging`; API 28 rev 8) and checked against the
  * emulator's `dumpsys package` when the browser starts. Below the app's oldest Chrome (support.ts
- * `lowest`) the app turns it away, and its targets check only that notice (cli/common.ts `suiteFiles`).
+ * `lowest`) the app turns it away, and its targets check only that notice (suite/files.ts `suiteFiles`).
  */
 export const IMAGE_CHROME: Readonly<Record<string, string>> = { '28': '69.0.3497.100' };
 

@@ -20,7 +20,7 @@ import { appPath } from '../../config/app.ts';
 import { below, IOS_GATE } from '../../config/ios.ts';
 import { lowest } from '../../config/support.ts';
 import { imageChromeBelow, IMAGE_CHROME } from '../../config/android.ts';
-import { AREAS, suiteFiles } from '../../cli/common.ts';
+import { AREAS, suiteFiles } from '../files.ts';
 import { area, scenario, skip } from '../context.ts';
 import { audit, until, visit } from '../steps.ts';
 import { noticeShown, stillTexts } from '../noticeOnScreen.ts';

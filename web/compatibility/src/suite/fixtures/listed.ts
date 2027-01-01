@@ -26,7 +26,8 @@ registerHooks({
 
 const { targets } = await import('../../config/matrix.ts');
 const { wholes } = await import('../../config/parts.ts');
-const { findTarget, screenOf, suiteFiles } = await import('../../cli/common.ts');
+const { findTarget, screenOf } = await import('../../cli/common.ts');
+const { suiteFiles } = await import('../files.ts');
 const { begin, registerLast } = await import('../context.ts');
 
 const areas = new Map<string, typeof defines>();
