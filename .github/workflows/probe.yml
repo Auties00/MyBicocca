@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: b9a16a76ca15793a20a14ad739ad8ccc6f08bc18
+  REF: 4bdb0f09f5820ffbd1e7f62c0bfa3dba633df915
 jobs:
   build:
     name: Build
@@ -46,8 +46,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-26.5-phone-2, runner: macos-26, n: g, only: '^lab catalog .*$', hw: '', old: '' }
-          - { id: ios-26.5-phone-3, runner: macos-26, n: g, only: '^lab catalog .*$', hw: '', old: '' }
+          - { id: ios-26.0-tablet-1, runner: macos-26, n: h, only: '^(installed app|english services/exams|english profile/exams)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -82,7 +81,7 @@ jobs:
       - working-directory: web/compatibility
         run: |
           echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 60 * 60000).toISOString())')" >> "$GITHUB_ENV"
-          (bash ../../probe/lab/watch.sh > lab-watch.txt 2>&1) &
+          true
           node src/cli/run.ts ${{ matrix.id }}
       - if: always()
         uses: actions/upload-artifact@v4
