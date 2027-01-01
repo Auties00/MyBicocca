@@ -6,9 +6,9 @@
 // a green one above a blue one, in one column, evenly spaced, of about the same size. The tap goes to
 // the middle (green) blob. A set whose top or bottom blob is smaller than the others is partly under
 // something (a bar, the keyboard, another layer) and does not count.
-import { PNG } from 'pngjs';
 import { LINE, MARKERS } from '../../page/contract.ts';
 import type { Point } from '../device.ts';
+import type { Picture } from './picture.ts';
 
 /** What a search for the markers found. The reasons feed the step's error message. */
 export type Markers =
@@ -72,36 +72,10 @@ interface Box {
 }
 
 /**
- * Searches a PNG screenshot for the markers. `near` narrows the search to a box around the predicted
- * point first, then the whole screen. Only the box searched is classified, so the first look costs
- * little beyond decoding the PNG.
+ * Searches a screenshot for the markers. `near` narrows the search to a box around the predicted
+ * point first, then the whole screen. Only the box searched is classified.
  */
-export function findMarkers(png: Buffer, near?: { at: Point; radius: number }): Markers {
-	return findIn(PNG.sync.read(png), near);
-}
-
-/**
- * The same search, and whether the screenshot shows the page the marks were drawn in: any mark says
- * so, and where none shows, the line `paint` draws in the same frame (`caughtUp`).
- */
-export function look(png: Buffer, near?: { at: Point; radius: number }): Seen {
-	const image = PNG.sync.read(png);
-	const markers = findIn(image, near);
-	return { markers, current: !('missing' in markers) || caughtUp(image) };
-}
-
-/** Whether the line `paint` draws with the marks shows anywhere: enough of its pixels one under the other. */
-function caughtUp({ data, width, height }: PNG): boolean {
-	for (let x = 0; x < width; x++)
-		for (let y = 0, run = 0; y < height; y++) {
-			const i = 4 * (y * width + x);
-			run = like(data, i, litAt(data, i), LINE_COLOUR) ? run + 1 : 0;
-			if (run === LINE_LEAST) return true;
-		}
-	return false;
-}
-
-function findIn(image: PNG, near?: { at: Point; radius: number }): Markers {
+export function findMarkers(image: Picture, near?: { at: Point; radius: number }): Markers {
 	if (near) {
 		const box = around(near, image);
 		if (box) {
@@ -113,9 +87,28 @@ function findIn(image: PNG, near?: { at: Point; radius: number }): Markers {
 	return judge(blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }), image);
 }
 
-/** Where each marker colour shows in a PNG screenshot, the larger blobs first: colour, middle, pixels. */
-export function markerBlobs(png: Buffer): { colour: number; x: number; y: number; count: number }[] {
-	const image = PNG.sync.read(png);
+/**
+ * The same search, and whether the screenshot shows the page the marks were drawn in: any mark says
+ * so, and where none shows, the line `paint` draws in the same frame (`caughtUp`).
+ */
+export function look(image: Picture, near?: { at: Point; radius: number }): Seen {
+	const markers = findMarkers(image, near);
+	return { markers, current: !('missing' in markers) || caughtUp(image) };
+}
+
+/** Whether the line `paint` draws with the marks shows anywhere: enough of its pixels one under the other. */
+function caughtUp({ data, width, height }: Picture): boolean {
+	for (let x = 0; x < width; x++)
+		for (let y = 0, run = 0; y < height; y++) {
+			const i = 4 * (y * width + x);
+			run = like(data, i, litAt(data, i), LINE_COLOUR) ? run + 1 : 0;
+			if (run === LINE_LEAST) return true;
+		}
+	return false;
+}
+
+/** Where each marker colour shows in a screenshot, the larger blobs first: colour, middle, pixels. */
+export function markerBlobs(image: Picture): { colour: number; x: number; y: number; count: number }[] {
 	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height })
 		.sort((a, b) => b.count - a.count)
 		.map(({ colour, x, y, count }) => ({ colour, x, y, count }));
@@ -126,14 +119,13 @@ export function markerBlobs(png: Buffer): { colour: number; x: number; y: number
  * place the set was found (the rest of the screen may hold a copy of the control, or the app's own
  * colours, which say nothing about this control's markers).
  */
-export function markersGone(png: Buffer, near?: { at: Point; radius: number }): boolean {
-	const image = PNG.sync.read(png);
+export function markersGone(image: Picture, near?: { at: Point; radius: number }): boolean {
 	const box = near ? around(near, image) : { left: 0, top: 0, right: image.width, bottom: image.height };
 	return !box || clean(image, box);
 }
 
 /** Whether no pixel in the box has a mark's colour. */
-function clean({ data, width }: PNG, box: Box): boolean {
+function clean({ data, width }: Picture, box: Box): boolean {
 	for (let y = box.top; y < box.bottom; y++)
 		for (let x = box.left; x < box.right; x++) if (colourAt(data, 4 * (y * width + x)) >= 0) return false;
 	return true;
@@ -152,8 +144,7 @@ const LEFT = { side: 5, filled: 0.6 };
  * drawn in magenta there (240, 20, 150), at moments within a mark's colour. "Marker pixels are still on the
  * screen" came of it at every phone number typed (three jobs of CI run 52878852159).
  */
-export function marksStayed(png: Buffer, near: { at: Point; radius: number }): boolean {
-	const image = PNG.sync.read(png);
+export function marksStayed(image: Picture, near: { at: Point; radius: number }): boolean {
 	const box = around(near, image);
 	if (box && !clean(image, box)) return true;
 	return blobs(image, { left: 0, top: 0, right: image.width, bottom: image.height }).some(
@@ -200,7 +191,7 @@ function like(data: Buffer, i: number, lit: number, [r, g, b]: number[]): boolea
 }
 
 /** Connected blobs (8 neighbours) of each marker colour inside the box; only the box is classified. */
-function blobs(image: PNG, box: Box): Blob[] {
+function blobs(image: Picture, box: Box): Blob[] {
 	const w = box.right - box.left,
 		h = box.bottom - box.top;
 	// One byte per pixel of the box: 0 for none, 1 + the marker colour otherwise.
@@ -257,7 +248,7 @@ function blobs(image: PNG, box: Box): Blob[] {
 }
 
 /** Whole sets among the blobs, and what that means for the tap. */
-function judge(found: Blob[], image: PNG): Markers {
+function judge(found: Blob[], image: Picture): Markers {
 	if (!found.length) return { missing: true, screen: { width: image.width, height: image.height } };
 	const [tops, middles, bottoms] = [0, 1, 2].map((c) => found.filter((b) => b.colour === c));
 	const sets: Blob[] = [];

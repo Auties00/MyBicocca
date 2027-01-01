@@ -1,6 +1,5 @@
-// From the page's CSS pixels to the simulator's screen, the bars read from the accessibility tree, and
-// pictures turned upright. Pure (no simulator), so tested in geometry.test.ts. PNGs are decoded and
-// encoded asynchronously: this process also serves the site.
+// From the page's CSS pixels to the simulator's screen, and the bars read from the accessibility tree.
+// Pure (no simulator), so tested in geometry.test.ts.
 //
 // Three spaces:
 // - CSS pixels of the visual viewport, from the page (`target()` gives layout-viewport rectangles and
@@ -10,7 +9,6 @@
 // A Mapping takes visual-viewport CSS pixels to points: real = offset + css * ratio. It is what
 // Appium's `mobile: calibrateWebToRealCoordinatesTranslation` returns (run on the blank page only:
 // it taps an overlay), and what each proven press corrects (the markers say where the control is).
-import { PNG } from 'pngjs';
 import type { Band, Rect, Viewport } from '../../page/contract.ts';
 import type { Point } from '../device.ts';
 
@@ -101,7 +99,7 @@ const PLACE_SLACK = 4;
 
 /**
  * Where the page's visual viewport is in a screenshot, from its placing marks (page/drawn.ts
- * `placeMarks`): `marks`, where each colour showed (native.ts `markerBlobs`, the largest blob of each
+ * `placeMarks`): `marks`, where each colour showed (picture/markers.ts `markerBlobs`, the largest blob of each
  * counted); `at`, where the page drew them, in CSS pixels of the visual viewport, by colour. The pixels
  * to a CSS pixel come from the outer two, the corner from all three. Undefined unless all three showed
  * where one placement puts them, within PLACE_SLACK: a mark covered, or the page's own colour, says nothing.
@@ -270,16 +268,6 @@ export function viewportBox(
 	return { box: { x, y, width, height }, pixelsPerCss };
 }
 
-/** The size a PNG says it has, without decoding it. */
-export function pngSize(png: Buffer) {
-	if (png.length < 24 || png.readUInt32BE(12) !== 0x49484452) throw Error('Not a PNG');
-	return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-}
-
-export function decode(png: Buffer): Promise<PNG> {
-	return new Promise((resolve, reject) => new PNG().parse(png, (error, image) => (error ? reject(error) : resolve(image))));
-}
-
 /**
  * Whether the screen between the bars (rows of the picture) is one colour: nothing of a page drawn there yet. Every
  * fourth pixel each way is looked at; two in a thousand may differ (the home bar).
@@ -295,69 +283,6 @@ export function allOneColour(picture: { width: number; height: number; data: Uin
 			seen++;
 		}
 	return seen > 0 && seen - Math.max(...counts.values()) <= seen * 0.002;
-}
-
-export function encode(image: PNG): Promise<Buffer> {
-	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-		image
-			.pack()
-			.on('data', (chunk: Buffer) => chunks.push(chunk))
-			.on('end', () => resolve(Buffer.concat(chunks)))
-			.on('error', reject);
-	});
-}
-
-/**
- * The screenshot upright. simctl keeps the portrait sensor's pixels when the simulator is turned to
- * landscape: those are turned a quarter counter-clockwise. A picture already as
- * wide as the window is left alone.
- */
-export async function orient(png: Buffer, landscape: boolean): Promise<Buffer> {
-	const { width, height } = pngSize(png);
-	if (!landscape || width > height) return png;
-	const image = await decode(png);
-	const out = new PNG({ width: height, height: width });
-	const from = new Uint32Array(image.data.buffer, image.data.byteOffset, width * height);
-	const to = new Uint32Array(out.data.buffer, out.data.byteOffset, width * height);
-	for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) to[(width - 1 - x) * height + y] = from[y * width + x];
-	return encode(out);
-}
-
-/** The box cut out, and scaled (bilinear) to `size` when given. */
-export async function crop(png: Buffer, box: Box, size?: { width: number; height: number }): Promise<Buffer> {
-	const image = await decode(png);
-	const x0 = Math.max(0, Math.round(box.x));
-	const y0 = Math.max(0, Math.round(box.y));
-	const width = Math.min(image.width - x0, Math.round(box.width));
-	const height = Math.min(image.height - y0, Math.round(box.height));
-	if (width <= 0 || height <= 0) throw Error('Nothing to crop');
-	const w = size?.width ?? width;
-	const h = size?.height ?? height;
-	const out = new PNG({ width: w, height: h });
-	if (w === width && h === height) {
-		for (let row = 0; row < height; row++)
-			image.data.copy(out.data, row * width * 4, ((y0 + row) * image.width + x0) * 4, ((y0 + row) * image.width + x0 + width) * 4);
-		return encode(out);
-	}
-	for (let y = 0; y < h; y++) {
-		const sy = Math.min(height - 1, Math.max(0, ((y + 0.5) * height) / h - 0.5));
-		const ya = Math.floor(sy);
-		const yb = Math.min(height - 1, ya + 1);
-		const fy = sy - ya;
-		for (let x = 0; x < w; x++) {
-			const sx = Math.min(width - 1, Math.max(0, ((x + 0.5) * width) / w - 0.5));
-			const xa = Math.floor(sx);
-			const xb = Math.min(width - 1, xa + 1);
-			const fx = sx - xa;
-			for (let c = 0; c < 4; c++) {
-				const at = (xx: number, yy: number) => image.data[((y0 + yy) * image.width + x0 + xx) * 4 + c];
-				const value = (at(xa, ya) * (1 - fx) + at(xb, ya) * fx) * (1 - fy) + (at(xa, yb) * (1 - fx) + at(xb, yb) * fx) * fy;
-				out.data[(y * w + x) * 4 + c] = Math.round(value);
-			}
-		}
-	}
-	return encode(out);
 }
 
 /** Whether two rectangles are the same within a pixel: the control did not move between looks. */

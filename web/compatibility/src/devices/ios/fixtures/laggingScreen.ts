@@ -4,6 +4,7 @@ import { PNG } from 'pngjs';
 import type { Viewport } from '../../../page/contract.ts';
 import type { Device } from '../../device.ts';
 import { IosDevice } from '../device.ts';
+import { shot } from './shot.ts';
 
 const SCALE = 3;
 const [W, H] = [390, 700];
@@ -15,13 +16,13 @@ const COLOURS = [
 	[70, 0, 255]
 ];
 
-/** The four screens there are: each is packed once, which most of this file's time went into. */
-const screens = new Map<string, Buffer>();
+/** The four screens there are: each is drawn once. */
+const screens = new Map<string, ReturnType<typeof shot>>();
 
 /** A white screen, with the three marks where `placeMarks` draws them where `marks`; the page's text only where `text`. */
-function screen(marks: boolean, text = false): Buffer {
+function screen(marks: boolean, text = false): ReturnType<typeof shot> {
 	const known = screens.get(`${marks} ${text}`);
-	if (known) return Buffer.from(known);
+	if (known) return known;
 	const p = new PNG({ width: W * SCALE, height: H * SCALE });
 	p.data.fill(255);
 	if (marks)
@@ -30,9 +31,9 @@ function screen(marks: boolean, text = false): Buffer {
 		});
 	if (text)
 		for (const m of at) for (let y = (m.y - 6) * SCALE; y < (m.y + 6) * SCALE; y++) for (let x = 40 * SCALE; x < 100 * SCALE; x++) if (x % 18 < 6) p.data.set([20, 20, 20, 255], (y * W * SCALE + x) * 4);
-	const png = PNG.sync.write(p);
-	screens.set(`${marks} ${text}`, png);
-	return Buffer.from(png);
+	const made = shot(p, SCALE);
+	screens.set(`${marks} ${text}`, made);
+	return made;
 }
 
 /**
@@ -45,7 +46,7 @@ export function device(lag: number, drawn: (pictures: number, marked: boolean) =
 	const shown: boolean[] = [];
 	const frame = async () => {
 		shown.push(marks);
-		return { png: screen(shown[Math.max(0, shown.length - 1 - lag)], drawn(shown.length, marked)), scale: SCALE, size: { width: W * SCALE, height: H * SCALE } };
+		return screen(shown[Math.max(0, shown.length - 1 - lag)], drawn(shown.length, marked));
 	};
 	// Three short lines where the marks stand: a mark left on the screen would count as their letters.
 	const boxes = at.map((m, i) => ({ text: 'riga ' + i, left: 16, top: m.y - 9, width: 90, height: 18, main: true }));

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { LINE, MARKERS } from '../page/contract.ts';
-import { findMarkers, holdsStill, leftItsPlace, look, markersGone, marksStayed, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
+import { findMarkers, look, markersGone, marksStayed } from './picture/markers.ts';
+import { holdsStill, leftItsPlace, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, stillAfterKeyboard, untilDrawn, wentWithPage, type Placed } from './native.ts';
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -17,7 +18,7 @@ function picture(width: number, height: number, shapes: Array<{ x: number; y: nu
 	fill(0, 0, width, height, background);
 	for (const s of shapes) fill(s.x, s.y, s.w, s.h, s.colour);
 	// Hardly packed: most of these tests' time went into it.
-	return PNG.sync.write(png, { deflateLevel: 1, filterType: 0 });
+	return png;
 }
 
 /** The three markers as `paint` draws them on a control: 10×6 CSS px at 3× pixel ratio. */
@@ -100,9 +101,9 @@ test("found under the soft shadow of the browser's toolbar, not under a layer th
 	const marks = [control(900, 18, 132, 132), ...markers(966, 30, 138)];
 	/** The picture with the light each row has left, by its distance from the top. */
 	const dimmed = (light: (y: number) => number) => {
-		const png = PNG.sync.read(picture(1080, 600, marks));
+		const png = picture(1080, 600, marks);
 		for (let i = 0; i < png.data.length; i++) if (i % 4 < 3) png.data[i] = Math.round(png.data[i] * light(Math.floor(i / 4 / 1080)));
-		return PNG.sync.write(png);
+		return png;
 	};
 	// 223 of 255 at the toolbar, 234 ten points down, none left at thirty (3 pixels a point).
 	assert.deepEqual(findMarkers(dimmed((y) => Math.min(1, 0.875 + 0.0014 * y))), { found: { x: 966, y: 84 } });

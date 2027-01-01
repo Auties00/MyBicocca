@@ -5,6 +5,7 @@ import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { shot } from './fixtures/shot.ts';
 import { MARKERS, type Band } from '../../page/contract.ts';
 import { targets } from '../../config/matrix.ts';
 import { internals } from './device.ts';
@@ -51,7 +52,7 @@ function screen({ top = 420, visible = 511, bar = true, over = [] as [number, nu
 				for (let x = 195 * SCALE; x < 207 * SCALE; x++) png.data.set([r, g, b, 255], (y * png.width + x) * 4);
 			}
 		});
-		return { png: PNG.sync.write(png), scale: SCALE, size: { width: png.width, height: png.height } };
+		return shot(png, SCALE);
 	};
 	core.mappings.set = (_, mapping) => {
 		learned?.push(mapping);

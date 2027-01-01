@@ -2,10 +2,19 @@
 // the control; these find them in a screenshot, so a tap goes where the control is drawn, not where
 // the layout says it should be.
 // The search itself is in picture/markers.ts.
+import { PNG } from 'pngjs';
 import type { Rect, Viewport } from '../page/contract.ts';
+import type { Point } from './device.ts';
+import * as search from './picture/markers.ts';
 import { clamp, explainMarkers, type Markers } from './picture/markers.ts';
 
-export { explainMarkers, findMarkers, look, markerBlobs, markersGone, marksStayed, type Markers, type Seen } from './picture/markers.ts';
+export { explainMarkers, type Markers, type Seen } from './picture/markers.ts';
+
+/** The searches of picture/markers.ts in a PNG, decoded here and now: for Android's worker, which has nothing else to do meanwhile. */
+type Near = { at: Point; radius: number };
+export const findMarkers = (png: Buffer, near?: Near) => search.findMarkers(PNG.sync.read(png), near);
+export const look = (png: Buffer, near?: Near) => search.look(PNG.sync.read(png), near);
+export const markersGone = (png: Buffer, near?: Near) => search.markersGone(PNG.sync.read(png), near);
 
 /**
  * Whether a control whose markers no screenshot showed has left the place it was marked at: something

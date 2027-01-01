@@ -1,6 +1,6 @@
 // Films of the simulator's screen: simctl records the raw screen, ffmpeg makes it small (8 frames a
 // second, at most 1280 pixels) and upright. simctl keeps the portrait sensor's
-// pixels when the simulator is turned to landscape, as its screenshots do (geometry.ts `orient`), so
+// pixels when the simulator is turned to landscape, as its screenshots do (frame.ts), so
 // such a film is turned a quarter counter-clockwise.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { rename, rm } from 'node:fs/promises';

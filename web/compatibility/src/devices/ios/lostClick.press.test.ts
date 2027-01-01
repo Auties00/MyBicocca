@@ -2,6 +2,7 @@ import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
+import { shot } from './fixtures/shot.ts';
 import { MARKERS } from '../../page/contract.ts';
 import { IosDevice } from './device.ts';
 import { MARKED_FOCUSED } from './scripts.ts';
@@ -20,7 +21,7 @@ function make(taps: ((page: any, n: number) => void)[], opts: any = {}) {
 		core: { firstTap: { take: () => !!opts.firstTap }, lostClicks: opts.used ?? 0, lostFingers: 0, sim: { version: '26.0' } },
 		guard: (_: string, w: any) => w(), snapshot: async () => {}, viewport: async () => ({ visual: { height: opts.height?.(n) ?? 700 } }),
 		mark: async () => { marks++; opts.onMark?.(page, marks); return { at: { x: 1, y: 1 }, scale: 1 }; },
-		script: async (source: string) => (source === MARKED_FOCUSED ? opts.focused === 'before' || (!!opts.focused && n > 0) : {}), keyboardShown: async () => !!opts.keyboard, frame: async () => { if (opts.screen) return { png: opts.screen }; throw Error('pressed'); },
+		script: async (source: string) => (source === MARKED_FOCUSED ? opts.focused === 'before' || (!!opts.focused && n > 0) : {}), keyboardShown: async () => !!opts.keyboard, frame: async () => { if (opts.screen) return shot(opts.screen); throw Error('pressed'); },
 		driver: { execute: async () => { if (n >= 4) throw Error('tapped without end'); taps[Math.min(n, taps.length - 1)]!(page, ++n); } },
 		call: async (f: string) => {
 			if (f === 'pressArm') { arm(); return 'd'; }
@@ -135,7 +136,7 @@ function shows(...colours: string[]) {
 		const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16));
 		for (let y = 20; y < 44; y++) for (let x = 20 + i * 50; x < 44 + i * 50; x++) png.data.set([r, g, b, 255], 4 * (y * 200 + x));
 	});
-	return PNG.sync.write(png);
+	return png;
 }
 
 test('markers still on the screen after the press fail it: they were erased before, so what shows is not what was pressed', async () => {

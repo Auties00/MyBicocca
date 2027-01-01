@@ -42,7 +42,10 @@ import {
 } from '../device.ts';
 import { armClick, Cancelled, clicked, ClickedElsewhere, NoClick, pressedAgain, TapTaken } from '../clicked.ts';
 import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
-import { explainMarkers, findMarkers, holdsStill, LIFT_EDGE, markerBlobs, markersGone, marksStayed, standing, viewText, type Markers } from '../native.ts';
+import { holdsStill, LIFT_EDGE, standing, viewText } from '../native.ts';
+import { explainMarkers, findMarkers, markerBlobs, markersGone, marksStayed, type Markers } from '../picture/markers.ts';
+import { cut } from '../picture/picture.ts';
+import { Frame } from './frame.ts';
 import { Appium } from './appium.ts';
 import { fold, place, prepareBars } from './bars.ts';
 import { WEBVIEW_TIMEOUT, bundleOf, capabilities, launchArguments, openUrl, wdaPort } from './capabilities.ts';
@@ -52,20 +55,16 @@ import { readLoadOff } from './loadOff.ts';
 import { inFront, whileListed } from './inspectorWatch.ts';
 import { fingerLost, MOST_LOST, touchLog } from './lostFinger.ts';
 import {
-	crop,
 	aboveFormBar,
 	estimate,
 	formBar,
 	learn,
 	mappingKey,
 	allOneColour,
-	decode,
 	marksPlace,
 	nativeBars,
 	nativeControls,
 	nativeElements,
-	orient,
-	pngSize,
 	predict,
 	same,
 	screenBand,
@@ -770,7 +769,7 @@ export class IosDevice implements Device {
 			.then((dir) => readFile(join(String(dir).trim(), 'Library/Caches/ci.log'), 'utf8'))
 			.catch((e: unknown) => `no ci.log: ${messageOf(e)}`);
 		await writeFile(file, `${own}\n\n${log.split('\n').slice(-4000).join('\n')}`);
-		await writeFile(join(core.results, `inspector-${n}.png`), (await this.frame()).png).catch(() => {});
+		await writeFile(join(core.results, `inspector-${n}.png`), await (await this.frame()).png()).catch(() => {});
 		return `the simulator's log and the screen are in ${file}`;
 	}
 
@@ -940,8 +939,8 @@ return true;`,
 		try {
 			for (let look = 0; look < 3; look++) {
 				if (look) await delay(300);
-				const { png } = await this.frame();
-				if ('found' in (await timed('markers', () => findMarkers(png)))) return true;
+				const picture = await (await this.frame()).picture();
+				if ('found' in (await timed('markers', () => findMarkers(picture)))) return true;
 			}
 			return false;
 		} finally {
@@ -951,7 +950,7 @@ return true;`,
 
 	// ---- The screen -------------------------------------------------------------------------------
 
-	/** The upright screenshot, its pixels per point and its size. */
+	/** A screenshot, upright. */
 	private frame() {
 		return timed('screenshots', () => this.screenshotNow());
 	}
@@ -980,8 +979,7 @@ return true;`,
 			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
 			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
 			const raw = taken ?? (await readFile(file));
-			const png = await timed('orient', () => orient(raw, core.state.orientation === 'landscape'));
-			return { png, size: pngSize(png), scale: await this.pixelScale() };
+			return new Frame(raw, core.state.orientation === 'landscape', await this.pixelScale());
 		} finally {
 			await rm(file, { force: true });
 		}
@@ -1184,7 +1182,8 @@ return true;`,
 				const frame = await this.frame();
 				scale = frame.scale;
 				across = frame.size.width;
-					result = await timed('markers', () => findMarkers(frame.png, map && predict(before.rect, before.viewport, map, scale)));
+				const picture = await frame.picture();
+				result = await timed('markers', () => findMarkers(picture, map && predict(before.rect, before.viewport, map, scale)));
 			}
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
@@ -1201,8 +1200,8 @@ return true;`,
 		const downs = await this.call('paint', [true]);
 		let marks: ReturnType<typeof markerBlobs>;
 		try {
-			const { png } = await this.frame();
-			marks = await timed('markers', () => markerBlobs(png));
+			const picture = await (await this.frame()).picture();
+			marks = await timed('markers', () => markerBlobs(picture));
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
 		}
@@ -1241,7 +1240,8 @@ return true;`,
 		} finally {
 			if (!this.token.abandoned) await this.call('erase', []);
 		}
-		const marks = await timed('markers', () => markerBlobs(frame.png));
+		const picture = await frame.picture();
+		const marks = await timed('markers', () => markerBlobs(picture));
 		const { visual } = await this.viewport();
 		// Upright or turned, Safari's page on an iPhone is as wide as its web view, the largest one listed.
 		const wide = Math.max(0, ...nativeElements(xml).webViews.map((view) => view.width)) || frame.size.width / frame.scale;
@@ -1376,8 +1376,8 @@ return true;`,
 			}
 			await delay(300);
 			// The markers were erased before the press: none may be left on the screen after it.
-			const { png } = await this.frame();
-			if (await timed('markers', () => marksStayed(png, near))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
+			const picture = await (await this.frame()).picture();
+			if (await timed('markers', () => marksStayed(picture, near))) throw Error(`Marker pixels are still on the screen after pressing ${what.css}`);
 		});
 	}
 
@@ -1432,7 +1432,7 @@ return true;`,
 
 	screenshot(of: 'viewport' | 'screen') {
 		return this.guard('screenshot', async () => {
-			if (of === 'screen') return (await this.frame()).png;
+			if (of === 'screen') return (await this.frame()).png();
 			const viewport = await this.viewport();
 			const { frame, bars, webView } = await this.screenPoints();
 			if (!webView) throw Error('No web view on the screen');
@@ -1443,7 +1443,7 @@ return true;`,
 				Math.abs(pixelsPerCss - ratio) > 0.01 * ratio
 					? { width: Math.round(viewport.visual.width * ratio), height: Math.round(viewport.visual.height * ratio) }
 					: undefined;
-			return crop(frame.png, box, size);
+			return cut(await frame.picture(), box, size);
 		});
 	}
 
@@ -1463,19 +1463,19 @@ return true;`,
 			// alone while waiting, the bars read again after; and once only for a document that stayed one colour
 			// through a whole wait (one so by design, or one only the marks bring out): its later looks go on at once.
 			// The document by its token and its address: a page reloaded is another, and so is one the app moved to.
-			const blank = (png: Buffer) => decode(png).then((p) => allOneColour(p, bars.top * frame.scale, frame.size.height - bars.bottom * frame.scale));
+			const blank = async (shot: Frame) => allOneColour(await shot.picture(), bars.top * frame.scale, frame.size.height - bars.bottom * frame.scale);
 			const { url, token } = await this.doc();
 			const shown = `${token} ${url}`;
 			let waited = 0;
 			if (this.stayedBlank !== shown) {
 				let shot = frame;
-				while (waited < BLANK_LOOKS && (await blank(shot.png))) {
+				while (waited < BLANK_LOOKS && (await blank(shot))) {
 					waited++;
 					await delay(300);
 					shot = await this.frame();
 				}
 				if (waited) ({ frame, bars } = await this.screenPoints());
-				this.stayedBlank = waited === BLANK_LOOKS && (await blank(frame.png)) ? shown : undefined;
+				this.stayedBlank = waited === BLANK_LOOKS && (await blank(frame)) ? shown : undefined;
 			}
 			const at = await this.call('placeMarks', []);
 			let found: ReturnType<typeof marksPlace>;
@@ -1483,15 +1483,15 @@ return true;`,
 				// Screenshots can lag the renderer by a few frames.
 				for (let look = 0; look < 5 && !found; look++) {
 					if (look) await delay(300);
-					const { png } = await this.frame();
-					found = marksPlace(await timed('markers', () => markerBlobs(png)), at);
+					const picture = await (await this.frame()).picture();
+					found = marksPlace(await timed('markers', () => markerBlobs(picture)), at);
 				}
 			} finally {
 				if (!this.token.abandoned) await this.call('erase', []);
 			}
 			// The marks of a look before, still on a screen that lags the page: they would count as text drawn.
-			const stale = marksPlace(markerBlobs(frame.png), at);
-			if (!found || stale) return { png: frame.png, waited };
+			const stale = marksPlace(markerBlobs(await frame.picture()), at);
+			if (!found || stale) return { png: await frame.png(), waited };
 			const { left, top, scale } = found;
 			const place = {
 				left,
@@ -1504,8 +1504,8 @@ return true;`,
 			const marks = at.map((p) => ({ at: { x: left + p.x * scale, y: top + p.y * scale }, radius: 2 * PLACE_MARK * scale }));
 			for (let look = 0; look < 5; look++) {
 				if (look) await delay(300);
-				const { png } = await this.frame();
-				if (marks.every((near) => markersGone(png, near))) return { png: frame.png, waited, place };
+				const picture = await (await this.frame()).picture();
+				if (marks.every((near) => markersGone(picture, near))) return { png: await frame.png(), waited, place };
 			}
 			throw Error('the placing marks stayed on the screen after they were erased');
 		});

@@ -1,5 +1,5 @@
 // The simulator's own picture, taken by `xcrun simctl`: here a stand-in that refuses or draws one. Asked for
-// again where a busy simulator refuses, and its time told apart from turning it upright (timing.ts).
+// again where a busy simulator refuses, and its time told apart from ours with it (timing.ts).
 import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import childProcess from 'node:child_process';
@@ -53,14 +53,14 @@ test('a picture the busy simulator refuses is asked for twice more, and its file
 	assert.deepEqual([never.asked(), never.left()], [3, []]);
 });
 
-test("the simulator's own time and the turning upright are told apart within a picture's", async (t) => {
+test("the simulator's own time is told apart within a picture's, and ours with it beside", async (t) => {
 	taken();
 	const { d } = device(t, 1, 'landscape');
 	const { width, height } = PNG.sync.read(await d.screenshot('screen'));
 	assert.deepEqual([width, height], [30, 20]);
-	const { screenshots, simctl, orient } = taken();
-	assert.deepEqual([screenshots.calls, simctl.calls, orient.calls], [1, 1, 1]);
-	// The pause after a refusal is the simulator's; both parts are inside the whole.
+	const { screenshots, simctl, decode } = taken();
+	assert.deepEqual([screenshots.calls, simctl.calls, decode.calls], [1, 1, 2]);
+	// The pause after a refusal is the simulator's, inside the whole.
 	assert.ok(simctl.ms >= 1400, `${simctl.ms} ms`);
-	assert.ok(simctl.ms + orient.ms <= screenshots.ms + 1, JSON.stringify({ screenshots, simctl, orient }));
+	assert.ok(simctl.ms <= screenshots.ms + 1, JSON.stringify({ screenshots, simctl }));
 });

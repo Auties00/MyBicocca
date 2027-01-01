@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PNG } from 'pngjs';
 import type { Viewport } from '../../page/contract.ts';
 import {
 	aboveFormBar,
-	crop,
-	decode,
-	encode,
 	estimate,
 	formBar,
 	learn,
@@ -16,8 +12,6 @@ import {
 	nativeControls,
 	screenBand,
 	nativeElements,
-	orient,
-	pngSize,
 	predict,
 	same,
 	toPoints,
@@ -138,55 +132,6 @@ test('points from pixels', () => {
 test('a control that moved by more than a pixel', () => {
 	assert.equal(same({ x: 1, y: 2, width: 3, height: 4 }, { x: 1.5, y: 2.9, width: 3, height: 4 }), true);
 	assert.equal(same({ x: 1, y: 2, width: 3, height: 4 }, { x: 1, y: 4, width: 3, height: 4 }), false);
-});
-
-/** A picture whose every pixel says where it is: red = x, green = y. */
-function picture(width: number, height: number) {
-	const png = new PNG({ width, height });
-	for (let y = 0; y < height; y++)
-		for (let x = 0; x < width; x++) {
-			const i = (y * width + x) * 4;
-			png.data[i] = x;
-			png.data[i + 1] = y;
-			png.data[i + 2] = 0;
-			png.data[i + 3] = 255;
-		}
-	return encode(png);
-}
-const pixel = async (png: Buffer, x: number, y: number) => {
-	const image = await decode(png);
-	const i = (y * image.width + x) * 4;
-	return [image.data[i], image.data[i + 1]];
-};
-
-test('a portrait buffer turned to landscape is turned upright', async () => {
-	const upright = await orient(await picture(3, 5), true);
-	assert.deepEqual(pngSize(upright), { width: 5, height: 3 });
-	// A quarter counter-clockwise: the portrait's top-right corner is the landscape's top-left.
-	assert.deepEqual(await pixel(upright, 0, 0), [2, 0]);
-	assert.deepEqual(await pixel(upright, 4, 0), [2, 4]);
-	assert.deepEqual(await pixel(upright, 0, 2), [0, 0]);
-	assert.deepEqual(await pixel(upright, 4, 2), [0, 4]);
-});
-
-test('pictures already upright are left alone', async () => {
-	const portrait = await picture(3, 5);
-	assert.equal(await orient(portrait, false), portrait);
-	const wide = await picture(5, 3);
-	assert.equal(await orient(wide, true), wide);
-});
-
-test('crop keeps the box, and scales it when asked', async () => {
-	const source = await picture(10, 10);
-	const cut = await crop(source, { x: 2, y: 3, width: 4, height: 5 });
-	assert.deepEqual(pngSize(cut), { width: 4, height: 5 });
-	assert.deepEqual(await pixel(cut, 0, 0), [2, 3]);
-	assert.deepEqual(await pixel(cut, 3, 4), [5, 7]);
-	const half = await crop(source, { x: 0, y: 0, width: 8, height: 8 }, { width: 4, height: 4 });
-	assert.deepEqual(pngSize(half), { width: 4, height: 4 });
-	// Each pixel is the mean of the two it stands for.
-	assert.deepEqual(await pixel(half, 0, 0), [1, 1]);
-	assert.deepEqual(await pixel(half, 3, 3), [7, 7]);
 });
 
 test('screenBand: the part of the window the screen shows, from the marks it showed', () => {
