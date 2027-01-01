@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { downloadPinned } from '../../download.ts';
+import { downloadPinned, WrongHash } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
 import {
 	adaptersText,
@@ -79,10 +79,6 @@ async function unpacked(pin: WindowsPin, cacheDir: string): Promise<string> {
 	await tell('unzip', STEP_LIMIT, { Archive: archive, Folder: files });
 	return files;
 }
-
-/** Whether a failure is a pinned file whose hash is not the pinned one: never worked around. */
-const mismatch = (error: unknown) =>
-	/SHA-256 [0-9a-f]+, but [0-9a-f]+ is pinned/i.test(messageOf(error));
 
 /** Runs nefcon, logging what it said; its exit code, for the reasons of a display that never came. */
 function nefcon(exe: string, args: string[]): string {
@@ -195,7 +191,8 @@ export async function virtualScreen(
 				`after DisplaySwitch /internal, ${notSole(sole.state)}; the adapters: ${adaptersText(sole.state)}`
 			);
 	} catch (error) {
-		if (mismatch(error)) throw error;
+		// A pinned file whose hash is not the pinned one is never worked around.
+		if (error instanceof WrongHash) throw error;
 		if (tool) await removeVirtual(tool);
 		throw error instanceof NoVirtualDisplay
 			? error
