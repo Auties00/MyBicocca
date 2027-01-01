@@ -22,15 +22,14 @@ import { madeUpCamera } from '../../config/camera.ts';
 import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
-import { Timeout, within } from '../../time.ts';
 import { DeviceDied, NotPressable, PressCovered, describeControl, type CallOptions, type Device, type DeviceInfo, type Point, type Settings } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../../config/geckodriver.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
 import { APPS, FIREFOX_EXTRAS, TEST_APP, toStop, type BrowserApp } from './browsers.ts';
-import { appiumCapabilities, appiumListsSocket, chromedriverCapabilities, chromiumMilestone, geckoCapabilities, pickContext, socketFrom, type SessionPlan } from './capabilities.ts';
-import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium, type DriverServer } from './drivers.ts';
+import { appiumListsSocket, chromedriverCapabilities, chromiumMilestone, geckoCapabilities, pickContext, socketFrom } from './capabilities.ts';
+import { ensureAppium, lockedChromedriver, pinnedChromedriver, startChromedriver, startGeckodriver, stopAppium } from './drivers.ts';
 import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
@@ -38,19 +37,18 @@ import type { BrowserUi } from './browserUi.ts';
 import { chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
-import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
-import { classify, contextGone, isDead, pageGone, ProbeChannel, WebDriverChannel, type PageChannel } from './page.ts';
+import { classify, isDead, ProbeChannel, WebDriverChannel } from './page.ts';
 import { orientation, type Hinged } from './posture.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { prepare } from './screen.ts';
-import { edgesShown, middle, notResponding, pageView, parseHierarchy, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
+import { edgesShown, middle, notResponding, pageView, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
 import { KEY_TAB, KEYCODES, META_SHIFT } from './keys.ts';
-import { Tabs, tabs } from './page/tabs.ts';
+import { Tabs } from './page/tabs.ts';
 import { Scroll } from './input/scroll.ts';
 import { PageView } from './screen/pageView.ts';
 import { Dialogs } from './screen/dialogs.ts';
@@ -59,6 +57,7 @@ import { Stance } from './screen/stance.ts';
 import { DeviceSettings } from './settings.ts';
 import { Navigation } from './page/navigation.ts';
 import { Typing } from './input/typing.ts';
+import { Sessions } from './start/sessions.ts';
 
 /** The guest's 1-minute load average below which a browser is started (`#start`): settled enough to answer. */
 const GUEST_SETTLED = 8;
@@ -88,6 +87,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #sessions: Sessions;
 	readonly #typing: Typing;
 	readonly #navigation: Navigation;
 	readonly #settings: DeviceSettings;
@@ -100,19 +100,6 @@ export class AndroidDevice implements Device {
 	readonly #evidence: Evidence;
 	readonly #app?: BrowserApp;
 	readonly #notes = new Notes();
-	#socket?: string;
-	#session?: WebdriverIO.Browser;
-	/**
-	 * The page's WebDriver session outside Appium, with its driver process: geckodriver's for Firefox,
-	 * chromedriver's for a socket Appium does not list. None: the page is in Appium's web context.
-	 */
-	#own?: { browser: WebdriverIO.Browser; server: DriverServer; name: 'geckodriver' | 'chromedriver' };
-	#page?: PageChannel;
-	#webContext: string | null = null;
-	#inWeb = false;
-	/** Session commands, one at a time; each epoch (one session) has its own queue. */
-	#queue: Promise<unknown> = Promise.resolve();
-	#epoch = 0;
 	readonly #film: AppiumFilm;
 	/** The browser's own UI, as browserUi.ts drives it. */
 	readonly #ui: BrowserUi;
@@ -131,8 +118,6 @@ export class AndroidDevice implements Device {
 	#panned = false;
 	/** How often such a set was also painted over (`repaintOver`), the browser having left them unpainted. */
 	#paintedOver = 0;
-	/** The pinned chromedriver the sessions use, once unpacked (pins.ts `chromedriverPinFor`). */
-	#chromedriver?: { executable: string; disableBuildCheck: boolean };
 
 	constructor(setup: AndroidSetup) {
 		this.#setup = setup;
@@ -145,22 +130,22 @@ export class AndroidDevice implements Device {
 		const common: Common = { setup, e: this.#e, app: this.#app, info: this.info, notes: this.#notes };
 		this.#tabs = new Tabs(common, {
 			device: () => this,
-			page: () => this.#page,
-			channel: () => this.#channel(),
-			socket: () => this.#socket,
-			web: (work) => this.#web(work),
-			tree: () => this.#tree(),
+			page: () => this.#sessions.page,
+			channel: () => this.#sessions.channel(),
+			socket: () => this.#sessions.socket,
+			web: (work) => this.#sessions.web(work),
+			tree: () => this.#sessions.tree(),
 			pkg: () => this.#pkg(),
 			running: () => this.#running(),
 			sleep: (ms) => this.#sleep(ms),
 			open: (url) => this.#navigation.open(url)
 		});
 		this.#evidence = new Evidence(common, {
-			session: () => this.#session !== undefined,
+			session: () => this.#sessions.session !== undefined,
 			pkg: () => this.#pkg(),
 			running: () => this.#running(),
-			native: (work) => this.#native(work),
-			tree: () => this.#tree(),
+			native: (work) => this.#sessions.native(work),
+			tree: () => this.#sessions.tree(),
 			windows: () => this.#windows.windows(),
 			measureBars: () => this.#view.measureBars(),
 			call: (name, args, options) => this.call(name, args, options)
@@ -169,19 +154,19 @@ export class AndroidDevice implements Device {
 			browser: setup.info.browser,
 			pkg: this.#pkg(),
 			e: this.#e,
-			native: (work) => this.#native(work),
-			mobile: (name, args) => this.#mobile(name, args),
-			tree: () => this.#tree(),
+			native: (work) => this.#sessions.native(work),
+			mobile: (name, args) => this.#sessions.mobile(name, args),
+			tree: () => this.#sessions.tree(),
 			sleep: (ms) => this.#sleep(ms),
 			keep: (label) => this.#evidence.keepScreen(label),
-			closeOffer: async () => !!(await this.#dialogs.closeOffer(await this.#tree(), true)),
+			closeOffer: async () => !!(await this.#dialogs.closeOffer(await this.#sessions.tree(), true)),
 			turned: () => this.#stance.turned,
 			upright: (work) => this.#stance.upright(work)
 		};
 		this.#hinge = { e: this.#e, physical: setup.physical, sleep: (ms) => this.#sleep(ms) };
 		this.#film = new AppiumFilm((work) => {
-			const session = this.#session;
-			return this.#exclusive(async () => {
+			const session = this.#sessions.session;
+			return this.#sessions.exclusive(async () => {
 				if (!session) throw new DeviceDied('The Appium session is gone');
 				return work(session);
 			});
@@ -191,7 +176,7 @@ export class AndroidDevice implements Device {
 			state: () => this.#settings.state,
 			placed: () => this.#stance.placed,
 			pkg: () => this.#pkg(),
-			tree: () => this.#tree(),
+			tree: () => this.#sessions.tree(),
 			pageViewOrKept: (keep) => this.#view.pageViewOrKept(keep),
 			measureBars: () => this.#view.measureBars(),
 			sleep: (ms) => this.#sleep(ms),
@@ -202,7 +187,7 @@ export class AndroidDevice implements Device {
 			placed: () => this.#stance.placed,
 			window: () => this.#windows.window,
 			pkg: () => this.#pkg(),
-			tree: () => this.#tree(),
+			tree: () => this.#sessions.tree(),
 			closeOffer: (nodes, inStep) => this.#dialogs.closeOffer(nodes, inStep),
 			closeOwnDialog: (nodes) => this.#dialogs.closeOwnDialog(nodes)
 		});
@@ -210,7 +195,7 @@ export class AndroidDevice implements Device {
 			evidence: this.#evidence,
 			ui: this.#ui,
 			pkg: () => this.#pkg(),
-			tree: () => this.#tree(),
+			tree: () => this.#sessions.tree(),
 			sleep: (ms) => this.#sleep(ms)
 		});
 		this.#windows = new Windows(common, {
@@ -221,8 +206,8 @@ export class AndroidDevice implements Device {
 			turned: () => this.#stance.turned,
 			pkg: () => this.#pkg(),
 			blank: () => this.#blank(),
-			tree: () => this.#tree(),
-			mobile: (name, args) => this.#mobile(name, args),
+			tree: () => this.#sessions.tree(),
+			mobile: (name, args) => this.#sessions.mobile(name, args),
 			turn: (landscape) => this.#stance.turn(landscape),
 			reopen: (url) => this.reopen(url),
 			sleep: (ms) => this.#sleep(ms),
@@ -233,7 +218,7 @@ export class AndroidDevice implements Device {
 			ui: this.#ui,
 			hinge: this.#hinge,
 			posture: () => this.posture,
-			native: (work) => this.#native(work),
+			native: (work) => this.#sessions.native(work),
 			sleep: (ms) => this.#sleep(ms)
 		});
 		this.#settings = new DeviceSettings(common, {
@@ -242,7 +227,7 @@ export class AndroidDevice implements Device {
 			ui: this.#ui,
 			pkg: () => this.#pkg(),
 			intent: (url, fresh) => this.#intent(url, fresh),
-			channel: () => this.#channel(),
+			channel: () => this.#sessions.channel(),
 			reopen: (url) => this.reopen(url),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)
@@ -256,21 +241,27 @@ export class AndroidDevice implements Device {
 			pkg: () => this.#pkg(),
 			running: () => this.#running(),
 			intent: (url, fresh) => this.#intent(url, fresh),
-			channel: () => this.#channel(),
-			web: (work) => this.#web(work),
+			channel: () => this.#sessions.channel(),
+			web: (work) => this.#sessions.web(work),
 			sleep: (ms) => this.#sleep(ms)
 		});
 		this.#typing = new Typing(common, {
 			press: (what) => this.press(what),
-			web: (work) => this.#web(work),
-			mobile: (name, args) => this.#mobile(name, args),
+			web: (work) => this.#sessions.web(work),
+			mobile: (name, args) => this.#sessions.mobile(name, args),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)
+		});
+		this.#sessions = new Sessions(common, {
+			evidence: this.#evidence,
+			tabs: this.#tabs,
+			running: () => this.#running(),
+			sleep: (ms) => this.#sleep(ms)
 		});
 		this.key = async (key: string) => {
 			this.#tabs.actionAt = Date.now();
 			const code = KEYCODES[key];
-			if (key === 'Shift+Tab') await this.#mobile('pressKey', { keycode: KEY_TAB, metastate: META_SHIFT });
+			if (key === 'Shift+Tab') await this.#sessions.mobile('pressKey', { keycode: KEY_TAB, metastate: META_SHIFT });
 			else if (code) await this.#e.keyevent(code);
 			else if ([...key].length === 1) await this.#typing.typeText(key);
 			else throw Error(`No such key on Android: ${key}`);
@@ -299,7 +290,7 @@ export class AndroidDevice implements Device {
 		// (android-34-phone-firefox-3, CI run 51320866412: its menus read only the system's bars).
 		this.systemState = async () => {
 			const resumed = resumedPackage(await this.#e.sh(['dumpsys', 'activity', 'activities'], 30_000).catch(() => ''));
-			const windows = await this.#mobile<WindowInfo[]>('listWindows', { skipScreenshots: true })
+			const windows = await this.#sessions.mobile<WindowInfo[]>('listWindows', { skipScreenshots: true })
 				.then((list) => list.map((w) => w.packageName ?? 'unknown'))
 				.catch((error: unknown) => [`not listed: ${firstLine(error)}`]);
 			const logged = await this.#e.exec(['logcat', '-d', '-b', 'events', '-t', '300'], 30_000).catch(() => '');
@@ -312,7 +303,7 @@ export class AndroidDevice implements Device {
 			return { browser: this.#pkg(), resumed, windows, events };
 		};
 		this.screenTexts = async () => {
-			const nodes = await this.#tree();
+			const nodes = await this.#sessions.tree();
 			// Edges strictly inside the page's view: Chrome clips a box to the view, so a text cut there
 			// ends exactly at its edge. An old Chrome may give a page's text as its description only.
 			const view = pageView(nodes, this.#pkg());
@@ -338,122 +329,6 @@ export class AndroidDevice implements Device {
 	}
 
 	// ----- Sessions -------------------------------------------------------------------------------
-
-	/**
-	 * Runs session work one at a time, so a context switch never meets another command. Work queued
-	 * for an earlier session, or by an abandoned scenario, does not run. Work still running after
-	 * `limit` frees the queue and counts as a wedged driver.
-	 */
-	#exclusive<T>(work: () => Promise<T>, limit = 120_000): Promise<T> {
-		const epoch = this.#epoch;
-		const run = this.#queue.then(async () => {
-			checkLease('A session command');
-			if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-			try {
-				return await within(work, limit, 'The driver');
-			} catch (error) {
-				if (error instanceof Timeout) throw new DeviceDied(error.message, { cause: error });
-				throw error;
-			}
-		});
-		this.#queue = run.catch(() => {});
-		return run.then((value) => {
-			checkLease('A session command');
-			return value;
-		});
-	}
-
-	#web = <T>(work: (browser: WebdriverIO.Browser) => Promise<T>, limit?: number): Promise<T> => {
-		const own = this.#own;
-		const session = this.#session;
-		const epoch = this.#epoch;
-		const want = tabs.getStore()?.handle ?? this.#tabs.mainHandle;
-		return this.#exclusive(async () => {
-			let browser: WebdriverIO.Browser;
-			if (own) browser = own.browser;
-			else {
-				if (!session) throw new DeviceDied('The Appium session is gone');
-				if (!this.#webContext) throw new DeviceDied('The browser has no page to drive');
-				if (!this.#inWeb) {
-					const context = this.#webContext;
-					const away = await contextBack({
-						change: () => session.switchAppiumContext(context),
-						gone: contextGone,
-						running: () => this.#running(),
-						sleep: (ms) => this.#sleep(ms)
-					}).catch((error: unknown) => {
-						throw this.#lost(error, true);
-					});
-					if (away !== undefined) {
-						const line = `Appium listed no page for ${this.info.browser}, which was running, for ${away} ms`;
-						console.log(`::notice title=Page not listed::${this.info.system}: ${line}`);
-						this.#notes.actionNotes.push(line);
-					}
-					// A switch that finishes after the session was replaced says nothing about the new one.
-					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-					this.#inWeb = true;
-				}
-				browser = session;
-			}
-			// A lost page is a dead browser: the scenario fails on it, and the browser is restarted.
-			const ownTab = !want || want === this.#tabs.mainHandle;
-			try {
-				// The tab this call is for: switching brings it to the front, where native input reaches it.
-				if (want && want !== this.#tabs.currentHandle) {
-					await browser.switchToWindow(want);
-					if (epoch === this.#epoch) this.#tabs.currentHandle = want;
-				}
-				return await work(browser);
-			} catch (error) {
-				throw this.#lost(error, ownTab);
-			}
-		}, limit);
-	};
-
-	/** A WebDriver error as DeviceDied when it means the device's page is gone (page.ts `pageGone`). */
-	#lost(error: unknown, ownTab: boolean): unknown {
-		const why = pageGone(error, ownTab);
-		return why ? new DeviceDied(`${this.info.browser}: ${why}`, { cause: error }) : error;
-	}
-
-	#native<T>(work: (session: WebdriverIO.Browser) => Promise<T>, limit?: number): Promise<T> {
-		const session = this.#session;
-		const epoch = this.#epoch;
-		return this.#exclusive(async () => {
-			if (!session) throw new DeviceDied('The Appium session is gone');
-			if (this.#inWeb) {
-				await session.switchAppiumContext('NATIVE_APP');
-				if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-				this.#inWeb = false;
-			}
-			return work(session);
-		}, limit).catch((error) => {
-			throw classify(error, 'The UiAutomator2 session');
-		});
-	}
-
-	/** `mobile:` commands, which UiAutomator2 runs in either context. */
-	#mobile<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-		const session = this.#session;
-		return this.#exclusive(async () => {
-			if (!session) throw new DeviceDied('The Appium session is gone');
-			return session.execute(`mobile: ${name}`, args) as Promise<T>;
-		}).catch((error) => {
-			throw classify(error, `mobile: ${name}`);
-		});
-	}
-
-	#plan(): SessionPlan {
-		return {
-			serial: this.#setup.emulator.serial,
-			// A page driven outside Appium leaves the UiAutomator2 session native only.
-			driving: this.#setup.driving === 'geckodriver' || this.#own ? 'probe' : this.#setup.driving,
-			app: this.#setup.target.browser === 'webview' ? undefined : this.#app,
-			socket: this.#socket,
-			chromedriverDir: chromedriverDir(this.#setup.cache),
-			chromedriver: this.#chromedriver
-		};
-	}
 
 	#pkg(): string {
 		return this.#app?.package ?? TEST_APP.package;
@@ -521,8 +396,8 @@ export class AndroidDevice implements Device {
 
 	/** The browser's user agent, where a WebDriver session reaches the page. */
 	async userAgent(): Promise<string | undefined> {
-		if (!(this.#page instanceof WebDriverChannel)) return undefined;
-		return (await this.#web((b) => b.execute('return navigator.userAgent'))) as string;
+		if (!(this.#sessions.page instanceof WebDriverChannel)) return undefined;
+		return (await this.#sessions.web((b) => b.execute('return navigator.userAgent'))) as string;
 	}
 
 	/**
@@ -604,15 +479,15 @@ export class AndroidDevice implements Device {
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'
 				});
-				this.#own = { browser, server: driver, name: 'geckodriver' };
+				this.#sessions.own = { browser, server: driver, name: 'geckodriver' };
 			} catch (error) {
 				await driver[Symbol.asyncDispose]();
 				throw new DeviceDied(`geckodriver could not start Firefox: ${messageOf(error)}`, { cause: error });
 			}
-			await this.#newSession();
-			const channel = new WebDriverChannel(this.#web);
-			this.#page = channel;
-			await this.#web((b) => b.url(url));
+			await this.#sessions.newSession();
+			const channel = new WebDriverChannel(this.#sessions.web);
+			this.#sessions.page = channel;
+			await this.#sessions.web((b) => b.url(url));
 			await channel.ready();
 			await this.#tabs.adoptWindows();
 			return;
@@ -628,12 +503,12 @@ export class AndroidDevice implements Device {
 			// accessibility tree for certain only if UiAutomation was connected when it started. Started before it, every page
 			// of that start stayed out of the tree, though the screen showed it (CI run 51907077991: all ten openings
 			// of the first start, the twenty of two later starts there within 3 s).
-			await this.#newSession();
+			await this.#sessions.newSession();
 			// One reading that works is what connects it: a cold server's first may fail, and is waited through,
 			// 30 s at most; a browser or emulator that died ends the start.
 			let read: string | undefined = 'not tried';
 			for (const end = Date.now() + 30_000; read !== undefined && Date.now() < end; ) {
-				read = await this.#tree().then(
+				read = await this.#sessions.tree().then(
 					() => undefined,
 					(error: unknown) => {
 						if (isDead(error)) throw error;
@@ -650,10 +525,10 @@ export class AndroidDevice implements Device {
 			if (!site.probe) throw Error('The probe was not served: start the site with `probe: true` for this browser');
 			const generation = site.probe.generation;
 			await this.#e.sh(this.#intent(url, true), 120_000);
-			await this.#newSession();
+			await this.#sessions.newSession();
 			this.#tabs.claims.keepOnly(undefined);
 			const channel = new ProbeChannel(site.probe, () => this.#running(), this.#tabs.claims);
-			this.#page = channel;
+			this.#sessions.page = channel;
 			await this.#firstDocument(site.probe, generation, url);
 			// This device's own document: the newest, which the start just loaded.
 			if (!channel.resolve()) throw new DeviceDied(`${this.info.browser}'s page is not connected to the probe`);
@@ -665,7 +540,7 @@ export class AndroidDevice implements Device {
 			// (socketFrom), whatever it is named: Opera's own name is not one Appium lists (below).
 			// Waited for on every start: a browser started again (restart, reopen) opens it anew, and
 			// chromedriver asked before it listens fails. Once found, that name is the one waited for.
-			const found = this.#socket;
+			const found = this.#sessions.socket;
 			let socket: string | undefined;
 			for (let i = 0; i < 40 && !socket; i++) {
 				const unix = await this.#e.expr('cat /proc/net/unix');
@@ -677,37 +552,37 @@ export class AndroidDevice implements Device {
 				throw new DeviceDied(
 					`${this.#app.label} opened no DevTools socket${found ? ` (@${found} before)` : ''}${await this.#evidence.devtoolsReport()}${await this.#evidence.startEvidence()}`
 				);
-			this.#socket = socket;
+			this.#sessions.socket = socket;
 		}
-		if (this.#app && this.#socket && !appiumListsSocket(this.#socket)) {
+		if (this.#app && this.#sessions.socket && !appiumListsSocket(this.#sessions.socket)) {
 			// Appium neither lists nor switches to a socket not named `<name>_devtools_remote` (Opera's
 			// `com.opera.browser.devtools`, CI run 50856409011): chromedriver attaches to it by name in a
 			// session of its own, as geckodriver does for Firefox, and the UiAutomator2 session stays for
 			// native input, the film and the accessibility tree. That session comes first: what is in
 			// front of the page until it has one (Opera's welcome) is gone past on the screen.
-			await this.#newSession();
-			await this.#pageOnSocket(this.#socket, url);
-			await this.#ownChromedriver(this.#app, this.#socket);
-			const channel = new WebDriverChannel(this.#web);
-			this.#page = channel;
+			await this.#sessions.newSession();
+			await this.#pageOnSocket(this.#sessions.socket, url);
+			await this.#ownChromedriver(this.#app, this.#sessions.socket);
+			const channel = new WebDriverChannel(this.#sessions.web);
+			this.#sessions.page = channel;
 			if (this.#setup.target.browser === 'customtabs') await this.#tabs.focusTab(url);
 			await this.#tabs.adoptWindows();
 			await channel.ready();
 			return;
 		}
-		await this.#newSession();
-		const plan = this.#plan();
+		await this.#sessions.newSession();
+		const plan = this.#sessions.plan();
 		const end = Date.now() + 90_000;
 		for (;;) {
-			const contexts = (await this.#native((s) => s.getAppiumContexts())).map((c) => (typeof c === 'string' ? c : c.id));
-			this.#webContext = pickContext(contexts, plan);
-			if (this.#webContext) break;
+			const contexts = (await this.#sessions.native((s) => s.getAppiumContexts())).map((c) => (typeof c === 'string' ? c : c.id));
+			this.#sessions.webContext = pickContext(contexts, plan);
+			if (this.#sessions.webContext) break;
 			if (Date.now() > end)
 				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#evidence.devtoolsReport()}${await this.#evidence.startEvidence()}`);
 			await this.#sleep(1000);
 		}
-		const channel = new WebDriverChannel(this.#web);
-		this.#page = channel;
+		const channel = new WebDriverChannel(this.#sessions.web);
+		this.#sessions.page = channel;
 		if (this.#setup.target.browser === 'customtabs') await this.#tabs.focusTab(url);
 		await this.#tabs.adoptWindows();
 		await channel.ready();
@@ -821,7 +696,7 @@ export class AndroidDevice implements Device {
 				connectionRetryTimeout: 300_000,
 				logLevel: 'warn'
 			});
-			this.#own = { browser, server, name: 'chromedriver' };
+			this.#sessions.own = { browser, server, name: 'chromedriver' };
 		} catch (error) {
 			await server[Symbol.asyncDispose]();
 			throw new DeviceDied(
@@ -863,7 +738,7 @@ export class AndroidDevice implements Device {
 				);
 			// The system's "isn't responding" dialog first (`#answer`): Opera's welcome under it is still in
 			// the tree, and a tap meant for it lands on the dialog's dimmed backdrop.
-			const nodes = await this.#tree().catch(() => [] as UiNode[]);
+			const nodes = await this.#sessions.tree().catch(() => [] as UiNode[]);
 			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
 			const step = stuck ? null : welcomeStep(nodes, pkg);
 			const answered = step
@@ -899,74 +774,6 @@ export class AndroidDevice implements Device {
 		return this.#tabs.closeOpened();
 	}
 
-	/** A new UiAutomator2 session, for a new epoch: commands queued for the old one never run. */
-	async #newSession(): Promise<void> {
-		if (this.#session) return;
-		const pin = this.#setup.driving === 'chromedriver' ? chromedriverPinFor(this.#setup.target) : undefined;
-		if (pin && !this.#chromedriver) this.#chromedriver = { executable: await pinnedChromedriver(pin, this.#setup.cache), disableBuildCheck: pin.disableBuildCheck };
-		// The device's clock as the attempt begins, for its log of the attempt (`logcat -T`).
-		const since = (await this.#e.sh(['date', '+%m-%d %H:%M:%S.000']).catch(() => '')).trim();
-		const session = await remote({
-			hostname: APPIUM.host,
-			port: APPIUM.port,
-			path: '/',
-			capabilities: appiumCapabilities(this.#plan()) as WebdriverIO.Capabilities,
-			connectionRetryCount: 0,
-			connectionRetryTimeout: 300_000,
-			logLevel: 'warn'
-		}).catch(async (error: Error) => {
-			const kept = await this.#evidence.keepSessionLogs(since);
-			throw new DeviceDied(`The UiAutomator2 session did not start: ${error.message}${kept}`, { cause: error });
-		});
-		try {
-			checkLease('Starting the session');
-		} catch (error) {
-			// The scenario ran out of time meanwhile: a session nobody holds would stay on the device.
-			await this.#end('the Appium session', session);
-			throw error;
-		}
-		this.#session = session;
-		this.#inWeb = false;
-	}
-
-	/**
-	 * Ends the sessions. The epoch moves on first, so commands still queued for the old session fail
-	 * instead of reaching the new one, and the new session starts with a queue of its own.
-	 */
-	async #teardown(): Promise<void> {
-		this.#epoch++;
-		this.#queue = Promise.resolve();
-		const own = this.#own;
-		const session = this.#session;
-		this.#own = undefined;
-		this.#session = undefined;
-		this.#webContext = null;
-		this.#inWeb = false;
-		this.#tabs.mainHandle = this.#tabs.currentHandle = undefined;
-		this.#page = undefined;
-		if (own) {
-			await this.#end(own.name, own.browser);
-			await own.server[Symbol.asyncDispose]();
-		}
-		if (session) await this.#end('the Appium session', session);
-	}
-
-	/** Ends a session, waited for 30 s at most; one already gone is as good as ended. */
-	async #end(what: string, session: WebdriverIO.Browser): Promise<void> {
-		await within(() => session.deleteSession(), 30_000, `Ending ${what}`).catch(() => {});
-	}
-
-	/** The page channel of the tab the call is for: an opened tab's, or this device's own. */
-	#channel(): PageChannel {
-		const tab = tabs.getStore()?.channel;
-		if (tab) return tab;
-		// An error, not a skip: the first page call added to this path must not pass its check in silence.
-		if (this.#setup.driving === 'native')
-			throw Error(`${this.info.browser} ${this.info.browserVersion} is older than the app supports: no driver or probe reaches its page, only its screen is read`);
-		if (!this.#page) throw new DeviceDied('The browser is not running');
-		return this.#page;
-	}
-
 	// ----- Pages ----------------------------------------------------------------------------------
 
 	fullScreenHint(wait?: number, answer?: boolean): Promise<string | undefined> {
@@ -983,7 +790,7 @@ export class AndroidDevice implements Device {
 		checkLease(`Calling ${String(name)}`);
 		// What the page does itself may open a tab too.
 		if (name === 'click' || name === 'go') this.#tabs.actionAt = Date.now();
-		const value = (await this.#channel().call(name, args, options)) as Awaited<ReturnType<PageApi[K]>>;
+		const value = (await this.#sessions.channel().call(name, args, options)) as Awaited<ReturnType<PageApi[K]>>;
 		checkLease(`Calling ${String(name)}`);
 		return value;
 	}
@@ -992,14 +799,14 @@ export class AndroidDevice implements Device {
 
 	/** Where the marked control should be on screen, and how far from it to look first. */
 	async #predict(what: string, rect: Rect, viewport: Viewport): Promise<{ at: Point; radius: number }> {
-		const page = this.#channel();
+		const page = this.#sessions.channel();
 		const scale = viewport.devicePixelRatio * viewport.visual.scale;
 		const radius = Math.max(48, (Math.max(rect.width, rect.height) * scale) / 2 + 32);
 		// `mobile: viewportElementRect` is Appium's, in its web context: a page driven outside Appium
 		// (geckodriver, chromedriver of its own) is placed by the page view, as Appium's own fallback does.
-		if (page instanceof WebDriverChannel && !this.#own) {
+		if (page instanceof WebDriverChannel && !this.#sessions.own) {
 			try {
-				const box = await this.#web(async (b) => {
+				const box = await this.#sessions.web(async (b) => {
 					const element = await b.findElement('css selector', '[data-ci-target]');
 					const id = Object.values(element)[0];
 					return (await b.execute('mobile: viewportElementRect', { elementId: id })) as Rect;
@@ -1014,7 +821,7 @@ export class AndroidDevice implements Device {
 				throw new OutsideView(`${what}: mobile: viewportElementRect failed (${message}): the control is outside the page's view`, { cause: error });
 			}
 		}
-		const view = pageView(await this.#tree(), this.#pkg());
+		const view = pageView(await this.#sessions.tree(), this.#pkg());
 		if (!view) console.warn(`${what}: no page view on screen; searching the whole screen`);
 		const origin = view ?? { left: 0, top: 0 };
 		return {
@@ -1034,7 +841,7 @@ export class AndroidDevice implements Device {
 		if (this.#app?.engine !== 'gecko' || this.#panned) return false;
 		const pan = panFor(at);
 		const from = pan && !(await this.#e.keyboardShown()) && (await this.call('panFrom', []));
-		const view = from && pageView(await this.#tree(), this.#pkg());
+		const view = from && pageView(await this.#sessions.tree(), this.#pkg());
 		if (!pan || !from || !view) return false;
 		this.#panned = true;
 		const { devicePixelRatio, visual } = at.viewport;
@@ -1384,12 +1191,12 @@ export class AndroidDevice implements Device {
 
 	async screenshot(of: 'viewport' | 'screen'): Promise<Buffer> {
 		if (of === 'screen') return this.#e.screenshot();
-		const page = this.#channel();
+		const page = this.#sessions.channel();
 		// The WebView lays the page out anew while its driver takes the picture, by halves: names 8 px above their
 		// place, ticks beside their circle, on a screen that showed all of it right (Android 12L, WebView 158, the
 		// colours' cards, run 53015408308). So there the screen's own picture is taken, as a person sees it.
-		if (page instanceof WebDriverChannel && this.#setup.target.browser !== 'webview') return Buffer.from(await this.#web((b) => b.takeScreenshot()), 'base64');
-		const view = pageView(await this.#tree(), this.#pkg());
+		if (page instanceof WebDriverChannel && this.#setup.target.browser !== 'webview') return Buffer.from(await this.#sessions.web((b) => b.takeScreenshot()), 'base64');
+		const view = pageView(await this.#sessions.tree(), this.#pkg());
 		if (!view) throw Error('No page view on screen to take the viewport from');
 		return cropOff(await this.#e.screenshot(), view);
 	}
@@ -1451,7 +1258,7 @@ export class AndroidDevice implements Device {
 		const living =
 			this.#setup.driving === 'native'
 				? (await this.#setup.emulator.alive()) && (await this.#running().catch(() => false))
-				: !!this.#page && (await this.#setup.emulator.alive()) && (await this.#page.alive().catch(() => false));
+				: !!this.#sessions.page && (await this.#setup.emulator.alive()) && (await this.#sessions.page.alive().catch(() => false));
 		const crashes = await this.#setup.emulator.crashes(400);
 		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#evidence.saveLogs(living ? 'failure' : 'died');
 		return living;
@@ -1466,7 +1273,7 @@ export class AndroidDevice implements Device {
 		const why = await this.#evidence.saveLogs('died');
 		console.log(`::warning title=Browser died::${this.info.browser} on ${this.info.system} restarts. ${why.split('\n').slice(-3).join(' | ')}`);
 		await this.#film.pause().catch((e: Error) => console.warn(`The film's part could not be kept: ${e.message}`));
-		await this.#teardown();
+		await this.#sessions.teardown();
 		// The Appium server may have gone with the browser: start one again if none answers.
 		this.#setup.appium = (await ensureAppium()) ?? this.#setup.appium;
 		const e = this.#setup.emulator;
@@ -1478,7 +1285,7 @@ export class AndroidDevice implements Device {
 				if (!(await this.#drawing())) throw Error('the screen stays black');
 			} catch (error) {
 				console.warn(`The browser did not restart (${messageOf(error)}): rebooting the emulator`);
-				await this.#teardown();
+				await this.#sessions.teardown();
 				rebooted = true;
 			}
 		} else rebooted = true;
@@ -1501,7 +1308,7 @@ export class AndroidDevice implements Device {
 
 	async reopen(url: string): Promise<void> {
 		await this.#film.pause();
-		await this.#teardown();
+		await this.#sessions.teardown();
 		for (const pkg of toStop(this.#setup.target, this.#pkg())) await this.#e.sh(['am', 'force-stop', pkg]);
 		await this.#start(url);
 		await this.#film.resume();
@@ -1509,7 +1316,7 @@ export class AndroidDevice implements Device {
 
 	async close(): Promise<void> {
 		await this.#film.stop().catch(() => {});
-		await this.#teardown();
+		await this.#sessions.teardown();
 		await this.#setup.emulator.sh(['am', 'force-stop', this.#pkg()]).catch(() => {});
 		await stopAppium(this.#setup.appium);
 		await stopMarkers();
@@ -1521,12 +1328,6 @@ export class AndroidDevice implements Device {
 	}
 
 	// ----- Orientation, posture, keyboard ---------------------------------------------------------
-
-	// ----- The browser's own windows and bars -----------------------------------------------------
-
-	async #tree(): Promise<UiNode[]> {
-		return parseHierarchy(await this.#native((s) => s.getPageSource()));
-	}
 
 	// ----- Windows on tablets and foldables -------------------------------------------------------
 }
