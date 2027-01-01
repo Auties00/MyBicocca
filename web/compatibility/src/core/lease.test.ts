@@ -77,6 +77,16 @@ describe('a view of a device', () => {
 		outer.abandon('over');
 		await assert.rejects(inner, /over/);
 	});
+	test('a lease made within another at once ends with it, and none is made once it is over', async () => {
+		const phone = new Phone();
+		const outer = lease(phone, options);
+		const inner = outer.within(() => lease(phone, options));
+		assert.equal(await inner.view.press('a'), 'a');
+		outer.abandon('over');
+		await assert.rejects(inner.view.press('b'), /over/);
+		assert.throws(() => outer.within(() => lease(phone, options)), Abandoned);
+		assert.deepEqual(phone.sent, ['a']);
+	});
 	test("what a call throws is the machinery's, unchanged", async () => {
 		const lost = Error('socket hang up');
 		const { view } = lease({ press: () => Promise.reject(lost) });

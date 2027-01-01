@@ -26,6 +26,11 @@ export interface LeaseOptions<T> {
 
 export interface Lease<T> {
 	readonly view: T;
+	/**
+	 * Runs work that answers at once under this lease, and throws where it is given up. A lease made in it ends with this
+	 * one: `sync` methods run under none, so a device's own `lease()` is asked through here.
+	 */
+	within<R>(work: () => R): R;
 	/** Gives it up, once; `then` ends what is still running in the pages. */
 	abandon(why: string, then?: () => void): void;
 }
@@ -37,6 +42,10 @@ export function lease<T extends object>(target: T, options: LeaseOptions<T> = {}
 	const signal = outer ? AbortSignal.any([outer, over.signal]) : over.signal;
 	return {
 		view: viewOf(target, signal, options),
+		within(work) {
+			signal.throwIfAborted();
+			return running.run(signal, work);
+		},
 		abandon(why, then) {
 			if (over.signal.aborted) return;
 			over.abort(new Abandoned(why));
