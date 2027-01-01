@@ -1507,6 +1507,24 @@ for (const browserName of browsers)
 			assert.equal((await covered(8)).length, 1, 'no room to bring it out: covered');
 		});
 
+		test('the audit reaches a stepped card by its strip in a box under a header, a button floating over its middle', async () => {
+			// The calendar's week in a page zoomed to 200 %, cards narrower than a finger: the later one lies `step` px down over the first one.
+			const covered = async (step: number) => {
+				await open('clean');
+				await browser.execute((step: number) => {
+					document.body.style.margin = '0';
+					document.body.innerHTML = `<div style="position:relative;z-index:1;height:80px;background:#fff">Header</div>
+						<div style="height:calc(100vh - 80px);overflow-y:auto"><div style="position:relative;height:300vh">
+						<button style="position:absolute;left:40px;top:calc(50vh - 140px);width:12px;min-width:0;height:120px;padding:0;overflow:hidden">First card</button>
+						<button style="position:absolute;left:40px;top:calc(50vh - 140px + ${step}px);width:12px;min-width:0;height:120px;padding:0;overflow:hidden">Later card</button></div></div>
+						<button style="position:fixed;left:0;top:calc(50vh - 20px);width:300px;height:100px">Over it</button>`;
+				}, step);
+				return (await call('audit')).filter((p) => p.startsWith('Covered: button "First card"'));
+			};
+			assert.deepEqual(await covered(40), [], 'its upper strip is free above the button');
+			assert.equal((await covered(8)).length, 1, 'too low a strip for a finger');
+		});
+
 		test('the audit finds a sheet\u2019s button under a message that stays, and none once it is clear', async () => {
 			await open('clean');
 			// In the dialog: outside of it a modal dialog makes the message inert, and a press goes through.
