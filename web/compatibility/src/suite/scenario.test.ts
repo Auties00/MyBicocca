@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { run, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { restart, type Context } from './context.ts';
+import { deletionUnanswered, restart, type Context } from './context.ts';
 import { KNOWN_LIMIT } from './safariShift.ts';
 
 const FIXTURE = fileURLToPath(new URL('./fixtures/scenarios.ts', import.meta.url));
@@ -81,6 +81,30 @@ test('a dead browser fails its scenario, is restarted once, and the next scenari
 	assert.equal(left, 1, 'two of three restarts used, written back');
 	// Evidence is taken before the restart begins.
 	assert.ok(lines.indexOf('hook failed dies: dead') < lines.indexOf('restart begins'));
+});
+
+test('a deletion Firefox never answers fails its scenario, named, and the browser is started again for the next', async () => {
+	const { by, lines, left } = await runCase('deletion');
+	assert.equal(by('forgets')?.status, 'fail');
+	assert.match(by('forgets')!.error!, /^window\.__ci\.forget did not answer in 30000 ms: Firefox never answered the suite's deletion of the app's database; it is started again/);
+	assert.equal(by('forgets again')?.status, 'pass');
+	assert.ok(lines.indexOf('restart ends') < lines.lastIndexOf('call forget'), lines.join('\n'));
+	assert.equal(left, 2);
+});
+
+test('with no restart left, scenarios whose deletion is not answered fail one by one, as they came, and none is left out', async () => {
+	const { by, lines } = await runCase('deletion', { MYBICOCCA_FIXTURE_RESTARTS: '0' });
+	for (const name of ['forgets', 'forgets again']) assert.equal(by(name)!.error, 'window.__ci.forget did not answer in 30000 ms', name);
+	assert.ok(!lines.includes('restart begins'), lines.join('\n'));
+});
+
+test('no other browser is started again for an unanswered deletion, nor Firefox for another call', () => {
+	const silent = Error('window.__ci.forget did not answer in 30000 ms');
+	const on = (platform: 'desktop' | 'android', browser: 'firefox' | 'chrome', error = silent) => deletionUnanswered(error, { platform, browser });
+	assert.deepEqual(
+		[on('desktop', 'firefox'), on('android', 'firefox'), on('desktop', 'chrome'), on('desktop', 'firefox', Error('window.__ci.go did not answer in 30000 ms'))],
+		[true, false, false, false]
+	);
 });
 
 test('with no restart left, the remaining scenarios fail as not run: the browser keeps dying', async () => {

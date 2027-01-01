@@ -56,7 +56,7 @@ import { test, type TestContext } from 'node:test';
 import { Env } from '../config/env.ts';
 import { countsKnown, covers, type Known, KNOWN_RED, knownFor, knownLine } from '../config/known.ts';
 import type { Screen, Target } from '../config/schema.ts';
-import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device } from '../devices/device.ts';
+import { Abandoned, DeviceDied, SimulatorStill, Unsupported, isDeviceFault, type Device, type DeviceInfo } from '../devices/device.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { cascadeEnded } from '../report/cascade.ts';
 import { INFRASTRUCTURE, fromMachinery } from '../report/kind.ts';
@@ -311,6 +311,14 @@ export function isDeath(error: unknown): boolean {
 		if (e.name === 'DeviceDied') return true;
 	return false;
 }
+
+/**
+ * Whether Firefox on a desktop never answered the suite's own deletion of the app's database (page/state.ts
+ * `forget`). From then on it answers none until it is started again: one such deletion failed 374 scenarios of
+ * ubuntu-24.04-firefox (CI run 53017330283). The app itself deletes no database, only records in it.
+ */
+export const deletionUnanswered = (error: unknown, { platform, browser }: Pick<DeviceInfo, 'platform' | 'browser'>) =>
+	platform === 'desktop' && browser === 'firefox' && /^window\.__ci\.forget did not answer in \d+ ms$/.test(messageOf(error));
 
 /** The most scenarios of one job that run once more because the simulator stood still. */
 export const RAN_AGAIN_MAX = 3;
@@ -715,6 +723,14 @@ export function scenario(
 			// rest is not run, and fails.
 			else if (noteCascade(c, name, error))
 				restartFor = `the same failure of the browser's side in ${CASCADE} scenarios in a row: ${firstLine(error)}`;
+			// The scenario fails all the same, and says so in the report; with no restart left the rest still runs.
+			else if (c.restartsLeft > 0 && deletionUnanswered(error, real.info)) {
+				restartFor = firstLine(error);
+				throw Error(
+					`${messageOf(error)}: Firefox never answered the suite's deletion of the app's database; it is started again with a new profile for the scenarios after this one`,
+					{ cause: error }
+				);
+			}
 			throw error;
 		} finally {
 			live = false;
