@@ -501,16 +501,26 @@ function partTop(dialog: Element | null, seen: VisualViewport): number {
 	return !follows && Math.abs(told - seen.offsetTop) < 1 ? told : seen.offsetTop;
 }
 
+/** What `dialogPlaces` tells of the open dialog. */
+export interface DialogPlaces {
+	/** x, y, width and height of the dialog and of each of its parts, to the hundredth of a pixel. */
+	parts: [x: string, y: string, width: string, height: string][];
+	/** How it fits the window, and where the page and everything in it is scrolled. */
+	state: (string | number | boolean | null)[];
+	/** Whether the places are those within the part Firefox shows of a page it enlarged. */
+	enlarged: boolean;
+}
+
 /**
  * Where the open dialog's parts are, to the hundredth of a pixel, how it fits the window and where
  * everything is scrolled: equal before and after turning when the dialog came back as it was. Where
- * Firefox enlarged the page and shows only a part of it, the places are those within that part, and the
- * third entry says so: Firefox moves the part as it likes, the dialog follows it (`--visible-left`,
+ * Firefox enlarged the page and shows only a part of it, the places are those within that part, and
+ * `enlarged` says so: Firefox moves the part as it likes, the dialog follows it (`--visible-left`,
  * `--visible-top`), and on the screen it stands where it stood. In Firefox before 125 the app lets title and
  * form go on scrolling together, once they had to, until the dialog closes (its Dialog.svelte's
  * `keepsPictures`): that alone is no change there, and that it stays so is its own test's to hold.
  */
-export function dialogPlaces(): string {
+export function dialogPlaces(): DialogPlaces {
 	const dialog = document.querySelector('dialog[open]');
 	const seen = window.visualViewport;
 	const enlarged =
@@ -523,7 +533,7 @@ export function dialogPlaces(): string {
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
 	].map((e) => {
 		const r = e.getBoundingClientRect();
-		return [r.x - from.x, r.y - from.y, r.width, r.height].map((n) => n.toFixed(2));
+		return [(r.x - from.x).toFixed(2), (r.y - from.y).toFixed(2), r.width.toFixed(2), r.height.toFixed(2)] satisfies DialogPlaces['parts'][number];
 	});
 	const state = [
 		enlarged && style ? style.replace(/--visible-(left|top): [^;]*;\s*/g, '') : style,
@@ -534,7 +544,7 @@ export function dialogPlaces(): string {
 		scrollY,
 		...[...(dialog?.querySelectorAll('*') ?? [])].map((e) => e.scrollTop)
 	];
-	return JSON.stringify([parts, state, enlarged]);
+	return { parts, state, enlarged };
 }
 
 /** A box in CSS pixels, within the window, and the largest radius of its corners. */

@@ -3950,8 +3950,8 @@ for (const browserName of browsers)
 			assert.equal(await call('closer'), '[data-ci-closer]');
 			assert.equal(await call('exists', '#close[data-ci-closer]'), true);
 			const places = await call('dialogPlaces');
-			assert.equal(await call('dialogPlaces'), places, 'a still dialog is in the same place');
-			assert.ok((JSON.parse(places) as unknown[][])[0].length >= 3, 'the dialog, its heading and buttons');
+			assert.deepEqual(await call('dialogPlaces'), places, 'a still dialog is in the same place');
+			assert.ok(places.parts.length >= 3, 'the dialog, its heading and buttons');
 			const stands = await call('standing');
 			assert.deepEqual(await call('standing'), stands, 'a still page is in the same place');
 			assert.equal(stands.dialog, true);

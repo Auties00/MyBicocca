@@ -307,8 +307,7 @@ for (const { name, capabilities } of BROWSERS)
 			});
 			/** The page enlarged, the part of it shown at `top`, and the dialog `below` px under that, as the app puts it. */
 			const at = async (top: number, below = 16, width = 200) =>
-				JSON.parse(
-					await b.execute(
+				await b.execute(
 						(top: number, below: number, width: number) => {
 							for (const [key, value] of Object.entries({ width, offsetLeft: 70, offsetTop: top }))
 								Object.defineProperty(window.visualViewport!, key, { configurable: true, value });
@@ -323,19 +322,17 @@ for (const { name, capabilities } of BROWSERS)
 						top,
 						below,
 						width
-					)
-				) as [unknown[], unknown[], boolean];
+					);
 			const firefox = name === 'Firefox';
 			const [first, second] = [await at(198), await at(72)];
-			assert.equal(first[0].length, 5, 'the dialog, its heading, label, field and button');
-			assert.equal(first[2], firefox);
-			assert[firefox ? 'deepEqual' : 'notDeepEqual'](second[0], first[0], 'the part shown moved and the dialog with it');
-			assert.equal(/--visible-/.test(String(first[1][0])), !firefox, 'where that part is, left out of the style');
-			assert.notDeepEqual((await at(72, 20))[0], first[0], 'the dialog moved within it');
+			assert.equal(first.parts.length, 5, 'the dialog, its heading, label, field and button');
+			assert.equal(first.enlarged, firefox);
+			assert[firefox ? 'deepEqual' : 'notDeepEqual'](second.parts, first.parts, 'the part shown moved and the dialog with it');
+			assert.equal(/--visible-/.test(String(first.state[0])), !firefox, 'where that part is, left out of the style');
+			assert.notDeepEqual((await at(72, 20)).parts, first.parts, 'the dialog moved within it');
 			// A dialog that doesn't follow the zoom, between `--vv-top` and `--vv-bottom` in whole pixels.
 			const between = async (top: number, more = 0, follows = false) =>
-				JSON.parse(
-					await b.execute(
+				await b.execute(
 						(top: number, more: number, follows: boolean) => {
 							const parts = { width: 200, height: 300, offsetLeft: 70, offsetTop: top };
 							for (const [key, value] of Object.entries(parts))
@@ -354,16 +351,15 @@ for (const { name, capabilities } of BROWSERS)
 						top,
 						more,
 						follows
-					)
-				) as [unknown[], unknown[], boolean];
+					);
 			const [told, after] = [await between(101.6), await between(40.47)];
-			assert[firefox ? 'deepEqual' : 'notDeepEqual'](after[0], told[0], 'told in whole pixels, it stands where it stood');
-			assert.notDeepEqual((await between(40.47, 0.5))[0], told[0], 'half a pixel of its own counts');
-			assert.notDeepEqual((await between(40.47, 0, true))[0], told[0], 'one that follows knows the fraction');
+			assert[firefox ? 'deepEqual' : 'notDeepEqual'](after.parts, told.parts, 'told in whole pixels, it stands where it stood');
+			assert.notDeepEqual((await between(40.47, 0.5)).parts, told.parts, 'half a pixel of its own counts');
+			assert.notDeepEqual((await between(40.47, 0, true)).parts, told.parts, 'one that follows knows the fraction');
 			const whole = await b.execute(() => document.documentElement.clientWidth);
 			const [here, there] = [await at(198, 16, whole), await at(72, 16, whole)];
-			assert.equal(here[2], false, 'a page not enlarged');
-			assert.notDeepEqual(there[0], here[0], 'counts where it is in the page');
+			assert.equal(here.enlarged, false, 'a page not enlarged');
+			assert.notDeepEqual(there.parts, here.parts, 'counts where it is in the page');
 		});
 
 		it('connects the probe from the top document only, not from its frames', async (t) => {

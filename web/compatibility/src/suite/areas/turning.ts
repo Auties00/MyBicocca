@@ -12,8 +12,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
+import type { DialogPlaces } from '../../page/state.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
-import { barsAstray, withTheWindow } from '../otherBar.ts';
+import { barsAstray, placesTold, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
 import { cannotOpen, layerNamed, onLesson, openPin, PIN } from '../layers.ts';
@@ -49,12 +50,12 @@ async function turn(d: Device, to: 'portrait' | 'landscape', phone: Box = PHONE)
  * after its zoom on the field, before any turn (CI run 51976516744). Five looks at most: a page that stays
  * so is compared as it is.
  */
-async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
-	let last: string | undefined;
+async function still(d: Device): Promise<[Buffer, DialogPlaces, Viewport, Part]> {
+	let last: DialogPlaces | undefined;
 	await until(
 		async () => {
 			const now = await d.call('dialogPlaces', []);
-			const same = now === last;
+			const same = !!last && placesTold(now) === placesTold(last);
 			last = now;
 			if (!same) await delay(300);
 			return same;
@@ -83,7 +84,7 @@ async function still(d: Device): Promise<[Buffer, string, Viewport, Part]> {
 		picture = next;
 		if (same) break;
 	}
-	if ((await d.call('dialogPlaces', [])) !== last) return still(d);
+	if (placesTold(await d.call('dialogPlaces', [])) !== placesTold(last!)) return still(d);
 	const { rect } = await d.call('inspect', [PIN.dialog]);
 	return [picture, last!, viewport, dialogIn(picture, rect ?? [0, 0, 0, 0], viewport)];
 }
@@ -162,7 +163,7 @@ area(() => {
 		const [after, moved, seenAfter, boxAfter] = await still(d);
 		const screenAfter = safari27 ? await onScreen(d) : undefined;
 		// Where Firefox enlarged the page, both are places within the part it shows (page/state.ts).
-		const enlarged = (JSON.parse(placed) as unknown[])[2] === true;
+		const { enlarged } = placed;
 		if (enlarged) t.diagnostic('Firefox enlarged the page: the dialog was compared within the part of it the screen shows');
 		// Accepted as Safari's own, on iPhones with iOS 27 only: its bar came back in its other look, the window is a few
 		// pixels higher or lower for it, and the whole dialog stands in its middle as before (suite/otherBar.ts). The
@@ -174,7 +175,7 @@ area(() => {
 			t.diagnostic(
 				`known limit: Safari on iOS 27 drew its bar the other way after the phone was turned and turned back: the window went from ${seenBefore.innerHeight} to ${seenAfter.innerHeight} CSS px and the dialog, in its middle, ${Math.abs(bar).toFixed(2)} px ${bar < 0 ? 'up' : 'down'}; the app's bars stand where they belong in it, of the pictures the dialog alone was compared`
 			);
-		} else if (moved !== placed) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placed} became ${moved}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
+		} else if (placesTold(moved) !== placesTold(placed)) throw Error(`The dialog moved${enlarged ? ' within the part of the page Firefox shows' : ''}: ${placesTold(placed)} became ${placesTold(moved)}; the page's window ${JSON.stringify(seenBefore)} became ${JSON.stringify(seenAfter)}`);
 		// pixelmatch (suite/pixels.ts) leaves anti-aliased pixels out (text is never drawn twice exactly
 		// alike) and allows NOTICEABLE, 0.2% of the pixels: a caret or a loading bar, never a moved part
 		// of the dialog, whose places are compared to the hundredth of a pixel above. iOS 15 draws the
