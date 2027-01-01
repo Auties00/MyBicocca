@@ -1,0 +1,207 @@
+diff --git a/web/apps/consumer/src/lib/ui/endInReach.test.ts b/web/apps/consumer/src/lib/ui/endInReach.test.ts
+new file mode 100644
+index 0000000..51dbb3c
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/endInReach.test.ts
+@@ -0,0 +1,110 @@
++import { parseHTML } from 'linkedom';
++import { afterEach, beforeEach, expect, it, vi } from 'vitest';
++
++const zoomed = vi.hoisted(() => ({ is: false }));
++vi.mock('./viewport.ts', () => ({
++	KEYBOARD_OCCLUSION_THRESHOLD_PX: 140,
++	pinched: () => zoomed.is
++}));
++const { keepEndInReach } = await import('./endInReach.ts');
++
++/** As measured in Firefox 162 on Android 9, 420 px wide: 588 px beside its bar, 663 without it. */
++const LOW = 588;
++const FULL = 662.7;
++let listeners: Map<string, (event?: object) => void>;
++let page: { height: number; scrolled: number; window: number };
++let dom: Document;
++let stop: () => void;
++
++beforeEach(() => {
++	zoomed.is = false;
++	page = { height: 887, scrolled: 224.8, window: LOW };
++	listeners = new Map();
++	dom = parseHTML('<html><body></body></html>').document;
++	const room = () => parseFloat(dom.body.style.paddingBlockEnd) || 0;
++	Object.defineProperty(dom.documentElement, 'scrollHeight', { get: () => page.height + room() });
++	const create = dom.createElement.bind(dom);
++	dom.createElement = ((name: string) =>
++		Object.assign(create(name), {
++			getBoundingClientRect: () => ({ height: FULL })
++		})) as typeof dom.createElement;
++	vi.stubGlobal('document', dom);
++	vi.stubGlobal('window', {
++		get innerHeight() {
++			return page.window;
++		},
++		get scrollY() {
++			return page.scrolled;
++		},
++		addEventListener: (type: string, run: () => void) => listeners.set(type, run),
++		removeEventListener: (type: string) => listeners.delete(type)
++	});
++	stop = keepEndInReach();
++});
++afterEach(() => {
++	stop();
++	vi.unstubAllGlobals();
++});
++
++const draw = (by: number, fingers = 1) => {
++	listeners.get('touchstart')!({ touches: Array(fingers).fill({ clientY: 400 }) });
++	listeners.get('touchend')!({ changedTouches: [{ clientY: 400 - by }] });
++};
++const room = () => dom.body.style.paddingBlockEnd ?? '';
++
++it('gives a page more room where its end stays out of reach and the browser’s bar stays', () => {
++	draw(300);
++	expect(room()).toBe('');
++	draw(300);
++	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
++	// At the new end nothing is missing: no more of it.
++	page.scrolled = 299.5;
++	draw(300);
++	draw(300);
++	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
++	// The bar folds after all.
++	page.window = 663;
++	listeners.get('resize')!();
++	expect(room()).toBe('');
++});
++
++it('does so on a page that is longer than the window, yet shorter than without the bar', () => {
++	page = { height: 616, scrolled: 0, window: LOW };
++	draw(100);
++	draw(100);
++	expect(parseFloat(room())).toBeCloseTo(FULL - LOW);
++});
++
++it('leaves every other page as it is', () => {
++	const twice = (by = 300, fingers = 1) => {
++		draw(by, fingers);
++		draw(by, fingers);
++		return room();
++	};
++	// The bar folded, as the first finger does elsewhere.
++	page = { height: 887, scrolled: 224, window: 663 };
++	expect(twice()).toBe('');
++	// The end in reach beside the bar: kept by the browser's own setting, or Safari.
++	page = { height: 887, scrolled: 299, window: LOW };
++	expect(twice()).toBe('');
++	// On the way there.
++	page = { height: 887, scrolled: 120, window: LOW };
++	expect(twice()).toBe('');
++	// A page that fits.
++	page = { height: LOW, scrolled: 0, window: LOW };
++	expect(twice()).toBe('');
++	// A keyboard, a tap, a finger down, two fingers, a page zoomed in.
++	page = { height: 887, scrolled: 224.8, window: 300 };
++	expect(twice()).toBe('');
++	page.window = LOW;
++	expect([twice(5), twice(-300), twice(300, 2)]).toEqual(['', '', '']);
++	zoomed.is = true;
++	expect(twice()).toBe('');
++});
++
++it('wants both tries at one window: the first may have folded the bar', () => {
++	draw(300);
++	listeners.get('resize')!();
++	draw(300);
++	expect(room()).toBe('');
++});
+diff --git a/web/apps/consumer/src/lib/ui/endInReach.ts b/web/apps/consumer/src/lib/ui/endInReach.ts
+new file mode 100644
+index 0000000..652d7ee
+--- /dev/null
++++ b/web/apps/consumer/src/lib/ui/endInReach.ts
+@@ -0,0 +1,59 @@
++import { KEYBOARD_OCCLUSION_THRESHOLD_PX, pinched } from './viewport.ts';
++
++/** A finger drawn up by less is a tap that was not held still. */
++const DRAWN_UP_PX = 24;
++
++/** How high the window is with the browser's own bar folded away. */
++function windowWithoutBar(): number {
++	const probe = document.createElement('div');
++	probe.style.cssText = 'position: absolute; visibility: hidden; block-size: 100lvh';
++	document.documentElement.append(probe);
++	const height = probe.getBoundingClientRect().height;
++	probe.remove();
++	return height;
++}
++
++/**
++ * Firefox 162 on Android, closed and opened again, keeps its bar in place, and yet lets a page scroll only
++ * as far as if the bar had folded away: the last 57 to 75 px of every page were out of reach, and its last
++ * words under our tab bar ("Come trattiamo i tuoi dati" by half, 97 pages measured on Android 9). There
++ * the page gets as much room more at its end, which then stays below the window itself. Told by what is
++ * measured: a finger drew the page up twice at the furthest it goes, the document goes on below the
++ * window, and the browser's bar is still there. Where the bar folds, the first of the two folds it.
++ */
++export function keepEndInReach(): () => void {
++	const root = document.documentElement;
++	const body = document.body;
++	let from: number | undefined;
++	let triedBefore = false;
++	const forget = () => {
++		triedBefore = false;
++		body.style.paddingBlockEnd = '';
++	};
++	const start = (event: TouchEvent) => {
++		from = event.touches.length === 1 ? event.touches[0].clientY : undefined;
++	};
++	const end = (event: TouchEvent) => {
++		const up = from === undefined ? 0 : from - event.changedTouches[0].clientY;
++		from = undefined;
++		if (up < DRAWN_UP_PX || pinched()) return;
++		const whole = windowWithoutBar();
++		const bar = whole - window.innerHeight;
++		const below = root.scrollHeight - window.innerHeight - window.scrollY;
++		const furthest = Math.max(0, root.scrollHeight - whole);
++		// A keyboard takes more than any bar.
++		const barStays = bar > 2 && bar < KEYBOARD_OCCLUSION_THRESHOLD_PX;
++		const outOfReach = barStays && below > 2 && Math.abs(window.scrollY - furthest) <= 2;
++		if (outOfReach && triedBefore) body.style.paddingBlockEnd = `${bar}px`;
++		triedBefore = outOfReach;
++	};
++	window.addEventListener('touchstart', start, { passive: true });
++	window.addEventListener('touchend', end, { passive: true });
++	window.addEventListener('resize', forget);
++	return () => {
++		window.removeEventListener('touchstart', start);
++		window.removeEventListener('touchend', end);
++		window.removeEventListener('resize', forget);
++		forget();
++	};
++}
+diff --git a/web/apps/consumer/src/routes/+layout.svelte b/web/apps/consumer/src/routes/+layout.svelte
+index c0a5701..71e744a 100644
+--- a/web/apps/consumer/src/routes/+layout.svelte
++++ b/web/apps/consumer/src/routes/+layout.svelte
+@@ -18,6 +18,7 @@
+ 	import { telemetry } from '#lib/telemetry/index.ts';
+ 	import { screenName } from '#lib/telemetry/screens.ts';
+ 	import { syncThemeColor, theme } from '#lib/ui/theme.svelte.ts';
++	import { keepEndInReach } from '#lib/ui/endInReach.ts';
+ 	import { installedOnIos } from '#lib/ui/files.ts';
+ 	import { keepToStart } from '#lib/ui/pageStart.ts';
+ 	import { followStuckHeight } from '#lib/ui/stuckHeight.ts';
+@@ -55,11 +56,13 @@
+ 		const untrack = trackViewportMetrics();
+ 		const unfollow = followStuckHeight();
+ 		const forget = followKeys();
++		const unreach = keepEndInReach();
+ 		const letGo = installedOnIos() ? keepToStart() : undefined;
+ 		return () => {
+ 			untrack();
+ 			unfollow();
+ 			forget();
++			unreach();
+ 			letGo?.();
+ 		};
+ 	});
