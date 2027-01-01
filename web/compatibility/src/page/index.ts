@@ -76,7 +76,8 @@ import {
 	trace,
 	lastGesture,
 	url,
-	written
+	written,
+	inSignIn
 } from './state.ts';
 import { screenful, textSpacing } from './spacing.ts';
 import { sweep } from './sweep.ts';
@@ -138,6 +139,7 @@ export const api = {
 	keepToast,
 	letToastGo,
 	written,
+	inSignIn,
 	attach,
 	focused,
 	keysSeen,
