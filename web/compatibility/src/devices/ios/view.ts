@@ -94,4 +94,8 @@ export interface View {
 	keepPage(context: string, timeout: number): Promise<void>;
 	/** What the web inspector and the screen showed while no page came, kept; where. */
 	inspectorEvidence(): Promise<string>;
+	/** The simulator's pixels per point. */
+	pixelScale(): Promise<number>;
+	/** Runs in the web context; work that only reads (`rerun`) is run again where its page went away. */
+	inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T>;
 }

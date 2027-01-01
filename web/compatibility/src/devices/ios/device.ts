@@ -14,7 +14,7 @@
 // back from the browser's plist and measured on the screen (bars.ts), window modes are measured
 // (windows.ts), typed text is read back. Anything not as asked for throws. The page gets only the
 // fixed scripts of scripts.ts; films are film.ts's.
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { timed, wait as delay, writeTiming } from './timing.ts';
@@ -37,6 +37,7 @@ import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, ke
 import { answer, covers, inSight, refuseCamera, uncover, windows } from './covers.ts';
 import { contexts, fresh, inspectorEvidence, keepPage, listed, toNative, toWeb } from './contexts.ts';
 import { press } from './press.ts';
+import { calibrate, frame, mapping, mappingKey, pixelScale, screenPoints } from './screen.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
 import { fold, place, prepareBars } from './bars.ts';
@@ -44,7 +45,7 @@ import { WEBVIEW_TIMEOUT, launchArguments, openUrl } from './capabilities.ts';
 import { filmStart, filmStop } from './film.ts';
 import { NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
-import { estimate, mappingKey, marksPlace, nativeBars, nativeControls, nativeElements, toPoints, viewportBox, type Mapping } from './geometry.ts';
+import { marksPlace, toPoints, viewportBox, type Mapping } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
@@ -53,7 +54,7 @@ import { PageError, died, lostContext, type WebContext } from './popups.ts';
 import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, gpuCrashSince, provisioned, reboot, type Provisioned } from './provision.ts';
 import { DOC, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
-import { retry, run, simctl, until, xcrun } from './shell.ts';
+import { run, simctl, until, xcrun } from './shell.ts';
 import * as ui from './ui.ts';
 import { LISTED_WITHIN, SAFARI, isTablet, parseVersion, safariStarts, startUntilListed, windowModes, type IosTarget } from './versions.ts';
 import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
@@ -67,8 +68,6 @@ export interface LaunchOptions {
 	provisioned?: Provisioned;
 }
 
-/** A host command or gesture slower than this is logged, with its time. */
-const SLOW_MS = 5000;
 /** Pictures taken anew, at most, of a screen all one colour before the placing marks are drawn over it. */
 const BLANK_LOOKS = 5;
 /** How often a command looks for a crash of the GPU stand-in while it waits. */
@@ -367,7 +366,7 @@ export class IosDevice implements Device, View {
 	 * Runs in the web context. Work that only reads (`rerun`) is run again in the page found anew when
 	 * the old one went away; other work runs once, in a context checked just before.
 	 */
-	private async inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T> {
+	async inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T> {
 		await this.toWeb();
 		if (!rerun) await this.fresh();
 		try {
@@ -531,63 +530,16 @@ return true;`,
 
 	// ---- The screen -------------------------------------------------------------------------------
 
-	/** A screenshot, upright. */
-	frame() {
-		return timed('screenshots', () => this.screenshotNow());
+	frame(): ReturnType<View['frame']> {
+		return frame(this);
 	}
 
-	private async screenshotNow() {
-		const { core } = this;
-		const file = join(core.results, `.simulator-${++core.shots}.png`);
-		try {
-			// A busy simulator refuses a picture now and then.
-			const asked = Date.now();
-			const taken = await timed('simctl', () =>
-				retry(3, 1500, () => {
-					this.token.check('screenshot');
-					return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
-				})
-			).then(
-				() => undefined,
-				async (error: unknown) => {
-					// simctl alone stood still for 3 minutes on iPads with iPadOS 26.5, in three jobs of CI run 53017330283:
-					// the driver is asked for the picture then.
-					if (!/timed out/.test(messageOf(error))) throw error;
-					console.log(`simctl gave no picture of the simulator in ${Math.round((Date.now() - asked) / 1000)} s: the driver was asked for it`);
-					return Buffer.from(await this.driver.takeScreenshot(), 'base64');
-				}
-			);
-			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
-			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
-			const raw = taken ?? (await readFile(file));
-			return new Frame(raw, core.state.orientation === 'landscape', await this.pixelScale());
-		} finally {
-			await rm(file, { force: true });
-		}
+	pixelScale(): Promise<number> {
+		return pixelScale(this);
 	}
 
-	private async pixelScale() {
-		const { core } = this;
-		if (!core.scale) {
-			const info = (await this.driver.execute('mobile: deviceScreenInfo')) as { scale?: number; statusBarSize?: { height?: number } };
-			if (!info?.scale) throw Error('XCUITest gave no screen scale');
-			core.scale = info.scale;
-			core.statusBar = info.statusBarSize?.height ?? 0;
-		}
-		return core.scale;
-	}
-
-	/** The screen in points, the bars over the page and the web views, from the accessibility tree. */
-	async screenPoints() {
-		const frame = await this.frame();
-		const screen = { width: frame.size.width / frame.scale, height: frame.size.height / frame.scale };
-		await this.toNative();
-		const tree = nativeElements(await this.driver.getPageSource());
-		const bars = nativeBars(tree, screen, this.core.statusBar);
-		const controls = nativeControls(tree);
-		const webView = tree.webViews.sort((a, b) => b.width * b.height - a.width * a.height)[0];
-		this.core.screens.set(this.core.state.orientation, screen);
-		return { frame, screen, bars, controls, webView };
+	screenPoints(): ReturnType<View['screenPoints']> {
+		return screenPoints(this);
 	}
 
 	private inPixels(bars: { top: number; bottom: number }) {
@@ -596,33 +548,15 @@ return true;`,
 	}
 
 	mappingKey(viewport: Viewport) {
-		return mappingKey(viewport, this.core.state.orientation === 'landscape');
+		return mappingKey(this, viewport);
 	}
 
-	/**
-	 * Appium's calibration taps an overlay twice: run on the blank page only, where nothing can be
-	 * pressed. Kept per viewport; presses correct it.
-	 */
-	private async calibrate() {
-		if ((await this.doc()).url !== this.core.blank) throw Error('Calibration runs on the blank page only');
-		const key = this.mappingKey(await this.viewport());
-		// Measured for this shape already, and nothing since moved the page on the screen (`Mappings`):
-		// it took 1.5 s a scenario on iOS 15.5 and 14 s on 18.6 (CI run 51320866412).
-		if (this.core.mappings.calibrated.has(key)) return;
-		const mapping = await this.inWeb(() => this.driver.execute('mobile: calibrateWebToRealCoordinatesTranslation') as Promise<Mapping>, false);
-		this.core.mappings.set(key, mapping, true);
+	private calibrate(): Promise<void> {
+		return calibrate(this);
 	}
 
-	/** The mapping known for this viewport, or a first estimate from the web view and the bars. */
-	async mapping(viewport: Viewport): Promise<Mapping | undefined> {
-		const key = this.mappingKey(viewport);
-		const known = this.core.mappings.get(key);
-		if (known) return known;
-		const { webView, bars } = await this.screenPoints();
-		if (!webView) return undefined;
-		const guess = estimate(webView, bars.top, viewport);
-		this.core.mappings.set(key, guess);
-		return guess;
+	mapping(viewport: Viewport): Promise<Mapping | undefined> {
+		return mapping(this, viewport);
 	}
 
 	// ---- Native input ----------------------------------------------------------------------------
