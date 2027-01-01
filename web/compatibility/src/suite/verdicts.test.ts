@@ -92,7 +92,7 @@ async function verdicts(only: string) {
 
 test('the areas make a red scenario of each finding, and a green one of a sound page', async () => {
 	const seen = await verdicts(
-		'^(hover-only controls|paint|english|axe) services(/fees|/exams|/results|/deadlines)?$|^english dark |^layer event(-week)? 1280x800$'
+		'^(hover-only controls|paint|english|axe) services(/fees|/exams|/results|/deadlines)?$|^english dark |^layer event(-week)? 1280x800$|^forced colours$'
 	);
 	const alert = 'services/deadlines shows an error: ErrorState "Qualcosa \u00e8 andato storto"';
 	const sizes = (...said: string[]) => ['390x844', '844x390', '820x1180', '1280x800'].flatMap((box) => said.map((one) => `${box}: ${one}`)).join(' | ');
@@ -128,6 +128,9 @@ test('the areas make a red scenario of each finding, and a green one of a sound 
 		'english dark services/mensa': null,
 		'layer event 1280x800':
 			'[data-event-details] is not whole in the window (the panel at 1200,200,1580,500, its anchor at 100,220,400,300, the window 1280\u00d7800)',
-		'layer event-week 1280x800': null
+		'layer event-week 1280x800': null,
+		// Every page and the dialog, each judged though one before it was wrong.
+		'forced colours':
+			'map in forced colours: Horizontal page overflow 1300 > 1280 at p.meta [the visible part 1280x800 of the window 1280x800] || the dialog in forced colours: Overflow 12 at footer [the visible part 1280x800 of the window 1280x800]'
 	});
 });

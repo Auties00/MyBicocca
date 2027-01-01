@@ -12,6 +12,7 @@ import { noteInReport, skip } from './context.ts';
 import { closedByEscape, secondEscape } from './focusWalk.ts';
 import { inTurn } from './inTurn.ts';
 import { messageOf } from '../errors.ts';
+import { Problems } from './problems.ts';
 import { videoVerdict } from './videoHere.ts';
 import { audit, cannotPlay, fatal, firefoxPlays, inspect, keyboardUp, onceFree, runSteps, settled, until, untilSaying, visit } from './steps.ts';
 import { messageShows, noMessage, turn } from './upright.ts';
@@ -38,6 +39,21 @@ export async function openPin(d: Device, site: Site) {
 	await runSteps(d, layerNamed('pin-create').open);
 	await until(() => d.call('exists', [PIN.field], { again: true }), (e) => e, 'the PIN dialog');
 	await settled(d);
+}
+
+/**
+ * Visits each route, then opens the PIN dialog, and audits each, whatever the others gave; what failed, all
+ * of it. `how` ends the name each has in a failure: how the page is shown there (" by touch").
+ */
+export async function auditInTurn(d: Device, site: Site, routes: readonly string[], how = ''): Promise<void> {
+	const problems = new Problems();
+	for (const route of routes) {
+		await visit(d, site, route);
+		await problems.of(() => audit(d, route + how));
+	}
+	await openPin(d, site);
+	await problems.of(() => audit(d, 'the dialog' + how));
+	problems.judge();
 }
 
 /**

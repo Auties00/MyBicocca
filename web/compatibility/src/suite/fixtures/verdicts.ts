@@ -33,7 +33,7 @@ const WRONG: Record<string, Answers> = {
 	'services/results': { drawn: false, axe: axe({ violations: [issue('aria-hidden-focus', 'serious')] }) },
 	'services/deadlines': { states: { errors: ['ErrorState "Qualcosa \u00e8 andato storto"'], empties: [] } },
 	'elearning/5101': { appearance: { lang: 'en', theme: 'light', reducedMotion: true } },
-	'settings/security': { axe: axe({ violations: [issue('color-contrast', 'serious')] }) },
+	'settings/security': { opened: ['Overflow 12 at footer'], axe: axe({ violations: [issue('color-contrast', 'serious')] }) },
 	map: { audit: ['Horizontal page overflow 1300 > 1280 at p.meta'] },
 	// The panel half out of the window (Firefox 162), its anchor where it is on the sound page.
 	'calendar?view=day': { panel: [1200, 200, 1580, 500] }
@@ -67,11 +67,13 @@ const viewport = () => ({
 /** What a sound page answers. */
 const sound: Record<string, (...args: never[]) => unknown> = {
 	addresses: () => [],
-	appearance: () => ({ lang: 'en', theme: 'dark', reducedMotion: true, forcedColors: false }),
-	audit: () => [],
+	appearance: () => ({ lang: 'en', theme: 'dark', reducedMotion: true, forcedColors: true }),
+	// `opened`: what is wrong once a layer is open there.
+	audit: () => (page.open ? (WRONG[route()]?.opened ?? []) : []),
 	axe: () => axe(),
 	depth: () => page.open,
 	englishUi: () => ({ lang: 'en', italian: [] }),
+	exists: () => true,
 	forget: () => undefined,
 	hoverOnly: () => [],
 	inspect: (selector?: string) => {
@@ -136,4 +138,4 @@ begin({
 	launch: async () => device
 } as Context);
 
-for (const area of ['hover', 'paint', 'english', 'axe', 'layers']) await import(`../areas/${area}.ts`);
+for (const area of ['hover', 'paint', 'english', 'axe', 'layers', 'media']) await import(`../areas/${area}.ts`);

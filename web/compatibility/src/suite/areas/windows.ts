@@ -5,7 +5,7 @@
 import type { WindowMode } from '../../devices/device.ts';
 import { area, scenario, skip } from '../context.ts';
 import { fits, named, SizesGot, type Box } from '../boxes.ts';
-import { openPin, PIN } from '../layers.ts';
+import { auditInTurn, openPin, PIN } from '../layers.ts';
 import { Problems } from '../problems.ts';
 import { audit, inspect, visit } from '../steps.ts';
 
@@ -22,14 +22,7 @@ area((c) => {
 				if (!d.windowing) skip(`${d.info.browser} on ${d.info.system} has no window modes`);
 				if (!d.windowing.modes.includes(mode)) skip(`${d.info.system} on ${d.info.device} does not offer ${mode} (it offers ${d.windowing.modes.join(', ')})`);
 				await d.windowing.set(mode);
-				const problems = new Problems();
-				for (const route of ['services', 'calendar?view=week', 'elearning/5101']) {
-					await visit(d, c.site, route);
-					await problems.of(() => audit(d, `${route} in ${mode}`));
-				}
-				await openPin(d, c.site);
-				await problems.of(() => audit(d, `the dialog in ${mode}`));
-				problems.judge();
+				await auditInTurn(d, c.site, ['services', 'calendar?view=week', 'elearning/5101'], ` in ${mode}`);
 			});
 
 	scenario('windows 300 to 600 pixels high', async (t, c) => {
