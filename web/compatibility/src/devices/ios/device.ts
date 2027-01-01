@@ -44,6 +44,7 @@ import { armClick, pressedAgain, pressEnded, pressError, type NoClick, type Pres
 import { explanations, type Explanation } from './pressAgain.ts';
 import { FirstTapArm, lostClick, lostFirstTap } from './firstTap.ts';
 import { holdsStill, LIFT_EDGE, standing, viewText } from '../native.ts';
+import { allOneColour } from '../picture/oneColour.ts';
 import { explainMarkers, findMarkers, markerBlobs, markersGone, marksStayed, type Markers } from '../picture/markers.ts';
 import { cut } from '../picture/picture.ts';
 import { Frame } from './frame.ts';
@@ -61,7 +62,6 @@ import {
 	formBar,
 	learn,
 	mappingKey,
-	allOneColour,
 	marksPlace,
 	nativeBars,
 	nativeControls,
