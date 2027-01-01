@@ -34,7 +34,7 @@ import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChrome
 import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
-import { chromeTheme, chromeZoom, chromeZoomFor, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { chromeTheme, chromeZoom, chromeZoomFor, desktopSite, firefoxAutomaticFonts, menu, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
@@ -44,13 +44,13 @@ import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { addressOf, classify, contextGone, historyMovesOf, isDead, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
-import { fold, orientation, turn, type Hinged } from './posture.ts';
+import { orientation, type Hinged } from './posture.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { edgesShown, middle, notResponding, pageView, parseHierarchy, SUGGESTIONS_ID, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
+import { edgesShown, middle, notResponding, pageView, parseHierarchy, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { barBetweenPages, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
@@ -60,6 +60,7 @@ import { Scroll } from './input/scroll.ts';
 import { PageView } from './screen/pageView.ts';
 import { Dialogs } from './screen/dialogs.ts';
 import { Windows } from './screen/windows.ts';
+import { Stance } from './screen/stance.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -92,6 +93,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #stance: Stance;
 	readonly #windows: Windows;
 	readonly #dialogs: Dialogs;
 	readonly #view: PageView;
@@ -124,8 +126,6 @@ export class AndroidDevice implements Device {
 	#imageLine?: string;
 	/** Firefox's bar over the page with a layer open, as the press being made found it (barOffPage): said with its failure. */
 	#barOverLayer: string | undefined;
-	/** When `#hideKeyboard` last saw the keyboard gone (Date.now()). */
-	#keyboardGone = 0;
 	/** Whether the press under way had its marks drawn again (`redrawPartlySeen`), and how many presses did so far. */
 	#redrawn = false;
 	/** Whether the press under way has put the keyboard away for its control (`#prove`): once only. */
@@ -148,9 +148,6 @@ export class AndroidDevice implements Device {
 	 * 'native', the API 28 image's Chrome 69), which no scenario switches.
 	 */
 	#desktopDefault = false;
-	#turned: boolean;
-	#posture?: 'closed' | 'half' | 'open';
-	#placed?: 'top' | 'bottom' | 'compact';
 	/** When the last action that may open a tab began (a press, a key, a navigation). */
 	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
@@ -200,8 +197,8 @@ export class AndroidDevice implements Device {
 			sleep: (ms) => this.#sleep(ms),
 			keep: (label) => this.#evidence.keepScreen(label),
 			closeOffer: async () => !!(await this.#dialogs.closeOffer(await this.#tree(), true)),
-			turned: () => this.#turned,
-			upright: (work) => this.#upright(work)
+			turned: () => this.#stance.turned,
+			upright: (work) => this.#stance.upright(work)
 		};
 		this.#hinge = { e: this.#e, physical: setup.physical, sleep: (ms) => this.#sleep(ms) };
 		this.#film = new AppiumFilm((work) => {
@@ -212,14 +209,11 @@ export class AndroidDevice implements Device {
 			});
 		});
 		this.#state = this.#defaults();
-		this.#turned = setup.screen.turned;
-		this.#posture = setup.screen.posture;
-		this.#placed = setup.screen.bars;
 
 		this.#scroll = new Scroll(common, {
 			evidence: this.#evidence,
 			state: () => this.#state,
-			placed: () => this.#placed,
+			placed: () => this.#stance.placed,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
 			pageViewOrKept: (keep) => this.#view.pageViewOrKept(keep),
@@ -229,7 +223,7 @@ export class AndroidDevice implements Device {
 		});
 		this.#view = new PageView(common, {
 			evidence: this.#evidence,
-			placed: () => this.#placed,
+			placed: () => this.#stance.placed,
 			window: () => this.#windows.window,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
@@ -248,15 +242,23 @@ export class AndroidDevice implements Device {
 			view: this.#view,
 			dialogs: this.#dialogs,
 			hinge: this.#hinge,
-			turned: () => this.#turned,
+			turned: () => this.#stance.turned,
 			pkg: () => this.#pkg(),
 			blank: () => this.#blank(),
 			tree: () => this.#tree(),
 			mobile: (name, args) => this.#mobile(name, args),
-			turn: (landscape) => this.#turn(landscape),
+			turn: (landscape) => this.#stance.turn(landscape),
 			reopen: (url) => this.reopen(url),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)
+		});
+		this.#stance = new Stance(common, {
+			tabs: this.#tabs,
+			ui: this.#ui,
+			hinge: this.#hinge,
+			posture: () => this.posture,
+			native: (work) => this.#native(work),
+			sleep: (ms) => this.#sleep(ms)
 		});
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
@@ -268,17 +270,17 @@ export class AndroidDevice implements Device {
 		};
 		this.orientation = {
 			get: () => orientation(this.#hinge),
-			set: (to) => this.#turn(to === 'landscape')
+			set: (to) => this.#stance.turn(to === 'landscape')
 		};
-		this.posture = setup.target.family === 'foldable' ? { set: (to) => this.#fold(to) } : undefined;
-		this.keyboard = { shown: () => this.#e.keyboardShown(), hide: () => this.#hideKeyboard() };
+		this.posture = setup.target.family === 'foldable' ? { set: (to) => this.#stance.fold(to) } : undefined;
+		this.keyboard = { shown: () => this.#e.keyboardShown(), hide: () => this.#stance.hideKeyboard() };
 		// Chrome and Firefox move their bar in their settings. Custom Tabs and in-app views have their
 		// own bars, which do not move.
 		const movable = ['chrome', 'firefox'].includes(this.#app?.name ?? '') && setup.target.browser !== 'customtabs';
 		this.bars = {
 			measure: () => this.#view.measureBars(),
 			fold: () => this.#scroll.foldBars(),
-			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
+			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#stance.placeBars(where) })
 		};
 		this.popups = { answer: async () => [...this.#dialogs.offersClosed.splice(0), ...(await this.#dialogs.answer()).map((a) => a.said)], windows: () => this.#windows.windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
@@ -509,11 +511,6 @@ export class AndroidDevice implements Device {
 		return this.#setup.site.url('demo', '__ci/blank');
 	}
 
-	/** The posture the screen configuration says, before the browser starts (`#start` at boot, after a reboot). */
-	async #foldAsConfigured() {
-		if (this.posture) await this.#fold(this.#setup.screen.posture ?? 'open');
-	}
-
 	/** Orientation, posture and bar position as the screen configuration says. */
 	async #configure() {
 		const { screen } = this.#setup;
@@ -522,10 +519,10 @@ export class AndroidDevice implements Device {
 		// which stands it upright on a turned configuration.
 		this.#windows.standsStill = false;
 		const turns = (await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait');
-		if (turns) await this.#turn(screen.turned);
+		if (turns) await this.#stance.turn(screen.turned);
 		const stood = await this.#windows.drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
 		if (stood) this.#notes.startNotes.push(stood);
-		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
+		if (screen.bars && this.bars.place) await this.#stance.placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
 	}
@@ -592,7 +589,7 @@ export class AndroidDevice implements Device {
 			});
 		}
 		// After the waits above where the browser was not running: the guest answers and has settled.
-		if (fold) await this.#foldAsConfigured();
+		if (fold) await this.#stance.foldAsConfigured();
 		if (driving === 'geckodriver') {
 			// geckodriver starts Firefox itself, with the prefs in its config file.
 			const major = Number.parseInt(this.info.browserVersion, 10);
@@ -1063,7 +1060,7 @@ export class AndroidDevice implements Device {
 
 	async back(): Promise<void> {
 		// With the keyboard up, back only puts the keyboard away.
-		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
+		if (await this.#e.keyboardShown()) await this.#stance.hideKeyboard();
 		const page = this.#channel();
 		const before = await page.document();
 		const from = await addressOf(page);
@@ -1339,10 +1336,10 @@ export class AndroidDevice implements Device {
 			// the times, after the keyboard went: when the control last moved, and when it stood still.
 			if (!retried && !this.#keyboardAway && (await this.#e.keyboardShown())) {
 				this.#keyboardAway = true;
-				await this.#hideKeyboard();
+				await this.#stance.hideKeyboard();
 				const start = Date.now();
 				const settled = await stillAfterKeyboard(() => this.call('target', []), (ms) => this.#sleep(ms));
-				const after = (ms: number) => `${Math.round(start - this.#keyboardGone + ms)} ms after the keyboard went`;
+				const after = (ms: number) => `${Math.round(start - this.#stance.keyboardGone + ms)} ms after the keyboard went`;
 				const line =
 					`${name}: the keyboard put away; ` +
 					(settled.moved === undefined ? 'the control did not move, ' : `the control moved last ${after(settled.moved)}, `) +
@@ -1746,30 +1743,30 @@ export class AndroidDevice implements Device {
 		await this.#evidence.systemRestarted();
 		// The logs of a failure then hold only this scenario.
 		await this.#e.clearLogs();
-		await this.#leaveAddressBar();
-		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
+		await this.#stance.leaveAddressBar();
+		if (await this.#e.keyboardShown()) await this.#stance.hideKeyboard();
 		if (this.#windows.window !== 'full') await this.#windows.setWindow('full');
 		await this.closeOpened();
 		// The blank page first: it carries the page bundle, which the settings are checked through.
 		await this.open(this.#blank());
 		await this.apply(this.#defaults());
-		if (this.posture && this.#posture !== (this.#setup.screen.posture ?? 'open')) await this.#fold(this.#setup.screen.posture ?? 'open');
+		if (this.posture && this.#stance.posture !== (this.#setup.screen.posture ?? 'open')) await this.#stance.fold(this.#setup.screen.posture ?? 'open');
 		// The screen's own position, not the one last asked for: a scenario that turned it otherwise, or
 		// Android turning it by itself, left the next scenarios upright on a turned configuration
 		// (android-29-phone-chrome-3, CI run 51320866412: every axe CoffeecApp layer, upright, failed).
 		// After the posture: a foldable that a scenario left half folded is turned as it is configured.
 		const wanted = this.#setup.screen.turned ? 'landscape' : 'portrait';
 		const now = await orientation(this.#hinge);
-		if (now !== wanted || this.#turned !== this.#setup.screen.turned) {
+		if (now !== wanted || this.#stance.turned !== this.#setup.screen.turned) {
 			// What it was read from, as the system answers, once per reset that turns: a wrong reading (a
 			// closed foldable) shows in the log at once, not as a device that dies.
 			const size = (await this.#e.sh(['wm', 'size']).catch((error: unknown) => `wm size failed: ${firstLine(error)}`)).trim().replace(/\s+/g, ' ');
-			const raw = `rotation ${await this.#e.rotation().catch(() => '?')}, ${size}${this.posture ? `, posture ${this.#posture}` : ''}`;
-			if (now !== wanted && this.#turned === this.#setup.screen.turned)
+			const raw = `rotation ${await this.#e.rotation().catch(() => '?')}, ${size}${this.posture ? `, posture ${this.#stance.posture}` : ''}`;
+			if (now !== wanted && this.#stance.turned === this.#setup.screen.turned)
 				console.log(`The screen was ${now} as the scenario began (${raw}), not ${wanted} as its configuration: turned back`);
 			else console.log(`The screen is turned to ${wanted} (read ${now}: ${raw})`);
 			// A screen that will not turn back is a device that cannot go on: the next scenarios would only repeat it.
-			await this.#turn(this.#setup.screen.turned).catch((error: unknown) => {
+			await this.#stance.turn(this.#setup.screen.turned).catch((error: unknown) => {
 				throw new DeviceDied(`The screen does not turn back to ${wanted}, as its configuration is`, { cause: error });
 			});
 			const after = await orientation(this.#hinge);
@@ -1781,7 +1778,7 @@ export class AndroidDevice implements Device {
 			const stood = await this.#windows.drawsAgain('since the last scenario');
 			if (stood) this.#notes.resetNotes.push(stood);
 		}
-		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
+		if (this.bars.place && this.#setup.screen.bars && this.#stance.placed !== this.#setup.screen.bars) await this.#stance.placeBars(this.#setup.screen.bars);
 	}
 
 	lease(): Device & { abandon(): void } {
@@ -1830,9 +1827,9 @@ export class AndroidDevice implements Device {
 			this.#evidence.systemServer = undefined;
 			await e.reboot();
 			await prepare(this.#setup);
-			this.#turned = false;
-			this.#posture = undefined;
-			this.#placed = undefined;
+			this.#stance.turned = false;
+			this.#stance.posture = undefined;
+			this.#stance.placed = undefined;
 			this.#windows.window = 'full';
 			this.#state = this.#defaults();
 			this.#schemeRead = false;
@@ -1881,85 +1878,10 @@ export class AndroidDevice implements Device {
 
 	// ----- Orientation, posture, keyboard ---------------------------------------------------------
 
-	/** Turns the screen; the page answers the turn over several frames. */
-	async #turn(landscape: boolean): Promise<void> {
-		await turn(this.#hinge, landscape);
-		this.#turned = landscape;
-		await this.#sleep(1200);
-	}
-
-	/**
-	 * Runs `work` with the screen upright, as a person turns a phone to reach a menu longer than the
-	 * landscape screen is tall, and turns it back after. `work` as it is on an upright screen.
-	 */
-	async #upright<T>(work: () => Promise<T>): Promise<T> {
-		if (!this.#turned) return work();
-		await this.#turn(false);
-		try {
-			return await work();
-		} finally {
-			await this.#turn(true);
-		}
-	}
-
-	/** Folds or unfolds the hinge; the page answers over several frames. */
-	async #fold(to: 'closed' | 'half' | 'open'): Promise<void> {
-		await fold(this.#hinge, to);
-		this.#posture = to;
-		await this.#sleep(1200);
-	}
-
-	/**
-	 * Puts the keyboard away with BACK. A keyboard still up 10 s on is one BACK does not reach: it went
-	 * past the keyboard to the browser, which left its page. In CI run 51154186076 (API 34, Chrome 159)
-	 * the keyboard stayed on screen over no field of Chrome's, and each later reset pressed BACK again,
-	 * 49 times, until Chrome left its first page, closed the tab and stopped. So the browser is restarted
-	 * at once (DeviceDied), which takes such a keyboard down with it.
-	 */
-	async #hideKeyboard(): Promise<void> {
-		if (!(await this.#e.keyboardShown())) return;
-		await this.#e.keyevent(BACK);
-		const end = Date.now() + 10_000;
-		while (await this.#e.keyboardShown()) {
-			if (Date.now() > end) throw new DeviceDied('The keyboard stayed up 10 s after BACK: BACK does not reach it, and goes to the browser instead');
-			await this.#sleep(250);
-		}
-		this.#keyboardGone = Date.now();
-		await this.#sleep(400);
-	}
-
-	/**
-	 * Leaves a Chromium browser's address bar in edit mode, as a person does: BACK takes its keyboard
-	 * down, and BACK again leaves the bar. Its suggestions lie over the whole page, and the page opened
-	 * under them is not reached. A Tab out of the page puts Chrome 159 so: after "focus in folder" in all
-	 * five API 34 Chrome jobs of CI run 51154186076 (and "focus in pin-create" before it in two), the
-	 * phones' presses found their controls hidden for 33 to 41 scenarios running, and the reset's one
-	 * BACK for the keyboard left the bar editing. A bar still editing after two fails the reset by name.
-	 */
-	async #leaveAddressBar(): Promise<void> {
-		const app = this.#app;
-		if (app?.engine !== 'chromium' || this.#setup.target.browser === 'customtabs') return;
-		const id = `${app.package}:id/${SUGGESTIONS_ID}`;
-		const editing = async () => (await this.#native((s) => s.findElements('id', id))).length > 0;
-		for (let press = 0; await editing(); press++) {
-			if (press === 2) throw new DeviceDied(`${app.label}'s address bar stays in edit mode after two BACKs, its suggestions over the page`);
-			await this.#e.keyevent(BACK);
-			await this.#sleep(700);
-		}
-	}
-
 	// ----- The browser's own windows and bars -----------------------------------------------------
 
 	async #tree(): Promise<UiNode[]> {
 		return parseHierarchy(await this.#native((s) => s.getPageSource()));
-	}
-
-	/** Moves the address bar or toolbar through the browser's own setting (browserUi.ts). */
-	async #placeBars(where: 'top' | 'bottom' | 'compact'): Promise<void> {
-		if (!this.#app) throw new Unsupported(`${this.info.browser}'s bar does not move`);
-		await placeBars(this.#ui, this.#app, where);
-		this.#placed = where;
-		await this.#tabs.followRebuiltTab('its bar moved');
 	}
 
 	/**
