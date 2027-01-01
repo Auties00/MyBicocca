@@ -584,11 +584,10 @@ export class AndroidDevice implements Device {
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
 		this.#standsStill = false;
-		if ((await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait')) {
-			await this.#turn(screen.turned);
-			const stood = await this.#drawsAgain('after the turn that follows its start');
-			if (stood) this.#startNotes.push(stood);
-		}
+		const turns = (await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait');
+		if (turns) await this.#turn(screen.turned);
+		const stood = await this.#drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
+		if (stood) this.#startNotes.push(stood);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
 		if (this.#app?.name === 'firefox') await this.#textSize(screen.text);
@@ -2225,7 +2224,7 @@ export class AndroidDevice implements Device {
 		});
 		if (!stood) return undefined;
 		this.#standsStill = !stood.draws;
-		console.log(`::warning title=Window stood still::${this.info.browser} on ${this.info.system}: ${stood.said}`);
+		console.log(`::warning title=Window not drawn::${this.info.browser} on ${this.info.system}: ${stood.said}`);
 		return stood.said;
 	}
 

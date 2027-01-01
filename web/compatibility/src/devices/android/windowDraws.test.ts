@@ -84,7 +84,7 @@ test("a dialog of Android's over the page is put away, before anything is starte
 	const launcher = `android: "Wait" to "Pixel Launcher isn't responding"`;
 	const covered = over([[launcher]], (_, answered) => answered > 0);
 	const { said, draws } = (await covered.run())!;
-	assert.match(said, /in 1\.png; answered android: "Wait" to "Pixel Launcher isn't responding": it draws$/);
+	assert.match(said, /^Something lay over the browser's page after the turn: .* in 1\.png; answered android: "Wait" to "Pixel Launcher isn't responding": it draws$/);
 	assert.deepEqual([draws, covered.done.started], [true, 0]);
 	const twice = over([[launcher], [launcher]], (_, answered) => answered > 1);
 	assert.equal((await twice.run())!.draws, true);
