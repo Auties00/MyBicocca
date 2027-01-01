@@ -11,6 +11,7 @@ import { whole } from '../../config/parts.ts';
 import { DeviceDied, DeviceFault, Unsupported, type Device, type DeviceInfo } from '../../devices/device.ts';
 import { noAnswer, onAndroid as androidLease, onDesktop as lease } from '../../devices/fixtures/platforms.ts';
 import type { ScenarioEvent } from '../../contracts/outcome.ts';
+import type { AuditFinding } from '../../page/findings.ts';
 import type { Site } from '../../site/contract.ts';
 import { begin, endAsSkipped, hooks, scenario, skip, start, undo, type Context } from '../context.ts';
 import { messageOf } from '../../errors.ts';
@@ -19,7 +20,7 @@ import { inTurn, NoneAfter } from '../inTurn.ts';
 import { afreshIfStuck } from '../keyboardStuck.ts';
 import { Problems } from '../problems.ts';
 import { SafariShift } from '../safariShift.ts';
-import { eitherInReach } from '../steps.ts';
+import { audit, eitherInReach } from '../steps.ts';
 
 const which = process.env.MYBICOCCA_FIXTURE_CASE ?? '';
 const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!, line + '\n');
@@ -388,9 +389,13 @@ if (which === 'abandoned') {
 }
 
 // Several flows in one scenario: one fails, one cannot be done here, one passes, one is still at it when the time runs out.
-/** A page that holds every control asked for, still and in reach. */
+/** A page that holds every control asked for, still and in reach, one of them by a narrow strip. */
 const pressable = {
-	call: async (name: string) => (name === 'seek' ? 'found' : name === 'inReach' ? true : { rect: { x: 1, y: 1, width: 9, height: 9 } })
+	info: { platform: 'desktop' },
+	call: async (name: string) => {
+		if (name === 'audit') return [{ rule: 'narrow-strip', at: 'button.card "Analisi"', width: 7 }] satisfies AuditFinding[];
+		return name === 'seek' ? 'found' : name === 'inReach' ? true : { rect: { x: 1, y: 1, width: 9, height: 9 } };
+	}
 } as unknown as Device;
 
 if (which === 'in-turn' || which === 'in-turn-hangs')
@@ -403,7 +408,10 @@ if (which === 'in-turn' || which === 'in-turn-hangs')
 				if (name === 'fails') throw Error('no button "Continua"');
 				if (name === 'not here') skip('no camera');
 				// What a step says of itself goes to the job's log and to the scenario's report.
-				if (name === 'passes') await eitherInReach(pressable, { css: '#go', instead: { css: '#other' } });
+				if (name === 'passes') {
+					await eitherInReach(pressable, { css: '#go', instead: { css: '#other' } });
+					await audit(pressable, 'the week');
+				}
 				if (name === 'hides') throw new NoneAfter('a tab in front; not judged: hides, last');
 				// As a step that waits: over once the browser no longer answers it.
 				while (name === 'hangs') await delay(50, await c.device.call('url', []));
