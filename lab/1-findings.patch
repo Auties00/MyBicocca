@@ -1,60 +1,60 @@
 diff --git a/web/compatibility/src/devices/ios/homeScreen.test.ts b/web/compatibility/src/devices/ios/homeScreen.test.ts
-index becb26ede..411a772dd 100644
+index becb26ede..5935f347a 100644
 --- a/web/compatibility/src/devices/ios/homeScreen.test.ts
 +++ b/web/compatibility/src/devices/ios/homeScreen.test.ts
 @@ -96,6 +96,58 @@ for (const late of [0, 2000])
  		assert.equal(swipes, 1);
  	});
  
-+test('the short sheet of iPadOS 26.0 is opened by the lower "More" in it, and not swiped before', async () => {
++/** A share sheet at 786, 90 whose elements are placed from its own corner, as iPadOS 26.0 gives them. */
++function sheetApp({ actionsMore, clickWorks = true }: { actionsMore: boolean; clickWorks?: boolean }) {
 +	const done: string[] = [];
-+	const at: Record<string, number> = { 'apps More': 255, 'actions More': 380, 'page More': 405, 'below More': 700 };
++	let swipes = 0;
++	const opened = () => done.includes(clickWorks ? 'actions More' : 'tap 1102, 389') || (!actionsMore && swipes > 0);
 +	const browser = {
-+		execute: async (command: string) => assert.ok(!command.startsWith('mobile: drag') || done.includes('actions More'), 'a swipe closes the short sheet'),
++		execute: async (command: string, at: { x: number; y: number }) => {
++			if (command === 'mobile: tap') done.push(`tap ${at.x}, ${at.y}`);
++			if (command !== 'mobile: dragFromToWithVelocity') return;
++			assert.ok(!actionsMore || opened(), 'a swipe closes the short sheet');
++			swipes++;
++		},
 +		updateSettings: async () => {},
 +		findElements: async (_using: string, predicate: string) => {
 +			const open = done.includes('Share');
-+			if (predicate === 'label == "More"') return open ? Object.keys(at).map((ELEMENT) => ({ ELEMENT })) : [];
++			if (predicate.includes('"actionGroupCell"')) return open && actionsMore && !opened() ? [{ ELEMENT: 'actions More' }] : [];
++			assert.ok(!/"More"/.test(predicate) || predicate.includes('Tab Options'), "the apps' More is not asked for");
 +			if (predicate.includes('XCUIElementTypePopover')) return open ? [{ ELEMENT: 'sheet' }] : [];
 +			if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
-+			if (predicate.includes('"Add to Home Screen"')) return done.includes('actions More') ? [{ ELEMENT: 'Add to Home Screen' }] : [];
++			if (predicate.includes('"Add to Home Screen"')) return opened() ? [{ ELEMENT: 'Add to Home Screen' }] : [];
 +			const found = ['Share', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
 +			return found ? [{ ELEMENT: found }] : [];
 +		},
 +		isElementDisplayed: async () => true,
-+		getElementRect: async (id: string) => (id === 'sheet' ? { x: 786, y: 90, width: 375, height: 380 } : { x: id === 'page More' ? 300 : 1050, y: at[id] ?? 400, width: 60, height: 60 }),
++		getElementRect: async (id: string) => (id === 'sheet' ? { x: 786, y: 90, width: 375, height: 379 } : { x: 274, y: 232, width: 83, height: 134 }),
 +		getElementAttribute: async (_id: string, name: string) => (name === 'hittable' ? 'false' : 'MyBicocca'),
 +		elementClear: async () => {},
 +		elementSendKeys: async () => {},
 +		elementClick: async (id: string) => void done.push(id)
 +	} as unknown as WebdriverIO.Browser;
-+	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca');
++	return { done, add: () => addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca') };
++}
++
++test('the short sheet of iPadOS 26.0 is opened by the "More" of its actions, and not swiped before', { timeout: 60_000 }, async () => {
++	const { done, add } = sheetApp({ actionsMore: true });
++	await add();
 +	assert.deepEqual(done, ['Share', 'actions More', 'Add to Home Screen', 'Add', 'MyBicocca']);
 +});
 +
-+test('a full share sheet whose only "More" is in its row of apps is swiped, not opened by it', { timeout: 60_000 }, async () => {
-+	const done: string[] = [];
-+	let swipes = 0;
-+	const browser = {
-+		execute: async (command: string) => void (command === 'mobile: dragFromToWithVelocity' && swipes++),
-+		updateSettings: async () => {},
-+		findElements: async (_using: string, predicate: string) => {
-+			const open = done.includes('Share');
-+			if (predicate === 'label == "More"') return open ? [{ ELEMENT: 'apps More' }, { ELEMENT: 'its label' }] : [];
-+			if (predicate.includes('XCUIElementTypePopover')) return open ? [{ ELEMENT: 'sheet' }] : [];
-+			if (predicate.includes('XCUIElementTypeTextField')) return [{ ELEMENT: 'field' }];
-+			if (predicate.includes('"Add to Home Screen"')) return open && swipes && !done.includes('apps More') ? [{ ELEMENT: 'Add to Home Screen' }] : [];
-+			const found = ['Share', 'Add', 'MyBicocca'].find((label) => predicate.includes(`"${label}"`));
-+			return found ? [{ ELEMENT: found }] : [];
-+		},
-+		isElementDisplayed: async () => true,
-+		getElementRect: async (id: string) => (id === 'sheet' ? { x: 786, y: 90, width: 375, height: 700 } : { x: 1050, y: id === 'its label' ? 300 : 255, width: 60, height: id === 'its label' ? 15 : 60 }),
-+		getElementAttribute: async (_id: string, name: string) => (name === 'hittable' ? 'false' : 'MyBicocca'),
-+		elementClear: async () => {},
-+		elementSendKeys: async () => {},
-+		elementClick: async (id: string) => void done.push(id)
-+	} as unknown as WebdriverIO.Browser;
-+	await addToHomeScreen({ browser, bundle: 'com.apple.mobilesafari', native: async () => {}, window: async () => ({ width: 1180, height: 820 }) }, 'MyBicocca');
++test('where the press on that "More" opens nothing it is touched where the sheet shows it', { timeout: 60_000 }, async (t) => {
++	t.mock.method(console, 'log', () => {});
++	const { done, add } = sheetApp({ actionsMore: true, clickWorks: false });
++	await add();
++	assert.deepEqual(done, ['Share', 'actions More', 'tap 1102, 389', 'Add to Home Screen', 'Add', 'MyBicocca']);
++});
++
++test('a full share sheet, whose "More" is the apps\u2019 alone, is swiped', { timeout: 60_000 }, async () => {
++	const { done, add } = sheetApp({ actionsMore: false });
++	await add();
 +	assert.deepEqual(done, ['Share', 'Add to Home Screen', 'Add', 'MyBicocca']);
 +});
 +
@@ -105,7 +105,7 @@ index 49ddc3439..950a58809 100644
  	const app = settingsApp(['General', 'Multitasking & Gestures']);
  	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
 diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
-index 866c218cf..e4b4291d1 100644
+index 866c218cf..be91c0235 100644
 --- a/web/compatibility/src/devices/ios/ui.ts
 +++ b/web/compatibility/src/devices/ios/ui.ts
 @@ -186,8 +186,18 @@ export async function settings(ui: Native, page: string, option: string | readon
@@ -129,36 +129,24 @@ index 866c218cf..e4b4291d1 100644
  		if (!(await chosen(ui, named(names)))) {
  			console.log(`Settings does not show ${names.join(' or ')} as chosen after the press: pressed once more`);
  			await scrollTo(ui, named(names), `Settings' ${names.join(' or ')}`, undefined, small);
-@@ -1040,6 +1050,9 @@ export async function windowCards(ui: Native): Promise<string[]> {
- 	return find(ui, '-ios predicate string', `name BEGINSWITH ${quote(`card:${ui.bundle}:`)}`);
- }
- 
-+/** How far apart two rows of buttons in the share sheet stand at the least, in points: some 120 seen, a button and its label up to 70. */
-+const ROW_APART = 95;
-+
- /** An iPad's share sheet: a popover, and the region beside it that closes it. */
- const SHARE_SHEET = 'type == "XCUIElementTypePopover" OR name == "PopoverDismissRegion"';
- 
-@@ -1079,6 +1092,24 @@ export async function addToHomeScreen(ui: Native, name: string) {
+@@ -1079,6 +1089,22 @@ export async function addToHomeScreen(ui: Native, name: string) {
  	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
  	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
  	const box = sheet ? await rectOf(ui, sheet) : undefined;
 +	// iPadOS 26.0 may show the sheet in its short form, two rows of buttons with a "More" at the end of each: with
-+	// neither entry in it, ten swipes closed it (CI runs 53017330283 and 53129632384). The lower one opens the list. One
-+	// row of them alone is the apps' in a whole sheet, whose entry is further down.
++	// neither entry in it, ten swipes closed it (CI runs 53017330283 and 53129632384). The one of the actions opens the
++	// list; it is known by its name, as the apps' has another, and not by its place: the system gives what is in the
++	// sheet from the sheet's own corner there, x 274 in a sheet that begins at 786 (CI run 53173426485).
 +	if (box && !(await displayed(ui, item)).length) {
-+		const mores: { id: string; y: number }[] = [];
-+		for (const id of await displayed(ui, 'label == "More"')) {
-+			const r = await rectOf(ui, id).catch(gone);
-+			// By its middle: a button's own box may reach a little over the sheet's.
-+			const [x, y] = r ? [r.x + r.width / 2, r.y + r.height / 2] : [-1, -1];
-+			if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) mores.push({ id, y });
-+		}
-+		mores.sort((a, b) => b.y - a.y);
-+		// A button and its own label may both say so, in one row.
-+		if (mores.length && mores[0].y - mores.at(-1)!.y > ROW_APART) {
-+			await ui.browser.elementClick(mores[0].id);
-+			await entries();
++		const [actions] = await displayed(ui, 'name == "actionGroupCell" AND label == "More"');
++		if (actions) {
++			const r = await rectOf(ui, actions).catch(gone);
++			await ui.browser.elementClick(actions);
++			if (!(await entries()) && r && r.x < box.x && (await displayed(ui, 'name == "actionGroupCell" AND label == "More"')).length) {
++				console.log('The press on "More" in the share sheet opened nothing: touched where the sheet shows it');
++				await ui.browser.execute('mobile: tap', { x: Math.round(box.x + r.x + r.width / 2), y: Math.round(box.y + r.y + r.height / 2) });
++				await entries();
++			}
 +		}
 +	}
  	await scrollTo(ui, item, 'Add to Home Screen', box ? box.x + box.width / 2 : undefined);
