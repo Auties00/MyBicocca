@@ -64,6 +64,8 @@ export interface StandIn {
 	log: string[];
 	/** Writes a line of its own between the calls. */
 	mark(text: string): void;
+	/** From now on a page opened has no focus until its window is switched to. */
+	losesFocus(): void;
 	close(): Promise<void>;
 }
 
@@ -73,6 +75,8 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	const windows = new Map<string, Window>();
 	let count = 0;
 	let current = '';
+	let loses = false;
+	let focused = true;
 	const open = (url: string) => {
 		const handle = `W${++count}`;
 		windows.set(handle, { url, rect: { x: 10, y: 10, width: 1000, height: 700 }, document: 1 });
@@ -104,7 +108,7 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		if (text === POLL && args[1] !== id) return { moved: true };
 		if (text === POLL) return jobs.get(String(args[0])) === NEVER ? { pending: true } : { value: jobs.get(String(args[0])) ?? null };
 		if (text.startsWith('return [innerWidth')) return [window.rect.width, window.rect.height - (launch.headless ? 0 : BARS), 1, ...SCREEN];
-		if (text.startsWith('return document.hasFocus')) return true;
+		if (text.startsWith('return document.hasFocus')) return focused;
 		if (text === 'return 1') return 1;
 		return 0;
 	};
@@ -155,7 +159,7 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	const methods: Record<string, (...args: never[]) => unknown> = {
 		getWindowHandle: () => current,
 		getWindowHandles: () => [...windows.keys()],
-		switchToWindow: (handle: string) => void ((current = handle), shown()),
+		switchToWindow: (handle: string) => void ((current = handle), shown(), (focused = true)),
 		createWindow: () => ({ handle: open('about:blank'), type: 'tab' }),
 		closeWindow: () => void (windows.delete(current), (current = '')),
 		getWindowRect: () => shown().rect,
@@ -163,7 +167,7 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 			const { rect } = shown();
 			return Object.assign(rect, { x: x ?? rect.x, y: y ?? rect.y, width, height });
 		},
-		navigateTo: (url: string) => go(shown(), url),
+		navigateTo: (url: string) => void (go(shown(), url), (focused = !loses)),
 		getUrl: () => shown().url,
 		getTitle: () => 'A title',
 		back: () => undefined,
@@ -261,6 +265,7 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 		device,
 		log,
 		mark: (text) => void log.push(`-- ${text}`),
+		losesFocus: () => void (loses = true),
 		async close() {
 			await device.close();
 			for (const socket of sockets.clients) socket.terminate();
