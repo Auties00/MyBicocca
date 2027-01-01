@@ -91,9 +91,6 @@ export function pageZoom(): number {
 
 const PINCHED = 'data-pinched';
 
-/** Firefox on Android, for the styles. */
-const FIREFOX_ON_ANDROID = 'data-firefox-android';
-
 /** Whether part of the page's width is out of sight: enlarged, or laid out wider than the screen. */
 function partAside(): boolean {
 	const vv = window.visualViewport;
@@ -340,12 +337,6 @@ function scheduleSync(): void {
  */
 export function trackViewportMetrics(): () => void {
 	if (typeof window === 'undefined') return () => {};
-	// Told by `window.orientation`, as in phoneTurned.ts: `pointer: coarse` held on neither tablet with Android 9
-	// and 10 (CI run 53076882519).
-	document.documentElement.toggleAttribute(
-		FIREFOX_ON_ANDROID,
-		isGecko() && typeof (window as { orientation?: number }).orientation === 'number'
-	);
 	// Firefox on iOS 27.2 lays the page out above the keyboard some time after the last event of the visible
 	// part: 471 px of what is fixed were still thought to be 670, the keyboard counted twice, and a dialog
 	// stood with its title and close button above the screen (CI run 52878852159). No event tells of it.

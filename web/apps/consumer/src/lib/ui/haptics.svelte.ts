@@ -1,3 +1,5 @@
+import { byFinger } from './pointer.ts';
+
 const STORAGE_KEY = 'mybicocca:haptics';
 
 /*
@@ -10,7 +12,7 @@ const PHONE_SCREEN = 600;
 const supported =
 	typeof navigator !== 'undefined' &&
 	typeof navigator.vibrate === 'function' &&
-	matchMedia('(pointer: coarse)').matches &&
+	byFinger() &&
 	Math.min(screen.width, screen.height) < PHONE_SCREEN;
 
 function readEnabled(): boolean {

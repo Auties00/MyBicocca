@@ -22,6 +22,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Menu, { type MenuEntry } from '#lib/ui/Menu.svelte';
 	import { isTypingTarget } from '#lib/ui/platform.ts';
+	import { byFinger } from '#lib/ui/pointer.ts';
 	import { registerShortcuts } from '#lib/ui/shortcuts.svelte.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import { tapsBeside } from '#lib/ui/tapBeside.ts';
@@ -105,7 +106,7 @@
 
 	const unavailable = $derived(failure?.kind === 'not_found');
 	const loadedTo = $derived(buffered.find((range) => range.start <= currentTime + 1)?.end ?? 0);
-	const touch = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+	const touch = byFinger();
 	const pip = typeof document !== 'undefined' && document.pictureInPictureEnabled === true;
 	const fullscreenOffered = typeof document !== 'undefined' && offersFullscreen(document);
 

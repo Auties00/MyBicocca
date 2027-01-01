@@ -8,6 +8,7 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Overlay from '#lib/ui/Overlay.svelte';
 	import PasswordField from '#lib/ui/PasswordField.svelte';
+	import { byMouse } from '#lib/ui/pointer.ts';
 	import Spinner from '#lib/ui/Spinner.svelte';
 	import type { Reauth } from '../reauth.svelte.ts';
 	import ForgotPassword from './ForgotPassword.svelte';
@@ -16,7 +17,7 @@
 	let { reauth }: { reauth: Reauth } = $props();
 
 	const id = $props.id();
-	const finePointer = matchMedia('(pointer: fine)').matches;
+	const finePointer = byMouse();
 
 	$effect(() => whenBack(reauth.reconnected));
 

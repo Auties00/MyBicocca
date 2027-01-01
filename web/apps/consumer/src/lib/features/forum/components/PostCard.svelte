@@ -401,10 +401,8 @@
 		}
 	}
 
-	@media (pointer: coarse) {
-		.toggle {
-			min-block-size: 40px;
-		}
+	:global(:where(html[data-pointer='coarse'])) .toggle {
+		min-block-size: 40px;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

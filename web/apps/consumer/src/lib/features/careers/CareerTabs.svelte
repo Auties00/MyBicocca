@@ -351,10 +351,8 @@
 		transition: color var(--dur-fast) var(--ease-out);
 	}
 
-	@media (pointer: coarse) {
-		.tab {
-			min-block-size: 36px;
-		}
+	:global(:where(html[data-pointer='coarse'])) .tab {
+		min-block-size: 36px;
 	}
 
 	.careers:not(.measured) .tab.active {

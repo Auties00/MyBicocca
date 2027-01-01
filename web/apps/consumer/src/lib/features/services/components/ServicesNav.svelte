@@ -78,11 +78,9 @@
 		transition: background-color var(--dur-fast) var(--ease-out);
 	}
 
-	@media (pointer: fine) {
-		.item {
-			min-block-size: 40px;
-			padding-block: 4px;
-		}
+	:global(:where(html[data-pointer='fine'])) .item {
+		min-block-size: 40px;
+		padding-block: 4px;
 	}
 
 	@media (hover: hover) {

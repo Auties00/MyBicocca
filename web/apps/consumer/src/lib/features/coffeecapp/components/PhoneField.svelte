@@ -165,10 +165,8 @@
 		outline: none;
 	}
 
-	@media (pointer: fine) {
-		input,
-		.region {
-			font-size: 0.9375rem;
-		}
+	:global(:where(html[data-pointer='fine'])) input,
+	:global(:where(html[data-pointer='fine'])) .region {
+		font-size: 0.9375rem;
 	}
 </style>

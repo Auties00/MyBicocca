@@ -104,11 +104,9 @@
 		background: var(--surface);
 	}
 
-	@media (pointer: fine) {
-		.row {
-			min-block-size: 52px;
-			padding-block: 8px;
-		}
+	:global(:where(html[data-pointer='fine'])) .row {
+		min-block-size: 52px;
+		padding-block: 8px;
 	}
 
 	/* A list this wide fits most names and lines on one line, as its rows will. */
