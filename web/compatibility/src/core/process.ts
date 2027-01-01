@@ -14,6 +14,8 @@ export interface RunOptions {
 	input?: string;
 	cwd?: string;
 	env?: Readonly<Record<string, string>>;
+	/** Prints what it says as it comes, too: long builds. */
+	shown?: boolean | undefined;
 	/** Exit codes that are answers and not failures, besides 0. */
 	accept?: readonly number[];
 }
@@ -44,7 +46,7 @@ export class CommandFailed extends MachineError {
 	}
 }
 
-const common = ({ limit, signal, input, cwd, env }: RunOptions) =>
+const common = ({ limit, signal, input, cwd, env, shown }: RunOptions) =>
 	({
 		timeout: limit,
 		forceKillAfterDelay: GRACE,
@@ -52,7 +54,8 @@ const common = ({ limit, signal, input, cwd, env }: RunOptions) =>
 		...(signal ? { cancelSignal: signal } : {}),
 		...(input === undefined ? { stdin: 'ignore' } : { input }),
 		...(cwd === undefined ? {} : { cwd }),
-		...(env ? { env } : {})
+		...(env ? { env } : {}),
+		...(shown ? { stdout: ['pipe', 'inherit'], stderr: ['pipe', 'inherit'] } : {})
 	}) satisfies Options;
 
 /** Runs a program to its end. Ended through `signal`, it rejects with the signal's reason. */

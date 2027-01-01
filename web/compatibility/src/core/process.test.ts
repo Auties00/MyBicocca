@@ -18,6 +18,13 @@ describe('run', () => {
 		const ran = await run(...node('process.stdout.write("out"); process.stderr.write("err")'), { limit: 20_000 });
 		assert.deepEqual(ran, { stdout: 'out', stderr: 'err', code: 0 });
 	});
+	test('a long one is shown as it goes, and given too', async () => {
+		const inner = `import { run } from ${JSON.stringify(new URL('./process.ts', import.meta.url).href)};
+			const { stdout, stderr } = await run(process.execPath, ['-e', 'console.log("built"); console.error("warned")'], { limit: 20_000, shown: true });
+			console.log('given', stdout, stderr);`;
+		const { stdout, stderr } = await run(process.execPath, ['--input-type=module', '-e', inner], { limit: 30_000 });
+		assert.deepEqual([stdout.split('\n'), stderr], [['built', 'given built warned'], 'warned']);
+	});
 	test('hands it its input, and an end of input where there is none', async () => {
 		const echo = node('let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => console.log("[" + s + "]"))');
 		assert.equal((await run(...echo, { limit: 20_000, input: 'in' })).stdout, '[in]');
