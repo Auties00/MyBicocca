@@ -700,6 +700,8 @@ for (const browserName of browsers)
 				doc.querySelector<HTMLInputElement>('input[name=j_password]')!.value = 'segreta';
 			});
 			assert.equal(await call('written', 'input[name=j_password]'), 'segreta');
+			assert.equal(await call('inSignIn', 'input[name=j_password]'), true, 'a sign-in form in the frame');
+			assert.equal(await call('inSignIn', 'input[name=nowhere]'), false);
 			assert.equal(await call('seek', { css: '#inner' }), 'found');
 			await call('paint');
 			assert.ok((await inFrame()).marks > 0, 'marks drawn in the frame');
