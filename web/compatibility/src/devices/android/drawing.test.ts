@@ -8,15 +8,15 @@ import { runnerInputs } from './emulator.ts';
 
 const android = targets.filter((t): t is AndroidTarget => t.kind === 'android');
 
-const tablet12L = (t: AndroidTarget) => t.api === '32' && t.family === 'tablet' && t.browser === 'firefox';
+const tablet12 = (t: AndroidTarget) => ['31', '32'].includes(t.api) && t.family === 'tablet' && t.browser === 'firefox';
 
-test("ANGLE draws the pinned Chrome of Android 9, not the image's own, and Firefox on the tablets of Android 12L, and nothing else", () => {
-	for (const t of android) assert.equal(drawing(t), (t.api === '28' && t.browser === 'chrome' && t.chrome !== 'image') || tablet12L(t) ? 'swangle_indirect' : USUAL, t.id);
+test("ANGLE draws the pinned Chrome of Android 9, not the image's own, and Firefox on the tablets of Android 12 and 12L, and nothing else", () => {
+	for (const t of android) assert.equal(drawing(t), (t.api === '28' && t.browser === 'chrome' && t.chrome !== 'image') || tablet12(t) ? 'swangle_indirect' : USUAL, t.id);
 });
 
-test('Firefox draws in software but on the tablets of Android 12L, whichever way its prefs are sent', () => {
-	assert.deepEqual([...new Set(android.filter(tablet12L).map((t) => t.id.replace(/-part\d$/, '')))], ['android-32-tablet-firefox-1', 'android-32-tablet-firefox-2']);
-	for (const t of android) assert.equal(firefoxOnGpu(t), tablet12L(t), t.id);
+test('Firefox draws in software but on the tablets of Android 12 and 12L, whichever way its prefs are sent', () => {
+	assert.deepEqual([...new Set(android.filter(tablet12).map((t) => t.id.replace(/-part\d$/, '')))], ['android-31-tablet-firefox-1', 'android-31-tablet-firefox-2', 'android-32-tablet-firefox-1', 'android-32-tablet-firefox-2']);
+	for (const t of android) assert.equal(firefoxOnGpu(t), tablet12(t), t.id);
 	for (const onGpu of [true, false]) {
 		const options = geckoCapabilities({ serial: 'e', package: 'p', major: 122, onGpu })['moz:firefoxOptions'] as { prefs: Record<string, unknown> };
 		assert.equal(options.prefs['gfx.webrender.software'], !onGpu);

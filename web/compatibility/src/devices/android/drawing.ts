@@ -45,12 +45,12 @@ export const ROWS: readonly Row[] = [
 	},
 	{
 		browser: 'firefox',
-		apis: ['32'],
+		apis: ['31', '32'],
 		families: ['tablet'],
 		gpu: 'swangle_indirect',
 		firefoxOnGpu: true,
-		why: 'Firefox 122 in software left parts of a page blank or as they were, always the same ones: "no marker", "partly covered"',
-		proof: 'of android-32-tablet-firefox-1 alone: part 2 whole had 33 failures of 364 in software (run 52878852159), none so drawn (53037942519), and 24 of 40 pages had blank parts in software, none so drawn. Scenarios take 1.8 times as long, so these tablets run in more parts (config/android.ts). In software ANGLE did not help (11 failures, 14 of 40 pages), nor did the GPU behind SwiftShader: the screen stood still after 90 s. On Android 12 the same drawing ran out of time and failed six sign-ins; on the 12L phone software drew 40 of 40 pages whole'
+		why: 'Firefox 115 and 122 in software left parts of a page blank or as they were, always the same ones: "no marker", "partly covered"',
+		proof: 'whole parts, in software against so drawn (run 53098481861): a third of android-31-tablet-firefox-1 6 failures against 0, a third of android-31-tablet-firefox-2 3 against 0 (software: 53017330283), a fifth of android-32-tablet-firefox-2 2 against 0; part 2 of android-32-tablet-firefox-1 33 against 0 (53037942519; software of both: 52878852159). Scenarios take up to 1.8 times as long, so these tablets run in more parts (config/android.ts). On the larger tablet of Android 12 a tap on the password got no click in 3 of 8 sign-ins of one short job (53091160018), cause not known. In software ANGLE did not help (11 failures, 14 of 40 pages), nor did the GPU behind SwiftShader: the screen stood still after 90 s. On the 12L phone software drew 40 of 40 pages whole'
 	},
 	{
 		browser: 'chrome',

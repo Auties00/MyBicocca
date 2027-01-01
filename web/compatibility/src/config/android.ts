@@ -199,8 +199,8 @@ function androidScreens(id: string, t: Omit<AndroidInput, 'needs' | 'id' | 'scre
 
 /**
  * The jobs of a target that runs the whole suite, each half of the scenarios (`-part1`, `-part2`); Chrome on
- * Android 9 a third (`ANDROID_9_CHROME_PARTS`), Firefox on Android 12L's tablets less
- * (`FIREFOX_12L_PARTS`). All of them, whatever they were measured at: the machine decides. Most took 130 to 290 minutes for all, but
+ * Android 9 a third (`ANDROID_9_CHROME_PARTS`), Firefox on the tablets of Android 12 and
+ * 12L a third or a fifth (`firefox12Tablet`). All of them, whatever they were measured at: the machine decides. Most took 130 to 290 minutes for all, but
  * on slow machines of GitHub's two tablets had done 353 of 830 and 451 of 812 when the 295 minutes a job
  * has were over (CI runs 51918258875 and 51769718450): by what the same scenarios took others, all of
  * them would have taken 350 to 440. A second job costs about 5 minutes of starting, and the halves of the
@@ -215,25 +215,27 @@ const ANDROID_PARTS = 2;
 export const ANDROID_9_CHROME_PARTS = 3;
 
 /**
- * Firefox on the two tablets of Android 12L, by their screen: drawn as it is there (drawing.ts), scenarios take
- * 1.8 times as long (CI runs 52878852159 and 53037942519). By the times measured, about 105 minutes of scenarios
- * a part on the smaller one and 115 on the larger, whose first half had taken 247 of a job's 295 minutes in
- * software already. Four would be uneven (191 and 99): long and short scenarios take turns.
+ * Firefox on the tablets of Android 12 and 12L: drawn as it is there (drawing.ts), scenarios take up to 1.8 times
+ * as long (CI runs 52878852159 and 53037942519). By the times measured in software, a third has about 105 to 145
+ * minutes of scenarios so. On the larger tablet of 12L, whose first half had taken 247 of a job's 295 minutes
+ * already, a fifth has 115; four parts would be uneven there (191 and 99): long and short scenarios take turns.
  */
-export const FIREFOX_12L_PARTS: Readonly<Record<string, number>> = { '1200x1920': 3, '1600x2560': 5 };
+const FIREFOX_12_TABLET_PARTS = 3;
+const FIREFOX_12L_LARGE_PARTS = 5;
 
-/** Whether a target is Firefox on a tablet of Android 12L. */
-export const firefox12LTablet = (target: { browser?: string; api?: string; family?: string }) =>
-	target.api === '32' && target.browser === 'firefox' && target.family === 'tablet';
+/** Whether a target is Firefox on a tablet of Android 12 or 12L. */
+export const firefox12Tablet = (target: { browser?: string; api?: string; family?: string }) =>
+	['31', '32'].includes(target.api ?? '') && target.browser === 'firefox' && target.family === 'tablet';
 
 /**
  * The jobs a target runs in with a screen of this size: one for the image's own Chrome (its notice only), three
- * for Chrome on Android 9, three or five for Firefox on a tablet of Android 12L, else two.
+ * for Chrome on Android 9, three or five for Firefox on a tablet of Android 12 or 12L, else two.
  */
 export function androidParts(target: { kind: string; browser?: string; chrome?: string; api?: string; family?: string }, size = ''): number {
 	if (imageChromeBelow(target)) return 1;
 	if (target.api === '28' && target.browser === 'chrome') return ANDROID_9_CHROME_PARTS;
-	return (firefox12LTablet(target) && FIREFOX_12L_PARTS[size]) || ANDROID_PARTS;
+	if (firefox12Tablet(target)) return target.api === '32' && size === '1600x2560' ? FIREFOX_12L_LARGE_PARTS : FIREFOX_12_TABLET_PARTS;
+	return ANDROID_PARTS;
 }
 
 /**

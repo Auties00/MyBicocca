@@ -75,13 +75,13 @@ describe('targets run in parts', () => {
 		assert.ok(listed['android-28-phone-chrome-image-1'].length < 10);
 	});
 
-	test('every Android target that runs the whole suite has two parts, Chrome on Android 9 three, Firefox on the tablets of Android 12L three and five, and Firefox on Windows for ARM two', () => {
+	test('every Android target that runs the whole suite has two parts, Chrome on Android 9 three, Firefox on the tablets of Android 12 and 12L three, the larger of 12L five, and Firefox on Windows for ARM two', () => {
 		const ninth = targets.filter((t) => t.kind === 'android' && t.api === '28' && t.browser === 'chrome' && !imageChromeBelow(t));
 		assert.ok(ninth.length >= 3, 'no Chrome on Android 9 in parts');
-		const twelfthL: Record<string, number> = { 'android-32-tablet-firefox-1': 3, 'android-32-tablet-firefox-2': 5 };
-		for (const id of Object.keys(twelfthL)) assert.ok(wholes(targets).includes(id), id);
+		const twelfth: Record<string, number> = { 'android-31-tablet-firefox-1': 3, 'android-31-tablet-firefox-2': 3, 'android-32-tablet-firefox-1': 3, 'android-32-tablet-firefox-2': 5 };
+		for (const id of Object.keys(twelfth)) assert.ok(wholes(targets).includes(id), id);
 		for (const t of targets) {
-			if (t.kind === 'android') assert.equal(t.part?.of, imageChromeBelow(t) ? undefined : ninth.includes(t) ? 3 : (twelfthL[whole(t)] ?? 2), t.id);
+			if (t.kind === 'android') assert.equal(t.part?.of, imageChromeBelow(t) ? undefined : ninth.includes(t) ? 3 : (twelfth[whole(t)] ?? 2), t.id);
 			else if (t.kind !== 'ios') assert.equal(t.part?.of, /^windows-11-arm-firefox/.test(t.id) ? 2 : undefined, t.id);
 			if (!t.part) continue;
 			const parts = targets.filter((o) => whole(o) === whole(t));
