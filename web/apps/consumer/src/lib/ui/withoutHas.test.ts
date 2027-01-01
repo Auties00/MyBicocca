@@ -49,6 +49,20 @@ it('a course’s side column ends in the window with a tablet browser’s bar ou
 	expect(start).toContain('var(--fixed-height, 100vh) - var(--side-h, 0px) - 16px');
 });
 
+it('a row of filters takes no finger drawn up or down: it goes to the page, or to the map’s sheet', () => {
+	const rows = [
+		['features/map/components/Directory.svelte', '.chips'],
+		['features/elearning/components/catalog/CatalogView.svelte', '.areas'],
+		['features/services/components/DeadlinesPage.svelte', '.filters'],
+		['features/calendar/components/CalendarChips.svelte', '.chips'],
+		['features/mensa/components/DishCourses.svelte', '.course-filter']
+	] as const;
+	for (const [component, row] of rows) expect(says(component, row, 'overflow-y')).toBe('hidden');
+	// The chips' own touch-action lets the browser pan, which would take the finger from the sheet.
+	const inSheet = '.sheet:not(.whole):not(.still) [data-level-head] .chips';
+	expect(says('features/map/components/MapSheet.svelte', inSheet, 'touch-action')).toBe('pan-x');
+});
+
 describe('in a browser without :has()', () => {
 	it('shows a message above the tab bar, not over it', () => {
 		const bar = 'html[data-tab-bar]:not([data-bars-unpinned])';

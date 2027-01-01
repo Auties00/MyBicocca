@@ -184,6 +184,8 @@
 		margin: -4px calc(-1 * var(--gutter));
 		padding: 4px var(--gutter);
 		overflow-x: auto;
+		/* The chips' room for a finger, 2 to 6px below them: a finger drawn up scrolled the row by that, and nothing else. */
+		overflow-y: hidden;
 		scrollbar-width: none;
 	}
 </style>
