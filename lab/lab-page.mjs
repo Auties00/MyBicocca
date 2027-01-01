@@ -130,6 +130,19 @@ export function labZoomed(): string {
 	const fixed = document.createElement('i'); fixed.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;visibility:hidden'; document.body.append(fixed); const at = box(fixed); fixed.remove();
 	return JSON.stringify({ vv: [n(vv.width), n(vv.height), n(vv.offsetLeft), n(vv.offsetTop), n(vv.pageLeft), n(vv.pageTop), vv.scale.toFixed(3)].join(' '), y: n(scrollY), inner: innerWidth + 'x' + innerHeight, client: document.documentElement.clientWidth + 'x' + document.documentElement.clientHeight, dialog: box(dialog), x: box(x), fixed: at, marks: dialog ? dialog.getAttributeNames().filter((a) => a.startsWith('data-')).join(' ') + ' ' + dialog.getAttribute('style') : '' });
 }
+/** Things a page could do itself to have Firefox draw its fixed parts where they are. */
+export async function labNudge(how: string): Promise<string> {
+	const root = document.documentElement, frame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+	if (how === 'scroll') {
+		const was = document.body.style.paddingBottom;
+		document.body.style.paddingBottom = '40px';
+		scrollTo(0, 2); await frame(); scrollTo(0, 0); await frame();
+		document.body.style.paddingBottom = was;
+	} else if (how === 'instant') scrollTo({ left: 0, top: 0, behavior: 'instant' });
+	else if (how === 'overflow') { root.style.overflow = 'hidden'; await frame(); root.style.overflow = ''; }
+	await frame();
+	return how + ' done, scrolled ' + scrollY;
+}
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
 	return 'said';
@@ -174,7 +187,7 @@ export function labHeightsSaid(): string { return labLogged.join(' | '); }
 writeFileSync(D + 'turnMessage.ts', t);
 const F = D + 'index.ts';
 let i = readFileSync(F, 'utf8');
-i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labZoomed, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labZoomed,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
+i = i.replace('import { fieldKept, pressMeets,', 'import { fieldKept, lab, labBarMake, labBarSay, labBarTaps, labBarWatch, labCss, labHeights, labHeightsSaid, labZoomed, labNudge, labEnd, labTall, labLock, labOff, labTop, labTaps, labWatch, pressMeets,').replace(/(\r?\n\t)fieldKept,(\r?\n\tscrollPlace,)/, '$1fieldKept,$1lab,$1labBarMake,$1labBarSay,$1labBarTaps,$1labBarWatch,$1labCss,$1labHeights,$1labHeightsSaid,$1labZoomed,$1labNudge,$1labEnd,$1labTall,$1labLock,$1labOff,$1labTop,$1labTaps,$1labWatch,$2');
 if (!/\n\s*lab,\s*\n/.test(i)) throw Error('not in the index');
 writeFileSync(F, i);
 
