@@ -366,6 +366,14 @@ export function windowFits(
 }
 
 /**
+ * How many of Safari's first starts after a boot may give no answer, 120 s each, before the Mac is given up. On iOS 27
+ * one: five jobs asked ten times and none was answered, while the others needed 9 to 21 s, settings and all. Before
+ * it three: on 18.6 and 26.0 the same took 67 to 170 s and once 220, so that up to 6 of 22 jobs were opened by a later
+ * try (CI run 53017330283, by their times).
+ */
+export const silentStarts = (version: string) => (parseVersion(version).major >= 27 ? 1 : 3);
+
+/**
  * How long Safari stays open the first time after a boot, in ms. On iOS 17.5 a new simulator's Safari
  * closed as soon as it started leaves the next one without pages for the web inspector, for as long as
  * that one lives ("3 web applications, but none of them had pages"), so no session starts. Measured on

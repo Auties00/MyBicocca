@@ -24,7 +24,7 @@ import { APPIUM_HOME, installAppium } from '../../setup/appium.ts';
 import { Abandoned } from '../device.ts';
 import { bundleOf } from './capabilities.ts';
 import { guarded, type Token } from './lease.ts';
-import { NoAnswer, answered, beforeBrowser, retry, run, simctl, until, xcrun } from './shell.ts';
+import { answered, beforeBrowser, firstStart, run, simctl, until, xcrun } from './shell.ts';
 import { beforeBoot, heavy, settle, switchOff, writeLoadOff } from './loadOff.ts';
 import {
 	APPS,
@@ -46,6 +46,7 @@ import {
 	defaultsEqual,
 	defaultsArgs,
 	firstLife,
+	silentStarts,
 	isTablet,
 	runtimeId,
 	runtimeSource,
@@ -390,9 +391,7 @@ async function boot(
 			console.log(`What was taken off is not in the report: ${messageOf(error)}`);
 		}
 	}
-	// CoreSimulator may refuse it for a moment. No answer is none ten times over: iOS 27.0 at a load of 443 to 778 gave
-	// none in 20 minutes, and the job then began again on the same Mac (CI run 53017330283, four jobs).
-	await retry(10, 1000, () => answered("Safari's first start", 120_000, () => s.launchApp(SAFARI, 1)), (error) => error instanceof NoAnswer);
+	await firstStart(() => s.launchApp(SAFARI, 1), silentStarts(target.version));
 	await delay(firstLife(target.version));
 	await s.terminateApp(SAFARI).catch(() => {});
 }
