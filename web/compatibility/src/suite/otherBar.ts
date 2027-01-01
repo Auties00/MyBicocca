@@ -4,7 +4,7 @@
 // window's middle then stands elsewhere, by half of that: the dialog of "dialog after turning twice" (areas/turning.ts).
 import { isDeepStrictEqual } from 'node:util';
 import type { Viewport } from '../page/contract.ts';
-import type { DialogPlaces, Rounded } from '../page/state.ts';
+import type { DialogPlaces, Rounded } from '../page/layers.ts';
 
 /** The most the window's height differs between the two, in CSS pixels: 9 and 11 were seen. */
 const OTHER_BAR = 12;

@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
-import type { DialogPlaces } from '../../page/state.ts';
+import type { DialogPlaces } from '../../page/layers.ts';
 import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
 import { barsAstray, placesTold, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';

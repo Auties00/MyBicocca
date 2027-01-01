@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Viewport } from '../page/contract.ts';
-import type { DialogPlaces } from '../page/state.ts';
+import type { DialogPlaces } from '../page/layers.ts';
 import { barsAstray, placesTold, withTheWindow } from './otherBar.ts';
 
 const seen = (height: number, more: Partial<Viewport> = {}): Viewport => ({
