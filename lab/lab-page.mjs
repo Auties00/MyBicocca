@@ -118,7 +118,7 @@ export function labTall(more: string): string {
 	main.innerHTML = '<div style="background:linear-gradient(#08f,#f80)">made</div>';
 	const made = main.firstElementChild as HTMLElement;
 	made.style.height = '100px';
-	for (let i = 0; i < 4; i++) made.style.height = Math.max(0, made.offsetHeight + innerHeight + Number(more) - root.scrollHeight) + 'px';
+	for (let i = 0; i < 60 && root.scrollHeight < innerHeight + Number(more); i++) made.style.height = Math.max(0, made.offsetHeight + innerHeight + Number(more) - root.scrollHeight) + 'px';
 	return 'scrollHeight ' + root.scrollHeight + ' in ' + innerHeight;
 }
 export function labLock(): string {
