@@ -38,10 +38,10 @@ index 8d44475..e9fe47c 100644
  
  	:global(html[data-large-text]) .actions {
 diff --git a/web/apps/consumer/src/lib/ui/narrowPages.test.ts b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-index d6888fb..ed16ae0 100644
+index d6888fb..2ace45d 100644
 --- a/web/apps/consumer/src/lib/ui/narrowPages.test.ts
 +++ b/web/apps/consumer/src/lib/ui/narrowPages.test.ts
-@@ -25,6 +25,14 @@ it('the actions of a question are no wider than its dialog', () => {
+@@ -25,6 +25,16 @@ it('the actions of a question are no wider than its dialog', () => {
  	);
  });
  
@@ -49,15 +49,70 @@ index d6888fb..ed16ae0 100644
 +it('what stands beside a section’s title goes under it before a word of the title breaks', () => {
 +	const rules = css('ui/SectionHeader.svelte');
 +	expect(rules).toMatch(/\.section-header \{[^}]* flex-wrap: wrap;/);
-+	expect(rules).toMatch(/ \.titles \{ display: flex; flex-direction: column; flex: 1 1 auto;[^}]* inline-size: min-content;/);
++	expect(rules).toMatch(
++		/ \.titles \{ display: flex; flex-direction: column; flex: 1 1 auto;[^}]* inline-size: min-content;/
++	);
 +	expect(rules).toMatch(/html\[data-large-text\]\) \.titles \{ inline-size: auto; \}/);
 +});
 +
  /* Firefox on Android 10, text twice as large: "appuntamento" had no room beside the icon. */
  it('in a narrow page of large text a button puts a label too long for one line under its icon', () => {
  	expect(css('ui/Button.svelte')).toMatch(
+diff --git a/web/compatibility/src/devices/android/barOverPage.test.ts b/web/compatibility/src/devices/android/barOverPage.test.ts
+index 0cfe8c8..334126e 100644
+--- a/web/compatibility/src/devices/android/barOverPage.test.ts
++++ b/web/compatibility/src/devices/android/barOverPage.test.ts
+@@ -1,6 +1,6 @@
+ import assert from 'node:assert/strict';
+ import { test } from 'node:test';
+-import { barBetweenPages, barOverLayer, barOverPage, barOverStill, scrolledOff, withBarOver } from './barOverPage.ts';
++import { backByFinger, barBetweenPages, barOverLayer, barOverPage, barOverStill, scrolledOff, withBarOver } from './barOverPage.ts';
+ 
+ // Device run 52489492203, Firefox 122 on Android 12L, 720x1280: the page says 320x418 CSS px.
+ const fresh = { left: 0, top: 244, right: 720, bottom: 1184 };
+@@ -9,6 +9,15 @@ const visual = { width: 320, height: 418 };
+ const at = (more: Partial<Parameters<typeof barOverPage>[0]> = {}) =>
+ 	barOverPage({ engine: 'gecko', version: '122.0.1', placed: 'top', view: stale, visual, ...more });
+ 
++test('a folded bar is brought back by a finger only where the page has something to scroll', async () => {
++	for (const [scrolled, moves] of [[62, ['up', 'down']], [0, ['up']]] as const) {
++		const did: string[] = [];
++		const back = await backByFinger({ up: async () => void did.push('up'), scrolled: async () => scrolled, down: async () => void did.push('down') });
++		assert.deepEqual([did, back], [moves, scrolled > 0]);
++	}
++	await assert.rejects(backByFinger({ up: async () => {}, scrolled: () => Promise.reject(Error('no page')), down: async () => assert.fail('not asked') }));
++});
++
+ test('the sign: Firefox up to 132, its bar at the top, the view a bar taller than the page says', () => {
+ 	assert.equal(at(), 112);
+ 	assert.equal(at({ view: fresh }), undefined, 'the page moved down with the bar');
+diff --git a/web/compatibility/src/devices/android/barOverPage.ts b/web/compatibility/src/devices/android/barOverPage.ts
+index c33c35c..3754d2e 100644
+--- a/web/compatibility/src/devices/android/barOverPage.ts
++++ b/web/compatibility/src/devices/android/barOverPage.ts
+@@ -34,6 +34,20 @@ export async function scrolledOff(over: () => Promise<number | undefined>, scrol
+ 	return { still, scrolls };
+ }
+ 
++/** Less than this (CSS px) from its top a page counts as at it: a finger drawn down there has Firefox load it again. */
++const AT_TOP = 8;
++
++/**
++ * Brings a bar that was folded away back by a finger: up the page a little, and down again. Not down where the page
++ * then still stands at its top, for it has nothing to scroll. Firefox would load it again for that. Whether it did.
++ */
++export async function backByFinger(does: { up: () => Promise<void>; scrolled: () => Promise<number>; down: () => Promise<void> }): Promise<boolean> {
++	await does.up();
++	if ((await does.scrolled()) < AT_TOP) return false;
++	await does.down();
++	return true;
++}
++
+ /** What the report says of it. */
+ export const scrolledSaid = ({ still, scrolls }: { still: number | undefined; scrolls: number }) =>
+ 	`${scrolls === 1 ? "a finger's scroll" : `${scrolls} scrolls of a finger`} ${still === undefined ? 'ended it' : `left it so (${still} px)`}`;
 diff --git a/web/compatibility/src/devices/android/browserUi.ts b/web/compatibility/src/devices/android/browserUi.ts
-index 059c648..cadb2a6 100644
+index 059c648..90c4094 100644
 --- a/web/compatibility/src/devices/android/browserUi.ts
 +++ b/web/compatibility/src/devices/android/browserUi.ts
 @@ -38,6 +38,8 @@ export interface BrowserUi {
@@ -69,7 +124,7 @@ index 059c648..cadb2a6 100644
  }
  
  /**
-@@ -268,18 +270,26 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
+@@ -268,18 +270,27 @@ const MENU_ID = /:id\/(menu_button|mozac_browser_toolbar_menu|menu|more\w*)$/;
   * over it goes back up after some seconds; a system "isn't
   * responding" dialog over it answered first, the wait then starting again), and tapped once more
   * should the first tap open nothing (the browser's own names on screen unchanged: a tap that landed
@@ -92,16 +147,38 @@ index 059c648..cadb2a6 100644
 +		if (await tap()) return true;
 +		// The suite's own swipe before a press had folded it away, and "reload" found no button (android-33-tablet-firefox-2,
 +		// CI run 53017330283): a person draws the page down for it.
-+		if (back >= 2 || !(await ui.barBack?.())) return false;
++		// Never over a menu that opened late: its popup can hide the bar from the tree.
++		if (back >= 2 || own(await ui.tree()) !== before || !(await ui.barBack?.())) return false;
 +		back++;
 +		return tap();
  	};
  	// What the browser showed before the first tap: a menu that opens late, after the wait for the first
  	// tap, is open all the same, and its popup covers the button a second tap would look for (Firefox
+@@ -288,7 +299,10 @@ async function openMenu(ui: BrowserUi): Promise<void> {
+ 	for (let tap = 1; tap <= 2; tap++) {
+ 		if (tap === 2 && own(await ui.tree()) !== before) return;
+ 		let tapped = false;
+-		while (!(tapped = await find()) && Date.now() < end) await ui.sleep(1000);
++		while (!(tapped = await find()) && Date.now() < end) {
++			if (tap === 2 && own(await ui.tree()) !== before) return;
++			await ui.sleep(1000);
++		}
+ 		if (!tapped) throw Error(`${ui.browser} shows no menu button${await shown(ui)}`);
+ 		for (let wait = 0; wait < 3; wait++) {
+ 			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 5bb3937..22699be 100644
+index 5bb3937..7a230af 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
+@@ -82,7 +82,7 @@ import { prepare, unsupported, type Physical } from './screen.ts';
+ import { addressBar, answerable, controls, fullScreenHint, edgesShown, keptPageView, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, shownNames, SUGGESTIONS_ID, tabsOpen, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Bounds, type UiNode, type WindowInfo } from './ui.ts';
+ import { firstLine, messageOf } from '../../errors.ts';
+ import { closeTabs, inNoTab, numbersTabs, TabStuck } from './closeTabs.ts';
+-import { barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
++import { backByFinger, barBetweenPages, barOverLayer, barOverPage, barOverStill, LAST_FIREFOX, scrolledOff, scrolledSaid, withBarOver } from './barOverPage.ts';
+ 
+ /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
+ type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
 @@ -288,6 +288,7 @@ export class AndroidDevice implements Device {
  			sleep: (ms) => this.#sleep(ms),
  			keep: (label) => this.#keepScreen(label),
@@ -110,7 +187,7 @@ index 5bb3937..22699be 100644
  			turned: () => this.#turned,
  			upright: (work) => this.#upright(work)
  		};
-@@ -1845,9 +1846,25 @@ export class AndroidDevice implements Device {
+@@ -1845,9 +1846,36 @@ export class AndroidDevice implements Device {
  		return did.still === undefined ? undefined : barOverStill(did.still);
  	}
  
@@ -119,15 +196,26 @@ index 5bb3937..22699be 100644
 +		return this.#placed ?? (this.#setup.target.family === 'tablet' ? 'top' : undefined);
 +	}
 +
-+	/** Firefox's bar, folded away over the page, brought back by a finger (browserUi.ts `openMenu`). Whether it was away. */
++	/** Firefox's bar, folded away over the page, brought back by a finger (browserUi.ts `openMenu`). Whether a finger tried. */
 +	async #barBack(): Promise<boolean> {
 +		if (this.#app?.engine !== 'gecko' || (await this.#e.keyboardShown())) return false;
 +		const nodes = await this.#tree();
 +		if (!pageView(nodes, this.#pkg()) || addressBar(nodes, this.#pkg())) return false;
-+		await this.#barMoved();
++		const page = this.#channel();
++		const before = page instanceof WebDriverChannel ? undefined : await page.document();
++		const did = await backByFinger({
++			up: () => this.#barSwipe(0.7, 0.45, 700),
++			scrolled: async () => (await this.call('viewport', [], { again: true })).scrollY,
++			down: () => this.#barSwipe(0.45, 0.7, 900)
++		}).catch((error: unknown) => {
++			if (isDead(error)) throw error;
++			return false;
++		});
 +		const now = addressBar(await this.#tree(), this.#pkg());
-+		console.log(`${this.info.browser}'s bar was folded away as its menu was looked for; a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}`);
-+		return true;
++		const said = did ? `a finger's scroll ${now ? 'brought it back' : 'did not bring it back'}` : 'not brought back, since the page has nothing to scroll or does not say';
++		console.log(`${this.info.browser}'s bar was folded away as its menu was looked for; ${said}`);
++		if (before !== undefined && !(page instanceof WebDriverChannel) && (await page.document()) !== before) throw Error("The finger's scroll for the browser's bar loaded the page again, which nothing asked for");
++		return did;
 +	}
 +
  	/** The cheap conditions: the page view is read from the screen's tree only where the bar can lie over the page. */
@@ -137,7 +225,7 @@ index 5bb3937..22699be 100644
  	}
  
  	/** Whether the bar at the foot is folded away, by the page's own height: it has all of the view then (barOverPage.ts). */
-@@ -1867,7 +1884,7 @@ export class AndroidDevice implements Device {
+@@ -1867,7 +1895,7 @@ export class AndroidDevice implements Device {
  		const view = pageView(nodes, this.#pkg());
  		const { visual } = await this.call('viewport', [], { again: true });
  		const bar = addressBar(nodes, this.#pkg())?.bounds;
@@ -146,12 +234,39 @@ index 5bb3937..22699be 100644
  	}
  
  	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
+@@ -1883,14 +1911,18 @@ export class AndroidDevice implements Device {
+ 
+ 	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
+ 	async #barMoved(): Promise<void> {
++		await this.#barSwipe(0.7, 0.45, 700);
++		await this.#barSwipe(0.45, 0.7, 900);
++	}
++
++	/** A finger over the page, from and to in parts of its view's height, and a wait after it. */
++	async #barSwipe(from: number, to: number, wait: number): Promise<void> {
+ 		const view = pageView(await this.#tree(), this.#pkg());
+ 		if (!view) return;
+ 		const x = (view.left + view.right) / 2;
+ 		const height = view.bottom - view.top;
+-		await this.#e.swipe(x, view.top + height * 0.7, x, view.top + height * 0.45, 450);
+-		await this.#sleep(700);
+-		await this.#e.swipe(x, view.top + height * 0.45, x, view.top + height * 0.7, 450);
+-		await this.#sleep(900);
++		await this.#e.swipe(x, view.top + height * from, x, view.top + height * to, 450);
++		await this.#sleep(wait);
+ 	}
+ 
+ 	locate(what: { css: string; text?: string }): Promise<Point> {
 diff --git a/web/compatibility/src/devices/android/ui.test.ts b/web/compatibility/src/devices/android/ui.test.ts
-index f305d28..b8144b8 100644
+index f305d28..ab44af4 100644
 --- a/web/compatibility/src/devices/android/ui.test.ts
 +++ b/web/compatibility/src/devices/android/ui.test.ts
-@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
- import { test } from 'node:test';
+@@ -1,10 +1,10 @@
+ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+ import { fileURLToPath } from 'node:url';
+-import { test } from 'node:test';
++import { mock, test } from 'node:test';
  import { DeviceDied } from '../device.ts';
  import { classify, isUnloaded } from './page.ts';
 -import { MENU_LABEL, barOnceShown, chromeTheme, chromeZoomFor, closeOffer, ownSelectors, swipeArea, type BrowserUi } from './browserUi.ts';
@@ -179,7 +294,7 @@ index f305d28..b8144b8 100644
  }
  
  test("Chrome's own theme is set in its settings, and the page is in front again", async () => {
-@@ -922,6 +922,29 @@ test("Chrome's own theme is set in its settings, and the page is in front again"
+@@ -922,6 +922,47 @@ test("Chrome's own theme is set in its settings, and the page is in front again"
  	await assert.rejects(chromeTheme(without.ui, true), /shows no .*theme.* in its settings/);
  });
  
@@ -200,6 +315,24 @@ index f305d28..b8144b8 100644
 +		await menu(on.ui, 'Reload');
 +		assert.deepEqual([on.taps, on.times()], [['More options', 'Reload'], after]);
 +	}
++	// The first tap opens its menu late, its popup over the button: no finger over it.
++	const late = chromeScreens({ page: { 'More options': '', '(page)': '' }, menu: { Reload: 'page' } });
++	const tree = late.ui.tree;
++	let looks = 0;
++	late.ui.tree = () => {
++		// After three looks for the menu and one before the second tap.
++		if (late.taps.length === 1 && late.now() === 'page' && ++looks === 5) late.go('menu');
++		return tree();
++	};
++	late.ui.barBack = async () => assert.fail('the menu is open');
++	await menu(late.ui, 'Reload');
++	assert.deepEqual(late.taps, ['More options', 'Reload']);
++	// Nothing to scroll: no finger, and the failure as it was.
++	const clock = mock.method(Date, 'now', () => 1_000_000 + 1000 * clock.mock.callCount());
++	const still = chromeScreens(screens, 'folded');
++	still.ui.barBack = async () => false;
++	await assert.rejects(menu(still.ui, 'Reload'), /shows no menu button/);
++	clock.mock.restore();
 +	const shown = chromeScreens(screens);
 +	shown.ui.barBack = async () => assert.fail('the bar is there');
 +	await menu(shown.ui, 'Reload');
