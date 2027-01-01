@@ -107,7 +107,7 @@ index 059c648..05ea71c 100644
  		for (let wait = 0; wait < 3; wait++) {
  			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 8f8d06e..c0abfde 100644
+index 8f8d06e..2b17d75 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -79,10 +79,10 @@ import { swipeOnceMore } from './firstSwipe.ts';
@@ -151,14 +151,13 @@ index 8f8d06e..c0abfde 100644
  		let first = folded;
  		const said = await barBetweenPages({
  			foot: folded,
-@@ -1422,7 +1427,17 @@ export class AndroidDevice implements Device {
+@@ -1422,7 +1427,16 @@ export class AndroidDevice implements Device {
  			return;
  		}
  		const before = await page.document();
 -		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$');
 +		this.#barStays = false;
-+		this.#barStays = true;
-+		await Promise.reject<void>(Error('LAB the menu out of reach on purpose')).catch(async (error: unknown) => {
++		await menu(this.#ui, '(?i)^(reload|refresh|ricarica|aggiorna)$').catch(async (error: unknown) => {
 +			// Folded away over a page that has nothing to scroll without it, the bar has no way back (/services/coffeecapp on
 +			// android-33-tablet-firefox-2, CI run 53111288408): the page loads itself again, as that button would.
 +			if (!this.#barStays || isDead(error)) throw error;
@@ -170,7 +169,7 @@ index 8f8d06e..c0abfde 100644
  		await page.next(before, 30_000);
  		checkLease('Reloading');
  	}
-@@ -1834,7 +1849,7 @@ export class AndroidDevice implements Device {
+@@ -1834,7 +1848,7 @@ export class AndroidDevice implements Device {
  	 * the scroll ended it; the press is proven afterwards as ever.
  	 */
  	async #barOffPage(name: string): Promise<string | undefined> {
@@ -179,7 +178,7 @@ index 8f8d06e..c0abfde 100644
  		const over = await this.#barOver();
  		if (over === undefined) return undefined;
  		// Not with a layer open: the swipe could drag a short sheet shut, which the flow did not ask for. Said, and
-@@ -1853,14 +1868,52 @@ export class AndroidDevice implements Device {
+@@ -1853,14 +1867,52 @@ export class AndroidDevice implements Device {
  		return did.still === undefined ? undefined : barOverStill(did.still);
  	}
  
@@ -235,7 +234,7 @@ index 8f8d06e..c0abfde 100644
  		return ((await this.#shownPart().catch(() => undefined)) ?? 0) > 0.98;
  	}
  
-@@ -1875,7 +1928,7 @@ export class AndroidDevice implements Device {
+@@ -1875,7 +1927,7 @@ export class AndroidDevice implements Device {
  		const view = pageView(nodes, this.#pkg());
  		const { visual } = await this.call('viewport', [], { again: true });
  		const bar = addressBar(nodes, this.#pkg())?.bounds;
@@ -244,7 +243,7 @@ index 8f8d06e..c0abfde 100644
  	}
  
  	/** How far the bar lies over the page, no keyboard up; undefined where it does not. */
-@@ -1891,14 +1944,18 @@ export class AndroidDevice implements Device {
+@@ -1891,14 +1943,18 @@ export class AndroidDevice implements Device {
  
  	/** Down the page and back: the bar folds away and comes again, as under a student's finger. */
  	async #barMoved(): Promise<void> {
@@ -267,7 +266,7 @@ index 8f8d06e..c0abfde 100644
  	}
  
  	locate(what: { css: string; text?: string }): Promise<Point> {
-@@ -2355,6 +2412,7 @@ export class AndroidDevice implements Device {
+@@ -2355,6 +2411,7 @@ export class AndroidDevice implements Device {
  			this.#turned = false;
  			this.#posture = undefined;
  			this.#placed = undefined;
