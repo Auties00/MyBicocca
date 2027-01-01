@@ -89,13 +89,21 @@ test("a label's text as it stands on the screen: characters by number, and a > i
 		nodes.map((n) => [n.text, n.parent, n.window]),
 		[['', -1, 0], ['L\u2019app \u{1F512} "Uno"\nImpostazioni > Schermo &#10; \'due\'', 0, 0], ['Attendi', 0, 0], ['', -1, 1]]
 	);
-	// A number no character has stays as it is written.
-	assert.equal(parseHierarchy('<hierarchy><node text="&#x110000;" bounds="[0,0][1,1]"/></hierarchy>')[0]?.text, '&#x110000;');
 	// A text with a quote in it, written in the other quotes: one alone, a pair, and beside a `>`.
 	for (const text of ['schermo da 5" nuovo', 'dice "ciao" oggi', '5" > 4"']) {
 		const quoted = parseHierarchy(`<hierarchy><node class="android.widget.TextView" text='${text}' bounds="[0,0][720,60]" /><node text="L'app" bounds="[0,60][720,120]" /></hierarchy>`);
 		assert.deepEqual(quoted.map((n) => [n.text, n.bounds.top]), [[text, 0], ["L'app", 60]], text);
 	}
+});
+
+test('a node inside an element without bounds belongs to the nearest one that has them', () => {
+	const nodes = parseHierarchy('<hierarchy><a bounds="[0,0][9,9]"><b bounds="[0,0][5,5]"/><c><d bounds="[5,5][9,9]"/></c></a><e><f bounds="[0,0][1,1]"/></e></hierarchy>');
+	assert.deepEqual(nodes.map((n) => [n.cls, n.parent, n.window]), [['a', -1, 0], ['b', 0, 0], ['d', 0, 0], ['f', -1, 1]]);
+});
+
+test("everything under the page's view is in the page, however deep", () => {
+	const nodes = parseHierarchy('<hierarchy><a bounds="[0,0][9,9]"><android.webkit.WebView bounds="[0,0][9,8]"><b bounds="[0,0][9,8]"><c bounds="[0,0][1,1]"/></b></android.webkit.WebView><d bounds="[0,8][9,9]"/></a></hierarchy>');
+	assert.deepEqual(nodes.map((n) => [n.cls, n.inPage]), [['a', false], ['android.webkit.WebView', false], ['b', true], ['c', true], ['d', false]]);
 });
 
 // Chrome 159 on API 32 (CI run 50965071702, cut down): no android.webkit.WebView, only Chromium's

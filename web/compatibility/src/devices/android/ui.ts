@@ -1,5 +1,6 @@
 // Reading the screen's native side: the accessibility tree UiAutomator2 dumps, the windows it lists,
 // and the tasks `dumpsys activity` shows. Pure functions, so they are tested without an emulator.
+import { readXml, type XmlElement } from '../xml.ts';
 
 export interface Bounds {
 	left: number;
@@ -33,17 +34,6 @@ export interface UiNode {
 	order?: number;
 }
 
-/** An attribute, in either of XML's quotes: a writer may take single ones for a text with a `"` in it. */
-const ATTRIBUTE = /([\w-]+)=(?:"([^"]*)"|'([^']*)')/g;
-const ENTITIES: Readonly<Record<string, string>> = { quot: '"', apos: "'", lt: '<', gt: '>', amp: '&' };
-/** An attribute's text: XML's five names, and characters by number (a line break in a label is written `&#10;`). */
-const unescape = (s: string) =>
-	s.replace(/&(?:#x([\da-f]+)|#(\d+)|(quot|apos|lt|gt|amp));/gi, (whole, hex?: string, decimal?: string, name?: string) => {
-		if (name) return ENTITIES[name] ?? whole;
-		const code = hex ? Number.parseInt(hex, 16) : Number(decimal);
-		return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-	});
-
 /** Whether a node is the view the page draws in: a WebView, or GeckoView's engine view. */
 function isPageView(cls: string, id: string): boolean {
 	return /WebView$/.test(cls) || /GeckoView/.test(cls) || /:id\/engineView$/.test(id);
@@ -55,46 +45,33 @@ function isPageView(cls: string, id: string): boolean {
  */
 export function parseHierarchy(xml: string): UiNode[] {
 	const nodes: UiNode[] = [];
-	// Open elements, each marked with whether it is (or is inside) the page's view, and the index of
-	// the nearest node with bounds it is or is inside (-1 for none).
-	const stack: { page: boolean; node: number }[] = [];
-	let window = -1;
-	// An attribute's text may hold `>` as it is (only `<` and `&` must be escaped there): a tag ends past its quotes.
-	for (const tag of xml.matchAll(/<(\/?)([A-Za-z_][\w.$-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g)) {
-		const [, closing, name, rest, selfClosing] = tag;
-		if (name === 'hierarchy' || name === '?xml') continue;
-		if (closing) {
-			stack.pop();
-			continue;
-		}
-		const attrs: Record<string, string> = {};
-		for (const [, key, double, single] of rest.matchAll(ATTRIBUTE)) attrs[key] = unescape(double ?? single);
-		if (stack.length === 0) window++;
-		const enclosing = stack.length > 0 ? stack[stack.length - 1] : { page: false, node: -1 };
-		const parentInPage = enclosing.page;
-		const cls = attrs.class ?? name;
-		const id = attrs['resource-id'] ?? '';
-		const page = isPageView(cls, id);
-		const b = attrs.bounds?.match(/\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/);
+	/** `page`: whether it is inside the page's view; `parent`: the index of the nearest node with bounds it is inside (-1 for none). */
+	const add = ({ name, attributes, children }: XmlElement, page: boolean, parent: number, window: number) => {
+		const cls = attributes.class ?? name;
+		const id = attributes['resource-id'] ?? '';
+		const b = attributes.bounds?.match(/\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]/);
 		if (b)
 			nodes.push({
 				cls,
-				text: attrs.text ?? '',
-				desc: attrs['content-desc'] ?? '',
+				text: attributes.text ?? '',
+				desc: attributes['content-desc'] ?? '',
 				id,
-				pkg: attrs.package ?? '',
+				pkg: attributes.package ?? '',
 				bounds: { left: +b[1], top: +b[2], right: +b[3], bottom: +b[4] },
-				clickable: attrs.clickable === 'true',
-				checkable: attrs.checkable === 'true' || /CheckBox|Switch|RadioButton/.test(cls),
-				checked: attrs.checked === 'true',
-				scrollable: attrs.scrollable === 'true',
-				inPage: parentInPage,
-				parent: enclosing.node,
+				clickable: attributes.clickable === 'true',
+				checkable: attributes.checkable === 'true' || /CheckBox|Switch|RadioButton/.test(cls),
+				checked: attributes.checked === 'true',
+				scrollable: attributes.scrollable === 'true',
+				inPage: page,
+				parent,
 				window,
-				order: attrs['drawing-order'] === undefined ? undefined : Number(attrs['drawing-order'])
+				order: attributes['drawing-order'] === undefined ? undefined : Number(attributes['drawing-order'])
 			});
-		if (!selfClosing) stack.push({ page: parentInPage || page, node: b ? nodes.length - 1 : enclosing.node });
-	}
+		const own = b ? nodes.length - 1 : parent;
+		for (const child of children) add(child, page || isPageView(cls, id), own, window);
+	};
+	const windows = readXml(xml).flatMap((top) => (top.name === 'hierarchy' ? top.children : [top]));
+	for (const [window, top] of windows.entries()) add(top, false, -1, window);
 	return nodes;
 }
 
