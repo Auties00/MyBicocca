@@ -10,7 +10,6 @@ import {
 	CHROME_LAST_ON_28,
 	CHROME_STABLE,
 	FIREFOX,
-	FIREFOX_PROTOTYPE,
 	OPERA,
 	WEBVIEW,
 	allPins,
@@ -53,7 +52,6 @@ test('Firefox by major release, the target\'s browserVersion', () => {
 	}
 	assert.throws(() => firefoxFor('99'), /No pinned Firefox 99/);
 	assert.throws(() => firefoxFor(undefined), /major version/);
-	for (const major of FIREFOX_PROTOTYPE) assert.ok(FIREFOX[major]);
 });
 
 

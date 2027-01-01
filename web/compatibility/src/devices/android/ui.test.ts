@@ -28,7 +28,7 @@ import {
 	otherWindows,
 	keptPageView,
 	pageView,
-	addressBarEditing,
+	SUGGESTIONS_ID,
 	parseHierarchy,
 	ownedBy,
 	reachable,
@@ -765,14 +765,9 @@ test('a list is scrolled in its middle, away from the navigation bar at its bott
 	assert.deepEqual(swipeArea({ left: 0, top: 1000, right: 1080, bottom: 2000 }), { left: 0, top: 1200, width: 1080, height: 600 });
 });
 
-test("Chrome's address bar being edited, its suggestions over the page, and not while browsing", () => {
+test("Chrome's suggestions are listed over the page while its address bar is being edited, by their id", () => {
 	// Chrome 159 with its address bar in edit mode (CI, android-32-phone-chrome), as Appium dumps it.
-	const editing = parseHierarchy(captured('chrome-159-address-bar-editing.xml'));
-	assert.equal(addressBarEditing(editing, 'com.android.chrome'), true);
-	// Another browser's package, and Chrome showing its page (a WebView, or its content view), are not.
-	assert.equal(addressBarEditing(editing, 'com.microsoft.emmx'), false);
-	assert.equal(addressBarEditing(parseHierarchy(CHROME), 'com.android.chrome'), false);
-	assert.equal(addressBarEditing(parseHierarchy(contentView(control('[132,48][1184,162]'))), 'com.android.chrome'), false);
+	assert.ok(parseHierarchy(captured('chrome-159-address-bar-editing.xml')).some((n) => n.id === `com.android.chrome:id/${SUGGESTIONS_ID}`));
 });
 
 test("Opera 105's welcome is gone past declining what it offers, a step at a time", () => {

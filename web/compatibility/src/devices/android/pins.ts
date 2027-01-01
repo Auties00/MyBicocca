@@ -22,9 +22,6 @@ import type { AndroidTarget } from './browsers.ts';
  */
 export const FIREFOX: Readonly<Record<string, AndroidPin>> = ANDROID_LOCK.firefox;
 
-/** Firefox 115 and 122, the releases the geckodriver prototype must pass on before Firefox leaves the probe. */
-export const FIREFOX_PROTOTYPE = ['115', '122'] as const;
-
 // Raised: look at chrome://version again. This one reads none of the suite's flags, and
 // suite/areas/start.ts and config/camera.ts depend on that.
 export const OPERA = ANDROID_LOCK.opera;
