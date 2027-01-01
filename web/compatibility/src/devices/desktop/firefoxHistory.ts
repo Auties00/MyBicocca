@@ -7,7 +7,7 @@
 // The other way is as strict. Firefox's own command fails where there is no such entry, and where its
 // history did not move. Then the page must have: another document in the window, or the same one told of
 // the move (`popstate`).
-import { setTimeout as delay } from 'node:timers/promises';
+import { untilSeen } from '../../core/wait.ts';
 import { firstLine } from '../../errors.ts';
 import { isDead } from './errors.ts';
 import { ARRIVED, LEAVING } from './scripts.ts';
@@ -41,18 +41,20 @@ export class FirefoxHistory {
 		const left = await s.executeScript(LEAVING, []);
 		await s.browsingContextTraverseHistory({ context, delta: way === 'back' ? -1 : 1 });
 		let last = '';
-		for (const end = Date.now() + wait; ;) {
-			try {
-				const [doc, state, told] = (await s.executeScript(ARRIVED, [])) as [string, string, boolean];
-				if (doc === left ? told : state !== 'loading') return;
-				last = doc === left ? 'the page did not move' : 'the next page is still loading';
-			} catch (error) {
-				// Between two documents a script has nowhere to run.
-				if (isDead(error)) throw error;
-				last = firstLine(error);
-			}
-			if (Date.now() >= end) throw Error(`${way === 'back' ? 'Back' : 'Forward'} did not arrive within ${wait} ms: ${last}`);
-			await delay(50);
-		}
+		await untilSeen(
+			async () => {
+				try {
+					const [doc, state, told] = (await s.executeScript(ARRIVED, [])) as [string, string, boolean];
+					if (doc === left ? told : state !== 'loading') return true;
+					last = doc === left ? 'the page did not move' : 'the next page is still loading';
+				} catch (error) {
+					// Between two documents a script has nowhere to run.
+					if (isDead(error)) throw error;
+					last = firstLine(error);
+				}
+				return undefined;
+			},
+			{ limit: wait, every: 50, late: () => Error(`${way === 'back' ? 'Back' : 'Forward'} did not arrive within ${wait} ms: ${last}`) }
+		);
 	}
 }
