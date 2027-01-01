@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sideOf } from './errors.ts';
+import { Abandoned as DevicesOwn } from '../devices/device.ts';
 import { Abandoned, checkpoint, lease, leaseSignal } from './lease.ts';
 
 class Phone {
@@ -82,6 +83,7 @@ describe('a view of a device', () => {
 		await assert.rejects(view.press(), lost);
 		assert.equal(sideOf(lost), 'infrastructure');
 	});
+	test('is the abandoned device the suite and the platforms ask for', () => assert.equal(DevicesOwn, Abandoned));
 	test('is given up once', () => {
 		let times = 0;
 		const { abandon } = lease(new Phone(), options);

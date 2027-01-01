@@ -75,9 +75,7 @@ export const isDeviceFault = (error: unknown): boolean => find(error, DeviceFaul
  * Thrown by every method of a lease once it has been abandoned (a scenario given up on its time): the
  * calls it left running end, and none reaches the next scenario's browser.
  */
-export class Abandoned extends SuiteError {
-	readonly code = 'abandoned';
-}
+export { Abandoned } from '../core/lease.ts';
 
 /** A control as messages name it: its selector, and the text `seek` looks for in it. */
 export function describeControl(what: { css: string; text?: string }): string {
