@@ -31,6 +31,8 @@ import {
 	DeviceDied,
 	DeviceFault,
 	HOME_TIME_ZONE,
+	NotPressable,
+	PressCovered,
 	Unsupported,
 	describeControl,
 	type CallOptions,
@@ -1555,7 +1557,7 @@ export class AndroidDevice implements Device {
 			console.log(`::warning title=Unseen dialog::${this.info.browser}: ${name}: ${first}; ${still ? 'still so' : `then ${sought}`} ${ms} ms after the first look`);
 			if (still) why += `, still so after ${ms} ms`;
 		}
-		if (sought !== 'found') throw Error(`${name}: ${sought}${why ? ` (${why})` : ''}`);
+		if (sought !== 'found') throw new NotPressable(`${name}: ${sought}${why ? ` (${why})` : ''}`, sought, why);
 		// Scrolled to the page's end by the look, and corrected by Firefox: judged where it then stands.
 		if (this.#app?.engine === 'gecko') {
 			const went = await this.call('onePlaceStill', []);
@@ -1573,7 +1575,7 @@ export class AndroidDevice implements Device {
 			}
 		}
 		const before = await this.call('target', []);
-		if (!before) throw Error(`${name}: nothing is marked`);
+		if (!before) throw new NotPressable(`${name}: nothing is marked`, 'gone');
 		if (await this.#panTo(name, before)) return this.#prove(what, retried, lifted, resized);
 		let near: { at: Point; radius: number };
 		try {
@@ -1753,7 +1755,7 @@ export class AndroidDevice implements Device {
 			// 50965071702): proven again, once, after it held still; one that keeps moving fails.
 			if (!retried && after && (await this.#stillAgain())) return this.#prove(what, true, lifted, resized);
 			const message = `${name}: the control moved before the press`;
-			if (!after) throw Error(`${message}: it is gone`);
+			if (!after) throw new NotPressable(`${message}: it is gone`, 'gone');
 			const how = `${message} (${standing(before)} to ${standing(after)})`;
 			throw wentWithPage(before, after) ? new Moved(how) : Error(how);
 		}
@@ -1769,7 +1771,7 @@ export class AndroidDevice implements Device {
 		// The marks prove what is drawn, not who takes the tap: the page's own word on the point to be
 		// pressed, next to them (a floating bar can let marks drawn above it show while it takes the tap).
 		const elsewhere = await this.call('aimed', []);
-		if (elsewhere) throw Error(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`);
+		if (elsewhere) throw new PressCovered(`${name}: the page says a press where it is marked meets ${elsewhere}, not the control`, elsewhere);
 		return found;
 	}
 

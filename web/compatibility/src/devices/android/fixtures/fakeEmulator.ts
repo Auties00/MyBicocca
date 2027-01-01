@@ -44,6 +44,8 @@ export class FakeAndroid {
 		['com.android.internal.systemui.navbar.gestural', false]
 	]);
 	readonly api: number;
+	/** What a screenshot shows; full of the window check's colour until a test says otherwise. */
+	picture: () => Buffer = () => Buffer.from((screen ??= filledScreen()));
 	/** What a key does beyond being kept, by its code. */
 	readonly keys = new Map<string, () => void>();
 
@@ -70,7 +72,7 @@ export class FakeAndroid {
 			push: async (_from: string, to: string) => void this.commands.push(`push ${to}`)
 		};
 		// Its own picture goes through a program (adb), not through `adb` here.
-		return Object.assign(new Emulator(adb as unknown as ADB, 'emulator-5554'), { screenshot: async () => Buffer.from((screen ??= filledScreen())) });
+		return Object.assign(new Emulator(adb as unknown as ADB, 'emulator-5554'), { screenshot: async () => this.picture() });
 	}
 
 	/** How often a command the pattern names was run. */
@@ -121,7 +123,7 @@ export class FakeAndroid {
 	}
 }
 
-/** What the page answers its functions with, by name (window.__ci), and the browser's own scripts. */
+/** What the page answers its functions with, by name (window.__ci): a value, or what gives one at each call. */
 type Page = Record<string, unknown>;
 
 /** Appium's server, with one browser's web context: every request kept as `METHOD /path`, the session left out. */
@@ -136,6 +138,7 @@ export class FakeAppium {
 	contexts = ['NATIVE_APP', 'CHROMIUM'];
 	agent = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36';
 	page: Page = { asksDesktop: false };
+	box = { x: 0, y: 0, width: 0, height: 0 };
 	/** The document the page is on: when it began, and its address. */
 	document = '1000 http://127.0.0.1:4002/__ci/blank';
 	/** Called as a session starts, before the suite hears of it. */
@@ -183,6 +186,7 @@ export class FakeAppium {
 		}
 		if (path === '/contexts') return [200, this.contexts];
 		if (path === '/source') return [200, this.sources.length > 1 ? this.sources.shift() : this.sources[0]];
+		if (path === '/element') return [200, { 'element-6066-11e4-a52e-4f735466cecf': 'element-1' }];
 		if (path === '/window') return [200, 'tab-1'];
 		if (path === '/window/handles') return [200, ['tab-1']];
 		if (path === '/execute/sync') return [200, this.#script(JSON.parse(body) as { script: string; args: unknown[] })];
@@ -192,7 +196,11 @@ export class FakeAppium {
 	#script({ script, args }: { script: string; args: unknown[] }): unknown {
 		if (script.includes('performance.timeOrigin')) return `${this.document} ready`;
 		if (script.includes('navigator.userAgent')) return this.agent;
-		if (script.includes('__ci')) return this.page[args[0] as string] ?? null;
+		// Appium's own, in its web context: where the marked control is on the screen.
+		if (script === 'mobile: viewportElementRect') return this.box;
+		const answer = script.includes('__ci') ? this.page[args[0] as string] : null;
+		if (typeof answer === 'function') return (answer as () => unknown)() ?? null;
+		if (answer !== undefined) return answer;
 		return null;
 	}
 }

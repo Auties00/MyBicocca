@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NotPressable } from '../device.ts';
 import { Covered, fingerScroll, Moved, provenAfterScroll } from './fingerScroll.ts';
 
 /** A control proven as `tries` say, one after another: an error, or where to press. What happened. */
@@ -27,14 +28,23 @@ async function proven(tries: (Error | string)[], o: { engine?: string; keyboard?
 		warn: (line) => said.push(line),
 		note: (line) => said.push(line)
 	}).then(
-		(point) => ({ point, failed: undefined }),
-		(e: Error) => ({ point: undefined, failed: e.message })
+		(point): { point?: string; failed?: string; waitedFor?: boolean } => ({ point, failed: undefined }),
+		(e: Error) => ({ point: undefined, failed: e.message, waitedFor: e instanceof NotPressable })
 	);
 	return { ...end, did: did.join(' '), said };
 }
 
 test('a control that is there is proven once', async () => {
 	assert.deepEqual(await proven(['here']), { point: 'here', failed: undefined, did: 'prove', said: [] });
+});
+
+test("after a finger's scroll only a control that went is still waited for: a busy, disabled or missing one fails its step", async () => {
+	for (const [why, waitedFor] of [['busy', false], ['disabled', false], ['missing', false], ['gone', true]] as const)
+		assert.deepEqual(await proven([new Moved('m'), new NotPressable(`x: ${why}`, why)]).then(({ failed, waitedFor }) => ({ failed, waitedFor })), {
+			failed: `x: ${why}; after a finger's scroll (1 swipe), before it: m`,
+			waitedFor
+		});
+	assert.equal((await proven([new NotPressable('x: busy', 'busy')])).waitedFor, true, 'before any finger');
 });
 
 test("in Firefox, a page that moved or a control half covered is proven again after a finger's scroll, and it is said", async () => {

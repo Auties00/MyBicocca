@@ -1,3 +1,4 @@
+import { NotPressable } from '../device.ts';
 import { isDead } from './page.ts';
 
 // Firefox draws a page that a script scrolled near its end elsewhere than it says, while its toolbar takes
@@ -93,7 +94,11 @@ export async function provenAfterScroll<T>(o: {
 			if (error instanceof Covered && !scrolled.grew) throw Error('still covered, the page no higher');
 			return await o.prove();
 		} catch (second) {
-			if (second instanceof Error && !isDead(second)) second.message += `; after a finger's scroll (${swiped}), before it: ${error.message}`;
+			if (!(second instanceof Error) || isDead(second)) throw second;
+			second.message += `; after a finger's scroll (${swiped}), before it: ${error.message}`;
+			// A finger has been down: a control busy, disabled or missing by now fails its step at once, and is not waited
+			// for as one is that no finger has touched (suite/steps.ts `notNow`, `onceFree`). One that went still is.
+			if (second instanceof NotPressable && second.why !== 'gone') throw Error(second.message, { cause: second });
 			throw second;
 		}
 	}

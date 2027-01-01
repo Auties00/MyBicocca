@@ -7,10 +7,13 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test } from 'node:test';
-import { Abandoned } from '../device.ts';
+import { PNG } from 'pngjs';
+import { Abandoned, NotPressable, PressCovered } from '../device.ts';
 import { CheckedTarget, type Screen } from '../../config/schema.ts';
+import { MARKERS } from '../../page/contract.ts';
 import { FakeAndroid, FakeAppium, fakeSite, shortPauses } from './fixtures/fakeEmulator.ts';
 import { lease } from './lease.ts';
+import { stopMarkers } from './markers.ts';
 import type { Site } from '../../site/contract.ts';
 import type { AndroidTarget } from './browsers.ts';
 
@@ -40,7 +43,10 @@ before(async () => {
 	({ launch } = await import('./launch.ts'));
 	pauses = shortPauses();
 });
-after(() => pauses());
+after(async () => {
+	pauses();
+	await stopMarkers();
+});
 beforeEach(async () => {
 	results = await mkdtemp(join(tmpdir(), 'device-'));
 	android = new FakeAndroid(35);
@@ -133,6 +139,68 @@ test('a session that starts after its scenario ran out of time is ended, not lef
 	assert.equal(appium.requests.filter((request) => request === 'POST /session').length, 2);
 	assert.equal(appium.open.size, 0, 'neither the first nor the late one is left');
 	appium.onSession = undefined;
+	await device.close();
+});
+
+/** A screen of 400 by 800 pixels, with the three marks on a control at its middle or without. */
+function picture(marked: boolean): Buffer {
+	const png = new PNG({ width: 400, height: 800 });
+	png.data.fill(245);
+	if (marked)
+		for (const [i, hex] of MARKERS.entries())
+			for (let y = 331 + i * 60; y < 349 + i * 60; y++)
+				for (let x = 185; x < 215; x++) png.data.set([...Buffer.from(hex.slice(1), 'hex'), 255], 4 * (y * 400 + x));
+	return PNG.sync.write(png);
+}
+
+/** Chrome on a page with one control at the screen's middle, whose marks show while they are painted; `page` answers otherwise where it says so. */
+async function onControl(page: FakeAppium['page']) {
+	const device = await start();
+	const marks = { painted: false, erased: 0 };
+	android.picture = () => picture(marks.painted);
+	appium.box = { x: 100, y: 350, width: 200, height: 100 };
+	const viewport = { innerWidth: 400, innerHeight: 800, devicePixelRatio: 1, visual: { offsetLeft: 0, offsetTop: 0, width: 400, height: 800, scale: 1 }, scrollX: 0, scrollY: 0 };
+	const target = { rect: appium.box, viewport };
+	appium.page = { seek: 'found', unseen: '', target, paint: () => void (marks.painted = true), erase: () => void (marks.painted = false, marks.erased++), ...page };
+	return { device, marks, target };
+}
+const BUTTON = { css: 'button', text: 'Accedi' };
+/** What `locate` fails with: its class, its words and what it says as data. */
+const failure = (device: Awaited<ReturnType<typeof start>>) =>
+	device.locate(BUTTON).then(
+		() => assert.fail('it was found'),
+		(error: unknown) => {
+			if (error instanceof NotPressable) return { kind: 'NotPressable', words: error.message, why: error.why, unseen: error.unseen };
+			if (error instanceof PressCovered) return { kind: 'PressCovered', words: error.message, by: error.by };
+			return { kind: 'another error', words: (error as Error).message };
+		}
+	);
+
+test('a control no finger can press is told by class: busy, disabled, missing with what the page says of it, or gone', async () => {
+	const { device, marks, target } = await onControl({});
+	const name = 'button "Accedi"';
+	assert.deepEqual(await device.locate(BUTTON), { x: 200, y: 400 }, 'found as it is');
+
+	for (const why of ['busy', 'disabled', 'missing'] as const) {
+		appium.page = { ...appium.page, seek: why };
+		assert.deepEqual(await failure(device), { kind: 'NotPressable', words: `${name}: ${why}`, why, unseen: '' });
+	}
+	appium.page = { ...appium.page, unseen: 'button#a: pointer-events none' };
+	assert.deepEqual(await failure(device), { kind: 'NotPressable', words: `${name}: missing (button#a: pointer-events none)`, why: 'missing', unseen: 'button#a: pointer-events none' });
+
+	// It went between the search and the first look at its mark.
+	appium.page = { ...appium.page, seek: 'found', target: null };
+	assert.deepEqual(await failure(device), { kind: 'NotPressable', words: `${name}: nothing is marked`, why: 'gone', unseen: '' });
+	// And after its marks were found on the screen.
+	marks.erased = 0;
+	appium.page = { ...appium.page, target: () => (marks.erased ? null : target) };
+	assert.deepEqual(await failure(device), { kind: 'NotPressable', words: `${name}: the control moved before the press: it is gone`, why: 'gone', unseen: '' });
+	await device.close();
+});
+
+test('a press the page says would meet something else is told by class, with what lies there', async () => {
+	const { device } = await onControl({ aimed: 'div.surface' });
+	assert.deepEqual(await failure(device), { kind: 'PressCovered', words: 'button "Accedi": the page says a press where it is marked meets div.surface, not the control', by: 'div.surface' });
 	await device.close();
 });
 
