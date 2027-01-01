@@ -174,6 +174,12 @@ export const focused = (css: string) =>
 
 export const exists = (css: string) => !!document.querySelector(css);
 
+/** What an element says to a person: its name, else its text; null where there is none. */
+export const saying = (css: string): string | null => {
+	const e = document.querySelector(css);
+	return e && (e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim();
+};
+
 /** What the browser says of full screen for a page; null: nothing (an iPhone, which enlarges the video itself). */
 export const fullScreen = (): boolean | null => (document as { fullscreenEnabled?: boolean }).fullscreenEnabled ?? null;
 

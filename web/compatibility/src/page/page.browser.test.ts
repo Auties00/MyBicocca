@@ -3962,6 +3962,8 @@ for (const browserName of browsers)
 			await browser.waitUntil(async () => (await call('depth')) === 1);
 			assert.equal(await call('lowest'), '[data-ci-lowest]');
 			assert.equal(await call('exists', '#close[data-ci-lowest]'), true, 'the button nearest the bottom');
+			assert.ok(await call('saying', '[data-ci-lowest]'));
+			assert.equal(await call('saying', '#none'), null);
 			assert.equal(await call('closer'), '[data-ci-closer]');
 			assert.equal(await call('exists', '#close[data-ci-closer]'), true);
 			const places = await call('dialogPlaces');
