@@ -94,13 +94,13 @@ export const xcrun = (args: string[], options?: RunOptions) => run('xcrun', args
 /** Errors a wait or a retry never waits through: the lease was abandoned, or the browser died. */
 const final = (error: unknown) => error instanceof Abandoned || error instanceof DeviceDied;
 
-/** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. */
-export async function retry<T>(times: number, pause: number, work: () => Promise<T>): Promise<T> {
+/** Asks again a few times: CoreSimulator refuses connections for a moment after restarts. Never what `stands`. */
+export async function retry<T>(times: number, pause: number, work: () => Promise<T>, stands: (error: unknown) => boolean = () => false): Promise<T> {
 	for (let attempt = 1; ; attempt++) {
 		try {
 			return await work();
 		} catch (error) {
-			if (attempt >= times || final(error)) throw error;
+			if (attempt >= times || final(error) || stands(error)) throw error;
 			await delay(pause);
 		}
 	}
