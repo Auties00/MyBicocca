@@ -110,7 +110,7 @@ export function labEnd(): string {
 		const beside = list.every(([, b]) => r.right <= b.left || r.left >= b.right);
 		if (r.height > 1 && r.width > 1 && r.bottom > top + 0.5 && !beside) under.push((control ? 'CONTROL ' : 'text ') + (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 28) + ' ' + n(r.top) + '-' + n(r.bottom) + ' (' + n(r.bottom - top) + ' of ' + n(r.height) + ')');
 	}
-	return JSON.stringify({ pad: document.body.style.paddingBlockEnd, y: n(scrollY), most: n(root.scrollHeight - innerHeight), page: root.scrollHeight, inner: innerHeight, client: root.clientHeight, vv: n(vv.height) + '@' + n(vv.offsetTop), svh: unit('100svh'), dvh: unit('100dvh'), lvh: unit('100lvh'), bar: top === undefined ? null : n(top), under: under.slice(0, 5) });
+	return JSON.stringify({ pad: getComputedStyle(document.body).paddingBottom + ' (' + document.body.style.cssText + ')', y: n(scrollY), most: n(root.scrollHeight - innerHeight), page: root.scrollHeight, inner: innerHeight, client: root.clientHeight, vv: n(vv.height) + '@' + n(vv.offsetTop), svh: unit('100svh'), dvh: unit('100dvh'), lvh: unit('100lvh'), bar: top === undefined ? null : n(top), under: under.slice(0, 5) });
 }
 export function labLock(): string {
 	sessionStorage.removeItem('mybicocca:app-lock-active');
