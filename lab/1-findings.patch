@@ -105,7 +105,7 @@ index 49ddc3439..950a58809 100644
  	const app = settingsApp(['General', 'Multitasking & Gestures']);
  	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
 diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
-index 866c218cf..d466d003a 100644
+index 866c218cf..e4b4291d1 100644
 --- a/web/compatibility/src/devices/ios/ui.ts
 +++ b/web/compatibility/src/devices/ios/ui.ts
 @@ -186,8 +186,18 @@ export async function settings(ui: Native, page: string, option: string | readon
@@ -139,7 +139,7 @@ index 866c218cf..d466d003a 100644
  /** An iPad's share sheet: a popover, and the region beside it that closes it. */
  const SHARE_SHEET = 'type == "XCUIElementTypePopover" OR name == "PopoverDismissRegion"';
  
-@@ -1079,6 +1092,22 @@ export async function addToHomeScreen(ui: Native, name: string) {
+@@ -1079,6 +1092,24 @@ export async function addToHomeScreen(ui: Native, name: string) {
  	// On an iPad the sheet hangs from its button at the window's side: a swipe in the screen's middle closed it.
  	const [sheet] = await displayed(ui, `type == "XCUIElementTypePopover"`);
  	const box = sheet ? await rectOf(ui, sheet) : undefined;
@@ -150,7 +150,9 @@ index 866c218cf..d466d003a 100644
 +		const mores: { id: string; y: number }[] = [];
 +		for (const id of await displayed(ui, 'label == "More"')) {
 +			const r = await rectOf(ui, id).catch(gone);
-+			if (r && r.x >= box.x && r.x + r.width <= box.x + box.width && r.y >= box.y && r.y + r.height <= box.y + box.height) mores.push({ id, y: r.y });
++			// By its middle: a button's own box may reach a little over the sheet's.
++			const [x, y] = r ? [r.x + r.width / 2, r.y + r.height / 2] : [-1, -1];
++			if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) mores.push({ id, y });
 +		}
 +		mores.sort((a, b) => b.y - a.y);
 +		// A button and its own label may both say so, in one row.

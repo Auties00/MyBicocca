@@ -1,5 +1,5 @@
 diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
-index d466d003a..b1ae5d70b 100644
+index e4b4291d1..cfeb4425f 100644
 --- a/web/compatibility/src/devices/ios/ui.ts
 +++ b/web/compatibility/src/devices/ios/ui.ts
 @@ -4,6 +4,7 @@
@@ -10,12 +10,12 @@ index d466d003a..b1ae5d70b 100644
  import { setTimeout as delay } from 'node:timers/promises';
  import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
  import { IDLE_WAIT } from './capabilities.ts';
-@@ -1099,8 +1100,12 @@ export async function addToHomeScreen(ui: Native, name: string) {
- 		const mores: { id: string; y: number }[] = [];
- 		for (const id of await displayed(ui, 'label == "More"')) {
+@@ -1101,8 +1102,12 @@ export async function addToHomeScreen(ui: Native, name: string) {
  			const r = await rectOf(ui, id).catch(gone);
+ 			// By its middle: a button's own box may reach a little over the sheet's.
+ 			const [x, y] = r ? [r.x + r.width / 2, r.y + r.height / 2] : [-1, -1];
 +			console.log(`LAB More ${id.slice(0, 2)} ${JSON.stringify(r)} in sheet ${JSON.stringify(box)}`);
- 			if (r && r.x >= box.x && r.x + r.width <= box.x + box.width && r.y >= box.y && r.y + r.height <= box.y + box.height) mores.push({ id, y: r.y });
+ 			if (x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height) mores.push({ id, y });
  		}
 +		writeFileSync('lab-sheet.xml', await ui.browser.getPageSource());
 +		writeFileSync('lab-sheet.png', Buffer.from(await ui.browser.takeScreenshot(), 'base64'));
