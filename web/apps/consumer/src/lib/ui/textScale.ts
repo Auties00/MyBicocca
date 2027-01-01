@@ -1,9 +1,7 @@
+import { on } from 'svelte/events';
 import { createSubscriber } from 'svelte/reactivity';
 
-const changed = createSubscriber((update) => {
-	addEventListener('mybicocca:textsize', update);
-	return () => removeEventListener('mybicocca:textsize', update);
-});
+const changed = createSubscriber((update) => on(window, 'mybicocca:textsize', update));
 
 /**
  * How large 1rem of text is drawn, over 16 px, whoever enlarged it (`--text-scale`, app.html). Read in

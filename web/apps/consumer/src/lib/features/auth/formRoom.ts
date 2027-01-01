@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import { KeyboardReference, keyboardUp } from '#lib/shell/barsAside.ts';
 import { pinchScale, visiblePart } from '#lib/ui/viewport.ts';
 
@@ -72,12 +73,9 @@ export function followFormKeyboard(inForm: () => boolean, tell: (up: boolean) =>
 		measure(false);
 		change(false);
 	}, LOOK_MS);
-	const view = window.visualViewport;
-	window.addEventListener('resize', resized);
-	view?.addEventListener('resize', resized);
+	const offs = [window, window.visualViewport].map((of) => of && on(of, 'resize', resized));
 	return () => {
 		clearInterval(looking);
-		window.removeEventListener('resize', resized);
-		view?.removeEventListener('resize', resized);
+		for (const off of offs) off?.();
 	};
 }

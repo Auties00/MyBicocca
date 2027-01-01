@@ -1,3 +1,4 @@
+import { on } from 'svelte/events';
 import { onReach, reached } from '#lib/api/reach.ts';
 import { steadily } from '#lib/ui/steady.svelte.ts';
 
@@ -27,8 +28,8 @@ onReach((ok) => {
 });
 
 if (typeof window !== 'undefined') {
-	window.addEventListener('offline', () => void reached());
-	window.addEventListener('online', () => {
+	on(window, 'offline', () => void reached());
+	on(window, 'online', () => {
 		if (down) void reached();
 		else back();
 	});

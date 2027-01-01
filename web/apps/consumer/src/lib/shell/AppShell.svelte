@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { on } from 'svelte/events';
 	import { afterNavigate, goto } from '$app/navigation';
 	import IconCircleHalf from '~icons/ph/circle-half';
 	import IconPalette from '~icons/ph/palette';
@@ -113,14 +114,12 @@
 			reference.resized(window.innerWidth, window.innerHeight, typed());
 			check();
 		};
-		window.addEventListener('resize', resized);
-		window.visualViewport?.addEventListener('resize', resized);
+		const offs = [window, window.visualViewport].map((of) => of && on(of, 'resize', resized));
 		document.addEventListener('focusin', arrived);
 		document.addEventListener('focusout', left);
 		document.addEventListener('keydown', key, true);
 		return () => {
-			window.removeEventListener('resize', resized);
-			window.visualViewport?.removeEventListener('resize', resized);
+			for (const off of offs) off?.();
 			document.removeEventListener('focusin', arrived);
 			document.removeEventListener('focusout', left);
 			document.removeEventListener('keydown', key, true);

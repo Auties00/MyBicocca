@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { midComputation } from '#lib/testing/midComputation.svelte.ts';
 
 type Session = { loaded: boolean; accounts: string[]; storageInMemory: boolean };
 const app = vi.hoisted(() => ({ session: {} as unknown }));
@@ -242,6 +243,16 @@ it('locks at once when seen again after the idle time', async () => {
 	vi.advanceTimersByTime(6 * MINUTE);
 	document.visibilityState = 'visible';
 	document.dispatchEvent(new Event('visibilitychange'));
+	expect(lock.locked).toBe(true);
+});
+
+it('locks as the page goes, also in the middle of a computation', async () => {
+	const lock = await load();
+	// The idle time is over, and no timer has looked yet.
+	vi.setSystemTime(Date.now() + 6 * MINUTE);
+	const { document } = page!;
+	document.visibilityState = 'hidden';
+	midComputation(() => document.dispatchEvent(new Event('visibilitychange')));
 	expect(lock.locked).toBe(true);
 });
 

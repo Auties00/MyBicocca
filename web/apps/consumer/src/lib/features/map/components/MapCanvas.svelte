@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { on } from 'svelte/events';
 	import type { JumpToOptions, Map as MapLibreMap } from 'maplibre-gl';
 	import { m } from '#lib/paraglide/messages.js';
 	import { theme } from '#lib/ui/theme.svelte.ts';
@@ -186,11 +187,9 @@
 		const come = () => {
 			close ??= open();
 		};
-		window.addEventListener('pagehide', leave);
-		window.addEventListener('pageshow', come);
+		const offs = [on(window, 'pagehide', leave), on(window, 'pageshow', come)];
 		return () => {
-			window.removeEventListener('pagehide', leave);
-			window.removeEventListener('pageshow', come);
+			for (const off of offs) off();
 			close?.();
 		};
 	});
