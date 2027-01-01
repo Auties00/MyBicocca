@@ -4,6 +4,7 @@ import { targets } from '../../config/matrix.ts';
 import type { Screen } from '../../config/schema.ts';
 import { makeBuilds } from '../../site/sampleBuilds.ts';
 import { serveWith } from '../../site/server.ts';
+import { messageOf } from '../../errors.ts';
 import { isDeviceFault } from '../device.ts';
 import { apiLevel } from './pins.ts';
 import { cutoutsOf, densityFor, displayShape, describeScreen, deviceName, overrideSize, physicalSize, reachSite, touchAt, enabledOverlays, expectedOverlays, overlays, screenCommands, screenOn, threeButtonsOnPie, type Overlays } from './screen.ts';
@@ -113,13 +114,19 @@ test('device names and physical sizes', () => {
 
 // Every screen the matrix runs, on an image of its API level as AOSP ships it: what the
 // configuration asks for must exist there.
-for (const t of targets)
-	if (t.kind === 'android') {
+test('every screen of the matrix can be set on its API level', () => {
+	const wrong = targets.flatMap((t) => {
+		if (t.kind !== 'android') return [];
 		const api = apiLevel(t.api);
-		test(`the matrix's ${t.id} screens can be set`, () => {
+		try {
 			for (const screen of t.screens) screenCommands(screen, pixel5, image(api), api);
-		});
-	}
+			return [];
+		} catch (error) {
+			return [`${t.id}: ${messageOf(error)}`];
+		}
+	});
+	assert.deepEqual(wrong, []);
+});
 
 test('a touch lands on the panel where the display shows the point, however it is turned and fitted', () => {
 	const display = { width: 1440, height: 3200 };

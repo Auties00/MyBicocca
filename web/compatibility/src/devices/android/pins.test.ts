@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { messageOf } from '../../errors.ts';
 import { FIREFOX_CURRENT } from '../../config/pins.ts';
 import { CheckedTarget } from '../../config/schema.ts';
 import type { AndroidTarget } from './browsers.ts';
@@ -90,10 +91,17 @@ test('a pin below its lowest API level is refused before anything downloads', ()
 	assert.throws(() => pinsFor(target({ browser: 'webview', api: '31', browserVersion: '158' })), /needs API 32/);
 });
 
-for (const t of targets)
-	if (t.kind === 'android')
-		test(`the matrix's ${t.id} installs its pinned browser`, () => {
+test('every target of the matrix installs its pinned browser', () => {
+	const wrong = targets.flatMap((t) => {
+		if (t.kind !== 'android') return [];
+		try {
 			const pins = pinsFor(t);
-			if (t.browser !== 'chrome' || t.chrome === 'pinned') assert.ok(pins.length > 0);
-			if (t.browserVersion) assert.equal(pins.at(-1)?.version.split('.')[0], t.browserVersion);
-		});
+			if (!pins.length && (t.browser !== 'chrome' || t.chrome === 'pinned')) return [`${t.id}: nothing to install`];
+			const major = pins.at(-1)?.version.split('.')[0];
+			return t.browserVersion && major !== t.browserVersion ? [`${t.id}: ${major} for ${t.browserVersion}`] : [];
+		} catch (error) {
+			return [`${t.id}: ${messageOf(error)}`];
+		}
+	});
+	assert.deepEqual(wrong, []);
+});
