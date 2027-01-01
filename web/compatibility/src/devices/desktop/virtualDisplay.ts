@@ -14,6 +14,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { z } from 'zod';
 import { downloadPinned } from '../../download.ts';
 import { messageOf } from '../../errors.ts';
 import {
@@ -38,6 +39,7 @@ import {
 	type Size,
 	type VirtualState
 } from './display.ts';
+import { ask, tell } from './powershell.ts';
 import { VIRTUAL_DISPLAY, type WindowsArch, type WindowsPin } from './pins.ts';
 
 /** The driver could not be given to Windows, or its display never came: the hosted display is used. */
@@ -56,50 +58,25 @@ const APPEAR_MS = 90_000;
 /** How long Windows may take to settle after a change of displays, mode or scaling. */
 const SETTLE_MS = 30_000;
 
-const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
+/** How long a step of installing the driver may take. */
+const STEP_LIMIT = 300_000;
 
-function powershell(script: string): string {
-	const done = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], {
-		encoding: 'utf8'
-	});
-	if (done.error) throw done.error;
-	if (done.status !== 0)
-		throw Error(`PowerShell (${done.status}): ${(done.stderr || done.stdout).trim().slice(-800)}`);
-	return done.stdout;
-}
-
-/** The machine's own architecture: a process may run emulated (x64 on ARM64) and see another. */
-function nativeArch(): WindowsArch {
-	const done = spawnSync(
-		'reg',
-		[
-			'query',
-			'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment',
-			'/v',
-			'PROCESSOR_ARCHITECTURE'
-		],
-		{ encoding: 'utf8' }
-	);
-	const value = done.stdout?.match(/PROCESSOR_ARCHITECTURE\s+REG_SZ\s+(\S+)/)?.[1];
+async function nativeArch(): Promise<WindowsArch> {
+	const value = await ask('architecture', z.string(), STEP_LIMIT);
 	if (value === 'AMD64') return 'x64';
 	if (value === 'ARM64') return 'ARM64';
-	throw new NoVirtualDisplay(
-		`the machine's architecture is ${value ?? 'unknown'}, for which no driver is pinned`
-	);
+	throw new NoVirtualDisplay(`the machine's architecture is ${value}, for which no driver is pinned`);
 }
 
 /**
- * A pinned archive, downloaded (or found in the cache with its hash) and unpacked afresh. Expand-
- * Archive rather than `tar`: Git Bash's GNU tar comes first on the runner's PATH and reads no zip.
+ * A pinned archive, downloaded (or found in the cache with its hash) and unpacked afresh.
  */
 async function unpacked(pin: WindowsPin, cacheDir: string): Promise<string> {
 	const folder = join(cacheDir, 'pinned', pin.sha256.slice(0, 16));
 	const archive = await downloadPinned(pin.url, pin.sha256, join(folder, 'archive.zip'));
 	const files = join(folder, 'files');
 	rmSync(files, { recursive: true, force: true });
-	powershell(
-		`Expand-Archive -LiteralPath ${quoted(archive)} -DestinationPath ${quoted(files)} -Force`
-	);
+	await tell('unzip', STEP_LIMIT, { Archive: archive, Folder: files });
 	return files;
 }
 
@@ -126,7 +103,7 @@ function nefcon(exe: string, args: string[]): string {
  * device node of its own. Returns nefcon and what each of its steps returned.
  */
 async function install(modes: readonly Size[], cacheDir: string) {
-	const arch = nativeArch();
+	const arch = await nativeArch();
 	const tool = join(await unpacked(VIRTUAL_DISPLAY.nefcon, cacheDir), arch, 'nefconc.exe');
 	const driver = await unpacked(VIRTUAL_DISPLAY.driver[arch], cacheDir);
 	const { url, sha256 } = VIRTUAL_DISPLAY.settings;
@@ -140,17 +117,8 @@ async function install(modes: readonly Size[], cacheDir: string) {
 	// The catalogue's signers, trusted as publishers: Windows then installs the driver without asking.
 	const certificates = mkdtempSync(join(tmpdir(), 'ci-vdd-'));
 	try {
-		console.log(
-			powershell(`$ErrorActionPreference = 'Stop'
-$certs = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2Collection
-$certs.Import([IO.File]::ReadAllBytes(${quoted(join(driver, 'MttVDD.cat'))}))
-foreach ($c in $certs) {
-	$f = Join-Path ${quoted(certificates)} "$($c.Thumbprint).cer"
-	[IO.File]::WriteAllBytes($f, $c.Export('Cert'))
-	Import-Certificate -FilePath $f -CertStoreLocation Cert:\\LocalMachine\\TrustedPublisher | Out-Null
-	"Trusted $($c.Subject)"
-}`).trim()
-		);
+		const trusted = await ask('trustSigners', z.array(z.string()), STEP_LIMIT, { Catalogue: join(driver, 'MttVDD.cat'), Folder: certificates });
+		for (const subject of trusted) console.log(`Trusted ${subject}`);
 	} finally {
 		rmSync(certificates, { recursive: true, force: true });
 	}
