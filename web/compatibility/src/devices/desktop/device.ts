@@ -1280,7 +1280,7 @@ class Desktop implements DesktopDevice {
 		const args = [`--user-data-dir=${this.profileForBrowser()}`, `--app=${url}`, '--test-type=webdriver'];
 		return this.#windows.added(async () => {
 			if (this.options.installed?.image) {
-				this.#driver?.exec?.(['microsoft-edge', ...args]);
+				await this.#driver?.exec?.(['microsoft-edge', ...args]);
 				return true;
 			}
 			const binary =

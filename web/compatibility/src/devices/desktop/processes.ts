@@ -326,7 +326,7 @@ export interface Driver {
 	port: number;
 	stop(): Promise<void>;
 	/** Runs a command beside the browser (in a Selenium image's container). */
-	exec?: (command: string[]) => void;
+	exec?: (command: string[]) => Promise<void>;
 }
 
 /**
@@ -440,6 +440,9 @@ export function seleniumArgs(
 	return args;
 }
 
+/** How long docker may take to do something to a container that runs. */
+const DOCKER_LIMIT = 60_000;
+
 export async function startSelenium(
 	image: string,
 	headless: boolean,
@@ -449,43 +452,26 @@ export async function startSelenium(
 	// The image's user (seluser) writes the profiles.
 	chmodSync(profiles, 0o777);
 	const display = headless ? undefined : process.env.DISPLAY;
-	const started = spawnSync('docker', seleniumArgs(image, port, { display, profiles }), {
-		encoding: 'utf8'
-	});
-	if (started.error) throw started.error;
-	if (started.status !== 0) throw Error(`docker run ${image}: ${started.stderr.trim()}`);
-	const container = started.stdout.trim();
+	// The image is there already: provisioning brought it.
+	const container = (await run('docker', seleniumArgs(image, port, { display, profiles }), { limit: 300_000 })).stdout.trim();
 	const forget = onExit(() => spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' }));
+	/** One that is not removed now is as this process ends. */
+	const remove = () => run('docker', ['rm', '-f', container], { limit: DOCKER_LIMIT }).then(forget, (error: unknown) => console.warn(messageOf(error)));
 	try {
 		await waitReady(`http://127.0.0.1:${port}`, 120000);
 	} catch (error) {
-		const logs = spawnSync('docker', ['logs', '--tail', '40', container], { encoding: 'utf8' });
-		spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
-		forget();
-		throw Error(`${messageOf(error)}\n${logs.stdout}${logs.stderr}`);
+		const logs = await run('docker', ['logs', '--tail', '40', container], { limit: DOCKER_LIMIT }).then(({ stdout, stderr }) => stdout + stderr, messageOf);
+		await remove();
+		throw Error(`${messageOf(error)}\n${logs}`);
 	}
 	return {
 		port,
 		async stop() {
-			spawnSync('docker', ['exec', container, ...profilesCleanup()], { stdio: 'ignore' });
-			spawnSync('docker', ['rm', '-f', container], { stdio: 'ignore' });
-			forget();
+			await run('docker', ['exec', container, ...profilesCleanup()], { limit: DOCKER_LIMIT }).catch((error: unknown) => console.warn(messageOf(error)));
+			await remove();
 		},
-		exec(command) {
-			const done = spawnSync(
-				'docker',
-				[
-					'exec',
-					'-d',
-					'-u',
-					'seluser',
-					...(display ? ['-e', `DISPLAY=${display}`] : []),
-					container,
-					...command
-				],
-				{ encoding: 'utf8' }
-			);
-			if (done.status !== 0) throw Error(`docker exec: ${done.stderr.trim()}`);
+		async exec(command) {
+			await run('docker', ['exec', '-d', '-u', 'seluser', ...(display ? ['-e', `DISPLAY=${display}`] : []), container, ...command], { limit: DOCKER_LIMIT });
 		}
 	};
 }
