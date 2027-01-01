@@ -22,7 +22,8 @@
 	} from './beacon/battery.ts';
 	import Code from './beacon/Code.svelte';
 	import Facts, { type Fact } from './beacon/Facts.svelte';
-	import type { Flights } from './beacon/flight.svelte.ts';
+	import BeaconFigure from './beacon/BeaconFigure.svelte';
+	import { HERO, type Flights } from './beacon/flight.svelte.ts';
 	import { idsOf } from './beacon/ids.ts';
 	import Stage from './beacon/Stage.svelte';
 	import ChangeList from './ChangeList.svelte';
@@ -34,7 +35,9 @@
 	import Self from './Inspector.svelte';
 	import { attention } from './attention.ts';
 	import FaceButton from './FaceButton.svelte';
-	import { deletion, doubledBeacons, titleOf } from './items.ts';
+	import { deletion, doubledBeacons, printOf, titleOf } from './items.ts';
+	import { backOut } from 'svelte/easing';
+	import { still } from '#lib/ui/still.ts';
 	import { namedTogether, openedBy } from './others.ts';
 	import type { Lab } from './lab.ts';
 	import Photo from './Photo.svelte';
@@ -148,11 +151,23 @@
 	let scroller = $state<HTMLElement>();
 	/** The halo turns a quarter of a degree a pixel, as on the phone. */
 	let spin = $state(0);
+	/** How much of its largest size the beacon has left, and whether its small picture stands for it. */
+	let shrunk = $state(0);
+	const small = $derived(shrunk > 0.85);
 
 	function scrolled() {
-		spin = scroller!.scrollTop * 0.25;
+		const { scrollTop } = scroller!;
+		spin = scrollTop * 0.25;
+		shrunk = Math.min(1, Math.max(0, scrollTop / HERO));
 		if (flights) flights.spin = spin;
 	}
+
+	/** The small picture makes its own room beside the name. */
+	const grow = (_: Element) => ({
+		duration: still() ? 0 : 300,
+		easing: backOut,
+		css: (t: number) => `inline-size: ${Math.max(0, t) * 38}px; scale: ${Math.max(0, t)}`
+	});
 
 	/** Puts the cursor in the name of an item that was just made. */
 	function name(node: HTMLElement) {
@@ -173,6 +188,17 @@
 			keys="Esc"
 			onclick={() => editor.select()}
 		/>
+		{#if small && item.kind === 'beacon'}
+			<span class="small" transition:grow>
+				<BeaconFigure
+					id={item.id}
+					print={printOf(item)}
+					size={38}
+					chosen
+					off={item.fields.status !== 'mounted'}
+				/>
+			</span>
+		{/if}
 		<div class="title">
 			<h2>
 				<span>{titleOf(item)}</span>
@@ -215,7 +241,7 @@
 
 	<div class="body" bind:this={scroller} onscroll={scrolled} {@attach name}>
 		{#if item.kind === 'beacon'}
-			<Stage {lab} beacon={item} {flights} {scroller} {spin} quiet={!!quiet} />
+			<Stage {lab} beacon={item} {flights} {scroller} {spin} {shrunk} quiet={!!quiet} />
 		{/if}
 		{#if flat}
 			<p class="warning">Its battery is nearly flat. Change it at the next visit.</p>
@@ -251,11 +277,11 @@
 		{/if}
 
 		{#if tabs.length > 1}
-			<div class="tabs" role="tablist" aria-label="Details">
+			<div class="tabs m-joined" role="tablist" aria-label="Details">
 				{#each tabs as [key, name] (key)}
 					<button
 						role="tab"
-						class={key}
+						class={['m-joint', key]}
 						aria-selected={tab === key}
 						aria-controls="{id}-tab"
 						tabindex={tab === key ? 0 : -1}
@@ -408,6 +434,13 @@
 		padding: 6px 12px 4px;
 	}
 
+	.small {
+		display: grid;
+		flex: none;
+		inline-size: 38px;
+		transform-origin: 0 50%;
+	}
+
 	.title {
 		flex: 1;
 		min-inline-size: 0;
@@ -477,38 +510,18 @@
 	}
 
 	.tabs {
-		display: flex;
-		gap: 1px;
 		/* It scrolls, so the grid would let it shrink to nothing. */
-		min-block-size: 46px;
+		min-block-size: 34px;
 		margin-inline: -8px;
-		padding-block: 6px;
 		overflow-x: auto;
-		border-block: 1px solid var(--border);
 		scrollbar-width: none;
 	}
 
 	.tabs button {
-		display: flex;
-		flex: none;
-		align-items: center;
 		gap: 5px;
-		min-block-size: 32px;
-		padding-inline: 7px;
-		border-radius: 10px;
-		color: var(--text-muted);
+		padding-inline: 8px;
 		font: var(--type-meta);
 		font-weight: 500;
-	}
-
-	.tabs button:hover {
-		background: var(--surface-hover);
-		color: var(--text);
-	}
-
-	.tabs button[aria-selected='true'] {
-		background: var(--container);
-		color: var(--on-container);
 	}
 
 	.tabs button:focus-visible {

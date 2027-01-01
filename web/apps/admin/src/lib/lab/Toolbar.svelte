@@ -117,14 +117,22 @@
 		display: grid;
 		gap: 4px;
 		padding: 6px;
-		border-radius: 20px;
+		border-radius: 26px;
 		background: var(--surface);
 		box-shadow: var(--elev-1);
 	}
 
 	.bar > :global(button) {
 		min-block-size: 40px;
-		border-radius: 14px;
+		border-radius: 20px;
+	}
+
+	.bar > :global(button[aria-pressed='true']) {
+		border-radius: 13px;
+	}
+
+	.bar > :global(button:active) {
+		border-radius: 9px;
 	}
 
 	.bar:not(.options) > :global(button) {

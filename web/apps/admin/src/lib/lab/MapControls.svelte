@@ -177,7 +177,7 @@
 		display: flex;
 		gap: 2px;
 		padding: 5px;
-		border-radius: 18px;
+		border-radius: 24px;
 		background: var(--surface);
 		box-shadow: var(--elev-1);
 		pointer-events: auto;
@@ -186,7 +186,15 @@
 	.group > :global(button) {
 		min-inline-size: 38px;
 		min-block-size: 38px;
-		border-radius: 13px;
+		border-radius: 19px;
+	}
+
+	.group > :global(button[aria-pressed='true']) {
+		border-radius: 12px;
+	}
+
+	.group > :global(button:active) {
+		border-radius: 9px;
 	}
 
 	.group :global(.down) {

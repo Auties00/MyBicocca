@@ -26,6 +26,7 @@
 	name={who.kind === 'person' ? venue.nameOf(who.id) : who.name}
 	picture={picture ? account.pictureUrl(picture) : undefined}
 	device={who.kind === 'device'}
+	connected={who.kind === 'device'}
 	{size}
 />
 

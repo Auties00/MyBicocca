@@ -20,6 +20,8 @@
 		/** The same as of the card that opens the page, which turns into this. */
 		look: LookName;
 		title: string;
+		/** The Lab's own name is the first heading there. */
+		level?: 1 | 2;
 		/** What the page is for, in a sentence. */
 		about: string | Snippet;
 		icon: Component<SvelteHTMLElements['svg']>;
@@ -35,7 +37,18 @@
 	}
 
 	/** The top of a page: what it is, and how that is right now. */
-	let { look, title, about, icon, shape, back, figures = [], filter, aside }: Props = $props();
+	let {
+		look,
+		title,
+		level = 1,
+		about,
+		icon,
+		shape,
+		back,
+		figures = [],
+		filter,
+		aside
+	}: Props = $props();
 
 	const id = $props.id();
 </script>
@@ -47,7 +60,7 @@
 		{/if}
 		<span class={['emblem', look]}><ShapeBadge {shape} {icon} size={64} /></span>
 		<div class="words">
-			<h1 {id}>{title}</h1>
+			<svelte:element this={`h${level}`} {id} class="title">{title}</svelte:element>
 			<p>
 				{#if typeof about === 'string'}{about}{:else}{@render about()}{/if}
 			</p>
@@ -154,7 +167,7 @@
 		--shape: var(--container);
 	}
 
-	h1 {
+	.title {
 		color: var(--text);
 		font: var(--type-display);
 		letter-spacing: -0.01em;
@@ -237,7 +250,7 @@
 			display: contents;
 		}
 
-		h1 {
+		.title {
 			align-self: center;
 		}
 
@@ -246,7 +259,7 @@
 			margin-block-start: 0;
 		}
 
-		h1 {
+		.title {
 			font: var(--type-title-l);
 		}
 
@@ -265,7 +278,7 @@
 			grid-column: 1 / 3;
 		}
 
-		.behind h1 {
+		.behind .title {
 			grid-column: 2 / -1;
 		}
 

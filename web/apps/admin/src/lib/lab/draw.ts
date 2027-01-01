@@ -182,6 +182,8 @@ export interface Scene {
 	draft: ReadonlyMap<string, Fields>;
 	layers: Record<Layer, boolean>;
 	selection: ReadonlySet<string>;
+	/** How large the chosen beacon is now, of the size it springs up to. */
+	grown: number;
 	tool: Tool;
 	hover: string | null;
 	pen: Pen | null;
@@ -427,7 +429,8 @@ export function draw(
 				const was = spot(beacon.fields.floor, { x: beacon.fields.x!, y: beacon.fields.y! });
 				if (was) moving(ctx, was, at, beacon.id, px, palette);
 			}
-			sprites.put(ctx, sprites.beacon(beacon.id, px, look, waiting), at);
+			const grown = px === CHOSEN_MARK ? scene.grown : 1;
+			sprites.put(ctx, sprites.beacon(beacon.id, px, look, waiting), at, grown);
 			if (scene.doubled.has(beacon.id))
 				sprites.put(ctx, sprites.warning(), { x: at.x + px * 0.42, y: at.y - px * 0.4 });
 			const name = scene.names.get(key) ?? (large ? { x: 0, y: scene.mark / 2 + 10 } : null);

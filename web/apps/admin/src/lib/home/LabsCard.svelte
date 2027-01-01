@@ -57,6 +57,7 @@
 						name={p.name}
 						device={p.kind === 'device'}
 						size={26}
+						connected
 						page="/lab"
 					/>
 				{/each}

@@ -9,11 +9,15 @@
 	import IconDownload from '~icons/material-symbols/download';
 	import IconSearch from '~icons/material-symbols/search';
 	import IconTrash from '~icons/material-symbols/delete-outline';
+	import IconWalk from '~icons/material-symbols/directions-walk';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Input from '#lib/ui/Input.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
+	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { ApiError } from '#lib/api.ts';
 	import { demoLab, demoRecordings } from './demo.ts';
 	import type { Lab } from './lab.ts';
@@ -84,6 +88,14 @@
 	);
 	const visits = $derived(visitsOf(shown));
 
+	const figures = $derived([
+		{
+			value: (recordings?.length ?? 0).toLocaleString('en-GB'),
+			text: recordings?.length === 1 ? 'recording' : 'recordings'
+		},
+		...(recordings?.length ? [{ value: megabytes(sizeOf(recordings)), text: 'together' }] : [])
+	]);
+
 	const count = (n: number) => (n === 1 ? '1 recording' : `${n} recordings`);
 
 	function ask(r: Recording) {
@@ -115,16 +127,15 @@
 
 <div class="page">
 	<div class="about">
-		<div class="title">
-			<h2>Recordings</h2>
-			<p role="status">
-				{#if recordings?.length}
-					{shown.length === recordings.length
-						? count(shown.length)
-						: `${shown.length} of ${count(recordings.length)}`}, {megabytes(sizeOf(shown))}
-				{/if}
-			</p>
-		</div>
+		<PageHead
+			look="recordings"
+			icon={IconWalk}
+			shape="clover8"
+			title="Recordings"
+			level={2}
+			about="The walks that the paired phones recorded in {lab.building}, to be downloaded for labtools."
+			figures={recordings ? figures : problem ? [] : null}
+		/>
 		{#if recordings && recordings.length > 1}
 			<div class="tools">
 				<div class="search">
@@ -140,22 +151,26 @@
 				</div>
 				{#if phones.length > 1}
 					<div class="phones" role="group" aria-label="Only from this phone">
-						<Button variant="quiet" pressed={!only} onclick={() => (phone = null)}>
+						<button class="m-filter" aria-pressed={!only} onclick={() => (phone = null)}>
 							All phones
-						</Button>
+						</button>
 						{#each phones as p (p.name)}
-							<Button
-								variant="quiet"
-								pressed={only === p.name}
-								label={p.model ?? undefined}
-								tipSide="bottom"
+							<button
+								class="m-filter"
+								aria-pressed={only === p.name}
+								{@attach tooltip(() => (p.model ? { text: p.model, side: 'bottom' } : undefined))}
 								onclick={() => (phone = only === p.name ? null : p.name)}
 							>
 								{p.name} <small class="figures">{p.count}</small>
-							</Button>
+							</button>
 						{/each}
 					</div>
 				{/if}
+				<p role="status">
+					{#if recordings.length > shown.length}
+						{shown.length} of {count(recordings.length)}, {megabytes(sizeOf(shown))}
+					{/if}
+				</p>
 			</div>
 		{/if}
 		{#if problem}
@@ -174,7 +189,7 @@
 						{visit.day}
 						<small>{count(visit.recordings.length)}, {megabytes(visit.size)}</small>
 					</h3>
-					<ul role="list">
+					<ul role="list" class="m-rows">
 						{#each visit.recordings as r (r.id)}
 							{@const test = testOf(r)}
 							{@const from = phoneOf(r)}
@@ -231,10 +246,8 @@
 												icon={IconDownload}
 												href={api.recordingUrl(r.id)}
 												download="{r.name}.zip"
-												aria-label="Download {titleOf(r)}, {r.name}"
-											>
-												Download
-											</Button>
+												label="Download {titleOf(r)}, {r.name}"
+											/>
 											<span class="trash">
 												<Button
 													variant="quiet"
@@ -313,8 +326,8 @@
 			</p>
 		</div>
 	{:else if !problem}
-		<div class="list" aria-busy="true" aria-label="Loading the recordings">
-			{#each [1, 2, 3, 4, 5, 6] as i (i)}<div class="ghost"></div>{/each}
+		<div class="list">
+			<div class="waits"><Ghost label="Loading the recordings" height={260} /></div>
 		</div>
 	{/if}
 </div>
@@ -352,8 +365,9 @@
 <style>
 	.page {
 		--inside: 1080px;
-		display: grid;
-		grid-template-rows: auto minmax(0, 1fr);
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
+		overflow-y: auto;
 		block-size: 100%;
 		container: page / inline-size;
 	}
@@ -365,17 +379,6 @@
 		inline-size: min(var(--inside), 100% - 48px);
 		margin-inline: auto;
 		padding-block: 24px 12px;
-	}
-
-	.title {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 2px 14px;
-	}
-
-	h2 {
-		font: var(--type-title-l);
 	}
 
 	p {
@@ -406,23 +409,15 @@
 	.phones {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 2px;
-	}
-
-	.phones small {
-		margin-inline-start: 3px;
-		opacity: 0.8;
-		font: var(--type-meta);
+		gap: 6px;
 	}
 
 	.list {
-		position: relative;
-		overflow-y: auto;
 		padding-block-end: 32px;
 	}
 
 	section,
-	.ghost {
+	.waits {
 		inline-size: min(var(--inside), 100% - 48px);
 		margin-inline: auto;
 	}
@@ -448,10 +443,6 @@
 
 	ul {
 		margin-block-end: 14px;
-		overflow: clip;
-		border-radius: var(--r-md);
-		background: var(--surface);
-		box-shadow: var(--elev-1);
 	}
 
 	/* Long lists only cost what is on screen. */
@@ -460,21 +451,18 @@
 		contain-intrinsic-size: auto 104px;
 	}
 
-	li + li {
-		border-block-start: 1px solid var(--hairline);
-	}
-
 	.row {
 		display: flex;
 		align-items: center;
 		gap: 4px;
-		padding-inline-end: 12px;
+		padding-inline-end: 14px;
+		border-radius: inherit;
 	}
 
 	.main {
 		flex: 1;
 		display: grid;
-		grid-template-columns: 44px 64px minmax(0, 1fr) auto;
+		grid-template-columns: 44px 72px minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 14px;
 		min-inline-size: 0;
@@ -485,12 +473,12 @@
 
 	.main:focus-visible {
 		outline-offset: -3px;
-		border-radius: var(--r-md);
+		border-radius: inherit;
 	}
 
 	@media (hover: hover) {
 		.row:hover {
-			background: var(--surface-hover);
+			background: color-mix(in srgb, var(--surface), var(--surface-hover) 55%);
 		}
 	}
 
@@ -502,7 +490,7 @@
 	.phone {
 		display: grid;
 		place-items: center;
-		block-size: 64px;
+		block-size: 72px;
 	}
 
 	.phone > :global(*) {
@@ -511,8 +499,8 @@
 
 	.phone > img {
 		z-index: 1;
-		max-inline-size: 36px;
-		max-block-size: 48px;
+		max-inline-size: 42px;
+		max-block-size: 54px;
 	}
 
 	.what {
@@ -673,20 +661,6 @@
 		background: none;
 	}
 
-	.ghost {
-		block-size: 88px;
-		margin-block-end: 2px;
-		border-radius: 6px;
-		background: var(--surface);
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.5;
-		}
-	}
-
 	.path {
 		font: var(--type-meta);
 		overflow-wrap: anywhere;
@@ -695,7 +669,7 @@
 	@container page (max-width: 760px) {
 		.about,
 		section,
-		.ghost {
+		.waits {
 			inline-size: calc(100% - 24px);
 		}
 
@@ -761,11 +735,6 @@
 			content: '· ';
 		}
 
-		.actions :global(.button > span) {
-			position: absolute;
-			clip-path: inset(50%);
-		}
-
 		.actions :global(.button) {
 			inline-size: 44px;
 			min-block-size: 44px;
@@ -785,23 +754,7 @@
 		}
 	}
 
-	/* A low window needs its height for the list. */
-	@media (max-width: 800px), (max-height: 560px) {
-		.page {
-			display: block;
-			overflow-y: auto;
-		}
-
-		.list {
-			overflow: visible;
-		}
-	}
-
 	@media (prefers-reduced-motion: reduce) {
-		.ghost {
-			animation: none;
-		}
-
 		.test :global(.fold) {
 			transition: none;
 		}

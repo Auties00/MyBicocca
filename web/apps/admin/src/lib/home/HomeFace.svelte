@@ -21,6 +21,8 @@
 		size?: number;
 		/** They have the Lab open. */
 		here?: boolean;
+		/** A phone or computer that is connected, if that isn't shown with a dot. */
+		connected?: boolean;
 		/** Their name stands next to it. */
 		named?: boolean;
 		/** What the card opens, as a click on a face wouldn't reach it. */
@@ -28,7 +30,17 @@
 	}
 
 	/** Someone's picture. It stays above a card's link, so that its tooltip can show. */
-	let { crowd, login, name, device = false, size = 32, here, named, page }: Props = $props();
+	let {
+		crowd,
+		login,
+		name,
+		device = false,
+		size = 32,
+		here,
+		connected,
+		named,
+		page
+	}: Props = $props();
 
 	const person = $derived(crowd.profiles.get(login));
 	const called = $derived(person ? nameIn(crowd.profiles, login) : (name ?? login));
@@ -47,6 +59,7 @@
 		id={person?.email ?? login}
 		name={called}
 		{device}
+		connected={connected ?? here}
 		picture={person?.picture ? crowd.account.pictureUrl(person.picture) : undefined}
 		{size}
 	/>

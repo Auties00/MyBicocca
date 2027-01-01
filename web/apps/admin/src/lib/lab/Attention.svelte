@@ -9,6 +9,7 @@
 	import IconCopy from '~icons/material-symbols/content-copy-outline';
 	import IconPrint from '~icons/material-symbols/print-outline';
 	import Button from '#lib/ui/Button.svelte';
+	import Wave from '#lib/ui/Wave.svelte';
 	import type { Concern } from './attention.ts';
 	import { attention, isPressing } from './attention.ts';
 	import Self from './Attention.svelte';
@@ -48,9 +49,15 @@
 	);
 	/** Forgotten once nothing of that kind is left. */
 	const only = $derived(kinds.find((k) => k.what === wanted));
+	const mounted = $derived(
+		[...venue.items.beacon.values()].filter((b) => b.fields.status === 'mounted').length
+	);
+	const fine = $derived(mounted - entries.filter((e) => e.concerns.some(isPressing)).length);
 	const shown = $derived(only ? entries.filter((e) => has(e, only.what)) : entries);
 	/** The first of those that only miss details, if there are pressing ones above it. */
 	const rest = $derived(only ? -1 : shown.findIndex((e) => !e.concerns.some(isPressing)));
+
+	const small = (text: string) => text[0].toLowerCase() + text.slice(1);
 
 	async function copy() {
 		try {
@@ -99,13 +106,21 @@
 	</header>
 	<p class={{ 'sr-only': !said }} role="status">{said}</p>
 
+	{#if mounted > 0 && entries.length > 0}
+		<div class="done">
+			<p class="figures"><b>{fine} of {mounted}</b> have no problem</p>
+			<Wave done={fine} all={mounted} label="Beacons without a problem" />
+		</div>
+	{/if}
+
 	{#if kinds.length > 1}
 		<div class="kinds" role="group" aria-label="Only this">
-			<button aria-pressed={!only} onclick={() => (wanted = null)}>
+			<button class="m-filter" aria-pressed={!only} onclick={() => (wanted = null)}>
 				All <span class="figures">{entries.length}</span>
 			</button>
 			{#each kinds as { what, name, count } (what)}
 				<button
+					class="m-filter"
 					aria-pressed={only?.what === what}
 					onclick={() => (wanted = only?.what === what ? null : what)}
 				>
@@ -118,6 +133,7 @@
 	<ul role="list">
 		{#each shown as { beacon, concerns }, i (beacon.id)}
 			{@const { floor } = beacon.fields}
+			{@const [first, ...others] = concerns}
 			{#if i > 0 && i === rest}
 				<li class="divide">Only missing details <span class="figures">{shown.length - i}</span></li>
 			{/if}
@@ -134,11 +150,10 @@
 							{titleOf(beacon)}
 							{#if beacon.fields.code}<Code code={beacon.fields.code} />{/if}
 						</span>
-						{#each concerns as c (c.what)}
-							<small class={{ pressing: isPressing(c) }}>
-								{wrongWith(c)}
-							</small>
-						{/each}
+						<small class={['main', { pressing: isPressing(first) }]}>{wrongWith(first)}</small>
+						{#if others.length > 0}
+							<small>Also {others.map((c) => small(wrongWith(c))).join(', ')}</small>
+						{/if}
 					</span>
 					<span class="floor">{floor ? `Floor ${floor}` : 'No floor'}</span>
 				</button>
@@ -201,35 +216,26 @@
 		font: var(--type-ui);
 	}
 
+	.done {
+		display: grid;
+		gap: 4px;
+		padding: 2px 8px 10px;
+	}
+
+	.done p {
+		padding: 0;
+	}
+
+	b {
+		color: var(--text);
+		font: var(--type-ui-strong);
+	}
+
 	.kinds {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
+		gap: 6px;
 		padding: 4px 4px 8px;
-	}
-
-	.kinds button {
-		min-block-size: 30px;
-		padding-inline: 10px;
-		border-radius: 10px;
-		background: var(--surface-hover);
-		font: var(--type-meta);
-		font-weight: 500;
-	}
-
-	.kinds span {
-		margin-inline-start: 2px;
-		opacity: 0.8;
-		font-weight: 400;
-	}
-
-	.kinds button:hover {
-		background: color-mix(in oklab, var(--surface-hover), var(--text) 9%);
-	}
-
-	.kinds button[aria-pressed='true'] {
-		background: var(--container);
-		color: var(--on-container);
 	}
 
 	li {
@@ -298,8 +304,13 @@
 		font: var(--type-meta);
 	}
 
+	.main {
+		color: var(--text);
+	}
+
 	.pressing {
 		color: var(--warning);
+		font-weight: 500;
 	}
 
 	.floor {
@@ -318,7 +329,6 @@
 
 		.kinds button {
 			flex: none;
-			min-block-size: 40px;
 		}
 	}
 </style>

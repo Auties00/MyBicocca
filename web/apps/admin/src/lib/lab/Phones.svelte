@@ -13,7 +13,9 @@
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Online from '#lib/ui/Online.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import { still } from '#lib/ui/still.ts';
 	import { ApiError } from '#lib/api.ts';
@@ -123,6 +125,10 @@
 			: ''
 	);
 	const here = $derived(new Set(connected.split(',')));
+	const figures = $derived([
+		{ value: `${devices?.filter((d) => here.has(d.id)).length ?? 0}`, text: 'connected now' },
+		{ value: `${devices?.length ?? 0}`, text: 'paired' }
+	]);
 
 	/** Brings the tile of the device that just arrived into view. */
 	const welcome = (device: Device) => (node: HTMLElement) => {
@@ -132,27 +138,33 @@
 </script>
 
 <div class="page">
-	<header>
-		<div>
-			<h2>Phones</h2>
-			<p>
-				{#if !sees}
-					Your tags don't let you see the phones.
-				{:else if !pairs}
-					These phones get every change made here and send their own. Your tags let you see them,
-					not pair or remove them.
-				{:else}
-					A paired phone gets every change made here and sends its own. Pair a computer the same way
-					to use it with labtools.
-				{/if}
-			</p>
-		</div>
-		{#if pairs && !code}
-			<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
-				Pair a phone
-			</Button>
-		{/if}
-	</header>
+	<PageHead
+		look="labs"
+		icon={IconPhone}
+		shape="clover4"
+		title="Phones"
+		level={2}
+		figures={devices ? figures : sees && !problem ? null : []}
+	>
+		{#snippet about()}
+			{#if !sees}
+				Your tags don't let you see the phones.
+			{:else if !pairs}
+				These phones get every change made here and send their own. Your tags let you see them, not
+				pair or remove them.
+			{:else}
+				A paired phone gets every change made here and sends its own. Pair a computer the same way
+				to use it with labtools.
+			{/if}
+		{/snippet}
+		{#snippet aside()}
+			{#if pairs && !code}
+				<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
+					Pair a phone
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHead>
 
 	<div class="code">
 		<Fold open={!!code}>
@@ -221,13 +233,13 @@
 					{@attach welcome(device)}
 				>
 					<div class={['stage', { lit: online }]}>
-						<div class="shape"><Shape of={device.name} /></div>
+						<div class="shape"><Shape of={device.name} turns={online} /></div>
 						{#if look.picture}
 							<img src={look.picture} alt="" />
 						{:else}
-							<Computer width={76} />
+							<Computer width={94} />
 						{/if}
-						{#if online}<Online size={15} />{/if}
+						{#if online}<Online size={17} />{/if}
 					</div>
 					<div class="text">
 						<h3>
@@ -264,9 +276,7 @@
 			</p>
 		</div>
 	{:else if sees && !problem}
-		<ul role="list" aria-busy="true" aria-label="Loading the phones">
-			{#each [1, 2, 3] as i (i)}<li class="ghost"></li>{/each}
-		</ul>
+		<Ghost label="Loading the phones" height={176} />
 	{/if}
 </div>
 
@@ -298,34 +308,19 @@
 
 <style>
 	.page {
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
 		display: flex;
 		flex-direction: column;
-		gap: 20px;
+		gap: 16px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-
-	h2 {
-		font: var(--type-title-l);
 	}
 
 	p {
 		color: var(--text-muted);
 		font: var(--type-ui);
 		text-wrap: pretty;
-	}
-
-	header p {
-		max-inline-size: 62ch;
-		margin-block-start: 4px;
 	}
 
 	h3 {
@@ -342,7 +337,7 @@
 
 	/* Its gap opens and closes with it. */
 	.code {
-		margin-block-end: -20px;
+		margin-block-end: -16px;
 	}
 
 	.pairing {
@@ -351,7 +346,7 @@
 		display: grid;
 		gap: 14px;
 		inline-size: min(640px, 100%);
-		margin-block-end: 20px;
+		margin-block-end: 16px;
 		padding: 20px 22px 18px;
 		border-radius: var(--r-lg);
 		background: var(--surface);
@@ -449,7 +444,7 @@
 
 	/* Always there, or a screen reader misses what appears in it. */
 	.silent {
-		margin-block-start: -20px;
+		margin-block-start: -16px;
 	}
 
 	ul {
@@ -478,8 +473,8 @@
 		display: grid;
 		flex: none;
 		place-items: center;
-		inline-size: 116px;
-		block-size: 124px;
+		inline-size: 148px;
+		block-size: 156px;
 		border-radius: var(--r-md);
 		background: var(--surface-sunken);
 	}
@@ -490,8 +485,8 @@
 
 	.shape {
 		--shape: var(--halo-off);
-		inline-size: 108px;
-		block-size: 108px;
+		inline-size: 138px;
+		block-size: 138px;
 	}
 
 	.lit > .shape {
@@ -499,8 +494,8 @@
 	}
 
 	.stage img {
-		max-inline-size: 78px;
-		max-block-size: 84px;
+		max-inline-size: 100px;
+		max-block-size: 110px;
 	}
 
 	.stage > :global(:is(img, svg)) {
@@ -538,11 +533,6 @@
 		animation: glow 3.2s ease-out;
 	}
 
-	.ghost {
-		block-size: 144px;
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
 	.nothing {
 		display: grid;
 		gap: 4px;
@@ -576,8 +566,7 @@
 			transition: none;
 		}
 
-		.waiting .dot,
-		.ghost {
+		.waiting .dot {
 			animation: none;
 		}
 	}
