@@ -1,4 +1,4 @@
-import type { Device } from '../devices/device.ts';
+import { NotPressable, PressCovered, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { onceFree, until } from './steps.ts';
 
@@ -12,7 +12,12 @@ import { onceFree, until } from './steps.ts';
  * tapped away: anything else over the control fails the press as it is. Never a click from the page.
  */
 export async function pressShowing(t: { diagnostic(message: string): void }, d: Device, css: string): Promise<void> {
-	const stepped = (error: unknown) => /meets div\.surface|pointer-events none/.test(messageOf(error));
+	const stepped = (error: unknown) => {
+		if (error instanceof PressCovered) return error.by.startsWith('div.surface');
+		if (error instanceof NotPressable) return error.unseen.includes('pointer-events none');
+		// By its words, until every device throws the classes.
+		return /meets div\.surface|pointer-events none/.test(messageOf(error));
+	};
 	for (let round = 0; ; round++) {
 		const started = Date.now();
 		if ((await d.call('pressMeets', [css], { again: true })) === 'picture') {

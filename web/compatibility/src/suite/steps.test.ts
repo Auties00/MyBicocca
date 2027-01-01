@@ -14,7 +14,7 @@ import { calendarFlows, flows } from '../config/scenarios.ts';
 import type { Layer, Step, Target } from '../config/schema.ts';
 import { TimedOut } from '../core/errors.ts';
 import { pressedAgain } from '../devices/clicked.ts';
-import { Unsupported, type Device } from '../devices/device.ts';
+import { NotPressable, Unsupported, type Device } from '../devices/device.ts';
 import { messageOf } from '../errors.ts';
 import { begin, Skip, type Context } from './context.ts';
 import { NARROW_STRIP } from '../page/options.ts';
@@ -493,6 +493,27 @@ describe('presses', () => {
 		}
 	});
 
+	it('go by why a press found nothing to press, whatever the words', async () => {
+		/** How often the control is pressed for, where the first press fails so. */
+		const presses = async (platform: string, error: () => Error) => {
+			const page = fake('page', 'http://127.0.0.1/');
+			Object.assign(page.device.info, { platform });
+			let made = 0;
+			page.device.press = async () => {
+				if (!made++) throw error();
+			};
+			await runSteps(page.device, [press('#go')]).catch((thrown: unknown) => assert.match(messageOf(thrown), /in other words/));
+			return made;
+		};
+		for (const platform of ['desktop', 'android', 'ios']) {
+			for (const why of ['busy', 'disabled', 'gone'] as const) assert.equal(await presses(platform, () => new NotPressable('in other words', why)), 2, `${platform}, ${why}`);
+			assert.equal(await presses(platform, () => Error('in other words')), 1, platform);
+		}
+		const missing = (unseen: string) => () => new NotPressable('in other words', 'missing', unseen);
+		for (const [platform, unseen, made] of [['desktop', '', 2], ['desktop', 'inert', 2], ['android', '', 2], ['android', 'inert', 1], ['ios', '', 1], ['ios', 'inert', 1]] as const)
+			assert.equal(await presses(platform, missing(unseen)), made, `${platform}, missing, ${unseen || 'no reason'}`);
+	});
+
 	it('wait for none that went after a first tap had reached something else: that tap may have taken it away', async () => {
 		const first = '#go: its click reached a "Altro", not the control; the page had moved 120 ms before the press';
 		for (const gone of ['#go: nothing is marked', '#go: missing', '#go: the control moved before the press: it is gone']) {
@@ -552,6 +573,14 @@ describe('what a scenario asks of the device itself', () => {
 		const { asked, act } = saying('button "Chiudi": busy', 'button "Chiudi": busy');
 		assert.equal(await onceFree(act), 'done');
 		assert.equal(asked.times, 3);
+	});
+
+	it('waits for a control by what the error says of it, not by its words', async () => {
+		let times = 0;
+		const act = async () => (times++ ? 'done' : Promise.reject(new NotPressable('in other words', 'busy')));
+		assert.equal(await onceFree(act), 'done');
+		await assert.rejects(onceFree(() => Promise.reject(new NotPressable('so it ends: busy', 'disabled'))), /so it ends/);
+		assert.equal(times, 2);
 	});
 
 	it('fails at once on anything else, and in time on a control that stays busy', async () => {

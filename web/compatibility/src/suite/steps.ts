@@ -10,7 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { FIREFOX_WITHOUT_LESSONS } from '../config/matrix.ts';
 import { landing, LANDS } from '../config/pages.ts';
 import type { Step } from '../config/schema.ts';
-import { Abandoned, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
+import { Abandoned, NotPressable, Unsupported, describeControl, type Device, type Surroundings } from '../devices/device.ts';
 import { TimedOut } from '../core/errors.ts';
 import { firstLine, messageOf } from '../errors.ts';
 import { fingerWasDown } from '../devices/clicked.ts';
@@ -298,7 +298,7 @@ export async function onceFree<T>(act: () => Promise<T>, timeout = 20_000): Prom
 		try {
 			return await act();
 		} catch (error) {
-			if (fatal(error) || Date.now() > end || !/: busy$/.test(messageOf(error))) throw error;
+			if (fatal(error) || Date.now() > end || !(error instanceof NotPressable ? error.why === 'busy' : /: busy$/.test(messageOf(error)))) throw error;
 		}
 		await delay(150);
 	}
@@ -326,11 +326,21 @@ export async function eitherInReach(
 }
 
 /**
- * What a press says of a control that was there at the wait and is not when it is looked for on the screen,
- * no finger down yet: disabled, gone, or its mark gone with it. The lesson's player takes its controls away
- * while it starts a stream again that Firefox broke off (Android 10, CI run 52878852159, "Nothing is marked").
+ * Why a press found no control to press that was there at the wait, no finger down yet: busy, disabled, missing, or
+ * gone with its mark. The lesson's player takes its controls away while it starts a stream again that Firefox broke
+ * off (Android 10, CI run 52878852159, "Nothing is marked"). Undefined where the press failed for anything else.
  */
-const NOT_NOW = /: (busy|disabled|missing)$|no longer marked|nothing is marked|before the press: it is gone/i;
+function notNow(d: Device, error: unknown): NotPressable['why'] | undefined {
+	if (error instanceof NotPressable) {
+		// On phones a missing control fails at once where the page says what keeps it from a press, and on iOS always.
+		const atOnce = d.info.platform === 'ios' || (d.info.platform === 'android' && error.unseen !== '');
+		return error.why === 'missing' && atOnce ? undefined : error.why;
+	}
+	// By its words, until every device throws the class. The page's own sentence comes through a driver as text.
+	const said = messageOf(error);
+	if (/no longer marked|nothing is marked|before the press: it is gone/i.test(said)) return 'gone';
+	return /: (busy|disabled|missing)$/.exec(said)?.[1] as NotPressable['why'] | undefined;
+}
 
 /**
  * Presses as a person does once the control holds still. A control that turns busy or disabled or goes, or a
@@ -348,8 +358,9 @@ async function pressSteadily(d: Device, what: { css: string; text?: string }, ti
 			await d.press(what);
 			return;
 		} catch (error) {
-			if (fatal(error) || fingerWasDown(error) || Date.now() > end || !NOT_NOW.test(messageOf(error))) throw error;
-			if (/nothing is marked|it is gone/i.test(messageOf(error))) {
+			const why = notNow(d, error);
+			if (fatal(error) || fingerWasDown(error) || Date.now() > end || !why) throw error;
+			if (why === 'gone') {
 				const line = `${describeControl(what)} went before it could be pressed: waited for again`;
 				noted(line);
 			}
