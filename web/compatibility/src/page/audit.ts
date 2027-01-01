@@ -84,7 +84,9 @@ function widerThanShown(): string[] {
 	// the scale may still differ a little from it (the app accepts that after a field is left).
 	const laid = document.documentElement.clientWidth;
 	const shown = (vv.width * vv.scale) / asked;
-	if (laid - shown <= 2) return [];
+	// All of it on the screen now is no pan away either: a tablet's desktop site at text 300 %, 980 / 3 px wide, is
+	// fitted by Firefox at 0.612, a little under the 0.625 the app asks for (android-30-tablet-firefox-1, CI run 53017330283).
+	if (laid - Math.max(shown, vv.width) <= 2) return [];
 	const numbers = `${laid} px at scale ${vv.scale.toFixed(3)}, ${Math.round(shown)} shown at the scale asked (${asked})`;
 	if (desktopSite(laid))
 		return [`${DESKTOP_SITE_ZOOMED}${Math.round(laid - shown)} px a pan away, ${numbers}`, ...outsideShown(vv)];
@@ -107,12 +109,12 @@ export function desktopSite(laid: number): boolean {
  * by the system's text size, and a screen pixel is a whole number of sixtieths of a CSS px with the zoom and
  * without. So a phone's page is 1143 px wide with the text at 85 % (980 x 35/30, a pixel ratio of 60/35), 871
  * at 115 % (980 x 16/18), an unfolded foldable's 1150 at 85 % (980 x 27/23; CI run 52878852159). The zoom
- * is taken from 0.8 to 2.5: Android's text sizes go from 85 to 200 %, and the suite sets up to 230 %.
+ * is taken from 0.8 to 3: Android's text sizes go from 85 to 200 %, and the suite sets up to 300 %.
  */
 function desktopWidth(laid: number): boolean {
 	const zoomed = Math.round(60 / devicePixelRatio);
 	const plain = Math.round((DESKTOP_WIDTH * zoomed) / laid);
-	return plain >= 0.8 * zoomed && plain <= 2.5 * zoomed && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
+	return plain >= 0.8 * zoomed && plain <= 3 * zoomed && Math.abs((DESKTOP_WIDTH * zoomed) / plain - laid) <= 1;
 }
 
 /**
