@@ -20,12 +20,12 @@ const info: DeviceInfo = { platform: 'ios', browser: 'safari', browserVersion: '
 const PICTURE = PNG.sync.write(new PNG({ width: 20, height: 30 }));
 
 /** A device on a simulator that refuses its first `refusals` pictures; `asked` counts them all. */
-function device(t: TestContext, refusals: number, orientation: 'portrait' | 'landscape' = 'portrait') {
+function device(t: TestContext, refusals: number, orientation: 'portrait' | 'landscape' = 'portrait', refusal = 'Timeout waiting for screen surfaces') {
 	const results = mkdtempSync(join(tmpdir(), 'ci-screenshot-'));
 	let asked = 0;
 	const pictures = t.mock.method(mac, 'run', async (program: string, args: readonly string[]) => {
 		assert.deepEqual([program, ...args.slice(0, 5)], ['xcrun', 'simctl', 'io', 'UDID', 'screenshot', '--type=png']);
-		if (++asked <= refusals) throw Error('Timeout waiting for screen surfaces');
+		if (++asked <= refusals) throw Error(refusal);
 		writeFileSync(args[5]!, PICTURE);
 		return { stdout: '', stderr: '', code: 0 };
 	});
@@ -46,6 +46,15 @@ test('a picture the busy simulator refuses is asked for twice more, and its file
 	const never = device(t, 3);
 	await assert.rejects(never.d.screenshot('screen'), /Timeout waiting for screen surfaces/);
 	assert.deepEqual([never.asked(), never.left()], [3, []]);
+});
+
+test('the driver is asked for the picture where simctl timed out, by its own word or ours', async (t) => {
+	for (const refusal of ['An error was encountered processing the command (code=60): Operation timed out', 'xcrun simctl io: timed out after 60000ms']) {
+		const { d, asked } = device(t, 3, 'portrait', refusal);
+		d.core.browser = { takeScreenshot: async () => PICTURE.toString('base64') } as unknown as WebdriverIO.Browser;
+		assert.deepEqual(await d.screenshot('screen'), PICTURE);
+		assert.equal(asked(), 3);
+	}
 });
 
 test("the simulator's own time is told apart within a picture's, and ours with it beside", async (t) => {

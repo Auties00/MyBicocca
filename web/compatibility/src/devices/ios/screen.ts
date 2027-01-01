@@ -2,12 +2,13 @@
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { timed } from './timing.ts';
-import { checkpoint } from '../../core/lease.ts';
+import { Abandoned, checkpoint } from '../../core/lease.ts';
+import { messageOf } from '../../errors.ts';
 import type { Viewport } from '../../page/contract.ts';
 import { Frame } from './frame.ts';
 import type { View } from './view.ts';
 import { estimate, mappingKey as shapeKey, nativeBars, nativeControls, nativeElements, type Mapping } from './geometry.ts';
-import { NoAnswer, retry, xcrun } from './shell.ts';
+import { retry, xcrun } from './shell.ts';
 
 /** A host command or gesture slower than this is logged, with its time. */
 const SLOW_MS = 5000;
@@ -87,7 +88,8 @@ async function screenshotNow(d: View) {
 			async (error: unknown) => {
 				// simctl alone stood still for 3 minutes on iPads with iPadOS 26.5, in three jobs of CI run 53017330283:
 				// the driver is asked for the picture then.
-				if (!(error instanceof NoAnswer)) throw error;
+				// Out of our time, or of simctl's own ("Operation timed out"); a scenario given up says so in such words too.
+				if (error instanceof Abandoned || !/timed out/.test(messageOf(error))) throw error;
 				console.log(`simctl gave no picture of the simulator in ${Math.round((Date.now() - asked) / 1000)} s: the driver was asked for it`);
 				return Buffer.from(await d.driver.takeScreenshot(), 'base64');
 			}
