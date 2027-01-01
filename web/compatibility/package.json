@@ -32,6 +32,7 @@
 		"lighthouse": "13.9.1",
 		"node-simctl": "10.0.10",
 		"pixelmatch": "8.0.0",
+		"plist": "6.0.2",
 		"pngjs": "7.0.0",
 		"sharp": "0.35.6",
 		"uqr": "0.1.3",

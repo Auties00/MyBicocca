@@ -17,7 +17,7 @@
 	"ignore": ["src/pins/play/gen/**"],
 	"ignoreExportsUsedInFile": true,
 	// Waiting for the first code that uses them: that commit takes the name out.
-	"ignoreDependencies": ["sharp"],
+	"ignoreDependencies": ["sharp", "plist"],
 	// The system's, or installed by the job; the last is missing on purpose (devices/desktop/processes.test.ts).
 	"ignoreBinaries": ["Xvfb", "ldd", "reg", "DisplaySwitch.exe", "no-such-driver"],
 	"ignoreIssues": {
