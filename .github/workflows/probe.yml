@@ -10,7 +10,7 @@ defaults:
   run:
     shell: bash
 env:
-  REF: 655e7aa9d387ad8ea20470770d88d7ed87cc7e7d
+  REF: b9a16a76ca15793a20a14ad739ad8ccc6f08bc18
 jobs:
   build:
     name: Build
@@ -46,8 +46,8 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-18.6-tablet-2, runner: macos-26, n: f, only: '^(page services/fees/6003)$', hw: '', old: '' }
-          - { id: ios-26.0-tablet-1, runner: macos-26, n: f, only: '^(page services/fees/6003)$', hw: '', old: '' }
+          - { id: ios-26.5-phone-2, runner: macos-26, n: g, only: '^lab catalog .*$', hw: '', old: '' }
+          - { id: ios-26.5-phone-3, runner: macos-26, n: g, only: '^lab catalog .*$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:
@@ -81,8 +81,8 @@ jobs:
           echo "MYBICOCCA_FIREFOX_APP=$RUNNER_TEMP/Fennec.app" >> "$GITHUB_ENV"
       - working-directory: web/compatibility
         run: |
-          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 120 * 60000).toISOString())')" >> "$GITHUB_ENV"
-          (while sleep 20; do ps -axo pid,etime,command | grep -E 'log stream|simctl spawn' | grep -v grep; done > lab-ps.txt 2>&1) &
+          echo "MYBICOCCA_DEADLINE=$(node -e 'console.log(new Date(Date.now() + 60 * 60000).toISOString())')" >> "$GITHUB_ENV"
+          (bash ../../probe/lab/watch.sh > lab-watch.txt 2>&1) &
           node src/cli/run.ts ${{ matrix.id }}
       - if: always()
         uses: actions/upload-artifact@v4
