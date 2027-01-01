@@ -48,7 +48,7 @@ import { APPIUM, chromedriverDir, ensureAppium, lockedChromedriver, pinnedChrome
 import { checkLease, guarded, lease } from './lease.ts';
 import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
-import { chromeTheme, chromeZoom, chromeZoomFor, closeOffer, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
+import { chromeTheme, chromeZoom, chromeZoomFor, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
 import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
@@ -65,7 +65,7 @@ import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { answerable, controls, fullScreenHint, edgesShown, middle, notResponding, otherWindows, ownDialog, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
+import { edgesShown, middle, notResponding, otherWindows, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { barBetweenPages, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
@@ -73,6 +73,7 @@ import { BACK, DEL, KEY_TAB, KEY_V, KEYCODES, META_CTRL, META_SHIFT, MOVE_END, P
 import { Tabs, tabs } from './page/tabs.ts';
 import { Scroll } from './input/scroll.ts';
 import { PageView } from './screen/pageView.ts';
+import { Dialogs } from './screen/dialogs.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -105,6 +106,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #dialogs: Dialogs;
 	readonly #view: PageView;
 	readonly #scroll: Scroll;
 	readonly #tabs: Tabs;
@@ -217,7 +219,7 @@ export class AndroidDevice implements Device {
 			tree: () => this.#tree(),
 			sleep: (ms) => this.#sleep(ms),
 			keep: (label) => this.#evidence.keepScreen(label),
-			closeOffer: async () => !!(await this.#closeOffer(await this.#tree(), true)),
+			closeOffer: async () => !!(await this.#dialogs.closeOffer(await this.#tree(), true)),
 			turned: () => this.#turned,
 			upright: (work) => this.#upright(work)
 		};
@@ -251,8 +253,15 @@ export class AndroidDevice implements Device {
 			window: () => this.#window,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
-			closeOffer: (nodes, inStep) => this.#closeOffer(nodes, inStep),
-			closeOwnDialog: (nodes) => this.#closeOwnDialog(nodes)
+			closeOffer: (nodes, inStep) => this.#dialogs.closeOffer(nodes, inStep),
+			closeOwnDialog: (nodes) => this.#dialogs.closeOwnDialog(nodes)
+		});
+		this.#dialogs = new Dialogs(common, {
+			evidence: this.#evidence,
+			ui: this.#ui,
+			pkg: () => this.#pkg(),
+			tree: () => this.#tree(),
+			sleep: (ms) => this.#sleep(ms)
 		});
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
@@ -276,7 +285,7 @@ export class AndroidDevice implements Device {
 			fold: () => this.#scroll.foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
-		this.popups = { answer: async () => [...this.#offersClosed.splice(0), ...(await this.#answer()).map((a) => a.said)], windows: () => this.#windows() };
+		this.popups = { answer: async () => [...this.#dialogs.offersClosed.splice(0), ...(await this.#dialogs.answer()).map((a) => a.said)], windows: () => this.#windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#notes.startNotes];
 		this.resetNotes = () => [...this.#notes.resetNotes];
@@ -750,7 +759,7 @@ export class AndroidDevice implements Device {
 				return;
 			}
 			if (Date.now() >= end) break;
-			const answer = await this.#answer().catch((error: unknown) => {
+			const answer = await this.#dialogs.answer().catch((error: unknown) => {
 				if (isDead(error)) throw error;
 				return [] as Answer[];
 			});
@@ -875,7 +884,7 @@ export class AndroidDevice implements Device {
 			const step = stuck ? null : welcomeStep(nodes, pkg);
 			const answered = step
 				? [`${this.info.browser}'s welcome: "${step.label}"`]
-				: await this.#answer().then(
+				: await this.#dialogs.answer().then(
 						(answers) => answers.map((a) => a.said),
 						(error: unknown) => {
 							if (isDead(error)) throw error;
@@ -1077,21 +1086,8 @@ export class AndroidDevice implements Device {
 		checkLease('Pressing Back');
 	}
 
-	async fullScreenHint(wait = 3000, answer = true): Promise<string | undefined> {
-		const until = Date.now() + wait;
-		for (;;) {
-			const hint = fullScreenHint(await this.#tree());
-			checkLease('Looking for the full-screen hint');
-			if (hint && !answer) return `${hint.node.pkg}: "${hint.title}", with "${(hint.node.text || hint.node.desc).trim()}"`;
-			if (hint) {
-				const at = middle(hint.node.bounds);
-				await this.#e.tap(at.x, at.y);
-				await this.#sleep(900);
-				return `${hint.node.pkg}: "${(hint.node.text || hint.node.desc).trim()}" to "${hint.title}"`;
-			}
-			if (Date.now() >= until) return undefined;
-			await this.#sleep(500);
-		}
+	fullScreenHint(wait?: number, answer?: boolean): Promise<string | undefined> {
+		return this.#dialogs.fullScreenHint(wait, answer);
 	}
 
 	async forward(): Promise<void> {
@@ -1387,7 +1383,7 @@ export class AndroidDevice implements Device {
 			// when the app asks for persistent storage): a person answers it, then looks again. Said, never
 			// silent.
 			if (!retried) {
-				const answered = (await this.#answer()).map((a) => a.said);
+				const answered = (await this.#dialogs.answer()).map((a) => a.said);
 				if (answered.length) {
 					console.log(`::warning title=Browser question::${this.info.browser} asked over the page before a press: ${answered.join('; ')}`);
 					return this.#prove(what, true, lifted, resized);
@@ -1698,7 +1694,7 @@ export class AndroidDevice implements Device {
 			s.desktopSite = settings.desktopSite;
 			// Opera says at once, in a dialog over the page, that it will remember the choice ("Opera ricorderà la tua scelta").
 			// Only a press answered it: every page swiped before one had no view (CI run 53017330283, android-30-phone-opera-2).
-			if (asked && this.#app?.name === 'opera') for (const answer of await this.#answer()) this.#notes.actionNotes.push(answer.said);
+			if (asked && this.#app?.name === 'opera') for (const answer of await this.#dialogs.answer()) this.#notes.actionNotes.push(answer.said);
 		}
 	};
 
@@ -1814,7 +1810,7 @@ export class AndroidDevice implements Device {
 		const stood = await drawsOrStartsAgain(when, {
 			draws: () => this.#windowDraws(),
 			answer: () =>
-				this.#answer().then(
+				this.#dialogs.answer().then(
 					(answers) => answers.map((a) => a.said),
 					(error: unknown) => {
 						if (isDead(error)) throw error;
@@ -2000,93 +1996,12 @@ export class AndroidDevice implements Device {
 		return parseHierarchy(await this.#native((s) => s.getPageSource()));
 	}
 
-	/** How often each offer of the browser's own was closed (`#closeOffer`), and those closed in a step, for the next `popups.answer`. */
-	readonly #offers = new Map<string, number>();
-	readonly #offersClosed: string[] = [];
-
-	/**
-	 * Closes an offer the browser laid over the page by itself (browserUi.ts `closeOffer`). One closed in
-	 * the middle of a step (`inStep`) is said in the scenario's notes and at the next `popups.answer`.
-	 */
-	async #closeOffer(nodes: UiNode[], inStep = false): Promise<string | undefined> {
-		const closed = await closeOffer(this.#ui, nodes, this.#offers);
-		if (closed && inStep) {
-			this.#notes.actionNotes.push(closed);
-			this.#offersClosed.push(closed);
-		}
-		return closed;
-	}
-
-	/** Closes a dialog of the browser's own over the page (ui.ts `ownDialog`) with Back. Whether one was. */
-	async #closeOwnDialog(nodes: UiNode[]): Promise<string | undefined> {
-		const dialog = ownDialog(nodes, this.#pkg());
-		if (!dialog) return undefined;
-		const kept = await this.#evidence.keepScreen('own-dialog');
-		await this.#e.keyevent(BACK);
-		await this.#sleep(700);
-		const what = `${this.info.browser}: its own dialog over the page closed with Back (${dialog.join(' | ')})`;
-		console.log(`::warning title=Browser dialog::${what}${kept}`);
-		return what;
-	}
-
 	/** Moves the address bar or toolbar through the browser's own setting (browserUi.ts). */
 	async #placeBars(where: 'top' | 'bottom' | 'compact'): Promise<void> {
 		if (!this.#app) throw new Unsupported(`${this.info.browser}'s bar does not move`);
 		await placeBars(this.#ui, this.#app, where);
 		this.#placed = where;
 		await this.#tabs.followRebuiltTab('its bar moved');
-	}
-
-	/**
-	 * The fallback for popups that prevention missed: declines any question over the page from the
-	 * browser or the system, outside the page's own view, and names it once.
-	 */
-	async #answer(): Promise<Answer[]> {
-		const answered: Answer[] = [];
-		const pkgs = [this.#pkg(), 'android', 'com.android.permissioncontroller', 'com.google.android.permissioncontroller'];
-		for (let round = 0; round < 5; round++) {
-			const nodes = await this.#tree();
-			// Chrome's offer to translate sits over the top of the page and is swiped away, as a person does.
-			const translate = controls(nodes, /^translate (page|this page)|^tradurre|^traduci (la |questa )?pagina/i)[0];
-			if (translate) {
-				const at = middle(translate.bounds);
-				await this.#e.swipe(at.x, at.y, at.x, Math.max(0, at.y - 400), 250);
-				answered.push({ kind: 'question', said: `${this.info.browser}: offer to translate swiped away` });
-				await this.#sleep(700);
-				continue;
-			}
-			// The system's "isn't responding" dialog (waited on for the browser, the other app closed) or another app's "keeps stopping" (closed).
-			const stuck = notResponding(nodes, [this.info.browser, this.#app?.label ?? '']);
-			if (stuck) {
-				const at = middle(stuck.node.bounds);
-				await this.#e.tap(at.x, at.y);
-				const said = `android: "${(stuck.node.text || stuck.node.desc).trim()}" to "${stuck.title}"`;
-				answered.push(stuck.crashed ? { kind: 'question', said } : { kind: 'not-responding', title: stuck.title, said });
-				await this.#sleep(1500);
-				continue;
-			}
-			// An offer the browser made by itself, with no button that declines (Opera's night mode).
-			const offer = await this.#closeOffer(nodes);
-			if (offer) {
-				answered.push({ kind: 'question', said: offer });
-				continue;
-			}
-			// A dialog of the browser's own hiding the page (a link's long-press menu): once per round of answers.
-			if (!answered.some((a) => a.kind === 'own-dialog')) {
-				const closed = await this.#closeOwnDialog(nodes);
-				if (closed) {
-					answered.push({ kind: 'own-dialog', said: closed });
-					continue;
-				}
-			}
-			const found = answerable(nodes, pkgs);
-			if (!found) break;
-			const at = middle(found.node.bounds);
-			await this.#e.tap(at.x, at.y);
-			answered.push({ kind: 'question', said: `${found.node.pkg || this.info.browser}: "${found.label}"${found.context ? ` to "${found.context}"` : ''}` });
-			await this.#sleep(900);
-		}
-		return answered;
 	}
 
 	async #windows(): Promise<string[]> {
