@@ -81,6 +81,27 @@ it.each([
 	if (name !== '.wide-side') expect(rule.match(/--vv-left/g)).toHaveLength(sides);
 });
 
+/* As does what fills a phone's screen: of the page laid out 511 px wide on an unfolded foldable, 442 are in sight. */
+it.each([
+	['./Overlay.svelte', '.overlay'],
+	['../shell/CommandPalette.svelte', '.palette'],
+	['../qr/QrScanner.svelte', '.scanner'],
+	['../features/auth/components/MoodleRemoteBrowser.svelte', '.remote-browser']
+])('in %s, no layout of %s takes the whole width of a wider page', (file, name) => {
+	const css = readFileSync(new URL(file, import.meta.url), 'utf8').replaceAll(/\/\*[^]*?\*\//g, '');
+	const placed = css
+		.split(`\t${name} {`)
+		.slice(1)
+		.map((rest) => rest.split('}')[0])
+		.filter((rule) => /inset(-inline)?:/.test(rule));
+	expect(placed.length).toBeGreaterThan(0);
+	for (const rule of placed)
+		for (const property of ['inset(?:-inline)?', 'inline-size']) {
+			const [, value] = new RegExp(`\\s${property}:([^;]*);`).exec(rule)!;
+			for (const side of ['--vv-left', '--vv-right']) expect(value, property).toContain(side);
+		}
+});
+
 /* The lock itself covers the whole page, also what is out of sight: only what it asks for moves. */
 it('the lock screen leaves no part of a wider page bare', () => {
 	const css = readFileSync(

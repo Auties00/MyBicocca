@@ -517,8 +517,8 @@
 	/* Compact: a bottom sheet that follows the finger. */
 	@media (width < 600px) {
 		.overlay {
-			inset: auto 0 var(--dialog-vv-bottom, var(--vv-bottom));
-			inline-size: 100%;
+			inset: auto var(--vv-right) var(--dialog-vv-bottom, var(--vv-bottom)) var(--vv-left);
+			inline-size: calc(100% - var(--vv-left) - var(--vv-right));
 			max-inline-size: 100%;
 			/* The visible height already leaves out what is above it (--vv-top). */
 			max-block-size: calc(var(--vv-height, 100dvh) - var(--safe-top) - 20px);
