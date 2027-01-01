@@ -8,5 +8,5 @@ mkdir -p "$W/out"
 export LAB_OUT="$W/out/lab" LAB_TOP=136
 for l in $LABS; do MYBICOCCA_TEST_SUITE="$W/new/web/compatibility/src/suite/fixtures/lab/$l.ts" one new $l; done
 export MYBICOCCA_ONLY="$ONLY"
-[ -z "$ONLY" ] || for n in 1 2 3 4; do one new $n; done
+for n in 1 2 3; do one new $n; done; case "$id" in *33*) ;; *) export MYBICOCCA_ONLY="^layer onboarding-pin$"; for n in 4 5 6 7 8 9; do one new $n; done;; esac
 exit $bad

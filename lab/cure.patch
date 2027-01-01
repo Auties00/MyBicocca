@@ -333,42 +333,74 @@ index 35124d2..504dbee 100644
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
-index ab57803..dd13f7c 100644
+index ab57803..005e119 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte
 +++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
-@@ -448,6 +448,7 @@
- 		flex: 1 1 auto;
- 		min-block-size: 0;
- 		overflow: auto;
-+		will-change: scroll-position;
- 		/*
- 		 * Its own, beside the dialog's and the page's (modal.svelte.ts): Firefox for Android asks only the
- 		 * scroller under the finger, and a swipe down reloaded the app and lost what was typed. One that
-@@ -499,6 +500,7 @@
- 		/* As the body's. */
- 		overscroll-behavior: contain;
- 		overflow: auto;
-+		will-change: scroll-position;
+@@ -588,4 +588,17 @@
+ 	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
+ 		padding-inline: 12px;
  	}
- 
- 	/* What scrolls as a whole stays a flex column, its parts at their full height: why, in Overlay. */
-@@ -528,6 +530,7 @@
- 			var(--visible-height, var(--vv-height, 100dvh)) - 8px - 2 * var(--safe-top)
- 		);
- 		overflow: auto;
-+		will-change: scroll-position;
- 	}
- 
- 	.dialog:global([data-tiny]) .content {
++
++	/*
++	 * Firefox 115 to 122 on Android could leave an old picture of what scrolls in here on the screen: with
++	 * the keyboard gone the PIN's dialog showed its field twice and no title, for 10 s and more, until
++	 * something else was drawn there. On a layer of its own it is painted anew. From 125 on Firefox knows
++	 * `content-visibility`; 128 drew it right.
++	 */
++	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
++		.body,
++		.dialog:global([data-head-scrolls]) .content {
++			will-change: transform;
++		}
++	}
+ </style>
 diff --git a/web/apps/consumer/src/lib/ui/Overlay.svelte b/web/apps/consumer/src/lib/ui/Overlay.svelte
-index 066c9f1..ae13d41 100644
+index 066c9f1..f277da1 100644
 --- a/web/apps/consumer/src/lib/ui/Overlay.svelte
 +++ b/web/apps/consumer/src/lib/ui/Overlay.svelte
-@@ -468,6 +468,7 @@
- 		flex: 1 1 auto;
- 		min-block-size: 0;
- 		overflow: auto;
-+		will-change: scroll-position;
- 		/* As in Dialog: Firefox's pull-to-refresh asks only the scroller under the finger. */
- 		overscroll-behavior: contain;
- 		padding: 4px 24px 24px;
+@@ -719,4 +719,11 @@
+ 		overflow: visible;
+ 		contain: none;
+ 	}
++
++	/* As in Dialog: Firefox 115 to 122 on Android could keep an old picture of what scrolls. */
++	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
++		.body {
++			will-change: transform;
++		}
++	}
+ </style>
+diff --git a/web/compatibility/src/config/known.ts b/web/compatibility/src/config/known.ts
+index 21979e0..1fb0b02 100644
+--- a/web/compatibility/src/config/known.ts
++++ b/web/compatibility/src/config/known.ts
+@@ -34,29 +34,12 @@ export interface Known {
+ 	until: string;
+ }
+ 
+-/** Firefox 122 on the Android 12L phone (720x1280, text at 130 %): what the screen shows of the suite's marks. */
+-const NOT_REDRAWN =
+-	'Firefox 122 on the Android 12L phone keeps an old picture on the screen: without the marks while they are up, or with ' +
+-	'them after they were erased, though the page is right and the suite waits for the screen. The cause is open.';
+-const SAME_PICTURE =
+-	'no marker on the 720×1280 screen: something hides the control .*the screen showed the same picture for \\d+ s while the marks were up';
+ /** Firefox's bar over the page (devices/android/barOverPage.ts), where no scroll brings what it covers out. */
+ const BAR_OVER_TOP =
+ 	'Firefox up to 132 with its address bar on top and Android\u2019s animations off leaves the page under the bar when the bar comes back. What the app has in its top row is then covered, for a student as for the suite, and with a sheet open or on the university\u2019s sign-in page, which has nothing to scroll, no swipe ends it: Android\u2019s Back still leaves both. The page can neither see nor move the bar.';
+-const ADDED = '2026-12-29';
+ const UNTIL = '2027-01-12';
+ 
+ export const KNOWN: readonly Known[] = [
+-	// The suite now waits up to 20 s for the marks: they come, and then the screen keeps them (device run 52942218264).
+-	{
+-		target: 'android-32-phone-firefox-1',
+-		scenario: 'layer onboarding-coffeecapp',
+-		says: `^\\[data-ci-lowest\\]: (?:${SAME_PICTURE}|the markers stayed on screen after they were erased, 20 s$)`,
+-		reason: NOT_REDRAWN,
+-		run: '52942218264',
+-		added: ADDED,
+-		until: UNTIL
+-	},
+ 	// The app's way back above the university's sign-in page, and a sheet's own button to close it, under Firefox's
+ 	// bar. Only with that sign, and only these at the page's top (less than 100 px down)
+ 	// with no keyboard up: any other control, or one of them without the bar over the page, counts.
