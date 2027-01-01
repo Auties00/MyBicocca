@@ -5,7 +5,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { PageApi } from '../../page/index.ts';
 import { STILL_BEFORE } from '../clicked.ts';
 import { describeControl, type Point } from '../device.ts';
-import { findMarkers, type Markers } from '../native.ts';
+import { findMarkers, type Markers } from '../picture/markers.ts';
+import { decode } from '../picture/picture.ts';
 import type { Engine } from './capabilities.ts';
 import { sizeText } from './display.ts';
 import { screenMayBeFilmed } from './film.ts';
@@ -96,7 +97,7 @@ export async function locate(w: InputWindow, what: { css: string; text?: string 
 	if (w.headless || !screenMayBeFilmed()) return predicted;
 	await w.callPage('paint', []);
 	try {
-		const look = async () => findMarkers(await w.screenshot('screen'), { at: predicted, radius: 80 });
+		const look = async () => findMarkers(await decode(await w.screenshot('screen')), { at: predicted, radius: 80 });
 		let found = await look();
 		if ('missing' in found) {
 			const from = Date.now();

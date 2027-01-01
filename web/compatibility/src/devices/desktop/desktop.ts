@@ -9,7 +9,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { MARKERS } from '../../page/contract.ts';
 import { firstLine } from '../../errors.ts';
-import { findMarkers } from '../native.ts';
+import { findMarkers } from '../picture/markers.ts';
+import { decode } from '../picture/picture.ts';
 import { screenMayBeFilmed, type Region } from './film.ts';
 import { ask, tell } from './powershell.ts';
 
@@ -143,7 +144,7 @@ export async function provenOnScreen(screen: OnScreen, ms = SHOWN_WITHIN_MS): Pr
 	await screen.paint();
 	try {
 		for (let look = 1; ; look++) {
-			const seen = findMarkers(await screen.picture());
+			const seen = findMarkers(await decode(await screen.picture()));
 			const seconds = ((Date.now() - began) / 1000).toFixed(1);
 			if ('found' in seen) return look === 1 ? undefined : `the page showed on the screen only after ${seconds} s`;
 			if (Date.now() - began >= ms) {

@@ -13,7 +13,6 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { PNG } from 'pngjs';
 import { remote } from 'webdriverio';
 import type { Installed } from '../../config/env.ts';
 import type { Printed } from '../device.ts';
@@ -32,6 +31,7 @@ import {
 	type Settings
 } from '../device.ts';
 import { armClick, clicked } from '../clicked.ts';
+import { cut, decode, pngSize } from '../picture/picture.ts';
 import { checkPolicies, readPage } from './browserPages.ts';
 import { PageCalls } from './calls.ts';
 import {
@@ -1147,13 +1147,12 @@ class Desktop implements DesktopDevice {
 	/** Safari pictures its whole window: the viewport is the part at the bottom, between the borders. */
 	async safariViewport(png: Buffer): Promise<Buffer> {
 		const { width, height, ratio } = await metrics(await this.on());
-		const image = PNG.sync.read(png);
+		const image = pngSize(png);
 		const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
 		if (image.width <= w && image.height <= h) return png;
-		const out = new PNG({ width: Math.min(w, image.width), height: Math.min(h, image.height) });
-		const left = Math.max(0, Math.floor((image.width - out.width) / 2));
-		PNG.bitblt(image, out, left, image.height - out.height, out.width, out.height, 0, 0);
-		return PNG.sync.write(out);
+		const size = { width: Math.min(w, image.width), height: Math.min(h, image.height) };
+		const x = Math.max(0, Math.floor((image.width - size.width) / 2));
+		return cut(await decode(png), { x, y: image.height - size.height, ...size });
 	}
 
 	async pdf(): Promise<Printed> {

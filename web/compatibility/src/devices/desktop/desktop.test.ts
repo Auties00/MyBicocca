@@ -1,3 +1,5 @@
+// The looks at the screen decode real pictures, which takes as long as the machine is busy: no limit here is measured by it.
+import '../../jumpingClock.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
@@ -147,7 +149,7 @@ describe('the page on the screen', () => {
 
 	it('may come while a window of the system goes away, and that is said', async () => {
 		const s = screen([picture(0), picture(3)]);
-		assert.match((await provenOnScreen(s.it, 100))!, /showed on the screen only after \d+\.\d s/);
+		assert.match((await provenOnScreen(s.it))!, /showed on the screen only after 2\.0 s/);
 	});
 
 	for (const [what, shown] of [['hidden', 0], ['partly covered', 1]] as const)
