@@ -82,6 +82,15 @@ export const TEST_APP = {
 	customTabs: 'it.mybicocca.compat/.CustomTabsActivity'
 } as const;
 
+/**
+ * What is stopped, in this order, for a start of its own: the app that opened the Custom Tab before the browser.
+ * With the browser gone first, that app's window came to the front, was made anew and opened its old address
+ * again: the next start found that tab and not its own (android-29-phone-customtabs-1, "offline after a warm
+ * visit", CI run 53017330283).
+ */
+export const toStop = (target: Pick<AndroidTarget, 'browser'>, pkg: string): string[] =>
+	target.browser === 'customtabs' ? [TEST_APP.package, pkg] : [pkg];
+
 /** The pinned Android System WebView, which the test app's WebView draws with. */
 export const WEBVIEW_PACKAGE = 'com.google.android.webview';
 

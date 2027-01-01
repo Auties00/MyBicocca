@@ -8,6 +8,7 @@ import {
 	commandLine,
 	driving,
 	geckoConfig,
+	toStop,
 	type AndroidTarget
 } from './browsers.ts';
 import {
@@ -279,4 +280,10 @@ test("Chrome's own list of its preferences: the policies it applies are managed 
 	assert.deepEqual(policiesNotApplied(text('managed'), two), ['TranslateEnabled']);
 	assert.deepEqual(policiesNotApplied(text('user_controlled'), two), ['AutofillAddressEnabled', 'TranslateEnabled']);
 	assert.deepEqual(policiesNotApplied('{}', two), Object.keys(two));
+});
+
+test('the app that opened a Custom Tab is stopped before its browser, which it would start again on its old page', () => {
+	assert.deepEqual(toStop({ browser: 'customtabs' }, 'com.android.chrome'), ['it.mybicocca.compat', 'com.android.chrome']);
+	assert.deepEqual(toStop({ browser: 'chrome' }, 'com.android.chrome'), ['com.android.chrome']);
+	assert.deepEqual(toStop({ browser: 'webview' }, 'it.mybicocca.compat'), ['it.mybicocca.compat']);
 });
