@@ -796,14 +796,18 @@ export class IosDevice implements Device {
 
 	/** A script that has no answer in `SCRIPT_LIMIT` is not run again: the driver, which takes one command at a time, still waits for it. */
 	script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
+		return this.scriptWithin(SCRIPT_LIMIT, source, rerun, ...args);
+	}
+
+	private scriptWithin<T>(limit: number, source: string, rerun: boolean, ...args: unknown[]): Promise<T> {
 		const run = this.through ? inOpened(source) : source;
 		// The page's own functions are called by an id and their name.
 		const what = typeof args[1] === 'string' ? `"${args[1]}"` : 'a script';
 		return this.inWeb(
 			() =>
-				within(() => this.driver.execute(run, ...args) as Promise<T>, SCRIPT_LIMIT, what).catch((error: unknown) => {
+				within(() => this.driver.execute(run, ...args) as Promise<T>, limit, what).catch((error: unknown) => {
 					if (!(error instanceof Timeout)) throw error;
-					throw new DeviceDied(`The page gave no answer to ${what} in ${SCRIPT_LIMIT / 1000} s: the page, its browser or the web inspector stands still`, { cause: error });
+					throw new DeviceDied(`The page gave no answer to ${what} in ${limit / 1000} s: the page, its browser or the web inspector stands still`, { cause: error });
 				}),
 			rerun
 		);
@@ -871,11 +875,12 @@ export class IosDevice implements Device {
 				const id = `c${++this.calls}`;
 				let answer: Answer;
 				try {
-					answer = await this.script<Answer>(START, !!options.again, id, name, args);
+					// One the caller gives longer than any script has may take that long.
+					answer = await this.scriptWithin<Answer>(Math.max(SCRIPT_LIMIT, timeout), START, !!options.again, id, name, args);
 					while (answer.pending) {
 						if (Date.now() > end) throw late();
 						await delay(100);
-						answer = await this.script<Answer>(POLL, true, id);
+						answer = await this.scriptWithin<Answer>(Math.max(SCRIPT_LIMIT, timeout), POLL, true, id);
 					}
 				} catch (error) {
 					// A navigation can take the script's document away mid-command: asked again only when allowed.
@@ -951,13 +956,22 @@ return true;`,
 		try {
 			// A busy simulator refuses a picture now and then.
 			const asked = Date.now();
-			await retry(3, 1500, () => {
+			const taken = await retry(3, 1500, () => {
 				this.token.check('screenshot');
 				return xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', file], { timeout: 60000 });
-			});
+			}).then(
+				() => undefined,
+				async (error: unknown) => {
+					// simctl alone stood still for 3 minutes on iPads with iPadOS 26.5, in three jobs of CI run 53017330283:
+					// the driver is asked for the picture then.
+					if (!/timed out/.test(messageOf(error))) throw error;
+					console.log(`simctl gave no picture of the simulator in ${Math.round((Date.now() - asked) / 1000)} s: the driver was asked for it`);
+					return Buffer.from(await this.driver.takeScreenshot(), 'base64');
+				}
+			);
 			// Where a page's minutes go (iOS 27.2: 126 s for one page, CI run 51255977538).
 			if (Date.now() - asked > SLOW_MS) console.log(`A screenshot of the simulator took ${Date.now() - asked} ms`);
-			const png = await orient(await readFile(file), core.state.orientation === 'landscape');
+			const png = await orient(taken ?? (await readFile(file)), core.state.orientation === 'landscape');
 			return { png, size: pngSize(png), scale: await this.pixelScale() };
 		} finally {
 			await rm(file, { force: true });

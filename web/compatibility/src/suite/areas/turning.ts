@@ -12,7 +12,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Device } from '../../devices/device.ts';
 import type { Target } from '../../config/schema.ts';
 import type { Viewport } from '../../page/contract.ts';
-import { asWide, movedAside, movedBehind, pictured, restored, type Part } from '../pixels.ts';
+import { asWide, movedAside, movedBehind, pictured, restored, restoredNear, type Part } from '../pixels.ts';
 import { barsAstray, withTheWindow } from '../otherBar.ts';
 import { area, scenario, skip, undo } from '../context.ts';
 import { fits, PHONE, resize, type Box } from '../boxes.ts';
@@ -229,7 +229,8 @@ area(() => {
 		const within = other ? part : undefined;
 		// The fraction of a pixel the app isn't told of (page/state.ts) can be one of the screen's or two.
 		const shift = other ? { x: partAfter.left - part.left, y: partAfter.top - part.top } : undefined;
-		const same = restored(picture, pictureAfter, { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, shift, anyHeight: bar !== undefined });
+		const how = { redrawn: ios15 || (enlarged && apart > 0) || bar !== undefined, within, anyHeight: bar !== undefined };
+		const same = onTheScreen && shift ? restoredNear(picture, pictureAfter, shift, how) : restored(picture, pictureAfter, { ...how, shift });
 		if (!same.same) {
 			// Accepted as Safari's drawing, on iOS 15 and for this comparison only (iPhone SE, 15.5, 26 Dec 2026):
 			// in some turns it draws the dialog up to one CSS pixel aside, while every place, scroll and window

@@ -534,7 +534,11 @@ interface VisitOptions {
 	timeout?: number;
 	/** The app may send the student elsewhere (a career to pick first); the caller looks where. */
 	redirect?: boolean;
-	/** The page's lesson player need not have settled: the caller waits for its controls itself. */
+	/**
+	 * The page's lesson player need not have settled, and its failure notice is no error of the visit: the caller must
+	 * then wait for the player's own controls, or for that notice, or a player that fails goes unseen. On a slow
+	 * machine the notice is there before this looks (17.5-phone-1, CI run 53017330283).
+	 */
 	player?: false;
 }
 
@@ -564,7 +568,7 @@ export async function visit(d: Device, site: Site, route: string, options: Visit
 	await d.call('forget', []);
 	await d.open(site.url(build, route));
 	await shown(d, route, options.timeout, options.player);
-	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : undefined;
+	const notice = options.player !== false && route.includes('/video/') ? await playerNotice(d, route) : options.player === false ? PLAYER_FAILED : undefined;
 	if (!options.redirect) await arrived(d, site, route, { build });
 	if (build === 'demo' && !options.alerts) await noAlerts(d, route, notice);
 	else await notTurnedAway(d, route);
@@ -752,7 +756,10 @@ export async function audit(d: Device, where: string, scope?: string, shift?: Pi
 	let problems: string[] = [];
 	const end = Date.now() + patience(d);
 	for (;;) {
-		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: 60_000 });
+		// Its own reading of every control: 21 s on an iPhone and 63 s on an iPad for the deadlines of the huge
+		// account, and 200 s on one with iPadOS 27.2, on Macs that took 15 to 60 s for a flick (CI run 53017330283).
+		// Elsewhere a page that takes a minute stands still.
+		lines = await d.call('audit', shift ? [scope ?? null, true] : scope === undefined ? [] : [scope], { timeout: d.info.platform === 'ios' ? 240_000 : 60_000 });
 		problems = lines.filter((line) => !line.startsWith(NARROW_STRIP) && !line.startsWith(DESKTOP_SITE_ZOOMED));
 		if (!problems.length || Date.now() > end) break;
 		await delay(400);
