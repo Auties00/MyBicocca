@@ -3,7 +3,7 @@
 import { PROGRAM } from './fixtures/standInAppium.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, afterEach, before, beforeEach, test, type TestContext } from 'node:test';
@@ -235,6 +235,7 @@ async function geckodriver(t: TestContext, refused: string): Promise<void> {
 		`#!${process.execPath}
 require('node:fs').writeFileSync(${JSON.stringify(join(results, 'pid'))}, String(process.pid));
 require('node:http').createServer((request, response) => {
+	if (request.method === 'DELETE') require('node:fs').writeFileSync(${JSON.stringify(join(results, 'ended'))}, request.url);
 	const refused = request.url === ${JSON.stringify(refused)};
 	response.writeHead(refused ? 500 : 200, { 'content-type': 'application/json' });
 	response.end(JSON.stringify({ value: refused ? { error: 'session not created', message: 'no Firefox here', stacktrace: '' } : { ready: true, sessionId: 'firefox', capabilities: {} } }));
@@ -256,6 +257,7 @@ test('geckodriver is ended too where Firefox runs and its page does not open', {
 	await geckodriver(t, '/session/firefox/url');
 	await assert.rejects(start(FIREFOX), /no Firefox here/);
 	assert.ok(gone(), 'its process has gone');
+	assert.equal(await readFile(join(results, 'ended'), 'utf8'), '/session/firefox', 'and Firefox was ended before it');
 });
 
 test('geckodriver is ended too where Firefox runs and the Appium session does not start', { skip: process.platform === 'win32' }, async (t) => {

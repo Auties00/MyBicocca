@@ -117,6 +117,19 @@ test('an abandoned lease stops work already running, at its next step', async ()
 	assert.equal(steps, 3);
 });
 
+test('a command that comes to the emulator after its scenario was given up does not run', async () => {
+	let ran = 0;
+	const emulator = guarded({ tap: async () => void ran++ });
+	let go = () => {};
+	const waited = new Promise<void>((done) => (go = done));
+	const copy = lease({ info: {}, press: () => waited.then(() => emulator.tap()) } as unknown as Device);
+	const pressing = copy.press({ css: 'a' });
+	copy.abandon();
+	go();
+	await assert.rejects(pressing, Abandoned);
+	assert.equal(ran, 0);
+});
+
 test('an abandoned lease throws on every member, nested ones included', async () => {
 	const device = {
 		info: { platform: 'android' },
@@ -293,6 +306,7 @@ test("a tab a leased device opened runs in its own context and stops with the sc
 	const device = {
 		info: {},
 		press: async () => void (lastTab = tab.getStore()),
+		bars: { measure: async () => void (lastTab = tab.getStore()) },
 		opened: async () => inside(device, (work) => tab.run('tab-2', work))
 	} as unknown as Device;
 	const copy = lease(device);
@@ -301,6 +315,8 @@ test("a tab a leased device opened runs in its own context and stops with the sc
 	assert.equal(lastTab, 'tab-2', 'the new tab\'s calls run in its context');
 	await copy.press({ css: 'a' });
 	assert.equal(lastTab, undefined, 'the device\'s own calls do not');
+	await child.bars!.measure();
+	assert.equal(lastTab, 'tab-2', 'nor does a member of a member leave it');
 	copy.abandon();
 	await assert.rejects(child.press({ css: 'a' }), Abandoned);
 });

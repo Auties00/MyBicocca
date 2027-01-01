@@ -297,7 +297,6 @@ export class Tabs {
 			if (next === 'wait' || 'lost' in next)
 				throw new DeviceDied(`${this.info.browser} built its tabs again as ${why}, and has ${next === 'wait' ? 0 : next.lost}: which is the page's is not known`);
 			const tab = next.follow;
-			handles.current = undefined;
 			await this.#d.web((b) => b.switchToWindow(tab));
 			await this.adoptWindows();
 			console.log(`${this.info.browser} built its tab again as ${why}: the driver follows the new one`);
