@@ -333,7 +333,7 @@ index 35124d2..504dbee 100644
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
-index ab57803..3e7c81d 100644
+index ab57803..373de63 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte
 +++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
 @@ -68,6 +68,17 @@
@@ -374,6 +374,18 @@ index ab57803..3e7c81d 100644
  			);
  			// Once, for the reason above.
  			if (had && !scrolls) turning = 0;
+@@ -588,4 +603,11 @@
+ 	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
+ 		padding-inline: 12px;
+ 	}
++
++	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
++		.body,
++		.dialog:global([data-head-scrolls]) .content {
++			will-change: transform;
++		}
++	}
+ </style>
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts b/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
 index bca967c..86dc344 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
