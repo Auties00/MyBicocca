@@ -1,9 +1,21 @@
 <script lang="ts" module>
 	export { preview };
+
+	interface Pairing {
+		code: string;
+		madeAtMs: number;
+		endsAtMs: number;
+		/** The devices there were before, so that the one that uses it stands out. */
+		known: ReadonlySet<string>;
+	}
+
+	/** Stays while another page is open, for as long as it works. */
+	const codes = new WeakMap<AccountApi, Pairing>();
 </script>
 
 <script lang="ts">
 	import type { Device } from '@mybicocca/lab-server/protocol';
+	import { untrack } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import IconCheck from '~icons/material-symbols/check-circle';
@@ -14,11 +26,12 @@
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
+	import Nothing from '#lib/ui/Nothing.svelte';
 	import Online from '#lib/ui/Online.svelte';
 	import PageHead from '#lib/ui/PageHead.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import { still } from '#lib/ui/still.ts';
-	import { ApiError } from '#lib/api.ts';
+	import { ApiError, type AccountApi } from '#lib/api.ts';
 	import CodeBoxes from './CodeBoxes.svelte';
 	import Computer from './Computer.svelte';
 	import { demoLab } from './demo.ts';
@@ -37,9 +50,12 @@
 
 	let devices = $state.raw<Device[]>();
 	let problem = $state<string>();
-	let code = $state.raw<{ code: string; endsAtMs: number; madeAtMs: number }>();
-	/** The devices there were before the code, so that the one that uses it stands out. */
-	let known = new Set<string>();
+	let code = $state.raw(
+		untrack(() => {
+			const kept = codes.get(account);
+			return kept && kept.endsAtMs > Date.now() ? kept : undefined;
+		})
+	);
 	let arrived = $state.raw<Device>();
 	let asking = $state(false);
 	let removing = $state.raw<Device | null>(null);
@@ -65,15 +81,20 @@
 		}
 	}
 
+	function show(next: Pairing | undefined): void {
+		code = next;
+		if (next) codes.set(account, next);
+		else codes.delete(account);
+	}
+
 	async function pair() {
 		asking = true;
 		problem = arrived = undefined;
 		try {
 			const [all, made] = await Promise.all([account.devices(), account.pairingCode()]);
 			devices = all;
-			known = new Set(all.map((d) => d.id));
 			now = Date.now();
-			code = { ...made, madeAtMs: now };
+			show({ ...made, madeAtMs: now, known: new Set(all.map((d) => d.id)) });
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
 			problem = `There is no code: ${e.message}`;
@@ -84,11 +105,12 @@
 
 	/** Closes the code once a device has used it. */
 	function greet(): void {
-		if (!code) return;
+		const known = code?.known;
+		if (!known) return;
 		const one = devices?.find((d) => !known.has(d.id) && [me.id, me.name].includes(d.pairedBy));
 		if (!one) return;
 		arrived = one;
-		code = undefined;
+		show(undefined);
 	}
 
 	$effect(() => {
@@ -188,14 +210,14 @@
 						{#if left > 0}
 							<span class="left figures" role="timer" aria-label="{clock} left">{clock}</span>
 						{/if}
-						<Button variant="quiet" icon={IconX} label="Close" onclick={() => (code = undefined)} />
+						<Button variant="quiet" icon={IconX} label="Close" onclick={() => show(undefined)} />
 					</div>
 					{#if left > 0}
 						<CodeBoxes code={code.code}>
 							<p class="waiting"><span class="dot"></span>Waiting for the phone</p>
 						</CodeBoxes>
 					{:else}
-						<div>
+						<div class="again">
 							<Button variant="primary" icon={IconPhone} disabled={asking} onclick={pair}>
 								Make a new one
 							</Button>
@@ -271,13 +293,10 @@
 			{/each}
 		</ul>
 	{:else if devices}
-		<div class="nothing">
-			<h3>No phone is paired yet</h3>
-			<p>
-				Until then the phones keep their own beacons and checkpoints, and their recordings stay on
-				them.
-			</p>
-		</div>
+		<Nothing title="No phone is paired yet" shape="cookie6">
+			Until then the phones keep their own beacons and checkpoints, and their recordings stay on
+			them.
+		</Nothing>
 	{:else if sees && !problem}
 		<Ghost label="Loading the phones" height={176} />
 	{/if}
@@ -348,7 +367,6 @@
 		position: relative;
 		display: grid;
 		gap: 14px;
-		inline-size: min(640px, 100%);
 		margin-block-end: 16px;
 		padding: 20px 22px 18px;
 		border-radius: var(--r-lg);
@@ -398,6 +416,38 @@
 
 	.pairing h3 {
 		font: var(--type-title-m);
+	}
+
+	/* Beside each other, or the boxes would be far wider than high. */
+	@media (min-width: 960px) {
+		.pairing {
+			grid-template-columns: max-content minmax(0, 1fr) auto auto;
+			align-items: start;
+			column-gap: 28px;
+			padding-inline: 24px 16px;
+		}
+
+		.top {
+			display: contents;
+		}
+
+		/* All in the middle of the boxes, which are 48 pixels high. */
+		.top > .left {
+			line-height: 48px;
+		}
+
+		.top > :global(.button) {
+			margin: 6px 0 0 -16px;
+		}
+
+		.pairing > :global(.code),
+		.again {
+			grid-area: 1 / 2;
+		}
+
+		.again {
+			justify-self: end;
+		}
 	}
 
 	.left {
@@ -564,15 +614,6 @@
 		opacity: 0;
 		pointer-events: none;
 		animation: glow 3.2s ease-out;
-	}
-
-	.nothing {
-		display: grid;
-		gap: 4px;
-		max-inline-size: 60ch;
-		padding: 22px 24px;
-		border-radius: var(--r-lg);
-		background: var(--surface);
 	}
 
 	@keyframes wait {

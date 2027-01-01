@@ -15,6 +15,7 @@
 	import Fold from '#lib/ui/Fold.svelte';
 	import Ghost from '#lib/ui/Ghost.svelte';
 	import Input from '#lib/ui/Input.svelte';
+	import Nothing from '#lib/ui/Nothing.svelte';
 	import PageHead from '#lib/ui/PageHead.svelte';
 	import Shape from '#lib/ui/Shape.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
@@ -321,13 +322,10 @@
 			</Button>
 		</div>
 	{:else if recordings}
-		<div class="nothing">
-			<h3>No recordings yet</h3>
-			<p>
-				A paired phone uploads the walks it records in {lab.building} by itself, once it is on Wi-Fi.
-				They then wait here to be downloaded for labtools.
-			</p>
-		</div>
+		<Nothing title="No recordings yet" shape="clover8">
+			A paired phone uploads the walks it records in {lab.building} by itself, once it is on
+			<span class="whole">Wi-Fi</span>. They then wait here to be downloaded for labtools.
+		</Nothing>
 	{:else if !problem}
 		<div class="list">
 			<div class="waits"><Ghost label="Loading the recordings" height={260} /></div>
@@ -675,10 +673,8 @@
 		text-wrap: balance;
 	}
 
-	.nothing h3 {
-		position: static;
-		padding: 0;
-		background: none;
+	.whole {
+		white-space: nowrap;
 	}
 
 	.path {
