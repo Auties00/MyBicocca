@@ -14,7 +14,7 @@
 // back from the browser's plist and measured on the screen (bars.ts), window modes are measured
 // (windows.ts), typed text is read back. Anything not as asked for throws. The page gets only the
 // fixed scripts of scripts.ts; films are film.ts's.
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { timed, wait as delay, writeTiming } from './timing.ts';
@@ -35,26 +35,26 @@ import { answer, covers, inSight, refuseCamera, uncover, windows } from './cover
 import { contexts, fresh, inspectorEvidence, keepPage, listed, toNative, toWeb } from './contexts.ts';
 import { onScreen, pagePlace, screenshot } from './pictures.ts';
 import { press } from './press.ts';
+import { openFirefox, prepare, reopenNow, restart } from './starts.ts';
 import { calibrate, frame, mapping, mappingKey, pixelScale, screenPoints } from './screen.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
-import { fold, place, prepareBars } from './bars.ts';
-import { WEBVIEW_TIMEOUT, launchArguments, openUrl } from './capabilities.ts';
+import { fold, place } from './bars.ts';
+import { WEBVIEW_TIMEOUT } from './capabilities.ts';
 import { filmStart, filmStop } from './film.ts';
-import { NotListed, openFirstPage, withoutHash } from './firefoxOpen.ts';
 import { readLoadOff } from './loadOff.ts';
 import { toPoints, type Mapping } from './geometry.ts';
 import { Token, guarded } from './lease.ts';
-import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
+import { askStill, STILL_ASK_MS, touchBounded } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
 import { PageError, died, lostContext, type WebContext } from './popups.ts';
-import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, gpuCrashSince, provisioned, reboot, type Provisioned } from './provision.ts';
+import { collectCrashes, gpuCrashSince, provisioned, type Provisioned } from './provision.ts';
 import { DOC, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
-import { run, simctl, until, xcrun } from './shell.ts';
+import { run, simctl, until } from './shell.ts';
 import * as ui from './ui.ts';
-import { LISTED_WITHIN, SAFARI, isTablet, parseVersion, safariStarts, startUntilListed, windowModes, type IosTarget } from './versions.ts';
+import { isTablet, parseVersion, windowModes, type IosTarget } from './versions.ts';
 import { closeTabs, installWebApp, openedTab, resize, setWindow } from './windows.ts';
 
 export interface LaunchOptions {
@@ -342,7 +342,7 @@ export class IosDevice implements Device, View {
 		return toWeb(this, timeout, quiet);
 	}
 
-	private listed(timeout: number): Promise<boolean> {
+	listed(timeout: number): Promise<boolean> {
 		return listed(this, timeout);
 	}
 
@@ -619,7 +619,7 @@ export class IosDevice implements Device, View {
 
 	// ---- Turning, keyboard, bars, popups ---------------------------------------------------------
 
-	private async readOrientation(): Promise<'portrait' | 'landscape'> {
+	async readOrientation(): Promise<'portrait' | 'landscape'> {
 		return /LANDSCAPE/i.test(await this.driver.getOrientation()) ? 'landscape' : 'portrait';
 	}
 
@@ -691,21 +691,12 @@ export class IosDevice implements Device, View {
 		return keysAway(this);
 	}
 
-	private inSight() {
+	inSight() {
 		return inSight(this);
 	}
 
-	/** At launch: the configuration's bar position exists here and took effect. */
-	async prepare() {
-		const { core } = this;
-		if (core.target.browser === 'safari') await this.inSight();
-		if (core.target.browser === 'safari' && !(await cameraIsDenied(core.sim.udid, this.token))) {
-			// Its database exists now that Safari loaded the blank page; written with Safari stopped.
-			await this.sim().terminateApp(SAFARI);
-			await cameraDenied(core.sim.udid, true, this.token);
-			await this.reopenNow(core.blank);
-		}
-		await prepareBars(this);
+	prepare(): Promise<void> {
+		return prepare(this);
 	}
 
 	answer(): Promise<string[]> {
@@ -804,169 +795,20 @@ export class IosDevice implements Device, View {
 		}
 	}
 
-	/**
-	 * A dead browser comes back on the blank page: the evidence of its death is kept, the simulator is
-	 * rebooted (its graphics may have gone with the browser) and configured again as provisioning left
-	 * it, and a new session starts.
-	 */
-	restart() {
-		return this.guard('restart', async () => {
-			const { core } = this;
-			// Nothing before the reboot waits on a simulator that stands still: each step has a time of its
-			// own, and what it took is said (a restart after a touch that hung took longer than 1200 s,
-			// ios-27.2-phone-2-part3 in CI run 51976516744).
-			const took: string[] = [];
-			const step = async (what: string, ms: number, work: () => Promise<unknown>) => {
-				const begun = Date.now();
-				await within(work, ms, what).catch((error: Error) => {
-					if (error instanceof Abandoned) throw error;
-					took.push(`${what} given up (${messageOf(error)})`);
-				});
-				took.push(`${what} ${((Date.now() - begun) / 1000).toFixed(1)} s`);
-			};
-			await step('crash evidence', 150_000, () => collectCrashes(core.sim.udid, join(core.results, `restart-${++core.restarts}`), core.since, this.token));
-			core.since = new Date();
-			await step('film', 90_000, () => filmStop(this));
-			await step('session', 15_000, () => this.driver.deleteSession());
-			this.token.check('restart');
-			// A server whose old session still holds it refuses the next ("Maximum occupation time is
-			// exceeded in queue 1", CI run 51154186076, after a map page hung WebDriverAgent on iOS 18.6):
-			// the next session starts on a server of its own.
-			await core.appium.stop();
-			// Its WebDriverAgent outlives it, still in the touch it was given: ended, not waited for.
-			const wda = wdaProcesses(await run('ps', ['-axo', 'pid=,command=']).catch(() => ''), core.sim.udid);
-			for (const pid of wda) {
-				try {
-					process.kill(pid, 'SIGKILL');
-				} catch {
-					// Ended meanwhile.
-				}
-			}
-			took.push(wda.length ? `WebDriverAgent ended (${wda.length} processes)` : 'no WebDriverAgent left');
-			console.log(`Restart: ${took.join(', ')}`);
-			core.installed = undefined;
-			core.scale = undefined;
-			core.keyboardSeen = false;
-			await reboot(core.sim.udid, core.configured, this.token);
-			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
-			// What a reboot keeps (Safari's per-site settings, accessibility defaults, the windowing
-			// settings of iPadOS 26 and of Stage Manager) stays known, so that `reset` puts it back; the rest is the configuration's.
-			const before = core.state;
-			core.state = {
-				...core.baseline(),
-				reducedMotion: before.reducedMotion,
-				zoom: before.zoom,
-				desktopSite: before.desktopSite,
-				window: parseVersion(core.sim.version).major >= 26 || before.window === 'stage-manager' ? before.window : 'full'
-			};
-			await core.session();
-			// It boots upright. `reset` puts the window back before it turns the device, and took the picture of an
-			// upright iPad for one on its side: "1032x1376 on a 1376x1032 screen: not full", and every scenario
-			// after it was not run (iPadOS 26.5, 26 Dec 2026).
-			core.state.orientation = await this.readOrientation();
-			await show(core, this.sim());
-			if (core.target.browser === 'firefox') await this.openFirefox();
-			await this.reset();
-			await this.prepare();
-		});
+	restart(): Promise<void> {
+		return restart(this);
 	}
 
 	reopen(url: string) {
 		return this.guard('reopen', () => this.reopenNow(url));
 	}
 
-	/** The browser ended and started fresh at the address: Safari and Firefox with no tab restored. */
-	async reopenNow(url: string) {
-		const { core } = this;
-		const bundle = core.bundle;
-		const end = async () => {
-			await this.sim().terminateApp(bundle).catch(() => {});
-			await delay(1500);
-			core.context = undefined;
-			core.expected = url;
-			core.mappings.clear();
-			core.keyboardSeen = false;
-		};
-		if (core.target.browser === 'safari') {
-			const starts = await startUntilListed(
-				safariStarts(core.sim.version),
-				async (n) => {
-					await end();
-					// Started again, it brings back the one tab the first start opened (versions.ts `safariStarts`).
-					if (n > 1) {
-						await this.sim().launchApp(bundle);
-						return;
-					}
-					await clearSafariTabs(core.sim.udid, this.token);
-					await this.sim().openUrl(url);
-				},
-				() => this.listed(LISTED_WITHIN)
-			);
-			if (starts > 1) console.log(`Safari listed no page in the web inspector for ${LISTED_WITHIN / 1000} s after it was started: started again (start ${starts})`);
-		} else {
-			await end();
-			if (core.target.browser === 'firefox') await clearFirefoxTabs(core.sim.udid, this.token);
-			// The apps start again with their launch arguments; Firefox then opens the address. A time zone
-			// set (the Mac's own, settings.ts `hostZone`) is given in their own environment too: one set in
-			// the simulator alone left the page of an app started by XCTest in UTC (CI run 51320866412,
-			// WKWebView on iOS 15.5).
-			const environment = core.state.timeZone ? { TZ: core.state.timeZone } : undefined;
-			await this.driver.execute('mobile: launchApp', { bundleId: bundle, arguments: launchArguments(core.target, url), ...(environment && { environment }) });
-			if (core.target.browser === 'firefox') await this.sim().openUrl(openUrl(core.target, url));
-		}
-		await this.toWeb();
-		await this.ready();
+	reopenNow(url: string): Promise<void> {
+		return reopenNow(this, url);
 	}
 
-	/**
-	 * Firefox's first page, the blank one: waited for, and asked for again where Firefox does not open it
-	 * (firefoxOpen.ts). Its address must be the one asked for. Evidence: the whole screen, SpringBoard's and
-	 * Firefox's trees, and at the end the simulator's log.
-	 */
-	async openFirefox() {
-		const { core } = this;
-		core.expected = core.blank;
-		let kept = 0;
-		await openFirstPage({
-			look: async (ms) => {
-				try {
-					await this.toWeb(ms, true);
-				} catch (error) {
-					if (error instanceof NotListed) return false;
-					throw error;
-				}
-				const at = (await this.contexts()).find((c) => c.id === core.context)?.url;
-				if (at && withoutHash(at) === withoutHash(core.blank)) return true;
-				core.context = undefined;
-				throw Error(`Firefox's page is at ${at ?? 'no address'}, not at ${core.blank}`);
-			},
-			askAgain: () => ui.firefoxAskAgain(this.native, core.blank),
-			promptShown: () => ui.openInShown(this.native),
-			acceptPrompt: () => ui.acceptOpenIn(this.native),
-			keep: async (label) => {
-				const n = ++kept;
-				const base = join(core.results, `firefox-open-${n}-${label}`);
-				const lines: string[] = [];
-				await xcrun(['simctl', 'io', core.sim.udid, 'screenshot', '--type=png', `${base}-screen.png`], { timeout: 60000 })
-					.then(() => lines.push(`${base}-screen.png`))
-					.catch((e: unknown) => lines.push(`no picture (${messageOf(e)})`));
-				for (const app of ['com.apple.springboard', 'auto'] as const) {
-					const file = `${base}-${app === 'auto' ? 'firefox' : 'springboard'}.xml`;
-					await this.native.native();
-					await core.browser
-						.updateSettings({ defaultActiveApplication: app })
-						.then(() => core.browser.getPageSource())
-						.then((xml) => writeFile(file, xml))
-						.then(() => lines.push(file))
-						.catch((e: unknown) => lines.push(`no tree of ${app} (${messageOf(e)})`));
-				}
-				if (label === 'end') lines.push(await this.inspectorEvidence().catch((e: unknown) => `no simulator log (${messageOf(e)})`));
-				return `kept: ${lines.join(', ')}`;
-			},
-			now: () => Date.now(),
-			sleep: (ms) => delay(ms),
-			log: (line) => console.log(line)
-		});
+	openFirefox(): Promise<void> {
+		return openFirefox(this);
 	}
 
 	async close() {

@@ -100,4 +100,13 @@ export interface View {
 	inWeb<T>(work: () => Promise<T>, rerun: boolean): Promise<T>;
 	/** The document whose screen stayed one colour through a whole wait before the placing marks (pagePlace). */
 	stayedBlank?: string | undefined;
+	reset(): Promise<void>;
+	/** Firefox's first page, the blank one. */
+	openFirefox(): Promise<void>;
+	prepare(): Promise<void>;
+	readOrientation(): Promise<'portrait' | 'landscape'>;
+	/** Whether the web inspector lists a page of this view's within so long. */
+	listed(timeout: number): Promise<boolean>;
+	/** At launch: the page is what the screen shows. */
+	inSight(): Promise<void>;
 }
