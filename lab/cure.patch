@@ -1,3 +1,18 @@
+diff --git a/web/apps/consumer/src/lib/styles/index.css b/web/apps/consumer/src/lib/styles/index.css
+index 3ba83e9..6d526ca 100644
+--- a/web/apps/consumer/src/lib/styles/index.css
++++ b/web/apps/consumer/src/lib/styles/index.css
+@@ -7,3 +7,10 @@
+ ::view-transition {
+ 	pointer-events: none;
+ }
++
++/* The window's height with the browser's own bar folded away, measured for a moment (endInReach.ts). */
++.window-without-bar {
++	position: absolute;
++	visibility: hidden;
++	block-size: 100lvh;
++}
 diff --git a/web/apps/consumer/src/lib/ui/endInReach.test.ts b/web/apps/consumer/src/lib/ui/endInReach.test.ts
 new file mode 100644
 index 0000000..51dbb3c
@@ -116,7 +131,7 @@ index 0000000..51dbb3c
 +});
 diff --git a/web/apps/consumer/src/lib/ui/endInReach.ts b/web/apps/consumer/src/lib/ui/endInReach.ts
 new file mode 100644
-index 0000000..652d7ee
+index 0000000..c8a0cef
 --- /dev/null
 +++ b/web/apps/consumer/src/lib/ui/endInReach.ts
 @@ -0,0 +1,59 @@
@@ -125,10 +140,10 @@ index 0000000..652d7ee
 +/** A finger drawn up by less is a tap that was not held still. */
 +const DRAWN_UP_PX = 24;
 +
-+/** How high the window is with the browser's own bar folded away. */
++/** How high the window is with the browser's own bar folded away; its class is in styles/index.css. */
 +function windowWithoutBar(): number {
 +	const probe = document.createElement('div');
-+	probe.style.cssText = 'position: absolute; visibility: hidden; block-size: 100lvh';
++	probe.className = 'window-without-bar';
 +	document.documentElement.append(probe);
 +	const height = probe.getBoundingClientRect().height;
 +	probe.remove();
