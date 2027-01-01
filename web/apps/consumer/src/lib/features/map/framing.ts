@@ -33,6 +33,37 @@ export function framingRoom(
 	return fits ? room : undefined;
 }
 
+/**
+ * How far down a set of pins goes from the middle of its room, in px. Crowded heads rise above their
+ * points to stand apart (spreadHeads), on a small map under the bar at its top: as far down as that, but
+ * with no point below what stays uncovered.
+ */
+export function clearOfTop(
+	points: readonly { longitude: number; latitude: number }[],
+	zoom: number,
+	map: { width: number; height: number },
+	covered: Insets,
+	room: Insets,
+	headsOn: (points: { x: number; y: number }[]) => number[]
+): number {
+	const scale = 512 * 2 ** zoom;
+	const north = points.map(({ latitude }) => Math.asinh(Math.tan((latitude * Math.PI) / 180)));
+	const at = points.map(({ longitude }, i) => ({
+		x: (longitude / 360) * scale,
+		y: (-north[i] / (2 * Math.PI)) * scale
+	}));
+	const shift = (axis: 'x' | 'y', middle: number) => {
+		const all = at.map((point) => point[axis]);
+		return middle - (Math.min(...all) + Math.max(...all)) / 2;
+	};
+	const dx = shift('x', (room.left + map.width - room.right) / 2);
+	const dy = shift('y', (room.top + map.height - room.bottom) / 2);
+	const tips = at.map(({ x, y }) => ({ x: x + dx, y: y + dy }));
+	const over = covered.top - Math.min(...headsOn(tips));
+	const under = map.height - covered.bottom - Math.max(...tips.map(({ y }) => y));
+	return Math.max(0, Math.min(over, under));
+}
+
 /** Below the middle of the uncovered map: the chosen pin's head is centred, not its tip. */
 const HEAD = 20;
 /** What the covered edges count beside what stands there: as far as a tip may go into them. */

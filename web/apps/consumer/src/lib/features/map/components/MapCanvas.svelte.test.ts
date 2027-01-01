@@ -4,7 +4,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Building } from '../catalog.ts';
 
 vi.mock('./Pins.svelte', () => ({ default: () => ({}) }));
-vi.mock('./BuildingPin.svelte', () => ({ PIN_HEIGHT: 48, CHOSEN_HEIGHT: 64 }));
+vi.mock('./BuildingPin.svelte', () => ({
+	PIN_HEIGHT: 48,
+	CHOSEN_HEIGHT: 64,
+	pinHead: (x: number, y: number) => ({ x, y: y - 27, r: 19 })
+}));
 vi.mock('../palette.ts', () => ({ resolveColors: () => ({}) }));
 vi.mock('#lib/ui/theme.svelte.ts', () => ({ theme: { resolved: 'light', palette: 'crimson' } }));
 vi.mock('#lib/ui/media.ts', () => ({ reducedMotion: motion }));
@@ -13,6 +17,8 @@ vi.mock('#lib/ui/media.ts', () => ({ reducedMotion: motion }));
 interface FakeMap {
 	calls: string[];
 	jumps: unknown[];
+	/** How far from the middle of its room the camera for all the pins was asked for. */
+	offsets: [number, number][];
 	stands: { center: { lng: number; lat: number }; zoom: number; padding: object };
 	removed: number;
 	moving: boolean;
@@ -37,6 +43,7 @@ vi.mock('../basemap.ts', () => ({
 		const map: FakeMap & Record<string, unknown> = {
 			calls: [],
 			jumps: [],
+			offsets: [],
 			stands: { center: { lng: 0, lat: 0 }, zoom: 13, padding: { top: 0 } },
 			removed: 0,
 			moving: false,
@@ -52,7 +59,10 @@ vi.mock('../basemap.ts', () => ({
 			getZoom: () => map.stands.zoom,
 			getPadding: () => map.stands.padding,
 			setMaxBounds: () => undefined,
-			cameraForBounds: () => ({ center: { lng: 9.2, lat: 45.5 }, zoom: 15 }),
+			cameraForBounds: (_: object, { offset }: { offset: [number, number] }) => {
+				map.offsets.push(offset);
+				return { center: { lng: 9.2, lat: 45.5 }, zoom: 15 };
+			},
 			jumpTo: (to: FakeMap['stands']) => {
 				map.jumps.push(to);
 				Object.assign(map.stands, to);
@@ -227,6 +237,24 @@ it('frames the buildings again, at once, in a window of another size than it was
 	expect(maps[1].jumps).toHaveLength(2);
 	expect(maps[1].stands.center).toEqual({ lng: 9.2, lat: 45.5 });
 	expect(maps[1].calls).toEqual([]);
+});
+
+it('moves down for crowded pins, which rise above their points where little of the map is left', async () => {
+	await open();
+	told.bottom = 500;
+	flushSync();
+	expect(maps[0].offsets).toEqual([
+		[0, 0],
+		[0, 0]
+	]);
+	told.framed = Array.from({ length: 12 }, (_, i) => ({
+		...building,
+		code: `U${i}`,
+		latitude: building.latitude + i * 0.00002
+	}));
+	flushSync();
+	expect(maps[0].offsets.at(-1)?.[0]).toBe(0);
+	expect(maps[0].offsets.at(-1)?.[1]).toBeGreaterThan(0);
 });
 
 it('leaves the map where the student moved it, in a window of another size too', async () => {
