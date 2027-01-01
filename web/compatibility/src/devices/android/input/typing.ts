@@ -6,13 +6,14 @@ import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { apiLevel } from '../pins.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from '../clipboardPreview.ts';
 import { valueWritten } from '../written.ts';
-import { holdsKeyboard, keyboardComes } from '../heldKeyboard.ts';
+import { holdsKeyboard, keyboardComes, losesKeyboard, MOST_LOST } from '../heldKeyboard.ts';
 import { DEL, KEY_V, META_CTRL, MOVE_END, PASTE } from '../keys.ts';
+import type { Stance } from '../screen/stance.ts';
 
 /** What it asks of the device. */
 interface TypingNeeds {
 	press(what: { css: string; text?: string }): Promise<void>;
-	web<T>(work: (browser: WebdriverIO.Browser) => Promise<T>): Promise<T>;
+	readonly stance: Pick<Stance, 'keyboardGone'>;
 	mobile<T>(name: string, args: Record<string, unknown>): Promise<T>;
 	sleep(ms: number): Promise<void>;
 	call: Device['call'];
@@ -27,6 +28,8 @@ export class Typing {
 	readonly #d: TypingNeeds;
 	/** When the clipboard was last filled (Date.now()), as long as Android's preview of it may still be up (`previewAway`). */
 	#copied: number | undefined;
+	/** How often Firefox lost the keyboard between two fields and a second tap brought it (`losesKeyboard`). */
+	#lostKeyboards = 0;
 
 	constructor(common: Common, device: TypingNeeds) {
 		this.#setup = common.setup;
@@ -72,17 +75,17 @@ export class Typing {
 		await this.#d.sleep(200);
 	}
 
-	/** Whether the field stands with a password's in one form, or in one dialog. */
-	#signInField(css: string): Promise<boolean> {
-		return this.#d.web((b) => b.execute<boolean, [string]>((field) => !!document.querySelector(field)?.closest('form, dialog')?.querySelector('input[type="password"]'), css));
-	}
-
 	async fill(what: { css: string }, text: string): Promise<void> {
+		const { browser, api } = this.#setup.target;
+		// Up before the tap, and not put away by the suite itself in this press (screen/stance.ts `hideKeyboard`): Firefox lost it.
+		const loses = losesKeyboard(browser, apiLevel(api)) && this.#lostKeyboards < MOST_LOST && (await this.#e.keyboardShown());
+		const from = Date.now();
 		await this.#d.press(what);
+		const lost = loses && this.#d.stance.keyboardGone < from;
 		const again = await keyboardComes(
 			{
 				shown: () => this.#e.keyboardShown(),
-				held: async () => holdsKeyboard(this.#setup.target.browser, apiLevel(this.#setup.target.api)) && (await this.#signInField(what.css)),
+				held: async () => (lost || holdsKeyboard(browser, apiLevel(api))) && (await this.#d.call('inSignIn', [what.css], { again: true })),
 				tapAgain: () => this.#d.press(what),
 				sleep: (ms) => this.#d.sleep(ms),
 				none: () => Error(`${describeControl(what)}: no keyboard came up for the field`)
@@ -90,7 +93,7 @@ export class Typing {
 			20_000
 		);
 		if (again) {
-			const line = `${describeControl(what)}: the WebView held the keyboard back at the first tap in a sign-in form; a second one brought it`;
+			const line = `${describeControl(what)}: ${lost ? 'Firefox lost the keyboard at the tap from one field of a sign-in form to the other' : 'the WebView held the keyboard back at the first tap in a sign-in form'}; a second one brought it${lost ? ` (${++this.#lostKeyboards} of at most ${MOST_LOST} on this device)` : ''}`;
 			console.log(line);
 			this.#notes.actionNotes.push(line);
 		}

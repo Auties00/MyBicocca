@@ -37,7 +37,7 @@ import { onePlace, onePlaceStill } from './firefoxPlace.ts';
 import { historyMoves } from './history.ts';
 import { pressArm, pressSeen, sinceScroll } from './press.ts';
 import { layoutShift, layoutShiftReset } from './shift.ts';
-import { attach, appearance, blur, canvasDrawn, center, click, destination, documentId, exists, saying, fakeKeyboard, focused, focusOn, forget, frame, go, loadAgain, keyboardRaised, fullScreen, media, pending, reachable, source, store, trace, lastGesture, url, written } from './state.ts';
+import { attach, appearance, blur, canvasDrawn, center, click, destination, documentId, exists, saying, fakeKeyboard, focused, focusOn, forget, frame, go, loadAgain, keyboardRaised, fullScreen, media, pending, reachable, source, store, trace, lastGesture, url, written, inSignIn } from './state.ts';
 import { closeSheet, closer, depth, dialogPlaces, layer, lowerSheet, lowest, openSheet, sheetRaised, standing } from './layers.ts';
 import { iconSize, lineWidths, rootSize, smallTexts, textSize } from './textSize.ts';
 import { screenful, textSpacing } from './spacing.ts';
@@ -99,6 +99,7 @@ export const api = {
 	keepToast,
 	letToastGo,
 	written,
+	inSignIn,
 	attach,
 	focused,
 	keysSeen,

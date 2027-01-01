@@ -231,7 +231,7 @@ export class AndroidDevice implements Device {
 		});
 		this.#typing = new Typing(common, {
 			press: (what) => this.#pressing.press(what),
-			web: (work) => this.#sessions.web(work),
+			stance: this.#stance,
 			mobile: (name, args) => this.#sessions.mobile(name, args),
 			sleep: (ms) => this.#sleep(ms),
 			call: (name, args, options) => this.call(name, args, options)

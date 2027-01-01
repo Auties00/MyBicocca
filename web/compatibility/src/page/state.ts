@@ -105,6 +105,11 @@ export function written(css: string): string | null {
 	return field.isContentEditable ? field.innerText.replace(/\s+/g, ' ').trim() : null;
 }
 
+/** Whether the field stands with a password's in one form, or in one dialog. */
+export function inSignIn(css: string): boolean {
+	return documents().some((doc) => !!doc.querySelector(css)?.closest('form, dialog')?.querySelector('input[type="password"]'));
+}
+
 /**
  * Gives a file field a small text file, as the system's chooser does once a file is picked there: no driver
  * reaches that chooser on every browser, so whether it opens is not checked. False without such a field.

@@ -35,6 +35,8 @@ export class FakeAndroid {
 	answer?: (line: string) => string | undefined;
 	/** What a forwarded DevTools socket answers, by path; nothing listens where it is not given. */
 	devtools?: (path: string) => unknown;
+	/** Whether the on-screen keyboard is up. */
+	keyboardUp = false;
 	readonly packages = new Map<string, Installed>();
 	/** System UI's process at each look, the last one from then on. */
 	systemUi = ['1234'];
@@ -72,7 +74,7 @@ export class FakeAndroid {
 			getSetting: async (namespace: string, key: string) => (this.#say(`settings get ${namespace} ${key}`), this.#settings.get(`${namespace} ${key}`) ?? 'null'),
 			execEmuConsoleCommand: async (args: string[]) => (this.#say(`emu ${args.join(' ')}`), 'OK'),
 			keyevent: async (code: number) => this.#shell(['input', 'keyevent', String(code)]),
-			isSoftKeyboardPresent: async () => (this.#say('keyboard?'), { isKeyboardShown: false, canCloseKeyboard: false }),
+			isSoftKeyboardPresent: async () => (this.#say('keyboard?'), { isKeyboardShown: this.keyboardUp, canCloseKeyboard: this.keyboardUp }),
 			reversePort: async (port: number) => this.#say(`reverse ${port}`),
 			forwardAbstractPort: async (port: number, socket: string) => {
 				this.#say(`forward ${port} ${socket}`);

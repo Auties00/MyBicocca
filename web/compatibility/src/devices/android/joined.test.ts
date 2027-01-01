@@ -88,9 +88,9 @@ const node = (pkg: string, id: string, text: string, bounds: string, more = '') 
  * A browser on a phone. Its bar is at the top or the foot; whether the system's tree lists it, how high the page says it
  * is, and what stands on the screen beside it, is for a test to change.
  */
-function phone(pkg: string, version: string) {
+function phone(pkg: string, version: string, api = 35) {
 	const state = { bar: 'top' as 'top' | 'bottom', listed: true, folded: false, pageHeight: 680, painted: false, black: false, rotation: 0, mode: 'fullscreen', url: PAGE, rows: [] as string[], looks: 0, handles: ['tab-1'], started: () => {} };
-	android = new FakeAndroid(35);
+	android = new FakeAndroid(api);
 	android.packages.set(pkg, { version, running: false });
 	android.journal = appium.journal = asked;
 	const gecko = pkg === 'org.mozilla.firefox';
@@ -177,11 +177,11 @@ function probed(page: Record<string, unknown>, state: { url: string; started: ()
 	return { probe: probe as unknown as Site['probe'], documents, limits };
 }
 /** Firefox on a phone, started. */
-async function firefox(version: string, screen = SCREEN) {
-	const { state, page } = phone('org.mozilla.firefox', version);
+async function firefox(version: string, screen = SCREEN, api = 35) {
+	const { state, page } = phone('org.mozilla.firefox', version, api);
 	state.rows = ['Impostazioni', 'Accessibilità', 'Ridimensiona automaticamente i caratteri', 'Avanti'];
 	const through = probed(page, state);
-	const device = await start(target({ browser: 'firefox', browserVersion: version.split('.')[0], image: 'google_apis' }, screen), screen, { probe: through.probe });
+	const device = await start(target({ browser: 'firefox', browserVersion: version.split('.')[0], api: String(api), image: 'google_apis' }, screen), screen, { probe: through.probe });
 	return { device, state, page, through };
 }
 
@@ -286,6 +286,36 @@ test('with the bar folded away over a page that has nothing to scroll, the page 
 	assert.deepEqual(through.limits.filter(([name]) => name === 'loadAgain').map(([, ms]) => ms), [10_000]);
 	assert.match(device.actionNotes!().join(), /the menu was out of reach, its bar folded away/);
 	await device.close();
+});
+
+test('a keyboard Firefox loses between two fields is brought by a second tap, five times at most, and never where the suite put it away', async () => {
+	const { device, page } = await firefox('162.0.1', SCREEN, 29);
+	Object.assign(page, { inSignIn: true, written: 'segreta' });
+	const field = { css: 'input[type=password]' };
+	const answer = android.answer!;
+	let taps = 0;
+	// Up before each tap to the field: gone at the first, and there again at the second.
+	android.answer = (line) => (line.startsWith('input tap') && (android.keyboardUp = ++taps % 2 === 0), answer(line));
+	for (let time = 1; time <= 5; time++) {
+		android.keyboardUp = true;
+		await device.fill(field, 'segreta');
+		assert.match(device.actionNotes!().join(), new RegExp(`Firefox lost the keyboard .*a second one brought it \\(${time} of at most 5`));
+	}
+	assert.equal(taps, 10);
+	android.keyboardUp = true;
+	await assert.rejects(device.fill(field, 'segreta'), /no keyboard came up for the field/, 'the sixth is something else');
+	assert.equal(taps, 11);
+	await device.close();
+
+	// The control under the keyboard: put away for it by the suite, and no keyboard after the tap.
+	const second = await firefox('162.0.1', SCREEN, 29);
+	Object.assign(second.page, { inSignIn: true, paint: () => void (second.state.painted = !android.keyboardUp) });
+	android.keys.set('4', () => (android.keyboardUp = false));
+	android.keyboardUp = true;
+	const asks = since();
+	await assert.rejects(second.device.fill(field, 'segreta'), /no keyboard came up for the field/);
+	assert.deepEqual([asks(/input keyevent 4$/).length, asks(/input tap/).length], [1, 1]);
+	await second.device.close();
 });
 
 test("a new tab is told from a page of the browser's own by the socket the browser was found on", async () => {
