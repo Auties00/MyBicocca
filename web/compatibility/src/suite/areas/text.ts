@@ -8,7 +8,7 @@ import type { Site } from '../../site/contract.ts';
 import { area, scenario, skip } from '../context.ts';
 import { DESKTOP, fits, resize } from '../boxes.ts';
 import { apply } from '../settings.ts';
-import { mayShift, SafariShift, withoutShift } from '../safariShift.ts';
+import { mayShift, SafariShift } from '../safariShift.ts';
 import { audit, fatal, runSteps, settled, sought, untilSaying, visit } from '../steps.ts';
 import { NORMAL, TEXT_LIMIT, measureText, notHeldAtLimit, shortOfLimit, unchanged, untouched, widthGrowth, type Text } from '../textLimit.ts';
 import { bodyFactor } from '../../devices/ios/versions.ts';
@@ -282,8 +282,6 @@ area(() => {
 		scenario(`page zoom ${zoom}%`, async (_t, c) => {
 			const d = c.device;
 			if (fits(d, DESKTOP)) await resize(d, DESKTOP);
-			// At these two the missing strip hid the account's button and moved what is fixed (rented Mac, 27 Dec 2026).
-			if (zoom === 50 || zoom === 300) await withoutShift(c.target, d, c.site);
 			await visit(d, c.site, 'services');
 			const before = (await d.call('viewport', [], { again: true })).innerWidth;
 			await apply(d, { zoom });

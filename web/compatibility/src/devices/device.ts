@@ -164,6 +164,11 @@ export interface Device {
 
 	/** Loads an address in the browser's tab and waits until the document is interactive. */
 	open(url: string): Promise<void>;
+	/**
+	 * The same, in a browser started anew where a keyboard opened in it earlier left a mark that lasts until it
+	 * ends (Safari on iOS 26.0, ios/versions.ts `keepsKeyboardMark`). Absent where no browser keeps one.
+	 */
+	openUnmarked?: (url: string) => Promise<void>;
 	back(): Promise<void>;
 	/**
 	 * The system's Back key, pressed once, with no wait for where it goes: for what the page may hold back
@@ -307,6 +312,8 @@ export interface Device {
 		 * buttons, as a person does. Returns what was pressed, or nothing where there is no such bar.
 		 */
 		raise?(): Promise<string | undefined>;
+		/** Tablets: whether a field has the focus and that shortcut bar takes the foot of the page; `hide` leaves the field. */
+		minimized?(): Promise<boolean>;
 	};
 	/** The browser's own bars over the page. */
 	bars?: {

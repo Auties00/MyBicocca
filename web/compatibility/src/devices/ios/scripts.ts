@@ -92,6 +92,9 @@ var text = tag === 'textarea' || (tag === 'input' && /^(text|search|url|tel|emai
 var v = window.visualViewport;
 return { typing: text ? !e.readOnly && !e.disabled : !!e && !!e.isContentEditable,
   width: v ? v.width * v.scale : innerWidth, height: v ? v.height * v.scale : innerHeight, ratio: devicePixelRatio };`;
+/** Whether a field has the focus (as TYPING_ROOM), and how much of the page's window is not to be seen, in its px. */
+export const FIELD_COVER = `var room = (function () { ${TYPING_ROOM} })();
+return { typing: room.typing, missing: innerHeight - room.height };`;
 export const USER_AGENT = 'return navigator.userAgent';
 /**
  * Keeps the window the page opens next, as `window.open` gives it, passed on untouched to the page:

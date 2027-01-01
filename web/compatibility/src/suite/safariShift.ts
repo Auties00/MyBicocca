@@ -5,9 +5,11 @@
 // a scroll by script, which is the audit's line "Fixed to the page" (rented Mac, 27 Dec 2026). That line ends as
 // a known limit only if a bare box moved along at the same moment, the window is short by those 24 px, and a
 // page with nothing of the app's is short by them too, asked in the same browser each time. The scenario then
-// ends as skipped, never as passed.
+// ends as skipped, never as passed. A scenario meets it only by a keyboard of its own: where one was seen before,
+// `visit` and every scenario's start find Safari started afresh (Device.openUnmarked).
 import type { Target } from '../config/schema.ts';
 import type { Device } from '../devices/device.ts';
+import { keepsKeyboardMark } from '../devices/ios/versions.ts';
 import { messageOf } from '../errors.ts';
 import { ADRIFT, BARE_TOO } from '../page/options.ts';
 import type { PageApi } from '../page/index.ts';
@@ -26,19 +28,8 @@ export interface Look extends ReturnType<PageApi['windowShown']> {
 	keyboard: boolean | undefined;
 }
 
-/** Only an iPhone's Safari on 26.0: on the iPad with 26.0, and on 26.5 and 27.2, the fault was never seen. */
-export const mayShift = (target: Target) =>
-	target.kind === 'ios' && target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
-
-/**
- * Starts Safari afresh where a keyboard opened earlier may have left it with the fault, which lasts until
- * Safari ends: what is tested next is the app, with every check as strict. Every other target goes on as it is.
- */
-export async function withoutShift(target: Target, device: Pick<Device, 'reopen'>, site: Pick<Site, 'url'>) {
-	if (!mayShift(target)) return;
-	await device.reopen(site.url('demo', '__ci/blank'));
-	noteInReport('Safari was started afresh first: on iOS 26.0 a keyboard opened earlier leaves 24 px of its window missing until it ends');
-}
+/** Only an iPhone's Safari on 26.0 (devices/ios/versions.ts). */
+export const mayShift = (target: Target) => target.kind === 'ios' && keepsKeyboardMark(target);
 
 /** Whether exactly Safari's 24 points are missing, with no keyboard open. `zoom` is the page zoom in percent. */
 export function short(look: Look, zoom: number) {

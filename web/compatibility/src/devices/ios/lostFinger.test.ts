@@ -113,4 +113,10 @@ test('past the count of one job it stays red', async () => {
 	one.core.lostFingers = MOST_LOST;
 	await assert.rejects(one.press(), CANCELLED);
 	assert.equal(one.taps(), 1);
+	// Each fresh start of Safari for a keyboard allows one more.
+	const more = pressed({ log: both, clicks: 2 });
+	more.core.lostFingers = MOST_LOST;
+	more.core.afresh = 1;
+	await more.press();
+	assert.equal(more.core.lostFingers, MOST_LOST + 1);
 });
