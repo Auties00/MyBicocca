@@ -333,7 +333,7 @@ index 35124d2..504dbee 100644
  	// At every look, also for a control in reach: the time a keyboard has had ends with that keyboard.
  	const going = keyboardGoing(missingHeight());
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte b/web/apps/consumer/src/lib/ui/Dialog.svelte
-index ab57803..373de63 100644
+index ab57803..a5bcc7b 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte
 +++ b/web/apps/consumer/src/lib/ui/Dialog.svelte
 @@ -68,6 +68,17 @@
@@ -374,18 +374,31 @@ index ab57803..373de63 100644
  			);
  			// Once, for the reason above.
  			if (had && !scrolls) turning = 0;
-@@ -588,4 +603,11 @@
- 	.dialog:global([data-narrow]) :is(.head, .body, .foot) {
- 		padding-inline: 12px;
- 	}
-+
-+	@supports (-moz-appearance: none) and (not (content-visibility: auto)) {
-+		.body,
-+		.dialog:global([data-head-scrolls]) .content {
-+			will-change: transform;
-+		}
-+	}
- </style>
+@@ -209,6 +224,24 @@
+ 		};
+ 		update();
+ 		const stopFollowing = onViewportChange(update);
++		let lowest = viewport.height;
++		let anew: ReturnType<typeof setTimeout> | undefined;
++		const redraw = () => {
++			clearTimeout(anew);
++			lowest = Math.min(lowest, viewport.height);
++			if (!together || viewport.height - lowest < 100) return;
++			anew = setTimeout(() => {
++				lowest = viewport.height;
++				const parts = dialog.querySelectorAll<HTMLElement>('.head, .body');
++				for (const part of parts) part.style.opacity = '0';
++				requestAnimationFrame(() =>
++					requestAnimationFrame(() => {
++						for (const part of parts) part.style.opacity = '';
++					})
++				);
++			}, 400);
++		};
++		viewport.addEventListener('resize', redraw);
+ 		// That comes with the next frame, and Firefox draws none for a second or more as the keyboard opens.
+ 		viewport.addEventListener('resize', update);
+ 		let held = false;
 diff --git a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts b/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
 index bca967c..86dc344 100644
 --- a/web/apps/consumer/src/lib/ui/Dialog.svelte.test.ts
