@@ -8,15 +8,7 @@
 // windows besides the page's (windows.ts) and the browser's own pages (browserPages.ts). An
 // installed app window shares the browser and its profile where the browser can open one beside the
 // page (Chrome and Edge with a window); otherwise it is a browser of its own.
-import { spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { remote } from 'webdriverio';
-import type { Installed } from '../../config/env.ts';
-import type { TargetOf } from '../../config/schema.ts';
-import { run } from '../../core/process.ts';
 import { firstLine } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
 import { within } from '../../time.ts';
@@ -27,17 +19,14 @@ import {
 	type CallOptions,
 	type Device,
 	type DeviceInfo,
-	type Point,
-	type Settings
+	type Point
 } from '../device.ts';
 import { armClick, clicked } from '../clicked.ts';
 import { cut, decode, pngSize } from '../picture/picture.ts';
 import { checkPolicies, readPage } from './browserPages.ts';
 import { PageCalls } from './calls.ts';
 import {
-	capabilities,
 	engineOf,
-	geckodriverVersionIn,
 	type DesktopName,
 	type Engine,
 	type LaunchPlan
@@ -50,28 +39,10 @@ import { Film, grabStill, screenMayBeFilmed, type Region } from './film.ts';
 import * as input from './input.ts';
 import { checkpoint } from '../../core/lease.ts';
 import { ABANDON, lease } from './lease.ts';
-import {
-	CONTAINER_PROFILES,
-	childDrivers,
-	ensureScreen,
-	executableOf,
-	killDriversOnExit,
-	killSafari,
-	holding,
-	killTree,
-	listProcesses,
-	ownChild,
-	ownsScreen,
-	processAt,
-	processesWith,
-	type ProcessEntry,
-	startSafaridriver,
-	startSelenium,
-	stopScreen,
-	systemName,
-	type Driver
-} from './processes.ts';
+import { ensureScreen, ownsScreen, stopScreen, systemName } from './processes.ts';
 import { FirefoxHistory } from './firefoxHistory.ts';
+import type { DesktopTarget, LaunchOptions } from './launch.ts';
+import { RunningBrowser } from './running.ts';
 import { blankTab, firstTab } from './firstTab.ts';
 import { pdf } from './print.ts';
 import { checkScreen } from './screenCheck.ts';
@@ -81,27 +52,7 @@ import { BAR_LIMIT_MS, BrowserSettings, DEFAULT_SETTINGS, type Viewport } from '
 import { madeUpCamera } from '../../config/camera.ts';
 import { BrowserWindows, TabStrips, untilInteractive, untilOpened } from './windows.ts';
 
-export type DesktopTarget =
-	TargetOf<'desktop'> | TargetOf<'old'> | TargetOf<'other'> | TargetOf<'sweep'>;
-
-export interface LaunchOptions {
-	/** The suite's blank page (`/__ci/blank`): where `reset` and `restart` leave the tab. */
-	blank: string;
-	/** What provisioning installed; absent: the system's own browser. */
-	installed?: Installed;
-	/** No window on any screen (local tests). CI runs headful: films and stills see the browser's bars. */
-	headless?: boolean;
-	/** Where drivers write their logs; absent: no logs. Profiles live in the temp folder. */
-	results?: string;
-	/** Where WebdriverIO keeps drivers and browsers it fetches. */
-	cacheDir: string;
-	/** The browser's language. Default `it`. */
-	language?: string;
-	/** The configuration's settings, which `reset` restores. */
-	settings?: Partial<Settings>;
-	/** The window's usual size. Default 1280×800. */
-	window?: { width: number; height: number };
-}
+export type { DesktopTarget, LaunchOptions } from './launch.ts';
 
 export interface DesktopDevice extends Device {
 	/** The browser's main process, for tests that end it as a crash would. */
@@ -159,14 +110,10 @@ class Desktop implements DesktopDevice {
 	readonly #settings: BrowserSettings;
 	readonly #windows: BrowserWindows<Desktop>;
 	readonly #tabStrips = new TabStrips();
-	#session?: Session;
-	#driver?: Driver;
+	readonly running: RunningBrowser;
 	#current = '';
-	profile = '';
 	/** Whether this browser has made its first print, which saves nothing (windowPrint.ts). */
 	printWarm = false;
-	#profilesRoot = '';
-	readonly #profiles: string[] = [];
 	readonly #cdp = new Map<string, CdpTarget>();
 	#cpu = 1;
 	#filming?: Film;
@@ -176,14 +123,8 @@ class Desktop implements DesktopDevice {
 	/** Why the last start was not proven on the screen, until it is asked for (Device.notShown). */
 	#notShown?: string;
 	#launches = 0;
-	/** Starts asked for, so that one given up on knows it. */
-	#starts = 0;
 	/** The screen in words, before what each start measures. */
 	readonly screenBase: string;
-	#gecko?: string;
-	/** Firefox's main process as it was at the start (`moz:processID`). */
-	#browserProcess?: ProcessEntry;
-
 	constructor(
 		target: DesktopTarget,
 		options: LaunchOptions,
@@ -206,6 +147,7 @@ class Desktop implements DesktopDevice {
 				? new BrowserSettings(this.engine, installed.major, options.settings, this.scale, browser)
 				: owner.#settings;
 		this.#windows = owner === this ? new BrowserWindows<Desktop>(this) : owner.#windows;
+		this.running = new RunningBrowser(target, options, this.engine, () => this.plan(), (session) => this.#calls.follow(session));
 		const usual = this.usual;
 		this.screenBase = `${usual.width}×${usual.height} window${this.scale !== 1 ? ` at ${Math.round(this.scale * 100)}%` : ''}${options.headless ? ', headless' : ''}${app?.tab ? ', opened tab' : app ? ', installed app' : ''}`;
 		this.info = {
@@ -344,8 +286,8 @@ class Desktop implements DesktopDevice {
 	live(): Session {
 		checkpoint();
 		const o = this.#owner;
-		if (!o.#session) throw new DeviceDied('The browser is not running');
-		return o.#session;
+		if (!o.running.session) throw new DeviceDied('The browser is not running');
+		return o.running.session;
 	}
 
 	/** The session, with this device's window the current one. */
@@ -390,7 +332,7 @@ class Desktop implements DesktopDevice {
 	}
 
 	#closedItself(error: unknown): Promise<boolean> {
-		const s = this.#owner.#session;
+		const s = this.#owner.running.session;
 		if (!this.#tab || this.engine === 'safari' || !s) return Promise.resolve(false);
 		if (this.engine === 'firefox') {
 			const listed = async () => (await within(() => s.getWindowHandles(), 3000, 'The list of windows')).map((id) => ({ id }));
@@ -408,12 +350,12 @@ class Desktop implements DesktopDevice {
 			major: installed.major,
 			channel: t.kind === 'desktop' && t.channel === 'beta' ? 'beta' : 'stable',
 			binary: installed.binary,
-			driver: installed.driver ?? this.runnerDriver(),
-			...(this.engine === 'firefox' && { geckodriver: await this.geckodriverVersion() }),
+			driver: installed.driver ?? this.running.runnerDriver(),
+			...(this.engine === 'firefox' && { geckodriver: await this.running.geckodriverVersion() }),
 			driverVersion: installed.driverVersion,
 			remote: !!(installed.image || this.engine === 'safari'),
 			headless: !!this.options.headless,
-			profile: this.profileForBrowser(),
+			profile: this.running.profileForBrowser(),
 			language: this.options.language ?? 'it',
 			fontSize: s.fontSize,
 			textScale: s.textScale,
@@ -429,77 +371,27 @@ class Desktop implements DesktopDevice {
 		};
 	}
 
-	/** The version of the geckodriver binary this browser starts with, asked once. */
-	async geckodriverVersion(): Promise<string | undefined> {
-		const driver = this.options.installed?.driver ?? this.runnerDriver();
-		if (!driver) return undefined;
-		this.#gecko ??= geckodriverVersionIn((await run(driver, ['--version'], { limit: 60_000 }).catch(() => undefined))?.stdout ?? '') ?? '0.0.0';
-		return this.#gecko;
-	}
-
-	/** The profile as the browser sees it: inside a Selenium image, the host's folder is mounted. */
-	profileForBrowser(): string {
-		// A start still running when the device closed finds no profile: an empty one would put the
-		// browser's profile in the working folder.
-		if (!this.profile) throw new Error('The browser has no profile: the device was closed');
-		return this.options.installed?.image
-			? `${CONTAINER_PROFILES}/${basename(this.profile)}`
-			: this.profile;
-	}
-
-	/** The driver GitHub's runner images carry for their own browsers (stable channel only). */
-	runnerDriver(): string | undefined {
-		const t = this.target;
-		if (
-			this.options.installed?.binary ||
-			(t.kind === 'desktop' && t.channel !== 'stable') ||
-			t.kind === 'old' ||
-			t.kind === 'other' ||
-			this.engine === 'safari'
-		)
-			return undefined;
-		const [variable, name] =
-			this.engine === 'firefox'
-				? ['GECKOWEBDRIVER', 'geckodriver']
-				: t.browser === 'msedge'
-					? ['EDGEWEBDRIVER', 'msedgedriver']
-					: ['CHROMEWEBDRIVER', 'chromedriver'];
-		const folder = process.env[variable];
-		if (!folder) return undefined;
-		const file = join(folder, name + (process.platform === 'win32' ? '.exe' : ''));
-		try {
-			readFileSync(file).subarray(0, 1);
-			return file;
-		} catch {
-			return undefined;
-		}
+	/** The browser's profile; none for a window of another's. */
+	get profile() {
+		return this.running.profile;
 	}
 
 	newProfile() {
-		if (!this.#profilesRoot) {
-			// Never in the results: a job cut off would upload the whole profile with them.
-			this.#profilesRoot = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'profiles-'));
-			this.#profiles.push(this.#profilesRoot);
-		}
-		this.profile = mkdtempSync(join(this.#profilesRoot, `${this.target.browser}-`));
-		// A Selenium image's browser runs as the image's own user: it must write the runner's folders.
-		if (this.options.installed?.image)
-			for (const folder of [this.#profilesRoot, this.profile]) chmodSync(folder, 0o777);
+		this.running.newProfile();
 		this.printWarm = false;
 	}
 
 	/** Starts the browser at an address. A start that fails is tried again; no check ever is. */
 	async start(url: string) {
 		checkpoint();
-		if (!this.profile) this.newProfile();
+		if (!this.running.profile) this.newProfile();
 		if (!this.options.headless) await ensureScreen();
 		let last: unknown;
 		for (let attempt = 1; attempt <= 3; attempt++) {
 			checkpoint();
 			try {
 				// A start that hangs (a driver or browser that never answers) is ended and tried again.
-				const id = ++this.#starts;
-				await within(() => this.startOnce(id), 180_000, 'Starting the browser');
+				await this.running.start();
 				break;
 			} catch (error) {
 				last = error;
@@ -613,104 +505,19 @@ class Desktop implements DesktopDevice {
 		return this.#settings.shownHeight(this);
 	}
 
-	async startOnce(id: number) {
-		const installed = this.options.installed ?? {};
-		if (this.engine === 'safari') await killSafari();
-		const caps = capabilities(await this.plan());
-		this.#driver = (await this.ownDriver(installed.image)) ?? this.#driver;
-		const results = this.options.results && resolve(this.options.results);
-		if (results) mkdirSync(results, { recursive: true });
-		killDriversOnExit();
-		// WebdriverIO starts the driver before the session: a session that fails leaves it running.
-		const before = new Set(this.#driver ? [] : childDrivers(await listProcesses()).map((p) => p.pid));
-		const session = await this.connect(caps, results).catch(async (error: unknown) => {
-			if (!this.#driver) {
-				const list = await listProcesses();
-				for (const driver of childDrivers(list)) if (!before.has(driver.pid)) killTree(driver, ownChild, list);
-			}
-			throw error;
-		});
-		// A start given up on meanwhile: this late session is ended, not used.
-		if (id !== this.#starts) {
-			await within(() => session.deleteSession(), 15_000, 'Ending the late session').catch(async () => {
-				const list = await listProcesses();
-				killTree(processAt(session.capabilities['wdio:driverPID' as keyof typeof session.capabilities] as number | undefined, list), ownChild, list);
-			});
-			throw Error('A start given up on');
-		}
-		this.#session = session;
-		// Firefox's own process, known again by its start should it have to be ended (stop()).
-		const firefox = session.capabilities['moz:processID' as keyof typeof session.capabilities];
-		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox, await listProcesses()) : undefined;
-		await session.setTimeouts(0, 60_000, 30_000);
-		await this.#calls.follow(session);
-	}
-
-	/** The driver this module starts: a Selenium image's, or Safari's; none where WebdriverIO starts one. */
-	async ownDriver(image: string | undefined): Promise<Driver | undefined> {
-		if (image) return startSelenium(image, !!this.options.headless, this.#profilesRoot);
-		if (this.engine === 'safari') return startSafaridriver();
-		return undefined;
-	}
-
-	/** A WebdriverIO session, with the driver it starts or the one this module started. */
-	connect(caps: ReturnType<typeof capabilities>, results: string | undefined): Promise<Session> {
-		return remote({
-			capabilities: caps,
-			// Failures come back as exceptions: the log would repeat them, and the probes for dialogs.
-			logLevel: 'silent',
-			cacheDir: this.options.cacheDir,
-			...(results && { outputDir: results }),
-			// No command waits longer: page calls on classic drivers poll a job instead of waiting.
-			connectionRetryTimeout: 90_000,
-			connectionRetryCount: 0,
-			...(this.#driver && { hostname: '127.0.0.1', port: this.#driver.port, path: '/' })
-		});
-	}
-
 	/** Ends the session, the browser and the driver, whatever state they are in. */
 	async stop() {
-		const s = this.#session;
-		this.#session = undefined;
+		const s = this.running.take();
 		this.#current = '';
 		for (const target of this.#cdp.values()) target.close();
 		this.#cdp.clear();
 		this.#calls.stopped();
-		const ended = s
-			? await within(() => s.deleteSession(), 15_000, 'Ending the session').then(
-					() => true,
-					() => false
-				)
-			: false;
-		// A dead or hung browser: its driver, its main process and whatever still holds its profile.
-		if (!ended) {
-			// From one listing of the processes (a PowerShell one takes seconds), not one per process.
-			const list = await listProcesses();
-			// Each only while it is still the process the suite started (killTree): Windows reuses pids.
-			if (s) {
-				killTree(processAt(s.capabilities['wdio:driverPID' as keyof typeof s.capabilities] as number | undefined, list), ownChild, list);
-				killTree(this.#browserProcess, () => true, list);
-			}
-			// Chromium's processes, and those of a browser whose launcher ended first: by its profile.
-			if (this.profile && !this.options.installed?.image)
-				for (const leftover of processesWith(this.profile, list)) killTree(leftover, holding(this.profile), list);
-		}
-		if (this.engine === 'safari') await killSafari();
-		await this.#driver?.stop();
-		this.#driver = undefined;
-	}
-
-	async pidOf(s: Session): Promise<number | undefined> {
-		const firefox = s.capabilities['moz:processID' as keyof typeof s.capabilities];
-		if (typeof firefox === 'number') return firefox;
-		if (this.engine !== 'chromium' || !this.profile || this.options.installed?.image)
-			return undefined;
-		return processesWith(this.profile, await listProcesses()).find((p) => p.main)?.pid;
+		await this.running.end(s);
 	}
 
 	browserPid() {
-		const o = this.#owner;
-		return o.#session ? o.pidOf(o.#session) : Promise.resolve(undefined);
+		const { running } = this.#owner;
+		return running.session ? running.pidOf(running.session) : Promise.resolve(undefined);
 	}
 
 	/** A CDP command through chromedriver, to this device's window. */
@@ -789,7 +596,7 @@ class Desktop implements DesktopDevice {
 	/** Ends the calls still running in this browser's pages (a lease was abandoned). */
 	[ABANDON]() {
 		const o = this.#owner;
-		const s = o.#session;
+		const s = o.running.session;
 		if (!s) return;
 		const windows = [o, ...o.#windows.apps.filter((a) => a.isWindowOfOwner)];
 		for (const w of windows) {
@@ -938,29 +745,7 @@ class Desktop implements DesktopDevice {
 
 	/** Asks the running browser for an app window; returns its handle, or nothing if none came. */
 	appWindow(url: string): Promise<string | undefined> {
-		// The driver starts the browser with this `--test-type`. Without it here too, Chromium's warning about
-		// `--no-sandbox` (Edge 119, Brave) lands in the app's window: a bar no student has.
-		const args = [`--user-data-dir=${this.profileForBrowser()}`, `--app=${url}`, '--test-type=webdriver'];
-		return this.#windows.added(async () => {
-			if (this.options.installed?.image) {
-				await this.#driver?.exec?.(['microsoft-edge', ...args]);
-				return true;
-			}
-			const binary =
-				this.options.installed?.binary ??
-				processesWith(this.profile, await listProcesses())
-					.filter((p) => p.main)
-					.map((p) => executableOf(p.command))[0];
-			if (!binary) return false;
-			// A start that fails is this call's failure, not an error event nobody listens to.
-			const child = spawn(binary, args, { stdio: 'ignore', detached: true });
-			await new Promise<void>((started, failed) => {
-				child.once('spawn', started);
-				child.once('error', (error) => failed(Error(`The browser, ${binary}, did not start for an app window: ${error.message}`)));
-			});
-			child.unref();
-			return true;
-		});
+		return this.#windows.added(() => this.running.openAppWindow(url));
 	}
 
 	// ---- between scenarios ----
@@ -998,7 +783,7 @@ class Desktop implements DesktopDevice {
 
 	async alive(): Promise<boolean> {
 		const o = this.#owner;
-		const s = o.#session;
+		const s = o.running.session;
 		if (!s) return false;
 		try {
 			if (this.isWindowOfOwner && !(await s.getWindowHandles()).includes(this.#handle))
@@ -1064,7 +849,7 @@ class Desktop implements DesktopDevice {
 
 	async closeWindow() {
 		const o = this.#owner;
-		if (!o.#session) return;
+		if (!o.running.session) return;
 		o.#cdp.get(this.#handle)?.close();
 		o.#cdp.delete(this.#handle);
 		await this.on()
@@ -1085,15 +870,7 @@ class Desktop implements DesktopDevice {
 		await this.#windows.closeApps();
 		if (this.#filming) await this.#filming.stop();
 		await this.stop();
-		for (const folder of this.#profiles.splice(0))
-			try {
-				rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-			} catch (error) {
-				// A helper process of the browser can hold a file a moment longer: a temporary folder stays.
-				console.warn(`The profiles in ${folder} stay: ${firstLine(error)}`);
-			}
-		this.profile = '';
-		this.#profilesRoot = '';
+		this.running.forget();
 		if (!this.#app && ownsScreen() && !this.options.headless) stopScreen();
 	}
 

@@ -274,11 +274,11 @@ export async function standIn(target: DesktopTarget, options: Partial<LaunchOpti
 	};
 
 	const device = new internals.Desktop(target, { blank: 'http://127.0.0.1/blank', cacheDir: 'no-cache', ...launch });
-	device.connect = async () => {
+	device.running.connect = async () => {
 		log.push('a session');
 		return session();
 	};
-	device.ownDriver = async () => (device.engine === 'safari' ? { port: 0, stop: async () => void log.push('the driver ended') } : undefined);
+	device.running.ownDriver = async () => (device.engine === 'safari' ? { port: 0, stop: async () => void log.push('the driver ended') } : undefined);
 	return {
 		device,
 		log,
