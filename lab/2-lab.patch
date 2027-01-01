@@ -1,0 +1,25 @@
+diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
+index d466d003a..b1ae5d70b 100644
+--- a/web/compatibility/src/devices/ios/ui.ts
++++ b/web/compatibility/src/devices/ios/ui.ts
+@@ -4,6 +4,7 @@
+ // Apple's wording is known, by place where it is not (the multitasking control is the button at the
+ // top middle of the browser's own window). Every helper throws, naming what it did not find; the
+ // device then checks that what was asked for happened.
++import { writeFileSync } from 'node:fs';
+ import { setTimeout as delay } from 'node:timers/promises';
+ import { DeviceFault, Unsupported, type Point, type WindowMode } from '../device.ts';
+ import { IDLE_WAIT } from './capabilities.ts';
+@@ -1099,8 +1100,12 @@ export async function addToHomeScreen(ui: Native, name: string) {
+ 		const mores: { id: string; y: number }[] = [];
+ 		for (const id of await displayed(ui, 'label == "More"')) {
+ 			const r = await rectOf(ui, id).catch(gone);
++			console.log(`LAB More ${id.slice(0, 2)} ${JSON.stringify(r)} in sheet ${JSON.stringify(box)}`);
+ 			if (r && r.x >= box.x && r.x + r.width <= box.x + box.width && r.y >= box.y && r.y + r.height <= box.y + box.height) mores.push({ id, y: r.y });
+ 		}
++		writeFileSync('lab-sheet.xml', await ui.browser.getPageSource());
++		writeFileSync('lab-sheet.png', Buffer.from(await ui.browser.takeScreenshot(), 'base64'));
++		console.log(`LAB ${JSON.stringify(mores)}`);
+ 		mores.sort((a, b) => b.y - a.y);
+ 		// A button and its own label may both say so, in one row.
+ 		if (mores.length && mores[0].y - mores.at(-1)!.y > ROW_APART) {

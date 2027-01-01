@@ -46,7 +46,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-26.0-tablet-1, runner: macos-26, n: h, only: '^(installed app|english services/exams|english profile/exams)$', hw: '', old: '' }
+          - { id: ios-26.0-tablet-1, runner: macos-26, n: h, only: '^installed app$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:

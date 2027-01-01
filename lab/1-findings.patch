@@ -1,5 +1,5 @@
 diff --git a/web/compatibility/src/devices/ios/homeScreen.test.ts b/web/compatibility/src/devices/ios/homeScreen.test.ts
-index becb26ede..7635871a1 100644
+index becb26ede..411a772dd 100644
 --- a/web/compatibility/src/devices/ios/homeScreen.test.ts
 +++ b/web/compatibility/src/devices/ios/homeScreen.test.ts
 @@ -96,6 +96,58 @@ for (const late of [0, 2000])
@@ -8,7 +8,7 @@ index becb26ede..7635871a1 100644
  
 +test('the short sheet of iPadOS 26.0 is opened by the lower "More" in it, and not swiped before', async () => {
 +	const done: string[] = [];
-+	const at: Record<string, number> = { 'apps More': 255, 'actions More': 380, 'page More': 700, 'below More': 700 };
++	const at: Record<string, number> = { 'apps More': 255, 'actions More': 380, 'page More': 405, 'below More': 700 };
 +	const browser = {
 +		execute: async (command: string) => assert.ok(!command.startsWith('mobile: drag') || done.includes('actions More'), 'a swipe closes the short sheet'),
 +		updateSettings: async () => {},
@@ -105,7 +105,7 @@ index 49ddc3439..950a58809 100644
  	const app = settingsApp(['General', 'Multitasking & Gestures']);
  	await settings(app.ui, 'Multitasking & Gestures', ['Full-Screen Apps', 'Full Screen Apps'], true);
 diff --git a/web/compatibility/src/devices/ios/ui.ts b/web/compatibility/src/devices/ios/ui.ts
-index 866c218cf..b992c1802 100644
+index 866c218cf..d466d003a 100644
 --- a/web/compatibility/src/devices/ios/ui.ts
 +++ b/web/compatibility/src/devices/ios/ui.ts
 @@ -186,8 +186,18 @@ export async function settings(ui: Native, page: string, option: string | readon
@@ -133,8 +133,8 @@ index 866c218cf..b992c1802 100644
  	return find(ui, '-ios predicate string', `name BEGINSWITH ${quote(`card:${ui.bundle}:`)}`);
  }
  
-+/** How far apart two rows of buttons in the share sheet stand at the least, in points: a button and its label less. */
-+const ROW_APART = 70;
++/** How far apart two rows of buttons in the share sheet stand at the least, in points: some 120 seen, a button and its label up to 70. */
++const ROW_APART = 95;
 +
  /** An iPad's share sheet: a popover, and the region beside it that closes it. */
  const SHARE_SHEET = 'type == "XCUIElementTypePopover" OR name == "PopoverDismissRegion"';
