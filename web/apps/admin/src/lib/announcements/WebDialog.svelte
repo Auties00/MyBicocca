@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import IconClose from '~icons/ph/x';
-	import Phone from './Phone.svelte';
+	import Laptop from './Laptop.svelte';
 	import { sized } from './picture.ts';
 	import { SAMPLES } from './samples.ts';
 	import Self from './WebDialog.svelte';
@@ -15,7 +15,7 @@
 		html: string;
 	}
 
-	/** How the web app shows an announcement on a phone, in its own colours: its Dialog and Prose. */
+	/** How the web app shows an announcement on a computer, in its own colours: its Dialog and Prose. */
 	let { title, html }: Props = $props();
 </script>
 
@@ -36,9 +36,9 @@
 </div>
 
 {#snippet preview()}
-	<div style="--phone: 640px; display: flex; flex-wrap: wrap; gap: 20px">
+	<div style="--laptop: 860px; display: grid; gap: 28px">
 		{#each SAMPLES as [head, body] (head)}
-			<Phone><Self title={head} html={body} /></Phone>
+			<Laptop><Self title={head} html={body} /></Laptop>
 		{/each}
 	</div>
 {/snippet}
@@ -54,11 +54,14 @@
 	.dialog {
 		display: flex;
 		flex-direction: column;
-		inline-size: calc(100% - 32 * var(--dp));
-		max-block-size: min(100cqh - 32 * var(--dp), 760 * var(--dp));
+		inline-size: calc(520 * var(--dp));
+		max-block-size: calc(760 * var(--dp));
 		border-radius: calc(28 * var(--dp));
 		background: var(--surface-raised);
 		color: var(--text);
+		box-shadow:
+			0 0 0 1px var(--border),
+			0 calc(24 * var(--dp)) calc(48 * var(--dp)) calc(-12 * var(--dp)) #0009;
 	}
 
 	.head {
@@ -75,14 +78,15 @@
 		font: 600 calc(20 * var(--dp)) / 1.3 var(--font);
 		letter-spacing: -0.01em;
 		overflow-wrap: anywhere;
+		text-wrap: balance;
 	}
 
 	.close {
 		display: grid;
 		flex: none;
 		place-items: center;
-		inline-size: calc(36 * var(--dp));
-		block-size: calc(36 * var(--dp));
+		inline-size: calc(28 * var(--dp));
+		block-size: calc(28 * var(--dp));
 	}
 
 	.close :global(svg) {
@@ -92,7 +96,7 @@
 
 	.text {
 		min-block-size: 0;
-		padding: 0 calc(24 * var(--dp));
+		padding: 0 calc(24 * var(--dp)) calc(24 * var(--dp));
 		margin-block-start: calc(16 * var(--dp));
 		font: 400 calc(16 * var(--dp)) / 1.5 var(--font);
 		overflow: hidden auto;
@@ -147,8 +151,10 @@
 		display: grid;
 		flex: none;
 		place-items: center;
-		block-size: calc(44 * var(--dp));
-		margin: calc(20 * var(--dp)) calc(24 * var(--dp)) calc(24 * var(--dp));
+		align-self: end;
+		block-size: calc(36 * var(--dp));
+		padding-inline: calc(16 * var(--dp));
+		margin: 0 calc(24 * var(--dp)) calc(24 * var(--dp));
 		border-radius: calc(10 * var(--dp));
 		background: var(--accent);
 		color: var(--on-accent);

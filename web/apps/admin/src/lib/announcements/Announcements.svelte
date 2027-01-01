@@ -52,6 +52,7 @@
 	import AppSheet from './AppSheet.svelte';
 	import { except, isLive, named, question, whom, type Ask, type Question } from './audiences.ts';
 	import Editor from './Editor.svelte';
+	import Laptop from './Laptop.svelte';
 	import Phone from './Phone.svelte';
 	import { inEditor } from './picture.ts';
 	import WebDialog from './WebDialog.svelte';
@@ -234,12 +235,18 @@
 	/>
 {/snippet}
 
-{#snippet phone(title: string, html: string, message: string)}
-	<Phone>
-		{#if seen === 'android'}<AppSheet {title} {html} />{/if}
-		{#if seen === 'web'}<WebDialog {title} {html} />{/if}
-		<AppDialog {title} {message} hidden={seen !== 'older'} bind:cut />
-	</Phone>
+{#snippet device(title: string, html: string, message: string)}
+	{#if seen === 'web'}
+		<Laptop>
+			<WebDialog {title} {html} />
+			<AppDialog {title} {message} hidden bind:cut />
+		</Laptop>
+	{:else}
+		<Phone>
+			{#if seen === 'android'}<AppSheet {title} {html} />{/if}
+			<AppDialog {title} {message} hidden={seen !== 'older'} bind:cut />
+		</Phone>
+	{/if}
 {/snippet}
 
 <div class="page">
@@ -332,7 +339,7 @@
 				<p class={['said', { bad: said.bad }]} role={said.bad ? 'alert' : 'status'}>{said.text}</p>
 			{/if}
 			{#if editable}
-				<div class="write" bind:this={writing}>
+				<div class={['write', { web: seen === 'web' }]} bind:this={writing}>
 					<div class="for">
 						<Segments
 							label="Who it is for"
@@ -411,12 +418,12 @@
 						</div>
 					</div>
 					<div class="views">{@render views()}</div>
-					{@render phone(typedTitle, html, message)}
+					{@render device(typedTitle, html, message)}
 				</div>
 			{:else if looked}
-				<div class="write alone">
+				<div class={['write', 'alone', { web: seen === 'web' }]}>
 					<div class="views">{@render views()}</div>
-					{@render phone(looked.title, looked.html, looked.message)}
+					{@render device(looked.title, looked.html, looked.message)}
 				</div>
 			{/if}
 		{/snippet}
@@ -570,14 +577,28 @@
 	   than a real one. */
 	.write {
 		--phone: clamp(560px, 100dvh - 300px, 905px);
+		--tall: var(--phone);
 		display: grid;
-		grid-template: 'for views' auto 'form phone' auto / minmax(0, 1fr) auto;
+		grid-template: 'for views' auto 'form device' auto / minmax(0, 1fr) auto;
 		gap: 12px 20px;
 	}
 
+	/* A laptop needs more room than the rest of the page has. */
+	.web {
+		--room: calc(100vw - 64px);
+		--laptop: clamp(640px, min(var(--room) - 480px, (100dvh - 300px) * 330 / 204), 960px);
+		--tall: max(460px, var(--laptop) * 204 / 330);
+		--wide: min(var(--room), var(--laptop) + 565px);
+		inline-size: var(--wide);
+		margin-inline-start: calc((100% - var(--wide)) / 2);
+	}
+
 	.alone {
-		grid-template: 'views' auto 'phone' auto / auto;
+		--laptop: min(920px, 100vw - 64px);
+		grid-template: 'views' auto 'device' auto / auto;
 		justify-content: center;
+		inline-size: auto;
+		margin-inline-start: 0;
 	}
 
 	.for {
@@ -588,8 +609,9 @@
 		grid-area: views;
 	}
 
-	.write > :global(.phone) {
-		grid-area: phone;
+	.write > :global(:is(.phone, .laptop)) {
+		grid-area: device;
+		align-self: center;
 	}
 
 	.form {
@@ -597,8 +619,8 @@
 		grid-area: form;
 		flex-direction: column;
 		gap: 16px;
-		/* The phone says how tall it is, and a long text scrolls. */
-		block-size: var(--phone);
+		/* The phone or laptop says how tall it is, and a long text scrolls. */
+		block-size: var(--tall);
 		padding: 20px;
 	}
 
@@ -657,22 +679,38 @@
 		white-space: pre-wrap;
 	}
 
+	/* The laptop comes first, so that the switch above it stays where it was. */
+	@media (max-width: 1200px) {
+		.web {
+			--laptop: min(920px, 100vw - 64px);
+			--tall: var(--phone);
+			--wide: 100%;
+		}
+
+		.web:not(.alone) {
+			grid-template: 'views' auto 'device' auto 'for' auto 'form' auto / minmax(0, 1fr);
+		}
+	}
+
 	@media (max-width: 760px) {
-		.write {
+		.write,
+		.web:not(.alone) {
 			/* As wide as the window at most. */
 			--phone: min(700px, (100vw - 46px) * 162.8 / 77.6);
-			grid-template: 'for' auto 'form' auto 'views' auto 'phone' auto / minmax(0, 1fr);
+			--laptop: calc(100vw - 46px);
+			grid-template: 'for' auto 'form' auto 'views' auto 'device' auto / minmax(0, 1fr);
 		}
 
 		.alone {
-			grid-template: 'views' auto 'phone' auto / minmax(0, 1fr);
+			--laptop: calc(100vw - 46px);
+			grid-template: 'views' auto 'device' auto / minmax(0, 1fr);
 		}
 
 		.form {
 			block-size: max(560px, 80dvh);
 		}
 
-		.write > :global(.phone) {
+		.write > :global(:is(.phone, .laptop)) {
 			justify-self: center;
 		}
 	}

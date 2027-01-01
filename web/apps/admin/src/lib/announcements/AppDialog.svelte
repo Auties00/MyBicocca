@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	export { preview };
 
-	const WIDTH = 411;
+	const WIDEST = 320;
 	/** What a dialog can have on a common smaller phone, 780 tall, between its bars. */
 	const SMALLER = 714;
 </script>
@@ -31,7 +31,9 @@
 	$effect(() => {
 		void [title, message];
 		const all = dialog.offsetHeight - text.clientHeight + text.scrollHeight;
-		cut = (all * WIDTH) / dialog.parentElement!.clientWidth > SMALLER;
+		// It is also measured on the laptop's screen, where a dp is not as large.
+		const dp = parseFloat(getComputedStyle(dialog).maxInlineSize) / WIDEST;
+		cut = all / dp > SMALLER;
 	});
 </script>
 
