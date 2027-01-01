@@ -1,6 +1,7 @@
 // Turning and folding the emulator, each checked on the screen itself: a turn by the rotation the
 // system reports and by the screenshot's shape, a fold by `cmd device_state` (API 31 on) or, on API
 // 30, which has none, by the hinge sensor read back and the display's size.
+import { untilSeen } from '../../core/wait.ts';
 import type { Emulator } from './adb.ts';
 import { overrideSize, physicalSize, type Physical } from './screen.ts';
 import { hingeAngle } from './ui.ts';
@@ -90,13 +91,14 @@ export async function fold(h: Hinged, to: 'closed' | 'half' | 'open'): Promise<v
 		await e.emu('sensor', 'set', 'hinge-angle0', to === 'half' ? '90' : '180');
 	}
 	const api = await e.api();
-	const end = Date.now() + 15_000;
-	for (;;) {
-		const seen = api >= 31 ? await deviceState(e, to) : await hingeState(h, to);
-		if (seen === true) break;
-		if (Date.now() > end) throw Error(`The hinge did not reach ${to}: ${seen}`);
-		await h.sleep(500);
-	}
+	let seen: true | string = '';
+	await untilSeen(
+		async () => {
+			seen = api >= 31 ? await deviceState(e, to) : await hingeState(h, to);
+			return seen === true || undefined;
+		},
+		{ limit: 15_000, every: 500, late: () => Error(`The hinge did not reach ${to}: ${seen}`), sleep: (ms) => h.sleep(ms) }
+	);
 }
 
 async function deviceState(e: Emulator, to: 'closed' | 'half' | 'open'): Promise<true | string> {
