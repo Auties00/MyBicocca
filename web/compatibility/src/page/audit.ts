@@ -647,7 +647,7 @@ function* endOutOfReach(): Generator<string> {
 	const main = document.querySelector('main');
 	if (!main) return;
 	const texts = textsOf(main).filter((e) => !inBar(e, main));
-	const last = lastOf(texts);
+	const last = lastOf(endedBy(texts, main));
 	// The map's list has a box of its own in a low window: a finger scrolls that to its end too. A box
 	// squeezed to less than a line would hide the text, whose edge is above the bar then. A tight line
 	// cuts a little of its letters' box as well, and a text for screen readers is 1 px wide.
@@ -662,6 +662,25 @@ function* endOutOfReach(): Generator<string> {
 	const over = last && !why ? atEnds(last, () => barOver(last)) : undefined;
 	if (over) yield `The end of the page stays under a fixed bar: ${describe(last!)} under ${describe(over)}`;
 	yield* endsBefore(texts, main, Math.min(innerHeight, main.getBoundingClientRect().bottom));
+}
+
+/**
+ * Those the page's end is looked for in. Over the map it is the end of the sheet's list, whatever comes after the
+ * sheet: where no map can be drawn a note does, and Chrome's audit took that for the end. But not of a sheet that
+ * is not raised and cuts its last text off: raising it leads to that one, and the row it happens to cut at is no
+ * end either. The map's list was "under the tab bar" on a tablet on its side, where the bars let go and the page
+ * scrolls with the sheet lowered (CI run 53015081134). `turning` and `pages` raise it and look again.
+ */
+function endedBy(texts: Element[], main: Element): Element[] {
+	const handle = [...main.querySelectorAll('.sheet button.handle[aria-expanded]')].find(shown);
+	// In the lowest windows it has one place only, and no handle.
+	const sheet = handle?.closest('.sheet') ?? main.querySelector('.sheet.still');
+	const held = texts.filter((e) => sheet?.contains(e));
+	const end = lastOf(held);
+	if (!end) return texts;
+	if (handle?.getAttribute('aria-expanded') !== 'false') return held;
+	const r = end.getBoundingClientRect();
+	return uncut(r, end.parentElement!, main).height > r.height - 1 ? held : texts.filter((e) => !held.includes(e));
 }
 
 /** The texts of the page's end, those of its bars among them. */
