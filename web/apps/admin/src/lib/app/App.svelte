@@ -4,20 +4,25 @@
 	const MOST_SERVICES = 12;
 	const MOST_BROKEN = 3;
 	const MOST_ACTIONS = 8;
+	/** With the announcements below them. */
+	const FEWER_ACTIONS = 5;
 	const MOST_BARS = 3;
+	const MOST_MESSAGES = 2;
 </script>
 
 <script lang="ts">
 	import IconFreeze from '~icons/material-symbols/ac-unit';
 	import IconCrash from '~icons/material-symbols/bolt-outline';
+	import IconShown from '~icons/material-symbols/campaign';
 	import IconAgain from '~icons/material-symbols/refresh';
+	import { live, shownTo } from '#lib/announcements/audiences.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import { clockTime, fullDate, when } from '#lib/when.ts';
 	import Self from './App.svelte';
 	import Bars from './Bars.svelte';
-	import { demoInsights } from './demo.ts';
+	import { DEMO_AIMED, demoInsights } from './demo.ts';
 	import Found from './Found.svelte';
-	import { byHealth, everyHour } from './health.ts';
+	import { byHealth, everyHour, usedPerDay } from './health.ts';
 	import HealthIcon from './HealthIcon.svelte';
 	import { byConcern, pressing } from './overview.ts';
 	import { watching, type Insights } from './source.svelte.ts';
@@ -33,21 +38,33 @@
 		PLATFORM_NAMES,
 		screenName,
 		serviceName,
+		shareColor,
 		SIGNAL_TEXTS
 	} from './words.ts';
 	import Worked from './Worked.svelte';
 
-	/** The worst and the latest of everything; each tile opens all of it. */
-	let { insights }: { insights: Insights } = $props();
+	interface Props {
+		insights: Insights;
+		/** What of it this person may see. */
+		sees: { insights: boolean; announcements: boolean };
+	}
 
-	const { services, crashes, webErrors } = $derived(insights);
+	/** The worst and the latest of everything; each tile opens all of it. */
+	let { insights, sees }: Props = $props();
+
+	const { services, crashes, webErrors, announced } = $derived(insights);
 	const usage = $derived(insights.usage(null));
-	const all = $derived([services, crashes, webErrors, usage]);
+	const all = $derived([
+		...(sees.insights ? [services, crashes, webErrors, usage] : []),
+		...(sees.announcements ? [announced] : [])
+	]);
+	const atMs = $derived(all[0]?.atMs ?? 0);
 	const looking = $derived(all.some((s) => s.looking));
 
 	const health = $derived(byHealth(services.found ?? []));
 	const ill = $derived(health.filter((h) => h.state.sinceMs !== null).length);
 	const broken = $derived(pressing(crashes.found ?? [], webErrors.found ?? []));
+	const messages = $derived(announced.found ? live(announced.found) : []);
 
 	const DAY_MS = 86_400_000;
 	const since = (ms: number) => (Date.now() - ms < DAY_MS ? clockTime(ms) : fullDate(ms));
@@ -59,10 +76,14 @@
 	<header>
 		<div>
 			<h1>App</h1>
-			<p>How MyBicocca does out there, as the apps themselves tell.</p>
+			<p>
+				{sees.insights
+					? 'How MyBicocca does out there, as the apps themselves tell.'
+					: 'What MyBicocca tells everyone who uses it.'}
+			</p>
 		</div>
 		<div class="again">
-			{#if services.atMs > 0}<span class="figures">Checked {when(services.atMs)}</span>{/if}
+			{#if atMs > 0}<span class="figures">Checked {when(atMs)}</span>{/if}
 			<Button
 				icon={IconAgain}
 				label="Check again"
@@ -73,12 +94,14 @@
 	</header>
 
 	<!-- Services, usage and the web app's errors all need the same key: told once. -->
-	{#if services.unconnected}
+	{#if sees.insights && services.unconnected}
 		<Found source={services} from="usage" />
 	{/if}
 
-	<div class={['tiles', { few: services.unconnected }]}>
-		{#if !services.unconnected}
+	<div
+		class={['tiles', { few: services.unconnected, unused: !usage.found, alone: !sees.insights }]}
+	>
+		{#if sees.insights && !services.unconnected}
 			<div class="services">
 				<Tile
 					title="University services"
@@ -125,48 +148,82 @@
 			</div>
 		{/if}
 
-		<div class="crashes">
-			<Tile title="Crashes" note="last 7 days" page="crashes">
-				<Found source={crashes} from="firebase">
-					{#each crashes.found ?? [] as { platform, crashFree } (platform)}
-						{#if crashFree}
-							<p class="hero">
-								<b class="figures">{fineShare(crashFree.installs)}</b>
-								of {PLATFORM_NAMES[platform]} installs had no crash
-							</p>
-						{/if}
-					{/each}
-				</Found>
-				{#if broken.length > 0}
-					<ul role="list" class="broken">
-						{#each broken.slice(0, MOST_BROKEN) as b (b.id)}
-							{@const Icon = b.type === 'freeze' ? IconFreeze : IconCrash}
-							<li>
-								<span class={['icon', b.type]}><Icon aria-label={CRASH_NAMES[b.type]} /></span>
-								<span class="what">
-									<b>{b.title}</b>
-									<span>
-										{#if b.signal}<i>{SIGNAL_TEXTS[b.signal][0]}</i>{/if}
-										{b.where}{#if b.lastSeenAtMs}, last {when(b.lastSeenAtMs)}{/if}
-									</span>
-								</span>
-								<span class="share figures">{count(b.times, 'time')}</span>
-							</li>
+		{#if sees.insights}
+			<div class="crashes">
+				<Tile title="Crashes" note="last 7 days" page="crashes">
+					<Found source={crashes} from="firebase">
+						{#each crashes.found ?? [] as { platform, crashFree } (platform)}
+							{#if crashFree}
+								<p class="hero">
+									<b class="figures" style:color={shareColor(crashFree.installs)}>
+										{fineShare(crashFree.installs)}
+									</b>
+									of {PLATFORM_NAMES[platform]} installs had no crash
+								</p>
+							{/if}
 						{/each}
-					</ul>
-					{#if broken.length > MOST_BROKEN}
-						<p class="key">And {broken.length - MOST_BROKEN} more.</p>
+					</Found>
+					{#if broken.length > 0}
+						<ul role="list" class="broken">
+							{#each broken.slice(0, MOST_BROKEN) as b (b.id)}
+								{@const Icon = b.type === 'freeze' ? IconFreeze : IconCrash}
+								<li>
+									<span class={['icon', b.type]}><Icon aria-label={CRASH_NAMES[b.type]} /></span>
+									<span class="what">
+										<b>{b.title}</b>
+										<span>
+											{#if b.signal}<i>{SIGNAL_TEXTS[b.signal][0]}</i>{/if}
+											{b.where}{#if b.lastSeenAtMs}, last {when(b.lastSeenAtMs)}{/if}
+										</span>
+									</span>
+									<span class="share figures">{count(b.times, 'time')}</span>
+								</li>
+							{/each}
+						</ul>
+						{#if broken.length > MOST_BROKEN}
+							<p class="key">And {broken.length - MOST_BROKEN} more.</p>
+						{/if}
+					{:else if crashes.found && (webErrors.found || webErrors.unconnected)}
+						<p>Nothing crashed or froze.</p>
 					{/if}
-				{:else if crashes.found && (webErrors.found || webErrors.unconnected)}
-					<p>Nothing crashed or froze.</p>
-				{/if}
-			</Tile>
-		</div>
+				</Tile>
+			</div>
+		{/if}
 
-		{#if usage.found}
+		{#if sees.announcements}
+			<div class="messages">
+				<Tile title="Announcements" page="announcements">
+					{#if sees.insights && announced.unconnected}
+						<p>Not connected yet: this needs the same key as the crashes.</p>
+					{:else}
+						<Found source={announced} from="firebase">
+							{#if messages.length > 0}
+								<ul role="list" class="broken">
+									{#each messages.slice(0, MOST_MESSAGES) as one, i (i)}
+										<li>
+											<span class="icon shown"><IconShown aria-hidden="true" /></span>
+											<span class="what">
+												<b>{one.announcement!.title}</b>
+												<span>{shownTo(one)}</span>
+											</span>
+										</li>
+									{/each}
+								</ul>
+								{#if messages.length > MOST_MESSAGES}
+									<p class="key">And {messages.length - MOST_MESSAGES} more.</p>
+								{/if}
+							{:else}
+								<p>Nothing is shown now.</p>
+							{/if}
+						</Found>
+					{/if}
+				</Tile>
+			</div>
+		{/if}
+
+		{#if sees.insights && usage.found}
 			{@const { days, installs, versions, journeys, screens } = usage.found}
-			<!-- Today has only begun, and would always look like a fall. -->
-			{@const perDay = days.slice(0, -1).map((d) => d.android + d.ios + d.web)}
+			{@const perDay = usedPerDay(days)}
 			<div class="installs">
 				<Tile title="Installs" note="that were used" page="installs">
 					<dl class="figures">
@@ -196,7 +253,7 @@
 				<Tile title="What people do" note="and how often it worked" page="actions">
 					{#if journeys.length > 0}
 						<ul role="list" class="journeys">
-							{#each byConcern(journeys).slice(0, MOST_ACTIONS) as j (j.name)}
+							{#each byConcern(journeys).slice(0, sees.announcements ? FEWER_ACTIONS : MOST_ACTIONS) as j (j.name)}
 								<li><span>{journeyName(j.name)}</span><Worked journey={j} /></li>
 							{/each}
 						</ul>
@@ -233,7 +290,7 @@
 					{/if}
 				</Tile>
 			</div>
-		{:else if !usage.unconnected}
+		{:else if sees.insights && !usage.unconnected}
 			<div class="usage">
 				<Tile title="Installs" page="installs"><Found source={usage} from="usage" /></Tile>
 			</div>
@@ -245,9 +302,10 @@
 </div>
 
 {#snippet preview()}
-	{#each [undefined, 'calm', 'empty', 'closed', 'broken'] as const as how (how)}
+	{@const both = { insights: true, announcements: true }}
+	{#each [[demoInsights( undefined, { announced: DEMO_AIMED } ), both], [demoInsights('calm'), both], [demoInsights('empty'), both], [demoInsights('closed'), both], [demoInsights('broken'), both], [demoInsights( undefined, { crashFree: 93.4 } ), { ...both, announcements: false }], [demoInsights(), { ...both, insights: false }]] as const as [some, mine], i (i)}
 		<div style="margin-inline: -24px; padding: 24px; background: var(--bg)">
-			<Self insights={demoInsights(how)} />
+			<Self insights={some} sees={mine} />
 		</div>
 	{/each}
 {/snippet}
@@ -299,13 +357,26 @@
 		grid-template:
 			'services services crashes crashes' auto
 			'installs actions actions versions' auto
-			'installs actions actions screens' auto
+			'installs messages messages screens' auto
 			/ minmax(0, 5fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 3fr);
 		gap: 14px;
 	}
 
+	.tiles.unused {
+		grid-template:
+			'services services crashes crashes' auto
+			'installs installs installs messages' auto
+			/ minmax(0, 5fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 3fr);
+	}
+
 	.tiles.few {
-		grid-template: 'crashes' auto / minmax(0, 1fr);
+		grid-template: none;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+	}
+
+	.tiles.alone {
+		grid-template: 'messages' auto / minmax(0, 560px);
 	}
 
 	.tiles > div {
@@ -337,8 +408,21 @@
 		grid-area: screens;
 	}
 
+	.messages {
+		grid-area: messages;
+	}
+
 	.usage {
-		grid-area: installs / installs / screens / screens;
+		grid-area: installs;
+	}
+
+	/* Whoever can't see the announcements sees more of the rest. */
+	.tiles:not(:has(> .messages)) > .usage {
+		grid-column-end: -1;
+	}
+
+	.few > div {
+		grid-area: auto;
 	}
 
 	b {
@@ -416,6 +500,10 @@
 		color: var(--ibeacon);
 	}
 
+	.icon.shown {
+		color: var(--accent-text);
+	}
+
 	.icon > :global(svg) {
 		inline-size: 22px;
 		block-size: 22px;
@@ -489,23 +577,43 @@
 		font: var(--type-ui-strong);
 	}
 
+	@media (min-width: 1161px) {
+		.tiles:not(:has(> .messages)) > .actions {
+			grid-row-end: messages;
+		}
+	}
+
 	@media (max-width: 1160px) {
-		.tiles {
+		.tiles:not(.few, .alone) {
 			grid-template:
-				'services services' auto 'crashes crashes' auto 'installs actions' auto 'versions screens' auto / minmax(
-					0,
-					1fr
-				)
-				minmax(0, 1fr);
+				'services services' auto
+				'crashes messages' auto
+				'installs actions' auto
+				'versions screens' auto
+				/ minmax(0, 1fr) minmax(0, 1fr);
+		}
+
+		.tiles:not(:has(> .messages)) > .crashes,
+		.usage {
+			grid-column-end: -1;
 		}
 	}
 
 	@media (max-width: 760px) {
-		.tiles {
-			grid-template: 'services' auto 'crashes' auto 'installs' auto 'actions' auto 'versions' auto 'screens' auto / minmax(
-					0,
-					1fr
-				);
+		.tiles:not(.few, .alone) {
+			grid-template:
+				'services' auto
+				'crashes' auto
+				'messages' auto
+				'installs' auto
+				'actions' auto
+				'versions' auto
+				'screens' auto
+				/ minmax(0, 1fr);
+		}
+
+		.tiles.few {
+			grid-auto-flow: row;
 		}
 	}
 </style>

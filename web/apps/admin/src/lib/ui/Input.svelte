@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-	import type { Component } from 'svelte';
+	import type { Component, Snippet } from 'svelte';
 	import type { HTMLInputAttributes, SvelteHTMLElements } from 'svelte/elements';
 	import IconSearch from '~icons/material-symbols/search';
 	import Self from './Input.svelte';
@@ -15,6 +15,8 @@
 		bare?: boolean;
 		icon?: Component<SvelteHTMLElements['svg']>;
 		error?: string;
+		/** In the field, after the text. */
+		end?: Snippet;
 	}
 
 	const own = $props.id();
@@ -24,6 +26,7 @@
 		bare = false,
 		icon: Icon,
 		error,
+		end,
 		id = own,
 		...rest
 	}: Props = $props();
@@ -39,11 +42,12 @@
 			autocomplete="off"
 			spellcheck="false"
 			{...rest}
-			class={{ iconed: Icon }}
+			class={{ iconed: Icon, ended: end }}
 			aria-invalid={error ? true : undefined}
 			aria-describedby={error ? `${id}-error` : undefined}
 			bind:value
 		/>
+		{#if end}<div class="end">{@render end()}</div>{/if}
 	</div>
 	{#if error}<p id="{id}-error" class="error">{error}</p>{/if}
 </div>
@@ -99,6 +103,17 @@
 
 	.iconed {
 		padding-inline-start: 40px;
+	}
+
+	.ended {
+		padding-inline-end: 42px;
+	}
+
+	.end {
+		position: absolute;
+		inset-block: 1px;
+		inset-inline-end: 1px;
+		display: grid;
 	}
 
 	input::placeholder {

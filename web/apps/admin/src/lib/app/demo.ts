@@ -1,5 +1,9 @@
+import { readHtml, writeHtml, writeText } from '@mybicocca/lab-server/html';
 import type {
+	Aimed,
 	Announced,
+	Announcement,
+	Audience,
 	AppCrashes,
 	Deed,
 	Platform,
@@ -10,6 +14,7 @@ import type {
 	Usage,
 	WebError
 } from '@mybicocca/lab-server/protocol';
+import { inEditor } from '#lib/announcements/picture.ts';
 import { ApiError, type AppApi } from '#lib/api.ts';
 import { lastDays } from './health.ts';
 import { insightsFrom, type Insights } from './source.svelte.ts';
@@ -17,8 +22,11 @@ import { insightsFrom, type Insights } from './source.svelte.ts';
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-/** `calm`: nothing is wrong; `empty`: nobody uses the apps; `closed`: no key; `broken`: no answer. */
-export type DemoState = 'calm' | 'empty' | 'closed' | 'broken';
+/**
+ * `calm`: nothing is wrong; `quiet`: nobody used the apps today; `empty`: nobody uses them;
+ * `closed`: no key; `broken`: no answer.
+ */
+export type DemoState = 'calm' | 'quiet' | 'empty' | 'closed' | 'broken';
 
 /** Up and down the same way every time. */
 const wave = (i: number, seed: number) => 0.5 + 0.5 * Math.sin(i * 1.7 + seed * 2.3);
@@ -56,10 +64,10 @@ const services = (calm: boolean): ServiceReport[] => [
 	service('moodle', 3, 0.9, 260, false)
 ];
 
-const crashes = (calm: boolean): AppCrashes[] => [
+const crashes = (calm: boolean, free = calm ? 100 : 99.21): AppCrashes[] => [
 	{
 		platform: 'android',
-		crashFree: { installs: 99.21, sessions: 99.84 },
+		crashFree: { installs: free, sessions: free + (100 - free) * 0.8 },
 		issues: calm
 			? []
 			: [
@@ -247,25 +255,71 @@ function trail(code: string): Trail {
 	};
 }
 
-interface DemoAnnounced {
+interface DemoMore {
 	announced?: Announced;
 	/** Someone else changes it before this person can. */
 	raced?: boolean;
+	/** The share of installs without a crash. */
+	crashFree?: number;
 }
 
+function announcement(title: string, html: string, shown = true): Announcement {
+	const blocks = readHtml(html, inEditor);
+	return { id: title, title, html: writeHtml(blocks), message: writeText(blocks), shown };
+}
+
+const aimed = (to: Audience | null, what: Announcement | null, more?: Partial<Aimed>): Aimed => ({
+	to,
+	condition: to === 'everyone' ? null : { name: String(to), expression: `app.version (${to})` },
+	announcement: what,
+	picked: false,
+	behind: null,
+	...more
+});
+
 export const DEMO_ANNOUNCED: Announced = {
-	announcement: {
-		id: '1',
-		title: 'EasyStaff is down',
-		message: "The timetable can't be loaded this morning. What you saved before still shows.",
-		shown: true
-	},
-	version: '1',
-	split: false
+	everyone: aimed(
+		'everyone',
+		announcement(
+			'EasyStaff is down',
+			"<p>The timetable <strong>can't be loaded</strong> this morning.</p><ul><li>What you saved before still shows.</li><li>Exams are not affected.</li></ul>"
+		)
+	),
+	others: [],
+	version: '1'
 };
 
-export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced = {}): AppApi {
-	let shown = announced ?? DEMO_ANNOUNCED;
+export const DEMO_SILENT: Announced = {
+	everyone: aimed('everyone', null),
+	others: [],
+	version: '1'
+};
+
+/** Nothing for everyone, but a lot for some. */
+export const DEMO_AIMED: Announced = {
+	everyone: aimed(
+		'everyone',
+		announcement('Welcome back', '<p>Lessons start on Monday.</p>', false)
+	),
+	others: [
+		aimed(
+			'1.2.0-nightly.7',
+			announcement('Please update by hand', '<p>This nightly can no longer update itself.</p>')
+		),
+		aimed(null, announcement('A small test', '<p>Do you like the new calendar?</p>'), {
+			condition: { name: 'Half in Italy', expression: "device.country in ['IT'] && percent <= 50" }
+		}),
+		aimed('nightly', null, { picked: true }),
+		aimed('1.1.0-nightly.3', announcement('An old one', '<p>Nobody gets this.</p>'), {
+			behind: 'Nightly'
+		}),
+		aimed('release', announcement('Over', '<p>This is over.</p>', false))
+	],
+	version: '1'
+};
+
+export function demoApi(state?: DemoState, { announced, raced, crashFree }: DemoMore = {}): AppApi {
+	let shown = announced ?? (state === 'empty' ? DEMO_SILENT : DEMO_ANNOUNCED);
 	const soon = <T>(value: () => T) =>
 		new Promise<T>((done, fail) =>
 			setTimeout(() => {
@@ -274,38 +328,77 @@ export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced =
 				else done(value());
 			}, 300)
 		);
-	const [calm, empty] = [state === 'calm', state === 'empty'];
+	const empty = state === 'empty';
+	const quiet = state === 'quiet';
+	const calm = state === 'calm' || quiet;
+	/** The server leaves out the hours and days in which nobody asked. */
+	const asleep = (s: ServiceReport) => ({ ...s, hours: [], days: s.days.slice(0, -2) });
 	return {
-		services: () => soon(() => (empty ? [] : services(calm))),
-		crashes: () => soon(() => crashes(calm || empty)),
+		services: () => soon(() => (empty ? [] : quiet ? services(true).map(asleep) : services(calm))),
+		crashes: () => soon(() => crashes(calm || empty, crashFree)),
 		webErrors: () => soon(() => webErrors(calm || empty)),
-		usage: (platform) => soon(() => usage(platform)),
+		usage: (platform) =>
+			soon(() => {
+				const all = usage(platform);
+				return quiet ? { ...all, days: all.days.filter((_, i) => i % 4 === 1) } : all;
+			}),
 		trail: (code) => soon(() => trail(code)),
 		announced: () => soon(() => shown),
 		announce: (change) =>
 			soon(() => {
 				if (raced || change.version !== shown.version)
 					throw new ApiError(409, 'someone changed the settings in Firebase meanwhile');
-				const before = shown.announcement;
-				const id = change.shown && (change.again || !before) ? String(Date.now()) : before!.id;
-				const { title, message } = change.shown ? change : before!;
+				const { to } = change;
+				const before = [shown.everyone, ...shown.others].find((one) => one.to === to);
+				const next = aimed(
+					to,
+					change.shown
+						? {
+								...announcement(change.title, change.html),
+								id:
+									change.again || !before?.announcement
+										? String(Date.now())
+										: before.announcement.id
+							}
+						: before!.announcement && { ...before!.announcement, shown: false }
+				);
+				const { everyone, others } = shown;
+				const rest = others.filter((one) => one.to !== to);
 				shown = {
-					announcement: { id, title, message, shown: change.shown },
-					version: String(Number(shown.version) + 1),
-					split: false
+					everyone: to === 'everyone' ? next : everyone,
+					others: to === 'everyone' || !change.shown ? rest : [next, ...rest],
+					version: String(Number(shown.version) + 1)
 				};
 				return shown;
-			})
+			}),
+		sendImage: async (image) => {
+			const { width, height } = await createImageBitmap(image);
+			return soon(() => ({ src: URL.createObjectURL(image), width, height }));
+		},
+		usedVersions: () =>
+			soon(() => [
+				{ app: '1.1.0', installs: 812 },
+				{ app: '1.2.0-nightly.7', installs: 41 },
+				{ app: '1.0.2', installs: 23 }
+			]),
+		builtVersions: () =>
+			soon(() => [
+				'nightly',
+				...Array.from({ length: 9 }, (_, i) => `1.2.0-nightly.${i + 1}`),
+				...['1.1.0', '1.0.2', '1.0.1', '1.0.0']
+			])
 	};
 }
 
-export const demoInsights = (state?: DemoState): Insights => insightsFrom(demoApi(state));
+export const demoInsights = (state?: DemoState, more?: DemoMore): Insights =>
+	insightsFrom(demoApi(state, more));
 
 /** What invented people did here. */
 export const demoDeeds = (): Deed[] =>
 	(
 		[
-			[0.1, 'editor@example.org', 'announcements', 'announced', 'EasyStaff is down', ''],
+			[0.1, 'editor@example.org', 'announcements', 'announced', 'EasyStaff is down', 'everyone'],
+			[0.4, 'ada@example.org', 'announcements', 'ended-announcement', 'Over', 'nightly'],
 			[0.6, 'ada@example.org', 'support', 'looked-up', '', ''],
 			[3, 'editor@example.org', 'people', 'gave-tags', 'grace@example.org', 'Viewer, Walks'],
 			[3.1, 'editor@example.org', 'people', 'made-tag', 'Walks', ''],

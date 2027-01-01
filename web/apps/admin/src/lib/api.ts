@@ -2,6 +2,7 @@ import {
 	API,
 	type Announced,
 	type AnnouncementChange,
+	type AnnouncementImage,
 	type AppCrashes,
 	type Arrangement,
 	type Batch,
@@ -29,8 +30,10 @@ import {
 	type Tag,
 	type Trail,
 	type Usage,
+	type UsedVersion,
 	type WebError
 } from '@mybicocca/lab-server/protocol';
+import { tags } from '#lib/pulls/github.ts';
 
 /** The server said no, in words that end a sentence. `status` 0 means it couldn't be reached. */
 export class ApiError extends Error {
@@ -115,7 +118,16 @@ export const app = {
 	/** The code isn't in the address, where it could end up in logs and the history. */
 	trail: (code: string) => send<Trail>('POST', 'support', { code }),
 	announced: () => get<Announced>('announcements'),
-	announce: (change: AnnouncementChange) => send<Announced>('PUT', 'announcements', change)
+	announce: (change: AnnouncementChange) => send<Announced>('PUT', 'announcements', change),
+	/** Send an image before the text that shows it. */
+	sendImage: async (image: Blob) =>
+		(
+			await call('POST', 'announcement-images', image, image.type)
+		).json() as Promise<AnnouncementImage>,
+	/** Of the Android app, the most used first. */
+	usedVersions: () => get<UsedVersion[]>('announcement-versions'),
+	/** Of the Android app, and some tags that aren't one. */
+	builtVersions: tags
 };
 
 export type AppApi = typeof app;

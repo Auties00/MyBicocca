@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-	import type { Deed, Edited } from '@mybicocca/lab-server/protocol';
+	import type { Deed, Edited, Recording } from '@mybicocca/lab-server/protocol';
 	import IconSupport from '~icons/material-symbols/badge-outline';
 	import IconMap from '~icons/material-symbols/map-outline';
 	import IconAnnouncement from '~icons/material-symbols/campaign-outline';
@@ -14,6 +14,7 @@
 	import IconPerson from '~icons/material-symbols/group-outline';
 	import { ApiError } from '#lib/api.ts';
 	import { demoDeeds } from '#lib/app/demo.ts';
+	import { demoRecordings } from '#lib/lab/demo.ts';
 	import { nameIn, type Crowd } from '#lib/people/crowd.ts';
 	import { demoCrowd } from '#lib/people/demo.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
@@ -27,17 +28,20 @@
 		deeds: () => Promise<Deed[]>;
 		/** What changed on the maps this person may see, by building. */
 		edited: () => Promise<ReadonlyMap<string, Edited[]>>;
+		/** The recordings they may see, by building. */
+		sent: () => Promise<ReadonlyMap<string, Recording[]>>;
 	}
 
-	let { crowd, deeds, edited }: Props = $props();
+	let { crowd, deeds, edited, sent }: Props = $props();
 
-	let found = $state.raw<[Deed[], ReadonlyMap<string, Edited[]>]>();
+	let found =
+		$state.raw<[Deed[], ReadonlyMap<string, Edited[]>, ReadonlyMap<string, Recording[]>]>();
 	let problem = $state<string>();
 	let many = $state(PAGE);
 
 	async function load() {
 		try {
-			found = await Promise.all([deeds(), edited()]);
+			found = await Promise.all([deeds(), edited(), sent()]);
 			problem = undefined;
 		} catch (e) {
 			if (!(e instanceof ApiError)) throw e;
@@ -51,7 +55,7 @@
 		void load();
 	});
 
-	const all = $derived(found && entries(found[0], found[1], crowd.profiles));
+	const all = $derived(found && entries(found[0], found[1], crowd.profiles, found[2]));
 	const days = $derived([...Map.groupBy(all?.slice(0, many) ?? [], (e) => dayOf(e.atMs))]);
 
 	const ICONS: Partial<Record<Entry['about'], typeof IconMap>> = {
@@ -122,6 +126,7 @@
 				crowd={demoCrowd()}
 				deeds={() => Promise.resolve(some)}
 				edited={() => Promise.resolve(new Map(some.length > 0 ? [['Demo', changes]] : []))}
+				sent={() => Promise.resolve(new Map(some.length > 0 ? [['Demo', demoRecordings()]] : []))}
 			/>
 		</div>
 	{/each}

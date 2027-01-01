@@ -10,7 +10,7 @@ export const DEV_USER = 'editor@example.org';
 /**
  * Runs the Lab server beside `vite dev`, signed in as a test admin, or as LAB_DEV_USER.
  * Its data stays in `persistTo` between runs. What Cloudflare and Google know about the apps is made
- * up, so nothing that is announced here reaches a student.
+ * up, so nothing that is announced here reaches a student. The web app's own dev server shows it, though.
  */
 export function labServer(persistTo: string): Plugin {
 	let server: Miniflare | undefined;
@@ -38,6 +38,8 @@ export function labServer(persistTo: string): Plugin {
 					resourcePersistencePath: persistTo,
 					bindings: {
 						LAB_BUILDINGS: 'U14',
+						PUBLIC_URL: `http://localhost:${PORT}`,
+						WEB_ORIGIN: 'http://localhost:5173',
 						CI_PAGES: 'https://pub-ee724e454d1e46b286c9af72466df74c.r2.dev/web-compatibility',
 						LAB_EDITORS: DEV_USER,
 						LAB_DEV_USER: process.env.LAB_DEV_USER ?? DEV_USER,

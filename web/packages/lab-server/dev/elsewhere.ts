@@ -224,9 +224,7 @@ export function demoUsage(now = Date.now()): Entry[] {
 			platform,
 			app:
 				platform === 'android'
-					? i % 4
-						? '1.1.0'
-						: '1.0.2'
+					? ['1.0.2', '1.1.0', '1.1.0', '1.2.0-nightly.7'][i % 4]
 					: platform === 'ios'
 						? '0.4.0'
 						: '1.6.1',
@@ -313,4 +311,50 @@ export const DEMO_CRASHES: Crash[] = [
 	}
 ];
 
-export const demoElsewhere = () => new Elsewhere(demoUsage(), DEMO_CRASHES);
+/** Made like the real ones: nothing for everyone, and one that is live for a single old nightly. */
+function demoSettings(): Record<string, unknown> {
+	const phones = (how: string) => `app.id == '${APP}' && app.version.${how}`;
+	const text = (show: boolean, title: string, message: string) => ({
+		value: JSON.stringify({ show, id: title, title, message })
+	});
+	return {
+		conditions: [
+			{ name: 'Nightly', expression: phones("contains(['nightly'])"), tagColor: 'INDIGO' },
+			{ name: 'Release', expression: phones("notContains(['nightly'])"), tagColor: 'GREEN' },
+			{ name: 'Stuck nightly', expression: phones("exactlyMatches(['1.0.0-nightly.12'])") }
+		],
+		parameters: { min_version: { defaultValue: { value: '3' }, valueType: 'NUMBER' } },
+		parameterGroups: {
+			Active: {
+				parameters: {
+					admin_announcement: {
+						defaultValue: { useInAppDefault: true },
+						conditionalValues: {
+							'Stuck nightly': text(
+								true,
+								'Please update by hand',
+								'This nightly can no longer update itself.\n\nDownload the newest one from our page.'
+							)
+						},
+						valueType: 'JSON'
+					}
+				}
+			},
+			Archived: {
+				parameters: {
+					admin_announcement1: {
+						defaultValue: { useInAppDefault: true },
+						conditionalValues: { Nightly: text(true, 'Welcome', 'Thanks for trying nightlies.') },
+						valueType: 'JSON'
+					}
+				}
+			}
+		}
+	};
+}
+
+export function demoElsewhere(): Elsewhere {
+	const elsewhere = new Elsewhere(demoUsage(), DEMO_CRASHES);
+	elsewhere.settings = demoSettings();
+	return elsewhere;
+}

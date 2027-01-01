@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { app } from '#lib/api.ts';
 	import { getSite } from '#lib/people/site.svelte.ts';
+	import { taken } from '#lib/support/asked.ts';
 	import Support from '#lib/support/Support.svelte';
 
 	const site = $derived(getSite()());
+	const first = taken();
 </script>
 
 {#if site.may('support', 'view')}
-	<Support api={app} />
+	<Support api={app} {first} />
 {:else}
 	<p>Your tags don't let you look up support codes.</p>
 {/if}

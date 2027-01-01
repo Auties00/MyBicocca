@@ -47,8 +47,8 @@ export const AREA_TEXTS: Record<Area, { name: string; levels: Partial<Record<Lev
 		name: 'Announcements',
 		levels: {
 			none: "Doesn't see them",
-			view: 'Sees what the app shows to everyone',
-			edit: 'Shows a message to everyone with the Android app'
+			view: 'Sees what the apps show to everyone, or only to some phones',
+			edit: 'Shows a message to everyone with the Android or web app, or only to some phones'
 		}
 	},
 	pulls: {

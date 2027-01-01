@@ -20,6 +20,17 @@ export async function readJson(request: Request, maxBytes: number): Promise<unkn
 	}
 }
 
+export function picture(body: BodyInit, type: string, cache: string): Response {
+	return new Response(body, {
+		headers: {
+			'Content-Type': type,
+			'Cache-Control': cache,
+			'X-Content-Type-Options': 'nosniff',
+			'Content-Security-Policy': "default-src 'none'"
+		}
+	});
+}
+
 /** Everything in `body`, or null once it turns out bigger than `maxBytes`. */
 export async function readUpTo(
 	body: ReadableStream<Uint8Array>,

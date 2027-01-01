@@ -1,4 +1,4 @@
-import type { ServiceReport, Tally } from '@mybicocca/lab-server/protocol';
+import type { ServiceReport, Tally, Usage } from '@mybicocca/lab-server/protocol';
 
 const HOUR = 3_600_000;
 /** What is happening now is told by the hour that runs and the ones just before. */
@@ -26,6 +26,10 @@ export function sum(tallies: readonly Tally[]) {
 	};
 }
 
+/** Whether so much failed, and for so many, that it isn't chance. */
+export const isTrouble = ({ all, failed, hit }: Pick<Tally, 'all' | 'failed' | 'hit'>) =>
+	failed >= MIN_FAILED && hit >= MIN_HIT && failed / all >= TROUBLED;
+
 export function stateOf({ hours }: ServiceReport, now = Date.now()): State {
 	const at = (t: Tally) => t.at as number;
 	const lately = hours.filter((h) => at(h) > now - (RECENT_HOURS + 1) * HOUR);
@@ -33,8 +37,7 @@ export function stateOf({ hours }: ServiceReport, now = Date.now()): State {
 	if (recent.all === 0) return { health: 'quiet', sinceMs: null, recent };
 	const share = recent.failed / recent.all;
 	const hit = Math.max(...lately.map((h) => h.hit));
-	if (share < TROUBLED || recent.failed < MIN_FAILED || hit < MIN_HIT)
-		return { health: 'works', sinceMs: null, recent };
+	if (!isTrouble({ ...recent, hit })) return { health: 'works', sinceMs: null, recent };
 	let sinceMs = now;
 	for (const h of hours.toReversed()) {
 		if (h.failed / h.all < TROUBLED) {
@@ -84,3 +87,15 @@ export const everyDay = (days: readonly Tally[], many: number, now = Date.now())
 	lastDays(many, now).map(
 		(at) => days.find((d) => d.at === at) ?? { at, all: 0, failed: 0, installs: 0, hit: 0 }
 	);
+
+/**
+ * How many installs were used on each of the last 29 days, also those without any, which the server
+ * leaves out. Today has only begun, and would always look like a fall.
+ */
+export const usedPerDay = (days: Usage['days'], now = Date.now()): number[] =>
+	lastDays(30, now)
+		.slice(0, -1)
+		.map((day) => {
+			const d = days.find((d) => d.day === day);
+			return d ? d.android + d.ios + d.web : 0;
+		});

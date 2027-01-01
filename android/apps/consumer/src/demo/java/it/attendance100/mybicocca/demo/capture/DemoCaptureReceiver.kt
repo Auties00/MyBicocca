@@ -7,6 +7,7 @@ import android.util.Log
 import dagger.hilt.android.AndroidEntryPoint
 import it.attendance100.mybicocca.demo.DemoMensa
 import it.attendance100.mybicocca.demo.DemoStudent
+import it.attendance100.mybicocca.demo.repository.DemoAdminMessageRepository
 import it.attendance100.mybicocca.domain.model.account.ServiceSlot
 import it.attendance100.mybicocca.domain.repository.CoffeecAppRepository
 import it.attendance100.mybicocca.domain.repository.LibraryRepository
@@ -37,7 +38,7 @@ import javax.inject.Inject
  *     adb shell am broadcast -n <package>/<this class> --es service coffeecapp --ez loggedIn false
  *
  * signs the demo student out of (or back into) `mensa`, `library` or `coffeecapp`, to check each
- * screen's signed-out state.
+ * screen's signed-out state. `--es announcement long` (or `short`) shows an invented announcement.
  */
 @AndroidEntryPoint
 class DemoCaptureReceiver : BroadcastReceiver() {
@@ -47,6 +48,9 @@ class DemoCaptureReceiver : BroadcastReceiver() {
 
     @Inject
     lateinit var careerInView: CareerInViewRepository
+
+    @Inject
+    lateinit var announcements: DemoAdminMessageRepository
 
     @Inject
     lateinit var mensa: MensaRepository
@@ -71,6 +75,9 @@ class DemoCaptureReceiver : BroadcastReceiver() {
         }
         intent.getStringExtra(EXTRA_SERVICE)?.let { service ->
             setLoggedIn(service, intent.getBooleanExtra(EXTRA_LOGGED_IN, true))
+        }
+        intent.getStringExtra(EXTRA_ANNOUNCEMENT)?.let { size ->
+            announcements.showSample(long = size == "long")
         }
         intent.getStringExtra(EXTRA_LANGUAGE)?.let { tag ->
             selectAppLanguage(context, tag)
@@ -108,6 +115,7 @@ class DemoCaptureReceiver : BroadcastReceiver() {
         const val EXTRA_SHOT = "shot"
         const val EXTRA_PALETTE = "palette"
         const val EXTRA_LANGUAGE = "language"
+        const val EXTRA_ANNOUNCEMENT = "announcement"
         const val EXTRA_STACK = "stack"
         const val EXTRA_SERVICE = "service"
         const val EXTRA_LOGGED_IN = "loggedIn"

@@ -92,7 +92,8 @@
 {#if floors.length > 0}
 	<div class="building" style:--ratio={box.width / box.height}>
 		{#each floors as f, i (f.id)}
-			{@const front = f.corners[0]}
+			{@const [front, , back] = f.corners}
+			{@const bad = f.beacons.some((b) => b.bad)}
 			<a
 				href="{resolve('/lab')}#floor-{encodeURIComponent(f.id)}"
 				aria-label={said(f)}
@@ -116,6 +117,12 @@
 				>
 					{f.id}
 				</span>
+				<span
+					class={['count figures', { bad, none: f.beacons.length === 0 }]}
+					style:inset-block-start={share((front.y + back.y) / 2 + f.up - box.y, box.height)}
+				>
+					{f.beacons.length || '–'}
+				</span>
 			</a>
 		{/each}
 	</div>
@@ -134,9 +141,9 @@
 <style>
 	.building {
 		position: relative;
-		inline-size: min(100% - 30px, 58dvh * var(--ratio));
+		inline-size: min(100% - 72px, var(--highest, 58dvh) * var(--ratio));
 		aspect-ratio: var(--ratio);
-		margin-inline: 30px auto;
+		margin-inline: 30px 42px;
 	}
 
 	/* Only the drawing itself catches the pointer: the floors' boxes lie over each other. */
@@ -200,6 +207,40 @@
 		transition:
 			background-color 150ms,
 			color 150ms;
+	}
+
+	/* With a dot like those on the plan, as it counts them. */
+	.count {
+		position: absolute;
+		inset-inline-end: -42px;
+		display: flex;
+		align-items: center;
+		justify-content: end;
+		gap: 9px;
+		inline-size: 36px;
+		translate: 0 -50%;
+		transition: color 150ms;
+	}
+
+	.count::before {
+		content: '';
+		inline-size: 5px;
+		block-size: 5px;
+		border-radius: 50%;
+		background: var(--halo-dot);
+	}
+
+	.count.none::before {
+		display: none;
+	}
+
+	.count.bad::before {
+		background: var(--accent);
+	}
+
+	a:hover .count,
+	a:focus-visible .count {
+		color: var(--on-container);
 	}
 
 	a:hover .slab,

@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import '#lib/ui/theme.css';
+	import { ACTIVITY_AREAS } from '#lib/activity/deeds.ts';
 	import { ApiError } from '#lib/api.ts';
 	import Account from '#lib/people/Account.svelte';
 	import { LiveSite, setSite } from '#lib/people/site.svelte.ts';
@@ -35,13 +36,12 @@
 	const PAGES = [
 		['/(site)', 'Home', null],
 		['/lab', 'Labs', ['map']],
-		['/(site)/app', 'App', ['insights']],
-		['/(site)/announcements', 'Announcements', ['announcements']],
+		['/(site)/app', 'App', ['insights', 'announcements']],
 		['/(site)/support', 'Support', ['support']],
 		['/(site)/pulls', 'Pull requests', ['pulls']],
 		['/(site)/people', 'People', ['people']],
 		['/(site)/permissions', 'Permissions', ['people']],
-		['/(site)/activity', 'Activity', ['map', 'people', 'phones', 'announcements', 'support']]
+		['/(site)/activity', 'Activity', ACTIVITY_AREAS]
 	] as const;
 	const pages = $derived(
 		PAGES.filter(([, , areas]) => !areas || areas.some((area) => site?.may(area, 'view')))
@@ -51,7 +51,8 @@
 		'/(site)/app/services': 'University services',
 		'/(site)/app/crashes': 'Crashes',
 		'/(site)/app/installs': 'Installs',
-		'/(site)/app/actions': 'What people do'
+		'/(site)/app/actions': 'What people do',
+		'/(site)/app/announcements': 'Announcements'
 	};
 	const title = $derived(
 		PAGES.find(([route]) => page.route.id === route)?.[1] ?? BEHIND[page.route.id ?? '']

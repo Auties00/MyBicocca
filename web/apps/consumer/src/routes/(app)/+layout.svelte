@@ -5,6 +5,7 @@
 	import { resolve } from '$app/paths';
 	import { careerInView } from '#lib/data/careerInView.svelte.ts';
 	import { session } from '#lib/data/session.svelte.ts';
+	import AnnouncementDialog from '#lib/features/announcement/components/AnnouncementDialog.svelte';
 	import ReauthPrompt from '#lib/features/auth/components/ReauthPrompt.svelte';
 	import ProfilePane from '#lib/features/profile/components/ProfilePane.svelte';
 	import {
@@ -100,6 +101,7 @@
 		{@render children()}
 	</AppShell>
 	<ProfilePane />
+	<AnnouncementDialog />
 	<ReauthPrompt />
 	<AppLockGate />
 {/if}

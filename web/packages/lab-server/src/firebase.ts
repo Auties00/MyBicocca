@@ -1,8 +1,19 @@
 import { SignJWT, importPKCS8 } from 'jose';
-import { listed, type Env } from './env.ts';
+import { isAudience, type Audience } from './audience.ts';
+import { imageUrl, listed, type Env } from './env.ts';
 import {
-	MAX_ANNOUNCEMENT,
+	imageAt,
+	readHtml,
+	readText,
+	whyNot,
+	writeHtml,
+	writeText,
+	type Block,
+	type ImageAddress
+} from './html.ts';
+import {
 	MAX_ANNOUNCEMENT_TITLE,
+	type Aimed,
 	type Announced,
 	type Announcement,
 	type AnnouncementChange,
@@ -12,14 +23,13 @@ import {
 	type Platform
 } from './protocol.ts';
 import { isRecord } from './schema.ts';
+import { REFUSED, aim, aimsIn, record, records, unaim, type Rec } from './settings.ts';
 import { NOT_CONNECTED, SourceError, ask, keep } from './source.ts';
 
 const MINUTE = 60_000;
 const TOKENS = 'https://oauth2.googleapis.com/token';
 const CRASHLYTICS = 'https://firebasecrashlytics.googleapis.com/v1alpha';
 const REMOTE_CONFIG = 'https://firebaseremoteconfig.googleapis.com/v1';
-/** Where the Android app looks for its announcement (AdminMessageRepositoryImpl.kt). */
-const PARAMETER = 'admin_announcement';
 const MAX_ISSUES = 25;
 const MAX_ERRORS = 10;
 const MAX_REPORTS = 20;
@@ -27,9 +37,6 @@ const MAX_REPORTS = 20;
 const REPORT_DAYS = 89;
 const MAX_TEXT = 300;
 
-type Rec = Record<string, unknown>;
-const record = (v: unknown): Rec => (isRecord(v) ? v : {});
-const records = (v: unknown) => (Array.isArray(v) ? v.filter(isRecord) : []);
 const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, MAX_TEXT) : '');
 const number = (v: unknown) => Number(v) || 0;
 const time = (v: unknown) => (typeof v === 'string' ? Date.parse(v) || null : null);
@@ -221,34 +228,30 @@ export async function reportsOf(env: Env, code: string): Promise<CrashReport[]> 
 	return found.flat().sort((a, b) => b.atMs - a.atMs);
 }
 
-/** The setting that holds the announcement, wherever it is among the others; and how to change it. */
-function parameterIn(template: Rec): Rec | null {
-	const groups = Object.values(record(template.parameterGroups)).map(record);
-	const all = [template, ...groups].map((one) => record(one.parameters));
-	const found = all.find((parameters) => isRecord(parameters[PARAMETER]));
-	return found ? record(found[PARAMETER]) : null;
-}
+/** Only images of ours, or whoever has another site would see who reads the announcement. */
+const ours =
+	(env: Env): ImageAddress =>
+	(src) => {
+		const sha = imageAt(src);
+		return sha && imageUrl(env, sha);
+	};
 
-function readAnnouncement(value: unknown): Announcement | null {
+/** Anything can have been typed in Firebase, so it isn't trusted either. */
+function readAnnouncement(env: Env, value: unknown): Announcement | null {
 	let stored: unknown;
 	try {
 		stored = JSON.parse(typeof value === 'string' ? value : '');
 	} catch {
 		return null;
 	}
-	const { id, title, message, show } = record(stored);
+	const { id, title, message, html, show } = record(stored);
 	if (typeof title !== 'string' || typeof message !== 'string') return null;
 	// The app takes "true" for true as well, and shows nothing that has no id.
 	const shown = String(show) === 'true' && (typeof id === 'string' || typeof id === 'number');
-	return { id: String(id ?? ''), title, message, shown };
+	const rich = typeof html === 'string' ? readHtml(html, ours(env)) : [];
+	const blocks = rich.length > 0 ? rich : readText(message);
+	return { id: String(id ?? ''), title, html: writeHtml(blocks), message, shown };
 }
-
-/** Values by condition, or one that an experiment or a rollout picks. */
-const isSplit = (parameter: Rec | null) =>
-	Object.keys(record(parameter?.conditionalValues)).length > 0 ||
-	Object.keys(record(parameter?.defaultValue)).some(
-		(k) => !['value', 'useInAppDefault'].includes(k)
-	);
 
 async function settings(env: Env): Promise<{ template: Rec; etag: string; url: string }> {
 	const url = `${REMOTE_CONFIG}/projects/${encodeURIComponent(keyOf(env).project)}/remoteConfig`;
@@ -259,53 +262,69 @@ async function settings(env: Env): Promise<{ template: Rec; etag: string; url: s
 	return { template, etag, url };
 }
 
-function announcedIn(template: Rec, etag: string): Announced {
-	const parameter = parameterIn(template);
-	return {
-		announcement: readAnnouncement(record(parameter?.defaultValue).value),
-		version: etag,
-		split: isSplit(parameter)
-	};
+/** The Android apps in Firebase, whose conditions this can tell apart. */
+const androidIn = (env: Env) => listed(env.FIREBASE_APPS).filter((id) => id.includes(':android:'));
+
+function announcedIn(env: Env, template: Rec, etag: string): Announced {
+	const [everyone, ...others] = aimsIn(template, androidIn(env)).map(
+		({ value, ...aimed }): Aimed => ({
+			...aimed,
+			announcement: aimed.picked ? null : readAnnouncement(env, record(value).value)
+		})
+	);
+	return { everyone, others, version: etag };
 }
 
 export async function announced(env: Env): Promise<Announced> {
 	const { template, etag } = await settings(env);
-	return announcedIn(template, etag);
+	return announcedIn(env, template, etag);
 }
+
+/** An AnnouncementChange that was read. */
+export type Wanted =
+	| { version: string; to: Audience; shown: true; title: string; blocks: Block[]; again: boolean }
+	| Extract<AnnouncementChange, { shown: false }>;
 
 const CHANGED = 'someone changed the settings in Firebase meanwhile';
 
 /**
- * Changes only the announcement: all settings are sent back as they were, and Firebase refuses them if
- * they aren't the ones that this was made from.
+ * Changes only the announcement of one audience: all settings are sent back as they were, and Firebase
+ * refuses them if they aren't the ones that this was made from.
  */
 export async function announce(
 	env: Env,
-	change: AnnouncementChange
+	change: Wanted
 ): Promise<{ before: Announcement | null; now: Announced }> {
 	const { template, etag, url } = await settings(env);
 	if (etag !== change.version) throw new SourceError(CHANGED, 409);
-	const parameter = parameterIn(template);
-	if (isSplit(parameter))
-		throw new SourceError('Firebase has other texts for some students, so change it there', 409);
-	const stored = record(parameter?.defaultValue).value;
-	const before = readAnnouncement(stored);
-	if (!change.shown && !before) throw new SourceError('there is no announcement to stop', 409);
-	const next = change.shown
-		? {
-				show: true,
-				id: change.again || !before?.id ? crypto.randomUUID() : before.id,
-				title: change.title,
-				message: change.message
-			}
-		: { ...record(JSON.parse(String(stored))), show: false };
-	const value = { value: JSON.stringify(next) };
-	if (parameter) parameter.defaultValue = value;
-	else
-		template.parameters = {
-			...record(template.parameters),
-			[PARAMETER]: { defaultValue: value, valueType: 'JSON' }
+	const { to } = change;
+	const apps = androidIn(env);
+	const theirs = aimsIn(template, apps).find((one) => one.to === to);
+	if (theirs?.picked)
+		throw new SourceError(
+			'an experiment or a rollout picks their text, so change it in Firebase',
+			REFUSED
+		);
+	const stored = record(theirs?.value).value;
+	const before = readAnnouncement(env, stored);
+	if (change.shown) {
+		const next = {
+			show: true,
+			id: change.again || !before?.id ? crypto.randomUUID() : before.id,
+			title: change.title,
+			// Released versions of the Android app read only this, and newer ones what comes after it.
+			message: writeText(change.blocks),
+			html: writeHtml(change.blocks)
 		};
+		aim(template, apps, to, JSON.stringify(next));
+	} else if (to !== 'everyone') {
+		// With one that isn't shown they wouldn't see the one for everyone either.
+		if (!unaim(template, apps, to)) throw new SourceError('there is no announcement to stop', 409);
+	} else {
+		if (!before) throw new SourceError('there is no announcement to stop', 409);
+		const next = { ...record(JSON.parse(String(stored))), show: false };
+		aim(template, apps, to, JSON.stringify(next));
+	}
 	delete template.version;
 	const put = (query: string) =>
 		firebase(
@@ -323,18 +342,23 @@ export async function announce(
 	const after: unknown = await response.json().catch(() => null);
 	const version = response.headers.get('ETag');
 	// It is done, even if what it says about it can't be read.
-	const now = isRecord(after) && version ? announcedIn(after, version) : await announced(env);
+	const now = isRecord(after) && version ? announcedIn(env, after, version) : await announced(env);
 	return { before, now };
 }
 
-export function parseChange(v: unknown): AnnouncementChange | null {
-	if (!isRecord(v) || typeof v.version !== 'string' || !v.version) return null;
-	const { version, shown, again } = v;
-	if (shown === false) return { version, shown };
-	if (shown !== true || typeof again !== 'boolean') return null;
-	if (typeof v.title !== 'string' || typeof v.message !== 'string') return null;
-	const [title, message] = [v.title.trim(), v.message.trim()];
-	if (!title || title.length > MAX_ANNOUNCEMENT_TITLE) return null;
-	if (!message || message.length > MAX_ANNOUNCEMENT) return null;
-	return { version, shown, title, message, again };
+/** What is wrong with it, if it isn't one. */
+export function parseChange(env: Env, v: unknown): Wanted | string {
+	const missing = 'a title and a text are needed';
+	if (!isRecord(v) || typeof v.version !== 'string' || !v.version) return missing;
+	const { version, to, shown, again, html } = v;
+	if (!isAudience(to)) return "that isn't a version of the app";
+	if (shown === false) return { version, to, shown };
+	if (shown !== true || typeof again !== 'boolean') return missing;
+	if (typeof v.title !== 'string' || typeof html !== 'string') return missing;
+	const title = v.title.trim();
+	if (!title) return missing;
+	if (title.length > MAX_ANNOUNCEMENT_TITLE)
+		return `the title has more than ${MAX_ANNOUNCEMENT_TITLE} letters`;
+	const blocks = readHtml(html, ours(env));
+	return whyNot(blocks) ?? { version, to, shown, title, blocks, again };
 }

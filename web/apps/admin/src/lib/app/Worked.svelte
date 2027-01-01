@@ -48,15 +48,15 @@
 	.worked {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		font: var(--type-ui);
+		gap: var(--worked-gap, 10px);
+		font: var(--worked-font, var(--type-ui));
 		white-space: nowrap;
 	}
 
 	.meter {
-		inline-size: 72px;
-		block-size: 6px;
-		border-radius: 3px;
+		inline-size: var(--meter, 72px);
+		block-size: var(--meter-thick, 6px);
+		border-radius: 99px;
 		background: var(--track);
 		overflow: clip;
 	}

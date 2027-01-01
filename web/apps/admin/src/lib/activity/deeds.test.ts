@@ -1,4 +1,4 @@
-import type { Deed, Edited, Known } from '@mybicocca/lab-server/protocol';
+import type { Deed, Edited, Known, Recording } from '@mybicocca/lab-server/protocol';
 import { expect, test } from 'vitest';
 import { byLogin } from '#lib/people/crowd.ts';
 import { entries, sentence } from './deeds.ts';
@@ -23,6 +23,15 @@ test('deeds are told with the names people have now', () => {
 	expect(sentence(deed('gave-admin', 'ada@home'), profiles)).toBe('made Ada an admin');
 	expect(sentence(deed('took-admin', 'ada@x'), profiles)).toBe('removed Ada as an admin');
 	expect(sentence(deed('looked-up', ''), profiles)).toBe('looked up a support code');
+	expect(sentence(deed('announced', 'Hi', 'nightly'), profiles)).toBe(
+		'showed “Hi” to Android nightlies'
+	);
+	expect(sentence(deed('ended-announcement', 'Hi', '1.2.0'), profiles)).toBe(
+		'stopped showing “Hi” to Android 1.2.0'
+	);
+	expect(sentence(deed('changed-announcement', 'Hi'), profiles)).toBe(
+		'changed the text of “Hi” for everyone'
+	);
 });
 
 test("one person's changes to a map in a day are one entry, among the deeds by time", () => {
@@ -49,5 +58,17 @@ test("one person's changes to a map in a day are one entry, among the deeds by t
 		['bob@x', 'paired Phone'],
 		['Phone', 'changed 1 beacon in U'],
 		['ada@x', 'changed 2 rooms in U']
+	]);
+});
+
+test('the recordings that a phone sent in a day are one entry', () => {
+	const recording = (uploadedAtMs: number, uploadedBy: string) =>
+		({ uploadedAtMs, uploadedBy }) as Recording;
+	const sent = new Map([
+		['U', [recording(3 * DAY + 9, 'Phone'), recording(3 * DAY + 4, 'Phone'), recording(5, 'Phone')]]
+	]);
+	expect(entries([], new Map(), profiles, sent)).toEqual([
+		{ atMs: 3 * DAY + 9, by: 'Phone', about: 'recordings', text: 'sent 2 recordings from U' },
+		{ atMs: 5, by: 'Phone', about: 'recordings', text: 'sent a recording from U' }
 	]);
 });

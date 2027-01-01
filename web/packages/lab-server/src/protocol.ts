@@ -1,5 +1,7 @@
+import type { Audience, VersionName } from './audience.ts';
 import type { Area, Rights } from './rights.ts';
 
+export type { Audience, VersionName } from './audience.ts';
 export type { Area, Level, Rights } from './rights.ts';
 
 /**
@@ -503,35 +505,71 @@ export interface Trail {
 	crashes: Answer<CrashReport[]>;
 }
 
-/** What the Android app shows in a dialog, once to everyone who hasn't closed it yet. */
+/** What the apps show over everything else, once to everyone who hasn't closed it yet. */
 export interface Announcement {
-	/** The app remembers it once it is closed. */
+	/** The apps remember it once it is closed. */
 	id: string;
 	title: string;
+	/** Only what `html.ts` knows. */
+	html: string;
+	/** The same as plain text: all that versions of the Android app without HTML can show. */
 	message: string;
 	shown: boolean;
 }
 
-export interface Announced {
-	/** Null if there has never been one, or it can't be read. */
+/** What anyone may read at ANNOUNCEMENT, without signing in; null if nothing is shown now. */
+export interface OpenAnnouncement {
+	announcement: Pick<Announcement, 'id' | 'title' | 'html'> | null;
+}
+
+/** An image that was sent, for the `img` that shows it. */
+export interface AnnouncementImage {
+	src: string;
+	width: number;
+	height: number;
+}
+
+/** What some phones get. */
+export interface Aimed {
+	/** Null if a condition finds them that can only be changed in Firebase. */
+	to: Audience | null;
+	/** That condition, as Firebase names and writes it; null for everyone. */
+	condition: { name: string; expression: string } | null;
+	/** Null if there is none, or it can't be read. If it isn't shown, these phones see nothing at all. */
 	announcement: Announcement | null;
+	/** An experiment or a rollout picks what they get, so it can only be changed in Firebase. */
+	picked: boolean;
+	/** The name of a condition that comes first for all of these phones, so that none gets this. */
+	behind: string | null;
+}
+
+export interface Announced {
+	/** For whoever has nothing of their own below, and the only one that the web app shows. */
+	everyone: Aimed;
+	/** Only for some phones, instead of the one for everyone. If two fit, the first one counts. */
+	others: Aimed[];
 	/** What to send back with a change, so that it doesn't undo someone else's. */
 	version: string;
-	/** Firebase holds other texts for some of the installs, so it can only be changed there. */
-	split: boolean;
+}
+
+/** A version of the Android app that was used lately. */
+export interface UsedVersion {
+	app: VersionName;
+	installs: number;
 }
 
 export type AnnouncementChange =
 	| {
 			version: string;
+			to: Audience;
 			shown: true;
 			title: string;
-			message: string;
+			html: string;
 			/** Also to those who closed it before. */
 			again: boolean;
 	  }
-	/** Stops showing it, whatever it says. */
-	| { version: string; shown: false };
+	/** Stops showing it, whatever it says. Phones that had their own see the one for everyone again. */
+	| { version: string; to: Audience; shown: false };
 
 /** Something that someone did here, except on the map, which has its own history. */
 export interface Deed {
@@ -559,7 +597,10 @@ export interface Deed {
 		| 'looked-up';
 	/** The name of the tag, device or recording, someone's email, or an announcement's title. */
 	to: string;
-	/** The names of the tags that were given or taken, or the login that was linked. */
+	/**
+	 * The names of the tags that were given or taken, the login that was linked, or the audience of an
+	 * announcement; empty for everyone before there were others.
+	 */
 	detail: string;
 }
 
@@ -575,4 +616,14 @@ export interface Edited {
 }
 
 export const MAX_ANNOUNCEMENT_TITLE = 80;
-export const MAX_ANNOUNCEMENT = 1000;
+/** Letters that are read; links and what makes them bold don't count. */
+export const MAX_ANNOUNCEMENT = 5000;
+export const MAX_ANNOUNCEMENT_IMAGES = 10;
+export const MAX_IMAGE_TEXT = 300;
+export const MAX_IMAGE_BYTES = 1024 * 1024;
+/** The longer side of an image. */
+export const MAX_IMAGE_PX = 1600;
+
+/** On the phones' host, open to everyone. */
+export const ANNOUNCEMENT = '/announcement';
+export const ANNOUNCEMENT_IMAGES = `${ANNOUNCEMENT}/images/`;

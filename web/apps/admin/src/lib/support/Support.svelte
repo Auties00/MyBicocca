@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import {
 		diagnosticId,
 		PLATFORMS,
@@ -20,9 +21,10 @@
 	import Input from '#lib/ui/Input.svelte';
 	import { clockTime, dayOf, fullDate, when } from '#lib/when.ts';
 	import Self from './Support.svelte';
+	import { NOT_A_CODE } from './asked.ts';
 	import { atDepth, batches, describe, isProblem, type Depth } from './trail.ts';
 
-	/** `first` is looked up at once; only previews do that. */
+	/** `first` is looked up at once. */
 	let { api, first = '' }: { api: Pick<AppApi, 'trail'>; first?: string } = $props();
 
 	let code = $derived(first);
@@ -40,7 +42,7 @@
 	async function look() {
 		error = undefined;
 		if (!diagnosticId(code)) {
-			error = 'A support code has ten letters and digits, like ABCDE-12345';
+			error = NOT_A_CODE;
 			return;
 		}
 		looking = true;
@@ -55,6 +57,10 @@
 			looking = false;
 		}
 	}
+
+	onMount(() => {
+		if (first) void look();
+	});
 
 	const found = $derived(trail && 'found' in trail.steps ? trail.steps.found : undefined);
 	const steps = $derived(found?.list ?? []);
@@ -80,9 +86,6 @@
 
 	<form
 		class="sheet"
-		{@attach () => {
-			if (first) void look();
-		}}
 		onsubmit={(e) => {
 			e.preventDefault();
 			void look();

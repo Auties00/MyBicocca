@@ -1,5 +1,17 @@
-import type { Deed, Edited, Kind } from '@mybicocca/lab-server/protocol';
+import type { Area, Deed, Edited, Kind, Recording } from '@mybicocca/lab-server/protocol';
+import { whomIn } from '#lib/announcements/audiences.ts';
 import { nameIn, type Crowd } from '#lib/people/crowd.ts';
+
+/** Whoever sees any of these sees what was done there. */
+export const ACTIVITY_AREAS = [
+	'map',
+	'people',
+	'phones',
+	'announcements',
+	'support'
+] as const satisfies Area[];
+
+const DAY_MS = 86_400_000;
 
 /** What someone did, in words that follow their name. */
 export function sentence({ what, to, detail }: Deed, profiles: Crowd['profiles']): string {
@@ -31,11 +43,11 @@ export function sentence({ what, to, detail }: Deed, profiles: Crowd['profiles']
 		case 'deleted-recording':
 			return `deleted the recording “${to}”`;
 		case 'announced':
-			return `showed “${to}” to everyone`;
+			return `showed “${to}” to ${whomIn(detail)}`;
 		case 'changed-announcement':
-			return `changed the text of “${to}”`;
+			return `changed the text of “${to}” for ${whomIn(detail)}`;
 		case 'ended-announcement':
-			return `stopped showing “${to}”`;
+			return `stopped showing ${to ? `“${to}”` : 'an announcement'} to ${whomIn(detail)}`;
 		case 'looked-up':
 			return 'looked up a support code';
 	}
@@ -60,11 +72,15 @@ export interface Entry {
 	text: string;
 }
 
-/** Everything together, the newest first. One person's changes to a map in a day are one entry. */
+/**
+ * Everything together, the newest first. One person's changes to a map in a day are one entry, and so
+ * are the recordings that one phone sent.
+ */
 export function entries(
 	deeds: readonly Deed[],
 	edited: ReadonlyMap<string, readonly Edited[]>,
-	profiles: Crowd['profiles']
+	profiles: Crowd['profiles'],
+	sent: ReadonlyMap<string, readonly Recording[]> = new Map()
 ): Entry[] {
 	const all: Entry[] = deeds.map((d) => ({
 		atMs: d.atMs,
@@ -74,7 +90,7 @@ export function entries(
 	}));
 	const list = new Intl.ListFormat('en-GB');
 	for (const [building, changes] of edited) {
-		const days = Map.groupBy(changes, (c) => `${Math.floor(c.atMs / 86_400_000)} ${c.by}`);
+		const days = Map.groupBy(changes, (c) => `${Math.floor(c.atMs / DAY_MS)} ${c.by}`);
 		for (const day of days.values()) {
 			const parts = day
 				.toSorted((a, b) => b.count - a.count)
@@ -89,6 +105,19 @@ export function entries(
 				text: `changed ${list.format(parts)} in ${building}`
 			});
 		}
+	}
+	for (const [building, recordings] of sent) {
+		const days = Map.groupBy(
+			recordings,
+			(r) => `${Math.floor(r.uploadedAtMs / DAY_MS)} ${r.uploadedBy}`
+		);
+		for (const day of days.values())
+			all.push({
+				atMs: Math.max(...day.map((r) => r.uploadedAtMs)),
+				by: day[0].uploadedBy,
+				about: 'recordings',
+				text: `sent ${day.length === 1 ? 'a recording' : `${day.length} recordings`} from ${building}`
+			});
 	}
 	return all.sort((a, b) => b.atMs - a.atMs);
 }

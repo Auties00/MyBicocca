@@ -33,6 +33,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -105,6 +106,7 @@ import it.attendance100.mybicocca.ui.navigation.transitions.defaultPopExitTransi
 import it.attendance100.mybicocca.ui.screen.account.AccountViewModel
 import it.attendance100.mybicocca.ui.screen.account.accountSheetEntries
 import it.attendance100.mybicocca.ui.screen.account.state.AccountEvent
+import it.attendance100.mybicocca.ui.screen.admin.AnnouncementSheet
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarScreen
 import it.attendance100.mybicocca.ui.screen.calendar.CalendarViewModel
 import it.attendance100.mybicocca.ui.screen.calendar.calendarSheetEntries
@@ -257,17 +259,10 @@ fun MainShell(
     val photo by accountViewModel.userPhoto.collectAsStateWithLifecycle()
 
     val adminMessage by adminMessageViewModel.message.collectAsStateWithLifecycle()
-    adminMessage?.let { msg ->
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { adminMessageViewModel.dismiss(msg.id) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = { adminMessageViewModel.dismiss(msg.id) }) {
-                    androidx.compose.material3.Text("OK")
-                }
-            },
-            title = { androidx.compose.material3.Text(msg.title) },
-            text = { androidx.compose.material3.Text(msg.message) }
-        )
+    adminMessage?.let { announcement ->
+        key(announcement.id) {
+            AnnouncementSheet(announcement, onDismiss = { adminMessageViewModel.dismiss(announcement.id) })
+        }
     }
 
     /**
