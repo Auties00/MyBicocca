@@ -4,7 +4,7 @@
 
 <script lang="ts">
 	import { PLATFORMS, type Platform } from '@mybicocca/lab-server/protocol';
-	import Button from '#lib/ui/Button.svelte';
+	import Segments from '#lib/ui/Segments.svelte';
 	import Self from './Platforms.svelte';
 	import { PLATFORM_NAMES } from './words.ts';
 
@@ -12,22 +12,16 @@
 	let { only = $bindable(null) }: { only?: Platform | null } = $props();
 </script>
 
-<div role="group" aria-label="Platform">
-	{#each [null, ...PLATFORMS] as p (p)}
-		<Button variant="quiet" pressed={only === p} onclick={() => (only = p)}>
-			{p ? PLATFORM_NAMES[p] : 'All'}
-		</Button>
-	{/each}
-</div>
+<Segments
+	label="Platform"
+	options={[
+		{ value: 'all', text: 'All' },
+		...PLATFORMS.map((p) => ({ value: p, text: PLATFORM_NAMES[p] }))
+	]}
+	value={only ?? 'all'}
+	onchange={(p) => (only = p === 'all' ? null : (p as Platform))}
+/>
 
 {#snippet preview()}
 	<Self />
 {/snippet}
-
-<style>
-	div {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-</style>

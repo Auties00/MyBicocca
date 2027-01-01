@@ -1,5 +1,7 @@
 <script lang="ts" module>
 	export { preview };
+
+	const sample = $state({ bad: false });
 </script>
 
 <script lang="ts">
@@ -8,22 +10,22 @@
 	import IconFine from '~icons/material-symbols/check';
 	import IconHand from '~icons/material-symbols/back-hand-outline';
 	import Self from './ShapeBadge.svelte';
-	import { SHAPES } from './shapes.ts';
+	import { pathOf, type ShapeName } from './shapes.ts';
 
 	interface Props {
-		shape: keyof typeof SHAPES;
+		shape: ShapeName;
 		size?: number;
 		icon?: Component<SvelteHTMLElements['svg']>;
 		/** Instead of an icon. */
 		children?: Snippet;
 	}
 
-	/** An icon or a number on one of Material's shapes, coloured by `--shape`, `--ring` and `--ink`. */
+	/** An icon or a number on one of Material's shapes, which it can change, coloured by `--shape`, `--ring` and `--ink`. */
 	let { shape, size = 40, icon: Icon, children }: Props = $props();
 </script>
 
 <span class="badge" style:--size="{size}px">
-	<svg class="shape" viewBox="-50 -50 100 100" aria-hidden="true"><path d={SHAPES[shape]} /></svg>
+	<svg class="shape" viewBox="-50 -50 100 100" aria-hidden="true"><path d={pathOf(shape)} /></svg>
 	{#if Icon}<Icon class="icon" aria-hidden="true" />{/if}
 	{@render children?.()}
 </span>
@@ -36,6 +38,13 @@
 			<Self shape="cookie9" icon={IconFine} size={52} />
 		</div>
 		<Self shape="sunny" size={28}>3</Self>
+		<button onclick={() => (sample.bad = !sample.bad)} aria-label="Change the shape">
+			<Self
+				shape={sample.bad ? 'softBurst' : 'cookie9'}
+				icon={sample.bad ? IconHand : IconFine}
+				size={80}
+			/>
+		</button>
 	</div>
 {/snippet}
 
@@ -66,6 +75,10 @@
 		stroke-width: 1.5px;
 		stroke-linejoin: round;
 		vector-effect: non-scaling-stroke;
+		transition:
+			d var(--spatial),
+			fill var(--effects),
+			stroke var(--effects);
 	}
 
 	.badge > :global(.icon) {

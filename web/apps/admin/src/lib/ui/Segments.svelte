@@ -13,7 +13,7 @@
 		options: readonly { value: T; text: string; disabled?: boolean }[];
 		value: T;
 		onchange: (value: T) => void;
-		/** All together as wide as there is room for, instead of 64 pixels each. */
+		/** All together as wide as there is room for. */
 		wide?: boolean;
 	}
 
@@ -23,7 +23,7 @@
 	const id = $props.id();
 </script>
 
-<div class={['segments', { wide }]} role="radiogroup" aria-label={label}>
+<div class={['joined', { wide }]} role="radiogroup" aria-label={label}>
 	{#each options as { value: one, text, disabled } (one)}
 		<label>
 			<input
@@ -34,7 +34,7 @@
 				{disabled}
 				onchange={() => onchange(one)}
 			/>
-			<span>{text}</span>
+			<span class="joint">{text}</span>
 		</label>
 	{/each}
 </div>
@@ -59,62 +59,22 @@
 {/snippet}
 
 <style>
-	.segments {
-		display: inline-grid;
-		grid-auto-flow: column;
-		grid-auto-columns: 64px;
-		padding: 3px;
-		border-radius: 13px;
-		background: var(--surface-sunken);
-		box-shadow: inset 0 0 0 1px var(--border);
+	.joined {
+		inline-size: fit-content;
+		max-inline-size: 100%;
 	}
 
 	.wide {
-		display: grid;
-		grid-auto-columns: minmax(0, 1fr);
+		inline-size: auto;
 	}
 
 	label {
 		position: relative;
 		display: grid;
+		flex: 1 1 64px;
 	}
 
-	span {
-		display: grid;
-		place-items: center;
-		min-block-size: 30px;
-		border-radius: 10px;
-		color: var(--text-muted);
-		font: var(--type-ui-strong);
-		white-space: nowrap;
-		transition: background-color 140ms var(--ease-out);
-	}
-
-	input:checked + span {
-		background: var(--container);
-		color: var(--on-container);
-	}
-
-	input:focus-visible + span {
-		outline: 2px solid var(--focus);
-		outline-offset: 2px;
-	}
-
-	input:disabled + span {
-		opacity: 0.45;
-		cursor: not-allowed;
-	}
-
-	@media (hover: hover) {
-		input:not(:checked, :disabled) + span:hover {
-			background: var(--surface-hover);
-			color: var(--text);
-		}
-	}
-
-	@media (pointer: coarse) {
-		span {
-			min-block-size: 40px;
-		}
+	.wide > label {
+		flex-basis: 0;
 	}
 </style>
