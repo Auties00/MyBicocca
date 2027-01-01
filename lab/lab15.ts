@@ -62,7 +62,8 @@ area(() => {
 				await typed(name, 'dialog.palette input', 'basi', true);
 			}],
 			['code', 6, dispenser.route, async (name) => {
-				await runSteps(d, dispenser.steps.slice(0, dispenser.steps.findIndex((s) => 'text' in s && s.text === 'Scrivi il codice') + 1) as never);
+				const linked = (await say('main input[type=tel]')).endsWith('no control');
+				await runSteps(d, dispenser.steps.slice(linked ? 3 : 0, dispenser.steps.findIndex((s) => 'text' in s && s.text === 'Scrivi il codice') + 1) as never);
 				await delay(800);
 				await typed(name, 'dialog[open] input', 'DEMO');
 			}],
