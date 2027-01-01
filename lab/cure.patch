@@ -107,7 +107,7 @@ index 059c648..05ea71c 100644
  		for (let wait = 0; wait < 3; wait++) {
  			if (own(await ui.tree()) !== before) return;
 diff --git a/web/compatibility/src/devices/android/device.ts b/web/compatibility/src/devices/android/device.ts
-index 8f8d06e..054d32e 100644
+index 8f8d06e..2b17d75 100644
 --- a/web/compatibility/src/devices/android/device.ts
 +++ b/web/compatibility/src/devices/android/device.ts
 @@ -79,10 +79,10 @@ import { swipeOnceMore } from './firstSwipe.ts';
@@ -274,17 +274,6 @@ index 8f8d06e..054d32e 100644
  			this.#window = 'full';
  			this.#state = this.#defaults();
  			this.#schemeRead = false;
-@@ -2397,6 +2454,10 @@ export class AndroidDevice implements Device {
- 	async reopen(url: string): Promise<void> {
- 		await this.#film.pause();
- 		await this.#teardown();
-+		if (process.env.LAB_ALONE) {
-+			for (const pkg of ['io.appium.uiautomator2.server', 'io.appium.uiautomator2.server.test']) await this.#e.sh(['am', 'force-stop', pkg]);
-+			console.log('LAB accessibility as Firefox starts: ' + (await this.#e.sh(['dumpsys', 'accessibility'])).split('\n').filter((l) => /Ui Automation|UiAutomation/.test(l)).map((l) => l.trim()).join(';').slice(0, 200));
-+		}
- 		for (const pkg of toStop(this.#setup.target, this.#pkg())) await this.#e.sh(['am', 'force-stop', pkg]);
- 		await this.#start(url);
- 		await this.#film.resume();
 diff --git a/web/compatibility/src/devices/android/ui.test.ts b/web/compatibility/src/devices/android/ui.test.ts
 index f305d28..ab44af4 100644
 --- a/web/compatibility/src/devices/android/ui.test.ts
