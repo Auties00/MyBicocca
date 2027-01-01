@@ -171,6 +171,22 @@ describe('a typed password', () => {
 	});
 });
 
+describe('a typed password accepted while the storage gives no answer', () => {
+	it('is no sign-in: it fails, the sign-in is still asked for, and the next press that is answered does it', async () => {
+		await seed({ a: { ...complete, esse3Refusal: ENDED } });
+		const { session, accountStore } = await tab();
+		const { StorageNotAnswering } = await import('#lib/data/idb.ts');
+		storage.fail['put:vault'] = () => new StorageNotAnswering();
+		await expect(session.reauthenticate('a', 'new')).rejects.toBeInstanceOf(StorageNotAnswering);
+		expect(esse3.sent).toEqual(['new']);
+		expect(session.needs).toEqual({ a: ['esse3'] });
+		storage.fail = {};
+		expect((await accountStore.secrets('a'))?.password).toBe('old');
+		expect((await session.reauthenticate('a', 'new')).ok).toBe(true);
+		expect(session.needs).toEqual({});
+	});
+});
+
 describe('a typed password accepted as another tab signs the account out', () => {
 	it.each([
 		['its password', 1],

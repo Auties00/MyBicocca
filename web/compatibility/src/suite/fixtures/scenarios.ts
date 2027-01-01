@@ -24,7 +24,7 @@ const log = (line: string) => appendFileSync(process.env.MYBICOCCA_FIXTURE_LOG!,
 
 const info: DeviceInfo = {
 	platform: 'desktop',
-	browser: 'chrome',
+	browser: which === 'deletion' ? 'firefox' : 'chrome',
 	browserVersion: '1',
 	system: 'test',
 	device: 'test',
@@ -48,6 +48,7 @@ class Fake {
 	call = (async (name: string) => {
 		if (this.dead) throw new DeviceDied('dead');
 		log(`call ${name}`);
+		if (which === 'deletion' && name === 'forget' && this.restarts === 0) throw Error('window.__ci.forget did not answer in 30000 ms');
 		return true;
 	}) as unknown as Device['call'];
 	locate = async () => ({ x: 0, y: 0 });
@@ -175,6 +176,13 @@ if (which === 'death' || which === 'budget' || which === 'restart-fails-once') {
 		log(`after starts after ${fake.restarts} restarts`);
 		await c.device.open('c');
 	});
+}
+
+if (which === 'deletion') {
+	for (const name of ['forgets', 'forgets again'])
+		scenario(name, async (_t, c) => {
+			await c.device.call('forget', []);
+		});
 }
 
 if (which === 'alive') {
