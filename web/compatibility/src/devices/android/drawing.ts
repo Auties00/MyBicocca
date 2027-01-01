@@ -58,7 +58,7 @@ export const ROWS: readonly Row[] = [
 	{
 		browser: 'chrome',
 		chrome: 'pinned',
-		apis: ['32', '34'],
+		apis: ['34'],
 		families: ['tablet'],
 		softwarePaint: true,
 		why: 'Chrome drew no letter and no icon on a page and on those opened after it, while boxes and lines and its own toolbar stayed',

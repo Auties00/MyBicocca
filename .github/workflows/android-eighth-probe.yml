@@ -2,7 +2,7 @@ name: Android, the screen's word
 # Reds of the Android targets: only the scenarios that failed, and .github/probe/eighth.ts.
 on:
   push:
-    branches: [ci/android-235-probe-1]
+    branches: [ci/android-235-probe-3]
 permissions:
   contents: read
 jobs:
@@ -37,13 +37,16 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 7
       matrix:
         include:
-          - { target: android-29-tablet-chrome-2, n: 1, only: "^(the browser reads|the screen)|probe text" }
-          - { target: android-29-tablet-chrome-2, n: 2, soft: true, only: "^(the browser reads|the screen)|probe text" }
-          - { target: android-29-phone-chrome-3, n: 3, only: "^(the browser reads|the screen)|probe text" }
-          - { target: android-29-phone-chrome-3, n: 4, soft: true, only: "^(the browser reads|the screen)|probe text" }
+          - { target: android-30-tablet-chrome-2, n: 1, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-31-tablet-chrome-2, n: 2, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-32-tablet-chrome-2, n: 3, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-33-tablet-chrome-2, n: 4, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-35-tablet-chrome-2, n: 5, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-36-tablet-chrome-2, n: 6, only: "^(the browser reads|the screen)|probe text [1-4]$" }
+          - { target: android-37.0-tablet-chrome-2, n: 7, only: "^(the browser reads|the screen)|probe text [1-4]$" }
     defaults:
       run:
         shell: bash
