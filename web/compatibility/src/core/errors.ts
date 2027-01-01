@@ -91,7 +91,7 @@ export const MACHINE_SIGNS: readonly RegExp[] = [
 	/\bENOSPC\b|no space left on device/i,
 	// The iOS simulator's GPU stand-in, and the simulator
 	/SimMetalHost|MTLSim|paravirtual/i,
-	/simctl.*(timed out|failed|error)|Unable to boot (the )?(device|simulator)|CoreSimulatorService/i,
+	/simctl.*(timed out|took longer than|failed|error)|Unable to boot (the )?(device|simulator)|CoreSimulatorService/i,
 	/xcodebuild failed|WebDriverAgent|WDA (did not|failed|is not)/i,
 	// adb and the emulator
 	/\badb\b[^\n]*(offline|not found|unauthorized|closed|no devices|cannot connect|protocol fault)/i,
