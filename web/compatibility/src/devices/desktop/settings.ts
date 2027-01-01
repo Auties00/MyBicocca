@@ -31,6 +31,13 @@ const BAR_PX = 8;
 /** How long the page's height must hold still once the bar came (it slides in). */
 const STEADY_MS = 300;
 /**
+ * Bars higher than this no browser has (139 is the most measured, Chrome with its notice): the page has not
+ * followed its window yet, and is given this long. A busy page held the height of the window before for more
+ * than `STEADY_MS`, 713 pixels in one of 931 and then larger (Chrome 142, CI run 53129632384).
+ */
+const NO_BARS = 200;
+const FOLLOWS_MS = 2500;
+/**
  * How often a window is sized again for bars it did not know: once for a bar that came, and once more
  * where the bars take another pixel or two in the new size. Then a page still too short is an error.
  */
@@ -484,10 +491,11 @@ export class BrowserSettings {
 		let seen = await read();
 		const tops = [seen.bars.top];
 		const start = Date.now();
-		for (let still = start; moved(seen) && Date.now() - still < STEADY_MS; ) {
+		const enough = ({ bars }: T) => (bars.top > NO_BARS ? FOLLOWS_MS : STEADY_MS);
+		for (let still = start; moved(seen) && Date.now() - still < enough(seen); ) {
 			if (Date.now() - start >= BAR_LIMIT_MS)
 				throw Error(
-					`The browser's bars over the page never held still for ${STEADY_MS} ms in ${BAR_LIMIT_MS / 1000} s: ${was.top} CSS pixels at the top when last measured, then ${tops.join(', ')}`
+					`The browser's bars over the page never held still for ${enough(seen)} ms in ${BAR_LIMIT_MS / 1000} s: ${was.top} CSS pixels at the top when last measured, then ${tops.join(', ')}`
 				);
 			await delay(100);
 			const next = await read();
