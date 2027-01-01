@@ -1,7 +1,7 @@
 // Finding the control a step is about, as a person would, and marking it for native taps.
 import { LINE, MARKERS, TARGET, type Band, type Rect, type Sought, type Viewport, type Within } from './contract.ts';
 import { belongs, describe, documents, frameOffset, frames, popped, pressedFor, reveal, scrollWindow, styleOf, viewport, type Control } from './dom.ts';
-import { desktopSite } from './audit.ts';
+import { desktopSite } from './width.ts';
 import { markSize, screenPerCss } from './markSize.ts';
 
 /** The attribute on the marks `paint` draws. */
