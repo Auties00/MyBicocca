@@ -6,6 +6,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { WrongHash } from '../download.ts';
 import { Unsupported } from './device.ts';
 import { byVersion, googleMd5 } from '../pins/lock.ts';
 import { geckodriverFor } from '../config/geckodriver.ts';
@@ -251,7 +252,7 @@ it('a browser @puppeteer/browsers installs comes through the suite’s own downl
 	t.mock.method(console, 'warn', () => {});
 	const artifact = (bytes: string | Buffer) => ({ source: 'chromedriver' as const, buildId: '120.0.1.2', sha256: createHash('sha256').update(bytes).digest('hex') });
 	try {
-		await assert.rejects(installArtifact(artifact('another file'), cache), /is pinned/);
+		await assert.rejects(installArtifact(artifact('another file'), cache), (error: Error) => error instanceof WrongHash && /is pinned/.test(error.message));
 		const file = await installArtifact(artifact(zip), cache);
 		assert.equal(readFileSync(file, 'utf8'), 'a driver');
 		assert.equal(asked.length, 2);
