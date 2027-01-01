@@ -361,6 +361,12 @@ export function demoApi(state?: DemoState, { announced, raced }: DemoAnnounced =
 				{ app: '1.1.0', installs: 812 },
 				{ app: '1.2.0-nightly.7', installs: 41 },
 				{ app: '1.0.2', installs: 23 }
+			]),
+		builtVersions: () =>
+			soon(() => [
+				'nightly',
+				...Array.from({ length: 9 }, (_, i) => `1.2.0-nightly.${i + 1}`),
+				...['1.1.0', '1.0.2', '1.0.1', '1.0.0']
 			])
 	};
 }

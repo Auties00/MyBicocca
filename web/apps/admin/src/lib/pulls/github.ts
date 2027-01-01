@@ -1,4 +1,4 @@
-/** What GitHub's public API tells of the pull requests, read by the browser and without a key. */
+/** What GitHub's public API tells of the project, read by the browser and without a key. */
 
 const REPOSITORY = 'MyBicocca/MyBicocca';
 const API = `https://api.github.com/repos/${REPOSITORY}`;
@@ -131,3 +131,9 @@ export const github: GitHub = {
 		return { runs: readRuns(body), budget };
 	}
 };
+
+/** The names of all tags: each version of the Android app that was built has one. */
+export async function tags(): Promise<string[]> {
+	const { body } = await get('tags?per_page=100');
+	return Array.isArray(body) ? body.map((tag) => text(record(tag).name)) : [];
+}

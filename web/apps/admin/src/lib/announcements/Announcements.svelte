@@ -43,6 +43,7 @@
 	import { demoCrowd } from '#lib/people/demo.ts';
 	import { nameIn, type Crowd } from '#lib/people/crowd.ts';
 	import Button from '#lib/ui/Button.svelte';
+	import Combo from '#lib/ui/Combo.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Input from '#lib/ui/Input.svelte';
 	import Segments from '#lib/ui/Segments.svelte';
@@ -55,10 +56,11 @@
 	import Laptop from './Laptop.svelte';
 	import Phone from './Phone.svelte';
 	import { inEditor } from './picture.ts';
+	import { choices } from './versions.ts';
 	import WebDialog from './WebDialog.svelte';
 
 	interface Props {
-		api: Pick<AppApi, 'announced' | 'announce' | 'sendImage' | 'usedVersions'>;
+		api: Pick<AppApi, 'announced' | 'announce' | 'sendImage' | 'usedVersions' | 'builtVersions'>;
 		/** What was announced before. */
 		deeds: () => Promise<Deed[]>;
 		profiles: Crowd['profiles'];
@@ -70,7 +72,9 @@
 	const id = $props.id();
 	const source = new Source(() => api.announced(), 60_000);
 	let past = $state.raw<Deed[]>([]);
-	let used = $state.raw<UsedVersion[]>();
+	let used = $state.raw<UsedVersion[]>([]);
+	let built = $state.raw<string[]>([]);
+	let searching = $state(false);
 
 	let kind = $state<Kind>('everyone');
 	let version = $state('');
@@ -136,15 +140,15 @@
 		}
 	}
 
-	/** Only to choose from, so it is no trouble if they aren't known. */
-	async function tellUsed() {
-		if (used) return;
-		used = [];
-		try {
-			used = await api.usedVersions();
-		} catch (e) {
-			if (!(e instanceof ApiError)) throw e;
-		}
+	/** Only to choose from, so it is no trouble if GitHub or the usage data doesn't answer. */
+	async function tellVersions() {
+		if (searching || built.length > 0) return;
+		searching = true;
+		const [tags, usage] = await Promise.allSettled([api.builtVersions(), api.usedVersions()]);
+		// Together, or the list would move while someone chooses from it.
+		if (tags.status === 'fulfilled') built = tags.value;
+		if (usage.status === 'fulfilled') used = usage.value;
+		searching = false;
 	}
 
 	$effect(() => watching(source));
@@ -170,7 +174,7 @@
 		if (to && touched) drafts.set(to, typed);
 		else if (to) drafts.delete(to);
 		({ kind = kind, version = version } = next);
-		if (kind === 'version') void tellUsed();
+		if (kind === 'version') void tellVersions();
 		if (!to) return;
 		said = undefined;
 		const [draft, now] = [drafts.get(to), writtenFor(to)];
@@ -351,19 +355,19 @@
 					</div>
 					<div class="sheet form">
 						{#if kind === 'version'}
-							<Input
+							<Combo
 								label="Version of the Android app"
-								list="{id}-versions"
-								placeholder={used?.[0]?.app ?? '1.0.0'}
+								choices={searching ? [] : choices(built, used, all)}
+								note={searching
+									? 'Looking for the versions…'
+									: built.length === 0
+										? 'Not all versions could be loaded. You can still type one.'
+										: undefined}
+								placeholder="Choose one, or type it"
 								maxlength={40}
 								error={version.trim() && !to ? 'Like 1.2.0 or 1.2.0-nightly.34' : undefined}
 								bind:value={() => version, (typed) => aimAt({ version: typed })}
 							/>
-							<datalist id="{id}-versions">
-								{#each used ?? [] as { app, installs } (app)}
-									<option value={app}>{installs} installs this week</option>
-								{/each}
-							</datalist>
 						{/if}
 						<Input
 							label="Title"

@@ -33,6 +33,7 @@ import {
 	type UsedVersion,
 	type WebError
 } from '@mybicocca/lab-server/protocol';
+import { tags } from '#lib/pulls/github.ts';
 
 /** The server said no, in words that end a sentence. `status` 0 means it couldn't be reached. */
 export class ApiError extends Error {
@@ -124,7 +125,9 @@ export const app = {
 			await call('POST', 'announcement-images', image, image.type)
 		).json() as Promise<AnnouncementImage>,
 	/** Of the Android app, the most used first. */
-	usedVersions: () => get<UsedVersion[]>('announcement-versions')
+	usedVersions: () => get<UsedVersion[]>('announcement-versions'),
+	/** Of the Android app, and some tags that aren't one. */
+	builtVersions: tags
 };
 
 export type AppApi = typeof app;
