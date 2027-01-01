@@ -8,21 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Unsupported } from './device.ts';
 import { byVersion, googleMd5 } from '../pins/lock.ts';
-import { geckodriverFor } from './geckodriver.ts';
+import { geckodriverFor } from '../config/geckodriver.ts';
 import { spawnSync } from 'node:child_process';
 import { crc32 } from 'node:zlib';
-import {
-	DEBIAN_CHROMIUM,
-	installArtifact,
-	isPuppeteer,
-	launcher,
-	readLock,
-	resolveChromedriver,
-	resolveRelease,
-	treeHash,
-	sourceFor,
-	type Lock
-} from './releases.ts';
+import { DEBIAN_CHROMIUM, isPuppeteer, readLock, sourceFor, type Lock } from '../config/releases.ts';
+import { installArtifact, launcher, resolveChromedriver, resolveRelease, treeHash } from './releases.ts';
 
 const lock: Lock = {
 	linux: {

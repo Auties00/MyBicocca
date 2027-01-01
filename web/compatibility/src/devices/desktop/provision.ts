@@ -41,12 +41,8 @@ import {
 } from './processes.ts';
 import { macScreen } from './macDisplay.ts';
 import { NoVirtualDisplay, virtualScreen } from './virtualDisplay.ts';
-import {
-	installArtifact,
-	readLock,
-	resolveChromedriver,
-	resolveRelease
-} from '../releases.ts';
+import { readLock } from '../../config/releases.ts';
+import { installArtifact, resolveChromedriver, resolveRelease } from '../releases.ts';
 
 /**
  * Gives a Windows runner a screen that holds, at the target's scaling and besides the taskbar, the

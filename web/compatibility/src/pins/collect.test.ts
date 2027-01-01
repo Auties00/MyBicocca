@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { allPins, GECKODRIVER } from '../devices/android/pins.ts';
-import type { Lock } from '../devices/releases.ts';
+import type { Lock } from '../config/releases.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
 import { collectPins, desktopPins, evidenceFor, gradlePin, readSources, type Pinned } from './collect.ts';
 

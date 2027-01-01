@@ -12,7 +12,8 @@ import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { installAppium, startAppium } from '../../setup/appium.ts';
 import { exited } from '../../time.ts';
-import { installArtifact, readLock, resolveChromedriver } from '../releases.ts';
+import { readLock } from '../../config/releases.ts';
+import { installArtifact, resolveChromedriver } from '../releases.ts';
 import { fetchPinned } from './download.ts';
 import { CHROMEDRIVER_FOR_CHROME_138, GECKODRIVER } from './pins.ts';
 

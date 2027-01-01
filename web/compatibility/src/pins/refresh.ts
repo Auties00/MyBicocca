@@ -16,7 +16,7 @@ import {
 	TESTDPC,
 	WEBVIEW
 } from '../devices/android/pins.ts';
-import { readLock, type Lock, type Release } from '../devices/releases.ts';
+import { readLock, type Lock, type Release } from '../config/releases.ts';
 import { PINS as IOS_PINS } from '../devices/ios/versions.ts';
 import { messageOf } from '../errors.ts';
 import { appiumPin, driverPin } from '../setup/appium.ts';

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Browser, BrowserPlatform, getDownloadUrl } from '@puppeteer/browsers';
 import { allPins, GECKODRIVER, type Pin } from '../devices/android/pins.ts';
-import { isPuppeteer, readLock, type Artifact, type Lock, type PuppeteerArtifact } from '../devices/releases.ts';
+import { isPuppeteer, readLock, type Artifact, type Lock, type PuppeteerArtifact } from '../config/releases.ts';
 import { VIRTUAL_DISPLAY } from '../devices/desktop/pins.ts';
 import { PACKAGES } from '../devices/ios/versions.ts';
 

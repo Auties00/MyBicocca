@@ -471,48 +471,6 @@
 	},
 	{
 		"type": "dependency",
-		"from": "src/pins/collect.ts",
-		"to": "src/devices/releases.ts",
-		"unresolvedTo": "../devices/releases.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "pins-alone"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/pins/lock.ts",
-		"to": "src/devices/geckodriver.ts",
-		"unresolvedTo": "../devices/geckodriver.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "pins-alone"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/pins/lock.ts",
-		"to": "src/devices/releases.ts",
-		"unresolvedTo": "../devices/releases.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "pins-alone"
-		}
-	},
-	{
-		"type": "dependency",
 		"from": "src/pins/mirror.ts",
 		"to": "src/devices/android/download.ts",
 		"unresolvedTo": "../devices/android/download.ts",
@@ -573,20 +531,6 @@
 		"from": "src/pins/refresh.ts",
 		"to": "src/devices/ios/versions.ts",
 		"unresolvedTo": "../devices/ios/versions.ts",
-		"dependencyTypes": [
-			"local",
-			"import"
-		],
-		"rule": {
-			"severity": "error",
-			"name": "pins-alone"
-		}
-	},
-	{
-		"type": "dependency",
-		"from": "src/pins/refresh.ts",
-		"to": "src/devices/releases.ts",
-		"unresolvedTo": "../devices/releases.ts",
 		"dependencyTypes": [
 			"local",
 			"import"

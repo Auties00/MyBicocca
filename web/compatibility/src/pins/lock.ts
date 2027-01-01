@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { OldBrowser } from '../config/support.ts';
-import { geckodriverFor } from '../devices/geckodriver.ts';
+import { geckodriverFor } from '../config/geckodriver.ts';
 import {
 	DEBIAN_CHROMIUM,
 	DEBIAN_LIBRARY_PATH,
@@ -17,7 +17,7 @@ import {
 	type Chromedriver,
 	type Lock,
 	type Release
-} from '../devices/releases.ts';
+} from '../config/releases.ts';
 
 async function text(url: string): Promise<string> {
 	const response = await fetch(url);

@@ -41,7 +41,7 @@ import {
 	type WindowMode
 } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
-import { geckodriverFor } from '../geckodriver.ts';
+import { geckodriverFor } from '../../config/geckodriver.ts';
 import { pickOpened, type NewTab } from '../opened.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
 import type { Emulator } from './adb.ts';
