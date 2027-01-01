@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { targets } from '../../config/matrix.ts';
-import { firefoxPrefs, type AndroidTarget } from './browsers.ts';
+import { chromiumFlags, firefoxPrefs, type AndroidTarget } from './browsers.ts';
 import { geckoCapabilities } from './capabilities.ts';
-import { drawing, firefoxOnGpu, named, ROWS, USUAL } from './drawing.ts';
+import { drawing, firefoxOnGpu, named, ROWS, softwarePaint, USUAL } from './drawing.ts';
 import { runnerInputs } from './emulator.ts';
 
 const android = targets.filter((t): t is AndroidTarget => t.kind === 'android');
@@ -23,6 +23,12 @@ test('Firefox draws in software but on the smaller tablet of Android 12L, whiche
 		assert.equal(firefoxPrefs(false, onGpu)['gfx.webrender.software'], !onGpu);
 	}
 	assert.equal(firefoxPrefs(false)['gfx.webrender.software'], true);
+});
+
+test('Chrome paints its pages in software on the tablets of Android 12L and 14, and nowhere else', () => {
+	for (const t of android) assert.equal(softwarePaint(t), ['32', '34'].includes(t.api) && t.family === 'tablet' && t.browser === 'chrome', t.id);
+	assert.ok(chromiumFlags('chrome', false, true).includes('--disable-gpu-rasterization'));
+	assert.ok(!chromiumFlags('chrome').includes('--disable-gpu-rasterization'));
 });
 
 test('every row names a device of the matrix, and no device is named by two', () => {

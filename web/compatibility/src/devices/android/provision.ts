@@ -20,7 +20,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { madeUpCamera } from '../../config/camera.ts';
-import { firefoxOnGpu } from './drawing.ts';
+import { firefoxOnGpu, softwarePaint } from './drawing.ts';
 import { Emulator } from './adb.ts';
 import { testApp } from './apps/build.ts';
 import {
@@ -404,9 +404,9 @@ async function preset(emulator: Pick<Emulator, 'sh' | 'write'>, pkg: string, fil
 }
 
 /** Writes the browser's flags or prefs where it reads them, and makes it the debug app that reads them. */
-async function writeFlags(emulator: Emulator, app: BrowserApp, camera: boolean, onGpu: boolean) {
-	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera, onGpu)));
-	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name, camera)));
+async function writeFlags(emulator: Emulator, app: BrowserApp, target: AndroidTarget, camera: boolean) {
+	if (app.engine === 'gecko') await emulator.write(geckoConfigPath(app.package), geckoConfig(firefoxPrefs(camera, firefoxOnGpu(target))));
+	else if (app.flagsFile) await emulator.write(`/data/local/tmp/${app.flagsFile}`, commandLine(chromiumFlags(app.name, camera, softwarePaint(target))));
 	else return;
 	await emulator.sh(['am', 'set-debug-app', '--persistent', app.package]);
 }
@@ -465,7 +465,7 @@ export async function provision(target: AndroidTarget, cache: string, emulator?:
 		await emulator.sh(['pm', 'grant', app.package, 'android.permission.CAMERA']).catch((e: Error) =>
 			console.log(`::warning title=Popups::${app.package} was not granted the camera: ${e.message}`)
 		);
-	await writeFlags(emulator, app, camera, firefoxOnGpu(target));
+	await writeFlags(emulator, app, target, camera);
 	if (app.name === 'chrome') {
 		log(`Handing ${app.label} its policies through TestDPC`);
 		await applyPolicies(emulator, [app.package], cache);
