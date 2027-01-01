@@ -23,21 +23,7 @@ import type { Rect, Viewport } from '../../page/contract.ts';
 import type { PageApi } from '../../page/index.ts';
 import type { Site } from '../../site/contract.ts';
 import { Timeout, within } from '../../time.ts';
-import {
-	DeviceDied,
-	DeviceFault,
-	HOME_TIME_ZONE,
-	NotPressable,
-	PressCovered,
-	Unsupported,
-	describeControl,
-	type CallOptions,
-	type Device,
-	type DeviceInfo,
-	type Point,
-	type Settings,
-	type WindowMode
-} from '../device.ts';
+import { DeviceDied, DeviceFault, HOME_TIME_ZONE, NotPressable, PressCovered, Unsupported, describeControl, type CallOptions, type Device, type DeviceInfo, type Point, type Settings } from '../device.ts';
 import { armClick, clicked, ClickedElsewhere, pressedAgain } from '../clicked.ts';
 import { geckodriverFor } from '../../config/geckodriver.ts';
 import { explainMarkers, holdsStill, leftItsPlace, LIFT_EDGE, notDrawnYet, panFor, redrawPartlySeen, resizedMeanwhile, standing, stillAfterKeyboard, untilDrawn, viewMoved, viewText, wentWithPage, type Markers, type Placed } from '../native.ts';
@@ -50,22 +36,21 @@ import { Notes, type AndroidSetup, type Common } from './parts.ts';
 import { AppiumFilm } from './films.ts';
 import { chromeTheme, chromeZoom, chromeZoomFor, desktopSite, firefoxAutomaticFonts, menu, placeBars, systemDarkTheme, type BrowserUi } from './browserUi.ts';
 import { apiLevel, chromedriverPinFor, pinnedGeckodriver } from './pins.ts';
-import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
+import { cropOff, drawingOff, findMarkersOff, markersGoneOff, stopMarkers } from './markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
-import { DRAWS_WITHIN_MS, drawsOrStartsAgain, FILL, FILLS, losesFreeWindow, windowDraws } from './windowDraws.ts';
 import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
 import { addressOf, classify, contextGone, historyMovesOf, isDead, pageGone, ProbeChannel, traversed, WebDriverChannel, type PageChannel } from './page.ts';
-import { display, fold, orientation, turn, type Hinged } from './posture.ts';
+import { fold, orientation, turn, type Hinged } from './posture.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from './fingerScroll.ts';
 import { swipeOnceMore } from './firstSwipe.ts';
 import { keptScheme, schemeSeen } from './keptScheme.ts';
 import { setTimeZone } from './provision.ts';
 import { prepare, unsupported } from './screen.ts';
-import { edgesShown, middle, notResponding, otherWindows, pageView, parseHierarchy, sheets, SUGGESTIONS_ID, taskOf, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
+import { edgesShown, middle, notResponding, pageView, parseHierarchy, SUGGESTIONS_ID, welcomeStep, resumedPackage, bringForward, repeatedDialog, type Answer, type UiNode, type WindowInfo } from './ui.ts';
 import { firstLine, messageOf } from '../../errors.ts';
 import { barBetweenPages, withBarOver } from './barOverPage.ts';
 import { Evidence } from './evidence.ts';
@@ -74,6 +59,7 @@ import { Tabs, tabs } from './page/tabs.ts';
 import { Scroll } from './input/scroll.ts';
 import { PageView } from './screen/pageView.ts';
 import { Dialogs } from './screen/dialogs.ts';
+import { Windows } from './screen/windows.ts';
 
 /** What the page reports of the settings it sees (prefers-color-scheme, reduced motion…). */
 type Appearance = Awaited<ReturnType<PageApi['appearance']>>;
@@ -106,6 +92,7 @@ export class AndroidDevice implements Device {
 	readonly #setup: AndroidSetup;
 	/** The emulator, each of its commands checking the scenario's lease before and after. */
 	readonly #e: Emulator;
+	readonly #windows: Windows;
 	readonly #dialogs: Dialogs;
 	readonly #view: PageView;
 	readonly #scroll: Scroll;
@@ -162,15 +149,8 @@ export class AndroidDevice implements Device {
 	 */
 	#desktopDefault = false;
 	#turned: boolean;
-	/** Whether a search for marks ended on a screen that showed one picture all along (`#prove`): looked into at the next reset. */
-	#stoodStill = false;
-	/** The window showed no colour after a new start either, which was said: not looked at again until the next boot, or until the screen shows a page's marks. */
-	#standsStill = false;
 	#posture?: 'closed' | 'half' | 'open';
 	#placed?: 'top' | 'bottom' | 'compact';
-	#window: WindowMode = 'full';
-	/** The browser is being started in a free window (`#setWindow`). */
-	#free = false;
 	/** When the last action that may open a tab began (a press, a key, a navigation). */
 	#actionAt = 0;
 	/** Whether Firefox's automatic font sizing was checked to be on. */
@@ -206,7 +186,7 @@ export class AndroidDevice implements Device {
 			running: () => this.#running(),
 			native: (work) => this.#native(work),
 			tree: () => this.#tree(),
-			windows: () => this.#windows(),
+			windows: () => this.#windows.windows(),
 			measureBars: () => this.#view.measureBars(),
 			call: (name, args, options) => this.call(name, args, options)
 		});
@@ -250,7 +230,7 @@ export class AndroidDevice implements Device {
 		this.#view = new PageView(common, {
 			evidence: this.#evidence,
 			placed: () => this.#placed,
-			window: () => this.#window,
+			window: () => this.#windows.window,
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
 			closeOffer: (nodes, inStep) => this.#dialogs.closeOffer(nodes, inStep),
@@ -262,6 +242,21 @@ export class AndroidDevice implements Device {
 			pkg: () => this.#pkg(),
 			tree: () => this.#tree(),
 			sleep: (ms) => this.#sleep(ms)
+		});
+		this.#windows = new Windows(common, {
+			evidence: this.#evidence,
+			view: this.#view,
+			dialogs: this.#dialogs,
+			hinge: this.#hinge,
+			turned: () => this.#turned,
+			pkg: () => this.#pkg(),
+			blank: () => this.#blank(),
+			tree: () => this.#tree(),
+			mobile: (name, args) => this.#mobile(name, args),
+			turn: (landscape) => this.#turn(landscape),
+			reopen: (url) => this.reopen(url),
+			sleep: (ms) => this.#sleep(ms),
+			call: (name, args, options) => this.call(name, args, options)
 		});
 		this.key = async (key: string) => {
 			this.#actionAt = Date.now();
@@ -285,7 +280,7 @@ export class AndroidDevice implements Device {
 			fold: () => this.#scroll.foldBars(),
 			...(movable && { place: (where: 'top' | 'bottom' | 'compact') => this.#placeBars(where) })
 		};
-		this.popups = { answer: async () => [...this.#dialogs.offersClosed.splice(0), ...(await this.#dialogs.answer()).map((a) => a.said)], windows: () => this.#windows() };
+		this.popups = { answer: async () => [...this.#dialogs.offersClosed.splice(0), ...(await this.#dialogs.answer()).map((a) => a.said)], windows: () => this.#windows.windows() };
 		this.inspect = setup.driving === 'chromedriver' && this.#app ? (url: string) => this.#inspect(url) : undefined;
 		this.startNotes = () => [...(this.#imageLine ? [this.#imageLine] : []), ...this.#notes.startNotes];
 		this.resetNotes = () => [...this.#notes.resetNotes];
@@ -320,7 +315,7 @@ export class AndroidDevice implements Device {
 					return { text, inPage: n.inPage, topShown: edges.top, bottomShown: edges.bottom, box: n.bounds };
 				});
 		};
-		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#setWindow(mode) } : undefined;
+		this.windowing = setup.modes.length > 1 ? { modes: setup.modes, set: (mode) => this.#windows.setWindow(mode) } : undefined;
 		this.film = { start: (file) => this.#film.start(file), stop: () => this.#film.stop() };
 		this.opened = (expect) => this.#tabs.opened(expect);
 		// geckodriver gives each start of Firefox a profile of its own, so `reopen` would lose the site's
@@ -473,7 +468,7 @@ export class AndroidDevice implements Device {
 	/** The intent that shows an address (`#shows`), in a window of its own size when `#free` says so. */
 	#intent(url: string, fresh: boolean): string[] {
 		const [am, start, ...rest] = this.#shows(url, fresh);
-		return this.#free ? [am!, start!, '--windowingMode', '5', ...rest] : [am!, start!, ...rest];
+		return this.#windows.free ? [am!, start!, '--windowingMode', '5', ...rest] : [am!, start!, ...rest];
 	}
 
 	/** In the browser, the Custom Tab, or the WebView. */
@@ -525,10 +520,10 @@ export class AndroidDevice implements Device {
 		// The posture was set before the browser started (`#foldAsConfigured`), and so before the turn, as
 		// reset() does: a fold turned and then closed shows its outer panel at the inner one's rotation,
 		// which stands it upright on a turned configuration.
-		this.#standsStill = false;
+		this.#windows.standsStill = false;
 		const turns = (await orientation(this.#hinge)) !== (screen.turned ? 'landscape' : 'portrait');
 		if (turns) await this.#turn(screen.turned);
-		const stood = await this.#drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
+		const stood = await this.#windows.drawsAgain(turns ? 'after the turn that follows its start' : 'after its start');
 		if (stood) this.#notes.startNotes.push(stood);
 		if (screen.bars && this.bars.place) await this.#placeBars(screen.bars);
 		// Firefox's automatic font sizing, as the configuration's text size needs it.
@@ -1398,14 +1393,14 @@ export class AndroidDevice implements Device {
 			// A page thrown back under a control (`#proven`) can leave it half under the toolbar: some of its
 			// marks show, and the page says a moment later that it stands elsewhere.
 			const still = frozen === undefined ? '' : `; the screen showed the same picture for ${Math.round(frozen / 1000)} s while the marks were up`;
-			if (frozen !== undefined) this.#stoodStill = true;
+			if (frozen !== undefined) this.#windows.stoodStill = true;
 			const how = `${name}: ${explainMarkers(markers)}${now ? ` (${standing(before)}, then ${standing(now)})` : ''}${still}${await this.#evidence.around()}`;
 			if (now && wentWithPage(before, now)) throw new Moved(how);
 			throw 'covered' in markers ? new Covered(how) : Error(how);
 		}
 		const found = markers.found;
 		// A screen that has shown the page's marks draws.
-		this.#standsStill = false;
+		this.#windows.standsStill = false;
 		// Gone where the set was, with a margin: a copy of the control elsewhere says nothing.
 		const where = { at: found, radius: near.radius + 48 };
 		const off = await marksOff({
@@ -1753,7 +1748,7 @@ export class AndroidDevice implements Device {
 		await this.#e.clearLogs();
 		await this.#leaveAddressBar();
 		if (await this.#e.keyboardShown()) await this.#hideKeyboard();
-		if (this.#window !== 'full') await this.#setWindow('full');
+		if (this.#windows.window !== 'full') await this.#windows.setWindow('full');
 		await this.closeOpened();
 		// The blank page first: it carries the page bundle, which the settings are checked through.
 		await this.open(this.#blank());
@@ -1781,49 +1776,12 @@ export class AndroidDevice implements Device {
 			if (after !== wanted) throw new DeviceDied(`The screen stays ${after}: it did not turn back to ${wanted}, as its configuration is`);
 		}
 		// The last scenario looked for its marks on a screen that did not change: whether the window draws at all.
-		if (this.#stoodStill) {
-			this.#stoodStill = false;
-			const stood = await this.#drawsAgain('since the last scenario');
+		if (this.#windows.stoodStill) {
+			this.#windows.stoodStill = false;
+			const stood = await this.#windows.drawsAgain('since the last scenario');
 			if (stood) this.#notes.resetNotes.push(stood);
 		}
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
-	}
-
-	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
-	#windowDraws(): Promise<boolean> {
-		return windowDraws({
-			fill: (colour) => this.call('fillWindow', [colour]),
-			shot: () => this.#e.screenshot(),
-			// The view read at each look: a dialog of Android's over the page hides it for a while.
-			filled: async (png) => {
-				const view = await this.#view.pageView();
-				return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
-			},
-			pause: () => this.#sleep(500),
-			now: () => Date.now()
-		});
-	}
-
-	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
-	async #drawsAgain(when: string): Promise<string | undefined> {
-		if (this.#setup.driving === 'native' || this.#standsStill) return undefined;
-		const stood = await drawsOrStartsAgain(when, {
-			draws: () => this.#windowDraws(),
-			answer: () =>
-				this.#dialogs.answer().then(
-					(answers) => answers.map((a) => a.said),
-					(error: unknown) => {
-						if (isDead(error)) throw error;
-						return [];
-					}
-				),
-			startAgain: () => this.reopen(this.#blank()),
-			keep: () => this.#evidence.keepScreen('stood-still').catch(() => '')
-		});
-		if (!stood) return undefined;
-		this.#standsStill = !stood.draws;
-		console.log(`::warning title=Window not drawn::${this.info.browser} on ${this.info.system}: ${stood.said}`);
-		return stood.said;
 	}
 
 	lease(): Device & { abandon(): void } {
@@ -1875,7 +1833,7 @@ export class AndroidDevice implements Device {
 			this.#turned = false;
 			this.#posture = undefined;
 			this.#placed = undefined;
-			this.#window = 'full';
+			this.#windows.window = 'full';
 			this.#state = this.#defaults();
 			this.#schemeRead = false;
 			await this.#start(this.#blank(), true);
@@ -2004,11 +1962,6 @@ export class AndroidDevice implements Device {
 		await this.#tabs.followRebuiltTab('its bar moved');
 	}
 
-	async #windows(): Promise<string[]> {
-		const windows = await this.#mobile<WindowInfo[]>('listWindows', { skipScreenshots: true });
-		return [...otherWindows(windows, this.#pkg()), ...sheets(await this.#tree(), this.#pkg())];
-	}
-
 	/**
 	 * The text of one of the browser's own pages, shadow roots included; the tab goes back after.
 	 * chrome://policy fills its table after loading, over WebUI messages: the text is read until two
@@ -2035,73 +1988,6 @@ export class AndroidDevice implements Device {
 	}
 
 	// ----- Windows on tablets and foldables -------------------------------------------------------
-
-	async #task(): Promise<{ id: number; mode: string }> {
-		const pkg = this.#setup.target.browser === 'customtabs' ? TEST_APP.package : this.#pkg();
-		const task = taskOf(await this.#e.sh(['dumpsys', 'activity', 'activities']), pkg);
-		if (!task) throw Error(`No task of ${pkg}`);
-		return task;
-	}
-
-	async #setWindow(mode: WindowMode): Promise<void> {
-		if (!this.#setup.modes.includes(mode)) throw new Unsupported(`${mode} is not offered on ${this.info.system}`);
-		const e = this.#e;
-		if (mode === 'full') {
-			if (this.#window === 'full') return;
-			// Out of a split or a free window: the browser starts again full screen on its page.
-			const url = (await this.call('url', [], { again: true }).catch(() => undefined)) as string | undefined;
-			await this.reopen(url ?? this.#blank());
-			this.#window = 'full';
-			return;
-		}
-		let task = await this.#task();
-		if (mode === 'split-half') {
-			// The other half: the Settings app, which any image has.
-			await e.sh(['am', 'start', '-W', '-a', 'android.settings.SETTINGS']);
-			await e.sh(['dumpsys', 'activity', 'service', 'SystemUIService', 'WMShell', 'splitscreen', 'moveToSideStage', String(task.id), '1']);
-		} else if (mode === 'freeform') {
-			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
-			await this.#sleep(1000);
-			task = await this.#task();
-			const lost = /freeform/.test(task.mode) && !(await this.#windowDraws());
-			if (lost) {
-				const kept = await this.#evidence.keepScreen('free-window').catch(() => '');
-				if (!losesFreeWindow(this.#setup.target)) throw Error(`The browser, moved open into a free window, drew nothing of its page there for ${DRAWS_WITHIN_MS / 1000} s${kept}`);
-				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${kept}`;
-				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
-				this.#notes.actionNotes.push(line);
-			}
-			if (lost || !/freeform/.test(task.mode)) {
-				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
-				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
-				this.#free = true;
-				await this.reopen(this.#blank()).finally(() => (this.#free = false));
-				// The start left a turned tablet upright.
-				if ((await orientation(this.#hinge)) !== (this.#turned ? 'landscape' : 'portrait')) await this.#turn(this.#turned);
-				task = await this.#task();
-			}
-			const { width, height } = await display(this.#e);
-			await e.sh(['am', 'task', 'resize', String(task.id), ...[0.1 * width, 0.1 * height, 0.75 * width, 0.85 * height].map((n) => String(Math.round(n)))]);
-		} else if (mode === 'desktop-windowing') {
-			await e.sh(['dumpsys', 'activity', 'service', 'SystemUIService', 'WMShell', 'desktopmode', 'moveToDesktop', String(task.id)]);
-		} else throw Error(`${mode} is not an Android window mode`);
-		const wanted = mode === 'split-half' ? /multi-window|split/ : /freeform/;
-		const end = Date.now() + 15_000;
-		for (;;) {
-			const now = await this.#task();
-			if (wanted.test(now.mode)) break;
-			if (Date.now() > end) throw Error(`The browser's window stayed ${now.mode}, not ${mode}`);
-			await this.#sleep(500);
-		}
-		this.#window = mode;
-		await this.#sleep(1200);
-	}
-
-	async #component(): Promise<string> {
-		const pkg = this.#pkg();
-		const resolved = (await this.#e.sh(['cmd', 'package', 'resolve-activity', '--brief', pkg]).catch(() => '')).trim().split('\n').pop() ?? '';
-		return resolved.includes('/') ? resolved : this.#setup.target.browser === 'webview' ? TEST_APP.webview : `${pkg}/${this.#app!.activity}`;
-	}
 }
 
 /** A setting of the system the page did not see in time, with what it saw last. */
