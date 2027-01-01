@@ -110,7 +110,7 @@ export class AndroidDevice implements Device {
 		const common: Common = { setup, e: this.#e, app: this.#app, info: this.info, notes: this.#notes };
 		this.#tabs = new Tabs(common, {
 			device: () => this,
-			page: () => this.#sessions.page,
+			reached: () => this.#sessions.reached,
 			channel: () => this.#sessions.channel(),
 			socket: () => this.#sessions.socket,
 			web: (work) => this.#sessions.web(work),
@@ -234,7 +234,6 @@ export class AndroidDevice implements Device {
 		});
 		this.#sessions = new Sessions(common, {
 			evidence: this.#evidence,
-			tabs: this.#tabs,
 			running: () => this.#running(),
 			sleep: (ms) => this.#sleep(ms)
 		});
@@ -379,7 +378,7 @@ export class AndroidDevice implements Device {
 
 	/** The browser's user agent, where a WebDriver session reaches the page. */
 	async userAgent(): Promise<string | undefined> {
-		if (!(this.#sessions.page instanceof WebDriverChannel)) return undefined;
+		if (!(this.#sessions.reached?.channel instanceof WebDriverChannel)) return undefined;
 		return (await this.#sessions.web((b) => b.execute('return navigator.userAgent'))) as string;
 	}
 
@@ -499,11 +498,12 @@ export class AndroidDevice implements Device {
 
 	/** Whether the browser still answers. After a failure (which is when the suite asks) the logs are kept. */
 	async alive(): Promise<boolean> {
+		const reached = this.#sessions.reached;
 		// A browser driven by nothing has no page to ask: whether it runs is all there is.
 		const living =
 			this.#setup.driving === 'native'
 				? (await this.#setup.emulator.alive()) && (await this.#running().catch(() => false))
-				: !!this.#sessions.page && (await this.#setup.emulator.alive()) && (await this.#sessions.page.alive().catch(() => false));
+				: !!reached && (await this.#setup.emulator.alive()) && (await reached.channel.alive().catch(() => false));
 		const crashes = await this.#setup.emulator.crashes(400);
 		if (!living || /\S/.test(crashes.replace(/^-+ beginning of \w+\s*$/gm, ''))) await this.#evidence.saveLogs(living ? 'failure' : 'died');
 		return living;

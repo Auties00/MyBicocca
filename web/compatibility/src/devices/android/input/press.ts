@@ -10,7 +10,7 @@ import { checkLease } from '../lease.ts';
 import type { Common, Notes } from '../parts.ts';
 import { findMarkersOff, markersGoneOff } from '../markers.ts';
 import { BEHIND_MS, marksOff, seekMarkers } from '../samePicture.ts';
-import { classify, isDead, WebDriverChannel } from '../page.ts';
+import { classify, isDead } from '../page.ts';
 import { Covered, Moved, OutsideView, provenAfterScroll } from '../fingerScroll.ts';
 import { pageView } from '../ui.ts';
 import { firstLine } from '../../../errors.ts';
@@ -30,7 +30,7 @@ const TOOLBAR_MOST = 80;
 /** What it asks of the device. */
 interface PressNeeds {
 	device(): Device;
-	readonly sessions: Pick<Sessions, 'channel' | 'own' | 'tree' | 'web'>;
+	readonly sessions: Pick<Sessions, 'channel' | 'reached' | 'tree' | 'web'>;
 	readonly evidence: Pick<Evidence, 'around'>;
 	readonly tabs: Pick<Tabs, 'actionAt'>;
 	readonly dialogs: Pick<Dialogs, 'answer'>;
@@ -72,12 +72,11 @@ export class Press {
 
 	/** Where the marked control should be on screen, and how far from it to look first. */
 	async #predict(what: string, rect: Rect, viewport: Viewport): Promise<{ at: Point; radius: number }> {
-		const page = this.#d.sessions.channel();
 		const scale = viewport.devicePixelRatio * viewport.visual.scale;
 		const radius = Math.max(48, (Math.max(rect.width, rect.height) * scale) / 2 + 32);
 		// `mobile: viewportElementRect` is Appium's, in its web context: a page driven outside Appium
 		// (geckodriver, chromedriver of its own) is placed by the page view, as Appium's own fallback does.
-		if (page instanceof WebDriverChannel && !this.#d.sessions.own) {
+		if (this.#d.sessions.reached?.by === 'appium') {
 			try {
 				const box = await this.#d.sessions.web(async (b) => {
 					const element = await b.findElement('css selector', '[data-ci-target]');

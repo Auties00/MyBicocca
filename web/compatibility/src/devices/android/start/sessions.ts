@@ -6,7 +6,7 @@ import { DeviceDied, type DeviceInfo } from '../../device.ts';
 import type { Emulator } from '../adb.ts';
 import type { BrowserApp } from '../browsers.ts';
 import { appiumCapabilities, type SessionPlan } from '../capabilities.ts';
-import { APPIUM, chromedriverDir, pinnedChromedriver, type DriverServer } from '../drivers.ts';
+import { APPIUM, chromedriverDir, pinnedChromedriver } from '../drivers.ts';
 import { checkLease } from '../lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
 import { chromedriverPinFor } from '../pins.ts';
@@ -14,12 +14,12 @@ import { contextBack } from '../contextBack.ts';
 import { classify, contextGone, pageGone, type PageChannel } from '../page.ts';
 import { parseHierarchy, type UiNode } from '../ui.ts';
 import type { Evidence } from '../evidence.ts';
-import { Tabs, tabs } from '../page/tabs.ts';
+import { tabs } from '../page/tabs.ts';
+import type { Driver, Reached } from './reached.ts';
 
 /** What they ask of the device. */
 interface SessionsNeeds {
 	readonly evidence: Pick<Evidence, 'keepSessionLogs'>;
-	readonly tabs: Pick<Tabs, 'mainHandle' | 'currentHandle'>;
 	running(): Promise<boolean>;
 	sleep(ms: number): Promise<void>;
 }
@@ -34,14 +34,8 @@ export class Sessions {
 	readonly #d: SessionsNeeds;
 	socket?: string;
 	session?: WebdriverIO.Browser;
-	/**
-	 * The page's WebDriver session outside Appium, with its driver process: geckodriver's for Firefox,
-	 * chromedriver's for a socket Appium does not list. None: the page is in Appium's web context.
-	 */
-	own?: { browser: WebdriverIO.Browser; server: DriverServer; name: 'geckodriver' | 'chromedriver' };
-	page?: PageChannel;
-	webContext: string | null = null;
-	#inWeb = false;
+	/** None before the start has reached the page, after the sessions ended, and for a browser only its screen is read of. */
+	reached?: Reached;
 	/** Session commands, one at a time; each epoch (one session) has its own queue. */
 	#queue: Promise<unknown> = Promise.resolve();
 	#epoch = 0;
@@ -82,18 +76,18 @@ export class Sessions {
 	}
 
 	web = <T>(work: (browser: WebdriverIO.Browser) => Promise<T>, limit?: number): Promise<T> => {
-		const own = this.own;
 		const session = this.session;
 		const epoch = this.#epoch;
-		const want = tabs.getStore()?.handle ?? this.#d.tabs.mainHandle;
+		const reached = this.reached?.by === 'probe' ? undefined : this.reached;
+		const want = tabs.getStore()?.handle ?? reached?.tabs.main;
 		return this.exclusive(async () => {
 			let browser: WebdriverIO.Browser;
-			if (own) browser = own.browser;
+			if (reached?.by === 'webdriver') browser = reached.driver.browser;
 			else {
 				if (!session) throw new DeviceDied('The Appium session is gone');
-				if (!this.webContext) throw new DeviceDied('The browser has no page to drive');
-				if (!this.#inWeb) {
-					const context = this.webContext;
+				if (!reached) throw new DeviceDied('The browser has no page to drive');
+				if (reached.in === 'native') {
+					const context = reached.context;
 					const away = await contextBack({
 						change: () => session.switchAppiumContext(context),
 						gone: contextGone,
@@ -109,17 +103,17 @@ export class Sessions {
 					}
 					// A switch that finishes after the session was replaced says nothing about the new one.
 					if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-					this.#inWeb = true;
+					reached.in = 'web';
 				}
 				browser = session;
 			}
 			// A lost page is a dead browser: the scenario fails on it, and the browser is restarted.
-			const ownTab = !want || want === this.#d.tabs.mainHandle;
+			const ownTab = !want || want === reached.tabs.main;
 			try {
 				// The tab this call is for: switching brings it to the front, where native input reaches it.
-				if (want && want !== this.#d.tabs.currentHandle) {
+				if (want && want !== reached.tabs.current) {
 					await browser.switchToWindow(want);
-					if (epoch === this.#epoch) this.#d.tabs.currentHandle = want;
+					reached.tabs.current = want;
 				}
 				return await work(browser);
 			} catch (error) {
@@ -139,10 +133,11 @@ export class Sessions {
 		const epoch = this.#epoch;
 		return this.exclusive(async () => {
 			if (!session) throw new DeviceDied('The Appium session is gone');
-			if (this.#inWeb) {
+			const reached = this.reached;
+			if (reached?.by === 'appium' && reached.in === 'web') {
 				await session.switchAppiumContext('NATIVE_APP');
 				if (epoch !== this.#epoch) throw new DeviceDied('The session this command was for has ended');
-				this.#inWeb = false;
+				reached.in = 'native';
 			}
 			return work(session);
 		}, limit).catch((error) => {
@@ -165,7 +160,7 @@ export class Sessions {
 		return {
 			serial: this.#setup.emulator.serial,
 			// A page driven outside Appium leaves the UiAutomator2 session native only.
-			driving: this.#setup.driving === 'geckodriver' || this.own ? 'probe' : this.#setup.driving,
+			driving: this.#setup.driving === 'geckodriver' ? 'probe' : this.#setup.driving,
 			app: this.#setup.target.browser === 'webview' ? undefined : this.#app,
 			socket: this.socket,
 			chromedriverDir: chromedriverDir(this.#setup.cache),
@@ -200,7 +195,6 @@ export class Sessions {
 			throw error;
 		}
 		this.session = session;
-		this.#inWeb = false;
 	}
 
 	/**
@@ -210,19 +204,16 @@ export class Sessions {
 	async teardown(): Promise<void> {
 		this.#epoch++;
 		this.#queue = Promise.resolve();
-		const own = this.own;
-		const session = this.session;
-		this.own = undefined;
+		const { reached, session } = this;
+		this.reached = undefined;
 		this.session = undefined;
-		this.webContext = null;
-		this.#inWeb = false;
-		this.#d.tabs.mainHandle = this.#d.tabs.currentHandle = undefined;
-		this.page = undefined;
-		if (own) {
-			await this.#end(own.name, own.browser);
-			await own.server[Symbol.asyncDispose]();
-		}
+		if (reached?.by === 'webdriver') await this.endDriver(reached.driver);
 		if (session) await this.#end('the Appium session', session);
+	}
+
+	async endDriver(driver: Driver): Promise<void> {
+		await this.#end(driver.name, driver.browser);
+		await driver.server[Symbol.asyncDispose]();
 	}
 
 	/** Ends a session, waited for 30 s at most; one already gone is as good as ended. */
@@ -237,8 +228,8 @@ export class Sessions {
 		// An error, not a skip: the first page call added to this path must not pass its check in silence.
 		if (this.#setup.driving === 'native')
 			throw Error(`${this.info.browser} ${this.info.browserVersion} is older than the app supports: no driver or probe reaches its page, only its screen is read`);
-		if (!this.page) throw new DeviceDied('The browser is not running');
-		return this.page;
+		if (!this.reached) throw new DeviceDied('The browser is not running');
+		return this.reached.channel;
 	}
 
 	async tree(): Promise<UiNode[]> {

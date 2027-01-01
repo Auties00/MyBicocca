@@ -23,6 +23,7 @@ import type { Tabs } from '../page/tabs.ts';
 import type { Dialogs } from '../screen/dialogs.ts';
 import type { Windows } from '../screen/windows.ts';
 import type { Stance } from '../screen/stance.ts';
+import type { Driver } from './reached.ts';
 import type { Sessions } from './sessions.ts';
 
 /** The guest's 1-minute load average below which a browser is started (`start`): settled enough to answer. */
@@ -141,11 +142,12 @@ export class Start {
 			const major = Number.parseInt(this.info.browserVersion, 10);
 			const version = geckodriverFor(major);
 			if (!pinnedGeckodriver(version)) throw Error(`geckodriver ${version} is not pinned for Android (pins.ts GECKODRIVER)`);
-			const driver = await startGeckodriver(version, this.#setup.cache);
+			const server = await startGeckodriver(version, this.#setup.cache);
+			let driver: Driver;
 			try {
 				const browser = await remote({
 					hostname: '127.0.0.1',
-					port: driver.port,
+					port: server.port,
 					path: '/',
 					capabilities: geckoCapabilities({
 						serial: this.#setup.emulator.serial,
@@ -158,14 +160,17 @@ export class Start {
 					connectionRetryTimeout: 300_000,
 					logLevel: 'warn'
 				});
-				this.#d.sessions.own = { browser, server: driver, name: 'geckodriver' };
+				driver = { browser, server, name: 'geckodriver' };
 			} catch (error) {
-				await driver[Symbol.asyncDispose]();
+				await server[Symbol.asyncDispose]();
 				throw new DeviceDied(`geckodriver could not start Firefox: ${messageOf(error)}`, { cause: error });
 			}
-			await this.#d.sessions.newSession();
+			await this.#d.sessions.newSession().catch(async (error: unknown) => {
+				await this.#d.sessions.endDriver(driver);
+				throw error;
+			});
 			const channel = new WebDriverChannel(this.#d.sessions.web);
-			this.#d.sessions.page = channel;
+			this.#d.sessions.reached = { by: 'webdriver', channel, tabs: {}, driver };
 			await this.#d.sessions.web((b) => b.url(url));
 			await channel.ready();
 			await this.#d.tabs.adoptWindows();
@@ -207,7 +212,7 @@ export class Start {
 			await this.#d.sessions.newSession();
 			this.#d.tabs.claims.keepOnly(undefined);
 			const channel = new ProbeChannel(site.probe, () => this.#d.running(), this.#d.tabs.claims);
-			this.#d.sessions.page = channel;
+			this.#d.sessions.reached = { by: 'probe', channel };
 			await this.#firstDocument(site.probe, generation, url);
 			// This device's own document: the newest, which the start just loaded.
 			if (!channel.resolve()) throw new DeviceDied(`${this.info.browser}'s page is not connected to the probe`);
@@ -241,9 +246,9 @@ export class Start {
 			// front of the page until it has one (Opera's welcome) is gone past on the screen.
 			await this.#d.sessions.newSession();
 			await this.#pageOnSocket(this.#d.sessions.socket, url);
-			await this.#ownChromedriver(this.#app, this.#d.sessions.socket);
+			const driver = await this.#ownChromedriver(this.#app, this.#d.sessions.socket);
 			const channel = new WebDriverChannel(this.#d.sessions.web);
-			this.#d.sessions.page = channel;
+			this.#d.sessions.reached = { by: 'webdriver', channel, tabs: {}, driver };
 			if (this.#setup.target.browser === 'customtabs') await this.#d.tabs.focusTab(url);
 			await this.#d.tabs.adoptWindows();
 			await channel.ready();
@@ -252,16 +257,17 @@ export class Start {
 		await this.#d.sessions.newSession();
 		const plan = this.#d.sessions.plan();
 		const end = Date.now() + 90_000;
+		let context: string | null;
 		for (;;) {
 			const contexts = (await this.#d.sessions.native((s) => s.getAppiumContexts())).map((c) => (typeof c === 'string' ? c : c.id));
-			this.#d.sessions.webContext = pickContext(contexts, plan);
-			if (this.#d.sessions.webContext) break;
+			context = pickContext(contexts, plan);
+			if (context) break;
 			if (Date.now() > end)
 				throw new DeviceDied(`No web context for ${this.info.browser}: ${contexts.join(', ')}${await this.#d.evidence.devtoolsReport()}${await this.#d.evidence.startEvidence()}`);
 			await this.#d.sleep(1000);
 		}
 		const channel = new WebDriverChannel(this.#d.sessions.web);
-		this.#d.sessions.page = channel;
+		this.#d.sessions.reached = { by: 'appium', channel, tabs: {}, context, in: 'native' };
 		if (this.#setup.target.browser === 'customtabs') await this.#d.tabs.focusTab(url);
 		await this.#d.tabs.adoptWindows();
 		await channel.ready();
@@ -348,7 +354,7 @@ export class Start {
 	 * releases.lock.json pins for the Chromium milestone the socket itself names (`/json/version`).
 	 * Its log goes to the configuration's results, as Appium's chromedriver log goes to Appium's.
 	 */
-	async #ownChromedriver(app: BrowserApp, socket: string): Promise<void> {
+	async #ownChromedriver(app: BrowserApp, socket: string): Promise<Driver> {
 		const pin = chromedriverPinFor(this.#setup.target);
 		let driver: { executable: string; disableBuildCheck: boolean } | undefined = pin && {
 			executable: await pinnedChromedriver(pin, this.#setup.cache),
@@ -375,7 +381,7 @@ export class Start {
 				connectionRetryTimeout: 300_000,
 				logLevel: 'warn'
 			});
-			this.#d.sessions.own = { browser, server, name: 'chromedriver' };
+			return { browser, server, name: 'chromedriver' };
 		} catch (error) {
 			await server[Symbol.asyncDispose]();
 			throw new DeviceDied(

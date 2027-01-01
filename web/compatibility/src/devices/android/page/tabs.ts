@@ -6,6 +6,7 @@ import type { BrowserApp } from '../browsers.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { sameLease } from '../lease.ts';
 import type { AndroidSetup, Common, Notes } from '../parts.ts';
+import type { Handles, Reached } from '../start/reached.ts';
 import { afterRebuild, Claims, isDead, openedDocument, ProbeChannel, WebDriverChannel, type PageChannel } from '../page.ts';
 import { tabsOpen, type UiNode } from '../ui.ts';
 import { closeTabs, inNoTab, numbersTabs, TabStuck } from '../closeTabs.ts';
@@ -26,8 +27,8 @@ const ONE_WINDOW =
 /** What they ask of the device. */
 interface TabsNeeds {
 	device(): Device;
-	/** The channel of the device's own page, where one is connected. */
-	page(): PageChannel | undefined;
+	/** How the device's own page is reached, where it is. */
+	reached(): Reached | undefined;
 	/** The channel of the tab a call is for. */
 	channel(): PageChannel;
 	/** The browser's DevTools socket, where it was looked for. */
@@ -48,9 +49,7 @@ export class Tabs {
 	readonly info: DeviceInfo;
 	readonly #notes: Notes;
 	readonly #d: TabsNeeds;
-	/** WebDriver: the tab this device drives, the tab the driver is on now, the tabs there at start. */
-	mainHandle?: string;
-	currentHandle?: string;
+	/** WebDriver: the tabs there at start. */
 	#startHandles = new Set<string>();
 	/** Every tab known not to be a new one: those at start and those `opened` already returned. */
 	#known = new Set<string>();
@@ -72,10 +71,17 @@ export class Tabs {
 		this.#d = device;
 	}
 
+	/** The handles of a page a driver reaches; none for the probe, and with no page. */
+	get #handles(): Handles | undefined {
+		const reached = this.#d.reached();
+		return reached?.by === 'probe' ? undefined : reached?.tabs;
+	}
+
 	/** The tab the driver is on is this device's own; every tab there now is not a new one. */
 	async adoptWindows() {
+		const handles = this.#handles;
 		const [handle, all] = await this.#d.web(async (b) => [await b.getWindowHandle(), await b.getWindowHandles()] as const);
-		this.mainHandle = this.currentHandle = handle;
+		if (handles) handles.main = handles.current = handle;
 		this.#startHandles = new Set(all);
 		this.#known = new Set(all);
 		this.#numbered = numbersTabs(await this.#pages(), handle);
@@ -106,7 +112,7 @@ export class Tabs {
 	 * Those of the driver's handles that are tabs, without the pages the browser keeps for itself (`inNoTab`).
 	 * Asked each time there is one, and never remembered: such a page may become a tab later.
 	 */
-	async #tabsOf(handles: string[], main = this.mainHandle): Promise<string[]> {
+	async #tabsOf(handles: string[], main = this.#handles?.main): Promise<string[]> {
 		if (!handles.length || !main) return handles;
 		const own = inNoTab(await this.#pages(), main, handles, this.#numbered);
 		for (const handle of own)
@@ -174,9 +180,10 @@ export class Tabs {
 	 * android-32-phone-chrome, from a scenario on, each 20 s longer).
 	 */
 	async closeOpened(): Promise<void> {
-		const page = this.#d.page();
-		if (page instanceof WebDriverChannel && this.mainHandle) {
-			const main = this.mainHandle;
+		const reached = this.#d.reached();
+		const handles = this.#handles;
+		if (handles?.main) {
+			const main = handles.main;
 			const extra = await this.#tabsOf((await this.#d.web((b) => b.getWindowHandles())).filter((h) => !this.#startHandles.has(h)));
 			// What the driver says when one would not close tells a tab closed under it (Chrome building its
 			// tab again after a setting) from one that stays (closeTabs.ts).
@@ -201,12 +208,13 @@ export class Tabs {
 				console.warn(note);
 				this.#notes.resetNotes.push(note);
 			}
-			this.currentHandle = undefined;
+			handles.current = undefined;
 			await tabs.run({ handle: main }, () => this.#d.web((b) => b.getWindowHandle()));
 			this.#known = new Set(this.#startHandles);
 			return;
 		}
-		if (page instanceof ProbeChannel) {
+		if (reached?.by === 'probe') {
+			const page = reached.channel;
 			// The newest tab is in front: back closes a tab opened with no history of its own.
 			const own = page.resolve();
 			for (let i = 0; i < 5 && page.probe.documents().some((d) => d.id !== own); i++) {
@@ -240,11 +248,12 @@ export class Tabs {
 
 	/** A new tab first, or closing the only one would leave the driver without a page. */
 	async replaceTab(url: string): Promise<void> {
-		const old = this.mainHandle!;
+		const at = this.#handles!;
+		const old = at.main!;
 		const { handle } = await this.#d.web((b) => b.createWindow('tab'));
 		await this.#d.web((b) => b.closeWindow());
-		this.mainHandle = handle;
-		this.currentHandle = undefined;
+		at.main = handle;
+		at.current = undefined;
 		for (const handles of [this.#startHandles, this.#known]) {
 			handles.delete(old);
 			handles.add(handle);
@@ -261,9 +270,10 @@ export class Tabs {
 	 * too, in case: no rebuild was seen for one. `why` names what was changed, for the log.
 	 */
 	async followRebuiltTab(why: string, rebuilds = false): Promise<void> {
-		if (!(this.#d.page() instanceof WebDriverChannel) || !this.mainHandle) return;
-		const before = this.mainHandle;
-		this.mainHandle = undefined;
+		const handles = this.#handles;
+		if (!handles?.main) return;
+		const before = handles.main;
+		handles.main = undefined;
 		try {
 			const end = Date.now() + 15_000;
 			// For a moment the browser may have no tab at all: a page it keeps for itself, alone in the list then, is not followed.
@@ -281,18 +291,18 @@ export class Tabs {
 				next = 'keep';
 			}
 			if (next === 'keep') {
-				this.mainHandle = before;
+				handles.main = before;
 				return;
 			}
 			if (next === 'wait' || 'lost' in next)
 				throw new DeviceDied(`${this.info.browser} built its tabs again as ${why}, and has ${next === 'wait' ? 0 : next.lost}: which is the page's is not known`);
 			const tab = next.follow;
-			this.currentHandle = undefined;
+			handles.current = undefined;
 			await this.#d.web((b) => b.switchToWindow(tab));
 			await this.adoptWindows();
 			console.log(`${this.info.browser} built its tab again as ${why}: the driver follows the new one`);
 		} finally {
-			this.mainHandle ??= before;
+			handles.main ??= before;
 		}
 	}
 }
