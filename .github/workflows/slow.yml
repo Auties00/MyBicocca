@@ -46,7 +46,7 @@ jobs:
       max-parallel: 2
       matrix:
         include:
-          - { id: ios-18.6-phone-3, runner: macos-26, n: slow, only: '^lab slow pages$', hw: '', old: '' }
+          - { id: ios-18.6-phone-3, runner: macos-26, n: fresh, only: '^(lab within the app|paint .*|english .*)$', hw: '', old: '' }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
     env:

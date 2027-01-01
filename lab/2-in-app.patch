@@ -1,0 +1,32 @@
+diff --git a/web/compatibility/src/suite/areas/pages.ts b/web/compatibility/src/suite/areas/pages.ts
+index 5daa72a1d..1ffa48dfe 100644
+--- a/web/compatibility/src/suite/areas/pages.ts
++++ b/web/compatibility/src/suite/areas/pages.ts
+@@ -109,6 +109,27 @@ area((c) => {
+ 		if (problems.length) throw Error(problems.join(' || '));
+ 	});
+ 
++	scenario('lab within the app', async (_t, c) => {
++		const d = c.device as typeof c.device & { script<T>(source: string, rerun: boolean, ...args: unknown[]): Promise<T> };
++		const { execSync } = await import('node:child_process');
++		const memory = () => execSync("ps -axo rss,comm | grep 'WebKit.WebContent' | grep -v grep | sort -rn | head -2 | awk '{printf \"%d MB \", $1/1024}'").toString();
++		await visit(d, c.site, 'calendar?view=day');
++		const ways = ['/services', '/elearning', '/map', '/calendar'];
++		let took: number[] = [];
++		for (let i = 0; i < 400; i++) {
++			const at = ways[i % 4];
++			const ms = await d.script<number>(`var a = document.querySelector('[data-shell-tabbar] a[href^="${at}"]'); window.__labAt = performance.now(); window.__labDone = 0; a.click(); var n = 0; (function look() { if (location.pathname.indexOf("${at}") === 0 && document.querySelector('main h1, main h2, main canvas')) { requestAnimationFrame(function () { window.__labDone = performance.now() - window.__labAt }) } else if (n++ < 600) setTimeout(look, 10) })(); return 0`, false);
++			let done = ms;
++			for (const end = Date.now() + 15_000; !done && Date.now() < end; ) done = await d.script<number>('return window.__labDone', true);
++			took.push(Math.round(done));
++			if (took.length === 40) {
++				const sorted = [...took].sort((x, y) => x - y);
++				console.log(`LAB in-app ${i + 1}: median ${sorted[20]} ms, slowest ${sorted[39]}; history ${await d.script<number>('return history.length', true)}; ${memory()}`);
++				took = [];
++			}
++		}
++	}, { timeout: 40 * 60_000 });
++
+ 	for (const route of pages)
+ 		scenario(`page ${route}`, async (t, c) => {
+ 			const d = c.device;

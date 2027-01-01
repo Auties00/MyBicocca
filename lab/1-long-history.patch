@@ -1,0 +1,123 @@
+Date: Fri, 1 Jan 2027 18:57:54 +0100
+Subject: [PATCH] Compatibility: Safari is started afresh between scenarios
+ once its history is long
+
+From iOS 18 on, each page opened in one Safari made the next slower: 0.5 s an opening at first, 3 s after 300, up to 13 s later in a job, 30 to 45 minutes in each part on iOS 18.6. It goes with the length of the tab's history: pages put in each other's place stayed fast, and clearing the storage changed nothing. At 60 entries the next scenario now starts in a fresh Safari, and the log says so.
+---
+ web/compatibility/src/devices/ios/device.ts   | 20 +++++++++++++++++--
+ .../src/devices/ios/keyboardMark.test.ts      | 19 +++++++++++++++++-
+ web/compatibility/src/devices/ios/versions.ts |  9 +++++++++
+ 3 files changed, 45 insertions(+), 3 deletions(-)
+
+diff --git a/web/compatibility/src/devices/ios/device.ts b/web/compatibility/src/devices/ios/device.ts
+index 7219ec884..f348e942e 100644
+--- a/web/compatibility/src/devices/ios/device.ts
++++ b/web/compatibility/src/devices/ios/device.ts
+@@ -100,6 +100,7 @@ import {
+ 	describeScreen,
+ 	isTablet,
+ 	keepsKeyboardMark,
++	longHistory,
+ 	parseVersion,
+ 	safariStarts,
+ 	startUntilListed,
+@@ -1531,6 +1532,22 @@ return true;`,
+ 		return typing && missing > 4;
+ 	}
+ 
++	/** The blank page a scenario starts from, in Safari started afresh where its history has grown long. */
++	private async openBlank() {
++		const { blank, target } = this.core;
++		const most = longHistory(target);
++		const entries = most === Infinity ? 0 : await this.script<number>('return history.length', true).catch((error: unknown) => {
++			if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
++			return 0;
++		});
++		if (entries >= most) {
++			console.log(`Safari was started afresh: ${entries} entries in its history slow every opening`);
++			return this.reopenNow(blank);
++		}
++		if (keepsKeyboardMark(target)) return this.openWithoutMark(blank);
++		return this.open(blank);
++	}
++
+ 	/** `open`, in Safari started anew where a keyboard was seen in it (`keepsKeyboardMark`). An installed app has its own. */
+ 	private async openWithoutMark(url: string) {
+ 		if (!this.core.keyboardSeen || this.app !== this.core.bundle) return this.navigate(`opening ${url}`, () => this.driver.navigateTo(url), url);
+@@ -1927,8 +1944,7 @@ return true;`,
+ 			if ((await this.readOrientation()) !== turned || core.state.orientation !== turned) await this.turn(turned);
+ 			await this.keysAway();
+ 			await closeTabs(this);
+-			if (keepsKeyboardMark(core.target)) await this.openWithoutMark(core.blank);
+-			else await this.open(core.blank);
++			await this.openBlank();
+ 			// Without it presses start from an estimate; the markers still decide.
+ 			await this.calibrate().catch((error: Error) => {
+ 				if (error instanceof Abandoned || error instanceof DeviceDied) throw error;
+diff --git a/web/compatibility/src/devices/ios/keyboardMark.test.ts b/web/compatibility/src/devices/ios/keyboardMark.test.ts
+index d354923da..8d64adce2 100644
+--- a/web/compatibility/src/devices/ios/keyboardMark.test.ts
++++ b/web/compatibility/src/devices/ios/keyboardMark.test.ts
+@@ -10,7 +10,7 @@ import { BLUR, FIELD_COVER } from './scripts.ts';
+ import { keepsKeyboardMark, type IosTarget } from './versions.ts';
+ 
+ /** A device over a page; `keys`: whether the driver sees a keyboard, `missing`: the px of the page out of sight. */
+-function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean; missing?: number }) {
++function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean; missing?: number; history?: number }) {
+ 	const target = { kind: 'ios', id: 'x', browser: 'safari', version: '26.0', family: 'phone', device: 'iPhone 16e', screen: { text: 1, dark: false, turned: false }, ...of } as unknown as IosTarget;
+ 	const info: DeviceInfo = { platform: 'ios', browser: target.browser, browserVersion: target.version, system: `iOS ${target.version}`, device: target.device, screen: '', touch: true };
+ 	const core = new internals.Core(target, target.screen, { udid: 'UDID', version: target.version, wda: '/wda' }, 'http://127.0.0.1:4000/__ci/blank', '/tmp/results');
+@@ -22,6 +22,7 @@ function session(of: Partial<IosTarget>, page: { keys: boolean; typing?: boolean
+ 		switchAppiumContext: async () => {},
+ 		execute: async (source: string) => {
+ 			if (source === FIELD_COVER) return { typing: page.typing ?? false, missing: page.missing ?? 0 };
++			if (source === 'return history.length') return page.history ?? 1;
+ 			if (source !== BLUR) return null;
+ 			did.push('left the field');
+ 			Object.assign(page, { typing: false, missing: 0 });
+@@ -75,6 +76,22 @@ test('a keyboard only a fill waited for counts too', async () => {
+ 	assert.equal(core.afresh, 1);
+ });
+ 
++test('Safari is started afresh between scenarios once its history is long, from iOS 18 on, and not before', async (t) => {
++	t.mock.method(console, 'log', () => {});
++	const blank = 'http://127.0.0.1:4000/__ci/blank';
++	const opens = async (of: Partial<IosTarget>, history: number) => {
++		const { device, did } = session(of, { keys: false, history });
++		await (device as unknown as { openBlank(): Promise<void> }).openBlank();
++		return did;
++	};
++	for (const version of ['18.6', '26.0', '27.2']) {
++		assert.deepEqual(await opens({ version }, 60), [`Safari afresh at ${blank}`], version);
++		assert.deepEqual(await opens({ version }, 59), [`opened ${blank}`], version);
++	}
++	assert.deepEqual(await opens({ version: '17.5' }, 100), [`opened ${blank}`]);
++	assert.deepEqual(await opens({ browser: 'wkwebview', version: '27.2' }, 100), [`opened ${blank}`]);
++});
++
+ test('the iPad\u2019s keyboard minimized to its bar is left as a keyboard is; a page shown whole keeps its field', async () => {
+ 	const ipad = { version: '18.6', family: 'tablet', device: 'iPad (10th generation)' } as const;
+ 	const bar = session(ipad, { keys: false, typing: true, missing: 69 });
+diff --git a/web/compatibility/src/devices/ios/versions.ts b/web/compatibility/src/devices/ios/versions.ts
+index 1c56f76ad..7e0eb4928 100644
+--- a/web/compatibility/src/devices/ios/versions.ts
++++ b/web/compatibility/src/devices/ios/versions.ts
+@@ -128,6 +128,15 @@ export function contentSize(factor: number): ContentSize {
+ export const keepsKeyboardMark = (target: Pick<IosTarget, 'browser' | 'family' | 'version'>) =>
+ 	target.browser === 'safari' && target.family === 'phone' && target.version === '26.0';
+ 
++/**
++ * From how many entries in its history on Safari is started afresh between two scenarios, where a long one slows it:
++ * 0.5 s an opening at first, 1 s after some hundred, 3 s after 300 and up to 13 s later in a job, on the iPhone with
++ * iOS 18.6 (lab run 53172875156). Empty pages without history, or the app's put in each other's place, stayed at 0.2
++ * to 0.4 s, and clearing the storage changed nothing. On 26.0 and 27.2 the same over a job; on 17.5 it was not seen.
++ */
++export const longHistory = (target: Pick<IosTarget, 'browser' | 'version'>) =>
++	target.browser === 'safari' && parseVersion(target.version).major >= 18 ? 60 : Infinity;
++
+ export function isTablet(target: Pick<IosTarget, 'family' | 'device'>) {
+ 	return target.family === 'tablet' || target.device.startsWith('iPad');
+ }
+-- 
+2.45.0.windows.1
+
