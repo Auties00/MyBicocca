@@ -8,7 +8,7 @@
 // windows besides the page's (windows.ts) and the browser's own pages (browserPages.ts). An
 // installed app window shares the browser and its profile where the browser can open one beside the
 // page (Chrome and Edge with a window); otherwise it is a browser of its own.
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -17,6 +17,7 @@ import { remote } from 'webdriverio';
 import type { Installed } from '../../config/env.ts';
 import type { Printed } from '../device.ts';
 import type { TargetOf } from '../../config/schema.ts';
+import { run } from '../../core/process.ts';
 import { firstLine } from '../../errors.ts';
 import type { PageApi } from '../../page/index.ts';
 import { within } from '../../time.ts';
@@ -60,7 +61,6 @@ import {
 	holding,
 	killTree,
 	listProcesses,
-	listProcessesLater,
 	ownChild,
 	ownsScreen,
 	processAt,
@@ -403,7 +403,7 @@ class Desktop implements DesktopDevice {
 		return closedItself(error, targetIdOf(this.#handle), () => CdpTarget.targets(this.#debuggerAddress(s), 3000));
 	}
 
-	plan(): LaunchPlan {
+	async plan(): Promise<LaunchPlan> {
 		const installed = this.options.installed ?? {};
 		const t = this.target;
 		const s = this.#settings.current;
@@ -413,7 +413,7 @@ class Desktop implements DesktopDevice {
 			channel: t.kind === 'desktop' && t.channel === 'beta' ? 'beta' : 'stable',
 			binary: installed.binary,
 			driver: installed.driver ?? this.runnerDriver(),
-			...(this.engine === 'firefox' && { geckodriver: this.geckodriverVersion() }),
+			...(this.engine === 'firefox' && { geckodriver: await this.geckodriverVersion() }),
 			driverVersion: installed.driverVersion,
 			remote: !!(installed.image || this.engine === 'safari'),
 			headless: !!this.options.headless,
@@ -434,12 +434,10 @@ class Desktop implements DesktopDevice {
 	}
 
 	/** The version of the geckodriver binary this browser starts with, asked once. */
-	geckodriverVersion(): string | undefined {
+	async geckodriverVersion(): Promise<string | undefined> {
 		const driver = this.options.installed?.driver ?? this.runnerDriver();
 		if (!driver) return undefined;
-		this.#gecko ??=
-			geckodriverVersionIn(spawnSync(driver, ['--version'], { encoding: 'utf8' }).stdout ?? '') ??
-			'0.0.0';
+		this.#gecko ??= geckodriverVersionIn((await run(driver, ['--version'], { limit: 60_000 }).catch(() => undefined))?.stdout ?? '') ?? '0.0.0';
 		return this.#gecko;
 	}
 
@@ -622,7 +620,7 @@ class Desktop implements DesktopDevice {
 	async startOnce(id: number) {
 		const installed = this.options.installed ?? {};
 		if (this.engine === 'safari') await killSafari();
-		const caps = capabilities(this.plan());
+		const caps = capabilities(await this.plan());
 		if (installed.image)
 			this.#driver = await startSelenium(
 				installed.image,
@@ -634,31 +632,26 @@ class Desktop implements DesktopDevice {
 		if (results) mkdirSync(results, { recursive: true });
 		killDriversOnExit();
 		// WebdriverIO starts the driver before the session: a session that fails leaves it running.
-		const before = new Set(this.#driver ? [] : childDrivers());
-		const session = await this.connect(caps, results).catch((error: unknown) => {
+		const before = new Set(this.#driver ? [] : childDrivers(await listProcesses()).map((p) => p.pid));
+		const session = await this.connect(caps, results).catch(async (error: unknown) => {
 			if (!this.#driver) {
-				const list = listProcesses();
-				for (const pid of childDrivers()) if (!before.has(pid)) killTree(processAt(pid, list), ownChild, () => list);
+				const list = await listProcesses();
+				for (const driver of childDrivers(list)) if (!before.has(driver.pid)) killTree(driver, ownChild, list);
 			}
 			throw error;
 		});
 		// A start given up on meanwhile: this late session is ended, not used.
 		if (id !== this.#starts) {
-			await within(() => session.deleteSession(), 15_000, 'Ending the late session').catch(() => {
-				killTree(
-					processAt(
-						session.capabilities['wdio:driverPID' as keyof typeof session.capabilities] as
-							number | undefined
-					),
-					ownChild
-				);
+			await within(() => session.deleteSession(), 15_000, 'Ending the late session').catch(async () => {
+				const list = await listProcesses();
+				killTree(processAt(session.capabilities['wdio:driverPID' as keyof typeof session.capabilities] as number | undefined, list), ownChild, list);
 			});
 			throw Error('A start given up on');
 		}
 		this.#session = session;
 		// Firefox's own process, known again by its start should it have to be ended (stop()).
 		const firefox = session.capabilities['moz:processID' as keyof typeof session.capabilities];
-		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox) : undefined;
+		this.#browserProcess = typeof firefox === 'number' ? processAt(firefox, await listProcesses()) : undefined;
 		await session.setTimeouts(0, 60_000, 30_000);
 		await this.#calls.follow(session);
 	}
@@ -694,23 +687,16 @@ class Desktop implements DesktopDevice {
 			: false;
 		// A dead or hung browser: its driver, its main process and whatever still holds its profile.
 		if (!ended) {
+			// From one listing of the processes (a PowerShell one takes seconds), not one per process.
+			const list = await listProcesses();
 			// Each only while it is still the process the suite started (killTree): Windows reuses pids.
 			if (s) {
-				killTree(
-					processAt(
-						s.capabilities['wdio:driverPID' as keyof typeof s.capabilities] as number | undefined
-					),
-					ownChild
-				);
-				killTree(this.#browserProcess);
+				killTree(processAt(s.capabilities['wdio:driverPID' as keyof typeof s.capabilities] as number | undefined, list), ownChild, list);
+				killTree(this.#browserProcess, () => true, list);
 			}
-			// Chromium's processes, and those of a browser whose launcher ended first: by its profile,
-			// from one listing of the processes (a PowerShell one takes seconds), not one per process.
-			if (this.#profile && !this.options.installed?.image) {
-				const list = await listProcessesLater();
-				for (const leftover of processesWith(this.#profile, list))
-					killTree(leftover, holding(this.#profile), () => list);
-			}
+			// Chromium's processes, and those of a browser whose launcher ended first: by its profile.
+			if (this.#profile && !this.options.installed?.image)
+				for (const leftover of processesWith(this.#profile, list)) killTree(leftover, holding(this.#profile), list);
 		}
 		if (this.engine === 'safari') await killSafari();
 		await this.#driver?.stop();
@@ -722,7 +708,7 @@ class Desktop implements DesktopDevice {
 		if (typeof firefox === 'number') return firefox;
 		if (this.engine !== 'chromium' || !this.#profile || this.options.installed?.image)
 			return undefined;
-		return processesWith(this.#profile).find((p) => p.main)?.pid;
+		return processesWith(this.#profile, await listProcesses()).find((p) => p.main)?.pid;
 	}
 
 	browserPid() {
@@ -1299,7 +1285,7 @@ class Desktop implements DesktopDevice {
 			}
 			const binary =
 				this.options.installed?.binary ??
-				processesWith(this.#profile)
+				processesWith(this.#profile, await listProcesses())
 					.filter((p) => p.main)
 					.map((p) => executableOf(p.command))[0];
 			if (!binary) return false;

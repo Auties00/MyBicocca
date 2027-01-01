@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { describe, it } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { targetIdOf } from './cdp.ts';
 import { inactivePolicies, missingPolicies } from './browserPages.ts';
 import {
 	CONTAINER_PROFILES,
-	driversOf,
+	childDrivers,
 	executableOf,
 	FIRST_DISPLAY,
 	holding,
 	killTree,
 	listProcesses,
-	listProcessesLater,
+	ownChild,
 	psProcesses,
 	seleniumArgs,
 	startSafaridriver,
@@ -127,8 +128,17 @@ describe('desktop helpers', () => {
 	});
 
 	it('finds this process’s drivers among its children', () => {
-		const list = ['msedgedriver.exe', 'node.exe', 'geckodriver', 'geckodriver-0.37.1.exe', 'not-chromedriver'].map((name, i) => ({ pid: 12 + i, ppid: 5, name }));
-		assert.deepEqual(driversOf(5, [...list, { pid: 20, ppid: 6, name: 'chromedriver' }]), [12, 14, 15]);
+		const commands = [
+			String.raw`"C:\cache dir\msedgedriver.exe" --port=1`,
+			'node.exe chromedriver',
+			'/home/runner/cache/geckodriver --port 2',
+			String.raw`C:\cache\geckodriver-0.37.1.exe --port 3`,
+			'/opt/not-chromedriver',
+			// Ended, and not reaped yet.
+			'[chromedriver] <defunct>'
+		];
+		const list = [...commands.map((command, i) => ({ pid: 12 + i, ppid: 5, started: 0, command })), { pid: 20, ppid: 6, started: 0, command: '/opt/chromedriver' }];
+		assert.deepEqual(childDrivers(list, 5).map((p) => p.pid), [12, 14, 15]);
 	});
 });
 
@@ -159,7 +169,7 @@ describe('ending a process the suite started', () => {
 		// The driver ended; the emulator, started later, got its pid.
 		const reused = [{ ...list[4], pid: 100 }, ...list.slice(1)];
 		const killed: number[] = [];
-		killTree(driver, () => true, () => reused, (pid) => killed.push(pid));
+		killTree(driver, () => true, reused, (pid) => killed.push(pid));
 		assert.deepEqual(killed, []);
 		assert.deepEqual(treeOf(driver, (p) => p.ppid === 999, list), []);
 		assert.deepEqual(treeOf(undefined, () => true, list), []);
@@ -174,8 +184,8 @@ describe('ending a process the suite started', () => {
 
 	it('reads when each process started, on Windows and from ps', () => {
 		const list = [
-			{ pid: 4, ppid: 0, started: 0, name: 'System', command: 'System' },
-			{ pid: 812, ppid: 4, started: Date.UTC(2026, 11, 23, 3), name: 'a.exe', command: '"C:\\x\\a.exe" --flag' }
+			{ pid: 4, ppid: 0, started: 0, command: 'System' },
+			{ pid: 812, ppid: 4, started: Date.UTC(2026, 11, 23, 3), command: '"C:\\x\\a.exe" --flag' }
 		];
 		assert.deepEqual(windowsProcesses(JSON.stringify(list)), list);
 		assert.deepEqual(windowsProcesses(''), [], 'no answer');
@@ -207,15 +217,16 @@ describe('finding the suite\'s processes', () => {
 		const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)', mark], { stdio: 'ignore' });
 		try {
 			// Listed once its program runs, which a busy machine lets wait.
-			for (const end = Date.now() + 60_000; !listProcesses().some((p) => p.command.includes(mark)) && Date.now() < end; ) await delay(250);
-			for (const list of [listProcesses(), await listProcessesLater()]) {
-				const found = list.filter((p) => p.command.includes(mark));
-				assert.deepEqual(found.map((p) => p.pid), [child.pid]);
-				assert.equal(found[0].ppid, process.pid);
-				// `ps` reckons from the boot, up to 2 s off; a busy machine starts it late.
-				assert.ok(found[0].started > began - 3000 && found[0].started < Date.now(), `${found[0].started}, begun at ${began}`);
-				assert.ok(holding(mark)(found[0]) || found[0].command.endsWith(mark));
-			}
+			for (const end = Date.now() + 60_000; !(await listProcesses()).some((p) => p.command.includes(mark)) && Date.now() < end; ) await delay(250);
+			const list = await listProcesses();
+			const found = list.filter((p) => p.command.includes(mark));
+			assert.deepEqual(found.map((p) => p.pid), [child.pid]);
+			assert.equal(found[0].ppid, process.pid);
+			// `ps` reckons from the boot, up to 2 s off; a busy machine starts it late.
+			assert.ok(found[0].started > began - 3000 && found[0].started < Date.now(), `${found[0].started}, begun at ${began}`);
+			assert.ok(holding(mark)(found[0]) || found[0].command.endsWith(mark));
+			killTree(found[0], ownChild, list);
+			await once(child, 'exit');
 		} finally {
 			child.kill();
 		}

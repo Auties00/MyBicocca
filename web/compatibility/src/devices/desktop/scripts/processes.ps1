@@ -8,7 +8,6 @@ $all = Get-CimInstance Win32_Process | ForEach-Object {
 		pid = $_.ProcessId
 		ppid = $_.ParentProcessId
 		started = if ($_.CreationDate) { ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() } else { 0 }
-		name = $_.Name
 		command = if ($_.CommandLine) { $_.CommandLine } else { $_.Name }
 	}
 }

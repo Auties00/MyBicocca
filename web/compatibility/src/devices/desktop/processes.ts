@@ -1,11 +1,13 @@
 // The processes a desktop run owns besides the browser: the virtual screen on Linux, Safari's own
 // driver per session, and Selenium's Edge image. Each is started and stopped here, and nothing else
 // on the machine is touched. The browser's own processes are found here by the profile they use.
-import { execFile, spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { chmodSync, existsSync, readFileSync, statSync } from 'node:fs';
 import { version as osVersion } from 'node:os';
+import { win32 } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
+import { run } from '../../core/process.ts';
 import { messageOf } from '../../errors.ts';
 import { freePort } from '../../net.ts';
 import { exited } from '../../time.ts';
@@ -46,17 +48,15 @@ export interface ProcessEntry {
  */
 const SAME_START_MS = 1000;
 
+/** PowerShell may take half a minute to start on a busy runner. */
+const LIST_LIMIT = 120_000;
+
 /** How the processes are listed: Windows through CIM, elsewhere through `ps`. */
-function listing(): [string, string[], NodeJS.ProcessEnv?] {
+function listing(): [string, string[], Record<string, string>?] {
 	if (process.platform === 'win32') return scriptCommand('processes');
 	// The start in English (LC_TIME=C), the command lines in UTF-8: the C locale writes `?` for
-	// every byte past ASCII.
-	const env: NodeJS.ProcessEnv = {
-		...process.env,
-		LC_TIME: 'C',
-		LC_CTYPE: process.platform === 'darwin' ? 'UTF-8' : 'C.UTF-8'
-	};
-	delete env.LC_ALL;
+	// every byte past ASCII. An empty LC_ALL is none, which would rule over both.
+	const env = { LC_ALL: '', LC_TIME: 'C', LC_CTYPE: process.platform === 'darwin' ? 'UTF-8' : 'C.UTF-8' };
 	return ['ps', ['-A', '-o', 'pid=,ppid=,lstart=,args='], env];
 }
 
@@ -64,24 +64,21 @@ function parsed(out: string): ProcessEntry[] {
 	return process.platform === 'win32' ? windowsProcesses(out) : psProcesses(out);
 }
 
-/** Every process running. */
-export function listProcesses(): ProcessEntry[] {
+/** Every process running; none where the system gives no list. */
+export async function listProcesses(): Promise<ProcessEntry[]> {
 	const [command, args, env] = listing();
-	return parsed(spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env }).stdout ?? '');
+	const said = await run(command, args, { limit: LIST_LIMIT, ...(env ? { env } : {}) }).catch(() => undefined);
+	return parsed(said?.stdout ?? '');
 }
 
-/** Every process running, without holding up the event loop while the system lists them. */
-export function listProcessesLater(): Promise<ProcessEntry[]> {
+/** The same while this process ends, when nothing can be waited for any more. */
+function listProcessesNow(): ProcessEntry[] {
 	const [command, args, env] = listing();
-	return new Promise((done) =>
-		execFile(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env }, (_error, stdout) =>
-			done(parsed(stdout ?? ''))
-		)
-	);
+	return parsed(spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26, env: { ...process.env, ...env }, timeout: LIST_LIMIT }).stdout ?? '');
 }
 
 /** What scripts/processes.ps1 says. */
-const WindowsProcesses = z.array(z.object({ pid: z.int(), ppid: z.int(), started: z.int(), name: z.string(), command: z.string() }));
+const WindowsProcesses = z.array(z.object({ pid: z.int(), ppid: z.int(), started: z.int(), command: z.string() }));
 
 /** What the CIM listing says; nothing where it gave no answer. */
 export const windowsProcesses = (said: string) => (said.trim() ? WindowsProcesses.parse(JSON.parse(said)) : []);
@@ -97,9 +94,7 @@ export function psProcesses(out: string): ProcessEntry[] {
 }
 
 /** The process `pid` as it is now, to know it again when it is to be ended (`killTree`). */
-export function processAt(pid: number | undefined, list: ProcessEntry[] = pid ? listProcesses() : []): ProcessEntry | undefined {
-	return pid ? list.find((p) => p.pid === pid) : undefined;
-}
+export const processAt = (pid: number | undefined, list: readonly ProcessEntry[]): ProcessEntry | undefined => (pid ? list.find((p) => p.pid === pid) : undefined);
 
 /** Whether a process is a child of this one, as the drivers WebdriverIO starts are. */
 export const ownChild = (p: ProcessEntry) => p.ppid === process.pid;
@@ -113,7 +108,7 @@ export const ownChild = (p: ProcessEntry) => p.ppid === process.pid;
 export function treeOf(
 	target: ProcessEntry | undefined,
 	ours: (p: ProcessEntry) => boolean,
-	list: ProcessEntry[]
+	list: readonly ProcessEntry[]
 ): number[] {
 	if (!target) return [];
 	const root = list.find((p) => p.pid === target.pid);
@@ -134,27 +129,25 @@ export function treeOf(
 }
 
 /**
- * Ends a process the suite started and everything it started, only while it is still that process
- * (`treeOf`): a pid the suite read once may since belong to anyone. One already gone: nothing.
+ * Ends a process the suite started and everything it started, only while it is still that process in
+ * `list` (`treeOf`): a pid the suite read once may since belong to anyone. One already gone: nothing.
  */
 export function killTree(
 	target: ProcessEntry | undefined,
-	ours: (p: ProcessEntry) => boolean = () => true,
-	list: () => ProcessEntry[] = listProcesses,
+	ours: (p: ProcessEntry) => boolean,
+	list: readonly ProcessEntry[],
 	kill: (pid: number) => void = killPid
 ) {
-	if (!target) return;
-	for (const pid of treeOf(target, ours, list())) kill(pid);
+	for (const pid of treeOf(target, ours, list)) kill(pid);
 }
 
 function killPid(pid: number) {
-	if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/F'], { stdio: 'ignore' });
-	else
-		try {
-			process.kill(pid, 'SIGKILL');
-		} catch {
-			// Gone already.
-		}
+	try {
+		// On Windows too: Node ends the process there as `taskkill /F` does.
+		process.kill(pid, 'SIGKILL');
+	} catch {
+		// Gone already.
+	}
 }
 
 /**
@@ -189,32 +182,17 @@ export function onExit(cleanup: () => void): () => void {
 	return () => cleanups.delete(cleanup);
 }
 
-/** The drivers (chromedriver, msedgedriver, geckodriver, safaridriver) among a process's children, by pid. */
-export function driversOf(parent: number, list: readonly { pid: number; ppid: number; name: string }[]): number[] {
-	// WebdriverIO keeps versioned names (`geckodriver-0.37.1.exe`).
-	return list.filter((p) => p.ppid === parent && /^(chrome|msedge|gecko|safari)driver\b/i.test(p.name)).map((p) => p.pid);
-}
-
-/** The drivers this process started, by pid. */
-export function childDrivers(): number[] {
-	if (process.platform === 'win32') {
-		const [command, args] = listing();
-		return driversOf(process.pid, windowsProcesses(spawnSync(command, args, { encoding: 'utf8', maxBuffer: 1 << 26 }).stdout ?? ''));
-	}
-	const out = spawnSync('ps', ['-A', '-o', 'pid=,ppid=,stat=,comm='], { encoding: 'utf8' }).stdout;
-	const list = out
-		.split('\n')
-		.map((line) => line.trim().split(/\s+/))
-		// A driver ended a moment ago stays listed, as a zombie, until Node reaps it: it runs no more.
-		.filter(([, , stat]) => !(stat ?? '').startsWith('Z'))
-		.map(([pid, ppid, , comm]) => ({ pid: Number(pid), ppid: Number(ppid), name: (comm ?? '').split('/').pop() ?? '' }));
-	return driversOf(process.pid, list);
+/** The drivers this process started (chromedriver, msedgedriver, geckodriver, safaridriver), in a list of the processes. */
+export function childDrivers(list: readonly ProcessEntry[], parent = process.pid): ProcessEntry[] {
+	// WebdriverIO keeps versioned names (`geckodriver-0.37.1.exe`). A driver ended a moment ago stays listed elsewhere than
+	// on Windows, as a zombie, until Node reaps it: it runs no more, and `ps` names it `[chromedriver] <defunct>`.
+	return list.filter((p) => p.ppid === parent && /^(chrome|msedge|gecko|safari)driver\b/i.test(win32.basename(executableOf(p.command))));
 }
 
 /** Processes whose command line names a folder, with whether each is a browser's main process. */
 export function processesWith(
 	folder: string,
-	list: ProcessEntry[] = listProcesses()
+	list: readonly ProcessEntry[]
 ): (ProcessEntry & { main: boolean })[] {
 	return list
 		.filter(holding(folder))
@@ -280,8 +258,8 @@ export function killDriversOnExit() {
 	if (driversHooked) return;
 	driversHooked = true;
 	onExit(() => {
-		const list = listProcesses();
-		for (const pid of childDrivers()) killTree(processAt(pid, list), ownChild, () => list);
+		const list = listProcessesNow();
+		for (const driver of childDrivers(list)) killTree(driver, ownChild, list);
 	});
 }
 
@@ -368,9 +346,11 @@ const SAFARIDRIVER = '/usr/bin/safaridriver';
 export async function killSafari() {
 	if (process.platform !== 'darwin') return;
 	const name = 'Safari';
-	spawnSync('pkill', ['-x', name], { stdio: 'ignore' });
-	for (let i = 0; i < 20 && spawnSync('pgrep', ['-x', name]).status === 0; i++) {
-		if (i === 10) spawnSync('pkill', ['-9', '-x', name], { stdio: 'ignore' });
+	// 1: no such process. Whatever else goes wrong, the session that follows tells.
+	const ask = (program: 'pkill' | 'pgrep', ...args: string[]) => run(program, [...args, '-x', name], { limit: 30_000, accept: [1] }).then(({ code }) => code, () => undefined);
+	await ask('pkill');
+	for (let i = 0; i < 20 && (await ask('pgrep')) === 0; i++) {
+		if (i === 10) await ask('pkill', '-9');
 		await delay(250);
 	}
 }
