@@ -503,7 +503,9 @@ function partTop(dialog: Element | null, seen: VisualViewport): number {
  * everything is scrolled: equal before and after turning when the dialog came back as it was. Where
  * Firefox enlarged the page and shows only a part of it, the places are those within that part, and the
  * third entry says so: Firefox moves the part as it likes, the dialog follows it (`--visible-left`,
- * `--visible-top`), and on the screen it stands where it stood.
+ * `--visible-top`), and on the screen it stands where it stood. In Firefox before 125 the app lets title and
+ * form go on scrolling together, once they had to, until the dialog closes (its Dialog.svelte's
+ * `keepsPictures`): that alone is no change there, and that it stays so is its own test's to hold.
  */
 export function dialogPlaces(): string {
 	const dialog = document.querySelector('dialog[open]');
@@ -513,6 +515,7 @@ export function dialogPlaces(): string {
 	const from = enlarged ? { x: seen.offsetLeft, y: partTop(dialog, seen) } : { x: 0, y: 0 };
 	// A style set and taken back leaves the attribute there, empty.
 	const style = dialog?.getAttribute('style') || null;
+	const goesOn = CSS.supports('-moz-appearance', 'none') && !CSS.supports('content-visibility', 'auto');
 	const parts = [
 		...document.querySelectorAll('dialog[open], dialog[open] :is(h2, label, input, button)')
 	].map((e) => {
@@ -522,7 +525,7 @@ export function dialogPlaces(): string {
 	const state = [
 		enlarged && style ? style.replace(/--visible-(left|top): [^;]*;\s*/g, '') : style,
 		dialog?.hasAttribute('data-compact') ?? false,
-		dialog?.hasAttribute('data-head-scrolls') ?? false,
+		goesOn ? 'either' : (dialog?.hasAttribute('data-head-scrolls') ?? false),
 		dialog?.hasAttribute('data-tiny') ?? false,
 		scrollX,
 		scrollY,
