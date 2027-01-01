@@ -75,3 +75,12 @@ export async function drawsOrStartsAgain(
 	if (await uncovered()) return { said: `${said}: it draws`, draws: true };
 	return { said: `${said}; the scenarios run all the same, and it is not looked at again until the screen shows a page's marks`, draws: false };
 }
+
+/**
+ * Whether the browser is known to lose its page when it is moved, open, into a free window: Firefox 128, the one of
+ * Android 13, on both tablets and 10 of 10 times (runs 53017330283, 53088447508 and 53090775788). The home screen
+ * shows through the page's part of the window, and the page loads no other, the suite's blank one neither. Started
+ * anew in a free window it draws (53093422761). To be looked at again with a newer Firefox there; any other browser
+ * that draws nothing in a free window fails.
+ */
+export const losesFreeWindow = (target: { browser: string; api: string }): boolean => target.browser === 'firefox' && target.api === '33';

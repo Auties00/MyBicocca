@@ -68,7 +68,7 @@ import { cropOff, drawingOff, filledOff, findMarkersOff, markersGoneOff, stopMar
 import { BEHIND_MS, marksOff, seekMarkers } from './samePicture.ts';
 import { PREVIEW_FROM, PREVIEW_STAYS, putPreviewAway } from './clipboardPreview.ts';
 import { valueWritten } from './written.ts';
-import { drawsOrStartsAgain, FILL, FILLS, windowDraws } from './windowDraws.ts';
+import { DRAWS_WITHIN_MS, drawsOrStartsAgain, FILL, FILLS, losesFreeWindow, windowDraws } from './windowDraws.ts';
 import { contextBack } from './contextBack.ts';
 import { firefoxOnGpu } from './drawing.ts';
 import { holdsKeyboard, keyboardComes } from './heldKeyboard.ts';
@@ -2197,23 +2197,26 @@ export class AndroidDevice implements Device {
 		if (this.bars.place && this.#setup.screen.bars && this.#placed !== this.#setup.screen.bars) await this.#placeBars(this.#setup.screen.bars);
 	}
 
+	/** Whether the browser's window shows the page's new colour (windowDraws.ts). */
+	#windowDraws(): Promise<boolean> {
+		return windowDraws({
+			fill: (colour) => this.call('fillWindow', [colour]),
+			shot: () => this.#e.screenshot(),
+			// The view read at each look: a dialog of Android's over the page hides it for a while.
+			filled: async (png) => {
+				const view = await this.#pageView();
+				return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
+			},
+			pause: () => this.#sleep(500),
+			now: () => Date.now()
+		});
+	}
+
 	/** Sees that the browser's window draws, on the blank page; starts the browser again where it does not (windowDraws.ts), never silent. */
 	async #drawsAgain(when: string): Promise<string | undefined> {
 		if (this.#setup.driving === 'native' || this.#standsStill) return undefined;
-		const draws = () =>
-			windowDraws({
-				fill: (colour) => this.call('fillWindow', [colour]),
-				shot: () => this.#e.screenshot(),
-				// The view read at each look: a dialog of Android's over the page hides it for a while.
-				filled: async (png) => {
-					const view = await this.#pageView();
-					return view ? filledOff(await cropOff(png, view), FILL, FILLS) : filledOff(png, FILL);
-				},
-				pause: () => this.#sleep(500),
-				now: () => Date.now()
-			});
 		const stood = await drawsOrStartsAgain(when, {
-			draws,
+			draws: () => this.#windowDraws(),
 			answer: () =>
 				this.#answer().catch((error: unknown) => {
 					if (isDead(error)) throw error;
@@ -2764,7 +2767,15 @@ export class AndroidDevice implements Device {
 			await e.sh(['am', 'start', '-W', '--windowingMode', '5', '-n', await this.#component()]);
 			await this.#sleep(1000);
 			task = await this.#task();
-			if (!/freeform/.test(task.mode)) {
+			const lost = /freeform/.test(task.mode) && !(await this.#windowDraws());
+			if (lost) {
+				const kept = await this.#keepScreen('free-window').catch(() => '');
+				if (!losesFreeWindow(this.#setup.target)) throw Error(`The browser, moved open into a free window, drew nothing of its page there for ${DRAWS_WITHIN_MS / 1000} s${kept}`);
+				const line = `known limit: ${this.info.browser}, moved open into a free window, drew nothing of its page there: started anew in one${kept}`;
+				console.log(`::warning title=Free window::${this.info.browser} on ${this.info.system}: ${line}`);
+				this.#actionNotes.push(line);
+			}
+			if (lost || !/freeform/.test(task.mode)) {
 				// Android 11 makes no free window of a task that is open, in front or not: only a browser started
 				// anew has one (Firefox on its tablet, run 52915526355; ActivityStarter.setTargetStackIfNeeded).
 				this.#free = true;
