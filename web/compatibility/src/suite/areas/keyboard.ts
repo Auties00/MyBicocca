@@ -15,6 +15,7 @@ import { layerFits, leftOut, onLesson, openPin, PIN, useTheDialog } from '../lay
 import { describeStep, inspect, onceFree, runSteps, settled, steady, until, untilSaying, visit } from '../steps.ts';
 import { messageOf } from '../../errors.ts';
 import { alike, closedByEscape, escapeReaches, focusBack, heard, passedOver, passesLinks, secondEscape, walkDialog } from '../focusWalk.ts';
+import { keyboardGone } from '../keyboardGone.ts';
 import { staysUpright } from '../upright.ts';
 
 type Focus = Awaited<ReturnType<PageApi['focusState']>>;
@@ -49,15 +50,17 @@ function keys(d: Device): NonNullable<Device['key']> {
 /**
  * Before an Escape under test, the on-screen keyboard put away, as setup: every key adb presses goes to
  * the on-screen keyboard first, and the keyboard takes an Escape to hide itself. The layers must stay as
- * they were; a Back that closed one would hide a fault, so the problem is returned instead.
+ * they were; a Back that closed one would hide a fault, so the problem is returned instead. A keyboard whose
+ * field has lost the focus to the layer goes by itself, and is waited for (keyboardGone.ts).
  */
 async function keyboardAway(d: Device, note: (text: string) => void): Promise<string | null> {
 	if (!d.keyboard || !(await d.keyboard.shown())) return null;
 	const depth = await d.call('depth', [], { again: true });
-	await d.keyboard.hide();
+	const typing = await d.call('focused', ['input, textarea, [contenteditable]'], { again: true });
+	const how = typing ? await d.keyboard.hide() : await keyboardGone(d.keyboard);
 	const after = await d.call('depth', [], { again: true });
 	if (after !== depth) return `Putting the on-screen keyboard away before the Escape closed a layer (${depth} open before, ${after} after)`;
-	note('Setup: the on-screen keyboard was up, and was put away before the Escape');
+	note(`Setup: the on-screen keyboard was up, and ${how === 'went' ? 'went by itself' : 'was put away'} before the Escape`);
 	return null;
 }
 

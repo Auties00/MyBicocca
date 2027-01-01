@@ -21,6 +21,7 @@ import { audit, fatal, inspect, keyboardUp, onceFree, runSteps, settled, shown, 
 import { calendarFlows } from '../../config/scenarios.ts';
 import { messageShows, noMessage, staysUpright, turn as turnUpright, TURNED_BY } from '../upright.ts';
 import { messageOf } from '../../errors.ts';
+import { keyboardGone } from '../keyboardGone.ts';
 import { afreshIfStuck, heightComesBack, keysAreHeard } from '../keyboardStuck.ts';
 
 /** Turns the device, or swaps a window's sides; returns how to turn it back. */
@@ -118,17 +119,6 @@ function partAt([left, top, right, bottom]: number[], visual: Viewport['visual']
 const ROUND = 32;
 
 /**
- * Puts the keyboard away once its field has lost the focus. It goes by itself then, a moment later: hidden
- * by hand while it was still going, Android's Back came after it had gone and closed the dialog (Firefox
- * 152 on an Android 16 tablet, CI run 51780356296). Only one that stays is put away.
- */
-async function keyboardGone(d: Device) {
-	if (!d.keyboard) return;
-	for (const end = Date.now() + 5000; await d.keyboard.shown(); await delay(250))
-		if (Date.now() > end) return d.keyboard.hide();
-}
-
-/**
  * Android's one-time hint over a page shown full screen, answered as a person does where it stands (its
  * "Ok"): while it stands, Back goes to it, not to the page. Said in the report; nothing where none came,
  * as on every later full screen of the same install.
@@ -185,7 +175,7 @@ area(() => {
 		await turn(d, 'portrait');
 		await openPin(d, c.site);
 		await d.call('blur', []);
-		await keyboardGone(d);
+		if (d.keyboard) await keyboardGone(d.keyboard);
 		await delay(500);
 		const [before, placed, seenBefore, box] = await still(d);
 		// Safari on an iPhone with iOS 26.5 may draw the page behind the dialog a screen pixel aside (below).
