@@ -101,6 +101,10 @@ export function labEnd(): string {
 	if (top !== undefined) for (const e of main.querySelectorAll('a,button,input,label,p,span,h2,h3')) {
 		if (held(e) || !e.getClientRects().length || getComputedStyle(e).visibility !== 'visible') continue;
 		const r = e.getBoundingClientRect();
+		// cut off by a box of its own: a closed fold, a list that scrolls
+		let cut = false;
+		for (let b = e.parentElement; b && b !== document.body; b = b.parentElement) { const o = getComputedStyle(b); if (o.overflowY !== 'visible' || o.contentVisibility === 'hidden') { const q = b.getBoundingClientRect(); if (q.bottom < r.top + r.height / 2) cut = true; } }
+		if (cut) continue;
 		const control = e.matches('a,button,input,label');
 		if (!control && ![...e.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim())) continue;
 		const beside = list.every(([, b]) => r.right <= b.left || r.left >= b.right);
