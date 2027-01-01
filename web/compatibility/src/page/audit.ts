@@ -5,7 +5,7 @@
 // under the tab bar, that what is fixed stays in the window, that what is sticky follows a box that
 // scrolls, that nothing fixed lies over the heading of another fixed part or cuts the lines by it, and
 // that a small calendar day answers a tap anywhere in its square.
-import { collect, type Control, CONTROLS, couldNotRead, describe, drawn, frames, notRead, ownText, pause, POPOVERS, popped, pressedFor, scrollWindow, shown, splits, styleOf, topLayer } from './dom.ts';
+import { collect, type Control, CONTROLS, couldNotRead, describe, drawn, frames, notRead, ownText, pause, POPOVERS, popped, pressedFor, scrollWindow, shown, splits, still, styleOf, topLayer } from './dom.ts';
 import { lostColours } from './colours.ts';
 import type { AuditFinding } from './findings.ts';
 import { brokenTitle, brokenWords } from './words.ts';
@@ -264,8 +264,11 @@ export async function audit(scope?: string | null, bareBox = false): Promise<Aud
 		const split = (e: Element) => shown(e) && !e.closest('svg, .maplibregl-map') && splits(e, range);
 		for (const e of root.querySelectorAll('*'))
 			problems.push(...collect(e, () => [split(e) ? { rule: 'split-word', at: describe(e) } as const : undefined]));
-		for (const e of root.querySelectorAll('*'))
-			problems.push(...collect(e, () => [cutOff(e) ? { rule: 'cut-off', at: describe(e) } as const : undefined]));
+		// What moves is looked at again at rest: the scrolling above folds the page's round button to its icon and opens it
+		// again, and its words were read half open (android-34-tablet-firefox-1, CI run 53129632384).
+		const cut = [...root.querySelectorAll('*')].filter((e) => collect(e, () => [cutOff(e) ? 'cut' : undefined]).length);
+		if (cut.length) await still();
+		for (const e of cut) problems.push(...collect(e, () => [cutOff(e) ? { rule: 'cut-off', at: describe(e) } as const : undefined]));
 		problems.push(...collect('the title of the page', brokenTitle));
 		for (const e of [root, ...root.querySelectorAll('*')]) problems.push(...collect(e, () => brokenWords(e)));
 		problems.push(...collect('the colours', () => lostColours(root)));

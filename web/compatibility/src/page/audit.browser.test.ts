@@ -1005,6 +1005,25 @@ inBrowsers(() => {
 		assert.ok(await cuts('60px', undefined, 'a <span style="display:inline-block;width:80px;height:9px"></span>'), 'and an element without a letter');
 	});
 
+	test('a text in a box that is just opening is looked at once it stands open', async () => {
+		await open('checks');
+		const opening = (to: string) =>
+			browser
+				.execute((to) => {
+					document.querySelector('#opening-case')?.remove();
+					const box = Object.assign(document.createElement('div'), { id: 'opening-case' });
+					const text = Object.assign(document.createElement('div'), { textContent: 'Presenza' });
+					text.style.cssText = 'overflow:hidden;white-space:nowrap;font-size:20px;line-height:30px;width:20px';
+					box.append(text);
+					document.body.append(box);
+					text.animate([{ width: '20px' }, { width: to }], { duration: 1200, fill: 'forwards' });
+				}, to)
+				.then(() => audited('#opening-case'))
+				.then((problems) => problems.some((p) => p.startsWith('Cut off text')));
+		assert.ok(!(await opening('300px')), 'whole at rest');
+		assert.ok(await opening('50px'), 'cut off at rest');
+	});
+
 	test('text spacing (WCAG 1.4.12): cut text is lost where nothing opens it and it stands whole nowhere, only noted in a link', async () => {
 		await open('checks');
 		await browser.execute(() => {
