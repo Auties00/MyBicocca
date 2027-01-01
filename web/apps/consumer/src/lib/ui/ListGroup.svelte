@@ -81,6 +81,16 @@
 	}
 
 	/*
+	 * Chrome and Edge 118 and 119 (known as in media.ts' panesSplit) freeze for good where rows, group and
+	 * pane are containers in one another and the window changes. Only the columns ask how wide the group is.
+	 */
+	@supports (transform-box: content-box) and (not (mask-mode: alpha)) {
+		.group:not(.columns) {
+			container-type: normal;
+		}
+	}
+
+	/*
 	 * The page shows between the rows. On a page with a picture of its own (the first start's) the group
 	 * is one solid card instead: --group-seam fills between the rows, --group-line is how wide, and
 	 * --group-lift is the card's shadow.

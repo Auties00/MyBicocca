@@ -7,7 +7,7 @@ import { area, scenario, skip } from '../context.ts';
 import { lostAtTheEnd, pdfPages, pdfText, printedWords, printHolds } from '../pdf.ts';
 import { settled, shown, until, visit } from '../steps.ts';
 
-/** Chrome before 108 fills a sheet after the other, 32,018 of them, for an empty row with a gap (the app's emptyRowsOnPaper.ts). */
+/** Chrome before 108 fills a sheet after the other, 32,018 of them, for an empty row with a gap; Edge 109 never ends (the app's emptyRowsOnPaper.ts). */
 const ENDLESS = 100;
 
 /**
