@@ -18,8 +18,11 @@
 	import { DEMO_CODE, demoApi } from '#lib/app/demo.ts';
 	import { count, CRASH_NAMES, PLATFORM_NAMES } from '#lib/app/words.ts';
 	import Button from '#lib/ui/Button.svelte';
-	import Input from '#lib/ui/Input.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
+	import Segments from '#lib/ui/Segments.svelte';
+	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import { clockTime, dayOf, fullDate, when } from '#lib/when.ts';
+	import CodeField from './CodeField.svelte';
 	import Self from './Support.svelte';
 	import { NOT_A_CODE } from './asked.ts';
 	import { atDepth, batches, describe, isProblem, type Depth } from './trail.ts';
@@ -33,10 +36,10 @@
 	let trail = $state.raw<Trail>();
 	let depth = $state<Depth>('story');
 
-	const DEPTHS: [Depth, string][] = [
-		['story', 'Main steps'],
-		['problems', 'Only problems'],
-		['all', 'Everything']
+	const DEPTHS: { value: Depth; text: string }[] = [
+		{ value: 'story', text: 'Main steps' },
+		{ value: 'problems', text: 'Only problems' },
+		{ value: 'all', text: 'Everything' }
 	];
 
 	async function look() {
@@ -76,31 +79,23 @@
 </script>
 
 <div class="page">
-	<header>
-		<h1>Support</h1>
-		<p>
-			Every bug report has a support code. With it you see what that one app did and what went
-			wrong, but not who has it.
-		</p>
-	</header>
+	<PageHead
+		look="support"
+		icon={IconCode}
+		shape="cookie4"
+		title="Support"
+		about="Every bug report has a support code. With it you see what that one app did and what went wrong, but not who has it."
+	/>
 
 	<form
 		class="sheet"
 		onsubmit={(e) => {
 			e.preventDefault();
-			void look();
+			if (!looking) void look();
 		}}
 	>
-		<Input
-			label="Support code"
-			icon={IconCode}
-			bind:value={code}
-			placeholder="ABCDE-12345"
-			autocapitalize="characters"
-			maxlength={24}
-			{error}
-		/>
-		<Button type="submit" variant="primary" disabled={looking || !code.trim()}>
+		<CodeField bind:value={code} {error} onchange={() => (error = undefined)} />
+		<Button type="submit" variant="primary" large busy={looking} disabled={!code.trim()}>
 			{looking ? 'Looking…' : 'Look it up'}
 		</Button>
 	</form>
@@ -136,7 +131,7 @@
 				{:else if trail.crashes.found.length === 0}
 					<p>None in the last 89 days.</p>
 				{:else}
-					<ul role="list" class="sheet crashes">
+					<ul role="list" class="crashes m-rows">
 						{#each trail.crashes.found as crash, i (i)}
 							<li>
 								<b>{crash.title}</b>
@@ -160,13 +155,12 @@
 				<div>
 					<div class="depths">
 						<h3>What it did</h3>
-						<div role="group" aria-label="How much to show">
-							{#each DEPTHS as [value, name] (value)}
-								<Button variant="quiet" pressed={depth === value} onclick={() => (depth = value)}>
-									{name}
-								</Button>
-							{/each}
-						</div>
+						<Segments
+							label="How much to show"
+							options={DEPTHS}
+							value={depth}
+							onchange={(next) => (depth = next)}
+						/>
 					</div>
 					<p class="small">
 						The newest first. Times are when our server got it, a little after it happened. The app
@@ -183,10 +177,18 @@
 									<ul role="list">
 										{#each batch.steps as step, n (n)}
 											{@const { what, how } = describe(step)}
-											<li class={{ bad: isProblem(step) }}>
-												{#if isProblem(step)}<IconProblem aria-label="Problem" />{/if}
-												<span class="what">{what}</span>
-												<span class="how">{how}</span>
+											{@const bad = isProblem(step)}
+											<li class={{ bad }}>
+												<span class="mark">
+													{#if bad}
+														<ShapeBadge shape="softBurst" icon={IconProblem} size={28} />
+														<span class="sr-only">Problem</span>
+													{/if}
+												</span>
+												<span class="text">
+													<span class="what">{what}</span>
+													<span class="how">{how}</span>
+												</span>
 											</li>
 										{/each}
 									</ul>
@@ -222,10 +224,6 @@
 		margin-inline: auto;
 	}
 
-	h1 {
-		font: var(--type-title-l);
-	}
-
 	h2 {
 		font: var(--type-title-m);
 	}
@@ -248,30 +246,18 @@
 		text-wrap: pretty;
 	}
 
-	header p {
-		max-inline-size: 62ch;
-		margin-block-start: 4px;
-	}
-
 	.sheet {
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
 	}
 
+	/* It stays where it is when something was found. */
 	form {
 		display: grid;
-		grid-template-columns: minmax(0, 320px) auto;
-		align-items: start;
-		justify-content: start;
-		gap: 12px;
-		padding: 18px 20px 20px;
-	}
-
-	/* Level with the field, below its label. */
-	form > :global(button) {
-		margin-block-start: 23px;
-		min-block-size: 40px;
+		justify-items: center;
+		gap: 24px;
+		padding: 36px 24px 32px;
 	}
 
 	.found {
@@ -304,16 +290,10 @@
 
 	.crashes {
 		margin-block-start: 10px;
-		padding: 4px 20px;
 	}
 
 	.crashes li {
-		padding-block: 12px;
-	}
-
-	.crashes li + li,
-	.batch + .batch {
-		border-block-start: 1px solid var(--border);
+		padding: 12px 20px;
 	}
 
 	b {
@@ -338,44 +318,75 @@
 		gap: 6px 20px;
 	}
 
-	.depths > div {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
-	}
-
 	.depths + p {
 		margin: 6px 0 0 4px;
 	}
 
 	ol {
-		padding: 4px 20px;
+		padding: 12px 20px;
 	}
 
 	.batch {
 		display: grid;
-		grid-template-columns: 48px minmax(0, 1fr);
-		gap: 8px;
-		padding-block: 9px;
+		grid-template-columns: 44px minmax(0, 1fr);
+		gap: 10px;
 	}
 
 	time {
+		padding-block: 6px;
 		color: var(--text-muted);
 		font: var(--type-ui);
 	}
 
+	/* One line from the newest of a day to its oldest, through everything that happened. */
 	.batch li {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0 10px;
-		padding-block: 1px;
+		position: relative;
+		display: grid;
+		grid-template-columns: 28px minmax(0, 1fr);
+		gap: 12px;
+		padding-block: 6px;
 		font: var(--type-ui);
 	}
 
-	.batch li > :global(svg) {
-		align-self: center;
-		inline-size: 18px;
-		block-size: 18px;
+	.batch li::before {
+		content: '';
+		position: absolute;
+		inset: 0 auto 0 13px;
+		inline-size: 2px;
+		background: var(--border);
+	}
+
+	.batch:first-child li:first-child::before {
+		inset-block-start: 16px;
+	}
+
+	.batch:last-child li:last-child::before {
+		inset-block-end: calc(100% - 16px);
+	}
+
+	.mark {
+		--shape: #8a3415;
+		--ink: #ffe3d8;
+		position: relative;
+		display: grid;
+		place-items: center;
+		block-size: 20px;
+	}
+
+	.mark:empty::before {
+		content: '';
+		inline-size: 10px;
+		block-size: 10px;
+		border: 2px solid var(--surface);
+		border-radius: 50%;
+		background: var(--border-strong);
+	}
+
+	.text {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 10px;
+		min-inline-size: 0;
 	}
 
 	.what {
@@ -393,11 +404,11 @@
 
 	@media (max-width: 480px) {
 		form {
-			grid-template-columns: minmax(0, 1fr);
+			padding: 24px 14px 22px;
 		}
 
-		form > :global(button) {
-			margin-block-start: 0;
+		ol {
+			padding-inline: 14px;
 		}
 	}
 </style>

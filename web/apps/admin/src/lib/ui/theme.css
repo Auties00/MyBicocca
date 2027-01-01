@@ -236,12 +236,12 @@ body {
 		color var(--effects-fast);
 }
 
-.lab-theme .m-joined > :is(.m-joint:first-child, :first-child > .m-joint) {
+.lab-theme :is(.m-joined > .m-joint:first-child, .m-joined > :first-child > .m-joint) {
 	border-start-start-radius: var(--round);
 	border-end-start-radius: var(--round);
 }
 
-.lab-theme .m-joined > :is(.m-joint:last-child, :last-child > .m-joint) {
+.lab-theme :is(.m-joined > .m-joint:last-child, .m-joined > :last-child > .m-joint) {
 	border-start-end-radius: var(--round);
 	border-end-end-radius: var(--round);
 }

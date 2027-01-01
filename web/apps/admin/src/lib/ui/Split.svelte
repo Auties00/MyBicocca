@@ -15,7 +15,7 @@
 	import Button from './Button.svelte';
 	import Self from './Split.svelte';
 
-	interface Props extends Choice {
+	interface Props extends Omit<Choice, 'about'> {
 		/** What else can be done; open to choose even while the first can't be. */
 		more: readonly Choice[];
 		/** What the small button opens, for those who can't see it. */

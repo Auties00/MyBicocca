@@ -228,10 +228,22 @@
 		}
 
 		.emblem {
-			align-self: start;
-			scale: 0.8;
-			transform-origin: 0 0;
-			margin: 0 -12px -12px 0;
+			scale: 0.75;
+			margin: -8px;
+		}
+
+		/* The title beside the shape, and the rest as wide as the card. */
+		.words {
+			display: contents;
+		}
+
+		h1 {
+			align-self: center;
+		}
+
+		p {
+			grid-column: 1 / -1;
+			margin-block-start: 0;
 		}
 
 		h1 {
@@ -253,7 +265,7 @@
 			grid-column: 1 / 3;
 		}
 
-		.behind > .words {
+		.behind h1 {
 			grid-column: 2 / -1;
 		}
 

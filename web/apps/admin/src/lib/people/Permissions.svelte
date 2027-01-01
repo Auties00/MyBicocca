@@ -20,12 +20,16 @@
 	import IconView from '~icons/material-symbols/visibility-outline';
 	import IconPlus from '~icons/material-symbols/add';
 	import IconEdit from '~icons/material-symbols/edit-outline';
+	import IconTag from '~icons/material-symbols/sell-outline';
 	import { ApiError } from '#lib/api.ts';
 	import Avatar from '#lib/ui/Avatar.svelte';
 	import { HUES } from '#lib/ui/avatar.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Confirm from '#lib/ui/Confirm.svelte';
 	import Fold from '#lib/ui/Fold.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
+	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import { tooltip } from '#lib/ui/tooltip.svelte.ts';
 	import { AREA_TEXTS, LEVEL_NAMES, summary } from './areas.ts';
 	import { demoSite } from './demo.ts';
@@ -60,6 +64,11 @@
 	/** Those for whom it makes a difference: admins may do everything anyway. */
 	const relying = (tag: Tag) => holding(tag).filter((p) => !p.admin);
 	const rows = $derived(sees ? tags && (made ? [...tags, made] : tags) : undefined);
+
+	const figures = $derived([
+		{ value: `${tags?.length ?? 0}`, text: tags?.length === 1 ? 'tag' : 'tags' },
+		{ value: `${admins.length}`, text: admins.length === 1 ? 'admin' : 'admins' }
+	]);
 
 	let asked = 0;
 
@@ -125,9 +134,9 @@
 {#snippet level(value: Level)}
 	<span class={['level', value]} {@attach tooltip(() => ({ text: LEVEL_NAMES[value] }))}>
 		{#if value === 'edit'}
-			<IconEdit aria-hidden="true" />
+			<ShapeBadge shape="cookie4" icon={IconEdit} size={36} />
 		{:else if value === 'view'}
-			<IconView aria-hidden="true" />
+			<ShapeBadge shape="cookie4" icon={IconView} size={36} />
 		{/if}
 		<span class="sr-only">{LEVEL_NAMES[value]}</span>
 	</span>
@@ -141,7 +150,7 @@
 					id={p.email}
 					name={nameOf(p)}
 					picture={p.picture ? account.pictureUrl(p.picture) : undefined}
-					size={26}
+					size={30}
 				/>
 			</span>
 		{:else}
@@ -153,28 +162,33 @@
 {/snippet}
 
 <div class="page">
-	<header>
-		<div>
-			<h1>Permissions</h1>
-			<p>
-				{#if sees}
-					A tag says what someone may do. With several tags they may do whatever any of them allows.
-					{#if me.person?.admin}
-						You give people tags, and choose the admins, under People.
-					{:else if manages}
-						You give tags to people under People.
-					{/if}
-				{:else}
-					Your tags don't let you see this page.
+	<PageHead
+		look="permissions"
+		icon={IconTag}
+		shape="cookie4"
+		title="Permissions"
+		figures={tags ? figures : sees && !problem ? null : []}
+	>
+		{#snippet about()}
+			{#if sees}
+				A tag says what someone may do. With several tags they may do whatever any of them allows.
+				{#if me.person?.admin}
+					You give people tags, and choose the admins, under People.
+				{:else if manages}
+					You give tags to people under People.
 				{/if}
-			</p>
-		</div>
-		{#if manages && tags}
-			<Button {id} variant="primary" icon={IconPlus} disabled={!!made} onclick={start}>
-				New tag
-			</Button>
-		{/if}
-	</header>
+			{:else}
+				Your tags don't let you see this page.
+			{/if}
+		{/snippet}
+		{#snippet aside()}
+			{#if manages && tags}
+				<Button {id} variant="primary" icon={IconPlus} disabled={!!made} onclick={start}>
+					New tag
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHead>
 
 	{#if problem}
 		<p class="problem" role="alert">
@@ -262,7 +276,7 @@
 			</table>
 		</div>
 	{:else if sees && !problem}
-		<div class="sheet ghost" aria-busy="true" aria-label="Loading the tags"></div>
+		<Ghost label="Loading the tags" height={240} />
 	{/if}
 </div>
 
@@ -300,28 +314,13 @@
 
 <style>
 	.page {
+		--ghost: var(--surface);
+		--ghost-round: var(--r-lg);
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 20px;
+		gap: 16px;
 		inline-size: min(1080px, 100%);
 		margin-inline: auto;
-	}
-
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-
-	header p {
-		max-inline-size: 62ch;
-		margin-block-start: 4px;
-	}
-
-	h1 {
-		font: var(--type-title-l);
 	}
 
 	p {
@@ -343,17 +342,6 @@
 		border-radius: var(--r-lg);
 		background: var(--surface);
 		box-shadow: var(--elev-1);
-	}
-
-	.ghost {
-		block-size: 240px;
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.55;
-		}
 	}
 
 	table {
@@ -420,28 +408,25 @@
 	}
 
 	.level {
+		--icon: 18px;
 		display: inline-grid;
 		place-items: center;
-		inline-size: 34px;
-		block-size: 34px;
-		border-radius: var(--r-xs);
-		color: var(--text-muted);
+		inline-size: 36px;
+		block-size: 36px;
 		vertical-align: middle;
 	}
 
-	.level.edit {
-		color: var(--text);
-	}
-
-	.level > :global(svg) {
-		inline-size: 20px;
-		block-size: 20px;
+	/* Filled, only an outline, or a dot: how much is allowed shows from far away. */
+	.level.view {
+		--shape: transparent;
+		--ring: var(--border-strong);
+		--ink: var(--text-muted);
 	}
 
 	.level.none::before {
-		inline-size: 10px;
-		block-size: 1.5px;
-		border-radius: 1px;
+		inline-size: 6px;
+		block-size: 6px;
+		border-radius: 50%;
 		background: var(--border-strong);
 		content: '';
 	}
@@ -509,12 +494,6 @@
 	@media (max-width: 480px) {
 		.who {
 			display: none;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ghost {
-			animation: none;
 		}
 	}
 </style>
