@@ -22,9 +22,9 @@ area(() => {
 		scenario(`probe keys ${part}`, async (_t: unknown, c: any) => {
 			const d = c.device;
 			await visit(d, c.site, 'login', { build: 'prod' });
-			const fields = ['input[autocomplete=username]', 'input[type=password]'];
-			const steps = toEsse3.filter((s: any, i: number) => i < toEsse3.findIndex((x: any) => x.do === 'fill'));
-			await runSteps(d, steps);
+			const fields = ['dialog[open] input[name=username]', 'dialog[open] input[name=password]'];
+
+			await runSteps(d, toEsse3);
 			let taps = 0, none = 0, second = 0;
 			for (const end = Date.now() + 9 * 60_000; Date.now() < end; ) {
 				const css = fields[taps % 2];
