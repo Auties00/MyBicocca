@@ -1,5 +1,5 @@
 diff --git a/web/compatibility/src/suite/areas/pages.ts b/web/compatibility/src/suite/areas/pages.ts
-index 5daa72a1d..e739891d2 100644
+index 5daa72a1d..4684bba50 100644
 --- a/web/compatibility/src/suite/areas/pages.ts
 +++ b/web/compatibility/src/suite/areas/pages.ts
 @@ -109,6 +109,11 @@ area((c) => {
@@ -7,8 +7,8 @@ index 5daa72a1d..e739891d2 100644
  	});
  
 +	for (let n = 1; n <= 24; n++)
-+		scenario(`lab month ${n}`, async (_t, c) => {
-+			for (const route of ["calendar?view=month", "elearning/5101"]) await visit(c.device, c.site, route);
++		scenario(`lab catalog ${n}`, async (_t, c) => {
++			for (const route of ["calendar?view=month", "elearning/catalog"]) await visit(c.device, c.site, route);
 +		});
 +
  	for (const route of pages)
