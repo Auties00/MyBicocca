@@ -12,9 +12,9 @@
 	import { demoCrowd } from '#lib/people/demo.ts';
 	import { shortly } from '#lib/when.ts';
 	import Self from './ActivityCard.svelte';
-	import Ghost from './Ghost.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Card from '#lib/ui/Card.svelte';
 
 	interface Props {
 		crowd: Pick<Crowd, 'profiles' | 'account'>;
@@ -27,7 +27,7 @@
 	let { crowd, done, problem }: Props = $props();
 </script>
 
-<HomeTile look="activity" title="Activity" note="Latest changes" page="/(site)/activity">
+<Card look="activity" title="Activity" note="Latest changes" page="/(site)/activity">
 	{#if done && done.length > 0}
 		<ul role="list" class={{ few: done.length < MOST }}>
 			{#each done.slice(0, MOST) as { atMs, by, text }, i (i)}
@@ -46,7 +46,7 @@
 	{:else}
 		<Ghost label="Loading the activity" height={220} />
 	{/if}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	{@const us = demoCrowd()}

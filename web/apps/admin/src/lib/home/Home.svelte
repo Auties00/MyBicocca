@@ -26,7 +26,7 @@
 	import ActivityCard from './ActivityCard.svelte';
 	import AppCard from './AppCard.svelte';
 	import { factsOf, wallsOf, type Facts } from './facts.ts';
-	import Frame from './Frame.svelte';
+	import Frame from '#lib/ui/Frame.svelte';
 	import Self from './Home.svelte';
 	import LabsCard from './LabsCard.svelte';
 	import MessageCard from './MessageCard.svelte';

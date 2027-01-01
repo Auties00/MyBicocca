@@ -14,9 +14,9 @@
 	import { when } from '#lib/when.ts';
 	import Building from './Building.svelte';
 	import { factsOf, mounting, recorded, walkable, wallsOf, type Facts } from './facts.ts';
-	import Ghost from './Ghost.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Card from '#lib/ui/Card.svelte';
 	import Self from './LabsCard.svelte';
 
 	interface Props {
@@ -42,7 +42,7 @@
 		attention(f.beacons, f.readings).filter((e) => e.concerns.some(isPressing)).length;
 </script>
 
-<HomeTile look="labs" title="Labs" page="/lab">
+<Card look="labs" title="Labs" page="/lab">
 	{#snippet mark()}
 		{#each buildings as b (b)}<span class="building">{b}</span>{/each}
 	{/snippet}
@@ -109,7 +109,7 @@
 			<Ghost label="Loading the building" height={380} />
 		{/if}
 	{/each}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	{@const { api, account } = demoServer({ items: crowdedItems() })}

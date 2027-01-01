@@ -11,8 +11,8 @@
 	import type { Pulls } from '#lib/pulls/pulls.svelte.ts';
 	import StateIcon from '#lib/pulls/StateIcon.svelte';
 	import { briefly } from '#lib/when.ts';
-	import Ghost from './Ghost.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
+	import Card from '#lib/ui/Card.svelte';
 	import Self from './PullsCard.svelte';
 
 	/** The pull requests that changed last. */
@@ -22,7 +22,7 @@
 	const drafts = $derived(open.filter((p) => p.draft).length);
 </script>
 
-<HomeTile
+<Card
 	look="pulls"
 	title="Pull requests"
 	note={pulls.list && open.length > 0
@@ -52,7 +52,7 @@
 	{:else if !pulls.problem}
 		<Ghost label="Loading the pull requests" height={220} />
 	{/if}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	<div style="display: grid; gap: 16px; max-inline-size: 570px">

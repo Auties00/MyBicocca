@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { snapshot } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import '#lib/ui/theme.css';
@@ -30,6 +31,21 @@
 	}
 
 	onMount(() => void start());
+
+	/** It scrolls instead of the window, for which SvelteKit would do the same. */
+	let main = $state<HTMLElement>();
+	let wanted = 0;
+	$effect.pre(() => {
+		void page.url.pathname;
+		untrack(() => scroll(0));
+	});
+	function scroll(top: number) {
+		wanted = top;
+		main?.scrollTo({ top, behavior: 'instant' });
+	}
+	$effect(() => main?.scrollTo({ top: wanted, behavior: 'instant' }));
+	snapshot({ capture: () => main?.scrollTop ?? 0, restore: scroll });
+
 	$effect(() => site?.follow());
 
 	/** Each with the areas that open it, any of them. */
@@ -64,7 +80,7 @@
 </svelte:head>
 
 <div class="site lab-theme" data-page-fill="viewport">
-	<header>
+	<header data-top-bar>
 		<a class="brand" href={resolve('/(site)')}><Brand /></a>
 		<nav aria-label="Pages">
 			{#each pages as [route, name] (route)}
@@ -84,7 +100,7 @@
 		{#if site}<div class="account"><Account {site} /></div>{/if}
 	</header>
 	{#if site}
-		<main>{@render children()}</main>
+		<main bind:this={main}>{@render children()}</main>
 		{#if site.stale}<p class="stale" role="status">This may be out of date: {site.stale}.</p>{/if}
 	{:else if problem}
 		<div class="problem">

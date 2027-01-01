@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import Frame from './Frame.svelte';
 	import Go from './Go.svelte';
-	import Self from './HomeTile.svelte';
+	import Self from './Card.svelte';
 	import type { LookName } from './looks.ts';
 
 	interface Props {
@@ -20,9 +20,15 @@
 			| '/lab'
 			| '/(site)/app'
 			| '/(site)/app/services'
+			| '/(site)/app/crashes'
+			| '/(site)/app/installs'
+			| '/(site)/app/actions'
+			| '/(site)/app/announcements'
 			| '/(site)/pulls'
 			| '/(site)/activity'
 			| '/(site)/people';
+		/** The part of that page. */
+		part?: string;
 		/** Right after the title. */
 		mark?: Snippet;
 		/** On the right, before the arrow. */
@@ -31,14 +37,14 @@
 	}
 
 	/** A card with a title that opens the page with all of it. */
-	let { look, title, note, page, mark, aside, children }: Props = $props();
+	let { look, title, note, page, part, mark, aside, children }: Props = $props();
 
 	const id = $props.id();
 </script>
 
 <Frame {look} opens aria-labelledby={id}>
 	<header>
-		<h2 {id}><a class="whole" href={resolve(page)}>{title}</a></h2>
+		<h2 {id}><a class="whole" href="{resolve(page)}{part ? `#${part}` : ''}">{title}</a></h2>
 		{@render mark?.()}
 		{#if note}<span class="note figures">{note}</span>{/if}
 		<span class="aside">{@render aside?.()}<Go /></span>

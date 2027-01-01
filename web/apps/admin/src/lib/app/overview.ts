@@ -5,7 +5,8 @@ import type {
 	Usage,
 	WebError
 } from '@mybicocca/lab-server/protocol';
-import { PLATFORM_NAMES } from './words.ts';
+import type { Figure } from '#lib/ui/figure.ts';
+import { percent, PLATFORM_NAMES } from './words.ts';
 
 /** With fewer, a share says little. */
 const ENOUGH = 20;
@@ -45,6 +46,19 @@ export function byConcern(journeys: readonly Journey[]): Journey[] {
 	return ranked
 		.sort((a, b) => a.rank - b.rank || b.bad - a.bad || b.journey.times - a.journey.times)
 		.map((r) => r.journey);
+}
+
+/** How much of everything people tried worked, and how many actions got worse. */
+export function actionsInFigures(journeys: readonly Journey[]): Figure[] {
+	const all = journeys.reduce((n, j) => n + tried(j), 0);
+	const ok = journeys.reduce((n, j) => n + j.ok, 0);
+	const worse = journeys.filter((j) => change(j) < 0).length;
+	return [
+		...(all > 0 ? [{ value: percent(ok, all), text: 'of what people tried worked' }] : []),
+		...(worse > 0
+			? [{ value: worse.toLocaleString('en-GB'), text: 'got worse', color: 'var(--danger)' }]
+			: [])
+	];
 }
 
 /** Something that broke, in Firebase or in the web app. */

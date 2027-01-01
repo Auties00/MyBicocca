@@ -23,7 +23,7 @@
 	const id = $props.id();
 </script>
 
-<div class={['joined', { wide }]} role="radiogroup" aria-label={label}>
+<div class={['m-joined', { wide }]} role="radiogroup" aria-label={label}>
 	{#each options as { value: one, text, disabled } (one)}
 		<label>
 			<input
@@ -34,7 +34,7 @@
 				{disabled}
 				onchange={() => onchange(one)}
 			/>
-			<span class="joint">{text}</span>
+			<span class="m-joint">{text}</span>
 		</label>
 	{/each}
 </div>
@@ -59,7 +59,7 @@
 {/snippet}
 
 <style>
-	.joined {
+	.m-joined {
 		inline-size: fit-content;
 		max-inline-size: 100%;
 	}

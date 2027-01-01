@@ -23,6 +23,7 @@
 	/** How many installs were used on each of the last 30 days. */
 	let { days, only = null }: Props = $props();
 
+	const id = $props.id();
 	let width = $state(800);
 	let aimed = $state<number>();
 
@@ -91,10 +92,13 @@
 			<line class="aim" x1={x(aimed)} x2={x(aimed)} y1={TOP} y2={HEIGHT - BOTTOM} />
 		{/if}
 		{#each series as p (p)}
-			<path
-				class={p}
-				d="M{shown.map((d, i) => `${x(i).toFixed(1)},${y(d[p]).toFixed(1)}`).join('L')}"
-			/>
+			{@const line = shown.map((d, i) => `${x(i).toFixed(1)},${y(d[p]).toFixed(1)}`).join('L')}
+			<linearGradient id="{id}-{p}" x2="0" y2="1">
+				<stop class={p} stop-opacity="0.24" />
+				<stop class={p} offset="1" stop-opacity="0" />
+			</linearGradient>
+			<path fill="url(#{id}-{p})" d="M{x(0)},{y(0)}L{line}V{y(0)}Z" />
+			<path class={['line', p]} d="M{line}" />
 			{#if aimed !== undefined}
 				<circle class={p} cx={x(aimed)} cy={y(shown[aimed][p])} r="5" />
 			{/if}
@@ -175,9 +179,9 @@
 		stroke: var(--border-strong);
 	}
 
-	path {
+	.line {
 		fill: none;
-		stroke-width: 2;
+		stroke-width: 3;
 		stroke-linejoin: round;
 		stroke-linecap: round;
 	}
@@ -187,15 +191,15 @@
 		stroke-width: 2;
 	}
 
-	path.android {
+	.line.android {
 		stroke: var(--android);
 	}
 
-	path.ios {
+	.line.ios {
 		stroke: var(--ios);
 	}
 
-	path.web {
+	.line.web {
 		stroke: var(--web);
 	}
 
@@ -209,6 +213,18 @@
 
 	circle.web {
 		fill: var(--web);
+	}
+
+	stop.android {
+		stop-color: var(--android);
+	}
+
+	stop.ios {
+		stop-color: var(--ios);
+	}
+
+	stop.web {
+		stop-color: var(--web);
 	}
 
 	i.android {

@@ -9,9 +9,9 @@
 	import { resolve } from '$app/paths';
 	import type { Crowd } from '#lib/people/crowd.ts';
 	import { demoCrowd, demoMembers, demoSite } from '#lib/people/demo.ts';
-	import Ghost from './Ghost.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import Face from './HomeFace.svelte';
-	import HomeTile from './HomeTile.svelte';
+	import Card from '#lib/ui/Card.svelte';
 	import { newcomers } from './news.ts';
 	import Self from './PeopleCard.svelte';
 
@@ -43,7 +43,7 @@
 	);
 </script>
 
-<HomeTile
+<Card
 	look="people"
 	title="People"
 	note={people && people.length.toLocaleString('en-GB')}
@@ -69,7 +69,7 @@
 	{:else if !failed}
 		<Ghost label="Loading the people" height={80} />
 	{/if}
-</HomeTile>
+</Card>
 
 {#snippet preview()}
 	{@const old = demoMembers().map((p) => ({ ...p, cameAtMs: null }))}

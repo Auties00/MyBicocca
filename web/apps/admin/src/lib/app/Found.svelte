@@ -9,6 +9,7 @@
 <script lang="ts" generics="T">
 	import type { Snippet } from 'svelte';
 	import IconPlug from '~icons/material-symbols/power-plug-off-outline';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import type { Source } from './source.svelte.ts';
 
 	interface Props {
@@ -45,7 +46,7 @@
 	{#if source.found}
 		{@render children?.(source.found)}
 	{:else if !source.problem}
-		<div class="ghost" aria-busy="true" aria-label="Loading"></div>
+		<Ghost label="Loading" height={180} />
 	{/if}
 {/if}
 
@@ -85,24 +86,5 @@
 	.problem {
 		margin-block-end: 10px;
 		color: var(--danger);
-	}
-
-	.ghost {
-		block-size: 180px;
-		border-radius: var(--r-lg);
-		background: var(--ghost, var(--surface));
-		animation: wait 1.2s ease-in-out infinite alternate;
-	}
-
-	@keyframes wait {
-		to {
-			opacity: 0.55;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.ghost {
-			animation: none;
-		}
 	}
 </style>

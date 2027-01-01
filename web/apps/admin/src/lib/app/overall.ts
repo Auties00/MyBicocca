@@ -1,6 +1,15 @@
 import type { AppCrashes, ServiceReport, Tally, WebError } from '@mybicocca/lab-server/protocol';
-import { byHealth, everyDay, everyHour, isTrouble, sum } from '#lib/app/health.ts';
-import { count, percent, serviceName } from '#lib/app/words.ts';
+import type { Figure } from '#lib/ui/figure.ts';
+import { byHealth, everyDay, everyHour, isTrouble, sum } from './health.ts';
+import {
+	count,
+	FAIR_SHARE,
+	fineShare,
+	percent,
+	PLATFORM_NAMES,
+	serviceName,
+	shareColor
+} from './words.ts';
 
 /** `quiet`: nobody used the app lately, so nobody knows. */
 export type Mood = 'good' | 'quiet' | 'bad';
@@ -94,23 +103,86 @@ export function overall(reports: readonly ServiceReport[], now = Date.now()): Ov
 	};
 }
 
-/** "1 new crash, 12 web errors". What nobody could look up is left out, as it may not be zero. */
-export function broke(apps?: readonly AppCrashes[], web?: readonly WebError[]): string {
+/** The same for the top of their page: how many work, and how much failed. */
+export function servicesInFigures(reports: readonly ServiceReport[], now = Date.now()): Figure[] {
+	const health = byHealth(reports, now);
+	const ill = health.filter((h) => h.state.sinceMs !== null).length;
+	const quiet = health.filter((h) => h.state.health === 'quiet').length;
+	const working = health.length - ill - quiet;
+	const day = sum(health.map((h) => ({ ...h.report.hours[0], ...h.day })));
+	return [
+		ill > 0 && figure(ill, 'is failing', 'are failing', 'var(--danger)'),
+		working > 0 && figure(working, 'works', 'work', ill > 0 ? undefined : 'var(--success)'),
+		quiet > 0 && figure(quiet, 'not used lately'),
+		day.all > 0 && {
+			value: percent(day.failed, day.all),
+			text: `of ${requests(day.all)} failed in 24 hours`
+		}
+	].filter((f) => f !== false);
+}
+
+const figure = (n: number, one: string, many = one, color?: string): Figure => ({
+	value: n.toLocaleString('en-GB'),
+	text: n === 1 ? one : many,
+	color
+});
+
+/** What broke, by kind. What nobody could look up is left out, as it may not be zero. */
+export function brokeInFigures(apps?: readonly AppCrashes[], web?: readonly WebError[]): Figure[] {
 	const issues = apps?.flatMap((a) => a.issues).filter((i) => i.type !== 'error');
 	const fresh = issues?.filter((i) => i.signals.some((s) => s === 'new' || s === 'back'));
 	const times = (type: 'crash' | 'freeze') =>
 		issues!.filter((i) => i.type === type).reduce((n, i) => n + i.events, 0);
 	const parts = [
-		issues && count(times('crash'), 'crash', 'crashes'),
-		issues && times('freeze') > 0 && count(times('freeze'), 'freeze'),
+		issues && figure(times('crash'), 'crash', 'crashes'),
+		issues && times('freeze') > 0 && figure(times('freeze'), 'freeze', 'freezes'),
 		web &&
-			count(
+			figure(
 				web.reduce((n, e) => n + e.times, 0),
-				'web error'
+				'web error',
+				'web errors'
 			),
-		fresh && fresh.length > 0 && `${fresh.length} new or back`
+		fresh && fresh.length > 0 && figure(fresh.length, 'new or back')
 	];
-	return parts.filter(Boolean).join(', ');
+	return parts.filter((p) => !!p);
+}
+
+/** "1 crash, 12 web errors". */
+export const broke = (...found: Parameters<typeof brokeInFigures>) =>
+	brokeInFigures(...found)
+		.map(({ value, text }) => `${value} ${text}`)
+		.join(', ');
+
+/** The same for the top of the crashes, with the share that had none first. */
+export function crashesInFigures(
+	apps?: readonly AppCrashes[],
+	web?: readonly WebError[]
+): Figure[] {
+	const worst = apps && worstShare(apps);
+	return [
+		...(worst
+			? [
+					{
+						value: fineShare(worst.share),
+						text: `of ${PLATFORM_NAMES[worst.platform]} installs had no crash`,
+						color: shareColor(worst.share)
+					}
+				]
+			: []),
+		...brokeInFigures(apps, web)
+	];
+}
+
+/** How the page about crashes looks. */
+export function crashLook(apps?: readonly AppCrashes[]): 'good' | 'fair' | 'bad' | 'quiet' {
+	const share = apps && worstShare(apps)?.share;
+	return share === undefined
+		? 'quiet'
+		: share >= 100
+			? 'good'
+			: share >= FAIR_SHARE
+				? 'fair'
+				: 'bad';
 }
 
 /** The platform with the lowest share of installs that had no crash. */

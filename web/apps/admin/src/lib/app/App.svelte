@@ -14,9 +14,11 @@
 	import IconFreeze from '~icons/material-symbols/ac-unit';
 	import IconCrash from '~icons/material-symbols/bolt-outline';
 	import IconShown from '~icons/material-symbols/campaign';
-	import IconAgain from '~icons/material-symbols/refresh';
+	import IconPhone from '~icons/material-symbols/smartphone-outline';
 	import { live, shownTo } from '#lib/announcements/audiences.ts';
-	import Button from '#lib/ui/Button.svelte';
+	import Again from '#lib/ui/Again.svelte';
+	import Card from '#lib/ui/Card.svelte';
+	import PageHead from '#lib/ui/PageHead.svelte';
 	import { clockTime, fullDate, when } from '#lib/when.ts';
 	import Self from './App.svelte';
 	import Bars from './Bars.svelte';
@@ -24,10 +26,10 @@
 	import Found from './Found.svelte';
 	import { byHealth, everyHour, usedPerDay } from './health.ts';
 	import HealthIcon from './HealthIcon.svelte';
+	import { crashLook, overall } from './overall.ts';
 	import { byConcern, pressing } from './overview.ts';
 	import { watching, type Insights } from './source.svelte.ts';
 	import Strip from './Strip.svelte';
-	import Tile from './Tile.svelte';
 	import Trend from './Trend.svelte';
 	import {
 		count,
@@ -62,6 +64,7 @@
 	const looking = $derived(all.some((s) => s.looking));
 
 	const health = $derived(byHealth(services.found ?? []));
+	const mood = $derived(services.found ? overall(services.found).mood : 'quiet');
 	const ill = $derived(health.filter((h) => h.state.sinceMs !== null).length);
 	const broken = $derived(pressing(crashes.found ?? [], webErrors.found ?? []));
 	const messages = $derived(announced.found ? live(announced.found) : []);
@@ -73,25 +76,19 @@
 </script>
 
 <div class="page">
-	<header>
-		<div>
-			<h1>App</h1>
-			<p>
-				{sees.insights
-					? 'How MyBicocca does out there, as the apps themselves tell.'
-					: 'What MyBicocca tells everyone who uses it.'}
-			</p>
-		</div>
-		<div class="again">
-			{#if atMs > 0}<span class="figures">Checked {when(atMs)}</span>{/if}
-			<Button
-				icon={IconAgain}
-				label="Check again"
-				disabled={looking}
-				onclick={() => all.forEach((s) => void s.look(true))}
-			/>
-		</div>
-	</header>
+	<PageHead
+		look="app"
+		icon={IconPhone}
+		shape="clover4"
+		title="App"
+		about={sees.insights
+			? 'How MyBicocca does out there, as the apps themselves tell.'
+			: 'What MyBicocca tells everyone who uses it.'}
+	>
+		{#snippet aside()}
+			<Again {atMs} {looking} onclick={() => all.forEach((s) => void s.look(true))} />
+		{/snippet}
+	</PageHead>
 
 	<!-- Services, usage and the web app's errors all need the same key: told once. -->
 	{#if sees.insights && services.unconnected}
@@ -103,14 +100,15 @@
 	>
 		{#if sees.insights && !services.unconnected}
 			<div class="services">
-				<Tile
+				<Card
+					look={mood}
 					title="University services"
 					note={!services.found || health.length === 0
 						? undefined
 						: ill > 0
 							? `${ill} of ${health.length} in trouble`
 							: 'No trouble'}
-					page="services"
+					page="/(site)/app/services"
 				>
 					<Found source={services} from="usage">
 						{#if health.length > 0}
@@ -144,13 +142,18 @@
 							<p>No app has sent a request in the last 30 days.</p>
 						{/if}
 					</Found>
-				</Tile>
+				</Card>
 			</div>
 		{/if}
 
 		{#if sees.insights}
 			<div class="crashes">
-				<Tile title="Crashes" note="last 7 days" page="crashes">
+				<Card
+					look={crashLook(crashes.found)}
+					title="Crashes"
+					note="last 7 days"
+					page="/(site)/app/crashes"
+				>
 					<Found source={crashes} from="firebase">
 						{#each crashes.found ?? [] as { platform, crashFree } (platform)}
 							{#if crashFree}
@@ -186,13 +189,17 @@
 					{:else if crashes.found && (webErrors.found || webErrors.unconnected)}
 						<p>Nothing crashed or froze.</p>
 					{/if}
-				</Tile>
+				</Card>
 			</div>
 		{/if}
 
 		{#if sees.announcements}
 			<div class="messages">
-				<Tile title="Announcements" page="announcements">
+				<Card
+					look={messages.length > 0 ? 'message' : 'silent'}
+					title="Announcements"
+					page="/(site)/app/announcements"
+				>
 					{#if sees.insights && announced.unconnected}
 						<p>Not connected yet: this needs the same key as the crashes.</p>
 					{:else}
@@ -217,7 +224,7 @@
 							{/if}
 						</Found>
 					{/if}
-				</Tile>
+				</Card>
 			</div>
 		{/if}
 
@@ -225,7 +232,7 @@
 			{@const { days, installs, versions, journeys, screens } = usage.found}
 			{@const perDay = usedPerDay(days)}
 			<div class="installs">
-				<Tile title="Installs" note="that were used" page="installs">
+				<Card look="app" title="Installs" note="that were used" page="/(site)/app/installs">
 					<dl class="figures">
 						<div class="first">
 							<dt>last 7 days</dt>
@@ -247,10 +254,15 @@
 							ends={[count(perDay.length, 'day') + ' ago', 'yesterday']}
 						/>
 					</div>
-				</Tile>
+				</Card>
 			</div>
 			<div class="actions">
-				<Tile title="What people do" note="and how often it worked" page="actions">
+				<Card
+					look="actions"
+					title="What people do"
+					note="and how often it worked"
+					page="/(site)/app/actions"
+				>
 					{#if journeys.length > 0}
 						<ul role="list" class="journeys">
 							{#each byConcern(journeys).slice(0, sees.announcements ? FEWER_ACTIONS : MOST_ACTIONS) as j (j.name)}
@@ -260,10 +272,10 @@
 					{:else}
 						<p>Nobody did anything in the last 7 days.</p>
 					{/if}
-				</Tile>
+				</Card>
 			</div>
 			<div class="versions">
-				<Tile title="Versions" page="installs" part="versions">
+				<Card look="labs" title="Versions" page="/(site)/app/installs" part="versions">
 					{#if versions.length > 0}
 						<Bars
 							rows={versions.slice(0, MOST_BARS).map((v) => ({
@@ -275,10 +287,10 @@
 					{:else}
 						<p>None in the last 7 days.</p>
 					{/if}
-				</Tile>
+				</Card>
 			</div>
 			<div class="screens">
-				<Tile title="Screens" page="actions" part="screens">
+				<Card look="people" title="Screens" page="/(site)/app/actions" part="screens">
 					{#if screens.length > 0}
 						<Bars
 							rows={screens
@@ -288,11 +300,13 @@
 					{:else}
 						<p>None in the last 7 days.</p>
 					{/if}
-				</Tile>
+				</Card>
 			</div>
 		{:else if sees.insights && !usage.unconnected}
 			<div class="usage">
-				<Tile title="Installs" page="installs"><Found source={usage} from="usage" /></Tile>
+				<Card look="app" title="Installs" page="/(site)/app/installs">
+					<Found source={usage} from="usage" />
+				</Card>
 			</div>
 		{/if}
 	</div>
@@ -314,37 +328,14 @@
 	.page {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		gap: 20px;
+		gap: 16px;
 		inline-size: min(1480px, 100%);
 		margin-inline: auto;
 	}
 
-	header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: end;
-		justify-content: space-between;
-		gap: 12px 24px;
-	}
-
-	header p {
-		margin-block-start: 4px;
-	}
-
-	h1 {
-		font: var(--type-title-l);
-	}
-
-	p,
-	.again {
+	p {
 		color: var(--text-muted);
 		font: var(--type-ui);
-	}
-
-	.again {
-		display: flex;
-		align-items: center;
-		gap: 12px;
 	}
 
 	.old {
@@ -352,14 +343,13 @@
 	}
 
 	.tiles {
-		--ghost: var(--surface-sunken);
 		display: grid;
 		grid-template:
 			'services services crashes crashes' auto
 			'installs actions actions versions' auto
 			'installs messages messages screens' auto
 			/ minmax(0, 5fr) minmax(0, 2fr) minmax(0, 2fr) minmax(0, 3fr);
-		gap: 14px;
+		gap: 16px;
 	}
 
 	.tiles.unused {
@@ -476,7 +466,8 @@
 
 	.hero > b {
 		margin-inline-end: 4px;
-		font: var(--type-title-l);
+		font: 700 2.25rem / 1.1112 var(--font-ui);
+		letter-spacing: -0.02em;
 	}
 
 	.broken {
@@ -549,11 +540,13 @@
 	}
 
 	dd {
+		color: var(--text);
 		font: var(--type-title-s);
 	}
 
 	.first > dd {
-		font: var(--type-title-l);
+		font: 700 2.25rem / 1.1112 var(--font-ui);
+		letter-spacing: -0.02em;
 	}
 
 	.trend {
@@ -574,6 +567,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 2px 16px;
+		color: var(--text);
 		font: var(--type-ui-strong);
 	}
 

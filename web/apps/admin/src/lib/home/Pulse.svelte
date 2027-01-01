@@ -5,7 +5,7 @@
 <script lang="ts">
 	import { demoInsights } from '#lib/app/demo.ts';
 	import Self from './Pulse.svelte';
-	import { overall, type Bar, type Mood } from './services.ts';
+	import { overall, type Bar, type Mood } from '#lib/app/overall.ts';
 
 	interface Props {
 		bars: readonly Bar[];

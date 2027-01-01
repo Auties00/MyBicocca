@@ -178,7 +178,7 @@
 />
 
 <div class="lab lab-theme" data-page-fill="viewport">
-	<header bind:clientWidth={width}>
+	<header data-top-bar bind:clientWidth={width}>
 		<h1>
 			<a
 				href={resolve('/(site)')}

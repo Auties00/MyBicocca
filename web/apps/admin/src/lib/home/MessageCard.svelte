@@ -12,8 +12,8 @@
 	import type { Source } from '#lib/app/source.svelte.ts';
 	import { count } from '#lib/app/words.ts';
 	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
-	import Frame from './Frame.svelte';
-	import Go from './Go.svelte';
+	import Frame from '#lib/ui/Frame.svelte';
+	import Go from '#lib/ui/Go.svelte';
 	import Self from './MessageCard.svelte';
 
 	interface Props {

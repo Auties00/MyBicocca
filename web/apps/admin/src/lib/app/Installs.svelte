@@ -17,20 +17,10 @@
 </script>
 
 <Found {source} from="usage">
-	{#snippet children({ days, installs, versions })}
+	{#snippet children({ days, versions })}
 		<div class="sheet">
-			<dl class="figures">
-				{#each [['Last 24 hours', installs.day], ['Last 7 days', installs.week], ['Last 30 days', installs.month]] as const as [name, n] (name)}
-					<div>
-						<dt>{name}</dt>
-						<dd>{n.toLocaleString('en-GB')}</dd>
-					</div>
-				{/each}
-			</dl>
-			<p>
-				Installs that were used. One person can have several, and only those who share usage data
-				count.
-			</p>
+			<h2>Used each day <span>in the last 30 days</span></h2>
+			<p>One person can have several installs, and only those who share usage data count.</p>
 			<InstallsChart {days} {only} />
 		</div>
 		{#if versions.length > 0}
@@ -76,28 +66,8 @@
 		font-weight: 500;
 	}
 
-	dl {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 8px 44px;
-	}
-
-	dl > div {
-		display: flex;
-		flex-direction: column-reverse;
-	}
-
-	dt,
 	p {
-		color: var(--text-muted);
-		font: var(--type-ui);
-	}
-
-	dd {
-		font: var(--type-title-l);
-	}
-
-	p {
+		margin-block: -6px 12px;
 		color: var(--text-muted);
 		font: var(--type-ui);
 	}

@@ -113,7 +113,7 @@ export const fineShare = (n: number) =>
 		: `${Math.min(n, 99.99).toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`;
 
 /** Below this, more than one in twenty had a crash. */
-const FAIR_SHARE = 95;
+export const FAIR_SHARE = 95;
 
 /** The colour of a share that had no crash. */
 export const shareColor = (n: number) =>

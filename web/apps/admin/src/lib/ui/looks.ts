@@ -37,7 +37,7 @@ const services = (tint: string) => [
 	at('cookie9', 160, '-64px auto auto -64px', -14, 0.04, tint)
 ];
 
-/** A tint and shapes of its own for every card of the home page. */
+/** A tint and shapes of its own for every card of the home page and the page behind it. */
 export const LOOKS = {
 	news: {
 		ground: 'linear-gradient(135deg, #271117, #190c10)',
@@ -62,6 +62,19 @@ export const LOOKS = {
 			at('clover4', 200, '-52px -52px auto auto', 0, 0.055, ROSE),
 			at('cookie6', 160, 'auto auto -64px -56px', -20, 0.04, ROSE)
 		]
+	},
+	actions: {
+		ground: 'linear-gradient(155deg, #2b1a10, #1a0d10 68%)',
+		edge: '#4a2c1b',
+		behind: [
+			at('cookie6', 192, '-56px -48px auto auto', 10, 0.05, SAND),
+			at('sunny', 144, 'auto auto -56px -48px', -16, 0.035, ROSE)
+		]
+	},
+	fair: {
+		ground: 'linear-gradient(155deg, #2d220d, #1a0d10 68%)',
+		edge: '#4d3a16',
+		behind: services('var(--figure-fair)')
 	},
 	good: {
 		ground: 'linear-gradient(155deg, #13291d, #1a0d10 68%)',
@@ -124,6 +137,22 @@ export const LOOKS = {
 		behind: [
 			at('flower', 160, 'auto -48px -48px auto', 14, 0.055, DUSK),
 			at('sunny', 128, '-40px auto auto -40px', -18, 0.038, '#d8b4fe')
+		]
+	},
+	permissions: {
+		ground: 'linear-gradient(150deg, #211426, #1a0d10 74%)',
+		edge: '#3a2143',
+		behind: [
+			at('cookie4', 192, '-56px -48px auto auto', 20, 0.05, '#d8b4fe'),
+			at('cookie9', 144, 'auto auto -56px -48px', -12, 0.035, DUSK)
+		]
+	},
+	recordings: {
+		ground: 'linear-gradient(150deg, #13202b, #1a0d10 74%)',
+		edge: '#21394c',
+		behind: [
+			at('clover8', 192, '-56px -56px auto auto', 14, 0.05, '#8dc8ff'),
+			at('cookie6', 144, 'auto auto -56px -48px', -12, 0.035, ROSE)
 		]
 	}
 } as const satisfies Record<string, Look>;

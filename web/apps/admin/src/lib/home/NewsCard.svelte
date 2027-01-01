@@ -17,8 +17,8 @@
 	import IconQuiet from '~icons/material-symbols/sensors-off';
 	import ShapeBadge from '#lib/ui/ShapeBadge.svelte';
 	import type { SHAPES } from '#lib/ui/shapes.ts';
-	import Frame from './Frame.svelte';
-	import Ghost from './Ghost.svelte';
+	import Frame from '#lib/ui/Frame.svelte';
+	import Ghost from '#lib/ui/Ghost.svelte';
 	import type { News } from './news.ts';
 	import Self from './NewsCard.svelte';
 

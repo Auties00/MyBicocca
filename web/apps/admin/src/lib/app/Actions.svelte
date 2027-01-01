@@ -8,7 +8,7 @@
 	import Bars from './Bars.svelte';
 	import { demoInsights } from './demo.ts';
 	import Found from './Found.svelte';
-	import { byConcern, failed } from './overview.ts';
+	import { byConcern, change, failed } from './overview.ts';
 	import type { Source } from './source.svelte.ts';
 	import { duration, journeyName, outcomeText, screenName } from './words.ts';
 	import Worked from './Worked.svelte';
@@ -35,7 +35,7 @@
 						</thead>
 						<tbody>
 							{#each byConcern(journeys) as j (j.name)}
-								<tr>
+								<tr class={{ worse: change(j) < 0 }}>
 									<th scope="row">{journeyName(j.name)}</th>
 									<td class="figures">{j.times.toLocaleString('en-GB')}</td>
 									<td><Worked journey={j} /></td>
@@ -104,13 +104,14 @@
 
 	table {
 		inline-size: 100%;
-		border-collapse: collapse;
+		border-collapse: separate;
+		border-spacing: 0;
 		font: var(--type-ui);
 	}
 
 	th,
 	td {
-		padding: 8px;
+		padding: 9px 12px;
 		border-block-start: 1px solid var(--border);
 		text-align: start;
 		white-space: nowrap;
@@ -126,15 +127,31 @@
 		font: var(--type-ui-strong);
 	}
 
-	td {
-		padding: 8px;
-		border-block-start: 1px solid var(--border);
-		text-align: start;
-		white-space: nowrap;
-	}
-
 	td.figures {
 		color: var(--text);
+	}
+
+	.worse > * {
+		border-color: transparent;
+		background: color-mix(in srgb, var(--danger-container) 62%, transparent);
+	}
+
+	.worse > :first-child {
+		border-start-start-radius: 12px;
+		border-end-start-radius: 12px;
+	}
+
+	.worse > :last-child {
+		border-start-end-radius: 12px;
+		border-end-end-radius: 12px;
+	}
+
+	.worse + .worse > * {
+		box-shadow: inset 0 3px var(--surface);
+	}
+
+	.worse + tr:not(.worse) > * {
+		border-color: transparent;
 	}
 
 	@media (max-width: 560px) {
