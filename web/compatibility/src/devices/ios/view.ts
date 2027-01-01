@@ -71,4 +71,6 @@ export interface View {
 	sim(): ReturnType<typeof simctl>;
 	/** The app whose death is DeviceDied: the browser; undefined for an installed web app. */
 	readonly app?: string | undefined;
+	/** What of Safari's or the system's own covers the page. */
+	covers(): Promise<string[]>;
 }

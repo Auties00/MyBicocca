@@ -34,6 +34,7 @@ import { cut } from '../picture/picture.ts';
 import { Frame } from './frame.ts';
 import { bandAboveFormBar, bandOnScreen, look, mark } from './marks.ts';
 import { barsKeyboard, driverSeesKeys, keyboardEvidence, focus, hideKeyboard, keyboardMinimized, keyboardShown, keysAway, keysUp, openWithoutMark, pageHasKeys, raiseKeys } from './keyboard.ts';
+import { answer, covers, inSight, refuseCamera, uncover, windows } from './covers.ts';
 import { press } from './press.ts';
 import type { View } from './view.ts';
 import { browserPage, Core, describe, show, type Chooser } from './session.ts';
@@ -48,7 +49,7 @@ import { Token, guarded } from './lease.ts';
 import { askStill, STILL_ASK_MS, touchBounded, wdaProcesses } from './touchBound.ts';
 import { Timeout, within } from '../../time.ts';
 import { ownLines, saidAbout, takeOwn } from './ownScripts.ts';
-import { CAMERA_REFUSED, CLOSERS, COVERS, PAGE_BUTTONS, POPUPS, PageError, buttons, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
+import { PageError, died, lostContext, pickContext, starting, TAB_GONE_MS, tabMissing, type WebContext } from './popups.ts';
 import { cameraDenied, cameraIsDenied, clearFirefoxTabs, clearSafariTabs, collectCrashes, gpuCrashSince, provisioned, reboot, type Provisioned } from './provision.ts';
 import { DOC, FOCUSED_VALUE, inOpened, LANDSCAPE, POLL, SEES, START, VIEWPORT, type Answer, type Doc, type Sees } from './scripts.ts';
 import { change, hostZone, restore } from './settings.ts';
@@ -1010,14 +1011,8 @@ return true;`,
 		return keysAway(this);
 	}
 
-	/** At launch: the page is what the screen shows, and not behind a tab or a sheet of the browser's own. */
-	private async inSight() {
-		const { core } = this;
-		const over = await this.covers();
-		const keys = await this.keyboardShown();
-		if (!over.length && !keys) return;
-		console.log(`As the browser started, ${over.join('; ') || `the keyboard was up, ${await this.focus()}`}: it is started again`);
-		await this.reopenNow(core.blank);
+	private inSight() {
+		return inSight(this);
 	}
 
 	/** At launch: the configuration's bar position exists here and took effect. */
@@ -1033,79 +1028,24 @@ return true;`,
 		await prepareBars(this);
 	}
 
-	async answer(): Promise<string[]> {
-		const answered: string[] = [];
-		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-		for (const popup of POPUPS) {
-			if (!(await ui.displayed(this.native, popup.find)).length) continue;
-			if (popup.keyboardDown && (await this.driverSeesKeys())) continue;
-			const decline =
-				(await ui.displayed(this.native, buttons(popup))).find((id) => !page.has(id)) ??
-				(popup.below ? await ui.fromBelow(this.native, buttons(popup), page) : undefined);
-			if (!decline) continue;
-			await this.driver.elementClick(decline);
-			answered.push(popup.name);
-			await delay(800);
-		}
-		return answered;
+	answer(): Promise<string[]> {
+		return answer(this);
 	}
 
-	/** Declines Safari's camera question, where it stands over the page; whether it did. */
-	private async refuseCamera(): Promise<boolean> {
-		const [decline] = await ui.find(this.native, '-ios class chain', CAMERA_REFUSED);
-		if (!decline) return false;
-		await this.driver.elementClick(decline);
-		await delay(800);
-		return true;
+	private refuseCamera(): Promise<boolean> {
+		return refuseCamera(this);
 	}
 
-	private async windows(): Promise<string[]> {
-		const names = await this.covers();
-		// Seen clear as the scenario ended: the next reset need not look again.
-		this.core.clear = !names.length;
-		return names;
+	private windows(): Promise<string[]> {
+		return windows(this);
 	}
 
-	/**
-	 * What of Safari's or the system's own covers the page: an alert or a sheet, a popover or menu (the
-	 * region that closes it), or something modal that leaves the web view taking no touch. iPadOS 15's
-	 * "Settings for 127.0.0.1" sheet, opened by a press meant for the page menu's button, was none of
-	 * the first and covered Safari for every later scenario (CI run 51320866412). With the keyboard up
-	 * the web view's middle may be under the keys: then only alerts, sheets and popovers count.
-	 */
-	private async covers(): Promise<string[]> {
-		const names: string[] = [];
-		for (const id of await ui.displayed(this.native, COVERS)) {
-			// Gone between being found and being read: it covers nothing.
-			const label = await ui.labelOf(this.native, id).catch((error: unknown) => ui.gone(error) || undefined);
-			if (label !== undefined) names.push(label || 'an untitled alert, sheet or menu');
-		}
-		if (names.length || (await this.keyboardShown())) return names;
-		const [view] = await ui.find(this.native, '-ios class chain', '**/XCUIElementTypeWebView');
-		if (!view || String(await this.driver.getElementAttribute(view, 'hittable')) !== 'false') return names;
-		const [bar] = await ui.displayed(this.native, 'type == "XCUIElementTypeNavigationBar"');
-		const title = bar ? await ui.labelOf(this.native, bar) : '';
-		return [`${title || 'something'} over the page, which takes no touch`];
+	covers(): Promise<string[]> {
+		return covers(this);
 	}
 
-	/**
-	 * Closes what covers the page, as a person would (its Done, Cancel or Close, or a touch outside a
-	 * menu), else by starting the browser again; says what it was. Nothing of the page's own is pressed.
-	 */
-	private async uncover(): Promise<string[]> {
-		const found = await this.covers();
-		if (!found.length) return found;
-		const page = new Set(await ui.find(this.native, '-ios class chain', PAGE_BUTTONS));
-		for (let attempt = 0; attempt < 2; attempt++) {
-			const closer = (await ui.displayed(this.native, ui.labelled(CLOSERS))).find((id) => !page.has(id));
-			const id = closer ?? (await ui.displayed(this.native, 'name == "PopoverDismissRegion"'))[0];
-			if (!id) break;
-			await this.driver.elementClick(id);
-			await delay(800);
-			if (!(await this.covers()).length) return found;
-		}
-		await this.reopenNow(this.core.blank);
-		return found;
+	private uncover(): Promise<string[]> {
+		return uncover(this);
 	}
 
 	// ---- Settings ---------------------------------------------------------------------------------
